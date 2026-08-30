@@ -14,7 +14,7 @@
 **Related code:**
 - `app/Traits/UploadFileTrait.php:15-21`
 - `app/Traits/UploadFileTrait.php:67-77`
-- `Modules/Core/config/core_config.php:120-134`
+- `Modules/Core/config/core_config.php`
 
 **Related documentation:**
 - `documentation/modules/core.md:47-59`
@@ -32,7 +32,7 @@ The single bulk-update endpoint iterates the submitted config keys and independe
 - `updateConfigs()` writes each key immediately and returns `true` after the loop.
 - A failure on a later key does not roll back earlier rows.
 - File keys are uploaded before their row update; S3 side effects are not compensated when the database write fails.
-- Replacing `logo` or `logo_light` never deletes the old object.
+- Replacing a file-typed config key never deletes the old object.
 - The controller returns a 500 after the partial update, so clients cannot know which values changed.
 
 ## Expected behavior
@@ -56,7 +56,7 @@ The service is a thin delegate and the repository implements a multi-row/file un
 1. Submit two known config keys, with the first valid and the second causing a storage/database failure.
 2. Observe the endpoint return 500.
 3. Query `core_configs`: the first key is already changed.
-4. Repeatedly replace `logo`; old S3 paths remain because no delete is issued.
+4. Repeatedly replace a file-typed config; old S3 paths remain because no delete is issued.
 
 ## Suggested direction
 

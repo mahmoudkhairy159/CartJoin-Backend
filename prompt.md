@@ -19,7 +19,7 @@ All routes use guard **`admin-api`**, prefix **`/api/admin/v1`**, nav group **Pl
 ### Out of scope (same module, separate tasks)
 
 - `/import-templates` — separate feature
-- `/presigned-upload` — shared core service (wire only if a form needs uploads; configs `logo`/`logo_light` are **read-only** until backend adds multipart support)
+- `/presigned-upload` — shared core service (wire only if a form needs uploads)
 
 ### Hard rules
 
@@ -42,7 +42,7 @@ Inspect these paths in **this repo** — they override any prose documentation:
 | API Resources | `Modules/Core/App/resources/Admin/{CoreConfig,Tag,Color}/` |
 | Filters | `Modules/Core/App/Filters/{TagFilter,ColorFilter}.php` |
 | ACL keys | `Modules/Core/config/acl.php` |
-| Config registry (48 keys) | `Modules/Core/config/core_config.php` |
+| Config registry (46 keys) | `Modules/Core/config/core_config.php` |
 | Base CRUD behaviour | `Modules/BaseModule/App/Http/Controllers/BaseController.php` |
 | Response envelope | `app/Traits/ApiResponseTrait.php` |
 | Postman (sanity check) | `documentation/postman/Admin APIs.postman_collection.json` |
@@ -58,9 +58,8 @@ Read **`frontend-documentation/features/core-config.md`** end-to-end. It documen
 | 3 | `GET /configs` response **is the form schema** | Build settings UI generically from `type`, `section`, `validation` |
 | 4 | Config `value` types are heterogeneous (`"0"` vs `0`) | Normalize at DTO boundary by `type` |
 | 5 | `/configs/tenant-terms` and `/client-terms` are **unauthenticated** | Exempt from auth interceptor expectations |
-| 6 | File configs (`logo`, `logo_light`) are **read-only** on admin | Preview only; never include in patch |
-| 9 | Tag update: never send `id` in body | Payload = `{ name, is_active }` only |
-| 10 | Color `code` has no server format/uniqueness | Client-side hex validation |
+| 6 | Tag update: never send `id` in body | Payload = `{ name, is_active }` only |
+| 7 | Color `code` has no server format/uniqueness | Client-side hex validation |
 | 11 | Colors have no `is_active` or timestamps | No status chips or date columns |
 | 13 | Tag filters: `search`, `isActive`; Color filters: `title`, `code` (no `search`) | Wire filter bar accordingly |
 | 14 | Dropdowns paginate (default 10) | Always pass explicit `per_page` |
@@ -313,12 +312,11 @@ Implement per `frontend-implementation-plan.md` §6.7 and `core-config.md` Const
 ## 12. Anti-patterns (do NOT do these)
 
 - ❌ Copy-paste `HttpClient.get/post` into components
-- ❌ Hardcode the 48 config keys in templates — use registry-driven form
+- ❌ Hardcode the 46 config keys in templates — use registry-driven form
 - ❌ Extend `CrudApiService` for `/configs`
 - ❌ Send `id` in tag update body
 - ❌ Send `search` query param on colors
 - ❌ Send `sortBy` on colors
-- ❌ Include `logo` / `logo_light` in config patch
 - ❌ Build a custom table when `data-table` already exists
 - ❌ Create separate create/edit form components when one form component with route mode suffices
 - ❌ Invent permission keys not in `acl.php`

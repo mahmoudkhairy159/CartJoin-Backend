@@ -117,23 +117,6 @@ return [
         'display_name' => 'Default Theme',
     ],
 
-    'logo' => [
-        'key' => 'logo',
-        'type' => CoreConfig::TYPE_FILE,
-        'value' => '',
-        'validation' => ['nullable', 'image'],
-        'section' => CoreConfig::SECTION_TYPE_GENERAL,
-        'display_name' => 'Logo',
-    ],
-    'logo_light' => [
-        'key' => 'logo_light',
-        'type' => CoreConfig::TYPE_FILE,
-        'value' => '',
-        'validation' => ['nullable', 'image'],
-        'section' => CoreConfig::SECTION_TYPE_GENERAL,
-        'display_name' => 'Light Logo',
-    ],
-
     'map_latitude' => [
         'key' => 'map_latitude',
         'type' => CoreConfig::TYPE_STRING,

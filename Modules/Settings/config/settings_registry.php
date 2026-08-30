@@ -21,7 +21,7 @@ use Modules\Settings\App\Enums\SettingType;
  * SCOPE OWNERSHIP — read before adding a key:
  *   - `platform` keys live in the `platform_settings` table and are owned by
  *     this module. They must NOT duplicate a key already owned by Core's
- *     `core_config` (logo, contact info, terms, mobile app config,
+ *     `core_config` (contact info, terms, mobile app config,
  *     maintenance_mode, ...). Core remains the public-read layer for those;
  *     see spec 032 Clarification on Open Decision #1.
  *   - `tenant` keys map 1:1 onto COLUMNS of the pre-existing `tenant_settings`

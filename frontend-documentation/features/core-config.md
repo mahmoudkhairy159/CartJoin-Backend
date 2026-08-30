@@ -1,12 +1,12 @@
 # Core — Configs, Tags, Colors — Platform
 
-> **2026-08-30 registry cleanup:** 7 keys were removed from the backend registry
+> **2026-08-30 registry cleanup:** 9 keys were removed from the backend registry
 > (`map_iframe`, `google_maps_api_key`, `google_recaptcha_api_key`,
 > `google_analytics_clint_id`, `mobile_app_client_test_mode`,
-> `mobile_app_client_{android,ios}_test_version`). The `GET /configs` response
-> no longer contains them; sending them in a `PUT` now 422s (unregistered key).
-> The registry now holds 48 keys. Boolean values now serialize as JSON numbers
-> (`0`/`1`) on every surface.
+> `mobile_app_client_{android,ios}_test_version`, `logo`, `logo_light`).
+> The `GET /configs` response no longer contains them; sending them in a `PUT`
+> now 422s (unregistered key). The registry now holds 46 keys. Boolean values
+> now serialize as JSON numbers (`0`/`1`) on every surface.
 >
 > **Color list 500 fixed (same date):** Constraints 11/12 are resolved for list
 > reads - GET /colors and /colors/list-dropdown now work (sorted by id).
@@ -206,13 +206,8 @@ wrapped in a Resource — the raw array goes straight into `successResponse()`
       "key": "auth_user_otp_ttl_minutes", "type": "number", "value": 5,
       "validation": ["required", "numeric", "min:1"], "section": "general",
       "display_name": "Auth (User) — OTP TTL (minutes)"
-    },
-    "logo": {
-      "key": "logo", "type": "file",
-      "value": "https://…s3…/configs/abc.png",   // a URL on read, an UploadedFile on write — Constraint 6
-      "validation": ["nullable", "image"], "section": "general", "display_name": "Logo"
     }
-    // … 45 keys total
+    // … 46 keys total
   },
   "success": true, "statusCode": 200
 }
@@ -309,8 +304,7 @@ Representative rules from `Modules/Core/config/core_config.php`:
 | `auth_user_otp_resend_cooldown_seconds` | number | `required,numeric,min:0` | `:103-110` |
 | `auto_delete_notifications_days` | number | `nullable,numeric,min:1` | `:463-470` |
 | `default_theme` | string | `required,string,in:light,dark` | `:111-118` |
-| `logo`, `logo_light` | file | `nullable,image` | `:120-135` |
-| `map_latitude`, `map_longitude`, `contact_phone_number`, `support_phone_number`, `contact_whatsapp_phone_number`, `facebook_link`, `instagram_link`, `twitter_link`, `linkedin_link`, `tiktok_link` | string | `nullable,string` | `:136-231` |
+| `map_latitude`, `map_longitude`, `contact_phone_number`, `support_phone_number`, `contact_whatsapp_phone_number`, `facebook_link`, `instagram_link`, `twitter_link`, `linkedin_link`, `tiktok_link` | string | `nullable,string` | `:120-215` |
 | `contact_email` | string | `nullable,email` | `:160-167` |
 | `mobile_app_client_google_store_link`, `mobile_app_client_apple_store_link` | string | `nullable,url` | `:260-275` |
 | `mobile_app_client_{android,ios}_version`, `…_minimum_version` | string | `nullable,string` | `:276-347` |
@@ -364,9 +358,9 @@ locale keys (`en.title`, `ar.title`); config errors arrive keyed by **config key
    tenant/vendor read paths, which strip `validation`, `section` and `key` at
    `CoreConfigRepository.php:203-209`). Build the settings screen **generically**: group by
    `section`, order sections by a local list, pick the control by `type`
-   (`string` → text/textarea/rich-text, `boolean` → switch, `number` → numeric, `file` → uploader),
+   (`string` → text/textarea/rich-text, `boolean` → switch, `number` → numeric),
    and derive client-side validators from `validation` (`nullable`/`required`, `email`, `url`,
-   `in:1,0`, `in:light,dark`, `numeric`, `min:N`, `image`). Do not hardcode the 48 keys; a backend
+   `in:1,0`, `in:light,dark`, `numeric`, `min:N`). Do not hardcode the 46 keys; a backend
    registry addition should appear in the UI automatically. Reserve a hardcoded override table only
    for presentation hints (which `string` keys are rich-text: the six `*_policy_*` /
    `terms_of_services_*` keys in the `terms` and `client_terms` sections; which are textarea:
@@ -391,22 +385,7 @@ locale keys (`en.title`, `ar.title`); config errors arrive keyed by **config key
    **flag to backend** — publishing platform terms on the admin origin without auth is probably
    intended (they are public documents) but it is not stated anywhere, and the same content is
    already exposed on the tenant/user surfaces.
-6. **File-typed configs (`logo`, `logo_light`) cannot be written through this route in practice.**
-   The write path calls `$this->uploadFile($requestConfig, …)`
-   (`CoreConfigRepository.php:70-78`), which requires an actual `UploadedFile` — i.e. a multipart
-   body. But the only write route is `PUT /configs` (`admin-api.php:26`) with **no `POST` +
-   `_method=PUT` fallback**, and PHP does not populate multipart bodies for `PUT` requests. A
-   multipart `PUT` therefore yields an empty `request()->all()`, which produces an empty rule set,
-   an empty `validated()`, an empty update loop, and a **200 for a write that did nothing** — the
-   exact silent failure `withValidator()` was added to prevent for unknown keys. **Verify this
-   against a live backend before building a logo uploader on this screen**; if confirmed, the
-   backend needs a `POST /configs` (method-spoofed) route or a presigned-upload path
-   (`frontend-implementation-plan.md:602-622`) before the two `file` keys are editable. Until then,
-   render `logo` / `logo_light` **read-only** (preview the returned URL) with an explanatory note,
-   and never include them in a patch body.
-   Note also: `value` for a `file` key is a **generated URL on read but a storage key in the
-   database** — do not round-trip the read value back into a write.
-7. **The config `PUT` success path is unconditional; its 400 branch is dead code.**
+6. **The config `PUT` success path is unconditional; its 400 branch is dead code.**
    `CoreConfigRepository::updateConfigs()` returns `true` or throws
    (`CoreConfigRepository.php:49-100`), so the controller's `updated-failed` 400
    (`CoreConfigController.php:70-74`) is unreachable and a real failure surfaces as **500**
@@ -517,7 +496,7 @@ locale keys (`en.title`, `ar.title`); config errors arrive keyed by **config key
 | `401`  | expired/invalid token                                                                               | One refresh + replay, else session clear (`frontend-implementation-plan.md:418`). **Does not apply** to the two terms endpoints (Constraint 5) |
 
 Never happens here: 400 on a config save (dead branch, Constraint 7); a 429 (no throttles on these
-routes); a 413 (the only file keys are unreachable, Constraint 6); a cross-tenant 404.
+routes); a cross-tenant 404.
 
 ---
 
@@ -525,7 +504,7 @@ routes); a 413 (the only file keys are unreachable, Constraint 6); a cross-tenan
 
 | Screen               | States                                                                                                                                                                                                                                          |
 | -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Configs (settings)   | loading · error + retry · **read-only** (has `configs.show`, lacks `configs.update` — all controls disabled, save hidden) · ready: sections rendered from `section`, controls from `type`, validators from `validation` (Constraint 3) · dirty-tracking per key so the patch contains only changed keys (Constraint 2) · submitting · 422 per-key mapping · 500 preserving form state · unsaved-changes confirm · **file keys rendered read-only with a preview + note** (Constraint 6) |
+| Configs (settings)   | loading · error + retry · **read-only** (has `configs.show`, lacks `configs.update` — all controls disabled, save hidden) · ready: sections rendered from `section`, controls from `type`, validators from `validation` (Constraint 3) · dirty-tracking per key so the patch contains only changed keys (Constraint 2) · submitting · 422 per-key mapping · 500 preserving form state · unsaved-changes confirm |
 | Terms preview        | loading · ready: three HTML documents rendered sanitized (server content — never `innerHTML` raw, per the CSP posture at `frontend-implementation-plan.md:386-387`) · empty (`""`) documents render an explicit "not set" state, not a blank panel |
 | Tags list            | loading · error + retry · ready: table (`name`, active chip, `created_at`, actions) · filter bar (`search`, `isActive`) · empty (→ create when permitted) · out-of-range page recovery                                                            |
 | Tag form             | loading (edit) · not-found · ready: `name`, required active switch · submitting · 422 (`name` uniqueness is the common case) · unsaved-changes confirm                                                                                            |
@@ -578,7 +557,7 @@ blocks worth generalizing:
 - **`tag-select` / `color-select`** — `entity-select` bound to the two `/list-dropdown` feeds with
   `shareReplay(1)` caching and explicit `per_page` (Constraint 14), consumed later by Catalog.
 
-No export button, no import dialog, no file uploader on this feature (Constraint 6).
+No export button, no import dialog on this feature.
 
 ---
 
@@ -611,17 +590,13 @@ No export button, no import dialog, no file uploader on this feature (Constraint
 - **BLOCKING (colors): `GET /colors` and `GET /colors/list-dropdown` order by a non-existent
   `created_at` column and are expected to 500** (Constraint 12). Confirm against a live backend and
   raise as a backend bug before the Colors screen is scheduled. There is no client-side workaround.
-- **File-typed configs (`logo`, `logo_light`) appear editable in the registry but are not reachable
-  through `PUT /configs`** (Constraint 6). Needs a backend route change (method-spoofed `POST`) or a
-  presigned-upload path before the platform logo can be changed from this dashboard. Until then the
-  two keys are read-only and a "change the logo" request has no API.
 - **The two terms endpoints are unauthenticated** (Constraint 5) — very likely intentional, but
   undocumented; confirm with backend so it is not "fixed" later and silently breaks a pre-login
   terms link.
 - **Admin and tenant surfaces disagree on the JSON type of boolean configs** (`(int)` vs `(bool)`,
   Constraint 4) — harmless here, but any shared settings DTO across future apps must not assume one.
 - **No `search` filter on colors** (Constraint 13) and **no filters at all on configs** — a
-  45-key settings page needs client-side key/label filtering, which must operate on the already
+  46-key settings page needs client-side key/label filtering, which must operate on the already
   loaded map, not on a query param.
 - **Colors cannot be deactivated, only deleted** (Constraint 11) — no soft-retire path for a color
   already referenced by products. Deleting a referenced color will fail as a 500 rather than a 409

@@ -40,7 +40,7 @@ class CoreConfig extends Model
 
     const FILES_DIRECTORY = 'configs';
 
-    protected $appends = ['url', 'logo_light_url', 'logo_url'];
+    protected $appends = ['url'];
 
     /**
      * Public URL of a FILE-typed config's stored path.
@@ -59,15 +59,5 @@ class CoreConfig extends Model
         }
 
         return $this->value ? $this->getFileUrl($this->value) : null;
-    }
-
-    public function getLogoLightUrlAttribute()
-    {
-        return $this->key === 'logo_light' ? $this->getFileUrl($this->value) : null;
-    }
-
-    public function getLogoUrlAttribute()
-    {
-        return $this->key === 'logo' ? $this->getFileUrl($this->value) : null;
     }
 }
