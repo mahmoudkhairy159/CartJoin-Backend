@@ -13,7 +13,7 @@ function url(p, opts = {}) {
   if (opts.v) out.variable = Object.entries(opts.v).map(([k, val]) => ({ key: k, value: val }));
   return out;
 }
-function req(method, p, { body, query, v, formdata, headers } = {}) {
+function req(method, p, { body, query, v, formdata, headers, description } = {}) {
   const header = [JSON_HDR, ...(headers || [])];
   let bodyObj;
   if (formdata) bodyObj = { mode: 'formdata', formdata };
@@ -21,8 +21,20 @@ function req(method, p, { body, query, v, formdata, headers } = {}) {
     header.push(CT_HDR);
     bodyObj = { mode: 'raw', raw: typeof body === 'string' ? body : JSON.stringify(body, null, 2), options: { raw: { language: 'json' } } };
   }
-  return { method, header, ...(bodyObj ? { body: bodyObj } : {}), url: url(p, { query, v }) };
+  return {
+    method,
+    header,
+    ...(bodyObj ? { body: bodyObj } : {}),
+    url: url(p, { query, v }),
+    ...(description ? { description } : {}),
+  };
 }
+
+// Registry-backed settings endpoints — see _build_admin.cjs for the shared
+// Core `core_config` / Settings `settings_registry` primitives these describe.
+const DESC_GET_CONFIGS = 'Core config read for the tenant surface — `general` + `contacts` + `mobile` sections only. Each entry is trimmed to `{type, value, display_name}` (`validation`, `section` and `key` are stripped; the map is still keyed by config key).\n\nSame numeric casting as the admin surface: `boolean` -> `0`/`1`, `number` -> float.';
+
+const DESC_UPDATE_MY_SETTINGS = 'Tenant Admin surface: writes the acting tenant’s own row. The tenant id is resolved from the JWT — there is no `{id}` segment and a `tenant_id` in the body is stripped.\n\n- Only keys flagged `tenant_writable` in `settings_registry.tenant` may be written. A registered-but-admin-only key (`vendor_product_auto_publish`) is **422** (`... can only be changed by a platform administrator.`), not a silent drop.\n- Unknown key -> 422; empty body -> 422.\n- The `shipping_origin_*` trio is validated as a unit (see the Admin equivalent).\n- Booleans accept `true`/`false`, `1`/`0` or `"1"`/`"0"`.\n- Success is message-only: no `data` payload.';
 const item = (name, r) => ({ name, request: r });
 const folder = (name, items, description) => ({ name, item: items, ...(description ? { description } : {}) });
 const importFile = [{ key: 'file', type: 'file', src: [] }];
@@ -129,7 +141,7 @@ const collection = {
       item('Validate Import Users', req('POST', 'users/import/validate', { formdata: importFile }))
     ], 'tenant_id is injected from the authenticated tenant context; do NOT send it in the body.'),
     folder('Core', [
-      item('Get Configs', req('GET', 'configs')),
+      item('Get Configs', req('GET', 'configs', { description: DESC_GET_CONFIGS })),
       item('Web Configs', req('GET', 'configs/web')),
       item('Mobile Configs', req('GET', 'configs/mobile')),
       item('Terms', req('GET', 'configs/terms')),
@@ -1260,7 +1272,7 @@ const collection = {
     ].join('\n')),
     folder('Settings (own tenant)', [
       item('Get My Settings', req('GET', 'settings')),
-      item('Update My Settings', req('PUT', 'settings', { body: { currency_id: 1, shipping_origin_country_id: 65, shipping_origin_state_id: 3236, shipping_origin_city_id: 42085, return_window_days: 30, allow_guest_checkout: false, vendor_marketplace_enabled: true } })),
+      item('Update My Settings', req('PUT', 'settings', { body: { currency_id: 1, shipping_origin_country_id: 65, shipping_origin_state_id: 3236, shipping_origin_city_id: 42085, return_window_days: 30, allow_guest_checkout: false, vendor_marketplace_enabled: true }, description: DESC_UPDATE_MY_SETTINGS })),
       item('Export My Settings', req('GET', 'settings/export'))
     ], [
       'The acting tenant\'s OWN settings (Modules/Settings, REQ-032-002). There is deliberately no',

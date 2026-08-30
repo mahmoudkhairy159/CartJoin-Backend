@@ -17,7 +17,7 @@ function url(p, opts = {}) {
   }
   return out;
 }
-function req(method, p, { body, query, v, formdata } = {}) {
+function req(method, p, { body, query, v, formdata, description } = {}) {
   const header = [JSON_HDR];
   let bodyObj;
   if (formdata) {
@@ -26,10 +26,45 @@ function req(method, p, { body, query, v, formdata } = {}) {
     header.push(CT_HDR);
     bodyObj = { mode: 'raw', raw: typeof body === 'string' ? body : JSON.stringify(body, null, 2), options: { raw: { language: 'json' } } };
   }
-  return { method, header, ...(bodyObj ? { body: bodyObj } : {}), url: url(p, { query, v }) };
+  return {
+    method,
+    header,
+    ...(bodyObj ? { body: bodyObj } : {}),
+    url: url(p, { query, v }),
+    ...(description ? { description } : {}),
+  };
 }
 const item = (name, r) => ({ name, request: r });
 const folder = (name, items, description) => ({ name, item: items, ...(description ? { description } : {}) });
+
+// ---------------------------------------------------------------------------
+// Registry-backed settings endpoints (Core `core_config` + Settings
+// `settings_registry`). Both registries are read through the same
+// Modules\Core\App\Support\ConfigRegistry and typed by the same
+// Modules\Core\App\Enums\ConfigValueType, so the differences called out below
+// are deliberate contract choices, not drift.
+// ---------------------------------------------------------------------------
+const CORE_CONFIG_BODY = {
+  maintenance_mode: 0,
+  title_en: 'JoinCart Platform',
+  title_ar: 'منصة جوين كارت',
+  contact_email: 'support@joincart.example',
+  contact_phone_number: '+201234567890',
+  facebook_link: 'https://facebook.com/joincart',
+  default_theme: 'light',
+  map_latitude: '30.0444',
+  map_longitude: '31.2357',
+};
+
+const DESC_GET_CONFIGS = 'Core registry read (`config/core_config`, 46 keys) merged with persisted `core_configs` rows. Each entry returns `{key, type, value, validation, section, display_name}`; the `validation` array is the literal Laravel rule set, so the admin form can be generated and pre-validated from this response alone.\n\nCasting (`ConfigValueType::castNumeric`): `boolean` -> `0`/`1`, `number` -> float, `file` -> public URL, `string` -> raw. This is Core’s wire form and differs on purpose from the Settings surfaces, which emit canonical JSON booleans.';
+
+const DESC_UPDATE_CONFIGS = 'Partial update — send ONLY the keys you are changing; keys absent from the body are left untouched.\n\n- Every key must exist in the `core_config` registry. An unregistered key is **422** (`The config key ":key" is not registered.`), one error per offending key. Never send extra fields (no `_method`, no UI-only keys).\n- Per-key rules come from that key’s own `validation` array, shared with `GET /configs`.\n- Booleans are declared `in:1,0`; values are normalised through `ConfigValueType::normalizeForStorage()` before storage, so `false` can never be persisted as an empty string.\n- An EMPTY body is a 200 no-op on this surface (unlike `/settings/platform`, which 422s).\n- Success is message-only: no `data` payload.';
+
+const DESC_LIST_PLATFORM_SETTINGS = 'Every key registered in `settings_registry.platform` merged with its persisted `platform_settings` row, as a flat array of `{key, type, section, display_name, is_encrypted, value}`.\n\n`is_encrypted` keys (e.g. `payment_provider_shared_secret`) always return the mask `********` — never plaintext, on any surface including Admin. Values are canonically typed: `boolean` -> real JSON `true`/`false`, `number` -> int or float.\n\nCache-served (`settings:platform:all`) and invalidated synchronously on write.';
+
+const DESC_UPDATE_PLATFORM_SETTINGS = 'Partial update of one or more registered platform keys.\n\n- Unknown key -> **422** (`The setting key ":key" is not registered.`). There is no free-form key/value path.\n- EMPTY body -> **422** (`At least one setting must be supplied.`) — differs from Core’s `PUT /configs`, which treats an empty body as a 200 no-op.\n- Booleans accept `true`/`false`, `1`/`0` or `"1"`/`"0"`; all normalise to `1`/`0` in storage.\n- Runs in a transaction, writes an old/new audit entry per key (encrypted values redacted), then forgets the affected cache keys.\n- Success is message-only: no `data` payload.';
+
+const DESC_UPDATE_TENANT_SETTINGS = 'Platform Admin surface: may write ANY registered `settings_registry.tenant` key for the tenant named by `:id`. A `tenant_id` in the BODY is always stripped — the target tenant comes from the route only.\n\n- Unknown key -> 422; empty body -> 422.\n- `timezone` and `tax_rate` are DERIVED (from the shipping-origin country and the active tax row) and are deliberately unregistered: naming either one is a 422 unknown key. They are still returned on reads.\n- The `shipping_origin_country_id` / `_state_id` / `_city_id` trio is validated as a UNIT: send all three or none, state must belong to the country, city must belong to the state and country. Clearing the origin means sending all three as `null`.\n- Success is message-only: no `data` payload.';
 
 // file formdata helpers
 const imgFile = [{ key: 'image', type: 'file', src: [] }];
@@ -236,8 +271,8 @@ const collection = {
       'envelope when the filtered set is empty. Countries export includes a Currency Code column.'
     ].join('\n')),
     folder('Core (Dashboard, Config, Tags, Colors)', [
-      item('Get Configs', req('GET', 'configs')),
-      item('Update Configs', req('PUT', 'configs', { body: {} })),
+      item('Get Configs', req('GET', 'configs', { description: DESC_GET_CONFIGS })),
+      item('Update Configs', req('PUT', 'configs', { body: CORE_CONFIG_BODY, description: DESC_UPDATE_CONFIGS })),
       item('Tenant Terms', req('GET', 'configs/tenant-terms')),
       item('Client Terms', req('GET', 'configs/client-terms')),
       item('List Tags', req('GET', 'tags')),
@@ -950,8 +985,8 @@ const collection = {
       'with the same Content-Type, then persist the returned s3_key on your entity.'
     ].join('\n')),
     folder('Platform Settings', [
-      item('List Platform Settings', req('GET', 'settings/platform')),
-      item('Update Platform Settings', req('PUT', 'settings/platform', { body: { default_currency_id: 1, default_return_window_days: 14, default_allow_guest_checkout: true } }))
+      item('List Platform Settings', req('GET', 'settings/platform', { description: DESC_LIST_PLATFORM_SETTINGS })),
+      item('Update Platform Settings', req('PUT', 'settings/platform', { body: { default_currency_id: 1, default_return_window_days: 14, default_allow_guest_checkout: true }, description: DESC_UPDATE_PLATFORM_SETTINGS }))
     ], [
       'Typed platform-wide registry (Modules/Settings, REQ-032-001). The set of valid keys lives in',
       'Modules/Settings/config/settings_registry.php — an UNREGISTERED key is rejected 422, not',
@@ -980,7 +1015,7 @@ const collection = {
     ].join('\n')),
     folder('Tenant Settings', [
       item('Get Tenant Settings', req('GET', 'settings/tenants/:id', { v: { id: '1' } })),
-      item('Update Tenant Settings', req('PUT', 'settings/tenants/:id', { v: { id: '1' }, body: { currency_id: 1, shipping_origin_country_id: 65, shipping_origin_state_id: 3236, shipping_origin_city_id: 42085, return_window_days: 30, allow_guest_checkout: false, vendor_marketplace_enabled: true, vendor_product_auto_publish: false } })),
+      item('Update Tenant Settings', req('PUT', 'settings/tenants/:id', { v: { id: '1' }, body: { currency_id: 1, shipping_origin_country_id: 65, shipping_origin_state_id: 3236, shipping_origin_city_id: 42085, return_window_days: 30, allow_guest_checkout: false, vendor_marketplace_enabled: true, vendor_product_auto_publish: false }, description: DESC_UPDATE_TENANT_SETTINGS })),
       item('Export Tenant Settings', req('GET', 'settings/tenants/:id/export', { v: { id: '1' } })),
       item('Import Tenant Settings (inline payload)', req('POST', 'settings/tenants/:id/import', { v: { id: '2' }, body: { version: 1, settings: { return_window_days: 30, allow_guest_checkout: false } } })),
       item('Import Tenant Settings (clone another tenant)', req('POST', 'settings/tenants/:id/import', { v: { id: '2' }, body: { source_tenant_id: 1 } }))

@@ -1588,7 +1588,8 @@
                 "v1",
                 "configs"
               ]
-            }
+            },
+            "description": "Core config read for the tenant surface — `general` + `contacts` + `mobile` sections only. Each entry is trimmed to `{type, value, display_name}` (`validation`, `section` and `key` are stripped; the map is still keyed by config key).\n\nSame numeric casting as the admin surface: `boolean` -> `0`/`1`, `number` -> float."
           }
         },
         {
@@ -17381,7 +17382,8 @@
                 "v1",
                 "settings"
               ]
-            }
+            },
+            "description": "Tenant Admin surface: writes the acting tenant’s own row. The tenant id is resolved from the JWT — there is no `{id}` segment and a `tenant_id` in the body is stripped.\n\n- Only keys flagged `tenant_writable` in `settings_registry.tenant` may be written. A registered-but-admin-only key (`vendor_product_auto_publish`) is **422** (`... can only be changed by a platform administrator.`), not a silent drop.\n- Unknown key -> 422; empty body -> 422.\n- The `shipping_origin_*` trio is validated as a unit (see the Admin equivalent).\n- Booleans accept `true`/`false`, `1`/`0` or `\"1\"`/`\"0\"`.\n- Success is message-only: no `data` payload."
           }
         },
         {
