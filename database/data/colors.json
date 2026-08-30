@@ -1,0 +1,170 @@
+[
+    {
+        "code": "#000000",
+        "translations": { "en": "Black", "ar": "أسود" }
+    },
+    {
+        "code": "#000080",
+        "translations": { "en": "Navy", "ar": "كحلي" }
+    },
+    {
+        "code": "#0000FF",
+        "translations": { "en": "Blue", "ar": "أزرق" }
+    },
+    {
+        "code": "#008080",
+        "translations": { "en": "Teal", "ar": "فيروزي" }
+    },
+    {
+        "code": "#00FF00",
+        "translations": { "en": "Green", "ar": "أخضر" }
+    },
+    {
+        "code": "#00FFFF",
+        "translations": { "en": "Cyan", "ar": "سماوي" }
+    },
+    {
+        "code": "#228B22",
+        "translations": { "en": "Forest Green", "ar": "أخضر غابات" }
+    },
+    {
+        "code": "#32CD32",
+        "translations": { "en": "Lime", "ar": "ليموني" }
+    },
+    {
+        "code": "#36454F",
+        "translations": { "en": "Charcoal", "ar": "فحمي" }
+    },
+    {
+        "code": "#40E0D0",
+        "translations": { "en": "Turquoise", "ar": "تركواز" }
+    },
+    {
+        "code": "#4B0082",
+        "translations": { "en": "Indigo", "ar": "نيلي" }
+    },
+    {
+        "code": "#708090",
+        "translations": { "en": "Slate", "ar": "رمادي أردوازي" }
+    },
+    {
+        "code": "#800000",
+        "translations": { "en": "Maroon", "ar": "كستنائي" }
+    },
+    {
+        "code": "#800020",
+        "translations": { "en": "Burgundy", "ar": "بورجوندي" }
+    },
+    {
+        "code": "#800080",
+        "translations": { "en": "Purple", "ar": "بنفسجي" }
+    },
+    {
+        "code": "#808000",
+        "translations": { "en": "Olive", "ar": "زيتوني" }
+    },
+    {
+        "code": "#808080",
+        "translations": { "en": "Gray", "ar": "رمادي" }
+    },
+    {
+        "code": "#87CEEB",
+        "translations": { "en": "Sky Blue", "ar": "أزرق سماوي" }
+    },
+    {
+        "code": "#98FF98",
+        "translations": { "en": "Mint", "ar": "نعناعي" }
+    },
+    {
+        "code": "#A52A2A",
+        "translations": { "en": "Brown", "ar": "بني" }
+    },
+    {
+        "code": "#B76E79",
+        "translations": { "en": "Rose Gold", "ar": "ذهبي وردي" }
+    },
+    {
+        "code": "#C0C0C0",
+        "translations": { "en": "Silver", "ar": "فضي" }
+    },
+    {
+        "code": "#C3B091",
+        "translations": { "en": "Khaki", "ar": "كاكي" }
+    },
+    {
+        "code": "#CCCCCC",
+        "translations": { "en": "Multicolor", "ar": "متعدد الألوان" }
+    },
+    {
+        "code": "#D2B48C",
+        "translations": { "en": "Tan", "ar": "أسمر فاتح" }
+    },
+    {
+        "code": "#DDA0DD",
+        "translations": { "en": "Plum", "ar": "برقوقي" }
+    },
+    {
+        "code": "#E0115F",
+        "translations": { "en": "Ruby", "ar": "روبي" }
+    },
+    {
+        "code": "#E6E6FA",
+        "translations": { "en": "Lavender", "ar": "لافندر" }
+    },
+    {
+        "code": "#F5F5DC",
+        "translations": { "en": "Beige", "ar": "بيج" }
+    },
+    {
+        "code": "#F7E7CE",
+        "translations": { "en": "Champagne", "ar": "شampagne" }
+    },
+    {
+        "code": "#FAF9F6",
+        "translations": { "en": "Off White", "ar": "أبيض عاجي" }
+    },
+    {
+        "code": "#FF0000",
+        "translations": { "en": "Red", "ar": "أحمر" }
+    },
+    {
+        "code": "#FF00FF",
+        "translations": { "en": "Magenta", "ar": "أرجواني" }
+    },
+    {
+        "code": "#FF7F50",
+        "translations": { "en": "Coral", "ar": "مرجاني" }
+    },
+    {
+        "code": "#FFDB58",
+        "translations": { "en": "Mustard", "ar": "خردلي" }
+    },
+    {
+        "code": "#FFD700",
+        "translations": { "en": "Gold", "ar": "ذهبي" }
+    },
+    {
+        "code": "#FFDAB9",
+        "translations": { "en": "Peach", "ar": "خوخي" }
+    },
+    {
+        "code": "#FFA500",
+        "translations": { "en": "Orange", "ar": "برتقالي" }
+    },
+    {
+        "code": "#FFC0CB",
+        "translations": { "en": "Pink", "ar": "وردي" }
+    },
+    {
+        "code": "#FFFDD0",
+        "translations": { "en": "Cream", "ar": "كريمي" }
+    },
+    {
+        "code": "#FFFF00",
+        "translations": { "en": "Yellow", "ar": "أصفر" }
+    },
+    {
+        "code": "#FFFFFF",
+        "translations": { "en": "White", "ar": "أبيض" }
+    }
+]

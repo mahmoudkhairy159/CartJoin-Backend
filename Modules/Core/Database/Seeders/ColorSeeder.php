@@ -1,9 +1,12 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Modules\Core\Database\Seeders;
 
 use Database\Seeders\Concerns\ReportsSeederStatistics;
 use Illuminate\Database\Seeder;
+use Illuminate\Support\Facades\DB;
 use Modules\Core\App\Models\Color;
 
 class ColorSeeder extends Seeder
@@ -15,234 +18,83 @@ class ColorSeeder extends Seeder
      */
     public function run(): void
     {
-        $this->seedColors();
+        $filePath = database_path('data/colors.json');
+
+        if (! is_file($filePath)) {
+            $this->command?->error('ColorSeeder: database/data/colors.json is missing.');
+
+            return;
+        }
+
+        $definitions = json_decode((string) file_get_contents($filePath), true);
+
+        if (! is_array($definitions)) {
+            $this->command?->error('ColorSeeder: colors.json could not be decoded.');
+
+            return;
+        }
+
+        $seeded = 0;
+        $skipped = 0;
+        $seenCodes = [];
+
+        foreach ($definitions as $row) {
+            $code = $this->normalizeCode((string) ($row['code'] ?? ''));
+
+            if ($code === '') {
+                $skipped++;
+                $this->command?->warn('ColorSeeder: skipping row — missing code.');
+
+                continue;
+            }
+
+            if (isset($seenCodes[$code])) {
+                $skipped++;
+                $this->command?->warn("ColorSeeder: skipping duplicate code {$code} in JSON.");
+
+                continue;
+            }
+
+            $enTitle = trim((string) ($row['translations']['en'] ?? ''));
+            $arTitle = trim((string) ($row['translations']['ar'] ?? ''));
+
+            if ($enTitle === '' || $arTitle === '') {
+                $skipped++;
+                $this->command?->warn("ColorSeeder: skipping {$code} — missing en/ar title.");
+
+                continue;
+            }
+
+            $color = Color::updateOrCreate(
+                ['code' => $code],
+                ['code' => $code]
+            );
+
+            $color->translateOrNew('en')->title = $enTitle;
+            $color->translateOrNew('ar')->title = $arTitle;
+            $color->save();
+
+            $seenCodes[$code] = true;
+            $seeded++;
+        }
 
         $this->seedStatistics('ColorSeeder', [
-            'Rows in colors table' => Color::count(),
+            'Definitions in JSON' => count($definitions),
+            'Seeded with en+ar titles' => $seeded,
+            'Skipped rows' => $skipped,
+            'Rows in colors' => Color::count(),
+            'Translation rows' => DB::table('color_translations')->count(),
         ]);
     }
 
-    /**
-     * Seed the colors table with initial data
-     */
-    public function seedColors(): void
+    private function normalizeCode(string $code): string
     {
-        $colors = [
-            [
-                'title' => [
-                    'en' => 'Red',
-                    'ar' => 'أحمر',
-                ],
-                'code' => '#FF0000',
-            ],
-            [
-                'title' => [
-                    'en' => 'Blue',
-                    'ar' => 'أزرق',
-                ],
-                'code' => '#0000FF',
-            ],
-            [
-                'title' => [
-                    'en' => 'Green',
-                    'ar' => 'أخضر',
-                ],
-                'code' => '#00FF00',
-            ],
-            [
-                'title' => [
-                    'en' => 'Yellow',
-                    'ar' => 'أصفر',
-                ],
-                'code' => '#FFFF00',
-            ],
-            [
-                'title' => [
-                    'en' => 'Black',
-                    'ar' => 'أسود',
-                ],
-                'code' => '#000000',
-            ],
-            [
-                'title' => [
-                    'en' => 'White',
-                    'ar' => 'أبيض',
-                ],
-                'code' => '#FFFFFF',
-            ],
-            [
-                'title' => [
-                    'en' => 'Purple',
-                    'ar' => 'بنفسجي',
-                ],
-                'code' => '#800080',
-            ],
-            [
-                'title' => [
-                    'en' => 'Orange',
-                    'ar' => 'برتقالي',
-                ],
-                'code' => '#FFA500',
-            ],
-            [
-                'title' => [
-                    'en' => 'Pink',
-                    'ar' => 'وردي',
-                ],
-                'code' => '#FFC0CB',
-            ],
-            [
-                'title' => [
-                    'en' => 'Brown',
-                    'ar' => 'بني',
-                ],
-                'code' => '#A52A2A',
-            ],
-            [
-                'title' => [
-                    'en' => 'Gray',
-                    'ar' => 'رمادي',
-                ],
-                'code' => '#808080',
-            ],
-            [
-                'title' => [
-                    'en' => 'Gold',
-                    'ar' => 'ذهبي',
-                ],
-                'code' => '#FFD700',
-            ],
-            [
-                'title' => [
-                    'en' => 'Silver',
-                    'ar' => 'فضي',
-                ],
-                'code' => '#C0C0C0',
-            ],
-            [
-                'title' => [
-                    'en' => 'Beige',
-                    'ar' => 'بيج',
-                ],
-                'code' => '#F5F5DC',
-            ],
-            [
-                'title' => [
-                    'en' => 'Navy',
-                    'ar' => 'كحلي',
-                ],
-                'code' => '#000080',
-            ],
-            [
-                'title' => [
-                    'en' => 'Teal',
-                    'ar' => 'فيروزي',
-                ],
-                'code' => '#008080',
-            ],
-            [
-                'title' => [
-                    'en' => 'Maroon',
-                    'ar' => 'كستنائي',
-                ],
-                'code' => '#800000',
-            ],
-            [
-                'title' => [
-                    'en' => 'Olive',
-                    'ar' => 'زيتوني',
-                ],
-                'code' => '#808000',
-            ],
-            [
-                'title' => [
-                    'en' => 'Cyan',
-                    'ar' => 'سماوي',
-                ],
-                'code' => '#00FFFF',
-            ],
-            [
-                'title' => [
-                    'en' => 'Magenta',
-                    'ar' => 'أرجواني',
-                ],
-                'code' => '#FF00FF',
-            ],
-            [
-                'title' => [
-                    'en' => 'Lime',
-                    'ar' => 'ليموني',
-                ],
-                'code' => '#00FF00',
-            ],
-            [
-                'title' => [
-                    'en' => 'Indigo',
-                    'ar' => 'نيلي',
-                ],
-                'code' => '#4B0082',
-            ],
-            [
-                'title' => [
-                    'en' => 'Burgundy',
-                    'ar' => 'بورجوندي',
-                ],
-                'code' => '#800020',
-            ],
-            [
-                'title' => [
-                    'en' => 'Coral',
-                    'ar' => 'مرجاني',
-                ],
-                'code' => '#FF7F50',
-            ],
-            [
-                'title' => [
-                    'en' => 'Turquoise',
-                    'ar' => 'فيروزي',
-                ],
-                'code' => '#40E0D0',
-            ],
-            [
-                'title' => [
-                    'en' => 'Lavender',
-                    'ar' => 'لافندر',
-                ],
-                'code' => '#E6E6FA',
-            ],
-            [
-                'title' => [
-                    'en' => 'Mint',
-                    'ar' => 'نعناعي',
-                ],
-                'code' => '#98FF98',
-            ],
-            [
-                'title' => [
-                    'en' => 'Peach',
-                    'ar' => 'خوخي',
-                ],
-                'code' => '#FFDAB9',
-            ],
-            [
-                'title' => [
-                    'en' => 'Ruby',
-                    'ar' => 'روبي',
-                ],
-                'code' => '#E0115F',
-            ],
-        ];
+        $code = strtoupper(trim($code));
 
-        foreach ($colors as $color) {
-            $colorModel = Color::create([
-                'code' => $color['code'],
-                'ar' => [
-                    'title' => $color['title']['ar'],
-                ],
-                'en' => [
-                    'title' => $color['title']['en'],
-                ],
-            ]);
+        if ($code === '') {
+            return '';
         }
+
+        return str_starts_with($code, '#') ? $code : '#'.$code;
     }
 }

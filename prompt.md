@@ -1,463 +1,354 @@
-# Postman Collections Updater Prompt
+# Prompt: Integrate `Modules/Core` Admin API into the Angular Platform Admin Dashboard
 
-You are a senior Laravel 12 API documentation and Postman collection maintainer working in this repository:
+You are implementing **Phase 6 — Core (Configs, Tags, Colors)** for the Platform Admin Angular app. The backend lives in this repository (`Laravel-Multitenancy-Ecommerce-Single-DB`). Your job is to wire the **`admin-api`** surface of `Modules/Core` into the existing Angular project while keeping the UI visually and structurally consistent with every other admin screen, reusing shared building blocks, and avoiding duplicated HTTP/UI logic.
 
-`CartJoin `
+---
 
-Your task is to make all Postman collections fully up to date, organized, complete, and frontend-ready.
+## 1. Scope
 
-## Primary Goal
+### In scope (this task)
 
-Update the Postman collections under:
+| Resource | Base path | Screens |
+| -------- | --------- | ------- |
+| **Platform configs** (singleton) | `/configs` | Settings form (sectioned, not CRUD) |
+| **Tags** | `/tags` | List, create, edit, optional detail |
+| **Colors** | `/colors` | Swatch list, create, edit, optional detail |
 
-- `documentation/postman/Admin APIs.postman_collection.json`
-- `documentation/postman/Tenant APIs.postman_collection.json`
-- `documentation/postman/User APIs.postman_collection.json`
-- `documentation/postman/Vendor APIs.postman_collection.json`
+All routes use guard **`admin-api`**, prefix **`/api/admin/v1`**, nav group **Platform**.
 
-The collections must accurately include all current API endpoints from the Laravel modules, including:
+### Out of scope (same module, separate tasks)
 
-- Correct routes and methods
-- Correct grouping by surface, module, and resource
-- Query parameters, especially filters from model filter classes
-- Request bodies from Form Request validation rules
-- Frontend-facing validation notes
-- Enum allowed values from actual PHP enum classes
-- Clear descriptions for frontend developers
-- No stale or duplicate endpoints
+- `/import-templates` — separate feature
+- `/presigned-upload` — shared core service (wire only if a form needs uploads; configs `logo`/`logo_light` are **read-only** until backend adds multipart support)
 
-## Required Repository Rules
+### Hard rules
 
-Before editing Postman files, read and follow:
+1. **The backend is the contract.** Read route files, controllers, Form Requests, and API Resources — never invent fields, endpoints, or permission keys.
+2. **Do not duplicate code.** One API service per resource; one set of shared UI primitives; one list/form pattern reused from earlier phases (Admins, Geo, Currencies).
+3. **UI consistency is mandatory.** Every screen must use the same layout shell, page header, table/filter patterns, form spacing, loading/error/empty states, and permission gating as existing features.
+4. **Components never call `HttpClient` directly.** All server access goes through typed feature API services extending core abstractions.
 
-- `AGENTS.md`
-- `.specify/memory/constitution.md`
-- `.specify/memory/tech-stack.md`
-- `.specify/memory/project.md`
-- `.specify/memory/product.md`
-- `documentation/README.md`
-- `documentation/api-reference.md`
-- `documentation/business-rules.md`
-- `documentation/ai-context.md`
-- Relevant `documentation/modules/*.md`
-- Existing Postman builder and verifier scripts under `documentation/postman/`
+---
 
-Respect all repository constraints:
+## 2. Backend sources of truth (read before coding)
 
-- Do not run the Laravel test suite unless explicitly instructed.
-- Do not run `composer install`, `php artisan key:generate`, or destructive commands.
-- Tenant isolation is absolute.
-- `tenant_id` must come from resolved context, authenticated claims, domain/subdomain, or validated headers, never from frontend request bodies unless an existing, valid endpoint explicitly requires it.
-- Cross-tenant resource access returns 404, not 403.
-- Vendor-facing requests are dual-scoped by `vendor_id` and current tenant workspace.
-- Use the existing Postman script patterns where possible instead of large manual JSON edits.
+Inspect these paths in **this repo** — they override any prose documentation:
 
-## Source Files To Inspect
+| Purpose | Path |
+| ------- | ---- |
+| Routes | `Modules/Core/routes/admin-api.php` |
+| Controllers | `Modules/Core/App/Http/Controllers/Admin/{CoreConfigController,TagController,ColorController}.php` |
+| Form Requests | `Modules/Core/App/Http/Requests/Admin/{CoreConfig,Tags,Color}/` |
+| API Resources | `Modules/Core/App/resources/Admin/{CoreConfig,Tag,Color}/` |
+| Filters | `Modules/Core/App/Filters/{TagFilter,ColorFilter}.php` |
+| ACL keys | `Modules/Core/config/acl.php` |
+| Config registry (48 keys) | `Modules/Core/config/core_config.php` |
+| Base CRUD behaviour | `Modules/BaseModule/App/Http/Controllers/BaseController.php` |
+| Response envelope | `app/Traits/ApiResponseTrait.php` |
+| Postman (sanity check) | `documentation/postman/Admin APIs.postman_collection.json` |
 
-Inspect the live code, not only documentation.
+### Verified frontend spec (follow every constraint)
 
-Use these sources:
+Read **`frontend-documentation/features/core-config.md`** end-to-end. It documents 20 verified contract constraints. The most important ones for implementation:
 
-- Route files:
-  - `Modules/*/routes/admin-api.php`
-  - `Modules/*/routes/tenant-api.php`
-  - `Modules/*/routes/api.php`
-  - Any vendor-facing route files if present
-- Controllers:
-  - `Modules/*/App/Http/Controllers/**`
-- Form Requests:
-  - `Modules/*/App/Http/Requests/**`
-- Model Filters:
-  - `Modules/*/App/Filters/**`
-- Enums:
-  - `Modules/*/App/Enums/**`
-- API Resources when needed for response context:
-  - `Modules/*/App/Http/Resources/**`
-  - `Modules/*/App/Http/resources/**`
-- ACL files when useful for auth/permission descriptions:
-  - `Modules/*/config/acl.php`
-  - `Modules/*/config/tenant_acl.php`
-  - `Modules/*/config/vendor_acl.php`
-- Existing Postman scripts:
-  - `documentation/postman/_build_admin.cjs`
-  - `documentation/postman/_build_tenant.cjs`
-  - `documentation/postman/_build_user.cjs`
-  - `documentation/postman/_build_vendor.cjs`
-  - `documentation/postman/_verify_routes.cjs`
+| # | Constraint | Frontend impact |
+| - | ---------- | --------------- |
+| 1 | Configs is a **singleton**, not CRUD | Do **not** extend `CrudApiService` for configs |
+| 2 | `PUT /configs` is a **sparse patch**; unknown keys → 422 | Send **only dirty keys** |
+| 3 | `GET /configs` response **is the form schema** | Build settings UI generically from `type`, `section`, `validation` |
+| 4 | Config `value` types are heterogeneous (`"0"` vs `0`) | Normalize at DTO boundary by `type` |
+| 5 | `/configs/tenant-terms` and `/client-terms` are **unauthenticated** | Exempt from auth interceptor expectations |
+| 6 | File configs (`logo`, `logo_light`) are **read-only** on admin | Preview only; never include in patch |
+| 9 | Tag update: never send `id` in body | Payload = `{ name, is_active }` only |
+| 10 | Color `code` has no server format/uniqueness | Client-side hex validation |
+| 11 | Colors have no `is_active` or timestamps | No status chips or date columns |
+| 13 | Tag filters: `search`, `isActive`; Color filters: `title`, `code` (no `search`) | Wire filter bar accordingly |
+| 14 | Dropdowns paginate (default 10) | Always pass explicit `per_page` |
+| 15 | Never send `sortBy` on colors | Whitelist lacks usable columns |
+| 16 | Mutations return message-only (no `data`) | Refetch after success |
+| 17 | Cache reference data with `shareReplay(1)` | Invalidate on mutation |
 
-## Collection Assignment
+Also read **`frontend-documentation/frontend-implementation-plan.md`** for architecture (§1–§9), shared components (§9), route/guard shape (§7), and Phase 6 exit criteria (§11).
 
-Place every endpoint in the correct Postman collection:
+---
 
-- Admin routes using `/api/admin/v1/...` or `admin-api` guard go in `Admin APIs.postman_collection.json`.
-- Tenant routes using `/api/tenant/v1/...` or `tenant-api` guard go in `Tenant APIs.postman_collection.json`.
-- User/customer routes using `/api/user/v1/...` or `user-api` guard go in `User APIs.postman_collection.json`.
-- Vendor routes using `/api/vendor/v1/...` or `vendor-api` guard go in `Vendor APIs.postman_collection.json`.
+## 3. Angular architecture (do not reinvent)
 
-If a route's surface is ambiguous, inspect the route middleware, route prefix, controller namespace, and module documentation before deciding.
+Follow the established layered structure:
 
-## Folder Organization
-
-Organize each collection by module and resource.
-
-Use deterministic folder names such as:
-
-- `Product / Products`
-- `Product / Categories`
-- `Product / Brands`
-- `Order / Orders`
-- `Order / Order Items`
-- `Payment / Payments`
-- `Payment / Webhooks`
-- `Wallet / Wallets`
-- `Wallet / Transactions`
-- `Shipping / Shipping Methods`
-- `Vendor / Vendor Approvals`
-
-Rules:
-
-- Keep folder names consistent across collections.
-- Avoid duplicate folders for the same resource.
-- Keep endpoint names concise and action-oriented.
-- Use names such as:
-  - `List Products`
-  - `Create Product`
-  - `Show Product`
-  - `Update Product`
-  - `Delete Product`
-  - `Export Orders`
-  - `Approve Vendor`
-
-## Endpoint Requirements
-
-For every request, ensure Postman has:
-
-- Correct HTTP method
-- Correct URL path
-- Correct path variables
-- Correct collection/environment variables
-- Correct auth headers
-- Correct tenant/vendor headers where applicable
-- Correct request body for write endpoints
-- Correct query parameters for list/filter endpoints
-- Clear request description
-- Useful examples where practical
-
-Use environment variables consistently. Prefer existing variables already used by the collections, such as:
-
-- `{{baseUrl}}`
-- `{{adminToken}}`
-- `{{tenantToken}}`
-- `{{userToken}}`
-- `{{vendorToken}}`
-- `{{tenantId}}`
-- `{{vendorId}}`
-
-Do not invent incompatible variable names if the collection already uses a convention.
-
-## Query Parameters And Filters
-
-For every list/index/search endpoint, inspect the matching model filter class.
-
-Typical location:
-
-`Modules/<Module>/App/Filters/<Entity>Filter.php`
-
-Add every supported filter as a Postman query parameter.
-
-Rules:
-
-- Query parameter names must be camelCase for frontend usage.
-- If the backend filter method or column is snake_case, expose/document the frontend query parameter in camelCase.
-- In the query parameter description, mention the backend mapping when useful.
-- Include common list parameters where supported by the controller/service/repository pattern:
-  - `page`
-  - `perPage`
-  - `search`
-  - `sortBy`
-  - `sortDirection`
-  - `createdFrom`
-  - `createdTo`
-  - `updatedFrom`
-  - `updatedTo`
-  - `status`
-  - `isActive`
-- Do not add unsupported filters just because they are common.
-- If a filter is documented but not implemented, note the mismatch in the final report instead of silently adding it.
-
-Each query parameter description must explain:
-
-- What it filters
-- Expected type
-- Example value
-- Whether it is optional or required
-- Backend field/method mapping if relevant
-- Any constraints
-- Available enum values if applicable
-
-Example query parameter description:
-
-```text
-Filter by order status. Type: integer. Optional. Allowed values: 1 = Pending, 2 = Confirmed, 3 = Shipped, 4 = Delivered, 5 = Cancelled.
+```
+Feature components (smart)  →  inject feature API services + signals
+Shared UI (dumb)          →  page-header, data-table, filter-bar, dialogs, …
+Feature API services      →  extend CrudApiService<T> (except configs)
+Core                      →  ApiClient, interceptors, auth, permissions, guards
+Generated                 →  permission-keys.ts (use configs.*, tags.*, colors.*)
 ```
 
-Example camelCase mapping description:
+### Decisions already settled
 
-```text
-Filter by minimum order total. Type: decimal string. Optional. Frontend param: minTotal. Backend filter maps to min_total.
+- Angular **22**, standalone, **zoneless**, **CSR SPA** (no SSR)
+- **Signals** for component state; **RxJS** only at HTTP boundary
+- **Angular Material 22** + Tagus-derived SCSS tokens
+- Runtime **i18n** (`en`/`ar`) + RTL — not `@angular/localize`
+- Pagination envelope: normalize to `Paginated<T>.items` via `ApiClient` (backend uses `data.data[]` + `pagination`, not `items[]`)
+
+### Environment
+
+```ts
+apiBaseUrl: 'http://localhost:8000/api/admin/v1'
 ```
 
-## Request Bodies
+---
 
-For every write endpoint, inspect the corresponding Form Request class.
+## 4. Folder structure to add
 
-This includes:
+Place new code under `src/app/features/core/` (or split as `core-config/`, `tags/`, `colors/` if that matches existing features):
 
-- `POST`
-- `PUT`
-- `PATCH`
-- Any custom action that accepts a body
-
-Typical locations:
-
-- `Modules/<Module>/App/Http/Requests/Admin/<Entity>/Store<Entity>Request.php`
-- `Modules/<Module>/App/Http/Requests/Admin/<Entity>/Update<Entity>Request.php`
-- `Modules/<Module>/App/Http/Requests/Tenant/<Entity>/Store<Entity>Request.php`
-- `Modules/<Module>/App/Http/Requests/Tenant/<Entity>/Update<Entity>Request.php`
-- `Modules/<Module>/App/Http/Requests/Api/<Entity>/Store<Entity>Request.php`
-- `Modules/<Module>/App/Http/Requests/Api/<Entity>/Update<Entity>Request.php`
-
-For each write endpoint:
-
-- Add a complete JSON request body example.
-- Include all accepted attributes.
-- Use camelCase frontend-facing field names if the API accepts them.
-- Preserve snake_case only where the actual API requires snake_case.
-- Do not include server-controlled fields.
-- Do not include `tenant_id` unless the endpoint explicitly and validly accepts it.
-- Do not include authenticated actor IDs that are derived from auth context.
-- Use realistic example values.
-- Use enum values from real enum classes.
-
-## Request Body Validation Notes
-
-For each request body field, add frontend-facing validation notes in the request description.
-
-Validation notes must include:
-
-- Field name
-- Type
-- Required, nullable, optional, sometimes, prohibited, or conditional status
-- Min/max limits
-- Format rules
-- Array/object shape
-- File upload rules
-- Relationship/existence rules
-- Tenant-scoped uniqueness rules
-- Enum allowed values
-- Conditional rules such as `required_if`, `required_without`, `exclude_if`
-- Money formatting rules where applicable
-- Date/time format and timezone expectations if known
-
-Example:
-
-```text
-Request body validation:
-
-- name: required string, max 255 characters.
-- slug: optional string, max 255 characters, unique per tenant.
-- status: required integer. Allowed values: 1 = Active, 2 = Inactive.
-- price: required decimal, minimum 0, format DECIMAL(10,2). Frontend should send a decimal string or fixed two-decimal value, not a floating-point calculation result.
-- categoryId: required integer, must reference an existing category in the current tenant.
+```
+src/app/features/core/
+├── core.routes.ts                    # lazy routes for /configs, /tags, /colors
+├── models/
+│   ├── core-config.models.ts         # CoreConfigEntry, CoreConfigMap, TermsDocument
+│   ├── tag.models.ts                 # Tag, TagPayload, TagListQuery
+│   └── color.models.ts               # Color, ColorPayload, ColorListQuery
+├── services/
+│   ├── core-config-api.service.ts    # NOT CrudApiService — singleton settings API
+│   ├── tags-api.service.ts           # extends CrudApiService<Tag, TagPayload, TagListQuery>
+│   └── colors-api.service.ts         # extends CrudApiService<Color, ColorPayload, ColorListQuery>
+├── configs/
+│   ├── configs-page.component.ts     # registry-driven settings form
+│   └── configs-page.component.html
+├── tags/
+│   ├── tag-list.component.ts
+│   ├── tag-form.component.ts         # create + edit (shared)
+│   └── tag-detail.component.ts       # optional
+└── colors/
+    ├── color-list.component.ts       # swatch grid, not plain table
+    ├── color-form.component.ts
+    └── color-detail.component.ts     # optional
 ```
 
-If validation is built dynamically in a request class, inspect helper methods and related classes before documenting it.
+Register routes in `app.routes.ts` and sidebar entries in `layout/navigation/nav.config.ts` under **Platform**, each gated by `*.show` permission.
 
-## Enums
+---
 
-For every enum-backed field:
+## 5. API services (no duplication)
 
-1. Inspect the actual PHP enum class.
-2. Use the enum's real backing values.
-3. Use `label()` output where available.
-4. Add the allowed values to:
-   - Query parameter descriptions
-   - Request body validation notes
-   - Example request bodies
-   - Endpoint descriptions where useful
+### 5.1 `CoreConfigApiService` — singleton pattern
 
-Do not guess enum values from names.
+```ts
+@Injectable({ providedIn: 'root' })
+export class CoreConfigApiService {
+  private cache$?: Observable<CoreConfigMap>;
 
-Use this style:
-
-```text
-Allowed values: 1 = Pending, 2 = Approved, 3 = Rejected.
-```
-
-If an enum has helper methods such as `toArray()`, `getValues()`, `getNames()`, or `label()`, use them to confirm the public meaning of each value.
-
-## Request Descriptions
-
-Every request must have a clear, concise description useful to frontend developers.
-
-Each description should include:
-
-- What the endpoint does
-- Which actor/surface uses it
-- Required guard/auth context
-- Required headers
-- Tenant behavior
-- Vendor workspace behavior, if relevant
-- Important business rules
-- Query filter notes for list endpoints
-- Validation notes for write endpoints
-- Expected high-level response shape
-
-Use tenant-isolation language where relevant:
-
-```text
-Tenant-scoped endpoint. Resources are resolved only within the current tenant context. Cross-tenant resource access returns 404.
-```
-
-For vendor endpoints, include:
-
-```text
-Vendor-scoped endpoint. Request is scoped to the authenticated vendor admin and the active tenant workspace selected by `X-Tenant-ID`. The tenant-vendor relationship must be approved.
-```
-
-For admin endpoints, include platform scope when relevant:
-
-```text
-Platform-admin endpoint. Requires admin authentication and the configured permission middleware for this action.
-```
-
-## Headers And Auth
-
-Ensure auth and context headers are present and documented.
-
-Admin endpoints:
-
-- `Authorization: Bearer {{adminToken}}`
-
-Tenant endpoints:
-
-- `Authorization: Bearer {{tenantToken}}`
-- Add tenant context headers only if the implementation requires them.
-
-User endpoints:
-
-- `Authorization: Bearer {{userToken}}` when authenticated.
-- Guest endpoints should not require auth headers.
-
-Vendor endpoints:
-
-- `Authorization: Bearer {{vendorToken}}`
-- `X-Tenant-ID: {{tenantId}}` where required for active tenant workspace selection.
-
-Do not add auth headers to public endpoints unless the route middleware requires authentication.
-
-## Path Variables
-
-For every path parameter:
-
-- Use a clear variable name.
-- Add example values.
-- Add a description.
-- Mention whether the resource is tenant-scoped, vendor-scoped, or platform-scoped.
-
-Example:
-
-```text
-product: Product identifier or slug, resolved only within the current tenant context.
-```
-
-## Response Notes
-
-Where useful, describe the expected high-level response envelope.
-
-This project commonly uses:
-
-```json
-{
-  "data": {},
-  "success": true,
-  "statusCode": 200,
-  "message": "..."
+  getConfigs(): Observable<CoreConfigMap> { /* GET /configs; normalize values by type */ }
+  saveConfigs(patch: Record<string, unknown>): Observable<void> { /* PUT /configs; invalidate cache */ }
+  getTenantTerms(): Observable<TermsDocument> { /* GET /configs/tenant-terms; cache per locale */ }
+  getClientTerms(): Observable<TermsDocument> { /* GET /configs/client-terms; cache per locale */ }
 }
 ```
 
-Do not fabricate exact response payloads unless confirmed from resources/controllers.
+- Map boolean `0|1`, number, string, file URL at the service boundary (Constraint 4).
+- After every successful `saveConfigs`, invalidate config + terms caches (Constraint 17).
 
-## Script Strategy
+### 5.2 `TagsApiService` / `ColorsApiService` — extend `CrudApiService`
 
-Prefer improving the existing Postman builder scripts instead of editing generated collection JSON manually.
+```ts
+@Injectable({ providedIn: 'root' })
+export class TagsApiService extends CrudApiService<Tag, TagPayload, TagListQuery> {
+  protected readonly path = 'tags';
+  // listDropdown(perPage): GET /tags/list-dropdown?per_page=N
+}
+```
 
-If the scripts currently only build routes, enhance them conservatively so they can also capture or merge:
+```ts
+@Injectable({ providedIn: 'root' })
+export class ColorsApiService extends CrudApiService<Color, ColorPayload, ColorListQuery> {
+  protected readonly path = 'colors';
+  // Override filter serialization: title + code, never search
+  // Never append sortBy
+}
+```
 
-- Route metadata
-- Folder organization
-- Query params
-- Request body examples
-- Descriptions
-- Validation notes
-- Enum value notes
+**Reuse** `query-params.util.ts` for camelCase filters. **Reuse** `ApiClient` envelope unwrapping. Do not copy-paste HTTP logic from other features — extend the base class and override only where the contract differs.
 
-Keep script output deterministic:
+---
 
-- Stable ordering
-- Stable folder names
-- Stable request names
-- Stable JSON formatting
-- No duplicate requests
+## 6. Shared UI components (mandatory reuse)
 
-If full automation is too risky for a specific module, update the collection manually for that module and report why.
+Do **not** build one-off tables, dialogs, or form layouts. Use existing shared components from `src/app/shared/components/`:
 
-## Verification
+| Component | Use in Core feature |
+| --------- | ------------------- |
+| `page-header` | Every screen — title, breadcrumb, primary action (Create / Save) |
+| `data-table` | Tags list (columns: name, active chip, created_at, actions) |
+| `filter-bar` | Tags (`search`, `isActive`); Colors (`title`, `code`) |
+| `status-chip` | Tags `is_active` only |
+| `confirm-dialog` | Tag/color delete |
+| `translatable-input` | Colors — bind to **`title`**, not `name` (`en.title`, `ar.title`) |
+| `empty-state` / `error-state` / skeleton loaders | All list and form loading paths |
+| `not-found-state` | Edit/detail when API returns 404 |
+| `has-permission` directive | Hide Create / Edit / Delete / Save when lacking permission |
 
-After updating the collections:
+### New shared components to introduce (generalize for reuse)
 
-1. Compare all Laravel routes against the Postman collections.
-2. Verify no current API route is missing from the appropriate collection.
-3. Verify no stale route remains.
-4. Verify query params match model filters.
-5. Verify request bodies match Form Request validation rules.
-6. Verify enum values come from actual enum classes.
-7. Verify JSON is valid.
-8. Run only lightweight Postman validation/build scripts needed for this task.
-9. Do not run the Laravel test suite unless explicitly instructed.
+Build these in `src/app/shared/components/` so **Platform Settings** and **Feature Flags** can reuse them later:
 
-Useful verification targets may include:
+1. **`<app-settings-form>`** — registry-driven renderer:
+   - Groups entries by `section`
+   - Picks control by `type`: `string` → text/textarea/rich-text, `boolean` → switch, `number` → numeric, `file` → read-only preview
+   - Derives client validators from Laravel `validation` array
+   - Tracks dirty keys; emits sparse patch on save
+   - Rich-text override for `*_policy_*` and `terms_of_services_*` keys in `terms` / `client_terms` sections
 
-- `documentation/postman/_verify_routes.cjs`
-- Existing Postman build scripts
-- JSON parsing/format checks
-- Route-list comparison commands, if safe and already supported by the repo
+2. **`<app-color-swatch>`** — renders `code` as a chip + optional hex-validating picker (reused by Products later)
 
-## Final Report
+3. **`tag-select` / `color-select`** — thin wrappers around `<app-entity-select>` bound to `/list-dropdown` with `shareReplay(1)` cache and explicit `per_page`
 
-When finished, report:
+---
 
-- Which collections were updated
-- Which builder/verifier scripts were changed
-- How route coverage was verified
-- How filters were extracted
-- How request bodies and validation notes were extracted
-- How enum values were documented
-- Any endpoints that could not be documented completely
-- Any missing, ambiguous, or inconsistent validation/filter metadata discovered
-- Any follow-up recommendations
+## 7. Routes, guards, permissions
 
-Keep the final report concise, but include enough detail for a maintainer to trust the update.
+Follow the standard child-route shape used by Admins, Geo, Currencies:
 
-## Quality Bar
+```
+/configs              → settings form     permission: configs.show; Save gated on configs.update
+/tags                 → list              permission: tags.show
+/tags/create          → form              permission: tags.create; canDeactivate: unsavedChangesGuard
+/tags/:id             → detail (optional) permission: tags.show
+/tags/:id/edit        → form              permission: tags.update; canDeactivate: unsavedChangesGuard
+/colors               → list              permission: colors.show
+/colors/create        → form              permission: colors.create
+/colors/:id/edit      → form              permission: colors.update
+```
 
-The work is complete only when:
+Permission keys (from `Modules/Core/config/acl.php`):
 
-- Collections match the live API routes.
-- Folder organization is consistent and easy to navigate.
-- Frontend developers can understand request bodies without opening Laravel Form Request classes.
-- Frontend developers can understand available list filters without opening model filter classes.
-- Enum-backed fields show real allowed values.
-- Tenant and vendor scoping rules are visible in descriptions.
-- Generated JSON is valid.
-- The update is deterministic and maintainable.
+- `configs.show`, `configs.update`
+- `tags.show`, `tags.create`, `tags.update`, `tags.destroy`
+- `colors.show`, `colors.create`, `colors.update`, `colors.destroy`
+
+When user has `configs.show` but not `configs.update`, render the settings form **read-only** (not hidden). Route-level 403 → `/forbidden`; action-level 403 → disable controls.
+
+---
+
+## 8. Screen behaviour (match existing app pages)
+
+Every screen must implement the same state machine as documented in `core-config.md` § Screen States:
+
+| Screen | Required states |
+| ------ | --------------- |
+| Configs | loading · error+retry · read-only · ready · dirty-tracking · submitting · 422 per-key · 500 preserving form · unsaved-changes guard |
+| Tags list | loading · error+retry · ready table · filters · empty · page recovery |
+| Tag form | loading (edit) · not-found · ready · submitting · 422 · unsaved-changes |
+| Colors list | loading · error+retry · swatch grid · filters · empty |
+| Color form | loading · not-found · picker+translatable tabs · submitting · 422 |
+
+**Visual consistency checklist** (compare side-by-side with an existing CRUD feature, e.g. Currencies or Geo):
+
+- Same `DashboardLayoutComponent` shell (sidebar + header + footer)
+- Same `page-header` spacing, button placement, and Material button variants
+- Same table row height, action icon buttons, and pagination footer
+- Same form field density, `mat-form-field` appearance, and section card borders
+- Same toast/snackbar pattern for mutation success messages
+- Same light/dark theme tokens from `_tokens.scss`
+- Same RTL behaviour: isolate LTR strings (`#FF5733`, URLs, phone numbers) with `dir="ltr"`
+
+---
+
+## 9. i18n
+
+- UI labels: `public/i18n/{en,ar}.json` — add keys for section headings (`general`, `contacts`, `mobile`, …) and config keys (keyed by backend `key`, fallback to English `display_name`)
+- Server toast messages: map from `core::app.{configs,tags,colors}.*` in `Modules/Core/lang/{en,ar}/app.php`
+- Do **not** render backend `display_name` directly in Arabic UI — it is English-only
+
+---
+
+## 10. Caching
+
+Implement per `frontend-implementation-plan.md` §6.7 and `core-config.md` Constraint 17:
+
+| Cache (shareReplay(1)) | Invalidate when |
+| ---------------------- | --------------- |
+| `GET /configs` map | Any `PUT /configs` |
+| Terms documents (per locale) | Config save affecting terms keys |
+| `GET /tags/list-dropdown` | Tag create/update/delete |
+| `GET /colors/list-dropdown` | Color create/update/delete |
+
+**Never cache** paginated `GET /tags` or `GET /colors` list responses.
+
+---
+
+## 11. Verification (before marking done)
+
+### Live backend smoke tests (first step)
+
+1. `GET /api/admin/v1/colors` returns **200** (sorted by `id`) — if 500, stop and report backend bug
+2. `GET /api/admin/v1/configs` returns full registry map
+3. Authenticated CRUD on tags works end-to-end
+
+### Unit tests (Vitest)
+
+- `core-config-api.service.spec.ts` — map shape, value normalization, sparse patch, terms caching
+- `tags-api.service.spec.ts` — paths, no `id` in update payload, filter keys
+- `colors-api.service.spec.ts` — `title`/`code` filters, no `sortBy`, `{locale}.title` payload
+
+### Component specs
+
+- Settings form: read-only without `configs.update`; boolean `"0"` renders off
+- Color form: rejects non-hex before submit
+- Unsaved-changes guard fires on dirty config key
+
+### Manual UI checklist
+
+- [ ] All three resources visible in sidebar under Platform (permission-filtered)
+- [ ] Tags list matches Currencies/Geo table UX
+- [ ] Colors list uses swatch grid (not a plain text table)
+- [ ] Config settings grouped by section with correct control types
+- [ ] Light + dark + RTL layouts verified
+- [ ] No duplicated HTTP or table markup vs sibling features
+
+---
+
+## 12. Anti-patterns (do NOT do these)
+
+- ❌ Copy-paste `HttpClient.get/post` into components
+- ❌ Hardcode the 48 config keys in templates — use registry-driven form
+- ❌ Extend `CrudApiService` for `/configs`
+- ❌ Send `id` in tag update body
+- ❌ Send `search` query param on colors
+- ❌ Send `sortBy` on colors
+- ❌ Include `logo` / `logo_light` in config patch
+- ❌ Build a custom table when `data-table` already exists
+- ❌ Create separate create/edit form components when one form component with route mode suffices
+- ❌ Invent permission keys not in `acl.php`
+
+---
+
+## 13. Reference implementations to mirror
+
+Before writing new code, **read** these existing feature implementations in the Angular app (same patterns, different domain):
+
+| Pattern | Mirror from |
+| ------- | ----------- |
+| CRUD list + filters + pagination | Geo or Currencies feature |
+| Create/edit shared form | Admins or Brands feature |
+| Permission-gated actions | Roles feature |
+| Dropdown select with cache | Currencies `/list-dropdown` usage |
+| Translatable fields | Any feature using `<app-translatable-input>` |
+
+If Phase 4 (Geo/Currencies) is not yet built, implement Core using the **documented** shared component APIs in `frontend-implementation-plan.md` §9 — do not fork alternate patterns.
+
+---
+
+## 14. Deliverables
+
+1. Feature routes registered and sidebar entries added (Platform group)
+2. Three API services with models and DTO normalization
+3. All screens listed in §1 with consistent UI/UX
+4. Three new reusable shared components (`settings-form`, `color-swatch`, tag/color selects)
+5. i18n keys for en/ar
+6. Vitest specs for services and critical component behaviour
+7. No duplicated HTTP, permission, or table logic vs existing features
+
+Work incrementally: **Tags first** (simplest CRUD, validates the pattern) → **Colors** (translatable + swatch) → **Configs** (singleton settings form). After each resource, compare visually against an existing admin page and fix any layout drift before proceeding.
