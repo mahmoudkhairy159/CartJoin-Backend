@@ -87,6 +87,8 @@ Phase 14 (Hardening):   RecommendationEngine (deferred), SupportTicket ✅, rate
 | Active scope | `app/Traits/HasActiveScope` | Apply `HasActiveScope` trait on models with `is_active` |
 | Track user actions | `Modules\Core\App\Traits\TracksUserActionsTrait` | Apply on models with `created_by_id/type`, `updated_by_id/type` |
 | Import preview | `app/Support/ImportPreviewService` | Use in import controllers before dispatching job |
+| Typed config registry | `Modules\Core\App\Support\ConfigRegistry` + `Modules\Core\App\Enums\ConfigValueType` | Any key/value registry declared in a config file (`core_config`, `settings_registry.*`). Never call `config('...')` for a registry directly — go through `ConfigRegistry` so the unknown-key rule stays in one place |
+| Registry-backed Form Request | `Modules\Core\App\Http\Requests\Concerns\ValidatesRegistryPayload` | `use` it, implement `registryPath()` + `registryUnknownKeyMessage()`, call `registryRules()` from `rules()` and `validateRegistryPayload()` from `withValidator()`. Gives per-key rules from the registry and a 422 (never a silent drop) on an unregistered key |
 | Notifications | `Modules\Notification\*` | Dispatch via existing notification infrastructure |
 | Permission check | `$admin->hasPermission('key')` | Use in controller `authorize()` or FormRequest |
 | ACL config | `Modules/<Name>/config/acl.php` (admin keys), `tenant_acl.php` (tenant keys), `vendor_acl.php` (vendor keys — Brand, VendorAdmin so far) | Defines permission keys for the permission seeders; there is **no global** `config/acl.php` |
@@ -158,6 +160,7 @@ the `auth:user-api` middleware.
 | Support ticket status | int-backed tinyInteger: `1=submitted`, `2=reviewing`, `3=resolved`, `4=rejected` (`SupportTicketStatus`) |
 | Support ticket priority | int-backed tinyInteger: `1=low`, `2=normal`, `3=high`, `4=urgent` (`SupportTicketPriority`) |
 | Support ticket visibility | int-backed tinyInteger: `1=public`, `2=internal` (`SupportTicketVisibility`) |
+| Config value type | string-backed: `string`, `boolean`, `number`, `file` (`Modules\Core\App\Enums\ConfigValueType`). String-backed by exception — the value is persisted in the `type` VARCHAR of `core_configs`/`platform_settings` and echoed on published API responses. Shared by Core's `core_config` and Settings' `settings_registry`; `CoreConfig::TYPE_*` are aliases of it |
 
 ## Queue Names
 

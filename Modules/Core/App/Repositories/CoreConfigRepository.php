@@ -4,10 +4,18 @@ namespace Modules\Core\App\Repositories;
 
 use Illuminate\Support\Facades\DB;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
+use Modules\Core\App\Enums\ConfigValueType;
 use Modules\Core\App\Models\CoreConfig;
+use Modules\Core\App\Support\ConfigRegistry;
 
 class CoreConfigRepository extends CustomBaseRepository
 {
+    /**
+     * Config path of the registry this repository is backed by, read through
+     * the shared ConfigRegistry accessor rather than a bare config() call.
+     */
+    public const REGISTRY = 'core_config';
+
     public function model(): string
     {
         return CoreConfig::class;
@@ -40,19 +48,32 @@ class CoreConfigRepository extends CustomBaseRepository
     /**
      * Cast a persisted config row's value to its declared registry type.
      *
-     * Single source of truth for value casting, shared by the admin registry
-     * read (getConfigs) and the section-filtered reads (getConfigsBySections).
-     * Booleans consistently cast to int on both surfaces so admin and
-     * tenant/user clients see the same JSON type for the same key.
+     * Shared by the admin registry read (getConfigs) and the section-filtered
+     * reads (getConfigsBySections), so admin and tenant/user clients see the
+     * same JSON type for the same key. The type-to-PHP mapping itself lives in
+     * ConfigValueType — the same enum the Settings registry uses. Core keeps
+     * the NUMERIC wire form (booleans as 0/1, numbers as float) that its
+     * clients are integrated against; see ConfigValueType::castNumeric().
+     *
+     * FILE is resolved here rather than in the enum because turning a stored
+     * path into a public URL needs the model instance.
      */
     private function castValue(CoreConfig $config): mixed
     {
-        return match ($config->type) {
-            CoreConfig::TYPE_FILE => $config->url,
-            CoreConfig::TYPE_BOOLEAN => (int) $config->value,
-            CoreConfig::TYPE_NUMBER => (float) $config->value,
-            default => $config->value,
-        };
+        if ($config->type === ConfigValueType::FILE->value) {
+            return $config->url;
+        }
+
+        $type = ConfigValueType::tryFrom((string) $config->type);
+
+        // A string (or unrecognised) type is passed through untouched, nulls
+        // included; a null boolean/number still collapses to 0 / 0.0 exactly
+        // as the previous inline match did.
+        if ($type === null || $type === ConfigValueType::STRING) {
+            return $config->value;
+        }
+
+        return $type->castNumeric((string) $config->value);
     }
 
     public function updateConfigs($requestConfigs)
@@ -76,7 +97,9 @@ class CoreConfigRepository extends CustomBaseRepository
                     'display_name' => $config['display_name'],
                 ];
 
-                if ($config['type'] == 'file') {
+                $type = ConfigValueType::tryFrom((string) $config['type']);
+
+                if ($type === ConfigValueType::FILE) {
                     $existing = $this->model->where('key', $key)->first();
 
                     $data['value'] = $this->uploadFile($requestConfig, CoreConfig::FILES_DIRECTORY);
@@ -86,7 +109,11 @@ class CoreConfigRepository extends CustomBaseRepository
                         $oldFiles[] = $existing->value;
                     }
                 } else {
-                    $data['value'] = $requestConfig;
+                    // normalizeForStorage, not a bare assignment: `(string) false`
+                    // is '' in PHP, so a client sending a JSON boolean would
+                    // otherwise persist an empty string. Same rule the Settings
+                    // registry applies — one implementation, in ConfigValueType.
+                    $data['value'] = $type?->normalizeForStorage($requestConfig) ?? $requestConfig;
                 }
 
                 $updates[] = $data;
@@ -110,7 +137,7 @@ class CoreConfigRepository extends CustomBaseRepository
 
     private function getConfigsArray()
     {
-        return config('core_config');
+        return ConfigRegistry::all(self::REGISTRY);
     }
 
     public function getAllTenantConfigs()

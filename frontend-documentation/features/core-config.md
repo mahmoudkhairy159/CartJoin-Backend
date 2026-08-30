@@ -1,5 +1,16 @@
 # Core — Configs, Tags, Colors — Platform
 
+> **2026-08-30 Core/Settings dedup — no frontend impact.** The backend merged
+> its two duplicate config-registry engines into one shared set of primitives
+> (`Modules/Core/App/Enums/ConfigValueType`, `Modules/Core/App/Support/ConfigRegistry`,
+> `Modules/Core/App/Http/Requests/Concerns/ValidatesRegistryPayload`), now used
+> by both `core_config` and the Settings module's `settings_registry`.
+> **Nothing on this surface changed**: same routes, same request bodies, same
+> response shapes, same casting (`boolean` → `0`/`1`, `number` → float), same
+> 422 on an unregistered key, same 200 no-op on an empty `PUT` body. Class-level
+> line references below may have shifted; behaviour did not.
+> `CoreConfig::TYPE_*` still exist as aliases of the new enum.
+
 > **2026-08-30 registry cleanup:** 9 keys were removed from the backend registry
 > (`map_iframe`, `google_maps_api_key`, `google_recaptcha_api_key`,
 > `google_analytics_clint_id`, `mobile_app_client_test_mode`,
@@ -133,10 +144,11 @@ on `configs.show`. Section tabs/accordions come from the response's own `section
 ### Configs
 
 ```ts
-type CoreConfigType = 'string' | 'boolean' | 'number' | 'file';   // CoreConfig.php:13-19
+type CoreConfigType = 'string' | 'boolean' | 'number' | 'file';   // ConfigValueType enum
 type CoreConfigSection =
   | 'general' | 'contacts' | 'mobile' | 'client_mobile'
-  | 'credentials' | 'terms' | 'client_terms';                     // CoreConfig.php:29-41
+  | 'terms' | 'client_terms';        // CoreConfig::SECTION_TYPE_* — 'credentials'
+                                     // was retired in the 2026-08-30 cleanup
 
 interface CoreConfigEntry {
   key: string;
@@ -155,8 +167,10 @@ interface TermsDocument {          // /tenant-terms and /client-terms
 }
 ```
 
-`type` and `section` are **string-backed sets defined as PHP class constants, not backed enums**
-(`CoreConfig.php:13-43`) — they will not appear in the generated enum output
+`type` is now a **string-backed PHP enum** (`Modules/Core/App/Enums/ConfigValueType` — the same one
+the Settings module uses), and `section` is still a set of string class constants on
+`CoreConfig`. Both are string-backed, so neither participates in the int-backed enum codegen and
+they will not appear in the generated enum output
 (`frontend-implementation-plan.md:554`), so declare them as local union types and do not expect a
 `status-chip` enum mapping.
 

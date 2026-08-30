@@ -14,6 +14,43 @@
 Provides shared platform services consumed by all other modules. Core does
 not depend on any other module — it is the base infrastructure layer.
 
+## 2026-08-30 Unified configuration-registry primitives (Core ↔ Settings)
+
+Core and Settings had grown two parallel implementations of the same
+"typed key/value registry" mechanism. The mechanism now lives in Core **once**
+and Settings consumes it (Settings → Core is the allowed dependency direction;
+Core still depends on no module).
+
+| New shared artifact | Path | Replaces |
+|---|---|---|
+| `ConfigValueType` (enum) | `Modules/Core/App/Enums/ConfigValueType.php` | `CoreConfig::TYPE_*` constants + `CoreConfigRepository`'s inline cast match, **and** `Modules\Settings\App\Enums\SettingType` (deleted) |
+| `ConfigRegistry` | `Modules/Core/App/Support/ConfigRegistry.php` | The three separate `config('core_config')` / `config('settings_registry.*')` lookup implementations |
+| `ValidatesRegistryPayload` (trait) | `Modules/Core/App/Http/Requests/Concerns/` | The four hand-copied "rules from registry + reject unknown key" Form Request bodies |
+
+What this does and does not change:
+
+- **No API contract changed.** Core's `/configs` endpoints still emit booleans
+  as `0`/`1` and numbers as floats; Settings still emits canonical JSON
+  booleans and int-or-float. Both behaviours are now two named methods on one
+  enum — `ConfigValueType::castNumeric()` (Core's wire form) and
+  `ConfigValueType::cast()` (canonical, used by Settings and by export
+  payloads) — so the difference is a documented choice rather than drift.
+- `CoreConfig::TYPE_FILE|TYPE_STRING|TYPE_BOOLEAN|TYPE_NUMBER` still exist and
+  still hold the same strings; they are now aliases of the enum. Existing
+  references (`config/core_config.php`, seeders, tests) keep working. **New
+  code should use `ConfigValueType` directly.**
+- `CoreConfigRepository::updateConfigs()` now runs non-file values through
+  `ConfigValueType::normalizeForStorage()`, closing the `(string) false === ''`
+  footgun that Settings had already guarded against.
+- Empty-payload handling is deliberately **not** unified: Core's `PUT /configs`
+  still answers an empty body with a 200 no-op (its admin client is integrated
+  against that), while the Settings surfaces still 422. The trait makes this an
+  explicit per-request opt-in (`registryEmptyPayloadMessage()`).
+- Sections were **not** merged. `CoreConfig::SECTION_TYPE_*` and
+  `Modules\Settings\App\Enums\SettingSection` describe disjoint key spaces
+  (general/contacts/mobile/terms vs tenant_defaults/payments/limits) and share
+  no values, so there was nothing to deduplicate.
+
 ## 2026-08-30 CoreConfig registry cleanup
 
 Removed 7 dead keys from `config/core_config.php` and the seeder (verified unused
@@ -54,6 +91,9 @@ previously raised "Unknown column 'colors.created_at'" on every list read.
 | `HasActiveScope` | `app/Traits/HasActiveScope` | `scopeActive()` on models with `is_active` |
 | `TracksUserActionsTrait` | `Modules/Core/App/Traits/` | Auto-fills `created_by_id/type`, `updated_by_id/type` |
 | `CoreConfigServiceInterface` | `Modules/Core/App/Contracts/` | Service layer over `CoreConfigRepository` (bound in `CoreServiceProvider`) |
+| `ConfigValueType` | `Modules/Core/App/Enums/` | Type vocabulary (`string`/`boolean`/`number`/`file`) + casting/normalisation for **both** registries (Core's `core_config` and Settings' `settings_registry`) |
+| `ConfigRegistry` | `Modules/Core/App/Support/` | Read-only accessor over any typed key/value registry: `all/get/has/keys/rules/type/attribute/keysWhere` |
+| `ValidatesRegistryPayload` | `Modules/Core/App/Http/Requests/Concerns/` | Form Request concern: per-key rules from a registry + 422 on an unregistered key. Used by Core's config update and all three Settings update requests |
 | `PresignedUploadServiceInterface` | `Modules/Core/App/Contracts/` | Presigned S3 URL generation (bound in `CoreServiceProvider`) |
 | `WorkingHoursServiceInterface` | `Modules/Core/App/Contracts/` | Polymorphic working-hours/slots sync (bound in `CoreServiceProvider`) |
 | `ImportPreviewService` | `app/Support/ImportPreviewService` | Validates CSV headers and previews first rows |

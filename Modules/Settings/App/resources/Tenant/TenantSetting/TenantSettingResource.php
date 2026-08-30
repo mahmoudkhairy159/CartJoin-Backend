@@ -6,7 +6,7 @@ namespace Modules\Settings\App\resources\Tenant\TenantSetting;
 
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
-use Modules\Settings\App\Enums\SettingType;
+use Modules\Core\App\Enums\ConfigValueType;
 use Modules\Settings\App\Support\SettingsRegistry;
 
 /**
@@ -28,13 +28,13 @@ class TenantSettingResource extends JsonResource
         $settings = [
             'timezone' => [
                 'value' => $this->resource->timezone,
-                'type' => SettingType::STRING->value,
+                'type' => ConfigValueType::STRING->value,
                 'display_name' => 'Timezone (derived from shipping origin country)',
                 'writable' => false,
             ],
             'tax_rate' => [
                 'value' => $this->resource->tax_rate,
-                'type' => SettingType::NUMBER->value,
+                'type' => ConfigValueType::NUMBER->value,
                 'display_name' => 'Tax Rate (derived from active tax)',
                 'writable' => false,
             ],

@@ -6,6 +6,7 @@ namespace Modules\Settings\App\Http\Requests\Admin\Settings;
 
 use Illuminate\Contracts\Validation\Validator;
 use Modules\BaseModule\App\Http\Requests\BaseFormRequest;
+use Modules\Core\App\Http\Requests\Concerns\ValidatesRegistryPayload;
 use Modules\Settings\App\Http\Requests\Concerns\ValidatesShippingOrigin;
 use Modules\Settings\App\Support\SettingsRegistry;
 
@@ -16,44 +17,40 @@ use Modules\Settings\App\Support\SettingsRegistry;
  */
 class UpdateTenantSettingRequest extends BaseFormRequest
 {
-    use ValidatesShippingOrigin;
+    use ValidatesRegistryPayload, ValidatesShippingOrigin;
+
+    protected function registryPath(): string
+    {
+        return SettingsRegistry::path(SettingsRegistry::SCOPE_TENANT);
+    }
+
+    protected function registryUnknownKeyMessage(): string
+    {
+        return 'settings::app.validation.unknown-key';
+    }
+
+    protected function registryEmptyPayloadMessage(): ?string
+    {
+        return 'settings::app.validation.empty-payload';
+    }
+
+    /**
+     * @return array<int, string>
+     */
+    protected function registryIgnoredKeys(): array
+    {
+        return ['tenant_id'];
+    }
 
     public function rules(): array
     {
-        $rules = [];
-
-        foreach (array_keys($this->except(['tenant_id'])) as $key) {
-            if (SettingsRegistry::has(SettingsRegistry::SCOPE_TENANT, (string) $key)) {
-                $rules[$key] = SettingsRegistry::rules(SettingsRegistry::SCOPE_TENANT, (string) $key);
-            }
-        }
-
-        return $rules;
+        return $this->registryRules();
     }
 
     public function withValidator(Validator $validator): void
     {
         $validator->after(function (Validator $validator): void {
-            $payload = $this->except(['tenant_id']);
-
-            if ($payload === []) {
-                $validator->errors()->add(
-                    'settings',
-                    __('settings::app.validation.empty-payload')
-                );
-
-                return;
-            }
-
-            foreach (array_keys($payload) as $key) {
-                if (! SettingsRegistry::has(SettingsRegistry::SCOPE_TENANT, (string) $key)) {
-                    $validator->errors()->add(
-                        (string) $key,
-                        __('settings::app.validation.unknown-key', ['key' => (string) $key])
-                    );
-                }
-            }
-
+            $this->validateRegistryPayload($validator);
             $this->validateShippingOrigin($validator);
         });
     }

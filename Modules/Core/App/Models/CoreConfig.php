@@ -5,18 +5,28 @@ namespace Modules\Core\App\Models;
 use App\Traits\UploadFileTrait;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Modules\Core\App\Enums\ConfigValueType;
 
 class CoreConfig extends Model
 {
     use HasFactory, UploadFileTrait;
 
-    const TYPE_FILE = 'file';
+    /**
+     * Type vocabulary.
+     *
+     * These constants are now thin aliases of Modules\Core\App\Enums\
+     * ConfigValueType, which is the single source of truth shared with the
+     * Settings module's registry. They are kept because `config/core_config.php`,
+     * the seeders and existing tests all reference them; new code should use
+     * the enum directly.
+     */
+    const TYPE_FILE = ConfigValueType::FILE->value;
 
-    const TYPE_STRING = 'string';
+    const TYPE_STRING = ConfigValueType::STRING->value;
 
-    const TYPE_BOOLEAN = 'boolean';
+    const TYPE_BOOLEAN = ConfigValueType::BOOLEAN->value;
 
-    const TYPE_NUMBER = 'number';
+    const TYPE_NUMBER = ConfigValueType::NUMBER->value;
 
     protected $fillable = [
         'type',
@@ -54,7 +64,7 @@ class CoreConfig extends Model
      */
     protected function getUrlAttribute()
     {
-        if ($this->type !== self::TYPE_FILE) {
+        if ($this->type !== ConfigValueType::FILE->value) {
             return null;
         }
 

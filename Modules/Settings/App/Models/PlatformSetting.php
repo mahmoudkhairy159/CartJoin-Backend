@@ -10,8 +10,8 @@ use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Crypt;
+use Modules\Core\App\Enums\ConfigValueType;
 use Modules\Core\App\Traits\TracksUserActionsTrait;
-use Modules\Settings\App\Enums\SettingType;
 use Modules\Settings\App\Filters\PlatformSettingFilter;
 use Modules\Settings\App\Support\SettingsRegistry;
 
@@ -103,7 +103,7 @@ class PlatformSetting extends Model
      */
     public function typedValue(): string|bool|float|int|null
     {
-        $type = SettingType::tryFrom((string) $this->type);
+        $type = ConfigValueType::tryFrom((string) $this->type);
 
         return $type?->cast($this->value) ?? $this->value;
     }

@@ -84,8 +84,28 @@ GET      /api/vendor/v1/settings/tenant-context    vendorPermission:settings.sho
 - **Derived keys**: `timezone` and `tax_rate` are deliberately ABSENT from the registry, so a PUT naming either one fails 422 as an unknown key on both the Admin and the Tenant surface. `timezone` follows `countries.timezone` of `shipping_origin_country_id` (`TenantSettingObserver`); `tax_rate` mirrors the tenant's active `taxes.rate` (`Modules\Tax`'s `TaxObserver`). Both are still READ back — the resources add them explicitly, flagged `writable: false` on the tenant surface.
 - **Shipping origin**: `shipping_origin_country_id`, `shipping_origin_state_id` and `shipping_origin_city_id` are validated as a UNIT by `ValidatesShippingOrigin` (shared by both update requests). Sending any one of the three requires all three; the state must belong to the country and the city must belong to the state (and the same country). Clearing the origin means sending all three as `null`. Validating the trio together is what makes a partial write incapable of leaving an inconsistent chain in the row.
 - **Export/import**: the payload is built by iterating the REGISTRY, not the row, so identity (`id`, `tenant_id`), audit columns and the unregistered derived/module-owned columns (`timezone`, `tax_rate`, `review_auto_approve`, `seo_*`) are structurally incapable of travelling between tenants. Served synchronously rather than through a queued Job — the project's "exports go to a queue" rule targets bulk row exports (Tenant's `TenantsExport`/`ImportTenantsJob`); this is one row of scalars as JSON, with no file to build. Import is Admin-only and reuses `update()`, so transaction, cache invalidation, audit entry and registry filtering are identical to a normal write.
-- **Booleans**: registered as `boolean` (accepting `true`/`false` and `1`/`0`) and normalised to `'1'`/`'0'` on the way to storage via `SettingType::normalizeForStorage()`. The normalisation is not cosmetic — `(string) false` is the empty string in PHP, which reads back as `true` through `(bool) (int)`.
+- **Booleans**: registered as `boolean` (accepting `true`/`false` and `1`/`0`) and normalised to `'1'`/`'0'` on the way to storage via `ConfigValueType::normalizeForStorage()`. The normalisation is not cosmetic — `(string) false` is the empty string in PHP, which reads back as `true` through `(bool) (int)`.
 - **Open decision #1 resolved**: Core's `core_configs` was NOT migrated. Core stays the public-read layer for its own keys; `PlatformSetting` holds tenant-provisioning defaults, the payment-provider registry and platform limits. The registry file carries an explicit rule against redeclaring a Core-owned key (`maintenance_mode`, contacts, terms, mobile app config).
+
+## Implementation notes (2026-08-30) — shared registry primitives
+
+The key SPACES stay separate (open decision #1 above is unchanged: no key is
+declared in both registries). What was deduplicated is the MECHANISM. Settings
+no longer ships its own copy of it — the primitives live in Core and Settings
+consumes them, which is the allowed dependency direction (Settings already
+depended on Core for `TracksUserActionsTrait`).
+
+| Was, in Settings | Is now | Notes |
+|---|---|---|
+| `Modules\Settings\App\Enums\SettingType` | **deleted** → `Modules\Core\App\Enums\ConfigValueType` | Same three cases plus Core's `file`. `cast()` and `normalizeForStorage()` behave exactly as before for every Settings caller |
+| `SettingsRegistry`'s own `config()` lookups | delegate to `Modules\Core\App\Support\ConfigRegistry` | `SettingsRegistry` still exists and is still the class Settings code calls; it is now a scope-aware facade (`SettingsRegistry::path($scope)` → `settings_registry.{scope}`) and keeps everything genuinely module-specific: `isEncrypted()`, `tenantWritableKeys()`, `isTenantWritable()`, `featureFlagDefault()`, `tenantProvisioningDefaults()` |
+| The rules-from-registry + unknown-key block, copied into 3 Form Requests | `Modules\Core\App\Http\Requests\Concerns\ValidatesRegistryPayload` | Each request now declares `registryPath()`, its unknown-key message, and (optionally) `registryEmptyPayloadMessage()` / `registryIgnoredKeys()`. The tenant surface's `tenant_writable` refusal hooks in via `isRegistryKeyWritable()` + `validateRegistryKey()` |
+| `PlatformSettingService::typeOf()` | **removed** | Unused, and a third way to ask `SettingsRegistry::type()` |
+
+No request or response contract changed on any Settings surface, and no
+validation outcome changed. `SettingSection` stays in Settings — its values
+(`tenant_defaults`, `payments`, `limits`) are disjoint from Core's sections, so
+there was nothing to merge.
 
 ---
 

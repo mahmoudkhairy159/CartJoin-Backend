@@ -7,7 +7,6 @@ namespace Modules\Settings\App\Services;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Modules\Settings\App\Contracts\PlatformSettingServiceInterface;
-use Modules\Settings\App\Enums\SettingType;
 use Modules\Settings\App\Repositories\PlatformSettingRepository;
 use Modules\Settings\App\Support\SettingsAuditLogger;
 use Modules\Settings\App\Support\SettingsCacheKeys;
@@ -182,14 +181,5 @@ class PlatformSettingService implements PlatformSettingServiceInterface
         }
 
         return $diff;
-    }
-
-    /**
-     * Kept for callers that want the declared type of a key without reaching
-     * into the registry themselves.
-     */
-    public function typeOf(string $key): ?SettingType
-    {
-        return SettingsRegistry::type(SettingsRegistry::SCOPE_PLATFORM, $key);
     }
 }

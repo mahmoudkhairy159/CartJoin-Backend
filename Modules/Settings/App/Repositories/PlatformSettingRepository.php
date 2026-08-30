@@ -6,7 +6,7 @@ namespace Modules\Settings\App\Repositories;
 
 use Illuminate\Support\Collection;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
-use Modules\Settings\App\Enums\SettingType;
+use Modules\Core\App\Enums\ConfigValueType;
 use Modules\Settings\App\Models\PlatformSetting;
 use Modules\Settings\App\Support\SettingsRegistry;
 
@@ -56,7 +56,7 @@ class PlatformSettingRepository extends CustomBaseRepository
             throw new \InvalidArgumentException("Unregistered platform setting key: {$key}");
         }
 
-        $type = SettingType::tryFrom((string) $definition['type']);
+        $type = ConfigValueType::tryFrom((string) $definition['type']);
 
         return $this->model->newQuery()->updateOrCreate(
             ['key' => $key],

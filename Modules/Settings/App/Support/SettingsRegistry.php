@@ -4,15 +4,23 @@ declare(strict_types=1);
 
 namespace Modules\Settings\App\Support;
 
-use Modules\Settings\App\Enums\SettingType;
+use Modules\Core\App\Enums\ConfigValueType;
+use Modules\Core\App\Support\ConfigRegistry;
 
 /**
- * Read-only accessor over `config('settings_registry')`.
+ * Scoped accessor over `config('settings_registry')`.
  *
- * Centralising registry lookups here keeps the "unknown keys are rejected"
- * rule (REQ-032-001) in ONE place — Form Requests, Services, Repositories and
- * Resources all ask this class rather than each reaching into config() with
- * their own array fiddling and drifting apart.
+ * The GENERIC registry lookups (all/get/has/keys/rules/type) are Core's —
+ * this class is a thin scope-aware facade over
+ * Modules\Core\App\Support\ConfigRegistry, which Core's `core_config` registry
+ * uses too. Only the rules that are genuinely this module's own live here:
+ * the `tenant_writable` whitelist, `is_encrypted`, feature-flag defaults, and
+ * the tenant-provisioning default map.
+ *
+ * Keeping registry lookups behind one class is what keeps the "unknown keys
+ * are rejected" rule (REQ-032-001) in a single place — Form Requests,
+ * Services, Repositories and Resources all ask here rather than each reaching
+ * into config() with their own array fiddling.
  */
 final class SettingsRegistry
 {
@@ -23,13 +31,21 @@ final class SettingsRegistry
     public const SCOPE_FEATURE_FLAGS = 'feature_flags';
 
     /**
+     * Config path of a scope, as ConfigRegistry addresses it.
+     */
+    public static function path(string $scope): string
+    {
+        return "settings_registry.{$scope}";
+    }
+
+    /**
      * Every definition in a scope, keyed by setting key.
      *
      * @return array<string, array<string, mixed>>
      */
     public static function all(string $scope): array
     {
-        return config("settings_registry.{$scope}", []);
+        return ConfigRegistry::all(self::path($scope));
     }
 
     /**
@@ -39,12 +55,12 @@ final class SettingsRegistry
      */
     public static function get(string $scope, string $key): ?array
     {
-        return config("settings_registry.{$scope}.{$key}");
+        return ConfigRegistry::get(self::path($scope), $key);
     }
 
     public static function has(string $scope, string $key): bool
     {
-        return self::get($scope, $key) !== null;
+        return ConfigRegistry::has(self::path($scope), $key);
     }
 
     /**
@@ -52,7 +68,7 @@ final class SettingsRegistry
      */
     public static function keys(string $scope): array
     {
-        return array_keys(self::all($scope));
+        return ConfigRegistry::keys(self::path($scope));
     }
 
     /**
@@ -64,14 +80,12 @@ final class SettingsRegistry
      */
     public static function rules(string $scope, string $key): array
     {
-        return self::get($scope, $key)['validation'] ?? [];
+        return ConfigRegistry::rules(self::path($scope), $key);
     }
 
-    public static function type(string $scope, string $key): ?SettingType
+    public static function type(string $scope, string $key): ?ConfigValueType
     {
-        $type = self::get($scope, $key)['type'] ?? null;
-
-        return $type === null ? null : SettingType::tryFrom($type);
+        return ConfigRegistry::type(self::path($scope), $key);
     }
 
     /**
@@ -84,7 +98,7 @@ final class SettingsRegistry
      */
     public static function isEncrypted(string $key): bool
     {
-        return (bool) (self::get(self::SCOPE_PLATFORM, $key)['is_encrypted'] ?? false);
+        return (bool) ConfigRegistry::attribute(self::path(self::SCOPE_PLATFORM), $key, 'is_encrypted', false);
     }
 
     /**
@@ -96,15 +110,12 @@ final class SettingsRegistry
      */
     public static function tenantWritableKeys(): array
     {
-        return array_keys(array_filter(
-            self::all(self::SCOPE_TENANT),
-            static fn (array $definition): bool => (bool) ($definition['tenant_writable'] ?? false)
-        ));
+        return ConfigRegistry::keysWhere(self::path(self::SCOPE_TENANT), 'tenant_writable');
     }
 
     public static function isTenantWritable(string $key): bool
     {
-        return (bool) (self::get(self::SCOPE_TENANT, $key)['tenant_writable'] ?? false);
+        return (bool) ConfigRegistry::attribute(self::path(self::SCOPE_TENANT), $key, 'tenant_writable', false);
     }
 
     /**
@@ -113,7 +124,7 @@ final class SettingsRegistry
      */
     public static function featureFlagDefault(string $key): bool
     {
-        return (bool) (self::get(self::SCOPE_FEATURE_FLAGS, $key)['default'] ?? false);
+        return (bool) ConfigRegistry::attribute(self::path(self::SCOPE_FEATURE_FLAGS), $key, 'default', false);
     }
 
     /**

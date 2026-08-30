@@ -15,6 +15,13 @@ own context — a Platform Admin has no tenant of their own
 (`Modules/Settings/App/Http/Controllers/Admin/TenantSettingController.php:19-25`). No request
 carries `X-Tenant-ID`.
 
+> **2026-08-30 Core/Settings dedup — no frontend impact.** `Modules\Settings\App\Enums\SettingType`
+> was deleted and replaced by `Modules\Core\App\Enums\ConfigValueType`, and `SettingsRegistry` now
+> delegates its generic lookups to `Modules\Core\App\Support\ConfigRegistry`. `SettingsRegistry` is
+> still the class Settings code calls and still owns `tenant_writable`/`is_encrypted`/flag defaults.
+> No route, request body, response shape or validation outcome changed on any Settings surface;
+> line references below may have shifted.
+
 Source: `Modules/Settings/App/Http/Controllers/Admin/TenantSettingController.php`,
 `Modules/Settings/App/Services/TenantSettingService.php`,
 `Modules/Settings/App/Support/SettingsRegistry.php`,
@@ -259,10 +266,10 @@ normal write would refuse (tested at `TenantSettingsExportImportTest.php:267-287
    `{ imported_keys: string[] }` (`TenantSettingController.php:141-144`) — the only such case in
    this feature.
 6. **Boolean fields serialize as real JSON booleans (`true`/`false`), not the project's usual
-   `0`/`1` tinyint convention.** `SettingType::BOOLEAN->cast()` emits a PHP `bool`
-   (`Modules/Settings/App/Enums/SettingType.php:74-79`), which is what makes an exported payload
+   `0`/`1` tinyint convention.** `ConfigValueType::BOOLEAN->cast()` emits a PHP `bool`
+   (`Modules/Core/App/Enums/ConfigValueType.php`), which is what makes an exported payload
    directly re-importable — the write side accepts `true`/`false`, `1`/`0`, or `"1"`/`"0"`
-   (`normalizeForStorage()`, `SettingType.php:92-102`) and normalizes all of them to `'1'`/`'0'` in
+   (`ConfigValueType::normalizeForStorage()`) and normalizes all of them to `'1'`/`'0'` in
    storage. Do not coerce `allow_guest_checkout` etc. to `0`/`1` before sending; either form works,
    but the read side will always give you a boolean. Regression-pinned at
    `TenantSettingsExportImportTest.php:176-225`.

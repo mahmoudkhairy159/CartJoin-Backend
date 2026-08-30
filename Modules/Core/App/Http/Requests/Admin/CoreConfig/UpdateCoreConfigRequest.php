@@ -6,50 +6,46 @@ namespace Modules\Core\App\Http\Requests\Admin\CoreConfig;
 
 use Illuminate\Contracts\Validation\Validator;
 use Modules\BaseModule\App\Http\Requests\BaseFormRequest;
+use Modules\Core\App\Http\Requests\Concerns\ValidatesRegistryPayload;
+use Modules\Core\App\Repositories\CoreConfigRepository;
 
+/**
+ * Validation for a `core_config` bulk update.
+ *
+ * Both rules — per-key validation from the registry, and a 422 (not a silent
+ * drop) for an unregistered key — come from ValidatesRegistryPayload, the same
+ * trait the Settings module's update requests use. Without the unknown-key
+ * check the two behaviours combine into a silent failure: a typo'd key passes
+ * validation, is then dropped by CoreConfigRepository::updateConfigs(), and the
+ * caller receives a 200 for a write that never happened.
+ *
+ * An EMPTY payload stays a 200 no-op here (the trait's default), unlike the
+ * Settings surfaces which 422 it — the admin config client is already
+ * integrated against that behaviour.
+ */
 class UpdateCoreConfigRequest extends BaseFormRequest
 {
-    public function rules(): array
+    use ValidatesRegistryPayload;
+
+    protected function registryPath(): string
     {
-        $rules = [];
-
-        $requestConfigs = request()->all();
-        $configs = config('core_config');
-
-        foreach ($requestConfigs as $key => $requestConfig) {
-            if (array_key_exists($key, $configs)) {
-                $config = $configs[$key];
-                $rules[$key] = $config['validation'];
-            }
-        }
-
-        return $rules;
+        return CoreConfigRepository::REGISTRY;
     }
 
-    /**
-     * Reject unregistered config keys.
-     *
-     * rules() above can only build rules for keys that exist in the
-     * `core_config` registry, and CoreConfigRepository::updateConfigs()
-     * likewise skips anything not in the registry. Without this check the two
-     * behaviours combine into a silent failure: a typo'd or unknown key passes
-     * validation, is then dropped by the repository, and the caller receives a
-     * 200 for a write that never happened. Surfacing it as a 422 makes the
-     * refusal explicit — the same rule Modules/Settings' registry enforces.
-     */
+    protected function registryUnknownKeyMessage(): string
+    {
+        return 'core::app.configs.unknown-key';
+    }
+
+    public function rules(): array
+    {
+        return $this->registryRules();
+    }
+
     public function withValidator(Validator $validator): void
     {
         $validator->after(function (Validator $validator): void {
-            $configs = config('core_config');
-
-            foreach (array_keys($this->all()) as $key) {
-                if (! array_key_exists($key, $configs)) {
-                    $validator->errors()->add(
-                        (string) $key,
-                        __('core::app.configs.unknown-key', ['key' => (string) $key])
-                    );
-                }
-            }
+            $this->validateRegistryPayload($validator);
         });
     }
 }

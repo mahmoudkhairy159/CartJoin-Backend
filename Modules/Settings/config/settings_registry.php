@@ -2,8 +2,8 @@
 
 declare(strict_types=1);
 
+use Modules\Core\App\Enums\ConfigValueType;
 use Modules\Settings\App\Enums\SettingSection;
-use Modules\Settings\App\Enums\SettingType;
 
 /**
  * The typed settings registry (REQ-032-001).
@@ -14,9 +14,12 @@ use Modules\Settings\App\Enums\SettingType;
  * and (for platform keys) whether it is stored encrypted. A write whose key is
  * absent from this file is rejected 422 — there is no free-form key/value path.
  *
- * Shape mirrors Modules/Core/config/core_config.php (key/type/value/validation/
- * section/display_name) deliberately — Convention Over Invention, per
- * specs/032-settings research.md. `is_encrypted` is the one addition.
+ * Shape is IDENTICAL to Modules/Core/config/core_config.php
+ * (key/type/value/validation/section/display_name) — `is_encrypted` is the one
+ * addition. That is not a coincidence to be maintained by hand: both files are
+ * read through Modules\Core\App\Support\ConfigRegistry and both declare `type`
+ * with Modules\Core\App\Enums\ConfigValueType, so the two registries share one
+ * accessor, one type vocabulary and one casting implementation.
  *
  * SCOPE OWNERSHIP — read before adding a key:
  *   - `platform` keys live in the `platform_settings` table and are owned by
@@ -46,7 +49,7 @@ return [
 
         'default_currency_id' => [
             'key' => 'default_currency_id',
-            'type' => SettingType::NUMBER->value,
+            'type' => ConfigValueType::NUMBER->value,
             'value' => null,
             'validation' => ['nullable', 'integer', 'min:1'],
             'section' => SettingSection::TENANT_DEFAULTS->value,
@@ -63,7 +66,7 @@ return [
 
         'default_allow_guest_checkout' => [
             'key' => 'default_allow_guest_checkout',
-            'type' => SettingType::BOOLEAN->value,
+            'type' => ConfigValueType::BOOLEAN->value,
             'value' => '1',
             'validation' => ['required', 'boolean'],
             'section' => SettingSection::TENANT_DEFAULTS->value,
@@ -73,7 +76,7 @@ return [
 
         'default_vendor_marketplace_enabled' => [
             'key' => 'default_vendor_marketplace_enabled',
-            'type' => SettingType::BOOLEAN->value,
+            'type' => ConfigValueType::BOOLEAN->value,
             'value' => '1',
             'validation' => ['required', 'boolean'],
             'section' => SettingSection::TENANT_DEFAULTS->value,
@@ -83,7 +86,7 @@ return [
 
         'default_return_window_days' => [
             'key' => 'default_return_window_days',
-            'type' => SettingType::NUMBER->value,
+            'type' => ConfigValueType::NUMBER->value,
             'value' => '14',
             'validation' => ['required', 'integer', 'min:0'],
             'section' => SettingSection::TENANT_DEFAULTS->value,
@@ -93,7 +96,7 @@ return [
 
         'default_vendor_product_auto_publish' => [
             'key' => 'default_vendor_product_auto_publish',
-            'type' => SettingType::BOOLEAN->value,
+            'type' => ConfigValueType::BOOLEAN->value,
             'value' => '0',
             'validation' => ['required', 'boolean'],
             'section' => SettingSection::TENANT_DEFAULTS->value,
@@ -103,7 +106,7 @@ return [
 
         'payment_providers_enabled' => [
             'key' => 'payment_providers_enabled',
-            'type' => SettingType::STRING->value,
+            'type' => ConfigValueType::STRING->value,
             'value' => '',
             'validation' => ['nullable', 'string', 'max:1000'],
             'section' => SettingSection::PAYMENTS->value,
@@ -113,7 +116,7 @@ return [
 
         'payment_provider_shared_secret' => [
             'key' => 'payment_provider_shared_secret',
-            'type' => SettingType::STRING->value,
+            'type' => ConfigValueType::STRING->value,
             'value' => '',
             'validation' => ['nullable', 'string', 'max:500'],
             'section' => SettingSection::PAYMENTS->value,
@@ -125,7 +128,7 @@ return [
 
         'max_vendors_per_tenant' => [
             'key' => 'max_vendors_per_tenant',
-            'type' => SettingType::NUMBER->value,
+            'type' => ConfigValueType::NUMBER->value,
             'value' => '0',
             'validation' => ['required', 'integer', 'min:0'],
             'section' => SettingSection::LIMITS->value,
@@ -135,7 +138,7 @@ return [
 
         'max_products_per_vendor' => [
             'key' => 'max_products_per_vendor',
-            'type' => SettingType::NUMBER->value,
+            'type' => ConfigValueType::NUMBER->value,
             'value' => '0',
             'validation' => ['required', 'integer', 'min:0'],
             'section' => SettingSection::LIMITS->value,
@@ -148,7 +151,7 @@ return [
         // resolve. Read via PlatformSettingServiceInterface::get().
         'default_commission_percentage' => [
             'key' => 'default_commission_percentage',
-            'type' => SettingType::NUMBER->value,
+            'type' => ConfigValueType::NUMBER->value,
             'value' => '0',
             'validation' => ['nullable', 'numeric', 'min:0', 'max:100'],
             'section' => SettingSection::LIMITS->value,
@@ -180,7 +183,7 @@ return [
 
         'currency_id' => [
             'key' => 'currency_id',
-            'type' => SettingType::NUMBER->value,
+            'type' => ConfigValueType::NUMBER->value,
             'validation' => ['nullable', 'integer', 'exists:currencies,id'],
             'display_name' => 'Currency',
             'tenant_writable' => true,
@@ -192,7 +195,7 @@ return [
         // would leave an inconsistent chain are rejected.
         'shipping_origin_country_id' => [
             'key' => 'shipping_origin_country_id',
-            'type' => SettingType::NUMBER->value,
+            'type' => ConfigValueType::NUMBER->value,
             'validation' => ['nullable', 'integer', 'exists:countries,id'],
             'display_name' => 'Shipping Origin Country',
             'tenant_writable' => true,
@@ -200,7 +203,7 @@ return [
 
         'shipping_origin_state_id' => [
             'key' => 'shipping_origin_state_id',
-            'type' => SettingType::NUMBER->value,
+            'type' => ConfigValueType::NUMBER->value,
             'validation' => ['nullable', 'integer', 'exists:states,id'],
             'display_name' => 'Shipping Origin State',
             'tenant_writable' => true,
@@ -208,7 +211,7 @@ return [
 
         'shipping_origin_city_id' => [
             'key' => 'shipping_origin_city_id',
-            'type' => SettingType::NUMBER->value,
+            'type' => ConfigValueType::NUMBER->value,
             'validation' => ['nullable', 'integer', 'exists:cities,id'],
             'display_name' => 'Shipping Origin City',
             'tenant_writable' => true,
@@ -216,7 +219,7 @@ return [
 
         'allow_guest_checkout' => [
             'key' => 'allow_guest_checkout',
-            'type' => SettingType::BOOLEAN->value,
+            'type' => ConfigValueType::BOOLEAN->value,
             'validation' => ['sometimes', 'boolean'],
             'display_name' => 'Allow Guest Checkout',
             'tenant_writable' => true,
@@ -224,7 +227,7 @@ return [
 
         'vendor_marketplace_enabled' => [
             'key' => 'vendor_marketplace_enabled',
-            'type' => SettingType::BOOLEAN->value,
+            'type' => ConfigValueType::BOOLEAN->value,
             'validation' => ['sometimes', 'boolean'],
             'display_name' => 'Vendor Marketplace Enabled',
             'tenant_writable' => true,
@@ -232,7 +235,7 @@ return [
 
         'return_window_days' => [
             'key' => 'return_window_days',
-            'type' => SettingType::NUMBER->value,
+            'type' => ConfigValueType::NUMBER->value,
             'validation' => ['sometimes', 'integer', 'min:0'],
             'display_name' => 'Return Window (days)',
             'tenant_writable' => true,
@@ -242,7 +245,7 @@ return [
         // able to flip auto-publish for their own store.
         'vendor_product_auto_publish' => [
             'key' => 'vendor_product_auto_publish',
-            'type' => SettingType::BOOLEAN->value,
+            'type' => ConfigValueType::BOOLEAN->value,
             'validation' => ['sometimes', 'boolean'],
             'display_name' => 'Vendor Product Auto-Publish',
             'tenant_writable' => false,
