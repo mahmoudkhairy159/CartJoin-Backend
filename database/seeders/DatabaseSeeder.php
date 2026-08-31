@@ -18,6 +18,8 @@ use Modules\Admin\Database\Seeders\RoleSeeder;
 use Modules\Area\Database\Seeders\CitySeeder;
 use Modules\Area\Database\Seeders\CountrySeeder;
 use Modules\Area\Database\Seeders\StateSeeder;
+use Modules\Brand\Database\Seeders\BrandSeeder;
+use Modules\Category\Database\Seeders\CategorySeeder;
 use Modules\Core\Database\Seeders\ColorSeeder;
 use Modules\Core\Database\Seeders\CoreConfigSeeder;
 use Modules\Currency\Database\Seeders\CurrencySeeder;
@@ -79,6 +81,8 @@ class DatabaseSeeder extends Seeder
             AdminSeeder::class,
             TenantAdminSeeder::class,
             UserSeeder::class,
+            BrandSeeder::class,
+            CategorySeeder::class,
             FaqCategorySeeder::class,
             FaqSeeder::class,
         ]);
