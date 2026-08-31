@@ -18,6 +18,7 @@ use Modules\Admin\Database\Seeders\RoleSeeder;
 use Modules\Area\Database\Seeders\CitySeeder;
 use Modules\Area\Database\Seeders\CountrySeeder;
 use Modules\Area\Database\Seeders\StateSeeder;
+use Modules\Banner\Database\Seeders\BannerDatabaseSeeder;
 use Modules\Brand\Database\Seeders\BrandSeeder;
 use Modules\Category\Database\Seeders\CategorySeeder;
 use Modules\Core\Database\Seeders\ColorSeeder;
@@ -25,6 +26,7 @@ use Modules\Core\Database\Seeders\CoreConfigSeeder;
 use Modules\Currency\Database\Seeders\CurrencySeeder;
 use Modules\Faqs\Database\Seeders\FaqCategorySeeder;
 use Modules\Faqs\Database\Seeders\FaqSeeder;
+use Modules\FlashSale\Database\Seeders\FlashSaleDatabaseSeeder;
 use Modules\Product\Database\Seeders\ProductSeeder;
 use Modules\Tax\Database\Seeders\TaxSeeder;
 use Modules\Tenant\Database\Seeders\TenantBranchSeeder;
@@ -85,6 +87,8 @@ class DatabaseSeeder extends Seeder
             BrandSeeder::class,
             CategorySeeder::class,
             ProductSeeder::class,
+            BannerDatabaseSeeder::class,
+            FlashSaleDatabaseSeeder::class,
             FaqCategorySeeder::class,
             FaqSeeder::class,
         ]);
