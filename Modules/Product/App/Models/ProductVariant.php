@@ -38,6 +38,14 @@ class ProductVariant extends Model implements TranslatableContract
 
     public $translationModel = ProductVariantTranslation::class;
 
+    /**
+     * The translations table uses `variant_id`, not Astrotomic's default
+     * `<model>_id` (`product_variant_id`). Without this override every
+     * translation insert (including the observer's default-variant creation)
+     * fails with "Unknown column 'product_variant_id'".
+     */
+    public $translationForeignKey = 'variant_id';
+
     protected $fillable = [
         'product_id',
         'tenant_id',
