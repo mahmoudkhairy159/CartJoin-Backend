@@ -146,6 +146,11 @@ class ProductControllerTest extends TestCase
 
         $response->assertOk();
         $response->assertJsonPath('data.id', $this->productA->id);
+        $response->assertJsonPath('data.translations.en.name', 'Tenant A Product');
+        $response->assertJsonPath(
+            'data.translations.en.description',
+            'Tenant A Product description',
+        );
     }
 
     public function test_admin_store_creates_product(): void

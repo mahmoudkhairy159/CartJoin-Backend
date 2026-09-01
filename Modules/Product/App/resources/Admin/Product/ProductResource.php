@@ -37,6 +37,7 @@ class ProductResource extends JsonResource
                 'name' => $this->brand->name,
             ] : null),
 
+            'translations' => $this->getTranslationsArray(),
             'name' => $this->name,
         ];
     }
