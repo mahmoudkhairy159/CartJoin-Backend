@@ -10,6 +10,5 @@ class FlashSaleDatabaseSeeder extends Seeder
 {
     public function run(): void
     {
-        $this->call(FlashSaleSeeder::class);
     }
 }

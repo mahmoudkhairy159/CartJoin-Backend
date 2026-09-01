@@ -10,6 +10,5 @@ class BannerDatabaseSeeder extends Seeder
 {
     public function run(): void
     {
-        $this->call(BannerSeeder::class);
     }
 }
