@@ -47,7 +47,7 @@ class FlashSaleController extends BaseController
 
     protected function indexWith(): array
     {
-        return ['tenant'];
+        return ['tenant', 'translations'];
     }
 
     protected function indexWithCount(): array
@@ -57,7 +57,7 @@ class FlashSaleController extends BaseController
 
     protected function showWith(): array
     {
-        return ['tenant', 'products'];
+        return ['tenant', 'products', 'translations'];
     }
 
     public function index(Request $request): JsonResponse

@@ -5,7 +5,6 @@ namespace database\seeders;
 // use Illuminate\Database\Console\Seeds\WithoutModelEvents;
 use Database\Seeders\Concerns\ReportsSeederStatistics;
 use Illuminate\Database\Seeder;
-
 /**
  * Application seeders must store all datetime values in UTC so that
  * exports and API responses (which convert to the requester's timezone)
@@ -18,7 +17,7 @@ use Modules\Admin\Database\Seeders\RoleSeeder;
 use Modules\Area\Database\Seeders\CitySeeder;
 use Modules\Area\Database\Seeders\CountrySeeder;
 use Modules\Area\Database\Seeders\StateSeeder;
-use Modules\Banner\Database\Seeders\BannerDatabaseSeeder;
+use Modules\Banner\Database\Seeders\BannerSeeder;
 use Modules\Brand\Database\Seeders\BrandSeeder;
 use Modules\Category\Database\Seeders\CategorySeeder;
 use Modules\Core\Database\Seeders\ColorSeeder;
@@ -26,7 +25,7 @@ use Modules\Core\Database\Seeders\CoreConfigSeeder;
 use Modules\Currency\Database\Seeders\CurrencySeeder;
 use Modules\Faqs\Database\Seeders\FaqCategorySeeder;
 use Modules\Faqs\Database\Seeders\FaqSeeder;
-use Modules\FlashSale\Database\Seeders\FlashSaleDatabaseSeeder;
+use Modules\FlashSale\Database\Seeders\FlashSaleSeeder;
 use Modules\Product\Database\Seeders\ProductSeeder;
 use Modules\Tax\Database\Seeders\TaxSeeder;
 use Modules\Tenant\Database\Seeders\TenantBranchSeeder;
@@ -55,7 +54,7 @@ class DatabaseSeeder extends Seeder
         // Production bootstrap is `php artisan admin:bootstrap`.
         if (! app()->environment(['local', 'testing'])) {
             $this->command?->error(
-                'DatabaseSeeder skipped outside local/testing (current: ' . app()->environment() . '). ' .
+                'DatabaseSeeder skipped outside local/testing (current: '.app()->environment().'). '.
                     'Provision the first platform administrator with: php artisan admin:bootstrap'
             );
 
@@ -87,8 +86,8 @@ class DatabaseSeeder extends Seeder
             BrandSeeder::class,
             CategorySeeder::class,
             ProductSeeder::class,
-            BannerDatabaseSeeder::class,
-            FlashSaleDatabaseSeeder::class,
+            BannerSeeder::class,
+            FlashSaleSeeder::class,
             FaqCategorySeeder::class,
             FaqSeeder::class,
         ]);

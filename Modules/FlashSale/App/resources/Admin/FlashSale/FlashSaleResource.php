@@ -25,6 +25,7 @@ class FlashSaleResource extends JsonResource
             'updated_at' => $this->updated_at,
             'tenant' => $this->whenLoaded('tenant'),
             'products_count' => $this->whenCounted('products'),
+            'translations' => $this->getTranslationsArray(),
         ];
     }
 }
