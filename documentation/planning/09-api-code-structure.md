@@ -15,7 +15,7 @@ Every module exposes endpoints on one or more of these surfaces:
 
 All four guards are JWT guards defined in `config/auth.php`. There is **no
 separate public surface**: unauthenticated storefront routes (catalog browse,
-FAQs, contact-message submission) live in `user-api.php` without the
+FAQs, support-ticket submission) live in `user-api.php` without the
 `auth:user-api` middleware. Earlier planning referenced a `public-api.php`
 file; treat that as folded into the user surface.
 
@@ -104,7 +104,6 @@ GET    /api/user/flash-sales/active
 GET    /api/user/banners/{placement}
 GET    /api/user/faqs
 GET    /api/user/faqs/{id}
-POST   /api/user/contact-messages
 ```
 
 ---

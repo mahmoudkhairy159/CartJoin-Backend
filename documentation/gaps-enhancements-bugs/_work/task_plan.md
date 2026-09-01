@@ -55,7 +55,7 @@ Phase 3
 
 ### Phase 6: Platform operations modules
 
-- [ ] Audit Webhook, Notification, Reports, Dashboard, AuditLog, Settings, Area, SupportTicket, ContactMessage, Faqs, and BaseModule
+- [ ] Audit Webhook, Notification, Reports, Dashboard, AuditLog, Settings, Area, SupportTicket, Faqs, and BaseModule
 - [ ] Verify queue, cache, export/import, operational, and support boundaries
 - **Status:** pending
 

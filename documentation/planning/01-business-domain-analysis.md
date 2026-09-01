@@ -124,7 +124,7 @@ resolution.
 ### Refactor / Extend
 | Module | Action |
 |---|---|
-| **Core** | Extract `ContactMessage` into a dedicated `ContactMessage` module if workflow ownership grows beyond simple capture |
+| **Core** | Retain shared config, uploads, tags, colors, working hours |
 | **User** | Add User address management (addresses table, user-facing CRUD) |
 | **Tenant** | Add tenant commerce settings (currency, timezone, payment/shipping defaults) |
 
@@ -158,7 +158,6 @@ No entire module should be removed. However, review the following
 | Automatic promotions | Promotion | P2 |
 | Help content | FAQs | P2 |
 | CMS pages and menus | CMS, Storefront, SEO | P1 |
-| Contact routing and workflow | ContactMessage | P2 |
 | Support tickets | SupportTicket | P1 |
 | Shopping flow | Wishlist, Cart | P1 |
 | Commerce promotions | Coupon | P1 |

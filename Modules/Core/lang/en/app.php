@@ -31,10 +31,6 @@ return [
         'deleted-failed' => 'Tag deleted failed',
     ],
 
-    'contact-messages' => [
-        // moved to the Modules/ContactMessage module
-    ],
-
     'weekdays' => [
         'sunday' => 'Sunday',
         'monday' => 'Monday',

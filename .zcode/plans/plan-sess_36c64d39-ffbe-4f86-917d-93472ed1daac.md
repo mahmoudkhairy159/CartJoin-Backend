@@ -8,7 +8,7 @@ The CMS module is well-structured overall — proper layering, tenant isolation 
 
 ## 1. Convert Enums to `int`-backed (`tinyInteger`) for Performance
 
-**Problem:** `CmsPageStatus` is `string`-backed (`'draft'`, `'published'`, `'archived'`), stored as a MySQL `ENUM` column. The project convention (29 other enums: `BannerPlacement`, `ProductStatus`, `ContactMessageStatus`, etc.) is `int`-backed with `unsignedTinyInteger`. The `ContentBlockType` and `NavigationMenuItemLinkType` are also `string`-backed.
+**Problem:** `CmsPageStatus` is `string`-backed (`'draft'`, `'published'`, `'archived'`), stored as a MySQL `ENUM` column. The project convention (29 other enums: `BannerPlacement`, `ProductStatus`, etc.) is `int`-backed with `unsignedTinyInteger`. The `ContentBlockType` and `NavigationMenuItemLinkType` are also `string`-backed.
 
 **Changes:**
 

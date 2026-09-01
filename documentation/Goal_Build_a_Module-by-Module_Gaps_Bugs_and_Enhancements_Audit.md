@@ -74,11 +74,11 @@ RBAC is **custom** — not `spatie/laravel-permission`, and **not Laravel Polici
 
 Note that `documentation/README.md`'s module status matrix and `modules_statuses.json` both **lag reality**. A module listed as complete may be a scaffold; verify against `Modules/<Name>/`.
 
-## Modules in scope (50, verified from `Modules/`)
+## Modules in scope (49, verified from `Modules/`)
 
 ```
 Admin  Area  AuditLog  Auth  Banner  BaseModule  Brand  Cart  Category  Cms
-Commission  ContactMessage  Core  Coupon  Currency  Dashboard  Faqs  FlashSale
+Commission  Core  Coupon  Currency  Dashboard  Faqs  FlashSale
 GiftCard  Inventory  Loyalty  Notification  Order  OrderReturn  Payment
 PriceList  Pricing  Product  Promotion  RecommendationEngine  Refund  Reports
 Review  Search  Seo  Settings  SettlementPayout  Shipping  ShippingProvider
@@ -293,7 +293,7 @@ Do not produce findings before this is done.
 2. **Money:** Payment, Refund, Wallet, Commission, SettlementPayout, GiftCard, Loyalty, Pricing, PriceList, Tax, Currency
 3. **Commerce flow:** Cart, Order, OrderReturn, Inventory, Shipping, ShippingProvider, Coupon, Promotion, FlashSale
 4. **Catalog & content:** Product, Category, Brand, Search, Storefront, Seo, Cms, Banner, Review, Wishlist, RecommendationEngine
-5. **Platform ops:** Webhook, Notification, Reports, Dashboard, AuditLog, Settings, Area, SupportTicket, ContactMessage, Faqs, BaseModule
+5. **Platform ops:** Webhook, Notification, Reports, Dashboard, AuditLog, Settings, Area, SupportTicket, Faqs, BaseModule
 
 Finish a module completely — including its `README.md` — before moving on, so a partial run still leaves usable output.
 

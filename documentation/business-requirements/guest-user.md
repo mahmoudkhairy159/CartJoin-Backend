@@ -32,12 +32,11 @@ Authentication guard: none.
 - Estimate shipping where allowed (no cart until authenticated).
 - Apply coupon for validation preview where tenant permits.
 - Complete guest checkout if enabled (cart created at checkout for the guest order).
-- Submit contact messages or pre-sale inquiries.
 - Register or log in to create a cart and begin shopping.
 
 ## 4. Managed Modules
 
-Product (incl. variants), Category, Brand, Pricing, Cart, Coupon validation preview, Promotion, Flash Sale, Review & Rating public view, CMS, Banner, FAQ, ContactMessage, Search, Recommendation Engine, Shipping estimate, Guest Checkout.
+Product (incl. variants), Category, Brand, Pricing, Cart, Coupon validation preview, Promotion, Flash Sale, Review & Rating public view, CMS, Banner, FAQ, Search, Recommendation Engine, Shipping estimate, Guest Checkout.
 
 ## 5. Business Workflows
 
@@ -93,7 +92,6 @@ Guest users do not have a persistent dashboard. Public storefront should provide
 | Cart | — | No | Requires authentication |
 | Coupon | Preview/apply to cart | Conditional | Active tenant rules |
 | Checkout | Place order | Conditional | Tenant guest checkout enabled |
-| Contact message | Create | Yes | Active tenant |
 | User account data | View/update | No | Not allowed |
 | Orders | View history | No | Auth required or secure lookup |
 | Vendor/admin data | Any | No | Not allowed |
@@ -104,7 +102,6 @@ Guest users do not have a persistent dashboard. Public storefront should provide
 |---|---|---|---|
 | Guest order placed | Email | High | Support if delivery email bounces |
 | Guest payment failed | Email or on-screen | High | User retry prompt |
-| Contact message received | Email confirmation | Medium | Support SLA |
 | Cart abandonment | Email only if consent captured | Low | Marketing rules |
 
 ## 10. Reports & Analytics
@@ -121,7 +118,6 @@ Guest users do not access reports. Their anonymized behavior may contribute to:
 Must audit:
 - Guest checkout creation.
 - Payment initiation and webhook status.
-- Contact message submission.
 - Suspicious rate-limit or abuse events.
 - Guest-to-User cart merge.
 

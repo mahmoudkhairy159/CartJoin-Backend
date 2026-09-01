@@ -37,7 +37,7 @@ const collection = {
       '(self-service store profile + branches + dealer-platform), Modules/TenantAdmin',
       '(roles/staff), Modules/User (tenant users), Modules/Core (dashboard/config/etc),',
       'Modules/Area (read), Modules/Currency (read), Modules/Notification,',
-      'Modules/ContactMessage (tenant-scoped), Modules/SupportTicket (tenant-scoped),',
+      'Modules/SupportTicket (tenant-scoped),',
       'Modules/Faqs (tenant-scoped FAQ content),',
       'Modules/Tax (tenant-scoped tax rates),',
       'Modules/Brand (tenant-scoped product brands),',
@@ -202,12 +202,6 @@ const collection = {
       item('Subscribe to Topic', req('POST', 'notifications/topics/subscribe', { body: { topic_key: '', channels: ['database'] } })),
       item('Unsubscribe from Topic', req('POST', 'notifications/topics/unsubscribe', { body: { topic_key: '' } }))
     ], 'The tenant admin\'s OWN notification inbox — every read is recipient-scoped by (user_id, user_type) from the auth context, so auth:tenant-api is the complete authorization story (no tenant_acl permission key). A TenantAdmin record is itself tenant-bound, so cross-tenant leakage is structurally impossible; another recipient\'s id returns 404, never 403. Listing covers both direct notifications and broadcast pivot rows on the `database` channel. Filters: read (bool), channel, status (pending|sent|failed), search, per_page (1..100). Topics are the active, subscribable catalog; subscribe accepts an optional channels[] override, and both subscribe/unsubscribe are idempotent (the response reports was_already_subscribed / was_subscribed).'),
-    folder('Contact Messages (tenant-scoped)', [
-      item('List Contact Messages', req('GET', 'contact-messages', { query: [['search', '', true], ['status', '', true], ['userId', '', true]] })),
-      item('Get Contact Message', req('GET', 'contact-messages/:id', { v: { id: '1' } })),
-      item('Update Contact Status', req('PATCH', 'contact-messages/:id/update-status', { v: { id: '1' }, body: { status: 2, feedback: '' } })),
-      item('Delete Contact Message', req('DELETE', 'contact-messages/:id', { v: { id: '1' } }))
-    ], 'Force-scoped to the authenticated tenant (404, never 403 cross-tenant). status int enum (ContactMessageStatus): 1=new, 2=in_review, 3=replied, 4=closed. updated_by stamped from auth.'),
     folder('Support Tickets (tenant-scoped)', [
       item('List Support Tickets', req('GET', 'support-tickets', { query: [['search', '', true], ['status', '', true], ['priority', '', true], ['creatorType', '', true], ['creatorId', '', true]] })),
       item('Get Support Ticket', req('GET', 'support-tickets/:id', { v: { id: '1' } })),

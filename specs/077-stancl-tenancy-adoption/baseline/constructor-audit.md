@@ -187,10 +187,6 @@ The scanner is deliberately broad and flags guard configuration as well as actua
 | `Modules/Storefront/App/Http/Controllers/Tenant/StorefrontSettingsController.php` | reviewed: tenant work must execute in request method, not constructor |
 | `Modules/Storefront/App/Http/Controllers/Tenant/StorefrontHomeConfigController.php` | reviewed: tenant work must execute in request method, not constructor |
 | `Modules/Storefront/App/Http/Controllers/Admin/StorefrontSettingsController.php` | reviewed: tenant work must execute in request method, not constructor |
-| `Modules/ContactMessage/App/Http/Controllers/User/ContactMessageController.php` | reviewed: tenant work must execute in request method, not constructor |
-| `Modules/ContactMessage/App/Http/Controllers/Tenant/ContactMessageController.php` | reviewed: tenant work must execute in request method, not constructor |
-| `Modules/ContactMessage/App/Http/Controllers/Admin/Reports/ContactMessageReportController.php` | reviewed: tenant work must execute in request method, not constructor |
-| `Modules/ContactMessage/App/Http/Controllers/Admin/ContactMessageController.php` | reviewed: tenant work must execute in request method, not constructor |
 | `Modules/SettlementPayout/App/Http/Controllers/Vendor/SettlementController.php` | reviewed: tenant work must execute in request method, not constructor |
 | `Modules/SettlementPayout/App/Http/Controllers/Vendor/PayoutController.php` | reviewed: tenant work must execute in request method, not constructor |
 | `Modules/SettlementPayout/App/Http/Controllers/Tenant/SettlementSettingController.php` | reviewed: tenant work must execute in request method, not constructor |

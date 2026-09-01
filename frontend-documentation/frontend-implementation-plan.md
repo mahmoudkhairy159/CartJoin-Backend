@@ -204,7 +204,7 @@ src/
 │   │   ├── shipping-providers/  commissions/  settlements/  payouts/
 │   │   ├── wallet/  gift-cards/  loyalty/  price-lists/  user-groups/
 │   │   ├── cms/  reviews/  seo/  storefront/  faqs/
-│   │   ├── contact-messages/  support-tickets/  notifications/
+│   │   ├── support-tickets/  notifications/
 │   │   ├── audit-logs/  webhooks/  feature-flags/  settings/
 │   │   ├── search-query-log/  reports/  jobs/
 │   │   └── profile/
@@ -275,7 +275,7 @@ Vendor Documents, Vendor Payout Accounts, Vendor Addresses.
   Feature Flags, Platform Settings
 - **Ops** — Audit Logs, Webhooks (+ deliveries), Notifications, Search Query Log, Job Center,
   Import Templates, Presigned Upload
-- **Support** — Contact Messages, Support Tickets, FAQs, CMS moderation, SEO, Reviews, Storefront
+- **Support** — Support Tickets, FAQs, CMS moderation, SEO, Reviews, Storefront
   Settings
 
 Full endpoint inventory per folder is in [§10](#10-feature-breakdown).
@@ -367,7 +367,7 @@ has(key: PermissionKey): boolean {
 
 **Key shape:** mostly `{resource}.{action}`, but **not always two segments**. Verified exceptions
 include `catalog.products.publish`, `payments.transactions.show`, `loyalty.programs.show-all`,
-`settings.platform.manage`, `reports.contact-messages.export`, and snake_case resources
+`settings.platform.manage`, and snake_case resources
 (`user_groups.show`, `price_lists.show`). **Never parse permission keys — treat them as opaque
 strings** from the generated union.
 
@@ -437,8 +437,8 @@ the same form.
    `/brands`, `/tenant-vendors`, `/vendor-payout-accounts`. Admin forms must collect it.
    _(This inverts the tenant/vendor-surface rule "never send `tenant_id`" — that rule is not this
    surface's rule.)_
-2. **`?tenantId=` is a legitimate list filter** on cross-tenant endpoints — contact-messages,
-   support-tickets, faqs, categories, brands, tenant-vendors, search query log, and the commerce
+2. **`?tenantId=` is a legitimate list filter** on cross-tenant endpoints — support-tickets, faqs,
+   categories, brands, tenant-vendors, search query log, and the commerce
    oversight lists.
 3. **`X-Tenant-ID` is never sent.** It belongs to the vendor and guest-storefront surfaces.
 4. **404 still means "not found."** The anti-enumeration contract is unchanged.
@@ -589,10 +589,10 @@ Status payload (from `AdminService::showExportJob()`):
 > returns an error envelope, not a download. Handle `EXPIRED` explicitly with a "re-run export"
 > action.
 
-**B. Synchronous download** — Geo, Audit Logs, Brands, Categories, Contact Messages, Coupons,
-FAQs, Support Tickets, Taxes, Settings: `GET /v1/{resource}/export` streams the file directly. No
-job, no polling. Several are rate-limited (`throttle:5,1` on contact-messages,
-`throttle:10,1` on coupons) — surface 429 as a cooldown, not an error.
+**B. Synchronous download** — Geo, Audit Logs, Brands, Categories, Coupons, FAQs, Support
+Tickets, Taxes, Settings: `GET /v1/{resource}/export` streams the file directly. No job, no
+polling. Some are rate-limited (`throttle:10,1` on coupons) — surface 429 as a cooldown, not an
+error.
 
 **Reports** use a third variant: `POST /v1/reports/{type}/export` → `GET /v1/reports/exports/{jobId}`.
 
@@ -975,7 +975,6 @@ Counts are Postman request counts.
 | Reports                   | 3   | `/reports/{type}`, `POST /reports/{type}/export`, `GET /reports/exports/{jobId}`                                                                                   |
 | Dashboard Widgets         | 1   | `/dashboard/widgets/{key}` — **one key per call, no list endpoint**                                                                                                |
 | Export/Import Job Polling | 15  | status + download for admins, users, tenants, tenant-branches, vendors                                                                                             |
-| Contact Messages          | 6   | index, show, `/update-status` (PATCH), destroy, `/reports/contact-messages` (+ export, `throttle:5,1`)                                                             |
 | Support Tickets           | 5   | index, show, update, PATCH, `/export` (sync)                                                                                                                       |
 | FAQs                      | 16  | faqs CRUD + `/reorder`, `/export`, `/toggle-is-active`; faq-categories CRUD + `/list-dropdown`, `/export`, `/toggle-is-active`                                     |
 | CMS Moderation            | 9   | pages / navigation-menus / content-blocks — index, show, `/moderate` each                                                                                          |
@@ -1019,7 +1018,7 @@ demoable increment.
 | 1             | `Tenant`                                                          | 5       |
 | 2             | `Core`, `Notification`, `User`                                    | 6       |
 | 3             | `Settings`, `Vendor`, `VendorAdmin`                               | 7       |
-| 4             | `Category`, `Brand`, `Cms`, `ContactMessage`, `Faqs`, `Seo`       | 8       |
+| 4             | `Category`, `Brand`, `Cms`, `Faqs`, `Seo`                         | 8       |
 | 5–6           | `Product`, `Search`                                               | 9       |
 | 7             | `Banner`, `FlashSale`, `Storefront`, `Review`, `Coupon`           | 10      |
 | 8             | `Inventory`, `Shipping`, `Tax`, `Commission`                      | 11      |
@@ -1139,17 +1138,17 @@ exactly why Tenant sits this early in `module_order`.
 
 **Exit:** the full marketplace onboarding path is operable from the admin side.
 
-### Phase 8 — Layer 4: `Category`, `Brand`, `Cms`, `ContactMessage`, `Faqs`, `Seo`
+### Phase 8 — Layer 4: `Category`, `Brand`, `Cms`, `Faqs`, `Seo`
 
 Everything that hangs directly off `Tenant` and must exist before products can reference it.
 
 Categories (tree UI, `/category/categories` — **note the module prefix**, `toggle-is-active` via
 **PATCH**), Brands (server-generated slugs — never send `slug`), CMS moderation (pages /
-navigation-menus / content-blocks + `/moderate`), Contact Messages (+ `/reports/contact-messages`,
-`throttle:5,1`), FAQs + FAQ categories (`/reorder`), SEO redirects and meta.
+navigation-menus / content-blocks + `/moderate`), FAQs + FAQ categories (`/reorder`), SEO redirects
+and meta.
 
-All six are cross-tenant lists: each needs the owning-tenant column and `?tenantId=` support (§5).
-Categories, Brands, Contact Messages and FAQs all use the **sync** export pattern.
+All five are cross-tenant lists: each needs the owning-tenant column and `?tenantId=` support (§5).
+Categories, Brands and FAQs all use the **sync** export pattern.
 
 **Exit:** the catalog's referenced entities and the tenant-facing content surfaces are complete.
 

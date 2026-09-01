@@ -80,13 +80,12 @@ Response:
     "revenue": 87000.00
   },
   "pending_orders": 8,
-  "low_stock_items": 5,
-  "pending_contact_messages": 2
+  "low_stock_items": 5
 }
 ```
 
 Cache key: `dashboard:tenant:{tenant_id}`, TTL: 5 minutes.
-Invalidate on: new order, inventory update, new contact message.
+Invalidate on: new order, inventory update.
 
 ---
 
@@ -109,8 +108,6 @@ All commerce notifications use this existing infrastructure.
 | Shipment delivered | User | push |
 | Refund processed | User | email, database |
 | Low stock threshold reached | Tenant admin | database, push |
-| New contact message | Tenant admin | database, push |
-| Contact message replied | User | email |
 | Flash sale starting | Subscribed Users | push |
 | Vendor approved | Vendor | email |
 | New vendor application | Tenant admin | database |

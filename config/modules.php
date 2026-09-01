@@ -145,7 +145,6 @@ return [
             'Category',    // -> Tenant
             'Brand',       // -> Tenant
             'Cms',         // -> Tenant
-            'ContactMessage', // -> Tenant, Admin
             'Faqs',        // -> Tenant
             'Seo',         // -> Tenant
 

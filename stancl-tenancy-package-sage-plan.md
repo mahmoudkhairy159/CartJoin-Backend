@@ -618,8 +618,6 @@ Source: `modules_statuses.json` (50 modules) + all `Schema::create` under `Modul
 | Commission | commission_rules | NOT NULL | T+FIN | High | Yes | |
 | Commission | order_item_commissions | NOT NULL | T+FIN | High | Yes | |
 | Commission | commission_adjustments | NOT NULL | T+FIN | High | Yes | |
-| ContactMessage | contact_messages | NOT NULL | T | Low | Yes | |
-| ContactMessage | contact_message_replies | no | P→T | Med | No | |
 | Coupon | coupons | NOT NULL | T | Med | Yes | Raw DB pivot updates |
 | Coupon | coupon_translations | no | P→T | Med | No | |
 | Coupon | coupon_products | no | PIVOT | Med | No | Via coupon |

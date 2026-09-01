@@ -8,7 +8,7 @@ namespace Modules\Pricing\App\Enums;
  * Price tier type for a product_prices row.
  *
  * Stored as an unsigned TINYINT (not a string enum) per the project's standing
- * enum rule — see Modules/ContactMessage/App/Enums/ContactMessageStatus.php
+ * enum rule — see project enum conventions in documentation/ai-context.md
  * for the canonical pattern.
  */
 enum ProductPriceType: int

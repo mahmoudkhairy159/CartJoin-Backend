@@ -32,7 +32,6 @@
 | **Promotion** | P2 | Automatic promotions, stacking policy, campaign rules |
 | **FAQs** | P2 | Tenant-scoped help content with categories and localization |
 | **CMS** | P1 | Pages, menus, content blocks, legal policy content |
-| **ContactMessage** | P2 | User inquiries, support routing, admin response workflow |
 | **SupportTicket** | P1 | User, vendor, tenant, and platform support workflows |
 | **Wishlist** | P1 | User saved products, per-tenant isolation |
 | **Cart** | P1 | Cart ownership, line items, coupon attachment, price snapshots |
@@ -154,8 +153,6 @@ controller lives at `App/Http/Controllers/User/XController.php`. There is **no s
 - Tags, colors, uploads (polymorphic)
 - Support tickets (polymorphic creator)
 - Working hours and slots
-- **ContactMessage** may remain here initially; extract to dedicated module once
-  assignment and response workflow are needed
 
 ### Notification (existing)
 - Notification topics, subscriptions
@@ -235,13 +232,6 @@ controller lives at `App/Http/Controllers/User/XController.php`. There is **no s
 - FAQ items (question, answer, translated, publishable)
 - Display ordering within categories
 - Storefront visibility flag
-
-### ContactMessage (new or extend Core)
-- Public inquiry capture: name, email, phone, message, subject
-- Tenant context auto-resolved from domain or explicit param
-- Status: new, in-review, replied, closed
-- Assignment to tenant admin staff
-- Reply thread history
 
 ### Wishlist (new)
 - One wishlist per User per tenant
@@ -356,7 +346,6 @@ Product     → Core, Tenant, Category, Brand, Vendor (optional)
 Banner      → Core, Tenant, Product, Category
 FlashSale   → Core, Tenant, Product, Notification
 FAQs        → Core, Tenant
-ContactMessage → Core, Tenant, User, Notification
 
 Wishlist    → Core, Tenant, User, Product
 Cart        → Core, Tenant, User, Product, Coupon, Shipping

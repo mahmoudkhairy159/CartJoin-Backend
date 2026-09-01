@@ -58,10 +58,6 @@ branch operating schedule and per-vendor branch access.
 ### Core tables
 `core_configs`, `colors`, `color_translations`, `tags`, `working_hours`, `working_hour_slots`
 
-### ContactMessage tables
-`contact_messages`, `contact_message_replies`
-> Status column is `tinyInteger` (int-backed `ContactMessageStatus` enum: `1=new`, `2=in_review`, `3=replied`, `4=closed`), **not** a string enum.
-
 ### SupportTicket tables
 `support_tickets`, `support_ticket_messages`, `support_ticket_attachments`, `support_ticket_links`
 > `status`, `priority`, and `visibility` are `tinyInteger` columns backed by int enums
@@ -109,7 +105,6 @@ branch operating schedule and per-vendor branch access.
 `faqs`, `faq_translations`, `faq_categories`, `faq_category_translations`,
 `cms_pages`, `cms_page_translations`, `navigation_menus`, `navigation_menu_items`,
 `content_blocks`
-> *Note: `contact_message_replies` is already implemented — see "ContactMessage tables" above.*
 
 ### Shopping
 `wishlists`, `wishlist_items`,
@@ -254,31 +249,30 @@ Run in this sequence to satisfy all foreign key constraints:
 16. storefront_pages → storefront_page_translations → storefront_menus
     → storefront_menu_items → storefront_settings
 17. locales → tenant_locales → translation_keys → translation_values
-18. contact_messages → contact_message_replies
-19. support_tickets → support_ticket_messages → support_ticket_attachments
+18. support_tickets → support_ticket_messages → support_ticket_attachments
     → support_ticket_links
-20. wishlists → wishlist_items
-21. coupons → coupon_products → coupon_categories → coupon_redemptions
-22. carts → cart_items
-23. orders → order_items → order_addresses → order_status_history → order_notes
-24. return_requests → return_items → return_shipments
-25. inventory_locations → inventory_balances → inventory_reservations
+19. wishlists → wishlist_items
+20. coupons → coupon_products → coupon_categories → coupon_redemptions
+21. carts → cart_items
+22. orders → order_items → order_addresses → order_status_history → order_notes
+23. return_requests → return_items → return_shipments
+24. inventory_locations → inventory_balances → inventory_reservations
     → inventory_movements → inventory_adjustments → inventory_adjustment_items
-26. payment_gateways → payment_intents → payments → payment_events
+25. payment_gateways → payment_intents → payments → payment_events
     → refunds → refund_items → refund_events → refund_status_history
-27. shipping_zones → shipping_zone_regions → shipping_methods → shipping_rates
+26. shipping_zones → shipping_zone_regions → shipping_methods → shipping_rates
     → shipping_providers → tenant_shipping_providers → shipments
     → shipment_events → provider_rate_quotes → shipment_labels
-28. commission_rules → order_item_commissions → commission_adjustments
-29. settlements → settlement_lines → payouts → payout_events
-30. wallet_accounts → wallet_ledger_entries → wallet_holds
-31. gift_cards → gift_card_transactions → order_gift_card_redemptions
-32. loyalty_programs → loyalty_tiers → loyalty_accounts → loyalty_transactions
-33. reviews → review_images → review_votes → review_responses
+27. commission_rules → order_item_commissions → commission_adjustments
+28. settlements → settlement_lines → payouts → payout_events
+29. wallet_accounts → wallet_ledger_entries → wallet_holds
+30. gift_cards → gift_card_transactions → order_gift_card_redemptions
+31. loyalty_programs → loyalty_tiers → loyalty_accounts → loyalty_transactions
+32. reviews → review_images → review_votes → review_responses
     → product_rating_summaries → product_questions → product_answers
-34. seo_redirects → seo_meta_overrides
-35. tenant_webhooks → tenant_webhook_deliveries
-36. audit_logs → media → media_variants → upload_sessions
+33. seo_redirects → seo_meta_overrides
+34. tenant_webhooks → tenant_webhook_deliveries
+35. audit_logs → media → media_variants → upload_sessions
     → import_jobs → import_row_errors → export_jobs
     → commerce_report_snapshots → search_events
     → search_synonyms → recommendation_snapshots

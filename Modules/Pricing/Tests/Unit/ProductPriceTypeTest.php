@@ -7,7 +7,7 @@ use Tests\TestCase;
 
 /**
  * ProductPriceType enum — tinyInteger-backed per the project's standing enum
- * rule (ContactMessageStatus pattern). Spec Decision #3.
+ * rule (standard int-backed enum pattern). Spec Decision #3.
  */
 class ProductPriceTypeTest extends TestCase
 {

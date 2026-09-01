@@ -135,7 +135,7 @@ Note: directory casing is inconsistent across older modules (`Resources/` vs `re
 
 ### Current module state
 
-Foundation/infra modules are built and stable: `Admin`, `Area`, `Auth`, `Core`, `Currency`, `Notification`, `Tax`, `Tenant`, `TenantAdmin`, `User`, `Vendor`, `VendorAdmin`, plus support modules (`SupportTicket`, `ContactMessage`, `Faqs`). Commerce modules are in active build-out per `documentation/ecommerce-roadmap.md`'s 14-phase plan (catalog → cart/orders → payments → shipping → storefront/search → reporting → reviews/returns → loyalty → pricing → multi-currency → platform ops). `modules_statuses.json` lists all scaffolded modules (45+); a module being present there does not mean its business logic is complete — check the module itself and `documentation/README.md`'s status matrix for what's actually implemented.
+Foundation/infra modules are built and stable: `Admin`, `Area`, `Auth`, `Core`, `Currency`, `Notification`, `Tax`, `Tenant`, `TenantAdmin`, `User`, `Vendor`, `VendorAdmin`, plus support modules (`SupportTicket`, `Faqs`). Commerce modules are in active build-out per `documentation/ecommerce-roadmap.md`'s 14-phase plan (catalog → cart/orders → payments → shipping → storefront/search → reporting → reviews/returns → loyalty → pricing → multi-currency → platform ops). `modules_statuses.json` lists all scaffolded modules (45+); a module being present there does not mean its business logic is complete — check the module itself and `documentation/README.md`'s status matrix for what's actually implemented.
 
 ## Documentation reference
 
@@ -177,7 +177,6 @@ Start at `documentation/README.md` (module status matrix and doc index). Verify 
 | `documentation/modules/category.md` | Category |
 | `documentation/modules/cms.md` | Cms |
 | `documentation/modules/commission.md` | Commission |
-| `documentation/modules/contact-message.md` | ContactMessage |
 | `documentation/modules/core.md` | Core |
 | `documentation/modules/coupon.md` | Coupon |
 | `documentation/modules/currency.md` | Currency |

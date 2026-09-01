@@ -28,7 +28,6 @@ flowchart TD
     Tenant --> Banners["Banners\n(scheduled placements)"]
     Tenant --> FlashSales["Flash Sales\n(timed campaigns)"]
     Tenant --> FAQs["FAQs\n(help content)"]
-    Tenant --> ContactMessages["Contact Messages\n(support routing)"]
   end
 
   subgraph Users["User Activity"]

@@ -52,7 +52,6 @@ flowchart TD
 
   subgraph Tier6["Tier 6 — Promotions, content, engagement primitives"]
     Banner
-    ContactMessage
     Faqs
     FlashSale
     Promotion
@@ -127,7 +126,6 @@ flowchart TD
 
   %% ===== Tier 6 (promotions / content / engagement / config primitives) =====
   Banner        --> Admin & BaseModule & Tenant & TenantAdmin & User
-  ContactMessage--> Admin & BaseModule & Tenant & TenantAdmin & User
   Faqs          --> Admin & BaseModule & Core & Tenant & TenantAdmin & User & Vendor & VendorAdmin
   FlashSale     --> Admin & BaseModule & Core & Product & Tenant & TenantAdmin
   Promotion     --> Admin & BaseModule & Tenant & TenantAdmin & User
@@ -202,7 +200,6 @@ Self-references excluded. `none` = only depends on framework / vendor packages.
 | Category | Admin, BaseModule, Core, Tenant, TenantAdmin, User, Vendor, VendorAdmin |
 | Cms | Admin, BaseModule, Category, Tenant, TenantAdmin, User |
 | Commission | BaseModule, Currency, Order, Refund, Settings, Tenant, Vendor |
-| ContactMessage | Admin, BaseModule, Tenant, TenantAdmin, User |
 | Core | Admin, BaseModule, SupportTicket, Tenant, TenantAdmin, User, Vendor, VendorAdmin |
 | Coupon | Admin, BaseModule, Cart, Category, Core, Order, Product, Tenant, TenantAdmin, User |
 | Currency | Admin, BaseModule |
@@ -297,7 +294,7 @@ anti-corruption layers that the codebase does not currently use.
 4.  Vendor · VendorAdmin · Auth · Core
 5.  Brand · Category · Tax
 6.  Product
-7.  Banner · ContactMessage · Faqs · FlashSale · Promotion · SupportTicket ·
+7.  Banner · Faqs · FlashSale · Promotion · SupportTicket ·
     Notification · Settings · Dashboard · PriceList · Inventory
 8.  Cms · Search · Seo
 9.  Commerce cluster (build/modify together):

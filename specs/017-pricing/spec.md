@@ -193,7 +193,7 @@ display quote for a published product.
    by any single roadmap phase.
 3. **Migration**: Rewrite `2026_06_20_070000_create_product_prices_table.php`
    in place — `type` becomes `unsigned TINYINT` + a `ProductPriceType` enum
-   class (ContactMessageStatus pattern). No production data exists.
+   class (standard int-backed enum pattern). No production data exists.
 4. **Vendor scope**: Add nullable `vendor_id` FK to `product_prices`. Tenant
    prices: `vendor_id` null. Vendor prices: `vendor_id` set, queries
    dual-scoped per constitution Principle IV.

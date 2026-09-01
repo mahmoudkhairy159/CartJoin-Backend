@@ -95,7 +95,7 @@ Cross-cutting notes:
   no job id, no polling (`CountryService.php:47-73`, `StateService.php:55-81`,
   `CityService.php:62-88`; matches `frontend-implementation-plan.md:592-595`). Use
   `<app-export-button mode="sync">`. There is **no throttle middleware** on these three routes
-  (`admin-api.php:19,33,48`), unlike contact-messages/coupons.
+  (`admin-api.php:19,33,48`), unlike coupons.
 - **Export has its own permission key** per resource (`countries.export`, `states.export`,
   `cities.export` — `Modules/Area/config/acl.php:12-15,38-41,64-67`), separate from `show`.
 - **CRUD routes come from `Route::apiResource`**, so the path parameter is `{country}` / `{state}`

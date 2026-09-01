@@ -47,7 +47,6 @@ flowchart TD
     Promotion
     FAQs
     CMS
-    ContactMessage
   end
 
   subgraph Shopping
@@ -145,11 +144,6 @@ flowchart TD
   FAQs        --> Tenant
   CMS         --> Core
   CMS         --> Tenant
-
-  ContactMessage --> Core
-  ContactMessage --> Tenant
-  ContactMessage --> User
-  ContactMessage --> Notification
 
   Wishlist    --> Core
   Wishlist    --> Tenant
@@ -261,7 +255,6 @@ flowchart TD
 | Promotion | Product, Coupon *(Pricing removed — nothing in Modules/Promotion references Modules\Pricing; the dependency runs the other way)* |
 | FAQs | BaseModule, Core, Tenant |
 | CMS | Core, Tenant, SEO |
-| ContactMessage | BaseModule, Tenant, User, Admin |
 | Wishlist | Core, Tenant, User, Product, Notification |
 | Coupon | Core, Tenant, Product, Category |
 | Cart | Core, Tenant, User, Product, Coupon, Shipping |

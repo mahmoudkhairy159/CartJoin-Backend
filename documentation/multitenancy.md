@@ -142,7 +142,6 @@ by the Feature 077 backfill migrations.
 | Promotion | ✓ | product/category/User eligibility |
 | FAQ | ✓ | — |
 | CMS | ✓ | locale and publish status |
-| ContactMessage | ✓ | `user_id` (nullable) |
 | Wishlist | ✓ | `user_id` |
 | Cart | ✓ | `user_id` (authenticated users only — NOT NULL, no guest carts) |
 | CartItem | ✓ | via `cart_id` |

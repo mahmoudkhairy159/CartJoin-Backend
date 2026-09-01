@@ -70,7 +70,6 @@ bootstrap/app.php:151:        $schedule->command('queue:restart')->everyTwoHours
 Modules\Dashboard\App\Providers\DashboardServiceProvider.php:61:    //     $schedule->command('inspire')->hourly();
 Modules\Cart\App\Providers\CartServiceProvider.php:74:        $schedule->job(new FanOutTenantsJob(ExpireCartsJob::class))->everyFifteenMinutes();
 Modules\Core\App\Providers\CoreServiceProvider.php:75:        //     $schedule->command('inspire')->hourly();
-Modules\ContactMessage\App\Providers\ContactMessageServiceProvider.php:70:        //     $schedule->command('inspire')->hourly();
 Modules\Currency\App\Providers\CurrencyServiceProvider.php:72:        //     $schedule->command('inspire')->hourly();
 Modules\AuditLog\App\Providers\AuditLogServiceProvider.php:58:        $schedule->job(
 Modules\Webhook\App\Providers\WebhookServiceProvider.php:46:        $schedule->job(

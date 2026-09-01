@@ -308,7 +308,7 @@ default `true` (`getOverride()` at `:45-48`).
 | `422`  | create/update validation                                     | Field-level mapping onto `email`/`phone`/`website`/`slug`/`is_active`/`{locale}.name`/`{locale}.description`; unmapped keys (e.g. `logo`) become the inline summary |
 | `404`  | unknown id (`show`, `update`/`destroy`/`toggleIsActive` via `handleNotFoundException`) | Not-found state or toast; never a logout |
 | `400`  | empty export (`no_vendors_found`); failed `toggleIsActive` (repository's `findOrFail` throws before the flip, or the service otherwise returns falsy) | Message shown; for export, no polling starts |
-| `429`  | throttled requests (no resource-specific `throttle:` decorator was found on this controller, unlike Coupons/Contact-Messages) | Cooldown affordance if the server does throttle upstream |
+| `429`  | throttled requests (no resource-specific `throttle:` decorator was found on this controller, unlike Coupons) | Cooldown affordance if the server does throttle upstream |
 
 Never happens here: a 404 ending the session, an optimistic list-row update after a refused
 toggle, a download link offered for an expired job.

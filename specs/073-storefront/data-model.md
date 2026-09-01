@@ -119,7 +119,7 @@ vendor-suspension event is cheap and correct (see research R4).
 | `about` | `CmsPage` draft, title "About Us" | empty content |
 | `terms` | `CmsPage` draft, title "Terms & Conditions" | empty content |
 | `privacy` | `CmsPage` draft, title "Privacy Policy" | empty content |
-| `contact` | `CmsPage` draft, title "Contact Us" | empty content; links to ContactMessage surface by URL |
+| `contact` | `CmsPage` draft, title "Contact Us" | empty content; may link to an external contact URL |
 
 Plus one `NavigationMenu` at location `main-menu` with default items
 pointing at those four pages. All created via `CmsPageService::createOne()`

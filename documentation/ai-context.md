@@ -27,7 +27,7 @@ storefronts on shared infrastructure.
 ## Active Modules (Existing)
 
 > Canonical status source: [README.md → Module Status Matrix](README.md#module-status-matrix).
-> 16 active modules + Notification (infra). Everything else is Scaffolded or Planned.
+> 15 active modules + Notification (infra). Everything else is Scaffolded or Planned.
 
 | Module | Namespace | Key Classes |
 |---|---|---|
@@ -45,7 +45,6 @@ storefronts on shared infrastructure.
 | Brand | `Modules\Brand` | `Brand`, `BrandTranslation` (tenant-scoped; admin + tenant CRUD, vendor/user read-only; ships `vendor_acl.php`) |
 | Category | `Modules\Category` | `Category`, `CategoryTranslation` (tenant-scoped trees, SEO; admin + tenant CRUD, vendor/user read-only) |
 | FAQs | `Modules\Faqs` | `FaqCategory`, `Faq` with translations (admin + tenant + vendor + user surfaces) |
-| ContactMessage | `Modules\ContactMessage` | `ContactMessage`, `ContactMessageReply`, `ContactMessageService` (int-backed `ContactMessageStatus` enum; admin + tenant + user surfaces) |
 | SupportTicket | `Modules\SupportTicket` | `SupportTicket`, `SupportTicketMessage`, `SupportTicketAttachment`, `SupportTicketLink`, `SupportTicketService` (int-backed status/priority/visibility enums; admin + tenant + user surfaces) |
 | Notification | `Modules\Notification` | `NotificationTopic`, `NotificationSubscription`, notification channels (infra — consumed by other modules) |
 
@@ -56,7 +55,7 @@ Full phase-by-phase build order (canonical source: [`ecommerce-roadmap.md`](ecom
 ```
 Phase 0 (Foundation):   ✅ done — conventions, guards, module skeletons
 Phase 1 (Catalog):      Category ✅, Brand ✅, Product (incl. variants), Pricing
-Phase 2 (Vendor/Content): Vendor ✅, VendorAdmin ✅, FAQs ✅, ContactMessage ✅, Banner, FlashSale
+Phase 2 (Vendor/Content): Vendor ✅, VendorAdmin ✅, FAQs ✅, Banner, FlashSale
 Phase 3 (Shopping):     Wishlist, Cart, Coupon, Promotion
 Phase 4 (Commerce):     Inventory, Order
 Phase 5 (Finance):      Payment, Tax ✅, Refund, Commission, SettlementPayout
@@ -156,7 +155,6 @@ the `auth:user-api` middleware.
 | Coupon type | `percentage`, `fixed`, `free_shipping` |
 | Shipment status | `pending`, `picked`, `packed`, `dispatched`, `in_transit`, `delivered`, `returned` |
 | Vendor status | `pending`, `approved`, `suspended`, `rejected` |
-| Contact message status | int-backed tinyInteger: `1=new`, `2=in_review`, `3=replied`, `4=closed` (`ContactMessageStatus`) |
 | Support ticket status | int-backed tinyInteger: `1=submitted`, `2=reviewing`, `3=resolved`, `4=rejected` (`SupportTicketStatus`) |
 | Support ticket priority | int-backed tinyInteger: `1=low`, `2=normal`, `3=high`, `4=urgent` (`SupportTicketPriority`) |
 | Support ticket visibility | int-backed tinyInteger: `1=public`, `2=internal` (`SupportTicketVisibility`) |

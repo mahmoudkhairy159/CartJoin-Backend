@@ -232,7 +232,6 @@ Modular monolith. Root `app/` holds tenancy infrastructure only; business logic 
 - [x] T102 [P] [US4] Adopt scoping in `Modules/Shipping` (zones, methods, rates, shipments, events)
 - [x] T103 [P] [US4] Adopt scoping in `Modules/ShippingProvider` (tenant providers, quotes, labels; global catalogue untouched)
 - [x] T104 [P] [US4] Adopt scoping in `Modules/Review`
-- [x] T105 [P] [US4] Adopt scoping in `Modules/ContactMessage`
 - [x] T106 [P] [US4] Adopt scoping in `Modules/RecommendationEngine` (relations, exclusions, rankings, metrics)
 - [x] T107 [P] [US4] Adopt scoping in `Modules/Webhook` (`tenant_webhooks`, deliveries, attempts)
 - [x] T108 [P] [US4] Adopt scoping in `Modules/Faqs` — verify only; already adopted in US1

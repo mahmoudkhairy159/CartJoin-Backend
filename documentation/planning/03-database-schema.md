@@ -408,24 +408,6 @@ created_at, updated_at
 id, faq_category_id, locale, name
 ```
 
-#### `contact_messages`
-```
-id, tenant_id, user_id (nullable),
-name, email, phone (nullable), subject, message,
-status (new|in_review|replied|closed),
-assigned_to_id (FK tenant_admins, nullable),
-ip_address (nullable),
-created_at, updated_at
-INDEX(tenant_id, status)
-INDEX(tenant_id, created_at)
-```
-
-#### `contact_message_replies`
-```
-id, contact_message_id, replier_id, replier_type,
-body, created_at, updated_at
-```
-
 ---
 
 ### Shopping Tables
@@ -841,35 +823,34 @@ All other reporting is query-driven from the transactional tables above.
     storefront_menu_items, storefront_settings
 16. locales, tenant_locales, translation_keys, translation_values
 17. branch_addresses (1:1 with tenant_branches; address/lat/lng moved off tenant_branches), branch_working_hours, branch_vendor_access
-18. contact_messages, contact_message_replies
-19. support_tickets, support_ticket_messages, support_ticket_attachments,
+18. support_tickets, support_ticket_messages, support_ticket_attachments,
     support_ticket_links
-20. wishlists, wishlist_items
-21. coupons, coupon_products, coupon_categories, coupon_redemptions
-22. carts, cart_items
-23. orders, order_items, order_addresses, order_status_history, order_notes
-24. return_requests, return_items, return_shipments
-25. inventory_locations, inventory_balances, inventory_reservations,
+19. wishlists, wishlist_items
+20. coupons, coupon_products, coupon_categories, coupon_redemptions
+21. carts, cart_items
+22. orders, order_items, order_addresses, order_status_history, order_notes
+23. return_requests, return_items, return_shipments
+24. inventory_locations, inventory_balances, inventory_reservations,
     inventory_movements, inventory_adjustments, inventory_adjustment_items
-26. payment_gateways, payment_intents, payments, payment_events
-27. refunds, refund_items, refund_events, refund_status_history
-28. shipping_zones, shipping_zone_regions, shipping_methods, shipping_rates,
+25. payment_gateways, payment_intents, payments, payment_events
+26. refunds, refund_items, refund_events, refund_status_history
+27. shipping_zones, shipping_zone_regions, shipping_methods, shipping_rates,
     shipments, shipment_events
-29. shipping_providers, tenant_shipping_providers,
+28. shipping_providers, tenant_shipping_providers,
     provider_rate_quotes, shipment_labels
-30. commission_rules, order_item_commissions, commission_adjustments
-31. settlements, settlement_lines, payouts, payout_events
-32. wallet_accounts, wallet_ledger_entries, wallet_holds
-33. gift_cards, gift_card_transactions, order_gift_card_redemptions
-34. loyalty_programs, loyalty_tiers, loyalty_accounts, loyalty_transactions
-35. reviews, review_images, review_votes, review_responses,
+29. commission_rules, order_item_commissions, commission_adjustments
+30. settlements, settlement_lines, payouts, payout_events
+31. wallet_accounts, wallet_ledger_entries, wallet_holds
+32. gift_cards, gift_card_transactions, order_gift_card_redemptions
+33. loyalty_programs, loyalty_tiers, loyalty_accounts, loyalty_transactions
+34. reviews, review_images, review_votes, review_responses,
     product_rating_summaries, product_questions, product_answers
-36. seo_redirects, seo_meta_overrides
-37. audit_logs
-38. media, media_variants, upload_sessions
-39. import_jobs, import_row_errors, export_jobs
-40. tenant_webhooks, tenant_webhook_deliveries
-41. commerce_report_snapshots
+35. seo_redirects, seo_meta_overrides
+36. audit_logs
+37. media, media_variants, upload_sessions
+38. import_jobs, import_row_errors, export_jobs
+39. tenant_webhooks, tenant_webhook_deliveries
+40. commerce_report_snapshots
 ```
 
 ### Conventions applied to all migrations

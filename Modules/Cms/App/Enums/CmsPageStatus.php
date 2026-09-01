@@ -9,7 +9,7 @@ namespace Modules\Cms\App\Enums;
  *
  * Backed by int (tinyInteger) for optimal storage and index performance,
  * matching the project convention established by BannerPlacement,
- * ProductStatus, ContactMessageStatus, and 26+ other int-backed enums.
+ * ProductStatus, and 26+ other int-backed enums.
  *
  * Values: 1 = draft, 2 = published, 3 = archived.
  */

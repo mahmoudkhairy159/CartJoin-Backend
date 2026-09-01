@@ -71,9 +71,6 @@
         <testsuite name="FlashSale">
             <directory>Modules/FlashSale/Tests</directory>
         </testsuite>
-        <testsuite name="ContactMessage">
-            <directory>Modules/ContactMessage/Tests</directory>
-        </testsuite>
         <testsuite name="Coupon">
             <directory>Modules/Coupon/Tests</directory>
         </testsuite>

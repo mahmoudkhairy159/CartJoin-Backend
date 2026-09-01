@@ -8,7 +8,7 @@ Ordered, atomic, commit-sized. Each task is independently verifiable.
   type→unsignedTinyInteger, default 1; add nullable vendor_id FK; composite
   unique index. Decision #3, #4.
 - [ ] T2. Create `App/Enums/ProductPriceType.php` (REGULAR=1, WHOLESALE=2,
-  MEMBER=3) with label()/values()/labels() — ContactMessageStatus pattern.
+  MEMBER=3) with label()/values()/labels() — standard int-backed enum pattern.
 - [ ] T3. Extend `App/Models/ProductPrice.php`: vendor_id fillable, type cast
   to ProductPriceType::class, variant()/vendor() relations.
 - [ ] T4. Create DTOs: `App/DTOs/Money.php`, `PriceContext.php`,

@@ -1,7 +1,7 @@
 {
   "info": {
     "name": "User APIs",
-    "description": "Guard: user-api  |  Base URL: {{userUrl}}/v1  (resolves to /api/user/v1/...)\n\nSources: Modules/Auth (user-api), Modules/User, Modules/Core, Modules/Notification,\nModules/Tenant (tenant-branches), Modules/Area (public read), Modules/Currency (public read),\nModules/ContactMessage, Modules/SupportTicket, Modules/Faqs (storefront read),\nModules/Tax (storefront read of applicable tax rates),\nModules/Brand (tenant-scoped product brands, storefront read),\nModules/Category (tenant-scoped, self-referencing product categories, storefront read),\nModules/Product (storefront catalog: published products only),\nModules/Pricing (price-quote preview for a variant),\nModules/FlashSale (storefront: active flash sales),\nModules/Banner (storefront: active banners by placement),\nModules/Wishlist (buyer-surface: per-user saved variants),\nModules/Cart (buyer-surface: server-priced cart + coupon/shipping).\n\nAuth: bearer token via {{userToken}}. Public endpoints (auth/login, forgot-password,\nreset-password, social-login, configs, tags, colors, area/countries|states|cities,\ncurrencies, tenant-branches) do not require a token.\n\nNote: identity accepts email OR phone (phone is auto-merged into identity).\nVerification & phone-change endpoints are registered but currently return 404 (disabled).\n\nBuyer commerce on this surface: Orders (+ cancel/pay/returns), Checkout, Payments\n(+ proof upload), Refunds, Returns (RMA), Shipments/tracking, Storefront (home/products/\nsettings), Product reviews & questions, Recommendations (personalized/trending/recently\nviewed), Search, CMS storefront reads, Loyalty account, Wallet, Coupons/apply, Cart\n(wallet + loyalty-redemption application), Vendors & vendor addresses (storefront read).",
+    "description": "Guard: user-api  |  Base URL: {{userUrl}}/v1  (resolves to /api/user/v1/...)\n\nSources: Modules/Auth (user-api), Modules/User, Modules/Core, Modules/Notification,\nModules/Tenant (tenant-branches), Modules/Area (public read), Modules/Currency (public read),\nModules/SupportTicket, Modules/Faqs (storefront read),\nModules/Tax (storefront read of applicable tax rates),\nModules/Brand (tenant-scoped product brands, storefront read),\nModules/Category (tenant-scoped, self-referencing product categories, storefront read),\nModules/Product (storefront catalog: published products only),\nModules/Pricing (price-quote preview for a variant),\nModules/FlashSale (storefront: active flash sales),\nModules/Banner (storefront: active banners by placement),\nModules/Wishlist (buyer-surface: per-user saved variants),\nModules/Cart (buyer-surface: server-priced cart + coupon/shipping).\n\nAuth: bearer token via {{userToken}}. Public endpoints (auth/login, forgot-password,\nreset-password, social-login, configs, tags, colors, area/countries|states|cities,\ncurrencies, tenant-branches) do not require a token.\n\nNote: identity accepts email OR phone (phone is auto-merged into identity).\nVerification & phone-change endpoints are registered but currently return 404 (disabled).\n\nBuyer commerce on this surface: Orders (+ cancel/pay/returns), Checkout, Payments\n(+ proof upload), Refunds, Returns (RMA), Shipments/tracking, Storefront (home/products/\nsettings), Product reviews & questions, Recommendations (personalized/trending/recently\nviewed), Search, CMS storefront reads, Loyalty account, Wallet, Coupons/apply, Cart\n(wallet + loyalty-redemption application), Vendors & vendor addresses (storefront read).",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "auth": {
@@ -1261,94 +1261,8 @@
       "description": "The customer's OWN notification inbox — every read is recipient-scoped by (user_id, user_type) from the auth context, so auth:user-api is the complete authorization story. Another recipient's notification id returns 404, never 403. Listing covers both direct notifications and broadcast pivot rows on the `database` channel. Filters: read (bool), channel, status (pending|sent|failed), search, per_page (1..100). Topics are the active, subscribable catalog; subscribe accepts an optional channels[] override, and both subscribe/unsubscribe are idempotent (the response reports was_already_subscribed / was_subscribed)."
     },
     {
-      "name": "Contact & Support",
+      "name": "Support",
       "item": [
-        {
-          "name": "List My Contact Messages",
-          "request": {
-            "method": "GET",
-            "header": [
-              {
-                "key": "Accept",
-                "value": "application/json"
-              }
-            ],
-            "url": {
-              "raw": "{{userUrl}}/v1/contact-messages",
-              "host": [
-                "{{userUrl}}"
-              ],
-              "path": [
-                "v1",
-                "contact-messages"
-              ]
-            }
-          }
-        },
-        {
-          "name": "Submit Contact Message",
-          "request": {
-            "method": "POST",
-            "header": [
-              {
-                "key": "Accept",
-                "value": "application/json"
-              },
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"name\": \"\",\n  \"phone\": \"\",\n  \"message\": \"\",\n  \"email\": \"\",\n  \"subject\": \"\"\n}",
-              "options": {
-                "raw": {
-                  "language": "json"
-                }
-              }
-            },
-            "url": {
-              "raw": "{{userUrl}}/v1/contact-messages",
-              "host": [
-                "{{userUrl}}"
-              ],
-              "path": [
-                "v1",
-                "contact-messages"
-              ]
-            }
-          }
-        },
-        {
-          "name": "Get My Contact Message",
-          "request": {
-            "method": "GET",
-            "header": [
-              {
-                "key": "Accept",
-                "value": "application/json"
-              }
-            ],
-            "url": {
-              "raw": "{{userUrl}}/v1/contact-messages/:id",
-              "host": [
-                "{{userUrl}}"
-              ],
-              "path": [
-                "v1",
-                "contact-messages",
-                ":id"
-              ],
-              "variable": [
-                {
-                  "key": "id",
-                  "value": "1"
-                }
-              ]
-            }
-          }
-        },
         {
           "name": "List My Support Tickets",
           "request": {
@@ -1506,7 +1420,7 @@
           }
         }
       ],
-      "description": "Authenticated (auth:user-api). Users can only see their own contact messages / support tickets\n(cross-owner access returns 404, never 403). SupportTicket priority int enum: 1=low, 2=normal,\n3=high, 4=urgent. Support ticket image is multipart — switch Content-Type to multipart/form-data\nand add an `image` file field when uploading.\n\nPresigned Upload REQUIRES auth:user-api — guest access was REMOVED (REQ-022-005), because a\npresigned URL grants real S3 write access and incurs storage cost. An unauthenticated call\nreturns 401. Unlike the admin/tenant/vendor surfaces there is no extra permission key: any\nauthenticated customer may generate URLs.\n\nupload_group_uuid must be a valid UUID; model must be in ModelRegistry::getSupportedModels().\nSingle via file_name/file_type, batch via files[] — a batch shares ONE expiry across every URL,\nand expires_at is exactly the deadline the URL is signed for. PUT the bytes to upload_url with\nthe same Content-Type, then persist the returned s3_key."
+      "description": "Authenticated (auth:user-api). Users can only see their own support tickets\n(cross-owner access returns 404, never 403). SupportTicket priority int enum: 1=low, 2=normal,\n3=high, 4=urgent. Support ticket image is multipart — switch Content-Type to multipart/form-data\nand add an `image` file field when uploading.\n\nPresigned Upload REQUIRES auth:user-api — guest access was REMOVED (REQ-022-005), because a\npresigned URL grants real S3 write access and incurs storage cost. An unauthenticated call\nreturns 401. Unlike the admin/tenant/vendor surfaces there is no extra permission key: any\nauthenticated customer may generate URLs.\n\nupload_group_uuid must be a valid UUID; model must be in ModelRegistry::getSupportedModels().\nSingle via file_name/file_type, batch via files[] — a batch shares ONE expiry across every URL,\nand expires_at is exactly the deadline the URL is signed for. PUT the bytes to upload_url with\nthe same Content-Type, then persist the returned s3_key."
     },
     {
       "name": "FAQs (storefront)",
@@ -5614,7 +5528,7 @@
           }
         }
       ],
-      "description": "Public read endpoints (no token). Useful for storefront discovery, geolocation lookups,\nand shared config. Countries include nested currency when loaded (optional; may be null)\nand accept ?currencyId to narrow the list.\n\nCore reads (configs / tags / colors) are platform-wide reference data — NOT tenant-scoped —\nso they return the same set on every surface. Configs: index returns general + contacts +\nclient_mobile; /web returns general + contacts; /mobile adds client_mobile; /terms returns the\nlocalized privacy_policy / terms_of_services / cancellation_policy trio for the current locale.\nColors expose a translatable title per locale plus a code swatch.\n\nTenant branches: `address.address` resolves for the request locale;\n`address.translations` is the locale-keyed map; nested `city` / `state` /\n`country` are included when eager-loaded. The former `address.label` field\nwas removed. Branch `translations` is also a locale-keyed map, not a list.\n\nNOTE: presigned uploads are NOT public — see Contact & Support (auth:user-api required)."
+      "description": "Public read endpoints (no token). Useful for storefront discovery, geolocation lookups,\nand shared config. Countries include nested currency when loaded (optional; may be null)\nand accept ?currencyId to narrow the list.\n\nCore reads (configs / tags / colors) are platform-wide reference data — NOT tenant-scoped —\nso they return the same set on every surface. Configs: index returns general + contacts +\nclient_mobile; /web returns general + contacts; /mobile adds client_mobile; /terms returns the\nlocalized privacy_policy / terms_of_services / cancellation_policy trio for the current locale.\nColors expose a translatable title per locale plus a code swatch.\n\nTenant branches: `address.address` resolves for the request locale;\n`address.translations` is the locale-keyed map; nested `city` / `state` /\n`country` are included when eager-loaded. The former `address.label` field\nwas removed. Branch `translations` is also a locale-keyed map, not a list.\n\nNOTE: presigned uploads are NOT public — see Support (auth:user-api required)."
     }
   ]
 }

@@ -29,9 +29,6 @@ Route::prefix('v1')->name('admin-api.')->group(function () {
     });
     // config routes
 
-    // contact-messages routes
-    // (moved to the Modules/ContactMessage module)
-
     // tags routes
     Route::controller(TagController::class)->name('tags.')->prefix('/tags')->group(function () {
         Route::get('/', 'index')->name('index');
@@ -42,10 +39,6 @@ Route::prefix('v1')->name('admin-api.')->group(function () {
         Route::delete('/{id}', 'destroy')->name('destroy');
     });
     // tags routes
-
-    // reports routes
-    // (contact-messages reports moved to the Modules/ContactMessage module)
-    // reports routes
 
     // Colors routes
     Route::controller(ColorController::class)->name('colors.')->prefix('/colors')->group(function () {

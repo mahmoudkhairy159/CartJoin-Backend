@@ -10,7 +10,7 @@
 
 > **Current status:** Phase 0 and Phase 1 (Auth, Tenant, Vendor, VendorAdmin) are
 > done. Phase 2's Category and Brand are done; Product is still pending.
-> Currency, Tax, FAQs, ContactMessage, and SupportTicket also shipped ahead of
+> Currency, Tax, FAQs, and SupportTicket also shipped ahead of
 > their originally-planned phase. See the
 > [Module Status Matrix](README.md#module-status-matrix) for the live picture —
 > checkboxes below are historical planning detail, not a live tracker.
@@ -72,22 +72,19 @@ bypass tenant isolation or vendor-admin dual scoping.
 
 ## Phase 2 — Promotions & Content *(2–3 weeks)* ◐ In progress
 
-**Modules**: Banner ○, FlashSale ○, FAQs ✅, ContactMessage ✅, Vendor ✅ (VendorAdmin ✅ also shipped here)
+**Modules**: Banner ○, FlashSale ○, FAQs ✅, Vendor ✅ (VendorAdmin ✅ also shipped here)
 
 **Deliverables**:
 - Tenant admins can create banners with placement, schedule, and media
 - Tenant admins can run timed flash sale campaigns with stock limits
 - Storefront serves active banners and sale prices transparently
 - Tenant admins can manage FAQ categories and FAQ items with translations
-- Public contact form captures inquiries routed to tenant support
-- Tenant admins can manage contact message assignments and replies
 - Vendor onboarding, approval workflow, vendor-admin guard, and tenant-vendor relationship management
 
 **Key technical work**:
 - `FlashSalePriceResolver` fully wired into price resolution order
 - Flash sale `sold_count` atomic increment on order confirmation
 - Banner and flash sale activation/deactivation via scheduled jobs
-- Idempotent contact message deduplication by IP + content hash
 
 ---
 
@@ -363,7 +360,7 @@ backfilled later).
 ```
 Phase 0:  Foundation
 Phase 1:  1. Category  2. Brand  3. Product (incl. variants)  4. Pricing  5. Address
-Phase 2:  7. Vendor  8. VendorAdmin  9. Banner  10. FlashSale  11. FAQs  12. ContactMessage
+Phase 2:  7. Vendor  8. VendorAdmin  9. Banner  10. FlashSale  11. FAQs
 Phase 3:  13. Wishlist  14. Cart  15. Coupon  16. Promotion
 Phase 4:  17. Inventory  18. Order
 Phase 5:  19. Payment  20. Tax  21. Refund  22. Commission  23. SettlementPayout

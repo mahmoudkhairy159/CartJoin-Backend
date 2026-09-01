@@ -8,7 +8,7 @@
 
 - Guards (all JWT, `config/auth.php`): `admin-api` → `Admin`, `tenant-api` → `TenantAdmin`, `vendor-api` → `VendorAdmin`, `user-api` → `User`.
 - Route prefixes: `api/{admin|tenant|vendor|user}` from each module `RouteServiceProvider` + `v1` inside route files → `/api/{surface}/v1/...`.
-- 16 active modules + Notification (infra): Auth, Admin, User, Tenant, TenantAdmin, Vendor, VendorAdmin, Area, Currency, Tax, Core, Brand, Category, Faqs, ContactMessage, SupportTicket.
+- 15 active modules + Notification (infra): Auth, Admin, User, Tenant, TenantAdmin, Vendor, VendorAdmin, Area, Currency, Tax, Core, Brand, Category, Faqs, SupportTicket.
 - 57 module folders exist under `Modules/` (incl. `BaseModule`); 55 docs exist under `documentation/modules/`.
 - ACL is **per-module**: `Modules/<Name>/config/acl.php` (admin keys), `tenant_acl.php` (10 modules), `vendor_acl.php` (Brand, VendorAdmin). There is **no global `config/acl.php`**.
 
@@ -18,7 +18,7 @@
 
 | # | Severity | Location | Finding | Fix |
 |---|---|---|---|---|
-| A1 | High | `ai-context.md` "Active Modules" | Lists only 9 modules (Admin, Area, ContactMessage, Core, Currency, Notification, SupportTicket, Tenant, User). Missing: **Auth, Brand, Category, Faqs, Tax, Vendor, VendorAdmin, TenantAdmin** | Rewritten in Batch 1 — full 16 + Notification table, links to matrix |
+| A1 | High | `ai-context.md` "Active Modules" | Lists only 9 modules (Admin, Area, Core, Currency, Notification, SupportTicket, Tenant, User). Missing: **Auth, Brand, Category, Faqs, Tax, Vendor, VendorAdmin, TenantAdmin** | Rewritten in Batch 1 — full 15 + Notification table, links to matrix |
 | A2 | High | `ai-context.md` "Guards" | Guard names wrong: `admin`, `tenant-admin`, `vendor`, `api`. Actual: `admin-api`, `tenant-api`, `vendor-api`, `user-api` | Fixed in Batch 1 |
 | A3 | Medium | `ai-context.md` "Route File Mapping" | Prefixes shown as `/api/admin/` etc. — missing `/v1` segment | Fixed in Batch 1 |
 | A4 | High | `ai-context.md` phase list | Marks Vendor, VendorAdmin (Phase 2), Tax (Phase 5), Brand/Category (Phase 1) as "to build" — all are **implemented** | Fixed in Batch 1 |
@@ -57,7 +57,6 @@ Route counts below are minimums from static grep (`Route::get|post|put|patch|del
 | Brand | `brand.md` ✅ banner | 3+5/1+5/2/2 | Also ships `vendor_acl.php` — vendor read surface documented? |
 | Category | `category.md` ✅ banner | 4+5/3+5/3/3 | Quality template; verify tree endpoints |
 | FAQs | `faqs.md` ✅ banner | 6/3/4/4 | Verify vendor surface coverage |
-| ContactMessage | `contact-message.md` | 6/4/–/3 | No status banner; int-backed `ContactMessageStatus` — confirm doc cites int values |
 | SupportTicket | `support-ticket.md` | 5/4/–/3 | No status banner; int-backed status/priority/visibility enums — confirm |
 | Notification | `notification.md` | 13/8/–/8 | No status banner; mark "Active (infra)" |
 

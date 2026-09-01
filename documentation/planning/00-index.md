@@ -40,10 +40,10 @@ E-Commerce platform.
 
 ### Module Priority
 
-**✅ Implemented (16 modules)**
+**✅ Implemented (15 modules)**
 `Auth`, `Admin`, `Tenant`/`TenantAdmin`, `User`, `Vendor`, `VendorAdmin`,
 `Area`, `Currency`, `Tax`, `Core`, `Brand`, `Category`, `FAQs`,
-`ContactMessage`, `SupportTicket`, `Notification` (infra)
+`SupportTicket`, `Notification` (infra)
 
 **P0/P1 - Remaining Marketplace Foundation**
 `Branch`, `Settings`, `Address`

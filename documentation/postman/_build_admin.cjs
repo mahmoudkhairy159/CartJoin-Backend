@@ -79,7 +79,7 @@ const collection = {
       '',
       'Sources: Modules/Auth, Modules/Admin, Modules/Core, Modules/Notification,',
       'Modules/Tenant (+TenantBranch), Modules/TenantAdmin, Modules/User, Modules/Area,',
-      'Modules/Currency (global ISO 4217 currency catalog), Modules/ContactMessage,',
+      'Modules/Currency (global ISO 4217 currency catalog),',
       'Modules/SupportTicket, Modules/Faqs (tenant-scoped FAQ content),',
       'Modules/Tax (tenant-scoped tax rates),',
       'Modules/Brand (tenant-scoped product brands),',
@@ -300,14 +300,6 @@ const collection = {
       'Colors: translatable via {locale}.title (required per supported locale: en, ar) plus `code`',
       '(the swatch value, e.g. #000000). Permissions: colors.{show,create,update,destroy}.'
     ].join('\n')),
-    folder('Contact Messages', [
-      item('List Contact Messages', req('GET', 'contact-messages', { query: [['search', '', true], ['status', '', true], ['userId', '', true], ['tenantId', '', true], ['assignedToId', '', true]] })),
-      item('Get Contact Message', req('GET', 'contact-messages/:id', { v: { id: '1' } })),
-      item('Update Contact Status', req('PATCH', 'contact-messages/:id/update-status', { v: { id: '1' }, body: { status: 2, feedback: '', assigned_to_id: null } })),
-      item('Delete Contact Message', req('DELETE', 'contact-messages/:id', { v: { id: '1' } })),
-      item('Contact Messages Report', req('GET', 'reports/contact-messages')),
-      item('Export Contact Messages Report', req('GET', 'reports/contact-messages/export'))
-    ], 'status is an int-backed tinyInteger enum (ContactMessageStatus): 1=new, 2=in_review, 3=replied, 4=closed. updated_by stamped from auth on update-status.'),
     folder('Support Tickets', [
       item('List Support Tickets', req('GET', 'support-tickets', { query: [['search', '', true], ['status', '', true], ['priority', '', true], ['tenantId', '', true], ['creatorType', '', true], ['creatorId', '', true], ['assignedType', '', true], ['assignedId', '', true], ['reviewedBy', '', true]] })),
       item('Export Support Tickets', req('GET', 'support-tickets/export')),

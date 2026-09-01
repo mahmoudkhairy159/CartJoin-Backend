@@ -31,10 +31,6 @@ return [
         'deleted-failed' => 'فشل حذف الوسم',
     ],
 
-    'contact-messages' => [
-        // moved to the Modules/ContactMessage module
-    ],
-
     'weekdays' => [
         'sunday' => 'الأحد',
         'monday' => 'الإثنين',

@@ -21,8 +21,7 @@ Route::prefix('v1')->name('tenant-api.')->group(function () {
         Route::get('/', 'index')->name('index');
         Route::post('/', 'store')->name('store');
         // Must precede /{id}, or 'export' is captured as an id. Throttled
-        // because a spreadsheet build is expensive (ContactMessage 041
-        // precedent).
+        // because a spreadsheet build is expensive (sync export precedent).
         Route::get('/export', 'export')->middleware('throttle:10,1')->name('export');
         Route::get('/{id}', 'show')->name('show');
         Route::put('/{id}', 'update')->name('update');

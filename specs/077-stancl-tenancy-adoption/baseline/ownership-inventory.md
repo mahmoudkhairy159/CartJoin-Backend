@@ -37,8 +37,6 @@ This is the complete live model inventory used for Feature 077 classification. `
 | `Modules/Commission/App/Models/CommissionAdjustment` | `commission_adjustments` | T-FIN | no | yes | yes |
 | `Modules/Commission/App/Models/CommissionRule` | `commission_rules` | T-FIN | no | yes | yes |
 | `Modules/Commission/App/Models/OrderItemCommission` | `order_item_commissions` | T-FIN | no | yes | yes |
-| `Modules/ContactMessage/App/Models/ContactMessage` | `contact_messages` | T | no | yes | no |
-| `Modules/ContactMessage/App/Models/ContactMessageReply` | `contact_message_replies` | P→T / PIVOT | no | no | no |
 | `Modules/Core/App/Models/Color` | `colors` | T? | no | no | no |
 | `Modules/Core/App/Models/ColorTranslation` | `color_translations` | T? | no | no | no |
 | `Modules/Core/App/Models/CoreConfig` | `core_configs` | T? | no | no | no |

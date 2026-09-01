@@ -255,7 +255,7 @@ assuming a path; new modules use the capitalized forms.
 
 Foundation/infra modules are built and stable: `Admin`, `Area`, `Auth`, `Core`,
 `Currency`, `Notification`, `Tax`, `Tenant`, `TenantAdmin`, `User`, `Vendor`,
-`VendorAdmin`, plus support modules (`SupportTicket`, `ContactMessage`, `Faqs`).
+`VendorAdmin`, plus support modules (`SupportTicket`, `Faqs`).
 Commerce modules are in active build-out per
 `documentation/ecommerce-roadmap.md`'s 14-phase plan (catalog → cart/orders →
 payments → shipping → storefront/search → reporting → reviews/returns → loyalty →
@@ -308,7 +308,6 @@ live implementation against `Modules/` — the matrix can lag reality.
 | `documentation/modules/category.md` | Category |
 | `documentation/modules/cms.md` | Cms |
 | `documentation/modules/commission.md` | Commission |
-| `documentation/modules/contact-message.md` | ContactMessage |
 | `documentation/modules/core.md` | Core |
 | `documentation/modules/coupon.md` | Coupon |
 | `documentation/modules/currency.md` | Currency |

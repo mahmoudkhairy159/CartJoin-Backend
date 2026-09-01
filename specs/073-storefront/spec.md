@@ -347,8 +347,7 @@ preserved).
 - The four default pages are seeded as `draft` and left for the tenant
   admin to publish; this spec does not auto-publish them (preserves
   REQ-043-001's "never live by accident" invariant). The Contact page
-  references the existing `ContactMessage` surface by URL only — no new
-  contact form is built here.
+  may link to an external contact URL — no new contact form is built here.
 - `home_config` is a tenant-admin-edited JSON document with a documented
   shape; this spec ships a small, well-defined initial schema
   (ordered sections with `type` + references) rather than a full visual

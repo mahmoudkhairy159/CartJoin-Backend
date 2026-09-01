@@ -40,8 +40,6 @@ sequenceDiagram
 | `ShipmentStatusUpdated` (dispatched) | `shipment.dispatched` | User | email, push, SMS |
 | `ShipmentDelivered` | `shipment.delivered` | User | push |
 | `LowStockThresholdReached` | `inventory.low_stock` | Tenant admin | database, push |
-| `NewContactMessage` | `contact.new_message` | Tenant admin | database, push |
-| `ContactMessageReplied` | `contact.replied` | User | email |
 | `VendorApproved` | `vendor.approved` | Vendor user | email |
 | `FlashSaleStarted` | `flash_sale.starting` | Subscribed Users | push |
 

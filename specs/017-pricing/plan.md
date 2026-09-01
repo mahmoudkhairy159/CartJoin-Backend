@@ -50,7 +50,7 @@ quote), ~6 form requests, ~5 resources, 1 migration rewrite, lang files
 |---|---|---|
 | **I. Tenant isolation absolute** | ✅ PASS | `tenant_id` stamped from guard context, never request body (scoped guards). All `product_prices` queries scoped by `tenant_id`. Vendor-surface dual-scoped (`vendor_id` + `tenant_id`). Wrong-tenant returns 404. Unique key per `(variant_id, tenant_id, vendor_id, type, min_quantity)`. |
 | **II. Module-first architecture** | ✅ PASS | All code under `Modules/Pricing/`. Layering `Controller → ServiceInterface → Service → Repository → Model`. Interface bound in `PricingServiceProvider`. Repository extends `CustomBaseRepository` (Prettus). |
-| **III. Convention over invention** | ✅ PASS | Uses `ApiResponseTrait`, `BaseFormRequest`, eloquentfilter, API resources in `resources/{Admin,Tenant,Api}/<Entity>/`. Enum as tinyInteger + class (ContactMessageStatus pattern). |
+| **III. Convention over invention** | ✅ PASS | Uses `ApiResponseTrait`, `BaseFormRequest`, eloquentfilter, API resources in `resources/{Admin,Tenant,Api}/<Entity>/`. Enum as tinyInteger + class (standard int-backed enum pattern). |
 | **IV. Layered guards + RBAC** | ✅ PASS | Four guards wired. Ships `config/acl.php`, `config/tenant_acl.php`, `config/vendor_acl.php`. Vendor surface dual-scoped via `tenant_vendors.approved`. `permission:` / `tenantPermission:` middleware on routes. |
 | **V. Migration discipline** | ✅ PASS | Rewrites `2026_06_20_070000` in place (Decision #3) — module pre-release, no data. `down()` reverses. Additive tenant_id FK pattern preserved. |
 | **VI. API surface consistency** | ✅ PASS | `api/{admin,tenant,vendor,user}/v1/...`. Route names `<surface>-api.pricing.<action>`. |

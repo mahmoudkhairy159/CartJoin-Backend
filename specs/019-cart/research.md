@@ -205,7 +205,7 @@ class is introduced**.
 
 **Rationale**: Avoids inventing a state machine that the schema does not
 require. (If a `cart_status` is added later — e.g. `active|abandoned|expired`
-— it will be a backed TINYINT enum per the ContactMessageStatus pattern.)
+— it will be a backed TINYINT enum per the standard int-backed enum pattern.)
 
 ## R9 — CartItem.isAvailable() predicate
 

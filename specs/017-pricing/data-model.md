@@ -49,7 +49,7 @@ enum ProductPriceType: int
 ```
 
 With `label()`, `values()`, `labels()` methods mirroring
-`ContactMessageStatus`. Labels localized via `pricing::app.product-price.type.*`.
+standard int-backed enum pattern. Labels localized via `pricing::app.product-price.type.*`.
 
 ## `ProductPrice` model (extended)
 

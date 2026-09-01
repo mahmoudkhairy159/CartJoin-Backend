@@ -161,7 +161,7 @@ payload (`AdminService::showExportJob()`):
 ### B. Synchronous download (`GET`)
 
 Used by **Area (countries/states/cities), AuditLog (JSON, capped 10k rows), Brand, Category,
-ContactMessage, Coupon, Faqs, SupportTicket, Tax, Products (tenant), Orders (tenant)**.
+Coupon, Faqs, SupportTicket, Tax, Products (tenant), Orders (tenant)**.
 
 ```
 GET    /{resource}/export                     → streams the file directly (or JSON for audit-logs)
@@ -169,7 +169,7 @@ GET    /{resource}/export                     → streams the file directly (or 
 
 No job, no polling — except **tenant Orders**, whose `GET /orders/export` applies the list filters
 but returns `{ job_id }` for a queued workbook (a GET-to-job hybrid). Several exports are
-rate-limited — `contact-messages` is `throttle:5,1` and `coupons` is `throttle:10,1`, so clients
+rate-limited — `coupons` is `throttle:10,1`, so clients
 should surface **429** as a cooldown rather than a failure.
 
 ### C. Reports

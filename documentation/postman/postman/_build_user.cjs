@@ -47,7 +47,7 @@ const collection = {
       '',
       'Sources: Modules/Auth (user-api), Modules/User, Modules/Core, Modules/Notification,',
       'Modules/Tenant (tenant-branches), Modules/Area (public read), Modules/Currency (public read),',
-      'Modules/ContactMessage, Modules/SupportTicket, Modules/Faqs (storefront read),',
+      'Modules/SupportTicket, Modules/Faqs (storefront read),',
       'Modules/Tax (storefront read of applicable tax rates),',
       'Modules/Brand (tenant-scoped product brands, storefront read),',
       'Modules/Category (tenant-scoped, self-referencing product categories, storefront read),',
@@ -120,17 +120,14 @@ const collection = {
       item('Subscribe to Topic', req('POST', 'notifications/topics/subscribe', { body: { topic_key: '', channels: ['database'] } })),
       item('Unsubscribe from Topic', req('POST', 'notifications/topics/unsubscribe', { body: { topic_key: '' } }))
     ], 'The customer\'s OWN notification inbox — every read is recipient-scoped by (user_id, user_type) from the auth context, so auth:user-api is the complete authorization story. Another recipient\'s notification id returns 404, never 403. Listing covers both direct notifications and broadcast pivot rows on the `database` channel. Filters: read (bool), channel, status (pending|sent|failed), search, per_page (1..100). Topics are the active, subscribable catalog; subscribe accepts an optional channels[] override, and both subscribe/unsubscribe are idempotent (the response reports was_already_subscribed / was_subscribed).'),
-    folder('Contact & Support', [
-      item('List My Contact Messages', req('GET', 'contact-messages')),
-      item('Submit Contact Message', req('POST', 'contact-messages', { body: { name: '', phone: '', message: '', email: '', subject: '' } })),
-      item('Get My Contact Message', req('GET', 'contact-messages/:id', { v: { id: '1' } })),
+    folder('Support', [
       item('List My Support Tickets', req('GET', 'support-tickets')),
       item('Create Support Ticket', req('POST', 'support-tickets', { body: { subject: '', description: '', priority: 2 }, headers: [] })),
       item('Get My Support Ticket', req('GET', 'support-tickets/:id', { v: { id: '1' } })),
       item('Generate Presigned Upload (single)', req('POST', 'presigned-upload', { body: { upload_group_uuid: '{{$guid}}', model: 'User', file_name: 'photo.png', file_type: 'image/png' } })),
       item('Generate Presigned Upload (batch)', req('POST', 'presigned-upload', { body: { upload_group_uuid: '{{$guid}}', model: 'User', files: [{ file_name: 'a.png', file_type: 'image/png' }, { file_name: 'b.jpg', file_type: 'image/jpeg' }] } }))
     ], [
-      'Authenticated (auth:user-api). Users can only see their own contact messages / support tickets',
+      'Authenticated (auth:user-api). Users can only see their own support tickets',
       '(cross-owner access returns 404, never 403). SupportTicket priority int enum: 1=low, 2=normal,',
       '3=high, 4=urgent. Support ticket image is multipart — switch Content-Type to multipart/form-data',
       'and add an `image` file field when uploading.',
@@ -533,7 +530,7 @@ const collection = {
       '`country` are included when eager-loaded. The former `address.label` field',
       'was removed. Branch `translations` is also a locale-keyed map, not a list.',
       '',
-      'NOTE: presigned uploads are NOT public — see Contact & Support (auth:user-api required).'
+      'NOTE: presigned uploads are NOT public — see Support (auth:user-api required).'
     ].join('\n'))
   ]
 };

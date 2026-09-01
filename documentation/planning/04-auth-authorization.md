@@ -112,7 +112,6 @@ shipping.zones.manage / shipments.update
 reviews.approve / reject / respond
 returns.show / approve / refund
 faqs.manage
-contact_messages.view / assign / reply
 banners.manage
 flash_sales.manage
 settings.manage

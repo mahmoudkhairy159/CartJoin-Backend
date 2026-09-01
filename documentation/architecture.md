@@ -119,8 +119,8 @@ defined in `config/auth.php` (`admin-api`, `tenant-api`, `vendor-api`,
 files plus `web.php`.
 
 > **No separate `public-api.php` surface exists in the implementation.**
-> Unauthenticated storefront routes (catalog browse, FAQs, contact-message
-> submission) are served under `user-api.php` **without** the `auth:user-api`
+> Unauthenticated storefront routes (catalog browse, FAQs)
+> are served under `user-api.php` **without** the `auth:user-api`
 > middleware, not from a dedicated public file. Earlier planning referenced a
 > `public-api.php` file; treat that as folded into the user surface.
 
@@ -194,7 +194,6 @@ Modules/{ModuleName}/
 |---|---|---|
 | Admin | `auth:admin-api` | `admin-api.php` |
 | Area | public | `user-api.php` |
-| ContactMessage | admin + tenant + user | `admin-api.php`, `tenant-api.php`, `user-api.php` |
 | Core | all | all (shared utilities: config, tags, colors, working hours) |
 | Notification | all | `admin-api.php`, `tenant-api.php`, `user-api.php` |
 | SupportTicket | admin + tenant + user | `admin-api.php`, `tenant-api.php`, `user-api.php` |

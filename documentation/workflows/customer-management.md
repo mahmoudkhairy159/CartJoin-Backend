@@ -108,7 +108,6 @@ All User records include both `tenant_id` and `user_id`:
 | `carts` | ✓ | ✗ (authenticated users only) |
 | `orders` | ✓ | ✓ (nullable for guests) |
 | `coupon_redemptions` | ✓ | ✓ |
-| `contact_messages` | ✓ | ✓ (nullable) |
 
 ## Tenant Admin View of Users
 

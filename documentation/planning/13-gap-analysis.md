@@ -15,7 +15,7 @@ Amazon, Shopify, WooCommerce, Magento, Salla, Zid, Youcan
 | Marketplace relationships | Tenant, Vendor, VendorAdmin, Branch |
 | Catalog | Category, Brand, Product (incl. variants), Pricing, PriceList, media |
 | Promotions | Banner, FlashSale, Coupon, Promotion |
-| Content | CMS, Storefront, SEO, FAQs, ContactMessage |
+| Content | CMS, Storefront, SEO, FAQs |
 | Shopping | Wishlist, Cart |
 | Fulfillment | Order, Inventory, Payment, Refund, Shipping, ShippingProvider, Address |
 | Finance | Tax, Commission, SettlementPayout, StoreCreditWallet, GiftCard, Loyalty |
@@ -217,7 +217,7 @@ and roadmap documents; they are no longer undocumented architectural unknowns.
 ```
 Phase 0:  Foundation cleanup
 Phase 1:  Category, Brand, Product
-Phase 2:  Promotions (Banner, FlashSale, FAQs, ContactMessage, Vendor)
+Phase 2:  Promotions (Banner, FlashSale, FAQs, Vendor)
 Phase 3:  Shopping (Wishlist, Cart, Coupon)
 Phase 4:  Orders & Inventory
 Phase 5:  Payments & Tax

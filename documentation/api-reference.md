@@ -161,7 +161,7 @@ payload (`AdminService::showExportJob()`):
 ### B. Synchronous download (`GET`)
 
 Used by **Area (countries/states/cities), AuditLog (JSON, capped 10k rows), Brand, Category,
-ContactMessage, Coupon, Faqs, SupportTicket, Tax, Products (tenant), Orders (tenant)**.
+Coupon, Faqs, SupportTicket, Tax, Products (tenant), Orders (tenant)**.
 
 ```
 GET    /{resource}/export                     → streams the file directly (or JSON for audit-logs)
@@ -169,7 +169,7 @@ GET    /{resource}/export                     → streams the file directly (or 
 
 No job, no polling — except **tenant Orders**, whose `GET /orders/export` applies the list filters
 but returns `{ job_id }` for a queued workbook (a GET-to-job hybrid). Several exports are
-rate-limited — `contact-messages` is `throttle:5,1` and `coupons` is `throttle:10,1`, so clients
+rate-limited — `coupons` is `throttle:10,1`, so clients
 should surface **429** as a cooldown rather than a failure.
 
 ### C. Reports
@@ -473,19 +473,6 @@ DELETE /colors/{id}
 > 
 > Colors: translatable via {locale}.title (required per supported locale: en, ar) plus `code`
 > (the swatch value, e.g. #000000). Permissions: colors.{show,create,update,destroy}.
-
-### Contact Messages
-
-```
-GET    /contact-messages  ?search=&status=&userId=&tenantId=&assignedToId=
-GET    /contact-messages/{id}
-PATCH  /contact-messages/{id}/update-status  { status, feedback, assigned_to_id }
-DELETE /contact-messages/{id}
-GET    /reports/contact-messages
-GET    /reports/contact-messages/export
-```
-
-> status is an int-backed tinyInteger enum (ContactMessageStatus): 1=new, 2=in_review, 3=replied, 4=closed. updated_by stamped from auth on update-status.
 
 ### Support Tickets
 
@@ -1648,17 +1635,6 @@ POST   /notifications/topics/unsubscribe  { topic_key }
 ```
 
 > The tenant admin's OWN notification inbox — every read is recipient-scoped by (user_id, user_type) from the auth context, so auth:tenant-api is the complete authorization story (no tenant_acl permission key). A TenantAdmin record is itself tenant-bound, so cross-tenant leakage is structurally impossible; another recipient's id returns 404, never 403. Listing covers both direct notifications and broadcast pivot rows on the `database` channel. Filters: read (bool), channel, status (pending|sent|failed), search, per_page (1..100). Topics are the active, subscribable catalog; subscribe accepts an optional channels[] override, and both subscribe/unsubscribe are idempotent (the response reports was_already_subscribed / was_subscribed).
-
-### Contact Messages (tenant-scoped)
-
-```
-GET    /contact-messages  ?search=&status=&userId=
-GET    /contact-messages/{id}
-PATCH  /contact-messages/{id}/update-status  { status, feedback }
-DELETE /contact-messages/{id}
-```
-
-> Force-scoped to the authenticated tenant (404, never 403 cross-tenant). status int enum (ContactMessageStatus): 1=new, 2=in_review, 3=replied, 4=closed. updated_by stamped from auth.
 
 ### Support Tickets (tenant-scoped)
 
@@ -3097,19 +3073,16 @@ POST   /notifications/topics/unsubscribe  { topic_key }
 
 > The customer's OWN notification inbox — every read is recipient-scoped by (user_id, user_type) from the auth context, so auth:user-api is the complete authorization story. Another recipient's notification id returns 404, never 403. Listing covers both direct notifications and broadcast pivot rows on the `database` channel. Filters: read (bool), channel, status (pending|sent|failed), search, per_page (1..100). Topics are the active, subscribable catalog; subscribe accepts an optional channels[] override, and both subscribe/unsubscribe are idempotent (the response reports was_already_subscribed / was_subscribed).
 
-### Contact & Support
+### Support
 
 ```
-GET    /contact-messages
-POST   /contact-messages  { name, phone, message, email, subject }
-GET    /contact-messages/{id}
 GET    /support-tickets
 POST   /support-tickets  { subject, description, priority }
 GET    /support-tickets/{id}
 POST   /presigned-upload  { upload_group_uuid, model, file_name, file_type }
 ```
 
-> Authenticated (auth:user-api). Users can only see their own contact messages / support tickets
+> Authenticated (auth:user-api). Users can only see their own support tickets
 > (cross-owner access returns 404, never 403). SupportTicket priority int enum: 1=low, 2=normal,
 > 3=high, 4=urgent. Support ticket image is multipart — switch Content-Type to multipart/form-data
 > and add an `image` file field when uploading.

@@ -67,7 +67,6 @@ tenant-vendor relationship.
 | **Brand** | Active | Tenant-scoped brand records with translations and media |
 | **Category** | Active | Tenant-scoped category trees with translations and SEO |
 | **FAQs** | Active | Tenant-scoped help content with categories and translations |
-| **ContactMessage** | Active | Storefront contact-form inquiries with tenant/admin status workflow |
 | **SupportTicket** | Active | Support tickets with messages, attachments, links; int-backed status/priority enums |
 | **Notification** | Active (infra) | Database, push (FCM), email, SMS notification delivery |
 

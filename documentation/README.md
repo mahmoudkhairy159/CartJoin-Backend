@@ -8,7 +8,7 @@ infrastructure managed by a central platform admin.
 
 ---
 
-## Implemented Modules (16)
+## Implemented Modules (15)
 
 Identity, marketplace-foundation, and initial-catalog modules are built and shipping today.
 
@@ -28,7 +28,6 @@ Identity, marketplace-foundation, and initial-catalog modules are built and ship
 | [Brand](modules/brand.md) | Active | Tenant-scoped brand records, translations, media |
 | [Category](modules/category.md) | Active | Tenant-scoped category trees, translations, SEO |
 | [FAQs](modules/faqs.md) | Active | Tenant-scoped FAQ categories/items with translations |
-| [ContactMessage](modules/contact-message.md) | Active | Storefront contact-form inquiries; tenant/admin status workflow |
 | [SupportTicket](modules/support-ticket.md) | Active | User/tenant/admin support tickets with messages, attachments, links |
 
 > `Notification` infrastructure ships alongside these modules but is largely
@@ -152,7 +151,6 @@ should always agree with it.
 | Module | Status | Link |
 |---|---|---|
 | FAQ | **Active** | [modules/faqs.md](modules/faqs.md) |
-| ContactMessage | **Active** | [modules/contact-message.md](modules/contact-message.md) |
 | Support Ticket | **Active** | [modules/support-ticket.md](modules/support-ticket.md) |
 | CMS | **Routed** — P1 (9/20/0/5) | [modules/cms.md](modules/cms.md) |
 | Banner | **Implemented** (audited `038-banner-audit`) | [modules/banner.md](modules/banner.md) |
@@ -247,7 +245,7 @@ Environments (`postman/environments/`) define `{{adminUrl}}`, `{{tenantUrl}}`,
 Staging, and Production. The collections are regenerated from the live route
 files via the `postman/_build_*.cjs` scripts.
 
-> **Scope note:** Identity, geo, core, notification, user-management, contact-message,
+> **Scope note:** Identity, geo, core, notification, user-management,
 > and support-ticket modules are implemented today. The remaining e-commerce CRUD modules
 > are scaffolded — empty route files except a default stub `apiResource` in `user-api.php` —
 > see [api-reference.md](api-reference.md) "Planned API surface" for the intended contract.

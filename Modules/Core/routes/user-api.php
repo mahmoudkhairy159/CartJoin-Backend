@@ -39,8 +39,6 @@ Route::prefix('v1')->name('user-api.')->group(function () {
         Route::get('/', 'index')->name('index');
     });
     // Colors routes
-    // contact-messages routes
-    // (moved to the Modules/ContactMessage module)
 
     // support-tickets routes
     // (moved to the Modules/SupportTicket module)

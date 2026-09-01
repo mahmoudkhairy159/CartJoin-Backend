@@ -12,7 +12,6 @@
     "Cart": true,
     "Category": true,
     "Commission": true,
-    "ContactMessage": true,
     "Coupon": true,
     "Dashboard": true,
     "Faqs": true,

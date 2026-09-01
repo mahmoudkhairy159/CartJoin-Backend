@@ -32,7 +32,7 @@ Both models are **translatable** (`astrotomic/laravel-translatable`, locales `en
 server-generated** by `cviebrock/eloquent-sluggable` — the client never sends `slug`
 (`FaqCategoryTranslation.php:13`, `:26-34`; plan §6.4, `frontend-implementation-plan.md:558`).
 
-Built in **Phase 8** (Layer 4 — `Faqs`), alongside Categories, Brands, CMS, ContactMessage and SEO
+Built in **Phase 8** (Layer 4 — `Faqs`), alongside Categories, Brands, CMS and SEO
 (`frontend-implementation-plan.md:1142`, `:1148-1152`).
 
 Source: `Modules/Faqs/routes/admin-api.php`,
@@ -106,8 +106,8 @@ Base: `/api/admin/v1` · Guard: `admin-api` (JWT bearer) · Route source of trut
   (`frontend-implementation-plan.md:592-593`, which names FAQs). Use
   `<app-export-button mode="sync">`; no `job_id`, no polling.
 - **Neither export is throttled** — `admin-api.php:18`, `:32` carry no `throttle:` middleware,
-  unlike `/reports/contact-messages/export` (`throttle:5,1`) and `/coupons/export`
-  (`throttle:10,1`, `frontend-implementation-plan.md:594-595`). No 429 cooldown UI is needed here.
+  unlike `/coupons/export` (`throttle:10,1`, `frontend-implementation-plan.md:594-595`). No 429
+  cooldown UI is needed here.
 - **`reorder` and `toggle-is-active` reuse the `*.update` permission** — there is no
   `faqs.reorder` or `faqs.toggle` key (`FaqController.php:36`, `config/acl.php:8-29`), the same
   arrangement as `brands.md`. The dropdown likewise reuses `faq-categories.show`
@@ -413,10 +413,9 @@ All five request classes extend `BaseFormRequest`, which supplies the mandatory
    owning tenant as a column" rule (`frontend-implementation-plan.md:454`, `:1377`).
    **Workaround:** resolve `tenant_id` → name **client-side** from the `<app-tenant-select>`
    dropdown feed (`GET /tenants/list-dropdown`, `frontend-implementation-plan.md:448`) cached per
-   §6.7 (`:626`) — the same workaround `brands.md` Constraint 5 documents, and the same one
-   `contact-messages.md` needs for its report table. Escalate to backend: adding `'tenant'` to
-   `indexWith()`/`showWith()` and a `tenant_name` key to the two admin Resources would remove the
-   workaround from three features at once.
+   §6.7 (`:626`) — the same workaround `brands.md` Constraint 5 documents. Escalate to backend:
+   adding `'tenant'` to `indexWith()`/`showWith()` and a `tenant_name` key to the two admin
+   Resources would remove the workaround from both features at once.
 
 8. **`list-dropdown` is PAGINATED and includes inactive categories.** Two surprises relative to a
    normal dropdown feed:
@@ -575,7 +574,7 @@ returned entity or generated slug after any write (Constraint 1); a `403` for a 
   `reordered-successfully`, `not-found`, and the `*-failed` variants) plus `export.*` — reuse those
   en/ar pairs rather than inventing copy.
 - **This feature has no enums**, so none of the enum-label localization caveats from
-  `vendor-documents.md` / `contact-messages.md` apply. `is_active` renders through the shared
+  `vendor-documents.md` apply. `is_active` renders through the shared
   active chip with frontend-owned copy.
 - **Content is translatable and both locales are mandatory on every write** (Constraint 5): the
   language-tab control must show a per-tab validity indicator, because a user can otherwise submit
@@ -654,7 +653,7 @@ may want the same pattern.
   reading the route's first parameter) is one line.
 - **Neither Resource carries a tenant name and neither controller eager-loads `tenant`**
   (Constraint 7) — the mandatory owning-tenant column is satisfied only by a client-side lookup.
-  Same gap as `brands.md` and the contact-messages report; worth fixing once, centrally.
+  Same gap as `brands.md`; worth fixing once, centrally.
 - **`sort_order` is not server-sortable** (Constraint 3) on a feature whose purpose is ordering, and
   the `reorder` action writes a **0-based** `sort_order` that the forms then reject as `< 1`
   (Constraint 13). These two should be raised together as one small backend ticket.

@@ -87,7 +87,7 @@ establish module conventions for commerce.
 
 **Goal**: Vendor onboarding, vendor-admin workspace, and tenant content management.
 
-### Modules: Vendor, VendorAdmin, Banner, FlashSale, FAQs, ContactMessage
+### Modules: Vendor, VendorAdmin, Banner, FlashSale, FAQs
 
 - [ ] Vendor: migrations (`vendors`, `tenant_vendors`, `vendor_payout_accounts`),
       onboarding flow, approval workflow, tenant-vendor pivot management,
@@ -99,8 +99,6 @@ establish module conventions for commerce.
 - [ ] FlashSale: migrations, campaign lifecycle, product eligibility,
       stock limit, activate/end scheduled jobs, price resolver integration
 - [ ] FAQs: migrations, CRUD, public API
-- [ ] ContactMessage: extract from Core, add assignment/reply workflow,
-      tenant API for management, public API for submission
 
 ---
 

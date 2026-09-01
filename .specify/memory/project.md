@@ -26,7 +26,7 @@ Foundation & infra: `BaseModule`, `Auth`, `Admin`, `User`, `Tenant`,
 `TenantAdmin`, `Vendor`, `VendorAdmin`, `Core`, `Area`, `Currency`, `Tax`,
 `Notification`.
 
-Support & content: `Faqs`, `ContactMessage`, `SupportTicket`.
+Support & content: `Faqs`, `SupportTicket`.
 
 Catalog & commerce (in active build-out): `Brand`, `Category`, `Product`,
 `Pricing`, `FlashSale`, `Banner`, `Inventory`, `Cart`, `Wishlist`,
