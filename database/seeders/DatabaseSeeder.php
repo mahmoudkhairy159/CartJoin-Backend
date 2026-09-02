@@ -22,6 +22,7 @@ use Modules\Brand\Database\Seeders\BrandSeeder;
 use Modules\Category\Database\Seeders\CategorySeeder;
 use Modules\Core\Database\Seeders\ColorSeeder;
 use Modules\Core\Database\Seeders\CoreConfigSeeder;
+use Modules\Coupon\Database\Seeders\CouponSeeder;
 use Modules\Currency\Database\Seeders\CurrencySeeder;
 use Modules\Faqs\Database\Seeders\FaqCategorySeeder;
 use Modules\Faqs\Database\Seeders\FaqSeeder;
@@ -88,6 +89,7 @@ class DatabaseSeeder extends Seeder
             ProductSeeder::class,
             BannerSeeder::class,
             FlashSaleSeeder::class,
+            CouponSeeder::class,
             FaqCategorySeeder::class,
             FaqSeeder::class,
         ]);
