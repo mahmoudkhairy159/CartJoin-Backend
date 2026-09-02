@@ -26,6 +26,7 @@ class UpdateCouponRequest extends BaseFormRequest
 
         return array_merge($rules, [
             'tenant_id' => ['sometimes', 'required', 'integer', 'exists:tenants,id'],
+            'currency_id' => ['nullable', 'integer', 'exists:currencies,id'],
             'code' => ['sometimes', 'required', 'string', 'max:64', 'regex:/^[A-Za-z0-9_-]+$/'],
             'type' => ['sometimes', 'required', Rule::in(CouponType::getValues())],
             'value' => ['sometimes', 'required', 'numeric', 'min:0'],

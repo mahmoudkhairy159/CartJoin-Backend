@@ -10,6 +10,7 @@ use Illuminate\Database\Seeder;
 use Modules\Coupon\App\Enums\CouponType;
 use Modules\Coupon\App\Models\Coupon;
 use Modules\Tenant\App\Models\Tenant;
+use Modules\Tenant\App\Models\TenantSetting;
 
 /**
  * Seeds realistic bilingual coupons for every demo tenant.
@@ -37,7 +38,15 @@ class CouponSeeder extends Seeder
         $updated = 0;
         $now = $this->seedNow();
 
+        // Fixed-type coupons are denominated in a currency; default each
+        // tenant's seeded coupons to that tenant's configured currency.
+        $tenantCurrencies = TenantSetting::query()
+            ->whereNotNull('currency_id')
+            ->pluck('currency_id', 'tenant_id');
+
         foreach ($tenants as $tenant) {
+            $tenantCurrencyId = $tenantCurrencies->get($tenant->id);
+
             foreach ($this->couponDefinitions() as $definition) {
                 $coupon = Coupon::withoutGlobalScopes()
                     ->where('tenant_id', $tenant->id)
@@ -53,6 +62,7 @@ class CouponSeeder extends Seeder
 
                 $coupon->code = $definition['code'];
                 $coupon->type = $definition['type'];
+                $coupon->currency_id = $tenantCurrencyId;
                 $coupon->value = $definition['value'];
                 $coupon->min_order_amount = $definition['min_order_amount'];
                 $coupon->max_discount_amount = $definition['max_discount_amount'];
