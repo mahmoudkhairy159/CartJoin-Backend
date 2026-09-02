@@ -4,20 +4,27 @@ declare(strict_types=1);
 
 namespace Modules\Order\App\Http\Controllers\Admin;
 
+use App\Http\Controllers\Controller;
 use App\Traits\ApiResponseTrait;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
 use Modules\Order\App\Contracts\OrderServiceInterface;
 use Modules\Order\App\Http\Resources\Admin\Order\OrderCollection;
 use Modules\Order\App\Http\Resources\Admin\Order\OrderResource;
 
-class OrderController
+class OrderController extends Controller
 {
     use ApiResponseTrait;
 
     public function __construct(
         protected readonly OrderServiceInterface $orderService,
-    ) {}
+    ) {
+        Auth::setDefaultDriver('admin-api');
+
+        $this->middleware('auth:admin-api');
+        $this->middleware(['permission:orders.show'])->only(['index', 'show']);
+    }
 
     /**
      * List all orders across all tenants (read-only cross-tenant oversight).
