@@ -139,6 +139,19 @@ class CategoryControllerTest extends TestCase
             ->assertJsonStructure(['data' => ['data', 'pagination']]);
     }
 
+    public function test_admin_dropdown_lists_only_active_categories(): void
+    {
+        $active = $this->createCategory($this->tenantA->id, 'Active category');
+        $inactive = $this->createCategory($this->tenantA->id, 'Inactive category');
+        $inactive->update(['is_active' => 0]);
+
+        $this->actingAs($this->platformAdmin, 'admin-api')
+            ->getJson('/api/admin/v1/category/categories/list-dropdown?per_page=100')
+            ->assertOk()
+            ->assertJsonPath('data.data.0.id', $active->id)
+            ->assertJsonMissing(['id' => $inactive->id]);
+    }
+
     public function test_admin_store_requires_authentication(): void
     {
         $this->postJson('/api/admin/v1/category/categories', [

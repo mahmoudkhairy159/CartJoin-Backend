@@ -10,6 +10,7 @@ use App\Traits\UploadFileTrait;
 use Astrotomic\Translatable\Contracts\Translatable as TranslatableContract;
 use Astrotomic\Translatable\Translatable;
 use EloquentFilter\Filterable;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -76,6 +77,18 @@ class Category extends Model implements TranslatableContract
     public function modelFilter(): string
     {
         return $this->provideFilter(CategoryFilter::class);
+    }
+
+    /**
+     * Scope a query to active categories.
+     *
+     * The HasActiveScope trait only installs the guard-aware global scope; it
+     * does not provide the explicit active() local scope used by dropdowns and
+     * active-only category trees.
+     */
+    public function scopeActive(Builder $query): Builder
+    {
+        return $query->where($query->qualifyColumn('is_active'), self::IS_ACTIVE);
     }
 
     protected function getImageUrlAttribute()
