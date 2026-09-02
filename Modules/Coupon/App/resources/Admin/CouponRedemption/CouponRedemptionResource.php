@@ -23,6 +23,23 @@ class CouponRedemptionResource extends JsonResource
             'status' => $this->status,
             'status_label' => $status?->label(),
             'created_at' => $this->created_at?->toISO8601String(),
+            'confirmed_at' => $this->confirmed_at?->toISO8601String(),
+            'released_at' => $this->released_at?->toISO8601String(),
+
+            // Eager-loaded by CouponService::getRedemptions(). Linked here
+            // so the operator can see WHO redeemed and on WHICH order
+            // without cross-referencing ids against other screens.
+            'user' => $this->whenLoaded('user', fn () => $this->user ? [
+                'id' => $this->user->id,
+                'name' => $this->user->name,
+                'email' => $this->user->email,
+            ] : null),
+            'order' => $this->whenLoaded('order', fn () => $this->order ? [
+                'id' => $this->order->id,
+                'order_number' => $this->order->order_number,
+                'status' => $this->order->status?->value,
+                'grand_total' => $this->order->grand_total,
+            ] : null),
         ];
     }
 }

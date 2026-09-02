@@ -30,6 +30,10 @@ class StoreCouponRequest extends BaseFormRequest
 
         return array_merge($rules, [
             'tenant_id' => ['required', 'integer', 'exists:tenants,id'],
+            // Only meaningful for `fixed` coupons (percentage/free_shipping
+            // are unit-less), but accepted everywhere so the UI can always
+            // submit it. Nullable — the tenant default is the fallback.
+            'currency_id' => ['nullable', 'integer', 'exists:currencies,id'],
             'code' => ['required', 'string', 'max:64', 'regex:/^[A-Za-z0-9_-]+$/'],
             'type' => ['required', Rule::in(CouponType::getValues())],
             'value' => ['required', 'numeric', 'min:0'],

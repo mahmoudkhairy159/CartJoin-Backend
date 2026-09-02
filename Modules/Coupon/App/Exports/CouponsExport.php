@@ -19,7 +19,7 @@ class CouponsExport extends BaseExportFile
     public function query(): Builder
     {
         return app(CouponRepository::class)
-            ->getAll($this->filters, ['translations', 'tenant'])
+            ->getAll($this->filters, ['translations', 'tenant', 'currency'])
             ->withCount([
                 'redemptions as confirmed_redemptions_count' => fn ($q) => $q->where('status', 'confirmed'),
                 'redemptions as released_redemptions_count' => fn ($q) => $q->where('status', 'released'),
@@ -34,6 +34,7 @@ class CouponsExport extends BaseExportFile
         return [
             'ID',
             'Tenant ID',
+            'Currency',
             'Code',
             'Type',
             'Value',
@@ -62,6 +63,7 @@ class CouponsExport extends BaseExportFile
         return [
             $coupon->id,
             $coupon->tenant_id,
+            $coupon->currency?->code ?? 'N/A',
             $coupon->code,
             CouponType::tryFrom((string) $coupon->type)?->label() ?? $coupon->type,
             $coupon->value,

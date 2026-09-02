@@ -66,7 +66,7 @@ class CouponController extends BaseController
     protected function indexFilters(Request $request): array
     {
         return $request->only([
-            'search', 'tenantId', 'type', 'isActive', 'active',
+            'search', 'tenantId', 'type', 'isActive', 'active', 'expired',
             'firstOrderOnly', 'valueRange', 'dateRange',
         ]);
     }
@@ -83,7 +83,12 @@ class CouponController extends BaseController
 
     protected function showWith(): array
     {
-        return ['tenant', 'products', 'categories'];
+        return ['tenant', 'currency', 'products', 'categories'];
+    }
+
+    protected function showWithCount(): array
+    {
+        return ['redemptions', 'products', 'categories'];
     }
 
     protected function createdMessage(): string

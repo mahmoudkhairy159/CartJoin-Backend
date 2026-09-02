@@ -17,6 +17,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 use Modules\Category\App\Models\Category;
 use Modules\Core\App\Traits\TracksUserActionsTrait;
 use Modules\Coupon\App\Filters\CouponFilter;
+use Modules\Currency\App\Models\Currency;
 use Modules\Product\App\Models\Product;
 use Modules\Tenant\App\Models\Tenant;
 
@@ -41,6 +42,7 @@ class Coupon extends Model implements TranslatableContract
 
     protected $fillable = [
         'tenant_id',
+        'currency_id',
         'code',
         'type',
         'value',
@@ -82,6 +84,16 @@ class Coupon extends Model implements TranslatableContract
     public function tenant(): BelongsTo
     {
         return $this->belongsTo(Tenant::class);
+    }
+
+    /**
+     * The currency a `fixed` coupon's value is denominated in — nullable so
+     * storefronts that never configured one keep working (money fields are
+     * rendered with the tenant default as fallback).
+     */
+    public function currency(): BelongsTo
+    {
+        return $this->belongsTo(Currency::class);
     }
 
     public function translations(): HasMany
