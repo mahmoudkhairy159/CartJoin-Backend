@@ -96,12 +96,14 @@ interface PaymentServiceInterface
     public function getPayment(int $paymentId, int $tenantId): Payment;
 
     /**
-     * List payments across all tenants (platform-admin surface only).
+     * List payments across all tenants (platform-admin surface only). Rows
+     * carry `order` (number + owner) and `currency` for direct rendering.
      */
     public function listPaymentsGlobal(array $filters = [], int $perPage = 15): LengthAwarePaginator;
 
     /**
-     * Get a single payment without tenant scoping (platform-admin only).
+     * Get a single payment without tenant scoping (platform-admin only),
+     * with `order` and `currency` eager-loaded.
      */
     public function getPaymentGlobal(int $paymentId): Payment;
 

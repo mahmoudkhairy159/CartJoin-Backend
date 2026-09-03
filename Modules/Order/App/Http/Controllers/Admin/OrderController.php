@@ -41,11 +41,13 @@ class OrderController extends Controller
     }
 
     /**
-     * Show a single order (cross-tenant read-only).
+     * Show a single order (cross-tenant read-only). `payments` is eager-loaded
+     * so the response embeds the order's complete money trail in the same
+     * request — the admin Payments list pages it separately for the global view.
      */
     public function show(int $id): JsonResponse
     {
-        $order = $this->orderService->findOneById($id, ['currency', 'user', 'items', 'addresses', 'statusHistory', 'notes']);
+        $order = $this->orderService->findOneById($id, ['currency', 'user', 'items', 'addresses', 'statusHistory', 'notes', 'payments']);
 
         return $this->successResponse(
             new OrderResource($order),
