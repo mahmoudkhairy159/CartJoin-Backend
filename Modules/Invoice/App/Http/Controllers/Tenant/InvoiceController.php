@@ -12,11 +12,13 @@ use Illuminate\Http\Request;
 use Illuminate\Routing\Controller;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use Modules\Invoice\App\Contracts\InvoiceServiceInterface;
 use Modules\Invoice\App\Http\Requests\Tenant\Invoice\CancelInvoiceRequest;
 use Modules\Invoice\App\Http\Resources\Tenant\Invoice\InvoiceCollection;
 use Modules\Invoice\App\Http\Resources\Tenant\Invoice\InvoiceResource;
 use Modules\Invoice\App\Jobs\ExportInvoicesJob;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class InvoiceController extends Controller
 {
@@ -71,7 +73,7 @@ class InvoiceController extends Controller
         }
 
         return $this->successResponse(
-            new InvoiceResource($found->load('items')),
+            new InvoiceResource($found->load(['items', 'orders'])),
             __('invoice::app.invoices.retrieved'),
         );
     }
@@ -99,7 +101,7 @@ class InvoiceController extends Controller
      * (contracts/endpoints.md's chosen convention, consistent with the User
      * surface's equivalent action).
      */
-    public function pdf(int $invoice): JsonResponse|\Symfony\Component\HttpFoundation\StreamedResponse
+    public function pdf(int $invoice): JsonResponse|StreamedResponse
     {
         $found = $this->invoiceService->findForTenant($this->resolvedTenantId(), $invoice);
 
@@ -118,7 +120,7 @@ class InvoiceController extends Controller
 
     public function export(Request $request): JsonResponse
     {
-        $trackingId = (string) \Illuminate\Support\Str::uuid();
+        $trackingId = (string) Str::uuid();
 
         ExportInvoicesJob::dispatch($this->resolvedTenantId(), $trackingId, $request->query())->onQueue('exports');
 

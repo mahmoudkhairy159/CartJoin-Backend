@@ -52,14 +52,13 @@ class OrderControllerTest extends TestCase
     // Unauthenticated requests return 401
     // -----------------------------------------------------------------
 
-    public function test_user_list_orders_requires_authentication(): void
-    {
-        $response = $this->getJson('/api/user/v1/orders', [
-            'X-Tenant-ID' => $this->tenant->id,
-        ]);
-
-        $response->assertUnauthorized();
-    }
+    // 079-multi-vendor-checkout: GET /api/user/v1/orders (and /{id}) were
+    // removed — the buyer has no direct Order surface (REQ-079-008). See
+    // Modules/Order/tests/Feature/UserOrderRoutesRemovedTest.php for the
+    // route-removal assertion; the former
+    // test_user_list_orders_requires_authentication and
+    // test_user_cannot_see_other_users_orders tests were removed from here
+    // since they exercised routes that no longer exist.
 
     public function test_tenant_list_orders_requires_authentication(): void
     {
@@ -89,19 +88,6 @@ class OrderControllerTest extends TestCase
     // -----------------------------------------------------------------
     // Cross-tenant access returns 404 (not 403)
     // -----------------------------------------------------------------
-
-    public function test_user_cannot_see_other_users_orders(): void
-    {
-        $otherUser = User::factory()->create();
-
-        $this->actingAs($otherUser, 'user-api');
-
-        $response = $this->getJson("/api/user/v1/orders/{$this->order->id}", [
-            'X-Tenant-ID' => $this->tenant->id,
-        ]);
-
-        $response->assertNotFound();
-    }
 
     // -----------------------------------------------------------------
     // Checkout requires Idempotency-Key header

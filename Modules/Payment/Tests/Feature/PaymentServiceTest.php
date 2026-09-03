@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace Modules\Payment\Tests\Feature;
 
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Modules\Invoice\App\Enums\InvoiceStatus;
+use Modules\Invoice\App\Models\Invoice;
 use Modules\Order\App\Contracts\PaymentInitiatorInterface;
 use Modules\Order\App\DTOs\PaymentInitiationResult;
 use Modules\Order\App\Enums\PaymentStatus as OrderPaymentStatus;
@@ -18,6 +20,14 @@ use Modules\Payment\App\Models\PaymentGateway;
 use Modules\Tenant\App\Models\Tenant;
 use Tests\TestCase;
 
+/**
+ * 079-multi-vendor-checkout: `PaymentServiceInterface::initiate()` now takes
+ * an `Invoice`, not an `Order` — `createInvoiceForOrder()` below builds the
+ * minimal umbrella invoice each test needs (one order, matching this
+ * project's actual checkout output for a single-vendor cart, the N=1 case).
+ * `Payment`/`PaymentIntent` rows created by `initiate()` are keyed by
+ * `invoice_id`, with `order_id` left null — assertions read `invoice_id`.
+ */
 class PaymentServiceTest extends TestCase
 {
     use RefreshDatabase;
@@ -105,14 +115,16 @@ class PaymentServiceTest extends TestCase
             'grand_total' => '100.00',
             'payment_status' => OrderPaymentStatus::PENDING->value,
         ]);
+        $invoice = $this->createInvoiceForOrder($order);
 
-        $result = $this->paymentService->initiate($order);
+        $result = $this->paymentService->initiate($invoice);
 
         $this->assertInstanceOf(PaymentInitiationResult::class, $result);
         $this->assertNull($result->redirectUrl);
 
-        $payment = Payment::where('order_id', $order->id)->first();
+        $payment = Payment::where('invoice_id', $invoice->id)->first();
         $this->assertNotNull($payment);
+        $this->assertNull($payment->order_id);
         $this->assertEquals(PaymentStatus::AWAITING_CONFIRMATION, $payment->status);
         $this->assertEquals(PaymentGatewayProvider::COD, $payment->provider);
     }
@@ -124,12 +136,13 @@ class PaymentServiceTest extends TestCase
             'grand_total' => '0.00',
             'payment_status' => OrderPaymentStatus::PENDING->value,
         ]);
+        $invoice = $this->createInvoiceForOrder($order, '0.00');
 
-        $result = $this->paymentService->initiate($order);
+        $result = $this->paymentService->initiate($invoice);
 
         $this->assertEquals('paid', $result->status);
 
-        $payment = Payment::where('order_id', $order->id)->first();
+        $payment = Payment::where('invoice_id', $invoice->id)->first();
         $this->assertNotNull($payment);
         $this->assertEquals(PaymentStatus::PAID, $payment->status);
         $this->assertEquals(PaymentGatewayProvider::SYSTEM_CREDIT, $payment->provider);
@@ -138,6 +151,10 @@ class PaymentServiceTest extends TestCase
 
     public function test_zero_total_settlement_is_idempotent(): void
     {
+        // ensureZeroTotalSettlement(Order) is left untouched by
+        // 079-multi-vendor-checkout for backward compatibility — still
+        // operates on a single order directly, unrelated to the new
+        // invoice-level initiate() path.
         $order = Order::factory()->create([
             'tenant_id' => $this->tenantId,
             'grand_total' => '0.00',
@@ -171,7 +188,7 @@ class PaymentServiceTest extends TestCase
 
     public function test_currency_mismatch_throws_typed_exception(): void
     {
-        // Paymob only supports EGP; an order with a non-EGP currency should fail.
+        // Paymob only supports EGP; an invoice with a non-EGP currency should fail.
         PaymentGateway::factory()->paymob()->create([
             'tenant_id' => $this->tenantId,
             'is_active' => true,
@@ -182,9 +199,10 @@ class PaymentServiceTest extends TestCase
             'grand_total' => '100.00',
             'currency_id' => 999, // A currency that resolves to non-EGP code
         ]);
+        $invoice = $this->createInvoiceForOrder($order, '100.00', 999);
 
         $this->expectException(CurrencyMismatchException::class);
-        $this->paymentService->initiate($order);
+        $this->paymentService->initiate($invoice);
     }
 
     public function test_manual_gateway_accepts_any_currency(): void
@@ -200,9 +218,42 @@ class PaymentServiceTest extends TestCase
             'grand_total' => '100.00',
             'currency_id' => 999,
         ]);
+        $invoice = $this->createInvoiceForOrder($order, '100.00', 999);
 
         // Should NOT throw — manual gateways accept any currency.
-        $result = $this->paymentService->initiate($order);
+        $result = $this->paymentService->initiate($invoice);
         $this->assertInstanceOf(PaymentInitiationResult::class, $result);
+    }
+
+    /**
+     * Builds the minimal umbrella invoice for a single order — matching
+     * what CheckoutService::checkout() actually produces for a
+     * single-vendor cart (N=1 case) — and links the order back to it.
+     */
+    protected function createInvoiceForOrder(Order $order, ?string $grandTotal = null, ?int $currencyId = null): Invoice
+    {
+        $grandTotal ??= (string) $order->grand_total;
+        $currencyId ??= (int) $order->currency_id;
+
+        $invoice = Invoice::create([
+            'tenant_id' => (int) $order->tenant_id,
+            'invoice_number' => 'INV-TEST-'.$order->id.'-'.uniqid(),
+            'series' => 'standard',
+            'user_id' => $order->user_id,
+            'idempotency_key' => 'idem-test-'.$order->id.'-'.uniqid(),
+            'currency_id' => $currencyId,
+            'subtotal' => $grandTotal,
+            'discount_total' => '0.00',
+            'tax_total' => '0.00',
+            'shipping_total' => '0.00',
+            'grand_total' => $grandTotal,
+            'tax_rate' => '0.00',
+            'status' => InvoiceStatus::ISSUED,
+            'issued_at' => now(),
+        ]);
+
+        $order->forceFill(['invoice_id' => $invoice->id])->save();
+
+        return $invoice->fresh();
     }
 }

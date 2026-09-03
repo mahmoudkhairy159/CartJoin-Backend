@@ -26,6 +26,19 @@ class InvoiceResource extends BaseInvoiceResource
                 'line_total' => (string) $item->line_total,
                 'tax_rate' => (string) $item->tax_rate,
             ])),
+            // 079-multi-vendor-checkout: the per-vendor order breakdown —
+            // 1..N orders per invoice (N=1 for a single-vendor cart).
+            'orders' => $this->whenLoaded('orders', fn () => $this->orders->map(static fn ($order): array => [
+                'id' => $order->id,
+                'order_number' => $order->order_number,
+                'status' => $order->status?->value,
+                'status_label' => $order->status?->label(),
+                'shipping_status' => $order->shipping_status?->value,
+                'subtotal' => (string) $order->subtotal,
+                'tax_total' => (string) $order->tax_total,
+                'shipping_total' => (string) $order->shipping_total,
+                'grand_total' => (string) $order->grand_total,
+            ])),
             'updated_at' => $this->updated_at,
         ]);
     }

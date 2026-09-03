@@ -11,7 +11,14 @@ return new class extends Migration
         Schema::create('payment_intents', function (Blueprint $table) {
             $table->id();
             $table->unsignedBigInteger('tenant_id');
-            $table->unsignedBigInteger('order_id');
+            // 079-multi-vendor-checkout: nullable — a checkout-originated
+            // intent now targets invoice_id below (one intent can cover N
+            // vendor-split orders). No FK on invoice_id here — `invoices`
+            // does not exist yet at this point in
+            // config('modules.module_order'); added in Invoice's own
+            // create_invoices_table migration once both tables exist.
+            $table->unsignedBigInteger('order_id')->nullable();
+            $table->unsignedBigInteger('invoice_id')->nullable();
             $table->string('provider');
             $table->string('provider_intent_id')->nullable();
             $table->decimal('amount', 12, 2);
@@ -27,6 +34,7 @@ return new class extends Migration
             $table->foreign('order_id')->references('id')->on('orders')->onDelete('restrict');
 
             $table->index(['tenant_id', 'order_id']);
+            $table->index(['tenant_id', 'invoice_id']);
             $table->index(['provider', 'provider_intent_id']);
         });
     }

@@ -19,9 +19,42 @@
 > module had to be added to `config/modules.php`'s `module_order` array
 > first; it was silently skipped otherwise). `barryvdh/laravel-dompdf` is
 > installed, so `RenderInvoicePdfJob`/`RenderCreditNotePdfJob` render real
-> PDFs rather than logging a no-op. Feature tests exist but have not been
-> executed — see `specs/078-invoice-module/tasks.md`'s Implementation
-> Status note for the full list of fixes made during implementation.
+> PDFs rather than logging a no-op.
+>
+> **Superseded by `079-multi-vendor-checkout` (2026-09-04):** the design
+> below (§2, §6, §8) described Invoice as strictly downstream of Order —
+> `invoiceable_type/id` pointing at exactly one Order, issued by a queued
+> listener reacting to `PaymentSucceeded`. That is no longer how this
+> module works. **Read this correction before trusting §2/§6/§8's prose:**
+> - Issuance moved from post-payment to **checkout time** —
+>   `InvoiceService::issueForOrders(array $orders, int $userId, string
+>   $idempotencyKey): Invoice` (replaces `issueForOrder(Order $order):
+>   Invoice`) is called directly from `CheckoutService`, inside the same
+>   transaction that creates the order(s). `IssueInvoiceOnOrderPaid` is
+>   deleted; `MarkInvoicePaidOnPaymentSucceeded` replaces its role
+>   (transitions invoice + orders to `paid` together, doesn't issue).
+> - An invoice's children are read via **`orders.invoice_id`** (a plain
+>   one-to-many FK on Order — Order now depends on Invoice, not just the
+>   reverse), not `invoiceable_type`/`invoiceable_id`, which is now
+>   **nullable** and reserved for a future non-Order invoiceable (e.g.
+>   Subscription).
+> - One checkout can produce **1..N `Order` rows** (one per vendor,
+>   grouped from the cart) under **one invoice** — an invoice is no longer
+>   guaranteed to have exactly one child order. `invoices.idempotency_key`
+>   (new, unique per tenant) is the once-per-checkout identity.
+> - Payment targets the invoice (`payments.invoice_id`, `order_id`
+>   nullable) — one payment covers every child order.
+> - The user-guard `POST /invoices/{invoice}/orders/{order}/cancel`
+>   endpoint is new (see §10) — the buyer's only order-level write, since
+>   `Modules/Order`'s buyer routes were removed.
+>
+> See `specs/079-multi-vendor-checkout/` (spec, plan, data-model,
+> contracts, tasks) for the full design and
+> `specs/079-multi-vendor-checkout/tasks.md`'s Implementation Status note
+> for exactly what shipped vs. what's still pending. Feature tests exist
+> for both 078 and 079 but have not been executed — see
+> `specs/078-invoice-module/tasks.md`'s Implementation Status note for
+> 078's own fixes-during-implementation list.
 
 ## 1. Metadata
 
@@ -195,7 +228,7 @@ draft ──issue()──▶ issued ──payment captured──▶ paid
 
 | Contract | Method | Purpose |
 |---|---|---|
-| `InvoiceServiceInterface` | `issueForOrder(Order $order): Invoice` | Transcribe a paid/confirmed order into an issued invoice |
+| `InvoiceServiceInterface` | `issueForOrders(array $orders, int $userId, string $idempotencyKey): Invoice` *(079: replaces `issueForOrder(Order $order): Invoice`)* | Transcribe 1..N vendor-split orders' frozen totals (summed verbatim) into one issued invoice, called from `CheckoutService` at checkout time |
 | | `cancel(Invoice $invoice, string $reason): Invoice` | Only while unpaid |
 | | `render(Invoice $invoice): string` | Queue PDF generation, return job id |
 | `CreditNoteServiceInterface` | `issueForRefund(Refund $refund): CreditNote` | One credit note per settled refund, carrying its tax split |
@@ -254,7 +287,13 @@ fire-and-forget inside a job that may be retried without care.
 + resolved tenant), buyer PII redacted to name + shipping address.
 
 ### User — `/api/user/v1/` (guard `user-api`)
-`GET /invoices`, `GET /invoices/{invoice}/pdf`, `GET /credit-notes`.
+`GET /invoices`, `GET /invoices/{invoice}` *(079: added — the buyer's only
+order-level detail view, nests the per-vendor order breakdown)*,
+`GET /invoices/{invoice}/pdf`, `GET /credit-notes`,
+`POST /invoices/{invoice}/orders/{order}/cancel` *(079: new — cancels one
+child order without affecting siblings; delegates to
+`OrderServiceInterface::updateStatus()` cross-module. This is the buyer's
+only order-level write now that `Modules/Order`'s buyer routes are gone)*.
 
 PDF endpoints follow one convention on both surfaces: `200` + streamed file
 once `pdf_path` is set, otherwise `202 {status: "pending"}`.

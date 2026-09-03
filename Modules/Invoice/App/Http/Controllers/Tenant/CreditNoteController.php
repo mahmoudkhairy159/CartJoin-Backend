@@ -15,6 +15,7 @@ use Illuminate\Support\Facades\Storage;
 use Modules\Invoice\App\Contracts\CreditNoteServiceInterface;
 use Modules\Invoice\App\Http\Resources\Tenant\CreditNote\CreditNoteCollection;
 use Modules\Invoice\App\Http\Resources\Tenant\CreditNote\CreditNoteResource;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class CreditNoteController extends Controller
 {
@@ -72,7 +73,7 @@ class CreditNoteController extends Controller
         );
     }
 
-    public function pdf(int $creditNote): JsonResponse|\Symfony\Component\HttpFoundation\StreamedResponse
+    public function pdf(int $creditNote): JsonResponse|StreamedResponse
     {
         $found = $this->creditNoteService->findForTenant($this->resolvedTenantId(), $creditNote);
 

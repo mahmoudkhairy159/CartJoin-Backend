@@ -7,7 +7,9 @@ namespace Modules\Invoice\Tests\Feature;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Modules\Invoice\App\Contracts\InvoiceNumberGeneratorInterface;
 use Modules\Invoice\App\Contracts\InvoiceServiceInterface;
+use Modules\Invoice\App\Models\InvoiceNumberSequence;
 use Modules\Invoice\Tests\Feature\Concerns\BuildsInvoiceFixtures;
+use Modules\Tenant\App\Models\Tenant;
 use Tests\TestCase;
 
 /**
@@ -36,7 +38,7 @@ class InvoiceSequenceIntegrityTest extends TestCase
     {
         $order = $this->createPaidOrder('20.00');
         $this->createOrderItems($order, [['line_total' => '20.00']]);
-        $this->invoices->issueForOrder($order->fresh());
+        $this->invoices->issueForOrders([$order->fresh()], (int) $order->user_id, 'idem-seq-001');
 
         $report = collect($this->generator->integrityReport($this->tenantId))
             ->firstWhere('series', 'standard');
@@ -51,11 +53,11 @@ class InvoiceSequenceIntegrityTest extends TestCase
     {
         $order = $this->createPaidOrder('20.00');
         $this->createOrderItems($order, [['line_total' => '20.00']]);
-        $this->invoices->issueForOrder($order->fresh());
+        $this->invoices->issueForOrders([$order->fresh()], (int) $order->user_id, 'idem-seq-002');
 
         // Corrupt the counter directly, simulating a drift the report must
         // catch without trusting last_number as its own source of truth.
-        \Modules\Invoice\App\Models\InvoiceNumberSequence::where('tenant_id', $this->tenantId)
+        InvoiceNumberSequence::where('tenant_id', $this->tenantId)
             ->where('series', 'standard')
             ->update(['last_number' => 5]);
 
@@ -72,9 +74,9 @@ class InvoiceSequenceIntegrityTest extends TestCase
     {
         $order = $this->createPaidOrder('20.00');
         $this->createOrderItems($order, [['line_total' => '20.00']]);
-        $this->invoices->issueForOrder($order->fresh());
+        $this->invoices->issueForOrders([$order->fresh()], (int) $order->user_id, 'idem-seq-003');
 
-        $otherTenant = \Modules\Tenant\App\Models\Tenant::factory()->create();
+        $otherTenant = Tenant::factory()->create();
         $this->generator->next((int) $otherTenant->id, 'standard');
 
         $report = $this->generator->integrityReport($this->tenantId);

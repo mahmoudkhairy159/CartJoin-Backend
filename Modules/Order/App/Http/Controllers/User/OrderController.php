@@ -7,27 +7,32 @@ namespace Modules\Order\App\Http\Controllers\User;
 use App\Contracts\Tenancy\TenantContextInterface;
 use App\Traits\ApiResponseTrait;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Http\Request;
 use Modules\Cart\App\Exceptions\FeatureUnavailableException;
+use Modules\Invoice\App\Http\Resources\User\Invoice\InvoiceResource;
 use Modules\Order\App\Contracts\CheckoutServiceInterface;
-use Modules\Order\App\Contracts\OrderServiceInterface;
-use Modules\Order\App\Enums\OrderStatus;
 use Modules\Order\App\Exceptions\CheckoutValidationException;
 use Modules\Order\App\Http\Requests\User\Order\CheckoutRequest;
-use Modules\Order\App\Http\Resources\User\Order\OrderCollection;
-use Modules\Order\App\Http\Resources\User\Order\OrderResource;
 
+/**
+ * 079-multi-vendor-checkout: this controller now exposes only `checkout()`.
+ * The buyer has no direct Order surface at all (REQ-079-008) — `index()`,
+ * `show()`, and `cancel()` are removed; the buyer's purchase surface is
+ * exclusively `Modules/Invoice`'s user endpoints (`GET /invoices`,
+ * `GET /invoices/{id}`, `GET /invoices/{id}/pdf`), and order cancellation
+ * moved to `POST /invoices/{invoice}/orders/{order}/cancel` on the Invoice
+ * module (see contracts/endpoints.md).
+ */
 class OrderController
 {
     use ApiResponseTrait;
 
     public function __construct(
         protected readonly CheckoutServiceInterface $checkoutService,
-        protected readonly OrderServiceInterface $orderService,
     ) {}
 
     /**
-     * Execute checkout (8-step orchestration).
+     * Execute checkout (vendor-split order creation + umbrella invoice
+     * issuance + payment initiation, all atomic).
      */
     public function checkout(CheckoutRequest $request): JsonResponse
     {
@@ -44,7 +49,7 @@ class OrderController
         }
 
         try {
-            $order = $this->checkoutService->checkout(
+            $invoice = $this->checkoutService->checkout(
                 $userId,
                 $tenantId,
                 $idempotencyKey,
@@ -52,10 +57,10 @@ class OrderController
             );
 
             // If this is a replay (idempotency hit), return 200; otherwise 201
-            $statusCode = $order->wasRecentlyCreated ? 201 : 200;
+            $statusCode = $invoice->wasRecentlyCreated ? 201 : 200;
 
             return $this->successResponse(
-                new OrderResource($order),
+                new InvoiceResource($invoice),
                 __('order::app.orders.checkout-success'),
                 $statusCode,
             );
@@ -66,70 +71,15 @@ class OrderController
                 $e->getCode(),
             );
         } catch (FeatureUnavailableException $e) {
-            // The order WAS created and persists (module doc §8 step 8) — only
-            // payment initiation was unavailable. 503 rather than 201 so the
-            // client never reads "checkout-success" for a checkout that never
-            // started a payment.
+            // The invoice + orders WERE created and persist (module doc §8
+            // step 8) — only payment initiation was unavailable. 503 rather
+            // than 201 so the client never reads "checkout-success" for a
+            // checkout that never started a payment.
             return $this->errorResponse(
                 ['payment' => $e->getMessage()],
                 $e->getMessage(),
                 503,
             );
         }
-    }
-
-    /**
-     * List own orders.
-     */
-    public function index(Request $request): JsonResponse
-    {
-        $userId = (int) auth('user-api')->id();
-        $tenantId = (int) app(TenantContextInterface::class)->id();
-        $filters = $request->query();
-        $paginator = $this->orderService->listForUser($userId, $tenantId, $filters);
-
-        return $this->successResponse(
-            new OrderCollection($paginator),
-            __('order::app.orders.list-retrieved'),
-        );
-    }
-
-    /**
-     * Show own order (404 if not owned).
-     */
-    public function show(Request $request, int $id): JsonResponse
-    {
-        $userId = (int) auth('user-api')->id();
-        $tenantId = (int) app(TenantContextInterface::class)->id();
-        $order = $this->orderService->findOneForUser($userId, $tenantId, $id);
-
-        return $this->successResponse(
-            new OrderResource($order),
-            __('order::app.orders.retrieved'),
-        );
-    }
-
-    /**
-     * Cancel own order (only pending/confirmed).
-     */
-    public function cancel(Request $request, int $id): JsonResponse
-    {
-        $userId = (int) auth('user-api')->id();
-        $tenantId = (int) app(TenantContextInterface::class)->id();
-        $order = $this->orderService->findOneForUser($userId, $tenantId, $id);
-
-        $actor = auth('user-api')->user();
-
-        $updated = $this->orderService->updateStatus(
-            $order,
-            OrderStatus::CANCELLED,
-            $actor,
-            $request->input('reason', ''),
-        );
-
-        return $this->successResponse(
-            new OrderResource($updated),
-            __('order::app.orders.cancelled'),
-        );
     }
 }

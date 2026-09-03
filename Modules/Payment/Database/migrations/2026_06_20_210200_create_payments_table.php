@@ -11,7 +11,17 @@ return new class extends Migration
         Schema::create('payments', function (Blueprint $table) {
             $table->id();
             $table->unsignedBigInteger('tenant_id');
-            $table->unsignedBigInteger('order_id');
+            // 079-multi-vendor-checkout: nullable — a checkout-originated
+            // payment now targets the umbrella invoice_id below, never a
+            // single order (one payment can cover N vendor-split orders).
+            // Retained for any payment path that still targets one order
+            // directly.
+            $table->unsignedBigInteger('order_id')->nullable();
+            // No FK constraint declared here — `invoices` does not exist yet
+            // at this point in config('modules.module_order') (Payment runs
+            // before Invoice); the constraint is added in Invoice's own
+            // create_invoices_table migration once both tables exist.
+            $table->unsignedBigInteger('invoice_id')->nullable();
             $table->unsignedBigInteger('payment_intent_id')->nullable();
             $table->string('provider');
             $table->string('provider_transaction_id')->nullable();
@@ -39,6 +49,7 @@ return new class extends Migration
             // freely coexist alongside unique real provider references.
             $table->unique(['provider', 'provider_transaction_id']);
             $table->index(['tenant_id', 'order_id']);
+            $table->index(['tenant_id', 'invoice_id', 'status']);
             $table->index(['tenant_id', 'status']);
         });
     }

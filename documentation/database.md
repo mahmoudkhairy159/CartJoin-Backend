@@ -121,6 +121,14 @@ branch operating schedule and per-vendor branch access.
 >   `awaiting_confirmation`, `pending_approval`
 > - `Refund` (`052`) → `orders.refunded_total`,
 >   `order_items.refunded_amount`, `order_items.refunded_qty`
+> - `Invoice`/`079-multi-vendor-checkout` → `orders.invoice_id` (nullable FK
+>   → `invoices`, cascade; constraint added in Invoice's own migration since
+>   `invoices` doesn't exist yet when Order's migration runs). Checkout now
+>   groups cart items by vendor and creates **one `Order` per vendor** under
+>   one umbrella `Invoice` (a single-vendor cart is the N=1 case of the same
+>   model) — `orders.idempotency_key`'s uniqueness was removed for this
+>   reason (N orders from one checkout legitimately share one key); the
+>   authoritative idempotency identity moved to `invoices.idempotency_key`.
 
 ### Inventory
 `inventory_locations`, `inventory_balances`, `inventory_reservations`,
@@ -131,6 +139,13 @@ branch operating schedule and per-vendor branch access.
 `refunds`, `refund_items`, `refund_events`, `refund_status_history`
 
 Notable columns beyond the base scaffold:
+- `payments` / `payment_intents`: `order_id` is nullable on both (was
+  required) and both gained `invoice_id` (nullable FK → `invoices`,
+  `079-multi-vendor-checkout`) — a checkout-originated payment now charges
+  the umbrella invoice once, covering every one of its N vendor-split
+  orders in a single gateway transaction, rather than one payment per
+  order. `order_id` remains for any payment still targeting a single order
+  directly.
 - `payments`: `refunded_amount`, `refunded_at` (denormalized refund cache),
   `proof_path` (bank-transfer proof, private disk), `confirmed_by_id`/
   `confirmed_by_type` (which admin approved a manual capture). `status` covers
@@ -146,13 +161,26 @@ Notable columns beyond the base scaffold:
 - `refund_items`: `tax_amount` alongside `amount` (net) — required for credit
   notes and tax reporting; unique `(refund_id, order_item_id)`.
 
-### Invoicing (implemented — spec `078-invoice-module`, Tier 8)
+### Invoicing (implemented — spec `078-invoice-module`, Tier 8; checkout-time issuance and Order relationship inverted by spec `079-multi-vendor-checkout`)
 `invoices`, `invoice_items`, `invoice_item_translations`,
 `credit_notes`, `credit_note_items`, `invoice_number_sequences`, `invoice_settings`
 
 Live in `Modules/Invoice/`. `invoice_number`/`credit_note_number` are unique
 **per tenant** and gapless within `(tenant_id, series, period)`, allocated via a
 row-locked sequence row — see [modules/invoice.md](modules/invoice.md).
+
+> **`079-multi-vendor-checkout` changes**: `invoices.idempotency_key`
+> (new, unique per tenant) is now the once-per-checkout identity — an
+> invoice's children are read via `orders.invoice_id` (a plain one-to-many
+> FK), not the `invoiceable_type`/`invoiceable_id` polymorphic pair, which
+> is now nullable and reserved for a future non-Order invoiceable. The FK
+> constraints on `orders.invoice_id`, `payments.invoice_id`, and
+> `payment_intents.invoice_id` are all added inside
+> `create_invoices_table`'s own migration (not their owning tables'
+> migrations) because `invoices` is created after `orders`/`payments`/
+> `payment_intents` in `config('modules.module_order')` — a deferred-FK
+> pattern for what is otherwise a circular dependency.
+
 `Invoice` sits in `config/modules.php`'s `module_order` Layer 11, immediately
 after `Refund` (its two migration-owning dependencies) — required for
 `php artisan module:migrate-fresh-ordered` to pick it up.

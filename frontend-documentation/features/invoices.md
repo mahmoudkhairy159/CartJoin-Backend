@@ -1,17 +1,26 @@
 # Invoices & Credit Notes — Frontend Integration Guide
 
 > Backend module: `Modules/Invoice`. Full endpoint contracts:
-> [`specs/078-invoice-module/contracts/endpoints.md`](../../specs/078-invoice-module/contracts/endpoints.md).
+> [`specs/078-invoice-module/contracts/endpoints.md`](../../specs/078-invoice-module/contracts/endpoints.md)
+> and [`specs/079-multi-vendor-checkout/contracts/endpoints.md`](../../specs/079-multi-vendor-checkout/contracts/endpoints.md).
 > Business design: [`documentation/modules/invoice.md`](../../documentation/modules/invoice.md).
+
+> **Update (2026-09-04, spec `079-multi-vendor-checkout`):** an invoice can
+> now have **1..N child orders** (one per vendor in the cart at checkout —
+> a single-vendor cart is still the N=1 case, unchanged in shape). Issuance
+> moved from post-payment to **checkout time**. If you built any frontend
+> screens against 078's original "always exactly one order per invoice"
+> assumption, revisit them — see "Order breakdown is now 1..N" below.
 
 ## What this feature is
 
 Invoices are **read-only, system-generated documents** from the frontend's
 perspective. There is no "create invoice" form anywhere — an invoice is
-auto-issued the moment an order's payment captures, and a credit note is
-auto-issued the moment a refund settles. The Tenant Admin dashboard's job is
-to **list, view, cancel (while still unpaid), download PDFs, export, and
-configure invoice branding settings** — never to author financial content.
+auto-issued **at checkout** (not after payment — see the update above), and
+a credit note is auto-issued the moment a refund settles. The Tenant Admin
+dashboard's job is to **list, view, cancel (while still unpaid), download
+PDFs, export, and configure invoice branding settings** — never to author
+financial content.
 
 ## Surfaces relevant to the Angular Admin Dashboard
 
@@ -25,7 +34,7 @@ Platform Admin console (if a separate app) would use the **Admin** guard
 | Screen | Endpoint | Notes |
 |---|---|---|
 | Invoice list | `GET /invoices` | Filters: `status`, `issuedAtRange` (2-element date array), `invoiceableType`. Paginated envelope `{data, pagination}`. |
-| Invoice detail | `GET /invoices/{invoice}` | Includes `items[]`, `billing_snapshot`, `issuer_snapshot`. |
+| Invoice detail | `GET /invoices/{invoice}` | Includes `items[]`, `billing_snapshot`, `issuer_snapshot`, and (since 079) `orders[]` — see "Order breakdown is now 1..N" below. |
 | Cancel invoice | `POST /invoices/{invoice}/cancel` | Body `{reason}`. Only enabled in the UI while `status` is `draft` (1) or `issued` (2) — disable the button for any other status rather than relying solely on the 422 the API returns. |
 | Download PDF | `GET /invoices/{invoice}/pdf` | See **PDF download UX** below. |
 | Export | `GET /invoices/export` | Fire-and-forget: dispatches a background CSV job and returns `{tracking_id}`. There is currently no polling/status endpoint for the export job itself — treat this as "queued for email/log delivery," not an inline download. |
@@ -50,10 +59,51 @@ localized server-side per `Accept-Language`).
 | 6 | `credited` | neutral/purple |
 | 7 | `partially_credited` | warning/purple |
 
-In practice, an auto-issued invoice lands directly on **`paid` (3)** — the
-`draft`/`issued` states exist in the data model but are not reachable through
-any endpoint today (issuance always transcribes an already-paid order). Don't
-build UI that assumes a tenant ever manually "issues" a draft.
+**Changed by `079-multi-vendor-checkout`**: an auto-issued invoice now lands
+on **`issued` (2)**, not `paid` (3) — issuance happens at checkout, before
+payment. It moves to `paid` (3) once payment captures. `draft` (1) is still
+unreachable through any endpoint — don't build UI that assumes a tenant
+ever manually "issues" a draft. If you built a UI assuming every invoice
+you can see is already paid, that assumption is now false: expect to
+render `issued` (unpaid, awaiting payment) as a real, common state.
+
+## Order breakdown is now 1..N (spec `079-multi-vendor-checkout`)
+
+An invoice's detail response (`GET /invoices/{invoice}`) now includes an
+`orders[]` array — one entry per vendor in the buyer's cart at checkout
+(a single-vendor purchase is still exactly one entry, unchanged in shape
+from before). Each entry:
+
+```json
+{
+  "id": 42,
+  "order_number": "TEN-202609-000123",
+  "status": "pending",
+  "status_label": "Pending",
+  "shipping_status": "pending",
+  "subtotal": "60.00",
+  "tax_total": "0.00",
+  "shipping_total": "5.00",
+  "grand_total": "65.00"
+}
+```
+
+Render this as a nested "orders in this purchase" section on the invoice
+detail screen, not as a separate top-level list — there is no standalone
+Order endpoint for the tenant/admin invoice detail flow to link out to
+beyond the existing `GET /api/tenant/v1/orders/{id}` (which still works
+and now also returns `invoice_number` for cross-navigation back).
+
+## Buyer-facing (customer storefront/app) changes — REQ-079-008
+
+If any frontend in this repo talks to the `user-api` guard on behalf of a
+buyer: **`GET /api/user/v1/orders` and `GET /api/user/v1/orders/{id}` are
+removed.** The buyer's entire purchase history and order-level detail now
+live under `GET /api/user/v1/invoices` and
+`GET /api/user/v1/invoices/{invoice}` (which gained the same nested
+`orders[]` array described above). Order cancellation moved to
+`POST /api/user/v1/invoices/{invoice}/orders/{order}/cancel` (body
+`{reason?}`) — there is no other buyer-facing cancel endpoint.
 
 ## PDF download UX
 

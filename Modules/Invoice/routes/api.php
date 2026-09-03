@@ -16,7 +16,13 @@ use Modules\Invoice\App\Http\Controllers\User\InvoiceController;
 
 Route::prefix('v1')->name('user-api.')->middleware('auth:user-api')->group(function () {
     Route::get('invoices', [InvoiceController::class, 'index'])->name('invoices.index');
+    Route::get('invoices/{invoice}', [InvoiceController::class, 'show'])->whereNumber('invoice')->name('invoices.show');
     Route::get('invoices/{invoice}/pdf', [InvoiceController::class, 'pdf'])->whereNumber('invoice')->name('invoices.pdf');
+    // 079-multi-vendor-checkout: cancels one child order without affecting
+    // siblings — the buyer's only order-level write, since there is no
+    // direct Order endpoint on this guard (REQ-079-008).
+    Route::post('invoices/{invoice}/orders/{order}/cancel', [InvoiceController::class, 'cancelOrder'])
+        ->whereNumber('invoice')->whereNumber('order')->name('invoices.orders.cancel');
 
     Route::get('credit-notes', [CreditNoteController::class, 'index'])->name('credit-notes.index');
 });

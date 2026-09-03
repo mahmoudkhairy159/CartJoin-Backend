@@ -12,13 +12,16 @@ use Modules\Order\App\Models\Order;
 interface InvoiceServiceInterface
 {
     /**
-     * Transcribe an order's frozen totals into a new, immutable, gaplessly
-     * numbered invoice (REQ-078-001..004). Never recomputes order totals.
-     * Idempotent per (tenant_id, invoiceable) — a second call for the same
-     * order returns the already-issued invoice instead of creating a
-     * duplicate.
+     * 079-multi-vendor-checkout: issues ONE umbrella invoice for the N
+     * vendor-split orders produced by a single checkout (REQ-079-001..005).
+     * Never recomputes an order's totals — every invoice total is the
+     * verbatim sum of the passed orders' own totals. Idempotent per
+     * (tenant_id, idempotency_key) — a second call with the same key
+     * returns the already-issued invoice instead of creating a duplicate.
+     *
+     * @param  list<Order>  $orders  Must be non-empty and share one tenant_id.
      */
-    public function issueForOrder(Order $order): Invoice;
+    public function issueForOrders(array $orders, int $userId, string $idempotencyKey): Invoice;
 
     /**
      * Cancel a draft/issued invoice. Throws a domain exception once the

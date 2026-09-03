@@ -51,7 +51,7 @@ class InvoiceController extends Controller
         }
 
         return $this->successResponse(
-            new InvoiceResource($found->load('items')),
+            new InvoiceResource($found->load(['items', 'orders'])),
             __('invoice::app.invoices.retrieved'),
         );
     }

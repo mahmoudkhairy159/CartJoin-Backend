@@ -7,6 +7,7 @@ namespace Modules\Invoice\App\Services;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Modules\Invoice\App\Contracts\CreditNoteServiceInterface;
 use Modules\Invoice\App\Contracts\InvoiceNumberGeneratorInterface;
 use Modules\Invoice\App\Enums\InvoiceSeries;
@@ -49,15 +50,16 @@ class CreditNoteService implements CreditNoteServiceInterface
             return $existing;
         }
 
-        // Must match InvoiceService::issueForOrder()'s stored
-        // invoiceable_type exactly (Order::class, the raw FQCN — set
-        // directly rather than via a MorphTo::associate() call, so it never
-        // goes through Relation::morphMap()'s 'order' alias translation).
-        $invoice = $this->invoiceRepository->findByInvoiceable(
-            Order::class,
-            (int) $refund->order_id,
-            (int) $refund->tenant_id,
-        );
+        // 079-multi-vendor-checkout: orders are no longer linked to their
+        // invoice via the polymorphic invoiceable_type/id pair (retired for
+        // the Order case) — read orders.invoice_id directly instead.
+        $order = Order::where('id', (int) $refund->order_id)
+            ->where('tenant_id', (int) $refund->tenant_id)
+            ->first();
+
+        $invoice = $order?->invoice_id !== null
+            ? $this->invoiceRepository->findById((int) $order->invoice_id, (int) $refund->tenant_id)
+            : null;
 
         if ($invoice === null) {
             // Caller (the queued listener) is responsible for logging this
@@ -126,7 +128,7 @@ class CreditNoteService implements CreditNoteServiceInterface
                 $this->transitionInvoiceStatus($invoice);
 
                 CreditNoteIssued::dispatch($creditNote);
-                RenderCreditNotePdfJob::dispatch($creditNote->id, (string) \Illuminate\Support\Str::uuid());
+                RenderCreditNotePdfJob::dispatch($creditNote->id, (string) Str::uuid());
 
                 return $creditNote;
             });
@@ -151,12 +153,18 @@ class CreditNoteService implements CreditNoteServiceInterface
      * fully refunded (orders.refunded_total >= orders.grand_total, the
      * ledger Refund itself maintains), otherwise `partially_credited`.
      */
+    /**
+     * 079-multi-vendor-checkout: an invoice can now have N child orders —
+     * "fully refunded" means every one of them is, not just the single
+     * order the pre-079 invoiceable relationship pointed at.
+     */
     private function transitionInvoiceStatus(Invoice $invoice): void
     {
-        $order = $invoice->invoiceable()->first();
+        $orders = $invoice->orders()->get(['refunded_total', 'grand_total']);
 
-        $fullyRefunded = $order !== null
-            && bccomp((string) $order->refunded_total, (string) $order->grand_total, 2) >= 0;
+        $fullyRefunded = $orders->isNotEmpty() && $orders->every(
+            fn (Order $order): bool => bccomp((string) $order->refunded_total, (string) $order->grand_total, 2) >= 0
+        );
 
         $status = $fullyRefunded ? InvoiceStatus::CREDITED : InvoiceStatus::PARTIALLY_CREDITED;
 

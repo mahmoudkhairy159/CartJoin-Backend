@@ -42,11 +42,11 @@ class OrderResource extends JsonResource
             'addresses' => $this->whenLoaded('addresses', fn () => OrderAddressResource::collection($this->addresses)),
             'status_history' => $this->whenLoaded('statusHistory'),
             'notes' => $this->whenLoaded('notes'),
-            // Set by OrderController via the lazily-resolved
-            // Invoice\App\Contracts\InvoiceLookupInterface — not an Eloquent
-            // relation (Order does not depend on Invoice's models). Null
-            // when no invoice exists yet or the Invoice module is disabled.
-            'invoice' => $this->invoice_summary ?? null,
+            // 079-multi-vendor-checkout: orders.invoice_id is now a real FK
+            // (Order::invoice() BelongsTo) — no more lazy cross-module
+            // lookup needed.
+            'invoice_id' => $this->invoice_id,
+            'invoice_number' => $this->whenLoaded('invoice', fn () => $this->invoice?->invoice_number),
             'created_at' => $this->created_at,
             'updated_at' => $this->updated_at,
         ];

@@ -8,6 +8,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Modules\Invoice\App\Contracts\CreditNoteServiceInterface;
 use Modules\Invoice\App\Contracts\InvoiceServiceInterface;
 use Modules\Invoice\App\Enums\InvoiceStatus;
+use Modules\Invoice\App\Models\CreditNote;
 use Modules\Invoice\Tests\Feature\Concerns\BuildsInvoiceFixtures;
 use Tests\TestCase;
 
@@ -40,7 +41,7 @@ class IssueCreditNoteOnRefundSettledTest extends TestCase
         [$item] = $this->createOrderItems($order, [
             ['line_total' => '100.00', 'tax_amount' => '10.00'],
         ]);
-        $this->invoices->issueForOrder($order->fresh());
+        $this->invoices->issueForOrders([$order->fresh()], (int) $order->user_id, 'idem-cn-001');
 
         $refund = $this->createSettledRefund($order, [
             ['order_item_id' => (int) $item->id, 'amount' => '40.00', 'tax_amount' => '4.00'],
@@ -62,7 +63,7 @@ class IssueCreditNoteOnRefundSettledTest extends TestCase
         [$item] = $this->createOrderItems($order, [
             ['line_total' => '100.00', 'tax_amount' => '10.00'],
         ]);
-        $this->invoices->issueForOrder($order->fresh());
+        $this->invoices->issueForOrders([$order->fresh()], (int) $order->user_id, 'idem-cn-002');
 
         $refund = $this->createSettledRefund($order, [
             ['order_item_id' => (int) $item->id, 'amount' => '40.00', 'tax_amount' => '4.00'],
@@ -72,7 +73,7 @@ class IssueCreditNoteOnRefundSettledTest extends TestCase
         $second = $this->creditNotes->issueForRefund($refund->fresh());
 
         $this->assertSame($first->id, $second->id);
-        $this->assertSame(1, \Modules\Invoice\App\Models\CreditNote::where('refund_id', $refund->id)->count());
+        $this->assertSame(1, CreditNote::where('refund_id', $refund->id)->count());
     }
 
     public function test_parent_invoice_moves_to_partially_credited_on_a_partial_refund(): void
@@ -81,7 +82,7 @@ class IssueCreditNoteOnRefundSettledTest extends TestCase
         [$item] = $this->createOrderItems($order, [
             ['line_total' => '100.00'],
         ]);
-        $invoice = $this->invoices->issueForOrder($order->fresh());
+        $invoice = $this->invoices->issueForOrders([$order->fresh()], (int) $order->user_id, 'idem-cn-003');
 
         // Order-level ledger update mirrors what RefundService itself would
         // have committed before dispatching RefundSucceeded — verbatim
@@ -103,7 +104,7 @@ class IssueCreditNoteOnRefundSettledTest extends TestCase
         [$item] = $this->createOrderItems($order, [
             ['line_total' => '100.00'],
         ]);
-        $invoice = $this->invoices->issueForOrder($order->fresh());
+        $invoice = $this->invoices->issueForOrders([$order->fresh()], (int) $order->user_id, 'idem-cn-004');
 
         $order->forceFill(['refunded_total' => '100.00'])->save();
 

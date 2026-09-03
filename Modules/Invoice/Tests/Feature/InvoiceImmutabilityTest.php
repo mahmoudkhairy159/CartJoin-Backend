@@ -12,9 +12,15 @@ use Modules\Invoice\Tests\Feature\Concerns\BuildsInvoiceFixtures;
 use Tests\TestCase;
 
 /**
- * T037 — an issued invoice's financial fields never change (REQ-078-006),
- * and cancel() is rejected once the invoice has moved past draft/issued
- * (REQ-078-007).
+ * An issued invoice's financial fields never change (REQ-079-006), and
+ * cancel() is rejected once the invoice has moved past draft/issued
+ * (REQ-079-007).
+ *
+ * 079-multi-vendor-checkout: issuance now happens at checkout time and
+ * starts at `ISSUED` (unpaid), not `PAID` — an invoice is only cancellable
+ * before payment. These tests were updated accordingly (078's version
+ * issued straight to `PAID`, so "cancel rejected" needed no separate paid
+ * step; that is no longer true).
  */
 class InvoiceImmutabilityTest extends TestCase
 {
@@ -35,24 +41,26 @@ class InvoiceImmutabilityTest extends TestCase
         $order = $this->createPaidOrder('50.00');
         $this->createOrderItems($order, [['line_total' => '50.00']]);
 
-        $invoice = $this->invoices->issueForOrder($order->fresh());
-        $this->assertSame(InvoiceStatus::PAID, $invoice->status);
+        $invoice = $this->invoices->issueForOrders([$order->fresh()], (int) $order->user_id, 'idem-immut-001');
+        $this->assertSame(InvoiceStatus::ISSUED, $invoice->status);
+
+        // Simulate what MarkInvoicePaidOnPaymentSucceeded would do on
+        // payment capture — this test only cares about cancel()'s own
+        // guard, not the listener.
+        $invoice->forceFill(['status' => InvoiceStatus::PAID])->save();
 
         $this->expectException(InvalidInvoiceTransitionException::class);
 
-        $this->invoices->cancel($invoice, 'customer requested');
+        $this->invoices->cancel($invoice->fresh(), 'customer requested');
     }
 
-    public function test_cancelling_a_draft_or_issued_invoice_marks_it_cancelled_without_freeing_the_number(): void
+    public function test_cancelling_an_issued_unpaid_invoice_marks_it_cancelled_without_freeing_the_number(): void
     {
         $order = $this->createPaidOrder('50.00');
         $this->createOrderItems($order, [['line_total' => '50.00']]);
-        $invoice = $this->invoices->issueForOrder($order->fresh());
+        $invoice = $this->invoices->issueForOrders([$order->fresh()], (int) $order->user_id, 'idem-immut-002');
 
-        // Force the row back to `issued` to exercise the still-cancellable
-        // branch (issuance itself always lands on `paid` in this module).
-        $invoice->forceFill(['status' => InvoiceStatus::ISSUED])->save();
-
+        $this->assertSame(InvoiceStatus::ISSUED, $invoice->status);
         $originalNumber = $invoice->invoice_number;
 
         $cancelled = $this->invoices->cancel($invoice->fresh(), 'duplicate order');
@@ -65,8 +73,7 @@ class InvoiceImmutabilityTest extends TestCase
     {
         $order = $this->createPaidOrder('50.00');
         $this->createOrderItems($order, [['line_total' => '50.00']]);
-        $invoice = $this->invoices->issueForOrder($order->fresh());
-        $invoice->forceFill(['status' => InvoiceStatus::ISSUED])->save();
+        $invoice = $this->invoices->issueForOrders([$order->fresh()], (int) $order->user_id, 'idem-immut-003');
 
         $originalGrandTotal = (string) $invoice->grand_total;
 

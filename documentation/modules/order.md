@@ -12,6 +12,19 @@
 > `PaymentInitiatorInterface` is a consumer-owned port that 051-payment will bind. While it
 > is unbound, checkout still creates the order (`status = pending`, `payment_status = pending`)
 > and returns **503 `FeatureUnavailableException`** rather than rolling back. See §8 & §14.
+>
+> **Update (2026-09-04, spec `079-multi-vendor-checkout`):** checkout no
+> longer produces exactly one `Order` per checkout — it groups the cart's
+> line items by `vendor_id` and creates **one `Order` per vendor group**
+> (a single-vendor cart still produces exactly one order — the N=1 case of
+> the same model), all under one umbrella `Invoice` issued in the same
+> transaction. `CheckoutService::checkout()` now returns an `Invoice`, not
+> an `Order` — see [invoice.md](invoice.md). The buyer's direct Order
+> surface (`GET/POST /api/user/v1/orders*`, except `checkout`) was
+> **removed**; the buyer's only purchase surface is now `Modules/Invoice`'s
+> user endpoints. `orders.invoice_id` (nullable FK → `invoices`) is the new
+> parent link; `orders.idempotency_key`'s uniqueness moved to
+> `invoices.idempotency_key`.
 
 ## 1. Metadata
 
@@ -260,38 +273,57 @@ Bindings (`OrderServiceProvider::registerServices()`):
 | `Modules\Order\App\Contracts\PaymentInitiatorInterface` | **NOT bound here** — consumer-owned port for **051-payment** to bind. While unbound, resolving it throws `BindingResolutionException`, which `CheckoutService::initiatePayment()` wraps as `FeatureUnavailableException`. |
 | `Modules\Order\App\DTOs\PaymentInitiationResult` | readonly DTO: `status`, `?redirectUrl`, `?gatewayReference` |
 
-### `CheckoutService::checkout(int $userId, int $tenantId, string $idempotencyKey, array $checkoutData): Order`
+### `CheckoutService::checkout(int $userId, int $tenantId, string $idempotencyKey, array $checkoutData): Invoice`
 
-Runs the **8-step placement** atomically inside `DB::transaction`:
+> **Return type changed by `079-multi-vendor-checkout`** (was `Order`).
+> Checkout now produces N orders under one invoice; the invoice is the
+> single object the caller gets back.
+
+Runs the **9-step placement** atomically inside `DB::transaction`:
 
 1. **Idempotency replay** — `lockForUpdate()` lookup on
-   `(tenant_id, user_id, idempotency_key)`; if found, return the existing order (controller
-   then answers **200**, vs **201** for a fresh placement).
+   `(tenant_id, user_id, idempotency_key)` against **`invoices`** (moved from `orders` —
+   see §6/database.md); if found, return the existing invoice (controller then answers
+   **200**, vs **201** for a fresh placement).
 2. **Cart validation** — `CartServiceInterface::validate($cart)`; throws
    `CheckoutValidationException` with the cart's `issues` if not `ready`.
 3. **Address validation** — `shipping_address` required (with required sub-fields);
    `billing_address` optional, falls back to shipping.
 4. **Shipping cost** — `ShippingCalculatorServiceInterface::getAvailableMethods()`; matches
    the chosen `shipping_method_id` to its rate. **Degrades to `0.00`** if Shipping is
-   unbound/no match.
-5. **Server-side totals (bcmath)** — recomputes subtotal/discount/tax/shipping/grand from
-   cart items + cart coupon; **discards any client-submitted totals**; clamps negatives.
-6. **Create immutable snapshot** — `Order` + per-line `OrderItem` (copies name/sku/price
-   from the variant/product at placement time) + `OrderAddress` (billing + shipping).
-7. **Reserve inventory** — `InventoryServiceInterface::reserve(variantId, qty, $order,
-   tenantId)` per line, **inside the same transaction** (`reserve()` is idempotent on the
-   referenceable). Failure aborts everything — no partial order, no dangling reservation.
-8. **Initiate payment** — `PaymentInitiatorInterface::initiate($order)`. While unbound →
-   `FeatureUnavailableException` (HTTP 503 from the controller); **the order is kept**
-   (`pending` / `payment_status = pending`) — it is **not** rolled back.
+   unbound/no match. Computed once, cart-wide (not per vendor group).
+5. **Server-side cart-wide totals (bcmath)** — recomputes subtotal/discount/tax/shipping/grand
+   from cart items + cart coupon; **discards any client-submitted totals**; clamps negatives.
+6. **Group by vendor** — `OrderGroupingService::groupByVendor()` partitions cart items by
+   `vendor_id` (null-vendor/first-party items form their own group); the cart-wide
+   `discount_total`/`shipping_total` are allocated proportionally across groups by each
+   group's own subtotal share, with the remainder absorbed by the last group so the
+   allocation always sums exactly to the cart-wide totals — `subtotal`/`tax_total` per group
+   are exact per-item sums, never a proportional split.
+7. **Create one immutable snapshot per group** — `Order` + per-line `OrderItem` (copies
+   name/sku/price from the variant/product at placement time) + `OrderAddress` (billing +
+   shipping, same payload for every group) + inventory reservation
+   (`InventoryServiceInterface::reserve(variantId, qty, $order, tenantId)` per line,
+   **inside the same transaction**). Failure on any group aborts everything — no partial
+   orders, no dangling reservations. Wallet/GiftCard/Loyalty tender attachment is a
+   **deliberate, documented limitation**: it only attaches to the **first** group's order,
+   not proportionally across all N (spec 079 decision, 2026-09-04 — redesigning those three
+   modules' checkout contracts to be invoice-aware is out of scope for this feature).
+8. **Issue the umbrella invoice** — `InvoiceServiceInterface::issueForOrders($orders,
+   $userId, $idempotencyKey)` (see [invoice.md](invoice.md)) — one gapless invoice number,
+   totals summed verbatim from the N orders, `orders.invoice_id` set on each.
+9. **Initiate payment** — `PaymentInitiatorInterface::initiate($invoice)` (signature changed
+   from `Order` to `Invoice`). While unbound → `FeatureUnavailableException` (HTTP 503 from
+   the controller); **the invoice + orders are kept** (`pending` / `payment_status = pending`)
+   — not rolled back.
 
-   > **How the "keep the order but signal failure" pair is achieved:**
+   > **How the "keep the invoice but signal failure" pair is achieved:**
    > `initiatePayment()` must not throw *inside* `DB::transaction()`, because any
-   > exception escaping the closure rolls back the order it is supposed to preserve.
+   > exception escaping the closure rolls back everything it is supposed to preserve.
    > It therefore returns `false` on an unbound port, and `checkout()` raises
    > `FeatureUnavailableException` **after** the transaction commits. An
-   > **idempotency replay never raises** — the closure returns the existing order
-   > before step 7 runs — so a client that got a 503 can still retrieve its order by
+   > **idempotency replay never raises** — the closure returns the existing invoice
+   > before step 6 runs — so a client that got a 503 can still retrieve its invoice by
    > replaying the same `Idempotency-Key`.
 
 Throws: `CheckoutValidationException` (422), `FeatureUnavailableException` (503),
@@ -374,10 +406,15 @@ No cancel/notes/export on the vendor surface.
 
 | Method | Path | Name | Notes |
 |---|---|---|---|
-| POST | `/checkout` | `user-api.checkout` | **Requires `Idempotency-Key` header** (422 if missing). 201 fresh / 200 replay. |
-| GET | `/orders` | `user-api.orders.index` | Own orders only. |
-| GET | `/orders/{id}` | `user-api.orders.show` | Own order; 404 otherwise. |
-| POST | `/orders/{id}/cancel` | `user-api.orders.cancel` | Pre-`processing` only (enforced by state machine + actor guard). |
+| POST | `/checkout` | `user-api.checkout` | **Requires `Idempotency-Key` header** (422 if missing). 201 fresh / 200 replay. Response is now an `InvoiceResource`, not `OrderResource` (spec `079-multi-vendor-checkout`). |
+
+> **`079-multi-vendor-checkout` (2026-09-04): `GET /orders`, `GET /orders/{id}`,
+> and `POST /orders/{id}/cancel` are removed.** The buyer has no direct
+> Order surface at all — the purchase history and per-vendor order
+> breakdown live entirely on `Modules/Invoice`'s user endpoints
+> (`GET /invoices`, `GET /invoices/{id}`, `GET /invoices/{id}/pdf`);
+> cancellation moved to `POST /invoices/{invoice}/orders/{order}/cancel`
+> on the Invoice module. See [invoice.md](invoice.md) §10.
 
 ### Query parameters (filters)
 

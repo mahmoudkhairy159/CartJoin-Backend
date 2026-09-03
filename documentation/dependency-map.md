@@ -211,6 +211,10 @@ flowchart TD
   Invoice     --> Refund
   Invoice     --> Tax
   Invoice     --> Currency
+  %% 079-multi-vendor-checkout: checkout creates the invoice directly, so
+  %% the dependency is bidirectional — Order/Payment also depend on Invoice.
+  Order       --> Invoice
+  Payment     --> Invoice
 
   Reports --> Core
   Reports --> Tenant
@@ -258,15 +262,15 @@ flowchart TD
 | Wishlist | Core, Tenant, User, Product, Notification |
 | Coupon | Core, Tenant, Product, Category |
 | Cart | Core, Tenant, User, Product, Coupon, Shipping |
-| Order | Core, Tenant, User, Product, Cart, Inventory, Coupon, Shipping, Notification |
+| Order | Core, Tenant, User, Product, Cart, Inventory, Coupon, Shipping, Notification, **Invoice** *(new, spec `079-multi-vendor-checkout`)* |
 | Inventory | Core, Tenant, Product, Area, Notification |
-| Payment | Core, Tenant, User, Order, Notification |
+| Payment | Core, Tenant, User, Order, **Invoice** *(new, spec `079-multi-vendor-checkout`)*, Notification |
 | Refund | Payment, Order, StoreCreditWallet, AuditLog |
 | Shipping | Core, Tenant, Area, Order, Notification |
 | ShippingProvider | Shipping, Notification |
 | Address | Area, User, Order |
 | Tax | Area, Product, Order |
-| Invoice *(implemented — spec `078-invoice-module`)* | Order, Payment, Refund, Tax, Currency, Tenant, Core |
+| Invoice *(implemented — spec `078-invoice-module`; checkout-time issuance and Order/Payment relationship inverted by spec `079-multi-vendor-checkout`)* | Order, Payment, Refund, Tax, Currency, Tenant, Core |
 | Commission | Vendor, Order, Product |
 | SettlementPayout | Commission, Payment, Refund, Vendor |
 | StoreCreditWallet | User, Order, Refund, Loyalty |

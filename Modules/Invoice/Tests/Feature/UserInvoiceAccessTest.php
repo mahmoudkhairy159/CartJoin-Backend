@@ -34,7 +34,7 @@ class UserInvoiceAccessTest extends TestCase
         $order = $this->createPaidOrder('30.00', (int) $buyer->id);
         $this->createOrderItems($order, [['line_total' => '30.00']]);
 
-        $invoice = $this->invoices->issueForOrder($order->fresh());
+        $invoice = $this->invoices->issueForOrders([$order->fresh()], (int) $buyer->id, 'idem-uia-001');
 
         $found = $this->invoices->findForUser((int) $buyer->id, $this->tenantId, (int) $invoice->id);
 
@@ -49,7 +49,7 @@ class UserInvoiceAccessTest extends TestCase
 
         $order = $this->createPaidOrder('30.00', (int) $buyer->id);
         $this->createOrderItems($order, [['line_total' => '30.00']]);
-        $invoice = $this->invoices->issueForOrder($order->fresh());
+        $invoice = $this->invoices->issueForOrders([$order->fresh()], (int) $buyer->id, 'idem-uia-002');
 
         $found = $this->invoices->findForUser((int) $stranger->id, $this->tenantId, (int) $invoice->id);
 
@@ -63,11 +63,11 @@ class UserInvoiceAccessTest extends TestCase
 
         $orderA = $this->createPaidOrder('30.00', (int) $buyer->id);
         $this->createOrderItems($orderA, [['line_total' => '30.00']]);
-        $this->invoices->issueForOrder($orderA->fresh());
+        $this->invoices->issueForOrders([$orderA->fresh()], (int) $buyer->id, 'idem-uia-003a');
 
         $orderB = $this->createPaidOrder('40.00', (int) $other->id);
         $this->createOrderItems($orderB, [['line_total' => '40.00']]);
-        $this->invoices->issueForOrder($orderB->fresh());
+        $this->invoices->issueForOrders([$orderB->fresh()], (int) $other->id, 'idem-uia-003b');
 
         $paginator = $this->invoices->listForUser((int) $buyer->id, $this->tenantId);
 

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Invoice\App\Jobs;
 
+use Barryvdh\DomPDF\PDF;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
@@ -71,7 +72,7 @@ class RenderInvoicePdfJob implements ShouldQueue
         $locale = $this->localeFor($invoice);
 
         try {
-            /** @var \Barryvdh\DomPDF\PDF $pdf */
+            /** @var PDF $pdf */
             $pdf = $pdfFacadeClass::loadView('invoice::pdf.invoice', [
                 'invoice' => $invoice,
                 'locale' => $locale,
