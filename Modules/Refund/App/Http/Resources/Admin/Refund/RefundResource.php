@@ -23,6 +23,13 @@ class RefundResource extends JsonResource
             'destination_label' => $this->destination?->label(),
             'reason' => $this->reason,
             'provider_refund_id' => $this->provider_refund_id,
+            // Embedded currency (list endpoint eager-loads it) — same shape
+            // the Payment/Order admin resources use.
+            'currency' => $this->whenLoaded('currency', fn () => $this->currency ? [
+                'id' => $this->currency->id,
+                'code' => $this->currency->code,
+                'symbol' => $this->currency->symbol,
+            ] : null),
             'initiated_by' => $this->initiated_by_id ? [
                 'type' => $this->initiated_by_type,
                 'id' => $this->initiated_by_id,

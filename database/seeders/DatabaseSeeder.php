@@ -30,6 +30,7 @@ use Modules\FlashSale\Database\Seeders\FlashSaleSeeder;
 use Modules\Order\Database\Seeders\OrderSeeder;
 use Modules\Payment\Database\Seeders\PaymentSeeder;
 use Modules\Product\Database\Seeders\ProductSeeder;
+use Modules\Refund\Database\Seeders\RefundSeeder;
 use Modules\Tax\Database\Seeders\TaxSeeder;
 use Modules\Tenant\Database\Seeders\TenantBranchSeeder;
 use Modules\Tenant\Database\Seeders\TenantSeeder;
@@ -94,6 +95,7 @@ class DatabaseSeeder extends Seeder
             CouponSeeder::class,
             OrderSeeder::class,
             PaymentSeeder::class,
+            RefundSeeder::class,
             FaqCategorySeeder::class,
             FaqSeeder::class,
         ]);

@@ -12,12 +12,16 @@ class PaymentCollection extends ResourceCollection
     {
         return [
             'data' => PaymentResource::collection($this->collection),
+            // Same pagination shape as OrderCollection: the platform-admin FE
+            // envelope guard requires total/per_page/current_page/last_page/
+            // from/to; the legacy count/total_pages keys are dropped.
             'pagination' => [
                 'total' => $this->total(),
-                'count' => $this->count(),
                 'per_page' => $this->perPage(),
                 'current_page' => $this->currentPage(),
-                'total_pages' => $this->lastPage(),
+                'last_page' => $this->lastPage(),
+                'from' => $this->firstItem(),
+                'to' => $this->lastItem(),
             ],
         ];
     }
