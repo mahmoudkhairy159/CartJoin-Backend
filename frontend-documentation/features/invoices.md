@@ -1,0 +1,104 @@
+# Invoices & Credit Notes — Frontend Integration Guide
+
+> Backend module: `Modules/Invoice`. Full endpoint contracts:
+> [`specs/078-invoice-module/contracts/endpoints.md`](../../specs/078-invoice-module/contracts/endpoints.md).
+> Business design: [`documentation/modules/invoice.md`](../../documentation/modules/invoice.md).
+
+## What this feature is
+
+Invoices are **read-only, system-generated documents** from the frontend's
+perspective. There is no "create invoice" form anywhere — an invoice is
+auto-issued the moment an order's payment captures, and a credit note is
+auto-issued the moment a refund settles. The Tenant Admin dashboard's job is
+to **list, view, cancel (while still unpaid), download PDFs, export, and
+configure invoice branding settings** — never to author financial content.
+
+## Surfaces relevant to the Angular Admin Dashboard
+
+This project's Angular admin dashboard talks to the **Tenant** guard
+(`/api/tenant/v1/...`, bearer `{{tenantToken}}`) for tenant-admin users. The
+Platform Admin console (if a separate app) would use the **Admin** guard
+(`/api/admin/v1/...`, read-only, cross-tenant).
+
+### Tenant screens
+
+| Screen | Endpoint | Notes |
+|---|---|---|
+| Invoice list | `GET /invoices` | Filters: `status`, `issuedAtRange` (2-element date array), `invoiceableType`. Paginated envelope `{data, pagination}`. |
+| Invoice detail | `GET /invoices/{invoice}` | Includes `items[]`, `billing_snapshot`, `issuer_snapshot`. |
+| Cancel invoice | `POST /invoices/{invoice}/cancel` | Body `{reason}`. Only enabled in the UI while `status` is `draft` (1) or `issued` (2) — disable the button for any other status rather than relying solely on the 422 the API returns. |
+| Download PDF | `GET /invoices/{invoice}/pdf` | See **PDF download UX** below. |
+| Export | `GET /invoices/export` | Fire-and-forget: dispatches a background CSV job and returns `{tracking_id}`. There is currently no polling/status endpoint for the export job itself — treat this as "queued for email/log delivery," not an inline download. |
+| Credit note list | `GET /credit-notes` | Filters: `invoiceId`, date range. |
+| Credit note detail | `GET /credit-notes/{creditNote}` | |
+| Credit note PDF | `GET /credit-notes/{creditNote}/pdf` | Same pending/ready convention as invoice PDFs. |
+| Invoice settings | `GET` / `PUT /invoice-settings` | One row per tenant, auto-created with defaults on first `GET` — there is no "not configured yet" empty state to design for. |
+
+## Status model (render as a badge, not free text)
+
+`invoices.status` and the derived `status_label` are both returned — use
+`status` (int) for logic/styling and `status_label` for display text (already
+localized server-side per `Accept-Language`).
+
+| Value | Key | Suggested badge tone |
+|---|---|---|
+| 1 | `draft` | neutral/grey |
+| 2 | `issued` | info/blue |
+| 3 | `paid` | success/green |
+| 4 | `partially_paid` | warning/amber |
+| 5 | `cancelled` | neutral/strikethrough |
+| 6 | `credited` | neutral/purple |
+| 7 | `partially_credited` | warning/purple |
+
+In practice, an auto-issued invoice lands directly on **`paid` (3)** — the
+`draft`/`issued` states exist in the data model but are not reachable through
+any endpoint today (issuance always transcribes an already-paid order). Don't
+build UI that assumes a tenant ever manually "issues" a draft.
+
+## PDF download UX
+
+Both `/invoices/{id}/pdf` and `/credit-notes/{id}/pdf` follow **one
+convention**: rendering is queued asynchronously right after issuance.
+
+- **200** + file stream → PDF is ready. Trigger a browser download.
+- **202** `{data: {status: "pending"}}` → not rendered yet. Show a "Preparing
+  document…" state and either let the user retry manually or poll every few
+  seconds — there is no webhook/push notification for "PDF ready" on this
+  surface yet (a backend notification exists for the buyer, not the tenant
+  dashboard).
+
+Do not treat 202 as an error state.
+
+## Immutability — what NOT to build
+
+An **issued invoice's financial fields never change** through any endpoint —
+there is no edit-invoice-line, edit-total, or re-issue action anywhere in the
+API. If a customer needs a correction, the backend produces a **credit note**
+automatically once the underlying refund settles; the frontend never
+initiates a credit note directly. Do not add an "Edit Invoice" button.
+
+## Invoice Settings form
+
+`PUT /invoice-settings` fields:
+
+| Field | Type | Notes |
+|---|---|---|
+| `is_enabled` | boolean | Turning this off pauses **future** auto-issuance for the tenant; it does not retroactively touch existing invoices. |
+| `numbering_reset` | int enum (1=never, 2=yearly, 3=monthly) | Changes only affect the *next* period's numbering — explain this in the UI rather than implying an instant renumber. |
+| `due_days` | int, nullable | Currently unused by any invoice lifecycle logic (reserved for future dunning) — safe to render as a plain number field. |
+| `legal_name`, `tax_registration_number`, `billing_address`, `footer_terms`, `logo_path` | strings/object | Feed the **next** invoice's frozen `issuer_snapshot` — changing these never rewrites a PDF already issued. Make this explicit near the save button ("Applies to invoices issued from now on"). |
+
+## Vendor-facing note (if a Vendor dashboard consumes this API)
+
+`GET /api/vendor/v1/invoices` returns only the calling vendor's own line
+items on a multi-vendor invoice, with `buyer.email`/`buyer.phone` **never**
+present in the payload (only `buyer.name` + shipping-region address fields).
+Do not add a "contact buyer" action from this screen — there is no PII to act
+on by design.
+
+## Things this feature explicitly does not support yet
+
+- No excel export (CSV only, via the queued export endpoint).
+- No proforma invoices, dunning/aging views, or installment invoices.
+- No admin-facing "resend invoice email" action (only a system notification
+  fires automatically once the PDF renders).

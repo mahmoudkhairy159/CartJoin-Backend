@@ -3765,6 +3765,50 @@
       "description": "READ-ONLY refunds that touch order items owned by the vendor, PII-redacted. Refunds\nare payment/tenant driven — the vendor surface exposes no writes. Guard vendor-api;\npermission refunds.show. A refund header on a multi-vendor order is visible, but only\nthe vendor's own refund lines are included; a foreign refund id → 404, never 403.\n\nRefundStatus ints: 1=pending, 2=manual_pending, 3=succeeded, 4=failed.\n\nList filters (RefundFilter): status, orderId, paymentId — there is NO search key on\nthis filter. per_page honored (default 15).\n\nVendor-scoped endpoint. Request is scoped to the authenticated vendor admin and the\nactive tenant workspace selected by `X-Tenant-ID`. The tenant-vendor relationship must\nbe approved."
     },
     {
+      "name": "Invoices",
+      "item": [
+        {
+          "name": "List Invoices",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Tenant-ID",
+                "value": "{{tenantId}}"
+              }
+            ],
+            "url": {
+              "raw": "{{vendorUrl}}/v1/invoices",
+              "host": [
+                "{{vendorUrl}}"
+              ],
+              "path": [
+                "v1",
+                "invoices"
+              ],
+              "query": [
+                {
+                  "key": "status",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "per_page",
+                  "value": "15",
+                  "disabled": false
+                }
+              ]
+            }
+          }
+        }
+      ],
+      "description": "READ-ONLY invoice lines for products owned by the vendor, dual-scoped by the denormalized\ninvoice_items.vendor_id (captured at issue time — survives a product later changing owner\nor being deleted) + the active tenant workspace. Guard vendor-api; permission invoices.show.\n\nPII redaction (structural, not conditional): the response never includes the buyer's email\nor phone — only name + shipping-region address. There is no show/pdf route on this surface;\na multi-vendor invoice's `items` array contains ONLY this vendor's own lines, never a\ncompetitor's quantities or amounts.\n\nstatus is an INT enum: 1=draft, 2=issued, 3=paid, 4=partially_paid, 5=cancelled, 6=credited,\n7=partially_credited.\n\nVendor-scoped endpoint. Request is scoped to the authenticated vendor admin and the\nactive tenant workspace selected by `X-Tenant-ID`. The tenant-vendor relationship must\nbe approved."
+    },
+    {
       "name": "Reviews & Questions",
       "item": [
         {

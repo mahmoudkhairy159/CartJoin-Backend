@@ -2,16 +2,26 @@
 
 > **Project Context Note:** This project is a Laravel Modular Monolith Multitenancy E-commerce Marketplace using a Single Shared Database. Vendor admins have their own guard and can manage only their assigned vendor and tenant data. Vendors and vendor admins can belong to multiple tenants. All architecture, workflows, permissions, and module planning must respect these relationships and enforce strict tenant isolation.
 
-> **Status:** Planned — no `Modules/Invoice/` folder exists yet. Specced as
-> `076-invoice`, Tier 8 — Finance, per
+> **Status:** Implemented — `Modules/Invoice/` ships all 4 API surfaces.
+> Specced and built as `078-invoice-module` (originally reserved as
+> `076-invoice`; the slug moved when `create-new-feature.sh` auto-numbered
+> the spec-kit run), Tier 8 — Finance, per
 > [`specs/SPEC-KIT-BACKLOG.md`](../../specs/SPEC-KIT-BACKLOG.md). See the
 > [Module Status Matrix](../README.md#module-status-matrix).
 >
-> **Everything below is design, not implementation.** No endpoint listed here
-> exists. The purpose of this document is (a) to record the design so the
-> decision isn't re-litigated, and (b) to name the *forward-compatible hooks*
-> that Payment (`051`) and Refund (`052`) must leave in place now, since some
-> of them cannot be backfilled later.
+> Sections 1–17 below reflect what is actually built, with one schema
+> addition not originally in this design: `invoice_settings` (one row per
+> tenant, backing `GET|PUT /invoice-settings`) — see
+> `specs/078-invoice-module/data-model.md`.
+>
+> **Runtime status (2026-09-04):** schema is live — all 7 tables migrated
+> into `cartjoin_db` via `php artisan module:migrate-fresh-ordered` (the
+> module had to be added to `config/modules.php`'s `module_order` array
+> first; it was silently skipped otherwise). `barryvdh/laravel-dompdf` is
+> installed, so `RenderInvoicePdfJob`/`RenderCreditNotePdfJob` render real
+> PDFs rather than logging a no-op. Feature tests exist but have not been
+> executed — see `specs/078-invoice-module/tasks.md`'s Implementation
+> Status note for the full list of fixes made during implementation.
 
 ## 1. Metadata
 
@@ -112,16 +122,15 @@ Follows [base-module.md](base-module.md).
 
 ## 6. Models & Tables
 
-> Planned schema.
-
 | Model | Table | tenant_id | Notes |
 |---|---|---|---|
 | `Invoice` | `invoices` | ✅ FK → `tenants`, cascade | polymorphic `invoiceable`; per-tenant unique `invoice_number`; immutable once issued |
-| `InvoiceItem` | `invoice_items` | — (scoped via parent) | line snapshot incl. `tax_rate` as-charged |
+| `InvoiceItem` | `invoice_items` | — (scoped via parent) | line snapshot incl. `tax_rate` as-charged; denormalized `vendor_id` at issue time |
 | `InvoiceItemTranslation` | `invoice_item_translations` | — | `astrotomic/laravel-translatable` — the buyer's document renders in the buyer's language |
 | `CreditNote` | `credit_notes` | ✅ FK → `tenants`, cascade | own number series; references the invoice it corrects and the `refund_id` that caused it |
 | `CreditNoteItem` | `credit_note_items` | — (scoped via parent) | mirrors `refund_items`, incl. the tax split |
 | `InvoiceNumberSequence` | `invoice_number_sequences` | ✅ | `(tenant_id, series, period)` → `last_number`; row-locked on issue |
+| `InvoiceSetting` | `invoice_settings` | ✅ FK → `tenants`, cascade, unique | one row per tenant; `is_enabled`, `numbering_reset`, issuer branding fields feeding `issuer_snapshot`. Added during `078-invoice-module` — not in the original design's table list, required by §10's `GET|PUT /invoice-settings` |
 
 ### `invoices`
 
@@ -227,23 +236,28 @@ fire-and-forget inside a job that may be retried without care.
 
 ## 10. API Endpoints
 
-> Planned — none of these exist.
+> Live. Full contracts (permissions, error shapes) in
+> [`specs/078-invoice-module/contracts/endpoints.md`](../../specs/078-invoice-module/contracts/endpoints.md).
 
-### Admin — `/api/admin/v1/`
+### Admin — `/api/admin/v1/` (guard `admin-api`)
 `GET /invoices`, `GET /invoices/{invoice}` (cross-tenant, read-only),
 `GET /invoice-sequences/integrity` (gap report).
 
-### Tenant — `/api/tenant/v1/`
+### Tenant — `/api/tenant/v1/` (guard `tenant-api`)
 `GET /invoices`, `GET /invoices/{invoice}`, `POST /invoices/{invoice}/cancel`,
 `GET /invoices/{invoice}/pdf`, `GET /invoices/export`,
-`GET /credit-notes`, `GET /credit-notes/{creditNote}`,
+`GET /credit-notes`, `GET /credit-notes/{creditNote}`, `GET /credit-notes/{creditNote}/pdf`,
 `GET|PUT /invoice-settings`.
 
-### Vendor — `/api/vendor/v1/`
-`GET /invoices` — own lines only, buyer PII redacted to name + shipping address.
+### Vendor — `/api/vendor/v1/` (guard `vendor-api`)
+`GET /invoices` — own lines only (dual-scoped by denormalized `invoice_items.vendor_id`
++ resolved tenant), buyer PII redacted to name + shipping address.
 
-### User — `/api/user/v1/`
+### User — `/api/user/v1/` (guard `user-api`)
 `GET /invoices`, `GET /invoices/{invoice}/pdf`, `GET /credit-notes`.
+
+PDF endpoints follow one convention on both surfaces: `200` + streamed file
+once `pdf_path` is set, otherwise `202 {status: "pending"}`.
 
 ## 11. Business Rules
 
@@ -332,5 +346,8 @@ Recorded so scope stays honest when `076-invoice` is specced:
   [refund.md](refund.md), [tax.md](tax.md), [currency.md](currency.md),
   [settlement-payout.md](settlement-payout.md)
 - Planning: [planning/15-tax-strategy.md](../planning/15-tax-strategy.md)
-- Spec-kit: `specs/076-invoice/spec.md` *(not yet created — reserved in
-  [`specs/SPEC-KIT-BACKLOG.md`](../../specs/SPEC-KIT-BACKLOG.md))*
+- Spec-kit: [`specs/078-invoice-module/spec.md`](../../specs/078-invoice-module/spec.md),
+  [plan.md](../../specs/078-invoice-module/plan.md),
+  [data-model.md](../../specs/078-invoice-module/data-model.md),
+  [contracts/endpoints.md](../../specs/078-invoice-module/contracts/endpoints.md),
+  [tasks.md](../../specs/078-invoice-module/tasks.md)

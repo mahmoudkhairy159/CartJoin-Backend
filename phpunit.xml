@@ -158,6 +158,9 @@
         <testsuite name="PriceList">
             <directory>Modules/PriceList/Tests</directory>
         </testsuite>
+        <testsuite name="Invoice">
+            <directory>Modules/Invoice/Tests</directory>
+        </testsuite>
     </testsuites>
     <source>
         <include>

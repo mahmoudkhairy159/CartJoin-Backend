@@ -11609,6 +11609,331 @@
       "description": "Tenant-initiated refunds (Modules/Refund): preview, create, and manually settle or\nwithdraw refunds for orders owned by the authenticated tenant. Guard: tenant-api;\npermissions refunds.show (list/show/preview), refunds.create (store), refunds.settle,\nrefunds.withdraw — enforced in the controller constructor.\n\nstatus is an INT enum: 1=pending, 2=manual_pending, 3=succeeded, 4=failed (destination:\n1=original payment, 2=wallet/store credit).\n\nWrites: amount is a decimal STRING greater than zero, max 2 decimal places (regex\nvalidated). lines[] is required (min 1): each line has order_item_id (required, distinct)\nand optional quantity (int >= 1). method ∈ gateway (original payment) | wallet (store\ncredit — Wallet is not built; returns a clean 503, never a silent fallback).\nidempotency_key (max 191) deduplicates retries: the same tenant-scoped key returns the\noriginal refund legs instead of allocating again. Create returns 201 with the collection\nof refund legs (a multi-vendor order splits into one leg per vendor). settle and withdraw\nact ONLY on manual_pending refunds under a row lock (settle → succeeded; withdraw →\nfailed with failure_reason); any other status is an invalid transition.\n\nFilters (RefundFilter): status, orderId, paymentId, per_page (default 15) — there is NO\nsearch filter on refunds.\n\nTenant-scoped endpoint. Cross-tenant resource access returns 404, not 403. The order is\nresolved from the nested route param and tenant context — order_id/tenant_id never come\nfrom the body."
     },
     {
+      "name": "Invoices",
+      "item": [
+        {
+          "name": "List Invoices",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{tenantUrl}}/v1/invoices",
+              "host": [
+                "{{tenantUrl}}"
+              ],
+              "path": [
+                "v1",
+                "invoices"
+              ],
+              "query": [
+                {
+                  "key": "status",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "invoiceableType",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "issuedAtRange",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "per_page",
+                  "value": "15",
+                  "disabled": true
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Show Invoice",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{tenantUrl}}/v1/invoices/:invoice",
+              "host": [
+                "{{tenantUrl}}"
+              ],
+              "path": [
+                "v1",
+                "invoices",
+                ":invoice"
+              ],
+              "variable": [
+                {
+                  "key": "invoice",
+                  "value": "1"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Cancel Invoice",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"reason\": \"Duplicate order\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{tenantUrl}}/v1/invoices/:invoice/cancel",
+              "host": [
+                "{{tenantUrl}}"
+              ],
+              "path": [
+                "v1",
+                "invoices",
+                ":invoice",
+                "cancel"
+              ],
+              "variable": [
+                {
+                  "key": "invoice",
+                  "value": "1"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Download Invoice PDF",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{tenantUrl}}/v1/invoices/:invoice/pdf",
+              "host": [
+                "{{tenantUrl}}"
+              ],
+              "path": [
+                "v1",
+                "invoices",
+                ":invoice",
+                "pdf"
+              ],
+              "variable": [
+                {
+                  "key": "invoice",
+                  "value": "1"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Export Invoices",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{tenantUrl}}/v1/invoices/export",
+              "host": [
+                "{{tenantUrl}}"
+              ],
+              "path": [
+                "v1",
+                "invoices",
+                "export"
+              ]
+            }
+          }
+        },
+        {
+          "name": "List Credit Notes",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{tenantUrl}}/v1/credit-notes",
+              "host": [
+                "{{tenantUrl}}"
+              ],
+              "path": [
+                "v1",
+                "credit-notes"
+              ],
+              "query": [
+                {
+                  "key": "invoiceId",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "per_page",
+                  "value": "15",
+                  "disabled": true
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Show Credit Note",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{tenantUrl}}/v1/credit-notes/:creditNote",
+              "host": [
+                "{{tenantUrl}}"
+              ],
+              "path": [
+                "v1",
+                "credit-notes",
+                ":creditNote"
+              ],
+              "variable": [
+                {
+                  "key": "creditNote",
+                  "value": "1"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Download Credit Note PDF",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{tenantUrl}}/v1/credit-notes/:creditNote/pdf",
+              "host": [
+                "{{tenantUrl}}"
+              ],
+              "path": [
+                "v1",
+                "credit-notes",
+                ":creditNote",
+                "pdf"
+              ],
+              "variable": [
+                {
+                  "key": "creditNote",
+                  "value": "1"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Get Invoice Settings",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{tenantUrl}}/v1/invoice-settings",
+              "host": [
+                "{{tenantUrl}}"
+              ],
+              "path": [
+                "v1",
+                "invoice-settings"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Update Invoice Settings",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"is_enabled\": true,\n  \"numbering_reset\": 3,\n  \"due_days\": 30,\n  \"legal_name\": \"\",\n  \"tax_registration_number\": \"\",\n  \"billing_address\": {\n    \"address_line_1\": \"\",\n    \"city\": \"\",\n    \"country\": \"\"\n  },\n  \"footer_terms\": \"\",\n  \"logo_path\": \"\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{tenantUrl}}/v1/invoice-settings",
+              "host": [
+                "{{tenantUrl}}"
+              ],
+              "path": [
+                "v1",
+                "invoice-settings"
+              ]
+            }
+          }
+        }
+      ],
+      "description": "Invoices are auto-issued (never created via API) when an order's payment captures\n(Modules/Invoice, queued listener on Payment\\Events\\PaymentSucceeded) — transcribing the\norder's already-frozen totals verbatim; Invoice never recomputes pricing or tax. Guard:\ntenant-api; permissions invoices.show (list/show/pdf), invoices.cancel, invoices.export,\ncredit-notes.show, invoice-settings.manage.\n\nstatus is an INT enum: 1=draft, 2=issued, 3=paid, 4=partially_paid, 5=cancelled, 6=credited,\n7=partially_credited. invoice_number/credit_note_number are gapless per\n(tenant_id, series, period) — series is `standard` for invoices, `credit_note` for credit\nnotes; the sequence is row-locked per tenant so one tenant's issuance never blocks another's.\n\nCancel: only while status is draft or issued (422 once paid/credited) — reason (required,\nmax 1000). An issued invoice is otherwise immutable: no endpoint mutates its lines, totals,\ntax rate, or snapshots.\n\nPDF endpoints (both invoices and credit notes): 200 + streamed file once rendering finishes,\notherwise 202 {status: \"pending\"} — rendering is queued (barryvdh/laravel-dompdf) and never\nre-issues or re-numbers the document on retry.\n\nCredit notes: exactly ONE per settled refund (Refund\\Events\\RefundSucceeded), carrying that\nrefund's per-line amount/tax_amount split verbatim (never recomputed); a second settlement\nattempt for the same refund is idempotent, not a duplicate document.\n\nInvoice Settings: one row per tenant, auto-created with defaults on first GET.\nnumbering_reset is an INT enum: 1=never, 2=yearly, 3=monthly — drives the sequence's\n`period` component. legal_name/tax_registration_number/billing_address/footer_terms/\nlogo_path feed the frozen issuer_snapshot on the NEXT invoice issued (never retroactive).\n\nExport dispatches a queued CSV export (ExportInvoicesJob) and returns a tracking id.\n\nFilters (InvoiceFilter): status, invoiceableType, issuedAtRange (2-element date array),\nper_page (default 15). CreditNoteFilter: invoiceId, date range, per_page.\n\nTenant-scoped endpoint. Cross-tenant resource access returns 404, not 403."
+    },
+    {
       "name": "Returns (RMA)",
       "item": [
         {

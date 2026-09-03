@@ -8,6 +8,7 @@
     "require": {
         "php": "^8.2",
         "astrotomic/laravel-translatable": "v11.16",
+        "barryvdh/laravel-dompdf": "^3.1",
         "cviebrock/eloquent-sluggable": "^12.0",
         "fakerphp/faker": "^1.23",
         "genericmilk/docudoodle": "^2.2",

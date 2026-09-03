@@ -3080,6 +3080,98 @@
       "description": "Authenticated (auth:user-api), read-only. Refunds derived through order ownership — refunds carry no user_id of their own, so a customer only ever sees refunds on their own orders: another customer's refund id returns 404, never 403. Tenant comes from the authenticated claim, never the body. RefundStatus int enum: 1=pending, 2=manual_pending, 3=succeeded, 4=failed. Filters (RefundFilter): status (int), orderId, paymentId; tenantId is force-applied. per_page is read. show includes the refund's items."
     },
     {
+      "name": "Invoices",
+      "item": [
+        {
+          "name": "List My Invoices",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{userUrl}}/v1/invoices?per_page=15",
+              "host": [
+                "{{userUrl}}"
+              ],
+              "path": [
+                "v1",
+                "invoices"
+              ],
+              "query": [
+                {
+                  "key": "status",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "per_page",
+                  "value": "15",
+                  "disabled": false
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Download Invoice PDF",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{userUrl}}/v1/invoices/:invoice/pdf",
+              "host": [
+                "{{userUrl}}"
+              ],
+              "path": [
+                "v1",
+                "invoices",
+                ":invoice",
+                "pdf"
+              ],
+              "variable": [
+                {
+                  "key": "invoice",
+                  "value": "1"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "List My Credit Notes",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{userUrl}}/v1/credit-notes",
+              "host": [
+                "{{userUrl}}"
+              ],
+              "path": [
+                "v1",
+                "credit-notes"
+              ]
+            }
+          }
+        }
+      ],
+      "description": "Authenticated (auth:user-api), read-only. Own invoices/credit notes only\n(invoices.user_id = auth.id; a credit note is scoped through its owning invoice) — another\ncustomer's id returns 404, never 403. Invoices are auto-issued on payment capture and are\nnever created or cancelled from this surface.\n\nstatus is an INT enum: 1=draft, 2=issued, 3=paid, 4=partially_paid, 5=cancelled, 6=credited,\n7=partially_credited.\n\nPDF: 200 + streamed file once rendering finishes (queued on issue), otherwise\n202 {status: \"pending\"} — poll again shortly rather than treating pending as an error."
+    },
+    {
       "name": "Returns (RMA)",
       "item": [
         {

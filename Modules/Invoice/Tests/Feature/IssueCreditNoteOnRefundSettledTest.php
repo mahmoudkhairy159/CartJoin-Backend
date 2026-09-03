@@ -1,0 +1,118 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Modules\Invoice\Tests\Feature;
+
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Modules\Invoice\App\Contracts\CreditNoteServiceInterface;
+use Modules\Invoice\App\Contracts\InvoiceServiceInterface;
+use Modules\Invoice\App\Enums\InvoiceStatus;
+use Modules\Invoice\Tests\Feature\Concerns\BuildsInvoiceFixtures;
+use Tests\TestCase;
+
+/**
+ * T065 — exactly one credit note per settled refund, idempotent on retry,
+ * with the tax split copied verbatim from refund_items (REQ-078-009), and
+ * the parent invoice transitioning to partially_credited/credited
+ * (REQ-078-008).
+ */
+class IssueCreditNoteOnRefundSettledTest extends TestCase
+{
+    use BuildsInvoiceFixtures;
+    use RefreshDatabase;
+
+    private InvoiceServiceInterface $invoices;
+
+    private CreditNoteServiceInterface $creditNotes;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->setUpInvoiceFixtures();
+        $this->invoices = app(InvoiceServiceInterface::class);
+        $this->creditNotes = app(CreditNoteServiceInterface::class);
+    }
+
+    public function test_settling_a_partial_refund_issues_one_credit_note_with_a_verbatim_tax_split(): void
+    {
+        $order = $this->createPaidOrder('100.00');
+        [$item] = $this->createOrderItems($order, [
+            ['line_total' => '100.00', 'tax_amount' => '10.00'],
+        ]);
+        $this->invoices->issueForOrder($order->fresh());
+
+        $refund = $this->createSettledRefund($order, [
+            ['order_item_id' => (int) $item->id, 'amount' => '40.00', 'tax_amount' => '4.00'],
+        ]);
+
+        $creditNote = $this->creditNotes->issueForRefund($refund);
+
+        $this->assertSame($this->tenantId, $creditNote->tenant_id);
+        $this->assertSame('40.00', (string) $creditNote->subtotal);
+        $this->assertSame('4.00', (string) $creditNote->tax_total);
+        $this->assertSame('44.00', (string) $creditNote->grand_total);
+        $this->assertNotEmpty($creditNote->credit_note_number);
+        $this->assertStringStartsWith('CN-', $creditNote->credit_note_number);
+    }
+
+    public function test_a_second_call_for_the_same_refund_is_idempotent(): void
+    {
+        $order = $this->createPaidOrder('100.00');
+        [$item] = $this->createOrderItems($order, [
+            ['line_total' => '100.00', 'tax_amount' => '10.00'],
+        ]);
+        $this->invoices->issueForOrder($order->fresh());
+
+        $refund = $this->createSettledRefund($order, [
+            ['order_item_id' => (int) $item->id, 'amount' => '40.00', 'tax_amount' => '4.00'],
+        ]);
+
+        $first = $this->creditNotes->issueForRefund($refund);
+        $second = $this->creditNotes->issueForRefund($refund->fresh());
+
+        $this->assertSame($first->id, $second->id);
+        $this->assertSame(1, \Modules\Invoice\App\Models\CreditNote::where('refund_id', $refund->id)->count());
+    }
+
+    public function test_parent_invoice_moves_to_partially_credited_on_a_partial_refund(): void
+    {
+        $order = $this->createPaidOrder('100.00');
+        [$item] = $this->createOrderItems($order, [
+            ['line_total' => '100.00'],
+        ]);
+        $invoice = $this->invoices->issueForOrder($order->fresh());
+
+        // Order-level ledger update mirrors what RefundService itself would
+        // have committed before dispatching RefundSucceeded — verbatim
+        // transcription depends on this being pre-populated, not recomputed.
+        $order->forceFill(['refunded_total' => '40.00'])->save();
+
+        $refund = $this->createSettledRefund($order, [
+            ['order_item_id' => (int) $item->id, 'amount' => '40.00'],
+        ]);
+
+        $this->creditNotes->issueForRefund($refund);
+
+        $this->assertSame(InvoiceStatus::PARTIALLY_CREDITED, $invoice->fresh()->status);
+    }
+
+    public function test_parent_invoice_moves_to_credited_once_fully_refunded(): void
+    {
+        $order = $this->createPaidOrder('100.00');
+        [$item] = $this->createOrderItems($order, [
+            ['line_total' => '100.00'],
+        ]);
+        $invoice = $this->invoices->issueForOrder($order->fresh());
+
+        $order->forceFill(['refunded_total' => '100.00'])->save();
+
+        $refund = $this->createSettledRefund($order, [
+            ['order_item_id' => (int) $item->id, 'amount' => '100.00'],
+        ]);
+
+        $this->creditNotes->issueForRefund($refund);
+
+        $this->assertSame(InvoiceStatus::CREDITED, $invoice->fresh()->status);
+    }
+}

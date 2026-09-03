@@ -47,5 +47,6 @@
     "Currency": true,
     "BaseModule": true,
     "TenantAdmin": true,
-    "Reports": true
+    "Reports": true,
+    "Invoice": true
 }

@@ -690,6 +690,24 @@ const collection = {
       'RefundDestination exists on the model (1 = original payment method, 2 = wallet store credit)',
       'but is not a list filter.'
     ].join('\n')),
+    folder('Invoices (cross-tenant oversight)', [
+      item('List Invoices', req('GET', 'invoices', { query: [['status', '', true], ['tenantId', '', true], ['dateRange', '', true], ['per_page', '15', true]] })),
+      item('Show Invoice', req('GET', 'invoices/:invoice', { v: { invoice: '1' } })),
+      item('Invoice Sequence Integrity Report', req('GET', 'invoice-sequences/integrity', { query: [['tenant_id', '', true]] }))
+    ], [
+      'Read-only, cross-tenant invoice visibility (Modules/Invoice). Guard admin-api; permission',
+      'invoices.show (list/show), invoices.export (integrity report). Admin is global — no id is',
+      'ever 404\'d for being cross-tenant here; tenantId is a filter, not a fixed scope. Issuance,',
+      'cancellation, and credit notes are tenant/system driven — this surface has no writes.',
+      '',
+      'status is an INT enum: 1=draft, 2=issued, 3=paid, 4=partially_paid, 5=cancelled, 6=credited,',
+      '7=partially_credited.',
+      '',
+      'Integrity report: per (tenant_id, series, period), compares invoice_number_sequences.',
+      'last_number against the actual issued-document count for that period, flagging a numbering',
+      'gap without trusting last_number as its own source of truth. Optional ?tenant_id scopes to',
+      'one tenant; omitted returns every tenant\'s sequences.'
+    ].join('\n')),
     folder('Returns (cross-tenant oversight)', [
       item('List Returns', req('GET', 'returns', { query: [['search', '', true], ['status', '', true], ['tenantId', '', true], ['orderId', '', true], ['userId', '', true], ['refundMethod', '', true], ['dateRange', '', true], ['per_page', '15', true]] })),
       item('Show Return', req('GET', 'returns/:return', { v: { return: '1' } }))

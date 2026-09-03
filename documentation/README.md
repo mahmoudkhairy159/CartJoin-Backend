@@ -164,7 +164,7 @@ should always agree with it.
 |---|---|---|
 | Commission | Implemented (specs/057) — full engine: resolution, capture, reversal, settlement, 3 API surfaces | [modules/commission.md](modules/commission.md) |
 | Settlement/Payout | **Routed** — P2 (4/20/5/0) | [modules/settlement-payout.md](modules/settlement-payout.md) |
-| Invoice (invoices, credit notes) | Planned — P2 (no module folder yet; spec `076-invoice`, Tier 8) | [modules/invoice.md](modules/invoice.md) |
+| Invoice (invoices, credit notes) | **Implemented** — P2 (spec `078-invoice-module`, Tier 8): gapless per-tenant numbering, auto-issued on payment capture, one credit note per settled refund, tenant/admin/vendor/user surfaces | [modules/invoice.md](modules/invoice.md) |
 | GiftCard | **Routed** — P2 (3/10/0/4) | [modules/gift-card.md](modules/gift-card.md) |
 | Loyalty | **Routed** — P2 (3/30/0/3) | [modules/loyalty.md](modules/loyalty.md) |
 | Wallet (store credit) | **Routed** — P2 (5/18/0/6); implementation replanned 2026-08-06 | [modules/wallet.md](modules/wallet.md) |

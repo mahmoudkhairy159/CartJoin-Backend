@@ -1,0 +1,66 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Modules\Invoice\App\Repositories;
+
+use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use Modules\BaseModule\App\Repositories\CustomBaseRepository;
+use Modules\Invoice\App\Models\CreditNote;
+
+class CreditNoteRepository extends CustomBaseRepository
+{
+    public function model(): string
+    {
+        return CreditNote::class;
+    }
+
+    public function fileFields(): array
+    {
+        return [];
+    }
+
+    /**
+     * @param  array<string, mixed>  $filters
+     */
+    public function list(int $tenantId, array $filters = [], int $perPage = 15): LengthAwarePaginator
+    {
+        return CreditNote::where('tenant_id', $tenantId)
+            ->filter($filters)
+            ->latest()
+            ->paginate($perPage);
+    }
+
+    public function findById(int $id, int $tenantId): ?CreditNote
+    {
+        return CreditNote::where('id', $id)
+            ->where('tenant_id', $tenantId)
+            ->first();
+    }
+
+    public function create(array $data): CreditNote
+    {
+        return parent::createOne($data);
+    }
+
+    /**
+     * Idempotency lookup for CreditNoteService::issueForRefund() —
+     * `credit_notes.refund_id` is unique, so at most one row can exist.
+     */
+    public function findByRefundId(int $refundId): ?CreditNote
+    {
+        return CreditNote::where('refund_id', $refundId)->first();
+    }
+
+    /**
+     * @param  array<string, mixed>  $filters
+     */
+    public function listForUser(int $userId, int $tenantId, array $filters = [], int $perPage = 15): LengthAwarePaginator
+    {
+        return CreditNote::where('tenant_id', $tenantId)
+            ->whereHas('invoice', fn ($q) => $q->where('user_id', $userId))
+            ->filter($filters)
+            ->latest()
+            ->paginate($perPage);
+    }
+}

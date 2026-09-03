@@ -1,0 +1,30 @@
+{
+    "name": "nwidart/invoice",
+    "description": "",
+    "authors": [
+        {
+            "name": "Nicolas Widart",
+            "email": "n.widart@gmail.com"
+        }
+    ],
+    "extra": {
+        "laravel": {
+            "providers": [],
+            "aliases": {
+
+            }
+        }
+    },
+    "autoload": {
+        "psr-4": {
+            "Modules\\Invoice\\": "App/",
+            "Modules\\Invoice\\Database\\Factories\\": "Database/Factories/",
+            "Modules\\Invoice\\Database\\Seeders\\": "Database/Seeders/"
+        }
+    },
+    "autoload-dev": {
+        "psr-4": {
+            "Modules\\Invoice\\Tests\\": "Tests/"
+        }
+    }
+}

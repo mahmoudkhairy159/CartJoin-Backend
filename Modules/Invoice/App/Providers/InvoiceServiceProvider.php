@@ -1,0 +1,88 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Modules\Invoice\App\Providers;
+
+use Modules\Invoice\App\Contracts\CreditNoteServiceInterface;
+use Modules\Invoice\App\Contracts\InvoiceLookupInterface;
+use Modules\Invoice\App\Contracts\InvoiceNumberGeneratorInterface;
+use Modules\Invoice\App\Contracts\InvoiceServiceInterface;
+use Modules\Invoice\App\Services\CreditNoteService;
+use Modules\Invoice\App\Services\InvoiceNumberGenerator;
+use Modules\Invoice\App\Services\InvoiceService;
+use Nwidart\Modules\Support\ModuleServiceProvider;
+
+class InvoiceServiceProvider extends ModuleServiceProvider
+{
+    /**
+     * The name of the module.
+     */
+    protected string $name = 'Invoice';
+
+    /**
+     * The lowercase version of the module name.
+     */
+    protected string $nameLower = 'invoice';
+
+    /**
+     * Provider classes to register.
+     *
+     * @var string[]
+     */
+    protected array $providers = [
+        EventServiceProvider::class,
+        RouteServiceProvider::class,
+    ];
+
+    /**
+     * Register module services.
+     *
+     * InvoiceRepository/CreditNoteRepository have no interface
+     * (concrete-only per project convention) — the container resolves them
+     * automatically. Only the service interfaces need explicit binds.
+     *
+     * InvoiceLookupInterface is the narrow, read-only contract other modules
+     * (Order today) resolve lazily to display invoice status without
+     * depending on Invoice's models or full service surface — bound to the
+     * same InvoiceService instance since it already implements both.
+     */
+    public function register(): void
+    {
+        parent::register();
+        $this->registerServices();
+    }
+
+    protected function registerServices(): void
+    {
+        $this->app->bind(InvoiceNumberGeneratorInterface::class, InvoiceNumberGenerator::class);
+        $this->app->bind(InvoiceServiceInterface::class, InvoiceService::class);
+        $this->app->bind(InvoiceLookupInterface::class, InvoiceService::class);
+        $this->app->bind(CreditNoteServiceInterface::class, CreditNoteService::class);
+    }
+
+    /**
+     * Delegates to the parent for normal module config, then merges
+     * invoice-owned ACL definitions into the global acl/tenant-acl/vendor-acl
+     * keys (admin, tenant, and vendor surfaces respectively).
+     */
+    protected function registerConfig(): void
+    {
+        parent::registerConfig();
+
+        $this->mergeConfigFrom(
+            module_path($this->name, 'config/acl.php'),
+            'acl'
+        );
+
+        $this->mergeConfigFrom(
+            module_path($this->name, 'config/tenant_acl.php'),
+            'tenant-acl'
+        );
+
+        $this->mergeConfigFrom(
+            module_path($this->name, 'config/vendor_acl.php'),
+            'vendor-acl'
+        );
+    }
+}

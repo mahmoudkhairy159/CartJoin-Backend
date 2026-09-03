@@ -285,6 +285,22 @@ const collection = {
       item('List My Refunds', req('GET', 'refunds', { query: [['status', '1', true], ['orderId', '', true], ['paymentId', '', true], ['per_page', '15', false]] })),
       item('Show Refund', req('GET', 'refunds/:refund', { v: { refund: '1' } }))
     ], 'Authenticated (auth:user-api), read-only. Refunds derived through order ownership — refunds carry no user_id of their own, so a customer only ever sees refunds on their own orders: another customer\'s refund id returns 404, never 403. Tenant comes from the authenticated claim, never the body. RefundStatus int enum: 1=pending, 2=manual_pending, 3=succeeded, 4=failed. Filters (RefundFilter): status (int), orderId, paymentId; tenantId is force-applied. per_page is read. show includes the refund\'s items.'),
+    folder('Invoices', [
+      item('List My Invoices', req('GET', 'invoices', { query: [['status', '', true], ['per_page', '15', false]] })),
+      item('Download Invoice PDF', req('GET', 'invoices/:invoice/pdf', { v: { invoice: '1' } })),
+      item('List My Credit Notes', req('GET', 'credit-notes')),
+    ], [
+      'Authenticated (auth:user-api), read-only. Own invoices/credit notes only',
+      '(invoices.user_id = auth.id; a credit note is scoped through its owning invoice) — another',
+      'customer\'s id returns 404, never 403. Invoices are auto-issued on payment capture and are',
+      'never created or cancelled from this surface.',
+      '',
+      'status is an INT enum: 1=draft, 2=issued, 3=paid, 4=partially_paid, 5=cancelled, 6=credited,',
+      '7=partially_credited.',
+      '',
+      'PDF: 200 + streamed file once rendering finishes (queued on issue), otherwise',
+      '202 {status: "pending"} — poll again shortly rather than treating pending as an error.'
+    ].join('\n')),
     folder('Returns (RMA)', [
       item('Check Return Eligibility', req('GET', 'orders/:order/return-eligibility', { v: { order: '1' } })),
       item('Preview Return', req('POST', 'orders/:order/returns/preview', { v: { order: '1' }, body: { lines: [{ order_item_id: '1', quantity: '1' }] } })),

@@ -146,13 +146,16 @@ Notable columns beyond the base scaffold:
 - `refund_items`: `tax_amount` alongside `amount` (net) — required for credit
   notes and tax reporting; unique `(refund_id, order_item_id)`.
 
-### Invoicing (planned — spec `076-invoice`, Tier 8)
+### Invoicing (implemented — spec `078-invoice-module`, Tier 8)
 `invoices`, `invoice_items`, `invoice_item_translations`,
-`credit_notes`, `credit_note_items`, `invoice_number_sequences`
+`credit_notes`, `credit_note_items`, `invoice_number_sequences`, `invoice_settings`
 
-Not yet created; no `Modules/Invoice/` folder exists. `invoice_number` is unique
+Live in `Modules/Invoice/`. `invoice_number`/`credit_note_number` are unique
 **per tenant** and gapless within `(tenant_id, series, period)`, allocated via a
 row-locked sequence row — see [modules/invoice.md](modules/invoice.md).
+`Invoice` sits in `config/modules.php`'s `module_order` Layer 11, immediately
+after `Refund` (its two migration-owning dependencies) — required for
+`php artisan module:migrate-fresh-ordered` to pick it up.
 
 ### Shipping
 `shipping_zones`, `shipping_zone_regions`, `shipping_methods`, `shipping_rates`,

@@ -1,0 +1,138 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Modules\Invoice\App\Repositories;
+
+use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use Illuminate\Database\Eloquent\Builder;
+use Modules\BaseModule\App\Repositories\CustomBaseRepository;
+use Modules\Invoice\App\Models\Invoice;
+
+class InvoiceRepository extends CustomBaseRepository
+{
+    public function model(): string
+    {
+        return Invoice::class;
+    }
+
+    public function fileFields(): array
+    {
+        return [];
+    }
+
+    /**
+     * @param  array<string, mixed>  $filters
+     */
+    public function list(int $tenantId, array $filters = [], int $perPage = 15): LengthAwarePaginator
+    {
+        return Invoice::where('tenant_id', $tenantId)
+            ->filter($filters)
+            ->latest()
+            ->paginate($perPage);
+    }
+
+    public function findById(int $id, int $tenantId): ?Invoice
+    {
+        return Invoice::where('id', $id)
+            ->where('tenant_id', $tenantId)
+            ->first();
+    }
+
+    /**
+     * Platform-admin surface only — deliberately unscoped by tenant.
+     */
+    public function findGlobal(int $id): ?Invoice
+    {
+        return Invoice::where('id', $id)->first();
+    }
+
+    /**
+     * @param  array<string, mixed>  $filters
+     */
+    public function listGlobal(array $filters = [], int $perPage = 15): LengthAwarePaginator
+    {
+        return Invoice::filter($filters)->latest()->paginate($perPage);
+    }
+
+    public function create(array $data): Invoice
+    {
+        return parent::createOne($data);
+    }
+
+    public function findByInvoiceable(string $invoiceableType, int $invoiceableId, int $tenantId): ?Invoice
+    {
+        return Invoice::where('tenant_id', $tenantId)
+            ->where('invoiceable_type', $invoiceableType)
+            ->where('invoiceable_id', $invoiceableId)
+            ->first();
+    }
+
+    /**
+     * @param  array<string, mixed>  $filters
+     */
+    public function listForUser(int $userId, int $tenantId, array $filters = [], int $perPage = 15): LengthAwarePaginator
+    {
+        return Invoice::where('tenant_id', $tenantId)
+            ->where('user_id', $userId)
+            ->filter($filters)
+            ->latest()
+            ->paginate($perPage);
+    }
+
+    public function findForUser(int $userId, int $tenantId, int $invoiceId): ?Invoice
+    {
+        return Invoice::where('id', $invoiceId)
+            ->where('tenant_id', $tenantId)
+            ->where('user_id', $userId)
+            ->first();
+    }
+
+    /**
+     * Vendor ownership scope: invoices → invoice_items, matched on the
+     * denormalized invoice_items.vendor_id captured at issue time (never
+     * re-joined through products, which may change owner later).
+     */
+    public function whereOwnedByVendor(int $vendorId, int $tenantId): Builder
+    {
+        return Invoice::where('tenant_id', $tenantId)
+            ->whereIn('id', function ($query) use ($vendorId): void {
+                $query->select('invoice_items.invoice_id')
+                    ->from('invoice_items')
+                    ->where('invoice_items.vendor_id', $vendorId);
+            });
+    }
+
+    /**
+     * @param  array<string, mixed>  $filters
+     */
+    public function listForVendor(int $vendorId, int $tenantId, array $filters = [], int $perPage = 15): LengthAwarePaginator
+    {
+        return $this->whereOwnedByVendor($vendorId, $tenantId)
+            ->with($this->vendorScopedItemsRelation($vendorId))
+            ->latest()
+            ->paginate($perPage);
+    }
+
+    public function findForVendor(int $vendorId, int $tenantId, int $invoiceId): ?Invoice
+    {
+        return $this->whereOwnedByVendor($vendorId, $tenantId)
+            ->with($this->vendorScopedItemsRelation($vendorId))
+            ->where('id', $invoiceId)
+            ->first();
+    }
+
+    /**
+     * Eager-loads `items` constrained to this vendor's own lines only — a
+     * multi-vendor invoice must never leak another vendor's quantities or
+     * amounts through the vendor surface (REQ-078-013).
+     *
+     * @return array<string, \Closure>
+     */
+    protected function vendorScopedItemsRelation(int $vendorId): array
+    {
+        return [
+            'items' => fn (Builder $query) => $query->where('vendor_id', $vendorId),
+        ];
+    }
+}

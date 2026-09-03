@@ -165,11 +165,11 @@ bypass tenant isolation or vendor-admin dual scoping.
 - Refund workflow: partial refund → payout deduction + inventory restocking option
 - **Follow-up (not in this phase's critical path):** scheduled reconciliation job for `pending` online refunds whose confirming webhook never arrived — poll, retry, then flag for manual review after N attempts. (`manual_pending` refunds are *not* in scope for this job — they are waiting on a human by design.)
 
-**Planned, deferred to Tier 8:** the Invoice module (invoices, credit notes,
-per-tenant gapless numbering) — see [modules/invoice.md](modules/invoice.md) and
-spec `076-invoice`. Payment and Refund must leave its forward-compatible hooks in
-place during this phase (notably `refund_items.tax_amount`, which cannot be
-backfilled later).
+**Implemented in Tier 8** (was deferred here at Tier-8-planning time): the
+Invoice module (invoices, credit notes, per-tenant gapless numbering) — see
+[modules/invoice.md](modules/invoice.md) and spec `078-invoice-module`. It
+consumed the forward-compatible hooks Payment and Refund left in place during
+this phase, notably `refund_items.tax_amount`.
 
 ---
 

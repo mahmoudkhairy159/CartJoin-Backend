@@ -9489,6 +9489,115 @@
       "description": "Read-only, cross-tenant refund visibility (Modules/Refund). Guard admin-api + permission\nrefunds.show. Admin is global — tenantId is a filter, not a fixed scope. Refund execution\n(approve/reject, gateway calls) lives on the tenant surface.\n\nFilters (RefundFilter — deliberately narrow, no search/dateRange): status (int: 1 = Pending,\n2 = Manual Pending, 3 = Succeeded, 4 = Failed), orderId, paymentId, tenantId. per_page read\n(default 15). Show eager-loads items + statusHistory; unknown id returns 404.\n\nRefundDestination exists on the model (1 = original payment method, 2 = wallet store credit)\nbut is not a list filter."
     },
     {
+      "name": "Invoices (cross-tenant oversight)",
+      "item": [
+        {
+          "name": "List Invoices",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{adminUrl}}/v1/invoices",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "invoices"
+              ],
+              "query": [
+                {
+                  "key": "status",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "tenantId",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "dateRange",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "per_page",
+                  "value": "15",
+                  "disabled": true
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Show Invoice",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{adminUrl}}/v1/invoices/:invoice",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "invoices",
+                ":invoice"
+              ],
+              "variable": [
+                {
+                  "key": "invoice",
+                  "value": "1"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Invoice Sequence Integrity Report",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{adminUrl}}/v1/invoice-sequences/integrity",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "invoice-sequences",
+                "integrity"
+              ],
+              "query": [
+                {
+                  "key": "tenant_id",
+                  "value": "",
+                  "disabled": true
+                }
+              ]
+            }
+          }
+        }
+      ],
+      "description": "Read-only, cross-tenant invoice visibility (Modules/Invoice). Guard admin-api; permission\ninvoices.show (list/show), invoices.export (integrity report). Admin is global — no id is\never 404'd for being cross-tenant here; tenantId is a filter, not a fixed scope. Issuance,\ncancellation, and credit notes are tenant/system driven — this surface has no writes.\n\nstatus is an INT enum: 1=draft, 2=issued, 3=paid, 4=partially_paid, 5=cancelled, 6=credited,\n7=partially_credited.\n\nIntegrity report: per (tenant_id, series, period), compares invoice_number_sequences.\nlast_number against the actual issued-document count for that period, flagging a numbering\ngap without trusting last_number as its own source of truth. Optional ?tenant_id scopes to\none tenant; omitted returns every tenant's sequences."
+    },
+    {
       "name": "Returns (cross-tenant oversight)",
       "item": [
         {

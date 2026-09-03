@@ -266,7 +266,7 @@ flowchart TD
 | ShippingProvider | Shipping, Notification |
 | Address | Area, User, Order |
 | Tax | Area, Product, Order |
-| Invoice *(planned — spec `076-invoice`)* | Order, Payment, Refund, Tax, Currency, Tenant, Core |
+| Invoice *(implemented — spec `078-invoice-module`)* | Order, Payment, Refund, Tax, Currency, Tenant, Core |
 | Commission | Vendor, Order, Product |
 | SettlementPayout | Commission, Payment, Refund, Vendor |
 | StoreCreditWallet | User, Order, Refund, Loyalty |

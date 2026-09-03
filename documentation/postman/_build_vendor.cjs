@@ -361,6 +361,25 @@ const collection = {
       'active tenant workspace selected by `X-Tenant-ID`. The tenant-vendor relationship must',
       'be approved.'
     ].join('\n')),
+    folder('Invoices', [
+      item('List Invoices', req('GET', 'invoices', { tenantHeader: true, query: [['status', '', true], ['per_page', '15', false]] }))
+    ], [
+      'READ-ONLY invoice lines for products owned by the vendor, dual-scoped by the denormalized',
+      'invoice_items.vendor_id (captured at issue time — survives a product later changing owner',
+      'or being deleted) + the active tenant workspace. Guard vendor-api; permission invoices.show.',
+      '',
+      'PII redaction (structural, not conditional): the response never includes the buyer\'s email',
+      'or phone — only name + shipping-region address. There is no show/pdf route on this surface;',
+      'a multi-vendor invoice\'s `items` array contains ONLY this vendor\'s own lines, never a',
+      'competitor\'s quantities or amounts.',
+      '',
+      'status is an INT enum: 1=draft, 2=issued, 3=paid, 4=partially_paid, 5=cancelled, 6=credited,',
+      '7=partially_credited.',
+      '',
+      'Vendor-scoped endpoint. Request is scoped to the authenticated vendor admin and the',
+      'active tenant workspace selected by `X-Tenant-ID`. The tenant-vendor relationship must',
+      'be approved.'
+    ].join('\n')),
     folder('Reviews & Questions', [
       item('List Reviews', req('GET', 'reviews', { tenantHeader: true, query: [['search', '', true], ['status', '', true], ['productId', '', true], ['rating', '', true], ['isVerifiedPurchase', '', true], ['dateRange', '', true], ['per_page', '15', false]] })),
       item('Show Review', req('GET', 'reviews/:review', { tenantHeader: true, v: { review: '1' } })),

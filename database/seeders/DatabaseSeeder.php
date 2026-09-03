@@ -27,6 +27,7 @@ use Modules\Currency\Database\Seeders\CurrencySeeder;
 use Modules\Faqs\Database\Seeders\FaqCategorySeeder;
 use Modules\Faqs\Database\Seeders\FaqSeeder;
 use Modules\FlashSale\Database\Seeders\FlashSaleSeeder;
+use Modules\Invoice\Database\Seeders\InvoiceDatabaseSeeder;
 use Modules\Order\Database\Seeders\OrderSeeder;
 use Modules\Payment\Database\Seeders\PaymentSeeder;
 use Modules\Product\Database\Seeders\ProductSeeder;
@@ -94,6 +95,7 @@ class DatabaseSeeder extends Seeder
             CouponSeeder::class,
             OrderSeeder::class,
             PaymentSeeder::class,
+            InvoiceDatabaseSeeder::class,
             FaqCategorySeeder::class,
             FaqSeeder::class,
         ]);

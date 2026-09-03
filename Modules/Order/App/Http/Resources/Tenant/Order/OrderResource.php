@@ -42,6 +42,11 @@ class OrderResource extends JsonResource
             'addresses' => $this->whenLoaded('addresses', fn () => OrderAddressResource::collection($this->addresses)),
             'status_history' => $this->whenLoaded('statusHistory'),
             'notes' => $this->whenLoaded('notes'),
+            // Set by OrderController via the lazily-resolved
+            // Invoice\App\Contracts\InvoiceLookupInterface — not an Eloquent
+            // relation (Order does not depend on Invoice's models). Null
+            // when no invoice exists yet or the Invoice module is disabled.
+            'invoice' => $this->invoice_summary ?? null,
             'created_at' => $this->created_at,
             'updated_at' => $this->updated_at,
         ];

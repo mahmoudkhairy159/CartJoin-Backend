@@ -1,0 +1,127 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Modules\Invoice\App\Http\Controllers\Tenant;
+
+use App\Contracts\Tenancy\TenantContextInterface;
+use App\Exceptions\Tenancy\TenantContextMissing;
+use App\Traits\ApiResponseTrait;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Routing\Controller;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Storage;
+use Modules\Invoice\App\Contracts\InvoiceServiceInterface;
+use Modules\Invoice\App\Http\Requests\Tenant\Invoice\CancelInvoiceRequest;
+use Modules\Invoice\App\Http\Resources\Tenant\Invoice\InvoiceCollection;
+use Modules\Invoice\App\Http\Resources\Tenant\Invoice\InvoiceResource;
+use Modules\Invoice\App\Jobs\ExportInvoicesJob;
+
+class InvoiceController extends Controller
+{
+    use ApiResponseTrait;
+
+    public function __construct(
+        protected readonly InvoiceServiceInterface $invoiceService,
+    ) {
+        Auth::setDefaultDriver('tenant-api');
+
+        $this->middleware('auth:tenant-api');
+        $this->middleware('tenantPermission:invoices.show')->only(['index', 'show', 'pdf']);
+        $this->middleware('tenantPermission:invoices.cancel')->only('cancel');
+        $this->middleware('tenantPermission:invoices.export')->only('export');
+    }
+
+    /**
+     * Tenant identity comes from the authenticated claim only — never from a
+     * client-supplied X-Tenant-ID (constitution: tenant isolation).
+     */
+    protected function resolvedTenantId(): int
+    {
+        $tenantId = app(TenantContextInterface::class)->id();
+
+        if ($tenantId === null) {
+            throw new TenantContextMissing(static::class);
+        }
+
+        return $tenantId;
+    }
+
+    public function index(Request $request): JsonResponse
+    {
+        $paginator = $this->invoiceService->list(
+            $this->resolvedTenantId(),
+            $request->query(),
+            (int) $request->get('per_page', 15),
+        );
+
+        return $this->successResponse(
+            new InvoiceCollection($paginator),
+            __('invoice::app.invoices.list-retrieved'),
+        );
+    }
+
+    public function show(int $invoice): JsonResponse
+    {
+        $found = $this->invoiceService->findForTenant($this->resolvedTenantId(), $invoice);
+
+        if (! $found) {
+            abort(404, __('invoice::app.errors.not-found'));
+        }
+
+        return $this->successResponse(
+            new InvoiceResource($found->load('items')),
+            __('invoice::app.invoices.retrieved'),
+        );
+    }
+
+    public function cancel(CancelInvoiceRequest $request, int $invoice): JsonResponse
+    {
+        $found = $this->invoiceService->findForTenant($this->resolvedTenantId(), $invoice);
+
+        if (! $found) {
+            abort(404, __('invoice::app.errors.not-found'));
+        }
+
+        // InvalidInvoiceTransitionException self-renders a 422 (see its
+        // render() method) — no local catch needed.
+        $cancelled = $this->invoiceService->cancel($found, (string) $request->validated('reason'));
+
+        return $this->successResponse(
+            new InvoiceResource($cancelled),
+            __('invoice::app.invoices.cancelled'),
+        );
+    }
+
+    /**
+     * 200 + streamed file once `pdf_path` is set, otherwise 202 "rendering"
+     * (contracts/endpoints.md's chosen convention, consistent with the User
+     * surface's equivalent action).
+     */
+    public function pdf(int $invoice): JsonResponse|\Symfony\Component\HttpFoundation\StreamedResponse
+    {
+        $found = $this->invoiceService->findForTenant($this->resolvedTenantId(), $invoice);
+
+        if (! $found) {
+            abort(404, __('invoice::app.errors.not-found'));
+        }
+
+        if (empty($found->pdf_path)) {
+            return $this->successResponse(['status' => 'pending'], __('invoice::app.invoices.not-ready'), 202);
+        }
+
+        $disk = config('invoice.pdf_disk', 'local');
+
+        return Storage::disk($disk)->download($found->pdf_path, $found->invoice_number.'.pdf');
+    }
+
+    public function export(Request $request): JsonResponse
+    {
+        $trackingId = (string) \Illuminate\Support\Str::uuid();
+
+        ExportInvoicesJob::dispatch($this->resolvedTenantId(), $trackingId, $request->query())->onQueue('exports');
+
+        return $this->successResponse(['tracking_id' => $trackingId], __('invoice::app.invoices.export-queued'));
+    }
+}

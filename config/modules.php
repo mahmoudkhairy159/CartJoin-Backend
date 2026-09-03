@@ -185,6 +185,7 @@ return [
             // ---- Layer 11: post-order / fulfillment ----
             'Payment',          // -> Tenant, Currency
             'Refund',           // -> Tenant, Currency
+            'Invoice',          // -> Tenant, Currency, Order, Payment (event), Refund (credit notes)
             'SettlementPayout', // -> Tenant, Currency
             'ShippingProvider', // -> Tenant, Currency
             'GiftCard',         // -> Tenant, Currency
