@@ -11,6 +11,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Modules\Currency\App\Models\Currency;
 use Modules\Order\App\Enums\OrderStatus;
 use Modules\Order\App\Enums\PaymentStatus;
 use Modules\Order\App\Enums\ShippingStatus;
@@ -77,6 +78,11 @@ class Order extends Model
     public function tenant(): BelongsTo
     {
         return $this->belongsTo(Tenant::class);
+    }
+
+    public function currency(): BelongsTo
+    {
+        return $this->belongsTo(Currency::class);
     }
 
     public function user(): BelongsTo

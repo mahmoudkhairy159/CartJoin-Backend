@@ -32,7 +32,7 @@ class OrderController extends Controller
     public function index(Request $request): JsonResponse
     {
         $filters = $request->query();
-        $paginator = $this->orderService->getAll(filters: $filters, with: ['user', 'items', 'statusHistory']);
+        $paginator = $this->orderService->getAll(filters: $filters, with: ['currency', 'user', 'items', 'statusHistory']);
 
         return $this->successResponse(
             new OrderCollection($paginator),
@@ -45,7 +45,7 @@ class OrderController extends Controller
      */
     public function show(int $id): JsonResponse
     {
-        $order = $this->orderService->findOneById($id, ['user', 'items', 'addresses', 'statusHistory', 'notes']);
+        $order = $this->orderService->findOneById($id, ['currency', 'user', 'items', 'addresses', 'statusHistory', 'notes']);
 
         return $this->successResponse(
             new OrderResource($order),

@@ -33,6 +33,12 @@ class OrderResource extends JsonResource
             'wallet_total' => $this->wallet_total,
             'external_payment_due' => $this->external_payment_due,
             'currency_id' => $this->currency_id,
+            'currency' => $this->whenLoaded('currency', fn () => $this->currency ? [
+                'id' => $this->currency->id,
+                'name' => $this->currency->name,
+                'code' => $this->currency->code,
+                'symbol' => $this->currency->symbol,
+            ] : null),
             'placed_at' => $this->placed_at,
             'user' => $this->whenLoaded('user', fn () => [
                 'id' => $this->user?->id,
