@@ -15,6 +15,9 @@ use Illuminate\Support\Facades\Storage;
 use Modules\Invoice\App\Contracts\InvoiceServiceInterface;
 use Modules\Invoice\App\Http\Resources\User\Invoice\InvoiceCollection;
 use Modules\Invoice\App\Http\Resources\User\Invoice\InvoiceResource;
+use Modules\Order\App\Contracts\OrderServiceInterface;
+use Modules\Order\App\Enums\OrderStatus;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class InvoiceController extends Controller
 {
@@ -22,6 +25,7 @@ class InvoiceController extends Controller
 
     public function __construct(
         protected readonly InvoiceServiceInterface $invoiceService,
+        protected readonly OrderServiceInterface $orderService,
     ) {
         Auth::setDefaultDriver('user-api');
         $this->middleware('auth:user-api');
@@ -59,10 +63,77 @@ class InvoiceController extends Controller
     }
 
     /**
+     * 079-multi-vendor-checkout: the buyer's only way to see order-level
+     * detail (REQ-079-008) — the per-vendor order breakdown is nested here,
+     * never exposed as a standalone Order resource on this guard.
+     */
+    public function show(int $invoice): JsonResponse
+    {
+        $found = $this->invoiceService->findForUser(
+            $this->resolvedUserId(),
+            $this->resolvedTenantId(),
+            $invoice,
+        );
+
+        if (! $found) {
+            abort(404, __('invoice::app.errors.not-found'));
+        }
+
+        return $this->successResponse(
+            new InvoiceResource($found->load(['items', 'orders'])),
+            __('invoice::app.invoices.retrieved'),
+        );
+    }
+
+    /**
+     * 079-multi-vendor-checkout: cancels one of the invoice's child orders
+     * without affecting siblings (REQ-079-008, REQ-079-012). Delegates to
+     * Order's own OrderServiceInterface::updateStatus() cross-module — no
+     * cancellation logic is duplicated here.
+     */
+    public function cancelOrder(Request $request, int $invoice, int $order): JsonResponse
+    {
+        $foundInvoice = $this->invoiceService->findForUser(
+            $this->resolvedUserId(),
+            $this->resolvedTenantId(),
+            $invoice,
+        );
+
+        if (! $foundInvoice) {
+            abort(404, __('invoice::app.errors.not-found'));
+        }
+
+        $foundOrder = $foundInvoice->orders()->where('id', $order)->first();
+
+        if (! $foundOrder) {
+            abort(404, __('order::app.errors.not-found'));
+        }
+
+        $actor = Auth::guard('user-api')->user();
+
+        $updated = $this->orderService->updateStatus(
+            $foundOrder,
+            OrderStatus::CANCELLED,
+            $actor,
+            $request->input('reason', ''),
+        );
+
+        return $this->successResponse(
+            [
+                'id' => $updated->id,
+                'order_number' => $updated->order_number,
+                'status' => $updated->status?->value,
+                'status_label' => $updated->status?->label(),
+            ],
+            __('order::app.orders.cancelled'),
+        );
+    }
+
+    /**
      * Own invoice only — 404 (not 403) for another user's invoice, matching
      * the project's cross-tenant/cross-owner convention.
      */
-    public function pdf(int $invoice): JsonResponse|\Symfony\Component\HttpFoundation\StreamedResponse
+    public function pdf(int $invoice): JsonResponse|StreamedResponse
     {
         $found = $this->invoiceService->findForUser(
             $this->resolvedUserId(),

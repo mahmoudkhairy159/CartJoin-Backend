@@ -14,9 +14,19 @@ return new class extends Migration
             $table->string('invoice_number', 100);
             // InvoiceSeries string-backed enum: standard, credit_note, proforma
             $table->string('series', 20)->default('standard');
-            $table->string('invoiceable_type');
-            $table->unsignedBigInteger('invoiceable_id');
+            // 079-multi-vendor-checkout: nullable — an invoice's Order children
+            // are now linked via orders.invoice_id (a plain one-to-many FK,
+            // added below once this table exists), not this polymorphic pair.
+            // Retained only for a future non-Order invoiceable (e.g. Subscription).
+            $table->string('invoiceable_type')->nullable();
+            $table->unsignedBigInteger('invoiceable_id')->nullable();
             $table->unsignedBigInteger('user_id')->nullable();
+            // 079-multi-vendor-checkout: the once-per-checkout idempotency
+            // identity — replaces orders.idempotency_key's former unique
+            // constraint now that one checkout produces N orders sharing one
+            // key. Nullable because not every invoice is checkout-originated
+            // forever (future invoiceable types may not carry one).
+            $table->string('idempotency_key', 255)->nullable();
             $table->unsignedBigInteger('currency_id');
             $table->decimal('subtotal', 12, 2);
             $table->decimal('discount_total', 12, 2)->default(0);
@@ -44,15 +54,52 @@ return new class extends Migration
                 ->nullOnDelete();
 
             $table->unique(['tenant_id', 'invoice_number']);
+            $table->unique(['tenant_id', 'idempotency_key'], 'invoices_tenant_idempotency_unique');
             $table->index(['tenant_id', 'status']);
             $table->index(['tenant_id', 'issued_at']);
             $table->index(['invoiceable_type', 'invoiceable_id']);
             $table->index(['tenant_id', 'user_id']);
         });
+
+        // 079-multi-vendor-checkout: orders.invoice_id, payments.invoice_id,
+        // and payment_intents.invoice_id are added (unconstrained) by
+        // Order's and Payment's own migrations, all of which run before
+        // Invoice per config('modules.module_order') — invoices did not
+        // exist yet at that point. All three constraints are added here
+        // instead, now that every table exists.
+        Schema::table('orders', function (Blueprint $table) {
+            $table->foreign('invoice_id', 'orders_invoice_fk')
+                ->references('id')->on('invoices')
+                ->cascadeOnDelete();
+        });
+
+        Schema::table('payments', function (Blueprint $table) {
+            $table->foreign('invoice_id', 'payments_invoice_fk')
+                ->references('id')->on('invoices')
+                ->cascadeOnDelete();
+        });
+
+        Schema::table('payment_intents', function (Blueprint $table) {
+            $table->foreign('invoice_id', 'payment_intents_invoice_fk')
+                ->references('id')->on('invoices')
+                ->cascadeOnDelete();
+        });
     }
 
     public function down(): void
     {
+        Schema::table('payment_intents', function (Blueprint $table) {
+            $table->dropForeign('payment_intents_invoice_fk');
+        });
+
+        Schema::table('payments', function (Blueprint $table) {
+            $table->dropForeign('payments_invoice_fk');
+        });
+
+        Schema::table('orders', function (Blueprint $table) {
+            $table->dropForeign('orders_invoice_fk');
+        });
+
         Schema::dropIfExists('invoices');
     }
 };

@@ -32,6 +32,10 @@ class OrderController
         $filters = $request->query();
         $paginator = $this->orderService->listForTenant($tenantId, $filters);
 
+        // 079-multi-vendor-checkout: orders.invoice_id is a real FK now —
+        // eager-load it directly, no lazy cross-module lookup needed.
+        $paginator->getCollection()->load('invoice');
+
         return $this->successResponse(
             new OrderCollection($paginator),
             __('order::app.orders.list-retrieved'),
@@ -44,7 +48,7 @@ class OrderController
     public function show(Request $request, int $id): JsonResponse
     {
         $tenantId = (int) app(TenantContextInterface::class)->id();
-        $order = $this->orderService->findOneForTenant($tenantId, $id);
+        $order = $this->orderService->findOneForTenant($tenantId, $id)->load('invoice');
 
         return $this->successResponse(
             new OrderResource($order),

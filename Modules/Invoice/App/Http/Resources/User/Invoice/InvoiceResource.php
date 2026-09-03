@@ -23,6 +23,20 @@ class InvoiceResource extends BaseInvoiceResource
                 'line_total' => (string) $item->line_total,
                 'tax_rate' => (string) $item->tax_rate,
             ])),
+            // 079-multi-vendor-checkout: the per-vendor order breakdown —
+            // the buyer's only way to see order-level detail, since there is
+            // no direct Order endpoint on this guard (REQ-079-008).
+            'orders' => $this->whenLoaded('orders', fn () => $this->orders->map(static fn ($order): array => [
+                'id' => $order->id,
+                'order_number' => $order->order_number,
+                'status' => $order->status?->value,
+                'status_label' => $order->status?->label(),
+                'shipping_status' => $order->shipping_status?->value,
+                'subtotal' => (string) $order->subtotal,
+                'tax_total' => (string) $order->tax_total,
+                'shipping_total' => (string) $order->shipping_total,
+                'grand_total' => (string) $order->grand_total,
+            ])),
         ]);
     }
 }

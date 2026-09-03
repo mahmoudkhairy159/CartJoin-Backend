@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Modules\Invoice\App\Providers;
 
 use Modules\Invoice\App\Contracts\CreditNoteServiceInterface;
-use Modules\Invoice\App\Contracts\InvoiceLookupInterface;
 use Modules\Invoice\App\Contracts\InvoiceNumberGeneratorInterface;
 use Modules\Invoice\App\Contracts\InvoiceServiceInterface;
 use Modules\Invoice\App\Services\CreditNoteService;
@@ -42,10 +41,10 @@ class InvoiceServiceProvider extends ModuleServiceProvider
      * (concrete-only per project convention) — the container resolves them
      * automatically. Only the service interfaces need explicit binds.
      *
-     * InvoiceLookupInterface is the narrow, read-only contract other modules
-     * (Order today) resolve lazily to display invoice status without
-     * depending on Invoice's models or full service surface — bound to the
-     * same InvoiceService instance since it already implements both.
+     * 079-multi-vendor-checkout: the former InvoiceLookupInterface (a lazy,
+     * read-only cross-module contract for Order to display invoice status)
+     * is removed — orders.invoice_id is now a real FK, so Order reads the
+     * relation directly instead.
      */
     public function register(): void
     {
@@ -57,7 +56,6 @@ class InvoiceServiceProvider extends ModuleServiceProvider
     {
         $this->app->bind(InvoiceNumberGeneratorInterface::class, InvoiceNumberGenerator::class);
         $this->app->bind(InvoiceServiceInterface::class, InvoiceService::class);
-        $this->app->bind(InvoiceLookupInterface::class, InvoiceService::class);
         $this->app->bind(CreditNoteServiceInterface::class, CreditNoteService::class);
     }
 

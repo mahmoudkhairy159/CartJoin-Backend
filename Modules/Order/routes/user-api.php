@@ -3,10 +3,11 @@
 use Illuminate\Support\Facades\Route;
 use Modules\Order\App\Http\Controllers\User\OrderController;
 
+// 079-multi-vendor-checkout: GET /orders, GET /orders/{id}, and
+// POST /orders/{id}/cancel are removed (REQ-079-008) — the buyer has no
+// direct Order surface. Purchase history lives entirely on
+// Modules/Invoice's user routes; cancellation moved to
+// POST /invoices/{invoice}/orders/{order}/cancel.
 Route::prefix('v1')->name('user-api.')->middleware('auth:user-api')->group(function () {
     Route::post('checkout', [OrderController::class, 'checkout'])->name('checkout');
-
-    Route::get('orders', [OrderController::class, 'index'])->name('orders.index');
-    Route::get('orders/{id}', [OrderController::class, 'show'])->name('orders.show');
-    Route::post('orders/{id}/cancel', [OrderController::class, 'cancel'])->name('orders.cancel');
 });

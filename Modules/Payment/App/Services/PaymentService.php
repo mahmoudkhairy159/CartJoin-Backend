@@ -17,6 +17,8 @@ use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
 use Modules\BaseModule\App\Services\BaseService;
+use Modules\Invoice\App\Enums\InvoiceStatus;
+use Modules\Invoice\App\Models\Invoice;
 use Modules\Order\App\Contracts\PaymentInitiatorInterface;
 use Modules\Order\App\DTOs\PaymentInitiationResult;
 use Modules\Order\App\Enums\PaymentStatus as OrderPaymentStatus;
@@ -61,42 +63,42 @@ class PaymentService extends BaseService implements PaymentInitiatorInterface, P
     // PaymentServiceInterface
     // ------------------------------------------------------------------
 
-    public function initiate(Order $order, ?string $provider = null): PaymentInitiationResult
+    public function initiate(Invoice $invoice, ?string $provider = null): PaymentInitiationResult
     {
-        // An order that already reached a settled/reversed payment state must
-        // never accept a new payment attempt — repeat clicks, retried
+        // An invoice that already reached a settled/reversed payment state
+        // must never accept a new payment attempt — repeat clicks, retried
         // clients, or a stale UI must not re-charge or re-collect (BUG-005).
-        if (in_array($order->payment_status, [
-            OrderPaymentStatus::PAID,
-            OrderPaymentStatus::REFUNDED,
-            OrderPaymentStatus::PARTIAL_REFUND,
+        if (in_array($invoice->status, [
+            InvoiceStatus::PAID,
+            InvoiceStatus::CREDITED,
+            InvoiceStatus::PARTIALLY_CREDITED,
         ], true)) {
-            throw new \InvalidArgumentException('This order has already been settled and cannot accept a new payment attempt.');
+            throw new \InvalidArgumentException('This invoice has already been settled and cannot accept a new payment attempt.');
         }
 
         // Zero-total shortcut — settle immediately via system_credit.
-        $externalPaymentDue = $this->externalPaymentDue($order);
+        $externalPaymentDue = $this->invoiceExternalPaymentDue($invoice);
         if (bccomp($externalPaymentDue, '0.00', 2) === 0) {
-            return $this->initiateZeroTotal($order);
+            return $this->initiateZeroTotalForInvoice($invoice);
         }
 
-        // Serialize concurrent initiation for the same order — a double
+        // Serialize concurrent initiation for the same invoice — a double
         // click or retried client must not both reach the "no open attempt
         // yet" check and each create their own provider-side intent
         // (BUG-005). The lock is released before any provider HTTP call
         // returns, so it never holds up an unrelated request indefinitely;
         // a caller that can't acquire it within the wait window fails fast
         // rather than silently duplicating the attempt.
-        return Cache::lock("payment:initiate:{$order->id}", 10)
-            ->block(5, fn () => $this->initiateLocked($order, $provider, $externalPaymentDue));
+        return Cache::lock("payment:initiate:invoice:{$invoice->id}", 10)
+            ->block(5, fn () => $this->initiateLocked($invoice, $provider, $externalPaymentDue));
     }
 
-    protected function initiateLocked(Order $order, ?string $provider, string $externalPaymentDue): PaymentInitiationResult
+    protected function initiateLocked(Invoice $invoice, ?string $provider, string $externalPaymentDue): PaymentInitiationResult
     {
         // A prior attempt is still open (customer hasn't completed/abandoned
         // it yet, or a webhook hasn't landed) — surface it instead of
         // spawning a second provider-side intent.
-        if (Payment::where('order_id', $order->id)
+        if (Payment::where('invoice_id', $invoice->id)
             ->whereIn('status', [
                 PaymentStatus::PENDING,
                 PaymentStatus::AWAITING_CONFIRMATION,
@@ -104,10 +106,10 @@ class PaymentService extends BaseService implements PaymentInitiatorInterface, P
             ])
             ->exists()
         ) {
-            throw new \InvalidArgumentException('A payment attempt for this order is already in progress.');
+            throw new \InvalidArgumentException('A payment attempt for this invoice is already in progress.');
         }
 
-        $tenantId = (int) $order->tenant_id;
+        $tenantId = (int) $invoice->tenant_id;
         $gateways = $this->gatewayRepository->getActive($tenantId);
 
         if ($gateways->isEmpty()) {
@@ -133,11 +135,11 @@ class PaymentService extends BaseService implements PaymentInitiatorInterface, P
         $driver = $this->resolveDriver($gateway->provider);
         $capabilities = $driver->capabilities();
 
-        // Validate the order's currency is accepted by the gateway before
+        // Validate the invoice's currency is accepted by the gateway before
         // any provider call. An empty whitelist means "accepts any currency".
         $supported = $driver->supportedCurrencies();
         if ($supported !== []) {
-            $currencyCode = $this->resolveCurrencyCode($order);
+            $currencyCode = $this->resolveInvoiceCurrencyCode($invoice);
             if (! in_array($currencyCode, $supported, true)) {
                 throw CurrencyMismatchException::forGateway(
                     $currencyCode,
@@ -150,20 +152,20 @@ class PaymentService extends BaseService implements PaymentInitiatorInterface, P
         // Create the payment intent record.
         $intent = $this->intentRepository->create([
             'tenant_id' => $tenantId,
-            'order_id' => $order->id,
+            'invoice_id' => $invoice->id,
             'provider' => $gateway->provider,
             'amount' => $externalPaymentDue,
-            'currency_id' => $order->currency_id,
+            'currency_id' => $invoice->currency_id,
             'status' => PaymentIntentStatus::PENDING,
         ]);
 
         // Branch on capabilities()->kind — never provider-name strings.
         if ($capabilities->kind === GatewayKind::ONLINE) {
-            return $this->initiateOnline($order, $gateway, $driver, $intent);
+            return $this->initiateOnline($invoice, $gateway, $driver, $intent);
         }
 
         // Manual gateway (COD / Bank Transfer)
-        return $this->initiateManual($order, $gateway, $driver, $intent);
+        return $this->initiateManual($invoice, $gateway, $driver, $intent);
     }
 
     public function getActiveMethods(int $tenantId): Collection
@@ -178,7 +180,12 @@ class PaymentService extends BaseService implements PaymentInitiatorInterface, P
             ->where('user_id', $userId)
             ->firstOrFail();
 
-        return $this->initiate($order, $provider);
+        // 079-multi-vendor-checkout: payment is initiated at the invoice
+        // level — retrying "this order's" payment retries the whole
+        // umbrella invoice, since that's the actual unit of payment now.
+        $invoice = $order->invoice()->firstOrFail();
+
+        return $this->initiate($invoice, $provider);
     }
 
     public function handleWebhook(string $provider, Request $request): bool
@@ -665,19 +672,24 @@ class PaymentService extends BaseService implements PaymentInitiatorInterface, P
 
     /**
      * Initiate payment through an online gateway (Paymob, Stripe, …).
+     *
+     * 079-multi-vendor-checkout: takes the umbrella Invoice — one payment
+     * covers every one of the invoice's child orders. `order_id` is left
+     * null on the created Payment row (see Payment model docblock);
+     * `invoice_id` is the authoritative link.
      */
     protected function initiateOnline(
-        Order $order,
+        Invoice $invoice,
         PaymentGateway $gateway,
         PaymentGatewayInterface $driver,
         PaymentIntent $intent,
     ): PaymentInitiationResult {
         $payload = [
-            'amount' => $this->externalPaymentDue($order),
-            'currency' => $this->resolveCurrencyCode($order),
-            'order_reference' => $order->order_number,
-            'shipping_data' => $this->extractShippingData($order),
-            'billing_data' => $this->extractBillingData($order),
+            'amount' => $this->invoiceExternalPaymentDue($invoice),
+            'currency' => $this->resolveInvoiceCurrencyCode($invoice),
+            'order_reference' => $invoice->invoice_number,
+            'shipping_data' => $this->extractInvoiceShippingData($invoice),
+            'billing_data' => $this->extractInvoiceBillingData($invoice),
         ];
 
         $result = $driver->createIntent($gateway, $payload);
@@ -691,17 +703,17 @@ class PaymentService extends BaseService implements PaymentInitiatorInterface, P
 
         // Create a pending payment row.
         $this->paymentRepository->create([
-            'tenant_id' => (int) $order->tenant_id,
-            'order_id' => $order->id,
+            'tenant_id' => (int) $invoice->tenant_id,
+            'invoice_id' => $invoice->id,
             'payment_intent_id' => $intent->id,
             'provider' => $gateway->provider,
-            'amount' => $this->externalPaymentDue($order),
-            'currency_id' => $order->currency_id,
+            'amount' => $this->invoiceExternalPaymentDue($invoice),
+            'currency_id' => $invoice->currency_id,
             'status' => PaymentStatus::PENDING,
         ]);
 
-        // Update order payment status.
-        $order->update([
+        // Every child order mirrors the invoice's pending payment status.
+        $invoice->orders()->update([
             'payment_status' => OrderPaymentStatus::PENDING,
         ]);
 
@@ -716,7 +728,7 @@ class PaymentService extends BaseService implements PaymentInitiatorInterface, P
      * Initiate payment through a manual gateway (COD / Bank Transfer).
      */
     protected function initiateManual(
-        Order $order,
+        Invoice $invoice,
         PaymentGateway $gateway,
         PaymentGatewayInterface $driver,
         PaymentIntent $intent,
@@ -724,10 +736,10 @@ class PaymentService extends BaseService implements PaymentInitiatorInterface, P
         $capabilities = $driver->capabilities();
 
         // Both manual kinds land on awaiting_confirmation — COD waits on
-        // collection, bank transfer on proof — and the order mirrors it, which
-        // is what orders.payment_status gained the value for. Nothing is
-        // captured until an admin approves (payment.md § Manual (Offline)
-        // Capture Lifecycle).
+        // collection, bank transfer on proof — and the orders mirror it,
+        // which is what orders.payment_status gained the value for.
+        // Nothing is captured until an admin approves (payment.md § Manual
+        // (Offline) Capture Lifecycle).
         $paymentStatus = PaymentStatus::AWAITING_CONFIRMATION;
         $orderPaymentStatus = OrderPaymentStatus::AWAITING_CONFIRMATION;
 
@@ -740,16 +752,16 @@ class PaymentService extends BaseService implements PaymentInitiatorInterface, P
 
         // Create the payment row in awaiting-confirmation state.
         $this->paymentRepository->create([
-            'tenant_id' => (int) $order->tenant_id,
-            'order_id' => $order->id,
+            'tenant_id' => (int) $invoice->tenant_id,
+            'invoice_id' => $invoice->id,
             'payment_intent_id' => $intent->id,
             'provider' => $gateway->provider,
-            'amount' => $this->externalPaymentDue($order),
-            'currency_id' => $order->currency_id,
+            'amount' => $this->invoiceExternalPaymentDue($invoice),
+            'currency_id' => $invoice->currency_id,
             'status' => $paymentStatus,
         ]);
 
-        $order->update([
+        $invoice->orders()->update([
             'payment_status' => $orderPaymentStatus,
         ]);
 
@@ -763,11 +775,40 @@ class PaymentService extends BaseService implements PaymentInitiatorInterface, P
     }
 
     /**
-     * Initiate zero-total settlement via system_credit.
+     * Initiate zero-total settlement via system_credit, for the umbrella
+     * invoice. Distinct from the untouched, still-Order-based
+     * `ensureZeroTotalSettlement()` public method (kept for any caller that
+     * still operates on a single order directly).
      */
-    protected function initiateZeroTotal(Order $order): PaymentInitiationResult
+    protected function initiateZeroTotalForInvoice(Invoice $invoice): PaymentInitiationResult
     {
-        $this->ensureZeroTotalSettlement($order);
+        DB::transaction(function () use ($invoice): void {
+            Invoice::where('id', $invoice->id)->lockForUpdate()->first();
+
+            $existing = Payment::where('invoice_id', $invoice->id)
+                ->where('provider', PaymentGatewayProvider::SYSTEM_CREDIT)
+                ->first();
+
+            if ($existing) {
+                return;
+            }
+
+            $payment = $this->paymentRepository->create([
+                'tenant_id' => (int) $invoice->tenant_id,
+                'invoice_id' => $invoice->id,
+                'provider' => PaymentGatewayProvider::SYSTEM_CREDIT,
+                'amount' => '0.00',
+                'currency_id' => $invoice->currency_id,
+                'status' => PaymentStatus::PAID,
+                'paid_at' => now(),
+                'metadata' => ['settled_by' => 'system_credit'],
+            ]);
+
+            // Order/invoice paid-status transition is handled uniformly by
+            // MarkInvoicePaidOnPaymentSucceeded, triggered by the dispatch
+            // below — not duplicated here.
+            DB::afterCommit(fn () => PaymentSucceeded::dispatch($payment->fresh()));
+        });
 
         return new PaymentInitiationResult(
             status: 'paid',
@@ -963,6 +1004,19 @@ class PaymentService extends BaseService implements PaymentInitiatorInterface, P
         DB::afterCommit(fn () => PaymentFailed::dispatch($payment->fresh(), 'Webhook reported payment failed.'));
     }
 
+    /**
+     * 079-multi-vendor-checkout — known, deliberate scope gap: for an
+     * invoice-level payment, `$order` is always null here (the payment has
+     * no single order to resolve), so the `if ($order)` block below is a
+     * no-op and no child order's payment_status is touched by a gateway
+     * refund webhook. Attributing a gateway-reported refund amount to one
+     * specific vendor order (out of N on the invoice) requires information
+     * this webhook payload does not carry. Per REQ-079-011, Refund's own
+     * order-scoped model is not changed by this feature — refunds against
+     * a multi-order invoice are expected to go through this project's own
+     * `POST /invoices/{invoice}/orders/{order}/cancel` → RefundService
+     * path (which knows exactly which order), not a raw gateway webhook.
+     */
     protected function transitionToRefunded(
         Payment $payment,
         ?Order $order,
@@ -1093,6 +1147,98 @@ class PaymentService extends BaseService implements PaymentInitiatorInterface, P
             'first_name' => $billing->first_name ?? '',
             'last_name' => $billing->last_name ?? '',
             'email' => $order->user?->email ?? '',
+            'phone_number' => $billing->phone ?? '',
+            'city' => $billing->city ?? '',
+            'country' => $billing->country ?? 'EG',
+            'state' => $billing->state ?? '',
+            'postal_code' => $billing->postal_code ?? '',
+            'street' => $billing->address_line_1 ?? '',
+            'building' => $billing->address_line_2 ?? '',
+            'floor' => '',
+            'apartment' => '',
+        ];
+    }
+
+    // ------------------------------------------------------------------
+    // 079-multi-vendor-checkout: Invoice-based equivalents of the helpers
+    // above. Distinct methods rather than overloads — PHP has no type-based
+    // method overloading, and the Order-based helpers stay in place
+    // unmodified for anything still operating on a single order directly.
+    // ------------------------------------------------------------------
+
+    protected function resolveInvoiceCurrencyCode(Invoice $invoice): string
+    {
+        if ($invoice->currency_id && $invoice->currency) {
+            return (string) ($invoice->currency->code ?? 'EGP');
+        }
+
+        return 'EGP';
+    }
+
+    /**
+     * Gateway-facing amount after all internal tenders have been applied.
+     * Wallet/GiftCard tenders only ever attach to the invoice's first
+     * child order under this feature (see CheckoutService's docblock) —
+     * summing across all orders is still correct since every other order's
+     * gift_card_total/wallet_total is zero.
+     */
+    protected function invoiceExternalPaymentDue(Invoice $invoice): string
+    {
+        $tendersApplied = bcadd(
+            (string) $invoice->orders()->sum('gift_card_total'),
+            (string) $invoice->orders()->sum('wallet_total'),
+            2,
+        );
+
+        $due = bcsub((string) $invoice->grand_total, $tendersApplied, 2);
+
+        return bccomp($due, '0.00', 2) < 0 ? '0.00' : $due;
+    }
+
+    /**
+     * All of an invoice's child orders share the same checkout-time
+     * shipping/billing address (one checkoutData payload per checkout) —
+     * reading the first order's address snapshot is exact, not an
+     * approximation.
+     */
+    protected function extractInvoiceShippingData(Invoice $invoice): array
+    {
+        $firstOrder = $invoice->orders()->first();
+        $shipping = $firstOrder?->addresses()->where('type', 'shipping')->first();
+
+        if (! $shipping) {
+            return [];
+        }
+
+        return [
+            'first_name' => $shipping->first_name ?? '',
+            'last_name' => $shipping->last_name ?? '',
+            'email' => $invoice->user?->email ?? '',
+            'phone_number' => $shipping->phone ?? '',
+            'city' => $shipping->city ?? '',
+            'country' => $shipping->country ?? 'EG',
+            'state' => $shipping->state ?? '',
+            'postal_code' => $shipping->postal_code ?? '',
+            'street' => $shipping->address_line_1 ?? '',
+            'building' => $shipping->address_line_2 ?? '',
+            'floor' => '',
+            'apartment' => '',
+        ];
+    }
+
+    protected function extractInvoiceBillingData(Invoice $invoice): array
+    {
+        $firstOrder = $invoice->orders()->first();
+        $billing = $firstOrder?->addresses()->where('type', 'billing')->first();
+
+        if (! $billing) {
+            return [];
+        }
+
+        return [
+            'first_name' => $billing->first_name ?? '',
+            'last_name' => $billing->last_name ?? '',
+            'email' => $invoice->user?->email ?? '',
             'phone_number' => $billing->phone ?? '',
             'city' => $billing->city ?? '',
             'country' => $billing->country ?? 'EG',

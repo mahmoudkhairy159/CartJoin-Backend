@@ -55,10 +55,11 @@ class OrderResource extends JsonResource
             // Payment module's admin projection so both surfaces agree on the
             // shape; proof_path stays hidden and only has_proof is exposed.
             'payments' => $this->whenLoaded('payments', fn () => PaymentResource::collection($this->payments)),
-            // Set by OrderController via the lazily-resolved
-            // Invoice\App\Contracts\InvoiceLookupInterface — not an Eloquent
-            // relation. Null when no invoice exists yet.
-            'invoice' => $this->invoice_summary ?? null,
+            // 079-multi-vendor-checkout: orders.invoice_id is now a real FK
+            // (Order::invoice() BelongsTo) — no more lazy cross-module
+            // lookup needed.
+            'invoice_id' => $this->invoice_id,
+            'invoice_number' => $this->whenLoaded('invoice', fn () => $this->invoice?->invoice_number),
             'created_at' => $this->created_at,
             'updated_at' => $this->updated_at,
         ];

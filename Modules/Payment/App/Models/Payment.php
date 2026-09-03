@@ -12,6 +12,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\MorphTo;
 use Modules\Currency\App\Models\Currency;
+use Modules\Invoice\App\Models\Invoice;
 use Modules\Order\App\Models\Order;
 use Modules\Payment\App\Enums\PaymentGatewayProvider;
 use Modules\Payment\App\Enums\PaymentStatus;
@@ -30,6 +31,7 @@ class Payment extends Model
     protected $fillable = [
         'tenant_id',
         'order_id',
+        'invoice_id',
         'payment_intent_id',
         'provider',
         'provider_transaction_id',
@@ -73,9 +75,24 @@ class Payment extends Model
         return $this->belongsTo(Tenant::class);
     }
 
+    /**
+     * 079-multi-vendor-checkout: retained for any payment that still
+     * targets a single order directly; checkout-originated payments leave
+     * this null and use `invoice()` instead.
+     */
     public function order(): BelongsTo
     {
         return $this->belongsTo(Order::class);
+    }
+
+    /**
+     * 079-multi-vendor-checkout: the umbrella invoice this payment charges
+     * — the authoritative link for a checkout-originated payment, which may
+     * cover N vendor-split orders in one gateway transaction.
+     */
+    public function invoice(): BelongsTo
+    {
+        return $this->belongsTo(Invoice::class);
     }
 
     public function currency(): BelongsTo

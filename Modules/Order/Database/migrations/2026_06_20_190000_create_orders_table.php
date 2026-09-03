@@ -17,6 +17,15 @@ return new class extends Migration
             $table->unsignedBigInteger('user_id')->nullable();
             $table->foreign('user_id')->references('id')->on('users')->onDelete('set null');
 
+            // 079-multi-vendor-checkout: parent invoice, one per vendor-scoped
+            // order created by one checkout. No FK constraint declared here —
+            // `invoices` does not exist yet at this point in
+            // config('modules.module_order') (Order runs before Invoice); the
+            // constraint itself is added in Invoice's own
+            // create_invoices_table migration once both tables exist.
+            $table->unsignedBigInteger('invoice_id')->nullable();
+            $table->index('invoice_id');
+
             $table->string('order_number');
 
             $table->enum('status', [
@@ -73,13 +82,18 @@ return new class extends Migration
             ])->default('pending');
 
             $table->text('notes')->nullable();
+            // 079-multi-vendor-checkout: no longer unique — one checkout's
+            // idempotency key is now shared by every vendor-split order it
+            // produces (N>1 orders can legitimately carry the same key).
+            // True idempotency dedup moved to invoices.idempotency_key
+            // (unique per tenant), the actual once-per-checkout identity.
+            // Retained here, non-unique, for per-order traceability only.
             $table->string('idempotency_key', 255)->nullable();
             $table->timestamp('placed_at')->nullable();
 
             $table->timestamps();
 
             $table->unique(['tenant_id', 'order_number']);
-            $table->unique(['tenant_id', 'idempotency_key'], 'orders_tenant_idempotency_unique');
             $table->index(['tenant_id', 'status']);
             $table->index(['tenant_id', 'user_id']);
             $table->index(['tenant_id', 'payment_status']);

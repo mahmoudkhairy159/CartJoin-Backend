@@ -8,7 +8,6 @@ use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
-use Modules\Invoice\App\Contracts\InvoiceLookupInterface;
 use Modules\Invoice\App\Contracts\InvoiceNumberGeneratorInterface;
 use Modules\Invoice\App\Contracts\InvoiceServiceInterface;
 use Modules\Invoice\App\Enums\InvoiceNumberingReset;
@@ -26,7 +25,7 @@ use Modules\Order\App\Models\OrderAddress;
 use Modules\Order\App\Models\OrderItem;
 use Modules\Tenant\App\Models\Tenant;
 
-class InvoiceService implements InvoiceServiceInterface, InvoiceLookupInterface
+class InvoiceService implements InvoiceServiceInterface
 {
     public function __construct(
         protected readonly InvoiceRepository $invoiceRepository,
@@ -34,28 +33,39 @@ class InvoiceService implements InvoiceServiceInterface, InvoiceLookupInterface
     ) {}
 
     /**
-     * Transcribe an order's frozen totals into a new, immutable, gaplessly
-     * numbered invoice. Never recomputes order totals — every money value on
-     * the invoice is copied verbatim from `orders`/`order_items` (REQ-078-
-     * 001..004).
+     * 079-multi-vendor-checkout: issues ONE umbrella invoice for N
+     * vendor-split orders produced by a single checkout (N=1 for a
+     * single-vendor cart — the same code path, not a special case). Never
+     * recomputes a total — every money value on the invoice is the verbatim
+     * `bcadd` sum of the passed orders' own already-frozen totals
+     * (REQ-079-005).
      *
-     * Idempotent per (tenant_id, invoiceable): a second call for the same
-     * order (e.g. a replayed queue job) returns the already-issued invoice
-     * instead of allocating a second number.
+     * Called from inside `CheckoutService::checkout()`'s own transaction —
+     * issuance now happens at checkout time, before payment, not as a
+     * queued reaction to `PaymentSucceeded` (that was 078's model; see
+     * `MarkInvoicePaidOnPaymentSucceeded` for what replaced
+     * `IssueInvoiceOnOrderPaid`). Status starts at `ISSUED`, not `PAID` —
+     * payment has not happened yet.
      *
-     * Number allocation (InvoiceNumberGenerator::next()) opens and commits
-     * its own short transaction before this method opens its own separate
-     * short transaction to persist the Invoice + InvoiceItems — the sequence
-     * lock is never held across the (potentially larger) invoice insert, and
-     * neither transaction nests inside the caller's payment-capture
-     * transaction, which has already committed by the time a queued listener
-     * runs this.
+     * Idempotent per (tenant_id, idempotency_key): a second call with the
+     * same key returns the already-issued invoice instead of allocating a
+     * second number. The DB-level unique constraint on
+     * `invoices.idempotency_key` is the actual race guard; the repository
+     * lookup here is a fast-path, not the sole protection.
+     *
+     * @param  list<Order>  $orders  Must be non-empty and share one tenant_id.
      */
-    public function issueForOrder(Order $order): Invoice
+    public function issueForOrders(array $orders, int $userId, string $idempotencyKey): Invoice
     {
-        $tenantId = (int) $order->tenant_id;
+        if ($orders === []) {
+            throw new \InvalidArgumentException('issueForOrders() requires at least one order.');
+        }
 
-        $existing = $this->invoiceRepository->findByInvoiceable(Order::class, (int) $order->id, $tenantId);
+        $tenantId = (int) $orders[0]->tenant_id;
+
+        $existing = Invoice::where('tenant_id', $tenantId)
+            ->where('idempotency_key', $idempotencyKey)
+            ->first();
 
         if ($existing !== null) {
             return $existing;
@@ -63,36 +73,55 @@ class InvoiceService implements InvoiceServiceInterface, InvoiceLookupInterface
 
         $invoiceNumber = $this->numberGenerator->next($tenantId, InvoiceSeries::STANDARD->value);
 
-        return DB::transaction(function () use ($order, $tenantId, $invoiceNumber): Invoice {
-            $billingSnapshot = $this->buildBillingSnapshot($order);
+        return DB::transaction(function () use ($orders, $tenantId, $userId, $idempotencyKey, $invoiceNumber): Invoice {
+            $firstOrder = $orders[0];
+
+            $subtotal = '0.00';
+            $discountTotal = '0.00';
+            $taxTotal = '0.00';
+            $shippingTotal = '0.00';
+            $grandTotal = '0.00';
+
+            foreach ($orders as $order) {
+                $subtotal = bcadd($subtotal, (string) $order->subtotal, 2);
+                $discountTotal = bcadd($discountTotal, (string) $order->discount_total, 2);
+                $taxTotal = bcadd($taxTotal, (string) $order->tax_total, 2);
+                $shippingTotal = bcadd($shippingTotal, (string) $order->shipping_total, 2);
+                $grandTotal = bcadd($grandTotal, (string) $order->grand_total, 2);
+            }
+
+            $billingSnapshot = $this->buildBillingSnapshot($firstOrder);
             $issuerSnapshot = $this->buildIssuerSnapshot($tenantId);
 
             $invoice = $this->invoiceRepository->create([
                 'tenant_id' => $tenantId,
                 'invoice_number' => $invoiceNumber,
                 'series' => InvoiceSeries::STANDARD->value,
-                'invoiceable_type' => Order::class,
-                'invoiceable_id' => $order->id,
-                'user_id' => $order->user_id,
-                'currency_id' => $order->currency_id,
-                'subtotal' => (string) $order->subtotal,
-                'discount_total' => (string) $order->discount_total,
-                'tax_total' => (string) $order->tax_total,
-                'shipping_total' => (string) $order->shipping_total,
-                'grand_total' => (string) $order->grand_total,
-                'tax_rate' => $this->effectiveTaxRate($order),
+                'invoiceable_type' => null,
+                'invoiceable_id' => null,
+                'user_id' => $userId,
+                'idempotency_key' => $idempotencyKey,
+                'currency_id' => $firstOrder->currency_id,
+                'subtotal' => $subtotal,
+                'discount_total' => $discountTotal,
+                'tax_total' => $taxTotal,
+                'shipping_total' => $shippingTotal,
+                'grand_total' => $grandTotal,
+                'tax_rate' => $this->blendedTaxRate($subtotal, $discountTotal, $taxTotal),
                 'billing_snapshot' => $billingSnapshot,
                 'issuer_snapshot' => $issuerSnapshot,
-                'status' => InvoiceStatus::PAID,
+                'status' => InvoiceStatus::ISSUED,
                 'issued_at' => now(),
-                'paid_at' => $order->paid_at ?? now(),
             ]);
 
-            $this->transcribeItems($invoice, $order);
+            foreach ($orders as $order) {
+                $this->transcribeItems($invoice, $order);
+                Order::where('id', $order->id)->update(['invoice_id' => $invoice->id]);
+            }
 
-            InvoiceIssued::dispatch($invoice->fresh(['items']));
+            InvoiceIssued::dispatch($invoice->fresh(['items', 'orders']));
 
-            return $invoice->fresh(['items']);
+            return $invoice->fresh(['items', 'orders']);
         });
     }
 
@@ -146,15 +175,21 @@ class InvoiceService implements InvoiceServiceInterface, InvoiceLookupInterface
         return $items;
     }
 
-    protected function effectiveTaxRate(Order $order): string
+    /**
+     * A single headline rate blended across every order on the invoice —
+     * a display convenience only; `invoice_items.tax_rate` (per-line,
+     * transcribed in `transcribeItems()`) is what actually matters for tax
+     * reporting.
+     */
+    protected function blendedTaxRate(string $subtotal, string $discountTotal, string $taxTotal): string
     {
-        $taxableBase = bcsub((string) $order->subtotal, (string) $order->discount_total, 2);
+        $taxableBase = bcsub($subtotal, $discountTotal, 2);
 
         if (bccomp($taxableBase, '0', 2) <= 0) {
             return '0.00';
         }
 
-        return bcadd(bcmul(bcdiv((string) $order->tax_total, $taxableBase, 4), '100', 4), '0', 2);
+        return bcadd(bcmul(bcdiv($taxTotal, $taxableBase, 4), '100', 4), '0', 2);
     }
 
     /**
@@ -292,45 +327,5 @@ class InvoiceService implements InvoiceServiceInterface, InvoiceLookupInterface
         $settings->update($data);
 
         return $settings->fresh();
-    }
-
-    /**
-     * {@inheritDoc}
-     */
-    public function summaryForOrder(int $orderId, int $tenantId): ?array
-    {
-        $invoice = $this->invoiceRepository->findByInvoiceable(Order::class, $orderId, $tenantId);
-
-        return $invoice === null ? null : $this->toSummary($invoice);
-    }
-
-    /**
-     * {@inheritDoc}
-     */
-    public function summariesForOrders(array $orderIds, int $tenantId): array
-    {
-        if ($orderIds === []) {
-            return [];
-        }
-
-        return Invoice::where('tenant_id', $tenantId)
-            ->where('invoiceable_type', Order::class)
-            ->whereIn('invoiceable_id', $orderIds)
-            ->get()
-            ->mapWithKeys(fn (Invoice $invoice): array => [(int) $invoice->invoiceable_id => $this->toSummary($invoice)])
-            ->all();
-    }
-
-    /**
-     * @return array{invoice_number: string, status: int, status_label: string, pdf_ready: bool}
-     */
-    protected function toSummary(Invoice $invoice): array
-    {
-        return [
-            'invoice_number' => $invoice->invoice_number,
-            'status' => $invoice->status?->value,
-            'status_label' => $invoice->status?->label(),
-            'pdf_ready' => ! empty($invoice->pdf_path),
-        ];
     }
 }

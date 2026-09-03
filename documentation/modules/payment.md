@@ -3,6 +3,28 @@
 > **Project Context Note:** This project is a Laravel Modular Monolith Multitenancy E-commerce Marketplace using a Single Shared Database. Vendor admins have their own guard and can manage only their assigned vendor and tenant data. Vendors and vendor admins can belong to multiple tenants. All architecture, workflows, permissions, and module planning must respect these relationships and enforce strict tenant isolation.
 
 > **Status:** Implemented — gateway configuration (COD, bank transfer, Paymob), webhook-driven state transitions, idempotent event processing, manual capture (approve/reject/proof upload), zero-total settlement via `system_credit`, and the four-surface API (admin/tenant/user/webhook) are built. Vendor surface is **not** wired (no vendor routes/controllers). See the [Module Status Matrix](../README.md#module-status-matrix).
+>
+> **Update (2026-09-04, spec `079-multi-vendor-checkout`):**
+> `PaymentInitiatorInterface::initiate()` and `PaymentServiceInterface::
+> initiate()` now take an **`Invoice`**, not an `Order` — a
+> checkout-originated payment charges the umbrella invoice once, covering
+> every one of its N vendor-split orders in a single gateway transaction.
+> `payments`/`payment_intents` gained a nullable `invoice_id` (the new
+> authoritative link for these rows) and `order_id` became nullable.
+> `initiateOnline()`/`initiateManual()` now update **all** child orders'
+> `payment_status` via `$invoice->orders()->update(...)`, not one order.
+> The pre-existing `ensureZeroTotalSettlement(Order $order)` public method
+> is **untouched** (still order-based, kept for backward compatibility);
+> the new invoice-level zero-total path is a separate
+> `initiateZeroTotalForInvoice()`. A gateway "refunded" webhook against an
+> invoice-level payment does **not** auto-attribute to a specific child
+> order (no order to resolve to) — see `PaymentService::
+> transitionToRefunded()`'s docblock; refunds against a multi-order
+> invoice go through Invoice's own
+> `POST /invoices/{invoice}/orders/{order}/cancel` → `RefundService` path
+> instead. See [order.md](order.md) and [invoice.md](invoice.md) for the
+> full picture, and `specs/079-multi-vendor-checkout/tasks.md`'s
+> Implementation Status note for what shipped vs. what's pending.
 
 ## 1. Metadata
 

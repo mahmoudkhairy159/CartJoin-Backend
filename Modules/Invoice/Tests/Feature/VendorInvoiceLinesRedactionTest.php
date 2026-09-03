@@ -9,6 +9,8 @@ use Modules\Invoice\App\Contracts\InvoiceServiceInterface;
 use Modules\Invoice\App\Http\Resources\Vendor\Invoice\BaseInvoiceResource;
 use Modules\Invoice\App\Repositories\InvoiceRepository;
 use Modules\Invoice\Tests\Feature\Concerns\BuildsInvoiceFixtures;
+use Modules\Order\App\Models\Order;
+use Modules\Order\App\Models\OrderItem;
 use Modules\Product\App\Models\Product;
 use Modules\Tenant\App\Models\Tenant;
 use Modules\Vendor\App\Models\Vendor;
@@ -49,7 +51,7 @@ class VendorInvoiceLinesRedactionTest extends TestCase
             ['line_total' => '60.00', 'product_id' => (int) $productA->id, 'vendor_id' => (int) $vendorA->id],
             ['line_total' => '40.00', 'product_id' => (int) $productB->id, 'vendor_id' => (int) $vendorB->id],
         ]);
-        $invoice = $this->invoices->issueForOrder($order->fresh());
+        $invoice = $this->invoices->issueForOrders([$order->fresh()], (int) $order->user_id, 'idem-vred-001');
 
         $asVendorA = $this->invoiceRepository->findForVendor((int) $vendorA->id, $this->tenantId, (int) $invoice->id);
         $asVendorB = $this->invoiceRepository->findForVendor((int) $vendorB->id, $this->tenantId, (int) $invoice->id);
@@ -76,7 +78,7 @@ class VendorInvoiceLinesRedactionTest extends TestCase
         $this->createOrderItems($order, [
             ['line_total' => '60.00', 'product_id' => (int) $productA->id, 'vendor_id' => (int) $vendorA->id],
         ]);
-        $invoice = $this->invoices->issueForOrder($order->fresh());
+        $invoice = $this->invoices->issueForOrders([$order->fresh()], (int) $order->user_id, 'idem-vred-002');
         $invoice->forceFill(['billing_snapshot' => array_merge($invoice->billing_snapshot ?? [], [
             'email' => 'buyer@example.com',
             'phone' => '+15551234567',
@@ -102,7 +104,7 @@ class VendorInvoiceLinesRedactionTest extends TestCase
         $this->createOrderItems($order, [
             ['line_total' => '60.00', 'product_id' => (int) $productA->id, 'vendor_id' => (int) $vendorA->id],
         ]);
-        $invoice = $this->invoices->issueForOrder($order->fresh());
+        $invoice = $this->invoices->issueForOrders([$order->fresh()], (int) $order->user_id, 'idem-vred-003');
 
         $otherTenant = Tenant::factory()->create();
 
@@ -111,9 +113,9 @@ class VendorInvoiceLinesRedactionTest extends TestCase
         $this->assertNull($found);
     }
 
-    private function skuOf(Product $product, \Modules\Order\App\Models\Order $order): string
+    private function skuOf(Product $product, Order $order): string
     {
-        return \Modules\Order\App\Models\OrderItem::where('order_id', $order->id)
+        return OrderItem::where('order_id', $order->id)
             ->where('product_id', $product->id)
             ->value('sku');
     }

@@ -15,6 +15,7 @@ use Illuminate\Database\Eloquent\Relations\MorphTo;
 use Modules\Currency\App\Models\Currency;
 use Modules\Invoice\App\Enums\InvoiceStatus;
 use Modules\Invoice\App\Filters\InvoiceFilter;
+use Modules\Order\App\Models\Order;
 use Modules\Tenant\App\Models\Tenant;
 use Modules\User\App\Models\User;
 
@@ -32,6 +33,7 @@ class Invoice extends Model
         'invoiceable_type',
         'invoiceable_id',
         'user_id',
+        'idempotency_key',
         'currency_id',
         'subtotal',
         'discount_total',
@@ -96,5 +98,15 @@ class Invoice extends Model
     public function creditNotes(): HasMany
     {
         return $this->hasMany(CreditNote::class);
+    }
+
+    /**
+     * 079-multi-vendor-checkout: the umbrella invoice's per-vendor child
+     * orders (1..N per checkout). This, not `invoiceable`, is the mechanism
+     * linking an Invoice to the Orders it was issued for.
+     */
+    public function orders(): HasMany
+    {
+        return $this->hasMany(Order::class);
     }
 }

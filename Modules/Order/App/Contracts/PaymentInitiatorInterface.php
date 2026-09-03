@@ -4,23 +4,25 @@ declare(strict_types=1);
 
 namespace Modules\Order\App\Contracts;
 
+use Modules\Invoice\App\Models\Invoice;
 use Modules\Order\App\DTOs\PaymentInitiationResult;
-use Modules\Order\App\Models\Order;
 
 /**
  * Consumer-owned port for Payment (051) to bind to.
  *
- * Order defines this interface because Payment does not exist yet.
- * When 051-payment implements a concrete PaymentService, it binds to
- * this interface in its own ServiceProvider.
+ * Order defines this interface; Payment binds to it in its own
+ * ServiceProvider.
+ *
+ * 079-multi-vendor-checkout: initiates against the umbrella Invoice, not a
+ * single Order — one checkout produces N vendor-split orders under one
+ * invoice, and exactly one payment charges the invoice's grand total.
  */
 interface PaymentInitiatorInterface
 {
     /**
-     * Initiate payment for the given order.
-     *
+     * Initiate payment for the given invoice.
      *
      * @throws \RuntimeException
      */
-    public function initiate(Order $order): PaymentInitiationResult;
+    public function initiate(Invoice $invoice): PaymentInitiationResult;
 }

@@ -8,6 +8,7 @@ use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
+use Modules\Invoice\App\Models\Invoice;
 use Modules\Order\App\DTOs\PaymentInitiationResult;
 use Modules\Order\App\Models\Order;
 use Modules\Payment\App\Models\Payment;
@@ -19,7 +20,10 @@ use Modules\Payment\App\Models\PaymentGateway;
 interface PaymentServiceInterface
 {
     /**
-     * Initiate payment for a given order.
+     * 079-multi-vendor-checkout: initiate payment for a given invoice — one
+     * payment now covers all of the invoice's N vendor-split orders (a
+     * single-vendor checkout's invoice has exactly one order, the N=1 case
+     * of the same model).
      *
      * Delegates to the tenant's active gateway driver based on
      * capabilities()->kind (manual vs online). When $provider is given it must
@@ -27,12 +31,13 @@ interface PaymentServiceInterface
      * InvalidArgumentException is thrown — a customer's chosen payment method
      * is never silently swapped for another.
      */
-    public function initiate(Order $order, ?string $provider = null): PaymentInitiationResult;
+    public function initiate(Invoice $invoice, ?string $provider = null): PaymentInitiationResult;
 
     /**
-     * Resolve a customer's own order (404-safe, tenant + owner scoped) and
-     * initiate payment for it. Keeps order-ownership lookup inside the
-     * service layer instead of the controller (ARCH-001).
+     * Resolve a customer's own order (404-safe, tenant + owner scoped),
+     * then initiate payment for its parent invoice. Keeps
+     * order-ownership lookup inside the service layer instead of the
+     * controller (ARCH-001).
      */
     public function initiateForCustomerOrder(int $orderId, int $tenantId, int $userId, ?string $provider = null): PaymentInitiationResult;
 

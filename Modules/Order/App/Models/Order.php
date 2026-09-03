@@ -12,6 +12,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Modules\Currency\App\Models\Currency;
+use Modules\Invoice\App\Models\Invoice;
 use Modules\Order\App\Enums\OrderStatus;
 use Modules\Order\App\Enums\PaymentStatus;
 use Modules\Order\App\Enums\ShippingStatus;
@@ -32,6 +33,7 @@ class Order extends Model
     protected $fillable = [
         'tenant_id',
         'user_id',
+        'invoice_id',
         'order_number',
         'status',
         'currency_id',
@@ -89,6 +91,16 @@ class Order extends Model
     public function user(): BelongsTo
     {
         return $this->belongsTo(User::class);
+    }
+
+    /**
+     * 079-multi-vendor-checkout: the umbrella invoice this (now always
+     * single-vendor) order belongs to. Every order created via checkout has
+     * exactly one parent invoice.
+     */
+    public function invoice(): BelongsTo
+    {
+        return $this->belongsTo(Invoice::class);
     }
 
     public function items(): HasMany

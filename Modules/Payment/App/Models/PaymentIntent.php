@@ -10,6 +10,7 @@ use EloquentFilter\Filterable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Modules\Invoice\App\Models\Invoice;
 use Modules\Order\App\Models\Order;
 use Modules\Payment\App\Enums\PaymentIntentStatus;
 use Modules\Payment\App\Filters\PaymentIntentFilter;
@@ -27,6 +28,7 @@ class PaymentIntent extends Model
     protected $fillable = [
         'tenant_id',
         'order_id',
+        'invoice_id',
         'provider',
         'provider_intent_id',
         'amount',
@@ -57,5 +59,10 @@ class PaymentIntent extends Model
     public function order(): BelongsTo
     {
         return $this->belongsTo(Order::class);
+    }
+
+    public function invoice(): BelongsTo
+    {
+        return $this->belongsTo(Invoice::class);
     }
 }

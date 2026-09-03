@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Invoice\App\Jobs;
 
+use Barryvdh\DomPDF\PDF;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
@@ -57,7 +58,7 @@ class RenderCreditNotePdfJob implements ShouldQueue
         }
 
         try {
-            /** @var \Barryvdh\DomPDF\PDF $pdf */
+            /** @var PDF $pdf */
             $pdf = $pdfFacadeClass::loadView('invoice::pdf.credit-note', [
                 'creditNote' => $creditNote,
                 'locale' => (string) config('app.locale', 'en'),
