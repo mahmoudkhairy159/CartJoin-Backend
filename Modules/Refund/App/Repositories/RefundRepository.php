@@ -39,13 +39,19 @@ class RefundRepository extends CustomBaseRepository
 
     public function findGlobal(int $id): ?Refund
     {
-        return Refund::where('id', $id)->first();
+        return Refund::query()
+            ->with(['items', 'statusHistory'])
+            ->find($id);
     }
 
     public function listGlobal(array $filters = [], int $perPage = 15): LengthAwarePaginator
     {
         // Platform-admin surface only — deliberately unscoped by tenant.
-        return Refund::filter($filters)
+        // `currency` rides along so rows can render the currency code without
+        // N+1 lookups; the resource embeds it conditionally (whenLoaded).
+        return Refund::query()
+            ->with('currency:id,code,symbol')
+            ->filter($filters)
             ->latest()
             ->paginate($perPage);
     }
