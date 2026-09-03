@@ -11,10 +11,12 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Modules\Currency\App\Models\Currency;
 use Modules\Order\App\Enums\OrderStatus;
 use Modules\Order\App\Enums\PaymentStatus;
 use Modules\Order\App\Enums\ShippingStatus;
 use Modules\Order\App\Filters\OrderFilter;
+use Modules\Payment\App\Models\Payment;
 use Modules\Tenant\App\Models\Tenant;
 use Modules\User\App\Models\User;
 
@@ -79,6 +81,11 @@ class Order extends Model
         return $this->belongsTo(Tenant::class);
     }
 
+    public function currency(): BelongsTo
+    {
+        return $this->belongsTo(Currency::class);
+    }
+
     public function user(): BelongsTo
     {
         return $this->belongsTo(User::class);
@@ -102,5 +109,16 @@ class Order extends Model
     public function notes(): HasMany
     {
         return $this->hasMany(OrderNote::class, 'order_id');
+    }
+
+    /**
+     * Cross-module money trail for the admin surfaces. Orders carries no
+     * payments eager-load today; the platform-admin OrderResource embeds it
+     * with `whenLoaded('payments')` so the detail response stays free of the
+     * extra query on the list endpoint.
+     */
+    public function payments(): HasMany
+    {
+        return $this->hasMany(Payment::class, 'order_id');
     }
 }

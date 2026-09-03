@@ -32,7 +32,7 @@ class OrderController extends Controller
     public function index(Request $request): JsonResponse
     {
         $filters = $request->query();
-        $paginator = $this->orderService->getAll(filters: $filters, with: ['user', 'items', 'statusHistory']);
+        $paginator = $this->orderService->getAll(filters: $filters, with: ['currency', 'user', 'items', 'statusHistory']);
 
         return $this->successResponse(
             new OrderCollection($paginator),
@@ -41,11 +41,13 @@ class OrderController extends Controller
     }
 
     /**
-     * Show a single order (cross-tenant read-only).
+     * Show a single order (cross-tenant read-only). `payments` is eager-loaded
+     * so the response embeds the order's complete money trail in the same
+     * request — the admin Payments list pages it separately for the global view.
      */
     public function show(int $id): JsonResponse
     {
-        $order = $this->orderService->findOneById($id, ['user', 'items', 'addresses', 'statusHistory', 'notes']);
+        $order = $this->orderService->findOneById($id, ['currency', 'user', 'items', 'addresses', 'statusHistory', 'notes', 'payments']);
 
         return $this->successResponse(
             new OrderResource($order),

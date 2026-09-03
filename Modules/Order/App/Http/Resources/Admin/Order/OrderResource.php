@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Modules\Order\App\Http\Resources\Admin\Order;
 
 use Illuminate\Http\Resources\Json\JsonResource;
+use Modules\Payment\App\Http\Resources\Admin\Payment\PaymentResource;
 
 class OrderResource extends JsonResource
 {
@@ -33,6 +34,12 @@ class OrderResource extends JsonResource
             'wallet_total' => $this->wallet_total,
             'external_payment_due' => $this->external_payment_due,
             'currency_id' => $this->currency_id,
+            'currency' => $this->whenLoaded('currency', fn () => $this->currency ? [
+                'id' => $this->currency->id,
+                'name' => $this->currency->name,
+                'code' => $this->currency->code,
+                'symbol' => $this->currency->symbol,
+            ] : null),
             'placed_at' => $this->placed_at,
             'user' => $this->whenLoaded('user', fn () => [
                 'id' => $this->user?->id,
@@ -44,6 +51,10 @@ class OrderResource extends JsonResource
             'addresses' => $this->whenLoaded('addresses', fn () => OrderAddressResource::collection($this->addresses)),
             'status_history' => $this->whenLoaded('statusHistory'),
             'notes' => $this->whenLoaded('notes'),
+            // Embedded money trail (show endpoint eager-loads it). Reuses the
+            // Payment module's admin projection so both surfaces agree on the
+            // shape; proof_path stays hidden and only has_proof is exposed.
+            'payments' => $this->whenLoaded('payments', fn () => PaymentResource::collection($this->payments)),
             'created_at' => $this->created_at,
             'updated_at' => $this->updated_at,
         ];

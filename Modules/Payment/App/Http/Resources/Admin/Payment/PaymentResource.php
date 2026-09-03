@@ -30,9 +30,17 @@ class PaymentResource extends JsonResource
             'id' => $this->id,
             'tenant_id' => $this->tenant_id,
             'order_id' => $this->order_id,
+            'payment_intent_id' => $this->payment_intent_id,
             'provider' => $provider,
             'provider_transaction_id' => $this->provider_transaction_id,
             'amount' => (string) $this->amount,
+            'currency_id' => $this->currency_id,
+            'currency' => $this->whenLoaded('currency', fn () => $this->currency ? [
+                'id' => $this->currency->id,
+                'name' => $this->currency->name,
+                'code' => $this->currency->code,
+                'symbol' => $this->currency->symbol,
+            ] : null),
             'status' => $status,
             'refunded_amount' => (string) $this->refunded_amount,
             'paid_at' => $this->paid_at?->toIso8601String(),
@@ -40,6 +48,12 @@ class PaymentResource extends JsonResource
             'metadata' => $this->metadata,
             // proof_path is hidden on the model and never serialized as a URL.
             'has_proof' => ! empty($this->resource->getRawOriginal('proof_path')),
+            // Embedded owner context (list endpoint eager-loads `order`).
+            'order' => $this->whenLoaded('order', fn () => $this->order ? [
+                'id' => $this->order->id,
+                'order_number' => $this->order->order_number,
+                'user_id' => $this->order->user_id,
+            ] : null),
             'created_at' => $this->created_at?->toIso8601String(),
             'updated_at' => $this->updated_at?->toIso8601String(),
         ];

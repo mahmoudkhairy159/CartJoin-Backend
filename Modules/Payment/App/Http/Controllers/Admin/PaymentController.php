@@ -32,6 +32,9 @@ class PaymentController extends Controller
      * `X-Tenant-ID` defaulting to 0, which matched no tenant and so always
      * returned an empty page. Narrowing to one tenant is done with the
      * `tenantId` filter, not a header.
+     *
+     * `order` and `currency` are eager-loaded so every row can name its order
+     * and currency without N+1 lookups.
      */
     public function index(Request $request): JsonResponse
     {

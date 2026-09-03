@@ -37,7 +37,9 @@ class PaymentRepository extends CustomBaseRepository
 
     public function findByIdGlobal(int $id): Payment
     {
-        return Payment::where('id', $id)->firstOrFail();
+        return Payment::query()
+            ->with(['order:id,order_number,user_id', 'currency:id,code,symbol'])
+            ->findOrFail($id);
     }
 
     public function findByIdGlobalForUpdate(int $id): Payment
@@ -49,7 +51,11 @@ class PaymentRepository extends CustomBaseRepository
     {
         // Platform-admin surface only — deliberately unscoped by tenant.
         // Narrow with the `tenantId` filter when a single tenant is wanted.
-        return Payment::filter($filters)
+        // `order` (number + owner id) and `currency` ride along so the list
+        // renders without N+1 lookups; the resource embeds them conditionally.
+        return Payment::query()
+            ->with(['order:id,order_number,user_id', 'currency:id,code,symbol'])
+            ->filter($filters)
             ->latest()
             ->paginate($perPage);
     }
