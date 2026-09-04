@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Area\Database\Seeders;
 
-use Database\Seeders\Concerns\ReportsSeederStatistics;
+use Modules\Core\Database\Seeders\Concerns\ReportsSeederStatistics;
 use Illuminate\Database\Seeder;
 use Modules\Area\App\Models\Country;
 use Modules\Currency\App\Models\Currency;

@@ -1,16 +1,15 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Modules\Currency\Database\Seeders;
 
 use Illuminate\Database\Seeder;
 
 class CurrencyDatabaseSeeder extends Seeder
 {
-    /**
-     * Run the database seeds.
-     */
     public function run(): void
     {
-        // $this->call([]);
+        $this->call(CurrencySeeder::class);
     }
 }

@@ -1,26 +1,18 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Modules\Admin\Database\Seeders;
 
-use Database\Seeders\Concerns\ReportsSeederStatistics;
 use Illuminate\Database\Seeder;
 
 class AdminDatabaseSeeder extends Seeder
 {
-    use ReportsSeederStatistics;
-
-    /**
-     * Run the database seeds.
-     */
     public function run(): void
     {
-        $seeders = [
-
-        ];
-        $this->call($seeders);
-
-        $this->seedStatistics('AdminDatabaseSeeder', [
-            'Child seeder classes invoked' => count($seeders),
+        $this->call([
+            RoleSeeder::class,
+            AdminSeeder::class,
         ]);
     }
 }

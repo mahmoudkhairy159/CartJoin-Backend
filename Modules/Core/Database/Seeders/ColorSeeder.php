@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Core\Database\Seeders;
 
-use Database\Seeders\Concerns\ReportsSeederStatistics;
+use Modules\Core\Database\Seeders\Concerns\ReportsSeederStatistics;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\DB;
 use Modules\Core\App\Models\Color;

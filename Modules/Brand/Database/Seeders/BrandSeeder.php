@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Brand\Database\Seeders;
 
-use Database\Seeders\Concerns\ReportsSeederStatistics;
+use Modules\Core\Database\Seeders\Concerns\ReportsSeederStatistics;
 use Illuminate\Database\Seeder;
 use Modules\Brand\App\Models\Brand;
 use Modules\Tenant\App\Models\Tenant;

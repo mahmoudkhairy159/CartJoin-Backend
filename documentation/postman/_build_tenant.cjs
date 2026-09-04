@@ -1244,9 +1244,8 @@ const collection = {
       'StoreProviderRateQuoteRequest: provider_id (required, exists in shipping_providers),',
       'currency_id (required, exists in currencies), amount (required, numeric >= 0),',
       'shipment_id (nullable int), expires_at (date after now), metadata (array).',
-      'List filters honored: providerId, dateRange — the controller also forwards search/isActive',
-      'but ProviderRateQuoteFilter has no handlers for them (silently ignored) and the table has no',
-      'is_active column. Paginated 15/page.',
+      'List filters: search (provider code/name + tenant name/code), providerId, dateRange.',
+      'isActive is not a column on this table and is ignored if sent. Paginated 15/page.',
       'Tenant-scoped endpoint. Cross-tenant resource access returns 404, not 403.'
     ].join('\n')),
     folder('Gift Cards', [

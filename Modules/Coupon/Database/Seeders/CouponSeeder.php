@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace Modules\Coupon\Database\Seeders;
 
-use Database\Seeders\Concerns\ReportsSeederStatistics;
-use Database\Seeders\Concerns\SeedsWithUtcTimestamps;
+use Modules\Core\Database\Seeders\Concerns\ReportsSeederStatistics;
+use Modules\Core\Database\Seeders\Concerns\SeedsWithUtcTimestamps;
 use Illuminate\Database\Seeder;
 use Modules\Coupon\App\Enums\CouponType;
 use Modules\Coupon\App\Models\Coupon;

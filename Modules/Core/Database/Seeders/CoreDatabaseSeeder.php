@@ -1,26 +1,19 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Modules\Core\Database\Seeders;
 
-use Database\Seeders\Concerns\ReportsSeederStatistics;
 use Illuminate\Database\Seeder;
 
 class CoreDatabaseSeeder extends Seeder
 {
-    use ReportsSeederStatistics;
-
-    /**
-     * Run the database seeds.
-     */
     public function run(): void
     {
-        $seeders = [
-
-        ];
-        $this->call($seeders);
-
-        $this->seedStatistics('CoreDatabaseSeeder', [
-            'Child seeder classes invoked' => count($seeders),
+        $this->call([
+            CoreConfigSeeder::class,
+            ColorSeeder::class,
+            TagSeeder::class,
         ]);
     }
 }

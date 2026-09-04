@@ -1,19 +1,18 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Modules\Tenant\Database\Seeders;
 
-use Database\Seeders\Concerns\ReportsSeederStatistics;
 use Illuminate\Database\Seeder;
 
 class TenantDatabaseSeeder extends Seeder
 {
-    use ReportsSeederStatistics;
-
-    /**
-     * Run the database seeds.
-     */
     public function run(): void
     {
-
+        $this->call([
+            TenantSeeder::class,
+            TenantBranchSeeder::class,
+        ]);
     }
 }

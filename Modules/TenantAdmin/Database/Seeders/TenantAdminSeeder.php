@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace Modules\TenantAdmin\Database\Seeders;
 
-use Database\Seeders\Concerns\ReportsSeederStatistics;
-use Database\Seeders\Data\EgyptEcommerceCorporates;
+use Modules\Core\Database\Seeders\Concerns\ReportsSeederStatistics;
+use Modules\Core\Database\Seeders\Data\EgyptEcommerceCorporates;
 use Faker\Factory as Faker;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Str;

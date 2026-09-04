@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace Modules\Vendor\Database\Seeders;
 
-use Database\Seeders\Concerns\ReportsSeederStatistics;
-use Database\Seeders\Data\EgyptEcommerceCorporates;
+use Modules\Core\Database\Seeders\Concerns\ReportsSeederStatistics;
+use Modules\Core\Database\Seeders\Data\EgyptEcommerceCorporates;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;

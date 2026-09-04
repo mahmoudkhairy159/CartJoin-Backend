@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace Modules\Refund\Database\Seeders;
 
-use Database\Seeders\Concerns\ReportsSeederStatistics;
-use Database\Seeders\Concerns\SeedsWithUtcTimestamps;
+use Modules\Core\Database\Seeders\Concerns\ReportsSeederStatistics;
+use Modules\Core\Database\Seeders\Concerns\SeedsWithUtcTimestamps;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\DB;
 use Modules\Order\App\Enums\OrderStatus;
