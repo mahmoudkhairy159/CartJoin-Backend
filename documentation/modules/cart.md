@@ -2,20 +2,23 @@
 
 > **Project Context Note:** This project is a Laravel Modular Monolith Multitenancy E-commerce Marketplace using a Single Shared Database. Vendor admins have their own guard and can manage only their assigned vendor and tenant data. Vendors and vendor admins can belong to multiple tenants. All architecture, workflows, permissions, and module planning must respect these relationships and enforce strict tenant isolation.
 
-> **Status:** Implemented — fully functional User-guard surface (7 actions). No Admin/Tenant/Vendor surface (correct for MVP; Phase 2 per this doc). See the [Module Status Matrix](../README.md#module-status-matrix).
+> **Status:** Implemented — fully functional User-guard surface (12 actions). No Admin/Tenant/Vendor surface (correct for MVP; Phase 2 per this doc). See the [Module Status Matrix](../README.md#module-status-matrix).
 
 **Namespace**: `Modules\Cart`
 **Guard**: `auth:user-api` (User) — only authenticated users can have a cart
 **Route file**: `user-api.php`
-**Priority**: P1 — core shopping module; depends on Product, Pricing, Inventory (hard), Coupon and Shipping (lazy optional ports), Currency
+**Priority**: P1 — core shopping module; depends on Product, Pricing, Inventory, Currency (hard), Coupon, Shipping, GiftCard and Loyalty (lazy optional ports); consumed by Order's `CheckoutService` and Wallet's checkout service
 
 ## Responsibility
 
 Manages User shopping carts: line items referencing product variants,
 server-authoritative price snapshots via `PriceResolverInterface` on every mutation,
-coupon application, shipping estimation, and cart expiry. Serves as the checkout
-entry point — the `CheckoutService` (in the Order module) reads the cart and calls
-`validate()` before creating an order.
+coupon, gift-card and loyalty-tender application, shipping estimation, and cart
+expiry. Serves as the checkout entry point — `CheckoutService` (Order module)
+reads the cart, calls `validate()` for readiness, and calls `clearAfterCheckout()`
+inside the placement transaction (so a rollback restores the cart). Wallet's
+checkout service reads the tender snapshot via `CartContextInterface::
+activePayableContext()`.
 
 **Only authenticated users can have a cart.** There is no guest/session cart
 support — `carts.user_id` is NOT NULL and there is no `session_id` column.
@@ -33,13 +36,13 @@ is explicitly out of scope (see Business Rules).
 
 | Layer | Details |
 |---|---|
-| **Contracts** | `CartServiceInterface extends BaseServiceInterface` (bound in `CartServiceProvider::registerServices()`), `CouponEligibilityInterface`, `ShippingEstimatorInterface` (both lazy, resolved from the container — missing bindings yield `FeatureUnavailableException` → clean 422) |
-| **Service** | `CartService extends BaseService implements CartServiceInterface` — injects `CartRepository`, `CartItemRepository`, `PriceResolverInterface`, `InventoryServiceInterface`, `Container` |
+| **Contracts** | `CartServiceInterface extends BaseServiceInterface`, `CartContextInterface` (the Wallet-facing checkout snapshot), both bound to `CartService` in `CartServiceProvider::registerServices()`; `CouponEligibilityInterface`, `ShippingEstimatorInterface` (lazy, resolved from the container — missing bindings yield `FeatureUnavailableException` → clean 422) |
+| **Service** | `CartService extends BaseService implements CartServiceInterface, CartContextInterface` — injects `CartRepository`, `CartItemRepository`, `PriceResolverInterface`, `InventoryServiceInterface`, `CurrencyServiceInterface`, `Container` |
 | **Repositories** | `CartRepository`, `CartItemRepository` (both extend `CustomBaseRepository`) — injected as concrete classes, not via repository interfaces |
 | **DTOs** | `CartValidationResult` (readonly, `fromIssues()`, issue codes: `variant-deleted`, `variant-inactive`, `product-inactive`, `product-cross-tenant`, `insufficient-stock`), `AddItemResult` (readonly: `item`, `wasCreated`, `adjustment`, `inventoryChecked`), `UpdateItemResult` (readonly: `item`, `adjustment`, `inventoryChecked`) |
 | **Exceptions** | `CartItemNotFoundException extends RuntimeException`, `FeatureUnavailableException` |
-| **Jobs** | `ExpireCartsJob` — scheduled every 15 minutes from `CartServiceProvider::boot()` |
-| **Requests** | `StoreCartItemRequest`, `UpdateCartItemRequest`, `ApplyCouponRequest`, `ShippingEstimateRequest` (all `User/`, extending `BaseFormRequest`) |
+| **Jobs** | `ExpireCartsJob` (tenant-scoped, wrapped in `FanOutTenantsJob`) — scheduled every 15 minutes via `CartServiceProvider::configureSchedules()` |
+| **Requests** | `StoreCartItemRequest`, `UpdateCartItemRequest`, `ApplyCouponRequest`, `ApplyGiftCardRequest`, `PreviewLoyaltyRedemptionRequest`, `ApplyLoyaltyRedemptionRequest`, `ShippingEstimateRequest` (all `User/`, extending `BaseFormRequest`) |
 | **Resources** | `CartResource`, `CartItemResource` (under `App/resources/User/Cart/`) |
 | **Filters** | `CartFilter`, `CartItemFilter` (eloquentfilter) |
 | **Config** | `config/config.php` — `expiry_days` (7, env `CART_EXPIRY_DAYS`), `max_items` (50, env `CART_MAX_ITEMS`), `default_currency` (USD) |
@@ -49,11 +52,14 @@ is explicitly out of scope (see Business Rules).
 - `addItem(Cart $cart, int $variantId, int $qty = 1): mixed` — tenant-match check, stock clamp, cap enforcement with `lockForUpdate()` + unique-constraint catch for race safety; result consumed via `consumeAddResult()` returning an `AddItemResult` DTO
 - `updateItem(CartItem $item, int $qty): ?CartItem` — `null` when qty ≤ 0 removed the line; quantity save and recalculate in a single `DB::transaction`; result consumed via `consumeUpdateResult()` returning an `UpdateItemResult` DTO
 - `removeItem(CartItem $item): bool`
-- `applyCoupon(Cart $cart, string $code): Cart`
-- `removeCoupon(Cart $cart): Cart`
+- `applyCoupon(Cart $cart, string $code): Cart` / `removeCoupon(Cart $cart): Cart`
+- `applyGiftCard(Cart $cart, string $rawCode, string $requestedAmount): array` / `removeGiftCard(Cart $cart, int $applicationId): void` — delegated to `GiftCardCheckoutInterface`
+- `previewLoyalty(Cart $cart, int $pointsRequested): array` (side-effect-free) / `applyLoyalty(Cart $cart, int $points, string $idempotencyKey, string $policyChecksum): array` / `removeLoyalty(Cart $cart): void` — delegated to `LoyaltyCheckoutInterface`
 - `estimateShipping(Cart $cart, array $address): array` — returns `array<int, array{method, rate, eta}>`
 - `recalculate(Cart $cart): Cart` — recomputes all totals server-side via `PriceResolverInterface::forCart()`
 - `validate(Cart $cart): CartValidationResult` — pre-checkout readiness check; eager-loads `items.variant.product` to prevent N+1, then iterates model `issues()` plus per-item inventory resolution (service-layer, fail-open)
+- `activePayableContext(int $tenantId, int $userId): array` — **`CartContextInterface`**, the checkout tender snapshot consumed by Wallet: recalculates, then returns `{cart_id, currency_id, payable_remainder}` where the remainder is `grand_total − loyalty adjustment − gift-card applications`, clamped at `0.00`
+- `clearAfterCheckout(Cart $cart): void` — empties lines and zeroes totals/tenders; called by `CheckoutService` **inside** the placement transaction so a rollback restores the cart
 - `list(Cart $cart): Cart` — lazy expiry-reset on read
 
 ## Cart Total Calculation
@@ -81,6 +87,11 @@ DELETE  /api/user/v1/cart/items/{itemId}            destroy — remove a line
 POST    /api/user/v1/cart/coupon                   applyCoupon — apply coupon code
 DELETE  /api/user/v1/cart/coupon                   removeCoupon — remove applied coupon
 POST    /api/user/v1/cart/shipping-estimate        shippingEstimate — estimate shipping
+POST    /api/user/v1/cart/gift-cards               applyGiftCard — attach a gift card
+DELETE  /api/user/v1/cart/gift-cards/{applicationId}  removeGiftCard — detach a gift card
+POST    /api/user/v1/cart/loyalty-redemption/preview  previewLoyalty — preview a points redemption (throttled)
+PUT     /api/user/v1/cart/loyalty-redemption       applyLoyalty — reserve a points redemption (throttled; idempotency_key + policy_checksum required)
+DELETE  /api/user/v1/cart/loyalty-redemption       removeLoyalty — release the redemption
 ```
 
 - Adding a variant belonging to a different tenant's product returns **404**
@@ -152,8 +163,9 @@ Unique: `(cart_id, variant_id)`. Indexes: `INDEX(tenant_id, variant_id)`
 
 ## Dependencies
 
-**Hard:** `Core`, `Tenant`, `User`, `Product`, `Pricing` (`PriceResolverInterface`), `Inventory` (`InventoryServiceInterface`), `Currency`
-**Lazy optional:** `Coupon` (`CouponEligibilityInterface`), `Shipping` (`ShippingEstimatorInterface`) — a missing binding yields a clean 422 "feature-unavailable", not a crash.
+**Hard:** `Core`, `Tenant`, `User`, `Product`, `Pricing` (`PriceResolverInterface`), `Inventory` (`InventoryServiceInterface`), `Currency` (`CurrencyServiceInterface`)
+**Lazy optional:** `Coupon` (`CouponEligibilityInterface`), `Shipping` (`ShippingEstimatorInterface`), `GiftCard` (`GiftCardCheckoutInterface`), `Loyalty` (`LoyaltyCheckoutInterface`) — a missing binding yields a clean 422 "feature-unavailable" (or a silent skip for tenders), not a crash.
+**Consumers:** Order's `CheckoutService` (`validate()`, `clearAfterCheckout()`) and Wallet's checkout service (`CartContextInterface::activePayableContext()`).
 
 ## Cart — Business Feature Brief
 

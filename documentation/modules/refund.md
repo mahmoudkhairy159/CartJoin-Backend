@@ -47,6 +47,15 @@
 > written before that snapshot existed.
 > Postman regeneration is still pending a human run.
 >
+> **Spec `079-multi-vendor-checkout` (2026-09-04):** refunds are now
+> **invoice-payment aware**. A child order's refundable payment set includes
+> the umbrella invoice's payment (`payments.invoice_id = order.invoice_id`,
+> `order_id NULL`), not just payments keyed to the order. Allocation enforces a
+> **per-order ceiling** (`grand_total − reservedForOrder`) on top of the
+> shared payment headroom, so one sibling can never refund more than its own
+> order — and a shared payment only reports `refunded` once **all** sibling
+> orders are fully refunded. See § Refund Allocation Algorithm.
+>
 > See [Module Status Matrix](../README.md#module-status-matrix),
 > `specs/052-refund/`, and
 > [`documentation/gaps-enhancements-bugs/Refund/README.md`](../gaps-enhancements-bugs/Refund/README.md).
@@ -66,9 +75,10 @@
 ## 2. Responsibility
 
 Controls refund requests against a paid order: line-level amount validation,
-allocation across the order's payments, execution via `Payment`'s gateway
-drivers, manual (offline) refund settlement, and a full status-history audit
-trail. Store-credit refunds, commission reversal, inventory restock, and audit
+allocation across the order's payments — including a checkout's **shared
+invoice-level payment** — execution via `Payment`'s gateway drivers, manual
+(offline) refund settlement, and a full status-history audit trail.
+Store-credit refunds, commission reversal, inventory restock, and audit
 logging are **lazy ports** — the contract shape exists, the producer modules
 do not yet.
 
@@ -159,8 +169,8 @@ manual_pending ──(Tenant Admin withdraws)──▶ failed
 
 | Binding | Implementation | Purpose |
 |---|---|---|
-| `RefundServiceInterface` | `RefundService` | preview, initiate, process, settle, withdraw, markSucceeded, markFailed, validateAmount, scoped list/find |
-| *(none — concrete)* | `RefundRepository` | per-tenant / per-user / per-vendor scoped queries, headroom aggregates, vendor-scoped item loading |
+| `RefundServiceInterface` | `RefundService` | preview, initiate, allocate, process, settle, withdraw, settleWalletDestination, markSucceeded, markFailed, validateAmount, syncCaches, availableHeadroom, refundableBalanceForLines, scoped list/find |
+| *(none — concrete)* | `RefundRepository` | per-tenant / per-user / per-vendor scoped queries, per-payment headroom (`reservedHeadroom`) and per-order reservation (`reservedForOrder`) aggregates, vendor-scoped item loading |
 
 `RefundService` calls `PaymentGatewayInterface::refund()` for online legs,
 resolves drivers via the `payment-gateway.{provider}` container binding
@@ -222,6 +232,16 @@ duplicated here.
 - Refund amount cannot exceed the tighter of the ledger balance and payment
   headroom; `pending` and `manual_pending` rows reserve their amount
   (`RefundStatus::headroomReservingValues()`).
+- **Per-order ceiling on shared invoice payments (079).** A refund may never
+  exceed the *order's own* remaining refundable total
+  (`grand_total − reservedForOrder`), even when the umbrella invoice's payment
+  is far larger — a sibling order's money is out of reach. The payment-level
+  headroom stays the shared ceiling across siblings.
+- **A shared payment's derived status is sibling-aware.** A payment covering N
+  orders reports `refunded` only when succeeded refunds across **all** sibling
+  orders reach its full amount; one fully-refunded order leaves it at
+  `partial_refund` (`RefundService::syncPaymentCaches()` is the sole writer of
+  `payments.refunded_amount`/`status`).
 - A requested `quantity` is a **hard cap**: refunding N units of a line can
   release at most N units' worth of value, and `order_items.refunded_qty` can
   never exceed the line's own quantity. On a split-tender order the per-leg
@@ -266,13 +286,26 @@ duplicated here.
 
 ## 12. Events, Jobs, Notifications
 
-No domain events, jobs, listeners, or notifications ship in this MVP.
-Auditability is served by two append-only tables written by `RefundService`:
+One domain event ships: **`RefundSucceeded`** (`public readonly Refund $refund`),
+dispatched after the financial commit from `settle()` (manual settlement),
+`markSucceeded()` (webhook-confirmed online refund), and
+`settleWalletDestination()` (store-credit path). Consumers, registered in the
+*owning* modules' EventServiceProviders:
+
+| Consumer | Listener | Effect |
+|---|---|---|
+| Invoice | `IssueCreditNoteOnRefundSettled` | one credit note per settled refund (skips tenants without invoices) |
+| Wallet | `ApplySuccessfulWalletRefund` | credits store credit idempotently |
+| Loyalty | `ApplyRefundLoyaltyCompensation` | restores redemption value, reverses earned points |
+| Webhook | `DispatchOutboundWebhook` | serialized as outbound `payment.refunded` |
+
+No queued jobs or notifications live inside this module. Auditability is served
+by two append-only tables written by `RefundService`:
 
 | Table | Rows written |
 |---|---|
 | `refund_status_history` | every transition, **before** any downstream effect |
-| `refund_events` | `refund.dispatched`, `refund.dispatch_failed`, `refund.gateway_unavailable`, `refund.driver_unavailable`, `refund.succeeded`, `refund.failed`, `refund.settled` |
+| `refund_events` | `refund.dispatched`, `refund.dispatch_failed`, `refund.gateway_unavailable`, `refund.driver_unavailable`, `refund.succeeded`, `refund.failed`, `refund.settled`, `refund.withdrawn` |
 
 Still deferred: a reconciliation sweeper for online `pending` refunds whose
 webhook never arrives (`manual_pending` is explicitly out of its scope — it
@@ -281,14 +314,13 @@ waits on a human by design).
 ## 13. Dependencies
 
 - **Hard:** `Payment` (`PaymentGatewayInterface::refund()`, `capabilities()`,
-  `payments.refunded_amount` cache), `Order` (line balances,
-  `orders.refunded_total`, `order_items.vendor_id` snapshot written at
-  checkout by `CheckoutService`), `Tenant`, `Currency`, `Vendor`
-  (`ResolveVendorTenantMiddleware`), `Wallet`
-  (`GiftCardServiceInterface::restoreRefund()`'s sibling —
-  `settleWalletDestination()` is a live, supported destination, not a lazy
-  port), `GiftCard` (`GiftCardServiceInterface::restoreRefund()`),
-  `BaseModule` (`CustomBaseRepository`, `BaseFormRequest`).
+  `payments.refunded_amount` cache, the `Payment` model incl. invoice-level
+  rows), `Order` (line balances, `orders.refunded_total`,
+  `order_items.vendor_id` snapshot written at checkout by `CheckoutService`),
+  `Tenant`, `Currency`, `Vendor` (`ResolveVendorTenantMiddleware`), `Wallet`
+  (`settleWalletDestination()` is a live, supported destination, not a lazy
+  port; `GiftCardServiceInterface::restoreRefund()` on webhook success),
+  `GiftCard`, `BaseModule` (`CustomBaseRepository`, `BaseFormRequest`).
 - **Legacy fallback only:** `Product` — vendor ownership is read from the
   immutable `order_items.vendor_id` snapshot first; the
   `product_id → products.vendor_id` join is now only a fallback for rows
@@ -297,10 +329,15 @@ waits on a human by design).
   (`commission.refund-clawback`), `AuditLog`. `OrderReturn` is a hard
   consumer (calls `RefundService::initiate()`/`refundableBalanceForLines()`
   directly), not a lazy port.
+- **Downstream consumers of `RefundSucceeded`:** `Invoice` (credit note),
+  `Wallet` (store credit), `Loyalty` (compensation), `Webhook`
+  (`payment.refunded` outbound) — see §12.
 
 ## 14. Implementation Status
 
-- [x] Migrations — 4 create + 8 additive amendments, all with working `down()`
+- [x] Migrations — 4 create tables + `refund_commands` (historical additive
+      amendments have been squashed into the create migrations), all with
+      working `down()`
 - [x] Models (6, including `RefundCommand`) + `RefundStatus`/`RefundDestination`
       enums + `RefundFilter`
 - [x] `RefundServiceInterface` → `RefundService`; concrete `RefundRepository`
@@ -308,6 +345,7 @@ waits on a human by design).
 - [x] Routes — admin / tenant / vendor / user, including `refunds/{refund}/withdraw`
 - [x] Payment webhook routing for `refund.*` (lazy, additive)
 - [x] Tests written under `Modules/Refund/Tests`, registered in `phpunit.xml`
+      (incl. `InvoicePaymentRefundTest` for the shared-payment scenarios)
 - [x] Command-level idempotency (`RefundCommand.idempotency_key`) — `BUG-004`
 - [x] Fail-closed line resolution — `BUG-005`
 - [x] Manual refund withdrawal — `BUG-007`
@@ -317,6 +355,9 @@ waits on a human by design).
 - [x] Destination/audit-actor fields on Tenant/Admin resources — `API-002`
 - [x] `refund_commands.source_type/source_id` — `DATA-001`
 - [x] FKs on `payment_id`/`order_id`/`order_item_id`/`refund_command_id` — `DATA-002`
+- [x] Invoice-payment refund support (079) — shared payment resolution,
+      per-order ceiling, sibling-aware cache sync (`reservedForOrder`,
+      `orderHeadroom`, `syncPaymentCaches` across siblings)
 - [ ] Postman regeneration — pending a human run (`DOC-001`)
 - [ ] Reconciliation sweeper for stuck online `pending` refunds — deferred,
       requires the spec-kit pipeline (`BUG-006`, `GAP-002`)
@@ -349,6 +390,12 @@ waits on a human by design).
 - A tenant admin of tenant A requesting tenant B's refund receives **404**.
 - Refunding more than the remaining headroom fails **422**
   (`RefundAmountExceededException::render()`).
+- Refunding more than an order's own `grand_total` is rejected even when its
+  shared invoice payment is larger (per-order ceiling; `requested`/`available`
+  echoed in the 422).
+- On a shared invoice payment, fully refunding one sibling leaves the other's
+  headroom exactly intact, and the payment only turns `refunded` after the
+  **last** sibling settles (`partial_refund` until then).
 - Concurrent refund requests against the same payment cannot together
   over-refund it (payment set locked with `lockForUpdate()`).
 - A COD/bank-transfer refund is **committed** `manual_pending`, reserves
@@ -382,31 +429,29 @@ waits on a human by design).
 |---|---|---|
 | `id` | bigint unsigned | PK |
 | `tenant_id` | bigint unsigned | FK → tenants, cascade |
-| `payment_id` | bigint unsigned | nullable; FK → payments, restrict (`2026_08_14_221100`) |
-| `order_id` | bigint unsigned | FK → orders, restrict (`2026_08_14_221100`) |
-| `refund_command_id` | bigint unsigned | nullable; FK → refund_commands, restrict (`2026_08_14_220900`) |
+| `payment_id` | bigint unsigned | nullable; FK → payments, restrict |
+| `order_id` | bigint unsigned | FK → orders, restrict |
+| `refund_command_id` | bigint unsigned | nullable; FK → refund_commands, restrict |
 | `provider_refund_id` | varchar | nullable |
 | `amount` | **decimal(12,2)** | — |
 | `currency_id` | bigint unsigned | FK → currencies, restrict |
 | `reason` | varchar | nullable |
+| `failure_reason` | text | nullable |
 | `status` | `unsignedTinyInteger` | default `1` (`RefundStatus::PENDING`). Values: `1=pending`, `2=manual_pending`, `3=succeeded`, `4=failed`. |
 | `destination` | `unsignedTinyInteger` | default `1` (`RefundDestination::ORIGINAL_PAYMENT`); `2=wallet` |
+| `settled_at` | timestamp | nullable |
+| `settled_by_id` / `settled_by_type` | — | nullable (`nullableMorphs`) |
+| `withdrawn_at` | timestamp | nullable (`BUG-007`) |
+| `withdrawn_by_id` / `withdrawn_by_type` | — | nullable (`nullableMorphs`) |
 | `initiated_by_id` | bigint unsigned | nullable (`nullableMorphs`) |
 | `initiated_by_type` | varchar | nullable (`nullableMorphs`) |
 | `created_at` / `updated_at` | timestamp | — |
 
-Added by `2026_08_03_220400_amend_refunds_for_manual_settlement.php`:
-`failure_reason` (text, nullable), `settled_at` (timestamp, nullable),
-`settled_by_id` / `settled_by_type` (`nullableMorphs`).
-
-Added by `2026_08_14_221000_add_withdrawal_columns_to_refunds_table.php`
-(`BUG-007`): `withdrawn_at` (timestamp, nullable), `withdrawn_by_id` /
-`withdrawn_by_type` (`nullableMorphs`).
-
-Indexes: `INDEX(tenant_id, order_id)`, `INDEX(payment_id)`, and
-`INDEX(payment_id, status)` from
-`2026_08_03_220500_add_payment_status_index_to_refunds.php` — the index that
-makes the per-payment headroom aggregate cheap.
+Indexes: `INDEX(tenant_id, order_id)`, `INDEX(payment_id)`,
+`INDEX(payment_id, status)` — the index that makes the per-payment headroom
+aggregate cheap — and `INDEX(tenant_id, destination, status)`.
+(Historical per-column alter migrations have been squashed into the create
+migration.)
 
 ---
 
@@ -436,30 +481,30 @@ Indexes: `UNIQUE(tenant_id, idempotency_key)`, `INDEX(tenant_id, source_type, so
 |---|---|---|
 | `id` | bigint unsigned | PK |
 | `refund_id` | bigint unsigned | FK → refunds, cascade |
-| `order_item_id` | bigint unsigned | FK → order_items, restrict (`2026_08_14_221100`) |
+| `order_item_id` | bigint unsigned | FK → order_items, restrict |
 | `quantity` | integer | units this row accounts for, derived from its own money share |
 | `amount` | **decimal(12,2)** | net of tax |
-| `tax_amount` | **decimal(12,2)** | added by `2026_08_03_220600` |
+| `tax_amount` | **decimal(12,2)** | the row's share of the line's tax |
 | `created_at` / `updated_at` | timestamp | — |
 
-Indexes: `INDEX(refund_id)`, `INDEX(order_item_id)`, and
-`UNIQUE(refund_id, order_item_id)` — all three from
-`2026_08_03_220600_add_tax_amount_to_refund_items.php`.
+Indexes: `INDEX(refund_id)`, `INDEX(order_item_id)`,
+`UNIQUE(refund_id, order_item_id)`.
 
-### Order-side cache columns — `2026_08_03_220700`
+### Order-side cache columns
 
-Owned by Refund deliberately (`Modules/Order`'s migrations are not reopened):
 `orders.refunded_total`, `order_items.refunded_amount`,
-`order_items.refunded_qty`. All are recomputed from the ledger by
-`RefundService::syncCaches()` and never assigned by hand.
+`order_items.refunded_qty` — logically owned and written only by Refund
+(recomputed from the ledger by `RefundService::syncCaches()`, never assigned by
+hand); the columns now live inline in Order's create-table migrations.
+`orders.refunded_total` and `orders.paid_at` are deliberately absent from
+`Order::$fillable` for the same reason.
 
-### Order-side vendor snapshot — `2026_08_14_221200` (`AUTH-001`)
+### Order-side vendor snapshot (`AUTH-001`)
 
-Also owned by Refund deliberately, same precedent as above:
-`order_items.vendor_id` (nullable `bigint unsigned`, `INDEX(tenant_id,
-vendor_id)`). Written at checkout by `CheckoutService` from the purchased
-product's vendor at the time of sale; pre-existing rows are backfilled
-best-effort from the current `products.vendor_id` join. Refund vendor
+Same precedent: `order_items.vendor_id` (nullable `bigint unsigned`,
+`INDEX(tenant_id, vendor_id)`, declared inline in Order's
+`create_order_items_table`). Written at checkout by `CheckoutService` from the
+purchased product's vendor at the time of sale. Refund vendor
 scoping (`RefundRepository::whereOwnedByVendor()` /
 `loadVendorItems()`) reads this snapshot first and falls back to the
 `products` join only when it is `NULL` — a hard-deleted or reassigned
@@ -575,23 +620,31 @@ transaction, which **closes before** any external gateway call:
 >    remaining valid lines. For each resolved `order_item`,
 >    `min(line_total − refunded_amount, requested_qty × unit_gross)`. Lines with
 >    no balance or no remaining quantity (fully refunded already) are dropped.
->    If the requested total exceeds the sum of balances, reject before
->    any write.
-> 2. **Lock the payment set** — select the order's `paid` / `partial_refund`
->    payments `ORDER BY id` with `lockForUpdate()`.
-> 3. **Headroom per payment** — `payments.amount − SUM(refunds.amount WHERE
->    status IN (pending, manual_pending, succeeded))`. In-flight refunds are
->    reserved, not ignored.
-> 4. **Allocate oldest-payment-first** — walk the locked payments in id order,
+> 2. **Enforce the per-order ceiling (079)** — the requested amount may not
+>    exceed the order's own remaining refundable total
+>    (`grand_total − reservedForOrder`), even when line balances or payment
+>    headroom would allow more; otherwise reject before any write.
+> 3. **Resolve and lock the payment set** — payments with status
+>    `paid` / `partial_refund` where `order_id = {order}` **or**
+>    `invoice_id = {order}.invoice_id` (the 079 umbrella-invoice shape),
+>    `ORDER BY id` with `lockForUpdate()`. Sibling orders' own order-linked
+>    payments are never visible here.
+> 4. **Headroom per payment** — `payments.amount − SUM(refunds.amount WHERE
+>    status IN (pending, manual_pending, succeeded))` across **all** orders
+>    sharing that payment. In-flight refunds are reserved, not ignored.
+> 5. **Allocate oldest-payment-first** — walk the locked payments in id order,
 >    taking `min(headroom, remaining)` from each, creating one `refunds` header
->    per `(payment)` allocation.
-> 5. **Split each allocation across lines** — pro-rata by each line's
+>    per `(payment)` allocation (all sharing the command's `refund_command_id`).
+>    An un-allocatable remainder rejects the command.
+> 6. **Split each allocation across lines** — pro-rata by each line's
 >    refundable balance, storing `amount` (net) and `tax_amount` separately per
->    `refund_items` row. Rounding uses a largest-remainder allocator in integer
->    minor units, capped per line at its own remaining balance (`BUG-008`) —
->    the leg's residual cents go only to lines that still have headroom, never
->    unconditionally to the last line.
-> 6. **Update caches** — `payments.refunded_amount`/`refunded_at`,
+>    `refund_items` row; line balances are reduced as each leg takes its share
+>    so later legs cannot double-allocate. Rounding uses a largest-remainder
+>    allocator in integer minor units, capped per line at its own remaining
+>    balance (`BUG-008`) — the leg's residual cents go only to lines that
+>    still have headroom, never unconditionally to the last line.
+> 7. **Update caches** — `payments.refunded_amount`/`refunded_at` (computed
+>    across all sibling orders of each touched payment),
 >    `order_items.refunded_amount`/`refunded_qty`, `orders.refunded_total`, and
 >    the derived `payments.status` / `orders.payment_status`.
 >

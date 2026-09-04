@@ -4,60 +4,65 @@
 
 ## Full Checkout Flow
 
+Spec `079-multi-vendor-checkout`: one checkout creates **one order per vendor group**
+under **one umbrella invoice**, then initiates payment against the invoice *after* the
+placement transaction commits.
+
 ```mermaid
 flowchart TD
-  A[User reviews cart] --> B[POST /api/user/checkout]
-  B --> C{Validate cart}
-  C -->|fail: out of stock| ERR1[422 — item unavailable]
-  C -->|fail: price changed| ERR2[422 — price changed]
-  C -->|fail: coupon expired| ERR3[422 — coupon invalid]
-  C -->|pass| D[Select shipping method]
-  D --> E[Calculate server-side totals]
-  E --> F{Reserve inventory atomically}
-  F -->|race condition fail| ERR4[422 — stock insufficient]
-  F -->|success| G[Create Order status=pending]
-  G --> H[Snapshot order_items + addresses + coupon]
-  H --> I[Create payment_intent via gateway]
-  I --> J[Return intent data to frontend]
-  J --> K{User pays}
-  K -->|payment succeeds — webhook| L[Order → confirmed, payment_status=paid]
-  L --> M[Confirm inventory reservations]
-  M --> N[Confirm coupon redemption]
-  N --> O[Clear cart]
-  O --> P[Fire OrderConfirmed event → notifications]
-  K -->|payment fails / timeout| Q[Release inventory reservations]
-  Q --> R[Cancel coupon redemption pending]
-  R --> S[Order → payment_failed or cancelled]
-  S --> T[Fire OrderPaymentFailed event]
+  A[User reviews cart] --> B[POST /api/user/v1/checkout — requires Idempotency-Key header]
+  B --> C{Idempotency replay — invoice with same tenant+user+key?}
+  C -->|hit| REPLAY[Return existing invoice — 200, gateway untouched]
+  C -->|miss| D{Validate cart readiness}
+  D -->|fail: inactive/insufficient stock| ERR1[422 — issues list]
+  D -->|pass| E[Validate addresses + resolve shipping cost]
+  E --> F[Calculate server-side totals bcmath + loyalty adjustment]
+  F --> G[Group items by vendor — allocate discounts/tax/shipping exactly]
+  G --> H[Per group: create Order pending + snapshot items/addresses + reserve inventory]
+  H --> I[Redeem coupon once — refusal aborts everything]
+  I --> J[Issue umbrella invoice — orders.invoice_id set]
+  J --> K[Clear cart + fire OrderPlaced afterCommit]
+  K --> L[COMMIT]
+  L --> M[Initiate payment against the invoice]
+  M -->|port unbound| N[503 — invoice + orders persist pending]
+  M -->|gateway error| O[422 errors.invoice_id — retry via POST orders/order/pay]
+  M -->|intent created| P[201 — data = invoice + payment]
+  M -->|zero external due| Q[paid instantly via system_credit]
+  P --> R{User completes payment}
+  R -->|webhook / manual capture succeeds| S[PaymentSucceeded → confirmOrder per order + invoice → paid]
+  R -->|payment fails| T[PaymentFailed → failOrder per order → cancelled side effects]
 ```
 
 ## Order Status State Machine
 
 ```
 pending
-  ├── confirmed     (payment_webhook: payment.succeeded)
-  └── cancelled     (timeout / payment failed / admin cancel before payment)
+  ├── confirmed     (admin advance, or PaymentSucceeded → confirmOrder)
+  └── cancelled     (payment failed via failOrder / buyer cancel while pending / admin cancel)
 
 confirmed
   ├── processing    (fulfillment team accepts order)
-  └── cancelled     (admin cancel — triggers refund if payment captured)
+  └── cancelled     (cancel — triggers refund if payment captured)
 
 processing
   ├── shipped       (shipment dispatched, tracking assigned)
-  └── cancelled     (before dispatch — triggers refund)
+  └── cancelled     (Tenant Admin only — triggers refund)
 
 shipped
-  └── delivered     (carrier confirms or User confirms delivery)
+  └── delivered     (carrier confirms)
 
 delivered
-  └── refund_requested   (User initiates return within return window)
+  └── refund_requested   (return flow)
 
 refund_requested
   ├── refunded      (refund processed successfully)
-  └── confirmed     (refund rejected — return to delivered)
+  └── confirmed     (refund rejected — back to confirmed)
+
+cancelled, refunded   (terminal)
 ```
 
-Every transition is recorded in `order_status_history` with:
+A vendor admin may cancel only at `pending`/`confirmed`; `processing` requires a Tenant
+Admin. Every transition is recorded in `order_status_history` with:
 - `from_status`, `to_status`
 - `changed_by_id`, `changed_by_type` (actor)
 - `comment` (optional note)
@@ -65,7 +70,7 @@ Every transition is recorded in `order_status_history` with:
 
 ## Inventory Reservation at Checkout
 
-Reservation is atomic — no application-level locks needed:
+Reservation is atomic per line, inside the placement transaction:
 
 ```sql
 UPDATE inventory_balances
@@ -76,8 +81,7 @@ WHERE tenant_id = :tid
   AND (on_hand - reserved) >= :qty
 ```
 
-If 0 rows updated → stock is insufficient → checkout aborts for that item.
-
+If 0 rows updated → stock is insufficient → checkout aborts with no partial state.
 Reservation TTL: **15 minutes** (configurable). The `ReleaseExpiredReservationsJob`
 runs every minute, finds reservations past `expires_at`, and:
 1. Deletes the `inventory_reservations` row
@@ -87,41 +91,41 @@ runs every minute, finds reservations past `expires_at`, and:
 ## Order Total Calculation (Server-Side Only)
 
 ```
-subtotal        = Σ (resolve_price(variant) × quantity)
-flash_discounts = Σ (regular_price - sale_price) per flash-sale item
-coupon_discount = calculate_coupon(coupon, subtotal_after_flash)
-tax             = (subtotal - coupon_discount) × tax_rate  (if tax_mode != none)
-shipping        = selected shipping method rate
-grand_total     = subtotal - flash_discounts - coupon_discount + tax + shipping
+subtotal        = Σ (resolve_price(variant) × quantity)          — per vendor group, exact sums
+discount_total  = line discounts + coupon share + loyalty share  — allocated by subtotal share
+tax_total       = Σ (per-unit tax × quantity)                    — per vendor group
+shipping        = selected shipping method rate                  — split by subtotal share
+grand_total     = subtotal - discount_total + tax + shipping
 ```
 
-Client-submitted totals are **always ignored**. Payment intent is created
-for the server-calculated `grand_total`.
+Allocation invariant: `SUM(orders.grand_total) === cart grand_total` exactly —
+proportional splits truncate, the last group absorbs the remainder, and
+overflow/shortfall is redistributed across groups with headroom.
+Client-submitted totals are **always ignored**. The payment charges the invoice's
+`external_payment_due` (grand total minus wallet/gift-card tenders).
 
 ## Order Number Format
 
 ```
-{TENANT_CODE}-{YYYYMM}-{SEQUENCE_5_DIGITS}
-Example: ACME-202601-00001
+{tenant_id padded to 3}-{YYYYMM}-{sequence padded to 5}
+Example: 001-202609-00001
 ```
 
-Sequence is atomic per tenant using a DB-level auto-increment or a
-`SELECT MAX(order_number) FOR UPDATE` pattern within a transaction.
-
-
+Uniqueness is `UNIQUE(tenant_id, order_number)`. Concurrency is serialized by one
+`lockForUpdate()` on the **tenants row** plus a single `COUNT` of the tenant's orders
+created in the current month — the lock exists even when the count is zero (first order
+of the month). Vendor-split orders of one checkout receive consecutive numbers.
 
 ## Post-Order Events
 
-After `OrderPlaced` fires:
-| Listener | Queue | Action |
+After `OrderPlaced` fires (once per created order, after commit):
+| Consumer module | Listener | Action |
 |---|---|---|
-| `SendOrderConfirmationEmail` | default | Email to User with order summary |
-| `NotifyTenantAdminNewOrder` | default | Push + database notification to tenant admin |
+| Webhook | `DispatchOutboundWebhook` | tenant outbound `order.placed` webhooks |
 
-After `OrderConfirmed` fires (payment webhook):
-| Listener | Queue | Action |
-|---|---|---|
-| `ConfirmInventoryReservations` | critical | Convert reservations → reduce `on_hand` |
-| `ConfirmCouponRedemption` | default | Mark redemption confirmed |
-| `SendOrderPaidEmail` | default | Email to User confirming payment |
-| `ClearUserCart` | default | Delete cart and items |
+Other Order events fan out the same way (listeners registered in the owning modules):
+`OrderConfirmed` → Commission capture + FlashSale sold-count; `OrderDelivered` → Loyalty
+award + Review request job; `OrderCancelled` → Invoice auto-cancel check, Wallet release,
+Webhook; `OrderStatusChanged` → Webhook. Order itself ships no listeners, jobs, or
+notification emails — buyer communication today is the Invoice-available notification and
+the manual-capture rejection notification.

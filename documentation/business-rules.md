@@ -74,14 +74,17 @@
 
 ## Checkout & Order Rules
 
+- Checkout requires an authenticated User and an `Idempotency-Key` header; the idempotency identity lives on the **invoice** (`UNIQUE(tenant_id, user_id, idempotency_key)`) — a replay returns the original invoice without re-charging.
+- One checkout creates **one order per vendor group** under **one umbrella invoice** (`orders.invoice_id`), issued in the same transaction; per-order totals are allocated so they always sum exactly to the cart total. The buyer has no direct order surface — history is the invoice surface and cancellation runs through it.
 - Inventory reservations are created atomically at checkout using a DB-level UPDATE. If any reservation fails due to insufficient stock, checkout is aborted.
 - Reservation TTL is 15 minutes. Expired reservations are released by a scheduled job.
 - Orders are created with `status = pending`. They become `confirmed` only after payment is confirmed.
 - Order totals are calculated server-side at checkout time. They are **immutable** after the order is placed.
 - Every order status transition is recorded in `order_status_history` with the actor reference.
 - Orders cannot be cancelled after `shipped` status without triggering a return/refund workflow.
-- Cancellation after `confirmed` (if payment was captured) must trigger a refund initiation automatically.
-- Guest checkout is supported when `tenant_settings.allow_guest_checkout = true`.
+- Cancelling a `paid`/`partial_refund` order triggers a refund initiation automatically (idempotent, gateway call after commit).
+- Wallet/gift-card/loyalty tenders attach to the first vendor group's order only (documented interim limitation); the loyalty discount is allocated across all groups.
+- Guest checkout is **not** supported — every cart and checkout requires an authenticated User.
 
 ## Inventory Rules
 
@@ -98,18 +101,21 @@
 - Payment state changes are confirmed by the authority appropriate to the gateway's kind, never by a redirect callback:
   - **Online** gateways (Paymob) — a signature-verified webhook, and nothing else.
   - **Manual** gateways (COD, bank transfer) — an authenticated Tenant Admin action, with `confirmed_by` recorded. There is no webhook to wait for.
-- Webhooks must pass signature verification before any processing.
-- Webhook events are deduplicated using `payment_events.idempotency_key` (UNIQUE constraint).
+- Webhooks must pass signature verification before any processing (Paymob HMAC is computed over the provider's documented field concatenation, not the raw body).
+- Webhook events are deduplicated using `payment_events.idempotency_key` (UNIQUE) — tenant-scoped (`{tenant}:{provider}:{event}`) for matched events, `orphan:`-prefixed for quarantined ones.
+- A checkout charges the **umbrella invoice once** (`payments.invoice_id`, `order_id` NULL); every approve/reject/webhook transition mirrors `payment_status` onto **all** child orders. `orders.status` is only ever moved by the PaymentSucceeded/PaymentFailed listeners calling `confirmOrder()`/`failOrder()` per order.
 - COD orders move to `payment_status = paid` only after a tenant admin marks the cash collected.
-- Bank-transfer orders require the buyer to upload proof (`pending_approval`), then a tenant admin approves or rejects it; a rejection returns the payment to `awaiting_confirmation` and permits a re-upload.
-- An order with `grand_total = 0.00` (fully covered by coupon, gift card, loyalty, or store credit) is settled by a synthetic `system_credit` capture so it still reaches `paid` through the normal path. The distinct gateway label keeps phantom cash collections out of revenue reports.
+- Bank-transfer orders require the buyer to upload proof (`pending_approval`), then a tenant admin approves or rejects it; a rejection returns the payment to `awaiting_confirmation` and permits a re-upload (the buyer is notified with the invoice number and reason).
+- An invoice with zero external payment due (fully covered by coupon, gift card, loyalty, or store credit) is settled by a synthetic `system_credit` capture so it still reaches `paid` through the normal path. The distinct gateway label keeps phantom cash collections out of revenue reports.
 
 ## Refund, Returns & RMA Rules
 
 - A return request is tenant-scoped and may include only order items from the requesting User's order.
 - Vendor admins can view or respond only to return/refund lines for their own vendor and current tenant.
 - Refund amount cannot exceed captured amount minus **all non-failed** prior refunds — `pending` and `manual_pending` rows reserve their amount, so an in-flight refund cannot be double-spent.
-- Refunds allocate against the order's payments oldest-first, under `lockForUpdate()`, one refund header per payment leg; each allocation is split pro-rata across lines with a separate `amount` (net) and `tax_amount`, the last line absorbing the rounding remainder.
+- On a shared invoice payment, the refund can never exceed the **order's own** remaining total (`grand_total − reserved`), even when the shared payment is larger; sibling orders never see each other's own order-linked payments.
+- A shared payment reports `refunded` only after **every** sibling order is fully refunded — until then it stays `partial_refund`.
+- Refunds allocate against the order's payments (order-linked and invoice-level) oldest-first, under `lockForUpdate()`, one refund header per payment leg; each allocation is split pro-rata across lines with a separate `amount` (net) and `tax_amount`, rounding distributed only to lines with headroom.
 - Refunds against a manual gateway are committed `manual_pending` and settled by an explicit tenant admin action with `settled_by` recorded — requiring webhook confirmation for COD or bank transfer would make those refunds impossible to complete.
 - Partial refunds and partial returns are allowed only up to the remaining refundable quantity and amount.
 - Return refunds use **inspected** quantities, never requested ones.

@@ -115,20 +115,27 @@ branch operating schedule and per-vendor branch access.
 ### Orders
 `orders`, `order_items`, `order_addresses`, `order_status_history`, `order_notes`
 
-> **Columns added by downstream modules** (each owned by the module that writes
-> it, not by Order — Order is implemented and its own migrations are closed):
-> - `Payment` (`051`) → `orders.paid_at`; extends `orders.payment_status` with
->   `awaiting_confirmation`, `pending_approval`
+> **Columns historically added by downstream modules** (each owned by the
+> module that writes it). All alter migrations have since been squashed into
+> Order's create-table migrations, but ownership of the columns is unchanged:
+> - `Payment` (`051`) → `orders.paid_at`; `orders.payment_status` covers
+>   `awaiting_confirmation`, `pending_approval` (values written by Payment,
+>   never by Order)
 > - `Refund` (`052`) → `orders.refunded_total`,
->   `order_items.refunded_amount`, `order_items.refunded_qty`
-> - `Invoice`/`079-multi-vendor-checkout` → `orders.invoice_id` (nullable FK
->   → `invoices`, cascade; constraint added in Invoice's own migration since
->   `invoices` doesn't exist yet when Order's migration runs). Checkout now
->   groups cart items by vendor and creates **one `Order` per vendor** under
->   one umbrella `Invoice` (a single-vendor cart is the N=1 case of the same
->   model) — `orders.idempotency_key`'s uniqueness was removed for this
->   reason (N orders from one checkout legitimately share one key); the
->   authoritative idempotency identity moved to `invoices.idempotency_key`.
+>   `order_items.refunded_amount`, `order_items.refunded_qty` (none are on
+>   `Order::$fillable`)
+> - `Invoice`/`079-multi-vendor-checkout` → `orders.invoice_id` (nullable,
+>   RESTRICT FK added in Invoice's own migration since `invoices` doesn't
+>   exist yet when Order's migration runs). Checkout groups cart items by
+>   vendor and creates **one `Order` per vendor** under one umbrella
+>   `Invoice` (a single-vendor cart is the N=1 case of the same model) —
+>   `orders.idempotency_key` is non-unique (N orders from one checkout share
+>   one key); the authoritative idempotency identity is
+>   `invoices.idempotency_key`.
+> - Tender breakdown (`T022`, written by Wallet/GiftCard/Loyalty flows at
+>   checkout): `orders.payable_total`, `gift_card_total`, `wallet_total`,
+>   `external_payment_due` with the invariant
+>   `gift_card_total + wallet_total + external_payment_due = payable_total`.
 
 ### Inventory
 `inventory_locations`, `inventory_balances`, `inventory_reservations`,
@@ -140,24 +147,28 @@ branch operating schedule and per-vendor branch access.
 
 Notable columns beyond the base scaffold:
 - `payments` / `payment_intents`: `order_id` is nullable on both (was
-  required) and both gained `invoice_id` (nullable FK → `invoices`,
-  `079-multi-vendor-checkout`) — a checkout-originated payment now charges
-  the umbrella invoice once, covering every one of its N vendor-split
-  orders in a single gateway transaction, rather than one payment per
-  order. `order_id` remains for any payment still targeting a single order
-  directly.
-- `payments`: `refunded_amount`, `refunded_at` (denormalized refund cache),
+  required) and both carry `invoice_id` (nullable; RESTRICT FK added in
+  Invoice's migration, `079-multi-vendor-checkout`) — a checkout-originated
+  payment now charges the umbrella invoice once, covering every one of its N
+  vendor-split orders in a single gateway transaction, rather than one payment
+  per order. `order_id` remains for any payment still targeting a single order
+  directly (legacy path and retries initiated per order).
+- `payments`: `refunded_amount`, `refunded_at` (denormalized refund cache,
+  recomputed across all sibling orders of the payment by `RefundService`),
   `proof_path` (bank-transfer proof, private disk), `confirmed_by_id`/
   `confirmed_by_type` (which admin approved a manual capture). `status` covers
   `pending, awaiting_confirmation, pending_approval, paid, failed, refunded,
   partial_refund`. `provider_transaction_id` is nullable — manual and
   zero-total system captures have no provider reference — so the
-  `(provider, provider_transaction_id)` unique must tolerate nulls.
+  `(provider, provider_transaction_id)` unique must tolerate nulls. Indexes:
+  `(tenant_id, invoice_id, status)` and `(tenant_id, status, paid_at)` back
+  invoice-payment lookups and reporting.
 - `refunds`: `status` is `unsignedTinyInteger` / `RefundStatus`
   (`1=pending`, `2=manual_pending`, `3=succeeded`, `4=failed`);
   `settled_at`, `settled_by_id`/`settled_by_type` for offline settlement;
   `failure_reason`. Index `(payment_id, status)` backs the refundable-headroom
-  aggregate.
+  aggregate. `refund_commands` groups the per-payment legs of one refund
+  decision with tenant-scoped idempotency.
 - `refund_items`: `tax_amount` alongside `amount` (net) — required for credit
   notes and tax reporting; unique `(refund_id, order_item_id)`.
 
@@ -170,8 +181,8 @@ Live in `Modules/Invoice/`. `invoice_number`/`credit_note_number` are unique
 row-locked sequence row — see [modules/invoice.md](modules/invoice.md).
 
 > **`079-multi-vendor-checkout` changes**: `invoices.idempotency_key`
-> (new, unique per tenant) is now the once-per-checkout identity — an
-> invoice's children are read via `orders.invoice_id` (a plain one-to-many
+> (unique per `(tenant_id, user_id)`) is the once-per-checkout identity —
+> an invoice's children are read via `orders.invoice_id` (a plain one-to-many
 > FK), not the `invoiceable_type`/`invoiceable_id` polymorphic pair, which
 > is now nullable and reserved for a future non-Order invoiceable. The FK
 > constraints on `orders.invoice_id`, `payments.invoice_id`, and
@@ -179,7 +190,9 @@ row-locked sequence row — see [modules/invoice.md](modules/invoice.md).
 > `create_invoices_table`'s own migration (not their owning tables'
 > migrations) because `invoices` is created after `orders`/`payments`/
 > `payment_intents` in `config('modules.module_order')` — a deferred-FK
-> pattern for what is otherwise a circular dependency.
+> pattern for what is otherwise a circular dependency. All three are
+> **RESTRICT**, never CASCADE — financial ledger rows must not vanish with an
+> invoice.
 
 `Invoice` sits in `config/modules.php`'s `module_order` Layer 11, immediately
 after `Refund` (its two migration-owning dependencies) — required for
@@ -322,5 +335,4 @@ All migrations in this project follow three hard rules:
    `user_id`. Segmentation tables are `user_groups` / `user_group_members`
    (FK `user_group_id`), coupon limits use `usage_limit_per_user`, and the
    outbound webhook event is `user.registered`.
-    → search_synonyms → recommendation_snapshots
-```
+

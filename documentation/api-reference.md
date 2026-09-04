@@ -918,7 +918,7 @@ GET    /orders/{id}
 ### Payments (cross-tenant oversight)
 
 ```
-GET    /payments  ?search=&status=&tenantId=&orderId=&userId=&paymentIntentId=&provider=&currencyId=&amountRange=&dateRange=&per_page=
+GET    /payments  ?search=&status=&tenantId=&orderId=&invoiceId=&userId=&paymentIntentId=&provider=&currencyId=&amountRange=&dateRange=&per_page=
 GET    /payments/{payment}
 ```
 
@@ -927,12 +927,35 @@ GET    /payments/{payment}
 > tenantId filter, never a header.
 > 
 > Filters (PaymentFilter): search (provider, provider_transaction_id), status, tenantId, orderId,
-> userId (resolved through the order — payment rows carry no user_id), paymentIntentId, provider,
-> currencyId, amountRange, dateRange (two-element arrays). per_page read (default 15).
+> invoiceId (checkout payments target the umbrella invoice; their order_id is NULL), userId
+> (resolved through the order OR the invoice — payment rows carry no user_id), paymentIntentId,
+> provider, currencyId, amountRange, dateRange (two-element arrays). per_page read (default 15).
 > 
 > status is STRING-backed: pending | awaiting_confirmation | pending_approval | paid | failed |
 > refunded | partial_refund. provider values are gateway codes (cod, bank_transfer, paymob,
 > system_credit). Gateways, intents and webhook handling have NO admin surface.
+
+### Invoices (cross-tenant oversight)
+
+```
+GET    /invoices  ?status=&invoiceableType=&issuedAtRange=&per_page=
+GET    /invoices/{invoice}
+GET    /invoice-sequences/integrity  ?tenant_id=
+```
+
+> Read-only cross-tenant invoice oversight (Modules/Invoice). Guard admin-api + permission
+> invoices.show; the integrity report requires invoices.export and accepts an optional
+> ?tenant_id=. One umbrella invoice covers every vendor-split order of a checkout
+> (orders.invoice_id); show nests items and the per-vendor orders.
+> 
+> status is an INT enum (InvoiceStatus): 1=draft, 2=issued, 3=paid, 4=partially_paid,
+> 5=cancelled, 6=credited, 7=partially_credited. Invoices are issued at checkout (before
+> payment) and become paid when the invoice-level payment succeeds. Filters (InvoiceFilter):
+> status, invoiceableType, issuedAtRange[from,to]. per_page read (default 15).
+> 
+> invoice-sequences/integrity returns one row per (tenant, series, period) sequence with
+> last_number vs. the actual issued document count and a boolean gap flag — the gapless-
+> numbering audit.
 
 ### Refunds (cross-tenant oversight)
 
@@ -2292,7 +2315,7 @@ GET    /orders/export  ?search=&status=&paymentStatus=&shippingStatus=&userId=&c
 ### Payments
 
 ```
-GET    /payments  ?search=&status=&orderId=&userId=&paymentIntentId=&provider=&currencyId=&amountRange=&dateRange=&per_page=
+GET    /payments  ?search=&status=&orderId=&invoiceId=&userId=&paymentIntentId=&provider=&currencyId=&amountRange=&dateRange=&per_page=
 GET    /payments/{payment}
 GET    /payments/{payment}/proof
 POST   /payments/{payment}/approve
@@ -2305,6 +2328,8 @@ POST   /payments/{payment}/reject  { reason }
 > 
 > status is a STRING enum: pending, awaiting_confirmation, pending_approval, paid, failed,
 > refunded, partial_refund. provider is a STRING: cod, bank_transfer, paymob, system_credit.
+> A checkout-originated payment targets the umbrella invoice (order_id NULL, invoice_id set)
+> and its approve/reject/webhook transitions mirror payment_status onto EVERY child order.
 > 
 > approve/reject are MANUAL-CAPTURE actions: they apply only to manual gateways (bank
 > transfer / COD) whose status is awaiting_confirmation or pending_approval — an online
@@ -2312,11 +2337,11 @@ POST   /payments/{payment}/reject  { reason }
 > idempotent no-op; rejecting returns the payment to awaiting_confirmation, clears the
 > uploaded proof, and records the required reason (max 1000) in metadata. approve takes NO
 > body (empty rules). proof streams the bank-transfer proof file from the private disk —
-> bytes only, never a public URL, and every access is logged with the approver id.
+> bytes only, never a public URL.
 > 
 > Filters (PaymentFilter): search (provider, provider_transaction_id), status, orderId,
-> userId (through the order), paymentIntentId, provider, currencyId, amountRange[min,max],
-> dateRange[from,to], per_page (default 15).
+> invoiceId, userId (through the order or the invoice), paymentIntentId, provider, currencyId,
+> amountRange[min,max], dateRange[from,to], per_page (default 15).
 > 
 > Tenant-scoped endpoint. Cross-tenant resource access returns 404, not 403. The tenant is
 > resolved from the authenticated admin record — never from a body field or header.
@@ -2350,6 +2375,41 @@ DELETE /payment-gateways/{payment_gateway}
 > Tenant-scoped endpoint. Cross-tenant resource access returns 404, not 403. tenant_id is
 > stamped by the service from resolved context — a body tenant_id is ignored, never honoured.
 
+### Invoices & Credit Notes
+
+```
+GET    /invoices  ?status=&invoiceableType=&issuedAtRange=&per_page=
+GET    /invoices/{invoice}
+POST   /invoices/{invoice}/cancel  { reason }
+GET    /invoices/{invoice}/pdf
+GET    /invoices/export  ?status=&issuedAtRange=
+GET    /credit-notes  ?per_page=
+GET    /credit-notes/{creditNote}
+GET    /credit-notes/{creditNote}/pdf
+GET    /invoice-settings
+PUT    /invoice-settings  { is_enabled, numbering_reset, due_days, legal_name, tax_registration_number, billing_address, footer_terms, logo_path }
+```
+
+> The tenant's legal document surface (Modules/Invoice). Guard: tenant-api; permissions
+> invoices.show / invoices.cancel / invoices.export, credit-notes.show,
+> invoice-settings.manage — enforced in the controller constructor.
+>
+> One umbrella invoice covers every vendor-split order of a checkout (orders.invoice_id);
+> show nests items and the per-vendor order breakdown. status is an INT enum (InvoiceStatus):
+> 1=draft, 2=issued, 3=paid, 4=partially_paid, 5=cancelled, 6=credited, 7=partially_credited.
+> cancel is allowed only while draft/issued (paid invoices are corrected by credit notes);
+> a cancelled number is never reused. An issued invoice is auto-cancelled when its last
+> non-cancelled child order is cancelled.
+>
+> Invoice numbers are gapless per (tenant, series, period) — e.g. INV-202609-000001;
+> credit notes use the CN prefix and are issued automatically, one per settled refund,
+> flipping the invoice to partially_credited/credited.
+>
+> PDF endpoints stream the file once rendered (200) or answer 202 {status: "pending"} while
+> pdf_path is empty. export queues a streamed CSV and returns { tracking_id }.
+>
+> Tenant-scoped endpoint. Cross-tenant resource access returns 404, not 403.
+
 ### Refunds
 
 ```
@@ -2372,10 +2432,11 @@ POST   /refunds/{refund}/withdraw  { reason }
 > Writes: amount is a decimal STRING greater than zero, max 2 decimal places (regex
 > validated). lines[] is required (min 1): each line has order_item_id (required, distinct)
 > and optional quantity (int >= 1). method ∈ gateway (original payment) | wallet (store
-> credit — Wallet is not built; returns a clean 503, never a silent fallback).
+> credit — settled internally via the Wallet module, no gateway call).
 > idempotency_key (max 191) deduplicates retries: the same tenant-scoped key returns the
 > original refund legs instead of allocating again. Create returns 201 with the collection
-> of refund legs (a multi-vendor order splits into one leg per vendor). settle and withdraw
+> of refund legs (a multi-payment order — e.g. one order of a shared invoice payment —
+> splits into one leg per payment). settle and withdraw
 > act ONLY on manual_pending refunds under a row lock (settle → succeeded; withdraw →
 > failed with failure_reason); any other status is an invalid transition.
 > 
@@ -3234,45 +3295,73 @@ POST   /coupons/apply  { code, subtotal, shipping_total, product_ids[], category
 ### Orders
 
 ```
-GET    /orders  ?search=&status=&paymentStatus=&shippingStatus=&page=
-GET    /orders/{id}
-POST   /orders/{id}/cancel  { reason }
+POST   /checkout   (see Checkout below)
 ```
 
-> Authenticated (auth:user-api). The customer's own order history for the tenant resolved from
-> the JWT claim. Buyer-scoped endpoint: a customer only ever sees their own orders — another
-> customer's id returns 404, never 403 (find is scoped by user_id + tenant_id).
-> 
-> Filters (OrderFilter, exact keys — camelCase): search (order_number/coupon_code), status,
-> paymentStatus, shippingStatus. tenantId/userId are force-merged by the service and cannot be
-> overridden. NOTE: per_page is currently NOT read by this endpoint (fixed 15) — only page works.
-> 
-> All three enums are STRING-backed: status: pending|confirmed|processing|shipped|delivered|
-> cancelled|refund_requested|refunded; paymentStatus: pending|awaiting_confirmation|
-> pending_approval|paid|failed|refunded|partial_refund; shippingStatus: pending|processing|
-> shipped|delivered|returned. cancel accepts an optional body {reason} and only succeeds while
-> the order is pending/confirmed (the status machine rejects later states).
+> Authenticated (auth:user-api). **The buyer has no direct Order surface** —
+> `GET /orders`, `GET /orders/{id}`, and `POST /orders/{id}/cancel` were removed by
+> spec `079-multi-vendor-checkout` (REQ-079-008). The buyer's purchase history is the
+> invoice surface (`GET /invoices`, `GET /invoices/{invoice}` — its `orders[]` nesting is
+> the per-vendor order breakdown), cancellation moved to
+> `POST /invoices/{invoice}/orders/{order}/cancel` (Invoice section below), and payment
+> retries to `POST /orders/{order}/pay` (Payments section below). Order enums are
+> STRING-backed — status: pending|confirmed|processing|shipped|delivered|cancelled|
+> refund_requested|refunded; paymentStatus: pending|awaiting_confirmation|pending_approval|
+> paid|failed|refunded|partial_refund; shippingStatus: pending|processing|shipped|delivered|
+> returned.
 
 ### Checkout
 
 ```
-POST   /checkout  { shipping_method_id, shipping_address{ first_name, last_name, phone, address_line_1, address_line_2, city, state, country, postal_code }, billing_address{ first_name, last_name, phone, address_line_1, city, state, country, postal_code } }
+POST   /checkout  { shipping_method_id?, payment_method?, shipping_address{ first_name, last_name, phone?, address_line_1, address_line_2?, city, state?, country, postal_code? }, billing_address{...optional, same shape} }
 ```
 
-> Authenticated (auth:user-api). Converts the buyer's ACTIVE cart into an order via the 8-step
-> checkout orchestration (cart lock -> validate -> addresses -> totals -> order+items ->
-> stock/reservation -> coupon redemption -> payment initiation).
-> 
-> REQUIRES an Idempotency-Key request header — without it the call is rejected 422 before any
-> work happens; replaying the same key returns the ORIGINAL order with 200 instead of 201
-> (pre-filled above).
-> 
-> CheckoutRequest: shipping_method_id (nullable int), shipping_address (required object:
-> first_name, last_name, phone?, address_line_1, address_line_2?, city, state?, country (ISO-2),
-> postal_code?), billing_address (optional; identical shape, its fields required_with it —
-> omit it to reuse the shipping address). tenant/user identity comes from the guard, never the
-> body. A 503 response means the order WAS created and persists but payment initiation failed —
-> retry payment via POST orders/{order}/pay rather than re-running checkout blindly.
+> Authenticated (auth:user-api). Converts the buyer's ACTIVE cart into **one order per
+> vendor group, all under one umbrella invoice** (spec `079-multi-vendor-checkout`): cart
+> validation -> address validation -> server-side totals -> vendor grouping with exact
+> allocation -> per-group order + item/address snapshots + inventory reservations -> coupon
+> redemption (first order) -> invoice issuance -> cart clear, all in ONE transaction —
+> then payment initiation against the invoice, strictly AFTER the commit.
+>
+> REQUIRES an Idempotency-Key request header — without it the call is rejected 422 before
+> any work happens; replaying the same key returns the ORIGINAL invoice with 200 instead of
+> 201 and never re-calls the gateway.
+>
+> Responses: 201/200 with `data = {invoice: <InvoiceResource>, payment: {status,
+> redirect_url, gateway_reference}|null}`; 422 `errors.invoice_id` when payment initiation
+> failed AFTER the invoice was committed (retry via POST orders/{order}/pay); 503
+> `errors.invoice_id` when the Payment module is unavailable (invoice + orders persist in
+> pending). A zero-due invoice (fully covered by tenders) settles instantly via
+> system_credit and the payment payload reports status "paid".
+>
+> CheckoutRequest: shipping_method_id (nullable int), payment_method (nullable string <= 50
+> — gateway provider key, e.g. cod), shipping_address (required object:
+> first_name, last_name, phone?, address_line_1, address_line_2?, city, state?, country
+> (ISO-2), postal_code?), billing_address (optional; identical shape, its fields
+> required_with it — omit it to reuse the shipping address). tenant/user identity comes from
+> the guard, never the body; totals are never accepted from the client.
+
+### Invoices (buyer)
+
+```
+GET    /invoices  ?status=&per_page=
+GET    /invoices/{invoice}
+GET    /invoices/{invoice}/pdf
+POST   /invoices/{invoice}/orders/{order}/cancel  { reason? }
+GET    /credit-notes
+```
+
+> Authenticated (auth:user-api). The buyer's purchase history (Modules/Invoice) — since
+> `079-multi-vendor-checkout` this is the ONLY order-detail surface on the user guard.
+> show nests `items` (PII-safe: no product/vendor ids) and `orders` (the per-vendor
+> breakdown: order_number, status, shipping_status, totals).
+>
+> cancel-order is the buyer's only order-level write: it verifies the order belongs to the
+> invoice and only succeeds while the order is pending/confirmed (the Order status machine
+> rejects later states with 422); cancelling the LAST live order auto-cancels the invoice.
+> status INT enum (InvoiceStatus): 1=draft, 2=issued, 3=paid, 4=partially_paid, 5=cancelled,
+> 6=credited, 7=partially_credited. PDF streams when rendered, else 202 {status: "pending"}.
+> Ownership is scoped by invoice.user_id + tenant — another buyer's id returns 404, never 403.
 
 ### Payments
 
@@ -3286,15 +3375,19 @@ POST   /payments/{payment}/proof  { proof (file) }  (multipart)
 
 > Authenticated (auth:user-api). Customer payments: which methods the storefront accepts,
 > starting (or restarting) payment for one of the caller's own orders, and uploading bank-
-> transfer proof. Payments carry no user_id — ownership is derived through the order, so a
-> buyer only ever sees their own payments: another customer's payment id returns 404, never
-> 403. A customer never creates/edits/deletes payment rows directly (no apiResource).
+> transfer proof. A checkout-originated payment targets the umbrella invoice (order_id NULL,
+> invoice_id set) — `pay` resolves the order's invoice and charges it once for all vendor
+> splits. Payments carry no user_id — ownership is derived through the order OR the invoice,
+> so a buyer only ever sees their own payments: another customer's payment id returns 404,
+> never 403. A customer never creates/edits/deletes payment rows directly (no apiResource).
 > 
 > methods returns the tenant's enabled gateways as {provider, label, sort_order}; the tenant
 > comes from the authenticated claim and an X-Tenant-ID header can never override it.
 > pay: InitiateOrderPaymentRequest {payment_gateway (nullable; one of cod|bank_transfer|paymob
 > — omit to fall back to the tenant's lowest-sort_order default; system_credit is excluded from
-> selectable values)}; responds {status, redirect_url, gateway_reference}.
+> selectable values)}; responds {status, redirect_url, gateway_reference}. Retrying one
+> order's payment retries the whole umbrella invoice; a paid/credited/cancelled invoice is
+> refused.
 > 
 > payment status enum (STRING): pending|awaiting_confirmation|pending_approval|paid|failed|
 > refunded|partial_refund. Filters (PaymentFilter): search, status, orderId, provider;
@@ -3302,6 +3395,7 @@ POST   /payments/{payment}/proof  { proof (file) }  (multipart)
 > 
 > proof: multipart/form-data with a `proof` file field (jpg,jpeg,png,webp,pdf; max 5MB).
 > Bank-transfer payments only; moves the payment to awaiting_confirmation / pending_approval.
+> A rejected proof notifies the buyer (database channel) with the invoice number and reason.
 
 ### Refunds
 
@@ -3862,6 +3956,24 @@ PUT    /orders/{id}/status  { status, comment }
 > active tenant workspace selected by `X-Tenant-ID`. The tenant-vendor relationship must
 > be approved (wrong/unapproved workspace → 404, never 403).
 
+### Invoices (vendor lines)
+
+```
+GET    /invoices  ?status=&per_page=
+```
+
+> Read-only listing of invoices containing the vendor's own lines (Modules/Invoice), within
+> the active tenant workspace. Guard vendor-api; permission invoices.show (route level).
+> Scoping is dual: `invoice_items.vendor_id` (the denormalized snapshot written at issue
+> time) + the resolved tenant — a vendor sees their own lines of a shared invoice, never
+> sibling vendors' lines.
+>
+> Structurally PII-redacted: buyer is limited to name + address; no email/phone, no money
+> totals, no tenant/user/currency ids. Fields: id, invoice_number, status, status_label,
+> issued_at, buyer{name, address…}, items[{sku, name, quantity, unit_price, line_total}].
+> status INT enum (InvoiceStatus): 1=draft, 2=issued, 3=paid, 4=partially_paid, 5=cancelled,
+> 6=credited, 7=partially_credited. per_page honored (default 15).
+
 ### Commissions
 
 ```
@@ -4250,13 +4362,15 @@ Staging, and Production.
 
 Still genuinely planned:
 
-- **Invoice** — spec `076-invoice`; **no `Modules/Invoice/` folder exists**.
 - **Subscription** — planned; no module folder.
 
 Known thin spots on otherwise implemented modules:
 
 - **Vendor Payment surface** — Payment ships no `vendor-api` routes (vendors see
   money through Refunds/Settlements/Payouts instead).
+- **Invoice write surface** — invoices are issued automatically at checkout; the
+  `invoices.issue` tenant permission key has no HTTP endpoint yet, and invoice
+  PDFs have no automatic render trigger (credit-note PDFs render on issue).
 - **Payment intents** — `PaymentIntentStatus` exists in the enum set but intents have
   no dedicated HTTP surface; only the `paymentIntentId` list filter references them.
 - **Payout request** — vendors never create or mutate payouts; the vendor surface is

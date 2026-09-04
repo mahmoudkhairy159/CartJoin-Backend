@@ -2,29 +2,25 @@
 
 > **Project Context Note:** This project is a Laravel Modular Monolith Multitenancy E-commerce Marketplace using a Single Shared Database. Vendor admins have their own guard and can manage only their assigned vendor and tenant data. Vendors and vendor admins can belong to multiple tenants. All architecture, workflows, permissions, and module planning must respect these relationships and enforce strict tenant isolation.
 
-> **Status:** Implemented — gateway configuration (COD, bank transfer, Paymob), webhook-driven state transitions, idempotent event processing, manual capture (approve/reject/proof upload), zero-total settlement via `system_credit`, and the four-surface API (admin/tenant/user/webhook) are built. Vendor surface is **not** wired (no vendor routes/controllers). See the [Module Status Matrix](../README.md#module-status-matrix).
+> **Status:** Implemented — gateway configuration (COD, bank transfer, Paymob), invoice-based payment initiation, webhook-driven state transitions, idempotent event processing, manual capture (approve/reject/proof upload), zero-total settlement via `system_credit`, and the four-surface API (admin/tenant/user/webhook) are built. Vendor surface is **not** wired (no vendor routes/controllers). See the [Module Status Matrix](../README.md#module-status-matrix).
 >
-> **Update (2026-09-04, spec `079-multi-vendor-checkout`):**
-> `PaymentInitiatorInterface::initiate()` and `PaymentServiceInterface::
-> initiate()` now take an **`Invoice`**, not an `Order` — a
-> checkout-originated payment charges the umbrella invoice once, covering
-> every one of its N vendor-split orders in a single gateway transaction.
-> `payments`/`payment_intents` gained a nullable `invoice_id` (the new
-> authoritative link for these rows) and `order_id` became nullable.
-> `initiateOnline()`/`initiateManual()` now update **all** child orders'
-> `payment_status` via `$invoice->orders()->update(...)`, not one order.
-> The pre-existing `ensureZeroTotalSettlement(Order $order)` public method
-> is **untouched** (still order-based, kept for backward compatibility);
-> the new invoice-level zero-total path is a separate
-> `initiateZeroTotalForInvoice()`. A gateway "refunded" webhook against an
-> invoice-level payment does **not** auto-attribute to a specific child
-> order (no order to resolve to) — see `PaymentService::
-> transitionToRefunded()`'s docblock; refunds against a multi-order
-> invoice go through Invoice's own
-> `POST /invoices/{invoice}/orders/{order}/cancel` → `RefundService` path
-> instead. See [order.md](order.md) and [invoice.md](invoice.md) for the
-> full picture, and `specs/079-multi-vendor-checkout/tasks.md`'s
-> Implementation Status note for what shipped vs. what's pending.
+> **Spec `079-multi-vendor-checkout` (2026-09-04):**
+> `PaymentInitiatorInterface::initiate()` and `PaymentServiceInterface::initiate()` take an
+> **`Invoice`**, not an `Order` — a checkout-originated payment charges the umbrella
+> invoice once, covering every one of its N vendor-split orders in a single gateway
+> transaction. `payments`/`payment_intents` gained a nullable `invoice_id` (the
+> authoritative link for checkout payments; their `order_id` is then `NULL`), and
+> `Payment::affectedOrders()` / `affectedOrderIds()` are the required way to reach the
+> targeted orders — a legacy single-order payment resolves to `[$payment->order]`, an
+> invoice payment to all child orders. `initiateOnline()`/`initiateManual()` and every
+> capture/rejection/webhook transition mirror `payment_status` onto **all** affected
+> orders (never `orders.status` — that stays owned by `OrderService` via listeners).
+> Zero-total invoices settle through the new `initiateZeroTotalForInvoice()`; the legacy
+> `ensureZeroTotalSettlement(Order)` is kept for order-based callers. A raw gateway
+> "refunded" webhook against an invoice-level payment updates the payment row but cannot
+> attribute to a specific child order — multi-order refunds go through
+> `RefundService` (see [refund.md](refund.md)). See [order.md](order.md) and
+> [invoice.md](invoice.md) for the full picture.
 
 ## 1. Metadata
 
@@ -36,7 +32,7 @@
 | Guards | `auth:admin-api`, `auth:tenant-api`, `auth:user-api`, public (webhooks only — HMAC is the trust boundary, not a JWT) |
 | Route files | `admin-api.php`, `tenant-api.php`, `user-api.php`, `webhook.php` (`vendor-api.php` and `web.php` exist but are empty boilerplate) |
 | Route prefixes | `/api/admin/v1/...`, `/api/tenant/v1/...`, `/api/user/v1/...`, `/api/webhooks/payments/{provider}` |
-| Spec | `specs/051-payment` (IMPLEMENT — plan regenerated 2026-08-03 for the two-gateway-kind amendment) |
+| Spec | `specs/051-payment` (IMPLEMENT), extended by `specs/079-multi-vendor-checkout` |
 
 ## 2. Responsibility
 
@@ -50,22 +46,22 @@ in place of a signature. Sensitive payment credentials (card numbers, bank
 details) are never stored; only provider references, statuses, uploaded proof
 paths, and raw webhook payloads are kept.
 
-This module **does not own** refunds or invoicing:
+This module **does not own** refunds or invoice documents:
 
 - Refund *records* live in `Modules/Refund` — see [refund.md](refund.md). Payment
   owns the `Payment` those refunds are allocated against, and the gateway driver
   that executes (or cannot execute) them.
-- A first-class invoice/credit-note document layer is designed but not built —
-  see [invoice.md](invoice.md) (module `Invoice`, spec `076-invoice`, Tier 8 —
-  Finance). Nothing here blocks it.
+- Invoice/credit-note documents live in `Modules/Invoice` — see
+  [invoice.md](invoice.md). Payment only carries the `invoice_id` link and fires
+  `PaymentSucceeded`, which Invoice's `MarkInvoicePaidOnPaymentSucceeded` consumes.
 
 ## 3. Actor & Guard Matrix
 
 | Actor | Guard | Surface | Capabilities |
 |---|---|---|---|
 | Platform Admin | `auth:admin-api` | `/api/admin/v1/payments` | Read-only, cross-tenant payment listing/detail (`payments.transactions.show`) |
-| Tenant Admin | `auth:tenant-api` | `/api/tenant/v1/...` | CRUD own gateway credentials; read own payments; approve/reject manual capture |
-| User (buyer) | `auth:user-api` | `/api/user/v1/...` | Read own payments; list active methods; pay for own order; upload bank-transfer proof |
+| Tenant Admin | `auth:tenant-api` | `/api/tenant/v1/...` | CRUD own gateway credentials; read own payments; view proof; approve/reject manual capture |
+| User (buyer) | `auth:user-api` | `/api/user/v1/...` | Read own payments; list active methods; pay for an own order (initiates against its invoice); upload bank-transfer proof |
 | Gateway (provider) | none | `/api/webhooks/payments/{provider}` | Inbound webhook only; HMAC signature is the trust boundary |
 | Vendor Admin | — | — | **No surface.** `routes/vendor-api.php` is an empty file; the `RouteServiceProvider::mapVendorApiRoutes()` boilerplate loads it but no controller is wired. A vendor read-only view of payment state is **Planned**, not built. |
 
@@ -77,7 +73,7 @@ This module **does not own** refunds or invoicing:
   - Webhook: tenant is **never** taken from the payload — it is resolved from the matched `Payment`/`PaymentIntent` row (see § Webhook Processing Flow).
 - It is **never** read from the request body.
 - Cross-tenant access returns **404, not 403** (enforced via `where('tenant_id', …)->firstOrFail()` in every repository lookup: `findById`, `findByIdForUser`, `PaymentGatewayRepository::findById`).
-- Customer ownership runs **through the order**: a `payments` row carries no `user_id`; `findByIdForUser` / `listForUser` scope via `whereHas('order', fn ($q) => $q->where('user_id', $userId))`.
+- Customer ownership runs **through the target, not the payment**: a `payments` row carries no `user_id`. `findByIdForUser` / `listForUser` scope via `whereHas('order', user_id) **OR** `whereHas('invoice', user_id)` — both payment shapes (legacy order-linked and checkout invoice-level) resolve their buyer. The `userId` filter matches both shapes the same way.
 - Gateway credentials are **per tenant** (`payment_gateways.tenant_id`, unique on `(tenant_id, provider)`); one tenant's HMAC secret can never validate another tenant's webhook.
 - No vendor scoping exists yet (no vendor surface).
 
@@ -106,12 +102,25 @@ bound in `PaymentServiceProvider::registerServices()`.
 | Model | Table | tenant_id | vendor_id | Notes |
 |---|---|---|---|---|
 | `PaymentGateway` | `payment_gateways` | ✅ FK → `tenants`, cascade | — | unique `(tenant_id, provider)`; `config` encrypted, `$hidden`; `$appends=['has_config']` |
-| `PaymentIntent` | `payment_intents` | ✅ FK → `tenants`, cascade | — | `order_id` has **no** FK; `currency_id` FK → `currencies` restrict |
-| `Payment` | `payments` | ✅ FK → `tenants`, cascade | — | `order_id` no FK; `payment_intent_id` no FK; `currency_id` FK restrict; `proof_path` hidden; `confirmed_by` nullableMorphs; `refunded_amount`/`refunded_at` are caches |
+| `PaymentIntent` | `payment_intents` | ✅ FK → `tenants`, cascade | — | `order_id`/`invoice_id` FK → restrict (invoice FK added by Invoice's migration); `currency_id` FK → `currencies` restrict |
+| `Payment` | `payments` | ✅ FK → `tenants`, cascade | — | `order_id` FK → `orders` restrict, **nullable**; `invoice_id` FK → `invoices` restrict, nullable; `payment_intent_id` FK restrict; `currency_id` FK restrict; `proof_path` hidden; `confirmed_by` nullableMorphs; `refunded_amount`/`refunded_at` are caches |
 | `PaymentEvent` | `payment_events` | ✅ FK → `tenants`, cascade; **nullable** (NULL = quarantined orphan) | — | `UPDATED_AT = null` (append-only); `idempotency_key` UNIQUE |
 
 Indexes, uniques, money columns, and per-column notes are in § Database Tables
 below.
+
+### `Payment` model essentials
+
+- Relations: `order()` (legacy single-order payments; `NULL` for checkout
+  payments), `invoice()` (`Modules\Invoice`, the checkout link), `currency()`,
+  `paymentIntent()`, `confirmedBy()` morph.
+- `affectedOrders(): Collection` — the authoritative way to reach the orders a
+  payment covers: `[$order]` when `order_id` is set, otherwise all child orders
+  of `invoice_id` (fresh query, ordered by id — deliberately not the cached
+  `invoice.orders` relation so serialized listeners see current rows).
+  `affectedOrderIds(): array` is the no-query id-only variant.
+- `$hidden = ['proof_path']` — the path is never serialized; resources expose a
+  boolean `has_proof` instead.
 
 ## 7. Enums & State Machines
 
@@ -121,7 +130,7 @@ standard helper set (`getValues`, `getNames`, `toArray`, `isValidValue`,
 
 | Enum | Backing | Values |
 |---|---|---|
-| `PaymentGatewayProvider` | string | `cod`, `bank_transfer`, `paymob`, `stripe`, `tap`, `system_credit`. `selectableValues()` returns all **except** `system_credit` (used by form requests / validation). `stripe` and `tap` have **no driver binding** (deferred). |
+| `PaymentGatewayProvider` | string | `cod`, `bank_transfer`, `paymob`, `stripe`, `tap`, `system_credit`. `selectableValues()` returns all **except** `system_credit` (used by form requests / validation). `stripe` and `tap` have **no driver binding and no DB enum case** (deferred). |
 | `GatewayKind` | string | `online`, `manual` |
 | `PaymentIntentStatus` | string | `pending`, `requires_action`, `processing`, `succeeded`, `failed`, `cancelled` |
 | `PaymentStatus` | string | `pending`, `awaiting_confirmation`, `pending_approval`, `paid`, `failed`, `refunded`, `partial_refund` |
@@ -130,8 +139,8 @@ standard helper set (`getValues`, `getNames`, `toArray`, `isValidValue`,
 > (`$casts['provider'] => PaymentGatewayProvider::class`,
 > `$casts['status'] => PaymentStatus::class`). The `payments.status` and
 > `payment_intents.status` columns are MySQL `ENUM(...)` strings that mirror
-> these value sets. `payment_gateways.provider` is also a MySQL `ENUM` — see
-> § Implementation Notes / Deviations for a known mismatch (`paypal`).
+> these value sets; `payment_gateways.provider` is a narrower MySQL `ENUM`
+> (`cod`, `bank_transfer`, `paymob`) — see § Implementation Notes / Deviations.
 
 ### Payment status machine
 
@@ -139,6 +148,7 @@ standard helper set (`getValues`, `getNames`, `toArray`, `isValidValue`,
 stateDiagram-v2
     [*] --> pending: online createIntent
     [*] --> awaiting_confirmation: manual createIntent (COD/bank_transfer)
+    [*] --> paid: zero-total system_credit settlement
     pending --> paid: webhook status=succeeded
     pending --> failed: webhook status=failed/cancelled
     awaiting_confirmation --> pending_approval: bank_transfer proof upload
@@ -152,11 +162,12 @@ stateDiagram-v2
 - `paid` is reachable three ways: online webhook success, manual admin approve,
   or the `system_credit` zero-total settlement. All three dispatch
   `PaymentSucceeded`.
+- Terminal states (`paid`, `refunded`, `partial_refund`) are never overwritten by
+  a late webhook.
 - `refunded` / `partial_refund` are **derived** (see § Payment Status Reference)
-  — recomputed from the sum of non-failed refunds whenever a refund row changes
-  (handled by `Modules/Refund`). They are never set by hand on this module's
-  side, except by an online gateway's `refunded` webhook in
-  `transitionToRefunded()`.
+  — recomputed from the sum of succeeded refunds whenever a refund row changes
+  (handled by `Modules/Refund`). They are also set directly by an online
+  gateway's `refunded` webhook in `transitionToRefunded()`.
 
 ## 8. Services & Contracts
 
@@ -183,14 +194,18 @@ stateDiagram-v2
 
 | Method | Purpose / Failure mode |
 |---|---|
-| `initiate(Order $order, ?string $provider = null): PaymentInitiationResult` | Branches on `capabilities()->kind`. Zero-total short-circuits to `system_credit`. `provider` must match an active gateway or `InvalidArgumentException` (never silently swapped). No active gateway → `RuntimeException`. Currency not in `supportedCurrencies()` → `CurrencyMismatchException`. Returns `Modules\Order\App\DTOs\PaymentInitiationResult`. |
+| `initiate(Invoice $invoice, ?string $provider = null): PaymentInitiationResult` | Entry point (checkout + retry). Guards: refuses a `paid`/`credited`/`partially_credited` invoice (re-charge guard), a `cancelled` invoice, or an invoice with no non-cancelled child order — all `InvalidArgumentException`. Charges `invoiceExternalPaymentDue()` = `grand_total − Σ(child gift_card_total + wallet_total)`; a `0.00` due short-circuits to `initiateZeroTotalForInvoice()`. Otherwise runs under `Cache::lock("payment:initiate:invoice:{id}")`: an open payment (pending/awaiting_confirmation/pending_approval) for the invoice blocks re-initiation; no active gateway → `RuntimeException`; unknown/inactive `provider` → `InvalidArgumentException` (never silently swapped); currency not in `supportedCurrencies()` → `CurrencyMismatchException`. Returns `Modules\Order\App\DTOs\PaymentInitiationResult`. |
+| `initiateForCustomerOrder(int $orderId, int $tenantId, int $userId, ?string $provider): PaymentInitiationResult` | Buyer retry path behind `POST /orders/{order}/pay`: finds the caller's own order (tenant + owner scoped, 404-safe), resolves its invoice, `initiate($invoice, $provider)`. Retrying one order's payment retries the whole umbrella invoice. |
 | `getActiveMethods(int $tenantId): Collection` | Active gateways, ordered by `sort_order`. |
 | `handleWebhook(string $provider, Request $request): bool` | **Takes `(provider, request)` order.** Returns `true` for accepted/idempotent-replay/quarantined; `false` for unknown provider, unparseable payload, or failed signature (caller → 400). |
-| `uploadProof(int $paymentId, int $userId, UploadedFile $file): Payment` | Bank-transfer only; payment must be `awaiting_confirmation` else `InvalidArgumentException`. Stores on `config('payment.proof_disk')`, moves payment to `pending_approval`. |
-| `approveManualCapture(int $paymentId, string $actorType, int $actorId): Payment` | Manual gateways only (online → `InvalidArgumentException`). Idempotent if already `paid`. Wraps in `DB::transaction`, sets `paid_at`/`confirmed_by`, updates order, dispatches `PaymentSucceeded`. |
-| `rejectManualCapture(int $paymentId, string $reason, string $actorType, int $actorId): Payment` | Manual gateways only. Returns payment to `awaiting_confirmation`, clears proof + `confirmed_by`, stashes rejection reason/actor/timestamp into `metadata`, dispatches `ManualCaptureRejected`. |
-| `ensureZeroTotalSettlement(Order $order): void` | No-op unless `grand_total == '0.00'`. Idempotent (skips if a `system_credit` payment already exists). Creates a `0.00` `paid` payment + sets order `paid_at`. **Returns `void`**, not `?Payment`. |
-| `processWebhookEvent(int $eventId, int $paymentId, array $normalized): void` | Called by `ProcessPaymentWebhookJob`. Performs the state transition then `markProcessed($eventId)`. |
+| `resolvePaymentFromNormalizedWebhook(string $provider, array $normalized): ?Payment` | Public resolver shared with `RetryFailedPaymentWebhooksJob` (transaction-id first, then intent reference). |
+| `uploadProof(int $paymentId, int $userId, UploadedFile $file): Payment` | Bank-transfer only; payment must be `awaiting_confirmation` else `InvalidArgumentException`. Stores on `config('payment.proof_disk')` under `payment-proofs/`, moves payment to `pending_approval`; a DB failure deletes the just-stored object, and replacing a proof deletes the old file. |
+| `getProofFileForTenant(int $paymentId, int $tenantId): array{disk,path}` | Backs the tenant proof-streaming endpoint; `RuntimeException` when no proof exists. |
+| `approveManualCapture(int $paymentId, string $actorType, int $actorId): Payment` | Manual gateways only (online → `InvalidArgumentException`). Idempotent if already `paid`. Bank transfer requires `pending_approval` **and** a stored proof; proofless `awaiting_confirmation` is legal only for COD. Sets `paid_at`/`confirmed_by`, mirrors `payment_status = paid` on **every** affected order, dispatches `PaymentSucceeded` afterCommit. |
+| `rejectManualCapture(int $paymentId, string $reason, string $actorType, int $actorId): Payment` | Manual gateways only; must be `awaiting_confirmation`/`pending_approval`. Returns payment to `awaiting_confirmation`, clears proof + `confirmed_by`, merges rejection reason/actor/timestamp into `metadata`, mirrors `awaiting_confirmation` onto affected orders, deletes the replaced proof afterCommit, dispatches `ManualCaptureRejected` afterCommit. |
+| `ensureZeroTotalSettlement(Order $order): void` | Legacy order-based path, deliberately untouched: no-op unless `grand_total == '0.00'`, idempotent, creates a `0.00` `paid` `system_credit` payment keyed by `order_id`. |
+| `initiateZeroTotalForInvoice(Invoice $invoice): PaymentInitiationResult` | Invoice-level zero-`external_payment_due` settlement: row-locked, idempotent, creates a `paid` `0.00` `system_credit` payment (`metadata.settled_by = system_credit`) keyed by `invoice_id`, mirrors all child orders to `paid`, dispatches `PaymentSucceeded`. Result `status: 'paid'`. |
+| `processWebhookEvent(int $eventId, int $paymentId, array $normalized): void` | Called by `ProcessPaymentWebhookJob`. Locks the `PaymentEvent` row first, then the `Payment` row (so a racing manual capture can't read stale status), performs the state transition, then `markProcessed($eventId)`. |
 | `listPayments` / `getPayment` / `listPaymentsGlobal` / `getPaymentGlobal` / `listPaymentsForUser` / `getPaymentForUser` | Scoped read helpers — see signatures in the interface; the `…Global` variants are platform-admin only. |
 
 ### `PaymentGatewayInterface` (every driver implements)
@@ -238,9 +253,10 @@ Verified against `config/acl.php`, `config/tenant_acl.php`. There is **no**
 
 Middleware: `permission:<key>` (admin), `tenantPermission:<key>` (tenant).
 Note the **resource-key split**: gateway config is `payment-gateways.*`, payment
-reads are `payments.show`, capture confirmation is `payments.capture.confirm`
-(tenant only). The admin key `payments.gateways.manage` exists in config but is
-**not wired to any admin route** (admin surface is read-only today).
+reads are `payments.show`, capture confirmation (approve/reject/proof) is
+`payments.capture.confirm` (tenant only). The admin key `payments.gateways.manage`
+exists in config but is **not wired to any admin route** (admin surface is
+read-only today).
 
 ### Per-method enforcement (verified from each controller constructor)
 
@@ -248,7 +264,7 @@ reads are `payments.show`, capture confirmation is `payments.capture.confirm`
 |---|---|---|
 | `Admin\PaymentController` | `index`, `show` | `permission:payments.transactions.show` |
 | `Tenant\PaymentController` | `index`, `show` | `tenantPermission:payments.show` |
-| `Tenant\PaymentController` | `approve`, `reject` | `tenantPermission:payments.capture.confirm` |
+| `Tenant\PaymentController` | `proof`, `approve`, `reject` | `tenantPermission:payments.capture.confirm` |
 | `Tenant\PaymentGatewayController` | `index`, `show` | `tenantPermission:payment-gateways.show` |
 | `Tenant\PaymentGatewayController` | `store` | `tenantPermission:payment-gateways.create` |
 | `Tenant\PaymentGatewayController` | `update` | `tenantPermission:payment-gateways.update` |
@@ -278,6 +294,7 @@ Read-only, cross-tenant (no `tenant_id` filter).
 | GET\|PUT\|DELETE | `/payment-gateways/{gateway}` | `tenant-api.payment-gateways.{show,update,destroy}` | `.show` / `.update` / `.destroy` |
 | GET | `/payments` | `tenant-api.payments.index` | `payments.show` |
 | GET | `/payments/{payment}` | `tenant-api.payments.show` | `payments.show` |
+| GET | `/payments/{payment}/proof` | `tenant-api.payments.proof` | `payments.capture.confirm` — streams the stored bank-transfer proof |
 | POST | `/payments/{payment}/approve` | `tenant-api.payments.approve` | `payments.capture.confirm` |
 | POST | `/payments/{payment}/reject` | `tenant-api.payments.reject` | `payments.capture.confirm` — body `{ reason }` (required, max 1000) |
 
@@ -293,8 +310,8 @@ checkout, never something a customer creates/edits/deletes.
 | Method | Path | Name | Body / Notes |
 |---|---|---|---|
 | GET | `/payment/methods` | `user-api.payment.methods` | active gateways for resolved tenant |
-| POST | `/orders/{order}/pay` | `user-api.payment.pay` | `{ payment_gateway }` (optional; omitted = lowest `sort_order`) |
-| GET | `/payments` | `user-api.payment.index` | own payments only (scoped via `order.user_id`) |
+| POST | `/orders/{order}/pay` | `user-api.payment.pay` | `{ payment_gateway }` (optional; omitted = lowest `sort_order`). Resolves the order's invoice and initiates against it. Returns `{status, redirect_url, gateway_reference}`. |
+| GET | `/payments` | `user-api.payment.index` | own payments only (scoped via `order.user_id` **or** `invoice.user_id`) |
 | GET | `/payments/{payment}` | `user-api.payment.show` | own payments only |
 | POST | `/payments/{payment}/proof` | `user-api.payment.proof` | bank transfer only, multipart; field `proof` (jpg/jpeg/png/webp/pdf, max 5120 KB) |
 
@@ -319,7 +336,7 @@ Refund endpoints live in [refund.md](refund.md), not here.
   unknown or inactive for the tenant throws — it is never silently swapped for
   another method.
 - **Currency guard at initiation.** If `supportedCurrencies()` is non-empty and
-  the order's currency isn't in it, `CurrencyMismatchException` fires before any
+  the invoice's currency isn't in it, `CurrencyMismatchException` fires before any
   provider call.
 - **Money is `DECIMAL(12,2)`** on `payments.amount`, `payment_intents.amount`,
   `payments.refunded_amount` (deviates from the project-wide `DECIMAL(10,2)`
@@ -333,11 +350,19 @@ Refund endpoints live in [refund.md](refund.md), not here.
   `pending_approval` (proof) → `paid`/back to `awaiting_confirmation`.
 - **A rejected bank transfer is never deleted** — it returns to
   `awaiting_confirmation` so the attempt history survives; proof + `confirmed_by`
-  are cleared and the rejection is recorded into `metadata`.
-- **Idempotency.** `payment_events.idempotency_key` (= `"{provider}:{provider_event_id}"`)
-  is `UNIQUE`; a replay returns 200 and skips processing. `approveManualCapture`
-  is a no-op if already `paid`. `ensureZeroTotalSettlement` skips if a
-  `system_credit` payment already exists for the order.
+  are cleared (the replaced file is deleted only after commit) and the rejection
+  is recorded into `metadata`.
+- **Order mirroring is payment-status only.** Every transition (initiate,
+  approve, reject, webhook) updates `payment_status` (+ `paid_at` on capture) on
+  **all** affected orders in one query; `orders.status` is only ever moved by
+  `OrderService::confirmOrder()` / `failOrder()` through the event listeners.
+- **Idempotency.** Matched webhook events key as
+  `"{tenant_id}:{provider}:{provider_event_id}"`, quarantined orphans as
+  `"orphan:{provider}:{provider_event_id}"` — disjoint namespaces, so a
+  predicted orphan id can never suppress the real signed event. A replay returns
+  200 and skips processing. `approveManualCapture` is a no-op if already `paid`.
+  Zero-total settlement skips if a `system_credit` payment already exists for
+  the invoice/order.
 - **Proof storage.** `proof_path` is stored on the `config('payment.proof_disk')`
   disk (env `PAYMENT_PROOF_DISK`, default `local` — i.e.
   `storage/app/private`), never a public URL; `Payment.$hidden = ['proof_path']`
@@ -345,48 +370,42 @@ Refund endpoints live in [refund.md](refund.md), not here.
 
 ## 12. Events, Jobs, Notifications
 
-Listeners are **auto-discovered** (`EventServiceProvider::$shouldDiscoverEvents = true`,
-`$listen = []`). The two listeners below resolve `OrderServiceInterface` through
-the container and degrade gracefully (log + swallow) if Order/Inventory is
-unbound — they never crash the webhook job.
+Listeners are **explicitly registered** in `EventServiceProvider::$listen`
+(`$shouldDiscoverEvents = false`) — auto-discovery is deliberately off so a
+missing registration fails loudly. The order listeners resolve
+`OrderServiceInterface` through the container and degrade gracefully (log +
+swallow) if Order is unbound — they never crash the webhook job.
 
 | Type | Name | Trigger | Listener / Queue |
 |---|---|---|---|
-| Event | `PaymentSucceeded` (`$payment`) | Online webhook success; manual approve; `system_credit` zero-total | `ConfirmOrderOnPaymentSucceeded` → `OrderServiceInterface::confirmOrder($order)` (idempotent; wires Inventory capture) |
-| Event | `PaymentFailed` (`$payment`, `$reason`) | Online webhook failure/cancellation | `FailOrderOnPaymentFailed` → `OrderServiceInterface::failOrder($order, $reason)` (idempotent; releases inventory reservation) |
-| Event | `ManualCaptureRejected` (`$payment`, `$reason`) | Tenant Admin rejects a manual capture | **No listener wired** in this module — intended for a User-facing email notification (Planned) |
-| Job | `ProcessPaymentWebhookJob` | dispatched from `handleWebhook` after the event row is written | queue `critical`, `$tries = 3`, `$timeout = 60`; calls `processWebhookEvent()` |
-| Job | `RetryFailedPaymentWebhooksJob` | **sweeper for orphaned/failed events** | queue `maintenance`, `$tries = 1`, `$timeout = 300`; re-dispatches events where `processed=false AND tenant_id IS NOT NULL AND created_at <= now()-10min`, batch 200. Skips quarantined orphans. |
+| Event | `PaymentSucceeded` (`$payment`) | Online webhook success; manual approve; `system_credit` zero-total | `ConfirmOrderOnPaymentSucceeded` → `OrderServiceInterface::confirmOrder($order)` for **each** of `Payment::affectedOrders()`, per-order try/catch (one sibling failing never blocks the rest; `confirmOrder` is idempotent). Invoice's `MarkInvoicePaidOnPaymentSucceeded` also listens (see [invoice.md](invoice.md)). Webhook module serializes it as outbound `payment.succeeded`. |
+| Event | `PaymentFailed` (`$payment`, `$reason`) | Online webhook failure/cancellation | `FailOrderOnPaymentFailed` → `failOrder($order, $reason)` per affected order, per-order try/catch. Serialized as outbound `payment.failed`. |
+| Event | `ManualCaptureRejected` (`$payment`, `$reason`) | Tenant Admin rejects a manual capture | `NotifyBuyerOfManualCaptureRejection` — queued (`tries = 3`), notifies the buyer (from the order, else the invoice) via the database channel with the order/invoice reference and rejection reason. |
+| Job | `ProcessPaymentWebhookJob` | dispatched from `handleWebhook` after the event row is written | queue `critical`, `$tries = 3`, `$timeout = 60`, `TenantAwareJob`; calls `processWebhookEvent()` |
+| Job | `RetryFailedPaymentWebhooksJob` | **scheduled sweeper for unprocessed events** | queue `maintenance`, `$tries = 1`, `$timeout = 300`; runs every 5 minutes via `bootstrap/app.php` (`FanOutTenantsJob`, tenant-parameterized). Re-derives the normalized payload, resolves the payment (including intent-referenced events), re-dispatches `ProcessPaymentWebhookJob`. Batch 200; skips quarantined orphans. |
 
-> **⚠ Schedule not wired.** `RetryFailedPaymentWebhooksJob` is implemented but
-> is **not registered on the scheduler** — there is no
-> `Schedule::job(...)->everyFiveMinutes()` (or equivalent) in `app/Console/`,
-> `Modules/Payment/App/Providers/`, or `routes/console.php`. The "every 5
-> minutes" cadence is the **intended** cadence, not a live one. Until it is
-> wired, failed webhook events stay at `processed = false` and rely solely on
-> `ProcessPaymentWebhookJob`'s own 3-try retry. This is the most important
-> open gap in the module.
-
-`ProcessPaymentWebhookJob` retries 3× (no explicit `backoff()` method — Laravel
-uses its default retry delay, not a custom exponential curve).
-
-Refund events (`RefundInitiated`, `RefundProcessed`, `RefundSettled`) are fired
-by `Modules/Refund` — see [refund.md](refund.md).
+Refund events (`RefundSucceeded`) are fired by `Modules/Refund` — see
+[refund.md](refund.md).
 
 ## 13. Dependencies
 
 - **Upstream (this imports):** `Core`, `Tenant`, `User`, `Order`
   (`Order` model + `PaymentInitiatorInterface` it implements + the
-  `OrderServiceInterface` it consumes in listeners), `BaseModule` (base
+  `OrderServiceInterface` it consumes in listeners), `Invoice` (the `Invoice`
+  model + `invoice_id` FKs; `MarkInvoicePaidOnPaymentSucceeded` lives in
+  Invoice and consumes this module's `PaymentSucceeded`), `BaseModule` (base
   repository / form request / service), `Currency` (FK).
 - **Downstream (consumers of this):** `Order\CheckoutService` resolves
   `PaymentInitiatorInterface`; `Refund` reads/writes `payments.refunded_amount`
-  / `refunded_at` and uses the gateway drivers to execute online refunds.
+  / `refunded_at` and uses the gateway drivers to execute online refunds;
+  `Webhook` serializes `PaymentSucceeded`/`PaymentFailed` for outbound delivery.
 - Must agree with [dependency-map.md](../dependency-map.md).
 
 ## 14. Implementation Status
 
-- [x] Migrations (4 create + 5 alter, all with `down()`)
+- [x] Migrations (4 create tables — `invoice_id` columns and their indexes are
+      inline; the `invoice_id` **FKs** are added by Invoice's
+      `create_invoices_table` migration, which runs later), all with `down()`
 - [x] Models + factories (`PaymentFactory`, `PaymentGatewayFactory`)
 - [x] Services + contracts + bindings (incl. cross-module
       `PaymentInitiatorInterface` and 4 named driver bindings)
@@ -397,29 +416,37 @@ by `Modules/Refund` — see [refund.md](refund.md).
 - [x] Routes (admin / tenant / user / webhook; vendor file empty)
 - [x] ACL configs (`acl.php`, `tenant_acl.php`); no `vendor_acl.php`
 - [x] Events (`PaymentSucceeded`, `PaymentFailed`, `ManualCaptureRejected`) /
-      Listeners (2 auto-discovered) / Jobs (2)
+      Listeners (3, explicitly registered) / Jobs (2, both scheduled or dispatched)
 - [x] `Modules/Payment/tests` registered in `phpunit.xml` (suite `Payment`);
-      test files: `GatewayCredentialSecurityTest`, `ManualCaptureTest`,
-      `PaymentGatewayCrudTest`, `PaymentServiceTest`, `WebhookProcessingTest`
-      (existence only — not run in this sync)
+      test files: `GatewayCredentialSecurityTest`, `InvoicePaymentLifecycleTest`,
+      `ManualCaptureTest`, `PaymentGatewayCrudTest`, `PaymentServiceTest`,
+      `WebhookProcessingTest`
 - [ ] Postman regenerated — verify against `documentation/postman/_build_*.cjs`
-      if endpoint list changed (not done in this sync)
+      if endpoint list changed
 
 ## 15. Acceptance Criteria
 
 - A tenant admin of tenant A requesting tenant B's payment receives **404** (via
   `PaymentRepository::findById` `firstOrFail`).
 - A customer requesting another customer's payment receives **404** (scoped
-  through `order.user_id`).
+  through `order.user_id` / `invoice.user_id`); an invoice-level payment is
+  visible to the invoice's buyer and no one else.
 - A replayed webhook (same `idempotency_key`) returns 200 and does not
   re-transition state.
 - An unverifiable webhook (bad HMAC) returns 400 and writes nothing stateful.
-- A zero-total order reaches `payment_status = paid` with a single `system_credit`
-  payment of `0.00`, without any gateway call.
-- A manual capture approval records `confirmed_by_id` + `confirmed_by_type` and
-  dispatches `PaymentSucceeded` through the same path as an online capture.
+- A webhook is verified against the **owning tenant's** secret; another tenant's
+  valid secret fails.
+- A zero-total invoice reaches `payment_status = paid` on every child order with
+  a single `system_credit` payment of `0.00`, without any gateway call.
+- A manual capture approval records `confirmed_by_id` + `confirmed_by_type`,
+  marks **every** affected order `paid`, and dispatches `PaymentSucceeded`
+  through the same path as an online capture.
 - A bank-transfer rejection clears `proof_path` and returns the payment to
-  `awaiting_confirmation`; the order reverts to `payment_status = awaiting_confirmation`.
+  `awaiting_confirmation`; every affected order reverts to
+  `payment_status = awaiting_confirmation`, and the buyer is notified with the
+  invoice number and reason.
+- A `PaymentSucceeded` for an invoice-level payment calls `confirmOrder()` once
+  per child order; one child throwing never blocks its siblings.
 - Gateway credentials stored in `payment_gateways.config` are encrypted at rest
   and never appear in any API resource (`$hidden = ['config']`).
 
@@ -428,10 +455,10 @@ by `Modules/Refund` — see [refund.md](refund.md).
 - Planning: [planning/07-payment-shipping.md](../planning/07-payment-shipping.md)
 - Workflow: [workflows/payment-flow.md](../workflows/payment-flow.md)
 - Spec-kit: `specs/051-payment/spec.md` (and `plan.md`, `data-model.md`,
-  `contracts/`, `tasks.md`)
-- Sibling modules: [order.md](order.md), [refund.md](refund.md),
-  [shipping.md](shipping.md) (mirrors webhook-trust-boundary pattern),
-  [currency.md](currency.md)
+  `contracts/`, `tasks.md`), extended by `specs/079-multi-vendor-checkout/`
+- Sibling modules: [order.md](order.md), [invoice.md](invoice.md),
+  [refund.md](refund.md), [shipping.md](shipping.md) (mirrors
+  webhook-trust-boundary pattern), [currency.md](currency.md)
 
 ---
 
@@ -446,57 +473,62 @@ by `Modules/Refund` — see [refund.md](refund.md).
 
 - `system_credit` is **not selectable** by a customer or configurable by a
   Tenant Admin (`selectableValues()` excludes it). It exists solely to settle
-  zero-total orders, labelled distinctly so a `0.00` capture is never mistaken
-  for a real COD collection in reporting.
-- Stripe and Tap remain deferred; adding them requires a new driver class **and
-  a named binding** (`payment-gateway.stripe` / `payment-gateway.tap`) — no
-  change to `PaymentService`, the contract, or the payment schema.
+  zero-due invoices/orders, labelled distinctly so a `0.00` capture is never
+  mistaken for a real COD collection in reporting.
+- Stripe and Tap remain deferred; adding them requires a new driver class, a
+  named binding (`payment-gateway.stripe` / `payment-gateway.tap`), **and** a
+  new value in the `payment_gateways.provider` DB enum — no change to
+  `PaymentService` or the contract.
 
 ## Manual (Offline) Capture Lifecycle
 
 Applies to `cod` and `bank_transfer`. There is no webhook, so the state machine
-is driven by explicit admin action:
+is driven by explicit admin action. For checkout-originated payments the payment
+row carries `invoice_id` (order_id `NULL`), and every status mirror below hits
+**all** child orders:
 
 ```
 createIntent()
-  → payment: awaiting_confirmation        (order → awaiting_confirmation)
+  → payment: awaiting_confirmation        (all affected orders → awaiting_confirmation)
   ↓
   bank_transfer only: customer uploads proof
   → payment: pending_approval
   ↓
   Tenant Admin approves                   Tenant Admin rejects
   → payment: paid                         → payment: awaiting_confirmation
-    order.payment_status = paid             (proof cleared, customer may re-upload)
-    order → confirmed                       order → awaiting_confirmation
+    all orders: payment_status = paid       (proof cleared, customer may re-upload)
+    paid_at set                             orders revert to awaiting_confirmation
     PaymentSucceeded dispatched             ManualCaptureRejected dispatched
+                                            (queued listener notifies the buyer)
 ```
 
 - `confirmed_by_id`/`confirmed_by_type` record **which admin** approved a manual
   capture — for a manual gateway this is the audit substitute for a gateway
   signature, so it is mandatory, not optional.
 - COD skips the proof step entirely: it goes `awaiting_confirmation` → `paid`
-  on the single "collected" action.
+  on the single "collected" action. Bank transfer **requires** `pending_approval`
+  + a stored proof before approval.
 - A rejected bank transfer never deletes the payment row; it returns to
-  `awaiting_confirmation` so the attempt history survives.
+  `awaiting_confirmation` so the attempt history survives, and the replaced proof
+  file is removed only after the DB commit.
 
 ## Zero-Total Settlement
 
-An order whose `grand_total` is `0.00` — fully covered by a 100% coupon, gift
-card, loyalty redemption, or store credit — has nothing for a gateway to charge,
-and would otherwise sit at `payment_status = pending` forever.
+An invoice whose `external_payment_due` is `0.00` — fully covered by tenders
+attached at checkout (100% coupon, gift card, wallet, loyalty) — has nothing for
+a gateway to charge, and would otherwise sit at `pending` forever.
 
-`PaymentService::ensureZeroTotalSettlement()` (also reached via the
-`initiate()` zero-total shortcut) creates a synthetic `0.00` payment with
-`provider = system_credit` and `status = paid`, so the order reconciles to
-`paid` through the **normal** path rather than a special case in the order
-state machine.
+`PaymentService::initiateZeroTotalForInvoice()` (reached via the `initiate()`
+zero-due shortcut) creates a synthetic `0.00` payment with
+`provider = system_credit` and `status = paid` keyed by `invoice_id`, so the
+invoice and its orders reconcile to `paid` through the **normal** path rather
+than a special case in the order state machine. `ensureZeroTotalSettlement()`
+is the legacy order-based equivalent, kept for order-keyed callers.
 
 - The distinct `system_credit` label matters: reusing `cod` would make revenue
   and collection reports count phantom cash-on-delivery collections.
-- If the order total later moves away from `0.00` (not possible today — order
-  totals are immutable per spec `050`'s REQ-050-005 — but reachable once credit
-  notes exist), the stale synthetic payment must be removed before normal
-  reconciliation resumes.
+- Order totals are immutable (spec `050`'s REQ-050-005), so a settled zero-total
+  invoice never re-opens.
 
 ## Webhook Processing Flow
 
@@ -507,25 +539,32 @@ POST /webhooks/payments/{provider}            (throttle:500,1, no auth)
   → resolveDriver(providerEnum)               (unknown provider → return false → 400)
   → driver->handleWebhook(payload)            (pure normalization; writes nothing)
   → if empty event_type / provider_event_id → return false → 400
-  → idempotency_key = "{provider}:{provider_event_id}"
-  → if idempotency_key exists → return true (200, replay no-op)
-  → resolvePaymentFromWebhook(provider, normalized)
+  → resolvePaymentFromNormalizedWebhook(provider, normalized)
       ├─ by provider_transaction_id  → Payment
       ├─ by provider_intent_id       → intent → Payment
-      └─ no match → quarantine event (tenant_id = NULL, processed = false)
-                     and return true (200) so the provider stops retrying
-  → load THAT tenant's gateway credentials
+      └─ no match → quarantine event (tenant_id = NULL, key "orphan:{provider}:{event_id}",
+                     processed = false) and return true (200) so the provider stops
+                     retrying; signature deliberately NOT verified (no tenant → no secret)
+  → load THAT tenant's gateway credentials   (deliberately not filtered by is_active —
+                                              disabling a gateway must not invalidate
+                                              verification for in-flight payments)
   → driver->verifyWebhookSignature(gateway, request, rawBody)   (false → 400)
+  → idempotency_key = "{tenant_id}:{provider}:{provider_event_id}"
+  → if idempotency_key exists → return true (200, replay no-op)
   → write payment_events row (processed = false)
   → dispatch ProcessPaymentWebhookJob (queue: critical)
   → return true (200 immediately)
 
-ProcessPaymentWebhookJob → processWebhookEvent():
+ProcessPaymentWebhookJob → processWebhookEvent():   (locks event row, then payment row)
+  refund-prefixed events (event_type "refund.*"/"payment.refunded", or a
+      refunded/failed-refund status) → routed to RefundService's pending-refund
+      markers first; Payment's own refund transition is skipped for those
   match ($normalized['status']) {
-      'succeeded'  → transitionToPaid     → dispatch PaymentSucceeded
-      'failed'     → transitionToFailed   → dispatch PaymentFailed
-      'refunded'   → transitionToRefunded (partial-aware via supportsPartialRefund + refunded_amount)
-      'cancelled'  → transitionToCancelled → dispatch PaymentFailed (reason: cancelled)
+      'succeeded'  → transitionToPaid      → mirror all affected orders paid → dispatch PaymentSucceeded
+      'failed'     → transitionToFailed    → mirror failed → dispatch PaymentFailed
+      'refunded'   → transitionToRefunded (partial-aware via supportsPartialRefund + refunded_amount;
+                                              no child-order attribution for invoice-level payments)
+      'cancelled'  → transitionToCancelled → status = failed → dispatch PaymentFailed (reason: cancelled)
       default      → log, no-op
   }
   → markProcessed(eventId)
@@ -535,28 +574,33 @@ ProcessPaymentWebhookJob → processWebhookEvent():
 > normalized `status` field (`succeeded` / `failed` / `refunded` / `cancelled`),
 > not on the `event_type` string (`payment.succeeded`, etc.). The two are
 > derived together by the driver's `handleWebhook()`. There is **no**
-> `refund.succeeded` branch — refunds arrive as `status = refunded`.
+> `refund.succeeded` branch — refund outcomes arrive as `status = refunded` and
+> are routed to the Refund module's pending rows.
 
 ## Webhook Security
 
-- **Signature (Paymob):** HMAC-SHA512 over the **raw request body**
-  (`hash_hmac('sha512', $rawBody, $hmacSecret)`), compared with `hash_equals`.
-  The signature is read from the `hmac` query parameter, falling back to the
-  `X-HMAC-Signature` header. An empty/unconfigured secret fails closed
-  (`verifyWebhookSignature` returns `false`).
+- **Signature (Paymob):** HMAC-SHA512 over the **concatenation of Paymob's
+  documented transaction fields** (`HMAC_FIELDS`: amount_cents, created_at,
+  currency, error_occured, has_parent_transaction, id, integration_id,
+  is_3d_secure, is_auth, is_capture, is_refunded, is_standalone_payment,
+  is_voided, order.id, owner, pending, source_data.pan, source_data.sub_type,
+  source_data.type, success — booleans as `"true"`/`"false"`, nulls as `""`),
+  **not** the raw request body. Compared with `hash_equals`. The signature is
+  read from the `hmac` query parameter, falling back to the `X-HMAC-Signature`
+  header. An empty/unconfigured secret fails closed.
 - **Per-tenant secret.** `$hmacSecret` comes from
   `$gateway->decryptConfig()['hmac_secret']` — there is no platform-wide key,
   so one tenant's secret cannot validate another tenant's webhook.
-- **Idempotency.** `payment_events.idempotency_key` is `UNIQUE`.
+- **Idempotency.** `payment_events.idempotency_key` is `UNIQUE`, tenant-scoped
+  for matched events (`{tenant}:{provider}:{event}`) and quarantined-namespace
+  for orphans (`orphan:{provider}:{event}`).
 - **Rate limit.** `throttle:500,1` on the webhook route.
 - **Orphan quarantine.** A webhook whose provider reference matches no
-  payment is stored with `tenant_id = NULL`, `processed = false` (the
-  `payment_events.tenant_id` column was made nullable in migration
-  `2026_08_04_090000` precisely for this — earlier code wrote `0` and violated
-  the FK). The signature is **not** verified for orphans (no tenant → no secret);
+  payment is stored with `tenant_id = NULL`, `processed = false`, accepted with
+  200. The signature is **not** verified for orphans (no tenant → no secret);
   the row is inert and drives no state transition.
-- `ProcessPaymentWebhookJob` retries 3×; `RetryFailedPaymentWebhooksJob` is the
-  intended sweeper (see § Events/Jobs — **not yet scheduled**).
+- `ProcessPaymentWebhookJob` retries 3×; `RetryFailedPaymentWebhooksJob` sweeps
+  events stuck at `processed = false` older than 10 minutes, every 5 minutes.
 
 ## Credential Security
 
@@ -588,12 +632,16 @@ can show "configured" without exposing the contents.
 | `refunded` | online gateway webhook / `Modules/Refund` | `refunded_amount` covers the full `amount` |
 | `partial_refund` | online gateway webhook / `Modules/Refund` | `refunded_amount` is greater than zero but below `amount` |
 
-`refunded` / `partial_refund` are **derived**, never set by hand: they are
-recomputed from the sum of that payment's non-failed refunds whenever a refund
-row changes. See [refund.md](refund.md) § Refund Allocation. The one exception
-is an online gateway's own `refunded` webhook, which sets them directly in
-`transitionToRefunded()` (choosing full vs. partial via
-`supportsPartialRefund` + the `refunded_amount` payload).
+`refunded` / `partial_refund` are **derived**, never set by hand:
+`Modules/Refund`'s `syncPaymentCaches()` is the authority — after any refund
+change it recomputes `refunded_amount` from **succeeded refunds across all
+sibling orders** sharing the payment, and flips the status only when the total
+reaches the full amount (so one fully-refunded order of three leaves the payment
+at `partial_refund`). The one other writer is an online gateway's own
+`refunded` webhook in `transitionToRefunded()` — which, for invoice-level
+payments, updates the payment row but cannot attribute child-order payment
+statuses (documented scope gap; refunds of a multi-order invoice must flow
+through `RefundService`).
 
 ## Database Tables
 
@@ -603,11 +651,11 @@ is an online gateway's own `refunded` webhook, which sets them directly in
 |---|---|---|
 | `id` | bigint unsigned | PK |
 | `tenant_id` | bigint unsigned | FK → tenants, cascade |
-| `provider` | enum(`stripe`,`paypal`,`tap`,`paymob`,`cod`,`bank_transfer`) | default `cod`; **note: `paypal` is in the DB enum but not in the `PaymentGatewayProvider` PHP enum** (see Implementation Notes). `system_credit` is **not** in this enum — it is never stored as a configurable gateway row. |
+| `provider` | enum(`cod`,`bank_transfer`,`paymob`) | default `cod`; mirrors the selectable driver set. `system_credit` is **not** in this enum — it is never stored as a configurable gateway row. |
 | `label` | varchar | — |
-| `is_active` | tinyint unsigned | default `1` |
-| `config` | json | nullable; encrypted credentials (Laravel `Crypt::encryptString`) |
-| `sort_order` | integer | default `0` |
+| `is_active` | tinyint | default `1` |
+| `config` | text | nullable; **encrypted** credentials (Laravel `Crypt::encryptString`) |
+| `sort_order` | integer | default `1` |
 | `created_at` / `updated_at` | timestamp | — |
 
 Unique: `(tenant_id, provider)`. Indexes: `INDEX(tenant_id, is_active)`.
@@ -620,7 +668,8 @@ Unique: `(tenant_id, provider)`. Indexes: `INDEX(tenant_id, is_active)`.
 |---|---|---|
 | `id` | bigint unsigned | PK |
 | `tenant_id` | bigint unsigned | FK → tenants, cascade |
-| `order_id` | bigint unsigned | **no FK** (order lifecycle is owned by `Modules/Order`) |
+| `order_id` | bigint unsigned | nullable; FK → `orders`, restrict |
+| `invoice_id` | bigint unsigned | nullable; FK → `invoices`, restrict (added by Invoice's migration); set for checkout intents |
 | `provider` | varchar | — |
 | `provider_intent_id` | varchar | nullable |
 | `amount` | **decimal(12,2)** | — |
@@ -631,7 +680,8 @@ Unique: `(tenant_id, provider)`. Indexes: `INDEX(tenant_id, is_active)`.
 | `expires_at` | timestamp | nullable |
 | `created_at` / `updated_at` | timestamp | — |
 
-Indexes: `INDEX(tenant_id, order_id)`, `INDEX(provider, provider_intent_id)`.
+Indexes: `INDEX(tenant_id, order_id)`, `INDEX(tenant_id, invoice_id)`,
+`INDEX(provider, provider_intent_id)`.
 
 ---
 
@@ -641,19 +691,20 @@ Indexes: `INDEX(tenant_id, order_id)`, `INDEX(provider, provider_intent_id)`.
 |---|---|---|
 | `id` | bigint unsigned | PK |
 | `tenant_id` | bigint unsigned | FK → tenants, cascade |
-| `order_id` | bigint unsigned | **no FK** |
-| `payment_intent_id` | bigint unsigned | nullable; **no FK** |
+| `order_id` | bigint unsigned | nullable; FK → `orders`, **restrict**. Set on legacy single-order payments; `NULL` for checkout (invoice-level) payments. |
+| `invoice_id` | bigint unsigned | nullable; FK → `invoices`, **restrict** (added by Invoice's migration). The authoritative link for checkout payments. |
+| `payment_intent_id` | bigint unsigned | nullable; FK → `payment_intents`, restrict |
 | `provider` | varchar | cast to `PaymentGatewayProvider` on the model |
-| `provider_transaction_id` | varchar | nullable (made nullable in migration `210600`) — manual gateways and zero-total settlements have no provider reference |
-| `amount` | **decimal(12,2)** | cast `decimal:2` |
+| `provider_transaction_id` | varchar | nullable — manual gateways and zero-total settlements have no provider reference |
+| `amount` | **decimal(12,2)** | cast `decimal:2`; the single externally-collected amount (tender slices already removed) |
 | `currency_id` | bigint unsigned | FK → currencies, restrict |
-| `status` | enum(`pending`,`awaiting_confirmation`,`pending_approval`,`paid`,`failed`,`refunded`,`partial_refund`) | default `pending`; extended in migration `210600` |
+| `status` | enum(`pending`,`awaiting_confirmation`,`pending_approval`,`paid`,`failed`,`refunded`,`partial_refund`) | default `pending` |
 | `paid_at` | timestamp | nullable |
-| `metadata` | json | nullable |
-| `refunded_amount` | **decimal(12,2)** | default `0`; added in `210400`; denormalized cache of non-failed refunds against this payment |
-| `refunded_at` | timestamp | nullable; added in `210400`; timestamp of the most recent refund allocation |
-| `proof_path` | varchar | nullable; added in `210500`; bank-transfer proof (private disk, `$hidden` on model) |
-| `confirmed_by_id` | bigint unsigned | nullable (`nullableMorphs`, added in `210500`); which admin approved a manual capture |
+| `metadata` | json | nullable (rejection reason/actor, `settled_by`, redirect metadata) |
+| `refunded_amount` | **decimal(12,2)** | default `0`; denormalized cache of succeeded refunds against this payment (across all sibling orders) |
+| `refunded_at` | timestamp | nullable; timestamp of the most recent refund allocation |
+| `proof_path` | varchar | nullable; bank-transfer proof (private disk, `$hidden` on model) |
+| `confirmed_by_id` | bigint unsigned | nullable (`nullableMorphs`); which admin approved a manual capture |
 | `confirmed_by_type` | varchar | nullable (`nullableMorphs`) |
 | `created_at` / `updated_at` | timestamp | — |
 
@@ -663,7 +714,8 @@ plain composite unique already guarantees, because every engine this project
 targets treats NULLs as distinct in a UNIQUE index. A partial index
 (`CREATE UNIQUE INDEX … WHERE …`) is **not** used: that syntax is
 PostgreSQL/SQLite-only and fails on MySQL. Indexes: `INDEX(tenant_id, order_id)`,
-`INDEX(tenant_id, status)`.
+`INDEX(tenant_id, invoice_id, status)`, `INDEX(tenant_id, status)`,
+`INDEX(tenant_id, status, paid_at)`.
 
 `refunded_amount`/`refunded_at` are caches, not sources of truth — the ledger in
 `refunds`/`refund_items` is authoritative, and these columns are recomputed from
@@ -677,12 +729,12 @@ read rather than an aggregate on every refund attempt.
 | Column | Type | Notes |
 |---|---|---|
 | `id` | bigint unsigned | PK |
-| `tenant_id` | bigint unsigned | **nullable** (made nullable in `2026_08_04_090000`); FK → tenants, cascade. NULL marks a quarantined orphan — an event whose provider reference matched no payment, so no tenant could be resolved |
+| `tenant_id` | bigint unsigned | **nullable**; FK → tenants, cascade. NULL marks a quarantined orphan — an event whose provider reference matched no payment, so no tenant could be resolved |
 | `provider` | varchar | — |
 | `event_type` | varchar | — |
 | `provider_event_id` | varchar | nullable |
 | `payload` | json | — |
-| `processed` | tinyint unsigned | default `0` |
+| `processed` | tinyint | default `0` |
 | `processed_at` | timestamp | nullable |
 | `idempotency_key` | varchar | unique |
 | `created_at` | timestamp | `useCurrent()`; **no `updated_at`** (model sets `UPDATED_AT = null`) |
@@ -699,24 +751,13 @@ Indexes: `INDEX(tenant_id, provider, event_type)`, `INDEX(processed)`.
   (capacity for very large marketplace transactions) and is consistent across
   the payment tables; flag it if you rely on the global convention for ETL/report
   schema assumptions.
-- **`payment_gateways.provider` enum vs. `PaymentGatewayProvider` PHP enum drift.**
-  The MySQL column allows `paypal`, but `PaymentGatewayProvider` has no `PAYPAL`
-  case — instantiating a `PaymentGateway` row with `provider='paypal'` would
-  TypeError on the model cast. `paypal` is effectively dead schema; the real
-  provider set is the PHP enum (`cod`, `bank_transfer`, `paymob`, `stripe`,
-  `tap`, `system_credit`). Do not write `'paypal'` rows.
-- **`RetryFailedPaymentWebhooksJob` is not scheduled.** See § Events/Jobs. The
-  job exists, is correct, and targets the `maintenance` queue — but nothing in
-  `app/Console/`, `Modules/Payment/App/Providers/`, or `routes/console.php`
-  registers it. Wiring `Schedule::job(new RetryFailedPaymentWebhooksJob)->everyFiveMinutes()->onQueue('maintenance')`
-  is the remaining close-out item (a spec `051` task).
-- **`ManualCaptureRejected` has no listener.** The event is dispatched on
-  rejection but no listener or notification is wired in this module; the intended
-  buyer-email-on-rejection behaviour is Planned.
-- **Vendor surface absent.** `routes/vendor-api.php` is an empty 6-byte file;
-  `RouteServiceProvider::mapVendorApiRoutes()` loads it (boilerplate) but no
-  controller exists. A read-only vendor view of sub-order payment state is
-  Planned, not deferred-and-removed.
+- **`payment_gateways.provider` DB enum is narrower than the PHP enum.** The
+  column allows only `cod`, `bank_transfer`, `paymob`; `PaymentGatewayProvider`
+  additionally declares `stripe`/`tap` (no driver, deferred) and
+  `system_credit` (never a gateway row). Adding Stripe/Tap requires a new DB
+  enum value too.
+- **Listeners are explicitly registered**, not auto-discovered — a missing
+  `$listen` entry is a real bug, not a silent no-op.
 - **`PaymentGatewayController` → Repository (no service).** This is the only
   controller that bypasses a service layer, because gateway config has no
   business logic beyond encrypted write + per-tenant CRUD. This is by design,
@@ -728,10 +769,16 @@ Indexes: `INDEX(tenant_id, provider, event_type)`, `INDEX(processed)`.
 - **`payments.provider_transaction_id` unique + NULLs.** Documented above; the
   MySQL/SQLite/Postgres "NULLs are distinct" behaviour is load-bearing here and
   was the reason a partial unique index was rejected (cross-DB portability).
-- **Order-side side effects.** `add_paid_at_and_extend_payment_status_on_orders`
-  (migration `210700`) extends the `orders.payment_status` enum with
-  `awaiting_confirmation` + `pending_approval` and adds `orders.paid_at`. This
-  is the only schema this module owns outside `Modules/Payment/Database/migrations/`.
+- **Invoice FKs are owned by Invoice.** `payments.invoice_id` and
+  `payment_intents.invoice_id` columns are declared here; their foreign keys
+  (`payments_invoice_fk`, `payment_intents_invoice_fk`, both RESTRICT) are added
+  by Invoice's `create_invoices_table` migration because Invoice runs after
+  Payment in the module order. RESTRICT, never CASCADE — financial ledger rows
+  must not vanish with an invoice.
+- **Vendor surface absent.** `routes/vendor-api.php` is an empty file;
+  `RouteServiceProvider::mapVendorApiRoutes()` loads it (boilerplate) but no
+  controller exists. A read-only vendor view of sub-order payment state is
+  Planned, not deferred-and-removed.
 
 ---
 
@@ -750,8 +797,8 @@ with idempotent processing and refund plumbing.
 
 | Actor | Guard | Capabilities | Data scope |
 |---|---|---|---|
-| User | `auth:user-api` | Initiate payment for own order; view own payment status; upload bank-transfer proof | Own orders |
-| Tenant Admin | `auth:tenant-api` | Configure gateway credentials (encrypted), view payments, approve/reject manual capture | Own tenant |
+| User | `auth:user-api` | Initiate payment for own order (against its invoice); view own payment status; upload bank-transfer proof | Own orders/invoices |
+| Tenant Admin | `auth:tenant-api` | Configure gateway credentials (encrypted), view payments + proofs, approve/reject manual capture | Own tenant |
 | Platform Admin | `auth:admin-api` | Cross-tenant read-only payment ops | All tenants |
 | Gateway | none (HMAC) | Inbound webhook only | Resolved tenant |
 
@@ -770,35 +817,39 @@ Implementation Notes.)
   guessing whether my order is going through.
   - Acceptance: proof upload moves the payment to `pending_approval`; approval
     confirms the order; rejection returns the payment to
-    `awaiting_confirmation` with a reason and lets me re-upload.
+    `awaiting_confirmation` with a reason and notifies me via the database
+    channel.
 - As a **tenant admin**, I want COD orders to be markable as collected, so that
   cash sales close out in the same ledger as card sales.
   - Acceptance: the collect action records `confirmed_by`, sets the payment
-    `paid`, and confirms the order through the same path an online capture takes.
+    `paid`, and confirms every covered order through the same path an online
+    capture takes.
 - As a **buyer using a 100% coupon or gift card**, I want my free order to
   complete, so that a zero total isn't an unpayable order.
-  - Acceptance: a `0.00` order is settled by a synthetic `system_credit` payment
-    and reaches `payment_status = paid` without any gateway call.
+  - Acceptance: a zero-due invoice is settled by a synthetic `system_credit`
+    payment and reaches `payment_status = paid` on every child order without
+    any gateway call.
 - As the **system**, I want idempotent webhook processing, so that
   replays/duplicates never double-capture.
-  - Acceptance: `idempotency_key` unique constraint; replay returns 200 no-op.
+  - Acceptance: tenant-scoped `idempotency_key` unique constraint; replay
+    returns 200 no-op.
 - As a **tenant admin**, I want gateway credentials stored encrypted and never
   echoed, so that a leaked DB dump doesn't leak keys.
 
 ### Marketplace-specific scenarios
 
-- **Multi-vendor tenant** — one charge covers a split order; captured amount is
-  allocated per sub-order for Commission/Settlement; refunds may be per sub-order
-  (partial against one capture).
+- **Multi-vendor tenant** — one charge covers the whole umbrella invoice (all
+  vendor-split orders); `Payment::affectedOrders()` fans confirmation/failure
+  out per sub-order, and refunds may target a single sub-order while the shared
+  payment tracks partial refunds (see [refund.md](refund.md)).
 - **Vendor on multiple tenants** — vendors never touch gateway config; payouts
   are SettlementPayout's concern. (No vendor payment surface today.)
 
 ### Notifications & audit
 
-Notify buyer on capture/failure/refund; tenant admin on gateway errors and
-webhook signature failures. Audit: every state transition with gateway payload
-reference (redacted), every credential change. (`ManualCaptureRejected` → buyer
-email is Planned.)
+Buyer is notified (database channel) when a manual-capture proof is rejected,
+with the order/invoice reference and reason. Audit: every state transition with
+gateway payload reference (redacted), every credential change.
 
 ### KPIs / reports
 
@@ -807,23 +858,23 @@ refund latency.
 
 ### Risks & edge cases
 
-Webhook out-of-order delivery (state machine tolerates late `authorized` after
-`captured` as no-op); partial capture support per gateway; currency mismatch
-between order and gateway account (block at initiation); orphan payments
-(webhook for unknown order → quarantine row, alert); a manual capture approved
-by an admin for money that never actually arrived (mitigated by recording
-`confirmed_by`, not preventable in software); a zero-total order that never
-receives its synthetic settlement payment (would sit `pending` forever — covered
-by `051`'s REQ-051-008 acceptance criteria); **failed webhook events that
-exhaust `ProcessPaymentWebhookJob`'s 3 retries and are never swept because
-`RetryFailedPaymentWebhooksJob` is not yet scheduled**.
+Webhook out-of-order delivery (terminal states are never overwritten);
+partial capture support per gateway; currency mismatch between invoice and
+gateway account (blocked at initiation); orphan payments (webhook for unknown
+reference → quarantined row, accepted 200); a manual capture approved by an
+admin for money that never actually arrived (mitigated by recording
+`confirmed_by`, not preventable in software); a zero-due invoice that never
+receives its synthetic settlement payment (would sit `pending` — covered by
+`051`'s REQ-051-008 acceptance criteria); a raw `refunded` webhook that cannot
+attribute to child orders on an invoice-level payment (must flow through
+`RefundService`).
 
 ### Resolved decisions
 
 1. **First gateways** — `cod` + `bank_transfer` (one shared manual driver) plus
    **Paymob** as the real online driver that exercises the signature-verified
    webhook path end-to-end. Stripe and Tap are deferred; each is a new driver
-   class **and named binding** with no contract change.
+   class **and named binding** (plus a DB enum value) with no contract change.
 2. **Master merchant vs. per-tenant accounts** — per-tenant, already settled by
    the migrated schema (`payment_gateways.tenant_id` is a per-tenant row).
 3. **COD as a pseudo-gateway in MVP** — yes. COD and bank transfer are the same
@@ -831,13 +882,15 @@ exhaust `ProcessPaymentWebhookJob`'s 3 retries and are never swept because
    can only be settled out-of-band. Treating COD as a real driver rather than a
    special case is what makes the manual refund path in
    [refund.md](refund.md) coherent instead of a dead end.
+4. **Invoice-level payments (079)** — checkout charges the umbrella invoice
+   once; `order_id` is nullable and `affectedOrders()` is the fan-out
+   primitive; per-order refund accounting moved to the Refund module's
+   per-order ceilings.
 
 ### Open decisions
 
 1. Whether a rejected bank transfer should expire the order's inventory
    reservation immediately or allow a re-upload window first.
-2. When to wire `RetryFailedPaymentWebhooksJob` onto the scheduler (intended
-   cadence: every 5 minutes, `maintenance` queue).
 
 ## Tenancy Ownership (Feature 077)
 

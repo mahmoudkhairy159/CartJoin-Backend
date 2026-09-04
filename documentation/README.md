@@ -139,10 +139,10 @@ should always agree with it.
 | Cart | Implemented (User guard) — P1 | [modules/cart.md](modules/cart.md) |
 | Coupon | **Routed** — P1 (7/7/0/1) | [modules/coupon.md](modules/coupon.md) |
 | Promotion | Scaffolded — P2 (thin: 0/2/0/0) | [modules/promotion.md](modules/promotion.md) |
-| Order | Implemented (Admin/Tenant/Vendor/User guards) — P1 | [modules/order.md](modules/order.md) |
+| Order | Implemented (Admin/Tenant/Vendor + buyer checkout; multi-vendor checkout under umbrella invoices) — P1 | [modules/order.md](modules/order.md) |
 | Inventory | Implemented — P1 | [modules/inventory.md](modules/inventory.md) |
-| Payment | **Implemented** — P1 (admin/tenant/user/webhook surfaces; Paymob + manual gateways; webhook retry job exists but is not yet scheduled) | [modules/payment.md](modules/payment.md) |
-| Refund | Implemented, with an open audit — P1 | [modules/refund.md](modules/refund.md) |
+| Payment | **Implemented** — P1 (invoice-based checkout payments; admin/tenant/user/webhook surfaces; Paymob + manual gateways; webhook retry sweeper scheduled every 5 min) | [modules/payment.md](modules/payment.md) |
+| Refund | Implemented, with an open audit — P1 (invoice-payment aware: shared payments, per-order ceilings) | [modules/refund.md](modules/refund.md) |
 | Shipping | **Active** — P1 | [modules/shipping.md](modules/shipping.md) |
 | Shipping Provider | **Active** — P2 | [modules/shipping-provider.md](modules/shipping-provider.md) |
 
@@ -164,7 +164,7 @@ should always agree with it.
 |---|---|---|
 | Commission | Implemented (specs/057) — full engine: resolution, capture, reversal, settlement, 3 API surfaces | [modules/commission.md](modules/commission.md) |
 | Settlement/Payout | **Routed** — P2 (4/20/5/0) | [modules/settlement-payout.md](modules/settlement-payout.md) |
-| Invoice (invoices, credit notes) | **Implemented** — P2 (spec `078-invoice-module`, Tier 8): gapless per-tenant numbering, auto-issued on payment capture, one credit note per settled refund, tenant/admin/vendor/user surfaces | [modules/invoice.md](modules/invoice.md) |
+| Invoice (invoices, credit notes) | **Implemented** — P2 (spec `078-invoice-module` + `079-multi-vendor-checkout`): gapless per-tenant numbering, one umbrella invoice per checkout covering N vendor-split orders (issued at checkout, marked paid on `PaymentSucceeded`, auto-cancelled when all child orders cancel), one credit note per settled refund, tenant/admin/vendor/user surfaces | [modules/invoice.md](modules/invoice.md) |
 | GiftCard | **Routed** — P2 (3/10/0/4) | [modules/gift-card.md](modules/gift-card.md) |
 | Loyalty | **Routed** — P2 (3/30/0/3) | [modules/loyalty.md](modules/loyalty.md) |
 | Wallet (store credit) | **Routed** — P2 (5/18/0/6); implementation replanned 2026-08-06 | [modules/wallet.md](modules/wallet.md) |
