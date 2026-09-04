@@ -109,6 +109,23 @@ class PaymentService extends BaseService implements PaymentInitiatorInterface, P
 
     protected function initiateLocked(Invoice $invoice, ?string $provider, string $externalPaymentDue): PaymentInitiationResult
     {
+        // Already captured: invoices.status flips to PAID only through the
+        // queued MarkInvoicePaidOnPaymentSucceeded listener, so between a
+        // capture and that job (or if the job is delayed) the invoice row
+        // still reads ISSUED. The payment ledger is authoritative here — a
+        // captured/refunded payment on this invoice means "never charge
+        // again", regardless of what the invoice row says.
+        if (Payment::where('invoice_id', $invoice->id)
+            ->whereIn('status', [
+                PaymentStatus::PAID,
+                PaymentStatus::PARTIAL_REFUND,
+                PaymentStatus::REFUNDED,
+            ])
+            ->exists()
+        ) {
+            throw new \InvalidArgumentException('This invoice has already been paid and cannot accept a new payment attempt.');
+        }
+
         // A prior attempt is still open (customer hasn't completed/abandoned
         // it yet, or a webhook hasn't landed) — surface it instead of
         // spawning a second provider-side intent.
@@ -696,9 +713,12 @@ class PaymentService extends BaseService implements PaymentInitiatorInterface, P
             return;
         }
 
+        // A cancelled sibling order is dead — its payment flag must never be
+        // rewritten by a later capture/failure of the umbrella payment.
         Order::query()
             ->whereIn('id', $orderIds)
             ->where('tenant_id', (int) $payment->tenant_id)
+            ->where('status', '!=', OrderStatus::CANCELLED->value)
             ->update(['payment_status' => $status->value] + $extra);
     }
 
@@ -1208,21 +1228,24 @@ class PaymentService extends BaseService implements PaymentInitiatorInterface, P
      */
     protected function invoiceExternalPaymentDue(Invoice $invoice): string
     {
-        // One aggregate query for both tenders — this is computed once per
-        // initiation and reused (never recomputed per step).
-        $tenders = Order::query()
+        // Computed from the LIVE child orders, not invoices.grand_total: a
+        // child order cancelled before payment (buyer cancel of one vendor's
+        // order) must not be charged. One aggregate query, computed once
+        // per initiation and reused (never recomputed per step).
+        $live = Order::query()
             ->where('invoice_id', $invoice->id)
             ->where('tenant_id', $invoice->tenant_id)
-            ->selectRaw('COALESCE(SUM(gift_card_total), 0) AS gift_card_total, COALESCE(SUM(wallet_total), 0) AS wallet_total')
+            ->where('status', '!=', OrderStatus::CANCELLED->value)
+            ->selectRaw('COALESCE(SUM(grand_total), 0) AS grand_total, COALESCE(SUM(gift_card_total), 0) AS gift_card_total, COALESCE(SUM(wallet_total), 0) AS wallet_total')
             ->first();
 
         $tendersApplied = bcadd(
-            (string) ($tenders?->gift_card_total ?? '0'),
-            (string) ($tenders?->wallet_total ?? '0'),
+            (string) ($live?->gift_card_total ?? '0'),
+            (string) ($live?->wallet_total ?? '0'),
             2,
         );
 
-        $due = bcsub((string) $invoice->grand_total, $tendersApplied, 2);
+        $due = bcsub((string) ($live?->grand_total ?? '0'), $tendersApplied, 2);
 
         return bccomp($due, '0.00', 2) < 0 ? '0.00' : $due;
     }

@@ -298,12 +298,17 @@ class OrderStatusTransitionTest extends TestCase
         $tenantAdmin = $this->tenantAdmin;
 
         $refunds = $this->createMock(RefundServiceInterface::class);
+        // Refund's own ceiling is the unrefunded line balance (100.00 here —
+        // line_total excludes the 15.00 shipping), so the auto-refund asks
+        // for min(grand_total − refunded_total, line balance) = 100.00.
+        $refunds->method('refundableBalanceForLines')
+            ->willReturn(['lines' => [], 'total_balance' => '100.00']);
         $refunds->expects($this->once())
             ->method('initiate')
             ->with(
                 $this->callback(fn (Order $order): bool => (int) $order->id === $orderId),
                 [['order_item_id' => (int) $item->id]],
-                '115.00', // grand_total − refunded_total (0.00)
+                '100.00', // min(grand_total − refunded_total = 115.00, line balance = 100.00)
                 $this->callback(fn ($actor): bool => $actor === $tenantAdmin),
                 'gateway',
                 'order-cancelled',
@@ -356,6 +361,8 @@ class OrderStatusTransitionTest extends TestCase
         ]);
 
         $refunds = $this->createMock(RefundServiceInterface::class);
+        $refunds->method('refundableBalanceForLines')
+            ->willReturn(['lines' => [], 'total_balance' => '100.00']);
         $refunds->method('initiate')
             ->willThrowException(new \RuntimeException('Gateway unreachable.'));
         $this->app->instance(RefundServiceInterface::class, $refunds);

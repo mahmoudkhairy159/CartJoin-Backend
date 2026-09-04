@@ -3765,6 +3765,50 @@
       "description": "READ-ONLY refunds that touch order items owned by the vendor, PII-redacted. Refunds\nare payment/tenant driven — the vendor surface exposes no writes. Guard vendor-api;\npermission refunds.show. A refund header on a multi-vendor order is visible, but only\nthe vendor's own refund lines are included; a foreign refund id → 404, never 403.\n\nRefundStatus ints: 1=pending, 2=manual_pending, 3=succeeded, 4=failed.\n\nList filters (RefundFilter): status, orderId, paymentId — there is NO search key on\nthis filter. per_page honored (default 15).\n\nVendor-scoped endpoint. Request is scoped to the authenticated vendor admin and the\nactive tenant workspace selected by `X-Tenant-ID`. The tenant-vendor relationship must\nbe approved."
     },
     {
+      "name": "Invoices",
+      "item": [
+        {
+          "name": "List Invoices",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Tenant-ID",
+                "value": "{{tenantId}}"
+              }
+            ],
+            "url": {
+              "raw": "{{vendorUrl}}/v1/invoices",
+              "host": [
+                "{{vendorUrl}}"
+              ],
+              "path": [
+                "v1",
+                "invoices"
+              ],
+              "query": [
+                {
+                  "key": "status",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "per_page",
+                  "value": "15",
+                  "disabled": false
+                }
+              ]
+            }
+          }
+        }
+      ],
+      "description": "READ-ONLY invoice lines for products owned by the vendor, dual-scoped by the denormalized\ninvoice_items.vendor_id (captured at issue time — survives a product later changing owner\nor being deleted) + the active tenant workspace. Guard vendor-api; permission invoices.show.\n\nPII redaction (structural, not conditional): the response never includes the buyer's email\nor phone — only name + shipping-region address. There is no show/pdf route on this surface;\na multi-vendor invoice's `items` array contains ONLY this vendor's own lines, never a\ncompetitor's quantities or amounts.\n\nstatus is an INT enum: 1=draft, 2=issued, 3=paid, 4=partially_paid, 5=cancelled, 6=credited,\n7=partially_credited.\n\nVendor-scoped endpoint. Request is scoped to the authenticated vendor admin and the\nactive tenant workspace selected by `X-Tenant-ID`. The tenant-vendor relationship must\nbe approved."
+    },
+    {
       "name": "Reviews & Questions",
       "item": [
         {
@@ -4268,6 +4312,106 @@
           }
         },
         {
+          "name": "Run Profit Report",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Tenant-ID",
+                "value": "{{tenantId}}"
+              }
+            ],
+            "url": {
+              "raw": "{{vendorUrl}}/v1/reports/:type",
+              "host": [
+                "{{vendorUrl}}"
+              ],
+              "path": [
+                "v1",
+                "reports",
+                ":type"
+              ],
+              "query": [
+                {
+                  "key": "period",
+                  "value": "daily",
+                  "disabled": true
+                },
+                {
+                  "key": "from",
+                  "value": "2026-08-14",
+                  "disabled": true
+                },
+                {
+                  "key": "to",
+                  "value": "2026-08-14",
+                  "disabled": true
+                }
+              ],
+              "variable": [
+                {
+                  "key": "type",
+                  "value": "profit"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Run Refunds Report",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Tenant-ID",
+                "value": "{{tenantId}}"
+              }
+            ],
+            "url": {
+              "raw": "{{vendorUrl}}/v1/reports/:type",
+              "host": [
+                "{{vendorUrl}}"
+              ],
+              "path": [
+                "v1",
+                "reports",
+                ":type"
+              ],
+              "query": [
+                {
+                  "key": "period",
+                  "value": "daily",
+                  "disabled": true
+                },
+                {
+                  "key": "from",
+                  "value": "2026-08-14",
+                  "disabled": true
+                },
+                {
+                  "key": "to",
+                  "value": "2026-08-14",
+                  "disabled": true
+                }
+              ],
+              "variable": [
+                {
+                  "key": "type",
+                  "value": "refunds"
+                }
+              ]
+            }
+          }
+        },
+        {
           "name": "Queue Report Export",
           "request": {
             "method": "POST",
@@ -4353,7 +4497,7 @@
           }
         }
       ],
-      "description": "Commerce analytics for the vendor's slice of the workspace. type ∈ revenue | orders |\ninventory | coupons | payments | shipping | products | users (vendor-dimension\ngenerators exist for revenue/orders/inventory/products; the rest are tenant-wide\nnumbers). Guard vendor-api; permissions reports.show / reports.export — exportStatus\nis auth-only. Vendor scope is re-asserted against an approved tenant_vendors row →\n404 otherwise.\n\nShared query params (validated with abort, not a FormRequest): period ∈\ndaily|weekly|monthly (default daily; anything else → 422), from / to as YYYY-MM-DD\n(from defaults to today, to defaults to from; from must be <= to).\n\nReads are served from pre-generated snapshots namespaced vendor_{vendorId}_{type}; a\ntype with no snapshot yet returns {available:false, reason:\"not_yet_available\"} — not\nan error. Export queues ExportReportJob on the exports queue and returns {job_id}\n(UUID); the status endpoint 404s for an unknown job or one owned by another actor.\n\nVendor-scoped endpoint. Request is scoped to the authenticated vendor admin and the\nactive tenant workspace selected by `X-Tenant-ID`. The tenant-vendor relationship must\nbe approved."
+      "description": "Commerce analytics for the vendor's slice of the workspace. type ∈ revenue | orders |\ninventory | coupons | payments | shipping | products | users | refunds | profit\n(vendor-dimension generators exist for revenue/orders/inventory/products/refunds/profit;\nthe rest are tenant-wide numbers). Guard vendor-api; permissions reports.show /\nreports.export — exportStatus is auth-only. Vendor scope is re-asserted against an\napproved tenant_vendors row → 404 otherwise.\n\nAdded 2026-09-04: refunds + profit; revenue now nets refunds. Vendor attribution is the\nfrozen order_items.vendor_id snapshot (EXISTS per order — never products.vendor_id, never\npayments.order_id, since a checkout payment is invoice-level). Money = bcmath strings; full\ndefinitions in documentation/modules/reports.md:\n- revenue (vendor scope, order level): {paid_total, refunded_total, net_revenue,\n  order_count} — paid_total = SUM(orders.grand_total) of the vendor's captured orders,\n  refunded_total = succeeded refunds settled in range on those orders.\n- refunds: {refund_count, by_status{pending|manual_pending|succeeded|failed},\n  by_destination{original_payment|wallet}, refunded_total, pending_total,\n  credit_note_count, credit_note_total} — restricted to refunds (and credit notes) whose\n  order carries this vendor's items; population is refunds CREATED in range.\n- profit: {gross_sales, refunds, net_sales, commission_charged, vendor_earnings,\n  order_count, refund_count} — commission_charged is the vendor's net commission\n  (earned + adjustments); vendor_earnings = net_sales - commission_charged.\n- products rows also gain `refunded`.\n\nShared query params (validated with abort, not a FormRequest): period ∈\ndaily|weekly|monthly (default daily; anything else → 422), from / to as YYYY-MM-DD\n(from defaults to today, to defaults to from; from must be <= to).\n\nReads are served from pre-generated snapshots namespaced vendor_{vendorId}_{type}; a\ntype with no snapshot yet returns {available:false, reason:\"not_yet_available\"} — not\nan error. Export queues ExportReportJob on the exports queue and returns {job_id}\n(UUID); the status endpoint 404s for an unknown job or one owned by another actor.\n\nVendor-scoped endpoint. Request is scoped to the authenticated vendor admin and the\nactive tenant workspace selected by `X-Tenant-ID`. The tenant-vendor relationship must\nbe approved."
     },
     {
       "name": "Dashboard Widgets",

@@ -411,23 +411,41 @@ class CheckoutService extends BaseService implements CheckoutServiceInterface
     {
         $groupSubtotals = [];
         $groupTaxes = [];
+        $groupLineDiscounts = [];
 
         foreach ($groups as $key => $items) {
             $subtotal = '0.00';
             $tax = '0.00';
+            $lineDiscount = '0.00';
 
             foreach ($items as $item) {
                 $qty = (string) max(1, (int) ($item->quantity ?? 1));
                 $subtotal = bcadd($subtotal, bcmul((string) ($item->unit_price ?? '0.00'), $qty, 2), 2);
                 $tax = bcadd($tax, bcmul((string) ($item->tax_amount ?? '0.00'), $qty, 2), 2);
+                $lineDiscount = bcadd($lineDiscount, bcmul((string) ($item->unit_discount ?? '0.00'), $qty, 2), 2);
             }
 
             $groupSubtotals[$key] = $subtotal;
             $groupTaxes[$key] = $tax;
+            // Line-level (flash sale / price list) discounts belong to the
+            // vendor whose lines carry them — never split proportionally,
+            // or vendor A's promotion would land on vendor B's order.
+            $groupLineDiscounts[$key] = bccomp($lineDiscount, $subtotal, 2) > 0 ? $subtotal : $lineDiscount;
         }
 
-        $discountShares = $this->allocateProportionally($groupSubtotals, $cartTotals['discount_total'], $groupSubtotals);
-        $couponShares = $this->allocateProportionally($groupSubtotals, $cartTotals['coupon_discount'], $discountShares);
+        // Only the cart-wide coupon is proportional (by subtotal), capped at
+        // each group's remaining discountable subtotal.
+        $couponCaps = [];
+        foreach ($groupSubtotals as $key => $subtotal) {
+            $couponCaps[$key] = $this->clampNegative(bcsub($subtotal, $groupLineDiscounts[$key], 2));
+        }
+        $couponShares = $this->allocateProportionally($groupSubtotals, $cartTotals['coupon_discount'], $couponCaps);
+
+        $discountShares = [];
+        foreach ($groupSubtotals as $key => $subtotal) {
+            $discountShares[$key] = bcadd($groupLineDiscounts[$key], $couponShares[$key], 2);
+        }
+
         $shippingShares = $this->allocateProportionally($groupSubtotals, $cartTotals['shipping_total']);
 
         $preLoyaltyGrands = [];

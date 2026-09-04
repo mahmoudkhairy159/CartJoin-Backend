@@ -1588,7 +1588,8 @@
                 "v1",
                 "configs"
               ]
-            }
+            },
+            "description": "Core config read for the tenant surface — `general` + `contacts` + `mobile` sections only. Each entry is trimmed to `{type, value, display_name}` (`validation`, `section` and `key` are stripped; the map is still keyed by config key).\n\nSame numeric casting as the admin surface: `boolean` -> `0`/`1`, `number` -> float."
           }
         },
         {
@@ -11608,6 +11609,331 @@
       "description": "Tenant-initiated refunds (Modules/Refund): preview, create, and manually settle or\nwithdraw refunds for orders owned by the authenticated tenant. Guard: tenant-api;\npermissions refunds.show (list/show/preview), refunds.create (store), refunds.settle,\nrefunds.withdraw — enforced in the controller constructor.\n\nstatus is an INT enum: 1=pending, 2=manual_pending, 3=succeeded, 4=failed (destination:\n1=original payment, 2=wallet/store credit).\n\nWrites: amount is a decimal STRING greater than zero, max 2 decimal places (regex\nvalidated). lines[] is required (min 1): each line has order_item_id (required, distinct)\nand optional quantity (int >= 1). method ∈ gateway (original payment) | wallet (store\ncredit — Wallet is not built; returns a clean 503, never a silent fallback).\nidempotency_key (max 191) deduplicates retries: the same tenant-scoped key returns the\noriginal refund legs instead of allocating again. Create returns 201 with the collection\nof refund legs (a multi-vendor order splits into one leg per vendor). settle and withdraw\nact ONLY on manual_pending refunds under a row lock (settle → succeeded; withdraw →\nfailed with failure_reason); any other status is an invalid transition.\n\nFilters (RefundFilter): status, orderId, paymentId, per_page (default 15) — there is NO\nsearch filter on refunds.\n\nTenant-scoped endpoint. Cross-tenant resource access returns 404, not 403. The order is\nresolved from the nested route param and tenant context — order_id/tenant_id never come\nfrom the body."
     },
     {
+      "name": "Invoices",
+      "item": [
+        {
+          "name": "List Invoices",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{tenantUrl}}/v1/invoices",
+              "host": [
+                "{{tenantUrl}}"
+              ],
+              "path": [
+                "v1",
+                "invoices"
+              ],
+              "query": [
+                {
+                  "key": "status",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "invoiceableType",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "issuedAtRange",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "per_page",
+                  "value": "15",
+                  "disabled": true
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Show Invoice",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{tenantUrl}}/v1/invoices/:invoice",
+              "host": [
+                "{{tenantUrl}}"
+              ],
+              "path": [
+                "v1",
+                "invoices",
+                ":invoice"
+              ],
+              "variable": [
+                {
+                  "key": "invoice",
+                  "value": "1"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Cancel Invoice",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"reason\": \"Duplicate order\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{tenantUrl}}/v1/invoices/:invoice/cancel",
+              "host": [
+                "{{tenantUrl}}"
+              ],
+              "path": [
+                "v1",
+                "invoices",
+                ":invoice",
+                "cancel"
+              ],
+              "variable": [
+                {
+                  "key": "invoice",
+                  "value": "1"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Download Invoice PDF",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{tenantUrl}}/v1/invoices/:invoice/pdf",
+              "host": [
+                "{{tenantUrl}}"
+              ],
+              "path": [
+                "v1",
+                "invoices",
+                ":invoice",
+                "pdf"
+              ],
+              "variable": [
+                {
+                  "key": "invoice",
+                  "value": "1"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Export Invoices",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{tenantUrl}}/v1/invoices/export",
+              "host": [
+                "{{tenantUrl}}"
+              ],
+              "path": [
+                "v1",
+                "invoices",
+                "export"
+              ]
+            }
+          }
+        },
+        {
+          "name": "List Credit Notes",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{tenantUrl}}/v1/credit-notes",
+              "host": [
+                "{{tenantUrl}}"
+              ],
+              "path": [
+                "v1",
+                "credit-notes"
+              ],
+              "query": [
+                {
+                  "key": "invoiceId",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "per_page",
+                  "value": "15",
+                  "disabled": true
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Show Credit Note",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{tenantUrl}}/v1/credit-notes/:creditNote",
+              "host": [
+                "{{tenantUrl}}"
+              ],
+              "path": [
+                "v1",
+                "credit-notes",
+                ":creditNote"
+              ],
+              "variable": [
+                {
+                  "key": "creditNote",
+                  "value": "1"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Download Credit Note PDF",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{tenantUrl}}/v1/credit-notes/:creditNote/pdf",
+              "host": [
+                "{{tenantUrl}}"
+              ],
+              "path": [
+                "v1",
+                "credit-notes",
+                ":creditNote",
+                "pdf"
+              ],
+              "variable": [
+                {
+                  "key": "creditNote",
+                  "value": "1"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Get Invoice Settings",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{tenantUrl}}/v1/invoice-settings",
+              "host": [
+                "{{tenantUrl}}"
+              ],
+              "path": [
+                "v1",
+                "invoice-settings"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Update Invoice Settings",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"is_enabled\": true,\n  \"numbering_reset\": 3,\n  \"due_days\": 30,\n  \"legal_name\": \"\",\n  \"tax_registration_number\": \"\",\n  \"billing_address\": {\n    \"address_line_1\": \"\",\n    \"city\": \"\",\n    \"country\": \"\"\n  },\n  \"footer_terms\": \"\",\n  \"logo_path\": \"\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{tenantUrl}}/v1/invoice-settings",
+              "host": [
+                "{{tenantUrl}}"
+              ],
+              "path": [
+                "v1",
+                "invoice-settings"
+              ]
+            }
+          }
+        }
+      ],
+      "description": "Invoices are auto-issued (never created via API) when an order's payment captures\n(Modules/Invoice, queued listener on Payment\\Events\\PaymentSucceeded) — transcribing the\norder's already-frozen totals verbatim; Invoice never recomputes pricing or tax. Guard:\ntenant-api; permissions invoices.show (list/show/pdf), invoices.cancel, invoices.export,\ncredit-notes.show, invoice-settings.manage.\n\nstatus is an INT enum: 1=draft, 2=issued, 3=paid, 4=partially_paid, 5=cancelled, 6=credited,\n7=partially_credited. invoice_number/credit_note_number are gapless per\n(tenant_id, series, period) — series is `standard` for invoices, `credit_note` for credit\nnotes; the sequence is row-locked per tenant so one tenant's issuance never blocks another's.\n\nCancel: only while status is draft or issued (422 once paid/credited) — reason (required,\nmax 1000). An issued invoice is otherwise immutable: no endpoint mutates its lines, totals,\ntax rate, or snapshots.\n\nPDF endpoints (both invoices and credit notes): 200 + streamed file once rendering finishes,\notherwise 202 {status: \"pending\"} — rendering is queued (barryvdh/laravel-dompdf) and never\nre-issues or re-numbers the document on retry.\n\nCredit notes: exactly ONE per settled refund (Refund\\Events\\RefundSucceeded), carrying that\nrefund's per-line amount/tax_amount split verbatim (never recomputed); a second settlement\nattempt for the same refund is idempotent, not a duplicate document.\n\nInvoice Settings: one row per tenant, auto-created with defaults on first GET.\nnumbering_reset is an INT enum: 1=never, 2=yearly, 3=monthly — drives the sequence's\n`period` component. legal_name/tax_registration_number/billing_address/footer_terms/\nlogo_path feed the frozen issuer_snapshot on the NEXT invoice issued (never retroactive).\n\nExport dispatches a queued CSV export (ExportInvoicesJob) and returns a tracking id.\n\nFilters (InvoiceFilter): status, invoiceableType, issuedAtRange (2-element date array),\nper_page (default 15). CreditNoteFilter: invoiceId, date range, per_page.\n\nTenant-scoped endpoint. Cross-tenant resource access returns 404, not 403."
+    },
+    {
       "name": "Returns (RMA)",
       "item": [
         {
@@ -14643,6 +14969,98 @@
           }
         },
         {
+          "name": "Run Profit Report",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{tenantUrl}}/v1/reports/:type",
+              "host": [
+                "{{tenantUrl}}"
+              ],
+              "path": [
+                "v1",
+                "reports",
+                ":type"
+              ],
+              "query": [
+                {
+                  "key": "period",
+                  "value": "monthly",
+                  "disabled": true
+                },
+                {
+                  "key": "from",
+                  "value": "2026-07-01",
+                  "disabled": true
+                },
+                {
+                  "key": "to",
+                  "value": "2026-07-31",
+                  "disabled": true
+                }
+              ],
+              "variable": [
+                {
+                  "key": "type",
+                  "value": "profit"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Run Refunds Report",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{tenantUrl}}/v1/reports/:type",
+              "host": [
+                "{{tenantUrl}}"
+              ],
+              "path": [
+                "v1",
+                "reports",
+                ":type"
+              ],
+              "query": [
+                {
+                  "key": "period",
+                  "value": "monthly",
+                  "disabled": true
+                },
+                {
+                  "key": "from",
+                  "value": "2026-07-01",
+                  "disabled": true
+                },
+                {
+                  "key": "to",
+                  "value": "2026-07-31",
+                  "disabled": true
+                }
+              ],
+              "variable": [
+                {
+                  "key": "type",
+                  "value": "refunds"
+                }
+              ]
+            }
+          }
+        },
+        {
           "name": "Export Report",
           "request": {
             "method": "POST",
@@ -14716,7 +15134,7 @@
           }
         }
       ],
-      "description": "Snapshot-based commerce reporting for the authenticated tenant (Modules/Reports).\nGuard tenant-api. Permissions: reports.show (run), reports.export (export). The status\nendpoint needs only auth:tenant-api — no permission key.\n\n{type} path segment is one of: revenue, orders, inventory, coupons, payments, shipping,\nproducts, users.\n\nPeriod params (read on both run and export): period daily|weekly|monthly (default daily),\nfrom / to as YYYY-MM-DD (to defaults to from; from must be <= to, else 422).\n\nGET /{type} serves PRE-COMPUTED snapshots (commerce_report_snapshots), not live queries:\nwhen no snapshot exists for the exact window the response is still 200 with\navailable:false, reason:not_yet_available. POST /{type}/export queues ExportTenantReportJob\n(queue: exports) and returns {job_id} (uuid). Poll GET /reports/exports/{jobId}: status\nqueued -> processing -> ready (with download_url + expires_at) or failed. Status is cached\nfor 24h and bound to the requesting actor — another admin's job id returns 404.\n\nTenant-scoped endpoint: the tenant id is taken from the authenticated context for every\nread/export. Cross-tenant resource access returns 404, not 403."
+      "description": "Snapshot-based commerce reporting for the authenticated tenant (Modules/Reports).\nGuard tenant-api. Permissions: reports.show (run), reports.export (export). The status\nendpoint needs only auth:tenant-api — no permission key.\n\n{type} path segment is one of: revenue, orders, inventory, coupons, payments, shipping,\nproducts, users, refunds, profit.\n\nAdded 2026-09-04: refunds + profit; revenue now nets refunds. Payload shapes (money = bcmath\nstrings; full definitions in documentation/modules/reports.md):\n- revenue: {paid_total, refunded_total, net_revenue, payment_count} — paid_total is\n  SUM(payments.amount) captured in range, refunded_total is succeeded refunds SETTLED in\n  range, net_revenue = paid_total - refunded_total. products rows also gain `refunded`.\n- refunds: {refund_count, by_status{pending|manual_pending|succeeded|failed},\n  by_destination{original_payment|wallet}, refunded_total, pending_total,\n  credit_note_count, credit_note_total} — population is refunds CREATED in range;\n  refunded_total is measured on settlement so it reconciles with revenue/profit.\n- profit: {gross_sales, refunds, net_sales, discounts, tax_collected, shipping_collected,\n  commission_earned, commission_reversed, commission_adjustments, net_commission,\n  vendor_payable, platform_profit, first_party_sales, tenant_profit, order_count,\n  refund_count} — gross_sales keys on orders.paid_at with payment_status in\n  paid|partial_refund|refunded; net_commission = commission_earned + commission_adjustments;\n  vendor_payable = net_sales - net_commission; tenant_profit = net_commission +\n  first_party_sales (vendor-less catalog lines).\n\nPeriod params (read on both run and export): period daily|weekly|monthly (default daily),\nfrom / to as YYYY-MM-DD (to defaults to from; from must be <= to, else 422).\n\nGET /{type} serves PRE-COMPUTED snapshots (commerce_report_snapshots), not live queries:\nwhen no snapshot exists for the exact window the response is still 200 with\navailable:false, reason:not_yet_available. POST /{type}/export queues ExportTenantReportJob\n(queue: exports) and returns {job_id} (uuid). Poll GET /reports/exports/{jobId}: status\nqueued -> processing -> ready (with download_url + expires_at) or failed. Status is cached\nfor 24h and bound to the requesting actor — another admin's job id returns 404.\n\nTenant-scoped endpoint: the tenant id is taken from the authenticated context for every\nread/export. Cross-tenant resource access returns 404, not 403."
     },
     {
       "name": "Audit Logs (tenant)",
@@ -17219,7 +17637,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"timezone\": \"Africa/Cairo\",\n  \"tax_mode\": \"inclusive\",\n  \"tax_percentage\": \"14.00\",\n  \"return_window_days\": 30,\n  \"allow_guest_checkout\": false,\n  \"marketplace_mode\": \"multi_vendor\",\n  \"vendor_marketplace_enabled\": true,\n  \"low_stock_threshold\": 5\n}",
+              "raw": "{\n  \"currency_id\": 1,\n  \"shipping_origin_country_id\": 65,\n  \"shipping_origin_state_id\": 3236,\n  \"shipping_origin_city_id\": 42085,\n  \"return_window_days\": 30,\n  \"allow_guest_checkout\": false,\n  \"vendor_marketplace_enabled\": true\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -17235,7 +17653,8 @@
                 "v1",
                 "settings"
               ]
-            }
+            },
+            "description": "Tenant Admin surface: writes the acting tenant’s own row. The tenant id is resolved from the JWT — there is no `{id}` segment and a `tenant_id` in the body is stripped.\n\n- Only keys flagged `tenant_writable` in `settings_registry.tenant` may be written. A registered-but-admin-only key (`vendor_product_auto_publish`) is **422** (`... can only be changed by a platform administrator.`), not a silent drop.\n- Unknown key -> 422; empty body -> 422.\n- The `shipping_origin_*` trio is validated as a unit (see the Admin equivalent).\n- Booleans accept `true`/`false`, `1`/`0` or `\"1\"`/`\"0\"`.\n- Success is message-only: no `data` payload."
           }
         },
         {
@@ -17262,7 +17681,7 @@
           }
         }
       ],
-      "description": "The acting tenant's OWN settings (Modules/Settings, REQ-032-002). There is deliberately no\n{id} segment and no tenant_id body field: the tenant comes from the JWT every time, so\ncross-tenant access is not \"rejected\", it is unrepresentable. A tenant_id sent in the body is\nstripped, never honoured.\n\nWRITABLE here: currency_id, timezone, tax_mode, tax_percentage, shipping_origin_country_id,\nshipping_origin_city_id, allow_guest_checkout, marketplace_mode, vendor_marketplace_enabled,\nlow_stock_threshold, return_window_days.\nNOT writable here (platform-admin only, returns 422 — an explicit refusal, not a silent drop):\npayment_gateway, vendor_product_auto_publish.\nAn unregistered key is also 422. Booleans accept true/false or 1/0.\n\nGET responses carry a `writable` flag per field, so a UI can render admin-only terms read-only\ninstead of offering an edit that will come back 422.\n\nEXPORT is offered; IMPORT is NOT (REQ-032-009). An import writes the two admin-only keys above,\nso exposing it here would be a way around the whitelist — POST /settings/import does not exist\non this surface (404). Take a snapshot here, have a platform admin apply it via\nPOST {{adminUrl}}/v1/settings/tenants/{id}/import.\n\nChanges take effect on the very next read — the cache entry is invalidated synchronously after\nthe write commits, not left to TTL expiry.\n\nPermissions: settings.show / settings.manage / settings.export."
+      "description": "The acting tenant's OWN settings (Modules/Settings, REQ-032-002). There is deliberately no\n{id} segment and no tenant_id body field: the tenant comes from the JWT every time, so\ncross-tenant access is not \"rejected\", it is unrepresentable. A tenant_id sent in the body is\nstripped, never honoured.\n\nWRITABLE here: currency_id, shipping_origin_country_id, shipping_origin_state_id,\nshipping_origin_city_id, allow_guest_checkout, vendor_marketplace_enabled, return_window_days.\nNOT writable here (platform-admin only, returns 422 — an explicit refusal, not a silent drop):\nvendor_product_auto_publish.\nNOT writable anywhere (derived, read-only): timezone, tax_rate.\nAn unregistered key is also 422. Booleans accept true/false or 1/0.\nThe shipping_origin_* trio is validated as a unit: send all three together (state must belong\nto the country, city to the state), or none. Send all three as null to clear the origin.\n\nGET responses carry a `writable` flag per field, so a UI can render admin-only terms read-only\ninstead of offering an edit that will come back 422.\n\nEXPORT is offered; IMPORT is NOT (REQ-032-009). An import writes the two admin-only keys above,\nso exposing it here would be a way around the whitelist — POST /settings/import does not exist\non this surface (404). Take a snapshot here, have a platform admin apply it via\nPOST {{adminUrl}}/v1/settings/tenants/{id}/import.\n\nChanges take effect on the very next read — the cache entry is invalidated synchronously after\nthe write commits, not left to TTL expiry.\n\nPermissions: settings.show / settings.manage / settings.export."
     }
   ]
 }

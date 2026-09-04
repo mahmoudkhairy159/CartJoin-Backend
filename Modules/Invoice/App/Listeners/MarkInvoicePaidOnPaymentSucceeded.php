@@ -10,6 +10,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Modules\Invoice\App\Enums\InvoiceStatus;
 use Modules\Invoice\App\Models\Invoice;
+use Modules\Order\App\Enums\OrderStatus;
 use Modules\Order\App\Enums\PaymentStatus as OrderPaymentStatus;
 use Modules\Order\App\Models\Order;
 use Modules\Payment\App\Events\PaymentSucceeded;
@@ -83,6 +84,7 @@ class MarkInvoicePaidOnPaymentSucceeded implements ShouldQueue
             Order::query()
                 ->where('invoice_id', $invoice->id)
                 ->where('tenant_id', $invoice->tenant_id)
+                ->where('status', '!=', OrderStatus::CANCELLED->value)
                 ->where('payment_status', '!=', OrderPaymentStatus::PAID->value)
                 ->update([
                     'payment_status' => OrderPaymentStatus::PAID->value,

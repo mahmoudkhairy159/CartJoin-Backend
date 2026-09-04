@@ -509,6 +509,21 @@ projection `payments.md` documents, so both surfaces agree on the shape:
   data loss — and link `invoice_id` out to the invoice/payments surfaces rather than inventing a
   payment row.
 
+### Cancellation side effects — auto-refund (2026-09-04)
+
+A cancellation (tenant `POST /orders/{id}/cancel` or the buyer's
+`POST /invoices/{invoice}/orders/{order}/cancel`) of an order whose
+`payment_status` is `paid` or `partial_refund` now **automatically initiates a
+refund** of the unrefunded remainder through the Refund module (idempotency key
+`order-cancel:{id}`, dispatched after commit — a refund failure is logged and
+never blocks the cancellation). On this dashboard that shows up as a new
+`pending` / `manual_pending` row on the order's **Refunds** related tab, with
+`payment_status` moving to `refunded` / `partial_refund` once it settles. When
+the last live child order of an invoice is cancelled the invoice itself flips
+to `cancelled` (5). Payment success/failure on the umbrella invoice confirms or
+fails **every** child order (inventory, tenders, coupon, commission), so sibling
+orders always share the same `payment_status`.
+
 ## Validation Rules
 
 **N/A — this feature is read-only.** There are no `FormRequest` classes for the admin surface
@@ -795,3 +810,53 @@ Each of these is registered in `frontend-implementation-plan.md` §14.3 as `ORDE
 - **No export** — bulk order review/reporting is not available on this surface at all. If it is
   needed, it belongs behind a new endpoint and a new ACL key; do not attempt to page through
   `/orders` 15 rows at a time to synthesize one.
+
+## Reports: profit & refunds (2026-09-04)
+
+Order-book analytics live on `GET /api/admin/v1/reports/{type}` (permission `reports.show`;
+snapshot-backed — `{available: false, reason: "not_yet_available"}` until the nightly job has
+run for that window). Two `{type}` values were added alongside the existing
+`revenue|orders|inventory|coupons|payments|shipping|products|users`, and `revenue` now returns
+`{paid_total, refunded_total, net_revenue, payment_count}` (each `products` row also gains
+`refunded`). Field definitions: [`documentation/modules/reports.md`](../../documentation/modules/reports.md).
+The admin surface aggregates across all tenants; money is always a bcmath **string**.
+
+`GET /reports/refunds` — refunds **created** in the period; `refunded_total` is measured on settlement:
+
+```json
+{
+  "refund_count": 2,
+  "by_status": { "pending": 1, "succeeded": 1 },
+  "by_destination": { "original_payment": 2 },
+  "refunded_total": "30.00",
+  "pending_total": "10.00",
+  "credit_note_count": 1,
+  "credit_note_total": "30.00"
+}
+```
+
+`GET /reports/profit` — the period P&L from the ledgers:
+
+```json
+{
+  "gross_sales": "350.00",
+  "refunds": "30.00",
+  "net_sales": "320.00",
+  "discounts": "10.00",
+  "tax_collected": "20.00",
+  "shipping_collected": "5.00",
+  "commission_earned": "28.50",
+  "commission_reversed": "3.00",
+  "commission_adjustments": "-3.00",
+  "net_commission": "25.50",
+  "vendor_payable": "294.50",
+  "platform_profit": "25.50",
+  "first_party_sales": "50.00",
+  "tenant_profit": "75.50",
+  "order_count": 3,
+  "refund_count": 1
+}
+```
+
+`by_status` keys are `RefundStatus` names (`pending`, `manual_pending`, `succeeded`, `failed`)
+and only statuses present appear — render missing keys as 0, not as an error.

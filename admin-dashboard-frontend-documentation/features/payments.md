@@ -41,6 +41,16 @@ carries exactly: `payments.transactions.show`, `payments.gateways.manage`,
 - **`userId` is invoice-aware since 079**: it matches payments whose embedded
   order OR invoice belongs to the user — necessary because a checkout payment
   carries `order_id` NULL and its ownership runs through `invoice.user_id`.
+- **Invoice-level payment ownership and fan-out (2026-09-04).** The buyer
+  endpoints on the user guard (`GET /payments`, `GET /payments/{id}`,
+  `POST /payments/{id}/proof`, `POST /orders/{order}/pay`) resolve ownership
+  via `order.user_id` **OR** `invoice.user_id` — the same rule this filter
+  applies. When an umbrella payment succeeds or fails, the Payment module
+  confirms or fails **every** child order through `OrderService`
+  (inventory, tenders, coupon, commission), so one payment row here maps to
+  N orders that all share its outcome; `Payment::affectedOrderIds()` is the
+  server-side list and outbound `payment.*` webhooks carry it as `order_ids[]`
+  next to the nullable `order_id` / `invoice_id`.
 - **Nothing is sortable**: the repository path applies `filter()` + `latest()`
   and never reads `sortBy`/`sortDirection`.
 - Eager-loads `order:id,order_number,user_id` and `currency:id,code,symbol`;

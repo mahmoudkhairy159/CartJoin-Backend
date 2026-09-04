@@ -3136,7 +3136,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"en\": {\n    \"name\": \"\"\n  },\n  \"ar\": {\n    \"name\": \"\"\n  },\n  \"code\": \"\",\n  \"phone_code\": \"\",\n  \"currency_id\": null,\n  \"longitude\": \"\",\n  \"latitude\": \"\",\n  \"is_active\": \"1\"\n}",
+              "raw": "{\n  \"en\": {\n    \"name\": \"\"\n  },\n  \"ar\": {\n    \"name\": \"\"\n  },\n  \"code\": \"\",\n  \"phone_code\": \"\",\n  \"timezone\": \"Africa/Cairo\",\n  \"currency_id\": null,\n  \"longitude\": \"\",\n  \"latitude\": \"\",\n  \"is_active\": \"1\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -3172,7 +3172,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"en\": {\n    \"name\": \"\"\n  },\n  \"ar\": {\n    \"name\": \"\"\n  },\n  \"code\": \"\",\n  \"phone_code\": \"\",\n  \"currency_id\": null,\n  \"longitude\": \"\",\n  \"latitude\": \"\",\n  \"is_active\": \"1\"\n}",
+              "raw": "{\n  \"en\": {\n    \"name\": \"\"\n  },\n  \"ar\": {\n    \"name\": \"\"\n  },\n  \"code\": \"\",\n  \"phone_code\": \"\",\n  \"timezone\": \"Africa/Cairo\",\n  \"currency_id\": null,\n  \"longitude\": \"\",\n  \"latitude\": \"\",\n  \"is_active\": \"1\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -4033,7 +4033,8 @@
                 "v1",
                 "configs"
               ]
-            }
+            },
+            "description": "Core registry read (`config/core_config`, 46 keys) merged with persisted `core_configs` rows. Each entry returns `{key, type, value, validation, section, display_name}`; the `validation` array is the literal Laravel rule set, so the admin form can be generated and pre-validated from this response alone.\n\nCasting (`ConfigValueType::castNumeric`): `boolean` -> `0`/`1`, `number` -> float, `file` -> public URL, `string` -> raw. This is Core’s wire form and differs on purpose from the Settings surfaces, which emit canonical JSON booleans."
           }
         },
         {
@@ -4052,7 +4053,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{}",
+              "raw": "{\n  \"maintenance_mode\": 0,\n  \"title_en\": \"JoinCart Platform\",\n  \"title_ar\": \"منصة جوين كارت\",\n  \"contact_email\": \"support@joincart.example\",\n  \"contact_phone_number\": \"+201234567890\",\n  \"facebook_link\": \"https://facebook.com/joincart\",\n  \"default_theme\": \"light\",\n  \"map_latitude\": \"30.0444\",\n  \"map_longitude\": \"31.2357\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -4068,7 +4069,8 @@
                 "v1",
                 "configs"
               ]
-            }
+            },
+            "description": "Partial update — send ONLY the keys you are changing; keys absent from the body are left untouched.\n\n- Every key must exist in the `core_config` registry. An unregistered key is **422** (`The config key \":key\" is not registered.`), one error per offending key. Never send extra fields (no `_method`, no UI-only keys).\n- Per-key rules come from that key’s own `validation` array, shared with `GET /configs`.\n- Booleans are declared `in:1,0`; values are normalised through `ConfigValueType::normalizeForStorage()` before storage, so `false` can never be persisted as an empty string.\n- An EMPTY body is a 200 no-op on this surface (unlike `/settings/platform`, which 422s).\n- Success is message-only: no `data` payload."
           }
         },
         {
@@ -7884,6 +7886,98 @@
           }
         },
         {
+          "name": "Run Profit Report",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{adminUrl}}/v1/reports/:type",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "reports",
+                ":type"
+              ],
+              "query": [
+                {
+                  "key": "period",
+                  "value": "daily",
+                  "disabled": true
+                },
+                {
+                  "key": "from",
+                  "value": "2026-08-01",
+                  "disabled": true
+                },
+                {
+                  "key": "to",
+                  "value": "2026-08-14",
+                  "disabled": true
+                }
+              ],
+              "variable": [
+                {
+                  "key": "type",
+                  "value": "profit"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Run Refunds Report",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{adminUrl}}/v1/reports/:type",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "reports",
+                ":type"
+              ],
+              "query": [
+                {
+                  "key": "period",
+                  "value": "daily",
+                  "disabled": true
+                },
+                {
+                  "key": "from",
+                  "value": "2026-08-01",
+                  "disabled": true
+                },
+                {
+                  "key": "to",
+                  "value": "2026-08-14",
+                  "disabled": true
+                }
+              ],
+              "variable": [
+                {
+                  "key": "type",
+                  "value": "refunds"
+                }
+              ]
+            }
+          }
+        },
+        {
           "name": "Queue Report Export",
           "request": {
             "method": "POST",
@@ -7961,7 +8055,7 @@
           }
         }
       ],
-      "description": "Platform-wide commerce report snapshots. The admin surface passes no tenant/vendor scope, so every\nreport aggregates all tenants.\n\nGuard admin-api. Permissions: reports.show (run), reports.export (queue export); export-status is\nauth-only (no separate permission key).\n\nRegistered {type} values (ReportsServiceProvider generators): revenue, orders, inventory,\ncoupons, payments, shipping, products, users.\n\nperiod = granularity: daily | weekly | monthly (default daily; anything else is 422). from/to:\nYYYY-MM-DD dates (default from = today, to = from; from > to is 422).\n\nA run returns the stored EXACT snapshot for that (type, granularity, window) — there is no match\nit responds {available: false, reason: \"not_yet_available\"} instead of computing live. Export\nenqueues ExportReportJob on the `exports` queue and returns {job_id}; poll exports/{jobId} —\nstatus is cached for 24h, and an unknown jobId or another actor's job is a 404."
+      "description": "Platform-wide commerce report snapshots. The admin surface passes no tenant/vendor scope, so every\nreport aggregates all tenants.\n\nGuard admin-api. Permissions: reports.show (run), reports.export (queue export); export-status is\nauth-only (no separate permission key).\n\nRegistered {type} values (ReportsServiceProvider generators): revenue, orders, inventory,\ncoupons, payments, shipping, products, users, refunds, profit. Admin snapshots pass\ntenant_id = NULL and aggregate across every tenant.\n\nAdded 2026-09-04: refunds + profit; revenue now nets refunds. Payload shapes (money = bcmath\nstrings; full definitions in documentation/modules/reports.md):\n- revenue: {paid_total, refunded_total, net_revenue, payment_count} — paid_total is\n  SUM(payments.amount) captured in range, refunded_total is succeeded refunds SETTLED in\n  range, net_revenue = paid_total - refunded_total. products rows also gain `refunded`.\n- refunds: {refund_count, by_status{pending|manual_pending|succeeded|failed},\n  by_destination{original_payment|wallet}, refunded_total, pending_total,\n  credit_note_count, credit_note_total} — population is refunds CREATED in range;\n  refunded_total is measured on settlement so it reconciles with revenue/profit.\n- profit: {gross_sales, refunds, net_sales, discounts, tax_collected, shipping_collected,\n  commission_earned, commission_reversed, commission_adjustments, net_commission,\n  vendor_payable, platform_profit, first_party_sales, tenant_profit, order_count,\n  refund_count} — gross_sales keys on orders.paid_at with payment_status in\n  paid|partial_refund|refunded; net_commission = commission_earned + commission_adjustments;\n  vendor_payable = net_sales - net_commission; tenant_profit = net_commission +\n  first_party_sales (vendor-less catalog lines).\n\nperiod = granularity: daily | weekly | monthly (default daily; anything else is 422). from/to:\nYYYY-MM-DD dates (default from = today, to = from; from > to is 422).\n\nA run returns the stored EXACT snapshot for that (type, granularity, window) — there is no match\nit responds {available: false, reason: \"not_yet_available\"} instead of computing live. Export\nenqueues ExportReportJob on the `exports` queue and returns {job_id}; poll exports/{jobId} —\nstatus is cached for 24h, and an unknown jobId or another actor's job is a 404."
     },
     {
       "name": "Dashboard Widgets",
@@ -9485,6 +9579,115 @@
         }
       ],
       "description": "Read-only, cross-tenant refund visibility (Modules/Refund). Guard admin-api + permission\nrefunds.show. Admin is global — tenantId is a filter, not a fixed scope. Refund execution\n(approve/reject, gateway calls) lives on the tenant surface.\n\nFilters (RefundFilter — deliberately narrow, no search/dateRange): status (int: 1 = Pending,\n2 = Manual Pending, 3 = Succeeded, 4 = Failed), orderId, paymentId, tenantId. per_page read\n(default 15). Show eager-loads items + statusHistory; unknown id returns 404.\n\nRefundDestination exists on the model (1 = original payment method, 2 = wallet store credit)\nbut is not a list filter."
+    },
+    {
+      "name": "Invoices (cross-tenant oversight)",
+      "item": [
+        {
+          "name": "List Invoices",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{adminUrl}}/v1/invoices",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "invoices"
+              ],
+              "query": [
+                {
+                  "key": "status",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "tenantId",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "dateRange",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "per_page",
+                  "value": "15",
+                  "disabled": true
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Show Invoice",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{adminUrl}}/v1/invoices/:invoice",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "invoices",
+                ":invoice"
+              ],
+              "variable": [
+                {
+                  "key": "invoice",
+                  "value": "1"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Invoice Sequence Integrity Report",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{adminUrl}}/v1/invoice-sequences/integrity",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "invoice-sequences",
+                "integrity"
+              ],
+              "query": [
+                {
+                  "key": "tenant_id",
+                  "value": "",
+                  "disabled": true
+                }
+              ]
+            }
+          }
+        }
+      ],
+      "description": "Read-only, cross-tenant invoice visibility (Modules/Invoice). Guard admin-api; permission\ninvoices.show (list/show), invoices.export (integrity report). Admin is global — no id is\never 404'd for being cross-tenant here; tenantId is a filter, not a fixed scope. Issuance,\ncancellation, and credit notes are tenant/system driven — this surface has no writes.\n\nstatus is an INT enum: 1=draft, 2=issued, 3=paid, 4=partially_paid, 5=cancelled, 6=credited,\n7=partially_credited.\n\nIntegrity report: per (tenant_id, series, period), compares invoice_number_sequences.\nlast_number against the actual issued-document count for that period, flagging a numbering\ngap without trusting last_number as its own source of truth. Optional ?tenant_id scopes to\none tenant; omitted returns every tenant's sequences."
     },
     {
       "name": "Returns (cross-tenant oversight)",
@@ -13539,7 +13742,8 @@
                 "settings",
                 "platform"
               ]
-            }
+            },
+            "description": "Every key registered in `settings_registry.platform` merged with its persisted `platform_settings` row, as a flat array of `{key, type, section, display_name, is_encrypted, value}`.\n\n`is_encrypted` keys (e.g. `payment_provider_shared_secret`) always return the mask `********` — never plaintext, on any surface including Admin. Values are canonically typed: `boolean` -> real JSON `true`/`false`, `number` -> int or float.\n\nCache-served (`settings:platform:all`) and invalidated synchronously on write."
           }
         },
         {
@@ -13558,7 +13762,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"default_timezone\": \"UTC\",\n  \"default_tax_mode\": \"none\",\n  \"default_return_window_days\": 14,\n  \"default_allow_guest_checkout\": true\n}",
+              "raw": "{\n  \"default_currency_id\": 1,\n  \"default_return_window_days\": 14,\n  \"default_allow_guest_checkout\": true\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -13575,11 +13779,12 @@
                 "settings",
                 "platform"
               ]
-            }
+            },
+            "description": "Partial update of one or more registered platform keys.\n\n- Unknown key -> **422** (`The setting key \":key\" is not registered.`). There is no free-form key/value path.\n- EMPTY body -> **422** (`At least one setting must be supplied.`) — differs from Core’s `PUT /configs`, which treats an empty body as a 200 no-op.\n- Booleans accept `true`/`false`, `1`/`0` or `\"1\"`/`\"0\"`; all normalise to `1`/`0` in storage.\n- Runs in a transaction, writes an old/new audit entry per key (encrypted values redacted), then forgets the affected cache keys.\n- Success is message-only: no `data` payload."
           }
         }
       ],
-      "description": "Typed platform-wide registry (Modules/Settings, REQ-032-001). The set of valid keys lives in\nModules/Settings/config/settings_registry.php — an UNREGISTERED key is rejected 422, not\nsilently dropped (which is how Core's /configs endpoint used to behave).\n\nKeys: default_currency_id, default_timezone, default_tax_mode, default_tax_percentage,\ndefault_allow_guest_checkout, default_marketplace_mode, default_vendor_marketplace_enabled,\ndefault_low_stock_threshold, default_return_window_days, default_vendor_product_auto_publish,\npayment_providers_enabled, payment_provider_shared_secret, max_vendors_per_tenant,\nmax_products_per_vendor.\n\nThe default_* keys are the values a NEW tenant's settings row is seeded from (REQ-032-003).\nBooleans accept true/false or 1/0 and are always stored as 1/0.\npayment_provider_shared_secret is encrypted at rest and returned MASKED (********) on every\nsurface including this one — you can write it, you can never read it back.\n\nThis registry is separate from Core's /configs (core_configs): Core stays the public-read\nlayer for logo/contacts/terms/mobile/maintenance_mode; Settings owns these keys. Do not add\na key here that Core already owns.\n\nPermissions: settings.platform.show / settings.platform.manage."
+      "description": "Typed platform-wide registry (Modules/Settings, REQ-032-001). The set of valid keys lives in\nModules/Settings/config/settings_registry.php — an UNREGISTERED key is rejected 422, not\nsilently dropped (which is how Core's /configs endpoint used to behave).\n\nKeys: default_currency_id, default_allow_guest_checkout,\ndefault_vendor_marketplace_enabled, default_return_window_days,\ndefault_vendor_product_auto_publish, payment_providers_enabled,\npayment_provider_shared_secret, max_vendors_per_tenant, max_products_per_vendor,\ndefault_commission_percentage.\n\nThere is no default_timezone / default_tax_rate: both tenant columns are DERIVED (from the\ntenant's shipping-origin country and its active tax row), so a provisioning default would be\noverwritten by the first observer run.\n\nThe default_* keys are the values a NEW tenant's settings row is seeded from (REQ-032-003).\nBooleans accept true/false or 1/0 and are always stored as 1/0.\npayment_provider_shared_secret is encrypted at rest and returned MASKED (********) on every\nsurface including this one — you can write it, you can never read it back.\n\nThis registry is separate from Core's /configs (core_configs): Core stays the public-read\nlayer for logo/contacts/terms/mobile/maintenance_mode; Settings owns these keys. Do not add\na key here that Core already owns.\n\nPermissions: settings.platform.show / settings.platform.manage."
     },
     {
       "name": "Tenant Settings",
@@ -13630,7 +13835,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"timezone\": \"Africa/Cairo\",\n  \"tax_mode\": \"inclusive\",\n  \"tax_percentage\": \"14.00\",\n  \"return_window_days\": 30,\n  \"allow_guest_checkout\": false,\n  \"marketplace_mode\": \"multi_vendor\",\n  \"vendor_marketplace_enabled\": true,\n  \"payment_gateway\": \"stripe\",\n  \"vendor_product_auto_publish\": false\n}",
+              "raw": "{\n  \"currency_id\": 1,\n  \"shipping_origin_country_id\": 65,\n  \"shipping_origin_state_id\": 3236,\n  \"shipping_origin_city_id\": 42085,\n  \"return_window_days\": 30,\n  \"allow_guest_checkout\": false,\n  \"vendor_marketplace_enabled\": true,\n  \"vendor_product_auto_publish\": false\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -13654,7 +13859,8 @@
                   "value": "1"
                 }
               ]
-            }
+            },
+            "description": "Platform Admin surface: may write ANY registered `settings_registry.tenant` key for the tenant named by `:id`. A `tenant_id` in the BODY is always stripped — the target tenant comes from the route only.\n\n- Unknown key -> 422; empty body -> 422.\n- `timezone` and `tax_rate` are DERIVED (from the shipping-origin country and the active tax row) and are deliberately unregistered: naming either one is a 422 unknown key. They are still returned on reads.\n- The `shipping_origin_country_id` / `_state_id` / `_city_id` trio is validated as a UNIT: send all three or none, state must belong to the country, city must belong to the state and country. Clearing the origin means sending all three as `null`.\n- Success is message-only: no `data` payload."
           }
         },
         {
@@ -13704,7 +13910,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"version\": 1,\n  \"settings\": {\n    \"timezone\": \"Africa/Cairo\",\n    \"tax_mode\": \"inclusive\",\n    \"return_window_days\": 30,\n    \"allow_guest_checkout\": false\n  }\n}",
+              "raw": "{\n  \"version\": 1,\n  \"settings\": {\n    \"return_window_days\": 30,\n    \"allow_guest_checkout\": false\n  }\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -13777,7 +13983,7 @@
           }
         }
       ],
-      "description": "Any tenant's settings, addressed by the route {id} (REQ-032-002). This is the ONE surface\nwhere a tenant id is not resolved from the acting principal — a platform admin is cross-tenant\nby design and has no tenant of their own. A tenant with no settings row returns 404.\n\nWritable keys (admin may write ALL of them): currency_id, timezone, tax_mode, tax_percentage,\nshipping_origin_country_id, shipping_origin_city_id, allow_guest_checkout, marketplace_mode,\nvendor_marketplace_enabled, low_stock_threshold, return_window_days, and the admin-only\npayment_gateway + vendor_product_auto_publish (a TENANT admin gets 422 on those two).\nlogo/favicon are NOT settings keys — they are file uploads on Modules/Tenant's own pipeline.\n\nEXPORT/IMPORT (REQ-032-009) — tenant onboarding. Export returns\n{version, exported_at, source_tenant_id, settings} built from the REGISTRY, not the row, so it\ncarries no id/tenant_id/audit/file columns and is safe to replay against another tenant. The\nexport response's `settings` block is exactly the import body's `settings` block — an export\nround-trips verbatim.\n\nImport takes EITHER `settings` (inline) OR `source_tenant_id` (clone a template tenant), never\nboth (422). Every key is validated exactly as a direct PUT would validate it, so an import can\nnever smuggle in a value a PUT would refuse. A `version` newer than the supported one is\nrejected 422 rather than partially applied. Import is Admin-only: it writes keys the\ntenant_writable whitelist forbids a tenant admin from setting individually.\n\nPermissions: settings.tenant.show / .manage / .export / .import."
+      "description": "Any tenant's settings, addressed by the route {id} (REQ-032-002). This is the ONE surface\nwhere a tenant id is not resolved from the acting principal — a platform admin is cross-tenant\nby design and has no tenant of their own. A tenant with no settings row returns 404.\n\nWritable keys (admin may write ALL of them): currency_id, shipping_origin_country_id,\nshipping_origin_state_id, shipping_origin_city_id, allow_guest_checkout,\nvendor_marketplace_enabled, return_window_days, and the admin-only vendor_product_auto_publish\n(a TENANT admin gets 422 on that one).\n\nREAD-ONLY (derived; 422 \"unknown key\" if you try to write them, present in every GET):\ntimezone follows countries.timezone of shipping_origin_country_id; tax_rate mirrors the\ntenant's active taxes.rate.\n\nSHIPPING ORIGIN is validated as a UNIT: send all three of shipping_origin_country_id /\n_state_id / _city_id together or none of them. The state must belong to the country and the\ncity must belong to the state and the country, else 422. Send all three as null to clear.\n\nEXPORT/IMPORT (REQ-032-009) — tenant onboarding. Export returns\n{version, exported_at, source_tenant_id, settings} built from the REGISTRY, not the row, so it\ncarries no id/tenant_id/audit/file columns and is safe to replay against another tenant. The\nexport response's `settings` block is exactly the import body's `settings` block — an export\nround-trips verbatim.\n\nImport takes EITHER `settings` (inline) OR `source_tenant_id` (clone a template tenant), never\nboth (422). Every key is validated exactly as a direct PUT would validate it, so an import can\nnever smuggle in a value a PUT would refuse. A `version` newer than the supported one is\nrejected 422 rather than partially applied. Import is Admin-only: it writes keys the\ntenant_writable whitelist forbids a tenant admin from setting individually.\n\nPermissions: settings.tenant.show / .manage / .export / .import."
     },
     {
       "name": "Gift Cards",

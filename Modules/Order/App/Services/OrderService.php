@@ -182,6 +182,11 @@ class OrderService extends BaseService implements OrderServiceInterface
      */
     protected function handleCancellation(Order $order, string $reason = '', mixed $actor = null): void
     {
+        // The caller's instance may predate a payment webhook that landed
+        // after it was loaded — re-read payment_status/refunded_total so
+        // the auto-refund decision below is made on current data.
+        $order->refresh();
+
         // Release inventory reservations for this order
         try {
             $inventoryService = $this->resolveInventoryService();
@@ -264,10 +269,21 @@ class OrderService extends BaseService implements OrderServiceInterface
 
         DB::afterCommit(function () use ($refundService, $order, $lines, $remaining, $refundActor): void {
             try {
+                // Refund's ceiling is the unrefunded line balance (line_total
+                // is tax-inclusive but excludes shipping/coupon/loyalty), so
+                // an order with shipping has grand_total > SUM(line_total).
+                // Ask Refund for the real ceiling and never request more.
+                $balance = (string) ($refundService->refundableBalanceForLines($order, $lines)['total_balance'] ?? '0.00');
+                $amount = bccomp($remaining, $balance, 2) < 0 ? $remaining : $balance;
+
+                if (bccomp($amount, '0.00', 2) <= 0) {
+                    return;
+                }
+
                 $refundService->initiate(
                     $order,
                     $lines,
-                    $remaining,
+                    $amount,
                     $refundActor,
                     'gateway',
                     'order-cancelled',
@@ -349,6 +365,17 @@ class OrderService extends BaseService implements OrderServiceInterface
         try {
             $redemptions = $this->couponRedemptionsFor($order);
             if ($redemptions->isEmpty()) {
+                return;
+            }
+
+            // The cart-wide coupon is keyed to the first vendor order of the
+            // checkout. Its usage slot is only given back once no sibling
+            // order on the same invoice still benefits from the discount.
+            if ($order->invoice_id !== null
+                && Order::where('invoice_id', $order->invoice_id)
+                    ->where('id', '!=', $order->id)
+                    ->where('status', '!=', OrderStatus::CANCELLED->value)
+                    ->exists()) {
                 return;
             }
 
@@ -494,13 +521,43 @@ class OrderService extends BaseService implements OrderServiceInterface
     public function failOrder(Order $order, string $reason = ''): Order
     {
         return DB::transaction(function () use ($order, $reason): Order {
+            $order->refresh();
+
+            // Idempotent: an order that is already terminal (cancelled, or
+            // paid by a later successful attempt) is left untouched.
+            if (in_array($order->status, [OrderStatus::CANCELLED, OrderStatus::REFUNDED], true)
+                || $order->payment_status === PaymentStatus::PAID) {
+                return $order->fresh(['items', 'addresses', 'statusHistory']);
+            }
+
+            $reason = $reason ?: 'Payment failed via webhook.';
+            $from = $order->status;
+
             app(GiftCardServiceInterface::class)->releaseOrder((int) $order->tenant_id, (int) $order->id, 'order-failed:'.$order->id);
             $this->releaseLoyaltyReservation($order, 'order-failed:'.$order->id);
-            $this->handleCancellation($order, $reason ?: 'Payment failed via webhook.');
 
+            // A failed payment is a real cancellation: inventory, coupon and
+            // tender holds are released below, so the order must not linger
+            // as `pending` (a later retry could never re-decrement stock).
+            // The invoice-level CancelInvoiceWhenAllOrdersCancelled listener
+            // then cancels the umbrella invoice and PaymentService refuses
+            // further attempts on it — the buyer checks out again.
             $order->forceFill([
+                'status' => OrderStatus::CANCELLED,
                 'payment_status' => PaymentStatus::FAILED,
             ])->save();
+
+            $order->statusHistory()->create([
+                'tenant_id' => $order->tenant_id,
+                'from_status' => $from->value,
+                'to_status' => OrderStatus::CANCELLED->value,
+                'comment' => $reason,
+                'changed_by_id' => null,
+                'changed_by_type' => 'system',
+                'created_at' => now(),
+            ]);
+
+            $this->handleCancellation($order, $reason);
 
             return $order->fresh(['items', 'addresses', 'statusHistory']);
         });

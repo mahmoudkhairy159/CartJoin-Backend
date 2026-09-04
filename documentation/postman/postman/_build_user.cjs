@@ -218,42 +218,47 @@ const collection = {
     folder('Coupons', [
       item('Validate Coupon for Cart', req('POST', 'coupons/apply', { body: { code: 'SUMMER10', subtotal: '250.00', shipping_total: '30.00', product_ids: ['1', '2'], category_ids: ['1'], has_existing_discount: false } }))
     ], 'Authenticated (auth:user-api, throttled 20/min — a code check is an oracle for guessing valid codes). Read-only "will this code work on my cart?" evaluation: it validates and quotes, it never redeems; redemption happens at order placement and is ALWAYS re-validated there — a quote is never trusted as authorization to discount. ApplyCouponRequest {code (required, max 64, trimmed + uppercased server-side), subtotal (required, numeric >= 0), shipping_total?, product_ids[]?, category_ids[]?, has_existing_discount?}. tenant/user identity comes from the guard, never the body. An ineligible coupon is a SUCCESSFUL response with eligible=false plus a reason_code the storefront should render — not a 4xx/5xx.'),
-    folder('Orders', [
-      item('List My Orders', req('GET', 'orders', { query: [['search', '', true], ['status', 'pending', true], ['paymentStatus', 'paid', true], ['shippingStatus', 'shipped', true], ['page', '1', false]] })),
-      item('Show Order', req('GET', 'orders/:id', { v: { id: '1' } })),
-      item('Cancel Order', req('POST', 'orders/:id/cancel', { v: { id: '1' }, body: { reason: 'Changed my mind' } }))
-    ], [
-      'Authenticated (auth:user-api). The customer\'s own order history for the tenant resolved from',
-      'the JWT claim. Buyer-scoped endpoint: a customer only ever sees their own orders — another',
-      'customer\'s id returns 404, never 403 (find is scoped by user_id + tenant_id).',
-      '',
-      'Filters (OrderFilter, exact keys — camelCase): search (order_number/coupon_code), status,',
-      'paymentStatus, shippingStatus. tenantId/userId are force-merged by the service and cannot be',
-      'overridden. NOTE: per_page is currently NOT read by this endpoint (fixed 15) — only page works.',
-      '',
-      'All three enums are STRING-backed: status: pending|confirmed|processing|shipped|delivered|',
-      'cancelled|refund_requested|refunded; paymentStatus: pending|awaiting_confirmation|',
-      'pending_approval|paid|failed|refunded|partial_refund; shippingStatus: pending|processing|',
-      'shipped|delivered|returned. cancel accepts an optional body {reason} and only succeeds while',
-      'the order is pending/confirmed (the status machine rejects later states).'
-    ].join('\n')),
+    // 079-multi-vendor-checkout (2026-09-04): the former "Orders" folder
+    // (GET /orders, GET /orders/{id}, POST /orders/{id}/cancel) is REMOVED
+    // — the buyer has no direct Order surface at all. Purchase history and
+    // the per-vendor order breakdown live entirely under the Invoices
+    // folder below (GET /invoices, GET /invoices/{id}); cancellation moved
+    // to POST /invoices/{invoice}/orders/{order}/cancel.
     folder('Checkout', [
-      item('Place Order (Checkout)', req('POST', 'checkout', { headers: [{ key: 'Idempotency-Key', value: '{{$guid}}' }], body: { shipping_method_id: '1', shipping_address: { first_name: 'John', last_name: 'Doe', phone: '+201234567890', address_line_1: '12 Nile Street', address_line_2: 'Apt 4', city: 'Cairo', state: 'Cairo', country: 'EG', postal_code: '11742' }, billing_address: { first_name: 'John', last_name: 'Doe', phone: '+201234567890', address_line_1: '12 Nile Street', city: 'Cairo', state: 'Cairo', country: 'EG', postal_code: '11742' } } }))
+      item('Place Order (Checkout)', req('POST', 'checkout', { headers: [{ key: 'Idempotency-Key', value: '{{$guid}}' }], body: { shipping_method_id: '1', payment_method: 'cod', shipping_address: { first_name: 'John', last_name: 'Doe', phone: '+201234567890', address_line_1: '12 Nile Street', address_line_2: 'Apt 4', city: 'Cairo', state: 'Cairo', country: 'EG', postal_code: '11742' }, billing_address: { first_name: 'John', last_name: 'Doe', phone: '+201234567890', address_line_1: '12 Nile Street', city: 'Cairo', state: 'Cairo', country: 'EG', postal_code: '11742' } } }))
     ], [
-      'Authenticated (auth:user-api). Converts the buyer\'s ACTIVE cart into an order via the 8-step',
-      'checkout orchestration (cart lock -> validate -> addresses -> totals -> order+items ->',
-      'stock/reservation -> coupon redemption -> payment initiation).',
+      'Authenticated (auth:user-api). Converts the buyer\'s ACTIVE cart into one Order PER VENDOR',
+      '(079-multi-vendor-checkout, 2026-09-04) — a single-vendor cart still produces exactly one',
+      'order, the N=1 case of the same model — all issued together under ONE umbrella Invoice:',
+      'cart validation -> address validation -> server-side totals (per-unit tax x qty) -> vendor',
+      'grouping with exact allocation -> per-group order + snapshots + inventory reservations ->',
+      'coupon redemption (first order) -> invoice issuance -> cart clear, all in ONE transaction —',
+      'then payment initiation against the invoice, strictly AFTER the commit.',
       '',
       'REQUIRES an Idempotency-Key request header — without it the call is rejected 422 before any',
-      'work happens; replaying the same key returns the ORIGINAL order with 200 instead of 201',
-      '(pre-filled above).',
+      'work happens; replaying the same key (same buyer + tenant) returns the ORIGINAL invoice with',
+      '200 instead of 201 and never re-calls the gateway (pre-filled above).',
       '',
-      'CheckoutRequest: shipping_method_id (nullable int), shipping_address (required object:',
-      'first_name, last_name, phone?, address_line_1, address_line_2?, city, state?, country (ISO-2),',
-      'postal_code?), billing_address (optional; identical shape, its fields required_with it —',
-      'omit it to reuse the shipping address). tenant/user identity comes from the guard, never the',
-      'body. A 503 response means the order WAS created and persists but payment initiation failed —',
-      'retry payment via POST orders/{order}/pay rather than re-running checkout blindly.'
+      'Responses: 201 (first placement) / 200 (replay) with data = {invoice: <InvoiceResource>,',
+      'payment: {status, redirect_url, gateway_reference} | null}. payment.status:',
+      'requires_action (navigate to redirect_url — online gateway), awaiting_confirmation +',
+      'gateway_reference "proof_required" (bank transfer — upload proof via Payments folder),',
+      'pending (cod), paid (zero external due — settled instantly via system_credit).',
+      '422 with errors.* and NOTHING persisted for validation failures (missing key, expired or',
+      'empty cart, address, stock, coupon refused). 422 with errors.payment + errors.invoice_id',
+      'when payment initiation failed AFTER the invoice was committed — invoice + orders persist as',
+      'issued/pending; retry via POST orders/{order}/pay (retries the whole umbrella invoice).',
+      '503 with errors.invoice_id when the Payment module is unbound — same persistence rule.',
+      'On success the cart is emptied; a later cancellation of a PAID child order auto-initiates',
+      'a refund (see Refunds folder).',
+      '',
+      'CheckoutRequest: shipping_method_id (nullable int), payment_method (nullable string <= 50 —',
+      'gateway provider key: cod | bank_transfer | paymob; omit for the tenant\'s default gateway),',
+      'shipping_address (required object: first_name, last_name, phone?, address_line_1,',
+      'address_line_2?, city, state?, country (ISO-2), postal_code?), billing_address (optional;',
+      'identical shape, its fields required_with it — omit it to reuse the shipping address).',
+      'tenant/user identity comes from the guard, never the body; totals are never accepted from',
+      'the client.'
     ].join('\n')),
     folder('Payments', [
       item('List Payment Methods', req('GET', 'payment/methods')),
@@ -264,9 +269,11 @@ const collection = {
     ], [
       'Authenticated (auth:user-api). Customer payments: which methods the storefront accepts,',
       'starting (or restarting) payment for one of the caller\'s own orders, and uploading bank-',
-      'transfer proof. Payments carry no user_id — ownership is derived through the order, so a',
-      'buyer only ever sees their own payments: another customer\'s payment id returns 404, never',
-      '403. A customer never creates/edits/deletes payment rows directly (no apiResource).',
+      'transfer proof. A checkout-originated payment targets the umbrella invoice (order_id NULL,',
+      'invoice_id set). Payments carry no user_id — ownership is derived through the order OR the',
+      'invoice (order.user_id OR invoice.user_id), so a buyer only ever sees their own payments:',
+      'another customer\'s payment id returns 404, never 403. A customer never creates/edits/deletes',
+      'payment rows directly (no apiResource).',
       '',
       'methods returns the tenant\'s enabled gateways as {provider, label, sort_order}; the tenant',
       'comes from the authenticated claim and an X-Tenant-ID header can never override it.',
@@ -285,6 +292,34 @@ const collection = {
       item('List My Refunds', req('GET', 'refunds', { query: [['status', '1', true], ['orderId', '', true], ['paymentId', '', true], ['per_page', '15', false]] })),
       item('Show Refund', req('GET', 'refunds/:refund', { v: { refund: '1' } }))
     ], 'Authenticated (auth:user-api), read-only. Refunds derived through order ownership — refunds carry no user_id of their own, so a customer only ever sees refunds on their own orders: another customer\'s refund id returns 404, never 403. Tenant comes from the authenticated claim, never the body. RefundStatus int enum: 1=pending, 2=manual_pending, 3=succeeded, 4=failed. Filters (RefundFilter): status (int), orderId, paymentId; tenantId is force-applied. per_page is read. show includes the refund\'s items.'),
+    folder('Invoices', [
+      item('List My Invoices', req('GET', 'invoices', { query: [['status', '', true], ['per_page', '15', false]] })),
+      item('Show My Invoice', req('GET', 'invoices/:invoice', { v: { invoice: '1' } })),
+      item('Download Invoice PDF', req('GET', 'invoices/:invoice/pdf', { v: { invoice: '1' } })),
+      item('Cancel Order on Invoice', req('POST', 'invoices/:invoice/orders/:order/cancel', { v: { invoice: '1', order: '1' }, body: { reason: 'Changed my mind' } })),
+      item('List My Credit Notes', req('GET', 'credit-notes')),
+    ], [
+      'Authenticated (auth:user-api), read-only except for the order-cancel action. Own',
+      'invoices/credit notes only (invoices.user_id = auth.id; a credit note is scoped through its',
+      'owning invoice) — another customer\'s id returns 404, never 403. Invoices are auto-ISSUED at',
+      'checkout time (079-multi-vendor-checkout, 2026-09-04 — moved from post-payment issuance) and',
+      'are never created directly from this surface.',
+      '',
+      'This is the buyer\'s ONLY purchase surface — Modules/Order\'s GET /orders, GET /orders/{id},',
+      'and POST /orders/{id}/cancel were REMOVED. Show returns the per-vendor order breakdown',
+      'nested under `orders[]` (id, order_number, status, grand_total per order) — there is no',
+      'standalone order resource on this guard.',
+      '',
+      'status is an INT enum: 1=draft, 2=issued, 3=paid, 4=partially_paid, 5=cancelled, 6=credited,',
+      '7=partially_credited.',
+      '',
+      'Cancel Order on Invoice: cancels ONE child order without affecting sibling orders or their',
+      'portion of the invoice; body {reason?}. 404 if the order does not belong to the invoice or',
+      'the invoice does not belong to the caller.',
+      '',
+      'PDF: 200 + streamed file once rendering finishes (queued on issue), otherwise',
+      '202 {status: "pending"} — poll again shortly rather than treating pending as an error.'
+    ].join('\n')),
     folder('Returns (RMA)', [
       item('Check Return Eligibility', req('GET', 'orders/:order/return-eligibility', { v: { order: '1' } })),
       item('Preview Return', req('POST', 'orders/:order/returns/preview', { v: { order: '1' }, body: { lines: [{ order_item_id: '1', quantity: '1' }] } })),

@@ -13,7 +13,7 @@ function url(p, opts = {}) {
   if (opts.v) out.variable = Object.entries(opts.v).map(([k, val]) => ({ key: k, value: val }));
   return out;
 }
-function req(method, p, { body, query, v, formdata, headers } = {}) {
+function req(method, p, { body, query, v, formdata, headers, description } = {}) {
   const header = [JSON_HDR, ...(headers || [])];
   let bodyObj;
   if (formdata) bodyObj = { mode: 'formdata', formdata };
@@ -21,8 +21,20 @@ function req(method, p, { body, query, v, formdata, headers } = {}) {
     header.push(CT_HDR);
     bodyObj = { mode: 'raw', raw: typeof body === 'string' ? body : JSON.stringify(body, null, 2), options: { raw: { language: 'json' } } };
   }
-  return { method, header, ...(bodyObj ? { body: bodyObj } : {}), url: url(p, { query, v }) };
+  return {
+    method,
+    header,
+    ...(bodyObj ? { body: bodyObj } : {}),
+    url: url(p, { query, v }),
+    ...(description ? { description } : {}),
+  };
 }
+
+// Registry-backed settings endpoints — see _build_admin.cjs for the shared
+// Core `core_config` / Settings `settings_registry` primitives these describe.
+const DESC_GET_CONFIGS = 'Core config read for the tenant surface — `general` + `contacts` + `mobile` sections only. Each entry is trimmed to `{type, value, display_name}` (`validation`, `section` and `key` are stripped; the map is still keyed by config key).\n\nSame numeric casting as the admin surface: `boolean` -> `0`/`1`, `number` -> float.';
+
+const DESC_UPDATE_MY_SETTINGS = 'Tenant Admin surface: writes the acting tenant’s own row. The tenant id is resolved from the JWT — there is no `{id}` segment and a `tenant_id` in the body is stripped.\n\n- Only keys flagged `tenant_writable` in `settings_registry.tenant` may be written. A registered-but-admin-only key (`vendor_product_auto_publish`) is **422** (`... can only be changed by a platform administrator.`), not a silent drop.\n- Unknown key -> 422; empty body -> 422.\n- The `shipping_origin_*` trio is validated as a unit (see the Admin equivalent).\n- Booleans accept `true`/`false`, `1`/`0` or `"1"`/`"0"`.\n- Success is message-only: no `data` payload.';
 const item = (name, r) => ({ name, request: r });
 const folder = (name, items, description) => ({ name, item: items, ...(description ? { description } : {}) });
 const importFile = [{ key: 'file', type: 'file', src: [] }];
@@ -129,7 +141,7 @@ const collection = {
       item('Validate Import Users', req('POST', 'users/import/validate', { formdata: importFile }))
     ], 'tenant_id is injected from the authenticated tenant context; do NOT send it in the body.'),
     folder('Core', [
-      item('Get Configs', req('GET', 'configs')),
+      item('Get Configs', req('GET', 'configs', { description: DESC_GET_CONFIGS })),
       item('Web Configs', req('GET', 'configs/web')),
       item('Mobile Configs', req('GET', 'configs/mobile')),
       item('Terms', req('GET', 'configs/terms')),
@@ -777,6 +789,53 @@ const collection = {
       'resolved from the nested route param and tenant context — order_id/tenant_id never come',
       'from the body.'
     ].join('\n')),
+    folder('Invoices', [
+      item('List Invoices', req('GET', 'invoices', { query: [['status', '', true], ['invoiceableType', '', true], ['issuedAtRange', '', true], ['per_page', '15', true]] })),
+      item('Show Invoice', req('GET', 'invoices/:invoice', { v: { invoice: '1' } })),
+      item('Cancel Invoice', req('POST', 'invoices/:invoice/cancel', { v: { invoice: '1' }, body: { reason: 'Duplicate order' } })),
+      item('Download Invoice PDF', req('GET', 'invoices/:invoice/pdf', { v: { invoice: '1' } })),
+      item('Export Invoices', req('GET', 'invoices/export')),
+      item('List Credit Notes', req('GET', 'credit-notes', { query: [['invoiceId', '', true], ['per_page', '15', true]] })),
+      item('Show Credit Note', req('GET', 'credit-notes/:creditNote', { v: { creditNote: '1' } })),
+      item('Download Credit Note PDF', req('GET', 'credit-notes/:creditNote/pdf', { v: { creditNote: '1' } })),
+      item('Get Invoice Settings', req('GET', 'invoice-settings')),
+      item('Update Invoice Settings', req('PUT', 'invoice-settings', { body: { is_enabled: true, numbering_reset: 3, due_days: 30, legal_name: '', tax_registration_number: '', billing_address: { address_line_1: '', city: '', country: '' }, footer_terms: '', logo_path: '' } }))
+    ], [
+      "Invoices are auto-issued (never created via API) when an order's payment captures",
+      '(Modules/Invoice, queued listener on Payment\\Events\\PaymentSucceeded) — transcribing the',
+      "order's already-frozen totals verbatim; Invoice never recomputes pricing or tax. Guard:",
+      'tenant-api; permissions invoices.show (list/show/pdf), invoices.cancel, invoices.export,',
+      'credit-notes.show, invoice-settings.manage.',
+      '',
+      'status is an INT enum: 1=draft, 2=issued, 3=paid, 4=partially_paid, 5=cancelled, 6=credited,',
+      '7=partially_credited. invoice_number/credit_note_number are gapless per',
+      '(tenant_id, series, period) — series is `standard` for invoices, `credit_note` for credit',
+      'notes; the sequence is row-locked per tenant so one tenant\'s issuance never blocks another\'s.',
+      '',
+      'Cancel: only while status is draft or issued (422 once paid/credited) — reason (required,',
+      'max 1000). An issued invoice is otherwise immutable: no endpoint mutates its lines, totals,',
+      'tax rate, or snapshots.',
+      '',
+      'PDF endpoints (both invoices and credit notes): 200 + streamed file once rendering finishes,',
+      'otherwise 202 {status: "pending"} — rendering is queued (barryvdh/laravel-dompdf) and never',
+      're-issues or re-numbers the document on retry.',
+      '',
+      'Credit notes: exactly ONE per settled refund (Refund\\Events\\RefundSucceeded), carrying that',
+      "refund's per-line amount/tax_amount split verbatim (never recomputed); a second settlement",
+      'attempt for the same refund is idempotent, not a duplicate document.',
+      '',
+      'Invoice Settings: one row per tenant, auto-created with defaults on first GET.',
+      'numbering_reset is an INT enum: 1=never, 2=yearly, 3=monthly — drives the sequence\'s',
+      '`period` component. legal_name/tax_registration_number/billing_address/footer_terms/',
+      'logo_path feed the frozen issuer_snapshot on the NEXT invoice issued (never retroactive).',
+      '',
+      'Export dispatches a queued CSV export (ExportInvoicesJob) and returns a tracking id.',
+      '',
+      'Filters (InvoiceFilter): status, invoiceableType, issuedAtRange (2-element date array),',
+      'per_page (default 15). CreditNoteFilter: invoiceId, date range, per_page.',
+      '',
+      'Tenant-scoped endpoint. Cross-tenant resource access returns 404, not 403.'
+    ].join('\n')),
     folder('Returns (RMA)', [
       item('List Returns', req('GET', 'returns', { query: [['search', '', true], ['status', '', true], ['orderId', '', true], ['userId', '', true], ['refundMethod', '', true], ['dateRange', '', true], ['per_page', '15', true]] })),
       item('Show Return', req('GET', 'returns/:return', { v: { return: '1' } })),
@@ -969,6 +1028,8 @@ const collection = {
     ].join('\n')),
     folder('Reports (tenant)', [
       item('Run Report', req('GET', 'reports/:type', { v: { type: 'revenue' }, query: [['period', 'monthly', true], ['from', '2026-07-01', true], ['to', '2026-07-31', true]] })),
+      item('Run Profit Report', req('GET', 'reports/:type', { v: { type: 'profit' }, query: [['period', 'monthly', true], ['from', '2026-07-01', true], ['to', '2026-07-31', true]] })),
+      item('Run Refunds Report', req('GET', 'reports/:type', { v: { type: 'refunds' }, query: [['period', 'monthly', true], ['from', '2026-07-01', true], ['to', '2026-07-31', true]] })),
       item('Export Report', req('POST', 'reports/:type/export', { v: { type: 'revenue' }, body: { period: 'monthly', from: '2026-07-01', to: '2026-07-31' } })),
       item('Export Job Status', req('GET', 'reports/exports/:jobId', { v: { jobId: '{{$guid}}' } }))
     ], [
@@ -977,7 +1038,24 @@ const collection = {
       'endpoint needs only auth:tenant-api — no permission key.',
       '',
       '{type} path segment is one of: revenue, orders, inventory, coupons, payments, shipping,',
-      'products, users.',
+      'products, users, refunds, profit.',
+      '',
+      'Added 2026-09-04: refunds + profit; revenue now nets refunds. Payload shapes (money = bcmath',
+      'strings; full definitions in documentation/modules/reports.md):',
+      '- revenue: {paid_total, refunded_total, net_revenue, payment_count} — paid_total is',
+      '  SUM(payments.amount) captured in range, refunded_total is succeeded refunds SETTLED in',
+      '  range, net_revenue = paid_total - refunded_total. products rows also gain `refunded`.',
+      '- refunds: {refund_count, by_status{pending|manual_pending|succeeded|failed},',
+      '  by_destination{original_payment|wallet}, refunded_total, pending_total,',
+      '  credit_note_count, credit_note_total} — population is refunds CREATED in range;',
+      '  refunded_total is measured on settlement so it reconciles with revenue/profit.',
+      '- profit: {gross_sales, refunds, net_sales, discounts, tax_collected, shipping_collected,',
+      '  commission_earned, commission_reversed, commission_adjustments, net_commission,',
+      '  vendor_payable, platform_profit, first_party_sales, tenant_profit, order_count,',
+      '  refund_count} — gross_sales keys on orders.paid_at with payment_status in',
+      '  paid|partial_refund|refunded; net_commission = commission_earned + commission_adjustments;',
+      '  vendor_payable = net_sales - net_commission; tenant_profit = net_commission +',
+      '  first_party_sales (vendor-less catalog lines).',
       '',
       'Period params (read on both run and export): period daily|weekly|monthly (default daily),',
       'from / to as YYYY-MM-DD (to defaults to from; from must be <= to, else 422).',
@@ -1254,7 +1332,7 @@ const collection = {
     ].join('\n')),
     folder('Settings (own tenant)', [
       item('Get My Settings', req('GET', 'settings')),
-      item('Update My Settings', req('PUT', 'settings', { body: { timezone: 'Africa/Cairo', tax_mode: 'inclusive', tax_percentage: '14.00', return_window_days: 30, allow_guest_checkout: false, marketplace_mode: 'multi_vendor', vendor_marketplace_enabled: true, low_stock_threshold: 5 } })),
+      item('Update My Settings', req('PUT', 'settings', { body: { currency_id: 1, shipping_origin_country_id: 65, shipping_origin_state_id: 3236, shipping_origin_city_id: 42085, return_window_days: 30, allow_guest_checkout: false, vendor_marketplace_enabled: true }, description: DESC_UPDATE_MY_SETTINGS })),
       item('Export My Settings', req('GET', 'settings/export'))
     ], [
       'The acting tenant\'s OWN settings (Modules/Settings, REQ-032-002). There is deliberately no',
@@ -1262,12 +1340,14 @@ const collection = {
       'cross-tenant access is not "rejected", it is unrepresentable. A tenant_id sent in the body is',
       'stripped, never honoured.',
       '',
-      'WRITABLE here: currency_id, timezone, tax_mode, tax_percentage, shipping_origin_country_id,',
-      'shipping_origin_city_id, allow_guest_checkout, marketplace_mode, vendor_marketplace_enabled,',
-      'low_stock_threshold, return_window_days.',
+      'WRITABLE here: currency_id, shipping_origin_country_id, shipping_origin_state_id,',
+      'shipping_origin_city_id, allow_guest_checkout, vendor_marketplace_enabled, return_window_days.',
       'NOT writable here (platform-admin only, returns 422 — an explicit refusal, not a silent drop):',
-      'payment_gateway, vendor_product_auto_publish.',
+      'vendor_product_auto_publish.',
+      'NOT writable anywhere (derived, read-only): timezone, tax_rate.',
       'An unregistered key is also 422. Booleans accept true/false or 1/0.',
+      'The shipping_origin_* trio is validated as a unit: send all three together (state must belong',
+      'to the country, city to the state), or none. Send all three as null to clear the origin.',
       '',
       'GET responses carry a `writable` flag per field, so a UI can render admin-only terms read-only',
       'instead of offering an edit that will come back 422.',

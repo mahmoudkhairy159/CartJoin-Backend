@@ -17,7 +17,7 @@ function url(p, opts = {}) {
   }
   return out;
 }
-function req(method, p, { body, query, v, formdata } = {}) {
+function req(method, p, { body, query, v, formdata, description } = {}) {
   const header = [JSON_HDR];
   let bodyObj;
   if (formdata) {
@@ -26,10 +26,45 @@ function req(method, p, { body, query, v, formdata } = {}) {
     header.push(CT_HDR);
     bodyObj = { mode: 'raw', raw: typeof body === 'string' ? body : JSON.stringify(body, null, 2), options: { raw: { language: 'json' } } };
   }
-  return { method, header, ...(bodyObj ? { body: bodyObj } : {}), url: url(p, { query, v }) };
+  return {
+    method,
+    header,
+    ...(bodyObj ? { body: bodyObj } : {}),
+    url: url(p, { query, v }),
+    ...(description ? { description } : {}),
+  };
 }
 const item = (name, r) => ({ name, request: r });
 const folder = (name, items, description) => ({ name, item: items, ...(description ? { description } : {}) });
+
+// ---------------------------------------------------------------------------
+// Registry-backed settings endpoints (Core `core_config` + Settings
+// `settings_registry`). Both registries are read through the same
+// Modules\Core\App\Support\ConfigRegistry and typed by the same
+// Modules\Core\App\Enums\ConfigValueType, so the differences called out below
+// are deliberate contract choices, not drift.
+// ---------------------------------------------------------------------------
+const CORE_CONFIG_BODY = {
+  maintenance_mode: 0,
+  title_en: 'JoinCart Platform',
+  title_ar: 'منصة جوين كارت',
+  contact_email: 'support@joincart.example',
+  contact_phone_number: '+201234567890',
+  facebook_link: 'https://facebook.com/joincart',
+  default_theme: 'light',
+  map_latitude: '30.0444',
+  map_longitude: '31.2357',
+};
+
+const DESC_GET_CONFIGS = 'Core registry read (`config/core_config`, 46 keys) merged with persisted `core_configs` rows. Each entry returns `{key, type, value, validation, section, display_name}`; the `validation` array is the literal Laravel rule set, so the admin form can be generated and pre-validated from this response alone.\n\nCasting (`ConfigValueType::castNumeric`): `boolean` -> `0`/`1`, `number` -> float, `file` -> public URL, `string` -> raw. This is Core’s wire form and differs on purpose from the Settings surfaces, which emit canonical JSON booleans.';
+
+const DESC_UPDATE_CONFIGS = 'Partial update — send ONLY the keys you are changing; keys absent from the body are left untouched.\n\n- Every key must exist in the `core_config` registry. An unregistered key is **422** (`The config key ":key" is not registered.`), one error per offending key. Never send extra fields (no `_method`, no UI-only keys).\n- Per-key rules come from that key’s own `validation` array, shared with `GET /configs`.\n- Booleans are declared `in:1,0`; values are normalised through `ConfigValueType::normalizeForStorage()` before storage, so `false` can never be persisted as an empty string.\n- An EMPTY body is a 200 no-op on this surface (unlike `/settings/platform`, which 422s).\n- Success is message-only: no `data` payload.';
+
+const DESC_LIST_PLATFORM_SETTINGS = 'Every key registered in `settings_registry.platform` merged with its persisted `platform_settings` row, as a flat array of `{key, type, section, display_name, is_encrypted, value}`.\n\n`is_encrypted` keys (e.g. `payment_provider_shared_secret`) always return the mask `********` — never plaintext, on any surface including Admin. Values are canonically typed: `boolean` -> real JSON `true`/`false`, `number` -> int or float.\n\nCache-served (`settings:platform:all`) and invalidated synchronously on write.';
+
+const DESC_UPDATE_PLATFORM_SETTINGS = 'Partial update of one or more registered platform keys.\n\n- Unknown key -> **422** (`The setting key ":key" is not registered.`). There is no free-form key/value path.\n- EMPTY body -> **422** (`At least one setting must be supplied.`) — differs from Core’s `PUT /configs`, which treats an empty body as a 200 no-op.\n- Booleans accept `true`/`false`, `1`/`0` or `"1"`/`"0"`; all normalise to `1`/`0` in storage.\n- Runs in a transaction, writes an old/new audit entry per key (encrypted values redacted), then forgets the affected cache keys.\n- Success is message-only: no `data` payload.';
+
+const DESC_UPDATE_TENANT_SETTINGS = 'Platform Admin surface: may write ANY registered `settings_registry.tenant` key for the tenant named by `:id`. A `tenant_id` in the BODY is always stripped — the target tenant comes from the route only.\n\n- Unknown key -> 422; empty body -> 422.\n- `timezone` and `tax_rate` are DERIVED (from the shipping-origin country and the active tax row) and are deliberately unregistered: naming either one is a 422 unknown key. They are still returned on reads.\n- The `shipping_origin_country_id` / `_state_id` / `_city_id` trio is validated as a UNIT: send all three or none, state must belong to the country, city must belong to the state and country. Clearing the origin means sending all three as `null`.\n- Success is message-only: no `data` payload.';
 
 // file formdata helpers
 const imgFile = [{ key: 'image', type: 'file', src: [] }];
@@ -190,8 +225,8 @@ const collection = {
       item('List Countries', req('GET', 'area/countries', { query: [['search', '', true], ['isActive', '', true], ['currencyId', '', true], ['per_page', '15', true]] })),
       item('Countries Dropdown', req('GET', 'area/countries/list-dropdown', { query: [['search', '', true], ['isActive', '', true], ['currencyId', '', true]] })),
       item('Get Country', req('GET', 'area/countries/:country', { v: { country: '1' } })),
-      item('Create Country', req('POST', 'area/countries', { body: { en: { name: '' }, ar: { name: '' }, code: '', phone_code: '', currency_id: null, longitude: '', latitude: '', is_active: '1' } })),
-      item('Update Country', req('PUT', 'area/countries/:country', { v: { country: '1' }, body: { en: { name: '' }, ar: { name: '' }, code: '', phone_code: '', currency_id: null, longitude: '', latitude: '', is_active: '1' } })),
+      item('Create Country', req('POST', 'area/countries', { body: { en: { name: '' }, ar: { name: '' }, code: '', phone_code: '', timezone: 'Africa/Cairo', currency_id: null, longitude: '', latitude: '', is_active: '1' } })),
+      item('Update Country', req('PUT', 'area/countries/:country', { v: { country: '1' }, body: { en: { name: '' }, ar: { name: '' }, code: '', phone_code: '', timezone: 'Africa/Cairo', currency_id: null, longitude: '', latitude: '', is_active: '1' } })),
       item('Toggle Country Active', req('PATCH', 'area/countries/:id/toggle-is-active', { v: { id: '1' } })),
       item('Export Countries', req('GET', 'area/countries/export', { query: [['search', '', true], ['isActive', '', true], ['currencyId', '', true]] })),
       item('Delete Country', req('DELETE', 'area/countries/:country', { v: { country: '1' } })),
@@ -236,8 +271,8 @@ const collection = {
       'envelope when the filtered set is empty. Countries export includes a Currency Code column.'
     ].join('\n')),
     folder('Core (Dashboard, Config, Tags, Colors)', [
-      item('Get Configs', req('GET', 'configs')),
-      item('Update Configs', req('PUT', 'configs', { body: {} })),
+      item('Get Configs', req('GET', 'configs', { description: DESC_GET_CONFIGS })),
+      item('Update Configs', req('PUT', 'configs', { body: CORE_CONFIG_BODY, description: DESC_UPDATE_CONFIGS })),
       item('Tenant Terms', req('GET', 'configs/tenant-terms')),
       item('Client Terms', req('GET', 'configs/client-terms')),
       item('List Tags', req('GET', 'tags')),
@@ -454,6 +489,8 @@ const collection = {
     ].join('\n')),
     folder('Reports', [
       item('Run Report', req('GET', 'reports/:type', { v: { type: 'revenue' }, query: [['period', 'daily', true], ['from', '2026-08-01', true], ['to', '2026-08-14', true]] })),
+      item('Run Profit Report', req('GET', 'reports/:type', { v: { type: 'profit' }, query: [['period', 'daily', true], ['from', '2026-08-01', true], ['to', '2026-08-14', true]] })),
+      item('Run Refunds Report', req('GET', 'reports/:type', { v: { type: 'refunds' }, query: [['period', 'daily', true], ['from', '2026-08-01', true], ['to', '2026-08-14', true]] })),
       item('Queue Report Export', req('POST', 'reports/:type/export', { v: { type: 'revenue' }, query: [['period', 'daily', true], ['from', '2026-08-01', true], ['to', '2026-08-14', true]] })),
       item('Report Export Status', req('GET', 'reports/exports/:jobId', { v: { jobId: '{{$guid}}' } }))
     ], [
@@ -464,7 +501,25 @@ const collection = {
       'auth-only (no separate permission key).',
       '',
       'Registered {type} values (ReportsServiceProvider generators): revenue, orders, inventory,',
-      'coupons, payments, shipping, products, users.',
+      'coupons, payments, shipping, products, users, refunds, profit. Admin snapshots pass',
+      'tenant_id = NULL and aggregate across every tenant.',
+      '',
+      'Added 2026-09-04: refunds + profit; revenue now nets refunds. Payload shapes (money = bcmath',
+      'strings; full definitions in documentation/modules/reports.md):',
+      '- revenue: {paid_total, refunded_total, net_revenue, payment_count} — paid_total is',
+      '  SUM(payments.amount) captured in range, refunded_total is succeeded refunds SETTLED in',
+      '  range, net_revenue = paid_total - refunded_total. products rows also gain `refunded`.',
+      '- refunds: {refund_count, by_status{pending|manual_pending|succeeded|failed},',
+      '  by_destination{original_payment|wallet}, refunded_total, pending_total,',
+      '  credit_note_count, credit_note_total} — population is refunds CREATED in range;',
+      '  refunded_total is measured on settlement so it reconciles with revenue/profit.',
+      '- profit: {gross_sales, refunds, net_sales, discounts, tax_collected, shipping_collected,',
+      '  commission_earned, commission_reversed, commission_adjustments, net_commission,',
+      '  vendor_payable, platform_profit, first_party_sales, tenant_profit, order_count,',
+      '  refund_count} — gross_sales keys on orders.paid_at with payment_status in',
+      '  paid|partial_refund|refunded; net_commission = commission_earned + commission_adjustments;',
+      '  vendor_payable = net_sales - net_commission; tenant_profit = net_commission +',
+      '  first_party_sales (vendor-less catalog lines).',
       '',
       'period = granularity: daily | weekly | monthly (default daily; anything else is 422). from/to:',
       'YYYY-MM-DD dates (default from = today, to = from; from > to is 422).',
@@ -654,6 +709,24 @@ const collection = {
       '',
       'RefundDestination exists on the model (1 = original payment method, 2 = wallet store credit)',
       'but is not a list filter.'
+    ].join('\n')),
+    folder('Invoices (cross-tenant oversight)', [
+      item('List Invoices', req('GET', 'invoices', { query: [['status', '', true], ['tenantId', '', true], ['dateRange', '', true], ['per_page', '15', true]] })),
+      item('Show Invoice', req('GET', 'invoices/:invoice', { v: { invoice: '1' } })),
+      item('Invoice Sequence Integrity Report', req('GET', 'invoice-sequences/integrity', { query: [['tenant_id', '', true]] }))
+    ], [
+      'Read-only, cross-tenant invoice visibility (Modules/Invoice). Guard admin-api; permission',
+      'invoices.show (list/show), invoices.export (integrity report). Admin is global — no id is',
+      'ever 404\'d for being cross-tenant here; tenantId is a filter, not a fixed scope. Issuance,',
+      'cancellation, and credit notes are tenant/system driven — this surface has no writes.',
+      '',
+      'status is an INT enum: 1=draft, 2=issued, 3=paid, 4=partially_paid, 5=cancelled, 6=credited,',
+      '7=partially_credited.',
+      '',
+      'Integrity report: per (tenant_id, series, period), compares invoice_number_sequences.',
+      'last_number against the actual issued-document count for that period, flagging a numbering',
+      'gap without trusting last_number as its own source of truth. Optional ?tenant_id scopes to',
+      'one tenant; omitted returns every tenant\'s sequences.'
     ].join('\n')),
     folder('Returns (cross-tenant oversight)', [
       item('List Returns', req('GET', 'returns', { query: [['search', '', true], ['status', '', true], ['tenantId', '', true], ['orderId', '', true], ['userId', '', true], ['refundMethod', '', true], ['dateRange', '', true], ['per_page', '15', true]] })),
@@ -942,18 +1015,22 @@ const collection = {
       'with the same Content-Type, then persist the returned s3_key on your entity.'
     ].join('\n')),
     folder('Platform Settings', [
-      item('List Platform Settings', req('GET', 'settings/platform')),
-      item('Update Platform Settings', req('PUT', 'settings/platform', { body: { default_timezone: 'UTC', default_tax_mode: 'none', default_return_window_days: 14, default_allow_guest_checkout: true } }))
+      item('List Platform Settings', req('GET', 'settings/platform', { description: DESC_LIST_PLATFORM_SETTINGS })),
+      item('Update Platform Settings', req('PUT', 'settings/platform', { body: { default_currency_id: 1, default_return_window_days: 14, default_allow_guest_checkout: true }, description: DESC_UPDATE_PLATFORM_SETTINGS }))
     ], [
       'Typed platform-wide registry (Modules/Settings, REQ-032-001). The set of valid keys lives in',
       'Modules/Settings/config/settings_registry.php — an UNREGISTERED key is rejected 422, not',
       'silently dropped (which is how Core\'s /configs endpoint used to behave).',
       '',
-      'Keys: default_currency_id, default_timezone, default_tax_mode, default_tax_percentage,',
-      'default_allow_guest_checkout, default_marketplace_mode, default_vendor_marketplace_enabled,',
-      'default_low_stock_threshold, default_return_window_days, default_vendor_product_auto_publish,',
-      'payment_providers_enabled, payment_provider_shared_secret, max_vendors_per_tenant,',
-      'max_products_per_vendor.',
+      'Keys: default_currency_id, default_allow_guest_checkout,',
+      'default_vendor_marketplace_enabled, default_return_window_days,',
+      'default_vendor_product_auto_publish, payment_providers_enabled,',
+      'payment_provider_shared_secret, max_vendors_per_tenant, max_products_per_vendor,',
+      'default_commission_percentage.',
+      '',
+      'There is no default_timezone / default_tax_rate: both tenant columns are DERIVED (from the',
+      'tenant\'s shipping-origin country and its active tax row), so a provisioning default would be',
+      'overwritten by the first observer run.',
       '',
       'The default_* keys are the values a NEW tenant\'s settings row is seeded from (REQ-032-003).',
       'Booleans accept true/false or 1/0 and are always stored as 1/0.',
@@ -968,20 +1045,27 @@ const collection = {
     ].join('\n')),
     folder('Tenant Settings', [
       item('Get Tenant Settings', req('GET', 'settings/tenants/:id', { v: { id: '1' } })),
-      item('Update Tenant Settings', req('PUT', 'settings/tenants/:id', { v: { id: '1' }, body: { timezone: 'Africa/Cairo', tax_mode: 'inclusive', tax_percentage: '14.00', return_window_days: 30, allow_guest_checkout: false, marketplace_mode: 'multi_vendor', vendor_marketplace_enabled: true, payment_gateway: 'stripe', vendor_product_auto_publish: false } })),
+      item('Update Tenant Settings', req('PUT', 'settings/tenants/:id', { v: { id: '1' }, body: { currency_id: 1, shipping_origin_country_id: 65, shipping_origin_state_id: 3236, shipping_origin_city_id: 42085, return_window_days: 30, allow_guest_checkout: false, vendor_marketplace_enabled: true, vendor_product_auto_publish: false }, description: DESC_UPDATE_TENANT_SETTINGS })),
       item('Export Tenant Settings', req('GET', 'settings/tenants/:id/export', { v: { id: '1' } })),
-      item('Import Tenant Settings (inline payload)', req('POST', 'settings/tenants/:id/import', { v: { id: '2' }, body: { version: 1, settings: { timezone: 'Africa/Cairo', tax_mode: 'inclusive', return_window_days: 30, allow_guest_checkout: false } } })),
+      item('Import Tenant Settings (inline payload)', req('POST', 'settings/tenants/:id/import', { v: { id: '2' }, body: { version: 1, settings: { return_window_days: 30, allow_guest_checkout: false } } })),
       item('Import Tenant Settings (clone another tenant)', req('POST', 'settings/tenants/:id/import', { v: { id: '2' }, body: { source_tenant_id: 1 } }))
     ], [
       'Any tenant\'s settings, addressed by the route {id} (REQ-032-002). This is the ONE surface',
       'where a tenant id is not resolved from the acting principal — a platform admin is cross-tenant',
       'by design and has no tenant of their own. A tenant with no settings row returns 404.',
       '',
-      'Writable keys (admin may write ALL of them): currency_id, timezone, tax_mode, tax_percentage,',
-      'shipping_origin_country_id, shipping_origin_city_id, allow_guest_checkout, marketplace_mode,',
-      'vendor_marketplace_enabled, low_stock_threshold, return_window_days, and the admin-only',
-      'payment_gateway + vendor_product_auto_publish (a TENANT admin gets 422 on those two).',
-      'logo/favicon are NOT settings keys — they are file uploads on Modules/Tenant\'s own pipeline.',
+      'Writable keys (admin may write ALL of them): currency_id, shipping_origin_country_id,',
+      'shipping_origin_state_id, shipping_origin_city_id, allow_guest_checkout,',
+      'vendor_marketplace_enabled, return_window_days, and the admin-only vendor_product_auto_publish',
+      '(a TENANT admin gets 422 on that one).',
+      '',
+      'READ-ONLY (derived; 422 "unknown key" if you try to write them, present in every GET):',
+      'timezone follows countries.timezone of shipping_origin_country_id; tax_rate mirrors the',
+      'tenant\'s active taxes.rate.',
+      '',
+      'SHIPPING ORIGIN is validated as a UNIT: send all three of shipping_origin_country_id /',
+      '_state_id / _city_id together or none of them. The state must belong to the country and the',
+      'city must belong to the state and the country, else 422. Send all three as null to clear.',
       '',
       'EXPORT/IMPORT (REQ-032-009) — tenant onboarding. Export returns',
       '{version, exported_at, source_tenant_id, settings} built from the REGISTRY, not the row, so it',

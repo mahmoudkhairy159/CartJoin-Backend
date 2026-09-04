@@ -158,6 +158,72 @@ live under `GET /api/user/v1/invoices` and
 `POST /api/user/v1/invoices/{invoice}/orders/{order}/cancel` (body
 `{reason?}`) — there is no other buyer-facing cancel endpoint.
 
+## Checkout response (changed 2026-09-04)
+
+`POST /api/user/v1/checkout` (user guard — the storefront/app, not this admin
+dashboard, but the shape explains what admins then see on the Invoices and
+Payments screens) no longer returns a bare invoice. `data` is now:
+
+```json
+{
+  "invoice": {
+    "id": 501,
+    "invoice_number": "INV-202609-000042",
+    "status": 2,
+    "status_label": "Issued",
+    "grand_total": "125.00",
+    "orders": [
+      { "id": 42, "order_number": "TEN-202609-000123", "status": "pending", "grand_total": "65.00" },
+      { "id": 43, "order_number": "TEN-202609-000124", "status": "pending", "grand_total": "60.00" }
+    ]
+  },
+  "payment": {
+    "status": "requires_action",
+    "redirect_url": "https://accept.paymob.com/...",
+    "gateway_reference": "pi_..."
+  }
+}
+```
+
+- `data.invoice` is the full `InvoiceResource` (same shape as
+  `GET /invoices/{invoice}`, including the nested `orders[]` breakdown).
+- `data.payment` is the payment-initiation result, or `null` on an idempotent
+  replay / when initiation did not run.
+- Request body gains an optional **`payment_method`** (`cod` | `bank_transfer`
+  | `paymob`; omitted → the tenant's lowest-`sort_order` enabled gateway).
+  `Idempotency-Key` header stays mandatory.
+
+| Status | Meaning |
+|---|---|
+| **201** | First placement — invoice + per-vendor orders created, cart emptied, payment initiated. |
+| **200** | Idempotent replay of the same `Idempotency-Key` by the same buyer — the original invoice, gateway never re-called. |
+| **422** | Validation (missing key, expired/empty cart, address, stock, coupon) — nothing persisted; **or** `errors.payment` + `errors.invoice_id` when payment initiation failed *after* the invoice was committed — the invoice and orders persist as `issued`/`pending` and the buyer retries with `POST /orders/{order}/pay`. |
+| **503** | `errors.invoice_id` — the Payment module is unavailable; invoice + orders persist as `issued`/`pending`, retry payment later. |
+
+Redirect handling on the buyer side, keyed on `payment.status`:
+
+- `requires_action` → navigate the buyer to `payment.redirect_url` (online
+  gateway hosted page).
+- `awaiting_confirmation` with `gateway_reference = "proof_required"` → bank
+  transfer; show the proof-upload step (`POST /payments/{payment}/proof`).
+- `pending` → COD; nothing further to do until fulfilment.
+- `paid` → zero-external-due invoice already settled via `system_credit`
+  (gift card / wallet / loyalty covered the total) — show the success screen
+  directly.
+
+For this dashboard the practical consequence is that an `issued` invoice
+whose `orders[]` are all `pending` is the **normal post-checkout state**, and
+that a paid invoice has exactly one umbrella payment (`invoice_id` set,
+`order_id` NULL) covering every child order.
+
+**Cancelling a paid child order now auto-creates a refund** (2026-09-04):
+`POST /invoices/{invoice}/orders/{order}/cancel` on a `paid` / `partial_refund`
+order initiates a refund of the unrefunded remainder (idempotency key
+`order-cancel:{id}`), which the buyer sees under `GET /refunds` as `pending`
+or `manual_pending` and which surfaces on this dashboard's Refunds screen.
+Cancelling the last live child order also auto-cancels the invoice
+(`status` 5).
+
 ## PDF download UX
 
 Both `/invoices/{id}/pdf` and `/credit-notes/{id}/pdf` follow **one
