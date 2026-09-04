@@ -51,14 +51,24 @@ class CmsSeeder extends Seeder
                 $page->status = CmsPageStatus::PUBLISHED;
                 $page->published_at = $this->seedNow()->subDays(30);
                 $page->sort_order = $sort + 1;
-                $page->translateOrNew('en')->title = $pageDef['title:en'];
-                $page->translateOrNew('en')->content = $pageDef['content:en'];
-                $page->translateOrNew('en')->meta_title = $pageDef['title:en'].' | Egypt Store';
-                $page->translateOrNew('en')->meta_description = $pageDef['meta:en'];
-                $page->translateOrNew('ar')->title = $pageDef['title:ar'];
-                $page->translateOrNew('ar')->content = $pageDef['content:ar'];
-                $page->translateOrNew('ar')->meta_title = $pageDef['title:ar'].' | متجر مصر';
-                $page->translateOrNew('ar')->meta_description = $pageDef['meta:ar'];
+
+                // Per-locale slug is NOT in translatedAttributes (canonical
+                // cms_pages.slug must stay on the parent), so set it on the
+                // translation model directly — the column is NOT NULL.
+                $en = $page->translateOrNew('en');
+                $en->title = $pageDef['title:en'];
+                $en->slug = $pageDef['slug'];
+                $en->content = $pageDef['content:en'];
+                $en->meta_title = $pageDef['title:en'].' | Egypt Store';
+                $en->meta_description = $pageDef['meta:en'];
+
+                $ar = $page->translateOrNew('ar');
+                $ar->title = $pageDef['title:ar'];
+                $ar->slug = $pageDef['slug'].'-ar';
+                $ar->content = $pageDef['content:ar'];
+                $ar->meta_title = $pageDef['title:ar'].' | متجر مصر';
+                $ar->meta_description = $pageDef['meta:ar'];
+
                 $page->save();
             }
 
