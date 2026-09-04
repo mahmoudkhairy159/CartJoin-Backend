@@ -4,15 +4,16 @@ declare(strict_types=1);
 
 namespace Modules\TenantAdmin\Database\Seeders;
 
-use Modules\Core\Database\Seeders\Concerns\ReportsSeederStatistics;
-use Modules\Core\Database\Seeders\Data\EgyptEcommerceCorporates;
 use Faker\Factory as Faker;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Str;
 use Modules\Core\App\Models\WorkingHour;
 use Modules\Core\App\Models\WorkingHourSlot;
+use Modules\Core\Database\Seeders\Concerns\ReportsSeederStatistics;
+use Modules\Core\Database\Seeders\Data\EgyptEcommerceCorporates;
 use Modules\Tenant\App\Models\Tenant;
 use Modules\Tenant\Database\Seeders\TenantSeeder;
+use Modules\TenantAdmin\App\Enums\TenantRolePermissionType;
 use Modules\TenantAdmin\App\Models\TenantAdmin;
 use Modules\TenantAdmin\App\Models\TenantRole;
 
@@ -32,7 +33,7 @@ class TenantAdminSeeder extends Seeder
 
         // Get all available tenants and roles
         $tenants = Tenant::all();
-        $roles = TenantRole::all();
+        $roles = TenantRole::withoutGlobalScopes()->get();
 
         if ($tenants->isEmpty()) {
             $this->command->warn('No tenants found. Please run TenantSeeder first.');
@@ -53,13 +54,13 @@ class TenantAdminSeeder extends Seeder
         }
 
         // Create predefined tenant admins for development/testing
-        $this->createPredefinedAdmins($tenants, $roles);
+        $this->createPredefinedAdmins($tenants);
 
         // Create static Egypt e-commerce tenant admins (one per corporate tenant)
-        $egyptCount = $this->createEgyptEcommerceAdmins($tenants, $roles);
+        $egyptCount = $this->createEgyptEcommerceAdmins();
 
         // Create additional random tenant admins
-        $this->createRandomAdmins($tenants, $roles, $faker);
+        $this->createRandomAdmins($tenants, $faker);
 
         $this->seedStatistics('TenantAdminSeeder', [
             'Predefined admins in seeder' => 1,
@@ -89,7 +90,7 @@ class TenantAdminSeeder extends Seeder
     /**
      * Create predefined tenant admins for development and testing
      */
-    private function createPredefinedAdmins($tenants, $roles): void
+    private function createPredefinedAdmins($tenants): void
     {
         $tenantIdByCode = Tenant::query()->pluck('id', 'code')->all();
 
@@ -98,9 +99,8 @@ class TenantAdminSeeder extends Seeder
                 'name' => 'Mahmoud Khairy',
                 'username' => 'mahmoud.khairy',
                 'email' => 'mahmoud.khairy@mentmena.com',
-                'password' => '12345678',
-                'phone' => '+20 1117507344',
-                'role_id' => 1,
+                'password' => 'EgyptDemo#2026',
+                'phone' => '+201117507344',
                 'email_verified_at' => now(),
                 'phone_verified_at' => now(),
                 'tenant_code' => 'TEN006',
@@ -115,14 +115,14 @@ class TenantAdminSeeder extends Seeder
                 ? (int) $tenantIdByCode[$code]
                 : (int) $tenants->first()->id;
 
-            $this->createTenantAdmin($adminData, $tenants, $roles);
+            $this->createTenantAdmin($adminData);
         }
     }
 
     /**
      * One static tenant admin per Egyptian e-commerce corporate tenant.
      */
-    private function createEgyptEcommerceAdmins($tenants, $roles): int
+    private function createEgyptEcommerceAdmins(): int
     {
         $tenantIdByCode = Tenant::query()->pluck('id', 'code')->all();
         $created = 0;
@@ -140,13 +140,12 @@ class TenantAdminSeeder extends Seeder
                 'name' => $corp['admin_name'],
                 'username' => $username,
                 'email' => $username.'@'.$corp['domain'],
-                'password' => '12345678',
+                'password' => 'EgyptDemo#2026',
                 'phone' => EgyptEcommerceCorporates::seedPhone($i + 4, 51),
-                'role_id' => 1,
                 'email_verified_at' => now(),
                 'phone_verified_at' => now(),
                 'tenant_id' => (int) $tenantIdByCode[$corp['code']],
-            ], $tenants, $roles);
+            ]);
 
             $created++;
         }
@@ -157,7 +156,7 @@ class TenantAdminSeeder extends Seeder
     /**
      * Create additional random tenant admins
      */
-    private function createRandomAdmins($tenants, $roles, $faker): void
+    private function createRandomAdmins($tenants, $faker): void
     {
         $randomAdminsCount = 20; // Create 20 additional random admins
 
@@ -168,48 +167,51 @@ class TenantAdminSeeder extends Seeder
                 'name' => $faker->name(),
                 'username' => $faker->unique()->userName(),
                 'email' => $faker->unique()->safeEmail(),
-                'phone' => $faker->unique()->phoneNumber(),
-                'role_id' => 1, // Always use role_id = 1
+                'phone' => EgyptEcommerceCorporates::seedPhone($i + 100, 61),
                 'tenant_id' => $tenant->id,
                 'email_verified_at' => $faker->optional(0.8)->dateTimeBetween('-1 year', 'now'),
                 'phone_verified_at' => $faker->optional(0.7)->dateTimeBetween('-1 year', 'now'),
-                'password' => '12345678',
+                'password' => 'EgyptDemo#2026',
             ];
 
-            $this->createTenantAdmin($adminData, $tenants, $roles);
+            $this->createTenantAdmin($adminData);
         }
     }
 
     /**
      * Create a single tenant admin
      */
-    private function createTenantAdmin(array $adminData, $tenants, $roles): void
+    private function createTenantAdmin(array $adminData): void
     {
-        try {
+        $tenantId = (int) $adminData['tenant_id'];
+        $roleId = TenantRole::withoutGlobalScopes()
+            ->where('tenant_id', $tenantId)
+            ->where('permission_type', TenantRolePermissionType::ALL->value)
+            ->value('id');
 
-            // Always use role_id = 1 (Tenant Owner role)
-            $adminData['role_id'] = 1;
-
-            // Create or update tenant admin
-            $tenantAdmin = TenantAdmin::updateOrCreate(
-                ['email' => $adminData['email']],
-                array_merge($adminData, [
-                    'password' => $adminData['password'], // Default password
-                    'is_active' => true,
-                    'blocked' => false,
-                    'created_at' => now(),
-                    'updated_at' => now(),
-                    'tenant_id' => $adminData['tenant_id'],
-                ])
-            );
-
-            // Create working hours for the admin
-            $this->createWorkingHours($tenantAdmin);
-
-            $this->command->info("Created/Updated tenant admin: {$tenantAdmin->name} ({$tenantAdmin->email})");
-        } catch (\Exception $e) {
-            $this->command->error("Failed to create tenant admin '{$adminData['name']}': ".$e->getMessage());
+        if ($roleId === null) {
+            throw new \RuntimeException("No tenant role found for tenant {$tenantId}.");
         }
+
+        $adminData['role_id'] = (int) $roleId;
+
+        $tenantAdmin = TenantAdmin::withoutGlobalScopes()->updateOrCreate(
+            [
+                'tenant_id' => $tenantId,
+                'email' => $adminData['email'],
+            ],
+            array_merge($adminData, [
+                'password' => $adminData['password'],
+                'is_active' => 1,
+                'blocked' => 0,
+                'created_at' => now(),
+                'updated_at' => now(),
+            ])
+        );
+
+        $this->createWorkingHours($tenantAdmin);
+
+        $this->command?->info("Created/Updated tenant admin: {$tenantAdmin->name} ({$tenantAdmin->email})");
     }
 
     /**

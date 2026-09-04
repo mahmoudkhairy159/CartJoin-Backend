@@ -35,7 +35,7 @@ final class WalletReportingController extends Controller
     public function cases(Request $request): JsonResponse
     {
         return $this->successResponse(
-            $this->reporting->listCases($this->tenantId($request), $request->only(['status', 'severity', 'case_type', 'page', 'per_page'])),
+            $this->reporting->listCases($this->tenantId($request), $request->only(['search', 'status', 'severity', 'case_type', 'page', 'per_page'])),
             __('wallet::app.reconciliation-cases-retrieved')
         );
     }

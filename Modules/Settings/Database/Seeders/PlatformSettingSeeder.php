@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace Modules\Settings\Database\Seeders;
 
-use Modules\Core\Database\Seeders\Concerns\ReportsSeederStatistics;
 use Illuminate\Database\Seeder;
+use Modules\Core\Database\Seeders\Concerns\ReportsSeederStatistics;
 use Modules\Settings\App\Models\PlatformSetting;
 use Modules\Settings\App\Support\SettingsRegistry;
 

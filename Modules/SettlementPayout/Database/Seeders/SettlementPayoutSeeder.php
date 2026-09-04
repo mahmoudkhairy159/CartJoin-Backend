@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace Modules\SettlementPayout\Database\Seeders;
 
-use Modules\Core\Database\Seeders\Concerns\ReportsSeederStatistics;
 use Illuminate\Database\Seeder;
+use Modules\Core\Database\Seeders\Concerns\ReportsSeederStatistics;
 use Modules\Currency\App\Models\Currency;
 use Modules\SettlementPayout\App\Enums\SettlementCadence;
 use Modules\SettlementPayout\App\Models\TenantVendorSettlementSetting;

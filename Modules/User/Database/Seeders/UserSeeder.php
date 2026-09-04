@@ -5,10 +5,10 @@ declare(strict_types=1);
 namespace Modules\User\Database\Seeders;
 
 use App\Support\PhoneNormalizer;
-use Modules\Core\Database\Seeders\Concerns\ReportsSeederStatistics;
-use Modules\Core\Database\Seeders\Data\EgyptEcommerceCorporates;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Str;
+use Modules\Core\Database\Seeders\Concerns\ReportsSeederStatistics;
+use Modules\Core\Database\Seeders\Data\EgyptEcommerceCorporates;
 use Modules\Tenant\App\Models\Tenant;
 use Modules\User\App\Models\User;
 
@@ -44,11 +44,14 @@ class UserSeeder extends Seeder
             $normalizedPhone = PhoneNormalizer::normalizePhone($userData['phone']);
 
             User::query()->firstOrCreate(
-                ['email' => $userData['email']],
+                [
+                    'tenant_id' => $tenantId,
+                    'email' => $userData['email'],
+                ],
                 array_merge($userData, [
                     'phone' => $normalizedPhone ?? $userData['phone'],
                     'normalized_phone' => $normalizedPhone,
-                    'password' => '12345678',
+                    'password' => 'EgyptDemo#2026',
                     'is_active' => 1,
                     'blocked' => 0,
                     'verified_at' => now(),
@@ -79,45 +82,45 @@ class UserSeeder extends Seeder
     {
         return [
             [
-                'name' => 'Amina Carter',
-                'username' => 'amina.carter',
-                'email' => 'amina.carter@northstar-seed.test',
-                'phone' => '01010011001',
+                'name' => 'Amina Hassan',
+                'username' => 'amina.hassan',
+                'email' => 'amina.hassan@northstar-seed.test',
+                'phone' => '+201010011001',
                 'tenant_code' => 'TEN001',
             ],
             [
-                'name' => 'Omar Stone',
-                'username' => 'omar.stone',
-                'email' => 'omar.stone@northstar-seed.test',
-                'phone' => '01010011002',
+                'name' => 'Omar Salah',
+                'username' => 'omar.salah',
+                'email' => 'omar.salah@northstar-seed.test',
+                'phone' => '+201010011002',
                 'tenant_code' => 'TEN001',
             ],
             [
-                'name' => 'Nadine Brooks',
-                'username' => 'nadine.brooks',
-                'email' => 'nadine.brooks@riverlane-seed.test',
-                'phone' => '01020022001',
+                'name' => 'Nadine Adel',
+                'username' => 'nadine.adel',
+                'email' => 'nadine.adel@riverlane-seed.test',
+                'phone' => '+201020022001',
                 'tenant_code' => 'TEN002',
             ],
             [
-                'name' => 'Karim Reed',
-                'username' => 'karim.reed',
-                'email' => 'karim.reed@riverlane-seed.test',
-                'phone' => '01020022002',
+                'name' => 'Karim Nabil',
+                'username' => 'karim.nabil',
+                'email' => 'karim.nabil@riverlane-seed.test',
+                'phone' => '+201020022002',
                 'tenant_code' => 'TEN002',
             ],
             [
-                'name' => 'Layla Wells',
-                'username' => 'layla.wells',
-                'email' => 'layla.wells@palmbasket-seed.test',
-                'phone' => '01030033001',
+                'name' => 'Layla Mostafa',
+                'username' => 'layla.mostafa',
+                'email' => 'layla.mostafa@palmbasket-seed.test',
+                'phone' => '+201030033001',
                 'tenant_code' => 'TEN003',
             ],
             [
-                'name' => 'Youssef Lane',
-                'username' => 'youssef.lane',
-                'email' => 'youssef.lane@palmbasket-seed.test',
-                'phone' => '01030033002',
+                'name' => 'Youssef Fathy',
+                'username' => 'youssef.fathy',
+                'email' => 'youssef.fathy@palmbasket-seed.test',
+                'phone' => '+201030033002',
                 'tenant_code' => 'TEN003',
             ],
         ];
@@ -137,7 +140,7 @@ class UserSeeder extends Seeder
                 'name' => $corp['customer_name'],
                 'username' => $username,
                 'email' => $username.'@'.$corp['domain'],
-                'phone' => EgyptEcommerceCorporates::localPhone($i + 4, 41),
+                'phone' => EgyptEcommerceCorporates::seedPhone($i + 4, 41),
                 'tenant_code' => $corp['code'],
             ];
         }

@@ -4,11 +4,11 @@ declare(strict_types=1);
 
 namespace Modules\Vendor\Database\Seeders;
 
-use Modules\Core\Database\Seeders\Concerns\ReportsSeederStatistics;
 use Illuminate\Database\Seeder;
 use Modules\Area\App\Models\City;
 use Modules\Area\App\Models\Country;
 use Modules\Area\App\Models\State;
+use Modules\Core\Database\Seeders\Concerns\ReportsSeederStatistics;
 use Modules\Vendor\App\Enums\VendorAddressType;
 use Modules\Vendor\App\Models\Vendor;
 use Modules\Vendor\App\Models\VendorAddress;

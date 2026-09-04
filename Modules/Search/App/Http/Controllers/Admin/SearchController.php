@@ -43,6 +43,10 @@ class SearchController extends Controller
         try {
             $filters = [];
 
+            if ($request->filled('search')) {
+                $filters['search'] = (string) $request->input('search');
+            }
+
             if ($request->filled('tenantId')) {
                 $filters['tenantId'] = (int) $request->input('tenantId');
             }

@@ -4,11 +4,11 @@ declare(strict_types=1);
 
 namespace Modules\Cart\Database\Seeders;
 
-use Modules\Core\Database\Seeders\Concerns\ReportsSeederStatistics;
-use Modules\Core\Database\Seeders\Concerns\SeedsWithUtcTimestamps;
 use Illuminate\Database\Seeder;
 use Modules\Cart\App\Models\Cart;
 use Modules\Cart\App\Models\CartItem;
+use Modules\Core\Database\Seeders\Concerns\ReportsSeederStatistics;
+use Modules\Core\Database\Seeders\Concerns\SeedsWithUtcTimestamps;
 use Modules\Currency\App\Models\Currency;
 use Modules\Product\App\Models\ProductVariant;
 use Modules\Tenant\App\Models\Tenant;

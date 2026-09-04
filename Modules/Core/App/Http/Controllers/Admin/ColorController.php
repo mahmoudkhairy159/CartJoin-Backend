@@ -53,7 +53,7 @@ class ColorController extends BaseController
 
     protected function indexFilters(Request $request): array
     {
-        return $request->only(['title', 'code']);
+        return $request->only(['search', 'title', 'code']);
     }
 
     protected function indexWith(): array
@@ -89,7 +89,7 @@ class ColorController extends BaseController
     public function listDropdown(): JsonResponse
     {
         try {
-            $filters = request()->only(['title', 'code']);
+            $filters = request()->only(['search', 'title', 'code']);
             $data = $this->colorService->getAll($filters, with: ['translations'], perPage: (int) request()->get('per_page', 10));
 
             if ($data instanceof LengthAwarePaginator) {

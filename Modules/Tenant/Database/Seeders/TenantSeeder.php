@@ -4,13 +4,13 @@ declare(strict_types=1);
 
 namespace Modules\Tenant\Database\Seeders;
 
-use Modules\Core\Database\Seeders\Concerns\ReportsSeederStatistics;
-use Modules\Core\Database\Seeders\Data\EgyptEcommerceCorporates;
 use Illuminate\Database\Seeder;
 use Modules\Area\App\Models\City;
 use Modules\Area\App\Models\Country;
 use Modules\Core\App\Contracts\WorkingHoursServiceInterface;
 use Modules\Core\App\Enums\WeekDay;
+use Modules\Core\Database\Seeders\Concerns\ReportsSeederStatistics;
+use Modules\Core\Database\Seeders\Data\EgyptEcommerceCorporates;
 use Modules\Currency\App\Models\Currency;
 use Modules\Tenant\App\Enums\TenantTypeEnum;
 use Modules\Tenant\App\Models\Tenant;
@@ -34,7 +34,7 @@ class TenantSeeder extends Seeder
                     'email' => $tenantData['email'],
                     'phone' => $tenantData['phone'],
                     'image' => null,
-                    'is_active' => true,
+                    'is_active' => 1,
                     'created_at' => now(),
                     'updated_at' => now(),
                 ]
@@ -133,13 +133,13 @@ class TenantSeeder extends Seeder
                 'slug:en' => 'northstar-marketplace',
                 'slug:ar' => 'نورث-ستار-ماركت',
                 'email' => 'admin@northstar-seed.test',
-                'phone' => '+20 100 111 0001',
+                'phone' => '+201001110001',
                 'owners' => [
                     [
                         'name' => 'Omar El-Sayed',
                         'title' => 'Store Operations Manager',
                         'email' => 'operations@northstar-seed.test',
-                        'phone' => '+20 100 111 0002',
+                        'phone' => '+201001110002',
                     ],
                 ],
             ],
@@ -151,13 +151,13 @@ class TenantSeeder extends Seeder
                 'slug:en' => 'riverlane-retail',
                 'slug:ar' => 'ريفر-لين-ريتيل',
                 'email' => 'admin@riverlane-seed.test',
-                'phone' => '+20 100 222 0001',
+                'phone' => '+201002220001',
                 'owners' => [
                     [
                         'name' => 'Nadine Hassan',
                         'title' => 'Catalog Manager',
                         'email' => 'catalog@riverlane-seed.test',
-                        'phone' => '+20 100 222 0002',
+                        'phone' => '+201002220002',
                     ],
                 ],
             ],
@@ -169,13 +169,13 @@ class TenantSeeder extends Seeder
                 'slug:en' => 'palm-basket',
                 'slug:ar' => 'بالم-باسكت',
                 'email' => 'admin@palmbasket-seed.test',
-                'phone' => '+20 100 333 0001',
+                'phone' => '+201003330001',
                 'owners' => [
                     [
                         'name' => 'Karim Saleh',
                         'title' => 'Customer Success Manager',
                         'email' => 'success@palmbasket-seed.test',
-                        'phone' => '+20 100 333 0002',
+                        'phone' => '+201003330002',
                     ],
                 ],
             ],

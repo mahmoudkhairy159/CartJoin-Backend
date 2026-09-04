@@ -5,6 +5,68 @@ declare(strict_types=1);
 namespace Database\Seeders;
 
 use Illuminate\Database\Seeder;
+use Modules\Admin\Database\Seeders\AdminSeeder;
+use Modules\Admin\Database\Seeders\RoleSeeder;
+use Modules\Area\Database\Seeders\CitySeeder;
+use Modules\Area\Database\Seeders\CountrySeeder;
+use Modules\Area\Database\Seeders\StateSeeder;
+use Modules\AuditLog\Database\Seeders\AuditLogSeeder;
+use Modules\Banner\Database\Seeders\BannerSeeder;
+use Modules\Brand\Database\Seeders\BrandSeeder;
+use Modules\Cart\Database\Seeders\CartSeeder;
+use Modules\Category\Database\Seeders\CategorySeeder;
+use Modules\Cms\Database\Seeders\CmsSeeder;
+use Modules\Commission\Database\Seeders\CommissionSeeder;
+use Modules\Core\Database\Seeders\ColorSeeder;
+use Modules\Core\Database\Seeders\CoreConfigSeeder;
+use Modules\Core\Database\Seeders\TagSeeder;
+use Modules\Coupon\Database\Seeders\CouponSeeder;
+use Modules\Currency\Database\Seeders\CurrencySeeder;
+use Modules\Dashboard\Database\Seeders\DashboardSeeder;
+use Modules\Faqs\Database\Seeders\FaqCategorySeeder;
+use Modules\Faqs\Database\Seeders\FaqSeeder;
+use Modules\FlashSale\Database\Seeders\FlashSaleSeeder;
+use Modules\GiftCard\Database\Seeders\GiftCardSeeder;
+use Modules\Inventory\Database\Seeders\InventorySeeder;
+use Modules\Invoice\Database\Seeders\CreditNoteSeeder;
+use Modules\Invoice\Database\Seeders\InvoiceSeeder;
+use Modules\Invoice\Database\Seeders\InvoiceSettingSeeder;
+use Modules\Loyalty\Database\Seeders\LoyaltySeeder;
+use Modules\Notification\Database\Seeders\NotificationSeeder;
+use Modules\Order\Database\Seeders\OrderSeeder;
+use Modules\OrderReturn\Database\Seeders\OrderReturnSeeder;
+use Modules\Payment\Database\Seeders\PaymentGatewaySeeder;
+use Modules\Payment\Database\Seeders\PaymentSeeder;
+use Modules\PriceList\Database\Seeders\PriceListSeeder;
+use Modules\Pricing\Database\Seeders\PricingSeeder;
+use Modules\Product\Database\Seeders\ProductSeeder;
+use Modules\Promotion\Database\Seeders\PromotionSeeder;
+use Modules\RecommendationEngine\Database\Seeders\RecommendationEngineSeeder;
+use Modules\Refund\Database\Seeders\RefundSeeder;
+use Modules\Reports\Database\Seeders\ReportsSeeder;
+use Modules\Review\Database\Seeders\ReviewSeeder;
+use Modules\Search\Database\Seeders\SearchSeeder;
+use Modules\Seo\Database\Seeders\SeoSeeder;
+use Modules\Settings\Database\Seeders\PlatformSettingSeeder;
+use Modules\SettlementPayout\Database\Seeders\SettlementPayoutSeeder;
+use Modules\Shipping\Database\Seeders\ShippingSeeder;
+use Modules\ShippingProvider\Database\Seeders\ShippingProviderSeeder;
+use Modules\Storefront\Database\Seeders\StorefrontSeeder;
+use Modules\SupportTicket\Database\Seeders\SupportTicketSeeder;
+use Modules\Tax\Database\Seeders\TaxSeeder;
+use Modules\Tenant\Database\Seeders\TenantBranchSeeder;
+use Modules\Tenant\Database\Seeders\TenantSeeder;
+use Modules\TenantAdmin\Database\Seeders\TenantAdminRoleSeeder;
+use Modules\TenantAdmin\Database\Seeders\TenantAdminSeeder;
+use Modules\User\Database\Seeders\UserSeeder;
+use Modules\Vendor\Database\Seeders\TenantVendorSeeder;
+use Modules\Vendor\Database\Seeders\VendorAddressSeeder;
+use Modules\Vendor\Database\Seeders\VendorPayoutAccountSeeder;
+use Modules\Vendor\Database\Seeders\VendorSeeder;
+use Modules\VendorAdmin\Database\Seeders\VendorAdminRoleSeeder;
+use Modules\VendorAdmin\Database\Seeders\VendorAdminSeeder;
+use Modules\Webhook\Database\Seeders\WebhookSeeder;
+use Modules\Wishlist\Database\Seeders\WishlistSeeder;
 
 /**
  * Application seeders must store all datetime values in UTC so that
@@ -38,88 +100,91 @@ class DatabaseSeeder extends Seeder
 
         $this->call([
             // ---- Layer 0: no DB dependencies ----
-            \Modules\Core\Database\Seeders\CoreConfigSeeder::class,
-            \Modules\Currency\Database\Seeders\CurrencySeeder::class,
-            \Modules\Area\Database\Seeders\CountrySeeder::class,
-            \Modules\Area\Database\Seeders\StateSeeder::class,
-            \Modules\Area\Database\Seeders\CitySeeder::class,
-            \Modules\Core\Database\Seeders\ColorSeeder::class,
-            \Modules\Core\Database\Seeders\TagSeeder::class,
-            \Modules\Admin\Database\Seeders\RoleSeeder::class,
+            CoreConfigSeeder::class,
+            CurrencySeeder::class,
+            CountrySeeder::class,
+            StateSeeder::class,
+            CitySeeder::class,
+            ColorSeeder::class,
+            TagSeeder::class,
+            RoleSeeder::class,
 
             // ---- Layer 1: Area/Currency ----
-            \Modules\Tenant\Database\Seeders\TenantSeeder::class,
-            \Modules\Tenant\Database\Seeders\TenantBranchSeeder::class,
-            \Modules\Settings\Database\Seeders\PlatformSettingSeeder::class,
+            TenantSeeder::class,
+            TenantBranchSeeder::class,
+            PlatformSettingSeeder::class,
+            InvoiceSettingSeeder::class,
+            PaymentGatewaySeeder::class,
 
             // ---- Layer 2: Admin/Tenant ----
-            \Modules\Notification\Database\Seeders\NotificationSeeder::class,
-            \Modules\Admin\Database\Seeders\AdminSeeder::class,
-            \Modules\TenantAdmin\Database\Seeders\TenantAdminRoleSeeder::class,
-            \Modules\TenantAdmin\Database\Seeders\TenantAdminSeeder::class,
-            \Modules\User\Database\Seeders\UserSeeder::class,
+            NotificationSeeder::class,
+            AdminSeeder::class,
+            TenantAdminRoleSeeder::class,
+            TenantAdminSeeder::class,
+            UserSeeder::class,
 
             // ---- Layer 3: foundation-adjacent ----
-            \Modules\Vendor\Database\Seeders\VendorSeeder::class,
-            \Modules\Vendor\Database\Seeders\TenantVendorSeeder::class,
-            \Modules\Vendor\Database\Seeders\VendorAddressSeeder::class,
-            \Modules\Vendor\Database\Seeders\VendorPayoutAccountSeeder::class,
-            \Modules\VendorAdmin\Database\Seeders\VendorAdminRoleSeeder::class,
-            \Modules\VendorAdmin\Database\Seeders\VendorAdminSeeder::class,
+            VendorSeeder::class,
+            TenantVendorSeeder::class,
+            VendorAddressSeeder::class,
+            VendorPayoutAccountSeeder::class,
+            VendorAdminRoleSeeder::class,
+            VendorAdminSeeder::class,
 
             // ---- Layer 4: catalog & content ----
-            \Modules\Category\Database\Seeders\CategorySeeder::class,
-            \Modules\Brand\Database\Seeders\BrandSeeder::class,
-            \Modules\Cms\Database\Seeders\CmsSeeder::class,
-            \Modules\Faqs\Database\Seeders\FaqCategorySeeder::class,
-            \Modules\Faqs\Database\Seeders\FaqSeeder::class,
-            \Modules\Seo\Database\Seeders\SeoSeeder::class,
+            CategorySeeder::class,
+            BrandSeeder::class,
+            CmsSeeder::class,
+            FaqCategorySeeder::class,
+            FaqSeeder::class,
+            SeoSeeder::class,
 
             // ---- Layer 5–6: product + pricing ----
-            \Modules\Product\Database\Seeders\ProductSeeder::class,
-            \Modules\Pricing\Database\Seeders\PricingSeeder::class,
-            \Modules\Search\Database\Seeders\SearchSeeder::class,
+            ProductSeeder::class,
+            PricingSeeder::class,
+            SearchSeeder::class,
 
             // ---- Layer 7: promotions & storefront ----
-            \Modules\Banner\Database\Seeders\BannerSeeder::class,
-            \Modules\FlashSale\Database\Seeders\FlashSaleSeeder::class,
-            \Modules\Promotion\Database\Seeders\PromotionSeeder::class,
-            \Modules\Storefront\Database\Seeders\StorefrontSeeder::class,
-            \Modules\Review\Database\Seeders\ReviewSeeder::class,
-            \Modules\Wishlist\Database\Seeders\WishlistSeeder::class,
-            \Modules\Coupon\Database\Seeders\CouponSeeder::class,
+            BannerSeeder::class,
+            FlashSaleSeeder::class,
+            PromotionSeeder::class,
+            StorefrontSeeder::class,
+            ReviewSeeder::class,
+            WishlistSeeder::class,
+            CouponSeeder::class,
 
             // ---- Layer 8: operations ----
-            \Modules\Inventory\Database\Seeders\InventorySeeder::class,
-            \Modules\Shipping\Database\Seeders\ShippingSeeder::class,
-            \Modules\Tax\Database\Seeders\TaxSeeder::class,
-            \Modules\Commission\Database\Seeders\CommissionSeeder::class,
+            InventorySeeder::class,
+            ShippingSeeder::class,
+            ShippingProviderSeeder::class,
+            TaxSeeder::class,
+            CommissionSeeder::class,
 
             // ---- Layer 9: cart & loyalty ----
-            \Modules\Cart\Database\Seeders\CartSeeder::class,
-            \Modules\Loyalty\Database\Seeders\LoyaltySeeder::class,
+            CartSeeder::class,
+            LoyaltySeeder::class,
+            GiftCardSeeder::class,
 
             // ---- Layer 10: order lifecycle ----
             // Wallet intentionally omitted (no monetary seed / lazy-create).
-            \Modules\Order\Database\Seeders\OrderSeeder::class,
-            \Modules\OrderReturn\Database\Seeders\OrderReturnSeeder::class,
+            OrderSeeder::class,
+            InvoiceSeeder::class,
 
             // ---- Layer 11: post-order / fulfillment ----
-            \Modules\Payment\Database\Seeders\PaymentSeeder::class,
-            \Modules\Refund\Database\Seeders\RefundSeeder::class,
-            \Modules\Invoice\Database\Seeders\InvoiceDatabaseSeeder::class,
-            \Modules\SettlementPayout\Database\Seeders\SettlementPayoutSeeder::class,
-            \Modules\ShippingProvider\Database\Seeders\ShippingProviderSeeder::class,
-            \Modules\GiftCard\Database\Seeders\GiftCardSeeder::class,
-            \Modules\PriceList\Database\Seeders\PriceListSeeder::class,
-            \Modules\SupportTicket\Database\Seeders\SupportTicketSeeder::class,
-            \Modules\Webhook\Database\Seeders\WebhookSeeder::class,
+            PaymentSeeder::class,
+            OrderReturnSeeder::class,
+            RefundSeeder::class,
+            CreditNoteSeeder::class,
+            SettlementPayoutSeeder::class,
+            PriceListSeeder::class,
+            SupportTicketSeeder::class,
+            WebhookSeeder::class,
 
             // ---- Layer 12: analytics & aggregates ----
-            \Modules\Reports\Database\Seeders\ReportsSeeder::class,
-            \Modules\Dashboard\Database\Seeders\DashboardSeeder::class,
-            \Modules\AuditLog\Database\Seeders\AuditLogSeeder::class,
-            \Modules\RecommendationEngine\Database\Seeders\RecommendationEngineSeeder::class,
+            ReportsSeeder::class,
+            DashboardSeeder::class,
+            AuditLogSeeder::class,
+            RecommendationEngineSeeder::class,
         ]);
     }
 }

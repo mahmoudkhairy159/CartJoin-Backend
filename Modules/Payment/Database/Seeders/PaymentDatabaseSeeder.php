@@ -10,6 +10,9 @@ class PaymentDatabaseSeeder extends Seeder
 {
     public function run(): void
     {
-        $this->call(PaymentSeeder::class);
+        $this->call([
+            PaymentGatewaySeeder::class,
+            PaymentSeeder::class,
+        ]);
     }
 }

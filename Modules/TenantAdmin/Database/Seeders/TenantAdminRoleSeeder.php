@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace Modules\TenantAdmin\Database\Seeders;
 
-use Modules\Core\Database\Seeders\Concerns\ReportsSeederStatistics;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\DB;
+use Modules\Core\Database\Seeders\Concerns\ReportsSeederStatistics;
 use Modules\TenantAdmin\App\Enums\TenantRolePermissionType;
 use Modules\TenantAdmin\App\Models\TenantRole;
 

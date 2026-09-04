@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace Modules\Pricing\Database\Seeders;
 
+use Illuminate\Database\Seeder;
 use Modules\Core\Database\Seeders\Concerns\ReportsSeederStatistics;
 use Modules\Core\Database\Seeders\Concerns\SeedsWithUtcTimestamps;
-use Illuminate\Database\Seeder;
 use Modules\Pricing\App\Enums\ProductPriceType;
 use Modules\Pricing\App\Models\ProductPrice;
 use Modules\Product\App\Models\ProductVariant;

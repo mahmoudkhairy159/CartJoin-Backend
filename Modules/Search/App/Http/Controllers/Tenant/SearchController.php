@@ -74,6 +74,10 @@ class SearchController extends Controller
 
             $filters = [];
 
+            if ($request->filled('search')) {
+                $filters['search'] = (string) $request->input('search');
+            }
+
             if ($request->boolean('zeroResultsOnly')) {
                 $filters['zeroResultsOnly'] = true;
             }

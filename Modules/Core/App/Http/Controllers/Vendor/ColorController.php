@@ -56,7 +56,7 @@ class ColorController extends BaseController
 
     protected function indexFilters(Request $request): array
     {
-        return $request->only(['title', 'code']);
+        return $request->only(['search', 'title', 'code']);
     }
 
     protected function indexWith(): array

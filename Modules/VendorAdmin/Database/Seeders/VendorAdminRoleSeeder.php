@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace Modules\VendorAdmin\Database\Seeders;
 
-use Modules\Core\Database\Seeders\Concerns\ReportsSeederStatistics;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\DB;
+use Modules\Core\Database\Seeders\Concerns\ReportsSeederStatistics;
 use Modules\VendorAdmin\App\Enums\VendorRolePermissionType;
 use Modules\VendorAdmin\App\Models\VendorRole;
 use Modules\VendorAdmin\App\Support\VendorAclPermissionKeys;

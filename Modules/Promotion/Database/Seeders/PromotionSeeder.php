@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace Modules\Promotion\Database\Seeders;
 
+use Illuminate\Database\Seeder;
 use Modules\Core\Database\Seeders\Concerns\ReportsSeederStatistics;
 use Modules\Core\Database\Seeders\Concerns\SeedsWithUtcTimestamps;
-use Illuminate\Database\Seeder;
 use Modules\Promotion\App\Enums\PromotionStatus;
 use Modules\Promotion\App\Models\Promotion;
 use Modules\Promotion\App\Models\PromotionReward;

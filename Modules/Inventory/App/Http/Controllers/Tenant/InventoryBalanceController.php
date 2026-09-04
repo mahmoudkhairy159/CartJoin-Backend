@@ -27,7 +27,7 @@ class InventoryBalanceController extends Controller
     {
         $tenantId = app(TenantContextInterface::class)->id();
         $filters = array_merge(
-            $request->only(['variantId', 'locationId', 'lowStock']),
+            $request->only(['search', 'variantId', 'locationId', 'lowStock']),
             ['tenantId' => $tenantId]
         );
 

@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace Modules\OrderReturn\Database\Seeders;
 
+use Illuminate\Database\Seeder;
 use Modules\Core\Database\Seeders\Concerns\ReportsSeederStatistics;
 use Modules\Core\Database\Seeders\Concerns\SeedsWithUtcTimestamps;
-use Illuminate\Database\Seeder;
 use Modules\Order\App\Models\Order;
 use Modules\OrderReturn\App\Enums\ReturnRefundMethod;
 use Modules\OrderReturn\App\Enums\ReturnStatus;

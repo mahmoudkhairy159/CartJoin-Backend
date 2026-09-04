@@ -4,13 +4,13 @@ declare(strict_types=1);
 
 namespace Modules\Cms\Database\Seeders;
 
-use Modules\Core\Database\Seeders\Concerns\ReportsSeederStatistics;
-use Modules\Core\Database\Seeders\Concerns\SeedsWithUtcTimestamps;
 use Illuminate\Database\Seeder;
 use Modules\Cms\App\Enums\CmsPageStatus;
 use Modules\Cms\App\Models\CmsPage;
 use Modules\Cms\App\Models\NavigationMenu;
 use Modules\Cms\App\Models\NavigationMenuItem;
+use Modules\Core\Database\Seeders\Concerns\ReportsSeederStatistics;
+use Modules\Core\Database\Seeders\Concerns\SeedsWithUtcTimestamps;
 use Modules\Tenant\App\Models\Tenant;
 
 /**

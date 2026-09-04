@@ -5,11 +5,11 @@ declare(strict_types=1);
 namespace Modules\Order\Database\Seeders;
 
 use Carbon\CarbonInterface;
-use Modules\Core\Database\Seeders\Concerns\ReportsSeederStatistics;
-use Modules\Core\Database\Seeders\Concerns\SeedsWithUtcTimestamps;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use Modules\Core\Database\Seeders\Concerns\ReportsSeederStatistics;
+use Modules\Core\Database\Seeders\Concerns\SeedsWithUtcTimestamps;
 use Modules\Coupon\App\Models\Coupon;
 use Modules\Currency\App\Models\Currency;
 use Modules\Order\App\Enums\OrderStatus;
@@ -60,6 +60,11 @@ class OrderSeeder extends Seeder
                 ->orderBy('id')
                 ->get(['id', 'name', 'phone']);
             $products = $this->tenantProducts((int) $tenant->id);
+            $productGroups = $products
+                ->groupBy(fn (array $product): string => $product['vendor_id'] === null
+                    ? 'platform'
+                    : 'vendor-'.$product['vendor_id'])
+                ->values();
             $currencyId = TenantSetting::withoutGlobalScopes()
                 ->where('tenant_id', $tenant->id)
                 ->value('currency_id') ?? $fallbackCurrencyId;
@@ -85,13 +90,26 @@ class OrderSeeder extends Seeder
                     ->where('order_number', $orderNumber)
                     ->first();
                 $existed = $order !== null;
+
+                // An issued invoice owns an immutable transcription of these
+                // lines. Preserve the checkout snapshot on repeated seeding.
+                if ($order?->invoice_id !== null) {
+                    $updated++;
+
+                    continue;
+                }
+
                 $order ??= new Order;
 
                 $placedAt = $now->copy()->subDays($definition['days_ago']);
                 $user = $users[$index % $users->count()];
+                // Checkout creates one order per vendor. Keep every seeded
+                // order single-vendor even when the catalog mixes platform
+                // and marketplace products.
+                $vendorProducts = $productGroups[$index % $productGroups->count()];
                 $selectedProducts = collect([
-                    $products[$index % $products->count()],
-                    $products[($index + 1) % $products->count()],
+                    $vendorProducts[$index % $vendorProducts->count()],
+                    $vendorProducts[($index + 1) % $vendorProducts->count()],
                 ])->unique('product_id')->values();
                 $financials = $this->financials($selectedProducts, $index, $coupon !== null);
                 $paidAt = in_array($definition['payment_status'], [

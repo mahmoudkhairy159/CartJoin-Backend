@@ -54,7 +54,7 @@ class ProductPriceController extends BaseController
     protected function indexFilters(Request $request): array
     {
         return array_merge(
-            $request->only(['variantId', 'type', 'minQty', 'active', 'priceRange', 'dateRange']),
+            $request->only(['search', 'variantId', 'type', 'minQty', 'active', 'priceRange', 'dateRange']),
             ['tenantId' => app(TenantContextInterface::class)->id(), 'vendorId' => null],
         );
     }

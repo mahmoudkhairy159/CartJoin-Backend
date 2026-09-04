@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace Modules\GiftCard\Database\Seeders;
 
-use Modules\Core\Database\Seeders\Concerns\ReportsSeederStatistics;
 use Illuminate\Database\Seeder;
+use Modules\Core\Database\Seeders\Concerns\ReportsSeederStatistics;
 use Modules\GiftCard\App\Enums\GiftCardPolicyStatus;
 use Modules\GiftCard\App\Enums\GiftCardType;
 use Modules\GiftCard\App\Models\GiftCardPolicy;

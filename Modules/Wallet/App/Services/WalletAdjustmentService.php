@@ -271,8 +271,11 @@ final class WalletAdjustmentService implements WalletAdjustmentServiceInterface
     {
         $perPage = (int) ($filters['per_page'] ?? 15);
         $paginator = $this->adjustments->adjustmentQueryForTenant($tenantId)
-            ->when($filters['status'] ?? null, fn ($q, $s) => $q->where('status', (int) $s))
-            ->when($filters['direction'] ?? null, fn ($q, $d) => $q->where('direction', (int) $d))
+            ->filter(array_filter([
+                'search' => $filters['search'] ?? null,
+                'status' => $filters['status'] ?? null,
+                'direction' => $filters['direction'] ?? null,
+            ], static fn ($value) => $value !== null && $value !== ''))
             ->with(['walletAccount.user'])
             ->paginate($perPage);
 

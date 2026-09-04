@@ -4,10 +4,10 @@ declare(strict_types=1);
 
 namespace Modules\Loyalty\Database\Seeders;
 
-use Modules\Core\Database\Seeders\Concerns\ReportsSeederStatistics;
-use Modules\Core\Database\Seeders\Concerns\SeedsWithUtcTimestamps;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Str;
+use Modules\Core\Database\Seeders\Concerns\ReportsSeederStatistics;
+use Modules\Core\Database\Seeders\Concerns\SeedsWithUtcTimestamps;
 use Modules\Currency\App\Models\Currency;
 use Modules\Loyalty\App\Enums\LoyaltyProgramStatus;
 use Modules\Loyalty\App\Models\LoyaltyProgram;

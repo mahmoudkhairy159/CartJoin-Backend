@@ -66,7 +66,7 @@ class UserAddressController extends Controller
         try {
             $addresses = $this->userAddressService->listForUser(
                 $this->ownerId(),
-                $request->only(['type']),
+                $request->only(['search', 'type']),
                 perPage: (int) $request->get('per_page', 15),
             );
 

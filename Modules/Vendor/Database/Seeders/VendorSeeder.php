@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace Modules\Vendor\Database\Seeders;
 
+use Illuminate\Database\Seeder;
 use Modules\Core\Database\Seeders\Concerns\ReportsSeederStatistics;
 use Modules\Core\Database\Seeders\Data\EgyptEcommerceCorporates;
-use Illuminate\Database\Seeder;
 use Modules\Vendor\App\Models\Vendor;
 
 /**
@@ -52,22 +52,22 @@ class VendorSeeder extends Seeder
     {
         return [
             [
-                'slug' => 'acme-supplies',
-                'email' => 'info@acmesupplies.com',
-                'phone' => '+12025550100',
-                'website' => 'https://acmesupplies.com',
+                'slug' => 'nile-supplies',
+                'email' => 'info@nile-supplies.seed.test',
+                'phone' => '+201001120100',
+                'website' => 'https://example.com/vendors/nile-supplies',
                 'is_active' => 1,
-                'en' => ['name' => 'Acme Supplies', 'description' => 'General merchandise supplier'],
-                'ar' => ['name' => 'أكمي للإمدادات', 'description' => 'مورد بضائع عامة'],
+                'en' => ['name' => 'Nile Supplies', 'description' => 'Egyptian general merchandise supplier'],
+                'ar' => ['name' => 'نايل للتوريدات', 'description' => 'مورد مصري للبضائع العامة'],
             ],
             [
-                'slug' => 'global-brands',
-                'email' => 'contact@globalbrands.com',
-                'phone' => '+12025550101',
-                'website' => 'https://globalbrands.com',
+                'slug' => 'cairo-brands',
+                'email' => 'contact@cairo-brands.seed.test',
+                'phone' => '+201001120101',
+                'website' => 'https://example.com/vendors/cairo-brands',
                 'is_active' => 1,
-                'en' => ['name' => 'Global Brands', 'description' => 'Distributor of branded goods'],
-                'ar' => ['name' => 'العلامات العالمية', 'description' => 'موزع للسلع ذات العلامات التجارية'],
+                'en' => ['name' => 'Cairo Brands', 'description' => 'Cairo distributor of branded consumer goods'],
+                'ar' => ['name' => 'علامات القاهرة', 'description' => 'موزع بالقاهرة للسلع الاستهلاكية ذات العلامات التجارية'],
             ],
         ];
     }

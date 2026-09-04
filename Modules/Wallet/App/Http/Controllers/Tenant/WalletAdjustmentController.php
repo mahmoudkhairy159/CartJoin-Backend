@@ -35,7 +35,7 @@ final class WalletAdjustmentController extends Controller
     public function index(Request $request): JsonResponse
     {
         return $this->successResponse(
-            $this->adjustmentService->list($this->tenantId($request), $request->only(['status', 'direction', 'page', 'per_page'])),
+            $this->adjustmentService->list($this->tenantId($request), $request->only(['search', 'status', 'direction', 'page', 'per_page'])),
             __('wallet::app.reconciliation-cases-retrieved')
         );
     }

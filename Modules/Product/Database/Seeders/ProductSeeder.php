@@ -4,11 +4,11 @@ declare(strict_types=1);
 
 namespace Modules\Product\Database\Seeders;
 
-use Modules\Core\Database\Seeders\Concerns\ReportsSeederStatistics;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Carbon;
 use Modules\Brand\App\Models\Brand;
 use Modules\Category\App\Models\Category;
+use Modules\Core\Database\Seeders\Concerns\ReportsSeederStatistics;
 use Modules\Product\App\Enums\ProductStatus;
 use Modules\Product\App\Enums\ProductType;
 use Modules\Product\App\Enums\WeightUnit;

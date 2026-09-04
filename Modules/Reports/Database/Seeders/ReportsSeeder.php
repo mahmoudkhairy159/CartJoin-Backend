@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace Modules\Reports\Database\Seeders;
 
+use Illuminate\Database\Seeder;
 use Modules\Core\Database\Seeders\Concerns\ReportsSeederStatistics;
 use Modules\Core\Database\Seeders\Concerns\SeedsWithUtcTimestamps;
-use Illuminate\Database\Seeder;
 use Modules\Reports\App\Models\CommerceReportSnapshot;
 use Modules\Tenant\App\Models\Tenant;
 
@@ -44,9 +44,9 @@ class ReportsSeeder extends Seeder
                 [
                     'data' => [
                         'currency' => 'EGP',
-                        'gmv' => 1250000.50,
+                        'gmv' => '1250000.50',
                         'orders' => 842,
-                        'aov' => 1484.56,
+                        'aov' => '1484.56',
                         'top_city' => 'Cairo',
                     ],
                     'generated_at' => $this->seedNow(),

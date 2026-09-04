@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace Modules\SupportTicket\Database\Seeders;
 
-use Modules\Core\Database\Seeders\Concerns\ReportsSeederStatistics;
 use Illuminate\Database\Seeder;
+use Modules\Core\Database\Seeders\Concerns\ReportsSeederStatistics;
 use Modules\SupportTicket\App\Enums\SupportTicketPriority;
 use Modules\SupportTicket\App\Enums\SupportTicketStatus;
 use Modules\SupportTicket\App\Models\SupportTicket;

@@ -4,11 +4,11 @@ declare(strict_types=1);
 
 namespace Modules\Shipping\Database\Seeders;
 
-use Modules\Core\Database\Seeders\Concerns\ReportsSeederStatistics;
-use Modules\Core\Database\Seeders\Concerns\SeedsWithUtcTimestamps;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\DB;
 use Modules\Area\App\Models\Country;
+use Modules\Core\Database\Seeders\Concerns\ReportsSeederStatistics;
+use Modules\Core\Database\Seeders\Concerns\SeedsWithUtcTimestamps;
 use Modules\Shipping\App\Enums\ShippingMethodType;
 use Modules\Tenant\App\Models\Tenant;
 

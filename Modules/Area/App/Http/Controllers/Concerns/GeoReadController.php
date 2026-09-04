@@ -100,7 +100,7 @@ abstract class GeoReadController extends Controller
      */
     protected function listFilters(Request $request): array
     {
-        return ['isActive' => 1];
+        return array_merge($request->only(['search']), ['isActive' => 1]);
     }
 
     protected function perPage(Request $request): int

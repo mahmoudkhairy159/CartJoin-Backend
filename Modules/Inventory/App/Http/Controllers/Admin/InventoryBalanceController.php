@@ -23,7 +23,7 @@ class InventoryBalanceController extends Controller
 
     public function index(Request $request): JsonResponse
     {
-        $filters = $request->only(['tenantId', 'variantId', 'locationId', 'lowStock']);
+        $filters = $request->only(['search', 'tenantId', 'variantId', 'locationId', 'lowStock']);
 
         $balances = InventoryBalance::filter($filters)
             ->paginate($request->input('perPage', 15));

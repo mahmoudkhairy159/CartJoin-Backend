@@ -40,7 +40,7 @@ final class WalletController extends Controller
     {
         // Admin sees cross-tenant cases via platformOverview-style listing.
         return $this->successResponse(
-            $this->reportingService->platformCases($request->only(['status', 'severity', 'case_type', 'page', 'per_page'])),
+            $this->reportingService->platformCases($request->only(['search', 'status', 'severity', 'case_type', 'page', 'per_page'])),
             __('wallet::app.reconciliation-cases-retrieved')
         );
     }

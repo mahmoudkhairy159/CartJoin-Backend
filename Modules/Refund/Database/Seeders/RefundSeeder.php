@@ -4,13 +4,14 @@ declare(strict_types=1);
 
 namespace Modules\Refund\Database\Seeders;
 
-use Modules\Core\Database\Seeders\Concerns\ReportsSeederStatistics;
-use Modules\Core\Database\Seeders\Concerns\SeedsWithUtcTimestamps;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\DB;
-use Modules\Order\App\Enums\OrderStatus;
+use Modules\Core\Database\Seeders\Concerns\ReportsSeederStatistics;
+use Modules\Core\Database\Seeders\Concerns\SeedsWithUtcTimestamps;
+use Modules\Order\App\Enums\PaymentStatus;
 use Modules\Order\App\Models\Order;
 use Modules\Order\App\Models\OrderItem;
+use Modules\Payment\App\Enums\PaymentGatewayProvider;
 use Modules\Payment\App\Enums\PaymentStatus as PaymentPaymentStatus;
 use Modules\Payment\App\Models\Payment;
 use Modules\Refund\App\Enums\RefundDestination;
@@ -41,8 +42,8 @@ class RefundSeeder extends Seeder
     {
         $orders = Order::withoutGlobalScopes()
             ->whereIn('payment_status', [
-                \Modules\Order\App\Enums\PaymentStatus::REFUNDED->value,
-                \Modules\Order\App\Enums\PaymentStatus::PARTIAL_REFUND->value,
+                PaymentStatus::REFUNDED->value,
+                PaymentStatus::PARTIAL_REFUND->value,
             ])
             ->orderBy('tenant_id')
             ->orderBy('id')
@@ -60,22 +61,44 @@ class RefundSeeder extends Seeder
 
         foreach ($orders as $order) {
             $payment = Payment::withoutGlobalScopes()
-                ->where('order_id', $order->id)
+                ->where(function ($query) use ($order): void {
+                    $query->where('order_id', $order->id);
+
+                    if ($order->invoice_id !== null) {
+                        $query->orWhere('invoice_id', $order->invoice_id);
+                    }
+                })
                 ->whereIn('status', [PaymentPaymentStatus::REFUNDED, PaymentPaymentStatus::PARTIAL_REFUND])
                 ->orderBy('id')
                 ->first();
 
-            $refundAmount = $payment?->refunded_amount;
-
-            if ($payment === null || $refundAmount === null || bccomp((string) $refundAmount, '0.00', 2) !== 1) {
+            if ($payment === null) {
                 continue;
             }
 
-            $existed = Refund::withoutGlobalScopes()
+            $existing = Refund::withoutGlobalScopes()
                 ->where('order_id', $order->id)
                 ->where('status', RefundStatus::SUCCEEDED)
-                ->where('amount', (string) $refundAmount)
-                ->exists();
+                ->first();
+
+            if ($existing !== null) {
+                $this->duplicates++;
+
+                continue;
+            }
+
+            $allocated = (string) Refund::withoutGlobalScopes()
+                ->where('payment_id', $payment->id)
+                ->where('status', RefundStatus::SUCCEEDED)
+                ->sum('amount');
+            $available = bcsub((string) $payment->refunded_amount, $allocated, 2);
+            $refundAmount = bccomp((string) $order->refunded_total, $available, 2) <= 0
+                ? (string) $order->refunded_total
+                : $available;
+
+            if (bccomp($refundAmount, '0.00', 2) !== 1) {
+                continue;
+            }
 
             $refund = DB::transaction(function () use ($order, $payment, $refundAmount, $now, &$itemsSeeded): Refund {
                 $refund = new Refund;
@@ -85,7 +108,7 @@ class RefundSeeder extends Seeder
                     'payment_id' => $payment->id,
                     'order_id' => $order->id,
                     'refund_command_id' => null,
-                    'provider_refund_id' => $payment->provider === \Modules\Payment\App\Enums\PaymentGatewayProvider::PAYMOB
+                    'provider_refund_id' => $payment->provider === PaymentGatewayProvider::PAYMOB
                         ? 'SEED-REF-'.str_replace('-', '', (string) $order->order_number)
                         : null,
                     'amount' => (string) $refundAmount,
@@ -114,7 +137,7 @@ class RefundSeeder extends Seeder
                 return $refund;
             });
 
-            $existed ? $this->duplicates++ : $created++;
+            $created++;
         }
 
         $inFlight = $this->seedInFlight($now);
@@ -131,9 +154,8 @@ class RefundSeeder extends Seeder
     private int $duplicates = 0;
 
     /**
-     * Splits the refund amount across the order's refunded lines with bcmath,
-     * mirroring RefundService allocation: amount = line_total share, tax on
-     * top is already inside line_total for seeded orders.
+     * Splits the gross refund across lines with bcmath, then records the same
+     * net/tax decomposition used by RefundService and CreditNoteService.
      */
     private function seedItems(Refund $refund, Order $order, string $amount, $createdAt, $now): int
     {
@@ -146,8 +168,11 @@ class RefundSeeder extends Seeder
             return 0;
         }
 
-        $linesTotal = $lines->sum(fn (OrderItem $line) => (float) $line->line_total);
-        if ($linesTotal <= 0) {
+        $linesTotal = $lines->reduce(
+            fn (string $total, OrderItem $line): string => bcadd($total, (string) $line->line_total, 2),
+            '0.00',
+        );
+        if (bccomp($linesTotal, '0.00', 2) !== 1) {
             return 0;
         }
 
@@ -163,8 +188,16 @@ class RefundSeeder extends Seeder
                 $remaining = bcsub($remaining, $lineAmount, 2);
             }
 
-            $quantity = (int) ceil((float) bcmul((string) $line->quantity, bcdiv($amount, (string) $linesTotal, 6), 0));
-            $quantity = max(1, min($quantity, (int) $line->quantity));
+            $lineTax = bcmul((string) $line->tax_amount, (string) $line->quantity, 4);
+            $taxRatio = bccomp((string) $line->line_total, '0.00', 2) === 1
+                ? bcdiv($lineTax, (string) $line->line_total, 8)
+                : '0.00000000';
+            $taxAmount = bcmul($lineAmount, $taxRatio, 2);
+            $netAmount = bcsub($lineAmount, $taxAmount, 2);
+            $unitGross = bcdiv((string) $line->line_total, (string) $line->quantity, 4);
+            $quantity = bccomp($lineAmount, (string) $line->line_total, 2) >= 0
+                ? (int) $line->quantity
+                : (bccomp($unitGross, '0.0000', 4) === 1 ? (int) bcdiv($lineAmount, $unitGross, 0) : (int) $line->quantity);
 
             $item = new RefundItem;
             $item->timestamps = false;
@@ -172,8 +205,8 @@ class RefundSeeder extends Seeder
                 'refund_id' => $refund->id,
                 'order_item_id' => $line->id,
                 'quantity' => $quantity,
-                'amount' => $lineAmount,
-                'tax_amount' => '0.00',
+                'amount' => $netAmount,
+                'tax_amount' => $taxAmount,
                 'created_at' => $createdAt,
                 'updated_at' => $now,
             ])->saveQuietly();
@@ -219,7 +252,7 @@ class RefundSeeder extends Seeder
             $payment = Payment::withoutGlobalScopes()
                 ->where('tenant_id', $tenantId)
                 ->where('status', PaymentPaymentStatus::PAID)
-                ->where('provider', \Modules\Payment\App\Enums\PaymentGatewayProvider::PAYMOB)
+                ->where('provider', PaymentGatewayProvider::PAYMOB)
                 ->orderByDesc('amount')
                 ->first();
 
@@ -227,8 +260,14 @@ class RefundSeeder extends Seeder
                 continue;
             }
 
+            $order = $payment->affectedOrders()->first();
+
+            if (! $order instanceof Order) {
+                continue;
+            }
+
             $exists = Refund::withoutGlobalScopes()
-                ->where('order_id', $payment->order_id)
+                ->where('order_id', $order->id)
                 ->whereIn('status', [RefundStatus::PENDING, RefundStatus::MANUAL_PENDING, RefundStatus::FAILED])
                 ->exists();
 
@@ -247,7 +286,7 @@ class RefundSeeder extends Seeder
             $refund->forceFill([
                 'tenant_id' => $tenantId,
                 'payment_id' => $payment->id,
-                'order_id' => $payment->order_id,
+                'order_id' => $order->id,
                 'refund_command_id' => null,
                 'provider_refund_id' => $spec['status'] === RefundStatus::PENDING && $spec['destination'] === RefundDestination::ORIGINAL_PAYMENT
                     ? 'SEED-REF-INFLIGHT-'.$tenantId

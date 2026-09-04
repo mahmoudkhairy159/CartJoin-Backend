@@ -4,11 +4,11 @@ declare(strict_types=1);
 
 namespace Modules\AuditLog\Database\Seeders;
 
-use Modules\Core\Database\Seeders\Concerns\ReportsSeederStatistics;
-use Modules\Core\Database\Seeders\Concerns\SeedsWithUtcTimestamps;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Str;
 use Modules\AuditLog\App\Models\AuditLog;
+use Modules\Core\Database\Seeders\Concerns\ReportsSeederStatistics;
+use Modules\Core\Database\Seeders\Concerns\SeedsWithUtcTimestamps;
 use Modules\Tenant\App\Models\Tenant;
 
 /**

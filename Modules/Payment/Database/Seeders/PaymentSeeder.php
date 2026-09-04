@@ -4,27 +4,21 @@ declare(strict_types=1);
 
 namespace Modules\Payment\Database\Seeders;
 
-use Carbon\CarbonInterface;
+use Illuminate\Database\Seeder;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 use Modules\Core\Database\Seeders\Concerns\ReportsSeederStatistics;
 use Modules\Core\Database\Seeders\Concerns\SeedsWithUtcTimestamps;
-use Illuminate\Database\Seeder;
-use Illuminate\Support\Facades\DB;
+use Modules\Invoice\App\Enums\InvoiceStatus;
+use Modules\Invoice\App\Models\Invoice;
+use Modules\Order\App\Enums\OrderStatus;
 use Modules\Order\App\Enums\PaymentStatus as OrderPaymentStatus;
 use Modules\Order\App\Models\Order;
 use Modules\Payment\App\Enums\PaymentGatewayProvider;
 use Modules\Payment\App\Enums\PaymentStatus;
 use Modules\Payment\App\Models\Payment;
-use Modules\Payment\App\Models\PaymentGateway;
 
-/**
- * Seeds deterministic payment transactions and tenant payment gateways on top
- * of the OrderSeeder's snapshots, mirroring each order's payment_status so the
- * admin Payments list reconciles with the Orders list.
- *
- * Idempotent by (tenant_id, order_id, provider, provider_transaction_id /
- * system_credit marker). Requires OrderSeeder (and therefore Tenant, User,
- * Product, Currency, Coupon seeders) to have run first.
- */
+/** Seeds the one invoice-level payment attempt initiated after checkout. */
 class PaymentSeeder extends Seeder
 {
     use ReportsSeederStatistics;
@@ -32,204 +26,156 @@ class PaymentSeeder extends Seeder
 
     public function run(): void
     {
-        $orders = Order::withoutGlobalScopes()
-            ->orderBy('tenant_id')
-            ->orderBy('id')
-            ->get(['id', 'tenant_id', 'user_id', 'order_number', 'payment_status', 'grand_total', 'currency_id', 'paid_at', 'placed_at']);
+        $invoices = Invoice::withoutGlobalScopes()
+            ->with(['orders' => fn ($query) => $query->withoutGlobalScopes()->orderBy('id')])
+            ->orderBy('tenant_id')->orderBy('id')->get();
 
-        if ($orders->isEmpty()) {
-            $this->command?->warn('PaymentSeeder: no seeded orders found; run OrderSeeder first.');
+        if ($invoices->isEmpty()) {
+            $this->command?->warn('PaymentSeeder: run OrderSeeder and InvoiceSeeder first.');
 
             return;
         }
 
         $created = 0;
         $updated = 0;
-        $gatewaysSeeded = 0;
         $now = $this->seedNow();
 
-        foreach ($orders as $order) {
-            $definition = $this->paymentDefinition($order);
-
+        foreach ($invoices as $invoice) {
+            $definition = $this->paymentDefinition(
+                $invoice->orders,
+                $invoice->tenant_id.'-'.(string) $invoice->invoice_number,
+            );
             if ($definition === null) {
                 continue;
             }
 
             $payment = Payment::withoutGlobalScopes()
-                ->where('order_id', $order->id)
+                ->where('invoice_id', $invoice->id)
                 ->where('provider', $definition['provider'])
                 ->first();
             $existed = $payment !== null;
             $payment ??= new Payment;
-
+            $placedAt = $invoice->orders->min('placed_at') ?? $invoice->issued_at ?? $now;
             $paidAt = in_array($definition['status'], [PaymentStatus::PAID, PaymentStatus::REFUNDED, PaymentStatus::PARTIAL_REFUND], true)
-                ? ($order->paid_at ?? $now)
+                ? ($invoice->orders->min('paid_at') ?? $placedAt)
                 : null;
-            $refundedAt = $paidAt !== null && in_array($definition['status'], [PaymentStatus::REFUNDED, PaymentStatus::PARTIAL_REFUND], true)
-                ? $now
-                : null;
+            $refundedAt = in_array($definition['status'], [PaymentStatus::REFUNDED, PaymentStatus::PARTIAL_REFUND], true) ? $now : null;
 
-            DB::transaction(function () use ($payment, $order, $definition, $paidAt, $refundedAt, $now): void {
+            DB::transaction(function () use ($payment, $invoice, $definition, $placedAt, $paidAt, $refundedAt, $now): void {
                 $payment->timestamps = false;
                 $payment->forceFill([
-                    'tenant_id' => $order->tenant_id,
-                    'order_id' => $order->id,
+                    'tenant_id' => $invoice->tenant_id,
+                    'order_id' => null,
+                    'invoice_id' => $invoice->id,
                     'payment_intent_id' => null,
                     'provider' => $definition['provider'],
                     'provider_transaction_id' => $definition['provider_transaction_id'],
                     'amount' => $definition['amount'],
-                    'currency_id' => $order->currency_id,
+                    'currency_id' => $invoice->currency_id,
                     'status' => $definition['status'],
                     'paid_at' => $paidAt,
                     'refunded_amount' => $definition['refunded_amount'],
                     'refunded_at' => $refundedAt,
-                    'proof_path' => $definition['has_proof'] ? "payments/proof/seed-{$order->id}.png" : null,
+                    'proof_path' => $definition['has_proof'] ? "payments/proof/invoice-{$invoice->id}.png" : null,
                     'metadata' => $definition['metadata'],
                     'confirmed_by_id' => null,
                     'confirmed_by_type' => null,
-                    'created_at' => $order->placed_at ?? $now,
+                    'created_at' => $placedAt,
                     'updated_at' => $now,
                 ])->saveQuietly();
                 $payment->timestamps = true;
+
+                $invoiceStatus = match (true) {
+                    in_array($invoice->status, [InvoiceStatus::CREDITED, InvoiceStatus::PARTIALLY_CREDITED, InvoiceStatus::CANCELLED], true) => $invoice->status,
+                    $definition['status'] === PaymentStatus::FAILED
+                        && $invoice->orders->every(fn (Order $order): bool => $order->status === OrderStatus::CANCELLED) => InvoiceStatus::CANCELLED,
+                    in_array($definition['status'], [PaymentStatus::PAID, PaymentStatus::REFUNDED, PaymentStatus::PARTIAL_REFUND], true) => InvoiceStatus::PAID,
+                    default => InvoiceStatus::ISSUED,
+                };
+                $invoice->timestamps = false;
+                $invoice->forceFill([
+                    'status' => $invoiceStatus,
+                    'paid_at' => in_array($invoiceStatus, [InvoiceStatus::PAID, InvoiceStatus::CREDITED, InvoiceStatus::PARTIALLY_CREDITED], true)
+                        ? ($invoice->paid_at ?? $paidAt)
+                        : null,
+                    'updated_at' => $now,
+                ])->saveQuietly();
+                $invoice->timestamps = true;
             });
 
             $existed ? $updated++ : $created++;
         }
 
-        $gatewaysSeeded = $this->seedGateways($now);
-
         $this->seedStatistics('PaymentSeeder', [
-            'Tenants covered' => $orders->unique('tenant_id')->count(),
+            'Invoices covered' => $invoices->count(),
             'Payments created' => $created,
             'Payments updated' => $updated,
-            'Gateways seeded' => $gatewaysSeeded,
             'Payments in database' => Payment::withoutGlobalScopes()->count(),
         ]);
     }
 
     /**
-     * Maps one seeded order to its deterministic payment row. Orders that are
-     * still pre-payment (pending with nothing submitted) stay payment-less —
-     * exactly the lifecycle the real flow produces.
-     *
-     * @return array{provider: PaymentGatewayProvider, provider_transaction_id: ?string, amount: string, status: PaymentStatus, refunded_amount: string, has_proof: bool, metadata: ?array}|null
+     * @param  Collection<int, Order>  $orders
+     * @return array{provider: PaymentGatewayProvider, provider_transaction_id: ?string, amount: string, status: PaymentStatus, refunded_amount: string, has_proof: bool, metadata: array<string, mixed>}|null
      */
-    private function paymentDefinition(Order $order): ?array
+    private function paymentDefinition(Collection $orders, string $invoiceNumber): ?array
     {
-        $orderStatus = OrderPaymentStatus::from($order->payment_status instanceof OrderPaymentStatus
-            ? $order->payment_status->value
-            : (string) $order->payment_status);
+        if ($orders->isEmpty()) {
+            return null;
+        }
 
-        $transactionId = sprintf('SEED-TXN-%s', str_replace('-', '', (string) $order->order_number));
+        $status = $this->aggregateStatus($orders);
+        $amount = $orders->reduce(
+            fn (string $total, Order $order): string => bcadd($total, (string) $order->external_payment_due, 2),
+            '0.00',
+        );
+        $refunded = $orders->reduce(
+            fn (string $total, Order $order): string => bcadd($total, (string) $order->refunded_total, 2),
+            '0.00',
+        );
+        $transactionId = 'SEED-TXN-'.str_replace(['-', '/'], '', $invoiceNumber);
 
-        return match ($orderStatus) {
-            // Customer completed an online payment -> settled.
-            OrderPaymentStatus::PAID => [
-                'provider' => PaymentGatewayProvider::PAYMOB,
-                'provider_transaction_id' => $transactionId,
-                'amount' => (string) $order->grand_total,
-                'status' => PaymentStatus::PAID,
-                'refunded_amount' => '0.00',
-                'has_proof' => false,
-                'metadata' => ['channel' => 'online', 'seeded' => true],
-            ],
-            // Transfer submitted, admin review pending.
-            OrderPaymentStatus::AWAITING_CONFIRMATION => [
-                'provider' => PaymentGatewayProvider::BANK_TRANSFER,
-                'provider_transaction_id' => null,
-                'amount' => (string) $order->grand_total,
-                'status' => PaymentStatus::AWAITING_CONFIRMATION,
-                'refunded_amount' => '0.00',
-                'has_proof' => true,
-                'metadata' => ['channel' => 'manual', 'seeded' => true],
-            ],
-            // Proof queued for approval.
-            OrderPaymentStatus::PENDING_APPROVAL => [
-                'provider' => PaymentGatewayProvider::BANK_TRANSFER,
-                'provider_transaction_id' => null,
-                'amount' => (string) $order->grand_total,
-                'status' => PaymentStatus::PENDING_APPROVAL,
-                'refunded_amount' => '0.00',
-                'has_proof' => true,
-                'metadata' => ['channel' => 'manual', 'seeded' => true],
-            ],
-            // Settled then fully returned.
-            OrderPaymentStatus::REFUNDED => [
-                'provider' => PaymentGatewayProvider::PAYMOB,
-                'provider_transaction_id' => $transactionId,
-                'amount' => (string) $order->grand_total,
-                'status' => PaymentStatus::REFUNDED,
-                'refunded_amount' => (string) $order->grand_total,
-                'has_proof' => false,
-                'metadata' => ['channel' => 'online', 'seeded' => true],
-            ],
-            // Settled then partially returned.
-            OrderPaymentStatus::PARTIAL_REFUND => [
-                'provider' => PaymentGatewayProvider::PAYMOB,
-                'provider_transaction_id' => $transactionId,
-                'amount' => (string) $order->grand_total,
-                'status' => PaymentStatus::PARTIAL_REFUND,
-                'refunded_amount' => '25.00',
-                'has_proof' => false,
-                'metadata' => ['channel' => 'online', 'seeded' => true],
-            ],
-            // Collection failed with the provider.
-            OrderPaymentStatus::FAILED => [
-                'provider' => PaymentGatewayProvider::PAYMOB,
-                'provider_transaction_id' => $transactionId,
-                'amount' => (string) $order->grand_total,
-                'status' => PaymentStatus::FAILED,
-                'refunded_amount' => '0.00',
-                'has_proof' => false,
-                'metadata' => ['channel' => 'online', 'failure_reason' => 'provider_declined', 'seeded' => true],
-            ],
-            // Nothing submitted yet — no payment attempt exists.
+        return match ($status) {
+            OrderPaymentStatus::PAID => $this->definition(PaymentGatewayProvider::PAYMOB, $transactionId, $amount, PaymentStatus::PAID),
+            OrderPaymentStatus::AWAITING_CONFIRMATION => $this->definition(PaymentGatewayProvider::BANK_TRANSFER, null, $amount, PaymentStatus::AWAITING_CONFIRMATION, true),
+            OrderPaymentStatus::PENDING_APPROVAL => $this->definition(PaymentGatewayProvider::BANK_TRANSFER, null, $amount, PaymentStatus::PENDING_APPROVAL, true),
+            OrderPaymentStatus::REFUNDED => $this->definition(PaymentGatewayProvider::PAYMOB, $transactionId, $amount, PaymentStatus::REFUNDED, false, $refunded),
+            OrderPaymentStatus::PARTIAL_REFUND => $this->definition(PaymentGatewayProvider::PAYMOB, $transactionId, $amount, PaymentStatus::PARTIAL_REFUND, false, $refunded),
+            OrderPaymentStatus::FAILED => $this->definition(PaymentGatewayProvider::PAYMOB, $transactionId, $amount, PaymentStatus::FAILED, false, '0.00', ['failure_reason' => 'provider_declined']),
             OrderPaymentStatus::PENDING => null,
         };
     }
 
-    /**
-     * One active gateway per tenant for each selectable offline/online
-     * provider (system_credit is never a payment_gateways row).
-     */
-    private function seedGateways(CarbonInterface $now): int
+    /** @param Collection<int, Order> $orders */
+    private function aggregateStatus(Collection $orders): OrderPaymentStatus
     {
-        $tenants = DB::table('tenants')->pluck('id');
-        $providers = [
-            PaymentGatewayProvider::COD->value => ['label' => 'Cash on Delivery', 'sort_order' => 1],
-            PaymentGatewayProvider::BANK_TRANSFER->value => ['label' => 'Bank Transfer', 'sort_order' => 2],
-            PaymentGatewayProvider::PAYMOB->value => ['label' => 'Paymob Card', 'sort_order' => 3],
-        ];
-        $seeded = 0;
+        $statuses = $orders->map(fn (Order $order): OrderPaymentStatus => $order->payment_status instanceof OrderPaymentStatus
+            ? $order->payment_status
+            : OrderPaymentStatus::from((string) $order->payment_status));
 
-        foreach ($tenants as $tenantId) {
-            foreach ($providers as $provider => $meta) {
-                $existing = PaymentGateway::withoutGlobalScopes()
-                    ->where('tenant_id', $tenantId)
-                    ->where('provider', $provider)
-                    ->first();
-
-                if ($existing === null) {
-                    $gateway = new PaymentGateway;
-                    $gateway->timestamps = false;
-                    $gateway->forceFill([
-                        'tenant_id' => $tenantId,
-                        'provider' => $provider,
-                        'label' => $meta['label'],
-                        'is_active' => 1,
-                        'config' => $provider === PaymentGatewayProvider::PAYMOB->value
-                            ? ['api_key' => 'seed-api-key', 'integration_id' => 'seed-integration', 'hmac_secret' => 'seed-hmac']
-                            : null,
-                        'sort_order' => $meta['sort_order'],
-                        'created_at' => $now,
-                        'updated_at' => $now,
-                    ])->saveQuietly();
-                    $gateway->timestamps = true;
-                    $seeded++;
-                }
+        foreach ([OrderPaymentStatus::REFUNDED, OrderPaymentStatus::PARTIAL_REFUND, OrderPaymentStatus::FAILED, OrderPaymentStatus::PENDING_APPROVAL, OrderPaymentStatus::AWAITING_CONFIRMATION, OrderPaymentStatus::PENDING] as $status) {
+            if ($statuses->contains($status)) {
+                return $status;
             }
         }
 
-        return $seeded;
+        return OrderPaymentStatus::PAID;
+    }
+
+    /**
+     * @param  array<string, mixed>  $extraMetadata
+     * @return array{provider: PaymentGatewayProvider, provider_transaction_id: ?string, amount: string, status: PaymentStatus, refunded_amount: string, has_proof: bool, metadata: array<string, mixed>}
+     */
+    private function definition(PaymentGatewayProvider $provider, ?string $transactionId, string $amount, PaymentStatus $status, bool $hasProof = false, string $refundedAmount = '0.00', array $extraMetadata = []): array
+    {
+        return [
+            'provider' => $provider,
+            'provider_transaction_id' => $transactionId,
+            'amount' => $amount,
+            'status' => $status,
+            'refunded_amount' => $refundedAmount,
+            'has_proof' => $hasProof,
+            'metadata' => ['seeded' => true, ...$extraMetadata],
+        ];
     }
 }

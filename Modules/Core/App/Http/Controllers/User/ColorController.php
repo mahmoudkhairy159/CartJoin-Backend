@@ -36,7 +36,7 @@ class ColorController extends Controller
     {
         try {
             $data = $this->colorService->getAll(
-                $request->only(['title', 'code']),
+                $request->only(['search', 'title', 'code']),
                 with: ['translations'],
                 perPage: (int) $request->get('per_page', 10),
             );

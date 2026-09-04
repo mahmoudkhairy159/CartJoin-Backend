@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace Modules\FlashSale\Database\Seeders;
 
-use Modules\Core\Database\Seeders\Concerns\ReportsSeederStatistics;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Carbon;
+use Modules\Core\Database\Seeders\Concerns\ReportsSeederStatistics;
 use Modules\FlashSale\App\Enums\FlashSaleStatus;
 use Modules\FlashSale\App\Models\FlashSale;
 use Modules\FlashSale\App\Models\FlashSaleProduct;

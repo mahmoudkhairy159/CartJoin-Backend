@@ -44,7 +44,7 @@ final class WalletController extends Controller
         $userId = (int) $request->user()->id;
 
         return $this->successResponse(
-            $this->accountService->ownAccounts($tenantId, $userId, $request->only(['currency_id', 'status', 'page', 'per_page'])),
+            $this->accountService->ownAccounts($tenantId, $userId, $request->only(['search', 'currency_id', 'status', 'page', 'per_page'])),
             __('wallet::app.accounts-retrieved')
         );
     }

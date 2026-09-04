@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace Modules\Core\Database\Seeders;
 
-use Modules\Core\Database\Seeders\Concerns\ReportsSeederStatistics;
 use Illuminate\Database\Seeder;
 use Modules\Core\App\Models\Tag;
+use Modules\Core\Database\Seeders\Concerns\ReportsSeederStatistics;
 
 class TagSeeder extends Seeder
 {

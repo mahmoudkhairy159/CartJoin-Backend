@@ -4,10 +4,10 @@ declare(strict_types=1);
 
 namespace Modules\Area\Database\Seeders;
 
-use Modules\Core\Database\Seeders\Concerns\ReportsSeederStatistics;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\DB;
 use Modules\Area\App\Models\State;
+use Modules\Core\Database\Seeders\Concerns\ReportsSeederStatistics;
 
 class StateSeeder extends Seeder
 {

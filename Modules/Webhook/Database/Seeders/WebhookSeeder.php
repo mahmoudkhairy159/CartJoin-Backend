@@ -4,15 +4,14 @@ declare(strict_types=1);
 
 namespace Modules\Webhook\Database\Seeders;
 
-use Modules\Core\Database\Seeders\Concerns\ReportsSeederStatistics;
 use Illuminate\Database\Seeder;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Modules\Core\Database\Seeders\Concerns\ReportsSeederStatistics;
 use Modules\Tenant\App\Models\Tenant;
 use Modules\Webhook\App\Models\TenantWebhook;
 
 /**
- * Inactive demo webhooks (seed.test URLs) — never production endpoints.
+ * Inactive demo webhooks on the reserved example.com domain.
  */
 class WebhookSeeder extends Seeder
 {
@@ -31,7 +30,7 @@ class WebhookSeeder extends Seeder
         $created = 0;
 
         foreach ($tenants as $tenant) {
-            $url = 'https://hooks.seed.test/egypt/tenant-'.$tenant->id.'/orders';
+            $url = 'https://example.com/webhooks/egypt/tenant-'.$tenant->id.'/orders';
 
             $row = TenantWebhook::withoutGlobalScopes()->firstOrCreate(
                 [
@@ -54,7 +53,6 @@ class WebhookSeeder extends Seeder
         $this->seedStatistics('WebhookSeeder', [
             'Webhooks created' => $created,
             'Webhooks in DB' => TenantWebhook::withoutGlobalScopes()->count(),
-            'shipping_providers catalog rows' => DB::table('shipping_providers')->count(),
         ]);
     }
 }

@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace Modules\Dashboard\Database\Seeders;
 
+use Illuminate\Database\Seeder;
 use Modules\Core\Database\Seeders\Concerns\ReportsSeederStatistics;
 use Modules\Core\Database\Seeders\Concerns\SeedsWithUtcTimestamps;
-use Illuminate\Database\Seeder;
 use Modules\Currency\App\Models\Currency;
 use Modules\Dashboard\App\Models\DashboardWidgetSnapshot;
 use Modules\Tenant\App\Models\Tenant;
@@ -59,7 +59,7 @@ class DashboardSeeder extends Seeder
                 [
                     'payload' => [
                         'label' => 'مبيعات اليوم',
-                        'amount' => 48250.75,
+                        'amount' => '48250.75',
                         'orders' => 37,
                         'currency' => 'EGP',
                     ],

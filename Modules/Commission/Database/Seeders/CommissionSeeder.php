@@ -4,11 +4,11 @@ declare(strict_types=1);
 
 namespace Modules\Commission\Database\Seeders;
 
-use Modules\Core\Database\Seeders\Concerns\ReportsSeederStatistics;
 use Illuminate\Database\Seeder;
 use Modules\Commission\App\Enums\CommissionRuleStatus;
 use Modules\Commission\App\Enums\CommissionRuleType;
 use Modules\Commission\App\Models\CommissionRule;
+use Modules\Core\Database\Seeders\Concerns\ReportsSeederStatistics;
 use Modules\Tenant\App\Models\Tenant;
 
 /**

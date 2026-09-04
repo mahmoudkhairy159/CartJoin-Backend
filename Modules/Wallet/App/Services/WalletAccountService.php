@@ -34,8 +34,11 @@ final class WalletAccountService implements WalletAccountServiceInterface
 
         $query = $this->accounts->queryForTenant($tenantId)
             ->where('user_id', $userId)
+            ->filter(array_filter([
+                'search' => $filters['search'] ?? null,
+                'status' => $filters['status'] ?? null,
+            ], static fn ($value) => $value !== null && $value !== ''))
             ->when($filters['currency_id'] ?? null, fn ($q, $c) => $q->where('currency_id', (int) $c))
-            ->when($filters['status'] ?? null, fn ($q, $s) => $q->where('status', (int) $s))
             ->with('currency')
             ->latest('last_activity_at');
 

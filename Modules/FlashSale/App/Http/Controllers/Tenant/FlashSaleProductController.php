@@ -38,7 +38,7 @@ class FlashSaleProductController extends Controller
 
             $products = $this->flashSaleProductService->getProductsByFlashSale(
                 $flashSaleId,
-                $request->only(['variantId', 'isActive']),
+                $request->only(['search', 'variantId', 'isActive']),
                 perPage: (int) $request->get('per_page', 10),
             );
 

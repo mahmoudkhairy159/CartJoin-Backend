@@ -20,6 +20,7 @@ use Modules\Wallet\App\Exceptions\WalletStateConflictException;
 use Modules\Wallet\App\Jobs\GenerateWalletExportJob;
 use Modules\Wallet\App\Models\WalletAccount;
 use Modules\Wallet\App\Models\WalletExport;
+use Modules\Wallet\App\Models\WalletReconciliationCase;
 use Modules\Wallet\App\Repositories\WalletAccountRepository;
 use Modules\Wallet\App\Repositories\WalletAdjustmentRequestRepository;
 use Modules\Wallet\App\Repositories\WalletExportRepository;
@@ -103,12 +104,14 @@ final class WalletReportingService implements WalletReportingServiceInterface
     public function listCases(int $tenantId, array $filters = []): array
     {
         $perPage = min(100, max(1, (int) ($filters['per_page'] ?? 15)));
-        $query = $this->cases->caseQueryForTenant($tenantId)
-            ->when($filters['status'] ?? null, fn ($q, $s) => $q->where('status', (int) $s))
-            ->when($filters['severity'] ?? null, fn ($q, $s) => $q->where('severity', (int) $s))
-            ->when($filters['case_type'] ?? null, fn ($q, $t) => $q->where('case_type', (int) $t));
-
-        $paginator = $query->paginate($perPage);
+        $paginator = $this->cases->caseQueryForTenant($tenantId)
+            ->filter(array_filter([
+                'search' => $filters['search'] ?? null,
+                'status' => $filters['status'] ?? null,
+                'severity' => $filters['severity'] ?? null,
+                'caseType' => $filters['case_type'] ?? null,
+            ], static fn ($value) => $value !== null && $value !== ''))
+            ->paginate($perPage);
 
         return [
             'items' => $paginator->getCollection()->all(),
@@ -169,11 +172,15 @@ final class WalletReportingService implements WalletReportingServiceInterface
         // Intentionally platform-wide: access is restricted by the platform
         // reconciliation permission at the controller boundary.
         $perPage = min(100, max(1, (int) ($filters['per_page'] ?? 15)));
-        $query = DB::table('wallet_reconciliation_cases')->latest()
-            ->when($filters['status'] ?? null, fn ($q, $s) => $q->where('status', (int) $s))
-            ->when($filters['severity'] ?? null, fn ($q, $s) => $q->where('severity', (int) $s));
-
-        $paginator = $query->paginate($perPage);
+        $paginator = WalletReconciliationCase::query()
+            ->latest()
+            ->filter(array_filter([
+                'search' => $filters['search'] ?? null,
+                'status' => $filters['status'] ?? null,
+                'severity' => $filters['severity'] ?? null,
+                'caseType' => $filters['case_type'] ?? null,
+            ], static fn ($value) => $value !== null && $value !== ''))
+            ->paginate($perPage);
 
         return [
             'items' => $paginator->getCollection()->all(),

@@ -51,7 +51,7 @@ class ShippingRateController extends BaseController
     {
         $data = $this->rateService->listForTenant(
             (int) $this->resolvedTenantId(),
-            $request->only(['shippingMethodId', 'isFree', 'amountRange', 'dateRange']),
+            $request->only(['search', 'shippingMethodId', 'isFree', 'amountRange', 'dateRange']),
         );
 
         return $this->successResponse(new ShippingRateCollection($data));

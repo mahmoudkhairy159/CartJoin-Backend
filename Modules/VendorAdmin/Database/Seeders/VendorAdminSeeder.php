@@ -4,14 +4,15 @@ declare(strict_types=1);
 
 namespace Modules\VendorAdmin\Database\Seeders;
 
-use Modules\Core\Database\Seeders\Concerns\ReportsSeederStatistics;
-use Modules\Core\Database\Seeders\Data\EgyptEcommerceCorporates;
 use Illuminate\Database\Seeder;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Modules\Area\App\Models\City;
 use Modules\Area\App\Models\Country;
 use Modules\Area\App\Models\State;
+use Modules\Core\Database\Seeders\Concerns\ReportsSeederStatistics;
+use Modules\Core\Database\Seeders\Data\EgyptEcommerceCorporates;
 use Modules\Vendor\App\Models\Vendor;
 use Modules\VendorAdmin\App\Enums\Gender;
 use Modules\VendorAdmin\App\Enums\VendorAdminAddressType;
@@ -110,7 +111,7 @@ class VendorAdminSeeder extends Seeder
     }
 
     /**
-     * @param  \Illuminate\Support\Collection<int|string, mixed>  $ownerRoleIdByVendor
+     * @param  Collection<int|string, mixed>  $ownerRoleIdByVendor
      * @return list<array<string, mixed>>
      */
     private function legacyAdmins(mixed $firstVendorId, $ownerRoleIdByVendor): array
@@ -200,7 +201,7 @@ class VendorAdminSeeder extends Seeder
     }
 
     /**
-     * @param  \Illuminate\Support\Collection<int|string, mixed>  $ownerRoleIdByVendor
+     * @param  Collection<int|string, mixed>  $ownerRoleIdByVendor
      * @return list<array<string, mixed>>
      */
     private function egyptEcommerceAdmins($ownerRoleIdByVendor): array

@@ -4,11 +4,11 @@ declare(strict_types=1);
 
 namespace Modules\Banner\Database\Seeders;
 
-use Modules\Core\Database\Seeders\Concerns\ReportsSeederStatistics;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Carbon;
 use Modules\Banner\App\Enums\BannerPlacement;
 use Modules\Banner\App\Models\Banner;
+use Modules\Core\Database\Seeders\Concerns\ReportsSeederStatistics;
 use Modules\Tenant\App\Models\Tenant;
 
 /**

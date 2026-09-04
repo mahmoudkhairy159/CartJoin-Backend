@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace Modules\Review\Database\Seeders;
 
-use Modules\Core\Database\Seeders\Concerns\ReportsSeederStatistics;
 use Illuminate\Database\Seeder;
+use Modules\Core\Database\Seeders\Concerns\ReportsSeederStatistics;
 use Modules\Product\App\Models\Product;
 use Modules\Review\App\Enums\ReviewStatus;
 use Modules\Review\App\Models\Review;

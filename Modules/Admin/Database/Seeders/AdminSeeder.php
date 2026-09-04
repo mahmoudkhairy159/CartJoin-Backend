@@ -4,13 +4,14 @@ declare(strict_types=1);
 
 namespace Modules\Admin\Database\Seeders;
 
-use Modules\Core\Database\Seeders\Concerns\ReportsSeederStatistics;
-use Modules\Core\Database\Seeders\Data\EgyptEcommerceCorporates;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
 use Modules\Admin\App\Models\Admin;
+use Modules\Admin\App\Models\Role;
 use Modules\Admin\App\Support\AdminPasswordRules;
+use Modules\Core\Database\Seeders\Concerns\ReportsSeederStatistics;
+use Modules\Core\Database\Seeders\Data\EgyptEcommerceCorporates;
 
 class AdminSeeder extends Seeder
 {
@@ -34,6 +35,13 @@ class AdminSeeder extends Seeder
             return;
         }
 
+        $superAdminRoleId = Role::query()->whereTranslation('name', 'Super Admin', 'en')->value('id');
+        $supervisorRoleId = Role::query()->whereTranslation('name', 'Supervisor', 'en')->value('id');
+
+        if ($superAdminRoleId === null || $supervisorRoleId === null) {
+            throw new \RuntimeException('AdminSeeder requires the Super Admin and Supervisor roles.');
+        }
+
         Admin::firstOrCreate(
             ['username' => 'super.admin'],
             [
@@ -42,7 +50,7 @@ class AdminSeeder extends Seeder
                 'password' => $password,
                 'phone' => '+201099900001',
                 'is_active' => 1,
-                'role_id' => 1,
+                'role_id' => $superAdminRoleId,
             ]
         );
         Admin::firstOrCreate(
@@ -53,7 +61,7 @@ class AdminSeeder extends Seeder
                 'password' => $password,
                 'phone' => '+201025323206',
                 'is_active' => 1,
-                'role_id' => 2,
+                'role_id' => $supervisorRoleId,
             ]
         );
 
@@ -61,7 +69,9 @@ class AdminSeeder extends Seeder
 
         foreach (EgyptEcommerceCorporates::all() as $i => $corp) {
             $username = 'eg.'.Str::slug($corp['slug'], '.');
-            $roleId = $corp['platform_admin_role'] === 'supervisor' ? 2 : 1;
+            $roleId = $corp['platform_admin_role'] === 'supervisor'
+                ? $supervisorRoleId
+                : $superAdminRoleId;
 
             Admin::firstOrCreate(
                 ['username' => $username],

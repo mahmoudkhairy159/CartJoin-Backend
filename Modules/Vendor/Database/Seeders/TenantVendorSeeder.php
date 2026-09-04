@@ -4,11 +4,11 @@ declare(strict_types=1);
 
 namespace Modules\Vendor\Database\Seeders;
 
-use Modules\Core\Database\Seeders\Concerns\ReportsSeederStatistics;
-use Modules\Core\Database\Seeders\Data\EgyptEcommerceCorporates;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
+use Modules\Core\Database\Seeders\Concerns\ReportsSeederStatistics;
+use Modules\Core\Database\Seeders\Data\EgyptEcommerceCorporates;
 use Modules\Tenant\App\Enums\TenantTypeEnum;
 use Modules\Tenant\App\Models\Tenant;
 use Modules\Vendor\App\Enums\TenantVendorActorType;
@@ -112,8 +112,8 @@ class TenantVendorSeeder extends Seeder
      */
     private function legacyAssociations(Collection $tenantsByCode, Collection $vendorsBySlug): array
     {
-        $acme = $vendorsBySlug->get('acme-supplies');
-        $global = $vendorsBySlug->get('global-brands');
+        $nileSupplies = $vendorsBySlug->get('nile-supplies');
+        $cairoBrands = $vendorsBySlug->get('cairo-brands');
 
         $northstar = $tenantsByCode->get('TEN001');
         $riverlane = $tenantsByCode->get('TEN002');
@@ -121,10 +121,10 @@ class TenantVendorSeeder extends Seeder
 
         $definitions = [];
 
-        if ($northstar && $acme) {
+        if ($northstar && $nileSupplies) {
             $definitions[] = [
                 'tenant_id' => $northstar->id,
-                'vendor_id' => $acme->id,
+                'vendor_id' => $nileSupplies->id,
                 'status' => TenantVendorStatus::APPROVED,
                 'commission_percentage' => '12.00',
                 'notes' => 'Launch partner — general merchandise catalog approved for Northstar Marketplace.',
@@ -132,10 +132,10 @@ class TenantVendorSeeder extends Seeder
             ];
         }
 
-        if ($northstar && $global) {
+        if ($northstar && $cairoBrands) {
             $definitions[] = [
                 'tenant_id' => $northstar->id,
-                'vendor_id' => $global->id,
+                'vendor_id' => $cairoBrands->id,
                 'status' => TenantVendorStatus::PENDING,
                 'commission_percentage' => '10.50',
                 'notes' => 'Awaiting signed marketplace agreement and tax registration upload.',
@@ -143,10 +143,10 @@ class TenantVendorSeeder extends Seeder
             ];
         }
 
-        if ($riverlane && $acme) {
+        if ($riverlane && $nileSupplies) {
             $definitions[] = [
                 'tenant_id' => $riverlane->id,
-                'vendor_id' => $acme->id,
+                'vendor_id' => $nileSupplies->id,
                 'status' => TenantVendorStatus::APPROVED,
                 'commission_percentage' => '10.50',
                 'notes' => 'Approved for Riverlane Retail — standard fulfillment SLA.',
@@ -154,10 +154,10 @@ class TenantVendorSeeder extends Seeder
             ];
         }
 
-        if ($riverlane && $global) {
+        if ($riverlane && $cairoBrands) {
             $definitions[] = [
                 'tenant_id' => $riverlane->id,
-                'vendor_id' => $global->id,
+                'vendor_id' => $cairoBrands->id,
                 'status' => TenantVendorStatus::APPROVED,
                 'commission_percentage' => '11.00',
                 'notes' => 'Branded goods distributor onboarded after KYB review.',
@@ -165,10 +165,10 @@ class TenantVendorSeeder extends Seeder
             ];
         }
 
-        if ($palm && $global) {
+        if ($palm && $cairoBrands) {
             $definitions[] = [
                 'tenant_id' => $palm->id,
-                'vendor_id' => $global->id,
+                'vendor_id' => $cairoBrands->id,
                 'status' => TenantVendorStatus::APPROVED,
                 'commission_percentage' => '9.00',
                 'notes' => 'Approved for Palm Basket grocery-adjacent assortment.',
@@ -176,10 +176,10 @@ class TenantVendorSeeder extends Seeder
             ];
         }
 
-        if ($palm && $acme) {
+        if ($palm && $nileSupplies) {
             $definitions[] = [
                 'tenant_id' => $palm->id,
-                'vendor_id' => $acme->id,
+                'vendor_id' => $nileSupplies->id,
                 'status' => TenantVendorStatus::REJECTED,
                 'commission_percentage' => '8.00',
                 'notes' => 'Rejected — assortment overlap with existing private-label SKUs.',

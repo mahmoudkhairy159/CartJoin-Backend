@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace Modules\Seo\Database\Seeders;
 
-use Modules\Core\Database\Seeders\Concerns\ReportsSeederStatistics;
 use Illuminate\Database\Seeder;
+use Modules\Core\Database\Seeders\Concerns\ReportsSeederStatistics;
 use Modules\Seo\App\Enums\SeoRedirectType;
 use Modules\Seo\App\Models\SeoRedirect;
 use Modules\Tenant\App\Models\Tenant;

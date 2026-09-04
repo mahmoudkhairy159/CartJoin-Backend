@@ -4,11 +4,11 @@ declare(strict_types=1);
 
 namespace Modules\Tenant\Database\Seeders;
 
-use Modules\Core\Database\Seeders\Concerns\ReportsSeederStatistics;
 use Illuminate\Database\Seeder;
 use Modules\Area\App\Models\City;
 use Modules\Area\App\Models\Country;
 use Modules\Area\App\Models\State;
+use Modules\Core\Database\Seeders\Concerns\ReportsSeederStatistics;
 use Modules\Tenant\App\Enums\BranchAddressType;
 use Modules\Tenant\App\Models\BranchAddress;
 use Modules\Tenant\App\Models\Tenant;

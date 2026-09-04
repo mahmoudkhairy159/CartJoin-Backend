@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace Modules\Area\Database\Seeders;
 
-use Modules\Core\Database\Seeders\Concerns\ReportsSeederStatistics;
 use Illuminate\Database\Seeder;
 use Modules\Area\App\Models\Country;
+use Modules\Core\Database\Seeders\Concerns\ReportsSeederStatistics;
 use Modules\Currency\App\Models\Currency;
 
 class CountrySeeder extends Seeder

@@ -33,7 +33,7 @@ class InventoryBalanceController extends Controller
         }
 
         $filters = array_merge(
-            $request->only(['variantId', 'locationId', 'lowStock']),
+            $request->only(['search', 'variantId', 'locationId', 'lowStock']),
             [
                 'vendorId' => $vendor->vendor_id,
                 'tenantId' => $tenantId,

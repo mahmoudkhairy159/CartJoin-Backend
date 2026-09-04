@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace Modules\RecommendationEngine\Database\Seeders;
 
-use Modules\Core\Database\Seeders\Concerns\ReportsSeederStatistics;
 use Illuminate\Database\Seeder;
+use Modules\Core\Database\Seeders\Concerns\ReportsSeederStatistics;
 use Modules\Product\App\Models\Product;
 use Modules\RecommendationEngine\App\Enums\ProductRelationType;
 use Modules\RecommendationEngine\App\Enums\RecommendationPlacement;

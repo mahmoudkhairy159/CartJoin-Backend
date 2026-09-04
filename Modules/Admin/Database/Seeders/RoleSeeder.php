@@ -4,10 +4,10 @@ declare(strict_types=1);
 
 namespace Modules\Admin\Database\Seeders;
 
-use Modules\Core\Database\Seeders\Concerns\ReportsSeederStatistics;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\DB;
 use Modules\Admin\App\Models\Role;
+use Modules\Core\Database\Seeders\Concerns\ReportsSeederStatistics;
 
 class RoleSeeder extends Seeder
 {

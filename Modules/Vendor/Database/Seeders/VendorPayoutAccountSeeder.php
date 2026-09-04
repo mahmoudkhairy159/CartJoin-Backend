@@ -4,8 +4,9 @@ declare(strict_types=1);
 
 namespace Modules\Vendor\Database\Seeders;
 
-use Modules\Core\Database\Seeders\Concerns\ReportsSeederStatistics;
 use Illuminate\Database\Seeder;
+use Illuminate\Support\Collection;
+use Modules\Core\Database\Seeders\Concerns\ReportsSeederStatistics;
 use Modules\Tenant\App\Models\Tenant;
 use Modules\Vendor\App\Models\TenantVendor;
 use Modules\Vendor\App\Models\Vendor;
@@ -96,7 +97,7 @@ class VendorPayoutAccountSeeder extends Seeder
     }
 
     /**
-     * @param  \Illuminate\Support\Collection<int, int|string>  $tenantIds
+     * @param  Collection<int, int|string>  $tenantIds
      */
     private function resolveTenantIdForVendor(int $vendorId, $tenantIds, int $index): ?int
     {
