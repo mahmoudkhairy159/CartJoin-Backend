@@ -13,7 +13,19 @@ class PayoutFilter extends ModelFilter
     {
         return $this->where(function ($q) use ($search) {
             $q->whereLike('provider', "%$search%")
-                ->orWhereLike('provider_reference', "%$search%");
+                ->orWhereLike('provider_reference', "%$search%")
+                ->orWhereLike('payout_number', "%$search%")
+                ->orWhereLike('transfer_reference', "%$search%")
+                ->orWhereLike('note', "%$search%")
+                ->orWhereLike('failure_reason', "%$search%")
+                ->orWhereLike('hold_reason', "%$search%")
+                ->orWhereHas('settlement', function ($q) use ($search) {
+                    $q->whereLike('settlement_number', "%$search%");
+                })
+                ->orWhereHas('tenant', function ($q) use ($search) {
+                    $q->whereTranslationLike('name', "%$search%")
+                        ->orWhereLike('code', "%$search%");
+                });
         });
     }
 

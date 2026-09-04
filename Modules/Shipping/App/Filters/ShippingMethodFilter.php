@@ -10,7 +10,18 @@ class ShippingMethodFilter extends ModelFilter
 {
     public function search($search): static
     {
-        return $this->whereTranslationLike('name', "%$search%");
+        return $this->where(function ($q) use ($search) {
+            $q->whereTranslationLike('name', "%$search%")
+                ->orWhereTranslationLike('description', "%$search%")
+                ->orWhereLike('carrier', "%$search%")
+                ->orWhereHas('shippingZone', function ($q) use ($search) {
+                    $q->whereTranslationLike('name', "%$search%");
+                })
+                ->orWhereHas('tenant', function ($q) use ($search) {
+                    $q->whereTranslationLike('name', "%$search%")
+                        ->orWhereLike('code', "%$search%");
+                });
+        });
     }
 
     public function type($type)

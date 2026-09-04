@@ -10,7 +10,13 @@ class TenantWebhookFilter extends ModelFilter
 {
     public function search($search): static
     {
-        return $this->whereLike('url', "%$search%");
+        return $this->where(function ($q) use ($search) {
+            $q->whereLike('url', "%$search%")
+                ->orWhereHas('tenant', function ($q) use ($search) {
+                    $q->whereTranslationLike('name', "%$search%")
+                        ->orWhereLike('code', "%$search%");
+                });
+        });
     }
 
     public function tenantId($id)

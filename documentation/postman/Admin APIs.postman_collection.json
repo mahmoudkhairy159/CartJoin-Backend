@@ -9752,7 +9752,7 @@
           }
         }
       ],
-      "description": "Read-only, cross-tenant refund visibility (Modules/Refund). Guard admin-api + permission\nrefunds.show. Admin is global — tenantId is a filter, not a fixed scope. Refund execution\n(approve/reject, gateway calls) lives on the tenant surface.\n\nFilters (RefundFilter — deliberately narrow, no search/dateRange): status (int: 1 = Pending,\n2 = Manual Pending, 3 = Succeeded, 4 = Failed), orderId, paymentId, tenantId. per_page read\n(default 15). Show eager-loads items + statusHistory; unknown id returns 404.\n\nRefundDestination exists on the model (1 = original payment method, 2 = wallet store credit)\nbut is not a list filter."
+      "description": "Read-only, cross-tenant refund visibility (Modules/Refund). Guard admin-api + permission\nrefunds.show. Admin is global — tenantId is a filter, not a fixed scope. Refund execution\n(approve/reject, gateway calls) lives on the tenant surface.\n\nFilters (RefundFilter): search (provider_refund_id / reason / failure_reason + order.order_number\n+ payment.provider_transaction_id + tenant name/code), status (int: 1 = Pending, 2 = Manual\nPending, 3 = Succeeded, 4 = Failed), orderId, paymentId, tenantId. per_page read (default 15).\nShow eager-loads items + statusHistory; unknown id returns 404.\n\nRefundDestination exists on the model (1 = original payment method, 2 = wallet store credit)\nbut is not a list filter."
     },
     {
       "name": "Invoices (cross-tenant oversight)",

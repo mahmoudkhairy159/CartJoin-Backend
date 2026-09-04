@@ -12,7 +12,11 @@ class SeoRedirectFilter extends ModelFilter
     {
         return $this->where(function ($q) use ($search) {
             $q->whereLike('from_path', "%$search%")
-                ->orWhereLike('to_path', "%$search%");
+                ->orWhereLike('to_path', "%$search%")
+                ->orWhereHas('tenant', function ($q) use ($search) {
+                    $q->whereTranslationLike('name', "%$search%")
+                        ->orWhereLike('code', "%$search%");
+                });
         });
     }
 

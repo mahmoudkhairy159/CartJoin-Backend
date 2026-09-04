@@ -10,7 +10,17 @@ class SupportTicketAttachmentFilter extends ModelFilter
 {
     public function search($search): static
     {
-        return $this->whereLike('file_name', "%$search%");
+        return $this->where(function ($q) use ($search) {
+            $q->whereLike('file_name', "%$search%")
+                ->orWhereHas('ticket', function ($q) use ($search) {
+                    $q->whereLike('subject', "%$search%")
+                        ->orWhereLike('description', "%$search%");
+                })
+                ->orWhereHas('tenant', function ($q) use ($search) {
+                    $q->whereTranslationLike('name', "%$search%")
+                        ->orWhereLike('code', "%$search%");
+                });
+        });
     }
 
     public function tenantId($id)

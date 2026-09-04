@@ -782,8 +782,9 @@ const collection = {
       'act ONLY on manual_pending refunds under a row lock (settle → succeeded; withdraw →',
       'failed with failure_reason); any other status is an invalid transition.',
       '',
-      'Filters (RefundFilter): status, orderId, paymentId, per_page (default 15) — there is NO',
-      'search filter on refunds.',
+      'Filters (RefundFilter): search (provider_refund_id / reason / failure_reason + related',
+      'order_number / payment transaction id / tenant name), status, orderId, paymentId,',
+      'per_page (default 15).',
       '',
       'Tenant-scoped endpoint. Cross-tenant resource access returns 404, not 403. The order is',
       'resolved from the nested route param and tenant context — order_id/tenant_id never come',
@@ -1227,8 +1228,7 @@ const collection = {
       'UpdateCredentialsRequest: credentials — a required map of non-empty strings (api_key,',
       'api_secret, account_number, ...). Stored encrypted (Crypt) and never surfaced in responses',
       '(only a has_credentials flag is returned).',
-      'List filters honored: isActive, dateRange (the controller forwards search but',
-      'TenantShippingProviderFilter has no search handler, so it is silently ignored).',
+      'List filters: search (provider code/name + tenant name/code), isActive, dateRange.',
       'Paginated 15/page. Tenant-scoped endpoint. Cross-tenant resource access returns 404, not 403.'
     ].join('\n')),
     folder('Shipping Rate Quotes', [

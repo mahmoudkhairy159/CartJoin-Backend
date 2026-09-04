@@ -291,7 +291,7 @@ const collection = {
     folder('Refunds', [
       item('List My Refunds', req('GET', 'refunds', { query: [['search', '', true], ['status', '1', true], ['orderId', '', true], ['paymentId', '', true], ['per_page', '15', false]] })),
       item('Show Refund', req('GET', 'refunds/:refund', { v: { refund: '1' } }))
-    ], 'Authenticated (auth:user-api), read-only. Refunds derived through order ownership — refunds carry no user_id of their own, so a customer only ever sees refunds on their own orders: another customer\'s refund id returns 404, never 403. Tenant comes from the authenticated claim, never the body. RefundStatus int enum: 1=pending, 2=manual_pending, 3=succeeded, 4=failed. Filters (RefundFilter): status (int), orderId, paymentId; tenantId is force-applied. per_page is read. show includes the refund\'s items.'),
+    ], 'Authenticated (auth:user-api), read-only. Refunds derived through order ownership — refunds carry no user_id of their own, so a customer only ever sees refunds on their own orders: another customer\'s refund id returns 404, never 403. Tenant comes from the authenticated claim, never the body. RefundStatus int enum: 1=pending, 2=manual_pending, 3=succeeded, 4=failed. Filters (RefundFilter): search (provider_refund_id / reason / failure_reason + related order/payment/tenant strings), status (int), orderId, paymentId; tenantId is force-applied. per_page is read. show includes the refund\'s items.'),
     folder('Invoices', [
       item('List My Invoices', req('GET', 'invoices', { query: [['search', '', true], ['status', '', true], ['per_page', '15', false]] })),
       item('Show My Invoice', req('GET', 'invoices/:invoice', { v: { invoice: '1' } })),

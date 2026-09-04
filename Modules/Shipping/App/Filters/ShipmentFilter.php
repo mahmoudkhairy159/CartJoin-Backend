@@ -12,7 +12,24 @@ class ShipmentFilter extends ModelFilter
     {
         return $this->where(function ($q) use ($search) {
             $q->whereLike('carrier', "%$search%")
-                ->orWhereLike('tracking_number', "%$search%");
+                ->orWhereLike('tracking_number', "%$search%")
+                ->orWhereHas('order', function ($q) use ($search) {
+                    $q->whereLike('order_number', "%$search%");
+                })
+                ->orWhereHas('vendor', function ($q) use ($search) {
+                    $q->whereLike('email', "%$search%")
+                        ->orWhereLike('phone', "%$search%")
+                        ->orWhereLike('slug', "%$search%")
+                        ->orWhereTranslationLike('name', "%$search%");
+                })
+                ->orWhereHas('shippingMethod', function ($q) use ($search) {
+                    $q->whereTranslationLike('name', "%$search%")
+                        ->orWhereLike('carrier', "%$search%");
+                })
+                ->orWhereHas('tenant', function ($q) use ($search) {
+                    $q->whereTranslationLike('name', "%$search%")
+                        ->orWhereLike('code', "%$search%");
+                });
         });
     }
 

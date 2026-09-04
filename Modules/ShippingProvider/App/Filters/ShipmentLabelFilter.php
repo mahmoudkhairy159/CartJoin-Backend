@@ -10,7 +10,21 @@ class ShipmentLabelFilter extends ModelFilter
 {
     public function search($search): static
     {
-        return $this->whereLike('tracking_number', "%$search%");
+        return $this->where(function ($q) use ($search) {
+            $q->whereLike('tracking_number', "%$search%")
+                ->orWhereHas('provider', function ($q) use ($search) {
+                    $q->whereLike('code', "%$search%")
+                        ->orWhereLike('name', "%$search%");
+                })
+                ->orWhereHas('shipment', function ($q) use ($search) {
+                    $q->whereLike('carrier', "%$search%")
+                        ->orWhereLike('tracking_number', "%$search%");
+                })
+                ->orWhereHas('tenant', function ($q) use ($search) {
+                    $q->whereTranslationLike('name', "%$search%")
+                        ->orWhereLike('code', "%$search%");
+                });
+        });
     }
 
     public function tenantId($id)

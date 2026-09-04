@@ -12,7 +12,11 @@ class SeoMetaOverrideFilter extends ModelFilter
     {
         return $this->where(function ($q) use ($search) {
             $q->whereLike('title', "%$search%")
-                ->orWhereLike('canonical_url', "%$search%");
+                ->orWhereLike('canonical_url', "%$search%")
+                ->orWhereHas('tenant', function ($q) use ($search) {
+                    $q->whereTranslationLike('name', "%$search%")
+                        ->orWhereLike('code', "%$search%");
+                });
         });
     }
 

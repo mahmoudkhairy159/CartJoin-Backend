@@ -15,7 +15,15 @@ class TaxFilter extends ModelFilter
     {
         return $this->where(function ($q) use ($search) {
             return $q->whereTranslationLike('name', "%$search%")
-                ->orWhere('code', 'LIKE', "%$search%");
+                ->orWhereLike('code', "%$search%")
+                ->orWhereHas('tenant', function ($q) use ($search) {
+                    $q->whereTranslationLike('name', "%$search%")
+                        ->orWhereLike('code', "%$search%");
+                })
+                ->orWhereHas('country', function ($q) use ($search) {
+                    $q->whereTranslationLike('name', "%$search%")
+                        ->orWhereLike('code', "%$search%");
+                });
         });
     }
 

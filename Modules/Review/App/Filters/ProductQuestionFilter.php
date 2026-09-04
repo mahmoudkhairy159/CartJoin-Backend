@@ -10,7 +10,23 @@ class ProductQuestionFilter extends ModelFilter
 {
     public function search($search): static
     {
-        return $this->whereLike('question', "%$search%");
+        return $this->where(function ($q) use ($search) {
+            $q->whereLike('question', "%$search%")
+                ->orWhereHas('product', function ($q) use ($search) {
+                    $q->whereLike('sku', "%$search%")
+                        ->orWhereLike('slug', "%$search%")
+                        ->orWhereTranslationLike('name', "%$search%");
+                })
+                ->orWhereHas('user', function ($q) use ($search) {
+                    $q->whereLike('name', "%$search%")
+                        ->orWhereLike('email', "%$search%")
+                        ->orWhereLike('phone', "%$search%");
+                })
+                ->orWhereHas('tenant', function ($q) use ($search) {
+                    $q->whereTranslationLike('name', "%$search%")
+                        ->orWhereLike('code', "%$search%");
+                });
+        });
     }
 
     public function status($status)

@@ -10,7 +10,16 @@ class SettlementLineFilter extends ModelFilter
 {
     public function search($search): static
     {
-        return $this->whereLike('description', "%$search%");
+        return $this->where(function ($q) use ($search) {
+            $q->whereLike('description', "%$search%")
+                ->orWhereHas('settlement', function ($q) use ($search) {
+                    $q->whereLike('settlement_number', "%$search%");
+                })
+                ->orWhereHas('tenant', function ($q) use ($search) {
+                    $q->whereTranslationLike('name', "%$search%")
+                        ->orWhereLike('code', "%$search%");
+                });
+        });
     }
 
     public function tenantId($id)

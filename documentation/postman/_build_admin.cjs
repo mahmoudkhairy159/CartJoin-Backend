@@ -703,9 +703,10 @@ const collection = {
       'refunds.show. Admin is global — tenantId is a filter, not a fixed scope. Refund execution',
       '(approve/reject, gateway calls) lives on the tenant surface.',
       '',
-      'Filters (RefundFilter — deliberately narrow, no search/dateRange): status (int: 1 = Pending,',
-      '2 = Manual Pending, 3 = Succeeded, 4 = Failed), orderId, paymentId, tenantId. per_page read',
-      '(default 15). Show eager-loads items + statusHistory; unknown id returns 404.',
+      'Filters (RefundFilter): search (provider_refund_id / reason / failure_reason + order.order_number',
+      '+ payment.provider_transaction_id + tenant name/code), status (int: 1 = Pending, 2 = Manual',
+      'Pending, 3 = Succeeded, 4 = Failed), orderId, paymentId, tenantId. per_page read (default 15).',
+      'Show eager-loads items + statusHistory; unknown id returns 404.',
       '',
       'RefundDestination exists on the model (1 = original payment method, 2 = wallet store credit)',
       'but is not a list filter.'

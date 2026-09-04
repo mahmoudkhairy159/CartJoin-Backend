@@ -10,7 +10,17 @@ class SupportTicketMessageFilter extends ModelFilter
 {
     public function search($search): static
     {
-        return $this->whereLike('body', "%$search%");
+        return $this->where(function ($q) use ($search) {
+            $q->whereLike('body', "%$search%")
+                ->orWhereHas('ticket', function ($q) use ($search) {
+                    $q->whereLike('subject', "%$search%")
+                        ->orWhereLike('description', "%$search%");
+                })
+                ->orWhereHas('tenant', function ($q) use ($search) {
+                    $q->whereTranslationLike('name', "%$search%")
+                        ->orWhereLike('code', "%$search%");
+                });
+        });
     }
 
     public function visibility($visibility)

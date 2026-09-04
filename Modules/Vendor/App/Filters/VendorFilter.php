@@ -13,6 +13,7 @@ class VendorFilter extends ModelFilter
         return $this->where(function ($q) use ($search) {
             $q->whereLike('email', "%$search%")
                 ->orWhereLike('phone', "%$search%")
+                ->orWhereLike('slug', "%$search%")
                 ->orWhereLike('website', "%$search%")
                 ->orWhereTranslationLike('name', "%$search%");
         });

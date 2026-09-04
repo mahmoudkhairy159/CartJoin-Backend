@@ -11,7 +11,16 @@ class TenantWebhookDeliveryFilter extends ModelFilter
 {
     public function search($search): static
     {
-        return $this->whereLike('event_type', "%$search%");
+        return $this->where(function ($q) use ($search) {
+            $q->whereLike('event_type', "%$search%")
+                ->orWhereHas('webhook', function ($q) use ($search) {
+                    $q->whereLike('url', "%$search%");
+                })
+                ->orWhereHas('tenant', function ($q) use ($search) {
+                    $q->whereTranslationLike('name', "%$search%")
+                        ->orWhereLike('code', "%$search%");
+                });
+        });
     }
 
     public function status($status): static

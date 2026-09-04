@@ -12,7 +12,16 @@ class PayoutEventFilter extends ModelFilter
     {
         return $this->where(function ($q) use ($search) {
             $q->whereLike('event_type', "%$search%")
-                ->orWhereLike('idempotency_key', "%$search%");
+                ->orWhereLike('idempotency_key', "%$search%")
+                ->orWhereHas('payout', function ($q) use ($search) {
+                    $q->whereLike('payout_number', "%$search%")
+                        ->orWhereLike('provider', "%$search%")
+                        ->orWhereLike('provider_reference', "%$search%");
+                })
+                ->orWhereHas('tenant', function ($q) use ($search) {
+                    $q->whereTranslationLike('name', "%$search%")
+                        ->orWhereLike('code', "%$search%");
+                });
         });
     }
 

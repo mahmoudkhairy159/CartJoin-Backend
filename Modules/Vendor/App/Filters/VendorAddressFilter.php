@@ -14,7 +14,17 @@ class VendorAddressFilter extends ModelFilter
             $q->whereLike('line1', "%$search%")
                 ->orWhereLike('line2', "%$search%")
                 ->orWhereLike('postal_code', "%$search%")
-                ->orWhereLike('phone', "%$search%");
+                ->orWhereLike('phone', "%$search%")
+                ->orWhereHas('vendor', function ($q) use ($search) {
+                    $q->whereLike('email', "%$search%")
+                        ->orWhereLike('phone', "%$search%")
+                        ->orWhereLike('slug', "%$search%")
+                        ->orWhereTranslationLike('name', "%$search%");
+                })
+                ->orWhereHas('tenant', function ($q) use ($search) {
+                    $q->whereTranslationLike('name', "%$search%")
+                        ->orWhereLike('code', "%$search%");
+                });
         });
     }
 

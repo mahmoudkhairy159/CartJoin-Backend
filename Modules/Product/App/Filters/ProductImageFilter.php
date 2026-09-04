@@ -10,7 +10,18 @@ class ProductImageFilter extends ModelFilter
 {
     public function search($search): static
     {
-        return $this->whereLike('alt_text', "%$search%");
+        return $this->where(function ($q) use ($search) {
+            $q->whereLike('alt_text', "%$search%")
+                ->orWhereHas('product', function ($q) use ($search) {
+                    $q->whereLike('sku', "%$search%")
+                        ->orWhereLike('slug', "%$search%")
+                        ->orWhereTranslationLike('name', "%$search%");
+                })
+                ->orWhereHas('variant', function ($q) use ($search) {
+                    $q->whereLike('sku', "%$search%")
+                        ->orWhereTranslationLike('name', "%$search%");
+                });
+        });
     }
 
     public function productId($id)

@@ -10,7 +10,18 @@ class VendorAdminInviteFilter extends ModelFilter
 {
     public function search($search): static
     {
-        return $this->whereLike('email', "%$search%");
+        return $this->where(function ($q) use ($search) {
+            $q->whereLike('email', "%$search%")
+                ->orWhereHas('vendor', function ($q) use ($search) {
+                    $q->whereLike('email', "%$search%")
+                        ->orWhereLike('phone', "%$search%")
+                        ->orWhereLike('slug', "%$search%")
+                        ->orWhereTranslationLike('name', "%$search%");
+                })
+                ->orWhereHas('role', function ($q) use ($search) {
+                    $q->whereTranslationLike('name', "%$search%");
+                });
+        });
     }
 
     public function vendorId($id)
