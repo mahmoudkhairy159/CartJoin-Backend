@@ -57,7 +57,7 @@ that file.** Each was confirmed by reading source.
 
 | #      | The backend docs say                     | Verified reality                                                                                                                                                                                                                                             |
 | ------ | ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| **C1** | Paginated lists are `data.items[]`       | **`data.data[]`** + `data.pagination`. 197 of 204 collections use `data`; only **2** use `items` (`NotificationCollection`, Loyalty user `LoyaltyTransactionCollection`).                                                                                    |
+| **C1** | Paginated lists are `data.items[]`       | **`data.data[]`** + `data.pagination`. 197 of 204 collections use `data`; only **2** use `items` (`NotificationCollection`, Loyalty user `LoyaltyTransactionCollection`). Rev 4 refinement (verified 2026-09-04): the **Admin** `NotificationCollection` uses `data[]` — the `items[]` producer on this surface is the **Shared** collection backing `/me/notifications`. Three further shape variants need normalizer tolerance: SettlementPayout collections wrap as **`data.meta{}`** (`features/settlements.md`), Inventory emits `pagination{total, count, per_page, current_page, total_pages}` with no `last_page`/`from`/`to` (`features/inventory.md`), and Wallet/Loyalty lists emit `{items, pagination:{current_page, last_page, total}}` (`features/wallet.md`, `features/loyalty.md`).                                                                                    |
 | **C2** | `permission_type` is `'all' \| 'custom'` | **Int enum on read**: `1 = ALL`, `2 = CUSTOM`. The cast accepts a string on _write_ but always serializes an int on _read_.                                                                                                                                  |
 | **C3** | Every enum is int-backed starting at `1` | **129 backed enums: 109 int, 20 string.** String-backed includes `Order\OrderStatus`, `Order\PaymentStatus`, `Order\ShippingStatus`, all `Commission\*`, all `Coupon\*`, all `Payment\*`, `Settings\*`. _(Counts confirmed by running the codegen in §9.3.)_ |
 | **C4** | Exports are always queued jobs           | **Two patterns** — async job _and_ synchronous file download. See [§6.5](#65-exports-and-imports).                                                                                                                                                           |
@@ -1305,6 +1305,7 @@ keyboard-only navigation.
 | File                              | Purpose                                                                               |
 | --------------------------------- | ------------------------------------------------------------------------------------- |
 | `frontend-implementation-plan.md` | **This document**                                                                     |
+| `README.md` (doc folder)          | Index of every feature doc with the per-surface scope statement                        |
 | `README.md` (root)                | Setup, scripts, environment config, backend prerequisites                             |
 | `architecture.md`                 | Layers, folder structure, data flow, decision log (D1–D12)                            |
 | `design-system.md`                | Tokens, typography, component catalog, Tagus provenance + license note                |
@@ -1403,6 +1404,14 @@ keyboard-only navigation.
 | **ORDER-OPEN-9** | *(Orders)* `status`, `payment_status`, `shipping_status` and `order_addresses.type` are persisted as database-native `enum` columns, contradicting the backend's own tinyInteger convention for closed sets. Harmless today (the wire format is the string either way), but normalising them to ints would flip every generated enum on this feature from string- to int-backed. | Watch item — no client-side compensating control exists |
 | **PAY-OPEN-1** | *(Payments — 079 fallout)* `invoice_id` is filterable (`PaymentFilter::invoiceId`) and is the primary ownership link for checkout payments (`order_id` is NULL on them), but `Admin\PaymentResource` does not serialize it — a payment row cannot display or link its invoice, and the invoice→payment link is one-directional. Add the field (plus optionally an `invoice:id,invoice_number` embed). Related: the order detail's embedded `payments[]` is `hasMany(order_id)`, so umbrella payments never appear in it — the screen labels those orders "paid via invoice" instead. | `features/payments.md` Constraint 6 |
 | **INV-OPEN-1** | *(Invoices — 079 surface)* `InvoiceFilter` has **no `tenantId` method** — the only cross-tenant oversight list without the standard tenant narrowing filter (§5.2). Rows carry `tenant_id`, so the owning-tenant column still renders; the screen ships without the tenant filter control until the backend adds the method. Also: the buyer is a bare `user_id` (no name/email serialized) and the admin guard exposes `pdf_ready` with no `/pdf` download route — both deliberate-reading gaps, noted in `features/invoices.md`. | Invoice screens build without the tenant filter; buyer column joins client-side |
+| **SHIP-OPEN-1** | *(Shipments — **blocker**)* The admin controller's constructor applies `adminPermission:shipments.show` (`ShipmentController.php:23`), but **no `adminPermission` middleware alias is registered anywhere** (`bootstrap/app.php:57` registers only `permission`) — resolving either admin route throws, so both endpoints 500 for every caller. Backend fix: use the standard `permission:` alias. | Whole feature blocked (`features/shipments.md`) |
+| **SHIP-OPEN-2** | *(Shipments)* `show` does not override `showWith`, so the detail payload eager-loads only `['tenant']` while `index` loads `tenant, shippingMethod, vendor, events` — the detail is **thinner** than the list row. Add the eager-load override. | Detail timeline needs list-row hydration |
+| **SHIPPROV-OPEN-1** | *(Shipping Providers — **blocker**)* `Admin\ShippingProviderController` extends `BaseController` without overriding `indexWith`/`showWith`, so the base default `['tenant']` eager-load applies — but `ShippingProvider` deliberately has **no `tenant()` relation** (global registry). `RelationNotFoundException` is swallowed by the blanket `catch (Exception)` → **index and show 500 on every call**. Override both to `[]`. | Whole feature blocked (`features/shipping-providers.md`) |
+| **SHIPPROV-OPEN-2** | *(Shipping Providers)* `update`/`destroy` on an unknown id return **500, not 404** — the repository `findOrFail` is swallowed into `false`, so the service throws "Failed to update/delete", which `handleNotFoundException` does not recognise. Edit screens must treat a 500 after a successful GET as "record vanished — refresh". | None (client-compensated) |
+| **SETTLE-OPEN-1** | *(Settlements & Payouts)* `PayoutCollection`/`SettlementCollection` paginate under **`meta{}`** instead of `pagination{}`, with no `from`/`to` — a third envelope shape beyond C1's two. Extend `ApiClient::toPaginated()` before building the screens. | Normalizer update required |
+| **INV2-OPEN-1** | *(Inventory Balances)* Pagination param is **`perPage`** (camelCase, default 15) and the collection emits `pagination{total, count, per_page, current_page, total_pages}` — no `per_page` snake key, no `last_page`/`from`/`to`. Per-service query-param override + tolerant `Paginated<T>` required. | None (client-compensated) |
+| **AUDIT-OPEN-1** | *(Audit Logs)* `GET /audit-logs/export` returns **JSON in the response envelope, capped at 10,000 rows** — not a file download, not a job. It matches neither §6.5 pattern. Either stream a CSV or rename; the frontend must not render a download button. | Export affordance is "load as JSON" |
+| **NOTIF-OPEN-1** | *(Notifications)* `NotificationResource::recipients_count` reads `$this->recipients_count ?? 0` while the query supplies `users_count` — broadcast recipient counts can render as 0. Align the count key. | Feature ships without relying on the count |
 
 ### 14.4 Risks
 
@@ -1451,6 +1460,17 @@ where it is recorded:
   (noted in `features/refunds.md`); the invoice-aware refund legs live on the tenant guard only.
 - Phase counts in §10 still reconcile with the Postman collection: **58 folders / 377 requests**
   (the Invoices folder was already counted in the 377).
+
+### Feature-doc coverage completion (2026-09-04)
+
+Every admin-api feature in §10 now has a verified doc — see [`README.md`](README.md) for the
+index. The sixteen docs added in this pass (shipments, inventory, shipping-providers,
+settlements, wallet, gift-cards, price-lists, platform-settings, notifications, audit-logs,
+webhooks, search-query-log, reports, dashboard-widgets, reviews, storefront-settings) surfaced
+**two backend blockers** — **SHIP-OPEN-1** and **SHIPPROV-OPEN-1** (both surfaces 500 on every
+request; see §14.3) — plus three pagination-shape variants that `ApiClient` must tolerate before
+the finance screens are built (**SETTLE-OPEN-1**, **INV2-OPEN-1**, and the partial-pagination
+lists in `wallet.md`/`loyalty.md`).
 
 
 ## 15. Definition of done (per feature)
