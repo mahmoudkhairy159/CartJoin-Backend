@@ -10,6 +10,7 @@ use Illuminate\Database\Seeder;
 use Modules\Currency\App\Models\Currency;
 use Modules\Dashboard\App\Models\DashboardWidgetSnapshot;
 use Modules\Tenant\App\Models\Tenant;
+use Modules\TenantAdmin\App\Models\TenantAdmin;
 
 /**
  * Sample tenant-admin dashboard widgets (EGP / Africa/Cairo day).
@@ -31,19 +32,31 @@ class DashboardSeeder extends Seeder
         }
 
         $created = 0;
+        $skipped = 0;
 
         foreach ($tenants as $tenant) {
+            $actorId = TenantAdmin::query()
+                ->where('tenant_id', $tenant->id)
+                ->orderBy('id')
+                ->value('id');
+
+            if ($actorId === null) {
+                $skipped++;
+
+                continue;
+            }
+
             $row = DashboardWidgetSnapshot::query()->firstOrCreate(
                 [
                     'tenant_id' => $tenant->id,
                     'guard' => 'tenant-api',
+                    'actor_id' => $actorId,
                     'widget_key' => 'today_sales',
                     'period' => 'today',
-                ],
-                [
-                    'actor_id' => null,
                     'vendor_id' => null,
                     'currency_id' => $egpId,
+                ],
+                [
                     'payload' => [
                         'label' => 'مبيعات اليوم',
                         'amount' => 48250.75,
@@ -62,6 +75,7 @@ class DashboardSeeder extends Seeder
 
         $this->seedStatistics('DashboardSeeder', [
             'Widgets created' => $created,
+            'Tenants skipped (no tenant admin)' => $skipped,
         ]);
     }
 }
