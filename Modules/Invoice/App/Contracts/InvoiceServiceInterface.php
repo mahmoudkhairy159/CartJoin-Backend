@@ -16,8 +16,10 @@ interface InvoiceServiceInterface
      * vendor-split orders produced by a single checkout (REQ-079-001..005).
      * Never recomputes an order's totals — every invoice total is the
      * verbatim sum of the passed orders' own totals. Idempotent per
-     * (tenant_id, idempotency_key) — a second call with the same key
-     * returns the already-issued invoice instead of creating a duplicate.
+     * (tenant_id, user_id, idempotency_key) — a second call by the SAME
+     * buyer with the same key returns the already-issued invoice instead of
+     * creating a duplicate; a different buyer reusing the key gets their
+     * own invoice (matches checkout's per-user idempotency scope).
      *
      * @param  list<Order>  $orders  Must be non-empty and share one tenant_id.
      */
@@ -58,6 +60,15 @@ interface InvoiceServiceInterface
      * @param  array<string, mixed>  $filters
      */
     public function listForUser(int $userId, int $tenantId, array $filters = [], int $perPage = 15): LengthAwarePaginator;
+
+    /**
+     * Vendor surface: invoices carrying at least one of this vendor's own
+     * lines within the active tenant workspace, with `items` constrained to
+     * that vendor's lines only (REQ-078-013).
+     *
+     * @param  array<string, mixed>  $filters
+     */
+    public function listForVendor(int $vendorId, int $tenantId, array $filters = [], int $perPage = 15): LengthAwarePaginator;
 
     /**
      * Current tenant's `InvoiceSetting` row, auto-created with column

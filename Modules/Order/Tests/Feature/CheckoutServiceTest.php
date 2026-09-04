@@ -7,9 +7,13 @@ namespace Modules\Order\Tests\Feature;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Collection;
-use Modules\Cart\App\Exceptions\FeatureUnavailableException;
 use Modules\Cart\App\Models\Cart;
 use Modules\Cart\App\Models\CartItem;
+use Modules\Coupon\App\Contracts\CouponRedemptionServiceInterface;
+use Modules\Coupon\App\DTOs\CouponCartContext;
+use Modules\Coupon\App\DTOs\CouponRedemptionResult;
+use Modules\Coupon\App\Enums\CouponRejectionReason;
+use Modules\Coupon\App\Models\CouponRedemption;
 use Modules\Inventory\App\Contracts\InventoryServiceInterface;
 use Modules\Inventory\App\Enums\InventoryReservationStatus;
 use Modules\Inventory\App\Exceptions\InsufficientStockException;
@@ -18,11 +22,15 @@ use Modules\Inventory\App\Models\InventoryBalance;
 use Modules\Inventory\App\Models\InventoryLocation;
 use Modules\Inventory\App\Models\InventoryReservation;
 use Modules\Invoice\App\Models\Invoice;
+use Modules\Loyalty\App\Contracts\LoyaltyCheckoutInterface;
 use Modules\Order\App\Contracts\CheckoutServiceInterface;
 use Modules\Order\App\Contracts\PaymentInitiatorInterface;
+use Modules\Order\App\DTOs\CheckoutResult;
+use Modules\Order\App\DTOs\PaymentInitiationResult;
 use Modules\Order\App\Enums\OrderStatus;
 use Modules\Order\App\Enums\PaymentStatus;
 use Modules\Order\App\Enums\ShippingStatus;
+use Modules\Order\App\Exceptions\CheckoutPaymentException;
 use Modules\Order\App\Exceptions\CheckoutValidationException;
 use Modules\Order\App\Models\Order;
 use Modules\Order\App\Models\OrderItem;
@@ -35,12 +43,13 @@ use Modules\Vendor\App\Models\Vendor;
 use Tests\TestCase;
 
 /**
- * 079-multi-vendor-checkout: checkout() now returns an Invoice (the
- * umbrella document for 1..N vendor-split orders), not an Order — every
- * assertion here that used to read directly off the returned model now
- * drills into `$invoice->orders->first()` for the (still N=1, single-vendor
- * cart) order-level detail. `Modules/Order/Tests/Feature/
- * MultiVendorCheckoutSplitsOrdersTest.php` covers the genuinely N>1 case.
+ * 079-multi-vendor-checkout: checkout() returns a CheckoutResult wrapping
+ * the umbrella Invoice for 1..N vendor-split orders — every assertion here
+ * drills into `$result->invoice->orders` for order-level detail.
+ *
+ * Payment is bound by the Payment module in the test app; tests that need
+ * the "port unbound" path unset the binding explicitly, and tests that need
+ * a deterministic gateway answer bind a mock initiator.
  */
 class CheckoutServiceTest extends TestCase
 {
@@ -70,26 +79,29 @@ class CheckoutServiceTest extends TestCase
 
     public function test_happy_path_checkout_creates_invoice_and_order_with_immutable_snapshot(): void
     {
-        // Arrange: create an active cart with items
         $variant = $this->createActiveVariant($this->tenantId);
         $cart = $this->createCartWithItem($this->userId, $this->tenantId, $variant, 2, '10.00');
 
         $checkoutData = $this->validCheckoutData();
 
-        // Bind mock inventory service that allows all reservations
         $this->app->bind(InventoryServiceInterface::class, $this->mockInventoryService());
+        $this->bindPaymentInitiator();
 
         $checkoutService = $this->app->make(CheckoutServiceInterface::class);
 
-        // Act
-        $invoice = $checkoutService->checkout(
+        $result = $checkoutService->checkout(
             $this->userId,
             $this->tenantId,
             'idem-key-unique-001',
             $checkoutData,
         );
 
-        // Assert: invoice created, single-vendor cart -> exactly one order
+        $this->assertInstanceOf(CheckoutResult::class, $result);
+        $this->assertTrue($result->created);
+        $this->assertFalse($result->paymentUnavailable);
+        $this->assertInstanceOf(PaymentInitiationResult::class, $result->payment);
+
+        $invoice = $result->invoice;
         $this->assertInstanceOf(Invoice::class, $invoice);
         $this->assertCount(1, $invoice->orders);
 
@@ -97,54 +109,167 @@ class CheckoutServiceTest extends TestCase
         $this->assertEquals(OrderStatus::PENDING, $order->status);
         $this->assertEquals(PaymentStatus::PENDING, $order->payment_status);
         $this->assertEquals(ShippingStatus::PENDING, $order->shipping_status);
-        $this->assertSame($invoice->id, $order->invoice_id);
+        $this->assertSame((int) $invoice->id, (int) $order->invoice_id);
         $this->assertNotNull($order->placed_at);
 
-        // Assert: order items snapshot created
         $this->assertCount(1, $order->items);
         $item = $order->items->first();
         $this->assertEquals((int) $variant->id, (int) $item->variant_id);
         $this->assertEquals(2, (int) $item->quantity);
 
-        // Assert: address snapshots created
         $this->assertCount(2, $order->addresses);
         $types = $order->addresses->pluck('type')->toArray();
         $this->assertContains('shipping', $types);
         $this->assertContains('billing', $types);
 
-        // Assert: invoice totals equal the sum of its (one) order's totals
         $this->assertSame((string) $order->grand_total, (string) $invoice->grand_total);
     }
 
     // -----------------------------------------------------------------
-    // Idempotency: replay returns same invoice
+    // Tax: cart_items.tax_amount is PER-UNIT and must be multiplied by qty
     // -----------------------------------------------------------------
 
-    public function test_idempotency_replay_returns_same_invoice(): void
+    public function test_tax_total_multiplies_per_unit_tax_by_quantity(): void
     {
         $variant = $this->createActiveVariant($this->tenantId);
-        $cart = $this->createCartWithItem($this->userId, $this->tenantId, $variant, 1, '25.00');
+        $this->createCartWithItem($this->userId, $this->tenantId, $variant, 3, '10.00', '1.50');
+
+        $this->app->bind(InventoryServiceInterface::class, $this->mockInventoryService());
+        $this->bindPaymentInitiator();
+
+        $result = $this->app->make(CheckoutServiceInterface::class)
+            ->checkout($this->userId, $this->tenantId, 'idem-tax-qty', $this->validCheckoutData());
+
+        $order = $result->invoice->orders->first();
+
+        // 3 units × 1.50 per-unit tax = 4.50 on the order...
+        $this->assertSame('4.50', (string) $order->tax_total);
+        $this->assertSame('30.00', (string) $order->subtotal);
+        $this->assertSame('34.50', (string) $order->grand_total);
+        $this->assertSame('4.50', (string) $result->invoice->tax_total);
+
+        // ...while the order item keeps the PER-UNIT figure (Invoice/Refund
+        // multiply by quantity themselves).
+        $this->assertSame('1.50', (string) $order->items->first()->tax_amount);
+    }
+
+    // -----------------------------------------------------------------
+    // Allocation invariant: SUM(order.grand_total) === cart grand_total
+    // even when the loyalty adjustment exceeds one group's subtotal
+    // -----------------------------------------------------------------
+
+    public function test_loyalty_adjustment_larger_than_a_group_subtotal_still_sums_to_cart_grand_total(): void
+    {
+        $vendorA = Vendor::factory()->create();
+        $vendorB = Vendor::factory()->create();
+
+        $variantA = $this->createActiveVariant($this->tenantId, (int) $vendorA->id);
+        $variantB = $this->createActiveVariant($this->tenantId, (int) $vendorB->id);
+
+        $cart = $this->createEmptyCart();
+        $this->addLine($cart, $variantA, 1, '10.00');
+        $this->addLine($cart, $variantB, 1, '20.00');
+
+        // Cart grand total is 30.00; a 25.00 loyalty adjustment is larger
+        // than vendor A's entire 10.00 subtotal.
+        $loyalty = $this->createMock(LoyaltyCheckoutInterface::class);
+        $loyalty->method('activeAdjustmentForCart')->willReturn('25.00');
+        $this->app->instance(LoyaltyCheckoutInterface::class, $loyalty);
+
+        $this->app->bind(InventoryServiceInterface::class, $this->mockInventoryService());
+        $this->bindPaymentInitiator();
+
+        $result = $this->app->make(CheckoutServiceInterface::class)
+            ->checkout($this->userId, $this->tenantId, 'idem-loyalty-alloc', $this->validCheckoutData());
+
+        $orders = $result->invoice->orders;
+        $this->assertCount(2, $orders);
+
+        $sumGrand = $orders->reduce(
+            fn (string $carry, Order $order): string => bcadd($carry, (string) $order->grand_total, 2),
+            '0.00',
+        );
+        $sumDiscount = $orders->reduce(
+            fn (string $carry, Order $order): string => bcadd($carry, (string) $order->discount_total, 2),
+            '0.00',
+        );
+
+        // 30.00 − 25.00 = 5.00, to the cent, across both orders.
+        $this->assertSame('5.00', $sumGrand);
+        $this->assertSame('25.00', $sumDiscount);
+        $this->assertSame('5.00', (string) $result->invoice->grand_total);
+
+        foreach ($orders as $order) {
+            $this->assertGreaterThanOrEqual(0, bccomp((string) $order->grand_total, '0.00', 2));
+            // No group is discounted below zero: grand = subtotal − discount.
+            $this->assertSame(
+                (string) $order->grand_total,
+                bcsub((string) $order->subtotal, (string) $order->discount_total, 2),
+            );
+        }
+    }
+
+    public function test_coupon_discount_is_allocated_across_orders_not_hard_coded_to_zero(): void
+    {
+        $vendorA = Vendor::factory()->create();
+        $vendorB = Vendor::factory()->create();
+
+        $variantA = $this->createActiveVariant($this->tenantId, (int) $vendorA->id);
+        $variantB = $this->createActiveVariant($this->tenantId, (int) $vendorB->id);
+
+        $cart = $this->createEmptyCart(['coupon_discount' => '6.00']);
+        $this->addLine($cart, $variantA, 1, '10.00');
+        $this->addLine($cart, $variantB, 1, '20.00');
+
+        $this->app->bind(InventoryServiceInterface::class, $this->mockInventoryService());
+        $this->bindPaymentInitiator();
+
+        $result = $this->app->make(CheckoutServiceInterface::class)
+            ->checkout($this->userId, $this->tenantId, 'idem-coupon-alloc', $this->validCheckoutData());
+
+        $orders = $result->invoice->orders->sortBy('subtotal')->values();
+
+        $this->assertSame('2.00', (string) $orders[0]->coupon_discount);
+        $this->assertSame('4.00', (string) $orders[1]->coupon_discount);
+        $this->assertSame('8.00', (string) $orders[0]->grand_total);
+        $this->assertSame('16.00', (string) $orders[1]->grand_total);
+        $this->assertSame('24.00', (string) $result->invoice->grand_total);
+    }
+
+    // -----------------------------------------------------------------
+    // Idempotency: replay returns same invoice, created = false
+    // -----------------------------------------------------------------
+
+    public function test_idempotency_replay_returns_same_invoice_with_created_false(): void
+    {
+        $variant = $this->createActiveVariant($this->tenantId);
+        $this->createCartWithItem($this->userId, $this->tenantId, $variant, 1, '25.00');
 
         $checkoutData = $this->validCheckoutData();
         $idempotencyKey = 'idem-key-replay-test';
 
         $this->app->bind(InventoryServiceInterface::class, $this->mockInventoryService());
 
+        // The gateway must be hit exactly once — a replay never re-initiates.
+        $initiator = $this->createMock(PaymentInitiatorInterface::class);
+        $initiator->expects($this->once())
+            ->method('initiate')
+            ->willReturn(new PaymentInitiationResult('awaiting_confirmation'));
+        $this->app->instance(PaymentInitiatorInterface::class, $initiator);
+
         $checkoutService = $this->app->make(CheckoutServiceInterface::class);
 
-        // First call
-        $invoice1 = $checkoutService->checkout($this->userId, $this->tenantId, $idempotencyKey, $checkoutData);
-        $invoice1Id = (int) $invoice1->id;
+        $first = $checkoutService->checkout($this->userId, $this->tenantId, $idempotencyKey, $checkoutData);
+        $this->assertTrue($first->created);
 
-        // Second call with same key
-        $invoice2 = $checkoutService->checkout($this->userId, $this->tenantId, $idempotencyKey, $checkoutData);
+        $replay = $checkoutService->checkout($this->userId, $this->tenantId, $idempotencyKey, $checkoutData);
 
-        // Assert: same invoice returned
-        $this->assertEquals($invoice1Id, (int) $invoice2->id);
-        $this->assertEquals($idempotencyKey, $invoice2->idempotency_key);
+        $this->assertFalse($replay->created);
+        $this->assertFalse($replay->paymentUnavailable);
+        $this->assertEquals((int) $first->invoice->id, (int) $replay->invoice->id);
+        $this->assertEquals($idempotencyKey, $replay->invoice->idempotency_key);
+        $this->assertTrue($replay->invoice->relationLoaded('orders'));
 
-        // Assert: no second invoice created (idempotency now lives on
-        // Invoice, not Order — see 079's Implementation Status note)
         $invoiceCount = Invoice::where('tenant_id', $this->tenantId)
             ->where('user_id', $this->userId)
             ->where('idempotency_key', $idempotencyKey)
@@ -163,7 +288,6 @@ class CheckoutServiceTest extends TestCase
 
         $checkoutData = $this->validCheckoutData();
 
-        // Bind mock inventory service that throws InsufficientStockException
         $mockInventory = $this->createMock(InventoryServiceInterface::class);
         $mockInventory->method('reserve')
             ->willThrowException(new InsufficientStockException(
@@ -175,24 +299,17 @@ class CheckoutServiceTest extends TestCase
 
         $checkoutService = $this->app->make(CheckoutServiceInterface::class);
 
-        // Act + Assert: should throw
         $this->expectException(InsufficientStockException::class);
 
         try {
             $checkoutService->checkout($this->userId, $this->tenantId, 'idem-stock-fail', $checkoutData);
         } finally {
-            // Assert: no order row created (transaction rolled back)
-            $orderCount = Order::where('tenant_id', $this->tenantId)
-                ->where('user_id', $this->userId)
-                ->count();
-            $this->assertEquals(0, $orderCount);
-
-            // Assert: no order items created
-            $itemCount = OrderItem::count();
-            $this->assertEquals(0, $itemCount);
-
-            // Assert: no invoice created either
+            $this->assertEquals(0, Order::where('tenant_id', $this->tenantId)->where('user_id', $this->userId)->count());
+            $this->assertEquals(0, OrderItem::count());
             $this->assertEquals(0, Invoice::where('tenant_id', $this->tenantId)->count());
+
+            // The cart is untouched by the rolled-back transaction.
+            $this->assertEquals(1, $cart->items()->count());
         }
     }
 
@@ -203,67 +320,110 @@ class CheckoutServiceTest extends TestCase
     public function test_order_totals_are_immutable_after_creation(): void
     {
         $variant = $this->createActiveVariant($this->tenantId);
-        $cart = $this->createCartWithItem($this->userId, $this->tenantId, $variant, 3, '15.00');
+        $this->createCartWithItem($this->userId, $this->tenantId, $variant, 3, '15.00');
 
-        $checkoutData = $this->validCheckoutData();
         $this->app->bind(InventoryServiceInterface::class, $this->mockInventoryService());
+        $this->bindPaymentInitiator();
 
-        $checkoutService = $this->app->make(CheckoutServiceInterface::class);
-        $invoice = $checkoutService->checkout($this->userId, $this->tenantId, 'idem-immutability', $checkoutData);
-        $order = $invoice->orders->first();
+        $result = $this->app->make(CheckoutServiceInterface::class)
+            ->checkout($this->userId, $this->tenantId, 'idem-immutability', $this->validCheckoutData());
+        $order = $result->invoice->orders->first();
 
         $originalGrandTotal = (string) $order->grand_total;
 
-        // The OrderService should never expose a totals mutation method.
         $this->assertFalse(
             method_exists($order, 'updateTotals'),
             'Order model must not expose a totals mutation method.',
         );
 
-        // Re-fetch and verify unchanged
         $order->refresh();
         $this->assertEquals($originalGrandTotal, (string) $order->grand_total);
     }
 
     // -----------------------------------------------------------------
-    // Payment degrade: invoice + order persist in pending status when
-    // payment unbound
+    // Cart lifecycle
+    // -----------------------------------------------------------------
+
+    public function test_cart_is_cleared_after_successful_checkout(): void
+    {
+        $variant = $this->createActiveVariant($this->tenantId);
+        $cart = $this->createCartWithItem($this->userId, $this->tenantId, $variant, 2, '10.00');
+        $cart->forceFill([
+            'coupon_code' => 'SAVE5',
+            'coupon_discount' => '5.00',
+            'subtotal' => '20.00',
+            'discount_total' => '5.00',
+            'grand_total' => '15.00',
+            'expires_at' => now()->addHour(),
+        ])->save();
+
+        // The real Coupon module is bound; stand in for it so the stamped
+        // code is accepted rather than refused as unknown.
+        $redemptions = $this->createMock(CouponRedemptionServiceInterface::class);
+        $redemptions->method('redeem')
+            ->willReturn(CouponRedemptionResult::redeemed(new CouponRedemption, '5.00'));
+        $this->app->instance(CouponRedemptionServiceInterface::class, $redemptions);
+
+        $this->app->bind(InventoryServiceInterface::class, $this->mockInventoryService());
+        $this->bindPaymentInitiator();
+
+        $this->app->make(CheckoutServiceInterface::class)
+            ->checkout($this->userId, $this->tenantId, 'idem-cart-clear', $this->validCheckoutData());
+
+        $cart->refresh();
+
+        $this->assertSame(0, $cart->items()->count());
+        $this->assertNull($cart->coupon_id);
+        $this->assertNull($cart->coupon_code);
+        $this->assertSame('0.00', (string) $cart->coupon_discount);
+        $this->assertSame('0.00', (string) $cart->subtotal);
+        $this->assertSame('0.00', (string) $cart->discount_total);
+        $this->assertSame('0.00', (string) $cart->grand_total);
+        $this->assertTrue($cart->expires_at->greaterThan(now()->addHours(2)));
+    }
+
+    public function test_expired_cart_is_rejected(): void
+    {
+        $variant = $this->createActiveVariant($this->tenantId);
+        $cart = $this->createCartWithItem($this->userId, $this->tenantId, $variant, 1, '10.00');
+        $cart->forceFill(['expires_at' => now()->subDay()])->save();
+
+        $this->app->bind(InventoryServiceInterface::class, $this->mockInventoryService());
+
+        $this->expectException(CheckoutValidationException::class);
+        $this->expectExceptionMessage('Cart has expired.');
+
+        try {
+            $this->app->make(CheckoutServiceInterface::class)
+                ->checkout($this->userId, $this->tenantId, 'idem-expired', $this->validCheckoutData());
+        } finally {
+            $this->assertEquals(0, Invoice::where('tenant_id', $this->tenantId)->count());
+            $this->assertEquals(0, Order::where('tenant_id', $this->tenantId)->count());
+        }
+    }
+
+    // -----------------------------------------------------------------
+    // Payment: unbound port degrades; bound port receives payment_method;
+    // gateway failure surfaces only after the invoice is committed
     // -----------------------------------------------------------------
 
     public function test_payment_unbound_creates_invoice_and_order_in_pending_status(): void
     {
         $variant = $this->createActiveVariant($this->tenantId);
-        $cart = $this->createCartWithItem($this->userId, $this->tenantId, $variant, 1, '50.00');
+        $this->createCartWithItem($this->userId, $this->tenantId, $variant, 1, '50.00');
 
-        $checkoutData = $this->validCheckoutData();
-
-        // Bind inventory but NOT payment
         $this->app->bind(InventoryServiceInterface::class, $this->mockInventoryService());
+        $this->unbindPaymentInitiator();
 
-        // Ensure PaymentInitiatorInterface is NOT bound (default in tests)
-        $this->app->forgetInstance(PaymentInitiatorInterface::class);
+        $result = $this->app->make(CheckoutServiceInterface::class)
+            ->checkout($this->userId, $this->tenantId, 'idem-pay-degrade', $this->validCheckoutData());
 
-        $checkoutService = $this->app->make(CheckoutServiceInterface::class);
+        // Reported, not thrown: the invoice + orders are committed and the
+        // controller maps this flag to 503.
+        $this->assertTrue($result->created);
+        $this->assertTrue($result->paymentUnavailable);
+        $this->assertNull($result->payment);
 
-        // Act: the invoice + order are committed, then
-        // FeatureUnavailableException is raised AFTER the transaction so the
-        // caller is never told the checkout succeeded when no payment was
-        // initiated (module doc §8 step 8). The exception must not roll the
-        // invoice/order back.
-        try {
-            $checkoutService->checkout(
-                $this->userId,
-                $this->tenantId,
-                'idem-pay-degrade',
-                $checkoutData,
-            );
-
-            $this->fail('Expected FeatureUnavailableException when PaymentInitiatorInterface is unbound.');
-        } catch (FeatureUnavailableException $e) {
-            $this->assertSame('payment', $e->feature);
-        }
-
-        // Assert: invoice + order survived the exception (NOT rolled back)
         $this->assertDatabaseHas('invoices', [
             'tenant_id' => $this->tenantId,
             'user_id' => $this->userId,
@@ -277,43 +437,151 @@ class CheckoutServiceTest extends TestCase
             'payment_status' => PaymentStatus::PENDING->value,
         ]);
 
-        $invoice = Invoice::where('idempotency_key', 'idem-pay-degrade')->firstOrFail();
-        $order = $invoice->orders->first();
-
-        // Assert: items and addresses persisted too
+        $order = $result->invoice->orders->first();
         $this->assertCount(1, $order->items);
         $this->assertCount(2, $order->addresses);
     }
 
-    public function test_payment_unbound_replay_returns_original_invoice_without_throwing(): void
+    public function test_payment_unbound_replay_returns_original_invoice(): void
     {
         $variant = $this->createActiveVariant($this->tenantId);
-        $cart = $this->createCartWithItem($this->userId, $this->tenantId, $variant, 1, '50.00');
-
-        $checkoutData = $this->validCheckoutData();
+        $this->createCartWithItem($this->userId, $this->tenantId, $variant, 1, '50.00');
 
         $this->app->bind(InventoryServiceInterface::class, $this->mockInventoryService());
-        $this->app->forgetInstance(PaymentInitiatorInterface::class);
+        $this->unbindPaymentInitiator();
 
         $checkoutService = $this->app->make(CheckoutServiceInterface::class);
 
-        // First call: creates the invoice + order, then signals payment
-        // unavailability.
+        $first = $checkoutService->checkout($this->userId, $this->tenantId, 'idem-replay', $this->validCheckoutData());
+        $this->assertTrue($first->paymentUnavailable);
+
+        $replay = $checkoutService->checkout($this->userId, $this->tenantId, 'idem-replay', $this->validCheckoutData());
+
+        $this->assertFalse($replay->created);
+        $this->assertFalse($replay->paymentUnavailable);
+        $this->assertNull($replay->payment);
+        $this->assertSame('idem-replay', $replay->invoice->idempotency_key);
+        $this->assertEquals(OrderStatus::PENDING, $replay->invoice->orders->first()->status);
+        $this->assertSame(1, Invoice::where('idempotency_key', 'idem-replay')->count());
+    }
+
+    public function test_payment_method_is_passed_through_to_the_payment_port(): void
+    {
+        $variant = $this->createActiveVariant($this->tenantId);
+        $this->createCartWithItem($this->userId, $this->tenantId, $variant, 1, '50.00');
+
+        $this->app->bind(InventoryServiceInterface::class, $this->mockInventoryService());
+
+        $initiator = $this->createMock(PaymentInitiatorInterface::class);
+        $initiator->expects($this->once())
+            ->method('initiate')
+            ->with($this->isInstanceOf(Invoice::class), 'cod')
+            ->willReturn(new PaymentInitiationResult('awaiting_confirmation', null, 'proof_required'));
+        $this->app->instance(PaymentInitiatorInterface::class, $initiator);
+
+        $result = $this->app->make(CheckoutServiceInterface::class)
+            ->checkout(
+                $this->userId,
+                $this->tenantId,
+                'idem-payment-method',
+                $this->validCheckoutData(['payment_method' => 'cod']),
+            );
+
+        $this->assertSame('awaiting_confirmation', $result->payment?->status);
+        $this->assertSame('proof_required', $result->payment?->gatewayReference);
+    }
+
+    public function test_payment_port_failure_surfaces_after_invoice_is_committed(): void
+    {
+        $variant = $this->createActiveVariant($this->tenantId);
+        $this->createCartWithItem($this->userId, $this->tenantId, $variant, 1, '50.00');
+
+        $this->app->bind(InventoryServiceInterface::class, $this->mockInventoryService());
+
+        $initiator = $this->createMock(PaymentInitiatorInterface::class);
+        $initiator->method('initiate')
+            ->willThrowException(new \RuntimeException('No payment gateway is configured for this tenant.'));
+        $this->app->instance(PaymentInitiatorInterface::class, $initiator);
+
         try {
-            $checkoutService->checkout($this->userId, $this->tenantId, 'idem-replay', $checkoutData);
-        } catch (FeatureUnavailableException) {
-            // expected
+            $this->app->make(CheckoutServiceInterface::class)
+                ->checkout($this->userId, $this->tenantId, 'idem-gateway-fail', $this->validCheckoutData());
+
+            $this->fail('Expected CheckoutPaymentException when the payment port throws.');
+        } catch (CheckoutPaymentException $e) {
+            $this->assertSame('No payment gateway is configured for this tenant.', $e->getMessage());
+            $this->assertSame('idem-gateway-fail', $e->invoice->idempotency_key);
         }
 
-        // Replay: returns the existing invoice without re-attempting
-        // payment, so it must NOT raise — otherwise a client could never
-        // retrieve the invoice its first request created.
-        $replay = $checkoutService->checkout($this->userId, $this->tenantId, 'idem-replay', $checkoutData);
+        // The invoice and its order survived — the gateway ran after commit.
+        $this->assertDatabaseHas('invoices', ['idempotency_key' => 'idem-gateway-fail']);
+        $this->assertSame(1, Order::where('tenant_id', $this->tenantId)->count());
+    }
 
-        $this->assertInstanceOf(Invoice::class, $replay);
-        $this->assertSame('idem-replay', $replay->idempotency_key);
-        $this->assertEquals(OrderStatus::PENDING, $replay->orders->first()->status);
-        $this->assertSame(1, Invoice::where('idempotency_key', 'idem-replay')->count());
+    // -----------------------------------------------------------------
+    // Coupon redemption (once per checkout, re-validated)
+    // -----------------------------------------------------------------
+
+    public function test_coupon_is_redeemed_once_against_the_first_order(): void
+    {
+        $vendorA = Vendor::factory()->create();
+        $vendorB = Vendor::factory()->create();
+
+        $cart = $this->createEmptyCart(['coupon_code' => 'SAVE10', 'coupon_discount' => '3.00']);
+        $this->addLine($cart, $this->createActiveVariant($this->tenantId, (int) $vendorA->id), 1, '10.00');
+        $this->addLine($cart, $this->createActiveVariant($this->tenantId, (int) $vendorB->id), 1, '20.00');
+
+        $redemptions = $this->createMock(CouponRedemptionServiceInterface::class);
+        $redemptions->expects($this->once())
+            ->method('redeem')
+            ->with(
+                'SAVE10',
+                $this->callback(fn (CouponCartContext $ctx): bool => $ctx->tenantId === $this->tenantId
+                    && $ctx->userId === $this->userId
+                    && $ctx->subtotal === '30.00'
+                    && count($ctx->productIds) === 2),
+                $this->callback(fn ($orderId): bool => is_int($orderId) && $orderId > 0),
+            )
+            ->willReturn(CouponRedemptionResult::redeemed(new CouponRedemption, '3.00'));
+        $this->app->instance(CouponRedemptionServiceInterface::class, $redemptions);
+
+        $this->app->bind(InventoryServiceInterface::class, $this->mockInventoryService());
+        $this->bindPaymentInitiator();
+
+        $result = $this->app->make(CheckoutServiceInterface::class)
+            ->checkout($this->userId, $this->tenantId, 'idem-coupon-redeem', $this->validCheckoutData());
+
+        $this->assertCount(2, $result->invoice->orders);
+        $this->assertSame('27.00', (string) $result->invoice->grand_total);
+    }
+
+    public function test_refused_coupon_aborts_checkout_with_reason(): void
+    {
+        $variant = $this->createActiveVariant($this->tenantId);
+        $cart = $this->createCartWithItem($this->userId, $this->tenantId, $variant, 1, '10.00');
+        $cart->forceFill(['coupon_code' => 'EXPIRED1', 'coupon_discount' => '2.00'])->save();
+
+        $redemptions = $this->createMock(CouponRedemptionServiceInterface::class);
+        $redemptions->method('redeem')
+            ->willReturn(CouponRedemptionResult::refused(CouponRejectionReason::EXPIRED));
+        $this->app->instance(CouponRedemptionServiceInterface::class, $redemptions);
+
+        $this->app->bind(InventoryServiceInterface::class, $this->mockInventoryService());
+
+        try {
+            $this->app->make(CheckoutServiceInterface::class)
+                ->checkout($this->userId, $this->tenantId, 'idem-coupon-refused', $this->validCheckoutData());
+
+            $this->fail('Expected CheckoutValidationException for a refused coupon.');
+        } catch (CheckoutValidationException $e) {
+            $this->assertSame(CouponRejectionReason::EXPIRED->value, $e->errors['reason_code']);
+            $this->assertArrayHasKey('coupon_code', $e->errors);
+        }
+
+        // Everything rolled back — including the cart's lines.
+        $this->assertEquals(0, Order::where('tenant_id', $this->tenantId)->count());
+        $this->assertEquals(0, Invoice::where('tenant_id', $this->tenantId)->count());
+        $this->assertEquals(1, $cart->items()->count());
     }
 
     // -----------------------------------------------------------------
@@ -322,31 +590,19 @@ class CheckoutServiceTest extends TestCase
 
     public function test_empty_cart_rejects_checkout(): void
     {
-        $cart = Cart::create([
-            'tenant_id' => $this->tenantId,
-            'user_id' => $this->userId,
-            'currency_id' => 1,
-            'subtotal' => 0,
-            'discount_total' => 0,
-            'tax_total' => 0,
-            'grand_total' => 0,
-            'expires_at' => now()->addDays(7),
-        ]);
+        $this->createEmptyCart();
 
-        $checkoutData = $this->validCheckoutData();
         $this->app->bind(InventoryServiceInterface::class, $this->mockInventoryService());
-
-        $checkoutService = $this->app->make(CheckoutServiceInterface::class);
 
         $this->expectException(CheckoutValidationException::class);
         $this->expectExceptionMessage('Cart is empty.');
 
-        $checkoutService->checkout($this->userId, $this->tenantId, 'idem-empty', $checkoutData);
+        $this->app->make(CheckoutServiceInterface::class)
+            ->checkout($this->userId, $this->tenantId, 'idem-empty', $this->validCheckoutData());
     }
 
     // -----------------------------------------------------------------
-    // Multi-vendor: still exercised here at the smoke-test level; the full
-    // matrix lives in MultiVendorCheckoutSplitsOrdersTest.
+    // Multi-vendor: two orders under one invoice, consecutive order numbers
     // -----------------------------------------------------------------
 
     public function test_two_vendor_cart_produces_two_orders_under_one_invoice(): void
@@ -354,43 +610,16 @@ class CheckoutServiceTest extends TestCase
         $vendorA = Vendor::factory()->create();
         $vendorB = Vendor::factory()->create();
 
-        $variantA = $this->createActiveVariant($this->tenantId, (int) $vendorA->id);
-        $variantB = $this->createActiveVariant($this->tenantId, (int) $vendorB->id);
+        $cart = $this->createEmptyCart();
+        $this->addLine($cart, $this->createActiveVariant($this->tenantId, (int) $vendorA->id), 1, '10.00');
+        $this->addLine($cart, $this->createActiveVariant($this->tenantId, (int) $vendorB->id), 1, '20.00');
 
-        $cart = Cart::create([
-            'tenant_id' => $this->tenantId,
-            'user_id' => $this->userId,
-            'currency_id' => 1,
-            'subtotal' => '0.00',
-            'discount_total' => '0.00',
-            'tax_total' => '0.00',
-            'grand_total' => '0.00',
-            'expires_at' => now()->addDays(7),
-        ]);
-
-        CartItem::create([
-            'cart_id' => $cart->id,
-            'tenant_id' => $this->tenantId,
-            'variant_id' => $variantA->id,
-            'quantity' => 1,
-            'unit_price' => '10.00',
-            'line_total' => '10.00',
-        ]);
-
-        CartItem::create([
-            'cart_id' => $cart->id,
-            'tenant_id' => $this->tenantId,
-            'variant_id' => $variantB->id,
-            'quantity' => 1,
-            'unit_price' => '20.00',
-            'line_total' => '20.00',
-        ]);
-
-        $checkoutData = $this->validCheckoutData();
         $this->app->bind(InventoryServiceInterface::class, $this->mockInventoryService());
+        $this->bindPaymentInitiator();
 
-        $checkoutService = $this->app->make(CheckoutServiceInterface::class);
-        $invoice = $checkoutService->checkout($this->userId, $this->tenantId, 'idem-two-vendor', $checkoutData);
+        $result = $this->app->make(CheckoutServiceInterface::class)
+            ->checkout($this->userId, $this->tenantId, 'idem-two-vendor', $this->validCheckoutData());
+        $invoice = $result->invoice;
 
         $this->assertCount(2, $invoice->orders);
 
@@ -404,6 +633,11 @@ class CheckoutServiceTest extends TestCase
             '0.00',
         );
         $this->assertSame($sumGrandTotal, (string) $invoice->grand_total);
+
+        // One tenant lock + one COUNT hands out consecutive sequence numbers.
+        $prefix = str_pad((string) $this->tenantId, 3, '0', STR_PAD_LEFT).'-'.now()->format('Ym').'-';
+        $numbers = $invoice->orders->pluck('order_number')->sort()->values()->all();
+        $this->assertSame([$prefix.'00001', $prefix.'00002'], $numbers);
     }
 
     // -----------------------------------------------------------------
@@ -425,7 +659,34 @@ class CheckoutServiceTest extends TestCase
         ]);
     }
 
-    protected function createCartWithItem(int $userId, int $tenantId, ProductVariant $variant, int $qty, string $unitPrice): Cart
+    protected function createEmptyCart(array $overrides = []): Cart
+    {
+        return Cart::create(array_merge([
+            'tenant_id' => $this->tenantId,
+            'user_id' => $this->userId,
+            'currency_id' => 1,
+            'subtotal' => '0.00',
+            'discount_total' => '0.00',
+            'tax_total' => '0.00',
+            'grand_total' => '0.00',
+            'expires_at' => now()->addDays(7),
+        ], $overrides));
+    }
+
+    protected function addLine(Cart $cart, ProductVariant $variant, int $qty, string $unitPrice, string $unitTax = '0.00'): CartItem
+    {
+        return CartItem::create([
+            'cart_id' => $cart->id,
+            'tenant_id' => $cart->tenant_id,
+            'variant_id' => $variant->id,
+            'quantity' => $qty,
+            'unit_price' => $unitPrice,
+            'tax_amount' => $unitTax,
+            'line_total' => bcmul($unitPrice, (string) $qty, 2),
+        ]);
+    }
+
+    protected function createCartWithItem(int $userId, int $tenantId, ProductVariant $variant, int $qty, string $unitPrice, string $unitTax = '0.00'): Cart
     {
         $cart = Cart::create([
             'tenant_id' => $tenantId,
@@ -438,21 +699,14 @@ class CheckoutServiceTest extends TestCase
             'expires_at' => now()->addDays(7),
         ]);
 
-        CartItem::create([
-            'cart_id' => $cart->id,
-            'tenant_id' => $tenantId,
-            'variant_id' => $variant->id,
-            'quantity' => $qty,
-            'unit_price' => $unitPrice,
-            'line_total' => bcmul($unitPrice, (string) $qty, 2),
-        ]);
+        $this->addLine($cart, $variant, $qty, $unitPrice, $unitTax);
 
         return $cart->load('items');
     }
 
-    protected function validCheckoutData(): array
+    protected function validCheckoutData(array $overrides = []): array
     {
-        return [
+        return array_merge([
             'shipping_method_id' => 1,
             'shipping_address' => [
                 'first_name' => 'John',
@@ -476,7 +730,28 @@ class CheckoutServiceTest extends TestCase
                 'country' => 'EG',
                 'postal_code' => '12345',
             ],
-        ];
+        ], $overrides);
+    }
+
+    /**
+     * Bind a deterministic payment initiator so checkout never reaches a
+     * real gateway in these tests.
+     */
+    protected function bindPaymentInitiator(string $status = 'requires_action'): void
+    {
+        $initiator = $this->createMock(PaymentInitiatorInterface::class);
+        $initiator->method('initiate')
+            ->willReturn(new PaymentInitiationResult($status, 'https://gateway.test/pay', 'ref-123'));
+        $this->app->instance(PaymentInitiatorInterface::class, $initiator);
+    }
+
+    /**
+     * Remove the Payment module's binding entirely so the container throws
+     * BindingResolutionException for the port ("051 not shipped" path).
+     */
+    protected function unbindPaymentInitiator(): void
+    {
+        unset($this->app[PaymentInitiatorInterface::class]);
     }
 
     protected function mockInventoryService(): object

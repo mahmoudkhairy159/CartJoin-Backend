@@ -8,15 +8,15 @@ use App\Contracts\Tenancy\TenantContextInterface;
 use App\Traits\ApiResponseTrait;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Modules\Invoice\App\Contracts\InvoiceServiceInterface;
 use Modules\Invoice\App\Http\Resources\Vendor\Invoice\InvoiceCollection;
-use Modules\Invoice\App\Repositories\InvoiceRepository;
 
 class InvoiceController
 {
     use ApiResponseTrait;
 
     public function __construct(
-        protected readonly InvoiceRepository $invoiceRepository,
+        protected readonly InvoiceServiceInterface $invoiceService,
     ) {}
 
     /**
@@ -24,14 +24,15 @@ class InvoiceController
      * invoice_items.vendor_id + the active tenant workspace resolved by
      * ResolveVendorTenantMiddleware, which also enforces the `approved`
      * tenant_vendors link). Response redacts buyer email/phone
-     * (Vendor\Invoice\InvoiceResource, REQ-078-013).
+     * (Vendor\Invoice\BaseInvoiceResource via InvoiceCollection,
+     * REQ-078-013).
      */
     public function index(Request $request): JsonResponse
     {
         $tenantId = $this->resolveTenantId($request);
         $vendorId = $this->resolveVendorId();
 
-        $paginator = $this->invoiceRepository->listForVendor(
+        $paginator = $this->invoiceService->listForVendor(
             $vendorId,
             $tenantId,
             $request->query(),

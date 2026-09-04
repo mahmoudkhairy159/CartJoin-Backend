@@ -169,20 +169,7 @@ class CartService extends BaseService implements CartContextInterface, CartServi
         // Lazy expiry-reset on read: clear items and refresh expires_at so the
         // buyer sees an empty cart instead of stale lines.
         if ($cart->isExpired()) {
-            DB::transaction(function () use ($cart) {
-                $cart->items()->delete();
-                $cart->forceFill([
-                    'subtotal' => 0,
-                    'discount_total' => 0,
-                    'tax_total' => 0,
-                    'grand_total' => 0,
-                    'coupon_id' => null,
-                    'coupon_code' => null,
-                    'coupon_discount' => 0,
-                    'expires_at' => now()->addDays((int) config('cart.expiry_days', 7)),
-                ])->save();
-            });
-            $cart->refresh();
+            $this->resetCart($cart);
         }
 
         return $this->recalculate($cart)
@@ -666,6 +653,43 @@ class CartService extends BaseService implements CartContextInterface, CartServi
         } catch (BindingResolutionException $e) {
             throw new FeatureUnavailableException('shipping', __('cart::app.cart.shipping-unavailable'), 0, $e);
         }
+    }
+
+    // ---------------------------------------------------------------------
+    // Post-checkout lifecycle
+    // ---------------------------------------------------------------------
+
+    /**
+     * The cart's lines are now immutable order snapshots; the cart itself
+     * becomes an empty, freshly-extended container for the next purchase.
+     * Runs in a (nested) transaction so the caller's rollback undoes it.
+     */
+    public function clearAfterCheckout(Cart $cart): void
+    {
+        $this->resetCart($cart);
+    }
+
+    /**
+     * Shared reset used by lazy expiry (list()) and by checkout: delete all
+     * lines, drop the coupon, zero every total, and extend expires_at.
+     */
+    protected function resetCart(Cart $cart): void
+    {
+        DB::transaction(function () use ($cart) {
+            $cart->items()->delete();
+            $cart->forceFill([
+                'subtotal' => 0,
+                'discount_total' => 0,
+                'tax_total' => 0,
+                'shipping_total' => 0,
+                'grand_total' => 0,
+                'coupon_id' => null,
+                'coupon_code' => null,
+                'coupon_discount' => 0,
+                'expires_at' => now()->addDays((int) config('cart.expiry_days', 7)),
+            ])->save();
+        });
+        $cart->refresh();
     }
 
     // ---------------------------------------------------------------------

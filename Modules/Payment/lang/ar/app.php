@@ -62,6 +62,7 @@ return [
     'notifications' => [
         'proof-rejected-title' => 'تم رفض إثبات الدفع',
         'proof-rejected-message' => 'تم رفض إثبات الدفع الخاص بك للطلب :order للسبب التالي: :reason. يرجى رفع إثبات جديد للمتابعة.',
+        'proof-rejected-invoice-message' => 'تم رفض إثبات الدفع الخاص بك للفاتورة :invoice للسبب التالي: :reason. يرجى رفع إثبات جديد للمتابعة.',
     ],
 
     'payment' => [

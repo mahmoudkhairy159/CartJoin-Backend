@@ -21,6 +21,7 @@ use Modules\Invoice\App\Enums\InvoiceStatus;
 use Modules\Invoice\App\Models\Invoice;
 use Modules\Order\App\Contracts\PaymentInitiatorInterface;
 use Modules\Order\App\DTOs\PaymentInitiationResult;
+use Modules\Order\App\Enums\OrderStatus;
 use Modules\Order\App\Enums\PaymentStatus as OrderPaymentStatus;
 use Modules\Order\App\Models\Order;
 use Modules\Payment\App\Contracts\PaymentGatewayInterface;
@@ -74,6 +75,19 @@ class PaymentService extends BaseService implements PaymentInitiatorInterface, P
             InvoiceStatus::PARTIALLY_CREDITED,
         ], true)) {
             throw new \InvalidArgumentException('This invoice has already been settled and cannot accept a new payment attempt.');
+        }
+
+        // A cancelled invoice (every child order cancelled / explicit
+        // cancel) is dead — collecting against it would charge the buyer
+        // for goods nobody will ship.
+        if ($invoice->status === InvoiceStatus::CANCELLED) {
+            throw new \InvalidArgumentException('This invoice has been cancelled and cannot accept a payment attempt.');
+        }
+
+        // Defence in depth for the same condition when the invoice row
+        // itself lags its orders (the cancellation listener is queued).
+        if (! $invoice->orders()->where('status', '!=', OrderStatus::CANCELLED->value)->exists()) {
+            throw new \InvalidArgumentException('This invoice has no open order left to pay for.');
         }
 
         // Zero-total shortcut — settle immediately via system_credit.
@@ -160,12 +174,15 @@ class PaymentService extends BaseService implements PaymentInitiatorInterface, P
         ]);
 
         // Branch on capabilities()->kind — never provider-name strings.
+        // The single `$externalPaymentDue` computed by initiate() flows all
+        // the way down — intent, gateway payload and payment row must agree
+        // on one amount, so it is never recomputed per step.
         if ($capabilities->kind === GatewayKind::ONLINE) {
-            return $this->initiateOnline($invoice, $gateway, $driver, $intent);
+            return $this->initiateOnline($invoice, $gateway, $driver, $intent, $externalPaymentDue);
         }
 
         // Manual gateway (COD / Bank Transfer)
-        return $this->initiateManual($invoice, $gateway, $driver, $intent);
+        return $this->initiateManual($invoice, $gateway, $driver, $intent, $externalPaymentDue);
     }
 
     public function getActiveMethods(int $tenantId): Collection
@@ -469,14 +486,9 @@ class PaymentService extends BaseService implements PaymentInitiatorInterface, P
                 'confirmed_by_type' => $actorType,
             ], $paymentId);
 
-            // Update the order's payment status.
-            $order = $payment->order;
-            if ($order) {
-                $order->update([
-                    'payment_status' => OrderPaymentStatus::PAID,
-                    'paid_at' => now(),
-                ]);
-            }
+            // Mirror onto every order this payment settles (one for a
+            // legacy payment, N for an invoice-level one).
+            $this->mirrorOrderPaymentStatus($payment, OrderPaymentStatus::PAID, ['paid_at' => now()]);
 
             $paid = $payment->fresh();
 
@@ -524,20 +536,16 @@ class PaymentService extends BaseService implements PaymentInitiatorInterface, P
                 ]),
             ], $paymentId);
 
-            // Revert the order's payment status to awaiting_confirmation.
-            $order = $payment->order;
-            if ($order) {
-                $order->update([
-                    'payment_status' => OrderPaymentStatus::AWAITING_CONFIRMATION,
-                ]);
-            }
+            // Revert every affected order's payment status to
+            // awaiting_confirmation.
+            $this->mirrorOrderPaymentStatus($payment, OrderPaymentStatus::AWAITING_CONFIRMATION);
 
-            // Eager-load `order` before the afterCommit dispatch: the queued
-            // NotifyBuyerOfManualCaptureRejection listener uses SerializesModels,
-            // which only restores relations that were loaded at serialization
-            // time. A bare fresh() would leave `order` unloaded and force a
-            // post-queue lazy load (or a silent no-op if that load fails).
-            $rejected = $payment->fresh(['order']);
+            // Eager-load `order` + `invoice` before the afterCommit dispatch:
+            // the queued NotifyBuyerOfManualCaptureRejection listener uses
+            // SerializesModels, which only restores relations that were
+            // loaded at serialization time. It resolves the buyer through
+            // whichever of the two this payment targets.
+            $rejected = $payment->fresh(['order', 'invoice']);
 
             // The rejected object is no longer referenced by the Payment row
             // (proof_path was just cleared) — delete it once the transaction
@@ -671,6 +679,30 @@ class PaymentService extends BaseService implements PaymentInitiatorInterface, P
     }
 
     /**
+     * Mirror a payment-state change onto `orders.payment_status` for every
+     * order the payment settles — the single order of a legacy payment or
+     * all N child orders of an invoice-level payment
+     * (079-multi-vendor-checkout). One query-builder UPDATE over the id
+     * set; never touches `orders.status` (that state machine belongs to
+     * OrderService via the PaymentSucceeded/PaymentFailed listeners).
+     *
+     * @param  array<string, mixed>  $extra  Additional columns (e.g. paid_at).
+     */
+    protected function mirrorOrderPaymentStatus(Payment $payment, OrderPaymentStatus $status, array $extra = []): void
+    {
+        $orderIds = $payment->affectedOrderIds();
+
+        if ($orderIds === []) {
+            return;
+        }
+
+        Order::query()
+            ->whereIn('id', $orderIds)
+            ->where('tenant_id', (int) $payment->tenant_id)
+            ->update(['payment_status' => $status->value] + $extra);
+    }
+
+    /**
      * Initiate payment through an online gateway (Paymob, Stripe, …).
      *
      * 079-multi-vendor-checkout: takes the umbrella Invoice — one payment
@@ -683,9 +715,13 @@ class PaymentService extends BaseService implements PaymentInitiatorInterface, P
         PaymentGateway $gateway,
         PaymentGatewayInterface $driver,
         PaymentIntent $intent,
+        string $externalPaymentDue,
     ): PaymentInitiationResult {
+        // One eager load serves both address extractors and the buyer email.
+        $invoice->loadMissing(['orders.addresses', 'user']);
+
         $payload = [
-            'amount' => $this->invoiceExternalPaymentDue($invoice),
+            'amount' => $externalPaymentDue,
             'currency' => $this->resolveInvoiceCurrencyCode($invoice),
             'order_reference' => $invoice->invoice_number,
             'shipping_data' => $this->extractInvoiceShippingData($invoice),
@@ -702,20 +738,18 @@ class PaymentService extends BaseService implements PaymentInitiatorInterface, P
         ], $intent->id);
 
         // Create a pending payment row.
-        $this->paymentRepository->create([
+        $payment = $this->paymentRepository->create([
             'tenant_id' => (int) $invoice->tenant_id,
             'invoice_id' => $invoice->id,
             'payment_intent_id' => $intent->id,
             'provider' => $gateway->provider,
-            'amount' => $this->invoiceExternalPaymentDue($invoice),
+            'amount' => $externalPaymentDue,
             'currency_id' => $invoice->currency_id,
             'status' => PaymentStatus::PENDING,
         ]);
 
         // Every child order mirrors the invoice's pending payment status.
-        $invoice->orders()->update([
-            'payment_status' => OrderPaymentStatus::PENDING,
-        ]);
+        $this->mirrorOrderPaymentStatus($payment, OrderPaymentStatus::PENDING);
 
         return new PaymentInitiationResult(
             status: 'requires_action',
@@ -732,6 +766,7 @@ class PaymentService extends BaseService implements PaymentInitiatorInterface, P
         PaymentGateway $gateway,
         PaymentGatewayInterface $driver,
         PaymentIntent $intent,
+        string $externalPaymentDue,
     ): PaymentInitiationResult {
         $capabilities = $driver->capabilities();
 
@@ -751,19 +786,17 @@ class PaymentService extends BaseService implements PaymentInitiatorInterface, P
         ], $intent->id);
 
         // Create the payment row in awaiting-confirmation state.
-        $this->paymentRepository->create([
+        $payment = $this->paymentRepository->create([
             'tenant_id' => (int) $invoice->tenant_id,
             'invoice_id' => $invoice->id,
             'payment_intent_id' => $intent->id,
             'provider' => $gateway->provider,
-            'amount' => $this->invoiceExternalPaymentDue($invoice),
+            'amount' => $externalPaymentDue,
             'currency_id' => $invoice->currency_id,
             'status' => $paymentStatus,
         ]);
 
-        $invoice->orders()->update([
-            'payment_status' => $orderPaymentStatus,
-        ]);
+        $this->mirrorOrderPaymentStatus($payment, $orderPaymentStatus);
 
         return new PaymentInitiationResult(
             status: 'awaiting_confirmation',
@@ -804,9 +837,13 @@ class PaymentService extends BaseService implements PaymentInitiatorInterface, P
                 'metadata' => ['settled_by' => 'system_credit'],
             ]);
 
-            // Order/invoice paid-status transition is handled uniformly by
-            // MarkInvoicePaidOnPaymentSucceeded, triggered by the dispatch
-            // below — not duplicated here.
+            // Downstream state is driven uniformly by the dispatch below:
+            // ConfirmOrderOnPaymentSucceeded confirms every child order via
+            // OrderService (payment_status = paid included) and
+            // MarkInvoicePaidOnPaymentSucceeded moves the invoice to paid —
+            // neither is duplicated here.
+            $this->mirrorOrderPaymentStatus($payment, OrderPaymentStatus::PAID, ['paid_at' => now()]);
+
             DB::afterCommit(fn () => PaymentSucceeded::dispatch($payment->fresh()));
         });
 
@@ -839,15 +876,15 @@ class PaymentService extends BaseService implements PaymentInitiatorInterface, P
         }
 
         match ($status) {
-            'succeeded' => $this->transitionToPaid($payment, $order, $normalized),
-            'failed' => $this->transitionToFailed($payment, $order),
+            'succeeded' => $this->transitionToPaid($payment, $normalized),
+            'failed' => $this->transitionToFailed($payment),
             'refunded' => $this->transitionToRefunded(
                 $payment,
                 $order,
                 $capabilities->supportsPartialRefund,
                 isset($normalized['refunded_amount']) ? (string) $normalized['refunded_amount'] : null,
             ),
-            'cancelled' => $this->transitionToCancelled($payment, $order),
+            'cancelled' => $this->transitionToCancelled($payment),
             default => Log::info('Unknown webhook status received.', [
                 'payment_id' => $payment->id,
                 'status' => $status,
@@ -937,7 +974,7 @@ class PaymentService extends BaseService implements PaymentInitiatorInterface, P
         ], true);
     }
 
-    protected function transitionToPaid(Payment $payment, ?Order $order, array $normalized): void
+    protected function transitionToPaid(Payment $payment, array $normalized): void
     {
         if ($this->isTerminal($payment->status)) {
             Log::info('Stale/duplicate succeeded webhook ignored — payment already terminal.', [
@@ -954,12 +991,7 @@ class PaymentService extends BaseService implements PaymentInitiatorInterface, P
             'provider_transaction_id' => $normalized['provider_transaction_id'] ?? $payment->provider_transaction_id,
         ], $payment->id);
 
-        if ($order) {
-            $order->update([
-                'payment_status' => OrderPaymentStatus::PAID,
-                'paid_at' => now(),
-            ]);
-        }
+        $this->mirrorOrderPaymentStatus($payment, OrderPaymentStatus::PAID, ['paid_at' => now()]);
 
         // Update intent status.
         if ($payment->payment_intent_id) {
@@ -974,7 +1006,7 @@ class PaymentService extends BaseService implements PaymentInitiatorInterface, P
         DB::afterCommit(fn () => PaymentSucceeded::dispatch($payment->fresh()));
     }
 
-    protected function transitionToFailed(Payment $payment, ?Order $order): void
+    protected function transitionToFailed(Payment $payment): void
     {
         if ($this->isTerminal($payment->status)) {
             Log::info('Stale/regressive failed webhook ignored — payment already terminal.', [
@@ -989,11 +1021,7 @@ class PaymentService extends BaseService implements PaymentInitiatorInterface, P
             'status' => PaymentStatus::FAILED,
         ], $payment->id);
 
-        if ($order) {
-            $order->update([
-                'payment_status' => OrderPaymentStatus::FAILED,
-            ]);
-        }
+        $this->mirrorOrderPaymentStatus($payment, OrderPaymentStatus::FAILED);
 
         if ($payment->payment_intent_id) {
             $this->intentRepository->update([
@@ -1062,7 +1090,7 @@ class PaymentService extends BaseService implements PaymentInitiatorInterface, P
         }
     }
 
-    protected function transitionToCancelled(Payment $payment, ?Order $order): void
+    protected function transitionToCancelled(Payment $payment): void
     {
         if ($this->isTerminal($payment->status)) {
             Log::info('Stale/regressive cancellation webhook ignored — payment already terminal.', [
@@ -1077,11 +1105,7 @@ class PaymentService extends BaseService implements PaymentInitiatorInterface, P
             'status' => PaymentStatus::FAILED,
         ], $payment->id);
 
-        if ($order) {
-            $order->update([
-                'payment_status' => OrderPaymentStatus::FAILED,
-            ]);
-        }
+        $this->mirrorOrderPaymentStatus($payment, OrderPaymentStatus::FAILED);
 
         if ($payment->payment_intent_id) {
             $this->intentRepository->update([
@@ -1184,9 +1208,17 @@ class PaymentService extends BaseService implements PaymentInitiatorInterface, P
      */
     protected function invoiceExternalPaymentDue(Invoice $invoice): string
     {
+        // One aggregate query for both tenders — this is computed once per
+        // initiation and reused (never recomputed per step).
+        $tenders = Order::query()
+            ->where('invoice_id', $invoice->id)
+            ->where('tenant_id', $invoice->tenant_id)
+            ->selectRaw('COALESCE(SUM(gift_card_total), 0) AS gift_card_total, COALESCE(SUM(wallet_total), 0) AS wallet_total')
+            ->first();
+
         $tendersApplied = bcadd(
-            (string) $invoice->orders()->sum('gift_card_total'),
-            (string) $invoice->orders()->sum('wallet_total'),
+            (string) ($tenders?->gift_card_total ?? '0'),
+            (string) ($tenders?->wallet_total ?? '0'),
             2,
         );
 
@@ -1196,15 +1228,25 @@ class PaymentService extends BaseService implements PaymentInitiatorInterface, P
     }
 
     /**
-     * All of an invoice's child orders share the same checkout-time
-     * shipping/billing address (one checkoutData payload per checkout) —
-     * reading the first order's address snapshot is exact, not an
-     * approximation.
+     * Address snapshot of the invoice's first child order by `type`, read
+     * from the eager-loaded `orders.addresses` relation (loaded once in
+     * initiateOnline()) — no per-call query. All of an invoice's child
+     * orders share the same checkout-time shipping/billing address (one
+     * checkoutData payload per checkout), so the first order is exact, not
+     * an approximation.
      */
+    protected function firstInvoiceOrderAddress(Invoice $invoice, string $type): ?object
+    {
+        $invoice->loadMissing(['orders.addresses', 'user']);
+
+        $firstOrder = $invoice->orders->sortBy('id')->first();
+
+        return $firstOrder?->addresses->firstWhere('type', $type);
+    }
+
     protected function extractInvoiceShippingData(Invoice $invoice): array
     {
-        $firstOrder = $invoice->orders()->first();
-        $shipping = $firstOrder?->addresses()->where('type', 'shipping')->first();
+        $shipping = $this->firstInvoiceOrderAddress($invoice, 'shipping');
 
         if (! $shipping) {
             return [];
@@ -1228,8 +1270,7 @@ class PaymentService extends BaseService implements PaymentInitiatorInterface, P
 
     protected function extractInvoiceBillingData(Invoice $invoice): array
     {
-        $firstOrder = $invoice->orders()->first();
-        $billing = $firstOrder?->addresses()->where('type', 'billing')->first();
+        $billing = $this->firstInvoiceOrderAddress($invoice, 'billing');
 
         if (! $billing) {
             return [];

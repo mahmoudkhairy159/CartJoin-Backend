@@ -16,12 +16,173 @@ a report read.
 ## Registered report types
 
 `revenue`, `orders`, `inventory`, `coupons`, `payments`, `shipping`,
-`products`, and `users` are backed by the current live source tables.
+`products`, `users`, `refunds`, and `profit` are backed by the current live
+source tables.
 
 `top-categories`, flash-sale comparison, cross-tenant vendor consolidation, and
 moderation queue remain explicitly unavailable until their source attribution
 is reliable. The API returns `available: false` and
 `reason: not_yet_available`; it does not fabricate zero data.
+
+### Period semantics
+
+`from`/`to` are inclusive calendar dates. Every generator filters with a
+sargable half-open timestamp range (`col >= from 00:00:00 AND col < to+1day
+00:00:00`) rather than `DATE(col)`, so the same SQL runs on MySQL and SQLite.
+
+- Captured money (revenue, profit) is keyed on `orders.paid_at` /
+  `payments.paid_at` with payment status in `paid | partial_refund | refunded`.
+- Refunded money is keyed on settlement: `refunds.status = succeeded` and
+  `COALESCE(refunds.settled_at, refunds.updated_at)` in range.
+- Commission ledger rows (`order_item_commissions`, `commission_adjustments`)
+  are keyed on `created_at`, mirroring `CommissionSettlementQuery`.
+
+### Vendor attribution (AUTH-001)
+
+Vendor ownership of an order is the **frozen `order_items.vendor_id`
+snapshot** captured at placement. No generator joins `products.vendor_id`
+(products are mutable and deletable). An order belongs to a vendor when
+`EXISTS (order_items WHERE order_id = orders.id AND vendor_id = :vendor)`;
+the EXISTS keeps one row per order so a historical multi-vendor order is
+counted once. Since 079-multi-vendor-checkout every order is single-vendor by
+construction and the single checkout payment carries `payments.invoice_id`
+with `payments.order_id = NULL`, so vendor-scoped money is measured at the
+**order** level, never through `payments.order_id`.
+
+### `revenue`
+
+Tenant / admin scope (payments are the source of truth):
+
+```json
+{
+  "paid_total": "350.00",
+  "refunded_total": "30.00",
+  "net_revenue": "320.00",
+  "payment_count": 2
+}
+```
+
+Vendor scope (order level, EXISTS on `order_items.vendor_id`):
+
+```json
+{
+  "paid_total": "200.00",
+  "refunded_total": "30.00",
+  "net_revenue": "170.00",
+  "order_count": 1
+}
+```
+
+| Field | Meaning |
+|---|---|
+| `paid_total` | Gross captured. Tenant: `SUM(payments.amount)`; vendor: `SUM(orders.grand_total)` of the vendor's captured orders. |
+| `refunded_total` | `SUM(refunds.amount)` succeeded and settled in range (vendor scope: only refunds whose order carries that vendor's items). |
+| `net_revenue` | `paid_total − refunded_total`. |
+| `payment_count` / `order_count` | Row count of the source used. |
+
+### `products`
+
+`top_products[].revenue` is net of refunds — `SUM(line_total −
+refunded_amount)` — and each row also reports `refunded`
+(`SUM(refunded_amount)`). Vendor scope filters on `order_items.vendor_id`.
+
+### `refunds`
+
+Population = refunds **created** in the period (count, `by_status`,
+`by_destination`, `pending_total`). `refunded_total` is money that left the
+business, measured on settlement so it reconciles with `revenue` and `profit`.
+
+```json
+{
+  "refund_count": 2,
+  "by_status": { "pending": 1, "succeeded": 1 },
+  "by_destination": { "original_payment": 2 },
+  "refunded_total": "30.00",
+  "pending_total": "10.00",
+  "credit_note_count": 1,
+  "credit_note_total": "30.00"
+}
+```
+
+| Field | Meaning |
+|---|---|
+| `refund_count` | Refunds created in range. |
+| `by_status` | Count keyed by `RefundStatus` name (`pending`, `manual_pending`, `succeeded`, `failed`). Only statuses present appear. |
+| `by_destination` | Count keyed by `RefundDestination` name (`original_payment`, `wallet`). |
+| `refunded_total` | `SUM(amount)` of succeeded refunds settled in range. |
+| `pending_total` | `SUM(amount)` of `pending` + `manual_pending` refunds created in range. |
+| `credit_note_count` / `credit_note_total` | `credit_notes` issued in range; total is `SUM(grand_total)`. |
+
+Vendor scope returns the same shape, restricted to refunds (and credit notes,
+through `credit_notes.refund_id → refunds.order_id`) whose order has
+`order_items.vendor_id = vendor`.
+
+### `profit`
+
+The period P&L computed from the ledgers. All money fields are bcmath
+strings (`DECIMAL(12,2)` semantics).
+
+Tenant / admin scope:
+
+```json
+{
+  "gross_sales": "350.00",
+  "refunds": "30.00",
+  "net_sales": "320.00",
+  "discounts": "10.00",
+  "tax_collected": "20.00",
+  "shipping_collected": "5.00",
+  "commission_earned": "28.50",
+  "commission_reversed": "3.00",
+  "commission_adjustments": "-3.00",
+  "net_commission": "25.50",
+  "vendor_payable": "294.50",
+  "platform_profit": "25.50",
+  "first_party_sales": "50.00",
+  "tenant_profit": "75.50",
+  "order_count": 3,
+  "refund_count": 1
+}
+```
+
+| Field | Definition |
+|---|---|
+| `gross_sales` | `SUM(orders.grand_total)` for orders with `payment_status IN (paid, partial_refund, refunded)` and `paid_at` in range. |
+| `refunds` | `SUM(refunds.amount)` succeeded and settled in range. |
+| `net_sales` | `gross_sales − refunds`. |
+| `discounts` / `tax_collected` / `shipping_collected` | `SUM(orders.discount_total / tax_total / shipping_total)` over the same orders. |
+| `commission_earned` | `SUM(order_item_commissions.commission_amount)` with status `available` or `settled`, created in range. |
+| `commission_reversed` | `SUM(commission_amount)` with status `reversed`, created in range. Reported only; never part of `earned`. |
+| `commission_adjustments` | `SUM(commission_adjustments.amount)` created in range (signed; refund clawbacks are negative). |
+| `net_commission` | `commission_earned + commission_adjustments` — same semantics as `CommissionSettlementQuery`. |
+| `vendor_payable` | `net_sales − net_commission`: owed to vendors before payouts. |
+| `platform_profit` | `net_commission` — the marketplace's own earnings. |
+| `first_party_sales` | `SUM(line_total − refunded_amount)` of order items with `vendor_id IS NULL` on the captured orders (tenant-owned catalog). |
+| `tenant_profit` | `net_commission + first_party_sales`. |
+| `order_count` / `refund_count` | Captured orders / succeeded refunds in range. |
+
+Vendor scope (every aggregate restricted to that vendor's orders, commissions,
+and adjustments):
+
+```json
+{
+  "gross_sales": "200.00",
+  "refunds": "30.00",
+  "net_sales": "170.00",
+  "commission_charged": "16.00",
+  "vendor_earnings": "154.00",
+  "order_count": 1,
+  "refund_count": 1
+}
+```
+
+| Field | Definition |
+|---|---|
+| `commission_charged` | The vendor's `net_commission` (`earned + adjustments`). |
+| `vendor_earnings` | `net_sales − commission_charged`. |
+
+Admin (platform) snapshots pass `tenant_id = NULL` and aggregate across all
+tenants, exactly like the other generators.
 
 ## API
 

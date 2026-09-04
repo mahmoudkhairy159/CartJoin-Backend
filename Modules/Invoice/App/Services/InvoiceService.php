@@ -47,11 +47,14 @@ class InvoiceService implements InvoiceServiceInterface
      * `IssueInvoiceOnOrderPaid`). Status starts at `ISSUED`, not `PAID` —
      * payment has not happened yet.
      *
-     * Idempotent per (tenant_id, idempotency_key): a second call with the
-     * same key returns the already-issued invoice instead of allocating a
-     * second number. The DB-level unique constraint on
-     * `invoices.idempotency_key` is the actual race guard; the repository
-     * lookup here is a fast-path, not the sole protection.
+     * Idempotent per (tenant_id, user_id, idempotency_key): a second call
+     * by the same buyer with the same key returns the already-issued
+     * invoice instead of allocating a second number. The scope includes
+     * the buyer because checkout's own idempotency contract is per user —
+     * a lookup on (tenant, key) alone would hand buyer B the invoice buyer
+     * A issued under the same key. The DB-level unique constraint
+     * `invoices_tenant_user_idempotency_unique` is the actual race guard;
+     * the lookup here is a fast-path, not the sole protection.
      *
      * @param  list<Order>  $orders  Must be non-empty and share one tenant_id.
      */
@@ -64,6 +67,7 @@ class InvoiceService implements InvoiceServiceInterface
         $tenantId = (int) $orders[0]->tenant_id;
 
         $existing = Invoice::where('tenant_id', $tenantId)
+            ->where('user_id', $userId)
             ->where('idempotency_key', $idempotencyKey)
             ->first();
 
@@ -251,7 +255,9 @@ class InvoiceService implements InvoiceServiceInterface
             /** @var Invoice|null $locked */
             $locked = Invoice::where('id', $invoice->id)->lockForUpdate()->first();
 
-            if ($locked === null || ! in_array($locked->status, InvoiceStatus::cancellableValues(), true)) {
+            // `status` is cast to InvoiceStatus — compare its backing value
+            // against the int list, never the enum instance itself.
+            if ($locked === null || ! in_array($locked->status->value, InvoiceStatus::cancellableValues(), true)) {
                 throw new InvalidInvoiceTransitionException(__('invoice::app.errors.not-cancellable'));
             }
 
@@ -311,6 +317,11 @@ class InvoiceService implements InvoiceServiceInterface
     public function listForUser(int $userId, int $tenantId, array $filters = [], int $perPage = 15): LengthAwarePaginator
     {
         return $this->invoiceRepository->listForUser($userId, $tenantId, $filters, $perPage);
+    }
+
+    public function listForVendor(int $vendorId, int $tenantId, array $filters = [], int $perPage = 15): LengthAwarePaginator
+    {
+        return $this->invoiceRepository->listForVendor($vendorId, $tenantId, $filters, $perPage);
     }
 
     public function getOrCreateSettings(int $tenantId): InvoiceSetting

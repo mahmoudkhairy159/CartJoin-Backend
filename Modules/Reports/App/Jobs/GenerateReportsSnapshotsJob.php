@@ -20,7 +20,7 @@ class GenerateReportsSnapshotsJob implements ShouldQueue
     {
         $start = now()->subDay()->toDateString();
         $end = $start;
-        foreach (['revenue', 'orders', 'inventory', 'coupons', 'payments', 'shipping', 'products', 'users'] as $type) {
+        foreach (['revenue', 'orders', 'inventory', 'coupons', 'payments', 'shipping', 'products', 'users', 'refunds', 'profit'] as $type) {
             try {
                 $service->generateSnapshot($type, $this->tenantId, null, 'daily', $start, $end);
             } catch (\Throwable $exception) {

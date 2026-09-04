@@ -98,6 +98,9 @@ return new class extends Migration
             $table->index(['tenant_id', 'user_id']);
             $table->index(['tenant_id', 'payment_status']);
             $table->index(['tenant_id', 'shipping_status']);
+            // Sargable per-tenant-per-month order-number sequence COUNT
+            // (CheckoutService::generateOrderNumbers).
+            $table->index(['tenant_id', 'created_at']);
         });
     }
 

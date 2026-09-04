@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Modules\Payment\App\Repositories;
 
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use Illuminate\Database\Eloquent\Builder;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
 use Modules\Payment\App\Models\Payment;
 
@@ -79,9 +80,7 @@ class PaymentRepository extends CustomBaseRepository
     public function findByIdForUser(int $id, int $userId): Payment
     {
         return Payment::where('id', $id)
-            ->whereHas('order', function ($query) use ($userId): void {
-                $query->where('user_id', $userId);
-            })
+            ->where(fn (Builder $query) => $this->scopeOwnedByUser($query, $userId))
             ->firstOrFail();
     }
 
@@ -94,12 +93,26 @@ class PaymentRepository extends CustomBaseRepository
 
     public function listForUser(int $tenantId, int $userId, array $filters = [], int $perPage = 15): LengthAwarePaginator
     {
-        // Ownership is derived through the order, which is the only place the
-        // customer identity lives — a payment row has no user_id of its own.
         return Payment::where('tenant_id', $tenantId)
-            ->whereHas('order', fn ($query) => $query->where('user_id', $userId))
+            ->where(fn (Builder $query) => $this->scopeOwnedByUser($query, $userId))
             ->filter($filters)
             ->latest()
             ->paginate($perPage);
+    }
+
+    /**
+     * Buyer ownership predicate. A payment row carries no user_id of its
+     * own; the customer identity lives on the target — the single order for
+     * a legacy order-level payment, or the umbrella invoice for a
+     * checkout-originated (invoice-level, `order_id` null) payment
+     * (079-multi-vendor-checkout). Both paths are accepted so the buyer can
+     * see and upload proof for either shape. Always wrap in an outer
+     * `where()` group — the two branches are OR-ed.
+     */
+    protected function scopeOwnedByUser(Builder $query, int $userId): Builder
+    {
+        return $query
+            ->whereHas('order', fn (Builder $order) => $order->where('user_id', $userId))
+            ->orWhereHas('invoice', fn (Builder $invoice) => $invoice->where('user_id', $userId));
     }
 }

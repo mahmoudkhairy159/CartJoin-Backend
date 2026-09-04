@@ -51,6 +51,9 @@ return new class extends Migration
             $table->index(['tenant_id', 'order_id']);
             $table->index(['tenant_id', 'invoice_id', 'status']);
             $table->index(['tenant_id', 'status']);
+            // Reporting: captured-revenue / settlement queries filter on
+            // status and range on paid_at within a tenant.
+            $table->index(['tenant_id', 'status', 'paid_at']);
         });
     }
 

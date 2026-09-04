@@ -62,11 +62,23 @@ final class WebhookEventSerializer
         ] + $extra);
     }
 
+    /**
+     * 079-multi-vendor-checkout: a checkout-originated payment charges an
+     * umbrella invoice and has no single `order_id` — it is emitted as
+     * null (never coerced to 0), alongside `invoice_id` and the full list of
+     * `order_ids` the payment settles (`[order_id]` for a legacy payment).
+     */
     private function payment(string $type, object $payment, array $extra = []): array
     {
+        $orderIds = method_exists($payment, 'affectedOrderIds')
+            ? $payment->affectedOrderIds()
+            : ($payment->order_id !== null ? [(int) $payment->order_id] : []);
+
         return $this->result($type, $payment, 'payment:'.$payment->id.':'.$type, [
             'payment_id' => (int) $payment->id,
-            'order_id' => (int) $payment->order_id,
+            'order_id' => $payment->order_id !== null ? (int) $payment->order_id : null,
+            'invoice_id' => $payment->invoice_id !== null ? (int) $payment->invoice_id : null,
+            'order_ids' => $orderIds,
             'provider' => $this->value($payment->provider),
             'amount' => (string) $payment->amount,
             'currency_id' => (int) $payment->currency_id,

@@ -11,11 +11,14 @@ use Modules\Order\App\Models\Order;
 use Modules\Payment\App\Events\PaymentFailed;
 
 /**
- * Fail the order (and release its inventory reservations) when a payment fails.
+ * Fail every order a failed/cancelled payment covers (releasing inventory,
+ * gift-card and loyalty reservations) via OrderServiceInterface::failOrder().
  *
- * Delegates to OrderServiceInterface::failOrder(), which is idempotent and
- * already wires InventoryServiceInterface::releaseReservation(). If Inventory
- * is unbound, the OrderService degrades gracefully.
+ * 079-multi-vendor-checkout: an invoice-level payment has no `order_id`;
+ * the affected set comes from `Payment::affectedOrders()`. Orders are
+ * failed one at a time in their own try/catch so a single order's failure
+ * never blocks its siblings. failOrder() is idempotent and degrades
+ * gracefully when Inventory is unbound.
  */
 class FailOrderOnPaymentFailed
 {
@@ -25,24 +28,29 @@ class FailOrderOnPaymentFailed
 
     public function handle(PaymentFailed $event): void
     {
-        $order = $event->payment->order;
+        $orders = $event->payment->affectedOrders();
 
-        if (! $order instanceof Order) {
+        if ($orders->isEmpty()) {
             return;
         }
 
-        try {
-            $orderService = $this->container->make(OrderServiceInterface::class);
-            $orderService->failOrder($order, $event->reason);
-        } catch (\Throwable $e) {
-            Log::error(
-                'PaymentFailed listener: failed to fail order.',
-                [
-                    'payment_id' => $event->payment->id,
-                    'order_id' => $order->id,
-                    'error' => $e->getMessage(),
-                ]
-            );
+        $orderService = $this->container->make(OrderServiceInterface::class);
+
+        /** @var Order $order */
+        foreach ($orders as $order) {
+            try {
+                $orderService->failOrder($order, $event->reason);
+            } catch (\Throwable $e) {
+                Log::error(
+                    'PaymentFailed listener: failed to fail order.',
+                    [
+                        'payment_id' => $event->payment->id,
+                        'invoice_id' => $event->payment->invoice_id,
+                        'order_id' => $order->id,
+                        'error' => $e->getMessage(),
+                    ]
+                );
+            }
         }
     }
 }

@@ -10,6 +10,7 @@ use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Storage;
 use Mockery;
 use Modules\Notification\App\Contracts\NotificationServiceInterface;
+use Modules\Order\App\Enums\PaymentStatus as OrderPaymentStatus;
 use Modules\Order\App\Models\Order;
 use Modules\Payment\App\Contracts\PaymentServiceInterface;
 use Modules\Payment\App\Enums\PaymentGatewayProvider;
@@ -121,9 +122,34 @@ class ManualCaptureTest extends TestCase
         Event::assertDispatched(function (ManualCaptureRejected $event) use ($order): bool {
             return $event->reason === 'Wrong amount'
                 && $event->payment->relationLoaded('order')
+                && $event->payment->relationLoaded('invoice')
                 && $event->payment->order instanceof Order
-                && (int) $event->payment->order->id === (int) $order->id;
+                && (int) $event->payment->order->id === (int) $order->id
+                && $event->payment->invoice === null;
         });
+    }
+
+    public function test_reject_reverts_the_orders_payment_status_to_awaiting_confirmation(): void
+    {
+        $order = $this->createOrder('100.00');
+        $order->forceFill(['payment_status' => OrderPaymentStatus::PENDING_APPROVAL->value])->save();
+        $payment = $this->createPayment($order, PaymentGatewayProvider::BANK_TRANSFER, PaymentStatus::PENDING_APPROVAL, 'proofs/receipt.jpg');
+
+        $this->paymentService->rejectManualCapture($payment->id, 'Blurry', TenantAdmin::class, 1);
+
+        $this->assertEquals(OrderPaymentStatus::AWAITING_CONFIRMATION, $order->fresh()->payment_status);
+    }
+
+    public function test_approve_marks_the_orders_payment_status_paid(): void
+    {
+        $order = $this->createOrder('50.00');
+        $payment = $this->createPayment($order, PaymentGatewayProvider::COD, PaymentStatus::AWAITING_CONFIRMATION);
+
+        $this->paymentService->approveManualCapture($payment->id, TenantAdmin::class, 1);
+
+        $fresh = $order->fresh();
+        $this->assertEquals(OrderPaymentStatus::PAID, $fresh->payment_status);
+        $this->assertNotNull($fresh->paid_at);
     }
 
     public function test_rejection_listener_notifies_buyer_when_order_was_not_eager_loaded(): void

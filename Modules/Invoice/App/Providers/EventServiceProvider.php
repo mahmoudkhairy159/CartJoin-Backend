@@ -3,8 +3,10 @@
 namespace Modules\Invoice\App\Providers;
 
 use Illuminate\Foundation\Support\Providers\EventServiceProvider as ServiceProvider;
+use Modules\Invoice\App\Listeners\CancelInvoiceWhenAllOrdersCancelled;
 use Modules\Invoice\App\Listeners\IssueCreditNoteOnRefundSettled;
 use Modules\Invoice\App\Listeners\MarkInvoicePaidOnPaymentSucceeded;
+use Modules\Order\App\Events\OrderCancelled;
 use Modules\Payment\App\Events\PaymentSucceeded;
 use Modules\Refund\App\Events\RefundSucceeded;
 
@@ -17,14 +19,20 @@ class EventServiceProvider extends ServiceProvider
      * removed — issuance moved to checkout time
      * (`InvoiceService::issueForOrders()`, called directly from
      * `CheckoutService`). `MarkInvoicePaidOnPaymentSucceeded` replaces it
-     * for the payment-capture reaction: transitioning an already-issued
-     * invoice + its child orders to paid.
+     * for the payment-capture reaction (invoice → paid; child orders are
+     * confirmed by Payment's own listener through OrderService).
+     * `CancelInvoiceWhenAllOrdersCancelled` closes the failure side: once
+     * every child order of an unpaid invoice is cancelled, the invoice is
+     * cancelled too.
      *
      * @var array<string, array<int, string>>
      */
     protected $listen = [
         PaymentSucceeded::class => [
             MarkInvoicePaidOnPaymentSucceeded::class,
+        ],
+        OrderCancelled::class => [
+            CancelInvoiceWhenAllOrdersCancelled::class,
         ],
         RefundSucceeded::class => [
             IssueCreditNoteOnRefundSettled::class,

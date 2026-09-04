@@ -11,12 +11,18 @@ use Modules\Order\App\Models\Order;
 use Modules\Payment\App\Events\PaymentSucceeded;
 
 /**
- * Confirm the order (and its inventory reservations) when a payment succeeds.
+ * Confirm every order a successful payment settles (and its inventory
+ * reservations, wallet/gift-card/loyalty captures, status history and
+ * OrderConfirmed event) via OrderServiceInterface::confirmOrder().
  *
- * Delegates to OrderServiceInterface::confirmOrder(), which is idempotent —
- * if the order is already past PENDING it short-circuits. The Inventory
- * module is resolved through the OrderService; if Inventory is unbound, the
- * OrderService swallows the failure gracefully.
+ * 079-multi-vendor-checkout: a checkout-originated payment charges an
+ * umbrella invoice covering N vendor orders and carries no `order_id`, so
+ * the affected set is resolved through `Payment::affectedOrders()` —
+ * `[order]` for a legacy single-order payment, the invoice's child orders
+ * otherwise. Each order is confirmed in its own try/catch so one order's
+ * failure never blocks its siblings; confirmOrder() itself is idempotent
+ * (an order already past PENDING short-circuits), which keeps this safe to
+ * run before or after Invoice's queued MarkInvoicePaidOnPaymentSucceeded.
  */
 class ConfirmOrderOnPaymentSucceeded
 {
@@ -26,24 +32,29 @@ class ConfirmOrderOnPaymentSucceeded
 
     public function handle(PaymentSucceeded $event): void
     {
-        $order = $event->payment->order;
+        $orders = $event->payment->affectedOrders();
 
-        if (! $order instanceof Order) {
+        if ($orders->isEmpty()) {
             return;
         }
 
-        try {
-            $orderService = $this->container->make(OrderServiceInterface::class);
-            $orderService->confirmOrder($order);
-        } catch (\Throwable $e) {
-            Log::error(
-                'PaymentSucceeded listener: failed to confirm order.',
-                [
-                    'payment_id' => $event->payment->id,
-                    'order_id' => $order->id,
-                    'error' => $e->getMessage(),
-                ]
-            );
+        $orderService = $this->container->make(OrderServiceInterface::class);
+
+        /** @var Order $order */
+        foreach ($orders as $order) {
+            try {
+                $orderService->confirmOrder($order);
+            } catch (\Throwable $e) {
+                Log::error(
+                    'PaymentSucceeded listener: failed to confirm order.',
+                    [
+                        'payment_id' => $event->payment->id,
+                        'invoice_id' => $event->payment->invoice_id,
+                        'order_id' => $order->id,
+                        'error' => $e->getMessage(),
+                    ]
+                );
+            }
         }
     }
 }

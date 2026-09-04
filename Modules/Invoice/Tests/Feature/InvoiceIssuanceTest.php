@@ -78,6 +78,31 @@ class InvoiceIssuanceTest extends TestCase
         $this->assertSame($first->invoice_number, $second->invoice_number);
     }
 
+    /**
+     * Idempotency is scoped per (tenant, user, key) — matching checkout's
+     * own per-user contract. A different buyer reusing another buyer's key
+     * must get their own invoice, never the first buyer's.
+     */
+    public function test_same_idempotency_key_for_a_different_user_issues_a_distinct_invoice(): void
+    {
+        $orderA = $this->createPaidOrder('80.00');
+        $this->createOrderItems($orderA, [['line_total' => '80.00']]);
+        $orderB = $this->createPaidOrder('35.00'); // a different, freshly-created user
+        $this->createOrderItems($orderB, [['line_total' => '35.00']]);
+        $this->assertNotSame((int) $orderA->user_id, (int) $orderB->user_id);
+
+        $first = $this->invoices->issueForOrders([$orderA->fresh()], (int) $orderA->user_id, 'idem-issuance-shared');
+        $second = $this->invoices->issueForOrders([$orderB->fresh()], (int) $orderB->user_id, 'idem-issuance-shared');
+
+        $this->assertNotSame($first->id, $second->id);
+        $this->assertNotSame($first->invoice_number, $second->invoice_number);
+        $this->assertSame((int) $orderA->user_id, (int) $first->user_id);
+        $this->assertSame((int) $orderB->user_id, (int) $second->user_id);
+        $this->assertSame('80.00', (string) $first->grand_total);
+        $this->assertSame('35.00', (string) $second->grand_total);
+        $this->assertSame($second->id, $orderB->fresh()->invoice_id);
+    }
+
     public function test_invoice_items_transcribe_order_item_lines(): void
     {
         $order = $this->createPaidOrder('60.00');

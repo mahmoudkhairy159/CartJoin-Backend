@@ -47,7 +47,7 @@ class ReportsServiceProvider extends ModuleServiceProvider
         $this->app->singleton(CommerceReportSnapshotRepository::class);
         $this->app->bind(ReportServiceInterface::class, function ($app): ReportServiceInterface {
             $generators = [];
-            foreach (['revenue', 'orders', 'inventory', 'coupons', 'payments', 'shipping', 'products', 'users'] as $key) {
+            foreach (['revenue', 'orders', 'inventory', 'coupons', 'payments', 'shipping', 'products', 'users', 'refunds', 'profit'] as $key) {
                 $generators[$key] = new DatabaseReportGenerator($key);
             }
 

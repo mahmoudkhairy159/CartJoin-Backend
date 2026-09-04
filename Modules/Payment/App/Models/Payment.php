@@ -11,6 +11,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\MorphTo;
+use Illuminate\Support\Collection;
 use Modules\Currency\App\Models\Currency;
 use Modules\Invoice\App\Models\Invoice;
 use Modules\Order\App\Models\Order;
@@ -108,5 +109,64 @@ class Payment extends Model
     public function confirmedBy(): MorphTo
     {
         return $this->morphTo();
+    }
+
+    /**
+     * 079-multi-vendor-checkout: every Order this payment settles.
+     *
+     * A legacy single-order payment yields exactly `[order]`; a
+     * checkout-originated (invoice-level) payment yields every child order
+     * of its umbrella invoice, read through a fresh query — never the
+     * cached `invoice.orders` relation — so a queued listener restored via
+     * SerializesModels observes current rows, not a stale snapshot. Every
+     * payment-lifecycle listener/mirror MUST iterate this rather than
+     * `$payment->order`, which is null for invoice payments.
+     *
+     * @return Collection<int, Order>
+     */
+    public function affectedOrders(): Collection
+    {
+        if ($this->order_id !== null) {
+            $order = $this->order;
+
+            return $order instanceof Order ? collect([$order]) : collect();
+        }
+
+        if ($this->invoice_id !== null) {
+            return Order::query()
+                ->where('invoice_id', (int) $this->invoice_id)
+                ->where('tenant_id', (int) $this->tenant_id)
+                ->orderBy('id')
+                ->get()
+                ->toBase();
+        }
+
+        return collect();
+    }
+
+    /**
+     * Ids of `affectedOrders()` without hydrating models. A single-order
+     * payment answers from its own column (no query), which keeps this
+     * usable from a plain unit test / serializer context.
+     *
+     * @return list<int>
+     */
+    public function affectedOrderIds(): array
+    {
+        if ($this->order_id !== null) {
+            return [(int) $this->order_id];
+        }
+
+        if ($this->invoice_id !== null) {
+            return Order::query()
+                ->where('invoice_id', (int) $this->invoice_id)
+                ->where('tenant_id', (int) $this->tenant_id)
+                ->orderBy('id')
+                ->pluck('id')
+                ->map(static fn ($id): int => (int) $id)
+                ->all();
+        }
+
+        return [];
     }
 }

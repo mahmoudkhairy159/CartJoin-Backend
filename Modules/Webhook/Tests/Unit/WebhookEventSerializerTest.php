@@ -9,6 +9,10 @@ use Modules\Order\App\Enums\PaymentStatus;
 use Modules\Order\App\Enums\ShippingStatus;
 use Modules\Order\App\Events\OrderPlaced;
 use Modules\Order\App\Models\Order;
+use Modules\Payment\App\Enums\PaymentGatewayProvider;
+use Modules\Payment\App\Enums\PaymentStatus as GatewayPaymentStatus;
+use Modules\Payment\App\Events\PaymentSucceeded;
+use Modules\Payment\App\Models\Payment;
 use Modules\Webhook\App\Support\WebhookEventSerializer;
 use PHPUnit\Framework\TestCase;
 
@@ -32,5 +36,62 @@ final class WebhookEventSerializerTest extends TestCase
         self::assertSame('order:44:order.placed', $serialized['event_key']);
         self::assertArrayNotHasKey('notes', $serialized['data']);
         self::assertArrayNotHasKey('tenant_id', $serialized['data']);
+    }
+
+    /**
+     * A legacy single-order payment: `order_id` is the int id, `invoice_id`
+     * is null (never 0), and `order_ids` is exactly `[order_id]` — resolved
+     * from the column, without touching the database.
+     */
+    public function test_single_order_payment_payload_emits_int_order_id_null_invoice_id_and_order_ids(): void
+    {
+        $payment = new Payment;
+        $payment->forceFill([
+            'id' => 12, 'tenant_id' => 7, 'order_id' => 44, 'invoice_id' => null,
+            'provider' => PaymentGatewayProvider::COD, 'amount' => '25.00', 'currency_id' => 1,
+            'status' => GatewayPaymentStatus::PAID, 'paid_at' => now(),
+            'proof_path' => 'must never leak', 'created_at' => now(), 'updated_at' => now(),
+        ]);
+
+        $serialized = (new WebhookEventSerializer)->serialize(new PaymentSucceeded($payment))[0];
+
+        self::assertSame('payment.succeeded', $serialized['event_type']);
+        self::assertSame(7, $serialized['tenant_id']);
+        self::assertSame('payment:12:payment.succeeded', $serialized['event_key']);
+        self::assertSame(44, $serialized['data']['order_id']);
+        self::assertNull($serialized['data']['invoice_id']);
+        self::assertSame([44], $serialized['data']['order_ids']);
+        self::assertArrayNotHasKey('proof_path', $serialized['data']);
+        self::assertArrayNotHasKey('tenant_id', $serialized['data']);
+    }
+
+    /**
+     * 079-multi-vendor-checkout: an invoice-level payment has no single
+     * order — `order_id` must be emitted as null, never coerced to 0, and
+     * `invoice_id` carries the umbrella invoice. (`order_ids` for this shape
+     * needs the database; it is covered by the Payment feature suite.)
+     */
+    public function test_invoice_level_payment_payload_emits_null_order_id_and_int_invoice_id(): void
+    {
+        $payment = new class extends Payment
+        {
+            public function affectedOrderIds(): array
+            {
+                return [101, 102, 103];
+            }
+        };
+        $payment->forceFill([
+            'id' => 13, 'tenant_id' => 7, 'order_id' => null, 'invoice_id' => 55,
+            'provider' => PaymentGatewayProvider::PAYMOB, 'amount' => '300.00', 'currency_id' => 1,
+            'status' => GatewayPaymentStatus::PAID, 'paid_at' => now(),
+            'created_at' => now(), 'updated_at' => now(),
+        ]);
+
+        $serialized = (new WebhookEventSerializer)->serialize(new PaymentSucceeded($payment))[0];
+
+        self::assertNull($serialized['data']['order_id']);
+        self::assertSame(55, $serialized['data']['invoice_id']);
+        self::assertSame([101, 102, 103], $serialized['data']['order_ids']);
+        self::assertSame('300.00', $serialized['data']['amount']);
     }
 }

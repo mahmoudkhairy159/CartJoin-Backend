@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Modules\Refund\Tests\Feature\Concerns;
 
+use Modules\Invoice\App\Enums\InvoiceStatus;
+use Modules\Invoice\App\Models\Invoice;
 use Modules\Order\App\Enums\PaymentStatus as OrderPaymentStatus;
 use Modules\Order\App\Models\Order;
 use Modules\Order\App\Models\OrderItem;
@@ -75,6 +77,69 @@ trait BuildsRefundFixtures
             'currency_id' => $order->currency_id,
             'status' => PaymentStatus::PAID,
             'provider_transaction_id' => 'txn-'.$order->id.'-'.uniqid(),
+            'paid_at' => now(),
+            'refunded_amount' => '0.00',
+        ]);
+    }
+
+    /**
+     * 079-multi-vendor-checkout shape: one umbrella Invoice covering N
+     * sibling orders, funded by ONE payment stored with
+     * payments.invoice_id = invoice.id and payments.order_id = NULL.
+     *
+     * Creates the Invoice row (no Invoice factory exists — mirrors the
+     * inline pattern in Modules/Payment/Tests/Feature/PaymentServiceTest),
+     * links every given order via orders.invoice_id, then creates the
+     * shared PAID payment. The invoice's grand_total is the sum of its
+     * orders' grand_totals; $amount is the payment's own amount so a test
+     * can deliberately over/under-fund the invoice.
+     *
+     * @param  list<Order>  $orders
+     */
+    protected function createPaidInvoicePayment(
+        array $orders,
+        string $amount,
+        PaymentGatewayProvider $provider = PaymentGatewayProvider::COD,
+    ): Payment {
+        $first = $orders[0];
+
+        $invoiceTotal = '0.00';
+
+        foreach ($orders as $order) {
+            $invoiceTotal = bcadd($invoiceTotal, (string) $order->grand_total, 2);
+        }
+
+        $invoice = Invoice::create([
+            'tenant_id' => $this->tenantId,
+            'invoice_number' => 'INV-TEST-'.$first->id.'-'.uniqid(),
+            'series' => 'standard',
+            'user_id' => $first->user_id,
+            'idempotency_key' => 'idem-test-'.$first->id.'-'.uniqid(),
+            'currency_id' => $first->currency_id,
+            'subtotal' => $invoiceTotal,
+            'discount_total' => '0.00',
+            'tax_total' => '0.00',
+            'shipping_total' => '0.00',
+            'grand_total' => $invoiceTotal,
+            'tax_rate' => '0.00',
+            'status' => InvoiceStatus::PAID,
+            'issued_at' => now(),
+            'paid_at' => now(),
+        ]);
+
+        foreach ($orders as $order) {
+            $order->forceFill(['invoice_id' => $invoice->id])->save();
+        }
+
+        return Payment::factory()->create([
+            'tenant_id' => $this->tenantId,
+            'order_id' => null,
+            'invoice_id' => $invoice->id,
+            'provider' => $provider,
+            'amount' => $amount,
+            'currency_id' => $first->currency_id,
+            'status' => PaymentStatus::PAID,
+            'provider_transaction_id' => 'txn-inv-'.$invoice->id.'-'.uniqid(),
             'paid_at' => now(),
             'refunded_amount' => '0.00',
         ]);

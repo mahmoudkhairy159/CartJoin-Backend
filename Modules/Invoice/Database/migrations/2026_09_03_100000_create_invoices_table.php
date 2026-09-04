@@ -54,7 +54,11 @@ return new class extends Migration
                 ->nullOnDelete();
 
             $table->unique(['tenant_id', 'invoice_number']);
-            $table->unique(['tenant_id', 'idempotency_key'], 'invoices_tenant_idempotency_unique');
+            // Scoped by buyer as well as tenant — checkout's idempotency
+            // contract is per (tenant, user, key); a second buyer reusing
+            // another buyer's key must get their own invoice, never the
+            // first buyer's. Mirrors InvoiceService::issueForOrders().
+            $table->unique(['tenant_id', 'user_id', 'idempotency_key'], 'invoices_tenant_user_idempotency_unique');
             $table->index(['tenant_id', 'status']);
             $table->index(['tenant_id', 'issued_at']);
             $table->index(['invoiceable_type', 'invoiceable_id']);
@@ -67,22 +71,27 @@ return new class extends Migration
         // Invoice per config('modules.module_order') — invoices did not
         // exist yet at that point. All three constraints are added here
         // instead, now that every table exists.
+        //
+        // All three are RESTRICT, never CASCADE: orders, payments and
+        // payment intents are financial ledger rows and must never vanish
+        // as a side effect of an invoice delete (refunds/credit_notes
+        // already restrict for the same reason).
         Schema::table('orders', function (Blueprint $table) {
             $table->foreign('invoice_id', 'orders_invoice_fk')
                 ->references('id')->on('invoices')
-                ->cascadeOnDelete();
+                ->restrictOnDelete();
         });
 
         Schema::table('payments', function (Blueprint $table) {
             $table->foreign('invoice_id', 'payments_invoice_fk')
                 ->references('id')->on('invoices')
-                ->cascadeOnDelete();
+                ->restrictOnDelete();
         });
 
         Schema::table('payment_intents', function (Blueprint $table) {
             $table->foreign('invoice_id', 'payment_intents_invoice_fk')
                 ->references('id')->on('invoices')
-                ->cascadeOnDelete();
+                ->restrictOnDelete();
         });
     }
 

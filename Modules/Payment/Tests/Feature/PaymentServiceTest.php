@@ -129,6 +129,83 @@ class PaymentServiceTest extends TestCase
         $this->assertEquals(PaymentGatewayProvider::COD, $payment->provider);
     }
 
+    /**
+     * 079-multi-vendor-checkout: the single computed external amount flows
+     * into intent + payment, and the awaiting-confirmation mirror lands on
+     * EVERY child order of the invoice, not just one.
+     */
+    public function test_initiate_with_cod_mirrors_awaiting_confirmation_onto_every_child_order(): void
+    {
+        PaymentGateway::factory()->cod()->create([
+            'tenant_id' => $this->tenantId,
+            'is_active' => true,
+        ]);
+
+        $orderA = Order::factory()->create([
+            'tenant_id' => $this->tenantId,
+            'grand_total' => '60.00',
+            'payment_status' => OrderPaymentStatus::PENDING->value,
+        ]);
+        $orderB = Order::factory()->create([
+            'tenant_id' => $this->tenantId,
+            'user_id' => $orderA->user_id,
+            'grand_total' => '40.00',
+            'payment_status' => OrderPaymentStatus::PENDING->value,
+        ]);
+        $invoice = $this->createInvoiceForOrder($orderA, '100.00');
+        $orderB->forceFill(['invoice_id' => $invoice->id])->save();
+
+        $this->paymentService->initiate($invoice->fresh());
+
+        $payment = Payment::where('invoice_id', $invoice->id)->first();
+        $this->assertNotNull($payment);
+        $this->assertEquals('100.00', (string) $payment->amount);
+        $this->assertEquals('100.00', (string) $payment->paymentIntent->amount);
+        $this->assertEquals(OrderPaymentStatus::AWAITING_CONFIRMATION, $orderA->fresh()->payment_status);
+        $this->assertEquals(OrderPaymentStatus::AWAITING_CONFIRMATION, $orderB->fresh()->payment_status);
+    }
+
+    public function test_initiate_refuses_a_cancelled_invoice(): void
+    {
+        PaymentGateway::factory()->cod()->create([
+            'tenant_id' => $this->tenantId,
+            'is_active' => true,
+        ]);
+
+        $order = Order::factory()->create([
+            'tenant_id' => $this->tenantId,
+            'grand_total' => '100.00',
+        ]);
+        $invoice = $this->createInvoiceForOrder($order);
+        $invoice->forceFill(['status' => InvoiceStatus::CANCELLED])->save();
+
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage('cancelled');
+
+        $this->paymentService->initiate($invoice->fresh());
+
+        $this->assertEquals(0, Payment::where('invoice_id', $invoice->id)->count());
+    }
+
+    public function test_initiate_refuses_an_invoice_with_no_open_child_order(): void
+    {
+        PaymentGateway::factory()->cod()->create([
+            'tenant_id' => $this->tenantId,
+            'is_active' => true,
+        ]);
+
+        $order = Order::factory()->cancelled()->create([
+            'tenant_id' => $this->tenantId,
+            'grand_total' => '100.00',
+        ]);
+        $invoice = $this->createInvoiceForOrder($order);
+
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage('no open order');
+
+        $this->paymentService->initiate($invoice);
+    }
+
     public function test_initiate_zero_total_settles_immediately(): void
     {
         $order = Order::factory()->create([

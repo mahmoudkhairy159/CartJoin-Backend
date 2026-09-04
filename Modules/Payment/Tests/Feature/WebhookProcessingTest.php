@@ -6,6 +6,9 @@ namespace Modules\Payment\Tests\Feature;
 
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Request;
+use Modules\Invoice\App\Enums\InvoiceStatus;
+use Modules\Invoice\App\Models\Invoice;
+use Modules\Order\App\Enums\PaymentStatus as OrderPaymentStatus;
 use Modules\Order\App\Models\Order;
 use Modules\Payment\App\Contracts\PaymentServiceInterface;
 use Modules\Payment\App\Enums\PaymentStatus;
@@ -163,6 +166,76 @@ class WebhookProcessingTest extends TestCase
 
         $this->assertFalse($accepted);
         $this->assertEquals(0, PaymentEvent::count());
+    }
+
+    /**
+     * 079-multi-vendor-checkout: a succeeded webhook for an invoice-level
+     * payment (order_id null) must mark the payment paid and mirror
+     * `payment_status = paid` onto EVERY child order of the invoice, and
+     * the after-commit listeners must move the invoice to paid.
+     */
+    public function test_succeeded_webhook_for_an_invoice_payment_marks_every_child_order_paid(): void
+    {
+        PaymentGateway::factory()->paymob(['hmac_secret' => self::HMAC_SECRET])->create([
+            'tenant_id' => $this->tenantId,
+            'is_active' => true,
+        ]);
+
+        $orderA = Order::factory()->create(['tenant_id' => $this->tenantId, 'grand_total' => '60.00']);
+        $orderB = Order::factory()->create(['tenant_id' => $this->tenantId, 'user_id' => $orderA->user_id, 'grand_total' => '40.00']);
+
+        $invoice = Invoice::create([
+            'tenant_id' => $this->tenantId,
+            'invoice_number' => 'INV-WH-'.uniqid(),
+            'series' => 'standard',
+            'user_id' => $orderA->user_id,
+            'idempotency_key' => 'idem-wh-'.uniqid(),
+            'currency_id' => 1,
+            'subtotal' => '100.00',
+            'discount_total' => '0.00',
+            'tax_total' => '0.00',
+            'shipping_total' => '0.00',
+            'grand_total' => '100.00',
+            'tax_rate' => '0.00',
+            'status' => InvoiceStatus::ISSUED,
+            'issued_at' => now(),
+        ]);
+        $orderA->forceFill(['invoice_id' => $invoice->id])->save();
+        $orderB->forceFill(['invoice_id' => $invoice->id])->save();
+
+        $payment = Payment::factory()->paymob()->create([
+            'tenant_id' => $this->tenantId,
+            'order_id' => null,
+            'invoice_id' => $invoice->id,
+            'amount' => '100.00',
+            'status' => PaymentStatus::PENDING,
+            'provider_transaction_id' => 'txn-invoice-1',
+        ]);
+
+        $event = PaymentEvent::create([
+            'tenant_id' => $this->tenantId,
+            'provider' => 'paymob',
+            'event_type' => 'payment.succeeded',
+            'provider_event_id' => 'webhook-invoice-1',
+            'payload' => [],
+            'processed' => false,
+            'idempotency_key' => $this->tenantId.':paymob:webhook-invoice-1',
+        ]);
+
+        $this->paymentService->processWebhookEvent((int) $event->id, (int) $payment->id, [
+            'event_type' => 'payment.succeeded',
+            'provider_event_id' => 'webhook-invoice-1',
+            'provider_transaction_id' => 'txn-invoice-1',
+            'status' => 'succeeded',
+        ]);
+
+        $this->assertEquals(PaymentStatus::PAID, $payment->fresh()->status);
+        $this->assertTrue((bool) $event->fresh()->processed);
+        $this->assertEquals(OrderPaymentStatus::PAID, $orderA->fresh()->payment_status);
+        $this->assertEquals(OrderPaymentStatus::PAID, $orderB->fresh()->payment_status);
+        $this->assertNotNull($orderA->fresh()->paid_at);
+        $this->assertNotNull($orderB->fresh()->paid_at);
+        $this->assertEquals(InvoiceStatus::PAID, $invoice->fresh()->status);
     }
 
     /**

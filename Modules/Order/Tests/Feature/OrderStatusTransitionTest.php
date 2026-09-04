@@ -12,7 +12,9 @@ use Modules\Order\App\Enums\PaymentStatus;
 use Modules\Order\App\Enums\ShippingStatus;
 use Modules\Order\App\Exceptions\InvalidOrderStatusTransitionException;
 use Modules\Order\App\Models\Order;
+use Modules\Order\App\Models\OrderItem;
 use Modules\Order\App\Models\OrderStatusHistory;
+use Modules\Refund\App\Contracts\RefundServiceInterface;
 use Modules\Tenant\App\Models\Tenant;
 use Modules\TenantAdmin\App\Models\TenantAdmin;
 use Modules\User\App\Models\User;
@@ -269,6 +271,100 @@ class OrderStatusTransitionTest extends TestCase
         $this->order->refresh();
         $this->assertEquals($originalGrandTotal, (string) $this->order->grand_total);
         $this->assertEquals($originalSubtotal, (string) $this->order->subtotal);
+    }
+
+    // -----------------------------------------------------------------
+    // Automatic refund on cancellation of a paid order
+    // -----------------------------------------------------------------
+
+    public function test_cancelling_a_paid_order_initiates_an_automatic_refund_after_commit(): void
+    {
+        $this->order->forceFill([
+            'status' => OrderStatus::CONFIRMED,
+            'payment_status' => PaymentStatus::PAID,
+        ])->save();
+
+        $item = OrderItem::create([
+            'order_id' => $this->order->id,
+            'tenant_id' => $this->tenant->id,
+            'product_name' => 'Widget',
+            'sku' => 'WID-1',
+            'unit_price' => '100.00',
+            'quantity' => 1,
+            'line_total' => '100.00',
+        ]);
+
+        $orderId = (int) $this->order->id;
+        $tenantAdmin = $this->tenantAdmin;
+
+        $refunds = $this->createMock(RefundServiceInterface::class);
+        $refunds->expects($this->once())
+            ->method('initiate')
+            ->with(
+                $this->callback(fn (Order $order): bool => (int) $order->id === $orderId),
+                [['order_item_id' => (int) $item->id]],
+                '115.00', // grand_total − refunded_total (0.00)
+                $this->callback(fn ($actor): bool => $actor === $tenantAdmin),
+                'gateway',
+                'order-cancelled',
+                'order-cancel:'.$orderId,
+            )
+            ->willReturn([]);
+        $this->app->instance(RefundServiceInterface::class, $refunds);
+
+        $service = $this->app->make(OrderServiceInterface::class);
+        $result = $service->updateStatus($this->order, OrderStatus::CANCELLED, $this->tenantAdmin, 'Customer request');
+
+        $this->assertEquals(OrderStatus::CANCELLED, $result->status);
+        $this->assertStatusHistoryWritten(OrderStatus::CONFIRMED, OrderStatus::CANCELLED, 'Customer request');
+    }
+
+    public function test_cancelling_an_unpaid_order_does_not_initiate_a_refund(): void
+    {
+        OrderItem::create([
+            'order_id' => $this->order->id,
+            'tenant_id' => $this->tenant->id,
+            'product_name' => 'Widget',
+            'sku' => 'WID-1',
+            'unit_price' => '100.00',
+            'quantity' => 1,
+            'line_total' => '100.00',
+        ]);
+
+        $refunds = $this->createMock(RefundServiceInterface::class);
+        $refunds->expects($this->never())->method('initiate');
+        $this->app->instance(RefundServiceInterface::class, $refunds);
+
+        $service = $this->app->make(OrderServiceInterface::class);
+        $result = $service->updateStatus($this->order, OrderStatus::CANCELLED, $this->tenantAdmin);
+
+        $this->assertEquals(OrderStatus::CANCELLED, $result->status);
+    }
+
+    public function test_refund_failure_never_breaks_cancellation(): void
+    {
+        $this->order->forceFill(['payment_status' => PaymentStatus::PAID])->save();
+
+        OrderItem::create([
+            'order_id' => $this->order->id,
+            'tenant_id' => $this->tenant->id,
+            'product_name' => 'Widget',
+            'sku' => 'WID-1',
+            'unit_price' => '100.00',
+            'quantity' => 1,
+            'line_total' => '100.00',
+        ]);
+
+        $refunds = $this->createMock(RefundServiceInterface::class);
+        $refunds->method('initiate')
+            ->willThrowException(new \RuntimeException('Gateway unreachable.'));
+        $this->app->instance(RefundServiceInterface::class, $refunds);
+
+        $service = $this->app->make(OrderServiceInterface::class);
+        $result = $service->updateStatus($this->order, OrderStatus::CANCELLED, $this->tenantAdmin);
+
+        $this->assertEquals(OrderStatus::CANCELLED, $result->status);
+        $this->assertEquals(OrderStatus::CANCELLED, $this->order->fresh()->status);
     }
 
     // -----------------------------------------------------------------

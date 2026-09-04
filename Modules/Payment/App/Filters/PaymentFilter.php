@@ -31,12 +31,24 @@ class PaymentFilter extends ModelFilter
         return $this->where('order_id', $id);
     }
 
+    public function invoiceId($id)
+    {
+        return $this->where('invoice_id', $id);
+    }
+
     /**
-     * Ownership runs through the order — a payment row carries no user_id.
+     * Ownership runs through the target — a payment row carries no user_id.
+     * A legacy payment owns a single order; a checkout-originated payment
+     * (079-multi-vendor-checkout) owns an umbrella invoice and leaves
+     * `order_id` null, so both `order.user_id` and `invoice.user_id` are
+     * accepted (grouped so the OR never leaks past this predicate).
      */
     public function userId($id)
     {
-        return $this->whereHas('order', fn ($query) => $query->where('user_id', $id));
+        return $this->where(function ($query) use ($id): void {
+            $query->whereHas('order', fn ($order) => $order->where('user_id', $id))
+                ->orWhereHas('invoice', fn ($invoice) => $invoice->where('user_id', $id));
+        });
     }
 
     public function paymentIntentId($id)

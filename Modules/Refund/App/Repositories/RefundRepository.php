@@ -194,6 +194,33 @@ class RefundRepository extends CustomBaseRepository
         return $total;
     }
 
+    /**
+     * Sum of refunds that reserve headroom against an ORDER (not a payment):
+     * in-flight (pending, manual_pending) + completed (succeeded) rows whose
+     * refunds.order_id is this order.
+     *
+     * 079-multi-vendor-checkout: one invoice payment is shared by N sibling
+     * orders, so payment-level headroom alone would let one order draw on
+     * money its siblings paid. This is the per-order ceiling's reservation
+     * side — orders.grand_total minus this value is what the order itself
+     * can still release. bcmath-accumulated; returns '0.00' when nothing
+     * reserves.
+     */
+    public function reservedForOrder(int $orderId): string
+    {
+        $amounts = Refund::where('order_id', $orderId)
+            ->whereIn('status', RefundStatus::headroomReservingValues())
+            ->pluck('amount');
+
+        $total = '0.00';
+
+        foreach ($amounts as $amount) {
+            $total = bcadd($total, (string) $amount, 2);
+        }
+
+        return $total;
+    }
+
     public function findPendingByPayment(int $paymentId, ?string $providerRefundId = null): ?Refund
     {
         $query = Refund::where('payment_id', $paymentId)

@@ -16,6 +16,7 @@ use Modules\Currency\App\Models\Currency;
 use Modules\Invoice\App\Enums\InvoiceStatus;
 use Modules\Invoice\App\Filters\InvoiceFilter;
 use Modules\Order\App\Models\Order;
+use Modules\Payment\App\Models\Payment;
 use Modules\Tenant\App\Models\Tenant;
 use Modules\User\App\Models\User;
 
@@ -108,5 +109,15 @@ class Invoice extends Model
     public function orders(): HasMany
     {
         return $this->hasMany(Order::class);
+    }
+
+    /**
+     * 079-multi-vendor-checkout: every payment attempt charged against this
+     * umbrella invoice (`payments.invoice_id`). Checkout-originated
+     * payments link here and leave `payments.order_id` null.
+     */
+    public function payments(): HasMany
+    {
+        return $this->hasMany(Payment::class);
     }
 }

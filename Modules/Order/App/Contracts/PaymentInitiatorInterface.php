@@ -22,7 +22,11 @@ interface PaymentInitiatorInterface
     /**
      * Initiate payment for the given invoice.
      *
+     * @param  string|null  $provider  Buyer-selected payment method / gateway
+     *                                 provider key; null lets Payment pick
+     *                                 the tenant's default gateway.
+     *
      * @throws \RuntimeException
      */
-    public function initiate(Invoice $invoice): PaymentInitiationResult;
+    public function initiate(Invoice $invoice, ?string $provider = null): PaymentInitiationResult;
 }

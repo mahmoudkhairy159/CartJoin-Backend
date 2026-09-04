@@ -93,4 +93,12 @@ interface CartServiceInterface extends BaseServiceInterface
      * Release the cart's active loyalty reservation (idempotent).
      */
     public function removeLoyalty(Cart $cart): void;
+
+    /**
+     * Empty the cart once its contents have been converted into orders:
+     * delete every line, drop the applied coupon, zero the totals, and
+     * refresh expires_at. Called by Order's CheckoutService INSIDE the
+     * checkout transaction, so a rollback restores the cart untouched.
+     */
+    public function clearAfterCheckout(Cart $cart): void;
 }

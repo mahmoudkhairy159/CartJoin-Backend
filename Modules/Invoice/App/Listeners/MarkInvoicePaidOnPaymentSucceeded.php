@@ -10,22 +10,32 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Modules\Invoice\App\Enums\InvoiceStatus;
 use Modules\Invoice\App\Models\Invoice;
-use Modules\Order\App\Enums\OrderStatus;
 use Modules\Order\App\Enums\PaymentStatus as OrderPaymentStatus;
+use Modules\Order\App\Models\Order;
 use Modules\Payment\App\Events\PaymentSucceeded;
 
 /**
  * 079-multi-vendor-checkout: replaces 078's `IssueInvoiceOnOrderPaid` —
  * issuance now happens at checkout time (see
  * `InvoiceService::issueForOrders()`, called from `CheckoutService`), not
- * on payment capture. What payment capture still needs to do is transition
- * the invoice and every one of its child orders to paid, atomically
- * (REQ-079-007) — there must never be an observable state where the
- * invoice is paid but a child order isn't, or vice versa.
+ * on payment capture. What payment capture still needs to do is move the
+ * umbrella invoice to `paid` (REQ-079-007).
+ *
+ * This listener owns ONLY the invoice's own state. Child orders are
+ * confirmed by Payment's synchronous `ConfirmOrderOnPaymentSucceeded`,
+ * which drives `OrderService::confirmOrder()` per order (inventory
+ * confirmation, wallet/gift-card/loyalty capture, status history and the
+ * `OrderConfirmed` event) — a mass `orders.status = confirmed` update here
+ * would bypass all of that. As defence in depth it does mirror
+ * `payment_status = paid` onto any child order that still isn't marked
+ * paid (a query-builder update on `payment_status`/`paid_at` only, never
+ * on `status`).
  *
  * Queued + `$afterCommit = true`: runs after PaymentService's own
- * transaction has committed, so this never races the payment row itself
- * being persisted.
+ * transaction has committed, so it never races the payment row being
+ * persisted. Because the Payment listener is synchronous and this one is
+ * queued, either execution order must be safe — every write below is
+ * idempotent (status guard + "not yet paid" predicate).
  */
 class MarkInvoicePaidOnPaymentSucceeded implements ShouldQueue
 {
@@ -59,16 +69,25 @@ class MarkInvoicePaidOnPaymentSucceeded implements ShouldQueue
                 return;
             }
 
-            $invoice->orders()->update([
-                'status' => OrderStatus::CONFIRMED,
-                'payment_status' => OrderPaymentStatus::PAID,
-                'paid_at' => now(),
-            ]);
+            $now = now();
 
-            $invoice->forceFill([
-                'status' => InvoiceStatus::PAID,
-                'paid_at' => now(),
-            ])->save();
+            if ($invoice->status !== InvoiceStatus::PAID) {
+                $invoice->forceFill([
+                    'status' => InvoiceStatus::PAID,
+                    'paid_at' => $invoice->paid_at ?? $now,
+                ])->save();
+            }
+
+            // Defence in depth: only the payment flag, never `status` —
+            // the order state machine belongs to OrderService::confirmOrder().
+            Order::query()
+                ->where('invoice_id', $invoice->id)
+                ->where('tenant_id', $invoice->tenant_id)
+                ->where('payment_status', '!=', OrderPaymentStatus::PAID->value)
+                ->update([
+                    'payment_status' => OrderPaymentStatus::PAID->value,
+                    'paid_at' => $now,
+                ]);
         });
     }
 }

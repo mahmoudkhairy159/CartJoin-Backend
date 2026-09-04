@@ -8,6 +8,7 @@ use Illuminate\Contracts\Container\BindingResolutionException;
 use Illuminate\Contracts\Container\Container;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
@@ -15,6 +16,8 @@ use Modules\Admin\App\Models\Admin;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
 use Modules\BaseModule\App\Services\BaseService;
 use Modules\Coupon\App\Contracts\CouponRedemptionServiceInterface;
+use Modules\Coupon\App\Enums\CouponRedemptionStatus;
+use Modules\Coupon\App\Models\CouponRedemption;
 use Modules\GiftCard\App\Contracts\GiftCardServiceInterface;
 use Modules\Inventory\App\Contracts\InventoryServiceInterface;
 use Modules\Inventory\App\Exceptions\ReservationNotActiveException;
@@ -32,6 +35,7 @@ use Modules\Order\App\Models\Order;
 use Modules\Order\App\Models\OrderNote;
 use Modules\Order\App\Repositories\OrderItemRepository;
 use Modules\Order\App\Repositories\OrderRepository;
+use Modules\Refund\App\Contracts\RefundServiceInterface;
 use Modules\TenantAdmin\App\Models\TenantAdmin;
 use Modules\Wallet\App\Contracts\WalletCheckoutInterface;
 use Modules\Wallet\App\DTOs\Checkout\WalletCaptureData;
@@ -115,7 +119,7 @@ class OrderService extends BaseService implements OrderServiceInterface
 
             match ($to) {
                 OrderStatus::CONFIRMED => OrderConfirmed::dispatch($order),
-                OrderStatus::CANCELLED => $this->handleCancellation($order, $comment),
+                OrderStatus::CANCELLED => $this->handleCancellation($order, $comment ?? '', $actor),
                 OrderStatus::DELIVERED => OrderDelivered::dispatch($order),
                 default => null,
             };
@@ -167,9 +171,16 @@ class OrderService extends BaseService implements OrderServiceInterface
     }
 
     /**
-     * Handle cancellation side effects: release inventory + coupon.
+     * Handle cancellation side effects: release inventory reservations,
+     * release the coupon redemption, release Loyalty/Wallet tenders, and —
+     * for an order the customer already paid for — initiate the automatic
+     * refund of the unrefunded remainder (business-rules: cancellation of a
+     * paid order triggers an automatic refund).
+     *
+     * @param  mixed  $actor  Who triggered the cancellation (morphable), or
+     *                        null for system/webhook-driven paths.
      */
-    protected function handleCancellation(Order $order, string $reason = ''): void
+    protected function handleCancellation(Order $order, string $reason = '', mixed $actor = null): void
     {
         // Release inventory reservations for this order
         try {
@@ -189,23 +200,173 @@ class OrderService extends BaseService implements OrderServiceInterface
             // Inventory service unbound or error — degrade gracefully.
         }
 
-        // Coupon release: when Coupon module is implemented, the
-        // CouponRedemptionServiceInterface::release() would be called here.
-        // For now, degrade gracefully like Cart's pattern.
-        try {
-            $this->container->make(CouponRedemptionServiceInterface::class);
-            // If we get here, Coupon is bound — but we don't have the
-            // redemption record to release yet in this MVP flow.
-        } catch (BindingResolutionException) {
-            // Coupon not implemented — degrade.
-        }
+        // Give the coupon's usage slot back (idempotent — already-released
+        // rows are skipped).
+        $this->releaseCouponRedemptions($order);
 
         // Loyalty reservation release: idempotent, so safe even when failOrder
         // already released. Covers explicit status-driven cancellations.
         $this->releaseLoyaltyReservation($order, 'order-cancelled:'.$order->id);
         $this->releaseWalletTender($order, 'order-cancelled');
 
+        // Paid order → automatic refund of whatever has not been refunded
+        // yet. Runs after commit (gateway call) and never breaks cancellation.
+        $this->initiateCancellationRefund($order, $actor);
+
         OrderCancelled::dispatch($order, $reason);
+    }
+
+    /**
+     * Automatic refund on cancellation of a paid order. The refund is
+     * dispatched via DB::afterCommit because RefundService::initiate()
+     * performs the gateway call — it must never run while the cancellation
+     * transaction still holds its locks, and a gateway failure must never
+     * roll the cancellation back. Idempotent through Refund's own
+     * tenant-scoped idempotency key (`order-cancel:{id}`).
+     */
+    protected function initiateCancellationRefund(Order $order, mixed $actor): void
+    {
+        if (! in_array($order->payment_status, [PaymentStatus::PAID, PaymentStatus::PARTIAL_REFUND], true)) {
+            return;
+        }
+
+        $remaining = bcsub(
+            (string) ($order->grand_total ?? '0.00'),
+            (string) ($order->refunded_total ?? '0.00'),
+            2,
+        );
+        if (bccomp($remaining, '0.00', 2) <= 0) {
+            return;
+        }
+
+        if (! interface_exists(RefundServiceInterface::class)) {
+            return;
+        }
+
+        try {
+            $refundService = $this->container->make(RefundServiceInterface::class);
+        } catch (BindingResolutionException) {
+            // Refund module disabled — cancellation proceeds without auto-refund.
+            return;
+        }
+
+        $lines = $order->items()
+            ->pluck('id')
+            ->map(fn ($id): array => ['order_item_id' => (int) $id])
+            ->values()
+            ->all();
+
+        if ($lines === []) {
+            return;
+        }
+
+        $refundActor = is_object($actor) ? $actor : null;
+
+        DB::afterCommit(function () use ($refundService, $order, $lines, $remaining, $refundActor): void {
+            try {
+                $refundService->initiate(
+                    $order,
+                    $lines,
+                    $remaining,
+                    $refundActor,
+                    'gateway',
+                    'order-cancelled',
+                    'order-cancel:'.$order->id,
+                );
+            } catch (\Throwable $e) {
+                Log::error('Automatic refund on order cancellation failed.', [
+                    'order_id' => $order->id,
+                    'tenant_id' => $order->tenant_id,
+                    'amount' => $remaining,
+                    'exception' => $e->getMessage(),
+                ]);
+            }
+        });
+    }
+
+    /**
+     * Coupon redemption rows for this order (the cart-wide coupon is
+     * redeemed once per checkout, keyed to the first vendor order). Read
+     * directly from the Coupon model — a read-only cross-module port; the
+     * lifecycle transitions themselves go through Coupon's service.
+     *
+     * @return Collection<int, CouponRedemption>
+     */
+    protected function couponRedemptionsFor(Order $order): Collection
+    {
+        if (! class_exists(CouponRedemption::class)) {
+            return collect();
+        }
+
+        return CouponRedemption::where('tenant_id', $order->tenant_id)
+            ->where('order_id', $order->id)
+            ->get();
+    }
+
+    /**
+     * Payment succeeded — make the coupon usage permanent. Idempotent: only
+     * `pending` rows transition.
+     */
+    protected function confirmCouponRedemptions(Order $order): void
+    {
+        if (! interface_exists(CouponRedemptionServiceInterface::class)) {
+            return;
+        }
+
+        try {
+            $redemptions = $this->couponRedemptionsFor($order);
+            if ($redemptions->isEmpty()) {
+                return;
+            }
+
+            $service = $this->container->make(CouponRedemptionServiceInterface::class);
+
+            foreach ($redemptions as $redemption) {
+                if ($redemption->status === CouponRedemptionStatus::PENDING->value) {
+                    $service->confirm($redemption);
+                }
+            }
+        } catch (BindingResolutionException) {
+            // Coupon module disabled — confirmation remains available.
+        } catch (\Throwable $e) {
+            Log::error('Coupon redemption confirmation failed.', [
+                'order_id' => $order->id,
+                'exception' => $e->getMessage(),
+            ]);
+        }
+    }
+
+    /**
+     * Payment failed / order cancelled — give the coupon's usage slot back.
+     * Idempotent: already-released rows are skipped.
+     */
+    protected function releaseCouponRedemptions(Order $order): void
+    {
+        if (! interface_exists(CouponRedemptionServiceInterface::class)) {
+            return;
+        }
+
+        try {
+            $redemptions = $this->couponRedemptionsFor($order);
+            if ($redemptions->isEmpty()) {
+                return;
+            }
+
+            $service = $this->container->make(CouponRedemptionServiceInterface::class);
+
+            foreach ($redemptions as $redemption) {
+                if ($redemption->status !== CouponRedemptionStatus::RELEASED->value) {
+                    $service->release($redemption);
+                }
+            }
+        } catch (BindingResolutionException) {
+            // Coupon module disabled — cancellation remains available.
+        } catch (\Throwable $e) {
+            Log::error('Coupon redemption release failed.', [
+                'order_id' => $order->id,
+                'exception' => $e->getMessage(),
+            ]);
+        }
     }
 
     // ---------------------------------------------------------------------
@@ -273,13 +434,15 @@ class OrderService extends BaseService implements OrderServiceInterface
     // ---------------------------------------------------------------------
 
     /**
-     * Webhook-driven stub: confirm order after successful payment.
-     * Wires inventory reservation confirmation + status transition.
+     * Webhook-driven: confirm order after successful payment.
+     * Wires tender capture, coupon redemption confirmation, inventory
+     * reservation confirmation, and the status transition.
      */
     public function confirmOrder(Order $order): Order
     {
         return DB::transaction(function () use ($order): Order {
             $this->captureWalletTender($order);
+            $this->confirmCouponRedemptions($order);
             app(GiftCardServiceInterface::class)->consumeOrder((int) $order->tenant_id, (int) $order->id, 'order-confirmed:'.$order->id);
             $this->consumeLoyaltyReservation($order);
             try {
@@ -324,8 +487,9 @@ class OrderService extends BaseService implements OrderServiceInterface
     }
 
     /**
-     * Webhook-driven stub: fail order after payment failure.
-     * Wires inventory reservation release + status transition.
+     * Webhook-driven: fail order after payment failure.
+     * Wires tender release, coupon release, inventory reservation release
+     * (via handleCancellation) and the payment-status transition.
      */
     public function failOrder(Order $order, string $reason = ''): Order
     {

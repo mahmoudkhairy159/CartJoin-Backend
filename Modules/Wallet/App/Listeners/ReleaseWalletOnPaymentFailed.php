@@ -14,6 +14,11 @@ use Modules\Wallet\App\Support\SourceEventKeyBuilder;
 /**
  * Release an uncaptured Wallet hold when payment fails before confirmation
  * (T079). Idempotent and after-commit; a captured order is untouched.
+ *
+ * 079-multi-vendor-checkout: an invoice-level payment carries no
+ * `order_id`, so the release iterates `Payment::affectedOrders()` — every
+ * child order of the umbrella invoice (only the first ever holds a wallet
+ * tender, but releaseOrder() is idempotent for the rest).
  */
 final class ReleaseWalletOnPaymentFailed implements ShouldQueue
 {
@@ -30,18 +35,21 @@ final class ReleaseWalletOnPaymentFailed implements ShouldQueue
     public function handle(PaymentFailed $event): void
     {
         $payment = $event->payment;
-        $orderId = $payment->order_id ?? null;
         $tenantId = $payment->tenant_id ?? null;
 
-        if ($orderId === null || $tenantId === null) {
+        if ($tenantId === null) {
             return;
         }
 
-        $this->checkout->releaseOrder(new WalletOrderReleaseData(
-            tenantId: (int) $tenantId,
-            orderId: (int) $orderId,
-            idempotencyKey: SourceEventKeyBuilder::holdRelease((int) $tenantId, (int) $orderId, 'payment-failed'),
-            reason: 'payment-failed',
-        ));
+        foreach ($payment->affectedOrders() as $order) {
+            $orderId = (int) $order->id;
+
+            $this->checkout->releaseOrder(new WalletOrderReleaseData(
+                tenantId: (int) $tenantId,
+                orderId: $orderId,
+                idempotencyKey: SourceEventKeyBuilder::holdRelease((int) $tenantId, $orderId, 'payment-failed'),
+                reason: 'payment-failed',
+            ));
+        }
     }
 }

@@ -4,11 +4,23 @@ declare(strict_types=1);
 
 namespace Modules\Reports\App\Services\Generators;
 
+use Carbon\CarbonImmutable;
+use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
+use Modules\Commission\App\Enums\CommissionStatus;
+use Modules\Refund\App\Enums\RefundDestination;
+use Modules\Refund\App\Enums\RefundStatus;
 use Modules\Reports\App\Contracts\ReportGeneratorInterface;
 
 class DatabaseReportGenerator implements ReportGeneratorInterface
 {
+    /**
+     * Order payment statuses that represent captured money. Refunds are
+     * reported separately from the refund ledger, so partially/fully refunded
+     * orders still count toward gross.
+     */
+    private const CAPTURED_PAYMENT_STATUSES = ['paid', 'partial_refund', 'refunded'];
+
     // A null tenant is intentional only for the permission-gated platform
     // report surface; tenant and vendor callers always supply tenant_id.
     public function __construct(private readonly string $reportKey) {}
@@ -20,12 +32,6 @@ class DatabaseReportGenerator implements ReportGeneratorInterface
 
     public function generate(?int $tenantId, ?int $vendorId, string $periodStart, string $periodEnd): array
     {
-        $scope = static function ($query, string $column = 'tenant_id') use ($tenantId): void {
-            if ($tenantId !== null) {
-                $query->where($column, $tenantId);
-            }
-        };
-
         return match ($this->reportKey) {
             'revenue' => $this->revenue($tenantId, $vendorId, $periodStart, $periodEnd),
             'orders' => $this->orders($tenantId, $vendorId, $periodStart, $periodEnd),
@@ -35,43 +41,78 @@ class DatabaseReportGenerator implements ReportGeneratorInterface
             'shipping' => $this->shipping($tenantId, $periodStart, $periodEnd),
             'products' => $this->products($tenantId, $vendorId, $periodStart, $periodEnd),
             'users' => $this->users($tenantId, $periodStart, $periodEnd),
+            'refunds' => $this->refunds($tenantId, $vendorId, $periodStart, $periodEnd),
+            'profit' => $this->profit($tenantId, $vendorId, $periodStart, $periodEnd),
             default => [],
         };
     }
 
+    // ---------------------------------------------------------------------
+    // Revenue
+    // ---------------------------------------------------------------------
+
     private function revenue(?int $tenantId, ?int $vendorId, string $start, string $end): array
     {
-        $query = DB::table('payments as p')->where('p.status', 'paid')->whereBetween(DB::raw('DATE(p.paid_at)'), [$start, $end]);
-        if ($tenantId !== null) {
-            $query->where('p.tenant_id', $tenantId);
-        }
-        if ($vendorId !== null) {
-            $query->join('orders as o', 'o.id', '=', 'p.order_id')->join('order_items as oi', 'oi.order_id', '=', 'o.id')->join('products as pr', 'pr.id', '=', 'oi.product_id')->where('pr.vendor_id', $vendorId)->distinct('p.id');
-        }
-        $total = (string) $query->sum('p.amount');
+        $refundedTotal = $this->succeededRefundsQuery($tenantId, $vendorId, $start, $end)->selectRaw('COALESCE(SUM(r.amount), 0) AS refunded_total')->value('refunded_total');
+        $refundedTotal = $this->money($refundedTotal);
 
-        return ['paid_total' => bcadd($total, '0', 2), 'payment_count' => $query->count('p.id')];
+        if ($vendorId === null) {
+            // Tenant / admin scope: the payment ledger is the source of truth.
+            // A checkout-originated payment targets the invoice (order_id NULL),
+            // so nothing here joins orders.
+            $query = DB::table('payments as p')->whereIn('p.status', self::CAPTURED_PAYMENT_STATUSES);
+            $this->inRange($query, 'p.paid_at', $start, $end);
+            $this->scopeTenant($query, 'p.tenant_id', $tenantId);
+            $row = $query->selectRaw('COALESCE(SUM(p.amount), 0) AS paid_total, COUNT(p.id) AS payment_count')->first();
+            $paidTotal = $this->money($row?->paid_total);
+
+            return [
+                'paid_total' => $paidTotal,
+                'refunded_total' => $refundedTotal,
+                'net_revenue' => bcsub($paidTotal, $refundedTotal, 2),
+                'payment_count' => (int) ($row?->payment_count ?? 0),
+            ];
+        }
+
+        // Vendor scope: revenue is defined at the order level. Orders are
+        // single-vendor by construction (079); the EXISTS keeps a historical
+        // multi-vendor order counted exactly once.
+        $query = $this->capturedOrdersQuery($tenantId, $vendorId, $start, $end);
+        $row = $query->selectRaw('COALESCE(SUM(o.grand_total), 0) AS paid_total, COUNT(o.id) AS order_count')->first();
+        $paidTotal = $this->money($row?->paid_total);
+
+        return [
+            'paid_total' => $paidTotal,
+            'refunded_total' => $refundedTotal,
+            'net_revenue' => bcsub($paidTotal, $refundedTotal, 2),
+            'order_count' => (int) ($row?->order_count ?? 0),
+        ];
     }
+
+    // ---------------------------------------------------------------------
+    // Orders
+    // ---------------------------------------------------------------------
 
     private function orders(?int $tenantId, ?int $vendorId, string $start, string $end): array
     {
-        $query = DB::table('orders as o')->whereBetween(DB::raw('DATE(COALESCE(o.placed_at, o.created_at))'), [$start, $end]);
-        if ($tenantId !== null) {
-            $query->where('o.tenant_id', $tenantId);
-        }
-        if ($vendorId !== null) {
-            $query->join('order_items as oi', 'oi.order_id', '=', 'o.id')->join('products as p', 'p.id', '=', 'oi.product_id')->where('p.vendor_id', $vendorId);
-        }
+        $query = DB::table('orders as o');
+        $this->inRangeRaw($query, 'COALESCE(o.placed_at, o.created_at)', $start, $end);
+        $this->scopeTenant($query, 'o.tenant_id', $tenantId);
+        $this->scopeVendorOrders($query, 'o.id', $vendorId);
 
-        return ['order_count' => $query->distinct('o.id')->count('o.id'), 'by_status' => $query->select('o.status', DB::raw('COUNT(DISTINCT o.id) as total'))->groupBy('o.status')->pluck('total', 'o.status')->all()];
+        $byStatus = $query->select('o.status', DB::raw('COUNT(o.id) AS total'))->groupBy('o.status')->pluck('total', 'o.status')->map(static fn ($total): int => (int) $total)->all();
+
+        return ['order_count' => array_sum($byStatus), 'by_status' => $byStatus];
     }
+
+    // ---------------------------------------------------------------------
+    // Inventory
+    // ---------------------------------------------------------------------
 
     private function inventory(?int $tenantId, ?int $vendorId): array
     {
         $query = DB::table('inventory_balances as b');
-        if ($tenantId !== null) {
-            $query->where('b.tenant_id', $tenantId);
-        }
+        $this->scopeTenant($query, 'b.tenant_id', $tenantId);
         if ($vendorId !== null) {
             $query->join('product_variants as v', 'v.id', '=', 'b.variant_id')->join('products as p', 'p.id', '=', 'v.product_id')->where('p.vendor_id', $vendorId);
         }
@@ -79,56 +120,316 @@ class DatabaseReportGenerator implements ReportGeneratorInterface
         return ['on_hand' => (int) $query->sum('b.on_hand'), 'reserved' => (int) $query->sum('b.reserved'), 'low_stock' => (clone $query)->whereNotNull('b.low_stock_threshold')->whereRaw('(b.on_hand - b.reserved) <= b.low_stock_threshold')->count(), 'out_of_stock' => (clone $query)->whereRaw('(b.on_hand - b.reserved) <= 0')->count()];
     }
 
+    // ---------------------------------------------------------------------
+    // Coupons / payments / shipping / users
+    // ---------------------------------------------------------------------
+
     private function coupons(?int $tenantId, string $start, string $end): array
     {
-        $query = DB::table('coupon_redemptions')->where('status', 'confirmed')->whereBetween(DB::raw('DATE(created_at)'), [$start, $end]);
-        if ($tenantId !== null) {
-            $query->where('tenant_id', $tenantId);
-        }
+        $query = DB::table('coupon_redemptions')->where('status', 'confirmed');
+        $this->inRange($query, 'created_at', $start, $end);
+        $this->scopeTenant($query, 'tenant_id', $tenantId);
+        $row = $query->selectRaw('COUNT(*) AS redemption_count, COALESCE(SUM(discount_amount), 0) AS discount_total')->first();
 
-        return ['redemption_count' => $query->count(), 'discount_total' => bcadd((string) $query->sum('discount_amount'), '0', 2)];
+        return ['redemption_count' => (int) ($row?->redemption_count ?? 0), 'discount_total' => $this->money($row?->discount_total)];
     }
 
     private function payments(?int $tenantId, string $start, string $end): array
     {
-        $query = DB::table('payments')->whereBetween(DB::raw('DATE(created_at)'), [$start, $end]);
-        if ($tenantId !== null) {
-            $query->where('tenant_id', $tenantId);
-        }
+        $query = DB::table('payments');
+        $this->inRange($query, 'created_at', $start, $end);
+        $this->scopeTenant($query, 'tenant_id', $tenantId);
 
-        return ['by_status' => $query->select('status', DB::raw('COUNT(*) as total'))->groupBy('status')->pluck('total', 'status')->all(), 'by_provider' => (clone $query)->select('provider', DB::raw('COUNT(*) as total'))->groupBy('provider')->pluck('total', 'provider')->all()];
+        return ['by_status' => (clone $query)->select('status', DB::raw('COUNT(*) as total'))->groupBy('status')->pluck('total', 'status')->all(), 'by_provider' => (clone $query)->select('provider', DB::raw('COUNT(*) as total'))->groupBy('provider')->pluck('total', 'provider')->all()];
     }
 
     private function shipping(?int $tenantId, string $start, string $end): array
     {
-        $query = DB::table('shipments')->whereBetween(DB::raw('DATE(created_at)'), [$start, $end]);
-        if ($tenantId !== null) {
-            $query->where('tenant_id', $tenantId);
-        }
+        $query = DB::table('shipments');
+        $this->inRange($query, 'created_at', $start, $end);
+        $this->scopeTenant($query, 'tenant_id', $tenantId);
+        $byStatus = $query->select('status', DB::raw('COUNT(*) as total'))->groupBy('status')->pluck('total', 'status')->map(static fn ($total): int => (int) $total)->all();
 
-        return ['shipment_count' => $query->count(), 'by_status' => $query->select('status', DB::raw('COUNT(*) as total'))->groupBy('status')->pluck('total', 'status')->all()];
-    }
-
-    private function products(?int $tenantId, ?int $vendorId, string $start, string $end): array
-    {
-        $query = DB::table('order_items as oi')->join('orders as o', 'o.id', '=', 'oi.order_id')->whereBetween(DB::raw('DATE(COALESCE(o.placed_at, o.created_at))'), [$start, $end]);
-        if ($tenantId !== null) {
-            $query->where('oi.tenant_id', $tenantId);
-        }
-        if ($vendorId !== null) {
-            $query->join('products as p', 'p.id', '=', 'oi.product_id')->where('p.vendor_id', $vendorId);
-        }
-
-        return ['top_products' => $query->select('oi.product_id', 'oi.product_name', DB::raw('SUM(oi.quantity) as quantity'), DB::raw('SUM(oi.line_total) as revenue'))->groupBy('oi.product_id', 'oi.product_name')->orderByDesc('revenue')->limit(10)->get()->map(fn ($row): array => ['product_id' => $row->product_id, 'name' => $row->product_name, 'quantity' => (int) $row->quantity, 'revenue' => bcadd((string) $row->revenue, '0', 2)])->all()];
+        return ['shipment_count' => array_sum($byStatus), 'by_status' => $byStatus];
     }
 
     private function users(?int $tenantId, string $start, string $end): array
     {
-        $query = DB::table('users')->whereBetween(DB::raw('DATE(created_at)'), [$start, $end]);
-        if ($tenantId !== null) {
-            $query->where('tenant_id', $tenantId);
-        }
+        $query = DB::table('users');
+        $this->inRange($query, 'created_at', $start, $end);
+        $this->scopeTenant($query, 'tenant_id', $tenantId);
 
         return ['new_users' => $query->count()];
+    }
+
+    // ---------------------------------------------------------------------
+    // Products
+    // ---------------------------------------------------------------------
+
+    private function products(?int $tenantId, ?int $vendorId, string $start, string $end): array
+    {
+        $query = DB::table('order_items as oi')->join('orders as o', 'o.id', '=', 'oi.order_id');
+        $this->inRangeRaw($query, 'COALESCE(o.placed_at, o.created_at)', $start, $end);
+        $this->scopeTenant($query, 'oi.tenant_id', $tenantId);
+        if ($vendorId !== null) {
+            // AUTH-001: ownership is the frozen order_items.vendor_id snapshot,
+            // never the mutable/deletable products row.
+            $query->where('oi.vendor_id', $vendorId);
+        }
+
+        $rows = $query
+            ->select('oi.product_id', 'oi.product_name', DB::raw('SUM(oi.quantity) AS quantity'), DB::raw('SUM(oi.line_total - oi.refunded_amount) AS revenue'), DB::raw('SUM(oi.refunded_amount) AS refunded'))
+            ->groupBy('oi.product_id', 'oi.product_name')
+            ->orderByDesc('revenue')
+            ->limit(10)
+            ->get();
+
+        return ['top_products' => $rows->map(fn ($row): array => ['product_id' => $row->product_id, 'name' => $row->product_name, 'quantity' => (int) $row->quantity, 'revenue' => $this->money($row->revenue), 'refunded' => $this->money($row->refunded)])->all()];
+    }
+
+    // ---------------------------------------------------------------------
+    // Refunds
+    // ---------------------------------------------------------------------
+
+    private function refunds(?int $tenantId, ?int $vendorId, string $start, string $end): array
+    {
+        // Population: refunds raised in the period (created_at). Money that
+        // actually left the business is measured on settlement (see
+        // succeededRefundsQuery) so it reconciles with revenue/profit.
+        $population = DB::table('refunds as r');
+        $this->inRange($population, 'r.created_at', $start, $end);
+        $this->scopeTenant($population, 'r.tenant_id', $tenantId);
+        $this->scopeVendorOrders($population, 'r.order_id', $vendorId);
+
+        $byStatusRows = (clone $population)->select('r.status', DB::raw('COUNT(r.id) AS total'), DB::raw('COALESCE(SUM(r.amount), 0) AS amount'))->groupBy('r.status')->get();
+        $byStatus = [];
+        $pendingTotal = '0.00';
+        $refundCount = 0;
+        foreach ($byStatusRows as $row) {
+            $status = (int) $row->status;
+            $byStatus[$this->enumKey(RefundStatus::tryFrom($status)?->name, $status)] = (int) $row->total;
+            $refundCount += (int) $row->total;
+            if (in_array($status, [RefundStatus::PENDING->value, RefundStatus::MANUAL_PENDING->value], true)) {
+                $pendingTotal = bcadd($pendingTotal, $this->money($row->amount), 2);
+            }
+        }
+
+        $byDestination = [];
+        foreach ((clone $population)->select('r.destination', DB::raw('COUNT(r.id) AS total'))->groupBy('r.destination')->get() as $row) {
+            $destination = (int) $row->destination;
+            $byDestination[$this->enumKey(RefundDestination::tryFrom($destination)?->name, $destination)] = (int) $row->total;
+        }
+
+        $refundedTotal = $this->money($this->succeededRefundsQuery($tenantId, $vendorId, $start, $end)->selectRaw('COALESCE(SUM(r.amount), 0) AS refunded_total')->value('refunded_total'));
+
+        $creditNotes = DB::table('credit_notes as cn');
+        $this->inRange($creditNotes, 'cn.issued_at', $start, $end);
+        $this->scopeTenant($creditNotes, 'cn.tenant_id', $tenantId);
+        if ($vendorId !== null) {
+            $creditNotes->whereExists(function (Builder $sub) use ($vendorId): void {
+                $sub->selectRaw('1')
+                    ->from('refunds as cr')
+                    ->join('order_items as coi', 'coi.order_id', '=', 'cr.order_id')
+                    ->whereColumn('cr.id', 'cn.refund_id')
+                    ->where('coi.vendor_id', $vendorId);
+            });
+        }
+        $creditNoteRow = $creditNotes->selectRaw('COUNT(cn.id) AS credit_note_count, COALESCE(SUM(cn.grand_total), 0) AS credit_note_total')->first();
+
+        return [
+            'refund_count' => $refundCount,
+            'by_status' => $byStatus,
+            'by_destination' => $byDestination,
+            'refunded_total' => $refundedTotal,
+            'pending_total' => $pendingTotal,
+            'credit_note_count' => (int) ($creditNoteRow?->credit_note_count ?? 0),
+            'credit_note_total' => $this->money($creditNoteRow?->credit_note_total),
+        ];
+    }
+
+    // ---------------------------------------------------------------------
+    // Profit (period P&L from the ledgers)
+    // ---------------------------------------------------------------------
+
+    private function profit(?int $tenantId, ?int $vendorId, string $start, string $end): array
+    {
+        $orderRow = $this->capturedOrdersQuery($tenantId, $vendorId, $start, $end)
+            ->selectRaw('COALESCE(SUM(o.grand_total), 0) AS gross_sales, COALESCE(SUM(o.discount_total), 0) AS discounts, COALESCE(SUM(o.tax_total), 0) AS tax_collected, COALESCE(SUM(o.shipping_total), 0) AS shipping_collected, COUNT(o.id) AS order_count')
+            ->first();
+
+        $refundRow = $this->succeededRefundsQuery($tenantId, $vendorId, $start, $end)
+            ->selectRaw('COALESCE(SUM(r.amount), 0) AS refunds, COUNT(r.id) AS refund_count')
+            ->first();
+
+        $commissions = DB::table('order_item_commissions as oic');
+        $this->inRange($commissions, 'oic.created_at', $start, $end);
+        $this->scopeTenant($commissions, 'oic.tenant_id', $tenantId);
+        if ($vendorId !== null) {
+            $commissions->where('oic.vendor_id', $vendorId);
+        }
+        $commissionRow = $commissions
+            ->selectRaw(
+                'COALESCE(SUM(CASE WHEN oic.status IN (?, ?) THEN oic.commission_amount ELSE 0 END), 0) AS earned, COALESCE(SUM(CASE WHEN oic.status = ? THEN oic.commission_amount ELSE 0 END), 0) AS reversed',
+                [CommissionStatus::AVAILABLE->value, CommissionStatus::SETTLED->value, CommissionStatus::REVERSED->value],
+            )
+            ->first();
+
+        $adjustments = DB::table('commission_adjustments as ca');
+        $this->inRange($adjustments, 'ca.created_at', $start, $end);
+        $this->scopeTenant($adjustments, 'ca.tenant_id', $tenantId);
+        if ($vendorId !== null) {
+            $adjustments->where('ca.vendor_id', $vendorId);
+        }
+        $adjustmentTotal = $this->money($adjustments->selectRaw('COALESCE(SUM(ca.amount), 0) AS total')->value('total'));
+
+        $grossSales = $this->money($orderRow?->gross_sales);
+        $refunds = $this->money($refundRow?->refunds);
+        $netSales = bcsub($grossSales, $refunds, 2);
+        $commissionEarned = $this->money($commissionRow?->earned);
+        $commissionReversed = $this->money($commissionRow?->reversed);
+        // Mirrors CommissionSettlementQuery: net = SUM(commission) + SUM(adjustments);
+        // reversed rows never enter "earned" and are only reported alongside.
+        $netCommission = bcadd($commissionEarned, $adjustmentTotal, 2);
+        $orderCount = (int) ($orderRow?->order_count ?? 0);
+        $refundCount = (int) ($refundRow?->refund_count ?? 0);
+
+        if ($vendorId !== null) {
+            return [
+                'gross_sales' => $grossSales,
+                'refunds' => $refunds,
+                'net_sales' => $netSales,
+                'commission_charged' => $netCommission,
+                'vendor_earnings' => bcsub($netSales, $netCommission, 2),
+                'order_count' => $orderCount,
+                'refund_count' => $refundCount,
+            ];
+        }
+
+        // First-party (tenant-owned) catalog: order items with no vendor
+        // snapshot on the captured orders, net of their refunded amount.
+        $firstParty = DB::table('order_items as oi')->whereNull('oi.vendor_id')->whereExists(function (Builder $sub) use ($tenantId, $start, $end): void {
+            $sub->selectRaw('1')->from('orders as o')->whereColumn('o.id', 'oi.order_id')->whereIn('o.payment_status', self::CAPTURED_PAYMENT_STATUSES);
+            $this->inRange($sub, 'o.paid_at', $start, $end);
+            $this->scopeTenant($sub, 'o.tenant_id', $tenantId);
+        });
+        $this->scopeTenant($firstParty, 'oi.tenant_id', $tenantId);
+        $firstPartySales = $this->money($firstParty->selectRaw('COALESCE(SUM(oi.line_total - oi.refunded_amount), 0) AS total')->value('total'));
+
+        return [
+            'gross_sales' => $grossSales,
+            'refunds' => $refunds,
+            'net_sales' => $netSales,
+            'discounts' => $this->money($orderRow?->discounts),
+            'tax_collected' => $this->money($orderRow?->tax_collected),
+            'shipping_collected' => $this->money($orderRow?->shipping_collected),
+            'commission_earned' => $commissionEarned,
+            'commission_reversed' => $commissionReversed,
+            'commission_adjustments' => $adjustmentTotal,
+            'net_commission' => $netCommission,
+            'vendor_payable' => bcsub($netSales, $netCommission, 2),
+            'platform_profit' => $netCommission,
+            'first_party_sales' => $firstPartySales,
+            'tenant_profit' => bcadd($netCommission, $firstPartySales, 2),
+            'order_count' => $orderCount,
+            'refund_count' => $refundCount,
+        ];
+    }
+
+    // ---------------------------------------------------------------------
+    // Shared query fragments
+    // ---------------------------------------------------------------------
+
+    /**
+     * Orders whose money was captured in the period (paid_at in range and a
+     * captured payment_status), optionally restricted to a vendor via the
+     * frozen order_items.vendor_id snapshot.
+     */
+    private function capturedOrdersQuery(?int $tenantId, ?int $vendorId, string $start, string $end): Builder
+    {
+        $query = DB::table('orders as o')->whereIn('o.payment_status', self::CAPTURED_PAYMENT_STATUSES);
+        $this->inRange($query, 'o.paid_at', $start, $end);
+        $this->scopeTenant($query, 'o.tenant_id', $tenantId);
+        $this->scopeVendorOrders($query, 'o.id', $vendorId);
+
+        return $query;
+    }
+
+    /**
+     * Succeeded refunds settled in the period. settled_at is the ledger
+     * timestamp; updated_at is the fallback for rows settled before the
+     * column was populated.
+     */
+    private function succeededRefundsQuery(?int $tenantId, ?int $vendorId, string $start, string $end): Builder
+    {
+        $query = DB::table('refunds as r')->where('r.status', RefundStatus::SUCCEEDED->value);
+        $this->inRangeRaw($query, 'COALESCE(r.settled_at, r.updated_at)', $start, $end);
+        $this->scopeTenant($query, 'r.tenant_id', $tenantId);
+        $this->scopeVendorOrders($query, 'r.order_id', $vendorId);
+
+        return $query;
+    }
+
+    private function scopeTenant(Builder $query, string $column, ?int $tenantId): void
+    {
+        if ($tenantId !== null) {
+            $query->where($column, $tenantId);
+        }
+    }
+
+    /**
+     * AUTH-001 vendor attribution: an order belongs to a vendor when at least
+     * one of its order_items carries that vendor_id snapshot. EXISTS (rather
+     * than a join) keeps one row per order regardless of item count.
+     */
+    private function scopeVendorOrders(Builder $query, string $orderIdColumn, ?int $vendorId): void
+    {
+        if ($vendorId === null) {
+            return;
+        }
+        $query->whereExists(function (Builder $sub) use ($orderIdColumn, $vendorId): void {
+            $sub->selectRaw('1')->from('order_items as voi')->whereColumn('voi.order_id', $orderIdColumn)->where('voi.vendor_id', $vendorId);
+        });
+    }
+
+    /**
+     * Sargable half-open timestamp range: [start 00:00:00, end + 1 day 00:00:00).
+     * Works identically on MySQL and SQLite (no DATE() wrapping).
+     */
+    private function inRange(Builder $query, string $column, string $start, string $end): void
+    {
+        [$from, $to] = $this->bounds($start, $end);
+        $query->where($column, '>=', $from)->where($column, '<', $to);
+    }
+
+    private function inRangeRaw(Builder $query, string $expression, string $start, string $end): void
+    {
+        [$from, $to] = $this->bounds($start, $end);
+        $query->whereRaw("{$expression} >= ?", [$from])->whereRaw("{$expression} < ?", [$to]);
+    }
+
+    /** @return array{0: string, 1: string} */
+    private function bounds(string $start, string $end): array
+    {
+        return [
+            CarbonImmutable::parse($start)->startOfDay()->format('Y-m-d H:i:s'),
+            CarbonImmutable::parse($end)->addDay()->startOfDay()->format('Y-m-d H:i:s'),
+        ];
+    }
+
+    private function money(mixed $value): string
+    {
+        if ($value === null || $value === '') {
+            return '0.00';
+        }
+        if (is_float($value)) {
+            $value = number_format($value, 4, '.', '');
+        }
+
+        return bcadd((string) $value, '0', 2);
+    }
+
+    private function enumKey(?string $name, int $fallback): string
+    {
+        return $name === null ? (string) $fallback : strtolower($name);
     }
 }

@@ -5,10 +5,21 @@ declare(strict_types=1);
 namespace Modules\Refund\App\Contracts;
 
 use Modules\Order\App\Models\Order;
+use Modules\Payment\App\Models\Payment;
 use Modules\Refund\App\Models\Refund;
 
 interface RefundServiceInterface
 {
+    /**
+     * payment.amount − every headroom-reserving refund (pending,
+     * manual_pending, succeeded) on that payment, clamped at zero.
+     *
+     * On a 079-multi-vendor-checkout invoice payment this is the SHARED
+     * ceiling across all sibling orders; the per-order ceiling is applied
+     * internally by preview()/initiate().
+     */
+    public function availableHeadroom(Payment $payment): string;
+
     /**
      * Resolve each requested line to its remaining refundable balance.
      *

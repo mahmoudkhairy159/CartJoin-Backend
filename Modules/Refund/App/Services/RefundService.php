@@ -7,6 +7,7 @@ namespace Modules\Refund\App\Services;
 use Illuminate\Contracts\Container\BindingResolutionException;
 use Illuminate\Contracts\Container\Container;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -200,6 +201,10 @@ class RefundService implements RefundServiceInterface
     /**
      * amount − SUM(refunds.amount WHERE status IN pending, manual_pending,
      * succeeded) for this payment, clamped at zero.
+     *
+     * This is the SHARED ceiling: on a 079-multi-vendor-checkout invoice
+     * payment, every sibling order's refunds reserve against the same
+     * payment row, so this already nets out what siblings have drawn.
      */
     public function availableHeadroom(Payment $payment): string
     {
@@ -207,6 +212,51 @@ class RefundService implements RefundServiceInterface
         $available = bcsub((string) $payment->amount, $reserved, 2);
 
         return bccomp($available, '0', 2) < 0 ? '0.00' : $available;
+    }
+
+    /**
+     * orders.grand_total − SUM(refunds.amount WHERE order_id = this order AND
+     * status IN pending, manual_pending, succeeded), clamped at zero.
+     *
+     * The PER-ORDER ceiling (079-multi-vendor-checkout): an invoice payment
+     * of 100.00 shared by orders A (60.00) and B (40.00) must never give A
+     * 100.00 of headroom just because the payment row can absorb it. In-flight
+     * rows for THIS order count, so a second refund cannot be planned against
+     * A while the first is still pending/manual_pending.
+     */
+    private function orderHeadroom(Order $order): string
+    {
+        $reserved = $this->refundRepository->reservedForOrder((int) $order->id);
+        $available = bcsub((string) $order->grand_total, $reserved, 2);
+
+        return bccomp($available, '0', 2) < 0 ? '0.00' : $available;
+    }
+
+    /**
+     * Every payment that funded this order.
+     *
+     * Pre-079 an order carried its own payments (payments.order_id). Since
+     * 079-multi-vendor-checkout one checkout produces N single-vendor orders
+     * under one umbrella Invoice, and the ONE payment for the whole basket is
+     * stored with payments.invoice_id = invoice.id and payments.order_id NULL.
+     * Both shapes are matched here: `order_id = order.id OR (order.invoice_id
+     * IS NOT NULL AND invoice_id = order.invoice_id)`. Callers layer their own
+     * status filter / lock / ordering on top exactly as before. tenant_id is
+     * kept as an explicit predicate for defence in depth.
+     */
+    private function paymentsForOrderQuery(Order $order): Builder
+    {
+        $invoiceId = $order->invoice_id === null ? null : (int) $order->invoice_id;
+
+        return Payment::query()
+            ->where('tenant_id', $order->tenant_id)
+            ->where(static function (Builder $query) use ($order, $invoiceId): void {
+                $query->where('order_id', $order->id);
+
+                if ($invoiceId !== null) {
+                    $query->orWhere('invoice_id', $invoiceId);
+                }
+            });
     }
 
     /**
@@ -408,6 +458,13 @@ class RefundService implements RefundServiceInterface
      * lines via splitAllocationAcrossLines(). No writes happen here —
      * callers decide whether to persist the resulting plan.
      *
+     * "The order's payments" means its own order_id-linked rows PLUS its
+     * parent invoice's payments (see paymentsForOrderQuery()). Before the
+     * payment walk the request is capped at the order's own ceiling
+     * (orderHeadroom()) — a request above it fails closed here rather than
+     * being silently trimmed, so the persisted legs always sum to exactly
+     * the amount the caller asked for.
+     *
      * @param  array{lines: list<array{order_item: OrderItem, balance: string, quantity: int, unit_gross: string, tax_ratio: string}>, total_balance: string}  $balances
      * @return array{lines: list<array{order_item: OrderItem, balance: string, quantity: int, unit_gross: string, tax_ratio: string}>, legs: list<array{payment: Payment, amount: string, kind: GatewayKind|null, items: list<array{order_item_id: int, quantity: int, amount: string, tax_amount: string}>}>}
      */
@@ -420,7 +477,21 @@ class RefundService implements RefundServiceInterface
             );
         }
 
-        $paymentsQuery = Payment::where('order_id', $order->id)
+        // Per-order cap (079): on a shared invoice payment the payment-level
+        // headroom below is the SHARED ceiling across sibling orders; this
+        // order may never draw more than its own grand_total minus what it
+        // has already reserved (pending / manual_pending / succeeded).
+        $orderHeadroom = $this->orderHeadroom($order);
+
+        if (bccomp($amount, $orderHeadroom, 2) > 0) {
+            throw new RefundAmountExceededException(
+                'Requested refund amount exceeds the order\'s remaining refundable total.',
+                $amount,
+                $orderHeadroom,
+            );
+        }
+
+        $paymentsQuery = $this->paymentsForOrderQuery($order)
             ->whereIn('status', [PaymentStatus::PAID, PaymentStatus::PARTIAL_REFUND])
             ->orderBy('id');
 
@@ -1083,13 +1154,19 @@ class RefundService implements RefundServiceInterface
         $lines = $orderItems->map(static fn (OrderItem $item): array => ['order_item_id' => $item->id])->all();
 
         $balances = $this->refundableBalanceForLines($order, $lines);
-        $headroom = $this->totalHeadroom($order);
+        $paymentHeadroom = $this->totalHeadroom($order);
+        $orderHeadroom = $this->orderHeadroom($order);
 
-        // The true ceiling is whichever is tighter: what the ledger still
-        // owes back, or what the payments can still absorb.
-        $available = bccomp($balances['total_balance'], $headroom, 2) <= 0
-            ? $balances['total_balance']
-            : $headroom;
+        // The true ceiling is whichever is tightest: what the ledger still
+        // owes back on the lines, what the (possibly invoice-shared) payments
+        // can still absorb, or what this order itself may still release.
+        $available = $balances['total_balance'];
+
+        foreach ([$paymentHeadroom, $orderHeadroom] as $ceiling) {
+            if (bccomp($ceiling, $available, 2) < 0) {
+                $available = $ceiling;
+            }
+        }
 
         if (bccomp($amount, $available, 2) > 0) {
             throw new RefundAmountExceededException(
@@ -1099,9 +1176,13 @@ class RefundService implements RefundServiceInterface
         }
     }
 
+    /**
+     * Sum of availableHeadroom() across every payment that funded this order
+     * — its own order_id-linked rows plus its parent invoice's payments.
+     */
     private function totalHeadroom(Order $order): string
     {
-        $payments = Payment::where('order_id', $order->id)
+        $payments = $this->paymentsForOrderQuery($order)
             ->whereIn('status', [PaymentStatus::PAID, PaymentStatus::PARTIAL_REFUND])
             ->get();
 
@@ -1140,16 +1221,26 @@ class RefundService implements RefundServiceInterface
         $this->syncOrderCaches($order);
     }
 
+    /**
+     * payments.refunded_amount / payments.status are recomputed from ALL
+     * succeeded refunds on each payment — not just this order's. On a
+     * 079-multi-vendor-checkout invoice payment the same row funds N sibling
+     * orders, so the payment only becomes REFUNDED once the succeeded total
+     * across every sibling reaches payment.amount; until then it is
+     * PARTIAL_REFUND even if this particular order is fully refunded.
+     */
     private function syncPaymentCaches(Order $order): void
     {
-        $payments = Payment::where('order_id', $order->id)->get();
+        $payments = $this->paymentsForOrderQuery($order)->get();
 
         if ($payments->isEmpty()) {
             return;
         }
 
-        // One grouped aggregate for the whole order instead of a query per
-        // payment — syncCaches() runs on every transition.
+        // One grouped aggregate for the whole payment set instead of a query
+        // per payment — syncCaches() runs on every transition. Deliberately
+        // NOT filtered by order_id: sibling orders' refunds on a shared
+        // invoice payment must count toward the same cache.
         $succeededByPayment = Refund::whereIn('payment_id', $payments->pluck('id'))
             ->where('status', RefundStatus::SUCCEEDED)
             ->get(['payment_id', 'amount'])

@@ -62,6 +62,7 @@ return [
     'notifications' => [
         'proof-rejected-title' => 'Payment proof rejected',
         'proof-rejected-message' => 'Your payment proof for order :order was rejected: :reason. Please upload a new proof to continue.',
+        'proof-rejected-invoice-message' => 'Your payment proof for invoice :invoice was rejected: :reason. Please upload a new proof to continue.',
     ],
 
     'payment' => [
