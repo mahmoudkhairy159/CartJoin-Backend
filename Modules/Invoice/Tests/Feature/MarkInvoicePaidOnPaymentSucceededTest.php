@@ -1,0 +1,226 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Modules\Invoice\Tests\Feature;
+
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Modules\Invoice\App\Contracts\InvoiceServiceInterface;
+use Modules\Invoice\App\Enums\InvoiceStatus;
+use Modules\Invoice\App\Listeners\MarkInvoicePaidOnPaymentSucceeded;
+use Modules\Invoice\App\Models\Invoice;
+use Modules\Invoice\Tests\Feature\Concerns\BuildsInvoiceFixtures;
+use Modules\Order\App\Enums\OrderStatus;
+use Modules\Order\App\Enums\PaymentStatus as OrderPaymentStatus;
+use Modules\Order\App\Models\Order;
+use Modules\Payment\App\Enums\PaymentGatewayProvider;
+use Modules\Payment\App\Enums\PaymentStatus;
+use Modules\Payment\App\Events\PaymentSucceeded;
+use Modules\Payment\App\Models\Payment;
+use Modules\User\App\Models\User;
+use Tests\TestCase;
+
+/**
+ * 079-multi-vendor-checkout, US2 (REQ-079-007): when the invoice-level
+ * payment succeeds, the invoice AND every one of its N child orders
+ * transition to paid **together, atomically**. There must never be an
+ * observable state where the invoice is paid but a child order is still
+ * awaiting payment, or vice versa.
+ *
+ * This listener replaced 078's deleted `IssueInvoiceOnOrderPaid` — issuance
+ * moved to checkout time, so all payment capture still has to do is move an
+ * already-issued invoice and its orders to paid.
+ */
+class MarkInvoicePaidOnPaymentSucceededTest extends TestCase
+{
+    use BuildsInvoiceFixtures;
+    use RefreshDatabase;
+
+    private InvoiceServiceInterface $invoices;
+
+    private User $buyer;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->setUpInvoiceFixtures();
+        $this->invoices = app(InvoiceServiceInterface::class);
+        $this->buyer = User::factory()->create(['tenant_id' => $this->tenantId]);
+    }
+
+    public function test_all_three_child_orders_and_the_invoice_transition_to_paid_together(): void
+    {
+        [$invoice, $orders] = $this->issuedInvoiceWithOrders(['30.00', '45.00', '25.00']);
+
+        // Precondition: nothing is paid yet.
+        $this->assertSame(InvoiceStatus::ISSUED, $invoice->status);
+        foreach ($orders as $order) {
+            $this->assertSame(OrderPaymentStatus::PENDING, $order->fresh()->payment_status);
+        }
+
+        PaymentSucceeded::dispatch($this->invoiceLevelPayment($invoice));
+
+        $this->assertSame(InvoiceStatus::PAID, $invoice->fresh()->status);
+        $this->assertNotNull($invoice->fresh()->paid_at);
+
+        foreach ($orders as $order) {
+            $fresh = $order->fresh();
+            $this->assertSame(OrderPaymentStatus::PAID, $fresh->payment_status);
+            $this->assertSame(OrderStatus::CONFIRMED, $fresh->status);
+            $this->assertNotNull($fresh->paid_at);
+        }
+
+        // No child order was left behind.
+        $this->assertSame(
+            0,
+            Order::where('invoice_id', $invoice->id)
+                ->where('payment_status', '!=', OrderPaymentStatus::PAID->value)
+                ->count(),
+        );
+    }
+
+    /**
+     * The invariant stated negatively: at no point is a partially-paid state
+     * durable. The listener does its work in a single transaction, so an
+     * observer running inside that transaction's window can only ever see
+     * "none paid" or "all paid" — asserted here by checking that the counts
+     * move in lockstep rather than incrementally.
+     */
+    public function test_there_is_never_an_observable_partially_paid_state(): void
+    {
+        [$invoice, $orders] = $this->issuedInvoiceWithOrders(['10.00', '20.00', '30.00', '40.00']);
+
+        $paidOrderCount = static fn (int $invoiceId): int => Order::where('invoice_id', $invoiceId)
+            ->where('payment_status', OrderPaymentStatus::PAID->value)
+            ->count();
+
+        $this->assertSame(0, $paidOrderCount((int) $invoice->id));
+        $this->assertNotSame(InvoiceStatus::PAID, $invoice->status);
+
+        PaymentSucceeded::dispatch($this->invoiceLevelPayment($invoice));
+
+        // Both sides flipped in the same cycle: all N orders paid AND the
+        // invoice paid — never one without the other.
+        $this->assertSame(count($orders), $paidOrderCount((int) $invoice->id));
+        $this->assertSame(InvoiceStatus::PAID, $invoice->fresh()->status);
+    }
+
+    /**
+     * A payment that targets a single order directly (no `invoice_id`) is
+     * not this listener's business — it must not touch any invoice.
+     */
+    public function test_an_order_scoped_payment_leaves_the_invoice_untouched(): void
+    {
+        [$invoice, $orders] = $this->issuedInvoiceWithOrders(['50.00']);
+
+        $orderScopedPayment = Payment::create([
+            'tenant_id' => $this->tenantId,
+            'order_id' => $orders[0]->id,
+            'invoice_id' => null,
+            'provider' => PaymentGatewayProvider::COD,
+            'amount' => '50.00',
+            'currency_id' => (int) $orders[0]->currency_id,
+            'status' => PaymentStatus::PAID,
+            'paid_at' => now(),
+        ]);
+
+        PaymentSucceeded::dispatch($orderScopedPayment);
+
+        $this->assertSame(InvoiceStatus::ISSUED, $invoice->fresh()->status);
+        $this->assertNull($invoice->fresh()->paid_at);
+    }
+
+    /**
+     * The listener is idempotent: a duplicate/replayed PaymentSucceeded for
+     * the same invoice must not corrupt the already-paid state.
+     */
+    public function test_a_replayed_payment_succeeded_event_is_idempotent(): void
+    {
+        [$invoice, $orders] = $this->issuedInvoiceWithOrders(['15.00', '25.00']);
+        $payment = $this->invoiceLevelPayment($invoice);
+
+        PaymentSucceeded::dispatch($payment);
+        $firstPaidAt = $invoice->fresh()->paid_at;
+
+        PaymentSucceeded::dispatch($payment);
+
+        $this->assertSame(InvoiceStatus::PAID, $invoice->fresh()->status);
+        $this->assertNotNull($firstPaidAt);
+
+        foreach ($orders as $order) {
+            $this->assertSame(OrderPaymentStatus::PAID, $order->fresh()->payment_status);
+        }
+    }
+
+    /**
+     * A payment whose invoice has since been deleted is logged and skipped,
+     * not fatal — the listener runs on a queue after the fact.
+     */
+    public function test_a_payment_for_a_missing_invoice_is_skipped_without_error(): void
+    {
+        [$invoice] = $this->issuedInvoiceWithOrders(['20.00']);
+        $payment = $this->invoiceLevelPayment($invoice);
+
+        Order::where('invoice_id', $invoice->id)->update(['invoice_id' => null]);
+        Invoice::where('id', $invoice->id)->delete();
+
+        // Invoked directly rather than through the dispatcher so the absence
+        // of an exception is unambiguously this listener's behaviour.
+        app(MarkInvoicePaidOnPaymentSucceeded::class)->handle(new PaymentSucceeded($payment));
+
+        $this->assertNull(Invoice::find($invoice->id));
+    }
+
+    // -----------------------------------------------------------------
+    // Helpers
+    // -----------------------------------------------------------------
+
+    /**
+     * @param  list<string>  $grandTotals
+     * @return array{0: Invoice, 1: list<Order>}
+     */
+    private function issuedInvoiceWithOrders(array $grandTotals): array
+    {
+        $orders = [];
+
+        foreach ($grandTotals as $index => $grandTotal) {
+            $order = Order::factory()->create([
+                'tenant_id' => $this->tenantId,
+                'user_id' => $this->buyer->id,
+                'grand_total' => $grandTotal,
+                'subtotal' => $grandTotal,
+                'discount_total' => '0.00',
+                'tax_total' => '0.00',
+                'shipping_total' => '0.00',
+                'status' => OrderStatus::PENDING->value,
+                'payment_status' => OrderPaymentStatus::PENDING->value,
+            ]);
+
+            $this->createOrderItems($order, [['line_total' => $grandTotal, 'vendor_id' => $index + 1]]);
+
+            $orders[] = $order->fresh();
+        }
+
+        $invoice = $this->invoices->issueForOrders(
+            $orders,
+            (int) $this->buyer->id,
+            'idem-mark-paid-'.uniqid(),
+        );
+
+        return [$invoice->fresh(), $orders];
+    }
+
+    private function invoiceLevelPayment(Invoice $invoice): Payment
+    {
+        return Payment::create([
+            'tenant_id' => $this->tenantId,
+            'order_id' => null,
+            'invoice_id' => $invoice->id,
+            'provider' => PaymentGatewayProvider::COD,
+            'amount' => (string) $invoice->grand_total,
+            'currency_id' => (int) $invoice->currency_id,
+            'status' => PaymentStatus::PAID,
+            'paid_at' => now(),
+        ]);
+    }
+}

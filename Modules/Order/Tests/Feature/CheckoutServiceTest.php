@@ -77,7 +77,7 @@ class CheckoutServiceTest extends TestCase
         $checkoutData = $this->validCheckoutData();
 
         // Bind mock inventory service that allows all reservations
-        $this->app->bind(InventoryServiceInterface::class, $this->mockInventoryService());
+        $this->app->instance(InventoryServiceInterface::class, $this->mockInventoryService());
 
         $checkoutService = $this->app->make(CheckoutServiceInterface::class);
 
@@ -128,7 +128,7 @@ class CheckoutServiceTest extends TestCase
         $checkoutData = $this->validCheckoutData();
         $idempotencyKey = 'idem-key-replay-test';
 
-        $this->app->bind(InventoryServiceInterface::class, $this->mockInventoryService());
+        $this->app->instance(InventoryServiceInterface::class, $this->mockInventoryService());
 
         $checkoutService = $this->app->make(CheckoutServiceInterface::class);
 
@@ -206,7 +206,7 @@ class CheckoutServiceTest extends TestCase
         $cart = $this->createCartWithItem($this->userId, $this->tenantId, $variant, 3, '15.00');
 
         $checkoutData = $this->validCheckoutData();
-        $this->app->bind(InventoryServiceInterface::class, $this->mockInventoryService());
+        $this->app->instance(InventoryServiceInterface::class, $this->mockInventoryService());
 
         $checkoutService = $this->app->make(CheckoutServiceInterface::class);
         $invoice = $checkoutService->checkout($this->userId, $this->tenantId, 'idem-immutability', $checkoutData);
@@ -238,7 +238,7 @@ class CheckoutServiceTest extends TestCase
         $checkoutData = $this->validCheckoutData();
 
         // Bind inventory but NOT payment
-        $this->app->bind(InventoryServiceInterface::class, $this->mockInventoryService());
+        $this->app->instance(InventoryServiceInterface::class, $this->mockInventoryService());
 
         // Ensure PaymentInitiatorInterface is NOT bound (default in tests)
         $this->app->forgetInstance(PaymentInitiatorInterface::class);
@@ -292,7 +292,7 @@ class CheckoutServiceTest extends TestCase
 
         $checkoutData = $this->validCheckoutData();
 
-        $this->app->bind(InventoryServiceInterface::class, $this->mockInventoryService());
+        $this->app->instance(InventoryServiceInterface::class, $this->mockInventoryService());
         $this->app->forgetInstance(PaymentInitiatorInterface::class);
 
         $checkoutService = $this->app->make(CheckoutServiceInterface::class);
@@ -334,7 +334,7 @@ class CheckoutServiceTest extends TestCase
         ]);
 
         $checkoutData = $this->validCheckoutData();
-        $this->app->bind(InventoryServiceInterface::class, $this->mockInventoryService());
+        $this->app->instance(InventoryServiceInterface::class, $this->mockInventoryService());
 
         $checkoutService = $this->app->make(CheckoutServiceInterface::class);
 
@@ -387,7 +387,7 @@ class CheckoutServiceTest extends TestCase
         ]);
 
         $checkoutData = $this->validCheckoutData();
-        $this->app->bind(InventoryServiceInterface::class, $this->mockInventoryService());
+        $this->app->instance(InventoryServiceInterface::class, $this->mockInventoryService());
 
         $checkoutService = $this->app->make(CheckoutServiceInterface::class);
         $invoice = $checkoutService->checkout($this->userId, $this->tenantId, 'idem-two-vendor', $checkoutData);
@@ -485,7 +485,12 @@ class CheckoutServiceTest extends TestCase
         {
             public function reserve(int $variantId, int $qty, Model $referenceable, int $tenantId, ?int $locationId = null): InventoryReservation
             {
-                return InventoryReservation::create([
+                // Deliberately unsaved: CheckoutService discards this return
+                // value, and persisting here would need a real
+                // InventoryLocation to satisfy the NOT NULL
+                // inventory_reservations.location_id — detail this double
+                // exists precisely to avoid.
+                return new InventoryReservation([
                     'tenant_id' => $tenantId,
                     'variant_id' => $variantId,
                     'quantity' => $qty,
@@ -523,6 +528,15 @@ class CheckoutServiceTest extends TestCase
             {
                 return collect();
             }
+
+            public function restock(
+                int $variantId,
+                int $qty,
+                Model $referenceable,
+                int $tenantId,
+                ?int $locationId = null,
+                ?string $reason = null,
+            ): void {}
 
             public function applyAdjustment(InventoryAdjustment $adjustment): void {}
 

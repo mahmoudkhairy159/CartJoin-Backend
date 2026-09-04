@@ -1,0 +1,253 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Modules\Order\Tests\Feature\Concerns;
+
+use App\Contracts\Tenancy\TenantContextInterface;
+use App\Enums\Tenancy\Origin;
+use App\Enums\Tenancy\Surface;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Collection;
+use Modules\Cart\App\Models\Cart;
+use Modules\Cart\App\Models\CartItem;
+use Modules\Inventory\App\Contracts\InventoryServiceInterface;
+use Modules\Inventory\App\Enums\InventoryReservationStatus;
+use Modules\Inventory\App\Exceptions\InsufficientStockException;
+use Modules\Inventory\App\Models\InventoryAdjustment;
+use Modules\Inventory\App\Models\InventoryBalance;
+use Modules\Inventory\App\Models\InventoryLocation;
+use Modules\Inventory\App\Models\InventoryReservation;
+use Modules\Order\App\Models\Order;
+use Modules\Payment\App\Models\PaymentGateway;
+use Modules\Product\App\Enums\ProductStatus;
+use Modules\Product\App\Models\Product;
+use Modules\Product\App\Models\ProductVariant;
+use Modules\Tenant\App\Models\Tenant;
+use Modules\User\App\Models\User;
+
+/**
+ * Shared fixtures for the 079-multi-vendor-checkout feature tests that drive
+ * the real `CheckoutService` end to end (mirrors Cart's
+ * `Tests\Concerns\CreatesActiveVariant` and Invoice's `BuildsInvoiceFixtures`).
+ *
+ * Two things here are load-bearing and easy to get wrong:
+ *
+ *  - **Tenant context must be initialised.** `CustomBaseRepository`'s tenant
+ *    predicate fails *closed* (`where 1 = 0`) when no context is resolved, so
+ *    the repository writes inside `PaymentService` silently find nothing and
+ *    blow up. Production always runs checkout with a resolved tenant.
+ *  - **An active gateway must exist.** `CheckoutService::initiatePayment()`
+ *    only catches `BindingResolutionException`, so a `RuntimeException` from
+ *    `PaymentService` ("No active payment gateway configured for this
+ *    tenant") escapes the checkout transaction and rolls the whole checkout
+ *    back. Configuring COD keeps these tests on the realistic path.
+ */
+trait BuildsMultiVendorCheckoutFixtures
+{
+    protected Tenant $tenant;
+
+    protected int $tenantId;
+
+    protected User $user;
+
+    protected int $userId;
+
+    protected function setUpCheckoutFixtures(): void
+    {
+        $this->tenant = Tenant::factory()->create();
+        $this->tenantId = (int) $this->tenant->id;
+
+        $this->user = User::factory()->create(['tenant_id' => $this->tenantId]);
+        $this->userId = (int) $this->user->id;
+
+        app(TenantContextInterface::class)->initialize(
+            $this->tenant,
+            Surface::CUSTOMER,
+            Origin::UNIT_OF_WORK,
+        );
+
+        PaymentGateway::factory()->cod()->create([
+            'tenant_id' => $this->tenantId,
+            'is_active' => true,
+        ]);
+    }
+
+    /**
+     * @param  int|null  $vendorId  Null models a tenant-owned (first-party)
+     *                              product — its own grouping key in
+     *                              `OrderGroupingService`.
+     */
+    protected function createActiveVariant(?int $vendorId = null): ProductVariant
+    {
+        $product = Product::factory()->create([
+            'tenant_id' => $this->tenantId,
+            'status' => ProductStatus::ACTIVE,
+            'vendor_id' => $vendorId,
+        ]);
+
+        return ProductVariant::factory()->create([
+            'product_id' => $product->id,
+            'tenant_id' => $this->tenantId,
+            'is_active' => 1,
+        ]);
+    }
+
+    protected function createCart(): Cart
+    {
+        return Cart::create([
+            'tenant_id' => $this->tenantId,
+            'user_id' => $this->userId,
+            'currency_id' => 1,
+            'subtotal' => '0.00',
+            'discount_total' => '0.00',
+            'tax_total' => '0.00',
+            'grand_total' => '0.00',
+            'expires_at' => now()->addDays(7),
+        ]);
+    }
+
+    protected function addCartItem(Cart $cart, ProductVariant $variant, int $qty, string $unitPrice): CartItem
+    {
+        return CartItem::create([
+            'cart_id' => $cart->id,
+            'tenant_id' => $this->tenantId,
+            'variant_id' => $variant->id,
+            'quantity' => $qty,
+            'unit_price' => $unitPrice,
+            'line_total' => bcmul($unitPrice, (string) $qty, 2),
+        ]);
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    protected function validCheckoutData(): array
+    {
+        $address = [
+            'first_name' => 'John',
+            'last_name' => 'Doe',
+            'phone' => '+1234567890',
+            'address_line_1' => '123 Main St',
+            'address_line_2' => '',
+            'city' => 'Cairo',
+            'state' => 'Cairo',
+            'country' => 'EG',
+            'postal_code' => '12345',
+        ];
+
+        return [
+            'shipping_method_id' => 1,
+            'shipping_address' => $address,
+            'billing_address' => $address,
+        ];
+    }
+
+    /**
+     * Bind an inventory double for the whole checkout.
+     *
+     * `$failOnVariantId` makes `reserve()` throw for exactly one variant,
+     * which is how `CheckoutAtomicityTest` simulates a mid-checkout failure
+     * on the *second* vendor group.
+     */
+    protected function bindInventoryDouble(?int $failOnVariantId = null): void
+    {
+        $this->app->instance(
+            InventoryServiceInterface::class,
+            $this->inventoryDouble($failOnVariantId),
+        );
+    }
+
+    protected function inventoryDouble(?int $failOnVariantId = null): InventoryServiceInterface
+    {
+        return new class($failOnVariantId) implements InventoryServiceInterface
+        {
+            public function __construct(private readonly ?int $failOnVariantId) {}
+
+            public function reserve(int $variantId, int $qty, Model $referenceable, int $tenantId, ?int $locationId = null): InventoryReservation
+            {
+                if ($this->failOnVariantId !== null && $variantId === $this->failOnVariantId) {
+                    throw new InsufficientStockException($variantId, $qty, 0);
+                }
+
+                // Deliberately NOT persisted: CheckoutService discards this
+                // return value, and writing a row would require a real
+                // InventoryLocation for the NOT NULL
+                // inventory_reservations.location_id.
+                return new InventoryReservation([
+                    'tenant_id' => $tenantId,
+                    'variant_id' => $variantId,
+                    'quantity' => $qty,
+                    'referenceable_type' => $referenceable->getMorphClass(),
+                    'referenceable_id' => $referenceable->id,
+                    'status' => InventoryReservationStatus::ACTIVE,
+                ]);
+            }
+
+            public function releaseReservation(InventoryReservation|int $reservation): void {}
+
+            public function confirmReservation(InventoryReservation $reservation): void {}
+
+            public function getDefaultLocation(int $tenantId, ?int $locationId = null): InventoryLocation
+            {
+                return new InventoryLocation;
+            }
+
+            public function getOrCreateBalance(int $variantId, int $locationId, int $tenantId): InventoryBalance
+            {
+                return new InventoryBalance;
+            }
+
+            public function initBalance(Model $variant, ?int $locationId = null, ?int $tenantId = null): InventoryBalance
+            {
+                return new InventoryBalance;
+            }
+
+            /**
+             * Null keeps CartService::validate() failing open — no stock
+             * issue is raised, so validation never blocks these checkouts.
+             */
+            public function getBalance(int $variantId, int $tenantId, ?int $locationId = null): ?InventoryBalance
+            {
+                return null;
+            }
+
+            public function getLowStockItems(int $tenantId): Collection
+            {
+                return collect();
+            }
+
+            public function restock(
+                int $variantId,
+                int $qty,
+                Model $referenceable,
+                int $tenantId,
+                ?int $locationId = null,
+                ?string $reason = null,
+            ): void {}
+
+            public function applyAdjustment(InventoryAdjustment $adjustment): void {}
+
+            public function transfer(int $variantId, int $fromLocationId, int $toLocationId, int $qty, int $tenantId): void {}
+
+            public function releaseExpiredReservations(): void {}
+        };
+    }
+
+    /**
+     * bcmath sum of a set of orders' `grand_total`s, as an exact decimal
+     * string — never a float (project money convention).
+     *
+     * @param  iterable<Order>  $orders
+     */
+    protected function sumGrandTotals(iterable $orders): string
+    {
+        $sum = '0.00';
+
+        foreach ($orders as $order) {
+            $sum = bcadd($sum, (string) $order->grand_total, 2);
+        }
+
+        return $sum;
+    }
+}

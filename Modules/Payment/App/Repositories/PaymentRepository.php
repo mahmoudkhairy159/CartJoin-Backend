@@ -73,7 +73,15 @@ class PaymentRepository extends CustomBaseRepository
      */
     public function update(array $data, $id): Payment
     {
-        return parent::updateOne($data, (int) $id);
+        // See PaymentIntentRepository::update() — CustomBaseRepository::
+        // updateOne() returns a BOOL, not the model, so returning it directly
+        // was a guaranteed TypeError on every call. Re-read through the same
+        // tenant predicate updateOne applies rather than an unscoped lookup.
+        if (! parent::updateOne($data, (int) $id)) {
+            throw new \RuntimeException("Failed to update payment [{$id}].");
+        }
+
+        return $this->applyTenantPredicate($this->model->newQuery())->findOrFail((int) $id);
     }
 
     public function findByIdForUser(int $id, int $userId): Payment

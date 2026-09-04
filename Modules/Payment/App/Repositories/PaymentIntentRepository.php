@@ -32,7 +32,19 @@ class PaymentIntentRepository extends CustomBaseRepository
      */
     public function update(array $data, $id): PaymentIntent
     {
-        return parent::updateOne($data, $id);
+        // CustomBaseRepository::updateOne() returns a BOOL (it ends in
+        // `return $model->update($data)`), never the model — returning it
+        // straight through made this method a guaranteed TypeError on every
+        // call, success or failure, which took out every non-zero-total
+        // payment initiation (online and manual alike). Re-read through the
+        // same tenant predicate updateOne itself applies, so a caller without
+        // tenant context fails loudly here instead of silently receiving a
+        // row it was never scoped to see.
+        if (! parent::updateOne($data, $id)) {
+            throw new \RuntimeException("Failed to update payment intent [{$id}].");
+        }
+
+        return $this->applyTenantPredicate($this->model->newQuery())->findOrFail($id);
     }
 
     public function findByProviderIntentId(string $provider, string $providerIntentId): ?PaymentIntent
