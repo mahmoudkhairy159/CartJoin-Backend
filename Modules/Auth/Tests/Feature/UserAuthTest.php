@@ -209,6 +209,12 @@ class UserAuthTest extends TestCase
 
             public function deleteAllOtpRecords(int $ownerId): void {}
 
+            // Required by OtpDispatchTrait's abstract contract. Omitting it
+            // made this anonymous class uninstantiable — a fatal at class
+            // composition, which aborted the entire PHPUnit run rather than
+            // failing just this test.
+            public function incrementOtpAttempts(object $otp): void {}
+
             public function otpResetNotification(string $code): Notification
             {
                 return new class extends Notification
