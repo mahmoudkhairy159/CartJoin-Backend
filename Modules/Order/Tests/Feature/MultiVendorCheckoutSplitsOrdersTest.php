@@ -7,7 +7,6 @@ namespace Modules\Order\Tests\Feature;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Modules\Invoice\App\Enums\InvoiceStatus;
 use Modules\Invoice\App\Models\Invoice;
-use Modules\Order\App\Contracts\CheckoutServiceInterface;
 use Modules\Order\App\Models\Order;
 use Modules\Order\Tests\Feature\Concerns\BuildsMultiVendorCheckoutFixtures;
 use Modules\Vendor\App\Models\Vendor;
@@ -53,12 +52,7 @@ class MultiVendorCheckoutSplitsOrdersTest extends TestCase
         $this->addCartItem($cart, $variantB, 2, '20.00');
         $this->addCartItem($cart, $variantTenantOwned, 1, '30.00');
 
-        $invoice = $this->app->make(CheckoutServiceInterface::class)->checkout(
-            $this->userId,
-            $this->tenantId,
-            'idem-079-three-groups',
-            $this->validCheckoutData(),
-        );
+        $invoice = $this->checkoutInvoice('idem-079-three-groups');
 
         // Exactly 3 orders, exactly 1 invoice — for this checkout and in the
         // database as a whole.
@@ -136,12 +130,7 @@ class MultiVendorCheckoutSplitsOrdersTest extends TestCase
         $this->addCartItem($cart, $variantA, 1, '10.00');
         $this->addCartItem($cart, $variantB, 3, '5.00');
 
-        $invoice = $this->app->make(CheckoutServiceInterface::class)->checkout(
-            $this->userId,
-            $this->tenantId,
-            'idem-079-partition',
-            $this->validCheckoutData(),
-        );
+        $invoice = $this->checkoutInvoice('idem-079-partition');
 
         $orderedVariantIds = $invoice->orders
             ->flatMap(fn (Order $order) => $order->items->pluck('variant_id'))
@@ -181,12 +170,7 @@ class MultiVendorCheckoutSplitsOrdersTest extends TestCase
         $cart = $this->createCart();
         $this->addCartItem($cart, $variant, 2, '15.00');
 
-        $invoice = $this->app->make(CheckoutServiceInterface::class)->checkout(
-            $this->userId,
-            $this->tenantId,
-            'idem-079-single-vendor',
-            $this->validCheckoutData(),
-        );
+        $invoice = $this->checkoutInvoice('idem-079-single-vendor');
 
         $this->assertCount(1, $invoice->orders);
         $this->assertSame(1, Order::where('tenant_id', $this->tenantId)->count());
@@ -217,12 +201,7 @@ class MultiVendorCheckoutSplitsOrdersTest extends TestCase
         $this->addCartItem($cart, $first, 1, '12.00');
         $this->addCartItem($cart, $second, 1, '8.00');
 
-        $invoice = $this->app->make(CheckoutServiceInterface::class)->checkout(
-            $this->userId,
-            $this->tenantId,
-            'idem-079-tenant-only',
-            $this->validCheckoutData(),
-        );
+        $invoice = $this->checkoutInvoice('idem-079-tenant-only');
 
         $this->assertCount(1, $invoice->orders);
 

@@ -127,12 +127,18 @@ class InvoiceRepository extends CustomBaseRepository
      * multi-vendor invoice must never leak another vendor's quantities or
      * amounts through the vendor surface (REQ-078-013).
      *
+     * The constraint closure is deliberately left untyped: Eloquent hands an
+     * eager-load constraint the *relation* instance (here a HasMany), not a
+     * Builder, so a `Builder` type hint made every vendor-scoped invoice read
+     * fatal with a TypeError — i.e. the redaction this method exists to
+     * perform never ran at all.
+     *
      * @return array<string, \Closure>
      */
     protected function vendorScopedItemsRelation(int $vendorId): array
     {
         return [
-            'items' => fn (Builder $query) => $query->where('vendor_id', $vendorId),
+            'items' => fn ($query) => $query->where('vendor_id', $vendorId),
         ];
     }
 }

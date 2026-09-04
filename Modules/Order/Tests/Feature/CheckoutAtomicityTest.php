@@ -7,7 +7,6 @@ namespace Modules\Order\Tests\Feature;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Modules\Inventory\App\Exceptions\InsufficientStockException;
 use Modules\Invoice\App\Models\Invoice;
-use Modules\Order\App\Contracts\CheckoutServiceInterface;
 use Modules\Order\App\Models\Order;
 use Modules\Order\App\Models\OrderAddress;
 use Modules\Order\App\Models\OrderItem;
@@ -56,12 +55,7 @@ class CheckoutAtomicityTest extends TestCase
         $this->expectException(InsufficientStockException::class);
 
         try {
-            $this->app->make(CheckoutServiceInterface::class)->checkout(
-                $this->userId,
-                $this->tenantId,
-                'idem-079-atomicity',
-                $this->validCheckoutData(),
-            );
+            $this->runCheckout('idem-079-atomicity');
         } finally {
             // Nothing from either vendor group survives.
             $this->assertSame(0, Order::where('tenant_id', $this->tenantId)->count());
@@ -102,12 +96,7 @@ class CheckoutAtomicityTest extends TestCase
         $this->expectException(InsufficientStockException::class);
 
         try {
-            $this->app->make(CheckoutServiceInterface::class)->checkout(
-                $this->userId,
-                $this->tenantId,
-                'idem-079-atomicity-first',
-                $this->validCheckoutData(),
-            );
+            $this->runCheckout('idem-079-atomicity-first');
         } finally {
             $this->assertSame(0, Order::where('tenant_id', $this->tenantId)->count());
             $this->assertSame(0, Invoice::where('tenant_id', $this->tenantId)->count());
@@ -134,11 +123,7 @@ class CheckoutAtomicityTest extends TestCase
         $this->bindInventoryDouble(failOnVariantId: (int) $variantB->id);
 
         try {
-            // Resolved *after* binding the double — CheckoutService takes
-            // InventoryServiceInterface through its constructor, so each
-            // attempt needs its own instance.
-            $this->app->make(CheckoutServiceInterface::class)
-                ->checkout($this->userId, $this->tenantId, 'idem-079-retry', $this->validCheckoutData());
+            $this->runCheckout('idem-079-retry');
             $this->fail('Expected the first attempt to fail on the second vendor group.');
         } catch (InsufficientStockException) {
             // expected
@@ -149,8 +134,7 @@ class CheckoutAtomicityTest extends TestCase
         // Stock is back — the retry succeeds and produces the full split.
         $this->bindInventoryDouble();
 
-        $invoice = $this->app->make(CheckoutServiceInterface::class)
-            ->checkout($this->userId, $this->tenantId, 'idem-079-retry', $this->validCheckoutData());
+        $invoice = $this->checkoutInvoice('idem-079-retry');
 
         $this->assertCount(2, $invoice->orders);
         $this->assertSame(1, Invoice::where('tenant_id', $this->tenantId)->count());

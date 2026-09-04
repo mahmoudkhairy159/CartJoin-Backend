@@ -18,6 +18,9 @@ use Modules\Inventory\App\Models\InventoryAdjustment;
 use Modules\Inventory\App\Models\InventoryBalance;
 use Modules\Inventory\App\Models\InventoryLocation;
 use Modules\Inventory\App\Models\InventoryReservation;
+use Modules\Invoice\App\Models\Invoice;
+use Modules\Order\App\Contracts\CheckoutServiceInterface;
+use Modules\Order\App\DTOs\CheckoutResult;
 use Modules\Order\App\Models\Order;
 use Modules\Payment\App\Models\PaymentGateway;
 use Modules\Product\App\Enums\ProductStatus;
@@ -141,6 +144,34 @@ trait BuildsMultiVendorCheckoutFixtures
             'shipping_address' => $address,
             'billing_address' => $address,
         ];
+    }
+
+    /**
+     * Run a checkout for this fixture's user/tenant.
+     *
+     * The service is resolved *per call* on purpose: CheckoutService takes
+     * InventoryServiceInterface through its constructor, so a test that
+     * rebinds the inventory double between attempts needs a fresh instance
+     * for the new double to take effect.
+     */
+    protected function runCheckout(string $idempotencyKey): CheckoutResult
+    {
+        return $this->app->make(CheckoutServiceInterface::class)->checkout(
+            $this->userId,
+            $this->tenantId,
+            $idempotencyKey,
+            $this->validCheckoutData(),
+        );
+    }
+
+    /**
+     * The umbrella invoice produced by one checkout. `checkout()` returns a
+     * `CheckoutResult` DTO; unwrapping it in one place keeps the tests
+     * reading as statements about the invoice rather than about the DTO.
+     */
+    protected function checkoutInvoice(string $idempotencyKey): Invoice
+    {
+        return $this->runCheckout($idempotencyKey)->invoice;
     }
 
     /**
