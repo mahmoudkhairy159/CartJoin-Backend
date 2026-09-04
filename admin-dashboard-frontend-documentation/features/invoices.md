@@ -5,29 +5,82 @@
 > and [`specs/079-multi-vendor-checkout/contracts/endpoints.md`](../../specs/079-multi-vendor-checkout/contracts/endpoints.md).
 > Business design: [`documentation/modules/invoice.md`](../../documentation/modules/invoice.md).
 
-> **Update (2026-09-04, spec `079-multi-vendor-checkout`):** an invoice can
-> now have **1..N child orders** (one per vendor in the cart at checkout —
-> a single-vendor cart is still the N=1 case, unchanged in shape). Issuance
-> moved from post-payment to **checkout time**. If you built any frontend
-> screens against 078's original "always exactly one order per invoice"
-> assumption, revisit them — see "Order breakdown is now 1..N" below.
+> **Update (2026-09-04, spec `079-multi-vendor-checkout`).** Two things changed:
+> an invoice can now have **1..N child orders** (one per vendor in the cart at
+> checkout — a single-vendor cart is still the N=1 case, unchanged in shape),
+> and the **Platform Admin guard surface is no longer hypothetical** —
+> `Modules/Invoice/routes/admin-api.php` now exists with three read-only
+> endpoints, verified in the [Admin surface](#admin-surface-verified-2026-09-04)
+> section below. Issuance moved from post-payment to **checkout time**. If you
+> built any frontend screens against 078's original "always exactly one order
+> per invoice" assumption, revisit them — see "Order breakdown is now 1..N"
+> below.
 
 ## What this feature is
 
 Invoices are **read-only, system-generated documents** from the frontend's
 perspective. There is no "create invoice" form anywhere — an invoice is
 auto-issued **at checkout** (not after payment — see the update above), and
-a credit note is auto-issued the moment a refund settles. The Tenant Admin
-dashboard's job is to **list, view, cancel (while still unpaid), download
-PDFs, export, and configure invoice branding settings** — never to author
-financial content.
+a credit note is auto-issued the moment a refund settles. A dashboard's job
+on either guard is to **list, view, and (tenant only) cancel while still
+unpaid, download PDFs, export, and configure invoice branding settings** —
+never to author financial content.
 
 ## Surfaces relevant to the Angular Admin Dashboard
 
-This project's Angular admin dashboard talks to the **Tenant** guard
-(`/api/tenant/v1/...`, bearer `{{tenantToken}}`) for tenant-admin users. The
-Platform Admin console (if a separate app) would use the **Admin** guard
-(`/api/admin/v1/...`, read-only, cross-tenant).
+This project's Angular admin dashboard is the **Platform Admin** console; it
+talks to the **Admin** guard (`/api/admin/v1/...`) only (plan §3.5). Its
+invoice surface is the read-only cross-tenant oversight set documented below.
+The **Tenant** guard surfaces (`/api/tenant/v1/...`, bearer `{{tenantToken}}`)
+listed further down belong to the separate tenant-admin application and are
+kept here as the cross-reference the backend team and that app's builders use.
+
+### Admin surface (verified 2026-09-04)
+
+`Modules/Invoice/routes/admin-api.php` — three GET routes; auth in the route
+group, permissions in the controller constructors:
+
+| Verb | Path | Permission | Purpose |
+|---|---|---|---|
+| GET | `/api/admin/v1/invoices` | `invoices.show` | Cross-tenant invoice list |
+| GET | `/api/admin/v1/invoices/{invoice}` | `invoices.show` | Detail with `items[]` + `orders[]` |
+| GET | `/api/admin/v1/invoice-sequences/integrity` | `invoices.export` | Per-tenant numbering-gap report (optional `?tenant_id=`) |
+
+- **Read-only, by design** — the controller docblock states no admin surface
+  issues or cancels an invoice. No cancel, PDF, export, credit-note, or
+  settings endpoint exists on this guard; those are tenant-only (table below).
+  Do not build any of those buttons here.
+- **List filters** (`InvoiceFilter`, forwards the raw query bag + explicit
+  `per_page`, default 15): `status` (int), `invoiceableType`,
+  `issuedAtRange` (2-element array, silently dropped otherwise). Sorted
+  `latest()`; nothing sortable.
+- **⚠ `?tenantId=` is NOT implemented** on `InvoiceFilter` (**INV-OPEN-1**) —
+  the only cross-tenant oversight list without the standard tenant narrowing
+  filter (plan §5.2). List rows still carry `tenant_id`, so the owning-tenant
+  column can render from the cached tenant dropdown, but there is no way to
+  ask the server for one tenant's invoices. Flagged to the backend; build the
+  screen without the tenant filter control until it lands.
+- **List row** (`BaseInvoiceResource`): `id`, `tenant_id`, `invoice_number`,
+  `series`, `invoiceable_type`/`invoiceable_id`, `user_id`, `currency_id`,
+  money as **strings** (`subtotal`, `discount_total`, `tax_total`,
+  `shipping_total`, `grand_total`, `tax_rate`), `status` (int) +
+  `status_label` (localized), `issued_at`, `due_at`, `paid_at`, `pdf_ready`
+  (bool — true once a PDF file exists on disk), `created_at`.
+- **Detail adds** (`InvoiceResource` extends the base):
+  `billing_snapshot` / `issuer_snapshot` (frozen JSON at issuance),
+  `items[]` (`order_item_id`, `product_id`, **`vendor_id`**, `sku`, `name`,
+  `quantity`, money strings), and the per-vendor **`orders[]`** breakdown
+  (see "Order breakdown is now 1..N" below).
+- **The buyer is a bare `user_id`** — no name/email is serialized on either
+  list or detail. Resolve client-side from the Users surface's cached data the
+  same way `orders.md` resolves tenants, or flag for a backend embed.
+- **`pdf_ready` without a download** — the flag tells you a PDF exists, but
+  the admin guard cannot fetch it (no `/pdf` route). Render it as an
+  informational badge, not a button.
+- **Sequence integrity screen** — `GET /invoice-sequences/integrity` returns
+  the gapless-numbering audit (gaps/duplicates per tenant) as a raw array, no
+  resource. Optional `?tenant_id=` narrows to one tenant; permission is
+  `invoices.export`. A diagnostics page, not a CRUD screen.
 
 ### Tenant screens
 

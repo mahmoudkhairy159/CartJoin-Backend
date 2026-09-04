@@ -1,0 +1,56 @@
+--- a/Modules/Product/App/Http/Controllers/Admin/ProductController.php
++++ b/Modules/Product/App/Http/Controllers/Admin/ProductController.php
+@@ -59,7 +59,7 @@
+ 
+     protected function showWith(): array
+     {
+-        return ['translations', 'tenant', 'vendor', 'brand', 'categories'];
++        return ['translations', 'tenant', 'vendor', 'brand', 'categories.translations'];
+     }
+ 
+     protected function notFoundMessage(): string
+--- a/Modules/Product/App/resources/Admin/Product/ProductResource.php
++++ b/Modules/Product/App/resources/Admin/Product/ProductResource.php
+@@ -37,6 +37,12 @@
+                 'name' => $this->brand->name,
+             ] : null),
+ 
++            // Complete show-only relation; list responses omit this key.
++            'categories' => $this->whenLoaded('categories', fn () => $this->categories->map(fn ($category) => [
++                'id' => $category->id,
++                'name' => $category->name,
++            ])),
++
+             'translations' => $this->getTranslationsArray(),
+             'name' => $this->name,
+         ];
+--- a/Modules/FlashSale/App/Http/Controllers/Admin/FlashSaleController.php
++++ b/Modules/FlashSale/App/Http/Controllers/Admin/FlashSaleController.php
+@@ -57,7 +57,7 @@
+ 
+     protected function showWith(): array
+     {
+-        return ['tenant', 'products', 'translations'];
++        return ['tenant', 'products.variant.product.translations', 'translations'];
+     }
+ 
+     public function index(Request $request): JsonResponse
+--- a/Modules/FlashSale/App/resources/Admin/FlashSale/FlashSaleResource.php
++++ b/Modules/FlashSale/App/resources/Admin/FlashSale/FlashSaleResource.php
+@@ -25,6 +25,16 @@
+             'updated_at' => $this->updated_at,
+             'tenant' => $this->whenLoaded('tenant'),
+             'products_count' => $this->whenCounted('products'),
++            // A flash-sale row references a variant, not a product. Expose both IDs explicitly.
++            'products' => $this->whenLoaded('products', fn () => $this->products->map(fn ($item) => [
++                'id' => $item->id,
++                'variant_id' => $item->variant_id,
++                'product_id' => $item->variant?->product?->id,
++                'product_name' => $item->variant?->product?->name,
++                'sale_price' => $item->sale_price,
++                'stock_limit' => $item->stock_limit,
++                'sold_count' => $item->sold_count,
++            ])),
+             'translations' => $this->getTranslationsArray(),
+         ];
+     }
