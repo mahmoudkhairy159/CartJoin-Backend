@@ -10,8 +10,13 @@ class InventoryLocationFilter extends ModelFilter
 {
     public function search($search): static
     {
-        return $this->whereHas('translations', function ($q) use ($search) {
-            $q->where('name', 'like', "%$search%");
+        return $this->where(function ($q) use ($search) {
+            $q->whereLike('code', "%$search%")
+                ->orWhereTranslationLike('name', "%$search%")
+                ->orWhereHas('tenant', function ($q) use ($search) {
+                    $q->whereTranslationLike('name', "%$search%")
+                        ->orWhereLike('code', "%$search%");
+                });
         });
     }
 

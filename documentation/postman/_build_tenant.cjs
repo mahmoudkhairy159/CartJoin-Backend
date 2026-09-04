@@ -100,7 +100,7 @@ const collection = {
       item('Update Owners', req('POST', 'me/update-owners', { body: { owner_ids: [1] } }))
     ], 'UpdateTenantRequest: {locale}.name, email, phone (+), image (multipart when uploading).'),
     folder('Tenant Branches', [
-      item('List Tenant Branches', req('GET', 'tenant-branches')),
+      item('List Tenant Branches', req('GET', 'tenant-branches', { query: [['search', '', true]] })),
       item('Get Branch', req('GET', 'tenant-branches/:id', { v: { id: '1' } })),
       item('Create Branch', req('POST', 'tenant-branches', { body: { en: { name: '' }, ar: { name: '' }, tenant_id: '1', address: { en: { address: '' }, ar: { address: '' }, type: 1, phone: '', latitude: 0, longitude: 0, city_id: null, state_id: null, country_id: null, postal_code: '' }, phone: '', email: '' } })),
       item('Update Branch', req('PUT', 'tenant-branches/:id', { v: { id: '1' }, body: { en: { name: '' }, ar: { name: '' }, address: { en: { address: '' }, ar: { address: '' }, type: 1, phone: '', latitude: 0, longitude: 0, city_id: null, state_id: null, country_id: null, postal_code: '' }, phone: '', email: '' } })),
@@ -119,9 +119,9 @@ const collection = {
     ]),
     folder('Tenant Roles & Permissions', [
       item('List Permissions', req('GET', 'permissions')),
-      item('List Tenant Roles', req('GET', 'tenant-roles')),
-      item('Tenant Roles Dropdown', req('GET', 'tenant-roles/list-dropdown')),
-      item('All Tenant Roles (no pagination)', req('GET', 'tenant-roles/all')),
+      item('List Tenant Roles', req('GET', 'tenant-roles', { query: [['search', '', true]] })),
+      item('Tenant Roles Dropdown', req('GET', 'tenant-roles/list-dropdown', { query: [['search', '', true]] })),
+      item('All Tenant Roles (no pagination)', req('GET', 'tenant-roles/all', { query: [['search', '', true]] })),
       item('Get Tenant Role', req('GET', 'tenant-roles/:id', { v: { id: '1' } })),
       item('Create Tenant Role', req('POST', 'tenant-roles', { body: { 'en.name': 'Catalog Manager', 'ar.name': 'مدير الكتالوج', 'en.description': 'Manages catalog CRUD for this tenant', 'ar.description': '', permission_type: 'custom', permissions: ['catalog.products.show', 'catalog.products.create', 'catalog.products.update'] } })),
       item('Update Tenant Role', req('PUT', 'tenant-roles/:id', { v: { id: '1' }, body: { 'en.name': 'Catalog Manager', 'ar.name': 'مدير الكتالوج', 'en.description': 'Manages catalog CRUD for this tenant', 'ar.description': '', permission_type: 'custom', permissions: ['catalog.products.show', 'catalog.products.update'] } })),
@@ -129,7 +129,7 @@ const collection = {
     ], 'GAP-001 additions (Modules/TenantAdmin): tenant owners/admins create and manage their own roles. Guard auth:tenant-api; permissions tenant-roles.{show,create,update,destroy}. {locale}.name required per locale (en, ar) and unique per locale; {locale}.description nullable (3..5000 chars). permission_type: all | custom; permissions[] is required when custom, every key must exist in the merged tenant ACL catalog, and the grant-ceiling policy refuses with 403 if the acting admin grants a permission it does not itself hold. Delete returns 400 when the role is still assigned to tenant admins. tenant_id is never accepted from the body. Cross-tenant resource access returns 404, not 403.'),
     folder('Users (tenant-scoped)', [
       item('List Users', req('GET', 'users', { query: [['search', '', true], ['isActive', '', true]] })),
-      item('Users Dropdown', req('GET', 'users/list-dropdown')),
+      item('Users Dropdown', req('GET', 'users/list-dropdown', { query: [['search', '', true]] })),
       item('Tenant Users', req('GET', 'users/tenant/:tenantId', { v: { tenantId: '1' } })),
       item('Get User', req('GET', 'users/:id', { v: { id: '1' } })),
       item('Create User', req('POST', 'users', { body: { name: '', username: '', email: '', phone: '+1234567890', password: '', password_confirmation: '', is_active: '1', blocked: '0' } })),
@@ -146,8 +146,8 @@ const collection = {
       item('Mobile Configs', req('GET', 'configs/mobile')),
       item('Terms', req('GET', 'configs/terms')),
       item('Client Terms', req('GET', 'configs/client-terms')),
-      item('List Colors', req('GET', 'colors')),
-      item('List Tags', req('GET', 'tags')),
+      item('List Colors', req('GET', 'colors', { query: [['search', '', true]] })),
+      item('List Tags', req('GET', 'tags', { query: [['search', '', true]] })),
       item('List Import Templates', req('GET', 'import-templates')),
       item('Download Import Template', req('GET', 'import-templates/:key', { v: { key: 'users' } })),
       item('Generate Presigned Upload (single)', req('POST', 'presigned-upload', { body: { upload_group_uuid: '{{$guid}}', model: 'User', file_name: 'photo.png', file_type: 'image/png' } })),
@@ -172,19 +172,19 @@ const collection = {
       'the same Content-Type, then persist the returned s3_key.'
     ].join('\n')),
     folder('Geo / Areas (read)', [
-      item('List Countries', req('GET', 'area/countries', { query: [['currencyId', '', true], ['per_page', '15', true]] })),
+      item('List Countries', req('GET', 'area/countries', { query: [['search', '', true], ['currencyId', '', true], ['per_page', '15', true]] })),
       item('Get Country', req('GET', 'area/countries/:id', { v: { id: '1' } })),
-      item('List States', req('GET', 'area/states', { query: [['country_id', '', true], ['per_page', '15', true]] })),
+      item('List States', req('GET', 'area/states', { query: [['search', '', true], ['country_id', '', true], ['per_page', '15', true]] })),
       item('States by Country', req('GET', 'area/states/country/:country_id', { v: { country_id: '1' } })),
       item('Get State', req('GET', 'area/states/:id', { v: { id: '1' } })),
-      item('List Cities', req('GET', 'area/cities', { query: [['country_id', '', true], ['state_id', '', true], ['per_page', '15', true]] })),
+      item('List Cities', req('GET', 'area/cities', { query: [['search', '', true], ['country_id', '', true], ['state_id', '', true], ['per_page', '15', true]] })),
       item('Cities by Country', req('GET', 'area/cities/country/:country_id', { v: { country_id: '1' } })),
       item('Cities by State', req('GET', 'area/cities/state/:state_id', { v: { state_id: '1' } })),
       item('Get City', req('GET', 'area/cities/:id', { v: { id: '1' } }))
     ], 'Platform-wide geography reference data — global, NOT tenant-scoped, so the usual cross-tenant 404 rule does not apply. Read-only: the tenant surface exposes no writes. All list endpoints are pinned to active records only and return the shared {data, pagination} envelope; show returns 404 for an inactive or missing record (enforced explicitly, because the tenant guard bypasses App\\Scopes\\ActiveScope). Countries eager-load currency and nest it on the resource (no currency_id on this surface). Optional filters: ?currencyId on countries, ?country_id on states and cities, ?state_id on cities, ?per_page on every list. Names are translated via Astrotomic. config/tenant_acl.php registers {countries,states,cities}.show for future use, but no permission middleware is wired to these routes today — auth:tenant-api is the only gate.'),
     folder('Currencies (read-only)', [
       item('List Currencies', req('GET', 'currencies', { query: [['search', '', true], ['code', '', true]] })),
-      item('Currencies Dropdown', req('GET', 'currencies/list-dropdown')),
+      item('Currencies Dropdown', req('GET', 'currencies/list-dropdown', { query: [['search', '', true]] })),
       item('Get Currency', req('GET', 'currencies/:id', { v: { id: '1' } }))
     ], 'Platform-level ISO 4217 reference data (global, not tenant-scoped). Read-only here; tenants browse ACTIVE currencies to pick their store currency via tenant_settings.currency_id. Non-admin surfaces force isActive=1.'),
     folder('Tenant-Vendors (marketplace association)', [
@@ -255,7 +255,7 @@ const collection = {
     ], 'Force-scoped to the authenticated tenant (404, never 403 cross-tenant). tenant_id is auto-merged from auth context — do NOT send it in the body. Self-referencing via parent_id (adjacency list); parent must belong to the same tenant and cannot be the category itself. {locale}.name + {locale}.slug required per supported locale (en, ar), unique per (tenant, locale, slug). image/icon are multipart file uploads. is_active is tinyInteger (0/1). tree returns the nested subtree (any depth) for the authenticated tenant.'),
     folder('Taxes (tenant-scoped)', [
       item('List Taxes', req('GET', 'taxes', { query: [['search', '', true], ['isActive', '', true], ['countryId', '', true]] })),
-      item('Taxes Dropdown', req('GET', 'taxes/list-dropdown')),
+      item('Taxes Dropdown', req('GET', 'taxes/list-dropdown', { query: [['search', '', true]] })),
       item('Get Tax', req('GET', 'taxes/:tax', { v: { tax: '1' } })),
       item('Create Tax', req('POST', 'taxes', { body: { 'en.name': '', 'ar.name': '', code: 'VAT', rate: '15.0000', country_id: null, is_active: '1' } })),
       item('Update Tax', req('PUT', 'taxes/:tax', { v: { tax: '1' }, body: { 'en.name': '', 'ar.name': '', code: 'VAT', rate: '15.0000', country_id: null, is_active: '1' } })),
@@ -264,7 +264,7 @@ const collection = {
     ], 'Force-scoped to the authenticated tenant (404, never 403 cross-tenant). tenant_id is auto-merged from auth context — do NOT send it in the body. {locale}.name required per supported locale (en, ar). code is unique (max 50, e.g. VAT, GST, SALES_US). rate is decimal(8,4) percentage (0-100). country_id is nullable FK to countries. is_active is tinyInteger (0/1). toggleIsActive flips is_active. No export endpoint on the tenant surface.'),
     folder('Products (tenant catalog)', [
       item('List Products', req('GET', 'product/products', { query: [['search', '', true], ['status', '', true], ['type', '', true], ['vendorId', '', true], ['brandId', '', true], ['categoryId', '', true], ['isFeatured', '', true], ['dateRange', '', true]] })),
-      item('Products Dropdown', req('GET', 'product/products/list-dropdown')),
+      item('Products Dropdown', req('GET', 'product/products/list-dropdown', { query: [['search', '', true]] })),
       item('Export Products', req('GET', 'product/products/export', { query: [['search', '', true], ['status', '', true], ['type', '', true], ['vendorId', '', true], ['brandId', '', true]] })),
       item('Import Products', req('POST', 'product/products/import', { formdata: importFile })),
       item('Get Product', req('GET', 'product/products/:id', { v: { id: '1' } })),
@@ -275,7 +275,7 @@ const collection = {
       item('Delete Product', req('DELETE', 'product/products/:id', { v: { id: '1' } }))
     ], 'Force-scoped to the authenticated tenant (404, never 403 cross-tenant). tenant_id is auto-merged from auth context — do NOT send it in the body. StoreProductRequest: {locale}.name required per supported locale (en, ar); {locale}.slug/description/short_description/meta_* optional. type ∈ ProductType (1=simple, 2=variable). status ∈ ProductStatus (1=draft, 2=active, 3=inactive, 4=archived, 5=under_review). brand_id/categories must belong to the same tenant. weight_unit ∈ WeightUnit (1=g, 2=kg, 3=lb). image is multipart (nullable). publish/unpublish flip published_at. Permissions: catalog.products.{show,create,update,destroy,export,import}.'),
     folder('Product Variants', [
-      item('List Variants', req('GET', 'product/products/:productId/variants', { v: { productId: '1' } })),
+      item('List Variants', req('GET', 'product/products/:productId/variants', { query: [['search', '', true]], v: { productId: '1' } })),
       item('Generate Variants', req('POST', 'product/products/:productId/variants/generate', { v: { productId: '1' }, body: { matrix: { '1': [1, 2], '2': [3] } } })),
       item('Update Variant', req('PUT', 'product/products/:productId/variants/:variantId', { v: { productId: '1', variantId: '1' }, body: { 'en.name': '', sku: '', price: '0.00', compare_at_price: '', cost_price: '', weight: '', is_active: '1', sort_order: '0', attributeValues: [] } })),
       item('Delete Variant', req('DELETE', 'product/products/:productId/variants/:variantId', { v: { productId: '1', variantId: '1' } }))
@@ -286,21 +286,21 @@ const collection = {
       item('Delete Image', req('DELETE', 'product/products/:productId/images/:imageId', { v: { productId: '1', imageId: '1' } }))
     ], 'Nested under a tenant-owned product (productId). upload: multipart `file` (image) + optional `alt_text`. reorder: ordered `ids` array rewrites sort order. delete: removes a single image by imageId. Wrong-tenant product → 404. Permission: catalog.products.update.'),
     folder('Attributes (tenant catalog)', [
-      item('List Attributes', req('GET', 'product/attributes')),
+      item('List Attributes', req('GET', 'product/attributes', { query: [['search', '', true]] })),
       item('Get Attribute', req('GET', 'product/attributes/:id', { v: { id: '1' } })),
       item('Create Attribute', req('POST', 'product/attributes', { body: { 'en.name': '', 'ar.name': '', type: '1', attribute_group_id: '', is_filterable: '0', is_required: '0', sort_order: '0', values: [{ 'en.label': '', 'en.value': '', color_hex: '', sort_order: '0' }] } })),
       item('Update Attribute', req('PUT', 'product/attributes/:id', { v: { id: '1' }, body: { 'en.name': '', type: '1', attribute_group_id: '', is_filterable: '0', is_required: '0', sort_order: '0' } })),
       item('Delete Attribute', req('DELETE', 'product/attributes/:id', { v: { id: '1' } }))
     ], 'Force-scoped to the authenticated tenant. tenant_id auto-merged from auth. {locale}.name required per supported locale (en, ar). type ∈ AttributeType (1=select, 2=text, 3=color, 4=boolean). attribute_group_id nullable FK to attribute_groups in the same tenant. values[] optional inline creation (translatable label/value per locale, color_hex for color type).'),
     folder('Attribute Groups', [
-      item('List Attribute Groups', req('GET', 'product/attribute-groups')),
+      item('List Attribute Groups', req('GET', 'product/attribute-groups', { query: [['search', '', true]] })),
       item('Get Attribute Group', req('GET', 'product/attribute-groups/:id', { v: { id: '1' } })),
       item('Create Attribute Group', req('POST', 'product/attribute-groups', { body: { 'en.name': '', 'ar.name': '', sort_order: '0' } })),
       item('Update Attribute Group', req('PUT', 'product/attribute-groups/:id', { v: { id: '1' }, body: { 'en.name': '', 'ar.name': '', sort_order: '0' } })),
       item('Delete Attribute Group', req('DELETE', 'product/attribute-groups/:id', { v: { id: '1' } }))
     ], 'Force-scoped to the authenticated tenant. tenant_id auto-merged from auth. {locale}.name required per supported locale (en, ar). sort_order nullable integer.'),
     folder('Attribute Values', [
-      item('List Attribute Values', req('GET', 'product/attribute-values')),
+      item('List Attribute Values', req('GET', 'product/attribute-values', { query: [['search', '', true]] })),
       item('Get Attribute Value', req('GET', 'product/attribute-values/:id', { v: { id: '1' } })),
       item('Create Attribute Value', req('POST', 'product/attribute-values', { body: { attribute_id: '1', 'en.label': '', 'en.value': '', 'ar.label': '', 'ar.value': '', color_hex: '', sort_order: '0' } })),
       item('Update Attribute Value', req('PUT', 'product/attribute-values/:id', { v: { id: '1' }, body: { attribute_id: '1', 'en.label': '', 'en.value': '', color_hex: '', sort_order: '0' } })),
@@ -317,7 +317,7 @@ const collection = {
       item('Delete Flash Sale', req('DELETE', 'flash-sales/:id', { v: { id: '1' } }))
     ], 'Force-scoped to the authenticated tenant (404, never 403 cross-tenant). StoreFlashSaleRequest: name (translatable array, required per locale), description/slug translatable arrays (optional), starts_at/ends_at nullable dates (ends > starts), image multipart (jpeg/png/webp, max 5MB). Status transitions via activate/end/cancel are state-machine-guarded (422 on invalid transition). Permissions: flash-sales.{show,create,update,destroy,activate,end,cancel}.'),
     folder('Flash Sale Products', [
-      item('List Flash Sale Products', req('GET', 'flash-sales/:flashSaleId/products', { v: { flashSaleId: '1' } })),
+      item('List Flash Sale Products', req('GET', 'flash-sales/:flashSaleId/products', { query: [['search', '', true]], v: { flashSaleId: '1' } })),
       item('Add Product to Flash Sale', req('POST', 'flash-sales/:flashSaleId/products', { v: { flashSaleId: '1' }, body: { variant_id: '1', sale_price: '0.00', stock_limit: '', is_active: '1' } })),
       item('Remove Product from Flash Sale', req('DELETE', 'flash-sales/:flashSaleId/products/:variantId', { v: { flashSaleId: '1', variantId: '1' } }))
     ], 'Nested under a tenant-owned flash sale (flashSaleId). StoreFlashSaleProductRequest: variant_id (exists in product_variants), sale_price numeric >= 0, stock_limit nullable integer >= 1, is_active ∈ 0|1. Wrong-tenant flash sale → 404.'),
@@ -428,7 +428,7 @@ const collection = {
       'tenant context. Cross-tenant resource access returns 404.'
     ].join('\n')),
     folder('Loyalty Tiers (tenant)', [
-      item('List Tiers', req('GET', 'loyalty/tiers', { query: [['per_page', '15', true]] })),
+      item('List Tiers', req('GET', 'loyalty/tiers', { query: [['search', '', true], ['per_page', '15', true]] })),
       item('Create Tier', req('POST', 'loyalty/tiers', { body: { code: 'GOLD', qualification_metric: '2', threshold_value: '5000', earn_multiplier_numerator: '3', earn_multiplier_denominator: '2', evaluation_window_days: '365', grace_period_days: '30', benefit_codes: ['FREE_SHIPPING', 'EARLY_ACCESS'], sort_order: '1', translations: [{ locale: 'en', name: 'Gold', description: 'Top spenders' }, { locale: 'ar', name: 'الذهبي', description: 'أفضل العملاء' }] } })),
       item('Get Tier', req('GET', 'loyalty/tiers/:tier', { v: { tier: '{{loyaltyTierId}}' } })),
       item('Update Tier', req('PUT', 'loyalty/tiers/:tier', { v: { tier: '{{loyaltyTierId}}' }, body: { threshold_value: '7500', translations: [{ locale: 'en', name: 'Gold', description: 'Raised threshold' }] } })),
@@ -448,7 +448,7 @@ const collection = {
       'the current tenant context. Cross-tenant resource access returns 404.'
     ].join('\n')),
     folder('Loyalty Accounts (tenant)', [
-      item('List Accounts', req('GET', 'loyalty/accounts', { query: [['status', '', true], ['tier_id', '', true], ['per_page', '15', true]] })),
+      item('List Accounts', req('GET', 'loyalty/accounts', { query: [['search', '', true], ['status', '', true], ['tier_id', '', true], ['per_page', '15', true]] })),
       item('Get Account', req('GET', 'loyalty/accounts/:account', { v: { account: '{{loyaltyAccountId}}' } })),
       item('Suspend Account', req('POST', 'loyalty/accounts/:account/suspend', { v: { account: '{{loyaltyAccountId}}' }, body: { reason: 'Suspected points farming on account' } })),
       item('Resume Account', req('POST', 'loyalty/accounts/:account/resume', { v: { account: '{{loyaltyAccountId}}' } })),
@@ -469,7 +469,7 @@ const collection = {
       'context. Cross-tenant resource access returns 404.'
     ].join('\n')),
     folder('Loyalty Adjustments (tenant)', [
-      item('List Adjustments', req('GET', 'loyalty/adjustments', { query: [['status', '', true], ['per_page', '15', true]] })),
+      item('List Adjustments', req('GET', 'loyalty/adjustments', { query: [['search', '', true], ['status', '', true], ['per_page', '15', true]] })),
       item('Approve Adjustment', req('POST', 'loyalty/adjustments/:adjustment/approve', { v: { adjustment: '{{loyaltyAdjustmentId}}' }, body: { decision_note: 'Verified against order #1024 refund record', password: '{{tenantPassword}}' } })),
       item('Reject Adjustment', req('POST', 'loyalty/adjustments/:adjustment/reject', { v: { adjustment: '{{loyaltyAdjustmentId}}' }, body: { decision_note: 'Insufficient evidence for the debit', password: '{{tenantPassword}}' } }))
     ], [
@@ -597,7 +597,7 @@ const collection = {
       'segment to get wrong, and a missing tenant context is 404.'
     ].join('\n')),
     folder('Search Query Log (tenant)', [
-      item('List Search Query Log', req('GET', 'search/query-log', { query: [['zeroResultsOnly', 'true', true], ['dateRange', '', true], ['per_page', '15', true]] }))
+      item('List Search Query Log', req('GET', 'search/query-log', { query: [['search', '', true], ['zeroResultsOnly', 'true', true], ['dateRange', '', true], ['per_page', '15', true]] }))
     ], [
       "The tenant's own storefront search log (Modules/Search, REQ-037-005). Guard",
       'tenant-api; permission search-query-log.show. Filters (camelCase): zeroResultsOnly',
@@ -615,7 +615,7 @@ const collection = {
       item('Delete Location', req('DELETE', 'inventory/locations/:id', { v: { id: '1' } }))
     ], 'Force-scoped to the authenticated tenant (404, never 403 cross-tenant). tenant_id auto-merged from auth. StoreInventoryLocationRequest: code (required, max 50, unique per tenant), name (translatable array; name.en required, name.ar nullable), type ∈ InventoryLocationType (1=warehouse, 2=store, 3=virtual), tenant_branch_id nullable FK, is_active nullable boolean. Permissions: inventory.locations.{show,create,update,destroy}.'),
     folder('Inventory Balances (tenant)', [
-      item('List Balances', req('GET', 'inventory/balances', { query: [['variantId', '', true], ['locationId', '', true], ['lowStock', '', true]] })),
+      item('List Balances', req('GET', 'inventory/balances', { query: [['search', '', true], ['variantId', '', true], ['locationId', '', true], ['lowStock', '', true]] })),
       item('Get Balance by Variant', req('GET', 'inventory/balances/:variantId', { v: { variantId: '1' } }))
     ], 'Force-scoped to the authenticated tenant. show returns the balance aggregate for a single variant (across the tenant\'s locations). lowStock filters to balances at/below their threshold. Permission: inventory.balances.show.'),
     folder('Inventory Adjustments (tenant)', [
@@ -649,7 +649,7 @@ const collection = {
       item('Show Price List', req('GET', 'price-lists/:id', { v: { id: '1' } })),
       item('Update Price List', req('PUT', 'price-lists/:id', { v: { id: '1' }, body: { name: 'Wholesale Tier A', currency_id: 1, user_group_id: 1, is_active: true, valid_from: '2026-09-01', valid_to: '2026-12-31' } })),
       item('Delete Price List', req('DELETE', 'price-lists/:id', { v: { id: '1' } })),
-      item('List Price List Items', req('GET', 'price-lists/:id/items', { v: { id: '1' }, query: [['per_page', '15', true]] })),
+      item('List Price List Items', req('GET', 'price-lists/:id/items', { v: { id: '1' }, query: [['search', '', true], ['per_page', '15', true]] })),
       item('Sync Price List Items', req('POST', 'price-lists/:id/items', { v: { id: '1' }, body: { items: [{ variant_id: 1, price: '199.99', min_quantity: 2 }] } })),
       item('Remove Price List Item', req('DELETE', 'price-lists/:id/items/:item', { v: { id: '1', item: '1' } }))
     ], 'Customer-group price lists (Modules/PriceList). Guard auth:tenant-api; permissions price_lists.{show,create,update,destroy,manage_items}. This module has NO enum: the currency context is currency_id (must reference an ACTIVE currencies row) and the audience is user_group_id (nullable = tenant-wide; when set it must belong to the same tenant). name is a plain string, not translatable; is_active is a boolean; valid_to must be >= valid_from. POST /items is a full SYNC of the item set, not an append: items[] each carry variant_id + price (numeric >= 0) + optional min_quantity tier (>= 1). Items listing supports only per_page. Tenant-scoped endpoint. Cross-tenant resource access returns 404, not 403.'),
@@ -659,12 +659,12 @@ const collection = {
       item('Show User Group', req('GET', 'user-groups/:id', { v: { id: '1' } })),
       item('Update User Group', req('PUT', 'user-groups/:id', { v: { id: '1' }, body: { name: 'VIP Customers', description: 'High-value repeat buyers', is_default: false } })),
       item('Delete User Group', req('DELETE', 'user-groups/:id', { v: { id: '1' } })),
-      item('List Group Members', req('GET', 'user-groups/:id/members', { v: { id: '1' }, query: [['per_page', '15', true]] })),
+      item('List Group Members', req('GET', 'user-groups/:id/members', { v: { id: '1' }, query: [['search', '', true], ['per_page', '15', true]] })),
       item('Add Group Members', req('POST', 'user-groups/:id/members', { v: { id: '1' }, body: { user_ids: [1, 2] } })),
       item('Remove Group Member', req('DELETE', 'user-groups/:id/members/:user', { v: { id: '1', user: '1' } }))
     ], 'Customer segmentation groups used to target price lists (Modules/PriceList). Guard auth:tenant-api; permissions user_groups.{show,create,update,destroy,manage_members}. name/description are plain strings; is_default is a boolean. addMembers takes user_ids[] and every referenced user must belong to the same tenant as the group (cross-tenant user linkage rejected at validation with 422). The members listing has no filter params wired — only per_page (default 15). Tenant-scoped endpoint. Cross-tenant resource access returns 404, not 403.'),
     folder('Product Prices', [
-      item('List Product Prices', req('GET', 'product-prices', { query: [['variantId', '', true], ['type', '', true], ['minQty', '', true], ['active', '', true], ['priceRange[]', '100', true], ['priceRange[]', '500', true], ['dateRange[]', '2026-08-01', true], ['dateRange[]', '2026-08-31', true], ['per_page', '15', true]] })),
+      item('List Product Prices', req('GET', 'product-prices', { query: [['search', '', true], ['variantId', '', true], ['type', '', true], ['minQty', '', true], ['active', '', true], ['priceRange[]', '100', true], ['priceRange[]', '500', true], ['dateRange[]', '2026-08-01', true], ['dateRange[]', '2026-08-31', true], ['per_page', '15', true]] })),
       item('Create Product Price', req('POST', 'product-prices', { body: { variant_id: 1, type: '2', price: '199.99', min_quantity: 1, start_at: '2026-09-01 00:00:00', end_at: '' } })),
       item('Show Product Price', req('GET', 'product-prices/:product_price', { v: { product_price: '1' } })),
       item('Update Product Price', req('PUT', 'product-prices/:product_price', { v: { product_price: '1' }, body: { variant_id: 1, type: '2', price: '199.99', min_quantity: 1, start_at: '2026-09-01 00:00:00', end_at: '' } })),
@@ -757,7 +757,7 @@ const collection = {
       'stamped by the service from resolved context — a body tenant_id is ignored, never honoured.'
     ].join('\n')),
     folder('Refunds', [
-      item('List Refunds', req('GET', 'refunds', { query: [['status', '', true], ['orderId', '', true], ['paymentId', '', true], ['per_page', '15', true]] })),
+      item('List Refunds', req('GET', 'refunds', { query: [['search', '', true], ['status', '', true], ['orderId', '', true], ['paymentId', '', true], ['per_page', '15', true]] })),
       item('Show Refund', req('GET', 'refunds/:refund', { v: { refund: '1' } })),
       item('Preview Refund', req('POST', 'orders/:order/refunds/preview', { v: { order: '1' }, body: { lines: [{ order_item_id: 1, quantity: 1 }], amount: '25.00' } })),
       item('Create Refund', req('POST', 'orders/:order/refunds', { v: { order: '1' }, body: { lines: [{ order_item_id: 1, quantity: 1 }], amount: '25.00', method: 'gateway', reason: 'Damaged in transit', idempotency_key: 'refund-order-1-001' } })),
@@ -790,12 +790,12 @@ const collection = {
       'from the body.'
     ].join('\n')),
     folder('Invoices', [
-      item('List Invoices', req('GET', 'invoices', { query: [['status', '', true], ['invoiceableType', '', true], ['issuedAtRange', '', true], ['per_page', '15', true]] })),
+      item('List Invoices', req('GET', 'invoices', { query: [['search', '', true], ['status', '', true], ['invoiceableType', '', true], ['issuedAtRange', '', true], ['per_page', '15', true]] })),
       item('Show Invoice', req('GET', 'invoices/:invoice', { v: { invoice: '1' } })),
       item('Cancel Invoice', req('POST', 'invoices/:invoice/cancel', { v: { invoice: '1' }, body: { reason: 'Duplicate order' } })),
       item('Download Invoice PDF', req('GET', 'invoices/:invoice/pdf', { v: { invoice: '1' } })),
-      item('Export Invoices', req('GET', 'invoices/export')),
-      item('List Credit Notes', req('GET', 'credit-notes', { query: [['invoiceId', '', true], ['per_page', '15', true]] })),
+      item('Export Invoices', req('GET', 'invoices/export', { query: [['search', '', true]] })),
+      item('List Credit Notes', req('GET', 'credit-notes', { query: [['search', '', true], ['invoiceId', '', true], ['per_page', '15', true]] })),
       item('Show Credit Note', req('GET', 'credit-notes/:creditNote', { v: { creditNote: '1' } })),
       item('Download Credit Note PDF', req('GET', 'credit-notes/:creditNote/pdf', { v: { creditNote: '1' } })),
       item('Get Invoice Settings', req('GET', 'invoice-settings')),
@@ -874,7 +874,7 @@ const collection = {
       'comes from the authenticated claim — never the body.'
     ].join('\n')),
     folder('Commissions', [
-      item('List Commissions', req('GET', 'commissions', { query: [['orderId', '', true], ['orderItemId', '', true], ['vendorId', '', true], ['currencyId', '', true], ['status', '', true], ['resolutionSource', '', true], ['amountRange', '', true], ['dateRange', '', true], ['per_page', '15', true]] })),
+      item('List Commissions', req('GET', 'commissions', { query: [['search', '', true], ['orderId', '', true], ['orderItemId', '', true], ['vendorId', '', true], ['currencyId', '', true], ['status', '', true], ['resolutionSource', '', true], ['amountRange', '', true], ['dateRange', '', true], ['per_page', '15', true]] })),
       item('Show Commission', req('GET', 'commissions/:commission', { v: { commission: '1' } })),
       item('Commission Preview', req('GET', 'commissions/preview', { query: [['vendor_id', '1', false], ['product_id', '', true], ['category_id', '', true], ['amount', '150.00', false], ['tax_amount', '', true], ['quantity', '1', true], ['currency_id', '1', true], ['shipping_share', '', true]] })),
       item('Capture Commission', req('POST', 'commissions/capture', { body: { order_id: '501' } })),
@@ -904,13 +904,13 @@ const collection = {
     ], 'Customer store-credit accounts for this tenant (Modules/Wallet, T055). Guard tenant-api; each route carries one exact tenantPermission key: wallet.accounts.show (list/show), wallet.ledger.show (ledger), wallet.accounts.freeze / .unfreeze, wallet.accounts.close (begin-closing AND close). {account} is the UUID public_id — define {{walletAccountId}} in the environment. Lists do NOT use eloquentfilter: controllers read snake_case query keys directly — accounts: currency_id, status, search, page, per_page (1..100); ledger: entry_type, date_from, date_to, page, per_page. status int enum (WalletAccountStatus): 1=active, 2=frozen, 3=closing, 4=closed; entry_type int enum (WalletLedgerEntryType): 1=refund_credit, 2=refund_restoration_credit, 3=goodwill_credit, 4=manual_credit, 5=manual_debit, 6=checkout_debit, 7=reversal_credit, 8=reversal_debit, 9=correction_credit, 10=correction_debit, 11=migration_credit, 12=migration_debit, 13=recovery_offset_debit. Lifecycle writes take WalletAccountStatusRequest: reason_code (required, max 64) + note (nullable, max 2000); begin-closing must precede close and close requires a zero balance. Tenant-scoped endpoint. Cross-tenant resource access returns 404, not 403.'),
     folder('Wallet / Adjustments', [
       item('Create Adjustment', req('POST', 'wallet/accounts/:account/adjustments', { v: { account: '{{walletAccountId}}' }, headers: [{ key: 'Idempotency-Key', value: '{{$guid}}' }], body: { direction: '1', amount: '25.00', reason_code: 'goodwill', note: 'Goodwill credit for delayed order #501' } })),
-      item('List Adjustments', req('GET', 'wallet/adjustments', { query: [['status', '', true], ['direction', '', true], ['page', '1', true], ['per_page', '15', true]] })),
+      item('List Adjustments', req('GET', 'wallet/adjustments', { query: [['search', '', true], ['status', '', true], ['direction', '', true], ['page', '1', true], ['per_page', '15', true]] })),
       item('Approve Adjustment', req('POST', 'wallet/adjustments/:adjustment/approve', { v: { adjustment: '{{walletAdjustmentId}}' }, body: { decision_note: 'Verified against support ticket #77' } })),
       item('Reject Adjustment', req('POST', 'wallet/adjustments/:adjustment/reject', { v: { adjustment: '{{walletAdjustmentId}}' }, body: { decision_note: 'Duplicate of an already-posted adjustment' } }))
     ], 'Maker-checker wallet adjustments (T104 / US4). Guard tenant-api; permissions: wallet.adjustments.request (create), wallet.adjustments.approve (list + approve), wallet.adjustments.reject (reject). StoreWalletAdjustmentRequest: direction int enum (WalletAdjustmentDirection): 1=credit, 2=debit; amount is a POSITIVE 2-dp money string; reason_code (max 64); note is REQUIRED here (max 2000). The create request REQUIRES an Idempotency-Key request header — it 422s without one (pre-filled above). Approve/reject take decision_note (required, max 2000) and 422 if the decider is also the requester (self-approval forbidden). status int enum (WalletAdjustmentStatus): 1=pending, 2=approved, 3=posted, 4=rejected, 5=expired, 6=failed; the list endpoint reads snake_case keys directly: status, direction, page, per_page. {account} and {adjustment} are UUID public_ids. Tenant-scoped endpoint. Cross-tenant resource access returns 404, not 403.'),
     folder('Wallet / Reconciliation', [
       item('Wallet Liability', req('GET', 'wallet/liability')),
-      item('List Reconciliation Cases', req('GET', 'wallet/reconciliation-cases', { query: [['status', '', true], ['severity', '', true], ['case_type', '', true], ['page', '1', true], ['per_page', '15', true]] })),
+      item('List Reconciliation Cases', req('GET', 'wallet/reconciliation-cases', { query: [['search', '', true], ['status', '', true], ['severity', '', true], ['case_type', '', true], ['page', '1', true], ['per_page', '15', true]] })),
       item('Show Reconciliation Case', req('GET', 'wallet/reconciliation-cases/:case', { v: { case: '{{walletCaseId}}' } })),
       item('Resolve Reconciliation Case', req('POST', 'wallet/reconciliation-cases/:case/resolve', { v: { case: '{{walletCaseId}}' }, body: { resolution_note: 'Drift explained by an in-flight hold expiry; no correction needed' } }))
     ], 'Liability snapshot and reconciliation cases (T127 / US6). Guard tenant-api; permissions: wallet.liability.show, wallet.reconciliation.show (list/show), wallet.reconciliation.resolve (resolve). Liability takes no filters — it returns live per-currency rows (posted, held, available, active accounts, open cases, as_of). Cases list reads snake_case query keys directly: status, severity, case_type, page, per_page — status int enum (WalletReconciliationStatus): 1=open, 2=investigating, 3=resolved, 4=dismissed; severity: 1=low, 2=medium, 3=high, 4=critical; case_type (WalletReconciliationCaseType): 1=balance_drift, 2=held_balance_drift, 3=stale_hold, 4=capture_mismatch, 5=order_allocation_mismatch, 6=refund_restoration_mismatch, 7=tenant_currency_mismatch, 8=idempotency_conflict, 9=negative_recovery, 10=integration_failure. resolve takes resolution_note (required string); {case} is a UUID public_id. Tenant-scoped endpoint. Cross-tenant resource access returns 404, not 403.'),
@@ -1153,7 +1153,7 @@ const collection = {
       'Tenant-scoped endpoint. Cross-tenant resource access returns 404, not 403.'
     ].join('\n')),
     folder('Shipping / Rates', [
-      item('List Rates', req('GET', 'shipping/rates', { query: [['shippingMethodId', '', true], ['isFree', '', true], ['amountRange', '', true], ['dateRange', '', true]] })),
+      item('List Rates', req('GET', 'shipping/rates', { query: [['search', '', true], ['shippingMethodId', '', true], ['isFree', '', true], ['amountRange', '', true], ['dateRange', '', true]] })),
       item('Method Rates', req('GET', 'shipping/methods/:method/rates', { v: { method: '1' } })),
       item('Create Rate', req('POST', 'shipping/methods/:method/rates', { v: { method: '1' }, body: { min_order_amount: '0.00', max_order_amount: '1000.00', min_weight: '0', max_weight: '20', rate: '25.50', is_free: '0' } })),
       item('Show Rate', req('GET', 'shipping/rates/:rate', { v: { rate: '1' } })),
@@ -1193,7 +1193,7 @@ const collection = {
       'Paginated 15/page. Tenant-scoped endpoint. Cross-tenant resource access returns 404, not 403.'
     ].join('\n')),
     folder('Shipment Labels', [
-      item('List Labels', req('GET', 'shipments/:shipmentId/labels', { v: { shipmentId: '1' } })),
+      item('List Labels', req('GET', 'shipments/:shipmentId/labels', { query: [['search', '', true]], v: { shipmentId: '1' } })),
       item('Create Label', req('POST', 'shipments/:shipmentId/labels', { v: { shipmentId: '1' }, formdata: [{ key: 'label', type: 'file', src: [] }, { key: 'provider_id', value: '1', type: 'text' }, { key: 'tracking_number', value: 'TRK123456789', type: 'text' }] })),
       item('Delete Label', req('DELETE', 'shipments/:shipmentId/labels/:id', { v: { shipmentId: '1', id: '1' } }))
     ], [
@@ -1209,7 +1209,7 @@ const collection = {
       'Tenant-scoped endpoint. Cross-tenant resource access returns 404, not 403.'
     ].join('\n')),
     folder('Shipping Providers', [
-      item('List Providers', req('GET', 'shipping-providers', { query: [['isActive', '', true], ['dateRange', '', true]] })),
+      item('List Providers', req('GET', 'shipping-providers', { query: [['search', '', true], ['isActive', '', true], ['dateRange', '', true]] })),
       item('Enable Provider', req('POST', 'shipping-providers/:providerId/enable', { v: { providerId: '1' } })),
       item('Activate Provider', req('POST', 'shipping-providers/:providerId/activate', { v: { providerId: '1' } })),
       item('Deactivate Provider', req('POST', 'shipping-providers/:providerId/deactivate', { v: { providerId: '1' } })),
@@ -1232,7 +1232,7 @@ const collection = {
       'Paginated 15/page. Tenant-scoped endpoint. Cross-tenant resource access returns 404, not 403.'
     ].join('\n')),
     folder('Shipping Rate Quotes', [
-      item('List Rate Quotes', req('GET', 'shipping-rate-quotes', { query: [['providerId', '', true], ['dateRange', '', true]] })),
+      item('List Rate Quotes', req('GET', 'shipping-rate-quotes', { query: [['search', '', true], ['providerId', '', true], ['dateRange', '', true]] })),
       item('Create Rate Quote', req('POST', 'shipping-rate-quotes', { body: { provider_id: '1', currency_id: '1', shipment_id: '15', amount: '45.00', expires_at: '2026-08-21 12:00:00', metadata: { service: 'express', zone: 'CA' } } })),
       item('Show Rate Quote', req('GET', 'shipping-rate-quotes/:id', { v: { id: '1' } })),
       item('Delete Rate Quote', req('DELETE', 'shipping-rate-quotes/:id', { v: { id: '1' } }))
@@ -1250,7 +1250,7 @@ const collection = {
       'Tenant-scoped endpoint. Cross-tenant resource access returns 404, not 403.'
     ].join('\n')),
     folder('Gift Cards', [
-      item('List Gift Cards', req('GET', 'gift-cards')),
+      item('List Gift Cards', req('GET', 'gift-cards', { query: [['search', '', true]] })),
       item('Issue Compensatory Card', req('POST', 'gift-cards', { body: { amount: '100.00', currency_id: 1, reason: 'Customer recovery', idempotency_key: 'gc-issue-001' } })),
       item('Gift Card Detail', req('GET', 'gift-cards/:publicId', { v: { publicId: '{{giftCardPublicId}}' } })),
       item('Suspend Gift Card', req('POST', 'gift-cards/:publicId/suspend', { v: { publicId: '{{giftCardPublicId}}' } })),
@@ -1288,7 +1288,7 @@ const collection = {
       'Tenant-scoped endpoint. Cross-tenant resource access returns 404, not 403.'
     ].join('\n')),
     folder('Recommendations (tenant curation)', [
-      item('List Exclusions', req('GET', 'recommendations/exclusions')),
+      item('List Exclusions', req('GET', 'recommendations/exclusions', { query: [['search', '', true]] })),
       item('Add Exclusion', req('POST', 'recommendations/exclusions', { body: { product_id: '1', scope: '1' } })),
       item('Remove Exclusion', req('DELETE', 'recommendations/exclusions', { body: { product_id: '1', scope: '1' } })),
       item('Add Pin', req('POST', 'recommendations/pins', { body: { product_id: '1', related_product_id: '2', placement: '1', sort_order: '0' } })),

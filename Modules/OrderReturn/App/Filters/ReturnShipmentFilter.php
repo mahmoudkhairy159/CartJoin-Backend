@@ -12,7 +12,11 @@ class ReturnShipmentFilter extends ModelFilter
     {
         return $this->where(function ($q) use ($search) {
             $q->whereLike('carrier', "%$search%")
-                ->orWhereLike('tracking_number', "%$search%");
+                ->orWhereLike('tracking_number', "%$search%")
+                ->orWhereHas('returnRequest', function ($q) use ($search) {
+                    $q->whereLike('return_number', "%$search%")
+                        ->orWhereLike('reason', "%$search%");
+                });
         });
     }
 

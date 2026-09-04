@@ -10,7 +10,22 @@ class LoyaltyTierFilter extends ModelFilter
 {
     public function search($search): static
     {
-        return $this->whereLike('name', "%$search%");
+        return $this->where(function ($q) use ($search) {
+            $q->whereLike('name', "%$search%")
+                ->orWhereLike('code', "%$search%")
+                ->orWhereLike('public_id', "%$search%")
+                ->orWhereHas('translations', function ($q) use ($search) {
+                    $q->where('name', 'like', "%$search%");
+                })
+                ->orWhereHas('loyaltyProgram', function ($q) use ($search) {
+                    $q->whereLike('code', "%$search%")
+                        ->orWhereTranslationLike('name', "%$search%");
+                })
+                ->orWhereHas('tenant', function ($q) use ($search) {
+                    $q->whereTranslationLike('name', "%$search%")
+                        ->orWhereLike('code', "%$search%");
+                });
+        });
     }
 
     public function loyaltyProgramId($id)

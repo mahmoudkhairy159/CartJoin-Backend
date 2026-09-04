@@ -12,8 +12,13 @@ class LoyaltyProgramFilter extends ModelFilter
     {
         return $this->where(function ($q) use ($search) {
             $q->whereLike('code', "%$search%")
+                ->orWhereLike('public_id', "%$search%")
                 ->orWhereTranslationLike('name', "%$search%")
-                ->orWhereTranslationLike('slug', "%$search%");
+                ->orWhereTranslationLike('slug', "%$search%")
+                ->orWhereHas('tenant', function ($q) use ($search) {
+                    $q->whereTranslationLike('name', "%$search%")
+                        ->orWhereLike('code', "%$search%");
+                });
         });
     }
 

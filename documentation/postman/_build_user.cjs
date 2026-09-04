@@ -101,7 +101,7 @@ const collection = {
       item('Update Language', req('POST', 'me/update-language', { body: { language: 'en' } }))
     ], 'auth:user-api protected. Fields: UpdateUserRequest{name,phone}, UpdateUserImageRequest{image}, UpdateUserLanguageRequest{language}.'),
     folder('My Addresses', [
-      item('List My Addresses', req('GET', 'me/addresses', { query: [['type', '1', true], ['per_page', '15', false]] })),
+      item('List My Addresses', req('GET', 'me/addresses', { query: [['search', '', true], ['type', '1', true], ['per_page', '15', false]] })),
       item('Create Address', req('POST', 'me/addresses', { body: { type: '1', label: 'Home', phone: '+201234567890', address: '12 Nile Street, Maadi', city_id: '1', state_id: '1', country_id: '1', postal_code: '11742', latitude: 29.9603, longitude: 31.2565 } })),
       item('Get Address', req('GET', 'me/addresses/:id', { v: { id: '1' } })),
       item('Update Address', req('PUT', 'me/addresses/:id', { v: { id: '1' }, body: { type: '1', label: 'Home — updated', phone: '+201234567890', address: '14 Nile Street, Maadi', city_id: '1', state_id: '1', country_id: '1', postal_code: '11742' } })),
@@ -121,7 +121,7 @@ const collection = {
       item('Unsubscribe from Topic', req('POST', 'notifications/topics/unsubscribe', { body: { topic_key: '' } }))
     ], 'The customer\'s OWN notification inbox — every read is recipient-scoped by (user_id, user_type) from the auth context, so auth:user-api is the complete authorization story. Another recipient\'s notification id returns 404, never 403. Listing covers both direct notifications and broadcast pivot rows on the `database` channel. Filters: read (bool), channel, status (pending|sent|failed), search, per_page (1..100). Topics are the active, subscribable catalog; subscribe accepts an optional channels[] override, and both subscribe/unsubscribe are idempotent (the response reports was_already_subscribed / was_subscribed).'),
     folder('Support', [
-      item('List My Support Tickets', req('GET', 'support-tickets')),
+      item('List My Support Tickets', req('GET', 'support-tickets', { query: [['search', '', true]] })),
       item('Create Support Ticket', req('POST', 'support-tickets', { body: { subject: '', description: '', priority: 2 }, headers: [] })),
       item('Get My Support Ticket', req('GET', 'support-tickets/:id', { v: { id: '1' } })),
       item('Generate Presigned Upload (single)', req('POST', 'presigned-upload', { body: { upload_group_uuid: '{{$guid}}', model: 'User', file_name: 'photo.png', file_type: 'image/png' } })),
@@ -143,17 +143,17 @@ const collection = {
       'the same Content-Type, then persist the returned s3_key.'
     ].join('\n')),
     folder('FAQs (storefront)', [
-      item('List FAQs', req('GET', 'faqs')),
-      item('List FAQ Categories', req('GET', 'faq-categories')),
+      item('List FAQs', req('GET', 'faqs', { query: [['search', '', true]] })),
+      item('List FAQ Categories', req('GET', 'faq-categories', { query: [['search', '', true]] })),
       item('Get FAQ', req('GET', 'faqs/:id', { v: { id: '1' } })),
       item('Get FAQ Category', req('GET', 'faq-categories/:id', { v: { id: '1' } }))
     ], 'Authenticated (auth:user-api). Storefront read access to FAQs scoped to the authenticated user\'s tenant_id (resolved from auth, never the body) and active records only. Cross-tenant or inactive access returns 404, never 403. Results ordered by sort_order ascending.'),
     folder('Taxes (storefront)', [
-      item('List Taxes', req('GET', 'taxes')),
+      item('List Taxes', req('GET', 'taxes', { query: [['search', '', true]] })),
       item('Get Tax', req('GET', 'taxes/:id', { v: { id: '1' } }))
     ], 'Authenticated (auth:user-api). Storefront read access to tax rates scoped to the authenticated user\'s tenant_id (resolved from auth, never the body) and active records only. Cross-tenant or inactive access returns 404, never 403. Used to display applicable tax (e.g. VAT) on product and checkout screens.'),
     folder('Brands (storefront)', [
-      item('List Brands', req('GET', 'brands')),
+      item('List Brands', req('GET', 'brands', { query: [['search', '', true]] })),
       item('Get Brand', req('GET', 'brands/:id', { v: { id: '1' } }))
     ], 'Authenticated (auth:user-api). Storefront read access to brands scoped to the authenticated user\'s tenant_id (resolved from auth, never the body) and active records only. Cross-tenant or inactive access returns 404, never 403. Results ordered by sort_order ascending. Exposes id, name, slug, description, image_url, website_url, sort_order.'),
     folder('Categories (storefront)', [
@@ -175,7 +175,7 @@ const collection = {
       item('Banners by Placement', req('GET', 'banners/:placement', { v: { placement: 'homepage_hero' } }))
     ], 'Storefront read of active banners for a single placement on the authenticated tenant. placement is the BannerPlacement machine key (homepage_hero, homepage_promo, category_top, product_page_side, popup, sidebar_sticky). Scoped to the authenticated user\'s tenant_id (resolved from auth, never the body). Returns only banners where is_active=1 and (starts_at/ends_at are null or current time falls within the window).'),
     folder('Wishlist (buyer)', [
-      item('List Wishlist', req('GET', 'wishlist', { query: [['tenant_id', '', true]] })),
+      item('List Wishlist', req('GET', 'wishlist', { query: [['search', '', true], ['tenant_id', '', true]] })),
       item('Add Item to Wishlist', req('POST', 'wishlist/items', { body: { variant_id: '1' } })),
       item('Remove Item from Wishlist', req('DELETE', 'wishlist/items/:variantId', { v: { variantId: '1' } })),
       item('Move Item to Cart', req('POST', 'wishlist/items/:variantId/move-to-cart', { v: { variantId: '1' } }))
@@ -289,15 +289,15 @@ const collection = {
       'Bank-transfer payments only; moves the payment to awaiting_confirmation / pending_approval.'
     ].join('\n')),
     folder('Refunds', [
-      item('List My Refunds', req('GET', 'refunds', { query: [['status', '1', true], ['orderId', '', true], ['paymentId', '', true], ['per_page', '15', false]] })),
+      item('List My Refunds', req('GET', 'refunds', { query: [['search', '', true], ['status', '1', true], ['orderId', '', true], ['paymentId', '', true], ['per_page', '15', false]] })),
       item('Show Refund', req('GET', 'refunds/:refund', { v: { refund: '1' } }))
     ], 'Authenticated (auth:user-api), read-only. Refunds derived through order ownership — refunds carry no user_id of their own, so a customer only ever sees refunds on their own orders: another customer\'s refund id returns 404, never 403. Tenant comes from the authenticated claim, never the body. RefundStatus int enum: 1=pending, 2=manual_pending, 3=succeeded, 4=failed. Filters (RefundFilter): status (int), orderId, paymentId; tenantId is force-applied. per_page is read. show includes the refund\'s items.'),
     folder('Invoices', [
-      item('List My Invoices', req('GET', 'invoices', { query: [['status', '', true], ['per_page', '15', false]] })),
+      item('List My Invoices', req('GET', 'invoices', { query: [['search', '', true], ['status', '', true], ['per_page', '15', false]] })),
       item('Show My Invoice', req('GET', 'invoices/:invoice', { v: { invoice: '1' } })),
       item('Download Invoice PDF', req('GET', 'invoices/:invoice/pdf', { v: { invoice: '1' } })),
       item('Cancel Order on Invoice', req('POST', 'invoices/:invoice/orders/:order/cancel', { v: { invoice: '1', order: '1' }, body: { reason: 'Changed my mind' } })),
-      item('List My Credit Notes', req('GET', 'credit-notes')),
+      item('List My Credit Notes', req('GET', 'credit-notes', { query: [['search', '', true]] })),
     ], [
       'Authenticated (auth:user-api), read-only except for the order-cancel action. Own',
       'invoices/credit notes only (invoices.user_id = auth.id; a credit note is scoped through its',
@@ -350,7 +350,7 @@ const collection = {
       'tenantId are force-applied. per_page is read.'
     ].join('\n')),
     folder('Shipments / Tracking', [
-      item('List Order Shipments', req('GET', 'shipments/orders/:order', { v: { order: '1' } })),
+      item('List Order Shipments', req('GET', 'shipments/orders/:order', { query: [['search', '', true]], v: { order: '1' } })),
       item('Track Shipment', req('GET', 'shipments/:shipment/tracking', { v: { shipment: '1' } })),
       item('Carrier Tracking Lookup', req('GET', 'shipments/:id/track', { v: { id: '1' } }))
     ], [
@@ -430,7 +430,7 @@ const collection = {
       'Tenant-scoped storefront data; cross-tenant access returns 404, never 403.'
     ].join('\n')),
     folder('Product / Questions', [
-      item('List Product Questions', req('GET', 'products/:product/questions', { v: { product: '1' }, query: [['per_page', '15', false]] })),
+      item('List Product Questions', req('GET', 'products/:product/questions', { v: { product: '1' }, query: [['search', '', true], ['per_page', '15', false]] })),
       item('Ask Product Question', req('POST', 'products/:product/questions', { v: { product: '1' }, body: { question: 'Does this ship with a EU plug adapter?' } }))
     ], [
       'Product Q&A lives in the Review module. List is PUBLIC — published questions only',
@@ -530,25 +530,25 @@ const collection = {
       item('Gift Card Detail', req('GET', 'gift-cards/:publicId', { v: { publicId: '{{giftCardPublicId}}' } }))
     ], 'Bearer codes are accepted only in POST bodies. Responses are masked and tenant scoped.'),
     folder('Storefront / Catalog (public)', [
-      item('List Tenant Branches', req('GET', 'tenant-branches')),
+      item('List Tenant Branches', req('GET', 'tenant-branches', { query: [['search', '', true]] })),
       item('Get Branch', req('GET', 'tenant-branches/:id', { v: { id: '1' } })),
-      item('List Countries', req('GET', 'area/countries', { query: [['currencyId', '', true], ['per_page', '15', true]] })),
+      item('List Countries', req('GET', 'area/countries', { query: [['search', '', true], ['currencyId', '', true], ['per_page', '15', true]] })),
       item('Get Country', req('GET', 'area/countries/:id', { v: { id: '1' } })),
-      item('List States', req('GET', 'area/states', { query: [['country_id', '', true], ['per_page', '15', true]] })),
+      item('List States', req('GET', 'area/states', { query: [['search', '', true], ['country_id', '', true], ['per_page', '15', true]] })),
       item('States by Country', req('GET', 'area/states/country/:country_id', { v: { country_id: '1' } })),
       item('Get State', req('GET', 'area/states/:id', { v: { id: '1' } })),
-      item('List Cities', req('GET', 'area/cities', { query: [['country_id', '', true], ['state_id', '', true], ['per_page', '15', true]] })),
+      item('List Cities', req('GET', 'area/cities', { query: [['search', '', true], ['country_id', '', true], ['state_id', '', true], ['per_page', '15', true]] })),
       item('Cities by Country', req('GET', 'area/cities/country/:country_id', { v: { country_id: '1' } })),
       item('Cities by State', req('GET', 'area/cities/state/:state_id', { v: { state_id: '1' } })),
       item('Get City', req('GET', 'area/cities/:id', { v: { id: '1' } })),
-      item('List Currencies', req('GET', 'currencies')),
+      item('List Currencies', req('GET', 'currencies', { query: [['search', '', true]] })),
       item('Get Currency', req('GET', 'currencies/:id', { v: { id: '1' } })),
       item('App Configs', req('GET', 'configs')),
       item('Web Configs', req('GET', 'configs/web')),
       item('Mobile Configs', req('GET', 'configs/mobile')),
       item('Terms', req('GET', 'configs/terms')),
-      item('List Tags', req('GET', 'tags')),
-      item('List Colors', req('GET', 'colors'))
+      item('List Tags', req('GET', 'tags', { query: [['search', '', true]] })),
+      item('List Colors', req('GET', 'colors', { query: [['search', '', true]] }))
     ], [
       'Public read endpoints (no token). Useful for storefront discovery, geolocation lookups,',
       'and shared config. Countries include nested currency when loaded (optional; may be null)',

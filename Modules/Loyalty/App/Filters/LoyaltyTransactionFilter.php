@@ -10,7 +10,24 @@ class LoyaltyTransactionFilter extends ModelFilter
 {
     public function search($search): static
     {
-        return $this->whereLike('notes', "%$search%");
+        return $this->where(function ($q) use ($search) {
+            $q->whereLike('notes', "%$search%")
+                ->orWhereLike('public_id', "%$search%")
+                ->orWhereLike('idempotency_key', "%$search%")
+                ->orWhereLike('source_event_key', "%$search%")
+                ->orWhereHas('loyaltyAccount', function ($q) use ($search) {
+                    $q->whereLike('public_id', "%$search%")
+                        ->orWhereHas('user', function ($q) use ($search) {
+                            $q->whereLike('name', "%$search%")
+                                ->orWhereLike('email', "%$search%")
+                                ->orWhereLike('phone', "%$search%");
+                        });
+                })
+                ->orWhereHas('tenant', function ($q) use ($search) {
+                    $q->whereTranslationLike('name', "%$search%")
+                        ->orWhereLike('code', "%$search%");
+                });
+        });
     }
 
     public function type($type)

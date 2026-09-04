@@ -140,9 +140,9 @@ const collection = {
       item('Delete Vendor Payout Account', req('DELETE', 'vendor-payout-accounts/:id', { v: { id: '1' } }))
     ], 'CRUD scoped to the auth vendor_id. is_verified stripped (admin-only); tenant_id immutable on update. UNIQUE(vendor_id, tenant_id) → 422 duplicate-account (incl. race). external_account_reference masked in lists, full on single show.'),
     folder('Core (Colors, Tags, Config, Uploads)', [
-      item('List Colors', req('GET', 'colors', { query: [['title', '', true], ['code', '', true]] })),
+      item('List Colors', req('GET', 'colors', { query: [['search', '', true], ['title', '', true], ['code', '', true]] })),
       item('Get Color', req('GET', 'colors/:id', { v: { id: '1' } })),
-      item('List Tags', req('GET', 'tags')),
+      item('List Tags', req('GET', 'tags', { query: [['search', '', true]] })),
       item('Storefront Configs', req('GET', 'configs')),
       item('Generate Presigned Upload (single)', req('POST', 'presigned-upload', { body: { upload_group_uuid: '{{$guid}}', model: 'User', file_name: 'photo.png', file_type: 'image/png' } })),
       item('Generate Presigned Upload (batch)', req('POST', 'presigned-upload', { body: { upload_group_uuid: '{{$guid}}', model: 'User', files: [{ file_name: 'a.png', file_type: 'image/png' }, { file_name: 'b.jpg', file_type: 'image/jpeg' }] } }))
@@ -164,12 +164,12 @@ const collection = {
       'is a deferred follow-up per the 062 spec Clarifications.'
     ].join('\n')),
     folder('Geo / Areas (read-only)', [
-      item('List Countries', req('GET', 'area/countries', { query: [['currencyId', '', true], ['per_page', '15', true]] })),
+      item('List Countries', req('GET', 'area/countries', { query: [['search', '', true], ['currencyId', '', true], ['per_page', '15', true]] })),
       item('Get Country', req('GET', 'area/countries/:id', { v: { id: '1' } })),
-      item('List States', req('GET', 'area/states', { query: [['country_id', '', true], ['per_page', '15', true]] })),
+      item('List States', req('GET', 'area/states', { query: [['search', '', true], ['country_id', '', true], ['per_page', '15', true]] })),
       item('States by Country', req('GET', 'area/states/country/:country_id', { v: { country_id: '1' } })),
       item('Get State', req('GET', 'area/states/:id', { v: { id: '1' } })),
-      item('List Cities', req('GET', 'area/cities', { query: [['country_id', '', true], ['state_id', '', true], ['per_page', '15', true]] })),
+      item('List Cities', req('GET', 'area/cities', { query: [['search', '', true], ['country_id', '', true], ['state_id', '', true], ['per_page', '15', true]] })),
       item('Cities by Country', req('GET', 'area/cities/country/:country_id', { v: { country_id: '1' } })),
       item('Cities by State', req('GET', 'area/cities/state/:state_id', { v: { state_id: '1' } })),
       item('Get City', req('GET', 'area/cities/:id', { v: { id: '1' } }))
@@ -179,17 +179,17 @@ const collection = {
       item('Get Currency', req('GET', 'currencies/:id', { v: { id: '1' } }))
     ], 'Platform-level ISO 4217 reference data (global, not vendor-scoped). Read-only pricing/FX context; vendors never mutate currency rows. Non-admin surfaces force isActive=1.'),
     folder('FAQs (read-only)', [
-      item('List FAQs', req('GET', 'faqs')),
-      item('List FAQ Categories', req('GET', 'faq-categories')),
+      item('List FAQs', req('GET', 'faqs', { query: [['search', '', true]] })),
+      item('List FAQ Categories', req('GET', 'faq-categories', { query: [['search', '', true]] })),
       item('Get FAQ', req('GET', 'faqs/:id', { v: { id: '1' } })),
       item('Get FAQ Category', req('GET', 'faq-categories/:id', { v: { id: '1' } }))
     ], 'Read-only access scoped to the vendor admin\'s tenant_id (resolved from auth, never the body) and active records only. Cross-tenant or inactive access returns 404, never 403.'),
     folder('Taxes (read-only)', [
-      item('List Taxes', req('GET', 'taxes')),
+      item('List Taxes', req('GET', 'taxes', { query: [['search', '', true]] })),
       item('Get Tax', req('GET', 'taxes/:id', { v: { id: '1' } }))
     ], 'Read-only access scoped to the vendor admin\'s tenant_id (resolved from auth, never the body) and active records only. Cross-tenant or inactive access returns 404, never 403. Used for displaying tax rates on vendor product/checkout screens.'),
     folder('Brands (read-only)', [
-      item('List Brands', req('GET', 'brands')),
+      item('List Brands', req('GET', 'brands', { query: [['search', '', true]] })),
       item('Get Brand', req('GET', 'brands/:id', { v: { id: '1' } }))
     ], 'Read-only access scoped to the vendor admin\'s tenant_id (resolved from auth, never the body) and active records only. Cross-tenant or inactive access returns 404, never 403. Results ordered by sort_order ascending. Exposes id, name, slug, description, image_url, website_url, sort_order.'),
     folder('Categories (read-only)', [
@@ -206,14 +206,14 @@ const collection = {
       item('Delete Product', req('DELETE', 'product/products/:id', { v: { id: '1' } }))
     ], 'Dual-scoped to the authenticated vendor AND its current tenant workspace (404, never 403 cross-vendor/cross-tenant). vendor_id + tenant_id are stamped from auth — do NOT send them. StoreProductRequest: {locale}.name required per supported locale (en, ar); {locale}.slug/description/short_description/meta_* optional. type ∈ ProductType (1=simple, 2=variable). status is PROHIBITED on create — vendors create drafts only and submit via submit-for-review. brand_id/categories must belong to the same tenant. Permissions: vendor.products.{show,create,update,destroy}.'),
     folder('Product Prices (vendor-owned)', [
-      item('List Product Prices', req('GET', 'product-prices', { query: [['variantId', '', true], ['type', '', true], ['minQty', '', true], ['active', '', true], ['priceRange', '', true], ['dateRange', '', true]] })),
+      item('List Product Prices', req('GET', 'product-prices', { query: [['search', '', true], ['variantId', '', true], ['type', '', true], ['minQty', '', true], ['active', '', true], ['priceRange', '', true], ['dateRange', '', true]] })),
       item('Get Product Price', req('GET', 'product-prices/:id', { v: { id: '1' } })),
       item('Create Product Price', req('POST', 'product-prices', { body: { variant_id: '1', type: '1', price: '0.00', min_quantity: '1', start_at: '', end_at: '' } })),
       item('Update Product Price', req('PUT', 'product-prices/:id', { v: { id: '1' }, body: { variant_id: '1', type: '1', price: '0.00', min_quantity: '1', start_at: '', end_at: '' } })),
       item('Delete Product Price', req('DELETE', 'product-prices/:id', { v: { id: '1' } }))
     ], 'Dual-scoped to the authenticated vendor AND its current tenant workspace (404, never 403 cross-vendor/cross-tenant). vendor_id + tenant_id stamped from auth — never the body. StoreProductPriceRequest: variant_id (exists), type ∈ ProductPriceType (1=regular, 2=wholesale, 3=member), price decimal(0,2) >= 0, min_quantity integer >= 1, start_at/end_at nullable dates (end >= start). Permissions: pricing.product-prices.{show,create,update,destroy}.'),
     folder('Inventory Balances (vendor)', [
-      item('List Inventory Balances', req('GET', 'inventory/balances', { query: [['variantId', '', true], ['locationId', '', true], ['lowStock', '', true]] }))
+      item('List Inventory Balances', req('GET', 'inventory/balances', { query: [['search', '', true], ['variantId', '', true], ['locationId', '', true], ['lowStock', '', true]] }))
     ], 'Dual-scoped to the authenticated vendor AND its current tenant workspace (404, never 403 cross-vendor/cross-tenant). Returns balances for the vendor\'s own variants only. lowStock filters to balances at/below their threshold. Permission: inventory.balances.show. Locations and movements have NO vendor surface — tenant-managed.'),
     folder('Inventory Adjustments (vendor)', [
       item('Create Adjustment', req('POST', 'inventory/adjustments', { body: { reason: '', notes: '', items: [{ variant_id: '1', quantity_change: '0' }] } }))
@@ -244,7 +244,7 @@ const collection = {
       'be approved (wrong/unapproved workspace → 404, never 403).'
     ].join('\n')),
     folder('Commissions', [
-      item('List Commissions', req('GET', 'commissions', { tenantHeader: true, query: [['orderId', '', true], ['orderItemId', '', true], ['currencyId', '', true], ['status', '', true], ['resolutionSource', '', true], ['amountRange', '', true], ['dateRange', '', true], ['per_page', '15', false]] })),
+      item('List Commissions', req('GET', 'commissions', { tenantHeader: true, query: [['search', '', true], ['orderId', '', true], ['orderItemId', '', true], ['currencyId', '', true], ['status', '', true], ['resolutionSource', '', true], ['amountRange', '', true], ['dateRange', '', true], ['per_page', '15', false]] })),
       item('Show Commission', req('GET', 'commissions/:commission', { tenantHeader: true, v: { commission: '1' } })),
       item('List Commission Adjustments', req('GET', 'commission-adjustments', { tenantHeader: true, query: [['search', '', true], ['orderId', '', true], ['orderItemId', '', true], ['refundId', '', true], ['orderItemCommissionId', '', true], ['currencyId', '', true], ['type', '', true], ['amountRange', '', true], ['dateRange', '', true], ['per_page', '15', false]] }))
     ], [
@@ -296,7 +296,7 @@ const collection = {
       'be approved (wrong scope → 404, never 403).'
     ].join('\n')),
     folder('Shipment Labels', [
-      item('List Labels', req('GET', 'shipments/:shipmentId/labels', { tenantHeader: true, v: { shipmentId: '1' } })),
+      item('List Labels', req('GET', 'shipments/:shipmentId/labels', { query: [['search', '', true]], tenantHeader: true, v: { shipmentId: '1' } })),
       item('Create Label', req('POST', 'shipments/:shipmentId/labels', { tenantHeader: true, v: { shipmentId: '1' }, formdata: [{ key: 'provider_id', value: '1', type: 'text' }, { key: 'tracking_number', value: '', type: 'text' }, { key: 'label', type: 'file', src: [] }] }))
     ], [
       'Modules/ShippingProvider vendor surface (REQ-048-001): purchase/list shipping labels',
@@ -344,7 +344,7 @@ const collection = {
       'be approved.'
     ].join('\n')),
     folder('Refunds', [
-      item('List Refunds', req('GET', 'refunds', { tenantHeader: true, query: [['status', '', true], ['orderId', '', true], ['paymentId', '', true], ['per_page', '15', false]] })),
+      item('List Refunds', req('GET', 'refunds', { tenantHeader: true, query: [['search', '', true], ['status', '', true], ['orderId', '', true], ['paymentId', '', true], ['per_page', '15', false]] })),
       item('Show Refund', req('GET', 'refunds/:refund', { tenantHeader: true, v: { refund: '1' } }))
     ], [
       'READ-ONLY refunds that touch order items owned by the vendor, PII-redacted. Refunds',
@@ -362,7 +362,7 @@ const collection = {
       'be approved.'
     ].join('\n')),
     folder('Invoices', [
-      item('List Invoices', req('GET', 'invoices', { tenantHeader: true, query: [['status', '', true], ['per_page', '15', false]] }))
+      item('List Invoices', req('GET', 'invoices', { tenantHeader: true, query: [['search', '', true], ['status', '', true], ['per_page', '15', false]] }))
     ], [
       'READ-ONLY invoice lines for products owned by the vendor, dual-scoped by the denormalized',
       'invoice_items.vendor_id (captured at issue time — survives a product later changing owner',

@@ -551,6 +551,13 @@
               "path": [
                 "v1",
                 "tenant-branches"
+              ],
+              "query": [
+                {
+                  "key": "search",
+                  "value": "",
+                  "disabled": true
+                }
               ]
             }
           }
@@ -1030,6 +1037,13 @@
               "path": [
                 "v1",
                 "tenant-roles"
+              ],
+              "query": [
+                {
+                  "key": "search",
+                  "value": "",
+                  "disabled": true
+                }
               ]
             }
           }
@@ -1053,6 +1067,13 @@
                 "v1",
                 "tenant-roles",
                 "list-dropdown"
+              ],
+              "query": [
+                {
+                  "key": "search",
+                  "value": "",
+                  "disabled": true
+                }
               ]
             }
           }
@@ -1076,6 +1097,13 @@
                 "v1",
                 "tenant-roles",
                 "all"
+              ],
+              "query": [
+                {
+                  "key": "search",
+                  "value": "",
+                  "disabled": true
+                }
               ]
             }
           }
@@ -1274,6 +1302,13 @@
                 "v1",
                 "users",
                 "list-dropdown"
+              ],
+              "query": [
+                {
+                  "key": "search",
+                  "value": "",
+                  "disabled": true
+                }
               ]
             }
           }
@@ -1702,6 +1737,13 @@
               "path": [
                 "v1",
                 "colors"
+              ],
+              "query": [
+                {
+                  "key": "search",
+                  "value": "",
+                  "disabled": true
+                }
               ]
             }
           }
@@ -1724,6 +1766,13 @@
               "path": [
                 "v1",
                 "tags"
+              ],
+              "query": [
+                {
+                  "key": "search",
+                  "value": "",
+                  "disabled": true
+                }
               ]
             }
           }
@@ -1877,6 +1926,11 @@
               ],
               "query": [
                 {
+                  "key": "search",
+                  "value": "",
+                  "disabled": true
+                },
+                {
                   "key": "currencyId",
                   "value": "",
                   "disabled": true
@@ -1941,6 +1995,11 @@
                 "states"
               ],
               "query": [
+                {
+                  "key": "search",
+                  "value": "",
+                  "disabled": true
+                },
                 {
                   "key": "country_id",
                   "value": "",
@@ -2037,6 +2096,11 @@
                 "cities"
               ],
               "query": [
+                {
+                  "key": "search",
+                  "value": "",
+                  "disabled": true
+                },
                 {
                   "key": "country_id",
                   "value": "",
@@ -2207,6 +2271,13 @@
                 "v1",
                 "currencies",
                 "list-dropdown"
+              ],
+              "query": [
+                {
+                  "key": "search",
+                  "value": "",
+                  "disabled": true
+                }
               ]
             }
           }
@@ -4287,6 +4358,13 @@
                 "v1",
                 "taxes",
                 "list-dropdown"
+              ],
+              "query": [
+                {
+                  "key": "search",
+                  "value": "",
+                  "disabled": true
+                }
               ]
             }
           }
@@ -4547,6 +4625,13 @@
                 "product",
                 "products",
                 "list-dropdown"
+              ],
+              "query": [
+                {
+                  "key": "search",
+                  "value": "",
+                  "disabled": true
+                }
               ]
             }
           }
@@ -4865,6 +4950,13 @@
                 ":productId",
                 "variants"
               ],
+              "query": [
+                {
+                  "key": "search",
+                  "value": "",
+                  "disabled": true
+                }
+              ],
               "variable": [
                 {
                   "key": "productId",
@@ -5162,6 +5254,13 @@
                 "v1",
                 "product",
                 "attributes"
+              ],
+              "query": [
+                {
+                  "key": "search",
+                  "value": "",
+                  "disabled": true
+                }
               ]
             }
           }
@@ -5330,6 +5429,13 @@
                 "v1",
                 "product",
                 "attribute-groups"
+              ],
+              "query": [
+                {
+                  "key": "search",
+                  "value": "",
+                  "disabled": true
+                }
               ]
             }
           }
@@ -5498,6 +5604,13 @@
                 "v1",
                 "product",
                 "attribute-values"
+              ],
+              "query": [
+                {
+                  "key": "search",
+                  "value": "",
+                  "disabled": true
+                }
               ]
             }
           }
@@ -5937,6 +6050,13 @@
                 "flash-sales",
                 ":flashSaleId",
                 "products"
+              ],
+              "query": [
+                {
+                  "key": "search",
+                  "value": "",
+                  "disabled": true
+                }
               ],
               "variable": [
                 {
@@ -7455,6 +7575,11 @@
               ],
               "query": [
                 {
+                  "key": "search",
+                  "value": "",
+                  "disabled": true
+                },
+                {
                   "key": "per_page",
                   "value": "15",
                   "disabled": true
@@ -7630,6 +7755,11 @@
                 "accounts"
               ],
               "query": [
+                {
+                  "key": "search",
+                  "value": "",
+                  "disabled": true
+                },
                 {
                   "key": "status",
                   "value": "",
@@ -7825,6 +7955,11 @@
                 "adjustments"
               ],
               "query": [
+                {
+                  "key": "search",
+                  "value": "",
+                  "disabled": true
+                },
                 {
                   "key": "status",
                   "value": "",
@@ -8769,6 +8904,11 @@
               ],
               "query": [
                 {
+                  "key": "search",
+                  "value": "",
+                  "disabled": true
+                },
+                {
                   "key": "zeroResultsOnly",
                   "value": "true",
                   "disabled": true
@@ -8999,6 +9139,11 @@
                 "balances"
               ],
               "query": [
+                {
+                  "key": "search",
+                  "value": "",
+                  "disabled": true
+                },
                 {
                   "key": "variantId",
                   "value": "",
@@ -10036,6 +10181,11 @@
               ],
               "query": [
                 {
+                  "key": "search",
+                  "value": "",
+                  "disabled": true
+                },
+                {
                   "key": "per_page",
                   "value": "15",
                   "disabled": true
@@ -10341,6 +10491,11 @@
               ],
               "query": [
                 {
+                  "key": "search",
+                  "value": "",
+                  "disabled": true
+                },
+                {
                   "key": "per_page",
                   "value": "15",
                   "disabled": true
@@ -10459,6 +10614,11 @@
                 "product-prices"
               ],
               "query": [
+                {
+                  "key": "search",
+                  "value": "",
+                  "disabled": true
+                },
                 {
                   "key": "variantId",
                   "value": "",
@@ -11380,6 +11540,11 @@
               ],
               "query": [
                 {
+                  "key": "search",
+                  "value": "",
+                  "disabled": true
+                },
+                {
                   "key": "status",
                   "value": "",
                   "disabled": true
@@ -11632,6 +11797,11 @@
               ],
               "query": [
                 {
+                  "key": "search",
+                  "value": "",
+                  "disabled": true
+                },
+                {
                   "key": "status",
                   "value": "",
                   "disabled": true
@@ -11776,6 +11946,13 @@
                 "v1",
                 "invoices",
                 "export"
+              ],
+              "query": [
+                {
+                  "key": "search",
+                  "value": "",
+                  "disabled": true
+                }
               ]
             }
           }
@@ -11800,6 +11977,11 @@
                 "credit-notes"
               ],
               "query": [
+                {
+                  "key": "search",
+                  "value": "",
+                  "disabled": true
+                },
                 {
                   "key": "invoiceId",
                   "value": "",
@@ -12294,6 +12476,11 @@
                 "commissions"
               ],
               "query": [
+                {
+                  "key": "search",
+                  "value": "",
+                  "disabled": true
+                },
                 {
                   "key": "orderId",
                   "value": "",
@@ -13315,6 +13502,11 @@
               ],
               "query": [
                 {
+                  "key": "search",
+                  "value": "",
+                  "disabled": true
+                },
+                {
                   "key": "status",
                   "value": "",
                   "disabled": true
@@ -13476,6 +13668,11 @@
                 "reconciliation-cases"
               ],
               "query": [
+                {
+                  "key": "search",
+                  "value": "",
+                  "disabled": true
+                },
                 {
                   "key": "status",
                   "value": "",
@@ -15839,6 +16036,11 @@
               ],
               "query": [
                 {
+                  "key": "search",
+                  "value": "",
+                  "disabled": true
+                },
+                {
                   "key": "shippingMethodId",
                   "value": "",
                   "disabled": true
@@ -16274,6 +16476,13 @@
                 ":shipmentId",
                 "labels"
               ],
+              "query": [
+                {
+                  "key": "search",
+                  "value": "",
+                  "disabled": true
+                }
+              ],
               "variable": [
                 {
                   "key": "shipmentId",
@@ -16394,6 +16603,11 @@
                 "shipping-providers"
               ],
               "query": [
+                {
+                  "key": "search",
+                  "value": "",
+                  "disabled": true
+                },
                 {
                   "key": "isActive",
                   "value": "",
@@ -16597,6 +16811,11 @@
               ],
               "query": [
                 {
+                  "key": "search",
+                  "value": "",
+                  "disabled": true
+                },
+                {
                   "key": "providerId",
                   "value": "",
                   "disabled": true
@@ -16727,6 +16946,13 @@
               "path": [
                 "v1",
                 "gift-cards"
+              ],
+              "query": [
+                {
+                  "key": "search",
+                  "value": "",
+                  "disabled": true
+                }
               ]
             }
           }
@@ -17298,6 +17524,13 @@
                 "v1",
                 "recommendations",
                 "exclusions"
+              ],
+              "query": [
+                {
+                  "key": "search",
+                  "value": "",
+                  "disabled": true
+                }
               ]
             }
           }

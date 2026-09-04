@@ -1522,6 +1522,11 @@
               ],
               "query": [
                 {
+                  "key": "search",
+                  "value": "",
+                  "disabled": true
+                },
+                {
                   "key": "title",
                   "value": "",
                   "disabled": true
@@ -1582,6 +1587,13 @@
               "path": [
                 "v1",
                 "tags"
+              ],
+              "query": [
+                {
+                  "key": "search",
+                  "value": "",
+                  "disabled": true
+                }
               ]
             }
           }
@@ -1706,6 +1718,11 @@
               ],
               "query": [
                 {
+                  "key": "search",
+                  "value": "",
+                  "disabled": true
+                },
+                {
                   "key": "currencyId",
                   "value": "",
                   "disabled": true
@@ -1770,6 +1787,11 @@
                 "states"
               ],
               "query": [
+                {
+                  "key": "search",
+                  "value": "",
+                  "disabled": true
+                },
                 {
                   "key": "country_id",
                   "value": "",
@@ -1866,6 +1888,11 @@
                 "cities"
               ],
               "query": [
+                {
+                  "key": "search",
+                  "value": "",
+                  "disabled": true
+                },
                 {
                   "key": "country_id",
                   "value": "",
@@ -2070,6 +2097,13 @@
               "path": [
                 "v1",
                 "faqs"
+              ],
+              "query": [
+                {
+                  "key": "search",
+                  "value": "",
+                  "disabled": true
+                }
               ]
             }
           }
@@ -2092,6 +2126,13 @@
               "path": [
                 "v1",
                 "faq-categories"
+              ],
+              "query": [
+                {
+                  "key": "search",
+                  "value": "",
+                  "disabled": true
+                }
               ]
             }
           }
@@ -2178,6 +2219,13 @@
               "path": [
                 "v1",
                 "taxes"
+              ],
+              "query": [
+                {
+                  "key": "search",
+                  "value": "",
+                  "disabled": true
+                }
               ]
             }
           }
@@ -2235,6 +2283,13 @@
               "path": [
                 "v1",
                 "brands"
+              ],
+              "query": [
+                {
+                  "key": "search",
+                  "value": "",
+                  "disabled": true
+                }
               ]
             }
           }
@@ -2616,6 +2671,11 @@
               ],
               "query": [
                 {
+                  "key": "search",
+                  "value": "",
+                  "disabled": true
+                },
+                {
                   "key": "variantId",
                   "value": "",
                   "disabled": true
@@ -2811,6 +2871,11 @@
                 "balances"
               ],
               "query": [
+                {
+                  "key": "search",
+                  "value": "",
+                  "disabled": true
+                },
                 {
                   "key": "variantId",
                   "value": "",
@@ -3056,6 +3121,11 @@
                 "commissions"
               ],
               "query": [
+                {
+                  "key": "search",
+                  "value": "",
+                  "disabled": true
+                },
                 {
                   "key": "orderId",
                   "value": "",
@@ -3462,6 +3532,13 @@
                 ":shipmentId",
                 "labels"
               ],
+              "query": [
+                {
+                  "key": "search",
+                  "value": "",
+                  "disabled": true
+                }
+              ],
               "variable": [
                 {
                   "key": "shipmentId",
@@ -3705,6 +3782,11 @@
               ],
               "query": [
                 {
+                  "key": "search",
+                  "value": "",
+                  "disabled": true
+                },
+                {
                   "key": "status",
                   "value": "",
                   "disabled": true
@@ -3791,6 +3873,11 @@
                 "invoices"
               ],
               "query": [
+                {
+                  "key": "search",
+                  "value": "",
+                  "disabled": true
+                },
                 {
                   "key": "status",
                   "value": "",

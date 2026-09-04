@@ -13,7 +13,23 @@ class OrderItemFilter extends ModelFilter
         return $this->where(function ($q) use ($search) {
             $q->whereLike('product_name', "%$search%")
                 ->orWhereLike('variant_name', "%$search%")
-                ->orWhereLike('sku', "%$search%");
+                ->orWhereLike('sku', "%$search%")
+                ->orWhereHas('order', function ($q) use ($search) {
+                    $q->whereLike('order_number', "%$search%");
+                })
+                ->orWhereHas('product', function ($q) use ($search) {
+                    $q->whereLike('sku', "%$search%")
+                        ->orWhereLike('slug', "%$search%")
+                        ->orWhereTranslationLike('name', "%$search%");
+                })
+                ->orWhereHas('variant', function ($q) use ($search) {
+                    $q->whereLike('sku', "%$search%")
+                        ->orWhereTranslationLike('name', "%$search%");
+                })
+                ->orWhereHas('tenant', function ($q) use ($search) {
+                    $q->whereTranslationLike('name', "%$search%")
+                        ->orWhereLike('code', "%$search%");
+                });
         });
     }
 

@@ -15,7 +15,14 @@ class OrderAddressFilter extends ModelFilter
                 ->orWhereLike('last_name', "%$search%")
                 ->orWhereLike('phone', "%$search%")
                 ->orWhereLike('city', "%$search%")
-                ->orWhereLike('address_line_1', "%$search%");
+                ->orWhereLike('address_line_1', "%$search%")
+                ->orWhereHas('order', function ($q) use ($search) {
+                    $q->whereLike('order_number', "%$search%");
+                })
+                ->orWhereHas('tenant', function ($q) use ($search) {
+                    $q->whereTranslationLike('name', "%$search%")
+                        ->orWhereLike('code', "%$search%");
+                });
         });
     }
 

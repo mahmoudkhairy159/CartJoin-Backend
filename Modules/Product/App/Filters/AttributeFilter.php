@@ -10,7 +10,16 @@ class AttributeFilter extends ModelFilter
 {
     public function search($search): static
     {
-        return $this->whereLike('name', "%$search%");
+        return $this->where(function ($q) use ($search) {
+            $q->whereTranslationLike('name', "%$search%")
+                ->orWhereHas('attributeGroup', function ($q) use ($search) {
+                    $q->whereTranslationLike('name', "%$search%");
+                })
+                ->orWhereHas('tenant', function ($q) use ($search) {
+                    $q->whereTranslationLike('name', "%$search%")
+                        ->orWhereLike('code', "%$search%");
+                });
+        });
     }
 
     public function tenantId($id)

@@ -738,6 +738,11 @@
               ],
               "query": [
                 {
+                  "key": "search",
+                  "value": "",
+                  "disabled": true
+                },
+                {
                   "key": "type",
                   "value": "1",
                   "disabled": true
@@ -1274,13 +1279,20 @@
               }
             ],
             "url": {
-              "raw": "{{userUrl}}/v1/support-tickets",
+              "raw": "{{userUrl}}/v1/support-tickets?",
               "host": [
                 "{{userUrl}}"
               ],
               "path": [
                 "v1",
                 "support-tickets"
+              ],
+              "query": [
+                {
+                  "key": "search",
+                  "value": "",
+                  "disabled": true
+                }
               ]
             }
           }
@@ -1436,13 +1448,20 @@
               }
             ],
             "url": {
-              "raw": "{{userUrl}}/v1/faqs",
+              "raw": "{{userUrl}}/v1/faqs?",
               "host": [
                 "{{userUrl}}"
               ],
               "path": [
                 "v1",
                 "faqs"
+              ],
+              "query": [
+                {
+                  "key": "search",
+                  "value": "",
+                  "disabled": true
+                }
               ]
             }
           }
@@ -1458,13 +1477,20 @@
               }
             ],
             "url": {
-              "raw": "{{userUrl}}/v1/faq-categories",
+              "raw": "{{userUrl}}/v1/faq-categories?",
               "host": [
                 "{{userUrl}}"
               ],
               "path": [
                 "v1",
                 "faq-categories"
+              ],
+              "query": [
+                {
+                  "key": "search",
+                  "value": "",
+                  "disabled": true
+                }
               ]
             }
           }
@@ -1544,13 +1570,20 @@
               }
             ],
             "url": {
-              "raw": "{{userUrl}}/v1/taxes",
+              "raw": "{{userUrl}}/v1/taxes?",
               "host": [
                 "{{userUrl}}"
               ],
               "path": [
                 "v1",
                 "taxes"
+              ],
+              "query": [
+                {
+                  "key": "search",
+                  "value": "",
+                  "disabled": true
+                }
               ]
             }
           }
@@ -1601,13 +1634,20 @@
               }
             ],
             "url": {
-              "raw": "{{userUrl}}/v1/brands",
+              "raw": "{{userUrl}}/v1/brands?",
               "host": [
                 "{{userUrl}}"
               ],
               "path": [
                 "v1",
                 "brands"
+              ],
+              "query": [
+                {
+                  "key": "search",
+                  "value": "",
+                  "disabled": true
+                }
               ]
             }
           }
@@ -1980,6 +2020,11 @@
                 "wishlist"
               ],
               "query": [
+                {
+                  "key": "search",
+                  "value": "",
+                  "disabled": true
+                },
                 {
                   "key": "tenant_id",
                   "value": "",
@@ -2897,6 +2942,11 @@
               ],
               "query": [
                 {
+                  "key": "search",
+                  "value": "",
+                  "disabled": true
+                },
+                {
                   "key": "status",
                   "value": "1",
                   "disabled": true
@@ -2975,6 +3025,11 @@
                 "invoices"
               ],
               "query": [
+                {
+                  "key": "search",
+                  "value": "",
+                  "disabled": true
+                },
                 {
                   "key": "status",
                   "value": "",
@@ -3108,13 +3163,20 @@
               }
             ],
             "url": {
-              "raw": "{{userUrl}}/v1/credit-notes",
+              "raw": "{{userUrl}}/v1/credit-notes?",
               "host": [
                 "{{userUrl}}"
               ],
               "path": [
                 "v1",
                 "credit-notes"
+              ],
+              "query": [
+                {
+                  "key": "search",
+                  "value": "",
+                  "disabled": true
+                }
               ]
             }
           }
@@ -3380,7 +3442,7 @@
               }
             ],
             "url": {
-              "raw": "{{userUrl}}/v1/shipments/orders/:order",
+              "raw": "{{userUrl}}/v1/shipments/orders/:order?",
               "host": [
                 "{{userUrl}}"
               ],
@@ -3389,6 +3451,13 @@
                 "shipments",
                 "orders",
                 ":order"
+              ],
+              "query": [
+                {
+                  "key": "search",
+                  "value": "",
+                  "disabled": true
+                }
               ],
               "variable": [
                 {
@@ -4232,6 +4301,11 @@
               ],
               "query": [
                 {
+                  "key": "search",
+                  "value": "",
+                  "disabled": true
+                },
+                {
                   "key": "per_page",
                   "value": "15",
                   "disabled": false
@@ -5051,13 +5125,20 @@
               }
             ],
             "url": {
-              "raw": "{{userUrl}}/v1/tenant-branches",
+              "raw": "{{userUrl}}/v1/tenant-branches?",
               "host": [
                 "{{userUrl}}"
               ],
               "path": [
                 "v1",
                 "tenant-branches"
+              ],
+              "query": [
+                {
+                  "key": "search",
+                  "value": "",
+                  "disabled": true
+                }
               ]
             }
           }
@@ -5112,6 +5193,11 @@
                 "countries"
               ],
               "query": [
+                {
+                  "key": "search",
+                  "value": "",
+                  "disabled": true
+                },
                 {
                   "key": "currencyId",
                   "value": "",
@@ -5177,6 +5263,11 @@
                 "states"
               ],
               "query": [
+                {
+                  "key": "search",
+                  "value": "",
+                  "disabled": true
+                },
                 {
                   "key": "country_id",
                   "value": "",
@@ -5273,6 +5364,11 @@
                 "cities"
               ],
               "query": [
+                {
+                  "key": "search",
+                  "value": "",
+                  "disabled": true
+                },
                 {
                   "key": "country_id",
                   "value": "",
@@ -5395,13 +5491,20 @@
               }
             ],
             "url": {
-              "raw": "{{userUrl}}/v1/currencies",
+              "raw": "{{userUrl}}/v1/currencies?",
               "host": [
                 "{{userUrl}}"
               ],
               "path": [
                 "v1",
                 "currencies"
+              ],
+              "query": [
+                {
+                  "key": "search",
+                  "value": "",
+                  "disabled": true
+                }
               ]
             }
           }
@@ -5537,13 +5640,20 @@
               }
             ],
             "url": {
-              "raw": "{{userUrl}}/v1/tags",
+              "raw": "{{userUrl}}/v1/tags?",
               "host": [
                 "{{userUrl}}"
               ],
               "path": [
                 "v1",
                 "tags"
+              ],
+              "query": [
+                {
+                  "key": "search",
+                  "value": "",
+                  "disabled": true
+                }
               ]
             }
           }
@@ -5559,13 +5669,20 @@
               }
             ],
             "url": {
-              "raw": "{{userUrl}}/v1/colors",
+              "raw": "{{userUrl}}/v1/colors?",
               "host": [
                 "{{userUrl}}"
               ],
               "path": [
                 "v1",
                 "colors"
+              ],
+              "query": [
+                {
+                  "key": "search",
+                  "value": "",
+                  "disabled": true
+                }
               ]
             }
           }

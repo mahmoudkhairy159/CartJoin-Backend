@@ -13,7 +13,17 @@ class PaymentIntentFilter extends ModelFilter
         return $this->where(function ($q) use ($search) {
             $q->whereLike('provider', "%$search%")
                 ->orWhereLike('provider_intent_id', "%$search%")
-                ->orWhereLike('client_secret_reference', "%$search%");
+                ->orWhereHas('order', function ($q) use ($search) {
+                    $q->whereLike('order_number', "%$search%");
+                })
+                ->orWhereHas('invoice', function ($q) use ($search) {
+                    $q->whereLike('invoice_number', "%$search%")
+                        ->orWhereLike('series', "%$search%");
+                })
+                ->orWhereHas('tenant', function ($q) use ($search) {
+                    $q->whereTranslationLike('name', "%$search%")
+                        ->orWhereLike('code', "%$search%");
+                });
         });
     }
 

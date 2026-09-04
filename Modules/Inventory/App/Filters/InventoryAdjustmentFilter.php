@@ -12,7 +12,15 @@ class InventoryAdjustmentFilter extends ModelFilter
     {
         return $this->where(function ($q) use ($search) {
             $q->whereLike('reason', "%$search%")
-                ->orWhereLike('notes', "%$search%");
+                ->orWhereLike('notes', "%$search%")
+                ->orWhereHas('location', function ($q) use ($search) {
+                    $q->whereLike('code', "%$search%")
+                        ->orWhereTranslationLike('name', "%$search%");
+                })
+                ->orWhereHas('tenant', function ($q) use ($search) {
+                    $q->whereTranslationLike('name', "%$search%")
+                        ->orWhereLike('code', "%$search%");
+                });
         });
     }
 

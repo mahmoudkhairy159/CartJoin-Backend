@@ -127,8 +127,8 @@ const collection = {
     folder('Permissions & Roles', [
       item('List Permissions', req('GET', 'permissions')),
       item('List Roles', req('GET', 'roles', { query: [['search', '', true]] })),
-      item('Roles Dropdown', req('GET', 'roles/list-dropdown')),
-      item('All Roles (no pagination)', req('GET', 'roles/list')),
+      item('Roles Dropdown', req('GET', 'roles/list-dropdown', { query: [['search', '', true]] })),
+      item('All Roles (no pagination)', req('GET', 'roles/list', { query: [['search', '', true]] })),
       item('Get Role', req('GET', 'roles/:id', { v: { id: '1' } })),
       item('Create Role', req('POST', 'roles', { body: { 'en.name': '', 'en.description': '', permission_type: 'custom', permissions: [] } })),
       item('Update Role', req('PUT', 'roles/:id', { v: { id: '1' }, body: { 'en.name': '', permission_type: 'all', permissions: [] } })),
@@ -136,7 +136,7 @@ const collection = {
     ]),
     folder('Admins', [
       item('List Admins', req('GET', 'admins', { query: [['search', '', true], ['isActive', '', true], ['roleId', '', true], ['blocked', '', true]] })),
-      item('Admins Dropdown', req('GET', 'admins/list-dropdown')),
+      item('Admins Dropdown', req('GET', 'admins/list-dropdown', { query: [['search', '', true]] })),
       item('Get Admin', req('GET', 'admins/:id', { v: { id: '1' } })),
       item('Create Admin', req('POST', 'admins', { body: { name: '', username: '', email: '', phone: '+1234567890', birth_date: '', is_active: '1', blocked: '0', role_id: '1', password: '', password_confirmation: '' } })),
       item('Update Admin', req('PUT', 'admins/:id', { v: { id: '1' }, body: { name: '', email: '', phone: '', is_active: '1', blocked: '0', role_id: '1' } })),
@@ -150,7 +150,7 @@ const collection = {
     ], 'StoreAdminRequest: name, username, email, phone (+), birth_date, is_active, blocked, role_id, password, password_confirmation, image (multipart). Update is multipart when uploading image.'),
     folder('Users', [
       item('List Users', req('GET', 'users', { query: [['search', '', true], ['isActive', '', true]] })),
-      item('Users Dropdown', req('GET', 'users/list-dropdown')),
+      item('Users Dropdown', req('GET', 'users/list-dropdown', { query: [['search', '', true]] })),
       item('Tenant Users', req('GET', 'users/tenant/:tenantId', { v: { tenantId: '1' } })),
       item('Get User', req('GET', 'users/:id', { v: { id: '1' } })),
       item('Create User', req('POST', 'users', { body: { name: '', username: '', email: '', phone: '+1234567890', password: '', password_confirmation: '', is_active: '1', blocked: '0', tenant_id: '1' } })),
@@ -164,7 +164,7 @@ const collection = {
     ], 'StoreUserRequest requires tenant_id. Password is strong-regex (min 8, upper/lower/digit/symbol).'),
     folder('Tenants', [
       item('List Tenants', req('GET', 'tenants', { query: [['search', '', true], ['isActive', '', true]] })),
-      item('Tenants Dropdown', req('GET', 'tenants/list-dropdown')),
+      item('Tenants Dropdown', req('GET', 'tenants/list-dropdown', { query: [['search', '', true]] })),
       item('Get Tenant', req('GET', 'tenants/:id', { v: { id: '1' } })),
       item('Create Tenant', req('POST', 'tenants', { body: { 'en.name': '', code: '', type: '1', is_active: '1', email: '', phone: '+1234567890' } })),
       item('Update Tenant', req('PUT', 'tenants/:id', { v: { id: '1' }, body: { 'en.name': '', type: '1', is_active: '1', email: '', phone: '' } })),
@@ -178,7 +178,7 @@ const collection = {
     ], 'StoreTenantRequest: {locale}.name (required), code, type (TenantTypeEnum), is_active, email, phone (+), image. type is integer per TenantTypeEnum.'),
     folder('Tenant Admins', [
       item('List Tenant Admins', req('GET', 'tenant-admins', { query: [['search', '', true], ['isActive', '', true]] })),
-      item('Tenant Admins Dropdown', req('GET', 'tenant-admins/list-dropdown')),
+      item('Tenant Admins Dropdown', req('GET', 'tenant-admins/list-dropdown', { query: [['search', '', true]] })),
       item("Tenant's Admins", req('GET', 'tenant-admins/tenant/:tenantId', { v: { tenantId: '1' } })),
       item('Get Tenant Admin', req('GET', 'tenant-admins/:id', { v: { id: '1' } })),
       item('Create Tenant Admin', req('POST', 'tenant-admins', { body: { tenant_id: '1', role_id: '1', name: '', username: '', email: '', phone: '+1234567890', password: '', password_confirmation: '', is_active: '1', blocked: '0' } })),
@@ -192,7 +192,7 @@ const collection = {
     ]),
     folder('Tenant Permissions & Roles', [
       item('List Tenant Permissions', req('GET', 'tenant-permissions')),
-      item('List Tenant Roles', req('GET', 'tenant-roles')),
+      item('List Tenant Roles', req('GET', 'tenant-roles', { query: [['search', '', true]] })),
       item('All Tenant Roles (no pagination)', req('GET', 'tenant-roles/all', { query: [['search', '', true], ['tenantId', '1', true]] })),
       item('Get Tenant Role', req('GET', 'tenant-roles/:id', { v: { id: '1' } })),
       item('Create Tenant Role', req('POST', 'tenant-roles', { body: { 'en.name': '', 'en.description': '', permission_type: 'custom', permissions: [] } })),
@@ -200,8 +200,8 @@ const collection = {
       item('Delete Tenant Role', req('DELETE', 'tenant-roles/:id', { v: { id: '1' } }))
     ]),
     folder('Tenant Branches', [
-      item('List Tenant Branches', req('GET', 'tenant-branches')),
-      item('Tenant Branches Dropdown', req('GET', 'tenant-branches/list-dropdown')),
+      item('List Tenant Branches', req('GET', 'tenant-branches', { query: [['search', '', true]] })),
+      item('Tenant Branches Dropdown', req('GET', 'tenant-branches/list-dropdown', { query: [['search', '', true]] })),
       item('Branches by Tenant', req('GET', 'tenant-branches/tenant/:tenantId', { v: { tenantId: '1' } })),
       item('Get Branch', req('GET', 'tenant-branches/:id', { v: { id: '1' } })),
       item('Create Branch', req('POST', 'tenant-branches', { body: { en: { name: '' }, ar: { name: '' }, tenant_id: '1', address: { en: { address: '' }, ar: { address: '' }, type: 1, phone: '', latitude: 0, longitude: 0, city_id: null, state_id: null, country_id: null, postal_code: '' }, phone: '', email: '' } })),
@@ -213,7 +213,7 @@ const collection = {
     ], 'StoreTenantBranchRequest: {locale}.name (unique per tenant), tenant_id (create only — immutable afterwards, and not accepted by UpdateTenantBranchRequest), address{ {locale}.address (required, max 5000), type (nullable, BranchAddressType 1–4), phone, latitude (-90..90), longitude (-180..180), city_id, state_id, country_id, postal_code }, phone (+digits, 10-15), email. BranchAddress.address is TRANSLATABLE (branch_address_translations) — nested per locale under `address`. The former `label` field was removed. Responses include current-locale `address`, locale-keyed `address.translations`, and when loaded nested `city`/`state`/`country`. Branch `translations` is a locale-keyed map ({"en":{"name":…,"slug":…}}), NOT a list. Branches have no is_active state and no toggle-is-active route.'),
     folder('Currencies', [
       item('List Currencies', req('GET', 'currencies', { query: [['search', '', true], ['code', '', true], ['isActive', '', true], ['createdBy', '', true], ['updatedBy', '', true]] })),
-      item('Currencies Dropdown', req('GET', 'currencies/list-dropdown')),
+      item('Currencies Dropdown', req('GET', 'currencies/list-dropdown', { query: [['search', '', true]] })),
       item('Get Currency', req('GET', 'currencies/:id', { v: { id: '1' } })),
       item('Create Currency', req('POST', 'currencies', { body: { 'en.name': '', 'ar.name': '', code: 'USD', symbol: '$', exchange_rate: '1.000000', is_active: '1' } })),
       item('Update Currency', req('PUT', 'currencies/:id', { v: { id: '1' }, body: { 'en.name': '', 'ar.name': '', code: 'USD', symbol: '$', exchange_rate: '1.000000', is_active: '1' } })),
@@ -275,14 +275,14 @@ const collection = {
       item('Update Configs', req('PUT', 'configs', { body: CORE_CONFIG_BODY, description: DESC_UPDATE_CONFIGS })),
       item('Tenant Terms', req('GET', 'configs/tenant-terms')),
       item('Client Terms', req('GET', 'configs/client-terms')),
-      item('List Tags', req('GET', 'tags')),
-      item('Tags Dropdown', req('GET', 'tags/list-dropdown')),
+      item('List Tags', req('GET', 'tags', { query: [['search', '', true]] })),
+      item('Tags Dropdown', req('GET', 'tags/list-dropdown', { query: [['search', '', true]] })),
       item('Get Tag', req('GET', 'tags/:id', { v: { id: '1' } })),
       item('Create Tag', req('POST', 'tags', { body: { name: '', is_active: '1' } })),
       item('Update Tag', req('PUT', 'tags/:id', { v: { id: '1' }, body: { name: '', is_active: '1' } })),
       item('Delete Tag', req('DELETE', 'tags/:id', { v: { id: '1' } })),
-      item('List Colors', req('GET', 'colors')),
-      item('Colors Dropdown', req('GET', 'colors/list-dropdown')),
+      item('List Colors', req('GET', 'colors', { query: [['search', '', true]] })),
+      item('Colors Dropdown', req('GET', 'colors/list-dropdown', { query: [['search', '', true]] })),
       item('Get Color', req('GET', 'colors/:id', { v: { id: '1' } })),
       item('Create Color', req('POST', 'colors', { body: { code: '#000000', 'en.title': '', 'ar.title': '' } })),
       item('Update Color', req('PUT', 'colors/:id', { v: { id: '1' }, body: { code: '#000000', 'en.title': '', 'ar.title': '' } })),
@@ -302,16 +302,16 @@ const collection = {
     ].join('\n')),
     folder('Support Tickets', [
       item('List Support Tickets', req('GET', 'support-tickets', { query: [['search', '', true], ['status', '', true], ['priority', '', true], ['tenantId', '', true], ['creatorType', '', true], ['creatorId', '', true], ['assignedType', '', true], ['assignedId', '', true], ['reviewedBy', '', true]] })),
-      item('Export Support Tickets', req('GET', 'support-tickets/export')),
+      item('Export Support Tickets', req('GET', 'support-tickets/export', { query: [['search', '', true]] })),
       item('Get Support Ticket', req('GET', 'support-tickets/:id', { v: { id: '1' } })),
       item('Update Support Ticket', req('PUT', 'support-tickets/:id', { v: { id: '1' }, body: { response: '', status: 3, priority: 3, assigned_id: null, assigned_type: null } })),
       item('Patch Support Ticket', req('PATCH', 'support-tickets/:id', { v: { id: '1' }, body: { response: '', status: 3, priority: 3, assigned_id: null, assigned_type: null } }))
     ], 'status/priority are int-backed tinyInteger enums. SupportTicketStatus: 1=submitted, 2=reviewing, 3=resolved, 4=rejected. SupportTicketPriority: 1=low, 2=normal, 3=high, 4=urgent. reviewed_by/reviewed_at stamped when response or status is supplied. PATCH is a verb alias of the same PUT update (identical UpdateSupportTicketRequest).'),
     folder('FAQs', [
       item('List FAQs', req('GET', 'faqs', { query: [['search', '', true], ['isActive', '', true], ['tenantId', '', true], ['faqCategoryId', '', true]] })),
-      item('FAQ Categories Dropdown', req('GET', 'faq-categories/list-dropdown')),
+      item('FAQ Categories Dropdown', req('GET', 'faq-categories/list-dropdown', { query: [['search', '', true]] })),
       item('Reorder FAQs', req('PUT', 'faqs/reorder', { body: { ids: [1, 2, 3] } })),
-      item('Export FAQs', req('GET', 'faqs/export')),
+      item('Export FAQs', req('GET', 'faqs/export', { query: [['search', '', true]] })),
       item('Get FAQ', req('GET', 'faqs/:id', { v: { id: '1' } })),
       item('Create FAQ', req('POST', 'faqs', { body: { 'en.question': '', 'en.answer': '', 'ar.question': '', 'ar.answer': '', tenant_id: '1', faq_category_id: null, sort_order: '0', is_active: '1' } })),
       item('Update FAQ', req('PUT', 'faqs/:id', { v: { id: '1' }, body: { 'en.question': '', 'en.answer': '', 'ar.question': '', 'ar.answer': '', faq_category_id: null, sort_order: '0', is_active: '1' } })),
@@ -322,13 +322,13 @@ const collection = {
       item('Create FAQ Category', req('POST', 'faq-categories', { body: { 'en.name': '', 'ar.name': '', tenant_id: '1', sort_order: '0', is_active: '1' } })),
       item('Update FAQ Category', req('PUT', 'faq-categories/:id', { v: { id: '1' }, body: { 'en.name': '', 'ar.name': '', sort_order: '0', is_active: '1' } })),
       item('Toggle FAQ Category Active', req('PATCH', 'faq-categories/:id/toggle-is-active', { v: { id: '1' } })),
-      item('Export FAQ Categories', req('GET', 'faq-categories/export')),
+      item('Export FAQ Categories', req('GET', 'faq-categories/export', { query: [['search', '', true]] })),
       item('Delete FAQ Category', req('DELETE', 'faq-categories/:id', { v: { id: '1' } }))
     ], 'FAQs are tenant-scoped. Admin is global — tenant_id must be supplied on create (StoreFaqRequest/StoreFaqCategoryRequest). {locale}.question + {locale}.answer required per supported locale (en, ar). is_active is tinyInteger (0/1). reorder accepts an ordered ids array and rewrites sort_order. toggleIsActive flips is_active. faq_category_id is nullable.'),
     folder('Brands', [
       item('List Brands', req('GET', 'brands', { query: [['search', '', true], ['isActive', '', true], ['tenantId', '', true], ['websiteUrl', '', true]] })),
       item('Brands Dropdown', req('GET', 'brands/list-dropdown', { query: [['search', '', true], ['isActive', '', true], ['tenantId', '', true]] })),
-      item('Export Brands', req('GET', 'brands/export')),
+      item('Export Brands', req('GET', 'brands/export', { query: [['search', '', true]] })),
       item('Get Brand', req('GET', 'brands/:id', { v: { id: '1' } })),
       item('Create Brand', req('POST', 'brands', { formdata: [{ key: 'en.name', value: '' }, { key: 'ar.name', value: '' }, { key: 'en.description', value: '' }, { key: 'ar.description', value: '' }, { key: 'tenant_id', value: '1' }, { key: 'website_url', value: '' }, { key: 'sort_order', value: '0' }, { key: 'is_active', value: '1' }, ...imgFile] })),
       item('Update Brand', req('PUT', 'brands/:id', { v: { id: '1' }, formdata: [{ key: 'en.name', value: '' }, { key: 'ar.name', value: '' }, { key: 'en.description', value: '' }, { key: 'ar.description', value: '' }, { key: 'website_url', value: '' }, { key: 'sort_order', value: '0' }, { key: 'is_active', value: '1' }, ...imgFile] })),
@@ -339,7 +339,7 @@ const collection = {
       item('List Categories', req('GET', 'category/categories', { query: [['search', '', true], ['isActive', '', true], ['tenantId', '', true], ['parentId', '', true], ['dateRange', '', true]] })),
       item('Categories Dropdown', req('GET', 'category/categories/list-dropdown', { query: [['search', '', true], ['isActive', '', true], ['tenantId', '', true], ['parentId', '', true]] })),
       item('Category Tree', req('GET', 'category/categories/tree', { query: [['tenant_id', '1', false]] })),
-      item('Export Categories', req('GET', 'category/categories/export')),
+      item('Export Categories', req('GET', 'category/categories/export', { query: [['search', '', true]] })),
       item('Get Category', req('GET', 'category/categories/:id', { v: { id: '1' } })),
       item('Create Category', req('POST', 'category/categories', { formdata: [{ key: 'en.name', value: '' }, { key: 'ar.name', value: '' }, { key: 'en.slug', value: '' }, { key: 'ar.slug', value: '' }, { key: 'en.meta_title', value: '' }, { key: 'ar.meta_title', value: '' }, { key: 'en.meta_description', value: '' }, { key: 'ar.meta_description', value: '' }, { key: 'en.description', value: '' }, { key: 'ar.description', value: '' }, { key: 'tenant_id', value: '1' }, { key: 'parent_id', value: '' }, { key: 'sort_order', value: '0' }, { key: 'is_active', value: '1' }, ...imgFile, { key: 'icon', type: 'file', src: [] }] })),
       item('Update Category', req('PUT', 'category/categories/:id', { v: { id: '1' }, formdata: [{ key: 'en.name', value: '' }, { key: 'ar.name', value: '' }, { key: 'en.slug', value: '' }, { key: 'ar.slug', value: '' }, { key: 'en.meta_title', value: '' }, { key: 'ar.meta_title', value: '' }, { key: 'en.meta_description', value: '' }, { key: 'ar.meta_description', value: '' }, { key: 'en.description', value: '' }, { key: 'ar.description', value: '' }, { key: 'parent_id', value: '' }, { key: 'sort_order', value: '0' }, { key: 'is_active', value: '1' }, ...imgFile, { key: 'icon', type: 'file', src: [] }] })),
@@ -348,8 +348,8 @@ const collection = {
     ], 'Categories are tenant-scoped and self-referencing (parent_id, adjacency list). Admin is global — tenant_id must be supplied on create (StoreCategoryRequest). {locale}.name + {locale}.slug required per supported locale (en, ar), unique per (tenant, locale, slug); {locale}.meta_title/meta_description/description optional. parent_id nullable, must reference an existing category (and not itself on update). image/icon are multipart file uploads. is_active is tinyInteger (0/1). toggleIsActive flips is_active. tree returns the nested subtree (any depth) for ?tenant_id=...'),
     folder('Taxes', [
       item('List Taxes', req('GET', 'taxes', { query: [['search', '', true], ['isActive', '', true], ['tenantId', '', true], ['countryId', '', true]] })),
-      item('Taxes Dropdown', req('GET', 'taxes/list-dropdown')),
-      item('Export Taxes', req('GET', 'taxes/export')),
+      item('Taxes Dropdown', req('GET', 'taxes/list-dropdown', { query: [['search', '', true]] })),
+      item('Export Taxes', req('GET', 'taxes/export', { query: [['search', '', true]] })),
       item('Get Tax', req('GET', 'taxes/:tax', { v: { tax: '1' } })),
       item('Create Tax', req('POST', 'taxes', { body: { 'en.name': '', 'ar.name': '', tenant_id: '1', code: 'VAT', rate: '15.0000', country_id: null, is_active: '1' } })),
       item('Update Tax', req('PUT', 'taxes/:tax', { v: { tax: '1' }, body: { 'en.name': '', 'ar.name': '', tenant_id: '1', code: 'VAT', rate: '15.0000', country_id: null, is_active: '1' } })),
@@ -458,7 +458,7 @@ const collection = {
       'section block.'
     ].join('\n')),
     folder('Search Query Log', [
-      item('List Search Queries', req('GET', 'search/query-log', { query: [['tenantId', '', true], ['zeroResultsOnly', '', true], ['dateRange', '', true], ['per_page', '15', true]] }))
+      item('List Search Queries', req('GET', 'search/query-log', { query: [['search', '', true], ['tenantId', '', true], ['zeroResultsOnly', '', true], ['dateRange', '', true], ['per_page', '15', true]] }))
     ], [
       'Cross-tenant search analytics: what customers searched across every tenant\'s storefront,',
       'optionally narrowed to one tenant (REQ-037-005). Useful for spotting dead-end queries worth',
@@ -571,7 +571,7 @@ const collection = {
       'isActive/tenantId/dateRange. per_page defaults to 10.'
     ].join('\n')),
     folder('Commissions (cross-tenant)', [
-      item('List Commissions', req('GET', 'commissions', { query: [['tenantId', '', true], ['vendorId', '', true], ['orderId', '', true], ['orderItemId', '', true], ['currencyId', '', true], ['status', '', true], ['resolutionSource', '', true], ['amountRange', '', true], ['dateRange', '', true], ['per_page', '15', true]] })),
+      item('List Commissions', req('GET', 'commissions', { query: [['search', '', true], ['tenantId', '', true], ['vendorId', '', true], ['orderId', '', true], ['orderItemId', '', true], ['currencyId', '', true], ['status', '', true], ['resolutionSource', '', true], ['amountRange', '', true], ['dateRange', '', true], ['per_page', '15', true]] })),
       item('Get Commission', req('GET', 'commissions/:commission', { v: { commission: '1' } })),
       item('Commission Reports', req('GET', 'commissions/reports', { query: [['tenant_id', '1', false], ['from', '', true], ['to', '', true]] })),
       item('List Commission Adjustments', req('GET', 'commission-adjustments', { query: [['search', '', true], ['tenantId', '', true], ['vendorId', '', true], ['orderId', '', true], ['orderItemId', '', true], ['refundId', '', true], ['orderItemCommissionId', '', true], ['currencyId', '', true], ['type', '', true], ['actorType', '', true], ['actorId', '', true], ['amountRange', '', true], ['dateRange', '', true], ['per_page', '15', true]] })),
@@ -614,7 +614,7 @@ const collection = {
     ].join('\n')),
     folder('Wallet (admin oversight)', [
       item('Wallet Platform Overview', req('GET', 'wallet/overview', { query: [['tenant_id', '', true], ['currency_id', '', true]] })),
-      item('List Wallet Reconciliation Cases', req('GET', 'wallet/reconciliation-cases', { query: [['status', '', true], ['severity', '', true], ['per_page', '15', true]] })),
+      item('List Wallet Reconciliation Cases', req('GET', 'wallet/reconciliation-cases', { query: [['search', '', true], ['status', '', true], ['severity', '', true], ['per_page', '15', true]] })),
       item('Get Wallet Reconciliation Case', req('GET', 'wallet/reconciliation-cases/:case', { v: { case: '{{$guid}}' } })),
       item('Freeze Wallet Account', req('POST', 'wallet/accounts/:account/freeze', { v: { account: '{{$guid}}' }, body: { tenant_id: '1', reason_code: 'compliance_hold', note: 'Pending KYC review' } })),
       item('Unfreeze Wallet Account', req('POST', 'wallet/accounts/:account/unfreeze', { v: { account: '{{$guid}}' }, body: { tenant_id: '1', reason_code: 'kyc_cleared', note: '' } }))
@@ -696,7 +696,7 @@ const collection = {
       'system_credit). Gateways, intents and webhook handling have NO admin surface.'
     ].join('\n')),
     folder('Refunds (cross-tenant oversight)', [
-      item('List Refunds', req('GET', 'refunds', { query: [['status', '', true], ['orderId', '', true], ['paymentId', '', true], ['tenantId', '', true], ['per_page', '15', true]] })),
+      item('List Refunds', req('GET', 'refunds', { query: [['search', '', true], ['status', '', true], ['orderId', '', true], ['paymentId', '', true], ['tenantId', '', true], ['per_page', '15', true]] })),
       item('Show Refund', req('GET', 'refunds/:refund', { v: { refund: '1' } }))
     ], [
       'Read-only, cross-tenant refund visibility (Modules/Refund). Guard admin-api + permission',
@@ -711,7 +711,7 @@ const collection = {
       'but is not a list filter.'
     ].join('\n')),
     folder('Invoices (cross-tenant oversight)', [
-      item('List Invoices', req('GET', 'invoices', { query: [['status', '', true], ['tenantId', '', true], ['dateRange', '', true], ['per_page', '15', true]] })),
+      item('List Invoices', req('GET', 'invoices', { query: [['search', '', true], ['status', '', true], ['tenantId', '', true], ['dateRange', '', true], ['per_page', '15', true]] })),
       item('Show Invoice', req('GET', 'invoices/:invoice', { v: { invoice: '1' } })),
       item('Invoice Sequence Integrity Report', req('GET', 'invoice-sequences/integrity', { query: [['tenant_id', '', true]] }))
     ], [
@@ -875,7 +875,7 @@ const collection = {
       'vendor-admins POST /export still dispatches a queued job without polling routes on the admin surface.'
     ].join('\n')),
     folder('Inventory Balances (cross-tenant)', [
-      item('List Inventory Balances', req('GET', 'inventory/balances', { query: [['tenantId', '', true], ['variantId', '', true], ['locationId', '', true], ['lowStock', '', true]] }))
+      item('List Inventory Balances', req('GET', 'inventory/balances', { query: [['search', '', true], ['tenantId', '', true], ['variantId', '', true], ['locationId', '', true], ['lowStock', '', true]] }))
     ], 'Cross-tenant read-only balance oversight. Admin sees across tenants — tenantId is a filter, not a fixed scope. lowStock filters to balances at/below their threshold. Permission: inventory.balances.show. Locations, adjustments, and movements have NO admin surface — they are tenant/vendor-managed.'),
     folder('Import Templates', [
       item('List Import Templates', req('GET', 'import-templates')),
@@ -897,7 +897,7 @@ const collection = {
     ], 'Multi-channel messaging (database/email/sms/fcm). Permissions: notifications.show (index/show/statistics), notifications.update (update/mark-as-read/mark-all-as-read), notifications.destroy (delete), notifications.send, notifications.resend. The `/me/notifications/*` routes are the admin\'s OWN inbox — recipient-scoped by (user_id, user_type) and auth-only, no permission key. List is pinned to channel=database (email/sms/fcm rows are delivery artefacts of the same message, not separate list entries). send-notification: user_type is a NotificationUserType int (1=customer, 2=tenant_admin, 3=admin, 4=vendor_admin); omit user_ids to broadcast to every user of that type. translations is a locale-keyed map ({en:{title,message}}), and title/message fall back to the request locale\'s translation. statistics/overview returns {total,sent,pending,failed,read,unread} from ONE aggregate query. Resend only accepts notifications with status failed|pending — anything else returns 422. The debug-only POST /notifications/test endpoint has been removed.'),
     folder('Vendors', [
       item('List Vendors', req('GET', 'vendors', { query: [['search', '', true], ['isActive', '', true]] })),
-      item('Vendors Dropdown', req('GET', 'vendors/list-dropdown')),
+      item('Vendors Dropdown', req('GET', 'vendors/list-dropdown', { query: [['search', '', true]] })),
       item('Get Vendor', req('GET', 'vendors/:id', { v: { id: '1' } })),
       item('Create Vendor', req('POST', 'vendors', { body: { 'en.name': '', 'en.description': '', slug: '', email: '', phone: '+1234567890', website: '', is_active: '1' } })),
       item('Update Vendor', req('PUT', 'vendors/:id', { v: { id: '1' }, body: { 'en.name': '', email: '', phone: '', website: '', is_active: '1' } })),

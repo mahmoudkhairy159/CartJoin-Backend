@@ -10,7 +10,17 @@ class InventoryMovementFilter extends ModelFilter
 {
     public function search($search): static
     {
-        return $this->whereLike('reason', "%$search%");
+        return $this->where(function ($q) use ($search) {
+            $q->whereLike('reason', "%$search%")
+                ->orWhereHas('location', function ($q) use ($search) {
+                    $q->whereLike('code', "%$search%")
+                        ->orWhereTranslationLike('name', "%$search%");
+                })
+                ->orWhereHas('tenant', function ($q) use ($search) {
+                    $q->whereTranslationLike('name', "%$search%")
+                        ->orWhereLike('code', "%$search%");
+                });
+        });
     }
 
     public function type($type)

@@ -15,7 +15,14 @@ class GiftCardFilter extends ModelFilter
         return $this->where(function ($q) use ($search) {
             $q->whereLike('public_id', "%$search%")
                 ->orWhereLike('recipient_name', "%$search%")
-                ->orWhereLike('code_last_four', "%$search%");
+                ->orWhereLike('recipient_email', "%$search%")
+                ->orWhereLike('code_prefix', "%$search%")
+                ->orWhereLike('code_last_four', "%$search%")
+                ->orWhereLike('gift_message', "%$search%")
+                ->orWhereHas('tenant', function ($q) use ($search) {
+                    $q->whereTranslationLike('name', "%$search%")
+                        ->orWhereLike('code', "%$search%");
+                });
         });
     }
 

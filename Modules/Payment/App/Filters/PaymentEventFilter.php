@@ -13,7 +13,11 @@ class PaymentEventFilter extends ModelFilter
         return $this->where(function ($q) use ($search) {
             $q->whereLike('provider', "%$search%")
                 ->orWhereLike('event_type', "%$search%")
-                ->orWhereLike('provider_event_id', "%$search%");
+                ->orWhereLike('provider_event_id', "%$search%")
+                ->orWhereHas('tenant', function ($q) use ($search) {
+                    $q->whereTranslationLike('name', "%$search%")
+                        ->orWhereLike('code', "%$search%");
+                });
         });
     }
 

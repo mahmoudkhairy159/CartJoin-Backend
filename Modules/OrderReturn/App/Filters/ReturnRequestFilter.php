@@ -13,7 +13,19 @@ class ReturnRequestFilter extends ModelFilter
         return $this->where(function ($q) use ($search) {
             $q->whereLike('return_number', "%$search%")
                 ->orWhereLike('reason', "%$search%")
-                ->orWhereLike('notes', "%$search%");
+                ->orWhereLike('notes', "%$search%")
+                ->orWhereHas('order', function ($q) use ($search) {
+                    $q->whereLike('order_number', "%$search%");
+                })
+                ->orWhereHas('user', function ($q) use ($search) {
+                    $q->whereLike('name', "%$search%")
+                        ->orWhereLike('email', "%$search%")
+                        ->orWhereLike('phone', "%$search%");
+                })
+                ->orWhereHas('tenant', function ($q) use ($search) {
+                    $q->whereTranslationLike('name', "%$search%")
+                        ->orWhereLike('code', "%$search%");
+                });
         });
     }
 

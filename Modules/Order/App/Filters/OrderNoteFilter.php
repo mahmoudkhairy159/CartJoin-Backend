@@ -10,7 +10,16 @@ class OrderNoteFilter extends ModelFilter
 {
     public function search($search): static
     {
-        return $this->whereLike('body', "%$search%");
+        return $this->where(function ($q) use ($search) {
+            $q->whereLike('body', "%$search%")
+                ->orWhereHas('order', function ($q) use ($search) {
+                    $q->whereLike('order_number', "%$search%");
+                })
+                ->orWhereHas('tenant', function ($q) use ($search) {
+                    $q->whereTranslationLike('name', "%$search%")
+                        ->orWhereLike('code', "%$search%");
+                });
+        });
     }
 
     public function orderId($id)

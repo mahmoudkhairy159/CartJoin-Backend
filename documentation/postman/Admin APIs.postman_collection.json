@@ -492,6 +492,13 @@
                 "v1",
                 "roles",
                 "list-dropdown"
+              ],
+              "query": [
+                {
+                  "key": "search",
+                  "value": "",
+                  "disabled": true
+                }
               ]
             }
           }
@@ -515,6 +522,13 @@
                 "v1",
                 "roles",
                 "list"
+              ],
+              "query": [
+                {
+                  "key": "search",
+                  "value": "",
+                  "disabled": true
+                }
               ]
             }
           }
@@ -722,6 +736,13 @@
                 "v1",
                 "admins",
                 "list-dropdown"
+              ],
+              "query": [
+                {
+                  "key": "search",
+                  "value": "",
+                  "disabled": true
+                }
               ]
             }
           }
@@ -1100,6 +1121,13 @@
                 "v1",
                 "users",
                 "list-dropdown"
+              ],
+              "query": [
+                {
+                  "key": "search",
+                  "value": "",
+                  "disabled": true
+                }
               ]
             }
           }
@@ -1478,6 +1506,13 @@
                 "v1",
                 "tenants",
                 "list-dropdown"
+              ],
+              "query": [
+                {
+                  "key": "search",
+                  "value": "",
+                  "disabled": true
+                }
               ]
             }
           }
@@ -1882,6 +1917,13 @@
                 "v1",
                 "tenant-admins",
                 "list-dropdown"
+              ],
+              "query": [
+                {
+                  "key": "search",
+                  "value": "",
+                  "disabled": true
+                }
               ]
             }
           }
@@ -2246,6 +2288,13 @@
               "path": [
                 "v1",
                 "tenant-roles"
+              ],
+              "query": [
+                {
+                  "key": "search",
+                  "value": "",
+                  "disabled": true
+                }
               ]
             }
           }
@@ -2443,6 +2492,13 @@
               "path": [
                 "v1",
                 "tenant-branches"
+              ],
+              "query": [
+                {
+                  "key": "search",
+                  "value": "",
+                  "disabled": true
+                }
               ]
             }
           }
@@ -2466,6 +2522,13 @@
                 "v1",
                 "tenant-branches",
                 "list-dropdown"
+              ],
+              "query": [
+                {
+                  "key": "search",
+                  "value": "",
+                  "disabled": true
+                }
               ]
             }
           }
@@ -2799,6 +2862,13 @@
                 "v1",
                 "currencies",
                 "list-dropdown"
+              ],
+              "query": [
+                {
+                  "key": "search",
+                  "value": "",
+                  "disabled": true
+                }
               ]
             }
           }
@@ -4137,6 +4207,13 @@
               "path": [
                 "v1",
                 "tags"
+              ],
+              "query": [
+                {
+                  "key": "search",
+                  "value": "",
+                  "disabled": true
+                }
               ]
             }
           }
@@ -4160,6 +4237,13 @@
                 "v1",
                 "tags",
                 "list-dropdown"
+              ],
+              "query": [
+                {
+                  "key": "search",
+                  "value": "",
+                  "disabled": true
+                }
               ]
             }
           }
@@ -4317,6 +4401,13 @@
               "path": [
                 "v1",
                 "colors"
+              ],
+              "query": [
+                {
+                  "key": "search",
+                  "value": "",
+                  "disabled": true
+                }
               ]
             }
           }
@@ -4340,6 +4431,13 @@
                 "v1",
                 "colors",
                 "list-dropdown"
+              ],
+              "query": [
+                {
+                  "key": "search",
+                  "value": "",
+                  "disabled": true
+                }
               ]
             }
           }
@@ -4573,6 +4671,13 @@
                 "v1",
                 "support-tickets",
                 "export"
+              ],
+              "query": [
+                {
+                  "key": "search",
+                  "value": "",
+                  "disabled": true
+                }
               ]
             }
           }
@@ -4759,6 +4864,13 @@
                 "v1",
                 "faq-categories",
                 "list-dropdown"
+              ],
+              "query": [
+                {
+                  "key": "search",
+                  "value": "",
+                  "disabled": true
+                }
               ]
             }
           }
@@ -4818,6 +4930,13 @@
                 "v1",
                 "faqs",
                 "export"
+              ],
+              "query": [
+                {
+                  "key": "search",
+                  "value": "",
+                  "disabled": true
+                }
               ]
             }
           }
@@ -5181,6 +5300,13 @@
                 "v1",
                 "faq-categories",
                 "export"
+              ],
+              "query": [
+                {
+                  "key": "search",
+                  "value": "",
+                  "disabled": true
+                }
               ]
             }
           }
@@ -5323,6 +5449,13 @@
                 "v1",
                 "brands",
                 "export"
+              ],
+              "query": [
+                {
+                  "key": "search",
+                  "value": "",
+                  "disabled": true
+                }
               ]
             }
           }
@@ -5699,6 +5832,13 @@
                 "category",
                 "categories",
                 "export"
+              ],
+              "query": [
+                {
+                  "key": "search",
+                  "value": "",
+                  "disabled": true
+                }
               ]
             }
           }
@@ -6054,6 +6194,13 @@
                 "v1",
                 "taxes",
                 "list-dropdown"
+              ],
+              "query": [
+                {
+                  "key": "search",
+                  "value": "",
+                  "disabled": true
+                }
               ]
             }
           }
@@ -6077,6 +6224,13 @@
                 "v1",
                 "taxes",
                 "export"
+              ],
+              "query": [
+                {
+                  "key": "search",
+                  "value": "",
+                  "disabled": true
+                }
               ]
             }
           }
@@ -7641,6 +7795,11 @@
               ],
               "query": [
                 {
+                  "key": "search",
+                  "value": "",
+                  "disabled": true
+                },
+                {
                   "key": "tenantId",
                   "value": "",
                   "disabled": true
@@ -8473,6 +8632,11 @@
               ],
               "query": [
                 {
+                  "key": "search",
+                  "value": "",
+                  "disabled": true
+                },
+                {
                   "key": "tenantId",
                   "value": "",
                   "disabled": true
@@ -8885,6 +9049,11 @@
                 "reconciliation-cases"
               ],
               "query": [
+                {
+                  "key": "search",
+                  "value": "",
+                  "disabled": true
+                },
                 {
                   "key": "status",
                   "value": "",
@@ -9520,6 +9689,11 @@
               ],
               "query": [
                 {
+                  "key": "search",
+                  "value": "",
+                  "disabled": true
+                },
+                {
                   "key": "status",
                   "value": "",
                   "disabled": true
@@ -9603,6 +9777,11 @@
                 "invoices"
               ],
               "query": [
+                {
+                  "key": "search",
+                  "value": "",
+                  "disabled": true
+                },
                 {
                   "key": "status",
                   "value": "",
@@ -11081,6 +11260,11 @@
               ],
               "query": [
                 {
+                  "key": "search",
+                  "value": "",
+                  "disabled": true
+                },
+                {
                   "key": "tenantId",
                   "value": "",
                   "disabled": true
@@ -11633,6 +11817,13 @@
                 "v1",
                 "vendors",
                 "list-dropdown"
+              ],
+              "query": [
+                {
+                  "key": "search",
+                  "value": "",
+                  "disabled": true
+                }
               ]
             }
           }
