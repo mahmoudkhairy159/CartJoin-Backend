@@ -177,7 +177,7 @@ should surface **429** as a cooldown rather than a failure.
 A third variant with its own path shape:
 
 ```
-POST   /reports/{type}/export                 → job  ({type} ∈ revenue|orders|inventory|coupons|payments|shipping|products|users)
+POST   /reports/{type}/export                 → job  ({type} ∈ revenue|orders|inventory|coupons|payments|shipping|products|users|refunds|profit)
 GET    /reports/exports/{jobId}
 ```
 
@@ -734,7 +734,20 @@ GET    /reports/exports/{jobId}
 > auth-only (no separate permission key).
 > 
 > Registered {type} values (ReportsServiceProvider generators): revenue, orders, inventory,
-> coupons, payments, shipping, products, users.
+> coupons, payments, shipping, products, users, refunds, profit (the last two added
+> 2026-09-04 with the checkout → invoice → payment → refund fix; see
+> documentation/modules/reports.md for field definitions).
+> 
+> revenue now returns {paid_total, refunded_total, net_revenue, payment_count} — gross
+> captured minus succeeded-and-settled refunds — and every products row gains `refunded`.
+> refunds: {refund_count, by_status{pending|manual_pending|succeeded|failed}, by_destination
+> {original_payment|wallet}, refunded_total, pending_total, credit_note_count,
+> credit_note_total} — refunds CREATED in the period, money measured on settlement.
+> profit: the period P&L {gross_sales, refunds, net_sales, discounts, tax_collected,
+> shipping_collected, commission_earned, commission_reversed, commission_adjustments,
+> net_commission, vendor_payable, platform_profit, first_party_sales, tenant_profit,
+> order_count, refund_count}. All money fields are bcmath strings. The admin snapshot passes
+> tenant_id = NULL and aggregates across every tenant.
 > 
 > period = granularity: daily | weekly | monthly (default daily; anything else is 422). from/to:
 > YYYY-MM-DD dates (default from = today, to = from; from > to is 422).
@@ -2580,7 +2593,7 @@ POST   /webhooks/{webhook}/rotate-secret
 POST   /webhooks/{webhook}/test
 ```
 
-> Outbound webhook subscriptions owned by this tenant (Modules/Webhook). Guard tenant-api; permissions: webhooks.show, webhooks.create, webhooks.update (update + rotate-secret), webhooks.destroy, webhooks.test. StoreWebhookRequest: url (required, https only, max 2048, additionally SSRF-validated — loopback/private/reserved targets are rejected with 422), events (array, min 1, distinct, values from the subscribable catalog), is_active (0|1). tenant_id, secret, blocked_at and failure_started_at are PROHIBITED in the body (422 if sent) — tenant identity comes from the JWT and the signing secret is server-generated. The plaintext secret is returned exactly once, by create and by rotate-secret (plain 200). Subscribable events: order.placed, order.confirmed, order.status_changed, order.cancelled, order.delivered, payment.succeeded, payment.failed, payment.refunded, shipment.dispatched, shipment.delivered, shipment.status_changed, inventory.low_stock, review.published, return.approved, return.refunded, user.registered. List filters (TenantWebhookFilter, camelCase): search (url), isActive, event (JSON-contains), blocked, disabled, dateRange[] + per_page. Test queues a webhook.test delivery (202). Tenant-scoped endpoint. Cross-tenant resource access returns 404, not 403.
+> Outbound webhook subscriptions owned by this tenant (Modules/Webhook). Guard tenant-api; permissions: webhooks.show, webhooks.create, webhooks.update (update + rotate-secret), webhooks.destroy, webhooks.test. StoreWebhookRequest: url (required, https only, max 2048, additionally SSRF-validated — loopback/private/reserved targets are rejected with 422), events (array, min 1, distinct, values from the subscribable catalog), is_active (0|1). tenant_id, secret, blocked_at and failure_started_at are PROHIBITED in the body (422 if sent) — tenant identity comes from the JWT and the signing secret is server-generated. The plaintext secret is returned exactly once, by create and by rotate-secret (plain 200). Subscribable events: order.placed, order.confirmed, order.status_changed, order.cancelled, order.delivered, payment.succeeded, payment.failed, payment.refunded, shipment.dispatched, shipment.delivered, shipment.status_changed, inventory.low_stock, review.published, return.approved, return.refunded, user.registered. Payment payloads (payment.succeeded / payment.failed, since 2026-09-04): {payment_id, order_id (nullable — NULL for a checkout payment, which charges the umbrella invoice), invoice_id (nullable), order_ids[] (every order the payment settles; `[order_id]` for a legacy single-order payment), provider, amount, currency_id, status, paid_at} — consumers must key on order_ids[]/invoice_id, never on order_id alone. List filters (TenantWebhookFilter, camelCase): search (url), isActive, event (JSON-contains), blocked, disabled, dateRange[] + per_page. Test queues a webhook.test delivery (202). Tenant-scoped endpoint. Cross-tenant resource access returns 404, not 403.
 
 ### Webhook Deliveries
 
@@ -2707,7 +2720,20 @@ GET    /reports/exports/{jobId}
 > endpoint needs only auth:tenant-api — no permission key.
 > 
 > {type} path segment is one of: revenue, orders, inventory, coupons, payments, shipping,
-> products, users.
+> products, users, refunds, profit (refunds + profit added 2026-09-04 — field definitions
+> in documentation/modules/reports.md).
+> 
+> revenue payload (tenant scope, payments are the source of truth): {paid_total,
+> refunded_total, net_revenue, payment_count}; products rows now also carry `refunded`.
+> refunds payload: {refund_count, by_status, by_destination, refunded_total, pending_total,
+> credit_note_count, credit_note_total} — population is refunds CREATED in the window;
+> refunded_total is succeeded refunds SETTLED in the window so it reconciles with revenue
+> and profit. profit payload: {gross_sales, refunds, net_sales, discounts, tax_collected,
+> shipping_collected, commission_earned, commission_reversed, commission_adjustments,
+> net_commission, vendor_payable, platform_profit, first_party_sales, tenant_profit,
+> order_count, refund_count} — gross_sales keys on orders.paid_at with payment_status in
+> paid|partial_refund|refunded; net_commission = commission_earned + commission_adjustments;
+> tenant_profit = net_commission + first_party_sales (vendor-less catalog lines).
 > 
 > Period params (read on both run and export): period daily|weekly|monthly (default daily),
 > from / to as YYYY-MM-DD (to defaults to from; from must be <= to, else 422).
@@ -3377,7 +3403,8 @@ POST   /payments/{payment}/proof  { proof (file) }  (multipart)
 > starting (or restarting) payment for one of the caller's own orders, and uploading bank-
 > transfer proof. A checkout-originated payment targets the umbrella invoice (order_id NULL,
 > invoice_id set) — `pay` resolves the order's invoice and charges it once for all vendor
-> splits. Payments carry no user_id — ownership is derived through the order OR the invoice,
+> splits. Payments carry no user_id — ownership is derived through the order OR the invoice
+> (`order.user_id` OR `invoice.user_id`, since an invoice-level payment has `order_id` NULL),
 > so a buyer only ever sees their own payments: another customer's payment id returns 404,
 > never 403. A customer never creates/edits/deletes payment rows directly (no apiResource).
 > 
@@ -4196,11 +4223,22 @@ GET    /reports/exports/{jobId}
 ```
 
 > Commerce analytics for the vendor's slice of the workspace. type ∈ revenue | orders |
-> inventory | coupons | payments | shipping | products | users (vendor-dimension
-> generators exist for revenue/orders/inventory/products; the rest are tenant-wide
-> numbers). Guard vendor-api; permissions reports.show / reports.export — exportStatus
-> is auth-only. Vendor scope is re-asserted against an approved tenant_vendors row →
-> 404 otherwise.
+> inventory | coupons | payments | shipping | products | users | refunds | profit
+> (vendor-dimension generators exist for revenue/orders/inventory/products/refunds/profit;
+> the rest are tenant-wide numbers). Guard vendor-api; permissions reports.show /
+> reports.export — exportStatus is auth-only. Vendor scope is re-asserted against an
+> approved tenant_vendors row → 404 otherwise.
+> 
+> Vendor attribution is the frozen order_items.vendor_id snapshot (EXISTS per order, never
+> products.vendor_id and never payments.order_id — a checkout payment is invoice-level).
+> revenue (vendor scope, order level): {paid_total, refunded_total, net_revenue,
+> order_count}. refunds (added 2026-09-04): same shape as the tenant report — {refund_count,
+> by_status, by_destination, refunded_total, pending_total, credit_note_count,
+> credit_note_total} — restricted to refunds (and credit notes) whose order carries this
+> vendor's items. profit (added 2026-09-04): {gross_sales, refunds, net_sales,
+> commission_charged, vendor_earnings, order_count, refund_count} where commission_charged
+> is the vendor's net commission (earned + adjustments) and vendor_earnings = net_sales −
+> commission_charged. Field definitions: documentation/modules/reports.md.
 > 
 > Shared query params (validated with abort, not a FormRequest): period ∈
 > daily|weekly|monthly (default daily; anything else → 422), from / to as YYYY-MM-DD

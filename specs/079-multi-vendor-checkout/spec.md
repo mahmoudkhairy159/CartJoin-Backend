@@ -362,3 +362,70 @@ portion, using the existing one-credit-note-per-settled-refund mechanism.
   move to paid together (REQ-079-006, REQ-079-007) — this was already the
   clear intent of the original feature request ("one invoice... one
   payment") and did not need a separate round-trip to confirm.
+
+## Post-review amendments (2026-09-04)
+
+Closed by commit `6cc15876` (code) and `70b83f0e` (documentation) after the
+implementation review of the checkout → invoice → payment → refund → reporting
+flow. Each item below was a gap between this spec's requirements (or the
+platform business rules) and the shipped code; the code is now the source of
+truth and `documentation/modules/{order,invoice,payment,refund,cart,reports}.md`
+describe the resulting behaviour.
+
+1. **REQ-079-007 satisfied via `OrderService::confirmOrder()` per child order.**
+   The invoice-level `PaymentSucceeded` listener no longer mirrors
+   `payment_status` alone — it runs `confirmOrder()` for every
+   `Payment::affectedOrders()`, so inventory reservations are confirmed,
+   Wallet/GiftCard/Loyalty tenders captured, coupon redemptions confirmed and
+   commission ledger rows written for each vendor order.
+2. **Invoice-level `PaymentFailed` path.** The failure listener runs
+   `OrderService::failOrder()` on every affected child order (reservations,
+   tenders and coupon slots released; `payment_status = failed`).
+3. **Refund payment resolution via the invoice + per-order headroom cap.**
+   `RefundService` matches `payments.order_id = order.id OR
+   (order.invoice_id IS NOT NULL AND payments.invoice_id = order.invoice_id)`,
+   and caps every refund at the order's own `grand_total − reservedForOrder`
+   on top of the shared payment headroom; a shared payment reports `refunded`
+   only once all siblings are fully refunded.
+4. **Idempotency scoped by user.** The unique key on `invoices` is now
+   `(tenant_id, user_id, idempotency_key)`; a second buyer reusing another
+   buyer's key gets their own invoice, never a replay of the first buyer's.
+5. **Cart cleared after checkout.** `CartServiceInterface::clearAfterCheckout()`
+   empties the cart inside the placement transaction (a rollback restores it);
+   an expired cart is rejected with 422 before any work happens.
+6. **Coupon redemption lifecycle.** Redeemed once at checkout (first order),
+   confirmed by `confirmOrder()` on payment success, released on payment
+   failure and on cancellation (`releaseCouponRedemptions`, idempotent).
+7. **Per-unit tax fix.** Cart-wide totals multiply per-unit tax by quantity
+   before allocation; previously tax was counted once per line.
+8. **Discount / loyalty allocation invariant.** `discount_total`,
+   `coupon_discount`, shipping and the loyalty adjustment are split
+   proportionally by group subtotal with the remainder absorbed
+   deterministically, so `SUM(orders.grand_total) === cart grand_total`
+   exactly (REQ-079-005) — loyalty is kept in its own bucket.
+9. **Payment initiated after commit, result in the response.**
+   `CheckoutService` returns a `CheckoutResult{invoice, created, payment,
+   paymentUnavailable}`; the controller answers
+   `data = {invoice, payment: {status, redirect_url, gateway_reference}|null}`
+   with 201/200, 422 (`errors.payment` + `errors.invoice_id`, invoice
+   persisted) or 503 (`errors.invoice_id`, Payment module unbound). The
+   request gains optional `payment_method`.
+10. **Auto-refund on paid-order cancellation.** `OrderService::handleCancellation()`
+    initiates a refund of the unrefunded remainder for `paid` /
+    `partial_refund` orders (idempotency key `order-cancel:{id}`,
+    `DB::afterCommit`; a refund failure is logged, never blocks cancellation).
+11. **Invoice auto-cancel when all children are cancelled.** New listener
+    `CancelInvoiceWhenAllOrdersCancelled` moves the invoice to `cancelled`
+    once its last live order is cancelled.
+12. **FK `RESTRICT` instead of `CASCADE`.** `orders.invoice_id`,
+    `payments.invoice_id` and `payment_intents.invoice_id` restrict on delete —
+    ledger rows never vanish as a side effect of an invoice delete.
+13. **`profit` and `refunds` reports.** `DatabaseReportGenerator` gains the two
+    types on all three surfaces; `revenue` now nets refunds
+    (`paid_total`, `refunded_total`, `net_revenue`) and `products` rows carry
+    `refunded`. Vendor attribution uses the frozen `order_items.vendor_id`
+    snapshot, never `payments.order_id`.
+
+Contract deltas are recorded in `contracts/endpoints.md` (same date);
+`documentation/api-reference.md` and the four Postman collections were
+regenerated against `php artisan route:list` on 2026-09-04.
