@@ -4,6 +4,11 @@ declare(strict_types=1);
 
 namespace Modules\AuditLog\Tests\Feature;
 
+use Illuminate\Support\Facades\Queue;
+use Modules\AuditLog\App\Jobs\PersistAuditLogJob;
+use Modules\AuditLog\App\Models\AuditLog;
+use Tests\TestCase;
+
 final class QueuedActivityLoggerTest extends TestCase
 {
     public function test_persistence_job_accepts_captured_activity_attributes(): void

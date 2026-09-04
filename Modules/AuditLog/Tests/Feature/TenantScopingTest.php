@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace Modules\AuditLog\Tests\Feature;
 
+use Modules\AuditLog\App\Repositories\AuditLogRepository;
+use Tests\TestCase;
+
 final class TenantScopingTest extends TestCase
 {
     public function test_tenant_query_builder_contains_the_authenticated_tenant_predicate(): void

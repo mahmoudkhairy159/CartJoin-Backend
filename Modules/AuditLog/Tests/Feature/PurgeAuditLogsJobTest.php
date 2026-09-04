@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace Modules\AuditLog\Tests\Feature;
 
+use Modules\AuditLog\App\Jobs\PurgeAuditLogsJob;
+use Tests\TestCase;
+
 final class PurgeAuditLogsJobTest extends TestCase
 {
     public function test_purge_job_uses_configured_retention_window(): void
