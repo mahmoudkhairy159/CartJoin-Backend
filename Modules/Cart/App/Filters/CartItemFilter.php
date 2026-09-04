@@ -8,6 +8,25 @@ use EloquentFilter\ModelFilter;
 
 class CartItemFilter extends ModelFilter
 {
+    public function search($search): static
+    {
+        return $this->where(function ($q) use ($search) {
+            $q->whereHas('variant', function ($q) use ($search) {
+                $q->whereLike('sku', "%$search%")
+                    ->orWhereTranslationLike('name', "%$search%")
+                    ->orWhereHas('product', function ($q) use ($search) {
+                        $q->whereLike('sku', "%$search%")
+                            ->orWhereLike('slug', "%$search%")
+                            ->orWhereTranslationLike('name', "%$search%");
+                    });
+            })
+                ->orWhereHas('tenant', function ($q) use ($search) {
+                    $q->whereTranslationLike('name', "%$search%")
+                        ->orWhereLike('code', "%$search%");
+                });
+        });
+    }
+
     public function tenantId($id): static
     {
         return $this->where('tenant_id', $id);

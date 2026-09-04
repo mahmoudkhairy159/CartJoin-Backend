@@ -8,6 +8,29 @@ use EloquentFilter\ModelFilter;
 
 class ProductPriceFilter extends ModelFilter
 {
+    public function search($search): static
+    {
+        return $this->where(function ($q) use ($search) {
+            $q->whereHas('variant', function ($q) use ($search) {
+                $q->whereLike('sku', "%$search%")
+                    ->orWhereTranslationLike('name', "%$search%")
+                    ->orWhereHas('product', function ($q) use ($search) {
+                        $q->whereLike('sku', "%$search%")
+                            ->orWhereTranslationLike('name', "%$search%");
+                    });
+            })
+                ->orWhereHas('vendor', function ($q) use ($search) {
+                    $q->whereLike('email', "%$search%")
+                        ->orWhereLike('phone', "%$search%")
+                        ->orWhereTranslationLike('name', "%$search%");
+                })
+                ->orWhereHas('tenant', function ($q) use ($search) {
+                    $q->whereTranslationLike('name', "%$search%")
+                        ->orWhereLike('code', "%$search%");
+                });
+        });
+    }
+
     public function tenantId($id)
     {
         return $this->where('tenant_id', $id);

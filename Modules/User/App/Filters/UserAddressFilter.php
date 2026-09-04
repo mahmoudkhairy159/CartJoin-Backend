@@ -8,6 +8,25 @@ use EloquentFilter\ModelFilter;
 
 class UserAddressFilter extends ModelFilter
 {
+    public function search($search): static
+    {
+        return $this->where(function ($q) use ($search) {
+            $q->whereLike('label', "%$search%")
+                ->orWhereLike('phone', "%$search%")
+                ->orWhereLike('address', "%$search%")
+                ->orWhereLike('postal_code', "%$search%")
+                ->orWhereHas('user', function ($q) use ($search) {
+                    $q->whereLike('name', "%$search%")
+                        ->orWhereLike('email', "%$search%")
+                        ->orWhereLike('phone', "%$search%");
+                })
+                ->orWhereHas('tenant', function ($q) use ($search) {
+                    $q->whereTranslationLike('name', "%$search%")
+                        ->orWhereLike('code', "%$search%");
+                });
+        });
+    }
+
     /**
      * Scope every query to the owning user. The controller always force-applies
      * this filter so an address can never leak across customers (Constitution

@@ -45,6 +45,20 @@ class ShippingProviderController extends BaseController
         return $request->only(['search', 'supportsLabels', 'supportsTracking', 'dateRange']);
     }
 
+    /**
+     * ShippingProvider is a global registry with no tenant() relation — override the
+     * BaseController default (['tenant']) to avoid a RelationNotFoundException.
+     */
+    protected function indexWith(): array
+    {
+        return [];
+    }
+
+    protected function showWith(): array
+    {
+        return [];
+    }
+
     protected function createdMessage(): string
     {
         return __('shippingprovider::app.admin.shipping_providers.created-successfully');

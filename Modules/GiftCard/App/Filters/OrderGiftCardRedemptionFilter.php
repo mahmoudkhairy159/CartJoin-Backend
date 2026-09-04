@@ -8,6 +8,21 @@ use EloquentFilter\ModelFilter;
 
 class OrderGiftCardRedemptionFilter extends ModelFilter
 {
+    public function search($search): static
+    {
+        return $this->where(function ($q) use ($search) {
+            $q->whereHas('giftCard', function ($q) use ($search) {
+                $q->whereLike('public_id', "%$search%")
+                    ->orWhereLike('recipient_name', "%$search%")
+                    ->orWhereLike('code_last_four', "%$search%");
+            })
+                ->orWhereHas('transaction', function ($q) use ($search) {
+                    $q->whereLike('idempotency_key', "%$search%")
+                        ->orWhereLike('source_event_key', "%$search%");
+                });
+        });
+    }
+
     public function orderId($id)
     {
         return $this->where('order_id', $id);

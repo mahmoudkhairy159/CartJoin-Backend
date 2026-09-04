@@ -8,6 +8,20 @@ use EloquentFilter\ModelFilter;
 
 class ShippingRateFilter extends ModelFilter
 {
+    public function search($search): static
+    {
+        return $this->where(function ($q) use ($search) {
+            $q->whereHas('shippingMethod', function ($q) use ($search) {
+                $q->whereTranslationLike('name', "%$search%")
+                    ->orWhereLike('carrier', "%$search%");
+            })
+                ->orWhereHas('tenant', function ($q) use ($search) {
+                    $q->whereTranslationLike('name', "%$search%")
+                        ->orWhereLike('code', "%$search%");
+                });
+        });
+    }
+
     public function tenantId($id)
     {
         return $this->where('tenant_id', $id);

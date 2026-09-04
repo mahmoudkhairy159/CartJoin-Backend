@@ -11,6 +11,24 @@ use EloquentFilter\ModelFilter;
  */
 final class WalletReconciliationCaseFilter extends ModelFilter
 {
+    public function search($search): static
+    {
+        return $this->where(function ($q) use ($search) {
+            $q->whereLike('public_id', "%$search%")
+                ->orWhereLike('deduplication_key', "%$search%")
+                ->orWhereLike('resolution_note', "%$search%")
+                ->orWhereHas('walletAccount.user', function ($q) use ($search) {
+                    $q->whereLike('name', "%$search%")
+                        ->orWhereLike('email', "%$search%")
+                        ->orWhereLike('phone', "%$search%");
+                })
+                ->orWhereHas('tenant', function ($q) use ($search) {
+                    $q->whereTranslationLike('name', "%$search%")
+                        ->orWhereLike('code', "%$search%");
+                });
+        });
+    }
+
     public function status($status): static
     {
         return $this->where('status', (int) $status);

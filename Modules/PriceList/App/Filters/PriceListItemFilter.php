@@ -8,6 +8,15 @@ use EloquentFilter\ModelFilter;
 
 class PriceListItemFilter extends ModelFilter
 {
+    public function search($search): static
+    {
+        return $this->where(function ($q) use ($search) {
+            $q->whereHas('priceList', function ($q) use ($search) {
+                $q->whereLike('name', "%$search%");
+            });
+        });
+    }
+
     public function priceListId($id)
     {
         return $this->where('price_list_id', $id);

@@ -8,6 +8,20 @@ use EloquentFilter\ModelFilter;
 
 class InventoryReservationFilter extends ModelFilter
 {
+    public function search($search): static
+    {
+        return $this->where(function ($q) use ($search) {
+            $q->whereHas('location', function ($q) use ($search) {
+                $q->whereLike('code', "%$search%")
+                    ->orWhereTranslationLike('name', "%$search%");
+            })
+                ->orWhereHas('tenant', function ($q) use ($search) {
+                    $q->whereTranslationLike('name', "%$search%")
+                        ->orWhereLike('code', "%$search%");
+                });
+        });
+    }
+
     public function status($status)
     {
         return $this->where('status', $status);

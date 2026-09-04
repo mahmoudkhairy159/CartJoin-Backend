@@ -10,6 +10,22 @@ class CreditNoteFilter extends ModelFilter
 {
     public $relations = [];
 
+    public function search($search): static
+    {
+        return $this->where(function ($q) use ($search) {
+            $q->whereLike('credit_note_number', "%$search%")
+                ->orWhereLike('pdf_path', "%$search%")
+                ->orWhereHas('invoice', function ($q) use ($search) {
+                    $q->whereLike('invoice_number', "%$search%")
+                        ->orWhereLike('series', "%$search%");
+                })
+                ->orWhereHas('tenant', function ($q) use ($search) {
+                    $q->whereTranslationLike('name', "%$search%")
+                        ->orWhereLike('code', "%$search%");
+                });
+        });
+    }
+
     public function invoiceId($invoiceId)
     {
         return $this->where('invoice_id', (int) $invoiceId);

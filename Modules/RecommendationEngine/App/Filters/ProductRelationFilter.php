@@ -8,6 +8,38 @@ use EloquentFilter\ModelFilter;
 
 class ProductRelationFilter extends ModelFilter
 {
+    public function search($search): static
+    {
+        return $this->where(function ($q) use ($search) {
+            $q->whereHas('tenant', function ($q) use ($search) {
+                $q->whereTranslationLike('name', "%$search%")
+                    ->orWhereLike('code', "%$search%");
+            })
+                ->orWhereIn('product_id', function ($q) use ($search) {
+                    $q->select('products.id')
+                        ->from('products')
+                        ->leftJoin('product_translations', 'product_translations.product_id', '=', 'products.id')
+                        ->where(function ($q) use ($search) {
+                            $q->where('products.sku', 'like', "%$search%")
+                                ->orWhere('products.slug', 'like', "%$search%")
+                                ->orWhere('product_translations.name', 'like', "%$search%")
+                                ->orWhere('product_translations.slug', 'like', "%$search%");
+                        });
+                })
+                ->orWhereIn('related_product_id', function ($q) use ($search) {
+                    $q->select('products.id')
+                        ->from('products')
+                        ->leftJoin('product_translations', 'product_translations.product_id', '=', 'products.id')
+                        ->where(function ($q) use ($search) {
+                            $q->where('products.sku', 'like', "%$search%")
+                                ->orWhere('products.slug', 'like', "%$search%")
+                                ->orWhere('product_translations.name', 'like', "%$search%")
+                                ->orWhere('product_translations.slug', 'like', "%$search%");
+                        });
+                });
+        });
+    }
+
     public function tenantId($id)
     {
         return $this->where('tenant_id', $id);

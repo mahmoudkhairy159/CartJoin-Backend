@@ -8,6 +8,32 @@ use EloquentFilter\ModelFilter;
 
 class TenantSettingFilter extends ModelFilter
 {
+    public function search($search): static
+    {
+        return $this->where(function ($q) use ($search) {
+            $q->whereLike('timezone', "%$search%")
+                ->orWhereLike('seo_google_analytics_id', "%$search%")
+                ->orWhereLike('seo_google_tag_manager_id', "%$search%")
+                ->orWhereLike('seo_facebook_pixel_id', "%$search%")
+                ->orWhereLike('seo_robots_custom', "%$search%")
+                ->orWhereLike('seo_sitemap_change_frequency', "%$search%")
+                ->orWhereHas('tenant', function ($q) use ($search) {
+                    $q->whereTranslationLike('name', "%$search%")
+                        ->orWhereLike('code', "%$search%");
+                })
+                ->orWhereHas('shippingOriginCountry', function ($q) use ($search) {
+                    $q->whereLike('code', "%$search%")
+                        ->orWhereTranslationLike('name', "%$search%");
+                })
+                ->orWhereHas('shippingOriginState', function ($q) use ($search) {
+                    $q->whereTranslationLike('name', "%$search%");
+                })
+                ->orWhereHas('shippingOriginCity', function ($q) use ($search) {
+                    $q->whereTranslationLike('name', "%$search%");
+                });
+        });
+    }
+
     public function tenantId($id)
     {
         return $this->where('tenant_id', $id);

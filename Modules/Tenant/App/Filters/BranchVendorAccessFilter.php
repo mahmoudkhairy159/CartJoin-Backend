@@ -8,6 +8,22 @@ use EloquentFilter\ModelFilter;
 
 class BranchVendorAccessFilter extends ModelFilter
 {
+    public function search($search): static
+    {
+        return $this->where(function ($q) use ($search) {
+            $q->whereHas('branch', function ($q) use ($search) {
+                $q->whereTranslationLike('name', "%$search%")
+                    ->orWhereTranslationLike('slug', "%$search%")
+                    ->orWhereLike('phone', "%$search%")
+                    ->orWhereLike('email', "%$search%");
+            })
+                ->orWhereHas('tenant', function ($q) use ($search) {
+                    $q->whereTranslationLike('name', "%$search%")
+                        ->orWhereLike('code', "%$search%");
+                });
+        });
+    }
+
     public function tenantId($id)
     {
         return $this->where('tenant_id', $id);

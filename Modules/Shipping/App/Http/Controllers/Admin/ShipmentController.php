@@ -20,7 +20,7 @@ class ShipmentController extends BaseController
         Auth::setDefaultDriver('admin-api');
 
         $this->middleware('auth:admin-api');
-        $this->middleware('adminPermission:shipments.show')->only(['index', 'show']);
+        $this->middleware('permission:shipments.show')->only(['index', 'show']);
     }
 
     protected function getService(): ShipmentServiceInterface

@@ -8,6 +8,21 @@ use EloquentFilter\ModelFilter;
 
 class SupportTicketLinkFilter extends ModelFilter
 {
+    public function search($search): static
+    {
+        return $this->where(function ($q) use ($search) {
+            $q->whereLike('relation', "%$search%")
+                ->orWhereHas('ticket', function ($q) use ($search) {
+                    $q->whereLike('subject', "%$search%")
+                        ->orWhereLike('description', "%$search%");
+                })
+                ->orWhereHas('tenant', function ($q) use ($search) {
+                    $q->whereTranslationLike('name', "%$search%")
+                        ->orWhereLike('code', "%$search%");
+                });
+        });
+    }
+
     public function tenantId($id)
     {
         return $this->where('tenant_id', $id);

@@ -8,6 +8,26 @@ use EloquentFilter\ModelFilter;
 
 class ReturnItemFilter extends ModelFilter
 {
+    public function search($search): static
+    {
+        return $this->where(function ($q) use ($search) {
+            $q->whereLike('inspection_notes', "%$search%")
+                ->orWhereHas('returnRequest', function ($q) use ($search) {
+                    $q->whereLike('return_number', "%$search%")
+                        ->orWhereLike('reason', "%$search%");
+                })
+                ->orWhereHas('orderItem', function ($q) use ($search) {
+                    $q->whereLike('sku', "%$search%")
+                        ->orWhereLike('product_name', "%$search%")
+                        ->orWhereLike('variant_name', "%$search%");
+                })
+                ->orWhereHas('variant', function ($q) use ($search) {
+                    $q->whereLike('sku', "%$search%")
+                        ->orWhereTranslationLike('name', "%$search%");
+                });
+        });
+    }
+
     public function returnRequestId($id)
     {
         return $this->where('return_request_id', $id);

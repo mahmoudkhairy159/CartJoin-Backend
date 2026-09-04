@@ -8,6 +8,21 @@ use EloquentFilter\ModelFilter;
 
 class WishlistFilter extends ModelFilter
 {
+    public function search($search): static
+    {
+        return $this->where(function ($q) use ($search) {
+            $q->whereHas('user', function ($q) use ($search) {
+                $q->whereLike('name', "%$search%")
+                    ->orWhereLike('email', "%$search%")
+                    ->orWhereLike('phone', "%$search%");
+            })
+                ->orWhereHas('tenant', function ($q) use ($search) {
+                    $q->whereTranslationLike('name', "%$search%")
+                        ->orWhereLike('code', "%$search%");
+                });
+        });
+    }
+
     public function tenantId($id)
     {
         return $this->where('tenant_id', $id);

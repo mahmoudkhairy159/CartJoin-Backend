@@ -7,6 +7,14 @@ use Illuminate\Database\Eloquent\Builder;
 
 class ColorFilter extends ModelFilter
 {
+    public function search($search): static
+    {
+        return $this->where(function ($q) use ($search) {
+            $q->whereLike('code', "%$search%")
+                ->orWhereTranslationLike('title', "%$search%");
+        });
+    }
+
     /**
      * Filter by color title
      *

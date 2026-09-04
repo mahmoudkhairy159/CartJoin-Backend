@@ -10,6 +10,22 @@ class OrderItemCommissionFilter extends ModelFilter
 {
     public $relations = [];
 
+    public function search($search): static
+    {
+        return $this->where(function ($q) use ($search) {
+            $q->whereLike('resolution_source', "%$search%")
+                ->orWhereHas('vendor', function ($q) use ($search) {
+                    $q->whereLike('email', "%$search%")
+                        ->orWhereLike('phone', "%$search%")
+                        ->orWhereTranslationLike('name', "%$search%");
+                })
+                ->orWhereHas('tenant', function ($q) use ($search) {
+                    $q->whereTranslationLike('name', "%$search%")
+                        ->orWhereLike('code', "%$search%");
+                });
+        });
+    }
+
     public function tenantId($id)
     {
         return $this->where('tenant_id', (int) $id);
