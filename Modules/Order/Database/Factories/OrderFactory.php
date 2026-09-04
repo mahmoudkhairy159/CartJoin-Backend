@@ -33,6 +33,17 @@ class OrderFactory extends Factory
             'tax_total' => $this->faker->randomFloat(2, 1, 50),
             'shipping_total' => $this->faker->randomFloat(2, 0, 30),
             'grand_total' => '0.00',
+            // Tender breakdown (orders table T022): `payable_total` is NOT
+            // NULL with no DB default, so it must be produced here or every
+            // factory-built order fails to insert. Mirrors what
+            // CheckoutService::createOrderWithReservations() writes for an
+            // order with no Wallet/GiftCard tender applied — and stays
+            // consistent with a `grand_total` override, since the closure
+            // receives the already-merged attributes.
+            'payable_total' => fn (array $attributes): string => (string) $attributes['grand_total'],
+            'gift_card_total' => '0.00',
+            'wallet_total' => '0.00',
+            'external_payment_due' => fn (array $attributes): string => (string) $attributes['grand_total'],
             'payment_status' => PaymentStatus::PENDING->value,
             'shipping_status' => ShippingStatus::PENDING->value,
             'placed_at' => now(),

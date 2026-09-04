@@ -27,15 +27,22 @@ class OnOrderConfirmedListener implements ShouldQueue
 {
     use Dispatchable, InteractsWithQueue, Queueable, SerializesModels;
 
-    public bool $afterCommit = true;
-
     public int $tries = 3;
 
     public int $backoff = 10;
 
     public function __construct(
         private readonly CreateOrderItemCommissionAction $captureAction,
-    ) {}
+    ) {
+        // $afterCommit is NOT redeclared as a property here on purpose:
+        // Illuminate\Bus\Queueable (used above) already declares it, and PHP
+        // treats a class property that differs from the trait's — by type or
+        // by default value — as a fatal class-composition error, which takes
+        // down every request that merely autoloads this listener. Setting it
+        // through the trait's own state keeps the "always run after commit"
+        // guarantee described in the class docblock.
+        $this->afterCommit = true;
+    }
 
     public function handle(OrderConfirmed $event): void
     {
