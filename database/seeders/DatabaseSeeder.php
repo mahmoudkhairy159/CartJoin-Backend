@@ -1,50 +1,22 @@
 <?php
 
-namespace database\seeders;
+declare(strict_types=1);
 
-// use Illuminate\Database\Console\Seeds\WithoutModelEvents;
+namespace Database\Seeders;
+
 use Database\Seeders\Concerns\ReportsSeederStatistics;
 use Illuminate\Database\Seeder;
+
 /**
  * Application seeders must store all datetime values in UTC so that
  * exports and API responses (which convert to the requester's timezone)
  * display correctly. Use Database\Seeders\Concerns\SeedsWithUtcTimestamps
  * and seedNow() / seedToday() when seeding datetime columns.
+ *
+ * Call order follows config/modules.php paths.module_order (FK-safe),
+ * with TenantAdmin interleaved after Tenant branches. All leaf seeders
+ * live under Database\Seeders\* (not Modules\*\Database\Seeders\* calls).
  */
-
-use Modules\Admin\Database\Seeders\AdminSeeder;
-use Modules\Admin\Database\Seeders\RoleSeeder;
-use Modules\Area\Database\Seeders\CitySeeder;
-use Modules\Area\Database\Seeders\CountrySeeder;
-use Modules\Area\Database\Seeders\StateSeeder;
-use Modules\Banner\Database\Seeders\BannerSeeder;
-use Modules\Brand\Database\Seeders\BrandSeeder;
-use Modules\Category\Database\Seeders\CategorySeeder;
-use Modules\Core\Database\Seeders\ColorSeeder;
-use Modules\Core\Database\Seeders\CoreConfigSeeder;
-use Modules\Coupon\Database\Seeders\CouponSeeder;
-use Modules\Currency\Database\Seeders\CurrencySeeder;
-use Modules\Faqs\Database\Seeders\FaqCategorySeeder;
-use Modules\Faqs\Database\Seeders\FaqSeeder;
-use Modules\FlashSale\Database\Seeders\FlashSaleSeeder;
-use Modules\Invoice\Database\Seeders\InvoiceDatabaseSeeder;
-use Modules\Order\Database\Seeders\OrderSeeder;
-use Modules\Payment\Database\Seeders\PaymentSeeder;
-use Modules\Product\Database\Seeders\ProductSeeder;
-use Modules\Refund\Database\Seeders\RefundSeeder;
-use Modules\Tax\Database\Seeders\TaxSeeder;
-use Modules\Tenant\Database\Seeders\TenantBranchSeeder;
-use Modules\Tenant\Database\Seeders\TenantSeeder;
-use Modules\TenantAdmin\Database\Seeders\TenantAdminRoleSeeder;
-use Modules\TenantAdmin\Database\Seeders\TenantAdminSeeder;
-use Modules\User\Database\Seeders\UserSeeder;
-use Modules\Vendor\Database\Seeders\TenantVendorSeeder;
-use Modules\Vendor\Database\Seeders\VendorAddressSeeder;
-use Modules\Vendor\Database\Seeders\VendorPayoutAccountSeeder;
-use Modules\Vendor\Database\Seeders\VendorSeeder;
-use Modules\VendorAdmin\Database\Seeders\VendorAdminRoleSeeder;
-use Modules\VendorAdmin\Database\Seeders\VendorAdminSeeder;
-
 class DatabaseSeeder extends Seeder
 {
     use ReportsSeederStatistics;
@@ -67,39 +39,89 @@ class DatabaseSeeder extends Seeder
         }
 
         $this->call([
+            // ---- Layer 0: no DB dependencies ----
             CoreConfigSeeder::class,
             CurrencySeeder::class,
             CountrySeeder::class,
             StateSeeder::class,
             CitySeeder::class,
             ColorSeeder::class,
+            TagSeeder::class,
             RoleSeeder::class,
+
+            // ---- Layer 1: Area/Currency ----
             TenantSeeder::class,
+            TenantBranchSeeder::class,
+            PlatformSettingSeeder::class,
+
+            // ---- Layer 2: Admin/Tenant ----
+            NotificationSeeder::class,
+            AdminSeeder::class,
+            TenantAdminRoleSeeder::class,
+            TenantAdminSeeder::class,
+            UserSeeder::class,
+
+            // ---- Layer 3: foundation-adjacent ----
             VendorSeeder::class,
             TenantVendorSeeder::class,
             VendorAddressSeeder::class,
             VendorPayoutAccountSeeder::class,
             VendorAdminRoleSeeder::class,
             VendorAdminSeeder::class,
-            TaxSeeder::class,
-            TenantBranchSeeder::class,
-            TenantAdminRoleSeeder::class,
-            // AdminSeeder also requires ADMIN_SEED_PASSWORD (no fixed credential in source).
-            AdminSeeder::class,
-            TenantAdminSeeder::class,
-            UserSeeder::class,
-            BrandSeeder::class,
+
+            // ---- Layer 4: catalog & content ----
             CategorySeeder::class,
-            ProductSeeder::class,
-            BannerSeeder::class,
-            FlashSaleSeeder::class,
-            CouponSeeder::class,
-            OrderSeeder::class,
-            PaymentSeeder::class,
-            InvoiceDatabaseSeeder::class,
-            RefundSeeder::class,
+            BrandSeeder::class,
+            CmsSeeder::class,
             FaqCategorySeeder::class,
             FaqSeeder::class,
+            SeoSeeder::class,
+
+            // ---- Layer 5–6: product + pricing ----
+            ProductSeeder::class,
+            PricingSeeder::class,
+            SearchSeeder::class,
+
+            // ---- Layer 7: promotions & storefront ----
+            BannerSeeder::class,
+            FlashSaleSeeder::class,
+            PromotionSeeder::class,
+            StorefrontSeeder::class,
+            ReviewSeeder::class,
+            WishlistSeeder::class,
+            CouponSeeder::class,
+
+            // ---- Layer 8: operations ----
+            InventorySeeder::class,
+            ShippingSeeder::class,
+            TaxSeeder::class,
+            CommissionSeeder::class,
+
+            // ---- Layer 9: cart & loyalty ----
+            CartSeeder::class,
+            LoyaltySeeder::class,
+
+            // ---- Layer 10: order lifecycle ----
+            // Wallet intentionally omitted (no monetary seed / lazy-create).
+            OrderSeeder::class,
+            OrderReturnSeeder::class,
+
+            // ---- Layer 11: post-order / fulfillment ----
+            PaymentSeeder::class,
+            RefundSeeder::class,
+            InvoiceSeeder::class,
+            SettlementPayoutSeeder::class,
+            ShippingProviderSeeder::class,
+            GiftCardSeeder::class,
+            PriceListSeeder::class,
+            SupportTicketSeeder::class,
+            WebhookSeeder::class,
+
+            // ---- Layer 12: analytics & aggregates ----
+            ReportsSeeder::class,
+            DashboardSeeder::class,
+            AuditLogSeeder::class,
+            RecommendationEngineSeeder::class,
         ]);
     }
 }
