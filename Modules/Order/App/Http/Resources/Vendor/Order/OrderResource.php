@@ -27,6 +27,7 @@ class OrderResource extends JsonResource
         return [
             'id' => $this->id,
             'tenant_id' => $this->tenant_id,
+            'vendor_id' => $this->vendor_id,
             'order_number' => $this->order_number,
             'status' => $this->status?->value,
             'status_label' => $this->status?->label(),

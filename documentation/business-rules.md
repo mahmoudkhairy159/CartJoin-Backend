@@ -76,6 +76,7 @@
 
 - Checkout requires an authenticated User and an `Idempotency-Key` header; the idempotency identity lives on the **invoice** (`UNIQUE(tenant_id, user_id, idempotency_key)`) — a replay returns the original invoice without re-charging.
 - One checkout creates **one order per vendor group** under **one umbrella invoice** (`orders.invoice_id`), issued in the same transaction; per-order totals are allocated so they always sum exactly to the cart total. The buyer has no direct order surface — history is the invoice surface and cancellation runs through it.
+- Each order belongs to at most one vendor: checkout stamps `orders.vendor_id` from the vendor group (2026-09-05). `NULL` means the order holds tenant/platform-owned products. Vendor-surface order visibility is decided by `orders.vendor_id` (not derived through order items or live product ownership); `order_items.vendor_id` / `invoice_items.vendor_id` are always populated and only govern line-level redaction.
 - Inventory reservations are created atomically at checkout using a DB-level UPDATE. If any reservation fails due to insufficient stock, checkout is aborted.
 - Reservation TTL is 15 minutes. Expired reservations are released by a scheduled job.
 - Orders are created with `status = pending`. They become `confirmed` only after payment is confirmed.

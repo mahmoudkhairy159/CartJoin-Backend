@@ -9,7 +9,7 @@ vendor, platform-role, and FAQ-category tabs are retained.
 | Currency | Countries, orders | CountryController `currencyId`; `OrderFilter::currencyId()` |
 | Tenant | Users, products, categories, brands, banners, coupons, flash sales, FAQ categories, FAQs, vendor addresses, payout accounts, orders | Respective admin controller `tenantId` |
 | Customer (user) | Orders | `OrderFilter::userId()` |
-| Vendor | Products, tenant/vendor links, orders | ProductController / TenantVendorController `vendorId`; `OrderFilter::vendorId()` |
+| Vendor | Products, tenant/vendor links, orders | ProductController / TenantVendorController `vendorId`; `OrderFilter::vendorId()` via `?vendor_id=` — exact on `orders.vendor_id` since 2026-09-05 (Vendor → Orders) |
 | Tenant/vendor link | Products | ProductController `tenantId` AND `vendorId` |
 | Brand | Products | ProductController `brandId` |
 | Category | Child categories, products | CategoryController `parentId`; ProductController `categoryId` |
@@ -25,11 +25,14 @@ resources, model relationships, and filter implementations. No endpoint or permi
 
 The five order tabs are backed by `Modules/Order/App/Filters/OrderFilter.php` rather than by a
 controller whitelist: `Admin\OrderController::index` forwards `$request->query()` wholesale, so the
-filter's public methods **are** the contract. Two caveats are recorded in `features/orders.md`:
-`vendorId` derives ownership through the mutable `items.product.vendor_id` hop rather than the
-immutable `order_items.vendor_id` snapshot, so a vendor's order tab is operational rather than
-audit-grade (**ORDER-OPEN-7**); and `couponId` matches a column the admin resource never serializes,
-which makes the coupon→orders tab the only way to see that relationship at all.
+filter's public methods **are** the contract. One caveat remains in `features/orders.md`:
+`couponId` matches a column the admin resource never serializes, which makes the coupon→orders tab
+the only way to see that relationship at all. The former **ORDER-OPEN-7** caveat (the vendor filter
+hopping through the mutable `items.product.vendor_id`) is **resolved as of 2026-09-05**: `orders`
+now carries its own `vendor_id` (one order per vendor group), `OrderFilter::vendorId()` matches it
+directly via `?vendor_id=`, and every order row embeds `vendor {id, name, slug}` — so the
+Vendor → Orders tab is exact, and order rows/detail link back to `/vendors/:id` through
+`<app-entity-link type="vendor">` (null `vendor` renders as "Tenant-owned" text, never a link).
 
 `order` is registered in `ENTITY_DESTINATIONS`, so order references link to `/orders/:id` behind
 `orders.show`. The coupon-redemptions table's hard-coded `[routerLink]="['/orders', id]"` — written

@@ -73,7 +73,7 @@ an optional dependency is not bound.
 |---|---|---|---|
 | Platform Admin | `auth:admin-api` | `/api/admin/v1/…` | Read-only cross-tenant oversight (`index`, `show`, embedded payment trail). No status mutation. |
 | Tenant Admin | `auth:tenant-api` | `/api/tenant/v1/…` | List/show own-tenant orders, update status, cancel (incl. from `processing`), add notes, export. |
-| Vendor Admin | `auth:vendor-api` | `/api/vendor/v1/…` | List/show only orders containing their own items (dual-scoped), advance fulfillment status forward. May cancel only at `pending`/`confirmed`. |
+| Vendor Admin | `auth:vendor-api` | `/api/vendor/v1/…` | List/show only their own orders (`orders.vendor_id`, dual-scoped with the tenant workspace), advance fulfillment status forward. May cancel only at `pending`/`confirmed`. |
 | User (buyer) | — | *(none)* | **Modules/Order exposes no buyer surface.** Checkout is `POST /api/user/v1/checkout` on `Modules/Invoice`; purchase history is `Modules/Invoice`'s user endpoints; cancellation is `POST /invoices/{invoice}/orders/{order}/cancel`; payment retry is `POST /orders/{order}/pay` on `Modules/Payment`. |
 
 There is **no guest/public** surface — every Order route sits behind `auth:*`.
@@ -89,21 +89,27 @@ There is **no guest/public** surface — every Order route sits behind `auth:*`.
 - **Vendor dual-scope** — vendor ownership rests on the **frozen snapshot**, not on live
   product data:
   1. **Placement-time snapshot (AUTH-001):** every `order_items` row carries a
-     **`vendor_id` column** frozen from `variant.product.vendor_id` (fallback: a direct
-     `Product` lookup when the variant is gone) at the moment the order is placed.
-  2. **Read-time scoping:** `OrderService::findOneForVendor()` /
-     `listForVendor()` match `order_items.vendor_id = <caller>` — they no longer join the
-     **live** `products` table (the old `ensureVendorOwnsOrderItems()` controller helper is
-     removed). A product that later changes vendor or is deleted therefore cannot
-     retroactively grant or revoke access. If the vendor owns **no** item in the order,
-     `ModelNotFoundException` → **404**. `OrderFilter::vendorId()` matches the same column,
-     with a `whereNull('vendor_id')` fallback through the product for legacy rows written
-     before the column was populated.
-  3. **Structural item redaction (REQ-079-009):** both vendor reads eager-load `items`
-     **constrained to `vendor_id = <caller>`**, so a multi-vendor order never leaks a
-     sibling vendor's product names, SKUs, quantities or amounts. The redaction lives in
-     the query, mirroring `InvoiceRepository::vendorScopedItemsRelation()` — not in the
-     resource.
+     **`vendor_id` column** frozen from `variant.product.vendor_id` (fallback: the owning
+     order's `orders.vendor_id`) at the moment the order is placed — always populated at
+     checkout and by seeders.
+  2. **Order-level ownership (amendment 2026-09-05):** because checkout creates **one
+     order per vendor group** (spec 079), each `orders` row now carries its own
+     **`vendor_id` column** (nullable FK → `vendors`, `nullOnDelete`, indexed on
+     `(tenant_id, vendor_id)`), stamped from the vendor group at placement. `NULL` means
+     the order holds tenant/platform-owned products (`products.vendor_id IS NULL`).
+     `Order belongsTo Vendor`; `Vendor hasMany orders`.
+  3. **Read-time scoping:** `OrderService::findOneForVendor()` /
+     `listForVendor()` match **`orders.vendor_id = <caller>`** — scoping is no longer
+     derived through `order_items.vendor_id` / `products.vendor_id` (the old
+     `ensureVendorOwnsOrderItems()` controller helper is removed). A product that later
+     changes vendor or is deleted therefore cannot retroactively grant or revoke access.
+     If the order does not belong to the vendor, `ModelNotFoundException` → **404**.
+     `OrderFilter::vendorId()` matches the same `orders.vendor_id` column on the Admin and
+     Tenant list endpoints.
+  4. **Structural item redaction (REQ-079-009):** both vendor reads still eager-load
+     `items` **constrained to `vendor_id = <caller>`**, so no sibling vendor's product
+     names, SKUs, quantities or amounts can leak. The redaction lives in the query,
+     mirroring `InvoiceRepository::vendorScopedItemsRelation()` — not in the resource.
 - **`vendor_id` comes from `auth('vendor-api')->user()->vendor_id`** — the guard resolves
   a `VendorAdmin`, so `->id()` is the admin's own PK and using it would scope to an
   unrelated vendor. Centralized in the Vendor controller's `resolveVendorId()`.
@@ -148,7 +154,7 @@ Layering (follows [base-module.md](base-module.md)):
 
 | Model | Table | tenant_id | vendor_id | Notes |
 |---|---|---|---|---|
-| `Order` | `orders` | ✅ FK → `tenants`, cascade | — (snapshot on items; derived for scoping) | enum casts for status/payment/shipping; `invoice_id` parent link; tender breakdown; per-tenant unique `order_number` |
+| `Order` | `orders` | ✅ FK → `tenants`, cascade | ✅ nullable FK → `vendors`, `nullOnDelete` (2026-09-05; `NULL` = tenant/platform-owned products; drives vendor scoping) | `belongsTo(Vendor)`; enum casts for status/payment/shipping; `invoice_id` parent link; tender breakdown; per-tenant unique `order_number` |
 | `OrderItem` | `order_items` | ✅ FK → `tenants`, cascade | ✅ **frozen `vendor_id`** (AUTH-001, nullable) | immutable snapshot; `variant_id`/`product_id` are **soft refs (no FK)** so the snapshot survives product deletion |
 | `OrderAddress` | `order_addresses` | ✅ FK → `tenants`, cascade | — | `type` billing\|shipping |
 | `OrderStatusHistory` | `order_status_history` | ✅ FK → `tenants`, cascade | — | append-only (`UPDATED_AT = null`, only `created_at`); `nullableMorphs('changed_by')` |
@@ -165,6 +171,7 @@ translations.
 | `id` | bigint unsigned | PK |
 | `tenant_id` | bigint unsigned | FK → tenants, cascade |
 | `user_id` | bigint unsigned | nullable; FK → users, set null |
+| `vendor_id` | bigint unsigned | nullable; FK → `vendors`, **nullOnDelete** (added 2026-09-05). Stamped from the checkout vendor group (spec 079). `NULL` = order contains tenant/platform-owned products (`products.vendor_id IS NULL`). Decides vendor-surface scoping and backs the Admin/Tenant `vendor_id` list filter. |
 | `invoice_id` | bigint unsigned | nullable; FK → `invoices` **restrict** (added by Invoice's migration, which runs later); plain index. Parent umbrella invoice of a vendor-split checkout. |
 | `order_number` | varchar | per-tenant unique (see §11 for format) |
 | `status` | enum(pending, confirmed, processing, shipped, delivered, cancelled, refund_requested, refunded) | default `pending`; cast to `OrderStatus` |
@@ -191,7 +198,8 @@ translations.
 | `created_at` / `updated_at` | timestamp | — |
 
 Uniques: `(tenant_id, order_number)`. Indexes: `(tenant_id, status)`,
-`(tenant_id, user_id)`, `(tenant_id, payment_status)`, `(tenant_id, shipping_status)`,
+`(tenant_id, user_id)`, `(tenant_id, vendor_id)` (vendor scoping / `vendor_id` filter),
+`(tenant_id, payment_status)`, `(tenant_id, shipping_status)`,
 `(tenant_id, created_at)` (backs the per-month order-number sequence COUNT),
 `invoice_id`.
 
@@ -199,7 +207,8 @@ Uniques: `(tenant_id, order_number)`. Indexes: `(tenant_id, status)`,
 
 `id`, `order_id` (FK cascade), `tenant_id` (FK cascade), `variant_id` (nullable, soft ref),
 `product_id` (nullable, soft ref), **`vendor_id` (nullable — AUTH-001 immutable vendor
-ownership snapshot, indexed as `order_items_tenant_vendor_idx` on `(tenant_id, vendor_id)`)**,
+ownership snapshot, indexed as `order_items_tenant_vendor_idx` on `(tenant_id, vendor_id)`;
+always populated at checkout and by seeders, falling back to the owning `orders.vendor_id`)**,
 `product_name`, `variant_name` (nullable), `sku` (nullable),
 `unit_price`/`unit_discount`/`tax_amount`/`line_total` decimal(12,2), `quantity` int,
 `image_url` (nullable), timestamps. Indexes: `order_id`, `(tenant_id, variant_id)`.
@@ -310,7 +319,7 @@ Bindings (`OrderServiceProvider::registerServices()`):
 | `listForTenant(int $tenantId, filters, perPage): LengthAwarePaginator` | Tenant-scoped list (merges `tenantId` into filters). |
 | `findOneForTenant(int $tenantId, int $id): Order` | Tenant-scoped fetch; `ModelNotFoundException` (404) on miss/wrong tenant. |
 | `listForVendor(int $tenantId, int $vendorId, array $filters = [], int $perPage = 15)` | Vendor-scoped list. Merges `tenantId` + `vendorId` **last** so a query string cannot widen scope, and eager-loads `items` constrained to `vendor_id = $vendorId` (REQ-079-009). |
-| `findOneForVendor(int $tenantId, int $vendorId, int $id): Order` | Vendor-scoped fetch on the frozen `order_items.vendor_id` snapshot (AUTH-001 — never a join against the live `products` table); same constrained `items` eager-load; `ModelNotFoundException` → **404** when the vendor owns no line. |
+| `findOneForVendor(int $tenantId, int $vendorId, int $id): Order` | Vendor-scoped fetch on **`orders.vendor_id`** (2026-09-05 — no longer derived through `order_items.vendor_id` / the live `products` table); same constrained `items` eager-load; `ModelNotFoundException` → **404** when the order is not the vendor's. |
 | `listForUser(int $userId, int $tenantId, filters, perPage)` / `findOneForUser(...)` | User-owned scope (`tenant_id` + `user_id`); 404 on miss. Retained for cross-module callers (Invoice's order-cancel endpoint); **no route on this module** exposes them. |
 | `addNote(Order, body, bool $isInternal, $actor): OrderNote` | Creates note with morph `created_by`. |
 | `confirmOrder(Order): Order` | **Webhook-driven settlement for 051-payment** (idempotent). Captures the wallet tender (per-line allocation, last line absorbs rounding), confirms coupon redemptions, consumes the gift card + loyalty reservation, confirms inventory reservations, then transitions `pending → confirmed` + `payment_status = paid` with a `system`-attributed history row ("Payment confirmed via webhook.") and dispatches `OrderConfirmed`. Past-`pending` orders short-circuit. |
@@ -401,13 +410,18 @@ See [invoice.md](invoice.md) §10 for the checkout request/response contract.
 
 `Order` list endpoints accept (via `OrderFilter`): `search`, `status`, `paymentStatus`,
 `shippingStatus`, `tenantId`, `userId`, `currencyId`, `couponId`, `amountRange[]`,
-`dateRange[]`, `vendorId`. The vendor `index` additionally applies `vendorId` (derived
-from the JWT, never the query string) so the listing is restricted to orders containing
-at least one item owned by that vendor; `tenantId` and `vendorId` are merged **last** by
-`listForVendor()` so a caller-supplied query string can never widen the scope.
-`OrderFilter::vendorId()` matches the frozen `order_items.vendor_id` column, with a
-`whereNull('vendor_id')` fallback that hops through the product for legacy rows written
-before the column was populated.
+`dateRange[]`, `vendorId` / `vendor_id`. On the **Admin and Tenant** list endpoints
+`vendor_id` is a caller-supplied query param (2026-09-05) that narrows the list to orders
+owned by that vendor. The vendor `index` additionally applies `vendorId` (derived from the
+JWT, never the query string) so the listing is restricted to the vendor's own orders;
+`tenantId` and `vendorId` are merged **last** by `listForVendor()` so a caller-supplied
+query string can never widen the scope. `OrderFilter::vendorId()` matches the
+**`orders.vendor_id`** column (previously it was derived via `order_items.vendor_id` /
+`products.vendor_id`).
+
+Admin and Tenant `OrderResource` responses expose `vendor_id` plus an embedded
+`vendor` object (`{id, name, slug}`, eager-loaded on list and show; `null` for
+tenant/platform-owned orders). The Vendor `OrderResource` exposes `vendor_id` only.
 
 > `vendorId` exists because a filter key with no matching method on `OrderFilter` is
 > silently ignored by EloquentFilter. An earlier implementation passed an `id` key that
@@ -462,13 +476,19 @@ before the column was populated.
 - **Soft refs.** `order_items.variant_id`/`product_id` carry no FK constraint, so deleting a
   product/variant after purchase cannot corrupt the historical snapshot; the frozen
   `order_items.vendor_id` keeps vendor scoping working even then.
+- **One order, one vendor (2026-09-05).** Every order is owned by at most one vendor,
+  recorded in `orders.vendor_id` at placement from the checkout vendor group (spec 079).
+  `NULL` means the order holds tenant/platform-owned products. `order_items.vendor_id`
+  and `invoice_items.vendor_id` are always populated (falling back to the order's
+  `vendor_id`), so line-level and order-level ownership never disagree.
 - **Vendor visibility is snapshot-based and structurally redacted.** Which orders a vendor
-  may see, and which lines of those orders, are both decided by the immutable
-  `order_items.vendor_id` written at checkout (AUTH-001) — never by the live
-  `products.vendor_id`, so re-assigning or deleting a product cannot retroactively grant or
-  revoke access. The sibling-line redaction is enforced in the query (a constrained `items`
-  eager-load in `listForVendor()`/`findOneForVendor()`), not in the API resource, so a new
-  resource or a raw relation load cannot leak a sibling vendor's lines (REQ-079-009).
+  may see is decided by `orders.vendor_id` (stamped at checkout, never by the live
+  `products.vendor_id`), so re-assigning or deleting a product cannot retroactively grant
+  or revoke access. Which lines they see is still constrained by the immutable
+  `order_items.vendor_id` (AUTH-001): the sibling-line redaction is enforced in the query
+  (a constrained `items` eager-load in `listForVendor()`/`findOneForVendor()`), not in the
+  API resource, so a new resource or a raw relation load cannot leak a sibling vendor's
+  lines (REQ-079-009).
 - **Zero-total orders still go through payment.** Placement always starts at
   `payment_status = pending`. An invoice whose `external_payment_due` is `0.00` (fully
   covered by tenders) is settled by `Payment`'s synthetic `system_credit` path — see
@@ -522,15 +542,16 @@ Upstream (called via interfaces, verified FQCNs):
 > Product **and Order**; Order no longer depends on Invoice for checkout — it only relates
 > to it through `orders.invoice_id`.
 
-Also reads: `Tenant`, `User`, `Product` (soft-ref snapshots; the legacy `vendor_id`
-fallback in `OrderFilter`), `Currency` (FK). Downstream consumers (per
+Also reads: `Tenant`, `User`, `Vendor` (`orders.vendor_id` FK, `belongsTo`), `Product`
+(soft-ref snapshots), `Currency` (FK). Downstream consumers (per
 [dependency-map.md](../dependency-map.md)): `Payment`, `Refund`, `Invoice`, `Shipping`,
 `Tax`, `Commission`, and `Reports`.
 
 ## 14. Implementation Status
 
 - [x] Migrations (5 create tables; `invoice_id`, tender breakdown, and `idempotency_key`
-      are inline in `create_orders_table`), all with working `down()`
+      are inline in `create_orders_table`; `orders.vendor_id` + `(tenant_id, vendor_id)`
+      index added 2026-09-05), all with working `down()`
 - [x] Models + relations + enum casts + `Filterable` (factories exist for all 5 models; module seeders are empty stubs)
 - [x] Services + contracts + bindings (`OrderService` only — checkout services, contracts,
       DTOs and exceptions now live in `Modules/Invoice`)
@@ -552,14 +573,15 @@ fallback in `OrderFilter`), `Currency` (FK). Downstream consumers (per
 
 **Implementation notes / deviations**
 
-- **`vendor_id` is frozen, and read-time scoping now uses only the frozen column.**
-  Placement freezes `order_items.vendor_id` (AUTH-001); `listForVendor()`,
-  `findOneForVendor()` and `OrderFilter::vendorId()` all match that column directly. The
-  old `products` join (the Vendor controller's `ensureVendorOwnsOrderItems()` helper) is
-  **removed**, because it made authorization depend on mutable, deletable product rows.
-  `OrderFilter::vendorId()` keeps one `whereNull('vendor_id')` branch that hops through
-  `order_items.product_id → products.vendor_id` purely as a legacy fallback for rows
-  written before the column existed.
+- **`orders.vendor_id` is the scoping key (2026-09-05).** Placement stamps
+  `orders.vendor_id` from the vendor group and freezes `order_items.vendor_id` (AUTH-001,
+  fallback to the order's `vendor_id`); `listForVendor()`, `findOneForVendor()` and
+  `OrderFilter::vendorId()` all match **`orders.vendor_id`** directly. The old
+  item/product-derived scoping (`order_items.vendor_id` → `products.vendor_id`, and the
+  Vendor controller's `ensureVendorOwnsOrderItems()` helper) is **removed**, because it
+  made authorization depend on mutable, deletable product rows and required a join per
+  read. `Order::vendor()` / `Vendor::orders()` expose the relation; Admin/Tenant resources
+  embed `vendor {id, name, slug}`.
 - **Vendor identity is `auth('vendor-api')->user()->vendor_id`, never `->id()`.** The
   guard resolves a `VendorAdmin`, so `->id()` is the *admin's* PK, not the vendor it
   belongs to. Using it scopes queries to an unrelated vendor whose id coincides. The

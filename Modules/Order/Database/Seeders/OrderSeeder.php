@@ -111,6 +111,10 @@ class OrderSeeder extends Seeder
                     $vendorProducts[$index % $vendorProducts->count()],
                     $vendorProducts[($index + 1) % $vendorProducts->count()],
                 ])->unique('product_id')->values();
+                // Every selected product comes from one vendor group, so the
+                // order-level owner is simply that group's vendor (NULL for
+                // platform/tenant-owned products) — mirrors checkout.
+                $orderVendorId = $selectedProducts->first()['vendor_id'];
                 $financials = $this->financials($selectedProducts, $index, $coupon !== null);
                 $paidAt = in_array($definition['payment_status'], [
                     PaymentStatus::PAID,
@@ -136,6 +140,7 @@ class OrderSeeder extends Seeder
                     $refundedTotal,
                     $placedAt,
                     $selectedProducts,
+                    $orderVendorId,
                     $index,
                     &$itemsSeeded,
                 ): void {
@@ -143,6 +148,7 @@ class OrderSeeder extends Seeder
                     $order->forceFill([
                         'tenant_id' => $tenant->id,
                         'user_id' => $user->id,
+                        'vendor_id' => $orderVendorId,
                         'order_number' => $orderNumber,
                         'status' => $definition['status'],
                         'currency_id' => $currencyId,
@@ -300,7 +306,8 @@ class OrderSeeder extends Seeder
             'tenant_id' => $order->tenant_id,
             'variant_id' => $product['variant_id'],
             'product_id' => $product['product_id'],
-            'vendor_id' => $product['vendor_id'],
+            // Lines always agree with the order-level owner.
+            'vendor_id' => $order->vendor_id ?? $product['vendor_id'],
             'product_name' => $product['product_name'],
             'variant_name' => $product['variant_name'],
             'sku' => $product['sku'],

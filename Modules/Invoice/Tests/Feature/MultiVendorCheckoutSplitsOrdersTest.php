@@ -87,6 +87,15 @@ class MultiVendorCheckoutSplitsOrdersTest extends TestCase
             );
 
             $vendorId = $vendorIds->first();
+
+            // orders.vendor_id is the order-level owner and must agree with
+            // the group's line snapshots (NULL for the tenant-owned group).
+            $this->assertSame(
+                $vendorId === null ? null : (int) $vendorId,
+                $order->vendor_id === null ? null : (int) $order->vendor_id,
+                "Order {$order->order_number} orders.vendor_id must match its vendor group.",
+            );
+
             $groupKeys[] = $vendorId === null ? 'tenant' : (int) $vendorId;
         }
 
@@ -94,6 +103,22 @@ class MultiVendorCheckoutSplitsOrdersTest extends TestCase
         $expected = [(int) $vendorA->id, (int) $vendorB->id, 'tenant'];
         sort($expected);
         $this->assertSame($expected, $groupKeys);
+
+        // Invoice lines inherit the order-level owner: every invoice_items
+        // row for a vendor order carries that vendor's id, and the
+        // tenant-owned group's lines carry NULL.
+        $invoice->load('items');
+        foreach ($invoice->orders as $order) {
+            $orderItemIds = $order->items->pluck('id')->map(fn ($id): int => (int) $id)->all();
+            $invoiceLines = $invoice->items->whereIn('order_item_id', $orderItemIds);
+
+            $this->assertCount(count($orderItemIds), $invoiceLines);
+            $this->assertSame(
+                [$order->vendor_id === null ? null : (int) $order->vendor_id],
+                $invoiceLines->pluck('vendor_id')->map(fn ($id) => $id === null ? null : (int) $id)->unique()->values()->all(),
+                "invoice_items.vendor_id must match orders.vendor_id for order {$order->order_number}.",
+            );
+        }
 
         // REQ-079-005: SUM(child orders.grand_total) === invoice.grand_total,
         // to the cent, compared as decimal strings (never floats).
@@ -146,10 +171,10 @@ class MultiVendorCheckoutSplitsOrdersTest extends TestCase
 
         // Quantities are carried over untouched, per vendor group.
         $vendorAOrder = $invoice->orders->first(
-            fn (Order $order) => (int) $order->items->first()->vendor_id === (int) $vendorA->id,
+            fn (Order $order) => (int) $order->vendor_id === (int) $vendorA->id,
         );
         $vendorBOrder = $invoice->orders->first(
-            fn (Order $order) => (int) $order->items->first()->vendor_id === (int) $vendorB->id,
+            fn (Order $order) => (int) $order->vendor_id === (int) $vendorB->id,
         );
 
         $this->assertSame(1, (int) $vendorAOrder->items->first()->quantity);
@@ -178,6 +203,7 @@ class MultiVendorCheckoutSplitsOrdersTest extends TestCase
 
         $order = $invoice->orders->first();
         $this->assertSame((int) $invoice->id, (int) $order->invoice_id);
+        $this->assertSame((int) $vendor->id, (int) $order->vendor_id);
 
         // Same invariant as the multi-vendor case, and the same `orders`
         // collection shape — just one entry.
@@ -206,6 +232,7 @@ class MultiVendorCheckoutSplitsOrdersTest extends TestCase
         $this->assertCount(1, $invoice->orders);
 
         $order = $invoice->orders->first();
+        $this->assertNull($order->vendor_id, 'The tenant-owned group must produce an order with vendor_id NULL.');
         $this->assertCount(2, $order->items);
         $this->assertSame([null], $order->items->pluck('vendor_id')->unique()->values()->all());
         $this->assertSame(

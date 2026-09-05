@@ -405,7 +405,7 @@ class OrderService extends BaseService implements OrderServiceInterface
         $filters = array_merge($filters, ['tenantId' => $tenantId]);
 
         return $this->orderRepository
-            ->getAll(filters: $filters, with: ['user', 'items', 'statusHistory'])
+            ->getAll(filters: $filters, with: ['user', 'vendor', 'items', 'statusHistory'])
             ->paginate($perPage);
     }
 
@@ -416,18 +416,17 @@ class OrderService extends BaseService implements OrderServiceInterface
             throw new ModelNotFoundException(__('order::app.errors.not-found'));
         }
 
-        return $order->load(['user', 'items', 'addresses', 'statusHistory', 'notes']);
+        return $order->load(['user', 'vendor', 'items', 'addresses', 'statusHistory', 'notes']);
     }
 
     /**
      * Vendor-scoped list for the `vendor-api` surface.
      *
-     * Same redaction contract as `findOneForVendor()`: `items` is eager-loaded
-     * constrained to `vendor_id = $vendorId`, so a multi-vendor order in the
-     * result set exposes only the caller's own lines (REQ-079-009). The
-     * `vendorId` filter decides *which* orders are visible; this eager-load
-     * constraint decides *what* is shown of each — both are required, and
-     * loading plain `items` here would silently undo the redaction.
+     * Same contract as `findOneForVendor()`: the `vendorId` filter scopes
+     * visibility by `orders.vendor_id` (one order = one vendor), and `items`
+     * is still eager-loaded constrained to `order_items.vendor_id = $vendorId`
+     * as defence in depth (REQ-079-009) — a line whose snapshot disagrees
+     * with the order's owner is never shown to the vendor.
      *
      * Scoping keys are merged last by the caller so a client-supplied query
      * string can never widen them.
@@ -449,18 +448,19 @@ class OrderService extends BaseService implements OrderServiceInterface
      * Vendor-scoped read for the `vendor-api` surface.
      *
      * Two things make this different from `findOneForTenant()`, and both are
-     * security-relevant on a multi-vendor order:
+     * security-relevant:
      *
-     *  1. `items` is eager-loaded **constrained to `vendor_id = $vendorId`**,
-     *     so a vendor physically cannot receive a sibling vendor's product
-     *     names, SKUs, quantities or amounts (REQ-079-009). Redaction lives
-     *     in the query, not in the resource — mirroring
+     *  1. Ownership is decided by `orders.vendor_id` — the immutable
+     *     per-order snapshot frozen at checkout (one order per vendor group),
+     *     not by joining the live `products` table. A product that later
+     *     changed vendor, or was deleted, must not silently re-authorize or
+     *     404 an order that was genuinely sold by this vendor (AUTH-001).
+     *  2. `items` is still eager-loaded **constrained to
+     *     `order_items.vendor_id = $vendorId`** as defence in depth, so a
+     *     vendor can never receive a sibling vendor's product names, SKUs,
+     *     quantities or amounts (REQ-079-009). Redaction lives in the query,
+     *     not in the resource — mirroring
      *     `InvoiceRepository::vendorScopedItemsRelation()`.
-     *  2. Ownership is decided by the immutable `order_items.vendor_id`
-     *     snapshot frozen at checkout, not by joining the live `products`
-     *     table. A product that later changed vendor, or was deleted, must
-     *     not silently re-authorize or 404 an order that was genuinely sold
-     *     by this vendor (AUTH-001).
      *
      * A cross-tenant or non-owned order raises ModelNotFoundException → 404,
      * never 403, so vendors cannot enumerate other tenants' orders.
@@ -469,7 +469,7 @@ class OrderService extends BaseService implements OrderServiceInterface
     {
         $order = Order::where('tenant_id', $tenantId)
             ->where('id', $id)
-            ->whereHas('items', fn ($query) => $query->where('vendor_id', $vendorId))
+            ->where('vendor_id', $vendorId)
             ->with([
                 'user',
                 'items' => fn ($query) => $query->where('vendor_id', $vendorId),
@@ -655,9 +655,9 @@ class OrderService extends BaseService implements OrderServiceInterface
                 ->values()
                 ->map(fn ($item): array => [
                     'order_item_id' => (int) $item->id,
-                    'vendor_id' => $item->product?->vendor_id !== null
-                        ? (int) $item->product->vendor_id
-                        : null,
+                    'vendor_id' => $item->vendor_id !== null
+                        ? (int) $item->vendor_id
+                        : ($item->product?->vendor_id !== null ? (int) $item->product->vendor_id : null),
                     'line_total' => (string) $item->line_total,
                     'quantity' => max(1, (int) $item->quantity),
                 ])
@@ -704,7 +704,9 @@ class OrderService extends BaseService implements OrderServiceInterface
             // — do not add tax_amount again here.
             $items = $order->items->sortBy('id')->values()->map(fn ($item): array => [
                 'order_item_id' => (int) $item->id,
-                'vendor_id' => $item->product?->vendor_id !== null ? (int) $item->product->vendor_id : null,
+                'vendor_id' => $item->vendor_id !== null
+                    ? (int) $item->vendor_id
+                    : ($item->product?->vendor_id !== null ? (int) $item->product->vendor_id : null),
                 'line_amount' => (string) $item->line_total,
                 'quantity' => max(1, (int) $item->quantity),
             ])->all();

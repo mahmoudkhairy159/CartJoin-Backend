@@ -961,7 +961,7 @@ Counts are Postman request counts.
 
 | Feature            | #   | Notable endpoints     |
 | ------------------ | --- | --------------------- |
-| Orders             | 2   | index, show — since 079 the responses embed `invoice_id`/`invoice_number`, a `currency` object, and (show) the order's `payments[]` |
+| Orders             | 2   | index, show — since 079 the responses embed `invoice_id`/`invoice_number`, a `currency` object, and (show) the order's `payments[]`; since 2026-09-05 also `vendor_id` + `vendor {id, name, slug}` and a `?vendor_id=` list filter |
 | Invoices           | 3   | index, show, `/invoice-sequences/integrity` (added by 079; see `features/invoices.md`) |
 | Payments           | 2   | index, show — `?invoiceId=` filter added by 079 (invoice-based payments) |
 | Refunds            | 2   | index, show           |
@@ -1422,7 +1422,7 @@ keyboard-only navigation.
 | **ORDER-OPEN-4** | *(Orders)* `OrderResource` emits only `tenant_id` — `tenant` is neither eager-loaded nor serialized — so the mandatory owning-tenant column (§5.2) is a client-side join against `/tenants/list-dropdown`. Same one-line fix as **BRAND-OPEN-2**. | Client-side join; a tenant missing from the dropdown renders as `#id` |
 | **ORDER-OPEN-5** | *(Orders)* `status_history` and `notes` bypass the Resource layer (`whenLoaded` with no wrapper), so they leak raw columns including `tenant_id` and **PHP fully-qualified class names** in `changed_by_type`/`created_by_type`, carry no `*_label`, and their shape is coupled to the migration with no Resource to review in a diff. Add `OrderStatusHistoryResource`/`OrderNoteResource`. | Types kept tolerant; FQCNs reduced to a class basename and never rendered |
 | **ORDER-OPEN-6** | *(Orders)* Columns that exist but are not serialized: `orders.refunded_total`, `orders.paid_at`, `orders.coupon_id` (filterable via `?couponId=` yet invisible), and `order_items.vendor_id`. The screen shows a `partial_refund` payment status with no refunded amount, and a marketplace order's per-vendor split is invisible. | Fields omitted from the UI |
-| **ORDER-OPEN-7** | *(Orders)* `OrderFilter::vendorId()` derives ownership through `items.product.vendor_id` — the **mutable** product row — while `order_items.vendor_id` is an immutable placement-time snapshot explicitly annotated "do not derive ownership from the current, mutable product row". The vendor filter is therefore approximate, not audit-grade. | Vendor→orders tab documented as operational, not for settlement |
+| ~~**ORDER-OPEN-7**~~ | **Resolved 2026-09-05.** `orders` now carries its own `vendor_id` (one order per vendor group, stamped at checkout) and `OrderFilter::vendorId()` matches it directly via `?vendor_id=`; the resource embeds `vendor {id, name, slug}`. *(History: the filter previously hopped through the mutable `items.product.vendor_id`, making the vendor filter approximate.)* | Vendor→orders tab is exact; Vendor column/fact added to the orders screens |
 | **ORDER-OPEN-8** | *(Orders)* The Coupon module publishes no `/coupons/list-dropdown`, so `?couponId=` has no honest picker. It ships as a relationship-scope-only filter reachable from a coupon detail page. | No coupon filter control on the orders list |
 | **ORDER-OPEN-9** | *(Orders)* `status`, `payment_status`, `shipping_status` and `order_addresses.type` are persisted as database-native `enum` columns, contradicting the backend's own tinyInteger convention for closed sets. Harmless today (the wire format is the string either way), but normalising them to ints would flip every generated enum on this feature from string- to int-backed. | Watch item — no client-side compensating control exists |
 | **PAY-OPEN-1** | *(Payments — 079 fallout)* `invoice_id` is filterable (`PaymentFilter::invoiceId`) and is the primary ownership link for checkout payments (`order_id` is NULL on them), but `Admin\PaymentResource` does not serialize it — a payment row cannot display or link its invoice, and the invoice→payment link is one-directional. Add the field (plus optionally an `invoice:id,invoice_number` embed). Related: the order detail's embedded `payments[]` is `hasMany(order_id)`, so umbrella payments never appear in it — the screen labels those orders "paid via invoice" instead. | `features/payments.md` Constraint 6 |
@@ -1520,6 +1520,22 @@ Previously all three tenders attached to the first vendor group's order only.
 - Embedded backend reference (`Laravel-Multitenancy-Ecommerce-Single-DB/`) fast-forwarded
   `a0599524` → `ce6e521b`, which also brings in the Invoice-module checkout relocation
   (rev 4.1) so the reference and this plan now agree.
+
+### Order-level vendor ownership (backend `orders.vendor_id`, 2026-09-05)
+
+The `orders` table gained a nullable `vendor_id` FK → `vendors` (`nullOnDelete`, indexed with
+`tenant_id`), stamped by checkout from the vendor group (`NULL` = tenant/platform-owned products).
+
+- **Admin-api shape change (additive).** `OrderResource` now serialises `vendor_id` and an
+  embedded `vendor {id, name, slug}` object on list and show (`vendor` is eager-loaded on both).
+  `GET /orders` accepts `?vendor_id=` (`vendorId` alias), matched on `orders.vendor_id`.
+- **Orders feature:** Vendor column on the list, vendor fact on the detail, `vendor_id` filter
+  control backed by the existing vendor picker; both link to `/vendors/:id` via
+  `<app-entity-link type="vendor">` (`features/orders.md` rev 3.2).
+- **Relationship navigation:** the Vendor → Orders tab now scopes with `vendor_id` and is
+  audit-grade — **ORDER-OPEN-7 resolved** (`features/relationship-navigation.md`,
+  `features/vendors.md`).
+- No enum or permission changes.
 
 ### Feature-doc coverage completion (2026-09-04)
 

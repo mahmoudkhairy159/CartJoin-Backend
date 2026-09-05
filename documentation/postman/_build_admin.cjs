@@ -657,17 +657,20 @@ const collection = {
       'stampers only — it does NOT re-activate the subscription; the tenant flips is_active back itself.'
     ].join('\n')),
     folder('Orders (cross-tenant oversight)', [
-      item('List Orders', req('GET', 'orders', { query: [['search', '', true], ['status', '', true], ['paymentStatus', '', true], ['shippingStatus', '', true], ['tenantId', '', true], ['userId', '', true], ['currencyId', '', true], ['couponId', '', true], ['vendorId', '', true], ['amountRange', '', true], ['dateRange', '', true]] })),
+      item('List Orders', req('GET', 'orders', { query: [['search', '', true], ['status', '', true], ['paymentStatus', '', true], ['shippingStatus', '', true], ['tenantId', '', true], ['userId', '', true], ['currencyId', '', true], ['couponId', '', true], ['vendorId', '', true], ['vendor_id', '1', true], ['amountRange', '', true], ['dateRange', '', true]] })),
       item('Show Order', req('GET', 'orders/:id', { v: { id: '1' } }))
     ], [
       'Read-only cross-tenant order book oversight (Modules/Order). Admin is global — tenantId is a',
       'filter, not a fixed scope. Guard admin-api + permission orders.show (route group).',
       '',
-      'List eager-loads user, items, statusHistory; show additionally loads addresses and notes.',
+      'List eager-loads user, vendor, items, statusHistory; show additionally loads addresses and notes.',
+      'Every order belongs to at most one vendor (orders.vendor_id, added 2026-09-05; NULL = the order',
+      'holds tenant/platform-owned products); the resource exposes vendor_id plus an embedded',
+      'vendor {id, name, slug} object on list and show (null when vendor_id is null).',
       'Filters (OrderFilter, camelCase keys): search (order_number, coupon_code, buyer name/email/phone,',
       'tenant name/code), status, paymentStatus, shippingStatus, tenantId, userId, currencyId, couponId,',
-      'vendorId (orders carrying at least one item of that vendor — ownership derives via',
-      'order_items.product -> products.vendor_id), amountRange + dateRange (two-element arrays:',
+      'vendor_id / vendorId (orders owned by that vendor — matches the direct orders.vendor_id column,',
+      'no longer derived via order_items.product; e.g. vendor_id=1), amountRange + dateRange (two-element arrays:',
       'amountRange[0]=10.00&amountRange[1]=500.00, dateRange[0]=2026-01-01&dateRange[1]=2026-12-31).',
       '',
       'NOTE: these enums are STRING-backed, not integers — status: pending | confirmed | processing |',

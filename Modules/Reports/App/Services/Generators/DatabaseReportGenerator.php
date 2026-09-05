@@ -342,7 +342,7 @@ class DatabaseReportGenerator implements ReportGeneratorInterface
     /**
      * Orders whose money was captured in the period (paid_at in range and a
      * captured payment_status), optionally restricted to a vendor via the
-     * frozen order_items.vendor_id snapshot.
+     * frozen orders.vendor_id snapshot.
      */
     private function capturedOrdersQuery(?int $tenantId, ?int $vendorId, string $start, string $end): Builder
     {
@@ -386,8 +386,10 @@ class DatabaseReportGenerator implements ReportGeneratorInterface
         if ($vendorId === null) {
             return;
         }
+        // Order-level ownership: checkout creates one order per vendor, so
+        // orders.vendor_id is the frozen owner snapshot (AUTH-001).
         $query->whereExists(function (Builder $sub) use ($orderIdColumn, $vendorId): void {
-            $sub->selectRaw('1')->from('order_items as voi')->whereColumn('voi.order_id', $orderIdColumn)->where('voi.vendor_id', $vendorId);
+            $sub->selectRaw('1')->from('orders as vo')->whereColumn('vo.id', $orderIdColumn)->where('vo.vendor_id', $vendorId);
         });
     }
 

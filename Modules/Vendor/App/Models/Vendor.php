@@ -11,6 +11,7 @@ use EloquentFilter\Filterable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Modules\Order\App\Models\Order;
 use Modules\Vendor\App\Filters\VendorFilter;
 use Modules\VendorAdmin\App\Models\VendorAdmin;
 use Modules\VendorAdmin\App\Models\VendorRole;
@@ -85,5 +86,10 @@ class Vendor extends Model implements TranslatableContract
     public function tenantVendors(): HasMany
     {
         return $this->hasMany(TenantVendor::class, 'vendor_id');
+    }
+
+    public function orders(): HasMany
+    {
+        return $this->hasMany(Order::class, 'vendor_id');
     }
 }

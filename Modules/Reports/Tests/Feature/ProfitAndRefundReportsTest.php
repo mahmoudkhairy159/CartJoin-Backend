@@ -86,7 +86,7 @@ class ProfitAndRefundReportsTest extends TestCase
         $this->assertArrayNotHasKey('order_count', $data);
     }
 
-    public function test_revenue_vendor_scope_is_order_level_via_order_items_vendor_id(): void
+    public function test_revenue_vendor_scope_is_order_level_via_orders_vendor_id(): void
     {
         $vendorA = $this->generate('revenue', $this->vendorA->id);
         $this->assertSame('200.00', $vendorA['paid_total']);
@@ -283,11 +283,11 @@ class ProfitAndRefundReportsTest extends TestCase
             'paid_at' => $this->at,
         ]);
 
-        $orderA1 = $this->createPaidOrder($invoice->id, ['subtotal' => '190.00', 'discount_total' => '10.00', 'tax_total' => '15.00', 'shipping_total' => '5.00', 'grand_total' => '200.00']);
+        $orderA1 = $this->createPaidOrder($invoice->id, ['subtotal' => '190.00', 'discount_total' => '10.00', 'tax_total' => '15.00', 'shipping_total' => '5.00', 'grand_total' => '200.00'], $this->vendorA->id);
         $itemA1 = $this->createItem($orderA1, $this->vendorA->id, 101, '120.00', '30.00');
         $itemA2 = $this->createItem($orderA1, $this->vendorA->id, 102, '70.00');
 
-        $orderB1 = $this->createPaidOrder($invoice->id, ['subtotal' => '95.00', 'discount_total' => '0.00', 'tax_total' => '5.00', 'shipping_total' => '0.00', 'grand_total' => '100.00']);
+        $orderB1 = $this->createPaidOrder($invoice->id, ['subtotal' => '95.00', 'discount_total' => '0.00', 'tax_total' => '5.00', 'shipping_total' => '0.00', 'grand_total' => '100.00'], $this->vendorB->id);
         $itemB1 = $this->createItem($orderB1, $this->vendorB->id, 201, '95.00');
 
         $orderF1 = $this->createPaidOrder(null, ['subtotal' => '50.00', 'discount_total' => '0.00', 'tax_total' => '0.00', 'shipping_total' => '0.00', 'grand_total' => '50.00']);
@@ -295,6 +295,7 @@ class ProfitAndRefundReportsTest extends TestCase
 
         $orderX = Order::factory()->create([
             'tenant_id' => $tenantId,
+            'vendor_id' => $this->vendorA->id,
             'currency_id' => 1,
             'status' => OrderStatus::PENDING->value,
             'payment_status' => OrderPaymentStatus::PENDING->value,
@@ -396,10 +397,11 @@ class ProfitAndRefundReportsTest extends TestCase
     }
 
     /** @param array<string, string> $totals */
-    private function createPaidOrder(?int $invoiceId, array $totals): Order
+    private function createPaidOrder(?int $invoiceId, array $totals, ?int $vendorId = null): Order
     {
         return Order::factory()->create([
             'tenant_id' => $this->tenant->id,
+            'vendor_id' => $vendorId,
             'invoice_id' => $invoiceId,
             'currency_id' => 1,
             'status' => OrderStatus::CONFIRMED->value,

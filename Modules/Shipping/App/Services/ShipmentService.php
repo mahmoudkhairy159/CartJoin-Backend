@@ -301,20 +301,18 @@ class ShipmentService extends BaseService implements ShipmentServiceInterface
     }
 
     /**
-     * Verify the vendor owns at least one order_item in the order via the
-     * order_items → products.vendor_id join.
+     * Verify the vendor owns the order via the frozen `orders.vendor_id`
+     * snapshot (checkout creates exactly one order per vendor, AUTH-001).
      *
-     * @throws ModelNotFoundException when the vendor has no items in the order
+     * @throws ModelNotFoundException when the order is not this vendor's
      *                                (Principle I — wrong-scope → 404, not 403).
      */
     protected function ensureVendorOwnsOrderItems(int $tenantId, int $vendorId, int $orderId): void
     {
-        $owns = DB::table('order_items')
-            ->join('products', 'products.id', '=', 'order_items.product_id')
-            ->where('order_items.order_id', $orderId)
-            ->where('order_items.tenant_id', $tenantId)
-            ->where('products.vendor_id', $vendorId)
-            ->where('products.tenant_id', $tenantId)
+        $owns = DB::table('orders')
+            ->where('id', $orderId)
+            ->where('tenant_id', $tenantId)
+            ->where('vendor_id', $vendorId)
             ->exists();
 
         if (! $owns) {

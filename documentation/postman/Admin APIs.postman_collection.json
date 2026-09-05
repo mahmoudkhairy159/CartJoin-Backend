@@ -9506,6 +9506,11 @@
                   "disabled": true
                 },
                 {
+                  "key": "vendor_id",
+                  "value": "1",
+                  "disabled": true
+                },
+                {
                   "key": "amountRange",
                   "value": "",
                   "disabled": true
@@ -9549,7 +9554,7 @@
           }
         }
       ],
-      "description": "Read-only cross-tenant order book oversight (Modules/Order). Admin is global — tenantId is a\nfilter, not a fixed scope. Guard admin-api + permission orders.show (route group).\n\nList eager-loads user, items, statusHistory; show additionally loads addresses and notes.\nFilters (OrderFilter, camelCase keys): search (order_number, coupon_code, buyer name/email/phone,\ntenant name/code), status, paymentStatus, shippingStatus, tenantId, userId, currencyId, couponId,\nvendorId (orders carrying at least one item of that vendor — ownership derives via\norder_items.product -> products.vendor_id), amountRange + dateRange (two-element arrays:\namountRange[0]=10.00&amountRange[1]=500.00, dateRange[0]=2026-01-01&dateRange[1]=2026-12-31).\n\nNOTE: these enums are STRING-backed, not integers — status: pending | confirmed | processing |\nshipped | delivered | cancelled | refund_requested | refunded; paymentStatus: pending |\nawaiting_confirmation | pending_approval | paid | failed | refunded | partial_refund;\nshippingStatus: pending | processing | shipped | delivered | returned.\n\nper_page is NOT read on this surface — the admin index always paginates at the service default\n(15); only the standard ?page= works. All writes (status transitions, cancel) live on the\ntenant-api / user-api surfaces."
+      "description": "Read-only cross-tenant order book oversight (Modules/Order). Admin is global — tenantId is a\nfilter, not a fixed scope. Guard admin-api + permission orders.show (route group).\n\nList eager-loads user, vendor, items, statusHistory; show additionally loads addresses and notes.\nEvery order belongs to at most one vendor (orders.vendor_id, added 2026-09-05; NULL = the order\nholds tenant/platform-owned products); the resource exposes vendor_id plus an embedded\nvendor {id, name, slug} object on list and show (null when vendor_id is null).\nFilters (OrderFilter, camelCase keys): search (order_number, coupon_code, buyer name/email/phone,\ntenant name/code), status, paymentStatus, shippingStatus, tenantId, userId, currencyId, couponId,\nvendor_id / vendorId (orders owned by that vendor — matches the direct orders.vendor_id column,\nno longer derived via order_items.product; e.g. vendor_id=1), amountRange + dateRange (two-element arrays:\namountRange[0]=10.00&amountRange[1]=500.00, dateRange[0]=2026-01-01&dateRange[1]=2026-12-31).\n\nNOTE: these enums are STRING-backed, not integers — status: pending | confirmed | processing |\nshipped | delivered | cancelled | refund_requested | refunded; paymentStatus: pending |\nawaiting_confirmation | pending_approval | paid | failed | refunded | partial_refund;\nshippingStatus: pending | processing | shipped | delivered | returned.\n\nper_page is NOT read on this surface — the admin index always paginates at the service default\n(15); only the standard ?page= works. All writes (status transitions, cancel) live on the\ntenant-api / user-api surfaces."
     },
     {
       "name": "Payments (cross-tenant oversight)",

@@ -153,7 +153,7 @@ class InvoiceService implements InvoiceServiceInterface
                 'invoice_id' => $invoice->id,
                 'order_item_id' => $orderItem->id,
                 'product_id' => $orderItem->product_id,
-                'vendor_id' => $orderItem->vendor_id,
+                'vendor_id' => $orderItem->vendor_id ?? $order->vendor_id,
                 'sku' => $orderItem->sku,
                 'quantity' => $quantity,
                 'unit_price' => (string) $orderItem->unit_price,

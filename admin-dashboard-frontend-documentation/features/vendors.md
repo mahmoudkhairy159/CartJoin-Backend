@@ -5,7 +5,10 @@
 Implemented in `src/app/features/vendors/` with lazy CRUD routes at `/vendors`, Marketplace nav
 integration, URL-backed `search`/`isActive` filters, Tagus-derived list/form/detail screens,
 multipart logo create/update handling, `PUT` active-toggle, async export/import wiring, a
-read-only approved-tenants panel on detail, and a vendor-scoped Vendor Admins tab on detail.
+read-only approved-tenants panel on detail, a vendor-scoped Vendor Admins tab on detail, and a
+vendor-scoped **Orders** tab on detail (`GET /orders?vendor_id=:id` — exact on the backend's
+`orders.vendor_id` column since 2026-09-05; see `features/orders.md` rev 3.2 and
+`features/relationship-navigation.md`).
 
 Covered by `vendors-api.service.spec.ts`, `vendors.routes.spec.ts`, `vendor-actions.spec.ts`, and
 component specs for the list, form, detail and approved-tenants panel.

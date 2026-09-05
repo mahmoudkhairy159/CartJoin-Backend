@@ -39,6 +39,11 @@ class CheckoutControllerTest extends TestCase
     {
         parent::setUp();
 
+        // Checkout reads the tenant from TenantContextInterface, which only
+        // InitializeCurrentTenant populates — and that middleware is a no-op
+        // while the tenancy rollback switch is off (the test env default).
+        config()->set('tenancy.enabled', true);
+
         $this->tenant = Tenant::factory()->create();
 
         // The customer surface resolves the tenant from the authenticated

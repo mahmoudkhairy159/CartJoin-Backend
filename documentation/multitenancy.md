@@ -146,8 +146,8 @@ by the Feature 077 backfill migrations.
 | Cart | ✓ | `user_id` (authenticated users only — NOT NULL, no guest carts) |
 | CartItem | ✓ | via `cart_id` |
 | Coupon | ✓ | — |
-| Order | ✓ | `user_id` (nullable for guest checkout) |
-| OrderItem | ✓ | snapshots only |
+| Order | ✓ | `user_id` (nullable for guest checkout), `vendor_id` (nullable FK → `vendors`; one order per vendor group, `NULL` = tenant/platform-owned products; vendor-surface scoping key since 2026-09-05) |
+| OrderItem | ✓ | snapshots only; frozen `vendor_id` (always populated, line-level redaction) |
 | InventoryBalance | ✓ | `variant_id`, `location_id` |
 | InventoryReservation | ✓ | `variant_id`, polymorphic `referenceable` |
 | PaymentIntent | ✓ | `order_id` |

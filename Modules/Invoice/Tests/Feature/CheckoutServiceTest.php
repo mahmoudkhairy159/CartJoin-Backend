@@ -1060,7 +1060,10 @@ class CheckoutServiceTest extends TestCase
         {
             public function reserve(int $variantId, int $qty, Model $referenceable, int $tenantId, ?int $locationId = null): InventoryReservation
             {
-                return InventoryReservation::create([
+                // Deliberately NOT persisted: CheckoutService discards this
+                // return value, and a row would need a real InventoryLocation
+                // for the NOT NULL inventory_reservations.location_id.
+                return new InventoryReservation([
                     'tenant_id' => $tenantId,
                     'variant_id' => $variantId,
                     'quantity' => $qty,

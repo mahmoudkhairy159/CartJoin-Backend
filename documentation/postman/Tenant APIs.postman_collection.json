@@ -10870,6 +10870,11 @@
                   "disabled": true
                 },
                 {
+                  "key": "vendor_id",
+                  "value": "1",
+                  "disabled": true
+                },
+                {
                   "key": "amountRange",
                   "value": "",
                   "disabled": true
@@ -11103,6 +11108,11 @@
                   "disabled": true
                 },
                 {
+                  "key": "vendor_id",
+                  "value": "1",
+                  "disabled": true
+                },
+                {
                   "key": "amountRange",
                   "value": "",
                   "disabled": true
@@ -11117,7 +11127,7 @@
           }
         }
       ],
-      "description": "The tenant storefront order book (Modules/Order). Guard: tenant-api; permissions\norders.show (list/show), orders.update_status, orders.cancel, orders.add_note, orders.export.\n\nstatus / paymentStatus / shippingStatus are STRING enums (not ints): status ∈ pending,\nconfirmed, processing, shipped, delivered, cancelled, refund_requested, refunded;\npaymentStatus ∈ pending, awaiting_confirmation, pending_approval, paid, failed, refunded,\npartial_refund; shippingStatus ∈ pending, processing, shipped, delivered, returned.\n\nWrites: PUT status takes a string enum value + optional comment (max 1000); the transition\nis state-machine-guarded (invalid transition → 422) and writes an order_status_history row.\ncancel moves the order to cancelled (any pre-delivered status) and releases reserved\ninventory/loyalty/wallet tenders; reason is read without a FormRequest. notes takes body\n(required, max 5000) + is_internal (boolean, defaults true) and returns 201.\n\nFilters (OrderFilter): search (order number, coupon code, customer name/email/phone),\nstatus, paymentStatus, shippingStatus, userId, currencyId, couponId, vendorId,\namountRange[min,max], dateRange[from,to] — array-style pairs for the two ranges.\nPagination is FIXED at 15/page: the controller does not read per_page on this surface.\nExport accepts the same filters and returns { job_id } for the queued export job.\n\nTenant-scoped endpoint. Cross-tenant resource access returns 404, not 403. tenant_id is\nauto-merged from the authenticated tenant context — do NOT send it in the body."
+      "description": "The tenant storefront order book (Modules/Order). Guard: tenant-api; permissions\norders.show (list/show), orders.update_status, orders.cancel, orders.add_note, orders.export.\n\nstatus / paymentStatus / shippingStatus are STRING enums (not ints): status ∈ pending,\nconfirmed, processing, shipped, delivered, cancelled, refund_requested, refunded;\npaymentStatus ∈ pending, awaiting_confirmation, pending_approval, paid, failed, refunded,\npartial_refund; shippingStatus ∈ pending, processing, shipped, delivered, returned.\n\nWrites: PUT status takes a string enum value + optional comment (max 1000); the transition\nis state-machine-guarded (invalid transition → 422) and writes an order_status_history row.\ncancel moves the order to cancelled (any pre-delivered status) and releases reserved\ninventory/loyalty/wallet tenders; reason is read without a FormRequest. notes takes body\n(required, max 5000) + is_internal (boolean, defaults true) and returns 201.\n\nFilters (OrderFilter): search (order number, coupon code, customer name/email/phone),\nstatus, paymentStatus, shippingStatus, userId, currencyId, couponId, vendor_id / vendorId\n(orders owned by that vendor — matches orders.vendor_id directly, added 2026-09-05),\namountRange[min,max], dateRange[from,to] — array-style pairs for the two ranges.\nEvery order belongs to at most one vendor (checkout creates one order per vendor group);\nlist and show eager-load vendor and the resource exposes vendor_id (NULL = tenant-owned\nproducts) plus an embedded vendor {id, name, slug} object.\nPagination is FIXED at 15/page: the controller does not read per_page on this surface.\nExport accepts the same filters and returns { job_id } for the queued export job.\n\nTenant-scoped endpoint. Cross-tenant resource access returns 404, not 403. tenant_id is\nauto-merged from the authenticated tenant context — do NOT send it in the body."
     },
     {
       "name": "Payments",

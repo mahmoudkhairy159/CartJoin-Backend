@@ -223,8 +223,8 @@ const collection = {
       item('Show Order', req('GET', 'orders/:id', { tenantHeader: true, v: { id: '1' } })),
       item('Update Order Status', req('PUT', 'orders/:id/status', { tenantHeader: true, v: { id: '1' }, body: { status: 'shipped', comment: 'Dispatched from warehouse' } }))
     ], [
-      'Sub-order visibility: orders containing at least one item owned by the authenticated',
-      'vendor. Responses include only the vendor\'s own order items and are PII-redacted',
+      'Sub-order visibility: orders owned by the authenticated vendor (orders.vendor_id — one',
+      'order per vendor). Responses include only the vendor\'s own order items and are PII-redacted',
       '(no customer email/phone). Guard vendor-api; permissions orders.show (index/show),',
       'orders.update_status (PUT).',
       '',
@@ -237,9 +237,10 @@ const collection = {
       'UpdateOrderStatusRequest: status is a STRING enum — pending|confirmed|processing|shipped|',
       'delivered|cancelled|refund_requested|refunded — plus nullable comment (max 500).',
       'Transitions are forward-only and a vendor cannot cancel an order past processing.',
-      'Ownership is decided by the IMMUTABLE order_items.vendor_id snapshot frozen at checkout',
-      '(not a live join to products, which would let a later vendor reassignment or a product',
-      'deletion retroactively grant or revoke access); a non-owned order returns 404, never 403.',
+      'Ownership is decided by orders.vendor_id, stamped at checkout from the vendor group',
+      '(2026-09-05 — no longer derived through order_items / a live join to products, so a later',
+      'vendor reassignment or product deletion cannot retroactively grant or revoke access); the',
+      'resource exposes vendor_id. A non-owned order returns 404, never 403.',
       '',
       'List filters (OrderFilter): search (order_number/coupon_code/user name-email-phone/tenant),',
       'status, paymentStatus (pending|awaiting_confirmation|pending_approval|paid|failed|refunded|',
@@ -281,8 +282,8 @@ const collection = {
       item('Add Tracking', req('POST', 'shipments/:shipment/tracking', { tenantHeader: true, v: { shipment: '1' }, body: { carrier: 'DHL Express', tracking_number: 'JD0146000038771', tracking_url: 'https://track.dhl.com/JD0146000038771' } })),
       item('Add Shipment Event', req('POST', 'shipments/:shipment/events', { tenantHeader: true, v: { shipment: '1' }, body: { status: '4', description: 'Parcel picked up at origin hub', location: 'Riyadh Sorting Hub', occurred_at: '2026-08-14 10:30:00' } }))
     ], [
-      'Vendor admins manage shipments for their own sub-orders (orders containing their',
-      'products in the active tenant). Guard vendor-api; permissions vendor.shipments.show',
+      'Vendor admins manage shipments for their own sub-orders (orders.vendor_id = caller',
+      'in the active tenant). Guard vendor-api; permissions vendor.shipments.show',
       '(index/show), vendor.shipments.create (store), vendor.shipments.tracking,',
       'vendor.shipments.events. There is deliberately NO PUT/update route on this surface —',
       'status advances via events/tracking; full update is tenant-surface only.',

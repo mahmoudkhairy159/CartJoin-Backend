@@ -22,6 +22,19 @@
 > `features/invoices.md`. One out-of-scope change worth knowing if you also read
 > the vendor guard: `GET /api/vendor/v1/orders[/{id}]` now returns only the
 > calling vendor's own `items[]` on a multi-vendor order.
+>
+> **Rev 3.2 (2026-09-05, backend `orders.vendor_id`).** The `orders` table gained a
+> `vendor_id` column (nullable FK → `vendors`, `nullOnDelete`, index `(tenant_id, vendor_id)`),
+> stamped by checkout from the vendor group — `NULL` means the order holds tenant/platform-owned
+> products. Three admin-surface consequences: (1) `OrderResource` now serialises **`vendor_id`**
+> and an embedded **`vendor {id, name, slug}`** object on both list and show (`vendor` is
+> eager-loaded on both endpoints); (2) the list accepts a **`vendor_id`** query param
+> (`OrderFilter::vendorId()` now matches `orders.vendor_id` directly — `vendorId` still works as
+> the camelCase alias), which **resolves ORDER-OPEN-7**: the vendor filter and the Vendor →
+> Orders tab are now audit-grade, not approximate; (3) the order list gains a **Vendor** column
+> and the detail summary a vendor fact, both linking to `/vendors/:id` via `<app-entity-link
+> type="vendor">`. Constraint 9 below is retained as history and marked resolved. The vendor
+> guard's `GET /api/vendor/v1/orders*` is likewise scoped on `orders.vendor_id` now.
 
 ## Scope
 
@@ -130,8 +143,9 @@ Wired into `app.routes.ts` (`/orders`), `layout/navigation/nav.config.ts` (new *
 ### Relationship navigation
 
 `relatedDetailTabs()` gains an **Orders** tab on five parents, each backed by a verified
-`OrderFilter` method: Tenant (`tenantId`), Customer (`userId`), Vendor (`vendorId` — approximate,
-see **ORDER-OPEN-7**), Currency (`currencyId`) and Coupon (`couponId`). Each tab reuses
+`OrderFilter` method: Tenant (`tenantId`), Customer (`userId`), Vendor (`vendor_id` — exact on
+`orders.vendor_id` since rev 3.2; **ORDER-OPEN-7** resolved), Currency (`currencyId`) and Coupon
+(`couponId`). Each tab reuses
 `OrderListComponent` unchanged; the component hides whichever filter control the parent scope pins.
 
 `order` is registered in `ENTITY_DESTINATIONS`, so every order reference across the app links to
@@ -260,7 +274,7 @@ nothing is dropped before reaching `filter()`. Verified one-by-one against
 | `userId`          | ✅ `:48-51`  | exact `user_id` |
 | `currencyId`      | ✅ `:53-56`  | exact `currency_id` |
 | `couponId`        | ✅ `:58-61`  | exact `coupon_id` (note: `coupon_id` is **not serialised** in the response — Constraint 5) |
-| `vendorId`        | ✅ `:72-79`  | `whereHas('items.product', vendor_id)` — see Constraint 9, it uses the mutable product hop, not the snapshot column |
+| `vendor_id` / `vendorId` | ✅ | exact `orders.vendor_id` (rev 3.2, 2026-09-05) — orders owned by that vendor; `NULL`-owned (tenant/platform) orders are excluded. Replaces the mutable `items.product` hop recorded in Constraint 9 (resolved) |
 | `amountRange`     | ✅ `:81-88`  | `whereBetween('grand_total', [a, b])`; **silently no-ops unless the value is an array of exactly 2** |
 | `dateRange`       | ✅ `:90-97`  | `whereBetween('created_at', [a, b])`; same 2-element requirement |
 | `page`            | ✅ (Laravel) | standard paginator page |
@@ -301,6 +315,8 @@ the only difference is which relations are hydrated.
   "id": 9001,
   "tenant_id": 4,                      // ← the ONLY owning-tenant signal; no `tenant` object (Constraint 6)
   "user_id": 118,
+  "vendor_id": 12,                     // rev 3.2 — nullable; null = tenant/platform-owned products
+  "vendor": { "id": 12, "name": "Nike", "slug": "nike" },   // whenLoaded('vendor') — eager-loaded on BOTH endpoints; null when vendor_id is null
   "order_number": "001-202609-00412",  // {tenantId 3-digit}-{YYYYMM}-{5-digit sequence}
   "status": "confirmed",               // OrderStatus — STRING
   "status_label": "Confirmed",         // localized via Accept-Language (Constraint 7)
@@ -380,6 +396,7 @@ the controller, not driven by a `?with=` param:
 | ---------------- | --------------------------------------------- | --------------------------------- | ------------- |
 | `currency`       | ✅ eager-loaded (079)                          | ✅ eager-loaded (079)              | inline `{id, name, code, symbol}` literal, `OrderResource.php:37-42` |
 | `user`           | ✅ eager-loaded                                 | ✅ eager-loaded                    | inline 4-field literal, `OrderResource.php:44-49` |
+| `vendor`         | ✅ eager-loaded (rev 3.2)                       | ✅ eager-loaded (rev 3.2)          | inline `{id, name, slug}` literal; `null` for tenant-owned orders |
 | `items`          | ✅ eager-loaded                                 | ✅ eager-loaded                    | `OrderItemResource` |
 | `statusHistory`  | ✅ eager-loaded                                 | ✅ eager-loaded                    | **none** — raw model (Constraint 4) |
 | `invoice`        | ✅ eager-loaded (079)                           | ✅ eager-loaded (079)              | scalar `invoice_number` only, `OrderResource.php:62` |
@@ -642,8 +659,11 @@ enum all return `200` with a possibly-empty result set rather than a 422 (Constr
    `{success, statusCode, message}`, so the error interceptor must tolerate a non-envelope body.
    **Flagged as a backend bug** (Known Limitations); once fixed the response becomes a normal 404
    and the same UI branch handles it.
-9. **The `vendorId` filter derives ownership through the mutable product row, contradicting the
-   snapshot column.** `OrderFilter::vendorId()` does
+9. **~~The `vendorId` filter derives ownership through the mutable product row, contradicting the
+   snapshot column~~ — RESOLVED (rev 3.2, 2026-09-05).** `OrderFilter::vendorId()` now matches
+   the order-level `orders.vendor_id` column stamped at checkout (query param `vendor_id`, alias
+   `vendorId`), so the vendor filter and the Vendor → Orders tab are exact. The original finding
+   is kept below as history. *Previously:* `OrderFilter::vendorId()` did
    `whereHas('items', fn => whereHas('product', fn => where('vendor_id', …)))`
    (`OrderFilter.php:72-79`), but `order_items` carries an immutable `vendor_id` snapshot column
    explicitly annotated *"AUTH-001 — immutable vendor-ownership snapshot captured at order
@@ -712,8 +732,8 @@ the backend contract changed — treat it as a regression, not a form error.
 
 | Screen       | States |
 | ------------ | ------ |
-| Order list   | loading · error + retry · ready: table (order number, owning tenant — see Constraint 6, customer name from `user`, `status`/`payment_status`/`shipping_status` chips, `grand_total` formatted from the string, `placed_at`) · filtered (`search`, `tenantId`, `status`, `paymentStatus`, `shippingStatus`, `userId`, `currencyId`, `vendorId`, `amountRange`, `dateRange`) · plain empty ("No orders match these filters" — **never** a "Create order" CTA) · out-of-range page recovery · **no** page-size control and **no** sortable headers (Constraint 2) |
-| Order detail | loading · error + retry · not-found (covers both a real 404 and the current 500, Constraint 8) · ready: header (order number + three status chips + umbrella-invoice number link), tender-breakdown panel (the ten money strings), customer panel from `user`, billing/shipping address panels grouped by `addresses[].type`, line-items table from `items[]`, payments panel from `payments[]` (empty on invoice-paid orders — see the umbrella caveat), status timeline from `status_history[]` **sorted client-side**, internal-notes list from `notes[]` · **no action buttons of any kind** |
+| Order list   | loading · error + retry · ready: table (order number, owning tenant — see Constraint 6, customer name from `user`, **vendor** from the embedded `vendor` object linking to `/vendors/:id` — "Tenant-owned" when null (rev 3.2), `status`/`payment_status`/`shipping_status` chips, `grand_total` formatted from the string, `placed_at`) · filtered (`search`, `tenantId`, `status`, `paymentStatus`, `shippingStatus`, `userId`, `currencyId`, `vendor_id`, `amountRange`, `dateRange`) · plain empty ("No orders match these filters" — **never** a "Create order" CTA) · out-of-range page recovery · **no** page-size control and **no** sortable headers (Constraint 2) |
+| Order detail | loading · error + retry · not-found (covers both a real 404 and the current 500, Constraint 8) · ready: header (order number + three status chips + umbrella-invoice number link + vendor link from `vendor` — "Tenant-owned" when null, rev 3.2), tender-breakdown panel (the ten money strings), customer panel from `user`, billing/shipping address panels grouped by `addresses[].type`, line-items table from `items[]`, payments panel from `payments[]` (empty on invoice-paid orders — see the umbrella caveat), status timeline from `status_history[]` **sorted client-side**, internal-notes list from `notes[]` · **no action buttons of any kind** |
 | Empty nested collections | `addresses` absent on an index row is normal, not an error; `notes: []` on show is common — render "No notes" rather than hiding the panel; `status_history: []` should be rare but must not crash the timeline |
 
 ## i18n and RTL
@@ -806,11 +826,12 @@ Each of these is registered in `frontend-implementation-plan.md` §14.3 as `ORDE
 - **`refunded_total` and `paid_at` are not serialised (Constraint 5)** — the screen shows a
   `partial_refund` payment status with no way to say how much was refunded, and cannot show the
   payment timestamp. Both columns already exist.
-- **No vendor attribution on line items** — `order_items.vendor_id` exists but is omitted from
-  `OrderItemResource`, so a marketplace order's per-vendor split is invisible on the admin detail
-  screen. Combined with Constraint 9 (the `vendorId` filter using the mutable product hop), vendor
-  oversight through this endpoint is weak; direct operators to the vendor-side or commission
-  screens for that.
+- **Vendor attribution is now order-level (rev 3.2).** Since checkout creates one order per
+  vendor group, `OrderResource` exposes `vendor_id` + `vendor {id, name, slug}` and the list is
+  filterable by `vendor_id`, so the admin screen shows which vendor fulfils each order (Vendor
+  column on the list, vendor fact on the detail, Vendor → Orders tab). `order_items.vendor_id` is
+  still omitted from `OrderItemResource`, but because every line of an order shares the order's
+  vendor that omission no longer hides anything. Constraint 9 is resolved.
 - **Umbrella payments are invisible in the embedded `payments[]` (079)** — a checkout payment is
   written at invoice level (`order_id` NULL), so `Order::payments()` never sees it. The detail
   screen's payments panel can look empty on a `paid` order. Until the backend embeds

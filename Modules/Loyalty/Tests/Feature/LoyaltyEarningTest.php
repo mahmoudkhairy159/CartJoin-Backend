@@ -52,7 +52,7 @@ final class LoyaltyEarningTest extends TestCase
         $txs = LoyaltyTransaction::query()
             ->where('loyalty_account_id', $account->id)->get();
         $this->assertCount(1, $txs);
-        $this->assertSame(LoyaltyTransactionType::PURCHASE_EARN->value, (int) $txs->first()->type);
+        $this->assertSame(LoyaltyTransactionType::PURCHASE_EARN, $txs->first()->type);
 
         $lots = LoyaltyPointLot::query()
             ->where('loyalty_account_id', $account->id)->get();

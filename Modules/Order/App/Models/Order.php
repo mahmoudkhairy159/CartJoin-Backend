@@ -20,6 +20,7 @@ use Modules\Order\App\Filters\OrderFilter;
 use Modules\Payment\App\Models\Payment;
 use Modules\Tenant\App\Models\Tenant;
 use Modules\User\App\Models\User;
+use Modules\Vendor\App\Models\Vendor;
 
 class Order extends Model
 {
@@ -33,6 +34,7 @@ class Order extends Model
     protected $fillable = [
         'tenant_id',
         'user_id',
+        'vendor_id',
         'invoice_id',
         'order_number',
         'status',
@@ -92,6 +94,16 @@ class Order extends Model
     public function user(): BelongsTo
     {
         return $this->belongsTo(User::class);
+    }
+
+    /**
+     * The single vendor this order was sold by. Checkout creates one order
+     * per vendor group, so `orders.vendor_id` is the source of truth for
+     * order ownership; NULL means the tenant/platform owns every line.
+     */
+    public function vendor(): BelongsTo
+    {
+        return $this->belongsTo(Vendor::class, 'vendor_id');
     }
 
     /**

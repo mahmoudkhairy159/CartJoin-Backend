@@ -277,6 +277,8 @@ owned by the module that writes it, and its migration lives in that module's
 | `orders.payment_status` += `awaiting_confirmation`, `pending_approval` | `051-payment` | Manual (COD / bank transfer) capture states |
 | `orders.refunded_total` | `052-refund` | Order-level refund rollup |
 | `order_items.refunded_amount`, `refunded_qty` | `052-refund` | Per-line refundable balance |
+| `order_items.vendor_id` | AUTH-001 hardening | Immutable placement-time vendor snapshot; always populated (fallback to the order's `vendor_id`); governs line-level redaction |
+| `orders.vendor_id` | `079-multi-vendor-checkout` amendment (2026-09-05) | Nullable FK → `vendors` (`nullOnDelete`, index `(tenant_id, vendor_id)`) stamped from the checkout vendor group; `NULL` = tenant/platform-owned products. Vendor-surface scoping key and the Admin/Tenant `vendor_id` list filter — supersedes the 2026-07-10 "derive via join" clarification |
 
 `Modules/Order/App/Enums/PaymentStatus.php` gains the two new cases via `051`'s
 task T040; its value set must stay identical to

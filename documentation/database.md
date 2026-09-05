@@ -132,6 +132,15 @@ branch operating schedule and per-vendor branch access.
 >   `orders.idempotency_key` is non-unique (N orders from one checkout share
 >   one key); the authoritative idempotency identity is
 >   `invoices.idempotency_key`.
+> - **`orders.vendor_id`** (added 2026-09-05): `unsignedBigInteger`, nullable,
+>   FK → `vendors.id` `nullOnDelete`, composite index `(tenant_id, vendor_id)`.
+>   Stamped by checkout from the vendor group; `NULL` = the order contains
+>   tenant/platform-owned products (`products.vendor_id IS NULL`). `Order
+>   belongsTo Vendor`, `Vendor hasMany orders`. Vendor-surface scoping and the
+>   Admin/Tenant `vendor_id` list filter read this column (no longer derived via
+>   `order_items.vendor_id` / `products.vendor_id`). `order_items.vendor_id` and
+>   `invoice_items.vendor_id` are always populated at checkout (fallback to the
+>   order's `vendor_id`) and by seeders.
 > - Tender breakdown (`T022`, written by Wallet/GiftCard/Loyalty flows at
 >   checkout): `orders.payable_total`, `gift_card_total`, `wallet_total`,
 >   `external_payment_due` with the invariant
@@ -251,6 +260,7 @@ INDEX(tenant_id, parent_id)                   -- categories
 -- Order processing
 INDEX(tenant_id, payment_status)              -- orders
 INDEX(tenant_id, shipping_status)             -- orders
+INDEX(tenant_id, vendor_id)                   -- orders (vendor scoping / vendor_id filter, 2026-09-05)
 
 -- Inventory
 UNIQUE(tenant_id, variant_id, location_id)   -- inventory_balances

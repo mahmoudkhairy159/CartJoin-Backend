@@ -41,7 +41,7 @@ class VendorRefundScopingTest extends TestCase
             'vendor_id' => $vendorB->id,
         ]);
 
-        $order = $this->createOrder('40.00');
+        $order = $this->createOrder('40.00', null, (int) $vendorA->id);
         $items = $this->createOrderItems($order, [
             ['line_total' => '40.00', 'product_id' => (int) $productA->id],
         ]);
@@ -140,7 +140,7 @@ class VendorRefundScopingTest extends TestCase
             'vendor_id' => $vendorA->id,
         ]);
 
-        $order = $this->createOrder('40.00');
+        $order = $this->createOrder('40.00', null, (int) $vendorA->id);
         $items = $this->createOrderItems($order, [
             ['line_total' => '40.00', 'product_id' => (int) $productA->id, 'vendor_id' => (int) $vendorA->id],
         ]);

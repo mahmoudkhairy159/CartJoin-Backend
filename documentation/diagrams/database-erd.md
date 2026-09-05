@@ -68,6 +68,7 @@ erDiagram
 erDiagram
   USERS ||--o{ ORDERS : places
   TENANTS ||--o{ ORDERS : owns
+  VENDORS |o--o{ ORDERS : fulfils_vendor_split_order
   ORDERS ||--o{ ORDER_ITEMS : contains
   ORDERS ||--o{ ORDER_ADDRESSES : has
   ORDERS ||--o{ ORDER_STATUS_HISTORY : tracks

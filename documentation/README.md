@@ -139,7 +139,7 @@ should always agree with it.
 | Cart | Implemented (User guard) — P1 | [modules/cart.md](modules/cart.md) |
 | Coupon | **Routed** — P1 (7/7/0/1) | [modules/coupon.md](modules/coupon.md) |
 | Promotion | Scaffolded — P2 (thin: 0/2/0/0) | [modules/promotion.md](modules/promotion.md) |
-| Order | Implemented (Admin/Tenant/Vendor + buyer checkout; multi-vendor checkout under umbrella invoices) — P1 | [modules/order.md](modules/order.md) |
+| Order | Implemented (Admin/Tenant/Vendor + buyer checkout; multi-vendor checkout under umbrella invoices; `orders.vendor_id` ownership column + `vendor_id` list filter, 2026-09-05) — P1 | [modules/order.md](modules/order.md) |
 | Inventory | Implemented — P1 | [modules/inventory.md](modules/inventory.md) |
 | Payment | **Implemented** — P1 (invoice-based checkout payments; admin/tenant/user/webhook surfaces; Paymob + manual gateways; webhook retry sweeper scheduled every 5 min) | [modules/payment.md](modules/payment.md) |
 | Refund | Implemented, with an open audit — P1 (invoice-payment aware: shared payments, per-order ceilings) | [modules/refund.md](modules/refund.md) |

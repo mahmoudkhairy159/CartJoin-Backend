@@ -86,6 +86,20 @@ Vendor 0..1---* Order (an order has at most one vendor_id across all its
                         never mixes vendors into one group)
 ```
 
+> **Amendment 2026-09-05: `orders.vendor_id` added.** The `Vendor 0..1---* Order`
+> relationship above is now a real column, not just a structural invariant:
+> `orders.vendor_id` (`unsignedBigInteger`, nullable, FK → `vendors.id`
+> `nullOnDelete`, index `(tenant_id, vendor_id)`) is stamped by `CheckoutService`
+> from the vendor group; `NULL` = the `tenant` group (tenant/platform-owned
+> products). `Order::vendor(): BelongsTo`, `Vendor::orders(): HasMany`.
+> Vendor-surface scoping (`listForVendor`/`findOneForVendor`) and
+> `OrderFilter::vendorId()` (also exposed as the `vendor_id` query param on the
+> Admin/Tenant list endpoints) now match this column instead of deriving through
+> `order_items.vendor_id` / `products.vendor_id`. `order_items.vendor_id` and
+> `invoice_items.vendor_id` are always populated (fallback to the order's
+> `vendor_id`) and keep governing line-level redaction (REQ-079-009). Admin and
+> Tenant `OrderResource` expose `vendor_id` + `vendor {id, name, slug}`.
+
 ## Validation rules (from spec Functional Requirements)
 
 - `orders.invoice_id` must reference an invoice with the same `tenant_id`

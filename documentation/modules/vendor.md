@@ -17,7 +17,11 @@
 > `tenant_id` from `X-Tenant-ID`). **Full vendor-admin authentication** (login, OTP
 > password reset, profile, FCM, account self-service) is implemented in the `Auth` module
 > against the `vendor-api` JWT guard. Catalog/inventory/orders live in their own modules
-> and are tracked in the roadmap.
+> and are tracked in the roadmap. Since 2026-09-05 `Vendor hasMany orders` through
+> `orders.vendor_id` (nullable FK, `nullOnDelete`; checkout creates one order per vendor
+> group and stamps the column) — the vendor portal's `/api/vendor/v1/orders` surface is
+> scoped on that column, and Admin/Tenant order lists accept `?vendor_id=` and embed
+> `vendor {id, name, slug}`. See [order.md](order.md) §4.
 
 > **Feature 077 route coverage:** every real vendor route group is either
 > workspace-scoped or explicitly global. Category, Tax, Reports, and

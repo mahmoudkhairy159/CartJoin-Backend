@@ -229,6 +229,7 @@ portion, using the existing one-credit-note-per-settled-refund mechanism.
 | `Invoice` | Umbrella purchase document; now created **at checkout** (pre-payment) rather than post-payment; parent of 1..N `Order` rows for one checkout | Yes |
 | `Order` | Per-vendor fulfillment unit; every `Order` created under this feature belongs to exactly one vendor (or the tenant's own first-party catalog) and to exactly one parent `Invoice` | Yes |
 | `Order.invoice_id` *(new)* | FK linking an order to its parent invoice; nullable only for historical pre-feature orders that predate this column | Yes (via order) |
+| `Order.vendor_id` *(amendment 2026-09-05)* | Nullable FK → `vendors` (`nullOnDelete`, index `(tenant_id, vendor_id)`) stamped from the vendor group at checkout; `NULL` = tenant/platform-owned products. Vendor-surface scoping and the Admin/Tenant `vendor_id` list filter read this column rather than deriving ownership through `order_items` / `products`. See `data-model.md` amendment. | Yes (via order) |
 | `Payment` | One payment row per invoice (not per order) under this feature | Yes |
 | `CreditNote` | Unchanged — still one per settled refund, still references the shared parent `Invoice` | Yes |
 

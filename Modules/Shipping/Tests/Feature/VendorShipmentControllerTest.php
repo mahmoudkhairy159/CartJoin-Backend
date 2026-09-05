@@ -266,6 +266,7 @@ class VendorShipmentControllerTest extends TestCase
     {
         $order = Order::create([
             'tenant_id' => $tenantId,
+            'vendor_id' => $vendorId,
             'order_number' => 'ORD-'.uniqid(),
         ]);
 

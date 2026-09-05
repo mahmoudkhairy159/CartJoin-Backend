@@ -22,6 +22,7 @@ class OrderFactory extends Factory
         return [
             'tenant_id' => 1,
             'user_id' => 1,
+            'vendor_id' => null,
             'order_number' => '001-'.now()->format('Ym').'-'.str_pad((string) $this->faker->unique()->numberBetween(1, 99999), 5, '0', STR_PAD_LEFT),
             'status' => OrderStatus::PENDING->value,
             'currency_id' => 1,
@@ -49,6 +50,13 @@ class OrderFactory extends Factory
             'placed_at' => now(),
             'idempotency_key' => $this->faker->unique()->uuid(),
         ];
+    }
+
+    public function forVendor(?int $vendorId): static
+    {
+        return $this->state(fn (array $attributes) => [
+            'vendor_id' => $vendorId,
+        ]);
     }
 
     public function confirmed(): static

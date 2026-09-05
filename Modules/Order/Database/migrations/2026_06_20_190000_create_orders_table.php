@@ -17,6 +17,15 @@ return new class extends Migration
             $table->unsignedBigInteger('user_id')->nullable();
             $table->foreign('user_id')->references('id')->on('users')->onDelete('set null');
 
+            // Direct vendor ownership. Checkout creates exactly one order per
+            // vendor group, so every order belongs to at most one vendor.
+            // NULL = tenant/platform-owned products (products.vendor_id IS
+            // NULL, grouped under the 'tenant' key by OrderGroupingService).
+            // Vendor migrates before Order (config('modules.module_order')),
+            // so a real FK is safe here.
+            $table->unsignedBigInteger('vendor_id')->nullable();
+            $table->foreign('vendor_id')->references('id')->on('vendors')->nullOnDelete();
+
             // 079-multi-vendor-checkout: parent invoice, one per vendor-scoped
             // order created by one checkout. No FK constraint declared here —
             // `invoices` does not exist yet at this point in
@@ -96,6 +105,7 @@ return new class extends Migration
             $table->unique(['tenant_id', 'order_number']);
             $table->index(['tenant_id', 'status']);
             $table->index(['tenant_id', 'user_id']);
+            $table->index(['tenant_id', 'vendor_id']);
             $table->index(['tenant_id', 'payment_status']);
             $table->index(['tenant_id', 'shipping_status']);
             // Sargable per-tenant-per-month order-number sequence COUNT

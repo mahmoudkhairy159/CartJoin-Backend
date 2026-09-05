@@ -38,11 +38,17 @@ final class LoyaltyReservationRepository extends CustomBaseRepository
         return $this->queryForTenant($tenantId)->where('idempotency_key', $key)->first();
     }
 
+    /**
+     * The cart's not-yet-attached reservation. Per-order children of a
+     * multi-vendor split inherit the parent's `cart_id` but carry an
+     * `order_id`, and belong to `findActiveForOrder`, never to the cart.
+     */
     public function findActiveForCart(int $tenantId, int $cartId, bool $lock = false): ?LoyaltyRedemptionReservation
     {
         /** @var LoyaltyRedemptionReservation|null */
         $query = $this->queryForTenant($tenantId)
             ->where('cart_id', $cartId)
+            ->whereNull('order_id')
             ->where('status', LoyaltyReservationStatus::ACTIVE->value)
             ->latest('id');
 

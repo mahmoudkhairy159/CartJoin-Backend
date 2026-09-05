@@ -905,19 +905,23 @@ POST   /webhooks/{webhook}/unblock
 ### Orders (cross-tenant oversight)
 
 ```
-GET    /orders  ?search=&status=&paymentStatus=&shippingStatus=&tenantId=&userId=&currencyId=&couponId=&vendorId=&amountRange=&dateRange=
+GET    /orders  ?search=&status=&paymentStatus=&shippingStatus=&tenantId=&userId=&currencyId=&couponId=&vendor_id=&amountRange=&dateRange=
 GET    /orders/{id}
 ```
 
 > Read-only cross-tenant order book oversight (Modules/Order). Admin is global — tenantId is a
 > filter, not a fixed scope. Guard admin-api + permission orders.show (route group).
 > 
-> List eager-loads user, items, statusHistory; show additionally loads addresses and notes.
+> List eager-loads user, vendor, items, statusHistory; show additionally loads addresses and notes.
 > Filters (OrderFilter, camelCase keys): search (order_number, coupon_code, buyer name/email/phone,
 > tenant name/code), status, paymentStatus, shippingStatus, tenantId, userId, currencyId, couponId,
-> vendorId (orders carrying at least one item of that vendor — ownership derives via
-> order_items.product -> products.vendor_id), amountRange + dateRange (two-element arrays:
+> vendor_id (2026-09-05 — orders owned by that vendor, matched on `orders.vendor_id`; `vendorId`
+> is accepted as the camelCase alias), amountRange + dateRange (two-element arrays:
 > amountRange[0]=10.00&amountRange[1]=500.00, dateRange[0]=2026-01-01&dateRange[1]=2026-12-31).
+> 
+> Response (list + show) carries `vendor_id` (nullable — null = tenant/platform-owned products)
+> and an embedded `vendor` object `{id, name, slug}` (null when `vendor_id` is null). Checkout
+> creates one order per vendor group, so every order belongs to at most one vendor.
 > 
 > NOTE: these enums are STRING-backed, not integers — status: pending | confirmed | processing |
 > shipped | delivered | cancelled | refund_requested | refunded; paymentStatus: pending |
@@ -2294,16 +2298,21 @@ DELETE /product-prices/{product_price}
 ### Orders
 
 ```
-GET    /orders  ?search=&status=&paymentStatus=&shippingStatus=&userId=&currencyId=&couponId=&vendorId=&amountRange=&dateRange=
+GET    /orders  ?search=&status=&paymentStatus=&shippingStatus=&userId=&currencyId=&couponId=&vendor_id=&amountRange=&dateRange=
 GET    /orders/{id}
 PUT    /orders/{id}/status  { status, comment }
 POST   /orders/{id}/cancel  { reason }
 POST   /orders/{id}/notes  { body, is_internal }
-GET    /orders/export  ?search=&status=&paymentStatus=&shippingStatus=&userId=&currencyId=&couponId=&vendorId=&amountRange=&dateRange=
+GET    /orders/export  ?search=&status=&paymentStatus=&shippingStatus=&userId=&currencyId=&couponId=&vendor_id=&amountRange=&dateRange=
 ```
 
 > The tenant storefront order book (Modules/Order). Guard: tenant-api; permissions
 > orders.show (list/show), orders.update_status, orders.cancel, orders.add_note, orders.export.
+> 
+> vendor_id (2026-09-05) narrows the list to orders owned by that vendor, matched on
+> `orders.vendor_id` (`vendorId` camelCase alias accepted). List and show eager-load `vendor`
+> and the response carries `vendor_id` (nullable — null = tenant/platform-owned products) plus
+> an embedded `vendor` object `{id, name, slug}`.
 > 
 > status / paymentStatus / shippingStatus are STRING enums (not ints): status ∈ pending,
 > confirmed, processing, shipped, delivered, cancelled, refund_requested, refunded;
@@ -3971,10 +3980,12 @@ GET    /orders/{id}
 PUT    /orders/{id}/status  { status, comment }
 ```
 
-> Sub-order visibility: orders containing at least one item owned by the authenticated
-> vendor. Responses include only the vendor's own order items and are PII-redacted
-> (no customer email/phone). Guard vendor-api; permissions orders.show (index/show),
-> orders.update_status (PUT).
+> Sub-order visibility: orders whose `orders.vendor_id` is the authenticated vendor
+> (2026-09-05 — scoping is decided by the order-level column stamped at checkout, no
+> longer derived via order_items / products). Responses carry `vendor_id`, include only the
+> vendor's own order items (items eager-load constrained to the vendor's lines) and are
+> PII-redacted (no customer email/phone). Guard vendor-api; permissions orders.show
+> (index/show), orders.update_status (PUT).
 > 
 > UpdateOrderStatusRequest: status is a STRING enum — pending|confirmed|processing|shipped|
 > delivered|cancelled|refund_requested|refunded — plus nullable comment (max 500).

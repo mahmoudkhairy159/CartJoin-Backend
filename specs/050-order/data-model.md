@@ -22,11 +22,21 @@ unique-index-with-NULL semantics). Additive, correct `down()`.
 | `subtotal`/`discount_total`/`tax_total`/`shipping_total`/`grand_total` | decimal(12,2) | Frozen at placement; never mutated after (REQ-050-005) |
 | `idempotency_key` | **nullable varchar — NEW (REQ-050-002)** | Unique per `(tenant_id, idempotency_key)` |
 
+> **Amendment 2026-09-05: `orders.vendor_id` added.** Superseding the
+> 2026-07-10 clarification ("derive vendor ownership via join"): since spec 079
+> creates one order per vendor group, `orders` now carries `vendor_id`
+> (`unsignedBigInteger`, nullable, FK → `vendors.id` `nullOnDelete`, index
+> `(tenant_id, vendor_id)`), stamped at checkout; `NULL` = tenant/platform-owned
+> products. `Order belongsTo Vendor`, `Vendor hasMany orders`. Vendor-surface
+> scoping and `OrderFilter::vendorId()` (exposed as `vendor_id` on Admin/Tenant
+> lists) read this column; `order_items.vendor_id` (added under AUTH-001) is
+> always populated and governs line-level redaction only.
+
 ### OrderItem (`order_items` table — unchanged)
 
 | Field | Type | Notes |
 |---|---|---|
-| `variant_id` / `product_id` | nullable bigint, soft ref | Used to derive vendor ownership via join (no new column, per Clarifications) |
+| `variant_id` / `product_id` | nullable bigint, soft ref | Originally used to derive vendor ownership via join (per Clarifications); superseded — see the `orders.vendor_id` amendment above and the frozen `order_items.vendor_id` (AUTH-001) |
 | `product_name`/`variant_name`/`sku`/`unit_price`/`unit_discount`/`tax_amount`/`quantity`/`line_total` | — | Immutable snapshot fields, frozen at placement |
 
 ### OrderAddress / OrderStatusHistory / OrderNote (unchanged)

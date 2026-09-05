@@ -49,6 +49,12 @@ creation (1 row) — a partial success (e.g. inventory reserved for vendor A
 but order creation fails for vendor B) is not acceptable; the whole
 checkout rolls back (REQ-079-002).
 
+> **Amendment 2026-09-05: `orders.vendor_id` added.** After implementation the
+> per-vendor-group order gained an explicit `orders.vendor_id` column (nullable
+> FK → `vendors`, `nullOnDelete`, index `(tenant_id, vendor_id)`), stamped by
+> checkout and used as the vendor-surface scoping key and the Admin/Tenant
+> `vendor_id` list filter. See `data-model.md` § Relationships for the details.
+
 **Scale/Scope**: Restructures `Modules/Order` (CheckoutService, Order model,
 User-guard controller/routes), `Modules/Invoice` (issuance trigger and
 `Order↔Invoice` link), `Modules/Payment` (initiation target), and touches

@@ -170,6 +170,10 @@ class CheckoutService extends BaseService implements CheckoutServiceInterface
             $orders = [];
             $index = 0;
             foreach ($groupAllocations as $groupKey => $groupTotals) {
+                // Group key is the vendor id, or 'tenant' for lines whose
+                // product has no vendor (platform/tenant-owned).
+                $vendorId = $groupKey === 'tenant' ? null : (int) $groupKey;
+
                 $orders[] = $this->createOrderWithReservations(
                     $userId,
                     $tenantId,
@@ -179,6 +183,7 @@ class CheckoutService extends BaseService implements CheckoutServiceInterface
                     $groups[$groupKey],
                     $groupTotals,
                     $checkoutData,
+                    $vendorId,
                 );
                 $index++;
             }
@@ -594,6 +599,9 @@ class CheckoutService extends BaseService implements CheckoutServiceInterface
      * here — the order is created with its full grand total as the payable
      * and external amounts, and attachTenders() lowers `external_payment_due`
      * once every order exists and the cart-level tenders can be split.
+     *
+     * `$vendorId` is the group's vendor (NULL for the 'tenant' group) and is
+     * written to `orders.vendor_id` — the order-level ownership snapshot.
      */
     protected function createOrderWithReservations(
         int $userId,
@@ -604,6 +612,7 @@ class CheckoutService extends BaseService implements CheckoutServiceInterface
         $cartItems,
         array $totals,
         array $checkoutData,
+        ?int $vendorId = null,
     ): Order {
         $couponId = $cart->coupon_id;
         $couponCode = $cart->coupon_code;
@@ -612,6 +621,7 @@ class CheckoutService extends BaseService implements CheckoutServiceInterface
         $order = Order::create([
             'tenant_id' => $tenantId,
             'user_id' => $userId,
+            'vendor_id' => $vendorId,
             'order_number' => $orderNumber,
             'status' => OrderStatus::PENDING,
             'currency_id' => $cart->currency_id,
@@ -641,8 +651,10 @@ class CheckoutService extends BaseService implements CheckoutServiceInterface
             // Immutable vendor-ownership snapshot (AUTH-001): Refund and
             // other downstream modules must authorize/report from this
             // frozen value, not from a live join to the mutable/deletable
-            // Product row.
-            $vendorId = $item->variant?->product?->vendor_id
+            // Product row. Lines always agree with the order's vendor; the
+            // product lookup is only a fallback for the tenant group.
+            $lineVendorId = $vendorId
+                ?? $item->variant?->product?->vendor_id
                 ?? Product::whereKey($productId)->value('vendor_id');
 
             OrderItem::create([
@@ -650,7 +662,7 @@ class CheckoutService extends BaseService implements CheckoutServiceInterface
                 'tenant_id' => $tenantId,
                 'variant_id' => $item->variant_id,
                 'product_id' => $productId,
-                'vendor_id' => $vendorId,
+                'vendor_id' => $lineVendorId,
                 'product_name' => $item->variant?->product?->name ?? $item->product_name ?? '',
                 'variant_name' => $item->variant?->name ?? '',
                 'sku' => $item->variant?->sku ?? $item->sku ?? '',

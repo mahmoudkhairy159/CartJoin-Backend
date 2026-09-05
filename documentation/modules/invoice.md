@@ -311,9 +311,11 @@ Runs the placement atomically, then payment outside the transaction:
    first order of a month) plus one sargable `COUNT` on `(tenant_id, created_at)` for the
    current month, and hands out `sequence+1 … +N`. This is Order's
    `unique(tenant_id, order_number)` being protected — see [order.md](order.md) §11.
-8. **Create one immutable snapshot per group** — `Order` + per-line `OrderItem` (copies
-   name/sku/price/image and freezes `vendor_id` at placement time, which is what the whole
-   vendor read surface later scopes on — AUTH-001) + `OrderAddress` (billing + shipping,
+8. **Create one immutable snapshot per group** — `Order` (stamped with the group's
+   `orders.vendor_id` since 2026-09-05 — `NULL` for the `tenant` group; this is what the
+   vendor order surface scopes on) + per-line `OrderItem` (copies name/sku/price/image and
+   freezes `vendor_id` at placement time, falling back to the order's `vendor_id` so it is
+   always populated — AUTH-001, governs line-level redaction) + `OrderAddress` (billing + shipping,
    same payload for every group) + inventory reservation
    (`InventoryServiceInterface::reserve(variantId, qty, $order, tenantId)` per line).
    Tender columns start at `payable_total = grand_total`,

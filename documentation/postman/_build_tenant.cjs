@@ -671,12 +671,12 @@ const collection = {
       item('Delete Product Price', req('DELETE', 'product-prices/:product_price', { v: { product_price: '1' } }))
     ], 'Per-variant price tiers (Modules/Pricing). The tenant surface lists ONLY tenant-owned rows: vendor_id IS NULL is forced from auth context, never from the request. Guard auth:tenant-api; permissions pricing.product-prices.{show,create,update,destroy}. type int enum: 1=regular, 2=wholesale, 3=member. price is decimal(10,2) >= 0; min_quantity >= 1 is the tier threshold. start_at/end_at form a validity window (both nullable = always valid) — the `active` list filter tests that window, there is no is_active column; minQty matches rows whose min_quantity <= value. Tenant-scoped endpoint. Cross-tenant resource access returns 404, not 403.'),
     folder('Orders', [
-      item('List Orders', req('GET', 'orders', { query: [['search', '', true], ['status', '', true], ['paymentStatus', '', true], ['shippingStatus', '', true], ['userId', '', true], ['currencyId', '', true], ['couponId', '', true], ['vendorId', '', true], ['amountRange', '', true], ['dateRange', '', true]] })),
+      item('List Orders', req('GET', 'orders', { query: [['search', '', true], ['status', '', true], ['paymentStatus', '', true], ['shippingStatus', '', true], ['userId', '', true], ['currencyId', '', true], ['couponId', '', true], ['vendorId', '', true], ['vendor_id', '1', true], ['amountRange', '', true], ['dateRange', '', true]] })),
       item('Show Order', req('GET', 'orders/:id', { v: { id: '1' } })),
       item('Update Order Status', req('PUT', 'orders/:id/status', { v: { id: '1' }, body: { status: 'processing', comment: 'Picked and packed' } })),
       item('Cancel Order', req('POST', 'orders/:id/cancel', { v: { id: '1' }, body: { reason: 'Customer changed their mind' } })),
       item('Add Order Note', req('POST', 'orders/:id/notes', { v: { id: '1' }, body: { body: 'Customer requested delivery after 5pm.', is_internal: true } })),
-      item('Export Orders', req('GET', 'orders/export', { query: [['search', '', true], ['status', '', true], ['paymentStatus', '', true], ['shippingStatus', '', true], ['userId', '', true], ['currencyId', '', true], ['couponId', '', true], ['vendorId', '', true], ['amountRange', '', true], ['dateRange', '', true]] }))
+      item('Export Orders', req('GET', 'orders/export', { query: [['search', '', true], ['status', '', true], ['paymentStatus', '', true], ['shippingStatus', '', true], ['userId', '', true], ['currencyId', '', true], ['couponId', '', true], ['vendorId', '', true], ['vendor_id', '1', true], ['amountRange', '', true], ['dateRange', '', true]] }))
     ], [
       'The tenant storefront order book (Modules/Order). Guard: tenant-api; permissions',
       'orders.show (list/show), orders.update_status, orders.cancel, orders.add_note, orders.export.',
@@ -693,8 +693,12 @@ const collection = {
       '(required, max 5000) + is_internal (boolean, defaults true) and returns 201.',
       '',
       'Filters (OrderFilter): search (order number, coupon code, customer name/email/phone),',
-      'status, paymentStatus, shippingStatus, userId, currencyId, couponId, vendorId,',
+      'status, paymentStatus, shippingStatus, userId, currencyId, couponId, vendor_id / vendorId',
+      '(orders owned by that vendor — matches orders.vendor_id directly, added 2026-09-05),',
       'amountRange[min,max], dateRange[from,to] — array-style pairs for the two ranges.',
+      'Every order belongs to at most one vendor (checkout creates one order per vendor group);',
+      'list and show eager-load vendor and the resource exposes vendor_id (NULL = tenant-owned',
+      'products) plus an embedded vendor {id, name, slug} object.',
       'Pagination is FIXED at 15/page: the controller does not read per_page on this surface.',
       'Export accepts the same filters and returns { job_id } for the queued export job.',
       '',

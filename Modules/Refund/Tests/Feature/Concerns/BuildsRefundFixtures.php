@@ -28,11 +28,12 @@ trait BuildsRefundFixtures
         $this->tenantId = (int) $this->tenant->id;
     }
 
-    protected function createOrder(string $grandTotal, ?int $userId = null): Order
+    protected function createOrder(string $grandTotal, ?int $userId = null, ?int $vendorId = null): Order
     {
         return Order::factory()->create([
             'tenant_id' => $this->tenantId,
             'user_id' => $userId ?? User::factory()->create()->id,
+            'vendor_id' => $vendorId,
             'currency_id' => 1,
             'grand_total' => $grandTotal,
             'payment_status' => OrderPaymentStatus::PAID->value,

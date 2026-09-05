@@ -30,7 +30,7 @@ flowchart TD
   D -->|pass| E[Validate addresses + resolve shipping cost]
   E --> F[Calculate server-side totals bcmath + loyalty adjustment]
   F --> G[Group items by vendor — allocate discounts/tax/shipping exactly]
-  G --> H[Per group: create Order pending + snapshot items/addresses + reserve inventory]
+  G --> H[Per group: create Order pending with orders.vendor_id = group vendor + snapshot items/addresses + reserve inventory]
   H --> I[Redeem coupon once — refusal aborts everything]
   I --> J[Issue umbrella invoice — orders.invoice_id set]
   J --> K[Clear cart + fire OrderPlaced afterCommit]

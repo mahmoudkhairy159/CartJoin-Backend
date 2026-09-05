@@ -85,12 +85,17 @@ class VendorOrderScopingTest extends TestCase
             'is_active' => true,
         ]);
 
-        // Create a multi-vendor order
+        // Fixture order OWNED by vendor A (orders.vendor_id is the order-level
+        // ownership snapshot — checkout creates one order per vendor). It also
+        // carries a stray vendor-B line so the defence-in-depth line redaction
+        // (items eager-load constrained to order_items.vendor_id) is exercised
+        // independently of the order-level scope.
         $user = User::factory()->create();
 
         $this->multiVendorOrder = Order::create([
             'tenant_id' => $this->tenant->id,
             'user_id' => $user->id,
+            'vendor_id' => $this->vendorA->id,
             'order_number' => '001-202601-00010',
             'status' => OrderStatus::PROCESSING,
             'currency_id' => 1,
@@ -163,10 +168,11 @@ class VendorOrderScopingTest extends TestCase
 
     public function test_cross_vendor_access_returns_404(): void
     {
-        // Vendor B must not be able to read an order it has no lines in.
+        // Vendor B must not be able to read an order it does not own.
         // Asserted through the real service entry point the controller uses
         // (the former `ensureVendorOwnsOrderItems()` reflection hook is gone —
-        // ownership is now enforced inside `findOneForVendor()` itself).
+        // ownership is now enforced inside `findOneForVendor()` itself, via
+        // `orders.vendor_id`).
         $this->expectException(ModelNotFoundException::class);
 
         $orders = $this->app->make(OrderServiceInterface::class);
@@ -174,6 +180,7 @@ class VendorOrderScopingTest extends TestCase
         $orderOnlyA = Order::create([
             'tenant_id' => $this->tenant->id,
             'user_id' => User::factory()->create()->id,
+            'vendor_id' => $this->vendorA->id,
             'order_number' => '001-202601-00020',
             'status' => OrderStatus::PROCESSING,
             'currency_id' => 1,
@@ -220,7 +227,7 @@ class VendorOrderScopingTest extends TestCase
     {
         $orders = $this->app->make(OrderServiceInterface::class);
 
-        // Vendor A can reach the multi-vendor order — it owns a line in it.
+        // Vendor A can reach the fixture order — orders.vendor_id is A.
         $order = $orders->findOneForVendor(
             (int) $this->tenant->id,
             (int) $this->vendorA->id,
@@ -228,6 +235,59 @@ class VendorOrderScopingTest extends TestCase
         );
 
         $this->assertSame((int) $this->multiVendorOrder->id, (int) $order->id);
+        $this->assertSame((int) $this->vendorA->id, (int) $order->vendor_id);
+    }
+
+    // -----------------------------------------------------------------
+    // orders.vendor_id is the source of truth for vendor visibility: a
+    // stray line snapshot for another vendor does NOT grant that vendor
+    // access to an order it does not own.
+    // -----------------------------------------------------------------
+
+    public function test_show_is_scoped_by_orders_vendor_id_not_by_line_snapshots(): void
+    {
+        $orders = $this->app->make(OrderServiceInterface::class);
+
+        // Sanity: vendor B has a line on the fixture order …
+        $this->assertTrue(
+            OrderItem::where('order_id', $this->multiVendorOrder->id)
+                ->where('vendor_id', $this->vendorB->id)
+                ->exists(),
+        );
+
+        // … but the order belongs to vendor A, so B gets 404.
+        $this->expectException(ModelNotFoundException::class);
+        $orders->findOneForVendor(
+            (int) $this->tenant->id,
+            (int) $this->vendorB->id,
+            (int) $this->multiVendorOrder->id,
+        );
+    }
+
+    public function test_index_is_scoped_by_orders_vendor_id_not_by_line_snapshots(): void
+    {
+        $this->actingAs($this->vendorAdminB, 'vendor-api');
+
+        $response = $this->getJson('/api/vendor/v1/orders', [
+            'X-Tenant-ID' => $this->tenant->id,
+        ]);
+
+        $response->assertOk();
+
+        $returnedIds = collect($response->json('data'))->pluck('id')->map(fn ($id) => (int) $id);
+
+        $this->assertNotContains(
+            (int) $this->multiVendorOrder->id,
+            $returnedIds->all(),
+            'A stray line snapshot must not surface an order owned by another vendor.',
+        );
+    }
+
+    public function test_vendor_order_resource_exposes_vendor_id(): void
+    {
+        $data = (new OrderResource($this->multiVendorOrder->fresh()))->toArray(request());
+
+        $this->assertSame((int) $this->vendorA->id, (int) $data['vendor_id']);
     }
 
     // -----------------------------------------------------------------
@@ -286,7 +346,7 @@ class VendorOrderScopingTest extends TestCase
         $row = collect($response->json('data'))
             ->firstWhere('id', (int) $this->multiVendorOrder->id);
 
-        $this->assertNotNull($row, 'Vendor A should see the shared multi-vendor order in its list.');
+        $this->assertNotNull($row, 'Vendor A should see its own order in its list.');
 
         $skus = collect($row['items'] ?? [])->pluck('sku')->all();
         $this->assertContains(
@@ -397,7 +457,7 @@ class VendorOrderScopingTest extends TestCase
         );
     }
 
-    public function test_vendor_index_returns_only_orders_containing_own_items(): void
+    public function test_vendor_index_returns_only_orders_owned_by_vendor(): void
     {
         // An order belonging exclusively to vendor B.
         $productB = Product::where('vendor_id', $this->vendorB->id)->first();
@@ -406,6 +466,7 @@ class VendorOrderScopingTest extends TestCase
         $orderOnlyB = Order::create([
             'tenant_id' => $this->tenant->id,
             'user_id' => User::factory()->create()->id,
+            'vendor_id' => $this->vendorB->id,
             'order_number' => '001-202601-00030',
             'status' => OrderStatus::PROCESSING,
             'currency_id' => 1,
@@ -446,10 +507,10 @@ class VendorOrderScopingTest extends TestCase
 
         $returnedIds = collect($response->json('data'))->pluck('id')->map(fn ($id) => (int) $id);
 
-        // Vendor A owns an item in the multi-vendor order …
+        // Vendor A owns the fixture order (orders.vendor_id = A) …
         $this->assertContains((int) $this->multiVendorOrder->id, $returnedIds->all());
 
-        // … and owns nothing in vendor B's order. A filter key with no
+        // … and does not own vendor B's order. A filter key with no
         // matching OrderFilter method is silently dropped by EloquentFilter,
         // which previously leaked the tenant's entire order book here.
         $this->assertNotContains((int) $orderOnlyB->id, $returnedIds->all());

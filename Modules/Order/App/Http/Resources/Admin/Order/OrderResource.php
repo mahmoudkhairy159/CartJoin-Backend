@@ -15,6 +15,12 @@ class OrderResource extends JsonResource
             'id' => $this->id,
             'tenant_id' => $this->tenant_id,
             'user_id' => $this->user_id,
+            'vendor_id' => $this->vendor_id,
+            'vendor' => $this->whenLoaded('vendor', fn () => $this->vendor ? [
+                'id' => $this->vendor->id,
+                'name' => $this->vendor->name,
+                'slug' => $this->vendor->slug,
+            ] : null),
             'order_number' => $this->order_number,
             'status' => $this->status?->value,
             'status_label' => $this->status?->label(),

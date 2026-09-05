@@ -8,9 +8,12 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Modules\Order\App\Enums\OrderStatus;
 use Modules\Order\App\Enums\PaymentStatus;
 use Modules\Order\App\Enums\ShippingStatus;
+use Modules\Order\App\Http\Resources\Admin\Order\OrderResource as AdminOrderResource;
+use Modules\Order\App\Http\Resources\Tenant\Order\OrderResource as TenantOrderResource;
 use Modules\Order\App\Models\Order;
 use Modules\Tenant\App\Models\Tenant;
 use Modules\User\App\Models\User;
+use Modules\Vendor\App\Models\Vendor;
 use Tests\TestCase;
 
 /**
@@ -85,5 +88,45 @@ class OrderControllerTest extends TestCase
         ]);
 
         $response->assertUnauthorized();
+    }
+
+    // -----------------------------------------------------------------
+    // orders.vendor_id: admin / tenant resources expose the owning vendor
+    // -----------------------------------------------------------------
+
+    public function test_admin_and_tenant_order_resources_expose_vendor_id_and_vendor(): void
+    {
+        $vendor = Vendor::factory()->create();
+        $this->order->forceFill(['vendor_id' => $vendor->id])->save();
+
+        $order = Order::with('vendor')->findOrFail($this->order->id);
+
+        foreach ([new AdminOrderResource($order), new TenantOrderResource($order)] as $resource) {
+            $data = $resource->toArray(request());
+
+            $this->assertSame((int) $vendor->id, (int) $data['vendor_id']);
+            $this->assertSame((int) $vendor->id, (int) $data['vendor']['id']);
+            $this->assertArrayHasKey('name', $data['vendor']);
+            $this->assertArrayHasKey('slug', $data['vendor']);
+        }
+    }
+
+    public function test_tenant_owned_order_serializes_null_vendor(): void
+    {
+        $order = Order::with('vendor')->findOrFail($this->order->id);
+
+        $data = (new AdminOrderResource($order))->toArray(request());
+
+        $this->assertNull($data['vendor_id']);
+        $this->assertNull($data['vendor']);
+    }
+
+    public function test_vendor_relation_round_trips_both_directions(): void
+    {
+        $vendor = Vendor::factory()->create();
+        $this->order->forceFill(['vendor_id' => $vendor->id])->save();
+
+        $this->assertSame((int) $vendor->id, (int) $this->order->fresh()->vendor->id);
+        $this->assertTrue($vendor->orders()->whereKey($this->order->id)->exists());
     }
 }
