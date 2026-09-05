@@ -42,6 +42,8 @@ use Modules\Product\App\Models\Product;
 use Modules\Shipping\App\Contracts\ShippingCalculatorServiceInterface;
 use Modules\Wallet\App\Contracts\WalletCheckoutInterface;
 use Modules\Wallet\App\DTOs\Checkout\WalletAttachOrderData;
+use Modules\Wallet\App\DTOs\Checkout\WalletAttachOrdersData;
+use Modules\Wallet\App\DTOs\Checkout\WalletOrderTenderLeg;
 use Modules\Wallet\App\Support\SourceEventKeyBuilder;
 
 class CheckoutService extends BaseService implements CheckoutServiceInterface
@@ -92,15 +94,17 @@ class CheckoutService extends BaseService implements CheckoutServiceInterface
      * non-failed Payment (if any) mapped into `payment`, and never
      * re-initiates payment.
      *
-     * Wallet/GiftCard/Loyalty tender attachment is a known, documented
-     * interim limitation: it still attaches to a single order (the first
-     * group created) rather than the invoice, because
-     * WalletCheckoutInterface/GiftCardCheckoutInterface/
-     * LoyaltyCheckoutInterface all key off a single order_id today.
-     * Redesigning those three contracts to be invoice-aware is explicitly
-     * out of scope for this feature (spec 079 decision, 2026-09-04). The
-     * loyalty *discount* itself, however, IS allocated proportionally across
-     * every group's grand total (see allocateGroupTotals()).
+     * Wallet / GiftCard / Loyalty tenders are cart-level authorisations that
+     * checkout freezes into **per-order legs** (see attachTenders()): each
+     * order receives a share proportional to its own payable remainder, with
+     * an exact-sum guarantee, so that every downstream per-order path —
+     * capture/consume on confirmation, release on cancel/fail, refund
+     * restoration, commission and settlement off `external_payment_due` —
+     * is correct for every vendor's order, not just the first one. The
+     * loyalty *discount* is likewise allocated per group inside
+     * allocateGroupTotals(). A single-vendor checkout (N = 1) attaches each
+     * tender to its one order through the producers' original single-order
+     * entry points, unchanged.
      */
     public function checkout(int $userId, int $tenantId, string $idempotencyKey, array $checkoutData): CheckoutResult
     {
@@ -175,12 +179,13 @@ class CheckoutService extends BaseService implements CheckoutServiceInterface
                     $groups[$groupKey],
                     $groupTotals,
                     $checkoutData,
-                    // Wallet/GiftCard/Loyalty attach only to the first
-                    // group's order — see method docblock.
-                    attachTenders: $index === 0,
                 );
                 $index++;
             }
+
+            // Step 6 (cont.): freeze the cart-level Wallet / GiftCard /
+            // Loyalty authorisations into per-order legs across ALL orders.
+            $this->attachTenders($tenantId, $userId, $cart, $orders, array_values($groupAllocations), $idempotencyKey);
 
             // Step 7: redeem the (cart-wide) coupon exactly once, keyed to the
             // first order. Re-validates eligibility; a refusal aborts the
@@ -405,7 +410,11 @@ class CheckoutService extends BaseService implements CheckoutServiceInterface
      *
      * @param  array<int|string, Collection>  $groups
      * @param  array{subtotal: string, discount_total: string, line_discount_total: string, coupon_discount: string, loyalty_adjustment: string, tax_total: string, shipping_total: string, grand_total: string}  $cartTotals
-     * @return array<int|string, array{subtotal: string, discount_total: string, coupon_discount: string, tax_total: string, shipping_total: string, grand_total: string}>
+     *                                                                                                                                                                                                                         `loyalty_adjustment` is the group's share of the cart-wide loyalty
+     *                                                                                                                                                                                                                         value (already folded into `discount_total`); attachTenders() uses it
+     *                                                                                                                                                                                                                         to weight the split of the loyalty *points* reservation so points and
+     *                                                                                                                                                                                                                         value land on the same orders.
+     * @return array<int|string, array{subtotal: string, discount_total: string, coupon_discount: string, tax_total: string, shipping_total: string, grand_total: string, loyalty_adjustment: string}>
      */
     protected function allocateGroupTotals(array $groups, array $cartTotals): array
     {
@@ -465,6 +474,7 @@ class CheckoutService extends BaseService implements CheckoutServiceInterface
                 'tax_total' => $groupTaxes[$key],
                 'shipping_total' => $shippingShares[$key],
                 'grand_total' => $this->clampNegative(bcsub($preLoyaltyGrands[$key], $loyaltyShares[$key], 2)),
+                'loyalty_adjustment' => $loyaltyShares[$key],
             ];
         }
 
@@ -580,9 +590,10 @@ class CheckoutService extends BaseService implements CheckoutServiceInterface
      * 079-multi-vendor-checkout: `$cartItems` is one vendor group's items,
      * not the whole cart, and `$totals` is that group's own allocated share
      * (see `allocateGroupTotals()`). `$orderNumber` comes from the batch
-     * handed out by `generateOrderNumbers()`. `$attachTenders` gates
-     * Wallet/GiftCard/Loyalty attachment — see `checkout()`'s docblock for
-     * why this stays scoped to a single group's order for now.
+     * handed out by `generateOrderNumbers()`. Tender attachment is NOT done
+     * here — the order is created with its full grand total as the payable
+     * and external amounts, and attachTenders() lowers `external_payment_due`
+     * once every order exists and the cart-level tenders can be split.
      */
     protected function createOrderWithReservations(
         int $userId,
@@ -593,7 +604,6 @@ class CheckoutService extends BaseService implements CheckoutServiceInterface
         $cartItems,
         array $totals,
         array $checkoutData,
-        bool $attachTenders = true,
     ): Order {
         $couponId = $cart->coupon_id;
         $couponCode = $cart->coupon_code;
@@ -671,37 +681,243 @@ class CheckoutService extends BaseService implements CheckoutServiceInterface
             );
         }
 
-        // 079-multi-vendor-checkout: Wallet/GiftCard/Loyalty attach to a
-        // single order only (see checkout()'s docblock — a known, deferred
-        // interim limitation, not a bug). $attachTenders is false for every
-        // group after the first.
-        if ($attachTenders) {
-            $giftCards = $this->container->make(GiftCardCheckoutInterface::class);
-            $applications = $giftCards->cartApplications($tenantId, (int) $cart->id);
-            if ($applications->isNotEmpty()) {
-                $result = $giftCards->reserve(
-                    $tenantId,
-                    (int) $order->currency_id,
-                    (string) $order->payable_total,
-                    $applications->map(fn ($application) => new GiftCardApplicationData(
-                        (string) $application->giftCard->public_id,
-                        (string) $application->requested_amount,
-                    ))->all(),
-                    'order:'.$order->id.':'.$idempotencyKey,
-                    (int) $cart->id,
-                    (int) $order->id,
-                );
-                $order->forceFill([
-                    'gift_card_total' => bcsub((string) $order->payable_total, $result->externalRemainder, 2),
-                    'external_payment_due' => $result->externalRemainder,
-                ])->save();
-            }
+        return $order;
+    }
 
-            $this->attachLoyaltyReservation($tenantId, (int) $cart->id, (int) $order->id);
-            $this->attachWalletReservation($order, $cart, $idempotencyKey);
+    // ---------------------------------------------------------------------
+    // Tender attachment: cart-level authorisations → per-order legs
+    // ---------------------------------------------------------------------
+
+    /**
+     * Freeze the buyer's cart-level Wallet / GiftCard / Loyalty authorisations
+     * onto the N orders just created.
+     *
+     * Waterfall per order (identical to the single-order semantics each
+     * producer was built for): `payable_total = grand_total` (the loyalty
+     * *discount* is already inside it) → gift cards reduce it → Wallet
+     * reduces what is left → `external_payment_due` is what the gateway
+     * charges. Each tender is split across orders proportionally to that
+     * order's remaining payable at its step, capped at it, with the exact-sum
+     * guarantee of allocateProportionally(), so:
+     *
+     *  - SUM(order.gift_card_total) == what GiftCard actually reserved,
+     *  - SUM(order.wallet_total)   == the cart's Wallet hold (else Wallet
+     *    refuses the split — the same tender-mismatch conflict the single-
+     *    order path raises when a hold has gone stale),
+     *  - every order's `external_payment_due` is its true gateway share, so
+     *    a vendor's commission/settlement basis is no longer skewed by a
+     *    tender that happened to land entirely on the first order.
+     *
+     * Order of application also matters for refunds: a refund on ANY child
+     * order can now restore that order's own gift-card / wallet legs, where
+     * before only the first order carried any.
+     *
+     * N = 1 keeps the producers' original single-order entry points so the
+     * common case is byte-for-byte the pre-existing behaviour.
+     *
+     * @param  list<Order>  $orders  In the same order as `$groupAllocations`.
+     * @param  list<array{grand_total: string, loyalty_adjustment: string}>  $groupAllocations
+     */
+    protected function attachTenders(int $tenantId, int $userId, Cart $cart, array $orders, array $groupAllocations, string $idempotencyKey): void
+    {
+        $this->attachGiftCardTenders($tenantId, $cart, $orders, $idempotencyKey);
+        $this->attachLoyaltyTenders($tenantId, $cart, $orders, $groupAllocations);
+        $this->attachWalletTenders($tenantId, $userId, $cart, $orders, $idempotencyKey);
+    }
+
+    /**
+     * Gift cards: the cart's applications carry one `requested_amount` per
+     * card. Capacity G = min(Σ requested, Σ payable) is allocated across
+     * orders by payable share (capped at each order's payable); each order
+     * then reserves its share against the cards' *remaining* requested
+     * amounts, in card order, through GiftCard's own per-order reserve() —
+     * the producer needs no change. What a card actually yields can be less
+     * than planned (stale application, card partly drained elsewhere); the
+     * order records what was really reserved, and the shortfall simply
+     * stays in that order's `external_payment_due`, exactly as it would on
+     * a single-order checkout.
+     *
+     * @param  list<Order>  $orders
+     */
+    protected function attachGiftCardTenders(int $tenantId, Cart $cart, array $orders, string $idempotencyKey): void
+    {
+        try {
+            $giftCards = $this->container->make(GiftCardCheckoutInterface::class);
+        } catch (BindingResolutionException) {
+            return; // GiftCard module is optional
         }
 
-        return $order;
+        $applications = $giftCards->cartApplications($tenantId, (int) $cart->id);
+        if ($applications->isEmpty()) {
+            return;
+        }
+
+        // Remaining requested amount per card, keyed by public id; card
+        // order is the buyer's application order and stays stable.
+        $remaining = [];
+        $publicIdByCardId = [];
+        foreach ($applications as $application) {
+            $publicId = (string) $application->giftCard->public_id;
+            $remaining[$publicId] = (string) $application->requested_amount;
+            $publicIdByCardId[(int) $application->gift_card_id] = $publicId;
+        }
+
+        $payables = array_map(static fn (Order $order): string => (string) $order->payable_total, $orders);
+        $requestedTotal = array_reduce($remaining, static fn (string $c, string $v): string => bcadd($c, $v, 2), '0.00');
+        $payableTotal = array_reduce($payables, static fn (string $c, string $v): string => bcadd($c, $v, 2), '0.00');
+        $capacity = bccomp($requestedTotal, $payableTotal, 2) < 0 ? $requestedTotal : $payableTotal;
+
+        if (bccomp($capacity, '0.00', 2) <= 0) {
+            return;
+        }
+
+        $shares = count($orders) === 1
+            ? [$payables[0]]
+            : $this->allocateProportionally($payables, $capacity, $payables);
+
+        foreach ($orders as $index => $order) {
+            $share = $shares[$index];
+            if (bccomp($share, '0.00', 2) <= 0) {
+                continue;
+            }
+
+            $legApplications = [];
+            foreach ($remaining as $publicId => $amount) {
+                if (bccomp($amount, '0.00', 2) > 0) {
+                    $legApplications[] = new GiftCardApplicationData($publicId, $amount);
+                }
+            }
+            if ($legApplications === []) {
+                break; // every card's requested amount is used up
+            }
+
+            $result = $giftCards->reserve(
+                $tenantId,
+                (int) $order->currency_id,
+                $share,
+                $legApplications,
+                'order:'.$order->id.':'.$idempotencyKey,
+                (int) $cart->id,
+                (int) $order->id,
+            );
+
+            foreach ($result->reservations as $reservation) {
+                $publicId = $publicIdByCardId[(int) $reservation->gift_card_id] ?? null;
+                if ($publicId !== null) {
+                    $remaining[$publicId] = $this->clampNegative(bcsub($remaining[$publicId], (string) $reservation->amount, 2));
+                }
+            }
+
+            $reserved = bcadd((string) $result->reservedTotal, '0', 2);
+            $order->forceFill([
+                'gift_card_total' => $reserved,
+                'external_payment_due' => $this->clampNegative(bcsub((string) $order->payable_total, $reserved, 2)),
+            ])->save();
+        }
+    }
+
+    /**
+     * Loyalty: the *value* was already split per group by
+     * allocateGroupTotals(); here the *points reservation* follows it, so
+     * consume() on each order debits exactly the points that order's
+     * discount represents. N = 1 uses the original attachOrder().
+     *
+     * @param  list<Order>  $orders
+     * @param  list<array{loyalty_adjustment: string}>  $groupAllocations
+     */
+    protected function attachLoyaltyTenders(int $tenantId, Cart $cart, array $orders, array $groupAllocations): void
+    {
+        if (count($orders) === 1) {
+            $this->attachLoyaltyReservation($tenantId, (int) $cart->id, (int) $orders[0]->id);
+
+            return;
+        }
+
+        if (! interface_exists(LoyaltyCheckoutInterface::class)) {
+            return;
+        }
+
+        $legs = [];
+        foreach ($orders as $index => $order) {
+            $legs[] = [
+                'order_id' => (int) $order->id,
+                'value' => (string) ($groupAllocations[$index]['loyalty_adjustment'] ?? '0.00'),
+            ];
+        }
+
+        try {
+            $this->container->make(LoyaltyCheckoutInterface::class)->attachOrders($tenantId, (int) $cart->id, $legs);
+        } catch (BindingResolutionException) {
+            // Loyalty module is disabled; checkout remains available.
+        }
+    }
+
+    /**
+     * Wallet: the cart hold is split across orders proportionally to each
+     * order's post-gift-card `external_payment_due`, capped at it. If the
+     * hold exceeds what the orders can absorb (it went stale — e.g. a gift
+     * card was applied after Wallet was reserved) the legs cannot sum to
+     * the hold and Wallet raises the same tender-mismatch conflict the
+     * single-order path does; the buyer re-applies Wallet. N = 1 uses the
+     * original attachOrder() path.
+     *
+     * @param  list<Order>  $orders
+     */
+    protected function attachWalletTenders(int $tenantId, int $userId, Cart $cart, array $orders, string $idempotencyKey): void
+    {
+        if (count($orders) === 1) {
+            $this->attachWalletReservation($orders[0], $cart, $idempotencyKey);
+
+            return;
+        }
+
+        try {
+            $wallet = $this->container->make(WalletCheckoutInterface::class);
+        } catch (BindingResolutionException) {
+            return; // Wallet module is optional
+        }
+
+        $walletAmount = $wallet->activeAdjustmentForCart($tenantId, (int) $cart->id);
+        if (bccomp($walletAmount, '0.00', 2) <= 0) {
+            return;
+        }
+
+        $remainders = array_map(static fn (Order $order): string => (string) $order->external_payment_due, $orders);
+        $shares = $this->allocateProportionally($remainders, $walletAmount, $remainders);
+
+        $legs = [];
+        $canonical = [];
+        foreach ($orders as $index => $order) {
+            $external = $this->clampNegative(bcsub($remainders[$index], $shares[$index], 2));
+            $legs[] = new WalletOrderTenderLeg(
+                orderId: (int) $order->id,
+                eligibleRemainder: $remainders[$index],
+                walletAmount: $shares[$index],
+                externalAmount: $external,
+            );
+            $canonical[] = "{$order->id}:{$remainders[$index]}:{$shares[$index]}:{$external}";
+        }
+
+        $splitKey = 'order-wallet-split:'.$tenantId.':'.(int) $cart->id.':'.$idempotencyKey;
+
+        $wallet->attachOrders(new WalletAttachOrdersData(
+            tenantId: $tenantId,
+            userId: $userId,
+            cartId: (int) $cart->id,
+            currencyId: (int) $orders[0]->currency_id,
+            legs: $legs,
+            idempotencyKey: $splitKey,
+            payloadHash: SourceEventKeyBuilder::payloadHash("split|{$tenantId}|{$userId}|{$cart->id}|{$walletAmount}|".implode('|', $canonical)),
+            paymentAttemptKey: $idempotencyKey,
+            correlationId: $idempotencyKey,
+        ));
+
+        foreach ($orders as $index => $order) {
+            $order->forceFill([
+                'wallet_total' => $shares[$index],
+                'external_payment_due' => $this->clampNegative(bcsub($remainders[$index], $shares[$index], 2)),
+            ])->save();
+        }
     }
 
     /**

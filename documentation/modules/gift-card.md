@@ -105,6 +105,8 @@ Gift-card Product → Cart/Order → external Payment paid/captured → idempote
 
 Validate/preview → safe cart application reference → atomic reservation at order placement → consume after confirmation or release on failure/timeout → Payment charges only the remaining amount.
 
+Multi-vendor checkout: Invoice's `CheckoutService` splits the cart's gift-card capacity across the N vendor orders by payable share and calls the existing per-order `reserve()` once per order with the cards' *remaining* requested amounts — so each order carries its own reservations (`gift_card_reservations.order_id`), and `consumeOrder` / `releaseOrder` / `restoreRefund` keep working per order unchanged. No producer-side change was needed for this.
+
 ### Refund
 
 Refund determines original-tender allocation → GiftCard restores the eligible card-funded share exactly once with compensating credits. Refund-to-store-credit is sent to Wallet.

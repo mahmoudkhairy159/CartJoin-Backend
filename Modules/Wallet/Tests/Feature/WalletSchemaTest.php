@@ -82,7 +82,9 @@ final class WalletSchemaTest extends TestCase
             'expires_at', 'captured_at', 'released_at', 'expired_at', 'release_reason',
         ]));
 
-        $this->assertSame(4, count(WalletHoldStatus::cases()));
+        // ACTIVE, CAPTURED, RELEASED, EXPIRED + SPLIT (a cart hold divided into
+        // per-order child holds by a multi-vendor checkout).
+        $this->assertSame(5, count(WalletHoldStatus::cases()));
     }
 
     public function test_workflow_tables_exist(): void

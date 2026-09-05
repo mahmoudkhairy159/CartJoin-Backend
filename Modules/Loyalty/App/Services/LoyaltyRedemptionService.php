@@ -187,6 +187,127 @@ final class LoyaltyRedemptionService implements LoyaltyCheckoutInterface
         }, 3);
     }
 
+    /**
+     * Multi-vendor checkout: divide the customer's single cart reservation
+     * into one child reservation per order that absorbed loyalty value, and
+     * move the parent to the terminal SPLIT status.
+     *
+     * Invariants preserved:
+     *  - SUM(child.reserved_points) === parent.reserved_points and
+     *    SUM(child.value_minor) === parent.value_minor (largest-remainder
+     *    integer allocation, weighted by each order's loyalty value), so
+     *    the account's `reserved_points` projection needs no change.
+     *  - Child lot allocations are carved FIFO out of the parent's rows,
+     *    per lot, so SUM(child allocations per lot) === parent allocation
+     *    for that lot and every lot's `reserved_points` needs no change.
+     *  - Each child is an ordinary ACTIVE reservation with `order_id` set;
+     *    consume() / releaseOrder() / refund restoration keep working per
+     *    order with no knowledge of the split.
+     *
+     * Lock order matches reserve(): account first, then the reservation.
+     *
+     * @param  list<array{order_id: int, value: string}>  $legs
+     */
+    public function attachOrders(int $tenantId, int $cartId, array $legs): void
+    {
+        $legs = $this->normalizeSplitLegs($legs);
+        if ($legs === []) {
+            return;
+        }
+
+        DB::transaction(function () use ($tenantId, $cartId, $legs): void {
+            $reservation = $this->reservations->findActiveForCart($tenantId, $cartId, lock: true);
+            if ($reservation === null) {
+                // Nothing reserved (no loyalty applied) or an idempotent
+                // replay after a successful split — either way, nothing to do.
+                return;
+            }
+
+            $this->accounts->lockById($tenantId, (int) $reservation->loyalty_account_id);
+            $reservation = $this->reservations->findByPublicId($tenantId, $reservation->public_id, lock: true)
+                ?? throw new LoyaltyStateConflictException(trans('loyalty::app.reservation_not_active'));
+            if ($reservation->status !== LoyaltyReservationStatus::ACTIVE) {
+                throw new LoyaltyStateConflictException(trans('loyalty::app.reservation_not_active'));
+            }
+
+            $weights = array_map(static fn (array $leg): int => Money::toMinor($leg['value']), $legs);
+            $pointShares = $this->largestRemainder((int) $reservation->reserved_points, $weights);
+            $valueShares = $this->largestRemainder((int) $reservation->value_minor, $weights);
+
+            // Parent lot allocations in FIFO (insertion) order; carved greedily
+            // so earlier children take earlier lots, exactly as a fresh
+            // reserveFromLots() would have.
+            $parentAllocations = $reservation->allocations()->orderBy('id')->get()->values();
+            $cursor = 0;
+            $lotRemaining = $parentAllocations->isNotEmpty() ? (int) $parentAllocations[0]->points : 0;
+
+            $childIds = [];
+
+            foreach ($legs as $index => $leg) {
+                $points = $pointShares[$index];
+                if ($points <= 0) {
+                    continue; // this order absorbed no loyalty points
+                }
+
+                $child = LoyaltyRedemptionReservation::query()->create([
+                    'tenant_id' => $tenantId,
+                    'public_id' => (string) Str::uuid(),
+                    'loyalty_account_id' => $reservation->loyalty_account_id,
+                    'cart_id' => $reservation->cart_id,
+                    'order_id' => $leg['order_id'],
+                    'program_version_id' => $reservation->program_version_id,
+                    'currency_id' => $reservation->currency_id,
+                    'requested_points' => $points,
+                    'reserved_points' => $points,
+                    'value_minor' => $valueShares[$index],
+                    'status' => LoyaltyReservationStatus::ACTIVE->value,
+                    'idempotency_key' => 'split:'.$reservation->id.':'.$leg['order_id'],
+                    'policy_checksum' => $reservation->policy_checksum,
+                    'expires_at' => $reservation->expires_at,
+                    'metadata' => ['parent_reservation_id' => (int) $reservation->id],
+                ]);
+
+                $need = $points;
+                while ($need > 0) {
+                    if ($cursor >= $parentAllocations->count()) {
+                        // Parent allocations do not cover its reserved points —
+                        // a projection drift this split must not paper over.
+                        throw new LoyaltyStateConflictException(trans('loyalty::app.reservation_not_active'));
+                    }
+                    if ($lotRemaining <= 0) {
+                        $cursor++;
+                        $lotRemaining = $cursor < $parentAllocations->count() ? (int) $parentAllocations[$cursor]->points : 0;
+
+                        continue;
+                    }
+
+                    $take = min($need, $lotRemaining);
+                    LoyaltyReservationAllocation::query()->create([
+                        'tenant_id' => $tenantId,
+                        'reservation_id' => $child->id,
+                        'point_lot_id' => $parentAllocations[$cursor]->point_lot_id,
+                        'points' => $take,
+                    ]);
+                    $need -= $take;
+                    $lotRemaining -= $take;
+                }
+
+                $childIds[] = (int) $child->id;
+            }
+
+            // Parent's points now live on its children: no account or lot
+            // projection change (children sum to the parent). SPLIT is
+            // terminal, so the expiry sweep and findActiveForCart skip it.
+            $reservation->update([
+                'status' => LoyaltyReservationStatus::SPLIT->value,
+                'metadata' => array_merge((array) ($reservation->metadata ?? []), [
+                    'split_into' => $childIds,
+                    'split_at' => now()->toIso8601String(),
+                ]),
+            ]);
+        }, 3);
+    }
+
     public function consume(int $tenantId, int $orderId, string $idempotencyKey, array $items = []): OrderLoyaltyRedemptionResult
     {
         return DB::transaction(function () use ($tenantId, $orderId, $idempotencyKey, $items): OrderLoyaltyRedemptionResult {
@@ -349,6 +470,74 @@ final class LoyaltyRedemptionService implements LoyaltyCheckoutInterface
                     }, 3);
                 }
             });
+    }
+
+    /**
+     * Validate split legs: distinct positive order ids, non-negative
+     * major-unit values.
+     *
+     * @return list<array{order_id: int, value: string}>
+     */
+    private function normalizeSplitLegs(array $legs): array
+    {
+        $seen = [];
+        $normalized = [];
+        foreach ($legs as $leg) {
+            $orderId = (int) ($leg['order_id'] ?? 0);
+            $value = (string) ($leg['value'] ?? '0.00');
+            if ($orderId <= 0 || isset($seen[$orderId]) || ! is_numeric($value) || bccomp($value, '0.00', 2) < 0) {
+                throw new LoyaltyStateConflictException(trans('loyalty::app.reservation_not_active'));
+            }
+            $seen[$orderId] = true;
+            $normalized[] = ['order_id' => $orderId, 'value' => bcadd($value, '0', 2)];
+        }
+
+        return $normalized;
+    }
+
+    /**
+     * Largest-remainder apportionment of an integer total across weights:
+     * floors first, then hands the leftover units to the largest fractional
+     * remainders (ties → earlier index). Always sums exactly to `$total`.
+     * All-zero weights split evenly.
+     *
+     * @param  list<int>  $weights
+     * @return list<int>
+     */
+    private function largestRemainder(int $total, array $weights): array
+    {
+        $count = count($weights);
+        if ($count === 0 || $total <= 0) {
+            return array_fill(0, $count, 0);
+        }
+
+        $weightSum = array_sum($weights);
+        if ($weightSum <= 0) {
+            $weights = array_fill(0, $count, 1);
+            $weightSum = $count;
+        }
+
+        $shares = [];
+        $remainders = [];
+        $allocated = 0;
+        foreach ($weights as $index => $weight) {
+            $exact = $total * $weight;              // integer math, no floats
+            $floor = intdiv($exact, $weightSum);
+            $shares[$index] = $floor;
+            $remainders[$index] = $exact - $floor * $weightSum;
+            $allocated += $floor;
+        }
+
+        $leftover = $total - $allocated;
+        if ($leftover > 0) {
+            $order = array_keys($remainders);
+            usort($order, static fn (int $a, int $b): int => $remainders[$b] <=> $remainders[$a] ?: $a <=> $b);
+            foreach (array_slice($order, 0, $leftover) as $index) {
+                $shares[$index]++;
+            }
+        }
+
+        return $shares;
     }
 
     private function releaseReservation(int $tenantId, LoyaltyRedemptionReservation $reservation, ?string $orderId = null): void

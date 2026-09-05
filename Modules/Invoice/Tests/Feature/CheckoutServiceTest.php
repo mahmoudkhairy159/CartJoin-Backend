@@ -14,6 +14,8 @@ use Modules\Coupon\App\DTOs\CouponCartContext;
 use Modules\Coupon\App\DTOs\CouponRedemptionResult;
 use Modules\Coupon\App\Enums\CouponRejectionReason;
 use Modules\Coupon\App\Models\CouponRedemption;
+use Modules\GiftCard\App\Contracts\GiftCardCheckoutInterface;
+use Modules\GiftCard\App\DTOs\GiftCardReservationResult;
 use Modules\Inventory\App\Contracts\InventoryServiceInterface;
 use Modules\Inventory\App\Enums\InventoryReservationStatus;
 use Modules\Inventory\App\Exceptions\InsufficientStockException;
@@ -40,6 +42,18 @@ use Modules\Product\App\Models\ProductVariant;
 use Modules\Tenant\App\Models\Tenant;
 use Modules\User\App\Models\User;
 use Modules\Vendor\App\Models\Vendor;
+use Modules\Wallet\App\Contracts\WalletCheckoutInterface;
+use Modules\Wallet\App\DTOs\Checkout\WalletAttachOrderData;
+use Modules\Wallet\App\DTOs\Checkout\WalletAttachOrdersData;
+use Modules\Wallet\App\DTOs\Checkout\WalletCaptureData;
+use Modules\Wallet\App\DTOs\Checkout\WalletCaptureResult;
+use Modules\Wallet\App\DTOs\Checkout\WalletOrderReleaseData;
+use Modules\Wallet\App\DTOs\Checkout\WalletOrderTenderLeg;
+use Modules\Wallet\App\DTOs\Checkout\WalletPreviewData;
+use Modules\Wallet\App\DTOs\Checkout\WalletPreviewResult;
+use Modules\Wallet\App\DTOs\Checkout\WalletReleaseData;
+use Modules\Wallet\App\DTOs\Checkout\WalletReservationData;
+use Modules\Wallet\App\DTOs\Checkout\WalletReservationResult;
 use Tests\TestCase;
 
 /**
@@ -643,6 +657,292 @@ class CheckoutServiceTest extends TestCase
     // -----------------------------------------------------------------
     // Helpers
     // -----------------------------------------------------------------
+
+    // -----------------------------------------------------------------
+    // Tender allocation across vendor orders (Wallet / GiftCard / Loyalty)
+    //
+    // A cart-level authorisation is frozen into per-order legs at checkout,
+    // proportional to each order's payable remainder, exact to the cent —
+    // so refunds, cancellations, commission and settlement are right for
+    // every vendor's order, not just the first. The producers are mocked;
+    // their own split behaviour is covered in their modules.
+    // -----------------------------------------------------------------
+
+    public function test_wallet_hold_is_split_across_vendor_orders_by_payable_remainder(): void
+    {
+        [$orders, $wallet] = $this->twoVendorCheckoutWithWallet('30.00', 'idem-wallet-split');
+
+        // Vendor A payable 10.00, vendor B 20.00 → a 30.00 hold covers both
+        // in full; each order's external due drops to zero.
+        $this->assertSame(['10.00', '20.00'], $orders->map(fn (Order $o): string => (string) $o->wallet_total)->all());
+        $this->assertSame(['0.00', '0.00'], $orders->map(fn (Order $o): string => (string) $o->external_payment_due)->all());
+        $this->assertSame('30.00', $this->sum($orders, 'wallet_total'));
+
+        // The split command carried legs that satisfy the tender equation
+        // and sum exactly to the hold.
+        $legs = $wallet->capturedLegs;
+        $this->assertCount(2, $legs);
+        $legSum = '0.00';
+        foreach ($legs as $leg) {
+            $this->assertSame($leg->eligibleRemainder, bcadd($leg->walletAmount, $leg->externalAmount, 2));
+            $legSum = bcadd($legSum, $leg->walletAmount, 2);
+        }
+        $this->assertSame('30.00', $legSum);
+    }
+
+    public function test_a_partial_wallet_hold_is_allocated_proportionally_with_exact_sum(): void
+    {
+        [$orders] = $this->twoVendorCheckoutWithWallet('9.00', 'idem-wallet-partial');
+
+        // 9.00 across 10.00 / 20.00 by share: 3.00 / 6.00 — never 9.00 on
+        // the first order and nothing on the second.
+        $this->assertSame(['3.00', '6.00'], $orders->map(fn (Order $o): string => (string) $o->wallet_total)->all());
+        $this->assertSame(['7.00', '14.00'], $orders->map(fn (Order $o): string => (string) $o->external_payment_due)->all());
+        $this->assertSame('9.00', $this->sum($orders, 'wallet_total'));
+
+        foreach ($orders as $order) {
+            $this->assertSame(
+                (string) $order->payable_total,
+                bcadd((string) $order->wallet_total, (string) $order->external_payment_due, 2),
+            );
+        }
+    }
+
+    public function test_single_vendor_checkout_still_attaches_wallet_through_the_single_order_path(): void
+    {
+        $variant = $this->createActiveVariant($this->tenantId, (int) Vendor::factory()->create()->id);
+        $cart = $this->createEmptyCart();
+        $this->addLine($cart, $variant, 1, '25.00');
+
+        $wallet = $this->createMock(WalletCheckoutInterface::class);
+        $wallet->method('activeAdjustmentForCart')->willReturn('10.00');
+        $wallet->expects($this->once())->method('attachOrder');
+        $wallet->expects($this->never())->method('attachOrders');
+        $this->app->instance(WalletCheckoutInterface::class, $wallet);
+
+        $this->app->bind(InventoryServiceInterface::class, $this->mockInventoryService());
+        $this->bindPaymentInitiator();
+
+        $result = $this->app->make(CheckoutServiceInterface::class)
+            ->checkout($this->userId, $this->tenantId, 'idem-wallet-single', $this->validCheckoutData());
+
+        $order = $result->invoice->orders->first();
+        $this->assertSame('10.00', (string) $order->wallet_total);
+        $this->assertSame('15.00', (string) $order->external_payment_due);
+    }
+
+    public function test_gift_cards_are_reserved_per_vendor_order_from_the_cards_remaining_amounts(): void
+    {
+        [$vendorA, $vendorB] = [Vendor::factory()->create(), Vendor::factory()->create()];
+        $cart = $this->createEmptyCart();
+        $this->addLine($cart, $this->createActiveVariant($this->tenantId, (int) $vendorA->id), 1, '10.00');
+        $this->addLine($cart, $this->createActiveVariant($this->tenantId, (int) $vendorB->id), 1, '20.00');
+
+        // One card with 12.00 requested against a 30.00 cart → 4.00 / 8.00.
+        $giftCards = $this->createMock(GiftCardCheckoutInterface::class);
+        $giftCards->method('cartApplications')->willReturn(collect([
+            (object) ['gift_card_id' => 77, 'requested_amount' => '12.00', 'giftCard' => (object) ['public_id' => 'gc-77']],
+        ]));
+
+        $reserveCalls = [];
+        $giftCards->expects($this->exactly(2))->method('reserve')
+            ->willReturnCallback(function (int $tenantId, int $currencyId, string $payableTotal, array $apps, string $key, ?int $cartId, ?int $orderId) use (&$reserveCalls): GiftCardReservationResult {
+                $reserveCalls[] = ['payable' => $payableTotal, 'requested' => $apps[0]->requestedAmount, 'order_id' => $orderId];
+
+                // The producer fills the order's share from the card.
+                return new GiftCardReservationResult(
+                    [(object) ['gift_card_id' => 77, 'amount' => $payableTotal]],
+                    $payableTotal,
+                    '0.00',
+                );
+            });
+        $this->app->instance(GiftCardCheckoutInterface::class, $giftCards);
+
+        $this->app->bind(InventoryServiceInterface::class, $this->mockInventoryService());
+        $this->bindPaymentInitiator();
+
+        $result = $this->app->make(CheckoutServiceInterface::class)
+            ->checkout($this->userId, $this->tenantId, 'idem-giftcard-split', $this->validCheckoutData());
+
+        $orders = $result->invoice->orders->sortBy('id')->values();
+        $this->assertSame(['4.00', '8.00'], $orders->map(fn (Order $o): string => (string) $o->gift_card_total)->all());
+        $this->assertSame(['6.00', '12.00'], $orders->map(fn (Order $o): string => (string) $o->external_payment_due)->all());
+        $this->assertSame('12.00', $this->sum($orders, 'gift_card_total'));
+
+        // Second order was offered only the card's REMAINING 8.00, not 12.00.
+        $this->assertSame(['4.00', '8.00'], array_column($reserveCalls, 'payable'));
+        $this->assertSame(['12.00', '8.00'], array_column($reserveCalls, 'requested'));
+        $this->assertSame($orders->pluck('id')->map(fn ($id) => (int) $id)->all(), array_column($reserveCalls, 'order_id'));
+    }
+
+    public function test_loyalty_points_reservation_is_split_along_the_same_lines_as_the_loyalty_discount(): void
+    {
+        [$vendorA, $vendorB] = [Vendor::factory()->create(), Vendor::factory()->create()];
+        $cart = $this->createEmptyCart();
+        $this->addLine($cart, $this->createActiveVariant($this->tenantId, (int) $vendorA->id), 1, '10.00');
+        $this->addLine($cart, $this->createActiveVariant($this->tenantId, (int) $vendorB->id), 1, '20.00');
+
+        // 3.00 of loyalty value on a 30.00 cart → 1.00 / 2.00 by pre-loyalty grand.
+        $loyalty = $this->createMock(LoyaltyCheckoutInterface::class);
+        $loyalty->method('activeAdjustmentForCart')->willReturn('3.00');
+        $loyalty->expects($this->never())->method('attachOrder');
+        $loyalty->expects($this->once())->method('attachOrders')
+            ->with(
+                $this->tenantId,
+                $this->isType('int'),
+                $this->callback(function (array $legs): bool {
+                    return count($legs) === 2
+                        && $legs[0]['value'] === '1.00'
+                        && $legs[1]['value'] === '2.00'
+                        && $legs[0]['order_id'] !== $legs[1]['order_id'];
+                }),
+            );
+        $this->app->instance(LoyaltyCheckoutInterface::class, $loyalty);
+
+        $this->app->bind(InventoryServiceInterface::class, $this->mockInventoryService());
+        $this->bindPaymentInitiator();
+
+        $result = $this->app->make(CheckoutServiceInterface::class)
+            ->checkout($this->userId, $this->tenantId, 'idem-loyalty-split', $this->validCheckoutData());
+
+        // The value split matches what the orders actually absorbed.
+        $orders = $result->invoice->orders->sortBy('id')->values();
+        $this->assertSame(['1.00', '2.00'], $orders->map(fn (Order $o): string => (string) $o->discount_total)->all());
+        $this->assertSame(['9.00', '18.00'], $orders->map(fn (Order $o): string => (string) $o->grand_total)->all());
+    }
+
+    public function test_gift_card_then_wallet_waterfall_leaves_each_order_with_its_true_external_due(): void
+    {
+        [$vendorA, $vendorB] = [Vendor::factory()->create(), Vendor::factory()->create()];
+        $cart = $this->createEmptyCart();
+        $this->addLine($cart, $this->createActiveVariant($this->tenantId, (int) $vendorA->id), 1, '10.00');
+        $this->addLine($cart, $this->createActiveVariant($this->tenantId, (int) $vendorB->id), 1, '20.00');
+
+        // Gift card 6.00 → 2.00 / 4.00; remainders 8.00 / 16.00.
+        $giftCards = $this->createMock(GiftCardCheckoutInterface::class);
+        $giftCards->method('cartApplications')->willReturn(collect([
+            (object) ['gift_card_id' => 5, 'requested_amount' => '6.00', 'giftCard' => (object) ['public_id' => 'gc-5']],
+        ]));
+        $giftCards->method('reserve')->willReturnCallback(
+            fn (int $t, int $c, string $payable): GiftCardReservationResult => new GiftCardReservationResult(
+                [(object) ['gift_card_id' => 5, 'amount' => $payable]], $payable, '0.00',
+            ),
+        );
+        $this->app->instance(GiftCardCheckoutInterface::class, $giftCards);
+
+        // Wallet 12.00 across post-gift-card remainders 8.00 / 16.00 → 4.00 / 8.00.
+        $wallet = $this->createMock(WalletCheckoutInterface::class);
+        $wallet->method('activeAdjustmentForCart')->willReturn('12.00');
+        $wallet->expects($this->once())->method('attachOrders');
+        $this->app->instance(WalletCheckoutInterface::class, $wallet);
+
+        $this->app->bind(InventoryServiceInterface::class, $this->mockInventoryService());
+        $this->bindPaymentInitiator();
+
+        $result = $this->app->make(CheckoutServiceInterface::class)
+            ->checkout($this->userId, $this->tenantId, 'idem-waterfall', $this->validCheckoutData());
+
+        $orders = $result->invoice->orders->sortBy('id')->values();
+        $this->assertSame(['2.00', '4.00'], $orders->map(fn (Order $o): string => (string) $o->gift_card_total)->all());
+        $this->assertSame(['4.00', '8.00'], $orders->map(fn (Order $o): string => (string) $o->wallet_total)->all());
+        $this->assertSame(['4.00', '8.00'], $orders->map(fn (Order $o): string => (string) $o->external_payment_due)->all());
+
+        // payable = gift card + wallet + external, per order and in total.
+        foreach ($orders as $order) {
+            $this->assertSame(
+                (string) $order->payable_total,
+                bcadd(bcadd((string) $order->gift_card_total, (string) $order->wallet_total, 2), (string) $order->external_payment_due, 2),
+            );
+        }
+        $this->assertSame('12.00', $this->sum($orders, 'external_payment_due'));
+    }
+
+    /**
+     * @return array{0: Collection<int, Order>, 1: object}
+     */
+    protected function twoVendorCheckoutWithWallet(string $holdAmount, string $idempotencyKey): array
+    {
+        [$vendorA, $vendorB] = [Vendor::factory()->create(), Vendor::factory()->create()];
+        $cart = $this->createEmptyCart();
+        $this->addLine($cart, $this->createActiveVariant($this->tenantId, (int) $vendorA->id), 1, '10.00');
+        $this->addLine($cart, $this->createActiveVariant($this->tenantId, (int) $vendorB->id), 1, '20.00');
+
+        $wallet = new class($holdAmount) implements WalletCheckoutInterface
+        {
+            /** @var list<WalletOrderTenderLeg> */
+            public array $capturedLegs = [];
+
+            public function __construct(private readonly string $holdAmount) {}
+
+            public function activeAdjustmentForCart(int $tenantId, int $cartId): string
+            {
+                return $this->holdAmount;
+            }
+
+            public function attachOrders(WalletAttachOrdersData $data): void
+            {
+                $this->capturedLegs = $data->legs;
+            }
+
+            public function attachOrder(WalletAttachOrderData $data): void
+            {
+                throw new \LogicException('attachOrder must not be used for a multi-vendor checkout.');
+            }
+
+            public function preview(WalletPreviewData $data): WalletPreviewResult
+            {
+                throw new \LogicException('not used');
+            }
+
+            public function reserve(WalletReservationData $data): WalletReservationResult
+            {
+                throw new \LogicException('not used');
+            }
+
+            public function release(WalletReleaseData $data): void {}
+
+            public function capture(WalletCaptureData $data): WalletCaptureResult
+            {
+                throw new \LogicException('not used');
+            }
+
+            public function releaseOrder(WalletOrderReleaseData $data): void {}
+
+            public function previewForUser(int $tenantId, int $userId, array $input): WalletPreviewResult
+            {
+                throw new \LogicException('not used');
+            }
+
+            public function applyForUser(int $tenantId, int $userId, string $idempotencyKey, array $input): WalletReservationResult
+            {
+                throw new \LogicException('not used');
+            }
+
+            public function removeForUser(int $tenantId, int $userId, string $idempotencyKey): array
+            {
+                return [];
+            }
+        };
+        $this->app->instance(WalletCheckoutInterface::class, $wallet);
+
+        $this->app->bind(InventoryServiceInterface::class, $this->mockInventoryService());
+        $this->bindPaymentInitiator();
+
+        $result = $this->app->make(CheckoutServiceInterface::class)
+            ->checkout($this->userId, $this->tenantId, $idempotencyKey, $this->validCheckoutData());
+
+        return [$result->invoice->orders->sortBy('id')->values(), $wallet];
+    }
+
+    protected function sum(iterable $orders, string $column): string
+    {
+        $total = '0.00';
+        foreach ($orders as $order) {
+            $total = bcadd($total, (string) $order->{$column}, 2);
+        }
+
+        return $total;
+    }
 
     protected function createActiveVariant(int $tenantId, ?int $vendorId = null): ProductVariant
     {

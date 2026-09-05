@@ -451,9 +451,12 @@ before the column was populated.
   at placement; the coupon redemption is created against the **first** order and released
   on cancellation.
 - **Tender breakdown (T022).** `gift_card_total + wallet_total + external_payment_due =
-  payable_total`. During the checkout transaction the wallet/gift-card slices attach to
-  the **first** vendor group's order only (documented interim limitation); the loyalty
-  *discount*, by contrast, is allocated across all groups.
+  payable_total` holds for **every** vendor order of a checkout. Invoice's
+  `CheckoutService::attachTenders()` splits the buyer's cart-level gift-card / wallet /
+  loyalty authorisations into per-order legs proportional to each order's payable
+  remainder (exact-sum), so this order's `external_payment_due` is its true gateway share
+  — the figure commission and settlement read — and a refund on this order can restore
+  this order's own store-credit legs. See [invoice.md](invoice.md) §8 step 8b.
 - **Status history is append-only.** `order_status_history` has no `updated_at`
   (`UPDATED_AT = null`); every transition writes exactly one row.
 - **Soft refs.** `order_items.variant_id`/`product_id` carry no FK constraint, so deleting a

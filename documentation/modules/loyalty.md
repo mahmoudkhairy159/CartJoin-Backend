@@ -54,7 +54,7 @@ and API boundaries and are converted without floating-point arithmetic.
 | `LoyaltyAccountStatus` | 1=active 2=suspended 3=closed |
 | `LoyaltyTransactionType` | 1=purchase_earn … 15=migration_debit (15 cases) |
 | `LoyaltyLotStatus` | 1=available 2=reserved 3=consumed 4=expired 5=reversed |
-| `LoyaltyReservationStatus` | 1=active 2=consumed 3=released 4=expired |
+| `LoyaltyReservationStatus` | 1=active 2=consumed 3=released 4=expired 5=split (parent of a multi-vendor checkout split; terminal, children are active) |
 | `LoyaltyOrderRedemptionStatus` | 1=consumed 2=partially_restored 3=restored |
 | `LoyaltyAdjustmentStatus` | 1=pending 2=approved 3=rejected 4=posted 5=cancelled |
 | `LoyaltyRiskAlertStatus` | 1=open 2=investigating 3=resolved 4=dismissed |
@@ -112,7 +112,7 @@ vs positive balance, and `reserved_points` vs active reservation holds.
 
 ## Integration contracts (producer-owned)
 
-- `LoyaltyCheckoutInterface` — consumed by Cart (preview/apply/remove) and Order (attach the cart hold, apply the authorized checkout adjustment, consume/release).
+- `LoyaltyCheckoutInterface` — consumed by Cart (preview/apply/remove), Invoice's `CheckoutService` (apply the authorized checkout adjustment; `attachOrder` for a single-vendor checkout, `attachOrders(tenantId, cartId, legs)` to split the cart reservation across N vendor orders by each order's loyalty value — largest-remainder points, FIFO-carved lot allocations, parent → `split`, account/lot `reserved_points` unchanged) and Order (consume/release per order).
 - `LoyaltyEarningInterface` — consumed by the `OrderDelivered` listener.
 - `LoyaltyRefundInterface` — consumed by the `RefundSucceeded` listener.
 - `LoyaltyAllocationInterface` — read-only allocations for SettlementPayout.

@@ -11,6 +11,15 @@ enum WalletHoldStatus: int
     case RELEASED = 3;
     case EXPIRED = 4;
 
+    /**
+     * A cart-level hold that was divided into per-order child holds at
+     * checkout (multi-vendor checkout: one authorisation, N vendor orders).
+     * Terminal for the parent — its value now lives on the children, which
+     * are ordinary ACTIVE holds — and it never counts against `held_balance`
+     * a second time, because the children already sum to its amount.
+     */
+    case SPLIT = 5;
+
     public static function getValues(): array
     {
         return array_column(self::cases(), 'value');
@@ -43,7 +52,7 @@ enum WalletHoldStatus: int
 
     public function isTerminal(): bool
     {
-        return in_array($this, [self::CAPTURED, self::RELEASED, self::EXPIRED], true);
+        return in_array($this, [self::CAPTURED, self::RELEASED, self::EXPIRED, self::SPLIT], true);
     }
 
     public function countsAgainstHeld(): bool

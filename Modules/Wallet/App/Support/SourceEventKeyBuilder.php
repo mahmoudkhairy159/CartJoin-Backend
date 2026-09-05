@@ -20,6 +20,16 @@ final class SourceEventKeyBuilder
         return "wallet:hold:reserve:{$tenantId}:{$cartId}:{$attemptKey}";
     }
 
+    /**
+     * A per-order child hold carved out of a cart-level hold at checkout
+     * (multi-vendor split), keyed by the parent hold and the child's order.
+     * Deterministic, so a replayed split resolves to the same children.
+     */
+    public static function holdSplit(int $tenantId, int $parentHoldId, int $orderId): string
+    {
+        return "wallet:hold:split:{$tenantId}:{$parentHoldId}:{$orderId}";
+    }
+
     /** A checkout hold capture keyed by order id. */
     public static function holdCapture(int $tenantId, int $orderId): string
     {

@@ -10,9 +10,11 @@ use Modules\Cart\App\Contracts\CartContextInterface;
 use Modules\Wallet\App\Contracts\WalletCheckoutInterface;
 use Modules\Wallet\App\Contracts\WalletLedgerServiceInterface;
 use Modules\Wallet\App\DTOs\Checkout\WalletAttachOrderData;
+use Modules\Wallet\App\DTOs\Checkout\WalletAttachOrdersData;
 use Modules\Wallet\App\DTOs\Checkout\WalletCaptureData;
 use Modules\Wallet\App\DTOs\Checkout\WalletCaptureResult;
 use Modules\Wallet\App\DTOs\Checkout\WalletOrderReleaseData;
+use Modules\Wallet\App\DTOs\Checkout\WalletOrderTenderLeg;
 use Modules\Wallet\App\DTOs\Checkout\WalletPreviewData;
 use Modules\Wallet\App\DTOs\Checkout\WalletPreviewResult;
 use Modules\Wallet\App\DTOs\Checkout\WalletReleaseData;
@@ -271,6 +273,139 @@ final class WalletCheckoutService implements WalletCheckoutInterface
                 'payload_hash' => $data->payloadHash,
                 'correlation_id' => $data->correlationId,
             ]);
+        }, 3);
+    }
+
+    /**
+     * Multi-vendor checkout: divide the customer's single cart hold into one
+     * child hold per order that carries Wallet tender, and record one
+     * order tender row per child. The parent hold moves to the terminal
+     * SPLIT status.
+     *
+     * Invariants preserved, and why each matters:
+     *  - SUM(child.amount) === parent.amount, enforced up front — so the
+     *    account's `held_balance` projection is left untouched (the parent
+     *    stopped counting, the children started, same total) and the
+     *    reconciliation check `sum(active holds) == held_balance` holds.
+     *  - Each child is an ordinary ACTIVE hold with `order_id` set, so the
+     *    existing per-order `capture()` / `releaseOrder()` / refund-restore
+     *    paths, the expiry sweep and the reconciliation service all keep
+     *    working with no knowledge of the split.
+     *  - Each leg satisfies `wallet + external === eligible` (the DB-level
+     *    `owp_tender_equation` check), and `wallet <= eligible`.
+     *  - Deterministic child keys (`SourceEventKeyBuilder::holdSplit`) make
+     *    a replay resolve to the same rows; a replay with a different
+     *    payload is an idempotency conflict, never a silent re-split.
+     *
+     * Lock order matches every other mutation here: account → hold.
+     */
+    public function attachOrders(WalletAttachOrdersData $data): void
+    {
+        $legs = $this->assertSplitLegs($data);
+        $legTotal = array_reduce(
+            $legs,
+            static fn (string $carry, WalletOrderTenderLeg $leg): string => Money::add($carry, $leg->walletAmount),
+            Money::zero(),
+        );
+
+        DB::transaction(function () use ($data, $legs, $legTotal): void {
+            $hold = $this->holds->findActiveForCart($data->tenantId, $data->cartId);
+
+            if ($hold === null) {
+                // Either there was never a hold (no Wallet tender — record
+                // nothing, mirroring attachOrder), or this is a replay after
+                // a successful split: the parent is no longer ACTIVE and the
+                // children exist under their deterministic keys.
+                $this->assertReplayedSplitMatches($data, $legs);
+
+                return;
+            }
+
+            $account = $this->accounts->lockById($data->tenantId, (int) $hold->wallet_account_id);
+            $hold = $this->holds->lockById($data->tenantId, $hold->id);
+            if ($hold === null || $hold->status !== WalletHoldStatus::ACTIVE) {
+                throw WalletStateConflictException::forCode('wallet-hold-terminal', 'wallet::app.wallet-hold-terminal');
+            }
+            if ($hold->expires_at->isPast()) {
+                throw WalletStateConflictException::forCode('wallet-hold-expired', 'wallet::app.wallet-hold-expired');
+            }
+            if ((int) $hold->currency_id !== $data->currencyId || Money::ne((string) $hold->amount, $legTotal)) {
+                // The legs were computed from the orders' payable remainders;
+                // a hold that no longer matches them is stale (e.g. a gift
+                // card was applied after Wallet was reserved). Same honest
+                // conflict attachOrder raises for one order.
+                throw WalletStateConflictException::forCode('wallet-tender-mismatch', 'wallet::app.wallet-tender-mismatch');
+            }
+            if ($account === null || (int) $account->user_id !== $data->userId) {
+                throw new WalletNotFoundException;
+            }
+
+            $childIds = [];
+            $created = [];
+
+            foreach ($legs as $leg) {
+                if (! Money::gt($leg->walletAmount, Money::zero())) {
+                    continue; // this order carries no Wallet tender
+                }
+
+                $childKey = SourceEventKeyBuilder::holdSplit($data->tenantId, (int) $hold->id, $leg->orderId);
+                $legHash = $this->splitLegHash($data, $hold, $leg);
+
+                $child = WalletHold::query()->create([
+                    'public_id' => (string) Str::uuid(),
+                    'tenant_id' => $data->tenantId,
+                    'wallet_account_id' => $hold->wallet_account_id,
+                    'currency_id' => $hold->currency_id,
+                    'amount' => $leg->walletAmount,
+                    'status' => WalletHoldStatus::ACTIVE->value,
+                    'idempotency_key' => $childKey,
+                    'source_event_key' => $childKey,
+                    'payload_hash' => $legHash,
+                    'cart_id' => $hold->cart_id,
+                    'order_id' => $leg->orderId,
+                    'payment_attempt_key' => $data->paymentAttemptKey ?? $hold->payment_attempt_key,
+                    'expires_at' => $hold->expires_at,
+                    'metadata' => ['parent_hold_id' => (int) $hold->id],
+                    'correlation_id' => $data->correlationId ?? $hold->correlation_id,
+                ]);
+
+                OrderWalletPayment::query()->create([
+                    'public_id' => (string) Str::uuid(),
+                    'tenant_id' => $data->tenantId,
+                    'user_id' => $data->userId,
+                    'currency_id' => $data->currencyId,
+                    'order_id' => $leg->orderId,
+                    'wallet_account_id' => $hold->wallet_account_id,
+                    'wallet_hold_id' => $child->id,
+                    'status' => OrderWalletPaymentStatus::RESERVED->value,
+                    'eligible_remainder' => $leg->eligibleRemainder,
+                    'wallet_amount' => $leg->walletAmount,
+                    'external_amount' => $leg->externalAmount,
+                    'idempotency_key' => $childKey,
+                    'source_event_key' => $childKey,
+                    'payload_hash' => $legHash,
+                    'correlation_id' => $data->correlationId,
+                ]);
+
+                $childIds[] = (int) $child->id;
+                $created[] = $child;
+            }
+
+            // The parent's value now lives on its children. No held_balance
+            // change: children sum to the parent, so the projection is
+            // already right, and SPLIT does not count against held.
+            $hold->update([
+                'status' => WalletHoldStatus::SPLIT->value,
+                'metadata' => array_merge((array) ($hold->metadata ?? []), [
+                    'split_into' => $childIds,
+                    'split_at' => now()->toIso8601String(),
+                    'split_idempotency_key' => $data->idempotencyKey,
+                ]),
+            ]);
+
+            foreach ($created as $child) {
+                DB::afterCommit(fn () => event(new WalletHoldCreated($data->tenantId, (string) $child->public_id, $child->source_event_key, now(), ['parent_hold_id' => (int) $hold->id])));
+            }
         }, 3);
     }
 
@@ -631,6 +766,79 @@ final class WalletCheckoutService implements WalletCheckoutInterface
             postedBalance: $account !== null ? (string) $account->balance : Money::zero(),
             heldBalance: $account !== null ? (string) $account->held_balance : Money::zero(),
             allocations: $allocations,
+        );
+    }
+
+    /**
+     * Validate every split leg's tender equation and return the legs typed.
+     *
+     * @return list<WalletOrderTenderLeg>
+     */
+    private function assertSplitLegs(WalletAttachOrdersData $data): array
+    {
+        if ($data->legs === []) {
+            throw new WalletInvalidAmountException;
+        }
+
+        $seen = [];
+        $legs = [];
+        foreach ($data->legs as $leg) {
+            if (! $leg instanceof WalletOrderTenderLeg || isset($seen[$leg->orderId])) {
+                throw new WalletInvalidAmountException;
+            }
+            $seen[$leg->orderId] = true;
+
+            if (! Money::isValidAmount($leg->eligibleRemainder)
+                || ! Money::isValidAmount($leg->walletAmount)
+                || ! Money::isValidAmount($leg->externalAmount)
+                || Money::gt($leg->walletAmount, $leg->eligibleRemainder)
+                || ! Money::eq(Money::add($leg->walletAmount, $leg->externalAmount), $leg->eligibleRemainder)) {
+                throw new WalletInvalidAmountException;
+            }
+
+            $legs[] = $leg;
+        }
+
+        return $legs;
+    }
+
+    /**
+     * Replay protection for attachOrders(): with no ACTIVE cart hold left,
+     * either nothing was ever reserved (fine — attach nothing) or the split
+     * already happened. In the latter case every positive leg must resolve
+     * to an existing child under its deterministic key with an identical
+     * payload; a differing payload is a conflict, not a re-split.
+     *
+     * @param  list<WalletOrderTenderLeg>  $legs
+     */
+    private function assertReplayedSplitMatches(WalletAttachOrdersData $data, array $legs): void
+    {
+        foreach ($legs as $leg) {
+            if (! Money::gt($leg->walletAmount, Money::zero())) {
+                continue;
+            }
+
+            $payment = $this->payments->findForOrder($data->tenantId, $leg->orderId);
+            if ($payment === null) {
+                // No tender recorded for this order and no hold to split —
+                // consistent with "no Wallet applied"; nothing to verify.
+                continue;
+            }
+
+            $parentId = (int) ($payment->walletHold?->metadata['parent_hold_id'] ?? 0);
+            $parent = $parentId > 0 ? $this->holds->lockById($data->tenantId, $parentId) : null;
+            $expected = $parent !== null ? $this->splitLegHash($data, $parent, $leg) : null;
+
+            if ($expected === null || ! hash_equals((string) $payment->payload_hash, $expected)) {
+                throw new WalletIdempotencyConflictException;
+            }
+        }
+    }
+
+    private function splitLegHash(WalletAttachOrdersData $data, WalletHold $parent, WalletOrderTenderLeg $leg): string
+    {
+        return SourceEventKeyBuilder::payloadHash(
+            "split|{$data->tenantId}|{$data->userId}|{$parent->id}|{$leg->orderId}|{$data->currencyId}|{$leg->eligibleRemainder}|{$leg->walletAmount}|{$leg->externalAmount}"
         );
     }
 

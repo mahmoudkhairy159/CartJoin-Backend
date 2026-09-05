@@ -316,10 +316,37 @@ Runs the placement atomically, then payment outside the transaction:
    vendor read surface later scopes on — AUTH-001) + `OrderAddress` (billing + shipping,
    same payload for every group) + inventory reservation
    (`InventoryServiceInterface::reserve(variantId, qty, $order, tenantId)` per line).
-   Wallet/GiftCard/Loyalty tender attachment (`gift_card_total` / `wallet_total` /
-   `external_payment_due`) happens **only on the first group's order** — a deliberate,
-   documented interim limitation (the three modules' checkout contracts key off a single
-   `order_id`; spec 079 decision, 2026-09-04).
+   Tender columns start at `payable_total = grand_total`,
+   `gift_card_total = wallet_total = 0`, `external_payment_due = grand_total`.
+8b. **Attach tenders across ALL orders** — `attachTenders()` freezes the buyer's
+   cart-level Wallet / GiftCard / Loyalty authorisations into **per-order legs**, each
+   proportional to that order's payable remainder and capped at it, using the same
+   exact-sum `allocateProportionally()` as the totals. Waterfall per order: gift cards
+   reduce `payable_total` → Wallet reduces what is left → `external_payment_due` is what
+   the gateway charges. Concretely:
+   - **GiftCard** — capacity `min(Σ requested, Σ payable)` is split by payable share; each
+     order calls GiftCard's existing per-order `reserve()` with its share and the cards'
+     *remaining* requested amounts (no producer change). The order records what was
+     actually reserved; a card that yields less (stale application) just leaves more in
+     that order's `external_payment_due`, as on a single-order checkout.
+   - **Loyalty** — the *value* was already split per group by `allocateGroupTotals()`
+     (`loyalty_adjustment`); the *points* reservation follows it via
+     `LoyaltyCheckoutInterface::attachOrders()`, which divides the cart reservation into
+     per-order child reservations (largest-remainder points, FIFO-carved lot allocations,
+     parent → terminal `SPLIT`).
+   - **Wallet** — the cart hold is split by post-gift-card `external_payment_due` via
+     `WalletCheckoutInterface::attachOrders()`, which creates one child hold + order tender
+     row per order (parent hold → terminal `SPLIT`, `held_balance` untouched because the
+     children sum to the parent). Legs that cannot sum to the hold (stale hold) raise the
+     same `wallet-tender-mismatch` conflict as the single-order path.
+   - **N = 1** takes the producers' original single-order `attachOrder()` paths, unchanged.
+
+   Why it matters: every downstream per-order path — capture/consume on confirmation,
+   release on cancel/fail, refund restoration, commission and settlement off
+   `external_payment_due` — is now correct for **every** vendor's order. Previously all
+   three tenders landed on the first group's order only, so a sibling order's refund could
+   never restore store credit, and that first vendor's settlement basis was skewed low.
+   (Closes the limitation deferred by spec 079 on 2026-09-04.)
 9. **Redeem the coupon** — `CouponRedemptionServiceInterface::redeem()` exactly once,
    keyed to the first order, with a scalar `CouponCartContext` (no Cart/Order types cross
    into Coupon). A refusal aborts the whole checkout so a stale coupon never discounts an
@@ -563,7 +590,12 @@ Recorded so scope stays honest:
 
 Pinned by `Modules/Invoice/Tests/Feature/`:
 
-- `CheckoutServiceTest` — happy path creates N per-vendor orders under one
+- `CheckoutServiceTest` — tender allocation across vendor orders: a Wallet hold is
+  split by payable remainder with exact sum (full and partial holds), gift cards are
+  reserved per order from the cards' remaining amounts, the loyalty points split follows
+  the loyalty value split, the gift-card→wallet waterfall leaves each order with its true
+  `external_payment_due`, and a single-vendor checkout still uses `attachOrder()`;
+  happy path creates N per-vendor orders under one
   invoice with immutable snapshots, consecutive order numbers, and exact
   allocation (`SUM(grand_total)` = cart total); per-unit cart tax × quantity
   reproduced on the order; proportional coupon split across orders; idempotency

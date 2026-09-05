@@ -54405,6 +54405,2046 @@
         "policyHash": "sha256:00b63b2f746eb8b9095bbd5e1dbae4ddd74fd92a6740b72f59f4069fbfda4737"
       },
       "hash": "sha256:f4981a26175aa86409dfdb5b93c818c5cb19e0523d1ddf22309a48636f174c71"
+    },
+    {
+      "payload": {
+        "receiptId": "sha256:2ffc89af0d02d030a41d15f38b58b4a5ebd16a41fe7e5c6cb6700fbb326b07be",
+        "previousReceiptHash": "sha256:f4981a26175aa86409dfdb5b93c818c5cb19e0523d1ddf22309a48636f174c71",
+        "sequence": 1360,
+        "issuedAt": 1788567016880,
+        "request": {
+          "identity": {
+            "id": "legacy-cli",
+            "type": "legacy"
+          },
+          "action": {
+            "type": "mcp.tool.call",
+            "resource": "hooks_post-command",
+            "tool": "hooks_post-command",
+            "server": "ruflo",
+            "network": false,
+            "destructive": false
+          },
+          "context": {
+            "metadata": {
+              "inputDigest": "sha256:f043fd8198340768747f2f63e2ba211ae7201aac61fb4faef4ec540b4876d424"
+            },
+            "now": 1788567016880
+          },
+          "requestId": "e3b1551b-e8e2-42dc-85c1-222a7e4a4566"
+        },
+        "decision": {
+          "requestId": "e3b1551b-e8e2-42dc-85c1-222a7e4a4566",
+          "outcome": "allowed",
+          "enforcedOutcome": "allowed",
+          "mode": "legacy",
+          "reason": "legacy-default-allow",
+          "matchedRules": [],
+          "obligations": []
+        },
+        "policyHash": "sha256:00b63b2f746eb8b9095bbd5e1dbae4ddd74fd92a6740b72f59f4069fbfda4737"
+      },
+      "hash": "sha256:d108825bf1340f8d7b712da3c804691c42da51b18ba5ca826f1e1fc73fdc18a7"
+    },
+    {
+      "payload": {
+        "receiptId": "sha256:20cba530a5e285fbba211a81db56ba29ee51ec2526bdb338660d561830b943a8",
+        "previousReceiptHash": "sha256:d108825bf1340f8d7b712da3c804691c42da51b18ba5ca826f1e1fc73fdc18a7",
+        "sequence": 1361,
+        "issuedAt": 1788567035573,
+        "request": {
+          "identity": {
+            "id": "legacy-cli",
+            "type": "legacy"
+          },
+          "action": {
+            "type": "mcp.tool.call",
+            "resource": "hooks_post-command",
+            "tool": "hooks_post-command",
+            "server": "ruflo",
+            "network": false,
+            "destructive": false
+          },
+          "context": {
+            "metadata": {
+              "inputDigest": "sha256:ced2092a5781efe74a37b07cb782aebe9c98524a65fa46b3585123adb7104cc8"
+            },
+            "now": 1788567035573
+          },
+          "requestId": "85b20540-bdb4-4a0f-ba83-cf8741ec57a6"
+        },
+        "decision": {
+          "requestId": "85b20540-bdb4-4a0f-ba83-cf8741ec57a6",
+          "outcome": "allowed",
+          "enforcedOutcome": "allowed",
+          "mode": "legacy",
+          "reason": "legacy-default-allow",
+          "matchedRules": [],
+          "obligations": []
+        },
+        "policyHash": "sha256:00b63b2f746eb8b9095bbd5e1dbae4ddd74fd92a6740b72f59f4069fbfda4737"
+      },
+      "hash": "sha256:c7fb8e18c35bf541439e5b4eeb05e739db8ca5c05b1cb6b4841b30c9ec085ffe"
+    },
+    {
+      "payload": {
+        "receiptId": "sha256:d93fda9e6a87bde7af7110a18f33b85519d10020502ad7246df1ccefec27bc08",
+        "previousReceiptHash": "sha256:c7fb8e18c35bf541439e5b4eeb05e739db8ca5c05b1cb6b4841b30c9ec085ffe",
+        "sequence": 1362,
+        "issuedAt": 1788567051670,
+        "request": {
+          "identity": {
+            "id": "legacy-cli",
+            "type": "legacy"
+          },
+          "action": {
+            "type": "mcp.tool.call",
+            "resource": "hooks_post-command",
+            "tool": "hooks_post-command",
+            "server": "ruflo",
+            "network": false,
+            "destructive": false
+          },
+          "context": {
+            "metadata": {
+              "inputDigest": "sha256:d2351ae28d390bd5034b7629d8cf45e279c6e5f862fbbeaf1617eda68eff9b71"
+            },
+            "now": 1788567051670
+          },
+          "requestId": "180ee48e-ba00-4bc1-88de-2d02a43a5a31"
+        },
+        "decision": {
+          "requestId": "180ee48e-ba00-4bc1-88de-2d02a43a5a31",
+          "outcome": "allowed",
+          "enforcedOutcome": "allowed",
+          "mode": "legacy",
+          "reason": "legacy-default-allow",
+          "matchedRules": [],
+          "obligations": []
+        },
+        "policyHash": "sha256:00b63b2f746eb8b9095bbd5e1dbae4ddd74fd92a6740b72f59f4069fbfda4737"
+      },
+      "hash": "sha256:637230a5dccb92f912e723a495945fd38b3b657da5b3b3d34dddae95f822094d"
+    },
+    {
+      "payload": {
+        "receiptId": "sha256:4b2b3937c45a6794f621771b56f04fef05e88334408f6305e8e24c3a2971bf65",
+        "previousReceiptHash": "sha256:637230a5dccb92f912e723a495945fd38b3b657da5b3b3d34dddae95f822094d",
+        "sequence": 1363,
+        "issuedAt": 1788567081270,
+        "request": {
+          "identity": {
+            "id": "legacy-cli",
+            "type": "legacy"
+          },
+          "action": {
+            "type": "mcp.tool.call",
+            "resource": "hooks_post-command",
+            "tool": "hooks_post-command",
+            "server": "ruflo",
+            "network": false,
+            "destructive": false
+          },
+          "context": {
+            "metadata": {
+              "inputDigest": "sha256:80321e81ca4795ede6e5a544c1ab3758fce87a6eaf12f42cdf7d42c6a50b9e0f"
+            },
+            "now": 1788567081270
+          },
+          "requestId": "3513f47b-40e9-481c-a7d8-59be78372511"
+        },
+        "decision": {
+          "requestId": "3513f47b-40e9-481c-a7d8-59be78372511",
+          "outcome": "allowed",
+          "enforcedOutcome": "allowed",
+          "mode": "legacy",
+          "reason": "legacy-default-allow",
+          "matchedRules": [],
+          "obligations": []
+        },
+        "policyHash": "sha256:00b63b2f746eb8b9095bbd5e1dbae4ddd74fd92a6740b72f59f4069fbfda4737"
+      },
+      "hash": "sha256:305f1d148a1aa03ca8c68c4a122266ac6dff58fff3e4d4d49a2716f7503ee36e"
+    },
+    {
+      "payload": {
+        "receiptId": "sha256:c00cdf8177c15d0bf36f4010f5a4569e5cfe0fff7650a806520f4968ba63c220",
+        "previousReceiptHash": "sha256:305f1d148a1aa03ca8c68c4a122266ac6dff58fff3e4d4d49a2716f7503ee36e",
+        "sequence": 1364,
+        "issuedAt": 1788567147380,
+        "request": {
+          "identity": {
+            "id": "legacy-cli",
+            "type": "legacy"
+          },
+          "action": {
+            "type": "mcp.tool.call",
+            "resource": "hooks_post-command",
+            "tool": "hooks_post-command",
+            "server": "ruflo",
+            "network": false,
+            "destructive": false
+          },
+          "context": {
+            "metadata": {
+              "inputDigest": "sha256:d1853dbff088f0e717009ad7d332e7275b41b14c42aaa1cb28e9a8eb5feab8d2"
+            },
+            "now": 1788567147380
+          },
+          "requestId": "3e945f5b-a13e-4b27-bbf7-eb154ddeecef"
+        },
+        "decision": {
+          "requestId": "3e945f5b-a13e-4b27-bbf7-eb154ddeecef",
+          "outcome": "allowed",
+          "enforcedOutcome": "allowed",
+          "mode": "legacy",
+          "reason": "legacy-default-allow",
+          "matchedRules": [],
+          "obligations": []
+        },
+        "policyHash": "sha256:00b63b2f746eb8b9095bbd5e1dbae4ddd74fd92a6740b72f59f4069fbfda4737"
+      },
+      "hash": "sha256:ba86095ef27bb40c6ce52d85d9bc760606c0f3454ea64d430485b193ad4059ca"
+    },
+    {
+      "payload": {
+        "receiptId": "sha256:1fa69bf5afee826f8ad86c0401f999f90cdfd9342a333f18b38f3c30afe370f2",
+        "previousReceiptHash": "sha256:ba86095ef27bb40c6ce52d85d9bc760606c0f3454ea64d430485b193ad4059ca",
+        "sequence": 1365,
+        "issuedAt": 1788567176447,
+        "request": {
+          "identity": {
+            "id": "legacy-cli",
+            "type": "legacy"
+          },
+          "action": {
+            "type": "mcp.tool.call",
+            "resource": "hooks_post-command",
+            "tool": "hooks_post-command",
+            "server": "ruflo",
+            "network": false,
+            "destructive": false
+          },
+          "context": {
+            "metadata": {
+              "inputDigest": "sha256:b1f1d6b8e5076c6849f850f8cc5df9d743e7ed297e7261c14b0921f4c517dc87"
+            },
+            "now": 1788567176447
+          },
+          "requestId": "bb0e01c6-a4bc-495d-84c2-bc4112ea6d98"
+        },
+        "decision": {
+          "requestId": "bb0e01c6-a4bc-495d-84c2-bc4112ea6d98",
+          "outcome": "allowed",
+          "enforcedOutcome": "allowed",
+          "mode": "legacy",
+          "reason": "legacy-default-allow",
+          "matchedRules": [],
+          "obligations": []
+        },
+        "policyHash": "sha256:00b63b2f746eb8b9095bbd5e1dbae4ddd74fd92a6740b72f59f4069fbfda4737"
+      },
+      "hash": "sha256:ff3c40899d9dc277b282a6cbc71546500b81562e1c1fd9365f2a45ff165f0215"
+    },
+    {
+      "payload": {
+        "receiptId": "sha256:a712db1d227dce0bb0a755f7e572f816df5b2d86f3f8ec2665c236f377bbbb61",
+        "previousReceiptHash": "sha256:ff3c40899d9dc277b282a6cbc71546500b81562e1c1fd9365f2a45ff165f0215",
+        "sequence": 1366,
+        "issuedAt": 1788567176614,
+        "request": {
+          "identity": {
+            "id": "legacy-cli",
+            "type": "legacy"
+          },
+          "action": {
+            "type": "mcp.tool.call",
+            "resource": "hooks_post-command",
+            "tool": "hooks_post-command",
+            "server": "ruflo",
+            "network": false,
+            "destructive": false
+          },
+          "context": {
+            "metadata": {
+              "inputDigest": "sha256:d15c22d625fd440de184f737bef6af4889e3a8f50d94f12bc1a4e67caddced80"
+            },
+            "now": 1788567176614
+          },
+          "requestId": "d00e3cd3-5719-4bee-8cda-3267425e2ff7"
+        },
+        "decision": {
+          "requestId": "d00e3cd3-5719-4bee-8cda-3267425e2ff7",
+          "outcome": "allowed",
+          "enforcedOutcome": "allowed",
+          "mode": "legacy",
+          "reason": "legacy-default-allow",
+          "matchedRules": [],
+          "obligations": []
+        },
+        "policyHash": "sha256:00b63b2f746eb8b9095bbd5e1dbae4ddd74fd92a6740b72f59f4069fbfda4737"
+      },
+      "hash": "sha256:935f7ca61e925e8bff5a2643f2ce31c4429e4f46b584af70b281565a2a2f6517"
+    },
+    {
+      "payload": {
+        "receiptId": "sha256:647761fbb34d6aa52a5287ba641062001f2c679345da73092e020787630b5596",
+        "previousReceiptHash": "sha256:935f7ca61e925e8bff5a2643f2ce31c4429e4f46b584af70b281565a2a2f6517",
+        "sequence": 1367,
+        "issuedAt": 1788567300958,
+        "request": {
+          "identity": {
+            "id": "legacy-cli",
+            "type": "legacy"
+          },
+          "action": {
+            "type": "mcp.tool.call",
+            "resource": "hooks_post-command",
+            "tool": "hooks_post-command",
+            "server": "ruflo",
+            "network": false,
+            "destructive": false
+          },
+          "context": {
+            "metadata": {
+              "inputDigest": "sha256:61d8e3fdb42cdfa3357a6f2f34c16cd85762d3e418a779e8a835fdc75404eafe"
+            },
+            "now": 1788567300958
+          },
+          "requestId": "0e8cfdfc-003e-410f-9a53-a623e1023497"
+        },
+        "decision": {
+          "requestId": "0e8cfdfc-003e-410f-9a53-a623e1023497",
+          "outcome": "allowed",
+          "enforcedOutcome": "allowed",
+          "mode": "legacy",
+          "reason": "legacy-default-allow",
+          "matchedRules": [],
+          "obligations": []
+        },
+        "policyHash": "sha256:00b63b2f746eb8b9095bbd5e1dbae4ddd74fd92a6740b72f59f4069fbfda4737"
+      },
+      "hash": "sha256:ecec3d28a59ebf80f1b2d1d824bc99e075e636b31374e95bbc3f2f8aed03d4ac"
+    },
+    {
+      "payload": {
+        "receiptId": "sha256:be5dfe065f8c7635758cb7e9dba29199b5aabe081464c961ac5face8cd52b329",
+        "previousReceiptHash": "sha256:ecec3d28a59ebf80f1b2d1d824bc99e075e636b31374e95bbc3f2f8aed03d4ac",
+        "sequence": 1368,
+        "issuedAt": 1788567432282,
+        "request": {
+          "identity": {
+            "id": "legacy-cli",
+            "type": "legacy"
+          },
+          "action": {
+            "type": "mcp.tool.call",
+            "resource": "hooks_post-command",
+            "tool": "hooks_post-command",
+            "server": "ruflo",
+            "network": false,
+            "destructive": false
+          },
+          "context": {
+            "metadata": {
+              "inputDigest": "sha256:7862ae7f252edf021bc126d7ac7aaf897698f3669c5ac71ec5aee9d9beb0c86d"
+            },
+            "now": 1788567432282
+          },
+          "requestId": "bbc4b803-c34a-4a18-bd3f-25c09775e98c"
+        },
+        "decision": {
+          "requestId": "bbc4b803-c34a-4a18-bd3f-25c09775e98c",
+          "outcome": "allowed",
+          "enforcedOutcome": "allowed",
+          "mode": "legacy",
+          "reason": "legacy-default-allow",
+          "matchedRules": [],
+          "obligations": []
+        },
+        "policyHash": "sha256:00b63b2f746eb8b9095bbd5e1dbae4ddd74fd92a6740b72f59f4069fbfda4737"
+      },
+      "hash": "sha256:5fa417a75d212c2a10e0a93092aa5014f4139e4fd0a914f883a6590a7ac76f65"
+    },
+    {
+      "payload": {
+        "receiptId": "sha256:6ca9b82ebc12cb9ebe7768784a63ca742659650784cb63130336c7b077c744bf",
+        "previousReceiptHash": "sha256:5fa417a75d212c2a10e0a93092aa5014f4139e4fd0a914f883a6590a7ac76f65",
+        "sequence": 1369,
+        "issuedAt": 1788567533012,
+        "request": {
+          "identity": {
+            "id": "legacy-cli",
+            "type": "legacy"
+          },
+          "action": {
+            "type": "mcp.tool.call",
+            "resource": "hooks_post-command",
+            "tool": "hooks_post-command",
+            "server": "ruflo",
+            "network": false,
+            "destructive": false
+          },
+          "context": {
+            "metadata": {
+              "inputDigest": "sha256:1b6fc86b9d9e0fd168c4c29b70872c04059952d71626b7fc3a5e8123b1436f02"
+            },
+            "now": 1788567533012
+          },
+          "requestId": "1e68cd91-85dc-41f9-8943-a83530ce9a35"
+        },
+        "decision": {
+          "requestId": "1e68cd91-85dc-41f9-8943-a83530ce9a35",
+          "outcome": "allowed",
+          "enforcedOutcome": "allowed",
+          "mode": "legacy",
+          "reason": "legacy-default-allow",
+          "matchedRules": [],
+          "obligations": []
+        },
+        "policyHash": "sha256:00b63b2f746eb8b9095bbd5e1dbae4ddd74fd92a6740b72f59f4069fbfda4737"
+      },
+      "hash": "sha256:2afc34a0ee09ee2dc2ab12fd787b6436d00347f426859e47e258ad058ca41df1"
+    },
+    {
+      "payload": {
+        "receiptId": "sha256:993e6db5a9d9b2269e3992b98116e9010ad57d2ef838ba71d94e95621972542d",
+        "previousReceiptHash": "sha256:2afc34a0ee09ee2dc2ab12fd787b6436d00347f426859e47e258ad058ca41df1",
+        "sequence": 1370,
+        "issuedAt": 1788567557586,
+        "request": {
+          "identity": {
+            "id": "legacy-cli",
+            "type": "legacy"
+          },
+          "action": {
+            "type": "mcp.tool.call",
+            "resource": "hooks_post-command",
+            "tool": "hooks_post-command",
+            "server": "ruflo",
+            "network": false,
+            "destructive": false
+          },
+          "context": {
+            "metadata": {
+              "inputDigest": "sha256:89da9df7c6d6b9f66183408fa3b5cbe4c1a47b7a9687733e58d672015f67d805"
+            },
+            "now": 1788567557586
+          },
+          "requestId": "9558804d-aae1-4e9d-b346-d646df07fb03"
+        },
+        "decision": {
+          "requestId": "9558804d-aae1-4e9d-b346-d646df07fb03",
+          "outcome": "allowed",
+          "enforcedOutcome": "allowed",
+          "mode": "legacy",
+          "reason": "legacy-default-allow",
+          "matchedRules": [],
+          "obligations": []
+        },
+        "policyHash": "sha256:00b63b2f746eb8b9095bbd5e1dbae4ddd74fd92a6740b72f59f4069fbfda4737"
+      },
+      "hash": "sha256:6635d367e7c816ec207bbcdc2d652bfd2473221624166b508d1d3e8b5cf935f7"
+    },
+    {
+      "payload": {
+        "receiptId": "sha256:b6d3de00f15834578dd442c2a564a2e909b3823b0b84088a770032fdc9a3867e",
+        "previousReceiptHash": "sha256:6635d367e7c816ec207bbcdc2d652bfd2473221624166b508d1d3e8b5cf935f7",
+        "sequence": 1371,
+        "issuedAt": 1788567650782,
+        "request": {
+          "identity": {
+            "id": "legacy-cli",
+            "type": "legacy"
+          },
+          "action": {
+            "type": "mcp.tool.call",
+            "resource": "hooks_post-command",
+            "tool": "hooks_post-command",
+            "server": "ruflo",
+            "network": false,
+            "destructive": false
+          },
+          "context": {
+            "metadata": {
+              "inputDigest": "sha256:a4972383153ace582ca7e851a0260fe4139ff17322b57c199d3a6ed540a99e49"
+            },
+            "now": 1788567650782
+          },
+          "requestId": "d2d41edf-3049-4a67-803e-2b63e5e6caa2"
+        },
+        "decision": {
+          "requestId": "d2d41edf-3049-4a67-803e-2b63e5e6caa2",
+          "outcome": "allowed",
+          "enforcedOutcome": "allowed",
+          "mode": "legacy",
+          "reason": "legacy-default-allow",
+          "matchedRules": [],
+          "obligations": []
+        },
+        "policyHash": "sha256:00b63b2f746eb8b9095bbd5e1dbae4ddd74fd92a6740b72f59f4069fbfda4737"
+      },
+      "hash": "sha256:36a989d8903181decc7091feddfd2b583f3b1eb35b5efd585c0e5db5aec0c2d2"
+    },
+    {
+      "payload": {
+        "receiptId": "sha256:dbb341385427a66d833fed12d7b228d18390afc5b7b3a4f7a830ccbbd3ea1534",
+        "previousReceiptHash": "sha256:36a989d8903181decc7091feddfd2b583f3b1eb35b5efd585c0e5db5aec0c2d2",
+        "sequence": 1372,
+        "issuedAt": 1788567651954,
+        "request": {
+          "identity": {
+            "id": "legacy-cli",
+            "type": "legacy"
+          },
+          "action": {
+            "type": "mcp.tool.call",
+            "resource": "hooks_post-command",
+            "tool": "hooks_post-command",
+            "server": "ruflo",
+            "network": false,
+            "destructive": false
+          },
+          "context": {
+            "metadata": {
+              "inputDigest": "sha256:e057c3891058584936d4ffba5b9455b0e99582650eff5a5719d8b98b15bd916d"
+            },
+            "now": 1788567651954
+          },
+          "requestId": "c9ff7bc3-19b8-4f66-a298-d25419614c2c"
+        },
+        "decision": {
+          "requestId": "c9ff7bc3-19b8-4f66-a298-d25419614c2c",
+          "outcome": "allowed",
+          "enforcedOutcome": "allowed",
+          "mode": "legacy",
+          "reason": "legacy-default-allow",
+          "matchedRules": [],
+          "obligations": []
+        },
+        "policyHash": "sha256:00b63b2f746eb8b9095bbd5e1dbae4ddd74fd92a6740b72f59f4069fbfda4737"
+      },
+      "hash": "sha256:8e049f68269868e90d1be0ab824ade8d7996f57a7f258f1e0e96924c011a4b29"
+    },
+    {
+      "payload": {
+        "receiptId": "sha256:bd413c49f8b80faf59a4a25e2ba6b49756e61ac97cba1356e1139ac3c14c1dda",
+        "previousReceiptHash": "sha256:8e049f68269868e90d1be0ab824ade8d7996f57a7f258f1e0e96924c011a4b29",
+        "sequence": 1373,
+        "issuedAt": 1788567724718,
+        "request": {
+          "identity": {
+            "id": "legacy-cli",
+            "type": "legacy"
+          },
+          "action": {
+            "type": "mcp.tool.call",
+            "resource": "hooks_post-command",
+            "tool": "hooks_post-command",
+            "server": "ruflo",
+            "network": false,
+            "destructive": false
+          },
+          "context": {
+            "metadata": {
+              "inputDigest": "sha256:8c6b9dba219ed70b680d7ac827d171485dd5964b1c7de5a83ca3faa4855824ef"
+            },
+            "now": 1788567724718
+          },
+          "requestId": "91a9a9c6-c5ef-4fbe-8310-76c5e4c459e8"
+        },
+        "decision": {
+          "requestId": "91a9a9c6-c5ef-4fbe-8310-76c5e4c459e8",
+          "outcome": "allowed",
+          "enforcedOutcome": "allowed",
+          "mode": "legacy",
+          "reason": "legacy-default-allow",
+          "matchedRules": [],
+          "obligations": []
+        },
+        "policyHash": "sha256:00b63b2f746eb8b9095bbd5e1dbae4ddd74fd92a6740b72f59f4069fbfda4737"
+      },
+      "hash": "sha256:3045cb43bfbb5b5ac83e371e11248eeaa26d61de822a9662b0dedd280801fe3b"
+    },
+    {
+      "payload": {
+        "receiptId": "sha256:e6454eb35d4d2e73e39ba084089882a8c6f9983d9fb65ae486c7fb32267c326c",
+        "previousReceiptHash": "sha256:3045cb43bfbb5b5ac83e371e11248eeaa26d61de822a9662b0dedd280801fe3b",
+        "sequence": 1374,
+        "issuedAt": 1788567747533,
+        "request": {
+          "identity": {
+            "id": "legacy-cli",
+            "type": "legacy"
+          },
+          "action": {
+            "type": "mcp.tool.call",
+            "resource": "hooks_post-command",
+            "tool": "hooks_post-command",
+            "server": "ruflo",
+            "network": false,
+            "destructive": false
+          },
+          "context": {
+            "metadata": {
+              "inputDigest": "sha256:c6419defc3c16085390ccbfc94d922edee0718c8805cd949279fb0f2d8568d94"
+            },
+            "now": 1788567747533
+          },
+          "requestId": "70f6a60a-fa6d-48f0-9c10-09867c942105"
+        },
+        "decision": {
+          "requestId": "70f6a60a-fa6d-48f0-9c10-09867c942105",
+          "outcome": "allowed",
+          "enforcedOutcome": "allowed",
+          "mode": "legacy",
+          "reason": "legacy-default-allow",
+          "matchedRules": [],
+          "obligations": []
+        },
+        "policyHash": "sha256:00b63b2f746eb8b9095bbd5e1dbae4ddd74fd92a6740b72f59f4069fbfda4737"
+      },
+      "hash": "sha256:af2194f3c8e15635feb32285e089977c118265f3b6d288d1aff5695630bd3e38"
+    },
+    {
+      "payload": {
+        "receiptId": "sha256:055783159fc4f51f2051eb0e29542cb96d36f41c66b2d957182a145742a253ff",
+        "previousReceiptHash": "sha256:af2194f3c8e15635feb32285e089977c118265f3b6d288d1aff5695630bd3e38",
+        "sequence": 1375,
+        "issuedAt": 1788567749949,
+        "request": {
+          "identity": {
+            "id": "legacy-cli",
+            "type": "legacy"
+          },
+          "action": {
+            "type": "mcp.tool.call",
+            "resource": "hooks_post-command",
+            "tool": "hooks_post-command",
+            "server": "ruflo",
+            "network": false,
+            "destructive": false
+          },
+          "context": {
+            "metadata": {
+              "inputDigest": "sha256:f71c43398d267986ac9c19d178bb78a1ef88b48e828d10ff98772126df0dbddb"
+            },
+            "now": 1788567749949
+          },
+          "requestId": "c98f3fcd-c854-437c-a87d-856dfe3e74bf"
+        },
+        "decision": {
+          "requestId": "c98f3fcd-c854-437c-a87d-856dfe3e74bf",
+          "outcome": "allowed",
+          "enforcedOutcome": "allowed",
+          "mode": "legacy",
+          "reason": "legacy-default-allow",
+          "matchedRules": [],
+          "obligations": []
+        },
+        "policyHash": "sha256:00b63b2f746eb8b9095bbd5e1dbae4ddd74fd92a6740b72f59f4069fbfda4737"
+      },
+      "hash": "sha256:f138d87db9bf533d62af5399ca48093763cf30d45c3e1965a55260ca17036ade"
+    },
+    {
+      "payload": {
+        "receiptId": "sha256:73ea598838af74d6a80fc6f880a5c85e1e7aab246ab2f98bb6f2619291329d21",
+        "previousReceiptHash": "sha256:f138d87db9bf533d62af5399ca48093763cf30d45c3e1965a55260ca17036ade",
+        "sequence": 1376,
+        "issuedAt": 1788567752316,
+        "request": {
+          "identity": {
+            "id": "legacy-cli",
+            "type": "legacy"
+          },
+          "action": {
+            "type": "mcp.tool.call",
+            "resource": "hooks_post-command",
+            "tool": "hooks_post-command",
+            "server": "ruflo",
+            "network": false,
+            "destructive": false
+          },
+          "context": {
+            "metadata": {
+              "inputDigest": "sha256:908f189c6661aeb6fa3cba61247e1233bff65a120297f11999d13cd8c2356508"
+            },
+            "now": 1788567752316
+          },
+          "requestId": "93ccef23-b1a7-4ebc-8d50-91cf26881a70"
+        },
+        "decision": {
+          "requestId": "93ccef23-b1a7-4ebc-8d50-91cf26881a70",
+          "outcome": "allowed",
+          "enforcedOutcome": "allowed",
+          "mode": "legacy",
+          "reason": "legacy-default-allow",
+          "matchedRules": [],
+          "obligations": []
+        },
+        "policyHash": "sha256:00b63b2f746eb8b9095bbd5e1dbae4ddd74fd92a6740b72f59f4069fbfda4737"
+      },
+      "hash": "sha256:e26b5815e2f8f15446ac06213352a44e39351053acbcefb877f5125c26af0198"
+    },
+    {
+      "payload": {
+        "receiptId": "sha256:cbadcc1c45379bf2aa2f415e3061e907c7367dc4b3447dc3b17274f670f95eca",
+        "previousReceiptHash": "sha256:e26b5815e2f8f15446ac06213352a44e39351053acbcefb877f5125c26af0198",
+        "sequence": 1377,
+        "issuedAt": 1788567950158,
+        "request": {
+          "identity": {
+            "id": "legacy-cli",
+            "type": "legacy"
+          },
+          "action": {
+            "type": "mcp.tool.call",
+            "resource": "hooks_post-command",
+            "tool": "hooks_post-command",
+            "server": "ruflo",
+            "network": false,
+            "destructive": false
+          },
+          "context": {
+            "metadata": {
+              "inputDigest": "sha256:53d2a9b456149bebc6530f76e7c46f870242621e6185e11f79999bf66a1a7e55"
+            },
+            "now": 1788567950158
+          },
+          "requestId": "88943e4b-2ff6-47dc-9fe4-f9e2a3eeb655"
+        },
+        "decision": {
+          "requestId": "88943e4b-2ff6-47dc-9fe4-f9e2a3eeb655",
+          "outcome": "allowed",
+          "enforcedOutcome": "allowed",
+          "mode": "legacy",
+          "reason": "legacy-default-allow",
+          "matchedRules": [],
+          "obligations": []
+        },
+        "policyHash": "sha256:00b63b2f746eb8b9095bbd5e1dbae4ddd74fd92a6740b72f59f4069fbfda4737"
+      },
+      "hash": "sha256:84de634040def75ab3d1a4d5943957a86eae834e4bb715245d821cd1777f111d"
+    },
+    {
+      "payload": {
+        "receiptId": "sha256:2a28877c7eb2a764f72c779244f6eeeb0d2f26a1d603342c048211cf99a51299",
+        "previousReceiptHash": "sha256:84de634040def75ab3d1a4d5943957a86eae834e4bb715245d821cd1777f111d",
+        "sequence": 1378,
+        "issuedAt": 1788567993646,
+        "request": {
+          "identity": {
+            "id": "legacy-cli",
+            "type": "legacy"
+          },
+          "action": {
+            "type": "mcp.tool.call",
+            "resource": "hooks_post-edit",
+            "tool": "hooks_post-edit",
+            "server": "ruflo",
+            "network": false,
+            "destructive": false
+          },
+          "context": {
+            "metadata": {
+              "inputDigest": "sha256:5a3e8d199c1ec71e34b016bdddc279e799596ad0926fd3ab9f21226613960a45"
+            },
+            "now": 1788567993646
+          },
+          "requestId": "2d4659a9-adb8-499b-bbf0-b71373a9bcb1"
+        },
+        "decision": {
+          "requestId": "2d4659a9-adb8-499b-bbf0-b71373a9bcb1",
+          "outcome": "allowed",
+          "enforcedOutcome": "allowed",
+          "mode": "legacy",
+          "reason": "legacy-default-allow",
+          "matchedRules": [],
+          "obligations": []
+        },
+        "policyHash": "sha256:00b63b2f746eb8b9095bbd5e1dbae4ddd74fd92a6740b72f59f4069fbfda4737"
+      },
+      "hash": "sha256:099fef23a68097b8e0e2e8861f7b7619793ad3203421e67814af752ea14ec3e6"
+    },
+    {
+      "payload": {
+        "receiptId": "sha256:0b10b30c92c6e91421cbc0d0a1aedbad3faef0733c98f6022a050e9f02947899",
+        "previousReceiptHash": "sha256:099fef23a68097b8e0e2e8861f7b7619793ad3203421e67814af752ea14ec3e6",
+        "sequence": 1379,
+        "issuedAt": 1788568006764,
+        "request": {
+          "identity": {
+            "id": "legacy-cli",
+            "type": "legacy"
+          },
+          "action": {
+            "type": "mcp.tool.call",
+            "resource": "hooks_post-command",
+            "tool": "hooks_post-command",
+            "server": "ruflo",
+            "network": false,
+            "destructive": false
+          },
+          "context": {
+            "metadata": {
+              "inputDigest": "sha256:a71a9a1aeda913030d16fe87db696791f4d5fc11c1cdc838efcc5bab9734ae32"
+            },
+            "now": 1788568006764
+          },
+          "requestId": "9dded380-cff8-47cc-acc8-c3f3912d6a84"
+        },
+        "decision": {
+          "requestId": "9dded380-cff8-47cc-acc8-c3f3912d6a84",
+          "outcome": "allowed",
+          "enforcedOutcome": "allowed",
+          "mode": "legacy",
+          "reason": "legacy-default-allow",
+          "matchedRules": [],
+          "obligations": []
+        },
+        "policyHash": "sha256:00b63b2f746eb8b9095bbd5e1dbae4ddd74fd92a6740b72f59f4069fbfda4737"
+      },
+      "hash": "sha256:f7a995e6ec30a4f7bc3c23d4862af0535baade0cac80e60389b7c332d40d0594"
+    },
+    {
+      "payload": {
+        "receiptId": "sha256:207983fc48813abd8f4087c9ff256c265d42386551bf72849a09d199fd3cc28f",
+        "previousReceiptHash": "sha256:f7a995e6ec30a4f7bc3c23d4862af0535baade0cac80e60389b7c332d40d0594",
+        "sequence": 1380,
+        "issuedAt": 1788568052765,
+        "request": {
+          "identity": {
+            "id": "legacy-cli",
+            "type": "legacy"
+          },
+          "action": {
+            "type": "mcp.tool.call",
+            "resource": "hooks_post-edit",
+            "tool": "hooks_post-edit",
+            "server": "ruflo",
+            "network": false,
+            "destructive": false
+          },
+          "context": {
+            "metadata": {
+              "inputDigest": "sha256:4c7a1f6839a1ca9ff0336cf2283ac755139433531b233d44780edf64b91a5300"
+            },
+            "now": 1788568052765
+          },
+          "requestId": "a7c46396-6815-40fd-8de1-66834e57426b"
+        },
+        "decision": {
+          "requestId": "a7c46396-6815-40fd-8de1-66834e57426b",
+          "outcome": "allowed",
+          "enforcedOutcome": "allowed",
+          "mode": "legacy",
+          "reason": "legacy-default-allow",
+          "matchedRules": [],
+          "obligations": []
+        },
+        "policyHash": "sha256:00b63b2f746eb8b9095bbd5e1dbae4ddd74fd92a6740b72f59f4069fbfda4737"
+      },
+      "hash": "sha256:70e7527ba0e1622af601c6d7fe20f0d4d95f45a04762e58bc85da4affdd47847"
+    },
+    {
+      "payload": {
+        "receiptId": "sha256:3a64091c15ec465aa51780df696039949ec812c51471cead124e0ce606ea7796",
+        "previousReceiptHash": "sha256:70e7527ba0e1622af601c6d7fe20f0d4d95f45a04762e58bc85da4affdd47847",
+        "sequence": 1381,
+        "issuedAt": 1788568067174,
+        "request": {
+          "identity": {
+            "id": "legacy-cli",
+            "type": "legacy"
+          },
+          "action": {
+            "type": "mcp.tool.call",
+            "resource": "hooks_post-command",
+            "tool": "hooks_post-command",
+            "server": "ruflo",
+            "network": false,
+            "destructive": false
+          },
+          "context": {
+            "metadata": {
+              "inputDigest": "sha256:e859469dab7d99f674b4287d9d8323b6290630d20e40c74b5d38bbd4a4ff3f35"
+            },
+            "now": 1788568067174
+          },
+          "requestId": "25a4163e-efa4-43b7-ba6c-4433bde38d66"
+        },
+        "decision": {
+          "requestId": "25a4163e-efa4-43b7-ba6c-4433bde38d66",
+          "outcome": "allowed",
+          "enforcedOutcome": "allowed",
+          "mode": "legacy",
+          "reason": "legacy-default-allow",
+          "matchedRules": [],
+          "obligations": []
+        },
+        "policyHash": "sha256:00b63b2f746eb8b9095bbd5e1dbae4ddd74fd92a6740b72f59f4069fbfda4737"
+      },
+      "hash": "sha256:7acaecf1b2e638efaa2812da5146aa10ecb8560ea884c2cf8b2c16849a0b2670"
+    },
+    {
+      "payload": {
+        "receiptId": "sha256:7d0a456df37022ff1f913a34802e5402e231706ebf24af04a0f1246e32cbe148",
+        "previousReceiptHash": "sha256:7acaecf1b2e638efaa2812da5146aa10ecb8560ea884c2cf8b2c16849a0b2670",
+        "sequence": 1382,
+        "issuedAt": 1788568145766,
+        "request": {
+          "identity": {
+            "id": "legacy-cli",
+            "type": "legacy"
+          },
+          "action": {
+            "type": "mcp.tool.call",
+            "resource": "hooks_post-edit",
+            "tool": "hooks_post-edit",
+            "server": "ruflo",
+            "network": false,
+            "destructive": false
+          },
+          "context": {
+            "metadata": {
+              "inputDigest": "sha256:36a98e4763efb01d0488f16e505cc721fcbf110e357cd8fbd3d8a6d2a5be8ee3"
+            },
+            "now": 1788568145766
+          },
+          "requestId": "bc749065-c1ec-42ab-9c67-1e0d2aacc811"
+        },
+        "decision": {
+          "requestId": "bc749065-c1ec-42ab-9c67-1e0d2aacc811",
+          "outcome": "allowed",
+          "enforcedOutcome": "allowed",
+          "mode": "legacy",
+          "reason": "legacy-default-allow",
+          "matchedRules": [],
+          "obligations": []
+        },
+        "policyHash": "sha256:00b63b2f746eb8b9095bbd5e1dbae4ddd74fd92a6740b72f59f4069fbfda4737"
+      },
+      "hash": "sha256:14bfb53813d3868a3cd2bbcb1d8caaaf3317b2dfc0658b190a63e3739f1f082d"
+    },
+    {
+      "payload": {
+        "receiptId": "sha256:15c6cb960970d8672deb8e180cef20ea11eb766e49cd3f5f33ceed823e9f763d",
+        "previousReceiptHash": "sha256:14bfb53813d3868a3cd2bbcb1d8caaaf3317b2dfc0658b190a63e3739f1f082d",
+        "sequence": 1383,
+        "issuedAt": 1788568164043,
+        "request": {
+          "identity": {
+            "id": "legacy-cli",
+            "type": "legacy"
+          },
+          "action": {
+            "type": "mcp.tool.call",
+            "resource": "hooks_post-command",
+            "tool": "hooks_post-command",
+            "server": "ruflo",
+            "network": false,
+            "destructive": false
+          },
+          "context": {
+            "metadata": {
+              "inputDigest": "sha256:1842ec93bf8a4cf29dfb7e11611f195df055d81382a886f2ea44c440072698a6"
+            },
+            "now": 1788568164043
+          },
+          "requestId": "3e3a7972-38a1-4e3b-b9c6-1899a5fcd61b"
+        },
+        "decision": {
+          "requestId": "3e3a7972-38a1-4e3b-b9c6-1899a5fcd61b",
+          "outcome": "allowed",
+          "enforcedOutcome": "allowed",
+          "mode": "legacy",
+          "reason": "legacy-default-allow",
+          "matchedRules": [],
+          "obligations": []
+        },
+        "policyHash": "sha256:00b63b2f746eb8b9095bbd5e1dbae4ddd74fd92a6740b72f59f4069fbfda4737"
+      },
+      "hash": "sha256:acd65df803e361901dffabd6ba277682cfc2d197637bbd857abf29797a0e5c73"
+    },
+    {
+      "payload": {
+        "receiptId": "sha256:9b142341a7e16f17e5af29e2a29cc782936cdcd6b85a1d6362493d1949308f03",
+        "previousReceiptHash": "sha256:acd65df803e361901dffabd6ba277682cfc2d197637bbd857abf29797a0e5c73",
+        "sequence": 1384,
+        "issuedAt": 1788568174223,
+        "request": {
+          "identity": {
+            "id": "legacy-cli",
+            "type": "legacy"
+          },
+          "action": {
+            "type": "mcp.tool.call",
+            "resource": "hooks_post-command",
+            "tool": "hooks_post-command",
+            "server": "ruflo",
+            "network": false,
+            "destructive": false
+          },
+          "context": {
+            "metadata": {
+              "inputDigest": "sha256:8febfbad6ca73d3c45feae2d7b0d216da204f8a0c0bfb31a00a72fa5968bef1f"
+            },
+            "now": 1788568174223
+          },
+          "requestId": "0bad2534-3d94-4657-b292-a9f10dee3cf0"
+        },
+        "decision": {
+          "requestId": "0bad2534-3d94-4657-b292-a9f10dee3cf0",
+          "outcome": "allowed",
+          "enforcedOutcome": "allowed",
+          "mode": "legacy",
+          "reason": "legacy-default-allow",
+          "matchedRules": [],
+          "obligations": []
+        },
+        "policyHash": "sha256:00b63b2f746eb8b9095bbd5e1dbae4ddd74fd92a6740b72f59f4069fbfda4737"
+      },
+      "hash": "sha256:09fb0a5377884cf6b84237a3ecec83e2af29dd7fbed54f6afd5fbcf84afd83fd"
+    },
+    {
+      "payload": {
+        "receiptId": "sha256:9a5d3e709447962d1fdfbfe494dd98323f5d9b62c0a3980c305f5d97f7f3ca34",
+        "previousReceiptHash": "sha256:09fb0a5377884cf6b84237a3ecec83e2af29dd7fbed54f6afd5fbcf84afd83fd",
+        "sequence": 1385,
+        "issuedAt": 1788568264192,
+        "request": {
+          "identity": {
+            "id": "legacy-cli",
+            "type": "legacy"
+          },
+          "action": {
+            "type": "mcp.tool.call",
+            "resource": "hooks_post-command",
+            "tool": "hooks_post-command",
+            "server": "ruflo",
+            "network": false,
+            "destructive": false
+          },
+          "context": {
+            "metadata": {
+              "inputDigest": "sha256:bbdbc68bf7e4413cdb9fd57086d415870c59a9c98ab58297372ba3b2f8a6005b"
+            },
+            "now": 1788568264192
+          },
+          "requestId": "3eb144a5-2623-48ec-9c7f-fb0a49966588"
+        },
+        "decision": {
+          "requestId": "3eb144a5-2623-48ec-9c7f-fb0a49966588",
+          "outcome": "allowed",
+          "enforcedOutcome": "allowed",
+          "mode": "legacy",
+          "reason": "legacy-default-allow",
+          "matchedRules": [],
+          "obligations": []
+        },
+        "policyHash": "sha256:00b63b2f746eb8b9095bbd5e1dbae4ddd74fd92a6740b72f59f4069fbfda4737"
+      },
+      "hash": "sha256:dec7854c762a96bdddbe1a051f8a3d19ccb73b1c0cd4ec7974d7698a24baa52b"
+    },
+    {
+      "payload": {
+        "receiptId": "sha256:598525470f4477618e34a97e198aff9f874780a5136824605eb6516ae54b311c",
+        "previousReceiptHash": "sha256:dec7854c762a96bdddbe1a051f8a3d19ccb73b1c0cd4ec7974d7698a24baa52b",
+        "sequence": 1386,
+        "issuedAt": 1788568294919,
+        "request": {
+          "identity": {
+            "id": "legacy-cli",
+            "type": "legacy"
+          },
+          "action": {
+            "type": "mcp.tool.call",
+            "resource": "hooks_post-command",
+            "tool": "hooks_post-command",
+            "server": "ruflo",
+            "network": false,
+            "destructive": false
+          },
+          "context": {
+            "metadata": {
+              "inputDigest": "sha256:f7a642311074ddaceb5538abfce7534de950edbceac653fbeabf9b291dddcdd3"
+            },
+            "now": 1788568294919
+          },
+          "requestId": "d97485a9-5b5b-4881-92ce-7acc6b9f7f55"
+        },
+        "decision": {
+          "requestId": "d97485a9-5b5b-4881-92ce-7acc6b9f7f55",
+          "outcome": "allowed",
+          "enforcedOutcome": "allowed",
+          "mode": "legacy",
+          "reason": "legacy-default-allow",
+          "matchedRules": [],
+          "obligations": []
+        },
+        "policyHash": "sha256:00b63b2f746eb8b9095bbd5e1dbae4ddd74fd92a6740b72f59f4069fbfda4737"
+      },
+      "hash": "sha256:466baad8a05979bd017921b808a7146ff95dffaed3aca0b135cb8351469b0a63"
+    },
+    {
+      "payload": {
+        "receiptId": "sha256:136ddb00caaeebb4a1d0f4daa00d8a4513c1d92063d73967973eb092c5b45177",
+        "previousReceiptHash": "sha256:466baad8a05979bd017921b808a7146ff95dffaed3aca0b135cb8351469b0a63",
+        "sequence": 1387,
+        "issuedAt": 1788568308736,
+        "request": {
+          "identity": {
+            "id": "legacy-cli",
+            "type": "legacy"
+          },
+          "action": {
+            "type": "mcp.tool.call",
+            "resource": "hooks_post-command",
+            "tool": "hooks_post-command",
+            "server": "ruflo",
+            "network": false,
+            "destructive": false
+          },
+          "context": {
+            "metadata": {
+              "inputDigest": "sha256:2b24c1638ddb5422e570dbd88b182c8a25806b44fadb7af8919a128d87fcdc60"
+            },
+            "now": 1788568308736
+          },
+          "requestId": "9c614942-e681-471f-9135-d241a09e684a"
+        },
+        "decision": {
+          "requestId": "9c614942-e681-471f-9135-d241a09e684a",
+          "outcome": "allowed",
+          "enforcedOutcome": "allowed",
+          "mode": "legacy",
+          "reason": "legacy-default-allow",
+          "matchedRules": [],
+          "obligations": []
+        },
+        "policyHash": "sha256:00b63b2f746eb8b9095bbd5e1dbae4ddd74fd92a6740b72f59f4069fbfda4737"
+      },
+      "hash": "sha256:a684fbab9f90fe83243e94ca536a89bf806474916d08a80fae1fefd6e9783cbf"
+    },
+    {
+      "payload": {
+        "receiptId": "sha256:44fe174e504b6fe0ec0ac2ed21f705fe0fc4fe69a724ca05f4432f2814292456",
+        "previousReceiptHash": "sha256:a684fbab9f90fe83243e94ca536a89bf806474916d08a80fae1fefd6e9783cbf",
+        "sequence": 1388,
+        "issuedAt": 1788568375868,
+        "request": {
+          "identity": {
+            "id": "legacy-cli",
+            "type": "legacy"
+          },
+          "action": {
+            "type": "mcp.tool.call",
+            "resource": "hooks_post-command",
+            "tool": "hooks_post-command",
+            "server": "ruflo",
+            "network": false,
+            "destructive": false
+          },
+          "context": {
+            "metadata": {
+              "inputDigest": "sha256:800a6a7fcaf1186dad7cb2b8417ae4fda06a90743a16614fca03216fa7ec9a53"
+            },
+            "now": 1788568375868
+          },
+          "requestId": "1a5cb11c-b064-4d93-95bc-7944a7dcba86"
+        },
+        "decision": {
+          "requestId": "1a5cb11c-b064-4d93-95bc-7944a7dcba86",
+          "outcome": "allowed",
+          "enforcedOutcome": "allowed",
+          "mode": "legacy",
+          "reason": "legacy-default-allow",
+          "matchedRules": [],
+          "obligations": []
+        },
+        "policyHash": "sha256:00b63b2f746eb8b9095bbd5e1dbae4ddd74fd92a6740b72f59f4069fbfda4737"
+      },
+      "hash": "sha256:e9e3bd2abd411183432589825f8212837abe42e41fc0d6710befa2a68750ea16"
+    },
+    {
+      "payload": {
+        "receiptId": "sha256:8b824b393f3750591abf44df4b5631181ea30bfe51f6b939b749318962316cc9",
+        "previousReceiptHash": "sha256:e9e3bd2abd411183432589825f8212837abe42e41fc0d6710befa2a68750ea16",
+        "sequence": 1389,
+        "issuedAt": 1788568445922,
+        "request": {
+          "identity": {
+            "id": "legacy-cli",
+            "type": "legacy"
+          },
+          "action": {
+            "type": "mcp.tool.call",
+            "resource": "hooks_post-edit",
+            "tool": "hooks_post-edit",
+            "server": "ruflo",
+            "network": false,
+            "destructive": false
+          },
+          "context": {
+            "metadata": {
+              "inputDigest": "sha256:298cabf9623b3a9d03155fcdadfd1f1344fc6b65c674fb0e50d90bd9204c1bc4"
+            },
+            "now": 1788568445922
+          },
+          "requestId": "8efd6102-1a37-4b97-81b7-1dbd25f2f428"
+        },
+        "decision": {
+          "requestId": "8efd6102-1a37-4b97-81b7-1dbd25f2f428",
+          "outcome": "allowed",
+          "enforcedOutcome": "allowed",
+          "mode": "legacy",
+          "reason": "legacy-default-allow",
+          "matchedRules": [],
+          "obligations": []
+        },
+        "policyHash": "sha256:00b63b2f746eb8b9095bbd5e1dbae4ddd74fd92a6740b72f59f4069fbfda4737"
+      },
+      "hash": "sha256:5edd8d18b3e9c2dcbe2e24405f9fea5f5c6a0876d48d58cfc5c7c92144c09925"
+    },
+    {
+      "payload": {
+        "receiptId": "sha256:e1652d8b5333804991fc25a84c7babd0978395ed113f6c7469d861b48812f75c",
+        "previousReceiptHash": "sha256:5edd8d18b3e9c2dcbe2e24405f9fea5f5c6a0876d48d58cfc5c7c92144c09925",
+        "sequence": 1390,
+        "issuedAt": 1788568480477,
+        "request": {
+          "identity": {
+            "id": "legacy-cli",
+            "type": "legacy"
+          },
+          "action": {
+            "type": "mcp.tool.call",
+            "resource": "hooks_post-edit",
+            "tool": "hooks_post-edit",
+            "server": "ruflo",
+            "network": false,
+            "destructive": false
+          },
+          "context": {
+            "metadata": {
+              "inputDigest": "sha256:2acc6d8ebb6bf024367fcc8876ef60ebeb17418121857e862aba0d7a848ea39a"
+            },
+            "now": 1788568480477
+          },
+          "requestId": "cf10d716-c37b-4fc9-a971-bf659f810a12"
+        },
+        "decision": {
+          "requestId": "cf10d716-c37b-4fc9-a971-bf659f810a12",
+          "outcome": "allowed",
+          "enforcedOutcome": "allowed",
+          "mode": "legacy",
+          "reason": "legacy-default-allow",
+          "matchedRules": [],
+          "obligations": []
+        },
+        "policyHash": "sha256:00b63b2f746eb8b9095bbd5e1dbae4ddd74fd92a6740b72f59f4069fbfda4737"
+      },
+      "hash": "sha256:f9706dfe57c3e52ff4618e6a836e25b7ebd6549f8a39314231e291de276717a0"
+    },
+    {
+      "payload": {
+        "receiptId": "sha256:c5567bcad914c8485e24f7595c3e2cdc0a5b37628c65e1a6b08fadd8358df633",
+        "previousReceiptHash": "sha256:f9706dfe57c3e52ff4618e6a836e25b7ebd6549f8a39314231e291de276717a0",
+        "sequence": 1391,
+        "issuedAt": 1788568536831,
+        "request": {
+          "identity": {
+            "id": "legacy-cli",
+            "type": "legacy"
+          },
+          "action": {
+            "type": "mcp.tool.call",
+            "resource": "hooks_post-edit",
+            "tool": "hooks_post-edit",
+            "server": "ruflo",
+            "network": false,
+            "destructive": false
+          },
+          "context": {
+            "metadata": {
+              "inputDigest": "sha256:868b2b6987f36966cf4233af2e96c88fcbf0ccd36a54a9456c415e725d38cb53"
+            },
+            "now": 1788568536831
+          },
+          "requestId": "727d5746-a113-47ac-b601-1e4ab49e9432"
+        },
+        "decision": {
+          "requestId": "727d5746-a113-47ac-b601-1e4ab49e9432",
+          "outcome": "allowed",
+          "enforcedOutcome": "allowed",
+          "mode": "legacy",
+          "reason": "legacy-default-allow",
+          "matchedRules": [],
+          "obligations": []
+        },
+        "policyHash": "sha256:00b63b2f746eb8b9095bbd5e1dbae4ddd74fd92a6740b72f59f4069fbfda4737"
+      },
+      "hash": "sha256:e032d00a549a9e3f3b4ef03366ad5ff69a0534f00d8d6823f8e4e6ce5d5ff7bc"
+    },
+    {
+      "payload": {
+        "receiptId": "sha256:729602fa8eff292c29439b7a0dddba90dfb699fc85d5db8bd894040014e40bf2",
+        "previousReceiptHash": "sha256:e032d00a549a9e3f3b4ef03366ad5ff69a0534f00d8d6823f8e4e6ce5d5ff7bc",
+        "sequence": 1392,
+        "issuedAt": 1788568563600,
+        "request": {
+          "identity": {
+            "id": "legacy-cli",
+            "type": "legacy"
+          },
+          "action": {
+            "type": "mcp.tool.call",
+            "resource": "hooks_post-command",
+            "tool": "hooks_post-command",
+            "server": "ruflo",
+            "network": false,
+            "destructive": false
+          },
+          "context": {
+            "metadata": {
+              "inputDigest": "sha256:e25ed3add4fc6505f6b7578f4023603f8da0bfd2749da836521457b15b430826"
+            },
+            "now": 1788568563600
+          },
+          "requestId": "0622cf4e-95b1-4905-9ecd-d79ef1e616de"
+        },
+        "decision": {
+          "requestId": "0622cf4e-95b1-4905-9ecd-d79ef1e616de",
+          "outcome": "allowed",
+          "enforcedOutcome": "allowed",
+          "mode": "legacy",
+          "reason": "legacy-default-allow",
+          "matchedRules": [],
+          "obligations": []
+        },
+        "policyHash": "sha256:00b63b2f746eb8b9095bbd5e1dbae4ddd74fd92a6740b72f59f4069fbfda4737"
+      },
+      "hash": "sha256:787ab5bb7e82cf996f5bace7bc9a3e4be8f0265d47afabef132d308f12b8da7d"
+    },
+    {
+      "payload": {
+        "receiptId": "sha256:7d079e709f184ca65daaf73f5748d4262bcc05e3f0b305d3efe163c2cad2601c",
+        "previousReceiptHash": "sha256:787ab5bb7e82cf996f5bace7bc9a3e4be8f0265d47afabef132d308f12b8da7d",
+        "sequence": 1393,
+        "issuedAt": 1788568568882,
+        "request": {
+          "identity": {
+            "id": "legacy-cli",
+            "type": "legacy"
+          },
+          "action": {
+            "type": "mcp.tool.call",
+            "resource": "hooks_post-edit",
+            "tool": "hooks_post-edit",
+            "server": "ruflo",
+            "network": false,
+            "destructive": false
+          },
+          "context": {
+            "metadata": {
+              "inputDigest": "sha256:dcab3b6b21a8ecb9ebf0ee436979626e3828fce7f477fb9582ae44f0ba3f1d11"
+            },
+            "now": 1788568568882
+          },
+          "requestId": "d5d6d9da-dc87-4667-ae5b-bf8a53cdbb24"
+        },
+        "decision": {
+          "requestId": "d5d6d9da-dc87-4667-ae5b-bf8a53cdbb24",
+          "outcome": "allowed",
+          "enforcedOutcome": "allowed",
+          "mode": "legacy",
+          "reason": "legacy-default-allow",
+          "matchedRules": [],
+          "obligations": []
+        },
+        "policyHash": "sha256:00b63b2f746eb8b9095bbd5e1dbae4ddd74fd92a6740b72f59f4069fbfda4737"
+      },
+      "hash": "sha256:800a42ddc3ef0e4a445ef8da72405596069e95cb98470aba326012327e8fe23b"
+    },
+    {
+      "payload": {
+        "receiptId": "sha256:8b6139d7cadb8931166e723005067e1437f650b590f29be49854cb4c302b6702",
+        "previousReceiptHash": "sha256:800a42ddc3ef0e4a445ef8da72405596069e95cb98470aba326012327e8fe23b",
+        "sequence": 1394,
+        "issuedAt": 1788568573455,
+        "request": {
+          "identity": {
+            "id": "legacy-cli",
+            "type": "legacy"
+          },
+          "action": {
+            "type": "mcp.tool.call",
+            "resource": "hooks_post-edit",
+            "tool": "hooks_post-edit",
+            "server": "ruflo",
+            "network": false,
+            "destructive": false
+          },
+          "context": {
+            "metadata": {
+              "inputDigest": "sha256:6c6b18926534169693e823426810e8b7e083cd1527dd317e9194e886afa1fd6f"
+            },
+            "now": 1788568573455
+          },
+          "requestId": "4e935d42-bd71-4305-badc-976fe26df319"
+        },
+        "decision": {
+          "requestId": "4e935d42-bd71-4305-badc-976fe26df319",
+          "outcome": "allowed",
+          "enforcedOutcome": "allowed",
+          "mode": "legacy",
+          "reason": "legacy-default-allow",
+          "matchedRules": [],
+          "obligations": []
+        },
+        "policyHash": "sha256:00b63b2f746eb8b9095bbd5e1dbae4ddd74fd92a6740b72f59f4069fbfda4737"
+      },
+      "hash": "sha256:1d2f1e5109cbb6e1c5b48a913aa5e4d275f0f1d4bda6f792c7233ae7a35d09d8"
+    },
+    {
+      "payload": {
+        "receiptId": "sha256:6edfa0a50a944fcf79e199a75df08aa1da44272a330985d54e752d17467d118c",
+        "previousReceiptHash": "sha256:1d2f1e5109cbb6e1c5b48a913aa5e4d275f0f1d4bda6f792c7233ae7a35d09d8",
+        "sequence": 1395,
+        "issuedAt": 1788568578302,
+        "request": {
+          "identity": {
+            "id": "legacy-cli",
+            "type": "legacy"
+          },
+          "action": {
+            "type": "mcp.tool.call",
+            "resource": "hooks_post-edit",
+            "tool": "hooks_post-edit",
+            "server": "ruflo",
+            "network": false,
+            "destructive": false
+          },
+          "context": {
+            "metadata": {
+              "inputDigest": "sha256:e25ab5b69c09c098f484f1a889debc147907de00da4795cfef636b06c88ce7bb"
+            },
+            "now": 1788568578302
+          },
+          "requestId": "fb903c9a-86e5-4d95-9ff7-e4add13b5ffc"
+        },
+        "decision": {
+          "requestId": "fb903c9a-86e5-4d95-9ff7-e4add13b5ffc",
+          "outcome": "allowed",
+          "enforcedOutcome": "allowed",
+          "mode": "legacy",
+          "reason": "legacy-default-allow",
+          "matchedRules": [],
+          "obligations": []
+        },
+        "policyHash": "sha256:00b63b2f746eb8b9095bbd5e1dbae4ddd74fd92a6740b72f59f4069fbfda4737"
+      },
+      "hash": "sha256:712db8a0215f3f7018bba8c9b3ccc350d2c83208ddb05cec6604ad714d239b5f"
+    },
+    {
+      "payload": {
+        "receiptId": "sha256:9b54fda09670bfd98483cf067685f3153972a57bf3900a9e75532f01b5fbcc1e",
+        "previousReceiptHash": "sha256:712db8a0215f3f7018bba8c9b3ccc350d2c83208ddb05cec6604ad714d239b5f",
+        "sequence": 1396,
+        "issuedAt": 1788568585104,
+        "request": {
+          "identity": {
+            "id": "legacy-cli",
+            "type": "legacy"
+          },
+          "action": {
+            "type": "mcp.tool.call",
+            "resource": "hooks_post-command",
+            "tool": "hooks_post-command",
+            "server": "ruflo",
+            "network": false,
+            "destructive": false
+          },
+          "context": {
+            "metadata": {
+              "inputDigest": "sha256:14d4ae7bca8ba62259c2140d3b489ad9cb23a39a462b354999cb6a6d82cd4a96"
+            },
+            "now": 1788568585104
+          },
+          "requestId": "52c60602-0ee0-419d-819c-5befcfb55990"
+        },
+        "decision": {
+          "requestId": "52c60602-0ee0-419d-819c-5befcfb55990",
+          "outcome": "allowed",
+          "enforcedOutcome": "allowed",
+          "mode": "legacy",
+          "reason": "legacy-default-allow",
+          "matchedRules": [],
+          "obligations": []
+        },
+        "policyHash": "sha256:00b63b2f746eb8b9095bbd5e1dbae4ddd74fd92a6740b72f59f4069fbfda4737"
+      },
+      "hash": "sha256:594044bbc40a91d645bfed2e48eb80300685e2fd502a2f93857c88dd01cf688b"
+    },
+    {
+      "payload": {
+        "receiptId": "sha256:9c0b27c97c85170882661dda96a5178bdd54aea5497b957efc31769ac100fdfb",
+        "previousReceiptHash": "sha256:594044bbc40a91d645bfed2e48eb80300685e2fd502a2f93857c88dd01cf688b",
+        "sequence": 1397,
+        "issuedAt": 1788568600183,
+        "request": {
+          "identity": {
+            "id": "legacy-cli",
+            "type": "legacy"
+          },
+          "action": {
+            "type": "mcp.tool.call",
+            "resource": "hooks_post-command",
+            "tool": "hooks_post-command",
+            "server": "ruflo",
+            "network": false,
+            "destructive": false
+          },
+          "context": {
+            "metadata": {
+              "inputDigest": "sha256:a2154982f12cd7deaae35841dc81a16c4ab991c68df78e21d4661ad26d0556b2"
+            },
+            "now": 1788568600183
+          },
+          "requestId": "fd623741-3294-4878-ac13-c359809b42ca"
+        },
+        "decision": {
+          "requestId": "fd623741-3294-4878-ac13-c359809b42ca",
+          "outcome": "allowed",
+          "enforcedOutcome": "allowed",
+          "mode": "legacy",
+          "reason": "legacy-default-allow",
+          "matchedRules": [],
+          "obligations": []
+        },
+        "policyHash": "sha256:00b63b2f746eb8b9095bbd5e1dbae4ddd74fd92a6740b72f59f4069fbfda4737"
+      },
+      "hash": "sha256:893e7a29fbdfdb52eb98c447d4f3551de8b4bc92c90a667c13838a6918ea8da0"
+    },
+    {
+      "payload": {
+        "receiptId": "sha256:027c316b8785c2798bf1acf7abea45dc0b4a9a30f724536a6f7bc62caec3511d",
+        "previousReceiptHash": "sha256:893e7a29fbdfdb52eb98c447d4f3551de8b4bc92c90a667c13838a6918ea8da0",
+        "sequence": 1398,
+        "issuedAt": 1788568614008,
+        "request": {
+          "identity": {
+            "id": "legacy-cli",
+            "type": "legacy"
+          },
+          "action": {
+            "type": "mcp.tool.call",
+            "resource": "hooks_post-command",
+            "tool": "hooks_post-command",
+            "server": "ruflo",
+            "network": false,
+            "destructive": false
+          },
+          "context": {
+            "metadata": {
+              "inputDigest": "sha256:258b3437f7cc3f43b885a9ce0a38fa35bf806b3b67732df26be68ef59b537ccc"
+            },
+            "now": 1788568614008
+          },
+          "requestId": "595740b6-cf00-40f9-8889-1f609ed4975c"
+        },
+        "decision": {
+          "requestId": "595740b6-cf00-40f9-8889-1f609ed4975c",
+          "outcome": "allowed",
+          "enforcedOutcome": "allowed",
+          "mode": "legacy",
+          "reason": "legacy-default-allow",
+          "matchedRules": [],
+          "obligations": []
+        },
+        "policyHash": "sha256:00b63b2f746eb8b9095bbd5e1dbae4ddd74fd92a6740b72f59f4069fbfda4737"
+      },
+      "hash": "sha256:732115158505b0d81d5a543661394abaaa800a37d4a0abce1e3800c55ceca998"
+    },
+    {
+      "payload": {
+        "receiptId": "sha256:325a8510b629dd6a3b436a00c6562410c6d73faaeadfbc8c810e77aff1de8bc9",
+        "previousReceiptHash": "sha256:732115158505b0d81d5a543661394abaaa800a37d4a0abce1e3800c55ceca998",
+        "sequence": 1399,
+        "issuedAt": 1788568633682,
+        "request": {
+          "identity": {
+            "id": "legacy-cli",
+            "type": "legacy"
+          },
+          "action": {
+            "type": "mcp.tool.call",
+            "resource": "hooks_post-command",
+            "tool": "hooks_post-command",
+            "server": "ruflo",
+            "network": false,
+            "destructive": false
+          },
+          "context": {
+            "metadata": {
+              "inputDigest": "sha256:d0c1f87822bfdd3964885e2e405dc88e5683a9b6a0a225f8fe1f591eb6c44b42"
+            },
+            "now": 1788568633682
+          },
+          "requestId": "a8731235-6fa4-4f68-aed7-7a90d161d614"
+        },
+        "decision": {
+          "requestId": "a8731235-6fa4-4f68-aed7-7a90d161d614",
+          "outcome": "allowed",
+          "enforcedOutcome": "allowed",
+          "mode": "legacy",
+          "reason": "legacy-default-allow",
+          "matchedRules": [],
+          "obligations": []
+        },
+        "policyHash": "sha256:00b63b2f746eb8b9095bbd5e1dbae4ddd74fd92a6740b72f59f4069fbfda4737"
+      },
+      "hash": "sha256:6e21b2c07794ffd805cd49b0e78729ada201f271fbb2d0237a3ffaa2697e199a"
+    },
+    {
+      "payload": {
+        "receiptId": "sha256:172fa46daebae4d6330c188f620352770cd1d1a78e927a48c4337c50aa765a28",
+        "previousReceiptHash": "sha256:6e21b2c07794ffd805cd49b0e78729ada201f271fbb2d0237a3ffaa2697e199a",
+        "sequence": 1400,
+        "issuedAt": 1788568648925,
+        "request": {
+          "identity": {
+            "id": "legacy-cli",
+            "type": "legacy"
+          },
+          "action": {
+            "type": "mcp.tool.call",
+            "resource": "hooks_post-command",
+            "tool": "hooks_post-command",
+            "server": "ruflo",
+            "network": false,
+            "destructive": false
+          },
+          "context": {
+            "metadata": {
+              "inputDigest": "sha256:b17b7ece950afbcf18d3c48eda2f82ca70431e0a060f71b9f6e661804c5d1099"
+            },
+            "now": 1788568648925
+          },
+          "requestId": "904c7c6e-5960-4e22-9ed8-a622aa881ea2"
+        },
+        "decision": {
+          "requestId": "904c7c6e-5960-4e22-9ed8-a622aa881ea2",
+          "outcome": "allowed",
+          "enforcedOutcome": "allowed",
+          "mode": "legacy",
+          "reason": "legacy-default-allow",
+          "matchedRules": [],
+          "obligations": []
+        },
+        "policyHash": "sha256:00b63b2f746eb8b9095bbd5e1dbae4ddd74fd92a6740b72f59f4069fbfda4737"
+      },
+      "hash": "sha256:43fd75f8f63e86ce298e459e9435873115f605fe326b94511ef5396ca01de709"
+    },
+    {
+      "payload": {
+        "receiptId": "sha256:e1d3a9d674523b7e1aa4d87207748ef479f5417ae0a66666415e5c7eaf641e02",
+        "previousReceiptHash": "sha256:43fd75f8f63e86ce298e459e9435873115f605fe326b94511ef5396ca01de709",
+        "sequence": 1401,
+        "issuedAt": 1788568650666,
+        "request": {
+          "identity": {
+            "id": "legacy-cli",
+            "type": "legacy"
+          },
+          "action": {
+            "type": "mcp.tool.call",
+            "resource": "hooks_post-command",
+            "tool": "hooks_post-command",
+            "server": "ruflo",
+            "network": false,
+            "destructive": false
+          },
+          "context": {
+            "metadata": {
+              "inputDigest": "sha256:d9fd029c6cef9712d9ce91697446b37693e00d9e9f769e31e7da14567101d010"
+            },
+            "now": 1788568650666
+          },
+          "requestId": "1901057d-9ae9-426f-b6c9-71fcf9f30651"
+        },
+        "decision": {
+          "requestId": "1901057d-9ae9-426f-b6c9-71fcf9f30651",
+          "outcome": "allowed",
+          "enforcedOutcome": "allowed",
+          "mode": "legacy",
+          "reason": "legacy-default-allow",
+          "matchedRules": [],
+          "obligations": []
+        },
+        "policyHash": "sha256:00b63b2f746eb8b9095bbd5e1dbae4ddd74fd92a6740b72f59f4069fbfda4737"
+      },
+      "hash": "sha256:ba1a9f10a87d0e00d29580335f3317d4a818741b7b0db242f89ceacf71beaa83"
+    },
+    {
+      "payload": {
+        "receiptId": "sha256:1e306f63048ebf41de8ab8ab1f3044077032f394a4dab27ca83bf972bda8e973",
+        "previousReceiptHash": "sha256:ba1a9f10a87d0e00d29580335f3317d4a818741b7b0db242f89ceacf71beaa83",
+        "sequence": 1402,
+        "issuedAt": 1788568652853,
+        "request": {
+          "identity": {
+            "id": "legacy-cli",
+            "type": "legacy"
+          },
+          "action": {
+            "type": "mcp.tool.call",
+            "resource": "hooks_post-command",
+            "tool": "hooks_post-command",
+            "server": "ruflo",
+            "network": false,
+            "destructive": false
+          },
+          "context": {
+            "metadata": {
+              "inputDigest": "sha256:c57cd52475947c64684b93cd49ac9dd1e364ca90cfc3fe971cad57299178ac26"
+            },
+            "now": 1788568652853
+          },
+          "requestId": "49ccd5fa-b9cf-4349-8c89-1f235b5d95e5"
+        },
+        "decision": {
+          "requestId": "49ccd5fa-b9cf-4349-8c89-1f235b5d95e5",
+          "outcome": "allowed",
+          "enforcedOutcome": "allowed",
+          "mode": "legacy",
+          "reason": "legacy-default-allow",
+          "matchedRules": [],
+          "obligations": []
+        },
+        "policyHash": "sha256:00b63b2f746eb8b9095bbd5e1dbae4ddd74fd92a6740b72f59f4069fbfda4737"
+      },
+      "hash": "sha256:f9df4e1589f2968cc459cb71df6c3e9187a9847dc7c548f638fcc3c2f070e2f9"
+    },
+    {
+      "payload": {
+        "receiptId": "sha256:6e94199565e060d1fbd283f124e9c5e2fc336e1c8d76de0f39c85a919e49d7cb",
+        "previousReceiptHash": "sha256:f9df4e1589f2968cc459cb71df6c3e9187a9847dc7c548f638fcc3c2f070e2f9",
+        "sequence": 1403,
+        "issuedAt": 1788568667902,
+        "request": {
+          "identity": {
+            "id": "legacy-cli",
+            "type": "legacy"
+          },
+          "action": {
+            "type": "mcp.tool.call",
+            "resource": "hooks_post-command",
+            "tool": "hooks_post-command",
+            "server": "ruflo",
+            "network": false,
+            "destructive": false
+          },
+          "context": {
+            "metadata": {
+              "inputDigest": "sha256:4172cd07ff15ec4118aa709de0b5815ee5f342db6ddc28caa61b5ea481561a67"
+            },
+            "now": 1788568667902
+          },
+          "requestId": "7271b370-2874-4f85-af2f-5653df63e699"
+        },
+        "decision": {
+          "requestId": "7271b370-2874-4f85-af2f-5653df63e699",
+          "outcome": "allowed",
+          "enforcedOutcome": "allowed",
+          "mode": "legacy",
+          "reason": "legacy-default-allow",
+          "matchedRules": [],
+          "obligations": []
+        },
+        "policyHash": "sha256:00b63b2f746eb8b9095bbd5e1dbae4ddd74fd92a6740b72f59f4069fbfda4737"
+      },
+      "hash": "sha256:a1df09adacb61d1b61a48cecb8d79915e7a5c4245257e443f0053e8498ef6622"
+    },
+    {
+      "payload": {
+        "receiptId": "sha256:00ae137485fb26cf7a114838a08447abfc49d4c05c7bcc24c436008099b445a9",
+        "previousReceiptHash": "sha256:a1df09adacb61d1b61a48cecb8d79915e7a5c4245257e443f0053e8498ef6622",
+        "sequence": 1404,
+        "issuedAt": 1788568669461,
+        "request": {
+          "identity": {
+            "id": "legacy-cli",
+            "type": "legacy"
+          },
+          "action": {
+            "type": "mcp.tool.call",
+            "resource": "hooks_post-command",
+            "tool": "hooks_post-command",
+            "server": "ruflo",
+            "network": false,
+            "destructive": false
+          },
+          "context": {
+            "metadata": {
+              "inputDigest": "sha256:e503467c97668ba1786dde7d86ffaf3daf29a161afd27e0a470b7d5ee8de9748"
+            },
+            "now": 1788568669461
+          },
+          "requestId": "3b5c1ba3-027e-4d83-af3f-5d21f07b88c6"
+        },
+        "decision": {
+          "requestId": "3b5c1ba3-027e-4d83-af3f-5d21f07b88c6",
+          "outcome": "allowed",
+          "enforcedOutcome": "allowed",
+          "mode": "legacy",
+          "reason": "legacy-default-allow",
+          "matchedRules": [],
+          "obligations": []
+        },
+        "policyHash": "sha256:00b63b2f746eb8b9095bbd5e1dbae4ddd74fd92a6740b72f59f4069fbfda4737"
+      },
+      "hash": "sha256:a5e5ea727c112f36fae3fad86e68d295340e2962e87b2f273948dac2d34790e0"
+    },
+    {
+      "payload": {
+        "receiptId": "sha256:5db4671442d0570a6ae2b665ee4ffae4a0d0d20bdb9d766df2e751bb999733f8",
+        "previousReceiptHash": "sha256:a5e5ea727c112f36fae3fad86e68d295340e2962e87b2f273948dac2d34790e0",
+        "sequence": 1405,
+        "issuedAt": 1788568671895,
+        "request": {
+          "identity": {
+            "id": "legacy-cli",
+            "type": "legacy"
+          },
+          "action": {
+            "type": "mcp.tool.call",
+            "resource": "hooks_post-command",
+            "tool": "hooks_post-command",
+            "server": "ruflo",
+            "network": false,
+            "destructive": false
+          },
+          "context": {
+            "metadata": {
+              "inputDigest": "sha256:8dadd0a36e6d5979a41d8673ec148be67fa9339fe5a013d1435ca5728e5fb79c"
+            },
+            "now": 1788568671895
+          },
+          "requestId": "48a96737-15c4-43e9-852c-7891f50c4500"
+        },
+        "decision": {
+          "requestId": "48a96737-15c4-43e9-852c-7891f50c4500",
+          "outcome": "allowed",
+          "enforcedOutcome": "allowed",
+          "mode": "legacy",
+          "reason": "legacy-default-allow",
+          "matchedRules": [],
+          "obligations": []
+        },
+        "policyHash": "sha256:00b63b2f746eb8b9095bbd5e1dbae4ddd74fd92a6740b72f59f4069fbfda4737"
+      },
+      "hash": "sha256:280be55735a14c26d93fd00fcd33606569048b5b91ed5974b2d0f0688a9009d7"
+    },
+    {
+      "payload": {
+        "receiptId": "sha256:22d4515da00ad9ebb435a04142cde5015465d4b9769e0e1721c72a383a0acb71",
+        "previousReceiptHash": "sha256:280be55735a14c26d93fd00fcd33606569048b5b91ed5974b2d0f0688a9009d7",
+        "sequence": 1406,
+        "issuedAt": 1788568723531,
+        "request": {
+          "identity": {
+            "id": "legacy-cli",
+            "type": "legacy"
+          },
+          "action": {
+            "type": "mcp.tool.call",
+            "resource": "hooks_post-edit",
+            "tool": "hooks_post-edit",
+            "server": "ruflo",
+            "network": false,
+            "destructive": false
+          },
+          "context": {
+            "metadata": {
+              "inputDigest": "sha256:42718d83f96763a106f7b64b86f73a98438faa1244c5270e06a5129e4104c62c"
+            },
+            "now": 1788568723531
+          },
+          "requestId": "7cc2701c-4d17-49fe-b1ed-1a29b16b1350"
+        },
+        "decision": {
+          "requestId": "7cc2701c-4d17-49fe-b1ed-1a29b16b1350",
+          "outcome": "allowed",
+          "enforcedOutcome": "allowed",
+          "mode": "legacy",
+          "reason": "legacy-default-allow",
+          "matchedRules": [],
+          "obligations": []
+        },
+        "policyHash": "sha256:00b63b2f746eb8b9095bbd5e1dbae4ddd74fd92a6740b72f59f4069fbfda4737"
+      },
+      "hash": "sha256:4ba216da6f5619e79a6bab0c34e88d1bcedf2fc87e3020e2d38e65004ea4df20"
+    },
+    {
+      "payload": {
+        "receiptId": "sha256:62186862675c8ec1e985c12133a7c1f9c41d4574eefe33fa1e54c935ba1a754b",
+        "previousReceiptHash": "sha256:4ba216da6f5619e79a6bab0c34e88d1bcedf2fc87e3020e2d38e65004ea4df20",
+        "sequence": 1407,
+        "issuedAt": 1788568736558,
+        "request": {
+          "identity": {
+            "id": "legacy-cli",
+            "type": "legacy"
+          },
+          "action": {
+            "type": "mcp.tool.call",
+            "resource": "hooks_post-command",
+            "tool": "hooks_post-command",
+            "server": "ruflo",
+            "network": false,
+            "destructive": false
+          },
+          "context": {
+            "metadata": {
+              "inputDigest": "sha256:73fbadf02e330372aa7ce32845629984a3c85be7bf42813b280e6bc0631c1827"
+            },
+            "now": 1788568736558
+          },
+          "requestId": "a19894f2-955a-47f1-b191-fc54671ba174"
+        },
+        "decision": {
+          "requestId": "a19894f2-955a-47f1-b191-fc54671ba174",
+          "outcome": "allowed",
+          "enforcedOutcome": "allowed",
+          "mode": "legacy",
+          "reason": "legacy-default-allow",
+          "matchedRules": [],
+          "obligations": []
+        },
+        "policyHash": "sha256:00b63b2f746eb8b9095bbd5e1dbae4ddd74fd92a6740b72f59f4069fbfda4737"
+      },
+      "hash": "sha256:208faea6726715eebb08ffc6c4e47477843cbe2a2509350daedd8572d94862f5"
+    },
+    {
+      "payload": {
+        "receiptId": "sha256:e99e71b1647f198db713e014ba08aa3567fcede964562f37d555783cecbffc79",
+        "previousReceiptHash": "sha256:208faea6726715eebb08ffc6c4e47477843cbe2a2509350daedd8572d94862f5",
+        "sequence": 1408,
+        "issuedAt": 1788568749175,
+        "request": {
+          "identity": {
+            "id": "legacy-cli",
+            "type": "legacy"
+          },
+          "action": {
+            "type": "mcp.tool.call",
+            "resource": "hooks_post-command",
+            "tool": "hooks_post-command",
+            "server": "ruflo",
+            "network": false,
+            "destructive": false
+          },
+          "context": {
+            "metadata": {
+              "inputDigest": "sha256:be0fa06434180e1a320a5e71f7cf37d9ea03d5cef7b94c5d121e73967a093d63"
+            },
+            "now": 1788568749175
+          },
+          "requestId": "b4d0fb8c-ac7f-418c-a746-79d1f789b21e"
+        },
+        "decision": {
+          "requestId": "b4d0fb8c-ac7f-418c-a746-79d1f789b21e",
+          "outcome": "allowed",
+          "enforcedOutcome": "allowed",
+          "mode": "legacy",
+          "reason": "legacy-default-allow",
+          "matchedRules": [],
+          "obligations": []
+        },
+        "policyHash": "sha256:00b63b2f746eb8b9095bbd5e1dbae4ddd74fd92a6740b72f59f4069fbfda4737"
+      },
+      "hash": "sha256:15b349c4d485bf4dd1d0f8e7812330aec9cf51d29a5e85c4dfca3aa215a9cd5a"
+    },
+    {
+      "payload": {
+        "receiptId": "sha256:c099f80af242793f335f1414828b4f48f2e691f3000f9505fe5809325ad1ad66",
+        "previousReceiptHash": "sha256:15b349c4d485bf4dd1d0f8e7812330aec9cf51d29a5e85c4dfca3aa215a9cd5a",
+        "sequence": 1409,
+        "issuedAt": 1788568766112,
+        "request": {
+          "identity": {
+            "id": "legacy-cli",
+            "type": "legacy"
+          },
+          "action": {
+            "type": "mcp.tool.call",
+            "resource": "hooks_post-command",
+            "tool": "hooks_post-command",
+            "server": "ruflo",
+            "network": false,
+            "destructive": false
+          },
+          "context": {
+            "metadata": {
+              "inputDigest": "sha256:730f82d2c9d3c622c98d83dec68878d5b297da8c63b9d2a93bcb3cc534d2a773"
+            },
+            "now": 1788568766112
+          },
+          "requestId": "0a05dd9a-be6e-49b2-9408-9ecc2a285532"
+        },
+        "decision": {
+          "requestId": "0a05dd9a-be6e-49b2-9408-9ecc2a285532",
+          "outcome": "allowed",
+          "enforcedOutcome": "allowed",
+          "mode": "legacy",
+          "reason": "legacy-default-allow",
+          "matchedRules": [],
+          "obligations": []
+        },
+        "policyHash": "sha256:00b63b2f746eb8b9095bbd5e1dbae4ddd74fd92a6740b72f59f4069fbfda4737"
+      },
+      "hash": "sha256:8530442780552a336dde9f6d7498aab343615e8f0940c8ab91894dec43937daa"
+    },
+    {
+      "payload": {
+        "receiptId": "sha256:d53732f806886725fd73f9aa94e84b1a9460c004c611b8cc76b2be86fac5ce71",
+        "previousReceiptHash": "sha256:8530442780552a336dde9f6d7498aab343615e8f0940c8ab91894dec43937daa",
+        "sequence": 1410,
+        "issuedAt": 1788568800007,
+        "request": {
+          "identity": {
+            "id": "legacy-cli",
+            "type": "legacy"
+          },
+          "action": {
+            "type": "mcp.tool.call",
+            "resource": "hooks_session-end",
+            "tool": "hooks_session-end",
+            "server": "ruflo",
+            "network": false,
+            "destructive": false
+          },
+          "context": {
+            "metadata": {
+              "inputDigest": "sha256:ec7bf86a074948658e74e49bf5a57936ab19c3aa4342f8cbbb8681d44ae40bbd"
+            },
+            "now": 1788568800007
+          },
+          "requestId": "cfbdad97-8e49-4ac0-9576-288029eeb1cc"
+        },
+        "decision": {
+          "requestId": "cfbdad97-8e49-4ac0-9576-288029eeb1cc",
+          "outcome": "allowed",
+          "enforcedOutcome": "allowed",
+          "mode": "legacy",
+          "reason": "legacy-default-allow",
+          "matchedRules": [],
+          "obligations": []
+        },
+        "policyHash": "sha256:00b63b2f746eb8b9095bbd5e1dbae4ddd74fd92a6740b72f59f4069fbfda4737"
+      },
+      "hash": "sha256:d9ebbab8f0c503c4a31900ccf189ef24e2d2c6b07dd5a4f6c02851e2d228605d"
     }
   ],
   "migratedAt": 1787333946501,

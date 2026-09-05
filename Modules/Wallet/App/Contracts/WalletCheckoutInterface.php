@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Modules\Wallet\App\Contracts;
 
 use Modules\Wallet\App\DTOs\Checkout\WalletAttachOrderData;
+use Modules\Wallet\App\DTOs\Checkout\WalletAttachOrdersData;
 use Modules\Wallet\App\DTOs\Checkout\WalletCaptureData;
 use Modules\Wallet\App\DTOs\Checkout\WalletCaptureResult;
 use Modules\Wallet\App\DTOs\Checkout\WalletOrderReleaseData;
@@ -32,6 +33,17 @@ interface WalletCheckoutInterface
 
     /** Link the active hold to the immutable order snapshot. */
     public function attachOrder(WalletAttachOrderData $data): void;
+
+    /**
+     * Split the active cart hold across N immutable order snapshots (one
+     * checkout → N vendor orders). Each leg with a positive wallet amount
+     * receives its own child hold + order tender row, so capture / release /
+     * refund keep working per order unchanged. The legs' wallet amounts must
+     * sum exactly to the hold amount; otherwise the hold is stale relative
+     * to the orders' payable remainders and a tender-mismatch conflict is
+     * raised (the customer re-applies Wallet). Idempotent on replay.
+     */
+    public function attachOrders(WalletAttachOrdersData $data): void;
 
     /** Capture an order's hold (full, exact-once). */
     public function capture(WalletCaptureData $data): WalletCaptureResult;

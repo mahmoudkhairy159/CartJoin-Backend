@@ -11,6 +11,16 @@ enum LoyaltyReservationStatus: int
     case RELEASED = 3;
     case EXPIRED = 4;
 
+    /**
+     * A cart-level reservation that was divided into per-order child
+     * reservations at checkout (multi-vendor checkout: one authorisation,
+     * N vendor orders). Terminal for the parent — its points now live on
+     * the children, which are ordinary ACTIVE reservations. The account's
+     * `reserved_points` and every lot's `reserved_points` are untouched by
+     * the split, because the children sum exactly to the parent.
+     */
+    case SPLIT = 5;
+
     public static function getValues(): array
     {
         return array_column(self::cases(), 'value');
@@ -62,6 +72,6 @@ enum LoyaltyReservationStatus: int
 
     public function isTerminal(): bool
     {
-        return in_array($this, [self::CONSUMED, self::RELEASED, self::EXPIRED], true);
+        return in_array($this, [self::CONSUMED, self::RELEASED, self::EXPIRED, self::SPLIT], true);
     }
 }

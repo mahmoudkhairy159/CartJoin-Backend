@@ -120,6 +120,9 @@ Account:    active → frozen → active
             active|frozen → closing → closed
 
 Hold:       active → captured|released|expired
+            active → split            (cart hold divided into per-order child holds
+                                       by a multi-vendor checkout; children are
+                                       ordinary active holds with order_id set)
 
 Adjustment: pending → approved → posted
             pending → rejected|expired
@@ -130,6 +133,14 @@ Case:       open → investigating → resolved|dismissed
 
 A terminal hold never returns to active. Duplicate terminal commands return the
 original result or no-op without another financial effect.
+
+`split` is terminal for the **parent** only: its amount now lives on N child holds
+that sum exactly to it, so `held_balance` is not touched by the split and the
+reconciliation check `sum(active holds) == held_balance` keeps holding. A split
+parent does not count against held (`countsAgainstHeld()` is `active`-only) and
+records `metadata.split_into` (child ids); each child records
+`metadata.parent_hold_id`, the parent's `expires_at`, and its own deterministic
+keys (`SourceEventKeyBuilder::holdSplit(tenant, parentHoldId, orderId)`).
 
 ## Data Model
 
@@ -174,7 +185,7 @@ Primary contracts:
 |---|---|
 | `WalletAccountServiceInterface` | own/admin reads and account lifecycle |
 | `WalletLedgerServiceInterface` | idempotent credit/debit/reversal posting |
-| `WalletCheckoutInterface` | preview, reserve/replace, attach order, capture, release |
+| `WalletCheckoutInterface` | preview, reserve/replace, attach order (`attachOrder`) or split across N orders (`attachOrders`), capture, release |
 | `WalletRefundInterface` | refund destination credit and original-tender restoration |
 | `WalletAdjustmentServiceInterface` | request, approve, reject |
 | `WalletReportingServiceInterface` | liability, reconciliation, exports |
@@ -185,11 +196,15 @@ models. SettlementPayout consumes immutable allocations/events only.
 ## Checkout and Refund Flow
 
 ```text
-server-priced order
+server-priced cart (Invoice's CheckoutService)
   → Loyalty adjustment
   → GiftCard reservation
   → Wallet preview/hold
-  → external remainder
+  → N vendor orders created; the ONE cart hold is split into per-order
+    child holds via attachOrders(legs) — each leg proportional to that
+    order's post-gift-card external_payment_due, legs summing exactly to
+    the hold (else wallet-tender-mismatch); N = 1 uses attachOrder()
+  → external remainder (per order)
        ├─ > 0: Payment charges exact remainder
        └─ = 0: existing system_credit settlement path
   → paid-order confirmation boundary
@@ -197,8 +212,9 @@ server-priced order
   → order-item/vendor allocations persist
 ```
 
-Before capture, failure/cancellation releases the hold. After capture, Refund
-restores only the wallet-funded share recorded against the successful refund's
+Before capture, failure/cancellation releases the hold — for a split checkout,
+only that order's child hold, so cancelling one vendor's order never touches a
+sibling's tender. After capture, Refund restores only the wallet-funded share recorded against the successful refund's
 order-item allocations. Gateway-paid value may separately be credited to Wallet
 when the approved refund destination is `wallet`. Both effects are idempotent and
 traceable to the Refund.

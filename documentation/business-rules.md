@@ -83,7 +83,7 @@
 - Every order status transition is recorded in `order_status_history` with the actor reference.
 - Orders cannot be cancelled after `shipped` status without triggering a return/refund workflow.
 - Cancelling a `paid`/`partial_refund` order triggers a refund initiation automatically (idempotent, gateway call after commit).
-- Wallet/gift-card/loyalty tenders attach to the first vendor group's order only (documented interim limitation); the loyalty discount is allocated across all groups.
+- Wallet/gift-card/loyalty tenders are cart-level authorisations that checkout splits into **per-order legs**, proportional to each vendor order's payable remainder and exact to the cent, so `gift_card_total + wallet_total + external_payment_due = payable_total` on every order. Capture/consume, release, refund restoration, commission and settlement all act on that order's own leg. A stale Wallet hold that no longer fits the orders' remainders is refused (tender-mismatch) rather than silently truncated.
 - Guest checkout is **not** supported — every cart and checkout requires an authenticated User.
 
 ## Inventory Rules

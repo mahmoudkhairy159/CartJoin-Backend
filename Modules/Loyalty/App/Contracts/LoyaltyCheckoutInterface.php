@@ -36,6 +36,19 @@ interface LoyaltyCheckoutInterface
     public function attachOrder(int $tenantId, int $cartId, int $orderId): void;
 
     /**
+     * Split the active cart reservation across N immutable order snapshots
+     * (one checkout → N vendor orders). Each leg names an order and the
+     * major-unit loyalty value that order's totals absorbed; reserved points
+     * are divided proportionally to those values (largest-remainder, exact
+     * sum) and lot allocations are carved FIFO, so every child behaves as a
+     * normal reservation for consume / release / refund-restore. A leg whose
+     * share rounds to zero points gets no child. Idempotent on replay.
+     *
+     * @param  list<array{order_id: int, value: string}>  $legs
+     */
+    public function attachOrders(int $tenantId, int $cartId, array $legs): void;
+
+    /**
      * Consume an order's active reservation exactly once on confirmation.
      */
     /**
