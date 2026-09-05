@@ -5,10 +5,10 @@ declare(strict_types=1);
 namespace Modules\Payment\Tests\Feature;
 
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Modules\Invoice\App\Contracts\PaymentInitiatorInterface;
+use Modules\Invoice\App\DTOs\PaymentInitiationResult;
 use Modules\Invoice\App\Enums\InvoiceStatus;
 use Modules\Invoice\App\Models\Invoice;
-use Modules\Order\App\Contracts\PaymentInitiatorInterface;
-use Modules\Order\App\DTOs\PaymentInitiationResult;
 use Modules\Order\App\Enums\PaymentStatus as OrderPaymentStatus;
 use Modules\Order\App\Models\Order;
 use Modules\Payment\App\Contracts\PaymentServiceInterface;

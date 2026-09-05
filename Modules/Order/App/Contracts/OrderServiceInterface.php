@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Modules\Order\App\Contracts;
 
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Modules\BaseModule\App\Contracts\BaseServiceInterface;
 use Modules\Order\App\Enums\OrderStatus;
 use Modules\Order\App\Exceptions\InvalidOrderStatusTransitionException;
@@ -29,6 +30,27 @@ interface OrderServiceInterface extends BaseServiceInterface
 
     /** Find a single order scoped to a tenant (throws if not found or wrong tenant). */
     public function findOneForTenant(int $tenantId, int $id): Order;
+
+    /**
+     * List orders for a vendor admin, dual-scoped to (tenant, vendor), with
+     * `items` eager-loaded constrained to that vendor's own lines.
+     */
+    public function listForVendor(int $tenantId, int $vendorId, array $filters = [], int $perPage = 15): LengthAwarePaginator;
+
+    /**
+     * Find a single order for a vendor admin, dual-scoped to
+     * (tenant, vendor) and with `items` eager-loaded **constrained to that
+     * vendor's own lines**.
+     *
+     * Ownership is decided by the immutable `order_items.vendor_id` snapshot
+     * frozen at checkout, never by a live join to the mutable `products`
+     * table. Throws `ModelNotFoundException` (→ 404, never 403) when the
+     * order does not exist, belongs to another tenant, or contains no line
+     * owned by this vendor.
+     *
+     * @throws ModelNotFoundException
+     */
+    public function findOneForVendor(int $tenantId, int $vendorId, int $id): Order;
 
     /** List orders scoped to a user within a tenant. */
     public function listForUser(int $userId, int $tenantId, array $filters = [], int $perPage = 15): LengthAwarePaginator;

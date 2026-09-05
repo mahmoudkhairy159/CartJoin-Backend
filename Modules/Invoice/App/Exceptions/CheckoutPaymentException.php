@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Modules\Order\App\Exceptions;
+namespace Modules\Invoice\App\Exceptions;
 
 use Modules\Invoice\App\Models\Invoice;
 use RuntimeException;

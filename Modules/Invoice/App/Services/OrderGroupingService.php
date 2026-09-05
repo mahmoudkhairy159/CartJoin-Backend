@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Modules\Order\App\Services;
+namespace Modules\Invoice\App\Services;
 
 use Illuminate\Support\Collection;
 use Modules\Product\App\Models\Product;

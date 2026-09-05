@@ -167,11 +167,12 @@ flowchart TD
   Order       --> Tenant
   Order       --> User
   Order       --> Product
-  Order       --> Cart
   Order       --> Inventory
   Order       --> Coupon
-  Order       --> Shipping
   Order       --> Notification
+  %% Cart and Shipping edges removed — they existed only for checkout, which
+  %% now lives in Invoice. Inventory (cancellation releases reservations) and
+  %% Coupon (OrderService::releaseCouponRedemptions) remain.
 
   Inventory   --> Core
   Inventory   --> Tenant
@@ -211,10 +212,23 @@ flowchart TD
   Invoice     --> Refund
   Invoice     --> Tax
   Invoice     --> Currency
-  %% 079-multi-vendor-checkout: checkout creates the invoice directly, so
-  %% the dependency is bidirectional — Order/Payment also depend on Invoice.
-  Order       --> Invoice
+  %% Invoice owns checkout end-to-end (CheckoutService, OrderGroupingService),
+  %% so it fans out to every module checkout touches.
+  Invoice     --> Cart
+  Invoice     --> Inventory
+  Invoice     --> Coupon
+  Invoice     --> Shipping
+  Invoice     --> Product
+  Invoice     --> GiftCard
+  Invoice     --> Loyalty
+  Invoice     --> StoreCreditWallet
+  %% Payment still depends on Invoice: PaymentService implements the
+  %% Invoice-owned PaymentInitiatorInterface port and is bound to it in
+  %% PaymentServiceProvider.
   Payment     --> Invoice
+  %% Order does NOT depend on Invoice for checkout any more. It only carries
+  %% the `orders.invoice_id` FK and an `Order::invoice()` relation.
+  Order       -.->|orders.invoice_id FK only| Invoice
 
   Reports --> Core
   Reports --> Tenant
@@ -262,15 +276,15 @@ flowchart TD
 | Wishlist | Core, Tenant, User, Product, Notification |
 | Coupon | Core, Tenant, Product, Category |
 | Cart | Core, Tenant, User, Product, Coupon, Shipping |
-| Order | Core, Tenant, User, Product, Cart, Inventory, Coupon, Shipping, Notification, **Invoice** *(new, spec `079-multi-vendor-checkout`)* |
+| Order | Core, Tenant, User, Product, Inventory, Coupon, Notification *(post-checkout lifecycle only — Cart and Shipping dropped with the checkout move to Invoice; Inventory stays for cancellation reservation release, Coupon for `OrderService::releaseCouponRedemptions()`. Invoice is an `orders.invoice_id` FK + `Order::invoice()` relation, not a checkout dependency)* |
 | Inventory | Core, Tenant, Product, Area, Notification |
-| Payment | Core, Tenant, User, Order, **Invoice** *(new, spec `079-multi-vendor-checkout`)*, Notification |
+| Payment | Core, Tenant, User, Order, **Invoice** *(spec `079-multi-vendor-checkout`; `PaymentService` implements the Invoice-owned `PaymentInitiatorInterface` and is bound to it in `PaymentServiceProvider`)*, Notification |
 | Refund | Payment, Order, StoreCreditWallet, AuditLog |
 | Shipping | Core, Tenant, Area, Order, Notification |
 | ShippingProvider | Shipping, Notification |
 | Address | Area, User, Order |
 | Tax | Area, Product, Order |
-| Invoice *(implemented — spec `078-invoice-module`; checkout-time issuance and Order/Payment relationship inverted by spec `079-multi-vendor-checkout`)* | Order, Payment, Refund, Tax, Currency, Tenant, Core |
+| Invoice *(implemented — spec `078-invoice-module`; checkout-time issuance added by spec `079-multi-vendor-checkout`, and checkout orchestration itself now lives here: `CheckoutService`, `OrderGroupingService`, `CheckoutData`/`CheckoutResult`/`PaymentInitiationResult`, `CheckoutServiceInterface` and the `PaymentInitiatorInterface` port, all moved out of `Modules/Order`)* | Order, Payment, Refund, Tax, Currency, Tenant, Core, Cart, Inventory, Coupon, Shipping, Product, GiftCard, Loyalty, StoreCreditWallet |
 | Commission | Vendor, Order, Product |
 | SettlementPayout | Commission, Payment, Refund, Vendor |
 | StoreCreditWallet | User, Order, Refund, Loyalty |

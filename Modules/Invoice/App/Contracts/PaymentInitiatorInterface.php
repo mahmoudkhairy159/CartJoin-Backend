@@ -2,10 +2,10 @@
 
 declare(strict_types=1);
 
-namespace Modules\Order\App\Contracts;
+namespace Modules\Invoice\App\Contracts;
 
+use Modules\Invoice\App\DTOs\PaymentInitiationResult;
 use Modules\Invoice\App\Models\Invoice;
-use Modules\Order\App\DTOs\PaymentInitiationResult;
 
 /**
  * Consumer-owned port for Payment (051) to bind to.

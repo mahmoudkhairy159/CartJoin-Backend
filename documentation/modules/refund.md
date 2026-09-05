@@ -54,7 +54,10 @@
 > **per-order ceiling** (`grand_total − reservedForOrder`) on top of the
 > shared payment headroom, so one sibling can never refund more than its own
 > order — and a shared payment only reports `refunded` once **all** sibling
-> orders are fully refunded. See § Refund Allocation Algorithm.
+> orders are fully refunded. `Refund::invoice()` reaches the umbrella invoice as a
+> `HasOneThrough` over the refund's order (`refunds.order_id` →
+> `orders.invoice_id`); no `refunds.invoice_id` column exists. See § Refund
+> Allocation Algorithm.
 >
 > See [Module Status Matrix](../README.md#module-status-matrix),
 > `specs/052-refund/`, and
@@ -132,7 +135,7 @@ models. Form Requests extend `BaseFormRequest` (which centralizes
 
 | Model | Table | tenant_id | Notes |
 |---|---|---|---|
-| `Refund` | `refunds` | ✅ FK → `tenants`, cascade | `payment_id` FK → `payments` restrict, nullable; `order_id` FK → `orders` restrict; `refund_command_id` FK → `refund_commands` restrict, nullable; `currency_id` FK restrict; `initiated_by` / `settled_by` / `withdrawn_by` nullableMorphs; `status` cast to `RefundStatus` |
+| `Refund` | `refunds` | ✅ FK → `tenants`, cascade | `payment_id` FK → `payments` restrict, nullable; `order_id` FK → `orders` restrict; `refund_command_id` FK → `refund_commands` restrict, nullable; `currency_id` FK restrict; `initiated_by` / `settled_by` / `withdrawn_by` nullableMorphs; `status` cast to `RefundStatus`; `invoice()` is a `HasOneThrough` traversing `Order` (`refunds.order_id` → `orders.invoice_id` → `invoices.id`) — there is deliberately **no `refunds.invoice_id` column** |
 | `RefundCommand` | `refund_commands` | ✅ FK → `tenants`, cascade | One row per logical refund decision (`DATA-001`/`BUG-004`); `idempotency_key` unique per tenant (nullable); `source_type`/`source_id` typed source (e.g. `return` + `OrderReturn` id); `order_id` FK → `orders` restrict |
 | `RefundItem` | `refund_items` | — (via refund) | `refund_id` FK cascade; `order_item_id` FK → `order_items` restrict; `tax_amount`; unique `(refund_id, order_item_id)` |
 | `RefundEvent` | `refund_events` | ✅ FK → `tenants`, cascade | `refund_id` FK cascade; append-only (`$timestamps = false`) |
@@ -316,7 +319,8 @@ waits on a human by design).
 - **Hard:** `Payment` (`PaymentGatewayInterface::refund()`, `capabilities()`,
   `payments.refunded_amount` cache, the `Payment` model incl. invoice-level
   rows), `Order` (line balances, `orders.refunded_total`,
-  `order_items.vendor_id` snapshot written at checkout by `CheckoutService`),
+  `order_items.vendor_id` snapshot written at checkout by Invoice's
+  `CheckoutService`; `orders.invoice_id`, the hop behind `Refund::invoice()`),
   `Tenant`, `Currency`, `Vendor` (`ResolveVendorTenantMiddleware`), `Wallet`
   (`settleWalletDestination()` is a live, supported destination, not a lazy
   port; `GiftCardServiceInterface::restoreRefund()` on webhook success),
@@ -503,8 +507,8 @@ hand); the columns now live inline in Order's create-table migrations.
 
 Same precedent: `order_items.vendor_id` (nullable `bigint unsigned`,
 `INDEX(tenant_id, vendor_id)`, declared inline in Order's
-`create_order_items_table`). Written at checkout by `CheckoutService` from the
-purchased product's vendor at the time of sale. Refund vendor
+`create_order_items_table`). Written at checkout by Invoice's `CheckoutService`
+from the purchased product's vendor at the time of sale. Refund vendor
 scoping (`RefundRepository::whereOwnedByVendor()` /
 `loadVendorItems()`) reads this snapshot first and falls back to the
 `products` join only when it is `NULL` — a hard-deleted or reassigned
@@ -557,6 +561,13 @@ Indexes: `INDEX(refund_id)`.
 - **No `RefundRepositoryInterface`.** The service injects the concrete
   `RefundRepository`, per this module's spec — a deliberate divergence from
   `051-payment`, which shipped repository interfaces.
+- **`Refund::invoice()` traverses the order; there is no `refunds.invoice_id`.**
+  A refund is always raised against exactly **one** child order (refunds are
+  per-vendor, so a shared invoice-level payment can be partially refunded per
+  vendor), and `orders.invoice_id` already identifies the umbrella invoice — so
+  the relation is a `HasOneThrough` over `Order` rather than a denormalised
+  column that could drift from it. The hop goes through `order_id` (non-nullable,
+  so the relation always resolves) rather than the nullable `payment_id`.
 - **Vendor ownership reads the immutable `order_items.vendor_id` snapshot
   first** (`AUTH-001`), falling back to `order_items.product_id →
   products.vendor_id` only when that snapshot is `NULL` (pre-existing rows) —

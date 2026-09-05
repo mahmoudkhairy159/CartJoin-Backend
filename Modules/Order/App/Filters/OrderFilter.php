@@ -69,11 +69,30 @@ class OrderFilter extends ModelFilter
      * listing: a filter key with no matching method here is silently ignored
      * by EloquentFilter, which would return the tenant's entire order book.
      */
+    /**
+     * Orders containing at least one line owned by this vendor.
+     *
+     * Ownership comes from the immutable `order_items.vendor_id` snapshot
+     * frozen at checkout (AUTH-001), not from a live join to `products`: a
+     * product that later changes vendor — or is deleted — must not retroactively
+     * grant or revoke a vendor's access to an order it genuinely sold. The
+     * snapshot is also indexed (`order_items_tenant_vendor_idx`), so this is
+     * a cheaper predicate than the nested product join it replaces.
+     *
+     * The `whereNull` branch is a backwards-compatibility fallback for rows
+     * written before `order_items.vendor_id` was populated; it resolves those
+     * legacy lines through the product as before. New lines always carry the
+     * snapshot, so the fallback matches nothing going forward.
+     */
     public function vendorId($vendorId)
     {
         return $this->whereHas('items', function ($q) use ($vendorId) {
-            $q->whereHas('product', function ($p) use ($vendorId) {
-                $p->where('vendor_id', $vendorId);
+            $q->where(function ($scoped) use ($vendorId) {
+                $scoped->where('vendor_id', $vendorId)
+                    ->orWhere(function ($legacy) use ($vendorId) {
+                        $legacy->whereNull('vendor_id')
+                            ->whereHas('product', fn ($p) => $p->where('vendor_id', $vendorId));
+                    });
             });
         });
     }

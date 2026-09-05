@@ -10,6 +10,19 @@ return [
         'export-queued' => 'Invoice export has been queued.',
     ],
 
+    // Checkout owns the buyer's POST /api/user/v1/checkout surface: one
+    // checkout issues one umbrella invoice over N vendor-split orders.
+    'checkout' => [
+        'success' => 'Order placed successfully.',
+        'payment-unavailable' => 'Your order was created, but payment could not be started because no payment method is available right now. Please contact support.',
+        'idempotency-key-required' => 'Idempotency-Key header is required.',
+        'validation-failed' => 'Checkout validation failed.',
+        'cart-empty' => 'Cart is empty.',
+        'no-cart-found' => 'No active cart found.',
+        'shipping-address-required' => 'Shipping address is required.',
+        'billing-address-required' => 'Billing address is required.',
+    ],
+
     'credit-notes' => [
         'list-retrieved' => 'Credit notes retrieved.',
         'retrieved' => 'Credit note retrieved.',

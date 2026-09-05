@@ -11,8 +11,10 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOneThrough;
 use Illuminate\Database\Eloquent\Relations\MorphTo;
 use Modules\Currency\App\Models\Currency;
+use Modules\Invoice\App\Models\Invoice;
 use Modules\Order\App\Models\Order;
 use Modules\Payment\App\Models\Payment;
 use Modules\Refund\App\Enums\RefundDestination;
@@ -75,6 +77,32 @@ class Refund extends Model
     public function order(): BelongsTo
     {
         return $this->belongsTo(Order::class);
+    }
+
+    /**
+     * The umbrella invoice this refund ultimately credits.
+     *
+     * There is deliberately no `refunds.invoice_id` column: since
+     * 079-multi-vendor-checkout a refund is always raised against exactly one
+     * child *order* (refunds are per-vendor, so a shared invoice-level payment
+     * can be partially refunded per vendor), and `orders.invoice_id` already
+     * identifies the umbrella invoice. Traversing through the order therefore
+     * keeps a single source of truth instead of a denormalised copy that could
+     * drift from it.
+     *
+     * `order_id` is non-nullable, so this relation always resolves — unlike a
+     * hop through the nullable `payment_id`.
+     */
+    public function invoice(): HasOneThrough
+    {
+        return $this->hasOneThrough(
+            Invoice::class,
+            Order::class,
+            'id',         // orders.id matches refunds.order_id
+            'id',         // invoices.id matches orders.invoice_id
+            'order_id',   // local key on refunds
+            'invoice_id', // local key on orders
+        );
     }
 
     public function command(): BelongsTo

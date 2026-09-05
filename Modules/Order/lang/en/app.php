@@ -10,18 +10,10 @@ return [
         'failed' => 'Order failed.',
         'cancelled' => 'Order cancelled.',
         'export-started' => 'Order export started.',
-        'checkout-success' => 'Order placed successfully.',
-        'payment-unavailable' => 'Your order was created, but payment could not be started because no payment method is available right now. Please contact support.',
     ],
 
-    'checkout' => [
-        'validation-failed' => 'Checkout validation failed.',
-        'cart-empty' => 'Cart is empty.',
-        'no-cart-found' => 'No active cart found.',
-        'shipping-address-required' => 'Shipping address is required.',
-        'billing-address-required' => 'Billing address is required.',
-        'order-placed' => 'Order placed successfully.',
-    ],
+    // Checkout messages moved to `invoice::app.checkout` — Modules/Invoice
+    // owns the checkout flow (one checkout = one umbrella invoice).
 
     'order-status' => [
         'pending' => 'Pending',

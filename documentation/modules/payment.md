@@ -19,8 +19,11 @@
 > `ensureZeroTotalSettlement(Order)` is kept for order-based callers. A raw gateway
 > "refunded" webhook against an invoice-level payment updates the payment row but cannot
 > attribute to a specific child order — multi-order refunds go through
-> `RefundService` (see [refund.md](refund.md)). See [order.md](order.md) and
-> [invoice.md](invoice.md) for the full picture.
+> `RefundService` (see [refund.md](refund.md)). The `PaymentInitiatorInterface`
+> port and the `PaymentInitiationResult` DTO are **defined by `Modules/Invoice`**
+> (checkout's owning module) — Payment implements and binds the port, it does not
+> own it. See [order.md](order.md) and [invoice.md](invoice.md) for the full
+> picture.
 
 ## 1. Metadata
 
@@ -180,7 +183,7 @@ stateDiagram-v2
 | `Modules\Payment\App\Contracts\PaymentGatewayRepositoryInterface` | `PaymentGatewayRepository` | |
 | `Modules\Payment\App\Contracts\PaymentIntentRepositoryInterface` | `PaymentIntentRepository` | |
 | `Modules\Payment\App\Contracts\PaymentEventRepositoryInterface` | `PaymentEventRepository` | |
-| `Modules\Order\App\Contracts\PaymentInitiatorInterface` | `PaymentService` | **cross-module** — Order's `CheckoutService` resolves the buyer's payment entry point through this binding |
+| `Modules\Invoice\App\Contracts\PaymentInitiatorInterface` | `PaymentService` | **cross-module** — the port is *defined* by `Modules/Invoice`; Invoice's `CheckoutService` resolves the buyer's payment entry point through this binding |
 | `payment-gateway.cod` (named) | `CodGateway` | per-driver container binding, resolved as `payment-gateway.{provider->value}` |
 | `payment-gateway.bank_transfer` (named) | `BankTransferGateway` | |
 | `payment-gateway.paymob` (named) | `PaymobGateway` | |
@@ -188,13 +191,13 @@ stateDiagram-v2
 | `payment-gateway.stripe` / `tap` | — | **not bound** (deferred) |
 
 `PaymentService` also implements `Modules\BaseModule\App\Services\BaseService`
-(repository accessor) and `Modules\Order\App\Contracts\PaymentInitiatorInterface`.
+(repository accessor) and `Modules\Invoice\App\Contracts\PaymentInitiatorInterface`.
 
 ### `PaymentServiceInterface` — public methods
 
 | Method | Purpose / Failure mode |
 |---|---|
-| `initiate(Invoice $invoice, ?string $provider = null): PaymentInitiationResult` | Entry point (checkout + retry). Guards: refuses a `paid`/`credited`/`partially_credited` invoice (re-charge guard), a `cancelled` invoice, or an invoice with no non-cancelled child order — all `InvalidArgumentException`. Charges `invoiceExternalPaymentDue()` = `grand_total − Σ(child gift_card_total + wallet_total)`; a `0.00` due short-circuits to `initiateZeroTotalForInvoice()`. Otherwise runs under `Cache::lock("payment:initiate:invoice:{id}")`: an open payment (pending/awaiting_confirmation/pending_approval) for the invoice blocks re-initiation; no active gateway → `RuntimeException`; unknown/inactive `provider` → `InvalidArgumentException` (never silently swapped); currency not in `supportedCurrencies()` → `CurrencyMismatchException`. Returns `Modules\Order\App\DTOs\PaymentInitiationResult`. |
+| `initiate(Invoice $invoice, ?string $provider = null): PaymentInitiationResult` | Entry point (checkout + retry). Guards: refuses a `paid`/`credited`/`partially_credited` invoice (re-charge guard), a `cancelled` invoice, or an invoice with no non-cancelled child order — all `InvalidArgumentException`. Charges `invoiceExternalPaymentDue()` = `grand_total − Σ(child gift_card_total + wallet_total)`; a `0.00` due short-circuits to `initiateZeroTotalForInvoice()`. Otherwise runs under `Cache::lock("payment:initiate:invoice:{id}")`: an open payment (pending/awaiting_confirmation/pending_approval) for the invoice blocks re-initiation; no active gateway → `RuntimeException`; unknown/inactive `provider` → `InvalidArgumentException` (never silently swapped); currency not in `supportedCurrencies()` → `CurrencyMismatchException`. Returns `Modules\Invoice\App\DTOs\PaymentInitiationResult`. |
 | `initiateForCustomerOrder(int $orderId, int $tenantId, int $userId, ?string $provider): PaymentInitiationResult` | Buyer retry path behind `POST /orders/{order}/pay`: finds the caller's own order (tenant + owner scoped, 404-safe), resolves its invoice, `initiate($invoice, $provider)`. Retrying one order's payment retries the whole umbrella invoice. |
 | `getActiveMethods(int $tenantId): Collection` | Active gateways, ordered by `sort_order`. |
 | `handleWebhook(string $provider, Request $request): bool` | **Takes `(provider, request)` order.** Returns `true` for accepted/idempotent-replay/quarantined; `false` for unknown provider, unparseable payload, or failed signature (caller → 400). |
@@ -390,12 +393,13 @@ Refund events (`RefundSucceeded`) are fired by `Modules/Refund` — see
 ## 13. Dependencies
 
 - **Upstream (this imports):** `Core`, `Tenant`, `User`, `Order`
-  (`Order` model + `PaymentInitiatorInterface` it implements + the
-  `OrderServiceInterface` it consumes in listeners), `Invoice` (the `Invoice`
-  model + `invoice_id` FKs; `MarkInvoicePaidOnPaymentSucceeded` lives in
-  Invoice and consumes this module's `PaymentSucceeded`), `BaseModule` (base
-  repository / form request / service), `Currency` (FK).
-- **Downstream (consumers of this):** `Order\CheckoutService` resolves
+  (`Order` model + the `OrderServiceInterface` it consumes in listeners),
+  `Invoice` (the `Invoice` model + `invoice_id` FKs, the
+  `PaymentInitiatorInterface` port it implements and the
+  `PaymentInitiationResult` DTO it returns; `MarkInvoicePaidOnPaymentSucceeded`
+  lives in Invoice and consumes this module's `PaymentSucceeded`), `BaseModule`
+  (base repository / form request / service), `Currency` (FK).
+- **Downstream (consumers of this):** `Invoice\CheckoutService` resolves
   `PaymentInitiatorInterface`; `Refund` reads/writes `payments.refunded_amount`
   / `refunded_at` and uses the gateway drivers to execute online refunds;
   `Webhook` serializes `PaymentSucceeded`/`PaymentFailed` for outbound delivery.
@@ -408,7 +412,8 @@ Refund events (`RefundSucceeded`) are fired by `Modules/Refund` — see
       `create_invoices_table` migration, which runs later), all with `down()`
 - [x] Models + factories (`PaymentFactory`, `PaymentGatewayFactory`)
 - [x] Services + contracts + bindings (incl. cross-module
-      `PaymentInitiatorInterface` and 4 named driver bindings)
+      `Modules\Invoice\App\Contracts\PaymentInitiatorInterface` and 4 named
+      driver bindings)
 - [x] Form Requests (`BaseFormRequest` overrides `failedValidation`) + Resources
       (admin/api `PaymentResource`+`Collection`, tenant `PaymentGateway*`) +
       Filters (`PaymentFilter`, `PaymentGatewayFilter`, `PaymentIntentFilter`,

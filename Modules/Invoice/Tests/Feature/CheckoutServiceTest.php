@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Modules\Order\Tests\Feature;
+namespace Modules\Invoice\Tests\Feature;
 
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -21,17 +21,17 @@ use Modules\Inventory\App\Models\InventoryAdjustment;
 use Modules\Inventory\App\Models\InventoryBalance;
 use Modules\Inventory\App\Models\InventoryLocation;
 use Modules\Inventory\App\Models\InventoryReservation;
+use Modules\Invoice\App\Contracts\CheckoutServiceInterface;
+use Modules\Invoice\App\Contracts\PaymentInitiatorInterface;
+use Modules\Invoice\App\DTOs\CheckoutResult;
+use Modules\Invoice\App\DTOs\PaymentInitiationResult;
+use Modules\Invoice\App\Exceptions\CheckoutPaymentException;
+use Modules\Invoice\App\Exceptions\CheckoutValidationException;
 use Modules\Invoice\App\Models\Invoice;
 use Modules\Loyalty\App\Contracts\LoyaltyCheckoutInterface;
-use Modules\Order\App\Contracts\CheckoutServiceInterface;
-use Modules\Order\App\Contracts\PaymentInitiatorInterface;
-use Modules\Order\App\DTOs\CheckoutResult;
-use Modules\Order\App\DTOs\PaymentInitiationResult;
 use Modules\Order\App\Enums\OrderStatus;
 use Modules\Order\App\Enums\PaymentStatus;
 use Modules\Order\App\Enums\ShippingStatus;
-use Modules\Order\App\Exceptions\CheckoutPaymentException;
-use Modules\Order\App\Exceptions\CheckoutValidationException;
 use Modules\Order\App\Models\Order;
 use Modules\Order\App\Models\OrderItem;
 use Modules\Product\App\Enums\ProductStatus;

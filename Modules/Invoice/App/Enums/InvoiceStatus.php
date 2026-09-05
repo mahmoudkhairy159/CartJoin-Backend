@@ -81,4 +81,45 @@ enum InvoiceStatus: int
             self::ISSUED->value,
         ];
     }
+
+    /**
+     * Statuses from which a payment capture may move an invoice to `paid`.
+     *
+     * `CANCELLED`, `CREDITED` and `PARTIALLY_CREDITED` are deliberately
+     * excluded: they are terminal or adjustment states reached by a
+     * deliberate, audited transition (`InvoiceService::cancel()`,
+     * `CreditNoteService`), and a late-running payment listener must never
+     * silently overwrite one. Without this guard, a queued
+     * `MarkInvoicePaidOnPaymentSucceeded` that lands after the invoice was
+     * cancelled would flip a cancelled invoice back to `paid` while its only
+     * order sits in `cancelled` — exactly the order/invoice divergence
+     * REQ-079-007 forbids.
+     *
+     * @return list<int>
+     */
+    public static function payableValues(): array
+    {
+        return [
+            self::DRAFT->value,
+            self::ISSUED->value,
+            self::PARTIALLY_PAID->value,
+        ];
+    }
+
+    /**
+     * Statuses from which a settled refund may move an invoice to
+     * `credited` / `partially_credited`. Crediting presupposes money was
+     * actually captured, so only paid (or already partially credited)
+     * invoices qualify.
+     *
+     * @return list<int>
+     */
+    public static function creditableValues(): array
+    {
+        return [
+            self::PAID->value,
+            self::PARTIALLY_PAID->value,
+            self::PARTIALLY_CREDITED->value,
+        ];
+    }
 }

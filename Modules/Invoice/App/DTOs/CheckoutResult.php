@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Modules\Order\App\DTOs;
+namespace Modules\Invoice\App\DTOs;
 
 use Modules\Invoice\App\Models\Invoice;
 

@@ -12,6 +12,15 @@ class OrderResource extends JsonResource
      * Vendor PII-redacted resource.
      * Exposes only buyer name + shipping address — NEVER email or phone.
      * This is a structural omission, not a conditional redaction.
+     *
+     * Line-item redaction is NOT performed here: `items` is serialized as
+     * loaded, and the vendor-scoped constraint is applied upstream by
+     * `OrderService::findOneForVendor()` / the `vendorId` list filter, which
+     * eager-load `items` already restricted to `vendor_id = <caller>`.
+     * Keeping the constraint in the query (rather than filtering here) means
+     * a sibling vendor's lines are never fetched into memory at all — and it
+     * mirrors `InvoiceRepository::vendorScopedItemsRelation()`. Any new
+     * vendor-facing read MUST load items through one of those paths.
      */
     public function toArray($request): array
     {
@@ -39,10 +48,8 @@ class OrderResource extends JsonResource
                 ->first()
                 ? new OrderAddressResource($this->addresses->where('type', 'shipping')->first())
                 : null),
-            'items' => $this->whenLoaded('items', fn () => OrderItemResource::collection(
-                // Filter to only vendor's own items via the vendor-scoped collection
-                $this->items,
-            )),
+            // Already vendor-scoped by the loading query — see the class docblock.
+            'items' => $this->whenLoaded('items', fn () => OrderItemResource::collection($this->items)),
             'status_history' => $this->whenLoaded('statusHistory'),
             'created_at' => $this->created_at,
             'updated_at' => $this->updated_at,

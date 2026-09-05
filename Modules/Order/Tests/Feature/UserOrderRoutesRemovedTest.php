@@ -6,7 +6,6 @@ namespace Modules\Order\Tests\Feature;
 
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Route;
-use Modules\Order\App\Http\Controllers\User\OrderController;
 use Modules\Tenant\App\Models\Tenant;
 use Modules\User\App\Models\User;
 use Tests\TestCase;
@@ -17,6 +16,13 @@ use Tests\TestCase;
  * `POST /orders/{id}/cancel` are gone; the buyer's only purchase surface is
  * Modules/Invoice's user endpoints, and cancellation moved to
  * `POST /invoices/{invoice}/orders/{order}/cancel`.
+ *
+ * Checkout has since moved out of this module too: `POST /api/user/v1/checkout`
+ * is now served by `Modules\Invoice\App\Http\Controllers\User\CheckoutController`,
+ * so Modules/Order registers **no buyer routes whatsoever** and its
+ * `routes/user-api.php` file is deleted. The assertions below therefore
+ * cover both statements: the removed read/cancel URIs stay absent, and no
+ * route anywhere resolves to a `Modules\Order\...\Controllers\User\*` class.
  *
  * The 404s asserted here must come from **routing** — no matching route —
  * not from a controller rejecting the request. An authenticated buyer is
@@ -102,47 +108,42 @@ class UserOrderRoutesRemovedTest extends TestCase
     }
 
     /**
-     * No buyer-facing route may resolve to Modules/Order's User controller
-     * except `checkout` — a stronger, controller-level statement of
-     * REQ-079-008 than matching on URI strings alone.
+     * The strongest form of REQ-079-008: no route anywhere resolves to a
+     * buyer-facing controller inside Modules/Order. Since checkout moved to
+     * Modules/Invoice, the module has no `Http\Controllers\User` namespace
+     * left at all, so the expected count is zero.
      */
-    public function test_checkout_is_the_only_route_pointing_at_the_user_order_controller(): void
+    public function test_no_route_resolves_to_a_buyer_facing_order_controller(): void
     {
         $actions = collect(Route::getRoutes()->getRoutes())
             ->map(fn ($route): string => (string) ($route->getAction('controller') ?? ''))
-            ->filter(fn (string $action): bool => str_contains($action, OrderController::class))
-            ->map(fn (string $action): string => str_contains($action, '@') ? explode('@', $action)[1] : $action)
+            ->filter(fn (string $action): bool => str_contains(
+                $action,
+                'Modules\\Order\\App\\Http\\Controllers\\User',
+            ))
             ->values()
             ->all();
 
-        $this->assertSame(['checkout'], $actions);
+        $this->assertSame([], $actions);
     }
 
     /**
-     * Checkout is the one thing the buyer-facing Order controller still
-     * does, and it still resolves — the route removal must not have taken
-     * the checkout entry point with it.
+     * Checkout must still be reachable — the route removal must not have
+     * taken the buyer's entry point with it. It now lives on Modules/Invoice.
      */
-    public function test_checkout_remains_the_only_user_facing_order_endpoint(): void
+    public function test_checkout_is_registered_and_served_by_the_invoice_module(): void
     {
-        $this->assertTrue(
-            method_exists(OrderController::class, 'checkout'),
-            'User\OrderController::checkout() is the buyer\'s remaining Order entry point.',
-        );
-
-        foreach (['index', 'show', 'cancel'] as $removed) {
-            $this->assertFalse(
-                method_exists(OrderController::class, $removed),
-                "User\\OrderController::{$removed}() must be removed (REQ-079-008).",
-            );
-        }
-
-        // The checkout route itself is still registered and reachable.
         $checkoutRoutes = collect(Route::getRoutes()->getRoutes())
             ->filter(fn ($route): bool => $route->uri() === 'api/user/v1/checkout')
             ->values();
 
         $this->assertCount(1, $checkoutRoutes);
-        $this->assertContains('POST', $checkoutRoutes->first()->methods());
+
+        $route = $checkoutRoutes->first();
+        $this->assertContains('POST', $route->methods());
+        $this->assertStringContainsString(
+            'Modules\\Invoice\\App\\Http\\Controllers\\User\\CheckoutController',
+            (string) $route->getAction('controller'),
+        );
     }
 }

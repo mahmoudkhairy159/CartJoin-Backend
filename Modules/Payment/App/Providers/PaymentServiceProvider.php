@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Payment\App\Providers;
 
-use Modules\Order\App\Contracts\PaymentInitiatorInterface;
+use Modules\Invoice\App\Contracts\PaymentInitiatorInterface;
 use Modules\Payment\App\Contracts\PaymentGatewayServiceInterface;
 use Modules\Payment\App\Contracts\PaymentServiceInterface;
 use Modules\Payment\App\Gateways\BankTransferGateway;

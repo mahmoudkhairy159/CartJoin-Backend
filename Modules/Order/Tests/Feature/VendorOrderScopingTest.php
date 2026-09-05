@@ -7,9 +7,11 @@ namespace Modules\Order\Tests\Feature;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
+use Modules\Order\App\Contracts\OrderServiceInterface;
 use Modules\Order\App\Enums\OrderStatus;
 use Modules\Order\App\Enums\PaymentStatus;
 use Modules\Order\App\Enums\ShippingStatus;
+use Modules\Order\App\Http\Controllers\Vendor\OrderController as VendorOrderController;
 use Modules\Order\App\Http\Resources\Vendor\Order\OrderItemResource;
 use Modules\Order\App\Http\Resources\Vendor\Order\OrderResource;
 use Modules\Order\App\Models\Order;
@@ -103,12 +105,16 @@ class VendorOrderScopingTest extends TestCase
             'placed_at' => now(),
         ]);
 
-        // Add items from both vendors
+        // Add items from both vendors. `vendor_id` is set explicitly because
+        // it is the IMMUTABLE ownership snapshot CheckoutService freezes onto
+        // every line — vendor authorization and redaction now read that
+        // column, never a live join to `products` (AUTH-001).
         OrderItem::create([
             'order_id' => $this->multiVendorOrder->id,
             'tenant_id' => $this->tenant->id,
             'variant_id' => $variantA->id,
             'product_id' => $productA->id,
+            'vendor_id' => $this->vendorA->id,
             'product_name' => $productA->name,
             'variant_name' => $variantA->name,
             'sku' => $variantA->sku,
@@ -124,6 +130,7 @@ class VendorOrderScopingTest extends TestCase
             'tenant_id' => $this->tenant->id,
             'variant_id' => $variantB->id,
             'product_id' => $productB->id,
+            'vendor_id' => $this->vendorB->id,
             'product_name' => $productB->name,
             'variant_name' => $variantB->name,
             'sku' => $variantB->sku,
@@ -156,17 +163,14 @@ class VendorOrderScopingTest extends TestCase
 
     public function test_cross_vendor_access_returns_404(): void
     {
-        // Vendor B should not see Vendor A's items
+        // Vendor B must not be able to read an order it has no lines in.
+        // Asserted through the real service entry point the controller uses
+        // (the former `ensureVendorOwnsOrderItems()` reflection hook is gone —
+        // ownership is now enforced inside `findOneForVendor()` itself).
         $this->expectException(ModelNotFoundException::class);
 
-        $controller = $this->app->make(Vendor\OrderController::class);
+        $orders = $this->app->make(OrderServiceInterface::class);
 
-        // Use reflection to call the protected method
-        $reflection = new \ReflectionMethod($controller, 'ensureVendorOwnsOrderItems');
-        $reflection->setAccessible(true);
-
-        // Vendor B trying to access this order — Vendor B owns item 2,
-        // but we'll create an order that ONLY has Vendor A's items
         $orderOnlyA = Order::create([
             'tenant_id' => $this->tenant->id,
             'user_id' => User::factory()->create()->id,
@@ -193,6 +197,7 @@ class VendorOrderScopingTest extends TestCase
             'tenant_id' => $this->tenant->id,
             'variant_id' => $variantA->id,
             'product_id' => $productA->id,
+            'vendor_id' => $this->vendorA->id,
             'product_name' => 'Product A',
             'variant_name' => 'Variant A',
             'sku' => 'SKU-A',
@@ -203,8 +208,8 @@ class VendorOrderScopingTest extends TestCase
             'line_total' => '100.00',
         ]);
 
-        // Vendor B tries to access orderOnlyA — should throw 404
-        $reflection->invoke($controller, (int) $this->tenant->id, (int) $this->vendorB->id, (int) $orderOnlyA->id);
+        // Vendor B tries to access orderOnlyA — must 404, never 403.
+        $orders->findOneForVendor((int) $this->tenant->id, (int) $this->vendorB->id, (int) $orderOnlyA->id);
     }
 
     // -----------------------------------------------------------------
@@ -213,22 +218,84 @@ class VendorOrderScopingTest extends TestCase
 
     public function test_own_vendor_access_succeeds(): void
     {
-        $controller = $this->app->make(Vendor\OrderController::class);
+        $orders = $this->app->make(OrderServiceInterface::class);
 
-        $reflection = new \ReflectionMethod($controller, 'ensureVendorOwnsOrderItems');
-        $reflection->setAccessible(true);
-
-        // Vendor A should be able to access the multi-vendor order
-        // (it contains Vendor A's items)
-        $result = $reflection->invoke(
-            $controller,
+        // Vendor A can reach the multi-vendor order — it owns a line in it.
+        $order = $orders->findOneForVendor(
             (int) $this->tenant->id,
             (int) $this->vendorA->id,
             (int) $this->multiVendorOrder->id,
         );
 
-        // No exception means success
-        $this->assertNull($result);
+        $this->assertSame((int) $this->multiVendorOrder->id, (int) $order->id);
+    }
+
+    // -----------------------------------------------------------------
+    // REQ-079-009: line-item redaction on a shared multi-vendor order.
+    //
+    // Regression — the vendor OrderResource used to *claim* (in a comment)
+    // that it filtered items to the caller's own lines while actually
+    // serializing every line on the order. Redaction now lives in the
+    // query, so a sibling vendor's lines are never even loaded.
+    // -----------------------------------------------------------------
+
+    public function test_find_one_for_vendor_loads_only_the_callers_own_line_items(): void
+    {
+        $orders = $this->app->make(OrderServiceInterface::class);
+
+        // Sanity: the fixture order genuinely spans two vendors.
+        $this->assertSame(2, OrderItem::where('order_id', $this->multiVendorOrder->id)->count());
+
+        $forA = $orders->findOneForVendor(
+            (int) $this->tenant->id,
+            (int) $this->vendorA->id,
+            (int) $this->multiVendorOrder->id,
+        );
+
+        $this->assertCount(1, $forA->items);
+        $this->assertSame(
+            [(int) $this->vendorA->id],
+            $forA->items->pluck('vendor_id')->map(fn ($id) => (int) $id)->unique()->values()->all(),
+        );
+
+        // The serialized payload must not carry vendor B's line either.
+        $payload = (new OrderResource($forA))->toArray(request());
+        $skus = collect($payload['items'])->pluck('sku')->all();
+
+        $vendorBSku = OrderItem::where('order_id', $this->multiVendorOrder->id)
+            ->where('vendor_id', $this->vendorB->id)
+            ->value('sku');
+
+        $this->assertNotContains($vendorBSku, $skus, 'A sibling vendor SKU leaked through the vendor order resource.');
+    }
+
+    public function test_vendor_index_redacts_sibling_vendor_line_items(): void
+    {
+        $this->actingAs($this->vendorAdminA, 'vendor-api');
+
+        $response = $this->getJson('/api/vendor/v1/orders', [
+            'X-Tenant-ID' => $this->tenant->id,
+        ]);
+
+        $response->assertOk();
+
+        $vendorBSku = OrderItem::where('order_id', $this->multiVendorOrder->id)
+            ->where('vendor_id', $this->vendorB->id)
+            ->value('sku');
+
+        $row = collect($response->json('data'))
+            ->firstWhere('id', (int) $this->multiVendorOrder->id);
+
+        $this->assertNotNull($row, 'Vendor A should see the shared multi-vendor order in its list.');
+
+        $skus = collect($row['items'] ?? [])->pluck('sku')->all();
+        $this->assertContains(
+            OrderItem::where('order_id', $this->multiVendorOrder->id)
+                ->where('vendor_id', $this->vendorA->id)
+                ->value('sku'),
+            $skus,
+        );
+        $this->assertNotContains($vendorBSku, $skus, 'The vendor LIST leaked a sibling vendor SKU.');
     }
 
     // -----------------------------------------------------------------
@@ -316,7 +383,10 @@ class VendorOrderScopingTest extends TestCase
 
         $this->actingAs($admin, 'vendor-api');
 
-        $controller = $this->app->make(Vendor\OrderController::class);
+        // NB: must be the aliased FQN. `Vendor\OrderController` resolved
+        // against the `Modules\Vendor\App\Models\Vendor` import above, i.e.
+        // to a class that does not exist.
+        $controller = $this->app->make(VendorOrderController::class);
         $method = new \ReflectionMethod($controller, 'resolveVendorId');
         $method->setAccessible(true);
 
@@ -355,6 +425,7 @@ class VendorOrderScopingTest extends TestCase
             'tenant_id' => $this->tenant->id,
             'variant_id' => $variantB->id,
             'product_id' => $productB->id,
+            'vendor_id' => $this->vendorB->id,
             'product_name' => 'Product B',
             'variant_name' => 'Variant B',
             'sku' => 'SKU-B',

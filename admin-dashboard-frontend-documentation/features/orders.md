@@ -11,6 +11,17 @@
 > **`currency` object**, and the long-missing `order_status_history` migration **now exists**
 > (**ORDER-OPEN-1 resolved** — see [Constraint 13](#verified-contract-constraints)). The route
 > inventory is unchanged: still exactly two read-only `GET` endpoints.
+>
+> **Rev 3.1 (2026-09-05).** Checkout orchestration moved out of `Modules/Order`
+> into `Modules/Invoice` — a checkout now issues one umbrella invoice and creates
+> its N vendor-split child orders. **Nothing on this admin surface changes:**
+> `Modules/Order/routes/admin-api.php` still declares the same two `GET`
+> endpoints and the response shapes described below are unaffected; only the
+> writer of those order rows moved. `POST /api/user/v1/checkout` (buyer guard,
+> out of scope here) also keeps its URI, route name, body and responses — see
+> `features/invoices.md`. One out-of-scope change worth knowing if you also read
+> the vendor guard: `GET /api/vendor/v1/orders[/{id}]` now returns only the
+> calling vendor's own `items[]` on a multi-vendor order.
 
 ## Scope
 

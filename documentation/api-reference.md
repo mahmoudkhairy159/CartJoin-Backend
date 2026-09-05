@@ -3321,12 +3321,15 @@ POST   /coupons/apply  { code, subtotal, shipping_total, product_ids[], category
 ### Orders
 
 ```
-POST   /checkout   (see Checkout below)
+(no routes — see Checkout and Invoices below)
 ```
 
 > Authenticated (auth:user-api). **The buyer has no direct Order surface** —
 > `GET /orders`, `GET /orders/{id}`, and `POST /orders/{id}/cancel` were removed by
-> spec `079-multi-vendor-checkout` (REQ-079-008). The buyer's purchase history is the
+> spec `079-multi-vendor-checkout` (REQ-079-008), and `Modules/Order/routes/user-api.php`
+> has since been deleted entirely: Modules/Order now exposes NO buyer-facing routes at
+> all (only admin/tenant/vendor surfaces). `POST /checkout` is served by Modules/Invoice
+> (see Checkout below). The buyer's purchase history is the
 > invoice surface (`GET /invoices`, `GET /invoices/{invoice}` — its `orders[]` nesting is
 > the per-vendor order breakdown), cancellation moved to
 > `POST /invoices/{invoice}/orders/{order}/cancel` (Invoice section below), and payment
@@ -3342,7 +3345,12 @@ POST   /checkout   (see Checkout below)
 POST   /checkout  { shipping_method_id?, payment_method?, shipping_address{ first_name, last_name, phone?, address_line_1, address_line_2?, city, state?, country, postal_code? }, billing_address{...optional, same shape} }
 ```
 
-> Authenticated (auth:user-api). Converts the buyer's ACTIVE cart into **one order per
+> Authenticated (auth:user-api). Served by **Modules/Invoice** —
+> `Modules\Invoice\App\Http\Controllers\User\CheckoutController`, registered in
+> `Modules/Invoice/routes/api.php`; the URI, route name (`user-api.checkout`) and the
+> request/response contract are UNCHANGED for clients, only the owning module moved (out
+> of Modules/Order, because one checkout is one umbrella invoice).
+> Converts the buyer's ACTIVE cart into **one order per
 > vendor group, all under one umbrella invoice** (spec `079-multi-vendor-checkout`): cart
 > validation -> address validation -> server-side totals -> vendor grouping with exact
 > allocation -> per-group order + item/address snapshots + inventory reservations -> coupon

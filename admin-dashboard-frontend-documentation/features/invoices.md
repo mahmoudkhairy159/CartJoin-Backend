@@ -16,6 +16,20 @@
 > per invoice" assumption, revisit them — see "Order breakdown is now 1..N"
 > below.
 
+> **Update (2026-09-05, checkout orchestration moved to `Modules/Invoice`).**
+> Checkout no longer lives in `Modules/Order`; its unit of work is the umbrella
+> **invoice** — one checkout issues one invoice and creates that invoice's N
+> vendor-split child orders, then initiates payment against the invoice.
+> **No frontend API call changes.** `POST /api/user/v1/checkout` keeps the same
+> URI, route name (`user-api.checkout`), request body, mandatory
+> `Idempotency-Key` header, response shape (`data = {invoice, payment|null}`)
+> and status codes (201/200/422/503). Three things a frontend may care about:
+> the response `message` strings now come from **renamed translation keys**
+> (same English text — see "Checkout response" below), the buyer's invoice
+> **list** endpoint now also carries `orders[]` (see "Buyer-facing" below), and
+> vendor order reads now return only the calling vendor's own line items (see
+> "Vendor-facing note" below).
+
 ## What this feature is
 
 Invoices are **read-only, system-generated documents** from the frontend's
@@ -154,7 +168,15 @@ buyer: **`GET /api/user/v1/orders` and `GET /api/user/v1/orders/{id}` are
 removed.** The buyer's entire purchase history and order-level detail now
 live under `GET /api/user/v1/invoices` and
 `GET /api/user/v1/invoices/{invoice}` (which gained the same nested
-`orders[]` array described above). Order cancellation moved to
+`orders[]` array described above). Since 2026-09-05 the **list** endpoint
+(`GET /api/user/v1/invoices`) carries `orders[]` on every row too — previously
+it was detail-only. Each entry has `id`, `order_number`, `status`,
+`status_label`, `shipping_status`, `subtotal`, `tax_total`, `shipping_total`,
+`grand_total`. Purely additive; nothing was removed. It matters because the
+buyer has no direct Order API surface, so those ids are what every
+order-scoped buyer action keys off (order cancel, returns, shipment tracking)
+— a buyer order list can now be rendered from the invoice list alone, without
+a per-invoice detail fetch. Order cancellation moved to
 `POST /api/user/v1/invoices/{invoice}/orders/{order}/cancel` (body
 `{reason?}`) — there is no other buyer-facing cancel endpoint.
 
@@ -192,6 +214,17 @@ Payments screens) no longer returns a bare invoice. `data` is now:
 - Request body gains an optional **`payment_method`** (`cod` | `bank_transfer`
   | `paymob`; omitted → the tenant's lowest-`sort_order` enabled gateway).
   `Idempotency-Key` header stays mandatory.
+- **Endpoint contract unchanged by the 2026-09-05 module move** — same URI,
+  same route name (`user-api.checkout`), same body, same header, same shapes
+  and status codes. Only the backend owner changed (`Modules/Order` →
+  `Modules/Invoice`); no client migration is required.
+- **Response `message` strings now come from renamed translation keys**
+  (English text identical): `order::app.orders.checkout-success` →
+  `invoice::app.checkout.success`; `order::app.orders.payment-unavailable` →
+  `invoice::app.checkout.payment-unavailable`; and "Idempotency-Key header is
+  required." is now `invoice::app.checkout.idempotency-key-required`. Branch on
+  `statusCode`, never on the message string; if a frontend mirrors backend i18n
+  keys, rename them to the `invoice::app.checkout.*` namespace.
 
 | Status | Meaning |
 |---|---|
@@ -264,6 +297,14 @@ items on a multi-vendor invoice, with `buyer.email`/`buyer.phone` **never**
 present in the payload (only `buyer.name` + shipping-region address fields).
 Do not add a "contact buyer" action from this screen — there is no PII to act
 on by design.
+
+Since 2026-09-05 the vendor **order** reads redact the same way:
+`GET /api/vendor/v1/orders` and `GET /api/vendor/v1/orders/{id}` now return
+**only the requesting vendor's own `items[]`** on a multi-vendor order (they
+could previously leak sibling vendors' lines). A vendor UI must not treat
+`items[]` as the whole order — it is the caller's slice, while the order-level
+money totals (`subtotal`, `grand_total`, …) still describe the entire child
+order, so a summed-items total will not match them.
 
 ## Things this feature explicitly does not support yet
 

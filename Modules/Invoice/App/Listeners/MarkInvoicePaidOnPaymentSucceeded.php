@@ -72,12 +72,28 @@ class MarkInvoicePaidOnPaymentSucceeded implements ShouldQueue
 
             $now = now();
 
-            if ($invoice->status !== InvoiceStatus::PAID) {
-                $invoice->forceFill([
-                    'status' => InvoiceStatus::PAID,
-                    'paid_at' => $invoice->paid_at ?? $now,
-                ])->save();
+            // Only DRAFT/ISSUED/PARTIALLY_PAID may become PAID. This listener
+            // is queued, so it can land *after* the invoice already reached a
+            // terminal or adjustment state (cancelled by
+            // CancelInvoiceWhenAllOrdersCancelled, or credited by
+            // CreditNoteService). Overwriting one of those would resurrect a
+            // cancelled invoice as `paid` while its orders stay cancelled —
+            // the order/invoice divergence REQ-079-007 forbids. `status` is
+            // cast to InvoiceStatus, so compare the backing value.
+            if (! in_array($invoice->status->value, InvoiceStatus::payableValues(), true)) {
+                Log::info('MarkInvoicePaidOnPaymentSucceeded: invoice is no longer payable, leaving status untouched.', [
+                    'invoice_id' => $invoice->id,
+                    'payment_id' => $event->payment->id,
+                    'current_status' => $invoice->status->value,
+                ]);
+
+                return;
             }
+
+            $invoice->forceFill([
+                'status' => InvoiceStatus::PAID,
+                'paid_at' => $invoice->paid_at ?? $now,
+            ])->save();
 
             // Defence in depth: only the payment flag, never `status` —
             // the order state machine belongs to OrderService::confirmOrder().

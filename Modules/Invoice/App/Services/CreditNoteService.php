@@ -7,6 +7,7 @@ namespace Modules\Invoice\App\Services;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 use Modules\Invoice\App\Contracts\CreditNoteServiceInterface;
 use Modules\Invoice\App\Contracts\InvoiceNumberGeneratorInterface;
@@ -152,15 +153,39 @@ class CreditNoteService implements CreditNoteServiceInterface
      * REQ-078-008: the parent invoice moves to `credited` once the order is
      * fully refunded (orders.refunded_total >= orders.grand_total, the
      * ledger Refund itself maintains), otherwise `partially_credited`.
-     */
-    /**
+     *
      * 079-multi-vendor-checkout: an invoice can now have N child orders —
      * "fully refunded" means every one of them is, not just the single
      * order the pre-079 invoiceable relationship pointed at.
+     *
+     * Guarded by `InvoiceStatus::creditableValues()`: crediting presupposes
+     * captured money, so only a paid (or already partially credited) invoice
+     * may transition here. Without the guard, a refund settling against an
+     * invoice that had meanwhile been CANCELLED would silently move it to
+     * CREDITED — a state change nobody requested, bypassing the deliberate
+     * transitions in `InvoiceService::cancel()`. Re-read under a row lock so
+     * the check and the write cannot straddle a concurrent status change.
      */
     private function transitionInvoiceStatus(Invoice $invoice): void
     {
-        $orders = $invoice->orders()->get(['refunded_total', 'grand_total']);
+        /** @var Invoice|null $locked */
+        $locked = Invoice::where('id', $invoice->id)->lockForUpdate()->first();
+
+        if ($locked === null) {
+            return;
+        }
+
+        if (! in_array($locked->status->value, InvoiceStatus::creditableValues(), true)) {
+            Log::warning('CreditNoteService: refusing to credit an invoice that is not in a creditable status.', [
+                'invoice_id' => $locked->id,
+                'tenant_id' => $locked->tenant_id,
+                'current_status' => $locked->status->value,
+            ]);
+
+            return;
+        }
+
+        $orders = $locked->orders()->get(['refunded_total', 'grand_total']);
 
         $fullyRefunded = $orders->isNotEmpty() && $orders->every(
             fn (Order $order): bool => bccomp((string) $order->refunded_total, (string) $order->grand_total, 2) >= 0
@@ -168,7 +193,7 @@ class CreditNoteService implements CreditNoteServiceInterface
 
         $status = $fullyRefunded ? InvoiceStatus::CREDITED : InvoiceStatus::PARTIALLY_CREDITED;
 
-        Invoice::where('id', $invoice->id)->update(['status' => $status]);
+        Invoice::where('id', $locked->id)->update(['status' => $status]);
     }
 
     private function isDuplicateKeyViolation(QueryException $e): bool

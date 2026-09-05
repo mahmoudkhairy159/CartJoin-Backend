@@ -6,10 +6,8 @@ namespace Modules\Order\App\Http\Controllers\Vendor;
 
 use App\Contracts\Tenancy\TenantContextInterface;
 use App\Traits\ApiResponseTrait;
-use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
 use Modules\Order\App\Contracts\OrderServiceInterface;
 use Modules\Order\App\Enums\OrderStatus;
 use Modules\Order\App\Http\Requests\Vendor\Order\UpdateOrderStatusRequest;
@@ -37,16 +35,12 @@ class OrderController
         $tenantId = $this->resolveTenantId($request);
         $vendorId = $this->resolveVendorId();
 
-        // Vendor scoping is applied through the `vendorId` filter, which
-        // derives ownership via order_items.product_id → products.vendor_id.
-        // The caller's own query string must never be able to widen this, so
-        // the scoping keys are merged LAST.
-        $filters = array_merge($request->query(), [
-            'tenantId' => $tenantId,
-            'vendorId' => $vendorId,
-        ]);
-
-        $paginator = $this->orderService->listForTenant($tenantId, $filters);
+        // Vendor scoping is applied through the `vendorId` filter (which
+        // orders are visible) AND a vendor-constrained `items` eager-load
+        // (what is shown of each) — see OrderService::listForVendor(). The
+        // caller's own query string must never be able to widen either, so
+        // the scoping keys are merged LAST inside that method.
+        $paginator = $this->orderService->listForVendor($tenantId, $vendorId, $request->query());
 
         return $this->successResponse(
             new OrderCollection($paginator),
@@ -63,10 +57,10 @@ class OrderController
         $tenantId = $this->resolveTenantId($request);
         $vendorId = $this->resolveVendorId();
 
-        // Verify vendor owns at least one item in this order
-        $this->ensureVendorOwnsOrderItems($tenantId, $vendorId, $id);
-
-        $order = $this->orderService->findOneForTenant($tenantId, $id);
+        // Dual-scoped read: enforces ownership AND constrains the loaded
+        // items to this vendor's own lines, so a multi-vendor order can never
+        // leak a sibling vendor's lines through this endpoint.
+        $order = $this->orderService->findOneForVendor($tenantId, $vendorId, $id);
 
         return $this->successResponse(
             new OrderResource($order),
@@ -83,9 +77,7 @@ class OrderController
         $tenantId = $this->resolveTenantId($request);
         $vendorId = $this->resolveVendorId();
 
-        $this->ensureVendorOwnsOrderItems($tenantId, $vendorId, $id);
-
-        $order = $this->orderService->findOneForTenant($tenantId, $id);
+        $order = $this->orderService->findOneForVendor($tenantId, $vendorId, $id);
 
         $to = OrderStatus::from($request->input('status'));
         $actor = auth('vendor-api')->user();
@@ -125,26 +117,5 @@ class OrderController
     protected function resolveTenantId(Request $request): int
     {
         return (int) app(TenantContextInterface::class)->id();
-    }
-
-    /**
-     * Verify the vendor owns at least one order_item in the order.
-     * Mirrors Shipping's ensureVendorOwnsOrderItems pattern.
-     */
-    protected function ensureVendorOwnsOrderItems(int $tenantId, int $vendorId, int $orderId): void
-    {
-        $owns = DB::table('order_items')
-            ->join('products', 'products.id', '=', 'order_items.product_id')
-            ->where('order_items.order_id', $orderId)
-            ->where('order_items.tenant_id', $tenantId)
-            ->where('products.vendor_id', $vendorId)
-            ->where('products.tenant_id', $tenantId)
-            ->exists();
-
-        if (! $owns) {
-            throw new ModelNotFoundException(
-                __('order::app.errors.not-found'),
-            );
-        }
     }
 }

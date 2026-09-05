@@ -2,11 +2,11 @@
 
 declare(strict_types=1);
 
-namespace Modules\Order\App\Contracts;
+namespace Modules\Invoice\App\Contracts;
 
-use Modules\Order\App\DTOs\CheckoutResult;
-use Modules\Order\App\Exceptions\CheckoutPaymentException;
-use Modules\Order\App\Exceptions\CheckoutValidationException;
+use Modules\Invoice\App\DTOs\CheckoutResult;
+use Modules\Invoice\App\Exceptions\CheckoutPaymentException;
+use Modules\Invoice\App\Exceptions\CheckoutValidationException;
 
 interface CheckoutServiceInterface
 {

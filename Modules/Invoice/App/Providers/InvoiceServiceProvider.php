@@ -4,9 +4,11 @@ declare(strict_types=1);
 
 namespace Modules\Invoice\App\Providers;
 
+use Modules\Invoice\App\Contracts\CheckoutServiceInterface;
 use Modules\Invoice\App\Contracts\CreditNoteServiceInterface;
 use Modules\Invoice\App\Contracts\InvoiceNumberGeneratorInterface;
 use Modules\Invoice\App\Contracts\InvoiceServiceInterface;
+use Modules\Invoice\App\Services\CheckoutService;
 use Modules\Invoice\App\Services\CreditNoteService;
 use Modules\Invoice\App\Services\InvoiceNumberGenerator;
 use Modules\Invoice\App\Services\InvoiceService;
@@ -57,6 +59,11 @@ class InvoiceServiceProvider extends ModuleServiceProvider
         $this->app->bind(InvoiceNumberGeneratorInterface::class, InvoiceNumberGenerator::class);
         $this->app->bind(InvoiceServiceInterface::class, InvoiceService::class);
         $this->app->bind(CreditNoteServiceInterface::class, CreditNoteService::class);
+        $this->app->bind(CheckoutServiceInterface::class, CheckoutService::class);
+
+        // PaymentInitiatorInterface is NOT bound here — this module only
+        // *defines* the port (checkout is its consumer); 051-payment binds
+        // PaymentService to it in its own ServiceProvider.
     }
 
     /**

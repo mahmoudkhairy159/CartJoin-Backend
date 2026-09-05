@@ -7,10 +7,8 @@ namespace Modules\Order\App\Providers;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Support\ServiceProvider;
-use Modules\Order\App\Contracts\CheckoutServiceInterface;
 use Modules\Order\App\Contracts\OrderServiceInterface;
 use Modules\Order\App\Models\Order;
-use Modules\Order\App\Services\CheckoutService;
 use Modules\Order\App\Services\OrderService;
 use Nwidart\Modules\Traits\PathNamespace;
 use RecursiveDirectoryIterator;
@@ -49,11 +47,14 @@ class OrderServiceProvider extends ServiceProvider
 
     protected function registerServices(): void
     {
-        $this->app->bind(CheckoutServiceInterface::class, CheckoutService::class);
         $this->app->bind(OrderServiceInterface::class, OrderService::class);
 
-        // PaymentInitiatorInterface is NOT bound here — 051-payment
-        // owns that binding when it's implemented.
+        // Checkout orchestration no longer lives here. `CheckoutServiceInterface`
+        // and the `PaymentInitiatorInterface` port both moved to
+        // Modules/Invoice, which now owns the checkout flow end-to-end:
+        // checkout's unit of work is the umbrella Invoice, and the orders it
+        // creates are that invoice's children. Order keeps only the
+        // post-checkout lifecycle (status transitions, notes, fulfilment).
     }
 
     protected function registerMorphMap(): void

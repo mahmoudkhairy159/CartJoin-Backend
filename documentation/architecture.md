@@ -219,7 +219,8 @@ Modules/{ModuleName}/
 | Wishlist | user | `user-api.php` |
 | Cart | user | `user-api.php` |
 | Coupon | admin + tenant | `admin-api.php`, `tenant-api.php` |
-| Order | admin + tenant + vendor + user | `admin-api.php`, `tenant-api.php`, `vendor-api.php`, `user-api.php` |
+| Order | admin + tenant + vendor | `admin-api.php`, `tenant-api.php`, `vendor-api.php` — no buyer surface; `user-api.php` was deleted when checkout moved to Invoice |
+| Invoice | admin + tenant + vendor + user | `admin-api.php`, `tenant-api.php`, `vendor-api.php`, `api.php` (buyer: checkout, invoices, credit notes) |
 | Inventory | admin + tenant + vendor | `admin-api.php`, `tenant-api.php`, `vendor-api.php` |
 | Payment | admin + tenant + user | `admin-api.php`, `tenant-api.php`, `user-api.php` webhook |
 | Refund | admin + tenant + vendor + user | `admin-api.php`, `tenant-api.php`, `vendor-api.php`, `user-api.php` |

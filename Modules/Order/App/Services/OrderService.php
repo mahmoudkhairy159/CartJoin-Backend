@@ -419,6 +419,72 @@ class OrderService extends BaseService implements OrderServiceInterface
         return $order->load(['user', 'items', 'addresses', 'statusHistory', 'notes']);
     }
 
+    /**
+     * Vendor-scoped list for the `vendor-api` surface.
+     *
+     * Same redaction contract as `findOneForVendor()`: `items` is eager-loaded
+     * constrained to `vendor_id = $vendorId`, so a multi-vendor order in the
+     * result set exposes only the caller's own lines (REQ-079-009). The
+     * `vendorId` filter decides *which* orders are visible; this eager-load
+     * constraint decides *what* is shown of each — both are required, and
+     * loading plain `items` here would silently undo the redaction.
+     *
+     * Scoping keys are merged last by the caller so a client-supplied query
+     * string can never widen them.
+     */
+    public function listForVendor(int $tenantId, int $vendorId, array $filters = [], int $perPage = 15): LengthAwarePaginator
+    {
+        $filters = array_merge($filters, ['tenantId' => $tenantId, 'vendorId' => $vendorId]);
+
+        return $this->orderRepository
+            ->getAll(filters: $filters, with: [
+                'user',
+                'items' => fn ($query) => $query->where('vendor_id', $vendorId),
+                'statusHistory',
+            ])
+            ->paginate($perPage);
+    }
+
+    /**
+     * Vendor-scoped read for the `vendor-api` surface.
+     *
+     * Two things make this different from `findOneForTenant()`, and both are
+     * security-relevant on a multi-vendor order:
+     *
+     *  1. `items` is eager-loaded **constrained to `vendor_id = $vendorId`**,
+     *     so a vendor physically cannot receive a sibling vendor's product
+     *     names, SKUs, quantities or amounts (REQ-079-009). Redaction lives
+     *     in the query, not in the resource — mirroring
+     *     `InvoiceRepository::vendorScopedItemsRelation()`.
+     *  2. Ownership is decided by the immutable `order_items.vendor_id`
+     *     snapshot frozen at checkout, not by joining the live `products`
+     *     table. A product that later changed vendor, or was deleted, must
+     *     not silently re-authorize or 404 an order that was genuinely sold
+     *     by this vendor (AUTH-001).
+     *
+     * A cross-tenant or non-owned order raises ModelNotFoundException → 404,
+     * never 403, so vendors cannot enumerate other tenants' orders.
+     */
+    public function findOneForVendor(int $tenantId, int $vendorId, int $id): Order
+    {
+        $order = Order::where('tenant_id', $tenantId)
+            ->where('id', $id)
+            ->whereHas('items', fn ($query) => $query->where('vendor_id', $vendorId))
+            ->with([
+                'user',
+                'items' => fn ($query) => $query->where('vendor_id', $vendorId),
+                'addresses',
+                'statusHistory',
+            ])
+            ->first();
+
+        if (! $order) {
+            throw new ModelNotFoundException(__('order::app.errors.not-found'));
+        }
+
+        return $order;
+    }
+
     public function listForUser(int $userId, int $tenantId, array $filters = [], int $perPage = 15): LengthAwarePaginator
     {
         $filters = array_merge($filters, ['tenantId' => $tenantId, 'userId' => $userId]);

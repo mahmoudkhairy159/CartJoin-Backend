@@ -19,13 +19,19 @@ class RouteServiceProvider extends ServiceProvider
         parent::boot();
     }
 
+    /**
+     * No user (buyer) route group is mapped: 079-multi-vendor-checkout
+     * removed the buyer's Order read/cancel surface (REQ-079-008), and
+     * checkout itself has since moved to Modules/Invoice, which owns the
+     * buyer's entire purchase surface. `routes/user-api.php` is deleted
+     * rather than left empty so a stray route can't be re-added silently.
+     */
     public function map(): void
     {
         $this->mapWebRoutes();
         $this->mapAdminApiRoutes();
         $this->mapTenantApiRoutes();
         $this->mapVendorApiRoutes();
-        $this->mapUserApiRoutes();
     }
 
     protected function mapWebRoutes(): void
@@ -53,12 +59,5 @@ class RouteServiceProvider extends ServiceProvider
         Route::prefix('api/vendor')
             ->middleware(['api', ResolveVendorTenantMiddleware::class])
             ->group(module_path($this->name, '/routes/vendor-api.php'));
-    }
-
-    protected function mapUserApiRoutes(): void
-    {
-        Route::prefix('api/user')
-            ->middleware('api')
-            ->group(module_path($this->name, '/routes/user-api.php'));
     }
 }

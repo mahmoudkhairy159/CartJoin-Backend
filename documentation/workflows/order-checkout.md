@@ -8,6 +8,18 @@ Spec `079-multi-vendor-checkout`: one checkout creates **one order per vendor gr
 under **one umbrella invoice**, then initiates payment against the invoice *after* the
 placement transaction commits.
 
+Checkout is owned by **`Modules/Invoice`**, not `Modules/Order` — the unit of work is the
+umbrella invoice, and the vendor-split orders are its children. The orchestration lives in
+`Modules\Invoice\App\Services\CheckoutService` (vendor grouping in
+`OrderGroupingService`), entered through
+`Modules\Invoice\App\Http\Controllers\User\CheckoutController` and
+`Http\Requests\User\Checkout\CheckoutRequest`, with the route registered in
+`Modules/Invoice/routes/api.php`. The path and route name are unchanged for clients
+(`POST /api/user/v1/checkout`, `user-api.checkout`). `Modules/Order` has **no buyer-facing
+routes** — it owns only the post-checkout order lifecycle (status machine, fulfilment,
+admin/tenant/vendor surfaces). Checkout messages come from the `invoice::app.checkout.*`
+translation group.
+
 ```mermaid
 flowchart TD
   A[User reviews cart] --> B[POST /api/user/v1/checkout — requires Idempotency-Key header]

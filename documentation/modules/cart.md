@@ -7,15 +7,15 @@
 **Namespace**: `Modules\Cart`
 **Guard**: `auth:user-api` (User) — only authenticated users can have a cart
 **Route file**: `user-api.php`
-**Priority**: P1 — core shopping module; depends on Product, Pricing, Inventory, Currency (hard), Coupon, Shipping, GiftCard and Loyalty (lazy optional ports); consumed by Order's `CheckoutService` and Wallet's checkout service
+**Priority**: P1 — core shopping module; depends on Product, Pricing, Inventory, Currency (hard), Coupon, Shipping, GiftCard and Loyalty (lazy optional ports); consumed by Invoice's `CheckoutService` and Wallet's checkout service
 
 ## Responsibility
 
 Manages User shopping carts: line items referencing product variants,
 server-authoritative price snapshots via `PriceResolverInterface` on every mutation,
 coupon, gift-card and loyalty-tender application, shipping estimation, and cart
-expiry. Serves as the checkout entry point — `CheckoutService` (Order module)
-reads the cart, calls `validate()` for readiness, and calls `clearAfterCheckout()`
+expiry. Serves as the checkout entry point —
+`Modules\Invoice\App\Services\CheckoutService` reads the cart, calls `validate()` for readiness, and calls `clearAfterCheckout()`
 inside the placement transaction (so a rollback restores the cart). Wallet's
 checkout service reads the tender snapshot via `CartContextInterface::
 activePayableContext()`.
@@ -165,7 +165,7 @@ Unique: `(cart_id, variant_id)`. Indexes: `INDEX(tenant_id, variant_id)`
 
 **Hard:** `Core`, `Tenant`, `User`, `Product`, `Pricing` (`PriceResolverInterface`), `Inventory` (`InventoryServiceInterface`), `Currency` (`CurrencyServiceInterface`)
 **Lazy optional:** `Coupon` (`CouponEligibilityInterface`), `Shipping` (`ShippingEstimatorInterface`), `GiftCard` (`GiftCardCheckoutInterface`), `Loyalty` (`LoyaltyCheckoutInterface`) — a missing binding yields a clean 422 "feature-unavailable" (or a silent skip for tenders), not a crash.
-**Consumers:** Order's `CheckoutService` (`validate()`, `clearAfterCheckout()`) and Wallet's checkout service (`CartContextInterface::activePayableContext()`).
+**Consumers:** Invoice's `CheckoutService` (`validate()`, `clearAfterCheckout()`) and Wallet's checkout service (`CartContextInterface::activePayableContext()`).
 
 ## Cart — Business Feature Brief
 

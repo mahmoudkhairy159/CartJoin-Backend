@@ -3,8 +3,7 @@
 > **Project Context Note:** This project is a Laravel Modular Monolith Multitenancy E-commerce Marketplace using a Single Shared Database. Vendor admins have their own guard and can manage only their assigned vendor and tenant data. Vendors and vendor admins can belong to multiple tenants. All architecture, workflows, permissions, and module planning must respect these relationships and enforce strict tenant isolation.
 
 > **Status:** `Implemented` — full `Controller → Service → Repository → Model` stack across
-> Admin / Tenant / Vendor surfaces plus the buyer checkout endpoint, with multi-vendor
-> checkout (idempotent, atomic, server-side totals), a guarded status state machine,
+> Admin / Tenant / Vendor surfaces, with a guarded status state machine,
 > append-only audit history, PII-redacted vendor resources, RBAC, and feature tests. See the
 > [Module Status Matrix](../README.md#module-status-matrix).
 >
@@ -12,14 +11,27 @@
 > one `Order` per checkout — it groups the cart's line items by `vendor_id` and creates
 > **one `Order` per vendor group** (a single-vendor cart is the N=1 case of the same
 > model), all under one umbrella `Invoice` issued in the same transaction.
-> `CheckoutService::checkout()` returns a `CheckoutResult` DTO carrying the `Invoice` —
-> see [invoice.md](invoice.md). The buyer's direct Order surface
-> (`GET/POST /api/user/v1/orders*`, except `checkout`) was **removed** (REQ-079-008);
+> The buyer's direct Order surface
+> (`GET/POST /api/user/v1/orders*`) was **removed** (REQ-079-008);
 > the buyer's purchase surface is `Modules/Invoice`'s user endpoints and order
 > cancellation moved to `POST /invoices/{invoice}/orders/{order}/cancel`.
 > `orders.invoice_id` (nullable FK → `invoices`) is the parent link; true idempotency
 > dedup lives on `invoices.idempotency_key` (`orders.idempotency_key` is retained
 > non-unique for traceability).
+>
+> **Checkout moved to `Modules/Invoice`:** checkout's unit of work is the umbrella
+> **invoice**, not the order — one checkout issues one `Invoice`, creates that invoice's
+> N vendor-split child `Order`s, and initiates payment **against the invoice**. So
+> `CheckoutService`, `OrderGroupingService`, `CheckoutServiceInterface`,
+> `PaymentInitiatorInterface`, the checkout DTOs/exceptions, `CheckoutRequest` and the
+> user-guard controller all now live under `Modules\Invoice\App\…` (the controller is
+> `User\CheckoutController`). `Modules/Order` owns only the **post-checkout order
+> lifecycle** — status transitions, notes, fulfilment, and the vendor/tenant/admin read
+> surfaces — and has **no buyer-facing routes or controllers at all**
+> (`Modules/Order/routes/user-api.php` is deleted and `RouteServiceProvider` maps no user
+> group). The endpoint itself is unchanged for clients: `POST /api/user/v1/checkout`,
+> route name `user-api.checkout`, now registered in `Modules/Invoice/routes/api.php`.
+> See [invoice.md](invoice.md) §8.
 
 ## 1. Metadata
 
@@ -27,15 +39,15 @@
 |---|---|
 | Namespace | `Modules\Order` |
 | Status | Implemented |
-| Priority | P1 (depends on Cart, Inventory, Coupon, Shipping, Product, Currency, Invoice) |
-| Guards | `auth:admin-api`, `auth:tenant-api`, `auth:vendor-api`, `auth:user-api` |
-| Route files | `routes/admin-api.php`, `routes/tenant-api.php`, `routes/vendor-api.php`, `routes/user-api.php` |
-| Route prefixes | `/api/admin/v1/…`, `/api/tenant/v1/…`, `/api/vendor/v1/…`, `/api/user/v1/…` |
+| Priority | P1 (depends on Inventory, Coupon, Product, Currency; related to Invoice via `orders.invoice_id`) |
+| Guards | `auth:admin-api`, `auth:tenant-api`, `auth:vendor-api` |
+| Route files | `routes/admin-api.php`, `routes/tenant-api.php`, `routes/vendor-api.php` (no user route file) |
+| Route prefixes | `/api/admin/v1/…`, `/api/tenant/v1/…`, `/api/vendor/v1/…` |
 | Morph map | `order` → `Modules\Order\App\Models\Order` (registered in `OrderServiceProvider`) |
 
 ## 2. Responsibility
 
-Owns the full order lifecycle from checkout placement through delivery and refund. An
+Owns the **post-checkout order lifecycle** — from placement through delivery and refund. An
 **Order is an immutable money snapshot**: once placed, all totals, item prices, addresses,
 and applied discounts are frozen in the order record — later adjustments live in the
 Refund module, never on the order row. State changes happen **only** through the guarded
@@ -43,12 +55,14 @@ state machine in `OrderService::updateStatus()` (or the webhook entry points
 `confirmOrder()` / `failOrder()`), and every transition is recorded as an append-only row
 in `order_status_history`.
 
-The `CheckoutService` orchestrates placement: it converts a validated cart into **N
-per-vendor orders** (item/address snapshots + inventory reservations) plus **one umbrella
-invoice**, atomically, inside a single DB transaction — then initiates payment against
-the invoice after the transaction commits.
+**Does NOT own: checkout.** Placement is orchestrated by
+`Modules\Invoice\App\Services\CheckoutService`, because a checkout's unit of work is the
+umbrella invoice, not the order: one checkout issues one `Invoice`, creates that invoice's
+N vendor-split child orders (item/address snapshots + inventory reservations) atomically
+in one DB transaction, then initiates payment against the invoice after commit. Orders are
+*outputs* of that process — see [invoice.md](invoice.md) §8.
 
-**Does NOT own:** payments (`Payment`/051), refunds (`Refund`), invoices (`Invoice`),
+**Also does NOT own:** payments (`Payment`/051), refunds (`Refund`), invoices (`Invoice`),
 shipments (`Shipping`), inventory balances (`Inventory`), coupon redemption state
 (`Coupon`). Order **calls** these via interfaces (see §13) and degrades gracefully when
 an optional dependency is not bound.
@@ -60,7 +74,7 @@ an optional dependency is not bound.
 | Platform Admin | `auth:admin-api` | `/api/admin/v1/…` | Read-only cross-tenant oversight (`index`, `show`, embedded payment trail). No status mutation. |
 | Tenant Admin | `auth:tenant-api` | `/api/tenant/v1/…` | List/show own-tenant orders, update status, cancel (incl. from `processing`), add notes, export. |
 | Vendor Admin | `auth:vendor-api` | `/api/vendor/v1/…` | List/show only orders containing their own items (dual-scoped), advance fulfillment status forward. May cancel only at `pending`/`confirmed`. |
-| User (buyer) | `auth:user-api` | `/api/user/v1/checkout` | Place a (possibly multi-vendor) checkout. No direct list/show/cancel — purchase history lives on `Modules/Invoice`'s user endpoints; cancellation via `POST /invoices/{invoice}/orders/{order}/cancel`. |
+| User (buyer) | — | *(none)* | **Modules/Order exposes no buyer surface.** Checkout is `POST /api/user/v1/checkout` on `Modules/Invoice`; purchase history is `Modules/Invoice`'s user endpoints; cancellation is `POST /invoices/{invoice}/orders/{order}/cancel`; payment retry is `POST /orders/{order}/pay` on `Modules/Payment`. |
 
 There is **no guest/public** surface — every Order route sits behind `auth:*`.
 
@@ -69,18 +83,27 @@ There is **no guest/public** surface — every Order route sits behind `auth:*`.
 - `tenant_id` is taken from resolved context (`TenantContextInterface::id()`), never from
   the request body. On the vendor surface the active tenant workspace is validated by
   `ResolveVendorTenantMiddleware` and merged into the request.
-- Cross-tenant access returns **404, not 403**: `findOneForTenant` / `findOneForUser`
+- Cross-tenant access returns **404, not 403**: `findOneForTenant` / `findOneForVendor`
   query with `where('tenant_id', …)` and throw `ModelNotFoundException` on a miss, so a
   wrong-tenant order id is indistinguishable from a nonexistent one.
-- **Vendor dual-scope** — vendor ownership is derived twice over:
+- **Vendor dual-scope** — vendor ownership rests on the **frozen snapshot**, not on live
+  product data:
   1. **Placement-time snapshot (AUTH-001):** every `order_items` row carries a
      **`vendor_id` column** frozen from `variant.product.vendor_id` (fallback: a direct
      `Product` lookup when the variant is gone) at the moment the order is placed.
-  2. **Read-time derivation:** `ensureVendorOwnsOrderItems()` runs a
-     `order_items ⋈ products on product_id` join filtered by `tenant_id` + `vendor_id`
-     (the `product_id` hop, not the nullable `variant_id`); if the vendor owns **no**
-     item in the order it throws `ModelNotFoundException` → **404**. Listing applies the
-     same derivation through `OrderFilter::vendorId()`.
+  2. **Read-time scoping:** `OrderService::findOneForVendor()` /
+     `listForVendor()` match `order_items.vendor_id = <caller>` — they no longer join the
+     **live** `products` table (the old `ensureVendorOwnsOrderItems()` controller helper is
+     removed). A product that later changes vendor or is deleted therefore cannot
+     retroactively grant or revoke access. If the vendor owns **no** item in the order,
+     `ModelNotFoundException` → **404**. `OrderFilter::vendorId()` matches the same column,
+     with a `whereNull('vendor_id')` fallback through the product for legacy rows written
+     before the column was populated.
+  3. **Structural item redaction (REQ-079-009):** both vendor reads eager-load `items`
+     **constrained to `vendor_id = <caller>`**, so a multi-vendor order never leaks a
+     sibling vendor's product names, SKUs, quantities or amounts. The redaction lives in
+     the query, mirroring `InvoiceRepository::vendorScopedItemsRelation()` — not in the
+     resource.
 - **`vendor_id` comes from `auth('vendor-api')->user()->vendor_id`** — the guard resolves
   a `VendorAdmin`, so `->id()` is the admin's own PK and using it would scope to an
   unrelated vendor. Centralized in the Vendor controller's `resolveVendorId()`.
@@ -101,12 +124,12 @@ Controller → ServiceInterface → Service → Repository → Model
 
 Layering (follows [base-module.md](base-module.md)):
 
-- **Controllers** (`App/Http/Controllers/{Admin,Tenant,Vendor,User}/OrderController.php`)
-  use `ApiResponseTrait`, inject `OrderServiceInterface` (and `CheckoutServiceInterface`
-  on the user surface), and never touch Models directly. *One intentional deviation:* the
-  Vendor controller also performs the vendor-ownership join check via a DB table query
-  (mirrors the Shipping module's pattern).
-- **Services** (`App/Services/CheckoutService.php`, `OrderService.php`) extend
+- **Controllers** (`App/Http/Controllers/{Admin,Tenant,Vendor}/OrderController.php`)
+  use `ApiResponseTrait`, inject `OrderServiceInterface`, and never touch Models directly.
+  There is **no `User/` controller** — the buyer surface belongs to `Modules/Invoice`. The
+  Vendor controller no longer performs its own ownership join; it simply calls
+  `listForVendor()` / `findOneForVendor()`.
+- **Services** (`App/Services/OrderService.php`) extend
   `Modules\BaseModule\App\Services\BaseService`, hold all business logic, and wrap
   multi-step mutations in `DB::transaction()`. Bound to their interfaces in
   `OrderServiceProvider::registerServices()`.
@@ -132,7 +155,8 @@ Layering (follows [base-module.md](base-module.md)):
 | `OrderNote` | `order_notes` | ✅ FK → `tenants`, cascade | — | `nullableMorphs('created_by')`; `is_internal` flag |
 
 All money columns are `DECIMAL(12,2)` and cast to `decimal:2` on the models; arithmetic
-uses **bcmath** in `CheckoutService` (never floats). No soft deletes; no translations.
+uses **bcmath** in Invoice's `CheckoutService` (never floats). No soft deletes; no
+translations.
 
 ### `orders`
 
@@ -266,86 +290,17 @@ Bindings (`OrderServiceProvider::registerServices()`):
 
 | Interface | Implementation |
 |---|---|
-| `Modules\Order\App\Contracts\CheckoutServiceInterface` | `CheckoutService` |
 | `Modules\Order\App\Contracts\OrderServiceInterface` | `OrderService` |
-| `Modules\Order\App\Contracts\PaymentInitiatorInterface` | **NOT bound here** — consumer-owned port bound by `Modules\Payment` (its `PaymentService`). Resolving it when Payment is disabled throws `BindingResolutionException`. |
-| `Modules\Order\App\DTOs\CheckoutResult` | readonly DTO: `Invoice $invoice`, `bool $created` (201 vs 200), `?PaymentInitiationResult $payment`, `bool $paymentUnavailable` (port unbound → controller 503) |
-| `Modules\Order\App\DTOs\PaymentInitiationResult` | readonly DTO: `status`, `?redirectUrl`, `?gatewayReference` |
 
-### `CheckoutService::checkout(int $userId, int $tenantId, string $idempotencyKey, array $checkoutData): CheckoutResult`
-
-Runs the placement atomically, then payment outside the transaction:
-
-**Pre-flight (before the transaction):** load the buyer's active cart; missing cart →
-`CheckoutValidationException('No active cart found.')`; expired cart →
-`CheckoutValidationException(['cart' => 'Cart has expired.'])`.
-
-**Inside `DB::transaction`:**
-
-1. **Idempotency replay** — `lockForUpdate()` lookup on `(tenant_id, user_id,
-   idempotency_key)` against **`invoices`**; if found, return it immediately (`created`
-   stays `false` — the controller answers **200** vs **201** for a fresh placement, and
-   never re-initiates payment).
-2. **Cart validation** — `CartServiceInterface::validate($cart)`; throws
-   `CheckoutValidationException` with the cart's `issues` if not `ready`.
-3. **Address validation** — `shipping_address` required (with required sub-fields);
-   `billing_address` optional, falls back to shipping.
-4. **Shipping cost** — `ShippingCalculatorServiceInterface::getAvailableMethods()`; matches
-   the chosen `shipping_method_id` to its rate. **Degrades to `0.00`** if Shipping is
-   unbound/no match. Computed once, cart-wide (not per vendor group).
-5. **Server-side cart-wide totals (bcmath)** — recomputes subtotal/discount/tax/shipping/grand
-   from cart items + cart coupon; **discards any client-submitted totals**; per-unit
-   cart figures are multiplied by quantity; negatives clamped. Loyalty's active cart
-   adjustment (if the module is bound) is clamped and kept in its own bucket so
-   `SUM(order.grand_total)` stays exact.
-6. **Group by vendor** — `OrderGroupingService::groupByVendor()` partitions cart items by
-   `variant.product.vendor_id` (vendor-less items form a `tenant` group);
-   `allocateGroupTotals()` splits `discount_total`/`coupon_discount`/shipping/loyalty
-   proportionally by group subtotal with the remainder absorbed deterministically —
-   `subtotal`/`tax_total` per group are exact per-item sums (REQ-079-003), and
-   `SUM(order.grand_total) === cart grand_total` always (REQ-079-005).
-7. **Order numbers** — `generateOrderNumbers($tenantId, $count)` takes one
-   `lockForUpdate()` on the **tenants row** (serialization point that exists even for the
-   first order of a month) plus one sargable `COUNT` on `(tenant_id, created_at)` for the
-   current month, and hands out `sequence+1 … +N`.
-8. **Create one immutable snapshot per group** — `Order` + per-line `OrderItem` (copies
-   name/sku/price/image and freezes `vendor_id` at placement time) + `OrderAddress`
-   (billing + shipping, same payload for every group) + inventory reservation
-   (`InventoryServiceInterface::reserve(variantId, qty, $order, tenantId)` per line).
-   Wallet/GiftCard/Loyalty tender attachment (`gift_card_total` / `wallet_total` /
-   `external_payment_due`) happens **only on the first group's order** — a deliberate,
-   documented interim limitation (the three modules' checkout contracts key off a single
-   `order_id`; spec 079 decision, 2026-09-04).
-9. **Redeem the coupon** — `CouponRedemptionServiceInterface::redeem()` exactly once,
-   keyed to the first order, with a scalar `CouponCartContext` (no Cart/Order types cross
-   into Coupon). A refusal aborts the whole checkout so a stale coupon never discounts an
-   order; a discount mismatch vs the cart-stamped amount only logs a warning.
-10. **Issue the umbrella invoice** — `InvoiceServiceInterface::issueForOrders($orders,
-    $userId, $idempotencyKey)` (see [invoice.md](invoice.md)) — one gapless invoice
-    number, totals summed verbatim from the N orders, `orders.invoice_id` set on each
-    and mirrored onto the in-memory models.
-11. **Events + cart clear** — `OrderPlaced` is queued per order via `DB::afterCommit`
-    (so listeners see committed rows with `invoice_id` set); the cart is emptied inside
-    the transaction (`clearAfterCheckout`) so a rollback restores it.
-
-**After commit — Step 10, payment:** `initiatePayment()` calls
-`PaymentInitiatorInterface::initiate($invoice, $checkoutData['payment_method'] ?? null)`
-strictly **after** the transaction commits, so the gateway HTTP call never runs under row
-locks and can never roll the orders/invoice back.
-
-- Port **unbound** → log + `CheckoutResult(paymentUnavailable: true)` → controller **503**
-  with `errors.invoice_id`; the invoice + orders persist (`pending`).
-- Port **throws** (no gateway configured, unknown provider, …) →
-  `CheckoutPaymentException($invoice, message)` → controller **422** with
-  `errors.payment` + `errors.invoice_id`; the committed invoice + orders survive and the
-  buyer retries via `POST /api/user/v1/orders/{order}/pay` (Payment module).
-- **Success** → `CheckoutResult(payment: PaymentInitiationResult)` → **201**.
-- A zero-`external_payment_due` invoice settles immediately through Payment's synthetic
-  `system_credit` path (payment.md § Zero-Total Settlement).
-
-Throws: `CheckoutValidationException` (422, nothing persisted),
-`CheckoutPaymentException` (422, invoice + orders persisted),
-`InsufficientStockException` (from Inventory — aborts transaction).
+> **Checkout contracts moved out.** `CheckoutServiceInterface`,
+> `PaymentInitiatorInterface` and the `CheckoutData` / `CheckoutResult` /
+> `PaymentInitiationResult` DTOs now live under `Modules\Invoice\App\…`;
+> `CheckoutServiceInterface` is bound in `InvoiceServiceProvider` and
+> `PaymentInitiatorInterface` (defined by Invoice) is still bound to `PaymentService` by
+> `PaymentServiceProvider`. `OrderServiceProvider` binds neither. The placement algorithm
+> — idempotency replay, cart validation, server-side bcmath totals, vendor grouping and
+> allocation, order-number generation, invoice issuance, post-commit payment initiation —
+> is documented in [invoice.md](invoice.md) §8.
 
 ### `OrderService` — key public methods
 
@@ -354,7 +309,9 @@ Throws: `CheckoutValidationException` (422, nothing persisted),
 | `updateStatus(Order, OrderStatus $to, $actor, ?string $comment): Order` | Guarded transition + history row + events (see §7). Throws `InvalidOrderStatusTransitionException` (422). |
 | `listForTenant(int $tenantId, filters, perPage): LengthAwarePaginator` | Tenant-scoped list (merges `tenantId` into filters). |
 | `findOneForTenant(int $tenantId, int $id): Order` | Tenant-scoped fetch; `ModelNotFoundException` (404) on miss/wrong tenant. |
-| `listForUser(int $userId, int $tenantId, filters, perPage)` / `findOneForUser(...)` | User-owned scope (`tenant_id` + `user_id`); 404 on miss. |
+| `listForVendor(int $tenantId, int $vendorId, array $filters = [], int $perPage = 15)` | Vendor-scoped list. Merges `tenantId` + `vendorId` **last** so a query string cannot widen scope, and eager-loads `items` constrained to `vendor_id = $vendorId` (REQ-079-009). |
+| `findOneForVendor(int $tenantId, int $vendorId, int $id): Order` | Vendor-scoped fetch on the frozen `order_items.vendor_id` snapshot (AUTH-001 — never a join against the live `products` table); same constrained `items` eager-load; `ModelNotFoundException` → **404** when the vendor owns no line. |
+| `listForUser(int $userId, int $tenantId, filters, perPage)` / `findOneForUser(...)` | User-owned scope (`tenant_id` + `user_id`); 404 on miss. Retained for cross-module callers (Invoice's order-cancel endpoint); **no route on this module** exposes them. |
 | `addNote(Order, body, bool $isInternal, $actor): OrderNote` | Creates note with morph `created_by`. |
 | `confirmOrder(Order): Order` | **Webhook-driven settlement for 051-payment** (idempotent). Captures the wallet tender (per-line allocation, last line absorbs rounding), confirms coupon redemptions, consumes the gift card + loyalty reservation, confirms inventory reservations, then transitions `pending → confirmed` + `payment_status = paid` with a `system`-attributed history row ("Payment confirmed via webhook.") and dispatches `OrderConfirmed`. Past-`pending` orders short-circuit. |
 | `failOrder(Order, reason): Order` | **Webhook-driven failure for 051-payment.** Releases gift card + loyalty, then `handleCancellation()` (full cancellation side effects, including `OrderCancelled`), and sets `payment_status = failed`. `status` itself is left untouched; the `OrderFailed` event class exists but is **not dispatched** by this module. |
@@ -425,28 +382,20 @@ include `/v1`.
 
 No cancel/notes/export on the vendor surface.
 
-### User — `/api/user/v1/`  (group: `auth:user-api`)
+### User — *(none)*
 
-| Method | Path | Name | Notes |
+**`Modules/Order` has no user route file and no user route group.**
+`Modules/Order/routes/user-api.php` is deleted and `RouteServiceProvider` no longer
+registers a user group at all. The buyer's endpoints all live elsewhere:
+
+| Method | Path | Name | Owner |
 |---|---|---|---|
-| POST | `/checkout` | `user-api.checkout` | **Requires `Idempotency-Key` header** (422 if missing). 201 fresh / 200 replay. Response: `data = {invoice: InvoiceResource, payment: {status, redirect_url, gateway_reference}|null}`. |
+| POST | `/api/user/v1/checkout` | `user-api.checkout` | **`Modules/Invoice`** (`routes/api.php` → `User\CheckoutController`) — unchanged contract for clients |
+| GET | `/api/user/v1/invoices`, `/invoices/{id}`, `/invoices/{id}/pdf` | — | `Modules/Invoice` — purchase history + per-vendor order breakdown |
+| POST | `/api/user/v1/invoices/{invoice}/orders/{order}/cancel` | — | `Modules/Invoice` — the buyer's only order-level write |
+| POST | `/api/user/v1/orders/{order}/pay` | — | `Modules/Payment` — payment retry |
 
-> **`079-multi-vendor-checkout` (2026-09-04): `GET /orders`, `GET /orders/{id}`,
-> and `POST /orders/{id}/cancel` are removed.** The buyer has no direct
-> Order surface at all — the purchase history and per-vendor order
-> breakdown live entirely on `Modules/Invoice`'s user endpoints
-> (`GET /invoices`, `GET /invoices/{id}`, `GET /invoices/{id}/pdf`);
-> cancellation moved to `POST /invoices/{invoice}/orders/{order}/cancel`
-> on the Invoice module, and payment retries to `POST /orders/{order}/pay`
-> on the Payment module. See [invoice.md](invoice.md) §10.
-
-### Checkout request fields (`CheckoutRequest`)
-
-`shipping_method_id` (nullable integer), `payment_method` (nullable string ≤ 50 —
-gateway provider key, e.g. `cod`), `shipping_address` (required array: `first_name`,
-`last_name`, `address_line_1`, `city`, `country` required; `phone`, `address_line_2`,
-`state`, `postal_code` optional), `billing_address` (optional, same shape). Totals are
-never accepted from the client.
+See [invoice.md](invoice.md) §10 for the checkout request/response contract.
 
 ### Query parameters (filters)
 
@@ -454,8 +403,11 @@ never accepted from the client.
 `shippingStatus`, `tenantId`, `userId`, `currencyId`, `couponId`, `amountRange[]`,
 `dateRange[]`, `vendorId`. The vendor `index` additionally applies `vendorId` (derived
 from the JWT, never the query string) so the listing is restricted to orders containing
-at least one item owned by that vendor; `tenantId` and `vendorId` are merged **last** so a
-caller-supplied query string can never widen the scope.
+at least one item owned by that vendor; `tenantId` and `vendorId` are merged **last** by
+`listForVendor()` so a caller-supplied query string can never widen the scope.
+`OrderFilter::vendorId()` matches the frozen `order_items.vendor_id` column, with a
+`whereNull('vendor_id')` fallback that hops through the product for legacy rows written
+before the column was populated.
 
 > `vendorId` exists because a filter key with no matching method on `OrderFilter` is
 > silently ignored by EloquentFilter. An earlier implementation passed an `id` key that
@@ -464,25 +416,31 @@ caller-supplied query string can never widen the scope.
 
 ## 11. Business Rules
 
-- **Server-side totals only.** `CheckoutService::calculateTotals()` recomputes every total
+> Rules marked *(checkout-time)* below are **implemented in
+> `Modules\Invoice\App\Services\CheckoutService`**, not here — they are restated because
+> they are what makes the resulting order rows what they are. Invoice is authoritative on
+> their mechanics; Order is authoritative on what the placed row then guarantees.
+
+- *(checkout-time)* **Server-side totals only.** `CheckoutService::calculateTotals()` recomputes every total
   with bcmath from cart items + cart coupon; client-submitted totals are ignored. Negatives
   are clamped to `0.00`.
-- **Allocation invariant.** For a multi-vendor checkout,
+- *(checkout-time)* **Allocation invariant.** For a multi-vendor checkout,
   `SUM(orders.grand_total)` equals the cart's grand total **exactly**: proportional
   splits truncate, the last group absorbs the remainder, and overflow/shortfall is
   redistributed across groups with headroom.
 - **Immutability.** Totals, item snapshots, and address snapshots never mutate after
   placement. Status transitions explicitly avoid touching money columns
   (`test_update_status_does_not_change_totals` guards this).
-- **Idempotency.** `Idempotency-Key` header is **mandatory** on `POST /checkout` (422 if
+- *(checkout-time)* **Idempotency.** `Idempotency-Key` header is **mandatory** on `POST /checkout` (422 if
   absent). Replay of the same key + user + tenant returns the original invoice (HTTP 200)
   without touching the gateway; the unique constraint
   `invoices (tenant_id, user_id, idempotency_key)` prevents duplicate placement under
   concurrent retries.
-- **Atomic placement, durable invoice.** Orders + items + addresses + reservations +
+- *(checkout-time)* **Atomic placement, durable invoice.** Orders + items + addresses + reservations +
   invoice + cart clear are one `DB::transaction`; payment initiation happens **after**
   commit and can never roll placement back.
-- **Order number format** (as actually generated by `generateOrderNumbers()`):
+- *(checkout-time)* **Order number format** (as actually generated by Invoice's
+  `CheckoutService::generateOrderNumbers()`):
   `{tenant_id padded to 3}-{YYYYMM}-{(this-month count + N) padded to 5}`, e.g.
   `001-202609-00042`. (Uses the numeric tenant **id**, not a tenant code; a tenant-code
   lookup is a planned refinement.) Vendor-split orders of one checkout get consecutive
@@ -501,6 +459,13 @@ caller-supplied query string can never widen the scope.
 - **Soft refs.** `order_items.variant_id`/`product_id` carry no FK constraint, so deleting a
   product/variant after purchase cannot corrupt the historical snapshot; the frozen
   `order_items.vendor_id` keeps vendor scoping working even then.
+- **Vendor visibility is snapshot-based and structurally redacted.** Which orders a vendor
+  may see, and which lines of those orders, are both decided by the immutable
+  `order_items.vendor_id` written at checkout (AUTH-001) — never by the live
+  `products.vendor_id`, so re-assigning or deleting a product cannot retroactively grant or
+  revoke access. The sibling-line redaction is enforced in the query (a constrained `items`
+  eager-load in `listForVendor()`/`findOneForVendor()`), not in the API resource, so a new
+  resource or a raw relation load cannot leak a sibling vendor's lines (REQ-079-009).
 - **Zero-total orders still go through payment.** Placement always starts at
   `payment_status = pending`. An invoice whose `external_payment_due` is `0.00` (fully
   covered by tenders) is settled by `Payment`'s synthetic `system_credit` path — see
@@ -517,7 +482,7 @@ caller-supplied query string can never widen the scope.
 
 | Type | Name | Trigger | Queue |
 |---|---|---|---|
-| Event | `OrderPlaced` | Once per created order at checkout, via `DB::afterCommit` (listeners see committed rows with `invoice_id`) | — |
+| Event | `OrderPlaced` | Once per created order, **dispatched by Invoice's `CheckoutService`** via `DB::afterCommit` (listeners see committed rows with `invoice_id`). The event class is owned here. | — |
 | Event | `OrderConfirmed` | Transition into `confirmed` (manual or `confirmOrder` webhook path) | — |
 | Event | `OrderStatusChanged` | Every transition (carries `from`, `to`, `actor`, `comment`) | — |
 | Event | `OrderCancelled` | Transition into `cancelled`, and `failOrder` (carries `reason`) | — |
@@ -539,60 +504,72 @@ Upstream (called via interfaces, verified FQCNs):
 
 | Dependency | Contract called | Method | Degrade on unbound? |
 |---|---|---|---|
-| Cart | `Modules\Cart\App\Contracts\CartServiceInterface` | `validate(Cart)`, `clearAfterCheckout(Cart)` | No — Cart is a hard dependency (constructor-injected) |
-| Inventory | `Modules\Inventory\App\Contracts\InventoryServiceInterface` | `reserve()`, `releaseReservation()`, `confirmReservation()` | `confirmOrder`/cancel paths wrap in `try/catch (\Throwable)` and degrade |
-| Inventory (errors) | `Modules\Inventory\App\Exceptions\{InsufficientStockException, ReservationNotActiveException}` | thrown / swallowed per case | — |
-| Shipping | `Modules\Shipping\App\Contracts\ShippingCalculatorServiceInterface` | `getAvailableMethods()` | Yes — `0.00` shipping on `BindingResolutionException` |
-| Coupon | `Modules\Coupon\App\Contracts\CouponRedemptionServiceInterface` | `redeem(code, context, orderId)` + release on cancellation | Yes — `try/catch BindingResolutionException` (skips silently) |
-| Payment | `Modules\Order\App\Contracts\PaymentInitiatorInterface` *(consumer-owned port; bound by 051-payment)* | `initiate(Invoice, ?provider): PaymentInitiationResult` | Yes — `paymentUnavailable` (503); port throw → `CheckoutPaymentException` (422), invoice + orders kept |
-| Invoice | `Modules\Invoice\App\Contracts\InvoiceServiceInterface` | `issueForOrders(orders, userId, idempotencyKey)` | No — resolved lazily via container, but issuance is part of the placement transaction |
-| GiftCard / Loyalty / Wallet | `…GiftCardCheckoutInterface`, `…LoyaltyCheckoutInterface`, `…WalletCheckoutInterface` | reserve/attach/consume/release at placement, confirmation, cancellation | Yes — each resolved lazily and individually try/catch'ed |
+| Inventory | `Modules\Inventory\App\Contracts\InventoryServiceInterface` | `releaseReservation()`, `confirmReservation()` | `confirmOrder`/cancel paths wrap in `try/catch (\Throwable)` and degrade |
+| Inventory (errors) | `Modules\Inventory\App\Exceptions\ReservationNotActiveException` | swallowed on release | — |
+| Coupon | `Modules\Coupon\App\Contracts\CouponRedemptionServiceInterface` | confirm on `confirmOrder`, release on cancellation | Yes — `try/catch BindingResolutionException` (skips silently) |
+| GiftCard / Loyalty / Wallet | `…GiftCardCheckoutInterface`, `…LoyaltyCheckoutInterface`, `…WalletCheckoutInterface` | consume/release at confirmation and cancellation | Yes — each resolved lazily and individually try/catch'ed |
 | Refund | `Modules\Refund\App\Contracts\RefundServiceInterface` | `initiate(order, lines, amount, actor, 'gateway', 'order-cancelled', 'order-cancel:{id}')` on paid-order cancellation | Yes — unbound skips the auto-refund |
 | Vendor | `Modules\Vendor\App\Http\Middleware\ResolveVendorTenantMiddleware` | vendor workspace + `tenant_vendors` approval | — |
 
-Also reads: `Tenant`, `User`, `Product` (`ProductVariant` for snapshots + vendor derivation),
-`Currency` (FK). Downstream consumers (per [dependency-map.md](../dependency-map.md)):
-`Payment`, `Refund`, `Invoice`, `Shipping`, `Tax`, `Commission`, and `Reports`.
+> **Checkout dependencies inverted.** `Cart`, `Shipping` (rate lookup),
+> `CouponRedemptionServiceInterface::redeem()`, the GiftCard/Loyalty/Wallet *reserve/attach*
+> calls, `InvoiceServiceInterface::issueForOrders()` and the `PaymentInitiatorInterface`
+> port are all now called by **`Modules\Invoice`**, not by Order. `Modules/Invoice`
+> consequently depends on Cart, Inventory, Coupon, Shipping, GiftCard, Loyalty, Wallet,
+> Product **and Order**; Order no longer depends on Invoice for checkout — it only relates
+> to it through `orders.invoice_id`.
+
+Also reads: `Tenant`, `User`, `Product` (soft-ref snapshots; the legacy `vendor_id`
+fallback in `OrderFilter`), `Currency` (FK). Downstream consumers (per
+[dependency-map.md](../dependency-map.md)): `Payment`, `Refund`, `Invoice`, `Shipping`,
+`Tax`, `Commission`, and `Reports`.
 
 ## 14. Implementation Status
 
 - [x] Migrations (5 create tables; `invoice_id`, tender breakdown, and `idempotency_key`
       are inline in `create_orders_table`), all with working `down()`
 - [x] Models + relations + enum casts + `Filterable` (factories exist for all 5 models; module seeders are empty stubs)
-- [x] Services + contracts + bindings (`CheckoutService`, `OrderService`) + checkout DTOs/exceptions
-- [x] Form Requests (`CheckoutRequest`, `UpdateOrderStatusRequest` ×2, `AddNoteRequest`) extending `BaseFormRequest`
-- [x] Resources per surface (Admin/Tenant/Vendor × Order/OrderItem/OrderAddress + Collection; the User surface uses Invoice's resources)
+- [x] Services + contracts + bindings (`OrderService` only — checkout services, contracts,
+      DTOs and exceptions now live in `Modules/Invoice`)
+- [x] Form Requests (`UpdateOrderStatusRequest` ×2, `AddNoteRequest`) extending `BaseFormRequest`
+- [x] Resources per surface (Admin/Tenant/Vendor × Order/OrderItem/OrderAddress + Collection; there is no User surface)
 - [x] Filters (`OrderFilter` + 4 entity filters)
-- [x] Routes (admin / tenant / vendor / user) — verified
+- [x] Routes (admin / tenant / vendor) — verified; **no user route file**
 - [x] ACL configs (`acl.php`, `tenant_acl.php`, `vendor_acl.php`)
 - [x] Events dispatched (`OrderPlaced` afterCommit); listeners live in the consuming modules (Webhook, Commission, FlashSale, Invoice, Loyalty, Review, Wallet)
-- [x] Tests: 4 feature files, 52 tests (see §15) — `Modules/Order/tests` **is registered in `phpunit.xml`**
+- [x] Tests: 4 feature files, 41 tests (see §15) — `Modules/Order/tests` **is registered in `phpunit.xml`**. The checkout suites (`CheckoutServiceTest`, `CheckoutAtomicityTest`, `MultiVendorCheckoutSplitsOrdersTest`, `Concerns/BuildsMultiVendorCheckoutFixtures`) moved to `Modules/Invoice/Tests/Feature/`.
 - [~] `OrderService::export()` — implemented as a **stub** (returns a UUID job id, logs filters); the real queued job awaits Core's export-jobs infrastructure
 - [ ] `OrderDatabaseSeeder` is an empty stub
-- [ ] Postman regeneration pending (do **not** regenerate unless requested)
+- [x] Postman collections regenerated from `_build_user.cjs` / `_build_vendor.cjs` after the
+      checkout move. The buyer's checkout request stays in the **User** collection's
+      `Checkout` folder — those collections are organised by guard/surface, not by owning
+      module, and `POST /api/user/v1/checkout` is unchanged — but its description now
+      attributes it to `Modules/Invoice`. The Vendor collection's `Orders` folder documents
+      the query-level line-item redaction and the snapshot-based ownership check.
 
 **Implementation notes / deviations**
 
-- **`vendor_id` is both frozen and derived.** Placement freezes `order_items.vendor_id`
-  (AUTH-001), while read-time scoping still hops through `order_items.product_id →
-  products.vendor_id` (the `OrderItem::product()` relation — not `variant.product`, since
-  `variant_id` is a nullable soft ref). All three derivation sites (the Vendor
-  controller's `ensureVendorOwnsOrderItems()`, `OrderItemRepository::whereOwnedByVendor()`,
-  and `OrderFilter::vendorId()`) use the `product_id` hop.
+- **`vendor_id` is frozen, and read-time scoping now uses only the frozen column.**
+  Placement freezes `order_items.vendor_id` (AUTH-001); `listForVendor()`,
+  `findOneForVendor()` and `OrderFilter::vendorId()` all match that column directly. The
+  old `products` join (the Vendor controller's `ensureVendorOwnsOrderItems()` helper) is
+  **removed**, because it made authorization depend on mutable, deletable product rows.
+  `OrderFilter::vendorId()` keeps one `whereNull('vendor_id')` branch that hops through
+  `order_items.product_id → products.vendor_id` purely as a legacy fallback for rows
+  written before the column existed.
 - **Vendor identity is `auth('vendor-api')->user()->vendor_id`, never `->id()`.** The
   guard resolves a `VendorAdmin`, so `->id()` is the *admin's* PK, not the vendor it
   belongs to. Using it scopes queries to an unrelated vendor whose id coincides. The
   Vendor controller centralizes this in `resolveVendorId()`.
-- **Payment is a degrade path**, not a hard dependency (see §8) — the platform runs
-  without the Payment module, but a placed checkout then answers 503 with the invoice
-  retained.
-- **Tender attachment is single-order** (first vendor group only) while the loyalty
-  discount is allocated across all groups — documented interim limitation, spec 079
-  decision 2026-09-04.
 - **Order-number sequencing locks the tenant row**, not the newest order row: a lock on a
   query matching zero rows is a no-op, which is exactly the first-order-of-the-month case
   where two concurrent checkouts would otherwise both compute `-00001` and one would hit
-  the `unique(tenant_id, order_number)` constraint.
+  the `unique(tenant_id, order_number)` constraint. (Implemented in Invoice's
+  `CheckoutService`, but it is Order's uniqueness constraint it protects.)
+- **Checkout translation keys are gone from `order::`.**
+  `order::app.orders.checkout-success`, `order::app.orders.payment-unavailable` and the
+  whole `order::app.checkout.*` group were removed from `Modules/Order/lang/{en,ar}`; they
+  now live under `invoice::app.checkout.*`.
 - **`OrderService::failOrder()` leaves `status` untouched** and surfaces as
   `OrderCancelled` (via `handleCancellation`), not `OrderFailed`; the `OrderFailed` class
   exists only for Wallet's listener.
@@ -603,39 +580,32 @@ Also reads: `Tenant`, `User`, `Product` (`ProductVariant` for snapshots + vendor
 
 Tested behavior (covered by `Modules/Order/tests/Feature/`):
 
-- `CheckoutServiceTest` (17 tests) — happy path creates N per-vendor orders under one
-  invoice with immutable snapshots, consecutive order numbers, and exact allocation
-  (`SUM(grand_total)` = cart total); per-unit cart tax × quantity reproduced on the order;
-  proportional coupon split across orders; idempotency replay returns the same invoice
-  (`created=false`, gateway hit exactly once); insufficient stock aborts with zero
-  orders/items/invoices and an untouched cart; expired and empty carts reject; totals
-  immutable after creation; cart fully cleared after checkout; payment port unbound →
-  `paymentUnavailable=true` with invoice/orders persisted (and a replay returns the
-  original invoice); `payment_method` passed through to `initiate(Invoice, 'cod')`; a
-  gateway throw after commit raises `CheckoutPaymentException` carrying the committed
-  invoice; coupon redeemed exactly once against the first order; a refused coupon aborts
-  with `reason_code` and full rollback including cart lines.
-- `OrderStatusTransitionTest` (20 tests) — all allowed transitions succeed; illegal
+> Checkout behaviour is no longer pinned here — `CheckoutServiceTest`,
+> `CheckoutAtomicityTest`, `MultiVendorCheckoutSplitsOrdersTest` and the new
+> `CheckoutControllerTest` live in `Modules/Invoice/Tests/Feature/`. See
+> [invoice.md](invoice.md) §16.
+
+- `OrderStatusTransitionTest` (22 tests) — all allowed transitions succeed; illegal
   transitions throw `InvalidOrderStatusTransitionException` (422); vendor admin cannot
   cancel at `processing` but can at `pending`/`confirmed`; history row written on every
   transition with correct `from`/`to`/`comment`/morph actor; totals unchanged by
   transitions; cancelling a **paid** order triggers the refund initiation with key
   `order-cancel:{id}` after commit; unpaid cancellation never refunds; a refund gateway
   failure never breaks cancellation.
-- `VendorOrderScopingTest` (7 tests) — cross-vendor access to an order with no owned items throws
+- `VendorOrderScopingTest` (10 tests) — cross-vendor access to an order with no owned items throws
   `ModelNotFoundException` (→ **404**); own-vendor access succeeds;
   `OrderItemRepository::whereOwnedByVendor()` filters correctly per vendor; vendor
   `OrderResource`/`OrderItemResource`/`OrderAddressResource` structurally contain no
-  email/phone keys; `resolveVendorId()` returns the owning `vendor_id`, not the
-  `VendorAdmin` PK, under a fixture that deliberately makes the two differ; the vendor
-  `index` excludes orders containing none of the vendor's items; a caller-supplied
-  `vendorId`/`tenantId` query string cannot widen the vendor's scope.
-- `OrderControllerTest` (8 tests) — all guarded surfaces return 401 unauthenticated;
-  checkout without `Idempotency-Key` → 422 `errors.idempotency_key`; `payment_method` > 50
-  chars → 422; fresh checkout → 201 with `data.invoice` + `data.payment`, replay → 200
-  same invoice id without re-calling the gateway; 503 with `errors.invoice_id` when the
-  port is unbound (invoice + order persist); 422 with `errors.invoice_id` when initiation
-  throws; expired cart → 422 with no invoice persisted.
+  email/phone keys; a multi-vendor order read through `findOneForVendor()`/`listForVendor()`
+  exposes only the caller's own `items` (REQ-079-009); `resolveVendorId()` returns the
+  owning `vendor_id`, not the `VendorAdmin` PK, under a fixture that deliberately makes the
+  two differ; the vendor `index` excludes orders containing none of the vendor's items; a
+  caller-supplied `vendorId`/`tenantId` query string cannot widen the vendor's scope.
+- `OrderControllerTest` (3 tests) — the tenant, admin and vendor surfaces all return 401
+  unauthenticated. The checkout HTTP contract that used to live here moved to
+  `Modules/Invoice/Tests/Feature/CheckoutControllerTest.php`.
+- `UserOrderRoutesRemovedTest` (6 tests) — the removed buyer Order routes are genuinely
+  unregistered.
 
 Additional invariants enforced in code (not yet given a dedicated test):
 
@@ -654,8 +624,10 @@ Additional invariants enforced in code (not yet given a dedicated test):
   stale Outcome text; this doc supersedes any conflicting endpoint/enum list there.
 - Sibling references: [cart.md](cart.md), [inventory.md](inventory.md),
   [shipping.md](shipping.md), [invoice.md](invoice.md) — Order mirrors Cart's
-  degrade/`FeatureUnavailableException` pattern and Shipping's
-  `ensureVendorOwnsOrderItems` vendor-scoping pattern.
+  degrade/`FeatureUnavailableException` pattern, Shipping's
+  `listForVendor`/`findOneForVendor` service-level vendor scoping, and Invoice's
+  `vendorScopedItemsRelation()` structural line redaction. **Checkout itself is documented
+  in [invoice.md](invoice.md).**
 
 ## Tenancy Ownership (Feature 077)
 

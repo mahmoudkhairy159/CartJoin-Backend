@@ -71,10 +71,23 @@ class InvoiceRepository extends CustomBaseRepository
     /**
      * @param  array<string, mixed>  $filters
      */
+    /**
+     * The buyer's purchase history.
+     *
+     * `orders` is eager-loaded because since 079-multi-vendor-checkout the
+     * buyer has no direct Order surface: the invoice list is the only place
+     * they can discover their per-vendor order ids and each order's own
+     * fulfilment status. Those ids are what the order-scoped buyer actions on
+     * other modules key off — `POST /invoices/{invoice}/orders/{order}/cancel`,
+     * OrderReturn's `orders/{order}/returns`, Shipping's tracking — so
+     * omitting the relation here leaves a list the buyer cannot act on. Loading
+     * it eagerly (rather than per-row) also keeps the page at two queries.
+     */
     public function listForUser(int $userId, int $tenantId, array $filters = [], int $perPage = 15): LengthAwarePaginator
     {
         return Invoice::where('tenant_id', $tenantId)
             ->where('user_id', $userId)
+            ->with('orders')
             ->filter($filters)
             ->latest()
             ->paginate($perPage);

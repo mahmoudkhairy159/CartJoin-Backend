@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Modules\Order\App\Http\Requests\User\Order;
+namespace Modules\Invoice\App\Http\Requests\User\Checkout;
 
 use Modules\BaseModule\App\Http\Requests\BaseFormRequest;
 

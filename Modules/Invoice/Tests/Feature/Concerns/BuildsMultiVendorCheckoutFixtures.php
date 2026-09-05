@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Modules\Order\Tests\Feature\Concerns;
+namespace Modules\Invoice\Tests\Feature\Concerns;
 
 use App\Contracts\Tenancy\TenantContextInterface;
 use App\Enums\Tenancy\Origin;
@@ -18,9 +18,9 @@ use Modules\Inventory\App\Models\InventoryAdjustment;
 use Modules\Inventory\App\Models\InventoryBalance;
 use Modules\Inventory\App\Models\InventoryLocation;
 use Modules\Inventory\App\Models\InventoryReservation;
+use Modules\Invoice\App\Contracts\CheckoutServiceInterface;
+use Modules\Invoice\App\DTOs\CheckoutResult;
 use Modules\Invoice\App\Models\Invoice;
-use Modules\Order\App\Contracts\CheckoutServiceInterface;
-use Modules\Order\App\DTOs\CheckoutResult;
 use Modules\Order\App\Models\Order;
 use Modules\Payment\App\Models\PaymentGateway;
 use Modules\Product\App\Enums\ProductStatus;

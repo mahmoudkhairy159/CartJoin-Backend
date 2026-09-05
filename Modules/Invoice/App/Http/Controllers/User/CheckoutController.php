@@ -2,29 +2,36 @@
 
 declare(strict_types=1);
 
-namespace Modules\Order\App\Http\Controllers\User;
+namespace Modules\Invoice\App\Http\Controllers\User;
 
 use App\Contracts\Tenancy\TenantContextInterface;
 use App\Traits\ApiResponseTrait;
 use Illuminate\Http\JsonResponse;
 use Modules\Cart\App\Exceptions\FeatureUnavailableException;
+use Modules\Invoice\App\Contracts\CheckoutServiceInterface;
+use Modules\Invoice\App\DTOs\PaymentInitiationResult;
+use Modules\Invoice\App\Exceptions\CheckoutPaymentException;
+use Modules\Invoice\App\Exceptions\CheckoutValidationException;
+use Modules\Invoice\App\Http\Requests\User\Checkout\CheckoutRequest;
 use Modules\Invoice\App\Http\Resources\User\Invoice\InvoiceResource;
-use Modules\Order\App\Contracts\CheckoutServiceInterface;
-use Modules\Order\App\DTOs\PaymentInitiationResult;
-use Modules\Order\App\Exceptions\CheckoutPaymentException;
-use Modules\Order\App\Exceptions\CheckoutValidationException;
-use Modules\Order\App\Http\Requests\User\Order\CheckoutRequest;
 
 /**
- * 079-multi-vendor-checkout: this controller exposes only `checkout()`.
- * The buyer has no direct Order surface at all (REQ-079-008) — `index()`,
- * `show()`, and `cancel()` are removed; the buyer's purchase surface is
- * exclusively `Modules/Invoice`'s user endpoints (`GET /invoices`,
- * `GET /invoices/{id}`, `GET /invoices/{id}/pdf`), and order cancellation
- * moved to `POST /invoices/{invoice}/orders/{order}/cancel` on the Invoice
- * module (see contracts/endpoints.md).
+ * Buyer-facing checkout entry point.
+ *
+ * 079-multi-vendor-checkout established that one checkout produces N
+ * vendor-split `Order` rows under one umbrella `Invoice`, and that the buyer
+ * has no direct Order surface at all (REQ-079-008): their purchase surface is
+ * exclusively this module's user endpoints (`GET /invoices`,
+ * `GET /invoices/{id}`, `GET /invoices/{id}/pdf`), with order cancellation at
+ * `POST /invoices/{invoice}/orders/{order}/cancel`.
+ *
+ * This controller (formerly `Modules\Order\...\User\OrderController`) now
+ * lives here because checkout's unit of work is the invoice, not the order —
+ * it returns an `InvoiceResource`, initiates payment against the invoice, and
+ * reports failures by invoice id. Modules/Order retains only the
+ * post-checkout order lifecycle.
  */
-class OrderController
+class CheckoutController
 {
     use ApiResponseTrait;
 
@@ -52,9 +59,11 @@ class OrderController
         $idempotencyKey = $request->header('Idempotency-Key', '');
 
         if (empty($idempotencyKey)) {
+            $message = __('invoice::app.checkout.idempotency-key-required');
+
             return $this->errorResponse(
-                ['idempotency_key' => 'Idempotency-Key header is required.'],
-                'Idempotency-Key header is required.',
+                ['idempotency_key' => $message],
+                $message,
                 422,
             );
         }
@@ -94,7 +103,7 @@ class OrderController
             // step 8) — only payment initiation was unavailable. 503 rather
             // than 201 so the client never reads "checkout-success" for a
             // checkout that never started a payment.
-            $message = __('order::app.orders.payment-unavailable');
+            $message = __('invoice::app.checkout.payment-unavailable');
 
             return $this->errorResponse(
                 ['payment' => $message, 'invoice_id' => $result->invoice->id],
@@ -108,7 +117,7 @@ class OrderController
                 'invoice' => new InvoiceResource($result->invoice),
                 'payment' => $this->paymentPayload($result->payment),
             ],
-            __('order::app.orders.checkout-success'),
+            __('invoice::app.checkout.success'),
             $result->created ? 201 : 200,
         );
     }

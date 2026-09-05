@@ -5,7 +5,10 @@
 **API surface:** **`admin-api` guard only** — `/api/admin/v1/**`
 **Visual/UX reference:** Tagus — Material Design Angular Admin Dashboard Template (ThemeForest `B5XFTUCx`)
 **Status:** Implementation started — `001-admin-auth` foundation and auth surface scaffolded
-**Last updated:** 2026-09-04 (rev 4 — backend spec `079-multi-vendor-checkout` folded in: the new
+**Last updated:** 2026-09-05 (rev 4.1 — checkout orchestration moved `Modules/Order` →
+`Modules/Invoice`; HTTP contract unchanged, see the dated follow-up sections at the end of §14.
+Rev 4 —
+backend spec `079-multi-vendor-checkout` folded in: the new
 read-only **Invoices** admin surface joins §3.4/§10 and Phase 14; order responses embed
 `invoice_id`/`invoice_number`/`payments[]`/`currency`; `PaymentFilter` gains `invoiceId`;
 **ORDER-OPEN-1 resolved**; new PAY-OPEN-1 / INV-OPEN-1 registered in §14.3. Rev 3 re-sequenced
@@ -1460,6 +1463,24 @@ where it is recorded:
   (noted in `features/refunds.md`); the invoice-aware refund legs live on the tenant guard only.
 - Phase counts in §10 still reconcile with the Postman collection: **58 folders / 377 requests**
   (the Invoices folder was already counted in the 377).
+
+### Checkout orchestration relocated to `Modules/Invoice` (2026-09-05)
+
+Checkout moved out of `Modules/Order` into `Modules/Invoice`: its unit of work is the umbrella
+**invoice**, which issues one invoice, creates that invoice's N vendor-split child orders, and
+initiates payment against the invoice.
+
+- **No admin-api change and no client migration.** `POST /api/user/v1/checkout` (out of scope
+  here — buyer guard) keeps its URI, route name `user-api.checkout`, request body,
+  mandatory `Idempotency-Key` header, `data = {invoice, payment|null}` response and 201/200/422/503
+  status codes. The two admin order endpoints and every admin resource shape are untouched.
+- Checkout response `message` strings now resolve from renamed keys —
+  `invoice::app.checkout.success`, `invoice::app.checkout.payment-unavailable`,
+  `invoice::app.checkout.idempotency-key-required` (English text unchanged). Reinforces the
+  existing rule to branch on `statusCode`, never on `message`.
+- Two additive out-of-scope-guard changes recorded in `features/invoices.md`: the buyer invoice
+  **list** now embeds `orders[]` (previously detail-only), and vendor order reads now return only
+  the calling vendor's own `items[]` while order-level totals still cover the whole child order.
 
 ### Feature-doc coverage completion (2026-09-04)
 

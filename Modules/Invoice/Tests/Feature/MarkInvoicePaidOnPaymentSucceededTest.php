@@ -106,6 +106,59 @@ class MarkInvoicePaidOnPaymentSucceededTest extends TestCase
     }
 
     /**
+     * Regression: this listener is QUEUED, so it can land after the invoice
+     * has already reached a terminal state. It used to flip *any* non-PAID
+     * invoice to PAID, which meant a late run could resurrect a CANCELLED
+     * invoice as `paid` while its child orders stayed `cancelled` — precisely
+     * the order/invoice divergence REQ-079-007 forbids.
+     *
+     * The guard is `InvoiceStatus::payableValues()`; only DRAFT / ISSUED /
+     * PARTIALLY_PAID may become PAID.
+     */
+    public function test_a_cancelled_invoice_is_never_resurrected_as_paid(): void
+    {
+        [$invoice, $orders] = $this->issuedInvoiceWithOrders(['30.00', '20.00']);
+
+        $payment = $this->invoiceLevelPayment($invoice);
+
+        // The invoice reaches a terminal state BEFORE the queued listener runs.
+        $this->invoices->cancel($invoice, 'All child orders were cancelled.');
+        $this->assertSame(InvoiceStatus::CANCELLED, $invoice->fresh()->status);
+
+        PaymentSucceeded::dispatch($payment);
+
+        $fresh = $invoice->fresh();
+        $this->assertSame(
+            InvoiceStatus::CANCELLED,
+            $fresh->status,
+            'A cancelled invoice must not be flipped back to paid by a late payment listener.',
+        );
+        $this->assertNull($fresh->paid_at);
+
+        // And it must not have back-filled payment_status onto the children.
+        foreach ($orders as $order) {
+            $this->assertNotSame(OrderPaymentStatus::PAID, $order->fresh()->payment_status);
+        }
+    }
+
+    /**
+     * The same guard from the other side: a DRAFT/ISSUED/PARTIALLY_PAID
+     * invoice is still payable, so the guard must not over-reach and block
+     * the normal path.
+     */
+    public function test_a_partially_paid_invoice_is_still_allowed_to_become_paid(): void
+    {
+        [$invoice] = $this->issuedInvoiceWithOrders(['15.00', '25.00']);
+
+        Invoice::where('id', $invoice->id)->update(['status' => InvoiceStatus::PARTIALLY_PAID]);
+
+        PaymentSucceeded::dispatch($this->invoiceLevelPayment($invoice));
+
+        $this->assertSame(InvoiceStatus::PAID, $invoice->fresh()->status);
+        $this->assertNotNull($invoice->fresh()->paid_at);
+    }
+
+    /**
      * A payment that targets a single order directly (no `invoice_id`) is
      * not this listener's business — it must not touch any invoice.
      */

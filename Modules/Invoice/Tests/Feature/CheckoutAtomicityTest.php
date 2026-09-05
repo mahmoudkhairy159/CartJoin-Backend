@@ -2,15 +2,15 @@
 
 declare(strict_types=1);
 
-namespace Modules\Order\Tests\Feature;
+namespace Modules\Invoice\Tests\Feature;
 
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Modules\Inventory\App\Exceptions\InsufficientStockException;
 use Modules\Invoice\App\Models\Invoice;
+use Modules\Invoice\Tests\Feature\Concerns\BuildsMultiVendorCheckoutFixtures;
 use Modules\Order\App\Models\Order;
 use Modules\Order\App\Models\OrderAddress;
 use Modules\Order\App\Models\OrderItem;
-use Modules\Order\Tests\Feature\Concerns\BuildsMultiVendorCheckoutFixtures;
 use Modules\Vendor\App\Models\Vendor;
 use Tests\TestCase;
 

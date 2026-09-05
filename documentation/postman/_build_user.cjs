@@ -227,6 +227,11 @@ const collection = {
     folder('Checkout', [
       item('Place Order (Checkout)', req('POST', 'checkout', { headers: [{ key: 'Idempotency-Key', value: '{{$guid}}' }], body: { shipping_method_id: '1', payment_method: 'cod', shipping_address: { first_name: 'John', last_name: 'Doe', phone: '+201234567890', address_line_1: '12 Nile Street', address_line_2: 'Apt 4', city: 'Cairo', state: 'Cairo', country: 'EG', postal_code: '11742' }, billing_address: { first_name: 'John', last_name: 'Doe', phone: '+201234567890', address_line_1: '12 Nile Street', city: 'Cairo', state: 'Cairo', country: 'EG', postal_code: '11742' } } }))
     ], [
+      'Served by Modules/Invoice (Modules\\Invoice\\App\\Http\\Controllers\\User\\CheckoutController),',
+      'which now owns checkout end-to-end — it moved there from Modules/Order because checkout\'s',
+      'unit of work is the umbrella invoice, not the order. The HTTP contract is UNCHANGED: same',
+      'URI, same route name (user-api.checkout), same body, same responses. No client change needed.',
+      '',
       'Authenticated (auth:user-api). Converts the buyer\'s ACTIVE cart into one Order PER VENDOR',
       '(079-multi-vendor-checkout, 2026-09-04) — a single-vendor cart still produces exactly one',
       'order, the N=1 case of the same model — all issued together under ONE umbrella Invoice:',
@@ -306,9 +311,12 @@ const collection = {
       'are never created directly from this surface.',
       '',
       'This is the buyer\'s ONLY purchase surface — Modules/Order\'s GET /orders, GET /orders/{id},',
-      'and POST /orders/{id}/cancel were REMOVED. Show returns the per-vendor order breakdown',
-      'nested under `orders[]` (id, order_number, status, grand_total per order) — there is no',
-      'standalone order resource on this guard.',
+      'and POST /orders/{id}/cancel were REMOVED. BOTH list and show return the per-vendor order',
+      'breakdown nested under `orders[]` (id, order_number, status, status_label, shipping_status,',
+      'subtotal, tax_total, shipping_total, grand_total per order) — there is no standalone order',
+      'resource on this guard, so these ids are what every order-scoped buyer action keys off:',
+      'the cancel action below, OrderReturn\'s orders/{order}/returns, and shipment tracking.',
+      '(`orders[]` on the LIST response is new — it was previously only on show.)',
       '',
       'status is an INT enum: 1=draft, 2=issued, 3=paid, 4=partially_paid, 5=cancelled, 6=credited,',
       '7=partially_credited.',

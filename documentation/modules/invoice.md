@@ -25,6 +25,21 @@
 > (credit note). The user-guard `POST /invoices/{invoice}/orders/{order}/cancel`
 > endpoint is the buyer's only order-level write since `Modules/Order`'s buyer
 > routes were removed. See [order.md](order.md) and [payment.md](payment.md).
+>
+> **Checkout now lives here.** A checkout's unit of work is the umbrella
+> **invoice**, not the order: one checkout issues one `Invoice`, creates that
+> invoice's N vendor-split child `Order`s, and initiates payment **against the
+> invoice**. Orchestrating that from `Modules/Order` meant the module that owns
+> a *part* drove the transaction that produces the *whole*, so
+> `CheckoutService`, `OrderGroupingService`, `CheckoutServiceInterface`,
+> `PaymentInitiatorInterface`, the `CheckoutData`/`CheckoutResult`/
+> `PaymentInitiationResult` DTOs, `CheckoutValidationException`/
+> `CheckoutPaymentException`, `CheckoutRequest` and the user-guard controller
+> (now `User\CheckoutController`) all moved to `Modules\Invoice\App\…`. The
+> endpoint is unchanged for clients — `POST /api/user/v1/checkout`, route name
+> `user-api.checkout` — but it is registered in
+> `Modules/Invoice/routes/api.php`; `Modules/Order/routes/user-api.php` is
+> deleted and `Modules/Order` now owns only the post-checkout order lifecycle.
 
 ## 1. Metadata
 
@@ -32,9 +47,9 @@
 |---|---|
 | Namespace | `Modules\Invoice` |
 | Status | Implemented |
-| Priority | P1 — issued by checkout for every placement; legal/tax document layer |
+| Priority | P1 — owns checkout and issues the invoice for every placement; legal/tax document layer |
 | Guards | `auth:admin-api`, `auth:tenant-api`, `auth:vendor-api`, `auth:user-api` |
-| Route files | `Modules/Invoice/routes/{admin-api,tenant-api,vendor-api,api}.php` (the user surface lives in `api.php`) |
+| Route files | `Modules/Invoice/routes/{admin-api,tenant-api,vendor-api,api}.php` (the user surface — including `POST /checkout` — lives in `api.php`) |
 | Route prefixes | `/api/admin/v1/...`, `/api/tenant/v1/...`, `/api/vendor/v1/...`, `/api/user/v1/...` |
 
 ## 2. Responsibility
@@ -44,13 +59,22 @@ the tenant-branded, sequentially-numbered, immutable record a buyer keeps and a
 tax authority audits. It owns `Invoice`, `InvoiceItem`, `CreditNote`, the
 per-tenant number sequences, the rendered PDF, and the tax snapshot as-charged.
 
+It also owns **checkout orchestration** — the transaction that turns a validated
+cart into one issued invoice plus its N vendor-split child orders, and then
+initiates payment against that invoice (§8). Checkout lives here because its
+unit of work *is* the invoice: the buyer commits to one document and one amount,
+and the orders are the internal per-vendor decomposition of it.
+
 It explicitly does **not** own:
 
-- **Pricing or totals.** `Order` already computes and freezes every total
-  (`050`'s REQ-050-005). Invoice *transcribes* those numbers (summed verbatim
-  across the N child orders); it never recalculates them. This is the single
-  most important boundary in this design — an invoice that computes its own
-  totals is a second source of truth for money, and the two will drift.
+- **Pricing or totals.** Totals are computed and frozen **onto the order rows**
+  (`050`'s REQ-050-005) — by `CheckoutService`, which lives here but writes
+  Order's snapshot. `InvoiceService` then *transcribes* those numbers (summed
+  verbatim across the N child orders); it never recalculates them. This is the
+  single most important boundary in this design — an invoice that computes its
+  own totals is a second source of truth for money, and the two will drift.
+  Owning checkout does not relax it: `issueForOrders()` reads only the persisted
+  order rows.
 - **Money movement.** `Payment` captures; `Refund` returns. Invoice observes
   both and reflects them as document state.
 - **Tax rules.** `Tax` (`054`) decides rates. Invoice stores the blended rate
@@ -95,7 +119,7 @@ documents.
 | Platform Admin | `auth:admin-api` | `/api/admin/v1/...` | Read-only cross-tenant oversight; number-sequence integrity reports |
 | Tenant Admin | `auth:tenant-api` | `/api/tenant/v1/...` | View, cancel, export invoices and credit notes for own tenant; download PDFs; configure invoice branding/terms |
 | Vendor Admin | `auth:vendor-api` | `/api/vendor/v1/...` | Read-only listing of invoices containing their own lines (via denormalized `invoice_items.vendor_id`); buyer PII redacted to name + address, no money totals |
-| User (buyer) | `auth:user-api` | `/api/user/v1/...` | View/download own invoices and credit notes; cancel one child order of an own invoice |
+| User (buyer) | `auth:user-api` | `/api/user/v1/...` | Place a (possibly multi-vendor) checkout; view/download own invoices and credit notes; cancel one child order of an own invoice |
 
 Issuance is **not** an API action — it happens inside checkout. The
 `invoices.issue` tenant permission key exists in config but no endpoint uses it
@@ -126,6 +150,11 @@ Controller → InvoiceServiceInterface → InvoiceService → InvoiceRepository 
                                     ↘ InvoiceNumberGenerator (sequence table + row lock)
                                     ↘ RenderInvoicePdfJob / RenderCreditNotePdfJob (queued, dompdf)
                                     ↘ CreditNoteService (one note per settled refund)
+
+User\CheckoutController → CheckoutServiceInterface → CheckoutService
+                                    ↘ OrderGroupingService (vendor split + total allocation)
+                                    ↘ InvoiceServiceInterface::issueForOrders()
+                                    ↘ PaymentInitiatorInterface (bound by Payment, post-commit)
 ```
 
 Follows [base-module.md](base-module.md).
@@ -192,7 +221,7 @@ Unique: `(tenant_id, series, period)`.
 
 | Enum | Backing | Values |
 |---|---|---|
-| `InvoiceStatus` | **int** | `1` draft, `2` issued, `3` paid, `4` partially_paid, `5` cancelled, `6` credited, `7` partially_credited. Exposes `cancellableValues(): [1, 2]`. |
+| `InvoiceStatus` | **int** | `1` draft, `2` issued, `3` paid, `4` partially_paid, `5` cancelled, `6` credited, `7` partially_credited. Exposes three guard sets: `cancellableValues(): [1, 2]`, `payableValues(): [1, 2, 4]` (draft / issued / partially_paid — the only statuses a payment may move to `paid`), `creditableValues(): [3, 4, 7]` (paid / partially_paid / partially_credited — the only statuses a credit note may credit from). |
 | `InvoiceSeries` | string | `standard` (`INV`), `credit_note` (`CN`), `proforma` (`PF`, reserved — no endpoint) |
 | `InvoiceNumberingReset` | int | `1` never (period `000000`), `2` yearly (`Y?00`), `3` monthly (`YYYYMM`, the default) |
 
@@ -216,6 +245,13 @@ checkout ──issueForOrders()──▶ issued ──PaymentSucceeded──▶ 
 - `cancelled` **does not free the number.** Gapless means the number stays
   consumed and the document stays retrievable, marked cancelled. Payment
   initiation refuses a cancelled invoice.
+- **`cancelled` is terminal, and both inbound transitions now enforce that.**
+  `MarkInvoicePaidOnPaymentSucceeded` only flips an invoice whose status is in
+  `payableValues()`, and `CreditNoteService::transitionInvoiceStatus()` only
+  credits from `creditableValues()`. Both previously wrote unconditionally, so a
+  queued run landing after a cancellation could resurrect a `cancelled` invoice
+  as `paid`/`credited` while its child orders stayed cancelled — a document
+  claiming money was owed and collected on a purchase that no longer existed.
 
 ## 8. Services & Contracts
 
@@ -228,6 +264,99 @@ checkout ──issueForOrders()──▶ issued ──PaymentSucceeded──▶ 
 | | `getOrCreateSettings` / `updateSettings` | Back `GET\|PUT /invoice-settings` (first-or-create with monthly reset default) |
 | `CreditNoteServiceInterface` | `issueForRefund(Refund $refund): CreditNote` | One credit note per settled refund, carrying its tax split; flips the invoice to `partially_credited`/`credited`; auto-renders the credit-note PDF |
 | `InvoiceNumberGeneratorInterface` | `next(int $tenantId, string $series): string` | Gapless allocation under concurrency |
+| `CheckoutServiceInterface` | `checkout(int $userId, int $tenantId, string $idempotencyKey, array $checkoutData): CheckoutResult` | Places a checkout: one invoice + N vendor-split orders, then payment (below). Bound to `CheckoutService` in `InvoiceServiceProvider` |
+| `PaymentInitiatorInterface` | `initiate(Invoice, ?string $provider): PaymentInitiationResult` | **Consumer-owned port defined here, bound by `Modules\Payment`** (`PaymentServiceProvider` → `PaymentService`). Resolving it when Payment is disabled throws `BindingResolutionException` — the deliberate degrade signal |
+
+DTOs (`Modules\Invoice\App\DTOs\`): `CheckoutData`; `CheckoutResult` (readonly:
+`Invoice $invoice`, `bool $created` — 201 vs 200, `?PaymentInitiationResult
+$payment`, `bool $paymentUnavailable` — port unbound → controller 503);
+`PaymentInitiationResult` (readonly: `status`, `?redirectUrl`,
+`?gatewayReference`). Exceptions: `CheckoutValidationException`,
+`CheckoutPaymentException`.
+
+### `CheckoutService::checkout(int $userId, int $tenantId, string $idempotencyKey, array $checkoutData): CheckoutResult`
+
+Runs the placement atomically, then payment outside the transaction:
+
+**Pre-flight (before the transaction):** load the buyer's active cart; missing cart →
+`CheckoutValidationException` (`invoice::app.checkout.no-cart-found`); expired cart →
+`CheckoutValidationException(['cart' => 'Cart has expired.'])`.
+
+**Inside `DB::transaction`:**
+
+1. **Idempotency replay** — `lockForUpdate()` lookup on `(tenant_id, user_id,
+   idempotency_key)` against **`invoices`**; if found, return it immediately (`created`
+   stays `false` — the controller answers **200** vs **201** for a fresh placement, and
+   never re-initiates payment).
+2. **Cart validation** — `CartServiceInterface::validate($cart)`; throws
+   `CheckoutValidationException` with the cart's `issues` if not `ready`.
+3. **Address validation** — `shipping_address` required (with required sub-fields);
+   `billing_address` optional, falls back to shipping.
+4. **Shipping cost** — `ShippingCalculatorServiceInterface::getAvailableMethods()`; matches
+   the chosen `shipping_method_id` to its rate. **Degrades to `0.00`** if Shipping is
+   unbound/no match. Computed once, cart-wide (not per vendor group).
+5. **Server-side cart-wide totals (bcmath)** — recomputes subtotal/discount/tax/shipping/grand
+   from cart items + cart coupon; **discards any client-submitted totals**; per-unit
+   cart figures are multiplied by quantity; negatives clamped. Loyalty's active cart
+   adjustment (if the module is bound) is clamped and kept in its own bucket so
+   `SUM(order.grand_total)` stays exact.
+6. **Group by vendor** — `OrderGroupingService::groupByVendor()` partitions cart items by
+   `variant.product.vendor_id` (vendor-less items form a `tenant` group);
+   `allocateGroupTotals()` splits `discount_total`/`coupon_discount`/shipping/loyalty
+   proportionally by group subtotal with the remainder absorbed deterministically —
+   `subtotal`/`tax_total` per group are exact per-item sums (REQ-079-003), and
+   `SUM(order.grand_total) === cart grand_total` always (REQ-079-005).
+7. **Order numbers** — `generateOrderNumbers($tenantId, $count)` takes one
+   `lockForUpdate()` on the **tenants row** (a serialization point that exists even for the
+   first order of a month) plus one sargable `COUNT` on `(tenant_id, created_at)` for the
+   current month, and hands out `sequence+1 … +N`. This is Order's
+   `unique(tenant_id, order_number)` being protected — see [order.md](order.md) §11.
+8. **Create one immutable snapshot per group** — `Order` + per-line `OrderItem` (copies
+   name/sku/price/image and freezes `vendor_id` at placement time, which is what the whole
+   vendor read surface later scopes on — AUTH-001) + `OrderAddress` (billing + shipping,
+   same payload for every group) + inventory reservation
+   (`InventoryServiceInterface::reserve(variantId, qty, $order, tenantId)` per line).
+   Wallet/GiftCard/Loyalty tender attachment (`gift_card_total` / `wallet_total` /
+   `external_payment_due`) happens **only on the first group's order** — a deliberate,
+   documented interim limitation (the three modules' checkout contracts key off a single
+   `order_id`; spec 079 decision, 2026-09-04).
+9. **Redeem the coupon** — `CouponRedemptionServiceInterface::redeem()` exactly once,
+   keyed to the first order, with a scalar `CouponCartContext` (no Cart/Order types cross
+   into Coupon). A refusal aborts the whole checkout so a stale coupon never discounts an
+   order; a discount mismatch vs the cart-stamped amount only logs a warning.
+10. **Issue the umbrella invoice** — `InvoiceServiceInterface::issueForOrders($orders,
+    $userId, $idempotencyKey)` — one gapless invoice number, totals summed verbatim from
+    the N orders, `orders.invoice_id` set on each and mirrored onto the in-memory models.
+11. **Events + cart clear** — `OrderPlaced` (the event class is owned by
+    [order.md](order.md)) is queued per order via `DB::afterCommit` so listeners see
+    committed rows with `invoice_id` set; the cart is emptied inside the transaction
+    (`clearAfterCheckout`) so a rollback restores it.
+
+**After commit — payment:** `initiatePayment()` calls
+`PaymentInitiatorInterface::initiate($invoice, $checkoutData['payment_method'] ?? null)`
+strictly **after** the transaction commits, so the gateway HTTP call never runs under row
+locks and can never roll the orders/invoice back.
+
+- Port **unbound** → log + `CheckoutResult(paymentUnavailable: true)` → controller **503**
+  with `errors.invoice_id`; the invoice + orders persist (`issued` / `pending`).
+- Port **throws** (no gateway configured, unknown provider, …) →
+  `CheckoutPaymentException($invoice, message)` → controller **422** with
+  `errors.payment` + `errors.invoice_id`; the committed invoice + orders survive and the
+  buyer retries via `POST /api/user/v1/orders/{order}/pay` (Payment module).
+- **Success** → `CheckoutResult(payment: PaymentInitiationResult)` → **201**.
+- A zero-`external_payment_due` invoice settles immediately through Payment's synthetic
+  `system_credit` path (payment.md § Zero-Total Settlement).
+
+Throws: `CheckoutValidationException` (422, nothing persisted),
+`CheckoutPaymentException` (422, invoice + orders persisted),
+`InsufficientStockException` (from Inventory — aborts transaction).
+
+Checkout strings live under **`invoice::app.checkout.*`**: `success`,
+`payment-unavailable`, `idempotency-key-required`, `validation-failed`,
+`cart-empty`, `no-cart-found`, `shipping-address-required`,
+`billing-address-required`. (They were removed from `order::app`, which no
+longer carries `orders.checkout-success` / `orders.payment-unavailable` or any
+`checkout.*` group.)
 
 ### Gapless numbering under concurrency
 
@@ -264,6 +393,10 @@ count vs. the sequence's `last_number`.
 | `Modules/Invoice/config/tenant_acl.php` | `invoices.show`, `invoices.issue` *(defined, no endpoint yet)*, `invoices.cancel`, `invoices.export`, `credit-notes.show`, `invoice-settings.manage` |
 | `Modules/Invoice/config/vendor_acl.php` | `invoices.show` (own lines only) |
 
+The user surface — including `POST /checkout` — carries **no permission keys**:
+it is `auth:user-api` plus per-row ownership (`invoice.user_id === auth()->id()`),
+same as before the move.
+
 ## 10. API Endpoints
 
 > Live. Full contracts (permissions, error shapes) in
@@ -284,7 +417,20 @@ count vs. the sequence's `last_number`.
 + resolved tenant), buyer PII redacted to name + address, no totals.
 
 ### User — `/api/user/v1/` (guard `user-api`)
-`GET /invoices`, `GET /invoices/{invoice}` *(079: the buyer's only
+`POST /checkout` — route name `user-api.checkout`, handled by
+`User\CheckoutController`. **Requires an `Idempotency-Key` header** (422
+`errors.idempotency_key` if missing). `201` fresh / `200` replay; response
+`data = {invoice: InvoiceResource, payment: {status, redirect_url,
+gateway_reference}|null}`. Request body (`CheckoutRequest`):
+`shipping_method_id` (nullable integer), `payment_method` (nullable string ≤ 50 —
+gateway provider key, e.g. `cod`), `shipping_address` (required array:
+`first_name`, `last_name`, `address_line_1`, `city`, `country` required; `phone`,
+`address_line_2`, `state`, `postal_code` optional), `billing_address` (optional,
+same shape). Totals are never accepted from the client. The path and name are
+unchanged from when this endpoint lived in `Modules/Order`.
+
+`GET /invoices` *(eager-loads `orders`, so each row carries its child orders' ids
+and statuses — see §11)*, `GET /invoices/{invoice}` *(079: the buyer's only
 order-level detail view, nests the per-vendor order breakdown)*,
 `GET /invoices/{invoice}/pdf`, `GET /credit-notes`,
 `POST /invoices/{invoice}/orders/{order}/cancel` *(079: cancels one
@@ -304,7 +450,29 @@ once `pdf_path` is set, otherwise `202 {status: "pending"}`.
 - **Issued at checkout, before payment.** The document exists the moment the
   orders do — with `status = issued`, not `paid`. Payment only moves it to
   `paid` (`MarkInvoicePaidOnPaymentSucceeded`, idempotent, row-locked; never
-  touches `orders.status`).
+  touches `orders.status`), **and only from a status in
+  `InvoiceStatus::payableValues()`** — a cancelled or already-credited invoice is
+  left alone rather than resurrected by a late queued run.
+- **Crediting is likewise status-guarded.**
+  `CreditNoteService::transitionInvoiceStatus()` re-reads the invoice **under a
+  row lock** and only writes when its status is in
+  `InvoiceStatus::creditableValues()`; anything else is logged and no-ops. You
+  cannot credit money back off a document that never collected it.
+- **Checkout is idempotent per `(tenant, buyer, key)`.** The
+  `Idempotency-Key` header is mandatory on `POST /checkout`; a replay returns the
+  original invoice with HTTP 200 and never re-touches the gateway. The unique
+  constraint `invoices (tenant_id, user_id, idempotency_key)` is what makes this
+  safe under concurrent retries, and it is the reason checkout dedup lives on the
+  invoice rather than on `orders.idempotency_key`.
+- **Atomic placement, durable invoice.** Orders + items + addresses +
+  reservations + invoice + cart clear are one `DB::transaction`; payment
+  initiation happens **after** commit and can never roll placement back.
+- **The buyer's invoice list is their order index.** `listForUser()` eager-loads
+  `orders`, so every row exposes its child orders' ids and statuses. The buyer has
+  no Order surface at all, and those ids are exactly what the order-scoped buyer
+  actions on other modules key off — `POST /invoices/{invoice}/orders/{order}/cancel`
+  here, OrderReturn's `orders/{order}/returns`, Shipping's tracking. Omitting the
+  relation leaves a list the buyer cannot act on.
 - **Issued invoices are immutable.** Including when an order is later refunded —
   the refund appears as a credit note, not as an edit. This is the
   same "preserve the original contractual document" rule that
@@ -327,7 +495,7 @@ once `pdf_path` is set, otherwise `202 {status: "pending"}`.
 |---|---|---|---|
 | Event | `InvoiceIssued` (`$invoice`) | after `issueForOrders` commits | — |
 | Event | `CreditNoteIssued` | after a credit note is issued | — |
-| Listener | `MarkInvoicePaidOnPaymentSucceeded` | `PaymentSucceeded` (invoice-level payments only) | `default`, queued, afterCommit |
+| Listener | `MarkInvoicePaidOnPaymentSucceeded` | `PaymentSucceeded` (invoice-level payments only); transitions to `paid` **only from `InvoiceStatus::payableValues()`** | `default`, queued, afterCommit |
 | Listener | `CancelInvoiceWhenAllOrdersCancelled` | `OrderCancelled` (auto-cancel when no live sibling remains) | `default`, queued, afterCommit, tries 3 |
 | Listener | `IssueCreditNoteOnRefundSettled` | `RefundSucceeded` | `default`, queued, afterCommit, tries 3 |
 | Job | `RenderInvoicePdfJob` | `InvoiceService::render()` | `default`, tries 3 |
@@ -347,10 +515,18 @@ if the package is absent the jobs log a warning and skip instead of failing.
 
 ## 13. Dependencies
 
-- **Requires:** `Order` (050, consumed at issue time; Order also holds the
-  `invoice_id` FK, so the dependency is bidirectional), `Payment` (051, event +
-  FKs), `Refund` (052, credit-note trigger), `Currency` (056, FK), `Tenant`,
-  `User`, `Core`.
+- **Requires:** `Order` (050 — Invoice *creates* the child orders at checkout and
+  transcribes their totals at issue time; Order holds the `invoice_id` FK back,
+  so the relationship is bidirectional, but Order no longer calls Invoice for
+  checkout), `Payment` (051, `PaymentInitiatorInterface` binding + event + FKs),
+  `Refund` (052, credit-note trigger), `Currency` (056, FK), `Tenant`, `User`,
+  `Core`.
+- **Required by checkout specifically** (all called from `CheckoutService`, all
+  degrading individually when unbound except `Cart`): `Cart` (validate + clear),
+  `Inventory` (reserve), `Coupon` (redeem), `Shipping` (rate lookup, degrades to
+  `0.00`), `GiftCard` / `Loyalty` / `Wallet` (tender reserve/attach), `Product`
+  (variant snapshots + the `vendor_id` frozen onto each order line). This is the
+  dependency set that moved here from `Modules/Order` along with checkout.
 - **Enables:** `Reports` (064) invoice/tax reporting; `Subscription` (planned)
   reuses the polymorphic `invoiceable`; `SettlementPayout` (058) may issue
   self-billed vendor statements against the same numbering machinery.
@@ -385,8 +561,32 @@ Recorded so scope stays honest:
 
 ## 16. Acceptance Criteria
 
-Pinned by `Modules/Invoice/tests/Feature/`:
+Pinned by `Modules/Invoice/Tests/Feature/`:
 
+- `CheckoutServiceTest` — happy path creates N per-vendor orders under one
+  invoice with immutable snapshots, consecutive order numbers, and exact
+  allocation (`SUM(grand_total)` = cart total); per-unit cart tax × quantity
+  reproduced on the order; proportional coupon split across orders; idempotency
+  replay returns the same invoice (`created=false`, gateway hit exactly once);
+  insufficient stock aborts with zero orders/items/invoices and an untouched
+  cart; expired and empty carts reject; totals immutable after creation; cart
+  fully cleared after checkout; payment port unbound → `paymentUnavailable=true`
+  with invoice/orders persisted (and a replay returns the original invoice);
+  `payment_method` passed through to `initiate(Invoice, 'cod')`; a gateway throw
+  after commit raises `CheckoutPaymentException` carrying the committed invoice;
+  coupon redeemed exactly once against the first order; a refused coupon aborts
+  with `reason_code` and full rollback including cart lines.
+- `CheckoutAtomicityTest` / `MultiVendorCheckoutSplitsOrdersTest` — placement is
+  all-or-nothing, and a multi-vendor cart splits into one order per vendor group
+  under a single invoice. Both share
+  `Tests/Feature/Concerns/BuildsMultiVendorCheckoutFixtures`.
+- `CheckoutControllerTest` — the HTTP contract (split out of Order's
+  `OrderControllerTest`): missing `Idempotency-Key` → 422 `errors.idempotency_key`;
+  `payment_method` > 50 chars → 422; fresh checkout → 201 with `data.invoice` +
+  `data.payment`, replay → 200 same invoice id without re-calling the gateway;
+  503 with `errors.invoice_id` when the port is unbound (invoice + order persist);
+  422 with `errors.invoice_id` when initiation throws; expired cart → 422 with no
+  invoice persisted.
 - `InvoiceIssuanceTest` — transcribed totals match the orders verbatim with
   `status = issued`; issuance is idempotent per idempotency key (same invoice
   and number on replay) and per-buyer scoped (a second buyer reusing a key gets
@@ -398,6 +598,9 @@ Pinned by `Modules/Invoice/tests/Feature/`:
   cancels the invoice and payment initiation then refuses; an order without an
   invoice is ignored; a paid invoice is never auto-cancelled; redelivery is an
   idempotent no-op.
+- `MarkInvoicePaidOnPaymentSucceededTest` — a payable invoice moves to `paid`,
+  and an invoice outside `payableValues()` (notably `cancelled`) is left
+  untouched by a late-arriving `PaymentSucceeded`.
 - `InvoiceNumberGeneratorConcurrencyTest` / `InvoiceSequenceIntegrityTest` —
   concurrent issuances produce consecutive numbers with no gap and no duplicate;
   issuance for a different tenant is not blocked.
@@ -414,10 +617,13 @@ Pinned by `Modules/Invoice/tests/Feature/`:
 
 ## 17. Related Docs
 
-- Modules: [order.md](order.md), [payment.md](payment.md),
+- Modules: [order.md](order.md) *(post-checkout order lifecycle)*,
+  [cart.md](cart.md), [payment.md](payment.md),
   [refund.md](refund.md), [tax.md](tax.md), [currency.md](currency.md),
   [settlement-payout.md](settlement-payout.md)
-- Planning: [planning/15-tax-strategy.md](../planning/15-tax-strategy.md)
+- Workflow: [workflows/order-checkout.md](../workflows/order-checkout.md)
+- Planning: [planning/06-cart-checkout-order.md](../planning/06-cart-checkout-order.md),
+  [planning/15-tax-strategy.md](../planning/15-tax-strategy.md)
 - Spec-kit: [`specs/078-invoice-module/spec.md`](../../specs/078-invoice-module/spec.md),
   [plan.md](../../specs/078-invoice-module/plan.md),
   [data-model.md](../../specs/078-invoice-module/data-model.md),
