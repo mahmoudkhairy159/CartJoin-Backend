@@ -82,7 +82,9 @@ class IssueCreditNoteOnRefundSettledTest extends TestCase
         [$item] = $this->createOrderItems($order, [
             ['line_total' => '100.00'],
         ]);
-        $invoice = $this->invoices->issueForOrders([$order->fresh()], (int) $order->user_id, 'idem-cn-003');
+        $invoice = $this->markInvoicePaid(
+            $this->invoices->issueForOrders([$order->fresh()], (int) $order->user_id, 'idem-cn-003'),
+        );
 
         // Order-level ledger update mirrors what RefundService itself would
         // have committed before dispatching RefundSucceeded — verbatim
@@ -104,7 +106,9 @@ class IssueCreditNoteOnRefundSettledTest extends TestCase
         [$item] = $this->createOrderItems($order, [
             ['line_total' => '100.00'],
         ]);
-        $invoice = $this->invoices->issueForOrders([$order->fresh()], (int) $order->user_id, 'idem-cn-004');
+        $invoice = $this->markInvoicePaid(
+            $this->invoices->issueForOrders([$order->fresh()], (int) $order->user_id, 'idem-cn-004'),
+        );
 
         $order->forceFill(['refunded_total' => '100.00'])->save();
 

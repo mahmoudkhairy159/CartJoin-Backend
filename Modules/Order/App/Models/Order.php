@@ -70,6 +70,7 @@ class Order extends Model
         'gift_card_total' => 'decimal:2',
         'wallet_total' => 'decimal:2',
         'external_payment_due' => 'decimal:2',
+        'refunded_total' => 'decimal:2',
         'placed_at' => 'datetime',
     ];
 

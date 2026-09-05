@@ -122,6 +122,11 @@ class MarkInvoicePaidOnPaymentSucceededTest extends TestCase
         $payment = $this->invoiceLevelPayment($invoice);
 
         // The invoice reaches a terminal state BEFORE the queued listener runs.
+        // Mirror how that happens in production (CancelInvoiceWhenAllOrdersCancelled):
+        // every child order is already cancelled, so Payment's synchronous
+        // ConfirmOrderOnPaymentSucceeded has nothing left to confirm.
+        Order::whereIn('id', array_map(static fn (Order $o): int => (int) $o->id, $orders))
+            ->update(['status' => OrderStatus::CANCELLED->value]);
         $this->invoices->cancel($invoice, 'All child orders were cancelled.');
         $this->assertSame(InvoiceStatus::CANCELLED, $invoice->fresh()->status);
 

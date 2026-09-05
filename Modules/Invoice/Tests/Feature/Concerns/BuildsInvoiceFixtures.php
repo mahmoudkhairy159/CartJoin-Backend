@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Modules\Invoice\Tests\Feature\Concerns;
 
+use Modules\Invoice\App\Enums\InvoiceStatus;
+use Modules\Invoice\App\Models\Invoice;
 use Modules\Order\App\Enums\PaymentStatus as OrderPaymentStatus;
 use Modules\Order\App\Models\Order;
 use Modules\Order\App\Models\OrderItem;
@@ -63,6 +65,22 @@ trait BuildsInvoiceFixtures
         }
 
         return $items;
+    }
+
+    /**
+     * Move an issued invoice to `paid`, as the invoice-level payment capture
+     * would. Credit notes only transition invoices in
+     * `InvoiceStatus::creditableValues()`, so refund tests must pass through
+     * this step to mirror the real checkout → payment → refund sequence.
+     */
+    protected function markInvoicePaid(Invoice $invoice): Invoice
+    {
+        Invoice::where('id', $invoice->id)->update([
+            'status' => InvoiceStatus::PAID,
+            'paid_at' => now(),
+        ]);
+
+        return $invoice->fresh();
     }
 
     /**

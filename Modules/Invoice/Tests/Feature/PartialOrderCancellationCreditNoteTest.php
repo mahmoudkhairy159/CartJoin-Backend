@@ -52,11 +52,11 @@ class PartialOrderCancellationCreditNoteTest extends TestCase
             ['line_total' => '40.00', 'vendor_id' => 2],
         ]);
 
-        $invoice = $this->invoices->issueForOrders(
+        $invoice = $this->markInvoicePaid($this->invoices->issueForOrders(
             [$orderA->fresh(), $orderB->fresh()],
             (int) $orderA->user_id,
             'idem-partial-cancel-001',
-        );
+        ));
 
         $this->assertCount(2, $invoice->orders);
         $this->assertSame('100.00', (string) $invoice->grand_total);
@@ -104,11 +104,11 @@ class PartialOrderCancellationCreditNoteTest extends TestCase
         $orderB = $this->createPaidOrder('40.00', (int) $orderA->user_id);
         [$itemB] = $this->createOrderItems($orderB, [['line_total' => '40.00', 'vendor_id' => 2]]);
 
-        $invoice = $this->invoices->issueForOrders(
+        $invoice = $this->markInvoicePaid($this->invoices->issueForOrders(
             [$orderA->fresh(), $orderB->fresh()],
             (int) $orderA->user_id,
             'idem-partial-cancel-002',
-        );
+        ));
 
         $refundA = $this->createSettledRefund($orderA, [
             ['order_item_id' => (int) $itemA->id, 'amount' => '60.00'],

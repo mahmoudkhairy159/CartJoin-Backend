@@ -40,7 +40,11 @@ class CheckoutControllerTest extends TestCase
         parent::setUp();
 
         $this->tenant = Tenant::factory()->create();
-        $this->user = User::factory()->create();
+
+        // The customer surface resolves the tenant from the authenticated
+        // user's claim (InitializeCurrentTenant), not from X-Tenant-ID — the
+        // buyer must belong to the tenant the cart lives in.
+        $this->user = User::factory()->create(['tenant_id' => $this->tenant->id]);
     }
 
     // -----------------------------------------------------------------

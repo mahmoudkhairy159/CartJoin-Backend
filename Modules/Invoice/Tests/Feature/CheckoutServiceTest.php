@@ -98,7 +98,7 @@ class CheckoutServiceTest extends TestCase
 
         $checkoutData = $this->validCheckoutData();
 
-        $this->app->bind(InventoryServiceInterface::class, $this->mockInventoryService());
+        $this->app->instance(InventoryServiceInterface::class, $this->mockInventoryService());
         $this->bindPaymentInitiator();
 
         $checkoutService = $this->app->make(CheckoutServiceInterface::class);
@@ -148,7 +148,7 @@ class CheckoutServiceTest extends TestCase
         $variant = $this->createActiveVariant($this->tenantId);
         $this->createCartWithItem($this->userId, $this->tenantId, $variant, 3, '10.00', '1.50');
 
-        $this->app->bind(InventoryServiceInterface::class, $this->mockInventoryService());
+        $this->app->instance(InventoryServiceInterface::class, $this->mockInventoryService());
         $this->bindPaymentInitiator();
 
         $result = $this->app->make(CheckoutServiceInterface::class)
@@ -190,7 +190,7 @@ class CheckoutServiceTest extends TestCase
         $loyalty->method('activeAdjustmentForCart')->willReturn('25.00');
         $this->app->instance(LoyaltyCheckoutInterface::class, $loyalty);
 
-        $this->app->bind(InventoryServiceInterface::class, $this->mockInventoryService());
+        $this->app->instance(InventoryServiceInterface::class, $this->mockInventoryService());
         $this->bindPaymentInitiator();
 
         $result = $this->app->make(CheckoutServiceInterface::class)
@@ -235,7 +235,7 @@ class CheckoutServiceTest extends TestCase
         $this->addLine($cart, $variantA, 1, '10.00');
         $this->addLine($cart, $variantB, 1, '20.00');
 
-        $this->app->bind(InventoryServiceInterface::class, $this->mockInventoryService());
+        $this->app->instance(InventoryServiceInterface::class, $this->mockInventoryService());
         $this->bindPaymentInitiator();
 
         $result = $this->app->make(CheckoutServiceInterface::class)
@@ -262,7 +262,7 @@ class CheckoutServiceTest extends TestCase
         $checkoutData = $this->validCheckoutData();
         $idempotencyKey = 'idem-key-replay-test';
 
-        $this->app->bind(InventoryServiceInterface::class, $this->mockInventoryService());
+        $this->app->instance(InventoryServiceInterface::class, $this->mockInventoryService());
 
         // The gateway must be hit exactly once — a replay never re-initiates.
         $initiator = $this->createMock(PaymentInitiatorInterface::class);
@@ -336,7 +336,7 @@ class CheckoutServiceTest extends TestCase
         $variant = $this->createActiveVariant($this->tenantId);
         $this->createCartWithItem($this->userId, $this->tenantId, $variant, 3, '15.00');
 
-        $this->app->bind(InventoryServiceInterface::class, $this->mockInventoryService());
+        $this->app->instance(InventoryServiceInterface::class, $this->mockInventoryService());
         $this->bindPaymentInitiator();
 
         $result = $this->app->make(CheckoutServiceInterface::class)
@@ -378,7 +378,7 @@ class CheckoutServiceTest extends TestCase
             ->willReturn(CouponRedemptionResult::redeemed(new CouponRedemption, '5.00'));
         $this->app->instance(CouponRedemptionServiceInterface::class, $redemptions);
 
-        $this->app->bind(InventoryServiceInterface::class, $this->mockInventoryService());
+        $this->app->instance(InventoryServiceInterface::class, $this->mockInventoryService());
         $this->bindPaymentInitiator();
 
         $this->app->make(CheckoutServiceInterface::class)
@@ -402,7 +402,7 @@ class CheckoutServiceTest extends TestCase
         $cart = $this->createCartWithItem($this->userId, $this->tenantId, $variant, 1, '10.00');
         $cart->forceFill(['expires_at' => now()->subDay()])->save();
 
-        $this->app->bind(InventoryServiceInterface::class, $this->mockInventoryService());
+        $this->app->instance(InventoryServiceInterface::class, $this->mockInventoryService());
 
         $this->expectException(CheckoutValidationException::class);
         $this->expectExceptionMessage('Cart has expired.');
@@ -426,7 +426,7 @@ class CheckoutServiceTest extends TestCase
         $variant = $this->createActiveVariant($this->tenantId);
         $this->createCartWithItem($this->userId, $this->tenantId, $variant, 1, '50.00');
 
-        $this->app->bind(InventoryServiceInterface::class, $this->mockInventoryService());
+        $this->app->instance(InventoryServiceInterface::class, $this->mockInventoryService());
         $this->unbindPaymentInitiator();
 
         $result = $this->app->make(CheckoutServiceInterface::class)
@@ -461,7 +461,7 @@ class CheckoutServiceTest extends TestCase
         $variant = $this->createActiveVariant($this->tenantId);
         $this->createCartWithItem($this->userId, $this->tenantId, $variant, 1, '50.00');
 
-        $this->app->bind(InventoryServiceInterface::class, $this->mockInventoryService());
+        $this->app->instance(InventoryServiceInterface::class, $this->mockInventoryService());
         $this->unbindPaymentInitiator();
 
         $checkoutService = $this->app->make(CheckoutServiceInterface::class);
@@ -484,7 +484,7 @@ class CheckoutServiceTest extends TestCase
         $variant = $this->createActiveVariant($this->tenantId);
         $this->createCartWithItem($this->userId, $this->tenantId, $variant, 1, '50.00');
 
-        $this->app->bind(InventoryServiceInterface::class, $this->mockInventoryService());
+        $this->app->instance(InventoryServiceInterface::class, $this->mockInventoryService());
 
         $initiator = $this->createMock(PaymentInitiatorInterface::class);
         $initiator->expects($this->once())
@@ -510,7 +510,7 @@ class CheckoutServiceTest extends TestCase
         $variant = $this->createActiveVariant($this->tenantId);
         $this->createCartWithItem($this->userId, $this->tenantId, $variant, 1, '50.00');
 
-        $this->app->bind(InventoryServiceInterface::class, $this->mockInventoryService());
+        $this->app->instance(InventoryServiceInterface::class, $this->mockInventoryService());
 
         $initiator = $this->createMock(PaymentInitiatorInterface::class);
         $initiator->method('initiate')
@@ -559,7 +559,7 @@ class CheckoutServiceTest extends TestCase
             ->willReturn(CouponRedemptionResult::redeemed(new CouponRedemption, '3.00'));
         $this->app->instance(CouponRedemptionServiceInterface::class, $redemptions);
 
-        $this->app->bind(InventoryServiceInterface::class, $this->mockInventoryService());
+        $this->app->instance(InventoryServiceInterface::class, $this->mockInventoryService());
         $this->bindPaymentInitiator();
 
         $result = $this->app->make(CheckoutServiceInterface::class)
@@ -580,7 +580,7 @@ class CheckoutServiceTest extends TestCase
             ->willReturn(CouponRedemptionResult::refused(CouponRejectionReason::EXPIRED));
         $this->app->instance(CouponRedemptionServiceInterface::class, $redemptions);
 
-        $this->app->bind(InventoryServiceInterface::class, $this->mockInventoryService());
+        $this->app->instance(InventoryServiceInterface::class, $this->mockInventoryService());
 
         try {
             $this->app->make(CheckoutServiceInterface::class)
@@ -606,7 +606,7 @@ class CheckoutServiceTest extends TestCase
     {
         $this->createEmptyCart();
 
-        $this->app->bind(InventoryServiceInterface::class, $this->mockInventoryService());
+        $this->app->instance(InventoryServiceInterface::class, $this->mockInventoryService());
 
         $this->expectException(CheckoutValidationException::class);
         $this->expectExceptionMessage('Cart is empty.');
@@ -628,7 +628,7 @@ class CheckoutServiceTest extends TestCase
         $this->addLine($cart, $this->createActiveVariant($this->tenantId, (int) $vendorA->id), 1, '10.00');
         $this->addLine($cart, $this->createActiveVariant($this->tenantId, (int) $vendorB->id), 1, '20.00');
 
-        $this->app->bind(InventoryServiceInterface::class, $this->mockInventoryService());
+        $this->app->instance(InventoryServiceInterface::class, $this->mockInventoryService());
         $this->bindPaymentInitiator();
 
         $result = $this->app->make(CheckoutServiceInterface::class)
@@ -720,7 +720,7 @@ class CheckoutServiceTest extends TestCase
         $wallet->expects($this->never())->method('attachOrders');
         $this->app->instance(WalletCheckoutInterface::class, $wallet);
 
-        $this->app->bind(InventoryServiceInterface::class, $this->mockInventoryService());
+        $this->app->instance(InventoryServiceInterface::class, $this->mockInventoryService());
         $this->bindPaymentInitiator();
 
         $result = $this->app->make(CheckoutServiceInterface::class)
@@ -758,7 +758,7 @@ class CheckoutServiceTest extends TestCase
             });
         $this->app->instance(GiftCardCheckoutInterface::class, $giftCards);
 
-        $this->app->bind(InventoryServiceInterface::class, $this->mockInventoryService());
+        $this->app->instance(InventoryServiceInterface::class, $this->mockInventoryService());
         $this->bindPaymentInitiator();
 
         $result = $this->app->make(CheckoutServiceInterface::class)
@@ -799,7 +799,7 @@ class CheckoutServiceTest extends TestCase
             );
         $this->app->instance(LoyaltyCheckoutInterface::class, $loyalty);
 
-        $this->app->bind(InventoryServiceInterface::class, $this->mockInventoryService());
+        $this->app->instance(InventoryServiceInterface::class, $this->mockInventoryService());
         $this->bindPaymentInitiator();
 
         $result = $this->app->make(CheckoutServiceInterface::class)
@@ -836,7 +836,7 @@ class CheckoutServiceTest extends TestCase
         $wallet->expects($this->once())->method('attachOrders');
         $this->app->instance(WalletCheckoutInterface::class, $wallet);
 
-        $this->app->bind(InventoryServiceInterface::class, $this->mockInventoryService());
+        $this->app->instance(InventoryServiceInterface::class, $this->mockInventoryService());
         $this->bindPaymentInitiator();
 
         $result = $this->app->make(CheckoutServiceInterface::class)
@@ -925,7 +925,7 @@ class CheckoutServiceTest extends TestCase
         };
         $this->app->instance(WalletCheckoutInterface::class, $wallet);
 
-        $this->app->bind(InventoryServiceInterface::class, $this->mockInventoryService());
+        $this->app->instance(InventoryServiceInterface::class, $this->mockInventoryService());
         $this->bindPaymentInitiator();
 
         $result = $this->app->make(CheckoutServiceInterface::class)

@@ -61,8 +61,9 @@ class CheckoutController
         if (empty($idempotencyKey)) {
             $message = __('invoice::app.checkout.idempotency-key-required');
 
+            // Same `{field: [messages]}` shape as FormRequest failures.
             return $this->errorResponse(
-                ['idempotency_key' => $message],
+                ['idempotency_key' => [$message]],
                 $message,
                 422,
             );
