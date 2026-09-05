@@ -27,14 +27,3 @@ final readonly class AwardResult
         ];
     }
 }
-
-final readonly class AwardedItemResult
-{
-    public function __construct(
-        public int $orderItemId,
-        public int $points,
-        public ?int $transactionId = null,
-        public bool $eligible = true,
-        public ?string $reason = null,
-    ) {}
-}

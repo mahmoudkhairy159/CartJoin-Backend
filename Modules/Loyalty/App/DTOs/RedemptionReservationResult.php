@@ -31,11 +31,3 @@ final readonly class RedemptionReservationResult
         ];
     }
 }
-
-final readonly class ReservationAllocationSummary
-{
-    public function __construct(
-        public string $lotPublicId,
-        public int $points,
-    ) {}
-}

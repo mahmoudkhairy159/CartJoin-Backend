@@ -45,11 +45,18 @@ final class WalletHoldRepository extends TenantScopedRepository
         return $result;
     }
 
+    /**
+     * The cart's not-yet-attached hold. Holds that already carry an
+     * `order_id` — a single-order attach, or the per-order children of a
+     * multi-vendor split (which inherit the parent's `cart_id`) — belong to
+     * the order paths (`findForOrder`), never to the cart.
+     */
     public function findActiveForCart(int $tenantId, int $cartId): ?WalletHold
     {
         /** @var WalletHold|null $result */
         $result = $this->queryForTenant($tenantId)
             ->where('cart_id', $cartId)
+            ->whereNull('order_id')
             ->where('status', WalletHoldStatus::ACTIVE->value)
             ->first();
 

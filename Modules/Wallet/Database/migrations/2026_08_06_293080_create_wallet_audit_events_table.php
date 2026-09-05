@@ -35,6 +35,8 @@ return new class extends Migration
             $table->string('failure_code', 64)->nullable();
             $table->json('evidence')->nullable();
             $table->timestamp('occurred_at');
+            // Append-only: created_at only (the model declares UPDATED_AT = null).
+            $table->timestamp('created_at')->nullable();
 
             $table->foreign('tenant_id')->references('id')->on('tenants')->onDelete('cascade');
             $table->foreign('wallet_account_id')->references('id')->on('wallet_accounts')->onDelete('restrict');

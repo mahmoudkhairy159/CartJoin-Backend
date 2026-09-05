@@ -34,7 +34,9 @@ return new class extends Migration
             $table->unsignedBigInteger('loyalty_program_id');
             $table->foreign('loyalty_program_id')->references('id')->on('loyalty_programs')->onDelete('cascade');
 
-            $table->string('name');
+            // Legacy compat columns — the tier name now lives in
+            // loyalty_tier_translations, so `name` must not be required here.
+            $table->string('name')->nullable();
             $table->unsignedBigInteger('min_points_required')->default(0);
             $table->decimal('earn_multiplier', 5, 2)->default(1);
             $table->json('benefits')->nullable();

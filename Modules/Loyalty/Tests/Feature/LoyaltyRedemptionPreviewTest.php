@@ -32,7 +32,8 @@ final class LoyaltyRedemptionPreviewTest extends TestCase
         $result = $service->preview($tenant->id, $user->id, 1, 1, 500, '500.00');
 
         $this->assertSame(500, $result->applicablePoints);
-        $this->assertSame('500.00', $result->payableRemainder);
+        // Fixture values a point at 1/100: 500 points = 5.00 off a 500.00 cart.
+        $this->assertSame('495.00', $result->payableRemainder);
         $this->assertNotEmpty($result->policyChecksum);
 
         $this->assertSame($beforeTx, LoyaltyTransaction::count());

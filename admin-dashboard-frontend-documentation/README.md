@@ -4,7 +4,7 @@ Per-feature integration guides for the Angular **Platform Admin Dashboard**. Eve
 verified against backend source (route files, controllers, resources, filters, ACL configs) —
 where `documentation/` (backend prose) and the code disagree, these files follow the **code**
 and say so. The planning source for the whole app is
-[`../frontend-implementation-plan.md`](../frontend-implementation-plan.md).
+[`frontend-implementation-plan.md`](frontend-implementation-plan.md).
 
 Contract conventions referenced everywhere (defined in the plan): the `{data, success,
 statusCode}` envelope, the C1 pagination normalizer, the 404-not-403 policy, money-as-string,
@@ -93,6 +93,8 @@ below are **blocked by verified backend bugs** — read those docs before planni
 - [storefront-settings.md](features/storefront-settings.md) — storefront settings (read-only)
 
 ## Cross-cutting
+
+- [ui-ux-polish.md](features/ui-ux-polish.md) — required UX audit, Tagus polish, motion patterns, and verification
 
 - [relationship-navigation.md](features/relationship-navigation.md) — the related-detail-tabs / entity-link system
 

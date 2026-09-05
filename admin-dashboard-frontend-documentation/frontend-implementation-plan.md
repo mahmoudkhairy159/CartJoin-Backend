@@ -73,10 +73,11 @@ that file.** Each was confirmed by reading source.
 
 ### 1.1 Current state of this repository
 
-A **bare `ng new` scaffold** — nothing built yet:
+An implemented dashboard with shared UI, layout, and feature areas (source checked 2026-09-05).
+Inspect current code and the feature documentation index before assuming functionality is missing:
 
 - Angular **22.1**, standalone, **zoneless** (no `zone.js` dependency)
-- **SSR enabled** (`@angular/ssr`, `outputMode: "server"`, `src/server.ts`)
+- **Client-side application**; current `angular.json` has no SSR entry points
 - **Vitest** (`@angular/build:unit-test`), not Karma/Jasmine
 - **SCSS + Angular Material 22.1.x/CDK 22.1.x** are now installed for `001-admin-auth`
 - TypeScript 6.0, Prettier, npm
@@ -810,6 +811,23 @@ deliberately improving on the template.
 
 ---
 
+### 8.7 UX polish and motion workflow
+
+Every current or future UI implementation includes a focused audit of hierarchy, spacing,
+typography, action clarity, responsive content, and interaction states. Refine existing shared
+components before adding abstractions. Preserve data logic, reactive forms, permissions, and
+server paging/filtering. Treat Tagus as the visual source and reuse semantic theme tokens.
+
+Use purposeful gradients/shadows only within that system; glass/glow effects need a matching
+Tagus reference and readable fallback. Use native CSS/SCSS motion with Angular, brief route
+entry, stable tables/static cards, keyboard-equivalent feedback, and reduced-motion support.
+Keep Material/CDK overlay transitions and focus management. No Tailwind or Framer Motion.
+
+The implementation examples, audit findings, and verification matrix are maintained in
+[features/ui-ux-polish.md](features/ui-ux-polish.md). Future feature docs must record the chosen
+Tagus references, improvements, consumers, executed checks, and any unverified visual states.
+Build/dev-server commands still require an explicit request.
+
 ## 9. Core building blocks
 
 ### 9.1 Checklist
@@ -1528,6 +1546,8 @@ lists in `wallet.md`/`loyalty.md`).
 - [ ] Every action gated by `*appHasPermission` with a **generated** key
 - [ ] Enums rendered via `status-chip`/`enumLabel` from **generated** enums — no literals
 - [ ] Export wired with the **correct mode** (async job polling vs sync download)
+- [ ] UX audit and focused polish completed using §8.7; keyboard, touch, long bilingual content,
+      and reduced motion checked; actual visual evidence or verification limits recorded
 - [ ] Verified in light + dark + RTL, mobile + desktop
 - [ ] Unit tests for the service; component tests for list and form
 - [ ] `documentation/features/<name>.md` written

@@ -64,3 +64,11 @@ has none — the key ends at `:base`.)
    → `/payments?status=failed`, `pending_vendor_approvals` → the tenant-vendors screen,
    `open_support_tickets` → `/support-tickets` — client-side navigation, not API-driven.
 5. 404 on a widget means the key registry changed — degrade to a hidden tile, not a crash.
+
+## Landing dashboard presentation follow-up (2026-09-05)
+
+The existing `src/app/features/dashboard/dashboard.component.scss` now wraps quick-link text,
+provides keyboard-equivalent surface feedback, limits hover lift to fine pointers, mirrors RTL
+arrows, and bounds decorative entry motion with reduced-motion support. Data/widget contracts
+and component logic are unchanged. The shared route/card/button refinements, Tagus references,
+reusable snippets, and verification limits are in [UI/UX polish](ui-ux-polish.md).
