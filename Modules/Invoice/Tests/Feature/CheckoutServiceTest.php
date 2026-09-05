@@ -1099,6 +1099,15 @@ class CheckoutServiceTest extends TestCase
                 return collect();
             }
 
+            public function restock(
+                int $variantId,
+                int $qty,
+                Model $referenceable,
+                int $tenantId,
+                ?int $locationId = null,
+                ?string $reason = null,
+            ): void {}
+
             public function applyAdjustment(InventoryAdjustment $adjustment): void {}
 
             public function transfer(int $variantId, int $fromLocationId, int $toLocationId, int $qty, int $tenantId): void {}

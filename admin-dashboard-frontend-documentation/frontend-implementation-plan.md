@@ -5,8 +5,10 @@
 **API surface:** **`admin-api` guard only** — `/api/admin/v1/**`
 **Visual/UX reference:** Tagus — Material Design Angular Admin Dashboard Template (ThemeForest `B5XFTUCx`)
 **Status:** Implementation started — `001-admin-auth` foundation and auth surface scaffolded
-**Last updated:** 2026-09-05 (rev 4.1 — checkout orchestration moved `Modules/Order` →
-`Modules/Invoice`; HTTP contract unchanged, see the dated follow-up sections at the end of §14.
+**Last updated:** 2026-09-05 (rev 4.2 — per-order tender allocation landed in backend
+`ce6e521b`; two generated enums gained `SPLIT`, no admin-api shape change. Rev 4.1 — checkout
+orchestration moved `Modules/Order` → `Modules/Invoice`; HTTP contract unchanged. See the dated
+follow-up sections at the end of §14.
 Rev 4 —
 backend spec `079-multi-vendor-checkout` folded in: the new
 read-only **Invoices** admin surface joins §3.4/§10 and Phase 14; order responses embed
@@ -62,7 +64,7 @@ that file.** Each was confirmed by reading source.
 | ------ | ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | **C1** | Paginated lists are `data.items[]`       | **`data.data[]`** + `data.pagination`. 197 of 204 collections use `data`; only **2** use `items` (`NotificationCollection`, Loyalty user `LoyaltyTransactionCollection`). Rev 4 refinement (verified 2026-09-04): the **Admin** `NotificationCollection` uses `data[]` — the `items[]` producer on this surface is the **Shared** collection backing `/me/notifications`. Three further shape variants need normalizer tolerance: SettlementPayout collections wrap as **`data.meta{}`** (`features/settlements.md`), Inventory emits `pagination{total, count, per_page, current_page, total_pages}` with no `last_page`/`from`/`to` (`features/inventory.md`), and Wallet/Loyalty lists emit `{items, pagination:{current_page, last_page, total}}` (`features/wallet.md`, `features/loyalty.md`).                                                                                    |
 | **C2** | `permission_type` is `'all' \| 'custom'` | **Int enum on read**: `1 = ALL`, `2 = CUSTOM`. The cast accepts a string on _write_ but always serializes an int on _read_.                                                                                                                                  |
-| **C3** | Every enum is int-backed starting at `1` | **129 backed enums: 109 int, 20 string.** String-backed includes `Order\OrderStatus`, `Order\PaymentStatus`, `Order\ShippingStatus`, all `Commission\*`, all `Coupon\*`, all `Payment\*`, `Settings\*`. _(Counts confirmed by running the codegen in §9.3.)_ |
+| **C3** | Every enum is int-backed starting at `1` | **131 backed enums: 110 int, 21 string** (as of backend `ce6e521b`). String-backed includes `Order\OrderStatus`, `Order\PaymentStatus`, `Order\ShippingStatus`, all `Commission\*`, all `Coupon\*`, all `Payment\*`, `Settings\*`. _(Counts confirmed by running the codegen in §9.3.)_ |
 | **C4** | Exports are always queued jobs           | **Two patterns** — async job _and_ synchronous file download. See [§6.5](#65-exports-and-imports).                                                                                                                                                           |
 
 ---
@@ -854,7 +856,7 @@ broadcast events yet**, so that swap is blocked on backend work, not frontend wo
 
 | Input                       | Count                             | Output                                                                                                                                |
 | --------------------------- | --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
-| `Modules/*/App/Enums/*.php` | **129 backed enums**              | `src/app/domain/enums/*.ts` — const object + value union + label map + type guard per enum, **preserving int vs string backing (C3)** |
+| `Modules/*/App/Enums/*.php` | **131 backed enums**              | `src/app/domain/enums/*.ts` — const object + value union + label map + type guard per enum, **preserving int vs string backing (C3)** |
 | `Modules/*/config/acl.php`  | 41 files with keys / **223 keys** | `src/app/core/authorization/permission-keys.ts` — a `PermissionKey` union + `PERMISSION_KEYS` array                                   |
 
 ```bash
@@ -1481,6 +1483,25 @@ initiates payment against the invoice.
 - Two additive out-of-scope-guard changes recorded in `features/invoices.md`: the buyer invoice
   **list** now embeds `orders[]` (previously detail-only), and vendor order reads now return only
   the calling vendor's own `items[]` while order-level totals still cover the whole child order.
+
+### Per-order tender allocation (backend `ce6e521b`, 2026-09-05)
+
+Checkout now splits the buyer's cart-level **gift-card / wallet / loyalty** authorisations into
+per-order legs, proportional to each vendor order's payable remainder and exact to the cent.
+Previously all three tenders attached to the first vendor group's order only.
+
+- **No admin-api shape change.** `OrderResource` still returns the same ten money strings; the
+  difference is that `gift_card_total` / `wallet_total` / `external_payment_due` are now
+  meaningful on **every** child order, so the tender-breakdown panel stops showing a
+  misleading `0.00` on sibling orders (`features/orders.md`).
+- **Two generated enums gained a case** — `WalletHoldStatus.SPLIT = 5` and
+  `LoyaltyReservationStatus.SPLIT = 5` (terminal state of a parent hold/reservation that
+  was divided). Regenerated via `bun run gen:types`; `gen:types:check` passes. No admin
+  screen renders either enum today, so nothing else changed. The C3 counts are now
+  131 enums (110 int / 21 string); permission keys are unchanged at 222.
+- Embedded backend reference (`Laravel-Multitenancy-Ecommerce-Single-DB/`) fast-forwarded
+  `a0599524` → `ce6e521b`, which also brings in the Invoice-module checkout relocation
+  (rev 4.1) so the reference and this plan now agree.
 
 ### Feature-doc coverage completion (2026-09-04)
 

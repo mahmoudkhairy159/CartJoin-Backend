@@ -358,6 +358,19 @@ The tender identity documented in the migration is
 a "tender breakdown" panel on the detail screen. `grand_total` keeps its paid-by-customer meaning
 and is **not** part of that identity.
 
+> **Backend `ce6e521b` (2026-09-05) — tender columns are now meaningful on every child order.**
+> Checkout splits the buyer's cart-level gift-card / wallet / loyalty authorisations into
+> per-order legs proportional to each vendor order's payable remainder (exact to the cent), so
+> the identity above holds on **each** order of a multi-vendor invoice. Before this, all three
+> tenders landed on the first vendor group's order and its siblings always showed
+> `gift_card_total = wallet_total = 0.00`. Nothing changes in the response shape — the panel
+> simply stops showing a misleading `0.00` on sibling orders. A vendor order's
+> `external_payment_due` is now its true gateway share (the figure commission and settlement
+> read), and a refund on a sibling order can restore that order's own store-credit legs.
+> Two generated enums gained a terminal `SPLIT = 5` case (`WalletHoldStatus`,
+> `LoyaltyReservationStatus`) for the parent hold/reservation that was divided; no admin
+> screen renders either enum today.
+
 ### What `show` returns that `index` does not
 
 This is the load-bearing difference between the two screens. The eager-load sets are hardcoded in
