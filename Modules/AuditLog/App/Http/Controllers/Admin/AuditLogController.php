@@ -8,9 +8,12 @@ use App\Http\Controllers\Controller;
 use App\Traits\ApiResponseTrait;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Maatwebsite\Excel\Facades\Excel;
 use Modules\AuditLog\App\Contracts\AuditLogServiceInterface;
+use Modules\AuditLog\App\Exports\AuditLogsExport;
 use Modules\AuditLog\App\resources\AuditLogCollection;
 use Modules\AuditLog\App\resources\AuditLogResource;
+use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
 final class AuditLogController extends Controller
 {
@@ -40,10 +43,23 @@ final class AuditLogController extends Controller
         return $this->successResponse(new AuditLogResource($log));
     }
 
-    public function export(Request $request): JsonResponse
+    /**
+     * Synchronous file export (C4 pattern B): streams an `.xlsx` of every row
+     * matching the current filters, chunked, with no row cap. Was a JSON
+     * envelope capped at 10,000 rows (AUDIT-OPEN-1).
+     */
+    public function export(Request $request): JsonResponse|BinaryFileResponse
     {
-        $rows = $this->service->listForAdmin($request->except(['tenant_id']))->limit(10000)->get();
+        $filters = $request->except(['tenant_id', 'page', 'per_page']);
 
-        return $this->successResponse(AuditLogResource::collection($rows));
+        if (! $this->service->listForAdmin($filters)->exists()) {
+            return $this->errorResponse([], __('auditlog::app.export-empty'), 400);
+        }
+
+        $fileName = 'audit_logs_export_'.now()->format('Y_m_d_H_i_s').'.xlsx';
+
+        return Excel::download(new AuditLogsExport($filters), $fileName, \Maatwebsite\Excel\Excel::XLSX, [
+            'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        ]);
     }
 }

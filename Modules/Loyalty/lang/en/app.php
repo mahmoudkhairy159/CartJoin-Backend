@@ -106,4 +106,7 @@ return [
             'risk-monitor' => 'Monitor loyalty risk',
         ],
     ],
+    'reconciliation' => [
+        'queued' => 'Loyalty reconciliation queued.',
+    ],
 ];

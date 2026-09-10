@@ -81,7 +81,7 @@ class TenantController extends BaseController
     protected function indexSelected(): array
     {
         // 'status' removed — column does not exist on tenants.
-        return ['id', 'code', 'image', 'type', 'is_active', 'created_at'];
+        return ['id', 'code', 'image', 'type', 'email', 'phone', 'is_active', 'created_at', 'updated_at'];
     }
 
     protected function showWith(): array

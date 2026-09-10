@@ -32,6 +32,10 @@ class StoreProductRequest extends BaseFormRequest
         $rules['sku'] = ['nullable', 'string', 'max:255'];
         $rules['slug'] = ['nullable', 'string', 'max:255'];
         $rules['weight_unit'] = ['nullable', 'integer', 'in:'.implode(',', WeightUnit::values())];
+        // Category assignment (PROD-OPEN-3). The service syncs the pivot and
+        // marks the first id as primary.
+        $rules['categories'] = ['nullable', 'array', 'max:50'];
+        $rules['categories.*'] = ['integer', 'distinct', Rule::exists('categories', 'id')];
 
         return $rules;
     }

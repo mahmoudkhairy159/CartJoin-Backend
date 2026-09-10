@@ -30,6 +30,7 @@ class PaymentResource extends JsonResource
             'id' => $this->id,
             'tenant_id' => $this->tenant_id,
             'order_id' => $this->order_id,
+            'invoice_id' => $this->invoice_id,
             'payment_intent_id' => $this->payment_intent_id,
             'provider' => $provider,
             'provider_transaction_id' => $this->provider_transaction_id,
@@ -53,6 +54,11 @@ class PaymentResource extends JsonResource
                 'id' => $this->order->id,
                 'order_number' => $this->order->order_number,
                 'user_id' => $this->order->user_id,
+            ] : null),
+            // 079: checkout payments charge the umbrella invoice (order_id null).
+            'invoice' => $this->whenLoaded('invoice', fn () => $this->invoice ? [
+                'id' => $this->invoice->id,
+                'invoice_number' => $this->invoice->invoice_number,
             ] : null),
             'created_at' => $this->created_at?->toIso8601String(),
             'updated_at' => $this->updated_at?->toIso8601String(),

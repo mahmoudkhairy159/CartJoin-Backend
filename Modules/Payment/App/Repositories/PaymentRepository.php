@@ -39,7 +39,7 @@ class PaymentRepository extends CustomBaseRepository
     public function findByIdGlobal(int $id): Payment
     {
         return Payment::query()
-            ->with(['order:id,order_number,user_id', 'currency:id,code,symbol'])
+            ->with(['order:id,order_number,user_id', 'invoice:id,invoice_number', 'currency:id,code,symbol'])
             ->findOrFail($id);
     }
 
@@ -55,7 +55,7 @@ class PaymentRepository extends CustomBaseRepository
         // `order` (number + owner id) and `currency` ride along so the list
         // renders without N+1 lookups; the resource embeds them conditionally.
         return Payment::query()
-            ->with(['order:id,order_number,user_id', 'currency:id,code,symbol'])
+            ->with(['order:id,order_number,user_id', 'invoice:id,invoice_number', 'currency:id,code,symbol'])
             ->filter($filters)
             ->latest()
             ->paginate($perPage);

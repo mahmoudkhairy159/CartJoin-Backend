@@ -29,6 +29,15 @@ class InvoiceFilter extends ModelFilter
         });
     }
 
+    /**
+     * Owning-tenant narrowing for the platform-admin oversight list — the
+     * same `?tenantId=` every other cross-tenant list accepts.
+     */
+    public function tenantId($tenantId): static
+    {
+        return $this->where('tenant_id', $tenantId);
+    }
+
     public function status($status): static
     {
         return $this->where('status', $status);

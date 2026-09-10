@@ -37,6 +37,14 @@ class ProductResource extends JsonResource
                 'name' => $this->brand->name,
             ] : null),
 
+            // Complete category set (eager-loaded on index and show); `primary`
+            // mirrors the pivot flag the service sets on the first synced id.
+            'categories' => $this->whenLoaded('categories', fn () => $this->categories->map(fn ($category) => [
+                'id' => $category->id,
+                'name' => $category->name,
+                'primary' => (bool) ($category->pivot->is_primary ?? false),
+            ])->values()->all()),
+
             'translations' => $this->getTranslationsArray(),
             'name' => $this->name,
         ];

@@ -48,6 +48,25 @@ class CommissionAdjustmentController extends Controller
         $user = Auth::guard('admin-api')->user();
         $validated = $request->validated();
 
+        // Idempotency: `unique(refund_id, order_item_id)` does not bind for a
+        // manual adjustment (`refund_id` null), so a retried POST would create a
+        // second ledger row. Replaying a known key returns the original row.
+        $idempotencyKey = $validated['metadata']['idempotency_key'] ?? null;
+        if (is_string($idempotencyKey) && $idempotencyKey !== '') {
+            $existing = CommissionAdjustment::query()
+                ->where('tenant_id', (int) $validated['tenant_id'])
+                ->where('metadata->idempotency_key', $idempotencyKey)
+                ->first();
+
+            if ($existing !== null) {
+                return $this->successResponse(
+                    new CommissionAdjustmentResource($existing),
+                    __('commission::app.adjustments.already-recorded'),
+                    200,
+                );
+            }
+        }
+
         $adjustment = $this->commissionService->recordAdjustment(new CommissionAdjustmentData(
             tenantId: (int) $validated['tenant_id'],
             vendorId: (int) $validated['vendor_id'],
