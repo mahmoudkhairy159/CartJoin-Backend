@@ -55,4 +55,14 @@ class ShipmentController extends BaseController
     {
         return ['tenant', 'shippingMethod', 'vendor', 'events'];
     }
+
+    /**
+     * Every key ShipmentFilter implements. The inherited BaseController
+     * whitelist dropped orderId/vendorId/dateRange (SHIP-OPEN-4), which made
+     * order- and vendor-scoped shipment tabs impossible on the admin surface.
+     */
+    protected function indexFilters(Request $request): array
+    {
+        return $request->only(['search', 'status', 'tenantId', 'orderId', 'vendorId', 'dateRange']);
+    }
 }

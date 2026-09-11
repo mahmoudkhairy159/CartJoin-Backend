@@ -75,6 +75,14 @@ class OrderFilter extends ModelFilter
         return $this->where('orders.vendor_id', $vendorId);
     }
 
+    /** Orders containing at least one line of the given product (admin product detail → Orders tab). */
+    public function productId($productId)
+    {
+        return $this->whereHas('items', function ($q) use ($productId) {
+            $q->where('product_id', (int) $productId);
+        });
+    }
+
     public function amountRange($range): static
     {
         if (is_array($range) && count($range) === 2) {

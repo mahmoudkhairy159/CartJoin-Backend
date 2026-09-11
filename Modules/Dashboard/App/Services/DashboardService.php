@@ -13,8 +13,25 @@ class DashboardService implements DashboardServiceInterface
 {
     private const PERIODS = ['today', '7d', '30d'];
 
+    /** Admin keys backed by their own repository query instead of a slice of platformMetrics(). */
+    private const ADMIN_COMPOSITE = [
+        'orders_trend' => 'platformOrdersTrend',
+        'orders_by_status' => 'platformOrdersByStatus',
+        'payments_by_status' => 'platformPaymentsByStatus',
+        'top_tenants' => 'platformTopTenants',
+        'top_vendors' => 'platformTopVendors',
+        'recent_orders' => 'platformRecentOrders',
+        'catalog' => 'platformCatalog',
+        'customers' => 'platformCustomers',
+    ];
+
     private const KEYS = [
-        'admin-api' => ['overview', 'payment_health', 'vendor_approvals', 'support'],
+        'admin-api' => [
+            'overview', 'payment_health', 'vendor_approvals', 'support',
+            // Composite widgets for the platform landing screen (2026-09-11).
+            'orders_trend', 'orders_by_status', 'payments_by_status', 'top_tenants', 'top_vendors',
+            'recent_orders', 'catalog', 'customers',
+        ],
         'tenant-api' => ['overview', 'revenue', 'orders', 'low_stock', 'products', 'support'],
         'vendor-api' => ['overview', 'sales', 'open_orders', 'low_stock', 'product_review'],
     ];
@@ -31,6 +48,19 @@ class DashboardService implements DashboardServiceInterface
         $cacheKey = implode(':', ['dashboard', $guard, $actorId, $tenantId ?? 0, $vendorId ?? 0, $key, $period, 'base']);
 
         return Cache::remember($cacheKey, $ttl, function () use ($guard, $key, $period, $tenantId, $vendorId, $ttl): array {
+            if ($guard === 'admin-api' && isset(self::ADMIN_COMPOSITE[$key])) {
+                $method = self::ADMIN_COMPOSITE[$key];
+
+                return [
+                    'key' => $key,
+                    'period' => $period,
+                    'available' => true,
+                    'data' => $this->repository->{$method}($period),
+                    'generated_at' => now()->toIso8601String(),
+                    'cache_ttl_seconds' => $ttl,
+                ];
+            }
+
             $all = match ($guard) {
                 'admin-api' => $this->repository->platformMetrics($period),
                 'tenant-api' => $this->repository->tenantMetrics($this->required($tenantId), $period),
