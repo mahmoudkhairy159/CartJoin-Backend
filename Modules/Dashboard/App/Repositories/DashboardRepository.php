@@ -96,47 +96,41 @@ class DashboardRepository extends CustomBaseRepository
      * Paid revenue and order count per bucket across the period, gap-filled so
      * a chart never has to guess at a missing day.
      *
-     * `today` buckets hourly (`YYYY-MM-DD HH`), the others daily
-     * (`YYYY-MM-DD`). Buckets are cut with `SUBSTR()` on the timestamp rather
-     * than `DATE()`/`strftime()` because those two disagree between MySQL and
-     * the SQLite the test suite runs on, while `SUBSTR` of a `DATETIME` yields
-     * the same leading characters on both.
+     * `today` buckets hourly, the others daily, through the same
+     * `bucketExpression()` the platform trend uses — one bucketing mechanism in
+     * the module rather than two that have to be kept in step.
      */
     private function tenantRevenueSeries(int $tenantId, string $period): array
     {
-        $width = $period === 'today' ? 13 : 10;
         $from = $this->periodStart($period);
+        $hourly = $period === 'today';
+        $format = $hourly ? 'Y-m-d H:00' : 'Y-m-d';
 
         $revenue = DB::table('payments')
-            ->selectRaw("SUBSTR(paid_at, 1, {$width}) as bucket, SUM(amount) as total")
+            ->selectRaw($this->bucketExpression('paid_at', $hourly).' as bucket, SUM(amount) as revenue')
             ->where('tenant_id', $tenantId)->where('status', 'paid')->where('paid_at', '>=', $from)
-            ->groupBy('bucket')->pluck('total', 'bucket')->all();
+            ->groupBy('bucket')->pluck('revenue', 'bucket');
 
         $orders = DB::table('orders')
-            ->selectRaw("SUBSTR(created_at, 1, {$width}) as bucket, COUNT(*) as total")
+            ->selectRaw($this->bucketExpression('created_at', $hourly).' as bucket, COUNT(*) as orders')
             ->where('tenant_id', $tenantId)->where('created_at', '>=', $from)
-            ->groupBy('bucket')->pluck('total', 'bucket')->all();
+            ->groupBy('bucket')->pluck('orders', 'bucket');
 
-        return array_map(fn (string $bucket): array => [
-            'bucket' => $bucket,
-            'revenue' => $this->money($revenue[$bucket] ?? 0),
-            'orders' => (int) ($orders[$bucket] ?? 0),
-        ], $this->buckets($period));
-    }
+        $points = [];
+        $cursor = $hourly ? now()->startOfDay() : $from->copy()->startOfDay();
+        $end = now();
 
-    /** Every bucket label in the period, in order, present or not. */
-    private function buckets(string $period): array
-    {
-        if ($period === 'today') {
-            $start = now()->startOfDay();
-
-            return array_map(fn (int $hour): string => $start->copy()->addHours($hour)->format('Y-m-d H'), range(0, 23));
+        while ($cursor <= $end) {
+            $key = $cursor->format($format);
+            $points[] = [
+                'bucket' => $key,
+                'revenue' => $this->money($revenue[$key] ?? 0),
+                'orders' => (int) ($orders[$key] ?? 0),
+            ];
+            $hourly ? $cursor->addHour() : $cursor->addDay();
         }
 
-        $days = $period === '30d' ? 30 : 7;
-        $start = now()->subDays($days)->startOfDay();
-
-        return array_map(fn (int $day): string => $start->copy()->addDays($day)->format('Y-m-d'), range(0, $days));
+        return $points;
     }
 
     /**

@@ -87,8 +87,11 @@ class DashboardTenantSummaryTest extends TestCase
     {
         $series = $this->summary('today')['revenue_series'];
 
-        $this->assertCount(24, $series);
-        $this->assertSame(now()->startOfDay()->format('Y-m-d H'), $series[0]['bucket']);
+        // Midnight through the current hour, inclusive - the series stops at
+        // now rather than padding the rest of the day with zeros.
+        $this->assertCount(now()->hour + 1, $series);
+        $this->assertSame(now()->startOfDay()->format('Y-m-d H:00'), $series[0]['bucket']);
+        $this->assertSame(now()->format('Y-m-d H:00'), end($series)['bucket']);
     }
 
     public function test_revenue_series_ignores_another_stores_payments(): void
