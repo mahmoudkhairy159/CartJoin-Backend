@@ -54,20 +54,17 @@ class DashboardControllerTest extends TestCase
     public function test_tenant_dashboard_passes_authenticated_tenant_scope_to_service(): void
     {
         [$tenant, $admin] = $this->tenantAdmin();
-        $payload = $this->payload('overview');
+        // The service is mocked, so the response echoes this fixture: it has to
+        // carry the period the request asks for, or the assertion below is
+        // checking the default against itself.
+        $payload = $this->payload('overview', '7d');
 
         $service = Mockery::mock(DashboardServiceInterface::class);
-        $service->shouldReceive('widget')->once()->with('tenant-api', $admin->id, 'overview', '7d', $tenant->id, null)->andReturn($payload);
+        // Five arguments, not six: the controller leaves `$vendorId` to the
+        // interface's default, and Mockery matches on arity as well as values.
+        $service->shouldReceive('widget')->once()->with('tenant-api', $admin->id, 'overview', '7d', $tenant->id)->andReturn($payload);
         $this->app->instance(DashboardServiceInterface::class, $service);
 
-        // KNOWN GAP, pre-dating this file's last change: the controller reads
-        // the scope from `TenantContextInterface`, which `InitializeCurrentTenant`
-        // fills from the JWT claim. `actingAs` issues no token, and opening the
-        // context by hand here does not survive the middleware, so the
-        // controller sees a 0 and this expectation cannot match. The same gap
-        // fails the vendor case below. Left failing rather than asserted
-        // against the wrong value; it needs a tenancy test helper, not a looser
-        // assertion.
         $this->actingAs($admin, 'tenant-api')
             ->getJson('/api/tenant/v1/dashboard/widgets/overview?period=7d')
             ->assertOk()
