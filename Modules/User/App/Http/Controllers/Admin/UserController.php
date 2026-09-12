@@ -45,6 +45,15 @@ class UserController extends BaseController
         $this->middleware(['permission:users.import'])->only(['importUsers', 'validateImportUsers', 'importPreviewStatus']);
     }
 
+    /**
+     * The base whitelist plus `userGroupId`, so a user group's members are a
+     * real server-filtered list (UserFilter::userGroupId()).
+     */
+    protected function indexFilters(Request $request): array
+    {
+        return array_merge(parent::indexFilters($request), $request->only(['userGroupId']));
+    }
+
     protected function getService(): UserServiceInterface
     {
         return $this->userService;

@@ -24,5 +24,8 @@ interface LoyaltyReportingServiceInterface
 
     public function platformReconciliation(array $filters = []): array;
 
+    /** @return list<int> */
+    public function reconcilableTenantIds(?int $tenantId = null): array;
+
     public function platformRiskAlerts(array $filters = [], int $perPage = 15): array;
 }

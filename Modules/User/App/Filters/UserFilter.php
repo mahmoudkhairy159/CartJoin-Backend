@@ -56,6 +56,16 @@ class UserFilter extends ModelFilter
     }
 
     /**
+     * Filter by membership of a user group (user_group_members pivot).
+     */
+    public function userGroupId($userGroupId)
+    {
+        return $this->whereHas('userGroups', function ($q) use ($userGroupId) {
+            $q->where('user_groups.id', $userGroupId);
+        });
+    }
+
+    /**
      * Filter by verification status
      */
     public function verified($verified)

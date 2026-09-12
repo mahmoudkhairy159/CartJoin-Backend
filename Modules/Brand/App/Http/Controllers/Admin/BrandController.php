@@ -62,7 +62,9 @@ class BrandController extends BaseController
 
     protected function indexWith(): array
     {
-        return ['translations'];
+        // `tenant.translations`: BrandResource embeds the owning tenant's
+        // translated name, so load it here instead of N+1 per row.
+        return ['translations', 'tenant.translations'];
     }
 
     protected function indexSelected(): array
@@ -72,7 +74,7 @@ class BrandController extends BaseController
 
     protected function showWith(): array
     {
-        return ['translations'];
+        return ['translations', 'tenant.translations'];
     }
 
     protected function createdMessage(): string

@@ -14,6 +14,11 @@ class OrderResource extends JsonResource
         return [
             'id' => $this->id,
             'tenant_id' => $this->tenant_id,
+            'tenant' => $this->whenLoaded('tenant', fn () => $this->tenant ? [
+                'id' => $this->tenant->id,
+                'name' => $this->tenant->name,
+                'code' => $this->tenant->code,
+            ] : null),
             'user_id' => $this->user_id,
             'vendor_id' => $this->vendor_id,
             'vendor' => $this->whenLoaded('vendor', fn () => $this->vendor ? [
@@ -30,6 +35,7 @@ class OrderResource extends JsonResource
             'shipping_status_label' => $this->shipping_status?->label(),
             'subtotal' => $this->subtotal,
             'discount_total' => $this->discount_total,
+            'coupon_id' => $this->coupon_id,
             'coupon_discount' => $this->coupon_discount,
             'coupon_code' => $this->coupon_code,
             'tax_total' => $this->tax_total,
@@ -39,6 +45,8 @@ class OrderResource extends JsonResource
             'gift_card_total' => $this->gift_card_total,
             'wallet_total' => $this->wallet_total,
             'external_payment_due' => $this->external_payment_due,
+            'refunded_total' => $this->refunded_total,
+            'paid_at' => $this->paid_at,
             'currency_id' => $this->currency_id,
             'currency' => $this->whenLoaded('currency', fn () => $this->currency ? [
                 'id' => $this->currency->id,

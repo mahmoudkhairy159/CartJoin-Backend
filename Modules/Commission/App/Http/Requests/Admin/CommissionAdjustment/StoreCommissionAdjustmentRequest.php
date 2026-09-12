@@ -30,6 +30,10 @@ class StoreCommissionAdjustmentRequest extends BaseFormRequest
             'order_item_id' => ['nullable', 'integer', 'min:1'],
             'order_item_commission_id' => ['nullable', 'integer', 'min:1'],
             'metadata' => ['nullable', 'array'],
+            // Client-generated submission id. When present it makes the write
+            // idempotent: a retry after a timeout returns the original row
+            // (200) instead of moving the money a second time.
+            'metadata.idempotency_key' => ['nullable', 'string', 'max:64'],
         ];
     }
 

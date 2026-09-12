@@ -56,6 +56,16 @@ class InventoryBalanceFilter extends ModelFilter
         });
     }
 
+    /** Balances of every variant of one product (admin product detail → Inventory tab). */
+    public function productId($productId): static
+    {
+        return $this->whereIn('variant_id', function ($query) use ($productId) {
+            $query->select('product_variants.id')
+                ->from('product_variants')
+                ->where('product_variants.product_id', (int) $productId);
+        });
+    }
+
     public function dateRange($dates): static
     {
         if (is_array($dates) && count($dates) === 2) {

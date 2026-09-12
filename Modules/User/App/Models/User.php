@@ -12,10 +12,12 @@ use App\Traits\UploadFileTrait;
 use EloquentFilter\Filterable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use Illuminate\Support\Facades\Hash;
+use Modules\PriceList\App\Models\UserGroup;
 use Modules\Tenant\App\Models\Tenant;
 use Modules\User\App\Casts\PreferredLanguageCast;
 use Modules\User\App\Filters\UserFilter;
@@ -170,5 +172,13 @@ class User extends Authenticatable implements JWTSubject
     public function tenant()
     {
         return $this->belongsTo(Tenant::class);
+    }
+
+    /**
+     * Inverse of UserGroup::users() — the groups this customer belongs to.
+     */
+    public function userGroups(): BelongsToMany
+    {
+        return $this->belongsToMany(UserGroup::class, 'user_group_members', 'user_id', 'user_group_id');
     }
 }

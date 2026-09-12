@@ -51,7 +51,9 @@ class NotificationResource extends JsonResource
             'user_type' => $this->userTypeToEnumValue($this->user_type),
 
             // Broadcast information
-            'recipients_count' => $this->when($this->is_broadcast, $this->recipients_count ?? 0),
+            // The persisted column is stamped on send; the admin index also
+            // withCount()s `users`, so a broadcast never reads as 0 recipients.
+            'recipients_count' => $this->when($this->is_broadcast, fn () => $this->recipients_count ?? $this->users_count ?? 0),
 
             // Translations (all locales)
             'translations' => $this->when($this->relationLoaded('translations') || method_exists($this->resource, 'getTranslationsArray'), function () {

@@ -81,6 +81,7 @@ return [
     'adjustments' => [
         'list-retrieved' => 'Commission adjustments retrieved.',
         'created' => 'Commission adjustment created.',
+        'already-recorded' => 'This commission adjustment was already recorded.',
         'not-found' => 'Commission adjustment not found.',
     ],
 

@@ -106,4 +106,7 @@ return [
             'risk-monitor' => 'مراقبة مخاطر الولاء',
         ],
     ],
+    'reconciliation' => [
+        'queued' => 'تمت جدولة تسوية الولاء.',
+    ],
 ];

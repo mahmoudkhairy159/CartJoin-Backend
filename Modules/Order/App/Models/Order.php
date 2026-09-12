@@ -74,6 +74,7 @@ class Order extends Model
         'external_payment_due' => 'decimal:2',
         'refunded_total' => 'decimal:2',
         'placed_at' => 'datetime',
+        'paid_at' => 'datetime',
     ];
 
     public function modelFilter(): string

@@ -174,6 +174,24 @@ final class LoyaltyReportingService implements LoyaltyReportingServiceInterface
         return ['tenants' => $overview];
     }
 
+    /**
+     * Tenant ids owning at least one loyalty program, optionally narrowed to
+     * one. Shared by the queueing action and the read-only preview so both
+     * agree on what a run covers without either performing it.
+     *
+     * @return list<int>
+     */
+    public function reconcilableTenantIds(?int $tenantId = null): array
+    {
+        return LoyaltyProgram::query()
+            ->when($tenantId, fn ($q, $id) => $q->where('tenant_id', (int) $id))
+            ->distinct()
+            ->pluck('tenant_id')
+            ->map(fn ($id): int => (int) $id)
+            ->values()
+            ->all();
+    }
+
     public function platformReconciliation(array $filters = []): array
     {
         $tenantIds = LoyaltyProgram::query()
