@@ -30,8 +30,16 @@ return new class extends Migration
 
                 $table->timestamps();
 
-                // Foreign key constraint
-                $table->foreign('admin_id')->references('id')->on('admins')->onDelete('cascade');
+                // The `admin_id` foreign key is NOT declared here. `admins` is
+                // created by 2024_02_13_092951_create_admins_table, five weeks
+                // later in the global migration order, and MySQL refuses a
+                // constraint whose referenced table does not exist yet
+                // ("1824 Failed to open the referenced table 'admins'"), which
+                // broke `migrate:fresh` outright. SQLite resolves foreign keys
+                // lazily, which is why the test suite never saw it.
+                //
+                // 2024_02_13_093000_add_admin_foreign_key_to_admin_fcm_tokens_table
+                // adds it once `admins` exists.
 
                 // Indexes for common queries (removed token from indexes as TEXT cannot be indexed)
                 $table->index(['admin_id', 'is_active']);
