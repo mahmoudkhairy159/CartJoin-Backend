@@ -45,6 +45,54 @@ class DashboardServiceTest extends TestCase
         $this->assertSame(9, $service->widget('tenant-api', 4, 'orders', 'today', 18)['data']['orders']);
     }
 
+    /**
+     * `summary` is the composite the store dashboard reads, so it must reach
+     * `tenantSummary()` and not be run through the metric slicer, which would
+     * quietly answer `[]` for a key its map does not know.
+     */
+    public function test_summary_is_served_by_the_composite_query_set(): void
+    {
+        Cache::flush();
+
+        $repository = Mockery::mock(DashboardRepository::class);
+        $repository->shouldReceive('tenantSummary')->once()->with(17, '7d')->andReturn([
+            'metrics' => ['revenue' => '10.00'],
+            'revenue_series' => [['bucket' => '2026-09-01', 'revenue' => '10.00', 'orders' => 1]],
+            'order_status' => [], 'top_products' => [], 'recent_orders' => [], 'low_stock_items' => [],
+        ]);
+        $repository->shouldNotReceive('tenantMetrics');
+
+        $widget = (new DashboardService($repository))->widget('tenant-api', 4, 'summary', '7d', 17);
+
+        $this->assertSame('summary', $widget['key']);
+        $this->assertSame('10.00', $widget['data']['metrics']['revenue']);
+        $this->assertCount(1, $widget['data']['revenue_series']);
+    }
+
+    /** One composite request per period per store, like every other widget. */
+    public function test_summary_is_cached_per_store(): void
+    {
+        Cache::flush();
+
+        $repository = Mockery::mock(DashboardRepository::class);
+        $repository->shouldReceive('tenantSummary')->once()->with(17, 'today')->andReturn(['metrics' => []]);
+        $repository->shouldReceive('tenantSummary')->once()->with(18, 'today')->andReturn(['metrics' => []]);
+
+        $service = new DashboardService($repository);
+        $service->widget('tenant-api', 4, 'summary', 'today', 17);
+        $service->widget('tenant-api', 4, 'summary', 'today', 17);
+        $service->widget('tenant-api', 4, 'summary', 'today', 18);
+    }
+
+    /** The composite exists on the store surface only. */
+    public function test_summary_is_not_a_platform_or_vendor_widget(): void
+    {
+        $this->expectException(ModelNotFoundException::class);
+
+        (new DashboardService(Mockery::mock(DashboardRepository::class)))
+            ->widget('admin-api', 4, 'summary', 'today');
+    }
+
     public function test_guard_incompatible_widget_is_not_resolved(): void
     {
         $this->expectException(ModelNotFoundException::class);

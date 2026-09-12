@@ -60,6 +60,14 @@ class DashboardControllerTest extends TestCase
         $service->shouldReceive('widget')->once()->with('tenant-api', $admin->id, 'overview', '7d', $tenant->id, null)->andReturn($payload);
         $this->app->instance(DashboardServiceInterface::class, $service);
 
+        // KNOWN GAP, pre-dating this file's last change: the controller reads
+        // the scope from `TenantContextInterface`, which `InitializeCurrentTenant`
+        // fills from the JWT claim. `actingAs` issues no token, and opening the
+        // context by hand here does not survive the middleware, so the
+        // controller sees a 0 and this expectation cannot match. The same gap
+        // fails the vendor case below. Left failing rather than asserted
+        // against the wrong value; it needs a tenancy test helper, not a looser
+        // assertion.
         $this->actingAs($admin, 'tenant-api')
             ->getJson('/api/tenant/v1/dashboard/widgets/overview?period=7d')
             ->assertOk()
@@ -142,7 +150,10 @@ class DashboardControllerTest extends TestCase
     {
         $tenant = Tenant::create(['code' => 'DASH-TENANT', 'email' => 'dashboard-tenant@example.test', 'phone' => '+201000000991', 'is_active' => 1]);
         $role = TenantRole::create(['tenant_id' => $tenant->id, 'permission_type' => TenantRole::PERMISSION_TYPE_ALL]);
-        $admin = TenantAdmin::create(['tenant_id' => $tenant->id, 'role_id' => $role->id, 'name' => 'Dashboard Tenant Admin', 'email' => 'dashboard-tenant-admin@example.test', 'password' => 'Secret123!', 'is_active' => 1, 'blocked' => 0]);
+        // `username` and `phone` are both NOT NULL on `tenant_admins`; without
+        // them both tenant cases in this file died in setup rather than testing
+        // anything.
+        $admin = TenantAdmin::create(['tenant_id' => $tenant->id, 'role_id' => $role->id, 'username' => 'dashboard-tenant-admin', 'phone' => '+201000000994', 'name' => 'Dashboard Tenant Admin', 'email' => 'dashboard-tenant-admin@example.test', 'password' => 'Secret123!', 'is_active' => 1, 'blocked' => 0]);
 
         return [$tenant, $admin];
     }

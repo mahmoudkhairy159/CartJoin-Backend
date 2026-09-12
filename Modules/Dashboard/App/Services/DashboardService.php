@@ -15,7 +15,7 @@ class DashboardService implements DashboardServiceInterface
 
     private const KEYS = [
         'admin-api' => ['overview', 'payment_health', 'vendor_approvals', 'support'],
-        'tenant-api' => ['overview', 'revenue', 'orders', 'low_stock', 'products', 'support'],
+        'tenant-api' => ['overview', 'summary', 'revenue', 'orders', 'low_stock', 'products', 'support'],
         'vendor-api' => ['overview', 'sales', 'open_orders', 'low_stock', 'product_review'],
     ];
 
@@ -31,22 +31,37 @@ class DashboardService implements DashboardServiceInterface
         $cacheKey = implode(':', ['dashboard', $guard, $actorId, $tenantId ?? 0, $vendorId ?? 0, $key, $period, 'base']);
 
         return Cache::remember($cacheKey, $ttl, function () use ($guard, $key, $period, $tenantId, $vendorId, $ttl): array {
-            $all = match ($guard) {
-                'admin-api' => $this->repository->platformMetrics($period),
-                'tenant-api' => $this->repository->tenantMetrics($this->required($tenantId), $period),
-                'vendor-api' => $this->repository->vendorMetrics($this->required($tenantId), $this->required($vendorId), $period),
-                default => throw (new ModelNotFoundException)->setModel('DashboardWidget', [$key]),
-            };
-
             return [
                 'key' => $key,
                 'period' => $period,
                 'available' => true,
-                'data' => $key === 'overview' ? $all : $this->slice($guard, $key, $all),
+                'data' => $this->data($guard, $key, $period, $tenantId, $vendorId),
                 'generated_at' => now()->toIso8601String(),
                 'cache_ttl_seconds' => $ttl,
             ];
         });
+    }
+
+    /**
+     * `summary` is a **composite**, not a slice: it is the one key whose data is
+     * not cut out of the guard's flat metric set, because the store dashboard
+     * needs a series, a breakdown and three lists alongside the counters, and
+     * one request for all of it beats seven.
+     */
+    private function data(string $guard, string $key, string $period, ?int $tenantId, ?int $vendorId): array
+    {
+        if ($key === 'summary') {
+            return $this->repository->tenantSummary($this->required($tenantId), $period);
+        }
+
+        $all = match ($guard) {
+            'admin-api' => $this->repository->platformMetrics($period),
+            'tenant-api' => $this->repository->tenantMetrics($this->required($tenantId), $period),
+            'vendor-api' => $this->repository->vendorMetrics($this->required($tenantId), $this->required($vendorId), $period),
+            default => throw (new ModelNotFoundException)->setModel('DashboardWidget', [$key]),
+        };
+
+        return $key === 'overview' ? $all : $this->slice($guard, $key, $all);
     }
 
     private function required(?int $id): int
