@@ -112,14 +112,41 @@ final readonly class InitializeCurrentTenant
         return Surface::STOREFRONT_PUBLIC;
     }
 
+    /**
+     * A request to the Auth module made before any guard holds a session.
+     *
+     * There is nothing to resolve a tenant *from* on such a request — the
+     * claim the tenant surface reads lives in a token that does not exist yet —
+     * so the controller resolves the store itself, from the `X-Tenant-ID`
+     * header or the request's subdomain.
+     *
+     * This used to key on the route *name* containing `.auth.`, which is a
+     * convention the password-recovery routes do not follow: `login` is
+     * `tenant-api.auth.login`, but its recovery siblings are
+     * `tenant-api.forgot-password`, `tenant-api.forgot-password.resend-otp-code`,
+     * `tenant-api.verify` and `tenant-api.reset`. They therefore reached
+     * `resolve(0, …)` and answered **404 for every caller** — the whole
+     * tenant-side password reset was unreachable whenever tenancy was enabled.
+     * The customer routes happen to be named `user-api.users.auth.*` and the
+     * vendor ones are covered by `isExplicitlyUnscoped()`, which is why only
+     * this surface broke.
+     *
+     * Keying on the controller as well as the name fixes the class of route
+     * rather than the four names, and stays additive: a route exempt under the
+     * old naming test is exempt under this one too.
+     */
     private function isUnauthenticatedAuthRoute(Request $request): bool
     {
         $name = (string) $request->route()?->getName();
+        $controller = (string) $request->route()?->getActionName();
 
-        if (! str_contains($name, '.auth.')) {
+        if (! str_contains($name, '.auth.') && ! str_starts_with($controller, 'Modules\\Auth\\')) {
             return false;
         }
 
+        // Authenticated Auth-module routes — `/change-password`,
+        // `/auth/update-info`, `DELETE /auth/account` — stay scoped: by then a
+        // token exists and the claim in it is the scope.
         return ! Auth::guard('tenant-api')->check()
             && ! Auth::guard('vendor-api')->check()
             && ! Auth::guard('user-api')->check();

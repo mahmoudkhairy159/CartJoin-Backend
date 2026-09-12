@@ -109,7 +109,10 @@ class RoleControllerTest extends TestCase
         $response->assertStatus(201);
         $response->assertJsonPath('success', true);
         $response->assertJsonPath('statusCode', 201);
-        $this->assertDatabaseHas('roles', ['permission_type' => 'custom']);
+        // The column is a tinyint: the request's `custom` is mapped to
+        // `Role::PERMISSION_TYPE_CUSTOM` on the way in, so that is what the row
+        // holds. Asserting the request's own wording matched nothing.
+        $this->assertDatabaseHas('roles', ['permission_type' => Role::PERMISSION_TYPE_CUSTOM]);
     }
 
     /**

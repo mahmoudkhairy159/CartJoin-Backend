@@ -47,6 +47,16 @@ class TenantAuthTest extends TestCase
             'is_active' => 1,
             'blocked' => 0,
         ]);
+
+        // Every request in this file is **pre-token**: login and the recovery
+        // routes run before a JWT exists, so there is no claim for the tenancy
+        // middleware to read and `ResolvesTenantAuthContext` falls back to the
+        // `X-Tenant-ID` header, then to the request's subdomain. With neither
+        // it throws, which is what each case here was actually exercising —
+        // including the two enumeration-parity cases, which passed because
+        // *both* of their requests failed the same way. This is what the real
+        // client sends.
+        $this->withHeader('X-Tenant-ID', (string) $tenant->id);
     }
 
     /**

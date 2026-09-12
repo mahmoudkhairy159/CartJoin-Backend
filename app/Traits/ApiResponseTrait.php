@@ -58,9 +58,13 @@ trait ApiResponseTrait
     {
         $response = ['message' => $message];
         $response['statusCode'] = $statusCode;
-        if (! empty($success)) {
-            $response['success'] = $success;
-        }
+        // Always emitted, like `successResponse()` and `errorResponse()` do.
+        // The `! empty()` guard this replaces meant `false` was dropped, so a
+        // rejection sent `{message, statusCode}` with no `success` key at all —
+        // the one envelope shape the documented contract does not allow, from
+        // the one helper of the three that reports failure without an `errors`
+        // list.
+        $response['success'] = (bool) $success;
 
         return response()->json($response, $statusCode);
     }

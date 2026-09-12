@@ -44,6 +44,14 @@ trait ProcessesAdminImportRows
         $this->stats['total'] += $rows->count();
 
         foreach ($rows as $index => $row) {
+            // A `ToCollection` reader hands each row over as a plain array, not
+            // a Collection, and everything below this line reads it with
+            // `get()`/`filter()`. Without this the row handler raised a
+            // TypeError on **every** row, which `collection()` caught and
+            // logged as a failed row — so an import reported "all rows failed"
+            // and a preview reported the same, with nothing to point at.
+            $row = $row instanceof Collection ? $row : collect($row);
+
             try {
                 $this->processRow($row, $index);
             } catch (Exception $e) {

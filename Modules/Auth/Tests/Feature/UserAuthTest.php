@@ -10,6 +10,7 @@ use Illuminate\Notifications\Notification;
 use Modules\Auth\App\Services\Admin\AuthService as AdminAuthService;
 use Modules\Auth\App\Services\User\AuthService as UserAuthService;
 use Modules\Auth\App\Services\Vendor\AuthService as VendorAuthService;
+use Modules\Auth\App\Support\OtpHash;
 use Modules\Auth\App\Traits\OtpDispatchTrait;
 use Modules\Tenant\App\Models\Tenant;
 use Modules\User\App\Models\User;
@@ -56,6 +57,13 @@ class UserAuthTest extends TestCase
             'is_active' => 1,
             'blocked' => 0,
         ]);
+
+        // Customer login resolves the store through the storefront resolver —
+        // `X-Tenant-ID`, then the request's subdomain — before it looks the
+        // account up, and answers a deliberately opaque 401 when it cannot.
+        // Without this header the cases below never reached the credential
+        // check at all, so the lockout counter stayed at zero.
+        $this->withHeader('X-Tenant-ID', (string) $tenant->id);
     }
 
     /**
@@ -192,7 +200,17 @@ class UserAuthTest extends TestCase
 
             public function __construct()
             {
-                $this->record = (object) ['otp' => '123456'];
+                // `isValidDispatchOtpCode()` reads three fields off this
+                // record: the stored code — an HMAC since SEC-006, not the
+                // plaintext — and the attempt budget it consumes on a wrong
+                // guess. A plaintext `otp` could never match, and the two
+                // missing counters raised "Undefined property" before the
+                // comparison was even reached.
+                $this->record = (object) [
+                    'otp' => OtpHash::make('123456'),
+                    'attempts' => 0,
+                    'max_attempts' => 5,
+                ];
             }
 
             public function storeOtpRecord(int $ownerId, string $code, Carbon $expiry): void {}

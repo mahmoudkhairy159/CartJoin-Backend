@@ -12,6 +12,7 @@ use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
 use Maatwebsite\Excel\Concerns\FromCollection;
+use Maatwebsite\Excel\Concerns\WithHeadings;
 use Maatwebsite\Excel\Excel as ExcelManager;
 use Maatwebsite\Excel\Facades\Excel;
 use Modules\Admin\App\Imports\AdminsImport;
@@ -64,9 +65,14 @@ class AdminImportTest extends TestCase
         $result = $service->import($file);
 
         $this->assertTrue($result['success']);
-        Queue::assertPushed(ImportAdminsJob::class, 'imports');
+        // `assertPushed`'s second argument is a *callback*, not a queue name —
+        // passing the string made PHP look for a function called `imports()`.
+        Queue::assertPushedOn('imports', ImportAdminsJob::class);
         // Explicit negative: the job must NOT have landed on the default queue.
-        Queue::assertNotPushed(ImportAdminsJob::class, 'default');
+        Queue::assertNotPushed(
+            ImportAdminsJob::class,
+            fn (ImportAdminsJob $job): bool => $job->queue === 'default',
+        );
     }
 
     /**
@@ -194,13 +200,22 @@ class AdminImportTest extends TestCase
         ]);
 
         // Write a real .xlsx the job can read back through Excel::import().
-        $export = new class($rows) implements FromCollection
+        // `FromCollection` alone writes the values and no header row, so
+        // `AdminsImport`'s `WithHeadingRow` took the first *data* row as the
+        // headings and keyed every later row by its values. The fixture has to
+        // carry the headings the real template does.
+        $export = new class($rows) implements FromCollection, WithHeadings
         {
             public function __construct(private readonly Collection $rows) {}
 
             public function collection(): Collection
             {
                 return $this->rows;
+            }
+
+            public function headings(): array
+            {
+                return array_keys($this->rows->first());
             }
         };
 
