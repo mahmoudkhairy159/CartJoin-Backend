@@ -153,7 +153,21 @@ class TenantBranchService extends BaseService implements TenantBranchServiceInte
 
         $allowed = array_merge($this->addressFields(), $this->supportedLocales());
 
-        return array_intersect_key($nested, array_flip($allowed));
+        $address = array_intersect_key($nested, array_flip($allowed));
+
+        // `address.type` validates as `nullable`, but the column is NOT NULL
+        // with a default — so a caller that says "no particular type", which is
+        // what an untouched select sends, produced
+        // `Column 'type' cannot be null` and a 500 on every branch created
+        // without one. Dropping the key lets the column default apply.
+        //
+        // Only `type` is treated this way: every other address column really is
+        // nullable, and a null there is a caller clearing the value on update.
+        if (array_key_exists('type', $address) && $address['type'] === null) {
+            unset($address['type']);
+        }
+
+        return $address;
     }
 
     /**
