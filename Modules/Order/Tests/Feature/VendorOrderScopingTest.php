@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Order\Tests\Feature;
 
+use Illuminate\Http\Resources\Json\JsonResource;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
@@ -274,7 +275,7 @@ class VendorOrderScopingTest extends TestCase
 
         $response->assertOk();
 
-        $returnedIds = collect($response->json('data'))->pluck('id')->map(fn ($id) => (int) $id);
+        $returnedIds = collect($response->json('data.data'))->pluck('id')->map(fn ($id) => (int) $id);
 
         $this->assertNotContains(
             (int) $this->multiVendorOrder->id,
@@ -343,7 +344,7 @@ class VendorOrderScopingTest extends TestCase
             ->where('vendor_id', $this->vendorB->id)
             ->value('sku');
 
-        $row = collect($response->json('data'))
+        $row = collect($response->json('data.data'))
             ->firstWhere('id', (int) $this->multiVendorOrder->id);
 
         $this->assertNotNull($row, 'Vendor A should see its own order in its list.');
@@ -403,9 +404,12 @@ class VendorOrderScopingTest extends TestCase
         $this->assertArrayNotHasKey('phone', $data);
         $this->assertArrayNotHasKey('buyer_phone', $data);
 
-        // Assert the shipping address resource also omits phone
-        if (isset($data['shipping_address'])) {
-            $this->assertArrayNotHasKey('phone', $data['shipping_address']);
+        // Assert the shipping address resource also omits phone. It is still
+        // a JsonResource here, and a JsonResource proxies array access to the
+        // underlying model — so it has to be serialized before the key can
+        // mean anything.
+        if ($data['shipping_address'] instanceof JsonResource) {
+            $this->assertArrayNotHasKey('phone', $data['shipping_address']->toArray(request()));
         }
     }
 
@@ -505,7 +509,7 @@ class VendorOrderScopingTest extends TestCase
 
         $response->assertOk();
 
-        $returnedIds = collect($response->json('data'))->pluck('id')->map(fn ($id) => (int) $id);
+        $returnedIds = collect($response->json('data.data'))->pluck('id')->map(fn ($id) => (int) $id);
 
         // Vendor A owns the fixture order (orders.vendor_id = A) …
         $this->assertContains((int) $this->multiVendorOrder->id, $returnedIds->all());
@@ -528,7 +532,7 @@ class VendorOrderScopingTest extends TestCase
 
         $response->assertOk();
 
-        $returnedIds = collect($response->json('data'))->pluck('id')->map(fn ($id) => (int) $id);
+        $returnedIds = collect($response->json('data.data'))->pluck('id')->map(fn ($id) => (int) $id);
 
         // Still scoped to vendor A's own orders — the controller merges its
         // derived tenantId/vendorId last, so caller input cannot widen it.
