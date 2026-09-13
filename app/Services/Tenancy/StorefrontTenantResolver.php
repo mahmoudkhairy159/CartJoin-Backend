@@ -38,6 +38,28 @@ final readonly class StorefrontTenantResolver
             );
         }
 
+        // The public storefront routes are guard-free, so a tenant-admin or
+        // vendor-admin token reaches them too. Their own `tenant_id` is the
+        // only scope such a token can name, and without reading it the
+        // request had no header and no subdomain to resolve from and
+        // answered 404. Visibility stays the public one: the surface passed
+        // to the status policy is still STOREFRONT_PUBLIC.
+        foreach (['tenant-api', 'vendor-api'] as $guard) {
+            if (! Auth::guard($guard)->check()) {
+                continue;
+            }
+
+            $tenantId = Auth::guard($guard)->user()->tenant_id ?? null;
+
+            if ($tenantId !== null) {
+                return $this->context->resolve(
+                    (int) $tenantId,
+                    Surface::STOREFRONT_PUBLIC,
+                    $request->route()?->getName(),
+                );
+            }
+        }
+
         $routeName = $request->route()?->getName();
         $headerTenantId = $this->strictHeaderTenantId($request);
         $subdomain = $this->subdomain($request);
