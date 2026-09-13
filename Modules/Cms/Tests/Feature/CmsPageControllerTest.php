@@ -56,8 +56,17 @@ class CmsPageControllerTest extends CmsTestCase
             ]))
             ->assertCreated();
 
-        $this->assertDatabaseMissing('cms_pages', ['tenant_id' => $this->tenantB->id]);
-        $this->assertDatabaseHas('cms_pages', ['tenant_id' => $this->tenantA->id]);
+        // Every tenant is provisioned with default pages, so tenant B has
+        // rows of its own — what must not have happened is *this* page
+        // landing there.
+        $this->assertDatabaseMissing('cms_pages', [
+            'tenant_id' => $this->tenantB->id,
+            'slug' => 'about-us',
+        ]);
+        $this->assertDatabaseHas('cms_pages', [
+            'tenant_id' => $this->tenantA->id,
+            'slug' => 'about-us',
+        ]);
     }
 
     public function test_tenant_store_cannot_publish_directly(): void
@@ -349,16 +358,18 @@ class CmsPageControllerTest extends CmsTestCase
     public function test_translated_slug_is_derived_from_the_title_when_omitted(): void
     {
         $this->actingAs($this->tenantAdminA, 'tenant-api')
+            // Not `terms`: provisioning already gave the tenant a page under
+            // that slug, and the uniqueness rule rejects a second one.
             ->postJson('/api/tenant/v1/cms/pages', [
-                'slug' => 'terms',
-                'en' => ['title' => 'Terms And Conditions'],
+                'slug' => 'shipping-terms',
+                'en' => ['title' => 'Shipping Terms And Conditions'],
                 'ar' => ['title' => 'الشروط والأحكام'],
             ])
             ->assertCreated();
 
         $this->assertDatabaseHas('cms_page_translations', [
             'locale' => 'en',
-            'slug' => 'terms-and-conditions',
+            'slug' => 'shipping-terms-and-conditions',
         ]);
     }
 

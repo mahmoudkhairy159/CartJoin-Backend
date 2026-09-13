@@ -111,6 +111,8 @@ final class PersonalizedTest extends TestCase
             'shipping_status' => 'delivered',
             'subtotal' => count($productIds) * 5,
             'grand_total' => count($productIds) * 5,
+            // NOT NULL with no default on a raw insert.
+            'payable_total' => count($productIds) * 5,
             'placed_at' => now(),
             'created_at' => now(),
             'updated_at' => now(),

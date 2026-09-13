@@ -126,7 +126,11 @@ class RecommendationEligibilityChecker
                     ->where('tv.tenant_id', '=', $tenantId);
             })
             ->whereIn('p.id', $ids)
-            ->pluck('vendor_id', 'p.id'); // [product_id => vendor_id|null]
+            // Qualified: `vendor_id` exists on products, vendors and
+            // tenant_vendors, so the bare column made the whole query fail
+            // with "ambiguous column name" and every curated recommendation
+            // 500'd.
+            ->pluck('p.vendor_id', 'p.id'); // [product_id => vendor_id|null]
 
         return $rows
             ->filter(function ($vendorId) use ($tenantId) {

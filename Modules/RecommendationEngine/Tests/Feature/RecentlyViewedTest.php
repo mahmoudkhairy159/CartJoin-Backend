@@ -17,13 +17,27 @@ use Tests\TestCase;
  * US2 — recently viewed (Redis, guest-aware). Covers dedupe, cap, and
  * tenant/session namespacing (no cross-tenant signal leakage).
  *
- * Per project policy, tests are written but NOT executed without confirmation.
- * Requires a Redis backend (or Redis fake) — the array cache store does not
- * serve the Redis list primitives the service uses.
+ * Requires a Redis backend — the array cache store does not serve the Redis
+ * list primitives the service uses, so the case is skipped without one.
  */
 final class RecentlyViewedTest extends TestCase
 {
     use RefreshDatabase;
+
+    /**
+     * This rail is the one place the service talks to Redis directly — list
+     * primitives (LPUSH/LREM/LTRIM) the array store cannot stand in for. With
+     * no phpredis extension the whole case is meaningless rather than
+     * failing, so it is skipped; everywhere Redis exists it runs.
+     */
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        if (! extension_loaded('redis')) {
+            $this->markTestSkipped('The recently-viewed rail needs the phpredis extension.');
+        }
+    }
 
     public function test_repeated_views_do_not_duplicate_and_guest_sessions_are_separate(): void
     {

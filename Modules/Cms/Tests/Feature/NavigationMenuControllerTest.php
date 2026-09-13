@@ -75,7 +75,12 @@ class NavigationMenuControllerTest extends CmsTestCase
             ]))
             ->assertCreated();
 
-        $this->assertDatabaseMissing('navigation_menus', ['tenant_id' => $this->tenantB->id]);
+        // Provisioning gives every tenant a main menu, so tenant B has one of
+        // its own; the menu created here must not be among them.
+        $this->assertDatabaseMissing('navigation_menus', [
+            'tenant_id' => $this->tenantB->id,
+            'location' => 'header',
+        ]);
     }
 
     public function test_tenant_index_lists_only_own_menus(): void
@@ -91,7 +96,9 @@ class NavigationMenuControllerTest extends CmsTestCase
             'location'
         );
 
-        $this->assertEquals(['footer'], $locations);
+        // `main` is the provisioned default; `footer` is this case's own.
+        $this->assertContains('footer', $locations);
+        $this->assertNotContains('header', $locations);
     }
 
     public function test_tenant_show_returns_items_in_configured_order(): void

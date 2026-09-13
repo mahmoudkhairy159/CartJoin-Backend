@@ -56,8 +56,26 @@ class ProductObserver
 
         if ($product->status === ProductStatus::ACTIVE && $product->published_at !== null) {
             Event::dispatch(new ProductPublished($product));
-        } elseif (ProductStatus::tryFrom($product->getOriginal('status')) === ProductStatus::ACTIVE) {
+            // getOriginal() applies the model's casts, so it hands back a
+            // ProductStatus, not the int tryFrom() wants — passing it through
+            // raised a TypeError and every status change away from ACTIVE
+            // crashed instead of dispatching ProductUnpublished.
+        } elseif ($this->originalStatus($product) === ProductStatus::ACTIVE) {
             Event::dispatch(new ProductUnpublished($product));
         }
+    }
+
+    /**
+     * The status the product held before this update, as an enum.
+     */
+    private function originalStatus(Product $product): ?ProductStatus
+    {
+        $original = $product->getOriginal('status');
+
+        if ($original instanceof ProductStatus) {
+            return $original;
+        }
+
+        return $original === null ? null : ProductStatus::tryFrom((int) $original);
     }
 }

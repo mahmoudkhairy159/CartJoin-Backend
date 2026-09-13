@@ -2,6 +2,9 @@
 
 namespace Modules\RecommendationEngine\App\Providers;
 
+use Modules\Product\App\Events\ProductPublished;
+use Modules\Product\App\Events\ProductUnpublished;
+use Modules\RecommendationEngine\App\Listeners\FlushRecommendationsOnCatalogChange;
 use Illuminate\Foundation\Support\Providers\EventServiceProvider as ServiceProvider;
 
 class EventServiceProvider extends ServiceProvider
@@ -11,7 +14,11 @@ class EventServiceProvider extends ServiceProvider
      *
      * @var array<string, array<int, string>>
      */
-    protected $listen = [];
+    protected $listen = [
+        // A catalog change invalidates every cached rail for that tenant.
+        ProductPublished::class => [FlushRecommendationsOnCatalogChange::class],
+        ProductUnpublished::class => [FlushRecommendationsOnCatalogChange::class],
+    ];
 
     /**
      * Indicates if events should be discovered.

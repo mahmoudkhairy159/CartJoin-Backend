@@ -10,6 +10,7 @@ use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\App;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Redis;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
 use Modules\BaseModule\App\Services\BaseService;
@@ -80,7 +81,7 @@ class RecommendationService extends BaseService implements RecommendationService
 
         $cacheKey = $this->cacheKey('related', $tenantId, "p{$productId}:pl".($placement?->value ?? 'any').":lim{$limit}");
 
-        return Cache::remember($cacheKey, $this->ttl('related'), function () use ($productId, $tenantId, $placement, $limit, $buffer) {
+        return $this->rememberRail($cacheKey, $tenantId, $this->ttl('related'), function () use ($productId, $tenantId, $placement, $limit, $buffer) {
             // Curated pins first (placement-specific or any-placement).
             $pinnedRows = ProductRelation::where('tenant_id', $tenantId)
                 ->where('product_id', $productId)
@@ -125,7 +126,7 @@ class RecommendationService extends BaseService implements RecommendationService
         $buffer = $limit * (int) config('recommendationengine.recommendations.cache.candidate_buffer', 3);
         $cacheKey = $this->cacheKey('frequently_bought', $tenantId, "p{$productId}:lim{$limit}");
 
-        return Cache::remember($cacheKey, $this->ttl('frequently_bought'), function () use ($productId, $tenantId, $limit, $buffer) {
+        return $this->rememberRail($cacheKey, $tenantId, $this->ttl('frequently_bought'), function () use ($productId, $tenantId, $limit, $buffer) {
             $rows = ProductRelation::where('tenant_id', $tenantId)
                 ->where('product_id', $productId)
                 ->where('type', ProductRelationType::FREQUENTLY_BOUGHT)
@@ -152,7 +153,7 @@ class RecommendationService extends BaseService implements RecommendationService
         $buffer = $limit * (int) config('recommendationengine.recommendations.cache.candidate_buffer', 3);
         $cacheKey = $this->cacheKey('trending', $tenantId, "lim{$limit}");
 
-        return Cache::remember($cacheKey, $this->ttl('trending'), function () use ($tenantId, $limit, $buffer) {
+        return $this->rememberRail($cacheKey, $tenantId, $this->ttl('trending'), function () use ($tenantId, $limit, $buffer) {
             $rows = DB::table('recommendation_rankings')
                 ->where('tenant_id', $tenantId)
                 ->where('rail', RecommendationRail::TRENDING->value)
@@ -181,7 +182,7 @@ class RecommendationService extends BaseService implements RecommendationService
         $key = $this->recentlyViewedKey($tenantId, $userId, $sessionId);
 
         // Redis LPUSH keeps newest first at index 0; display newest-first as-is.
-        $ids = collect(Redis::lrange($key ?? '', 0, $limit * 3))
+        $ids = collect($this->recentlyViewedIds($key, $limit * 3))
             ->filter()
             ->map(fn ($v) => (int) $v)
             ->values();
@@ -209,7 +210,7 @@ class RecommendationService extends BaseService implements RecommendationService
         $historyDays = (int) config('recommendationengine.recommendations.windows.personalized_history', 365);
         $cacheKey = $this->cacheKey('personalized', $tenantId, "u{$userId}:lim{$limit}");
 
-        return Cache::remember($cacheKey, $this->ttl('personalized'), function () use ($userId, $tenantId, $limit, $buffer, $historyDays) {
+        return $this->rememberRail($cacheKey, $tenantId, $this->ttl('personalized'), function () use ($userId, $tenantId, $limit, $buffer, $historyDays) {
             $purchasedProductIds = $this->userPurchasedProductIds($userId, $tenantId, $historyDays);
 
             // Taste profile: categories the user has bought into.
@@ -258,7 +259,7 @@ class RecommendationService extends BaseService implements RecommendationService
         $buffer = $limit * (int) config('recommendationengine.recommendations.cache.candidate_buffer', 3);
         $cacheKey = $this->cacheKey('bestseller', $tenantId, "c{$categoryId}:lim{$limit}");
 
-        return Cache::remember($cacheKey, $this->ttl('bestseller'), function () use ($tenantId, $categoryId, $limit, $buffer) {
+        return $this->rememberRail($cacheKey, $tenantId, $this->ttl('bestseller'), function () use ($tenantId, $categoryId, $limit, $buffer) {
             $rows = DB::table('recommendation_rankings')
                 ->where('tenant_id', $tenantId)
                 ->where('rail', RecommendationRail::BESTSELLER->value)
@@ -291,11 +292,16 @@ class RecommendationService extends BaseService implements RecommendationService
         $cap = (int) config('recommendationengine.recommendations.recently_viewed.cap', 50);
         $ttl = (int) config('recommendationengine.recommendations.recently_viewed.ttl', 30 * 24 * 60 * 60);
 
-        // Dedupe (remove any existing entry) then push newest first, cap, refresh TTL.
-        Redis::lrem($key, 0, $productId);
-        Redis::lpush($key, $productId);
-        Redis::ltrim($key, 0, $cap - 1);
-        Redis::expire($key, $ttl);
+        // Dedupe (remove any existing entry) then push newest first, cap,
+        // refresh TTL. Recently-viewed is a nicety: if Redis is unreachable
+        // the view simply is not recorded, rather than the storefront
+        // request failing on it.
+        $this->withRedis(function () use ($key, $productId, $cap, $ttl): void {
+            Redis::lrem($key, 0, $productId);
+            Redis::lpush($key, $productId);
+            Redis::ltrim($key, 0, $cap - 1);
+            Redis::expire($key, $ttl);
+        });
     }
 
     public function recordImpression(int $productId, int $tenantId, RecommendationRail $rail, string $event = 'impression'): void
@@ -310,7 +316,7 @@ class RecommendationService extends BaseService implements RecommendationService
 
     public function pin(int $productId, int $relatedProductId, int $tenantId, ?RecommendationPlacement $placement = null, int $sortOrder = 0): ProductRelation
     {
-        return DB::transaction(function () use ($productId, $relatedProductId, $tenantId, $placement, $sortOrder) {
+        $relation = DB::transaction(function () use ($productId, $relatedProductId, $tenantId, $placement, $sortOrder) {
             return ProductRelation::updateOrCreate(
                 [
                     'tenant_id' => $tenantId,
@@ -325,6 +331,10 @@ class RecommendationService extends BaseService implements RecommendationService
                 ],
             );
         });
+
+        $this->flushForTenant($tenantId);
+
+        return $relation;
     }
 
     public function unpin(int $productId, int $relatedProductId, int $tenantId, ?RecommendationPlacement $placement = null): void
@@ -337,11 +347,13 @@ class RecommendationService extends BaseService implements RecommendationService
                 ->when($placement, fn ($q) => $q->where('placement', $placement->value))
                 ->delete();
         });
+
+        $this->flushForTenant($tenantId);
     }
 
     public function exclude(int $productId, RecommendationExclusionScope $scope, int $tenantId): RecommendationExclusion
     {
-        return DB::transaction(function () use ($productId, $scope, $tenantId) {
+        $exclusion = DB::transaction(function () use ($productId, $scope, $tenantId) {
             return RecommendationExclusion::updateOrCreate(
                 [
                     'tenant_id' => $tenantId,
@@ -350,6 +362,10 @@ class RecommendationService extends BaseService implements RecommendationService
                 ],
             );
         });
+
+        $this->flushForTenant($tenantId);
+
+        return $exclusion;
     }
 
     public function removeExclusion(int $productId, RecommendationExclusionScope $scope, int $tenantId): void
@@ -360,6 +376,8 @@ class RecommendationService extends BaseService implements RecommendationService
                 ->where('scope', $scope->value)
                 ->delete();
         });
+
+        $this->flushForTenant($tenantId);
     }
 
     public function listExclusions(int $tenantId): Collection
@@ -439,8 +457,13 @@ class RecommendationService extends BaseService implements RecommendationService
             ->values()
             ->map(fn (Product $p) => [
                 'id' => $p->id,
-                'name' => $p->translate?->name ?? $p->translation?->name,
-                'slug' => $p->translate?->slug ?? $p->slug,
+                // `translate` is astrotomic's *method*, not an attribute:
+                // reading it as a property made Eloquent look for a relation
+                // of that name and throw "must return a relationship
+                // instance", so every curated recommendation payload died
+                // here. `translation` is the accessor for the active locale.
+                'name' => $p->translation?->name,
+                'slug' => $p->translation?->slug ?? $p->slug,
                 'price' => $this->minActivePrice($p),
                 'image' => $p->image_url ?? $p->image,
                 'score' => $scores->has($p->id) ? (float) $scores->get($p->id) : null,
@@ -457,6 +480,54 @@ class RecommendationService extends BaseService implements RecommendationService
         return $variant?->price;
     }
 
+
+    /**
+     * Cache one rail's result and record its key against the tenant.
+     *
+     * Curation writes (pin/unpin/exclude/removeExclusion) have to be visible
+     * on the next request — they used to leave the cached rails in place, so
+     * an excluded product kept being served until the TTL expired. The keys
+     * are registered here and forgotten by flushForTenant().
+     *
+     * @param  \Closure(): \Illuminate\Support\Collection  $callback
+     */
+    protected function rememberRail(string $cacheKey, int $tenantId, int $ttl, \Closure $callback): Collection
+    {
+        $registryKey = $this->cacheRegistryKey($tenantId);
+        $keys = Cache::get($registryKey, []);
+
+        if (! is_array($keys)) {
+            $keys = [];
+        }
+
+        if (! in_array($cacheKey, $keys, true)) {
+            $keys[] = $cacheKey;
+            Cache::put($registryKey, $keys, $this->ttl('related') * 2);
+        }
+
+        return Cache::remember($cacheKey, $ttl, $callback);
+    }
+
+    protected function cacheRegistryKey(int $tenantId): string
+    {
+        return "rec:{$tenantId}:keys";
+    }
+
+    /**
+     * Drop every cached rail for one tenant. Called after any curation write.
+     */
+    public function flushForTenant(int $tenantId): void
+    {
+        $registryKey = $this->cacheRegistryKey($tenantId);
+        $keys = Cache::get($registryKey, []);
+
+        foreach (is_array($keys) ? $keys : [] as $key) {
+            Cache::forget($key);
+        }
+
+        Cache::forget($registryKey);
+    }
+
     protected function cacheKey(string $rail, int $tenantId, string $paramHash): string
     {
         $locale = App::getLocale();
@@ -467,6 +538,47 @@ class RecommendationService extends BaseService implements RecommendationService
     protected function ttl(string $rail): int
     {
         return (int) config("recommendationengine.recommendations.cache.ttls.{$rail}", 30 * 60);
+    }
+
+
+    /**
+     * The recently-viewed product ids held in Redis, newest first.
+     *
+     * Redis backs this one rail only. An unreachable (or absent) Redis used
+     * to surface as a 500 from every storefront recommendation endpoint,
+     * including the ones that do not need it at all; it now degrades to "no
+     * recent views".
+     *
+     * @return array<int, string>
+     */
+    protected function recentlyViewedIds(?string $key, int $count): array
+    {
+        if ($key === null) {
+            return [];
+        }
+
+        return $this->withRedis(static fn (): array => Redis::lrange($key, 0, $count)) ?? [];
+    }
+
+    /**
+     * Run a Redis call, swallowing a connection failure.
+     *
+     * @template T
+     *
+     * @param  \Closure(): T  $callback
+     * @return T|null
+     */
+    protected function withRedis(\Closure $callback)
+    {
+        try {
+            return $callback();
+        } catch (\Throwable $e) {
+            Log::warning('Recommendations: Redis unavailable, recently-viewed skipped.', [
+                'error' => $e->getMessage(),
+            ]);
+
+            return null;
+        }
     }
 
     protected function recentlyViewedKey(int $tenantId, ?int $userId, ?string $sessionId): ?string
@@ -509,7 +621,7 @@ class RecommendationService extends BaseService implements RecommendationService
     {
         // Recently-viewed categories.
         $rvKey = $this->recentlyViewedKey($tenantId, $userId, null);
-        $recentProductIds = collect(Redis::lrange($rvKey ?? '', 0, $buffer))
+        $recentProductIds = collect($this->recentlyViewedIds($rvKey, $buffer))
             ->map(fn ($v) => (int) $v);
 
         $categoryIds = DB::table('product_category as pc')

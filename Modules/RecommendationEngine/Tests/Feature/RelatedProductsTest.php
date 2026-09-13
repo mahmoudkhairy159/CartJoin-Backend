@@ -34,7 +34,9 @@ final class RelatedProductsTest extends TestCase
         $pinned = $this->publishedProduct($tenant->id);   // pinned, sort_order 0
 
         DB::table('product_relations')->insert([
-            ['tenant_id' => $tenant->id, 'product_id' => $subject->id, 'related_product_id' => $computed->id, 'type' => ProductRelationType::SIMILAR->value, 'score' => 0.99, 'sort_order' => 0, 'created_at' => now(), 'updated_at' => now()],
+            // Both rows need the same columns: a batch insert cannot have one
+            // row carrying `placement` and the other not.
+            ['tenant_id' => $tenant->id, 'product_id' => $subject->id, 'related_product_id' => $computed->id, 'type' => ProductRelationType::SIMILAR->value, 'score' => 0.99, 'sort_order' => 0, 'placement' => null, 'created_at' => now(), 'updated_at' => now()],
             ['tenant_id' => $tenant->id, 'product_id' => $subject->id, 'related_product_id' => $pinned->id, 'type' => ProductRelationType::CURATED->value, 'score' => 1.0, 'sort_order' => 0, 'placement' => RecommendationPlacement::PRODUCT_PAGE->value, 'created_at' => now(), 'updated_at' => now()],
         ]);
 
