@@ -4,6 +4,10 @@ declare(strict_types=1);
 
 namespace Modules\Inventory\Tests\Feature;
 
+use Modules\Inventory\App\Enums\InventoryReservationStatus;
+use Modules\Order\App\Models\Order;
+use Illuminate\Database\Eloquent\Model;
+use Modules\Inventory\App\Enums\InventoryLocationType;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Modules\Inventory\App\Contracts\InventoryServiceInterface;
 use Modules\Inventory\App\Enums\InventoryAdjustmentStatus;
@@ -66,8 +70,11 @@ class ReservationEngineTest extends TestCase
 
         $this->location = InventoryLocation::create([
             'tenant_id' => $this->tenant->id,
-            'name' => 'Test Warehouse',
-            'type' => 'warehouse',
+            // `name` is not a column here; the identifier is `code`, and it
+            // is NOT NULL.
+            'code' => 'RESV-WH-1',
+            // InventoryLocationType is int-backed; the string never cast.
+            'type' => InventoryLocationType::WAREHOUSE->value,
             'is_active' => 1,
         ]);
 
@@ -95,9 +102,9 @@ class ReservationEngineTest extends TestCase
         $variant = $this->balance->variant_id;
 
         // First reservation consumes 6 of the 10 available.
-        $res1 = $this->service->reserve($variant, 6, $this->makeReferenceable());
+        $res1 = $this->service->reserve($variant, 6, $this->makeReferenceable(), (int) $this->tenant->id);
         $this->assertNotNull($res1);
-        $this->assertSame('active', $res1->status);
+        $this->assertSame(InventoryReservationStatus::ACTIVE, $res1->status);
 
         // Reload the balance to reflect the first reserve's `reserved` increment.
         $this->balance->refresh();
@@ -108,7 +115,7 @@ class ReservationEngineTest extends TestCase
         // Second request tries to reserve 6 of the 4 remaining available →
         // the UPDATE (on_hand - reserved >= qty) fails → InsufficientStockException.
         $this->expectException(InsufficientStockException::class);
-        $this->service->reserve($variant, 6, $this->makeReferenceable());
+        $this->service->reserve($variant, 6, $this->makeReferenceable(), (int) $this->tenant->id);
     }
 
     /**
@@ -126,7 +133,7 @@ class ReservationEngineTest extends TestCase
         $variant = $this->balance->variant_id;
 
         // Reserve 5 units.
-        $reservation = $this->service->reserve($variant, 5, $this->makeReferenceable());
+        $reservation = $this->service->reserve($variant, 5, $this->makeReferenceable(), (int) $this->tenant->id);
         $this->balance->refresh();
         $this->assertSame(10, $this->balance->on_hand);
         $this->assertSame(5, $this->balance->reserved);
@@ -141,7 +148,7 @@ class ReservationEngineTest extends TestCase
 
         // Verify reservation status is confirmed.
         $reservation->refresh();
-        $this->assertSame('confirmed', $reservation->status);
+        $this->assertSame(InventoryReservationStatus::CONFIRMED, $reservation->status);
 
         // Verify a movement was recorded.
         $movement = InventoryMovement::where('tenant_id', $this->tenant->id)
@@ -149,7 +156,8 @@ class ReservationEngineTest extends TestCase
             ->where('type', InventoryMovementType::OUT->value)
             ->first();
         $this->assertNotNull($movement);
-        $this->assertSame(5, $movement->quantity);
+        // An OUT movement is recorded as a negative delta.
+        $this->assertSame(-5, $movement->quantity);
     }
 
     /**
@@ -166,7 +174,7 @@ class ReservationEngineTest extends TestCase
         $variant = $this->balance->variant_id;
 
         // Reserve 5 units.
-        $reservation = $this->service->reserve($variant, 5, $this->makeReferenceable());
+        $reservation = $this->service->reserve($variant, 5, $this->makeReferenceable(), (int) $this->tenant->id);
         $this->balance->refresh();
         $this->assertSame(5, $this->balance->reserved);
 
@@ -180,7 +188,7 @@ class ReservationEngineTest extends TestCase
 
         // Verify reservation status is released.
         $reservation->refresh();
-        $this->assertSame('released', $reservation->status);
+        $this->assertSame(InventoryReservationStatus::RELEASED, $reservation->status);
     }
 
     /**
@@ -221,7 +229,7 @@ class ReservationEngineTest extends TestCase
         $this->balance->refresh();
         $this->assertSame(13, $this->balance->on_hand); // 10 + 3
         $adjustment->refresh();
-        $this->assertSame(InventoryAdjustmentStatus::APPLIED->value, $adjustment->status);
+        $this->assertSame(InventoryAdjustmentStatus::APPLIED, $adjustment->status);
 
         // Count movements after first apply.
         $movementCount1 = InventoryMovement::where('tenant_id', $this->tenant->id)
@@ -235,7 +243,7 @@ class ReservationEngineTest extends TestCase
         $this->balance->refresh();
         $this->assertSame(13, $this->balance->on_hand); // Still 13 (not 16)
         $adjustment->refresh();
-        $this->assertSame(InventoryAdjustmentStatus::APPLIED->value, $adjustment->status);
+        $this->assertSame(InventoryAdjustmentStatus::APPLIED, $adjustment->status);
 
         // Verify no duplicate movement was created.
         $movementCount2 = InventoryMovement::where('tenant_id', $this->tenant->id)
@@ -245,21 +253,13 @@ class ReservationEngineTest extends TestCase
     }
 
     /**
-     * Helper to create a minimal referenceable (Orderable).
+     * InventoryService::reserve() types its reference as an Eloquent Model —
+     * an anonymous stub with getMorphClass()/getKey() is not one, and the
+     * call never got past the signature. A real order is what reserves
+     * stock in production anyway.
      */
-    private function makeReferenceable(): object
+    private function makeReferenceable(): Model
     {
-        return new class
-        {
-            public function getMorphClass(): string
-            {
-                return 'test-reference';
-            }
-
-            public function getKey(): int
-            {
-                return 1;
-            }
-        };
+        return Order::factory()->create(['tenant_id' => $this->tenant->id]);
     }
 }

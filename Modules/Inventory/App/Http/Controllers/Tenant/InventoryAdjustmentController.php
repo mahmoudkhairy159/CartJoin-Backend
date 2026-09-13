@@ -75,7 +75,7 @@ class InventoryAdjustmentController extends Controller
         if ($ownedCount !== $variantIds->count()) {
             // Anti-enumeration (constitution Principle I): a cross-tenant
             // variant is indistinguishable from a missing one — 404, not 403.
-            return $this->errorResponse(__('inventory::app.not-found'), 404);
+            return $this->errorResponse([], __('inventory::app.not-found'), 404);
         }
 
         $adjustment = DB::transaction(function () use ($request, $tenantId, $user, $location) {

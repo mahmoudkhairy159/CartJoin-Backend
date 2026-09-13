@@ -29,7 +29,7 @@ class InventoryBalanceController extends Controller
         $tenantId = $this->tenantId();
 
         if ($tenantId === null) {
-            return $this->errorResponse(__('inventory::app.not-found'), 404);
+            return $this->errorResponse([], __('inventory::app.not-found'), 404);
         }
 
         $filters = array_merge(

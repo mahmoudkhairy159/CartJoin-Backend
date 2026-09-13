@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace Modules\Inventory\Tests\Feature;
 
+use Modules\Product\App\Models\ProductVariant;
+use Modules\Product\App\Models\Product;
+use Modules\Inventory\App\Enums\InventoryLocationType;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Modules\Inventory\App\Models\InventoryBalance;
 use Modules\Inventory\App\Models\InventoryLocation;
@@ -110,8 +113,10 @@ class VendorInventoryBalanceTest extends TestCase
     {
         $location = InventoryLocation::create([
             'tenant_id' => $tenantId,
-            'name' => 'Warehouse',
-            'type' => 'warehouse',
+            // `name` is not a column here; the identifier is `code`.
+            'code' => 'WH-'.$tenantId.'-'.$variantId,
+            // InventoryLocationType is int-backed; the string never cast.
+            'type' => InventoryLocationType::WAREHOUSE->value,
             'is_active' => 1,
         ]);
 
@@ -122,6 +127,35 @@ class VendorInventoryBalanceTest extends TestCase
             'on_hand' => $onHand,
             'reserved' => 0,
             'low_stock_threshold' => 2,
+        ]);
+    }
+
+
+    /**
+     * A product owned by a vendor in one tenant, and its variant.
+     *
+     * Balances are matched to a vendor through
+     * product_variants -> products.vendor_id, so a bare variant id (these
+     * fixtures used 1 and 9999) belongs to nobody and every vendor-scoped
+     * listing came back empty.
+     */
+    private function createVendorVariant(int $tenantId, ?int $vendorId = null): ProductVariant
+    {
+        $product = Product::create([
+            'tenant_id' => $tenantId,
+            'vendor_id' => $vendorId ?? $this->vendor->id,
+            'type' => 1,
+            'status' => 1,
+            'sku' => 'IDUAL-'.uniqid(),
+            'name' => 'Inventory Product '.uniqid(),
+        ]);
+
+        return ProductVariant::create([
+            'product_id' => $product->id,
+            'tenant_id' => $tenantId,
+            'sku' => 'IDUAL-V-'.uniqid(),
+            'price' => '10.00',
+            'is_active' => 1,
         ]);
     }
 
@@ -197,9 +231,9 @@ class VendorInventoryBalanceTest extends TestCase
         $this->approve($this->tenantA->id);
         $this->approve($this->tenantB->id);
 
-        // Seed balances for this vendor in both tenants (same variant ID for clarity).
-        $this->createLocationAndBalance($this->tenantA->id, 1, 10);
-        $this->createLocationAndBalance($this->tenantB->id, 1, 20);
+        // Seed balances for this vendor's own variants in both tenants.
+        $this->createLocationAndBalance($this->tenantA->id, (int) $this->createVendorVariant($this->tenantA->id)->id, 10);
+        $this->createLocationAndBalance($this->tenantB->id, (int) $this->createVendorVariant($this->tenantB->id)->id, 20);
 
         // Active workspace is Tenant A — only Tenant A's balance must appear.
         $response = $this->actingAs($this->vendorAdmin, 'vendor-api')
@@ -219,8 +253,8 @@ class VendorInventoryBalanceTest extends TestCase
         $this->approve($this->tenantA->id);
         $this->approve($this->tenantB->id);
 
-        $this->createLocationAndBalance($this->tenantA->id, 1, 10);
-        $this->createLocationAndBalance($this->tenantB->id, 1, 20);
+        $this->createLocationAndBalance($this->tenantA->id, (int) $this->createVendorVariant($this->tenantA->id)->id, 10);
+        $this->createLocationAndBalance($this->tenantB->id, (int) $this->createVendorVariant($this->tenantB->id)->id, 20);
 
         // First request: Tenant A.
         $responseA = $this->actingAs($this->vendorAdmin, 'vendor-api')
@@ -243,10 +277,17 @@ class VendorInventoryBalanceTest extends TestCase
     {
         $this->approve($this->tenantA->id);
 
-        // The adjustment endpoint validates that all requested variants are
-        // owned by the vendor in the active tenant (dual-scope ownership check).
-        // Since we don't create any products/variants here, any variant ID is
-        // unowned → 404.
+        // A variant that exists but belongs to a different vendor. An id that
+        // exists nowhere is a 422 from the `exists:` rule, which says nothing
+        // about ownership — the anti-enumeration 404 is about a real row the
+        // caller may not see.
+        $otherVendor = Vendor::create([
+            'slug' => 'other-inventory-vendor',
+            'email' => 'other-inventory@example.test',
+            'phone' => '+6000000051',
+            'is_active' => 1,
+        ]);
+        $foreign = $this->createVendorVariant($this->tenantA->id, (int) $otherVendor->id);
 
         $response = $this->actingAs($this->vendorAdmin, 'vendor-api')
             ->withHeader('X-Tenant-ID', (string) $this->tenantA->id)
@@ -254,7 +295,7 @@ class VendorInventoryBalanceTest extends TestCase
             ->postJson('/api/vendor/v1/inventory/adjustments', [
                 'reason' => 'Damage',
                 'items' => [
-                    ['variant_id' => 9999, 'quantity_change' => -5],
+                    ['variant_id' => (int) $foreign->id, 'quantity_change' => -5],
                 ],
             ]);
 
@@ -267,9 +308,9 @@ class VendorInventoryBalanceTest extends TestCase
         $this->approve($this->tenantA->id);
         $this->approve($this->tenantB->id);
 
-        // Even if a variant exists in Tenant B, the active workspace (Tenant A)
-        // adjustment must return 404 if the variant doesn't exist there, or if
-        // it exists but is not owned by this vendor.
+        // The vendor's own variant, but in Tenant B: from the Tenant A
+        // workspace it is out of scope and must read as missing.
+        $inTenantB = $this->createVendorVariant($this->tenantB->id);
 
         $response = $this->actingAs($this->vendorAdmin, 'vendor-api')
             ->withHeader('X-Tenant-ID', (string) $this->tenantA->id)
@@ -277,7 +318,7 @@ class VendorInventoryBalanceTest extends TestCase
             ->postJson('/api/vendor/v1/inventory/adjustments', [
                 'reason' => 'Recount',
                 'items' => [
-                    ['variant_id' => 9998, 'quantity_change' => 2],
+                    ['variant_id' => (int) $inTenantB->id, 'quantity_change' => 2],
                 ],
             ]);
 

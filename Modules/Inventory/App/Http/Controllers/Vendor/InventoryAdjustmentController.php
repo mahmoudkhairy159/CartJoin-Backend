@@ -35,7 +35,7 @@ class InventoryAdjustmentController extends Controller
         $tenantId = $this->resolvedTenantId();
 
         if ($tenantId === null) {
-            return $this->errorResponse(__('inventory::app.not-found'), 404);
+            return $this->errorResponse([], __('inventory::app.not-found'), 404);
         }
 
         $vendor = Auth::guard('vendor-api')->user();
@@ -53,7 +53,7 @@ class InventoryAdjustmentController extends Controller
             ->count();
 
         if ($ownedCount !== $variantIds->count()) {
-            return $this->errorResponse(__('inventory::app.not-found'), 404);
+            return $this->errorResponse([], __('inventory::app.not-found'), 404);
         }
 
         $adjustment = DB::transaction(function () use ($request, $tenantId, $vendor, $location) {
