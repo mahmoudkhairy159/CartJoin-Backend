@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Loyalty\App\Http\Controllers\Tenant;
 
+use App\Support\FilterKeys;
 use App\Contracts\Tenancy\TenantContextInterface;
 use App\Http\Controllers\Controller;
 use App\Traits\ApiResponseTrait;
@@ -32,7 +33,7 @@ final class LoyaltyAccountController extends Controller
     public function index(Request $request): JsonResponse
     {
         return $this->successResponse(
-            $this->accounts->listAccounts($this->tenantId($request), $request->all(), (int) $request->integer('per_page', 15))
+            $this->accounts->listAccounts($this->tenantId($request), FilterKeys::normalize($request->all()), (int) $request->integer('per_page', 15))
         );
     }
 

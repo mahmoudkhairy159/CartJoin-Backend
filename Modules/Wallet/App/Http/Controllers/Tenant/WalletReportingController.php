@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Wallet\App\Http\Controllers\Tenant;
 
+use App\Support\FilterKeys;
 use App\Contracts\Tenancy\TenantContextInterface;
 use App\Http\Controllers\Controller;
 use App\Traits\ApiResponseTrait;
@@ -35,7 +36,7 @@ final class WalletReportingController extends Controller
     public function cases(Request $request): JsonResponse
     {
         return $this->successResponse(
-            $this->reporting->listCases($this->tenantId($request), $request->only(['search', 'status', 'severity', 'case_type', 'page', 'per_page'])),
+            $this->reporting->listCases($this->tenantId($request), FilterKeys::normalize($request->only(['search', 'status', 'severity', 'case_type', 'caseType', 'page', 'per_page']))),
             __('wallet::app.reconciliation-cases-retrieved')
         );
     }

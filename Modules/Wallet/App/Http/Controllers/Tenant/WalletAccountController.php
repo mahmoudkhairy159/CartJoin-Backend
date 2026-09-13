@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Wallet\App\Http\Controllers\Tenant;
 
+use App\Support\FilterKeys;
 use App\Contracts\Tenancy\TenantContextInterface;
 use App\Http\Controllers\Controller;
 use App\Traits\ApiResponseTrait;
@@ -34,7 +35,7 @@ final class WalletAccountController extends Controller
     public function index(Request $request): JsonResponse
     {
         return $this->successResponse(
-            $this->accountService->listAccounts($this->tenantId($request), $request->only(['currency_id', 'status', 'search', 'page', 'per_page'])),
+            $this->accountService->listAccounts($this->tenantId($request), FilterKeys::normalize($request->only(['currency_id', 'currencyId', 'status', 'search', 'page', 'per_page']))),
             __('wallet::app.accounts-retrieved')
         );
     }
@@ -50,7 +51,7 @@ final class WalletAccountController extends Controller
     public function ledger(Request $request, string $account): JsonResponse
     {
         return $this->successResponse(
-            $this->accountService->showLedger($this->tenantId($request), $account, $request->only(['entry_type', 'date_from', 'date_to', 'page', 'per_page'])),
+            $this->accountService->showLedger($this->tenantId($request), $account, FilterKeys::normalize($request->only(['entry_type', 'entryType', 'date_from', 'dateFrom', 'date_to', 'dateTo', 'page', 'per_page']))),
             __('wallet::app.ledger-retrieved')
         );
     }
