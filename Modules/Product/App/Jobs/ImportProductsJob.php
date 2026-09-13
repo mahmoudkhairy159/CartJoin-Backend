@@ -24,7 +24,6 @@ class ImportProductsJob implements ShouldQueue
      */
     public int $chunkSize = 500;
 
-    public string $queue = 'imports';
 
     public function __construct(
         public string $filePath,
@@ -32,6 +31,9 @@ class ImportProductsJob implements ShouldQueue
         int $chunkSize = 500,
         public bool $override = true,
     ) {
+        // $queue cannot be a property: redeclaring Queueable's is an
+        // incompatible trait composition that fatals on class load.
+        $this->onQueue('imports');
         $this->chunkSize = max(100, $chunkSize);
     }
 

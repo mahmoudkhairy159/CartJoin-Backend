@@ -32,7 +32,6 @@ final class ExportVendorAdminsJob implements RunsWithoutTenancy, ShouldQueue
 
     public int $tries = 2;
 
-    public string $queue = 'exports';
 
     public function __construct(
         private readonly array $filters,

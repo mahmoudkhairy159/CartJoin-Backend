@@ -34,7 +34,6 @@ final class ImportVendorScopedAdminsJob implements RunsWithoutTenancy, ShouldQue
 
     public int $maxExceptions = 3;
 
-    public string $queue = 'imports';
 
     public function __construct(
         private readonly string $filePath,

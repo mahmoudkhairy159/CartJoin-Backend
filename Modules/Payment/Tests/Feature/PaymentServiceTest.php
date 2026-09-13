@@ -9,6 +9,7 @@ use Tests\Support\Tenancy\ActsWithinTenantContext;
 use Modules\Invoice\App\Contracts\PaymentInitiatorInterface;
 use Modules\Invoice\App\DTOs\PaymentInitiationResult;
 use Modules\Invoice\App\Enums\InvoiceStatus;
+use Modules\Currency\App\Models\Currency;
 use Modules\Invoice\App\Models\Invoice;
 use Modules\Order\App\Enums\PaymentStatus as OrderPaymentStatus;
 use Modules\Order\App\Models\Order;
@@ -273,12 +274,17 @@ class PaymentServiceTest extends TestCase
             'is_active' => true,
         ]);
 
+        // A real non-EGP currency row: an id that resolves to no currency at
+        // all falls back to 'EGP' in resolveInvoiceCurrencyCode(), which is
+        // exactly the case that does NOT mismatch.
+        $usd = Currency::factory()->usd()->create();
+
         $order = Order::factory()->create([
             'tenant_id' => $this->tenantId,
             'grand_total' => '100.00',
-            'currency_id' => 999, // A currency that resolves to non-EGP code
+            'currency_id' => $usd->id,
         ]);
-        $invoice = $this->createInvoiceForOrder($order, '100.00', 999);
+        $invoice = $this->createInvoiceForOrder($order, '100.00', (int) $usd->id);
 
         $this->expectException(CurrencyMismatchException::class);
         $this->paymentService->initiate($invoice);

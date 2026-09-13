@@ -129,10 +129,16 @@ class WebhookProcessingTest extends TestCase
 
         // A replay is a successful no-op, not a rejection.
         $this->assertTrue($accepted);
-        $this->assertEquals(1, PaymentEvent::where('idempotency_key', 'paymob:webhook-123')->count());
+        $this->assertEquals(1, PaymentEvent::where('idempotency_key', $this->expectedIdempotencyKey())->count());
     }
 
-    public function test_idempotency_key_is_provider_colon_event_id(): void
+    /**
+     * The key is `{tenant}:{provider}:{provider_event_id}` — tenant-prefixed,
+     * so two tenants replaying the same provider event id cannot collide —
+     * and the provider event id is the transaction's own id off `obj`, not
+     * the envelope's.
+     */
+    public function test_idempotency_key_is_tenant_provider_and_event_id(): void
     {
         $this->createOrderWithPaymobPayment('100.00');
         $payload = $this->validPaymobSuccessPayload();
@@ -141,7 +147,12 @@ class WebhookProcessingTest extends TestCase
 
         $event = PaymentEvent::first();
         $this->assertNotNull($event);
-        $this->assertEquals('paymob:webhook-123', $event->idempotency_key);
+        $this->assertEquals($this->expectedIdempotencyKey(), $event->idempotency_key);
+    }
+
+    protected function expectedIdempotencyKey(): string
+    {
+        return $this->tenantId.':paymob:txn-123';
     }
 
     public function test_tenant_id_resolved_from_payment_not_payload(): void
@@ -248,9 +259,14 @@ class WebhookProcessingTest extends TestCase
     {
         $rawBody = json_encode($payload);
 
+        // Paymob does not sign the raw body: it signs the concatenation of a
+        // fixed field list read off `obj`, in order, with no separator
+        // (PaymobGateway::HMAC_FIELDS). Signing the body produced a value the
+        // gateway could never match, so every "valid signature" case here was
+        // silently exercising the rejection path.
         $query = $secret === null
             ? []
-            : ['hmac' => hash_hmac('sha512', $rawBody, $secret)];
+            : ['hmac' => hash_hmac('sha512', $this->paymobSignedPayload($payload['obj'] ?? []), $secret)];
 
         $request = Request::create(
             '/api/webhooks/payments/paymob?'.http_build_query($query),
@@ -289,6 +305,33 @@ class WebhookProcessingTest extends TestCase
         ]);
 
         return $order;
+    }
+
+
+    /**
+     * The exact byte sequence Paymob signs, mirroring
+     * PaymobGateway::concatenateHmacFields().
+     *
+     * @param  array<string, mixed>  $obj
+     */
+    protected function paymobSignedPayload(array $obj): string
+    {
+        $fields = [
+            'amount_cents', 'created_at', 'currency', 'error_occured',
+            'has_parent_transaction', 'id', 'integration_id', 'is_3d_secure',
+            'is_auth', 'is_capture', 'is_refunded', 'is_standalone_payment',
+            'is_voided', 'order.id', 'owner', 'pending', 'source_data.pan',
+            'source_data.sub_type', 'source_data.type', 'success',
+        ];
+
+        $value = '';
+
+        foreach ($fields as $field) {
+            $raw = data_get($obj, $field);
+            $value .= is_bool($raw) ? ($raw ? 'true' : 'false') : (string) ($raw ?? '');
+        }
+
+        return $value;
     }
 
     /**

@@ -23,9 +23,6 @@ final class ImportTenantAdminsJob implements RunsWithoutTenancy, ShouldQueue
 
     public int $tries = 2;
 
-    // ARCH-001: route long-running Excel workbook processing to the dedicated
-    // `imports` queue instead of silently falling back to `default`.
-    public string $queue = 'imports';
 
     public function __construct(
         private readonly string $filePath,

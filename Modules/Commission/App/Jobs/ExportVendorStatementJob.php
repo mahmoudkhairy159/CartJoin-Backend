@@ -21,7 +21,6 @@ class ExportVendorStatementJob implements ShouldQueue
 {
     use Dispatchable, InteractsWithQueue, Queueable, SerializesModels, TenantAwareJob;
 
-    public string $queue = 'exports';
 
     public function __construct(
         public readonly int $tenantId,
@@ -31,7 +30,12 @@ class ExportVendorStatementJob implements ShouldQueue
         public readonly string $to,
         public readonly ?int $actorId = null,
         public readonly ?string $actorType = null,
-    ) {}
+    ) {
+        // The queue cannot be a property: Queueable declares $queue with no
+        // default, and redeclaring it with one is an incompatible trait
+        // composition that fatals on class load under PHP 8.4.
+        $this->onQueue('exports');
+    }
 
     public function handle(VendorStatementQuery $query): void
     {

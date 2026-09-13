@@ -32,18 +32,18 @@ class ProcessPaymentWebhookJob implements ShouldQueue
 
     public int $timeout = 60;
 
-    /**
-     * The queue name — payment state transitions are critical and must not
-     * be delayed behind exports/imports/default traffic.
-     */
-    public string $queue = 'critical';
 
     public function __construct(
         public readonly int $eventId,
         public readonly int $paymentId,
         public readonly array $normalized,
         public readonly int $tenantId,
-    ) {}
+    ) {
+        // The queue cannot be a property: Queueable declares $queue with no
+        // default, and redeclaring it with one is an incompatible trait
+        // composition that fatals on class load under PHP 8.4.
+        $this->onQueue('critical');
+    }
 
     public function handle(PaymentServiceInterface $paymentService): void
     {

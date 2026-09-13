@@ -27,9 +27,6 @@ class ImportVendorAdminsJob implements RunsWithoutTenancy, ShouldQueue
 
     public int $maxExceptions = 3;
 
-    // TENANCY-001/BUG-001: route long-running Excel workbook processing to the
-    // dedicated `imports` queue instead of silently falling back to `default`.
-    public string $queue = 'imports';
 
     public function __construct(
         private readonly string $filePath,
