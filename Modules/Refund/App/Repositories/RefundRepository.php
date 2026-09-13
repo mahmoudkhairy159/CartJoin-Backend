@@ -67,9 +67,21 @@ class RefundRepository extends CustomBaseRepository
      * class from adding a parameter type a concrete parent left untyped
      * (unlike interfaces, this is a hard fatal error, not a lint warning).
      */
+    /**
+     * BaseRepository::updateOne() returns a bool (false when the write
+     * failed), not the model — returning it straight through from a method
+     * typed `: Refund` raised
+     * "Return value must be of type Refund, false returned" and turned
+     * every update into a 500. The row is re-read and returned; a failed
+     * write raises instead of silently reporting success.
+     */
     public function update(array $data, $id): Refund
     {
-        return parent::updateOne($data, (int) $id);
+        if (parent::updateOne($data, (int) $id) === false) {
+            throw new \RuntimeException('Failed to update Refund ['.$id.'].');
+        }
+
+        return Refund::findOrFail((int) $id);
     }
 
     /**

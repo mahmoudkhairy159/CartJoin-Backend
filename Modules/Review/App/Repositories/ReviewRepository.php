@@ -39,9 +39,21 @@ class ReviewRepository extends CustomBaseRepository
      * declares it untyped and PHP forbids a child adding a type a concrete
      * parent left off.
      */
+    /**
+     * BaseRepository::updateOne() returns a bool (false when the write
+     * failed), not the model — returning it straight through from a method
+     * typed `: Review` raised
+     * "Return value must be of type Review, false returned" and turned
+     * every update into a 500. The row is re-read and returned; a failed
+     * write raises instead of silently reporting success.
+     */
     public function update(array $data, $id): Review
     {
-        return parent::updateOne($data, (int) $id);
+        if (parent::updateOne($data, (int) $id) === false) {
+            throw new \RuntimeException('Failed to update Review ['.$id.'].');
+        }
+
+        return Review::findOrFail((int) $id);
     }
 
     // ------------------------------------------------------------------

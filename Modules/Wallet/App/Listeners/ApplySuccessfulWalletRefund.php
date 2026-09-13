@@ -57,7 +57,13 @@ final class ApplySuccessfulWalletRefund implements ShouldQueue
             'cumulative_line_refunded_amount' => (string) ($item->orderItem?->refunded_amount ?? '0.00'),
         ])->all();
 
-        $destination = RefundDestination::tryFrom((int) ($refund->destination ?? 1)) ?? RefundDestination::ORIGINAL_PAYMENT;
+        // Refund::$destination is cast to RefundDestination, so the old
+        // `(int) $refund->destination` raised "Object of class
+        // RefundDestination could not be converted to int" on every
+        // successful wallet refund. Both shapes are accepted here.
+        $destination = $refund->destination instanceof RefundDestination
+            ? $refund->destination
+            : RefundDestination::tryFrom((int) ($refund->destination ?? 1)) ?? RefundDestination::ORIGINAL_PAYMENT;
 
         $this->walletRefund->applySuccessfulRefund(new SuccessfulWalletRefundData(
             tenantId: (int) $refund->tenant_id,

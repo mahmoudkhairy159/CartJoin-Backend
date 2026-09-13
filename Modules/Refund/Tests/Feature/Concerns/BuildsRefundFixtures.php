@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace Modules\Refund\Tests\Feature\Concerns;
 
+use App\Enums\Tenancy\Surface;
+use App\Enums\Tenancy\Origin;
+use App\Contracts\Tenancy\TenantContextInterface;
 use Modules\Invoice\App\Enums\InvoiceStatus;
 use Modules\Invoice\App\Models\Invoice;
 use Modules\Order\App\Enums\PaymentStatus as OrderPaymentStatus;
@@ -26,6 +29,16 @@ trait BuildsRefundFixtures
     {
         $this->tenant = Tenant::factory()->create();
         $this->tenantId = (int) $this->tenant->id;
+
+        // These suites drive the services directly, with no request to run
+        // InitializeCurrentTenant. BaseRepository::updateOne() fails closed
+        // on a missing context (`whereRaw('1 = 0')`), so every write through
+        // it found nothing and reported failure.
+        app(TenantContextInterface::class)->initialize(
+            $this->tenant,
+            Surface::TENANT_ADMIN,
+            Origin::UNIT_OF_WORK,
+        );
     }
 
     protected function createOrder(string $grandTotal, ?int $userId = null, ?int $vendorId = null): Order

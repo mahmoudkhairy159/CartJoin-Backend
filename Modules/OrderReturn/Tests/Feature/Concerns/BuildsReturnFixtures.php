@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace Modules\OrderReturn\Tests\Feature\Concerns;
 
+use App\Enums\Tenancy\Surface;
+use App\Enums\Tenancy\Origin;
+use App\Contracts\Tenancy\TenantContextInterface;
 use Modules\Order\App\Enums\OrderStatus;
 use Modules\Order\App\Enums\PaymentStatus as OrderPaymentStatus;
 use Modules\Order\App\Models\Order;
@@ -28,6 +31,16 @@ trait BuildsReturnFixtures
     {
         $this->tenant = Tenant::factory()->create();
         $this->tenantId = (int) $this->tenant->id;
+
+        // These suites drive the services directly, with no request to run
+        // InitializeCurrentTenant. BaseRepository::updateOne() fails closed
+        // on a missing context (`whereRaw('1 = 0')`), so every write through
+        // it found nothing and reported failure.
+        app(TenantContextInterface::class)->initialize(
+            $this->tenant,
+            Surface::TENANT_ADMIN,
+            Origin::UNIT_OF_WORK,
+        );
     }
 
     /**
