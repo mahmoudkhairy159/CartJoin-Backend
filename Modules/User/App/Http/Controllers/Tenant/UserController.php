@@ -69,6 +69,21 @@ class UserController extends BaseController
         return UserCollection::class;
     }
 
+    /**
+     * @return list<string>
+     */
+    protected function indexSortableColumns(): array
+    {
+        return [
+            ...parent::indexSortableColumns(),
+            'name',
+            'username',
+            'email',
+            'phone',
+            'is_active',
+        ];
+    }
+
     protected function indexWith(): array
     {
         return ['tenant'];

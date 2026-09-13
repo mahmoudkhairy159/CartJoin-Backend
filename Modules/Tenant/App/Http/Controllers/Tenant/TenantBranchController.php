@@ -53,6 +53,18 @@ class TenantBranchController extends BaseController
         return TenantBranchCollection::class;
     }
 
+    /**
+     * @return list<string>
+     */
+    protected function indexSortableColumns(): array
+    {
+        return [
+            ...parent::indexSortableColumns(),
+            'email',
+            'phone',
+        ];
+    }
+
     protected function indexWith(): array
     {
         return [

@@ -43,6 +43,19 @@ class InventoryLocationController extends BaseController
         return InventoryLocationCollection::class;
     }
 
+    /**
+     * @return list<string>
+     */
+    protected function indexSortableColumns(): array
+    {
+        return [
+            ...parent::indexSortableColumns(),
+            'code',
+            'type',
+            'is_active',
+        ];
+    }
+
     protected function indexFilters(Request $request): array
     {
         $tenantId = app(TenantContextInterface::class)->id();

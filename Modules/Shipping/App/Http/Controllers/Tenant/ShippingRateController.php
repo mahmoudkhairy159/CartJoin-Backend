@@ -47,6 +47,17 @@ class ShippingRateController extends BaseController
         return ShippingRateCollection::class;
     }
 
+    /**
+     * @return list<string>
+     */
+    protected function indexSortableColumns(): array
+    {
+        return [
+            ...parent::indexSortableColumns(),
+            'rate',
+        ];
+    }
+
     public function index(Request $request): JsonResponse
     {
         $data = $this->rateService->listForTenant(

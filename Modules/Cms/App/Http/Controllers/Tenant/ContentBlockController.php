@@ -57,6 +57,18 @@ class ContentBlockController extends BaseController
         return ContentBlockCollection::class;
     }
 
+    /**
+     * @return list<string>
+     */
+    protected function indexSortableColumns(): array
+    {
+        return [
+            ...parent::indexSortableColumns(),
+            'type',
+            'is_active',
+        ];
+    }
+
     protected function indexFilters(Request $request): array
     {
         return array_merge(

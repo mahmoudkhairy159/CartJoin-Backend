@@ -62,6 +62,20 @@ class CmsPageController extends BaseController
     }
 
     /**
+     * @return list<string>
+     */
+    protected function indexSortableColumns(): array
+    {
+        return [
+            ...parent::indexSortableColumns(),
+            'slug',
+            'status',
+            'published_at',
+            'sort_order',
+        ];
+    }
+
+    /**
      * Force-scope every list to the authenticated tenant (Principle I).
      */
     protected function indexFilters(Request $request): array

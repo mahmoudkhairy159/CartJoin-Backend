@@ -47,6 +47,18 @@ class ShippingZoneController extends BaseController
         return ShippingZoneCollection::class;
     }
 
+    /**
+     * @return list<string>
+     */
+    protected function indexSortableColumns(): array
+    {
+        return [
+            ...parent::indexSortableColumns(),
+            'is_active',
+            'sort_order',
+        ];
+    }
+
     public function index(Request $request): JsonResponse
     {
         $data = $this->zoneService->listForTenant(

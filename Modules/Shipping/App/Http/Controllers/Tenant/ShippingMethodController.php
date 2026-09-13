@@ -48,6 +48,19 @@ class ShippingMethodController extends BaseController
     }
 
     /**
+     * @return list<string>
+     */
+    protected function indexSortableColumns(): array
+    {
+        return [
+            ...parent::indexSortableColumns(),
+            'type',
+            'is_active',
+            'sort_order',
+        ];
+    }
+
+    /**
      * List all methods for the tenant (optionally filtered by zone).
      */
     public function index(Request $request): JsonResponse

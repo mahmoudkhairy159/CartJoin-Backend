@@ -46,6 +46,19 @@ class TenantShippingProviderController extends BaseController
         return TenantShippingProviderCollection::class;
     }
 
+    /**
+     * @return list<string>
+     */
+    protected function indexSortableColumns(): array
+    {
+        return [
+            ...parent::indexSortableColumns(),
+            'code',
+            'name',
+            'status',
+        ];
+    }
+
     public function index(Request $request): JsonResponse
     {
         $data = $this->providerService->listTenantProviders(

@@ -53,6 +53,22 @@ class ProductController extends BaseController
         return ProductCollection::class;
     }
 
+    /**
+     * @return list<string>
+     */
+    protected function indexSortableColumns(): array
+    {
+        return [
+            ...parent::indexSortableColumns(),
+            'type',
+            'status',
+            'sku',
+            'sort_order',
+            'weight',
+            'published_at',
+        ];
+    }
+
     protected function indexFilters(Request $request): array
     {
         // Force tenant scoping from the authenticated user — never the request body.

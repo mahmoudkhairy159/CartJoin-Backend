@@ -45,6 +45,17 @@ class AttributeGroupController extends BaseController
         return AttributeGroupCollection::class;
     }
 
+    /**
+     * @return list<string>
+     */
+    protected function indexSortableColumns(): array
+    {
+        return [
+            ...parent::indexSortableColumns(),
+            'sort_order',
+        ];
+    }
+
     protected function indexFilters(Request $request): array
     {
         return array_merge(

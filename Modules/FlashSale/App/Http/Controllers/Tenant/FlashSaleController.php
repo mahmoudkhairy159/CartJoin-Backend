@@ -48,6 +48,19 @@ class FlashSaleController extends BaseController
         return FlashSaleCollection::class;
     }
 
+    /**
+     * @return list<string>
+     */
+    protected function indexSortableColumns(): array
+    {
+        return [
+            ...parent::indexSortableColumns(),
+            'status',
+            'starts_at',
+            'ends_at',
+        ];
+    }
+
     protected function indexFilters(Request $request): array
     {
         return array_merge(

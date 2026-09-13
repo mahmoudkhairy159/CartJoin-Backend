@@ -223,6 +223,15 @@ abstract class CustomBaseRepository extends BaseRepository
             return;
         }
 
+        // The controller whitelist names the timestamp pair for every list;
+        // a model without timestamps has neither column, so fall back rather
+        // than fail the query.
+        if (in_array($sortBy, ['created_at', 'updated_at'], true) && ! $model->usesTimestamps()) {
+            $this->applyDefaultSorting($query, $model, $direction);
+
+            return;
+        }
+
         $translated = property_exists($model, 'translatedAttributes')
             ? (array) $model->translatedAttributes
             : [];
@@ -246,8 +255,12 @@ abstract class CustomBaseRepository extends BaseRepository
 
     protected function applyDefaultSorting(Builder $query, Model $model, string $direction): void
     {
-        $query->orderBy($this->qualifyOrderColumn($query, $model, 'created_at'), $direction);
-        $this->applyStableIdTiebreaker($query, $model, 'created_at', $direction);
+        // A model without timestamps (attribute_values) has no created_at to
+        // order by; its key is the only stable newest-first proxy it has.
+        $column = $model->usesTimestamps() ? 'created_at' : $model->getKeyName();
+
+        $query->orderBy($this->qualifyOrderColumn($query, $model, $column), $direction);
+        $this->applyStableIdTiebreaker($query, $model, $column, $direction);
     }
 
     /**

@@ -52,6 +52,18 @@ class FaqCategoryController extends BaseController
         return FaqCategoryCollection::class;
     }
 
+    /**
+     * @return list<string>
+     */
+    protected function indexSortableColumns(): array
+    {
+        return [
+            ...parent::indexSortableColumns(),
+            'sort_order',
+            'is_active',
+        ];
+    }
+
     protected function resolvedTenantId(): int
     {
         $tenantId = app(TenantContextInterface::class)->id();

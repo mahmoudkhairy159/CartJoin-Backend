@@ -54,6 +54,18 @@ class CurrencyController extends BaseController
         return CurrencyCollection::class;
     }
 
+    /**
+     * @return list<string>
+     */
+    protected function indexSortableColumns(): array
+    {
+        return [
+            ...parent::indexSortableColumns(),
+            'code',
+            'is_active',
+        ];
+    }
+
     protected function indexFilters(Request $request): array
     {
         // Tenants only ever see active currencies.

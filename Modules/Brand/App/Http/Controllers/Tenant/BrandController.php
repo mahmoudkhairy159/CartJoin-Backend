@@ -53,6 +53,18 @@ class BrandController extends BaseController
     }
 
     /**
+     * @return list<string>
+     */
+    protected function indexSortableColumns(): array
+    {
+        return [
+            ...parent::indexSortableColumns(),
+            'is_active',
+            'sort_order',
+        ];
+    }
+
+    /**
      * Resolve the authenticated tenant's ID from the active guard.
      * Called within action methods — after auth middleware has run.
      */

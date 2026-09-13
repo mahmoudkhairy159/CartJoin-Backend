@@ -59,6 +59,21 @@ class TenantController extends BaseController
         return TenantResource::class;
     }
 
+    /**
+     * @return list<string>
+     */
+    protected function indexSortableColumns(): array
+    {
+        return [
+            ...parent::indexSortableColumns(),
+            'code',
+            'type',
+            'is_active',
+            'email',
+            'phone',
+        ];
+    }
+
     protected function indexWith(): array
     {
         return [];

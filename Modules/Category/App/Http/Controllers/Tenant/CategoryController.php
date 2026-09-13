@@ -54,6 +54,18 @@ class CategoryController extends BaseController
         return CategoryCollection::class;
     }
 
+    /**
+     * @return list<string>
+     */
+    protected function indexSortableColumns(): array
+    {
+        return [
+            ...parent::indexSortableColumns(),
+            'sort_order',
+            'is_active',
+        ];
+    }
+
     protected function indexFilters(Request $request): array
     {
         // Force tenant scoping from the authenticated user — never the request body.

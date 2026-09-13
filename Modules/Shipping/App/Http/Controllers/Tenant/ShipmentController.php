@@ -49,6 +49,17 @@ class ShipmentController extends BaseController
         return ShipmentCollection::class;
     }
 
+    /**
+     * @return list<string>
+     */
+    protected function indexSortableColumns(): array
+    {
+        return [
+            ...parent::indexSortableColumns(),
+            'status',
+        ];
+    }
+
     public function index(Request $request): JsonResponse
     {
         $data = $this->shipmentService->listForTenant(

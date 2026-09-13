@@ -77,6 +77,17 @@ class TenantVendorController extends BaseController
         return TenantVendorCollection::class;
     }
 
+    /**
+     * @return list<string>
+     */
+    protected function indexSortableColumns(): array
+    {
+        return [
+            ...parent::indexSortableColumns(),
+            'status',
+        ];
+    }
+
     protected function notFoundMessage(): string
     {
         return __('vendor::app.tenant.vendors.not-found');

@@ -48,6 +48,18 @@ class ProductPriceController extends BaseController
     }
 
     /**
+     * @return list<string>
+     */
+    protected function indexSortableColumns(): array
+    {
+        return [
+            ...parent::indexSortableColumns(),
+            'type',
+            'price',
+        ];
+    }
+
+    /**
      * Tenant surface: list prices for the authenticated tenant where
      * vendor_id IS NULL (tenant-owned prices only).
      */

@@ -55,6 +55,19 @@ class TaxController extends BaseController
     }
 
     /**
+     * @return list<string>
+     */
+    protected function indexSortableColumns(): array
+    {
+        return [
+            ...parent::indexSortableColumns(),
+            'code',
+            'rate',
+            'is_active',
+        ];
+    }
+
+    /**
      * Resolve the authenticated tenant's ID from the active guard.
      */
     protected function resolvedTenantId(): int

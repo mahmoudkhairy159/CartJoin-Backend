@@ -48,6 +48,18 @@ class PriceListController extends BaseController
         return PriceListCollection::class;
     }
 
+    /**
+     * @return list<string>
+     */
+    protected function indexSortableColumns(): array
+    {
+        return [
+            ...parent::indexSortableColumns(),
+            'name',
+            'is_active',
+        ];
+    }
+
     protected function indexFilters(Request $request): array
     {
         return array_merge(

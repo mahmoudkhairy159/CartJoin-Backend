@@ -45,6 +45,18 @@ class PaymentGatewayController extends BaseController
         return PaymentGatewayCollection::class;
     }
 
+    /**
+     * @return list<string>
+     */
+    protected function indexSortableColumns(): array
+    {
+        return [
+            ...parent::indexSortableColumns(),
+            'is_active',
+            'sort_order',
+        ];
+    }
+
     protected function indexFilters(Request $request): array
     {
         return array_merge(

@@ -44,6 +44,22 @@ class PromotionController extends BaseController
         return PromotionCollection::class;
     }
 
+    /**
+     * @return list<string>
+     */
+    protected function indexSortableColumns(): array
+    {
+        return [
+            ...parent::indexSortableColumns(),
+            'name',
+            'type',
+            'status',
+            'starts_at',
+            'ends_at',
+            'priority',
+        ];
+    }
+
     protected function indexFilters(Request $request): array
     {
         // Force the tenant scope onto the listing so a crafted `tenantId`

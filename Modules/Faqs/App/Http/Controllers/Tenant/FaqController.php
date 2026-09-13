@@ -54,6 +54,19 @@ class FaqController extends BaseController
     }
 
     /**
+     * @return list<string>
+     */
+    protected function indexSortableColumns(): array
+    {
+        return [
+            ...parent::indexSortableColumns(),
+            'sort_order',
+            'is_active',
+            'faq_category_id',
+        ];
+    }
+
+    /**
      * Resolve the authenticated tenant's ID from the active guard.
      * Called within action methods — after auth middleware has run.
      */

@@ -7,6 +7,7 @@ namespace Modules\Product\App\Http\Controllers\Tenant;
 use App\Contracts\Tenancy\TenantContextInterface;
 use App\Exceptions\Tenancy\TenantContextMissing;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Modules\BaseModule\App\Http\Controllers\BaseController;
 use Modules\Product\App\Contracts\AttributeValueServiceInterface;
@@ -43,6 +44,17 @@ class AttributeValueController extends BaseController
     protected function collectionClass(): string
     {
         return AttributeValueCollection::class;
+    }
+
+    /**
+     * @return list<string>
+     */
+    protected function indexSortableColumns(): array
+    {
+        return [
+            ...parent::indexSortableColumns(),
+            'sort_order',
+        ];
     }
 
     protected function createdMessage(): string
@@ -89,12 +101,22 @@ class AttributeValueController extends BaseController
         }
     }
 
-    public function index(): JsonResponse
+    public function index(Request $request): JsonResponse
     {
-        // Simple list: values belonging to the tenant's attributes.
+        // Simple list: values belonging to the tenant's attributes, in the
+        // whitelisted order the client asked for (`sort_order` by default —
+        // this table has no timestamps to fall back on).
+        $sortBy = $this->indexSortBy($request);
+        if ($sortBy === null || in_array($sortBy, ['created_at', 'updated_at'], true)) {
+            $sortBy = 'sort_order';
+        }
+
         $values = AttributeValue::whereHas('attribute', function ($q) {
             $q->where('tenant_id', $this->resolvedTenantId());
-        })->get();
+        })
+            ->orderBy($sortBy, $this->indexSortDirection($request))
+            ->orderBy('id', 'asc')
+            ->get();
 
         return $this->successResponse(AttributeValueResource::collection($values));
     }

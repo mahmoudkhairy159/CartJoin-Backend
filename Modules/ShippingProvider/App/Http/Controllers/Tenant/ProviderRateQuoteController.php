@@ -44,6 +44,17 @@ class ProviderRateQuoteController extends BaseController
         return ProviderRateQuoteCollection::class;
     }
 
+    /**
+     * @return list<string>
+     */
+    protected function indexSortableColumns(): array
+    {
+        return [
+            ...parent::indexSortableColumns(),
+            'amount',
+        ];
+    }
+
     public function index(Request $request): JsonResponse
     {
         $data = $this->rateQuoteService->listForTenant(

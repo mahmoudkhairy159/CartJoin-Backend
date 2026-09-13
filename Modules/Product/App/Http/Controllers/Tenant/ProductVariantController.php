@@ -48,6 +48,21 @@ class ProductVariantController extends BaseController
         return ProductVariantCollection::class;
     }
 
+    /**
+     * @return list<string>
+     */
+    protected function indexSortableColumns(): array
+    {
+        return [
+            ...parent::indexSortableColumns(),
+            'sku',
+            'price',
+            'weight',
+            'is_active',
+            'sort_order',
+        ];
+    }
+
     protected function resolvedTenantId(): int
     {
         $tenantId = app(TenantContextInterface::class)->id();

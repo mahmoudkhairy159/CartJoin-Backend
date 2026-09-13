@@ -58,6 +58,17 @@ class NavigationMenuController extends BaseController
         return NavigationMenuCollection::class;
     }
 
+    /**
+     * @return list<string>
+     */
+    protected function indexSortableColumns(): array
+    {
+        return [
+            ...parent::indexSortableColumns(),
+            'is_active',
+        ];
+    }
+
     protected function indexFilters(Request $request): array
     {
         return array_merge(

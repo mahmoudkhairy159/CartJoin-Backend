@@ -68,6 +68,22 @@ class CouponController extends BaseController
         return CouponCollection::class;
     }
 
+    /**
+     * @return list<string>
+     */
+    protected function indexSortableColumns(): array
+    {
+        return [
+            ...parent::indexSortableColumns(),
+            'code',
+            'type',
+            'value',
+            'is_active',
+            'starts_at',
+            'ends_at',
+        ];
+    }
+
     protected function indexFilters(Request $request): array
     {
         return array_merge(
