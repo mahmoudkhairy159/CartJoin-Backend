@@ -61,9 +61,14 @@ class StoreBrandRequest extends BaseFormRequest
 
                 $candidateSlug = MySlugHelper::slug($name, '-');
 
+                // Match on the stored NAME, not on an approximation of the
+                // slug: eloquent-sluggable builds slugs from ['name', 'id'],
+                // so a brand called "Nike" is stored as `nike-7` and an exact
+                // `slug = 'nike'` comparison never matched — the duplicate it
+                // exists to reject sailed through with a 201.
                 $exists = Brand::where('tenant_id', $tenantId)
-                    ->whereHas('translations', function ($q) use ($locale, $candidateSlug): void {
-                        $q->where('locale', $locale)->where('slug', $candidateSlug);
+                    ->whereHas('translations', function ($q) use ($locale, $name): void {
+                        $q->where('locale', $locale)->whereRaw('LOWER(name) = ?', [mb_strtolower((string) $name)]);
                     })
                     ->exists();
 

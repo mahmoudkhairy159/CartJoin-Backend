@@ -49,7 +49,10 @@ class UpdateBrandRequest extends BaseFormRequest
     public function withValidator($validator): void
     {
         $validator->after(function ($validator): void {
-            $brandId = $this->route('id');
+            // The route is an apiResource, so its parameter is `brand`, not
+            // `id` — reading `id` yielded null, Brand::find(null) yielded
+            // null, and the whole duplicate check quietly returned early.
+            $brandId = $this->route('brand') ?? $this->route('id');
             $brand = Brand::find($brandId);
 
             if ($brand === null) {
@@ -70,8 +73,10 @@ class UpdateBrandRequest extends BaseFormRequest
 
                 $exists = Brand::where('tenant_id', $tenantId)
                     ->where('id', '!=', $brandId)
-                    ->whereHas('translations', function ($q) use ($locale, $candidateSlug): void {
-                        $q->where('locale', $locale)->where('slug', $candidateSlug);
+                    // Matched on the stored NAME: sluggable appends the id, so
+                    // an exact slug comparison never found the duplicate.
+                    ->whereHas('translations', function ($q) use ($locale, $name): void {
+                        $q->where('locale', $locale)->whereRaw('LOWER(name) = ?', [mb_strtolower((string) $name)]);
                     })
                     ->exists();
 

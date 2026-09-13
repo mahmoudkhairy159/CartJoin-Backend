@@ -177,9 +177,13 @@ class FaqVendorPermissionTest extends TestCase
     public function test_vendor_without_permission_gets_403(): void
     {
         // Create a second vendor admin with a role that has no permissions.
+        // There is no PERMISSION_TYPE_NONE: a role grants either everything
+        // or an explicit list, so "no permissions" is CUSTOM with an empty
+        // list.
         $restrictedRole = VendorRole::create([
             'vendor_id' => $this->vendor->id,
-            'permission_type' => VendorRole::PERMISSION_TYPE_NONE,
+            'permission_type' => VendorRole::PERMISSION_TYPE_CUSTOM,
+            'permissions' => [],
         ]);
 
         $restrictedAdmin = VendorAdmin::create([

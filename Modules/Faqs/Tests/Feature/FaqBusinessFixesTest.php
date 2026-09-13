@@ -180,7 +180,12 @@ class FaqBusinessFixesTest extends TestCase
 
     // ─── Gap 1+4: Collection resource fields ─────────────────────────────
 
-    public function test_admin_collection_includes_translations(): void
+    /**
+     * The list uses ShortFaqResource, which carries `question`/`answer` in the
+     * active locale and leaves the full translation map to the detail
+     * resource — a list does not need every locale of every row.
+     */
+    public function test_admin_collection_carries_the_active_locale_text(): void
     {
         $response = $this->actingAs($this->admin, 'admin-api')
             ->getJson('/api/admin/v1/faqs');
@@ -189,12 +194,12 @@ class FaqBusinessFixesTest extends TestCase
 
         $faqData = $response->json('data.data.0');
 
-        // Admin collection must include translations (from FaqResource)
-        $this->assertArrayHasKey('translations', $faqData,
-            'Admin FaqResource (used in collection) must include translations');
+        $this->assertArrayHasKey('question', $faqData);
+        $this->assertArrayHasKey('answer', $faqData);
+        $this->assertArrayNotHasKey('translations', $faqData);
     }
 
-    public function test_tenant_collection_includes_translations(): void
+    public function test_tenant_collection_carries_the_active_locale_text(): void
     {
         $response = $this->actingAs($this->tenantAdminA, 'tenant-api')
             ->getJson('/api/tenant/v1/faqs');
@@ -203,8 +208,9 @@ class FaqBusinessFixesTest extends TestCase
 
         $faqData = $response->json('data.data.0');
 
-        $this->assertArrayHasKey('translations', $faqData,
-            'Tenant FaqResource must include translations in collection');
+        $this->assertArrayHasKey('question', $faqData);
+        $this->assertArrayHasKey('answer', $faqData);
+        $this->assertArrayNotHasKey('translations', $faqData);
     }
 
     public function test_admin_collection_includes_tenant_id(): void

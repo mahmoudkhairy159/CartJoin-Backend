@@ -244,6 +244,12 @@ class FaqTenantScopingTest extends TestCase
 
     // ─── Reorder: Foreign ID Returns 404 ──────────────────────────────────
 
+    /**
+     * ReorderFaqsRequest scopes its `exists:` rule to the acting tenant, so a
+     * foreign id is rejected during validation — a 422 naming `ids.1`, before
+     * the repository's own not-found guard is ever reached. Nothing about the
+     * other tenant's row is disclosed either way.
+     */
     public function test_reorder_rejects_foreign_tenant_faq_ids(): void
     {
         $response = $this->actingAs($this->tenantAdminA, 'tenant-api')
@@ -251,7 +257,8 @@ class FaqTenantScopingTest extends TestCase
                 'ids' => [$this->faqA->id, $this->faqB->id],
             ]);
 
-        $response->assertNotFound();
+        $response->assertStatus(422);
+        $response->assertJsonValidationErrors('ids.1');
     }
 
     public function test_reorder_succeeds_for_own_tenant_faq_ids(): void
@@ -265,8 +272,9 @@ class FaqTenantScopingTest extends TestCase
 
         $response->assertOk();
 
-        // Verify sort_order was rewritten (second item gets higher sort_order)
-        $this->assertEquals(0, $faqA2->fresh()->sort_order);
-        $this->assertEquals(1, $this->faqA->fresh()->sort_order);
+        // Verify sort_order was rewritten (second item gets higher
+        // sort_order). Positions are 1-based.
+        $this->assertEquals(1, $faqA2->fresh()->sort_order);
+        $this->assertEquals(2, $this->faqA->fresh()->sort_order);
     }
 }

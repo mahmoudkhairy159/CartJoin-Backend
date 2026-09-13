@@ -123,10 +123,12 @@ class FaqConsolidatedTest extends TestCase
 
         $response->assertOk();
 
-        // Verify sort_order was rewritten in the new order
-        $this->assertEquals(0, $faq3->fresh()->sort_order);
-        $this->assertEquals(1, $faq1->fresh()->sort_order);
-        $this->assertEquals(2, $faq2->fresh()->sort_order);
+        // Verify sort_order was rewritten in the new order. Positions are
+        // 1-based — the same convention the `sort_order` rules enforce
+        // (min:1) on every write.
+        $this->assertEquals(1, $faq3->fresh()->sort_order);
+        $this->assertEquals(2, $faq1->fresh()->sort_order);
+        $this->assertEquals(3, $faq2->fresh()->sort_order);
     }
 
     // ─── User Surface: Active-Only, Own-Tenant ─────────────────────────

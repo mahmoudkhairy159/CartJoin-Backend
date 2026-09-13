@@ -23,7 +23,16 @@ class UpdateFaqRequest extends BaseFormRequest
             $rules[$locale.'.answer'] = ['required', 'string'];
         }
 
-        $tenantId = (int) Faq::query()->find((int) $this->route('id'))?->tenant_id;
+        // The admin surface may move a FAQ between tenants, so `tenant_id` has
+        // to be validated — without a rule it never reached validated() and
+        // the move silently did nothing. The category is then checked against
+        // the tenant the FAQ will belong to, not the one it is leaving.
+        $rules['tenant_id'] = ['sometimes', 'integer', 'exists:tenants,id'];
+
+        $tenantId = $this->has('tenant_id')
+            ? (int) $this->input('tenant_id')
+            : (int) Faq::query()->find((int) ($this->route('faq') ?? $this->route('id')))?->tenant_id;
+
         $rules['faq_category_id'] = [
             'nullable',
             Rule::exists('faq_categories', 'id')->where('tenant_id', $tenantId),

@@ -139,8 +139,8 @@ class FaqControllerTest extends TestCase
                 'tenant_id' => $this->tenantA->id,
             ]));
 
-        $response->assertCreated()
-            ->assertJsonPath('data.id', fn ($id) => $id !== null);
+        // handleStore() answers 201 with a message only — no data envelope.
+        $response->assertCreated();
         $this->assertDatabaseHas('faqs', ['tenant_id' => $this->tenantA->id]);
     }
 

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\BaseModule\App\Services;
 
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\UploadedFile;
@@ -53,7 +54,14 @@ abstract class BaseService implements BaseServiceInterface
         $record = $this->getRepository()->getOneById($id, $with, $selected, $withCount);
 
         if (! $record) {
-            throw new \Exception(__('basemodule::app.not-found'));
+            // ModelNotFoundException, not a bare Exception: every caller that
+            // maps "not found" to a 404 tests for this type (or for the
+            // message), and a generic Exception fell through to the 500
+            // branch on surfaces like Vendor\BrandController::show().
+            throw (new ModelNotFoundException)->setModel(
+                $this->getRepository()->model(),
+                [$id],
+            );
         }
 
         return $record;

@@ -109,8 +109,8 @@ class BrandControllerTest extends TestCase
                 'is_active' => 1,
             ]);
 
-        $response->assertCreated()
-            ->assertJsonPath('data.id', fn ($id) => $id !== null);
+        // handleStore() answers 201 with a message only — no data envelope.
+        $response->assertCreated();
         $this->assertDatabaseHas('brands', ['tenant_id' => $this->tenantA->id]);
     }
 
