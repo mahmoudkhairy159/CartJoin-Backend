@@ -24,7 +24,7 @@ class PaymentGatewayRepository extends CustomBaseRepository
 
     public function list(int $tenantId, array $filters = [], int $perPage = 15): LengthAwarePaginator
     {
-        return $this->getAll(filters: $filters, perPage: $perPage)
+        return $this->getAll(filters: $filters)
             ->where('tenant_id', $tenantId)
             ->orderBy('sort_order')
             ->paginate($perPage);

@@ -25,7 +25,7 @@ class CartSeeder extends Seeder
     public function run(): void
     {
         $egpId = Currency::query()->where('code', 'EGP')->value('id');
-        $tenants = Tenant::query()->limit(5)->get(['id']);
+        $tenants = Tenant::query()->get(['id']);
 
         if ($tenants->isEmpty() || $egpId === null) {
             $this->command?->warn('CartSeeder: tenants or EGP currency missing.');

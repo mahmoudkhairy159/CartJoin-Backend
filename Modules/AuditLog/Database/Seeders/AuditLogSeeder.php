@@ -21,7 +21,7 @@ class AuditLogSeeder extends Seeder
 
     public function run(): void
     {
-        $tenants = Tenant::query()->limit(5)->get(['id']);
+        $tenants = Tenant::query()->get(['id']);
 
         if ($tenants->isEmpty()) {
             $this->command?->warn('AuditLogSeeder: no tenants.');

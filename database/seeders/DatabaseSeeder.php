@@ -37,6 +37,7 @@ use Modules\Order\Database\Seeders\OrderSeeder;
 use Modules\OrderReturn\Database\Seeders\OrderReturnSeeder;
 use Modules\Payment\Database\Seeders\PaymentGatewaySeeder;
 use Modules\Payment\Database\Seeders\PaymentSeeder;
+use Modules\Shipping\Database\Seeders\ShipmentSeeder;
 use Modules\PriceList\Database\Seeders\PriceListSeeder;
 use Modules\Pricing\Database\Seeders\PricingSeeder;
 use Modules\Product\Database\Seeders\ProductSeeder;
@@ -172,6 +173,7 @@ class DatabaseSeeder extends Seeder
 
             // ---- Layer 11: post-order / fulfillment ----
             PaymentSeeder::class,
+            ShipmentSeeder::class,
             OrderReturnSeeder::class,
             RefundSeeder::class,
             CreditNoteSeeder::class,
