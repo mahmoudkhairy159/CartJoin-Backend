@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Vendor\App\Events;
 
+use Illuminate\Foundation\Events\Dispatchable;
 use Modules\Vendor\App\Enums\TenantVendorStatus;
 
 /**
@@ -21,6 +22,11 @@ use Modules\Vendor\App\Enums\TenantVendorStatus;
  */
 final class TenantVendorStatusChanged
 {
+    // Dispatchable gives the event the static `dispatch()` every other event
+    // in the codebase is raised with; without it callers had to construct and
+    // hand it to Event::dispatch() by hand, and `::dispatch()` was a fatal.
+    use Dispatchable;
+
     public function __construct(
         public readonly int $tenantVendorId,
         public readonly int $tenantId,

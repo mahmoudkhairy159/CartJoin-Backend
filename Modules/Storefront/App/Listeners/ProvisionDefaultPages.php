@@ -7,7 +7,7 @@ namespace Modules\Storefront\App\Listeners;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Modules\Cms\App\Models\CmsPage;
-use Modules\Cms\App\Models\CmsPageStatus;
+use Modules\Cms\App\Enums\CmsPageStatus;
 use Modules\Cms\App\Models\NavigationMenu;
 use Modules\Tenant\App\Models\Tenant;
 use Throwable;

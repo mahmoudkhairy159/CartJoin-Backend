@@ -51,18 +51,18 @@ class StorefrontCompositionService implements StorefrontCompositionServiceInterf
 
     public function home(int $tenantId, string $locale, int $currencyId): array
     {
-        return Cache::remember(
+        return $this->rememberForTenant(
+            $tenantId,
             StorefrontCacheKeys::home($tenantId, $locale, $currencyId),
-            StorefrontCacheKeys::TTL_SECONDS,
             fn () => $this->composeHome($tenantId, $locale),
         );
     }
 
     public function productDetail(string $slug, int $tenantId, string $locale, int $currencyId): array
     {
-        return Cache::remember(
+        return $this->rememberForTenant(
+            $tenantId,
             StorefrontCacheKeys::product($tenantId, $locale, $currencyId, $slug),
-            StorefrontCacheKeys::TTL_SECONDS,
             fn () => $this->composeProductDetail($slug, $tenantId),
         );
     }
@@ -77,20 +77,60 @@ class StorefrontCompositionService implements StorefrontCompositionServiceInterf
 
         $key = StorefrontCacheKeys::listing($tenantId, $locale, $currencyId, StorefrontCacheKeys::filterHash($filters));
 
-        return Cache::remember(
+        return $this->rememberForTenant(
+            $tenantId,
             $key,
-            StorefrontCacheKeys::TTL_SECONDS,
             fn () => $this->composeProductListing($filters, $tenantId, $perPage),
         );
     }
 
+    /**
+     * Cache a composed page and record its key against the tenant.
+     *
+     * Entries used to be written with a plain Cache::remember() while the
+     * flush went through `Cache::tags()` — nothing was ever tagged, so on a
+     * tag-capable store (redis in production) flushForTenant() forgot
+     * nothing at all and a suspended vendor stayed visible until the TTL
+     * expired. Writes and the flush now share one explicit registry, which
+     * works the same on every store.
+     *
+     * @param  \Closure(): array<string, mixed>  $callback
+     * @return array<string, mixed>
+     */
+    protected function rememberForTenant(int $tenantId, string $key, \Closure $callback): array
+    {
+        $this->registerTenantCacheKey($tenantId, $key);
+
+        return Cache::remember($key, StorefrontCacheKeys::TTL_SECONDS, $callback);
+    }
+
+    protected function registerTenantCacheKey(int $tenantId, string $key): void
+    {
+        $registryKey = StorefrontCacheKeys::registry($tenantId);
+        $keys = Cache::get($registryKey, []);
+
+        if (! is_array($keys)) {
+            $keys = [];
+        }
+
+        if (in_array($key, $keys, true)) {
+            return;
+        }
+
+        $keys[] = $key;
+
+        // The registry outlives the entries it points at, so a key written
+        // near the end of one TTL window is still flushable in the next.
+        Cache::put($registryKey, $keys, StorefrontCacheKeys::TTL_SECONDS * 2);
+    }
+
     public function flushForTenant(int $tenantId): void
     {
-        // Array/file stores don't support tags; sweep the per-tenant registry
-        // instead. For tag-capable stores we'd use Cache::flush() on the tag.
         foreach ($this->tenantCacheRegistry($tenantId) as $key) {
             Cache::forget($key);
         }
+
+        Cache::forget(StorefrontCacheKeys::registry($tenantId));
     }
 
     /**
@@ -496,29 +536,19 @@ class StorefrontCompositionService implements StorefrontCompositionServiceInterf
      *
      * @return array<int, string>
      */
+    /**
+     * The keys this tenant's composed pages are cached under.
+     *
+     * Read from the explicit registry written by rememberForTenant(), so the
+     * flush is exact on every store — no tags, no whole-store Cache::flush()
+     * that would take every other tenant's pages with it.
+     *
+     * @return array<int, string>
+     */
     protected function tenantCacheRegistry(int $tenantId): array
     {
-        // Laravel's array/file stores do not enumerate keys. For those stores
-        // (and the test env), Cache::flush() of the whole store is acceptable
-        // in tests; production tag-capable stores get the tag flush below.
-        $prefix = StorefrontCacheKeys::tenantPrefix($tenantId);
+        $keys = Cache::get(StorefrontCacheKeys::registry($tenantId), []);
 
-        try {
-            $store = Cache::getStore();
-            // Tagged stores expose flush() on the tag group.
-            if (method_exists($store, 'tags')) {
-                Cache::tags([$prefix])->flush();
-
-                return [];
-            }
-        } catch (Throwable) {
-            // fall through
-        }
-
-        // Array store (tests) — flush the whole store; the test environment
-        // runs one tenant per assertion so this is safe and tenant-isolated.
-        Cache::flush();
-
-        return [];
+        return is_array($keys) ? array_values(array_filter($keys, 'is_string')) : [];
     }
 }

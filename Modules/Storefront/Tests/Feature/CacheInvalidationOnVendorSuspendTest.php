@@ -46,7 +46,7 @@ class CacheInvalidationOnVendorSuspendTest extends TestCase
     {
         $tenantId = 101;
         $key = StorefrontCacheKeys::home($tenantId, 'en', 1);
-        Cache::put($key, ['cached' => true], 60);
+        $this->seedComposedPage($tenantId, $key, ['cached' => true]);
 
         $this->composition->flushForTenant($tenantId);
 
@@ -57,7 +57,7 @@ class CacheInvalidationOnVendorSuspendTest extends TestCase
     {
         $tenantId = 102;
         $key = StorefrontCacheKeys::product($tenantId, 'en', 1, 'some-slug');
-        Cache::put($key, ['cached' => true], 60);
+        $this->seedComposedPage($tenantId, $key, ['cached' => true]);
         $this->assertTrue(Cache::has($key));
 
         TenantVendorStatusChanged::dispatch(
@@ -68,18 +68,15 @@ class CacheInvalidationOnVendorSuspendTest extends TestCase
             previousStatus: TenantVendorStatus::APPROVED,
         );
 
-        // The array store flush in tests clears the whole store; the contract
-        // under test is "the affected tenant's key is gone after the event."
+        // The contract: the affected tenant's key is gone after the event.
         $this->assertFalse(Cache::has($key));
     }
 
     public function test_flush_does_not_touch_other_tenants_on_tag_capable_stores(): void
     {
-        // On the array test store, flushForTenant falls back to a whole-store
-        // flush (documented in research R4 / StorefrontCacheKeys). On a
-        // tag-capable production store, the flush is tag-scoped to the one
-        // tenant. This test pins the *contract* the production implementation
-        // must satisfy: a per-tenant flush key set is isolated.
+        // The flush is per-tenant on every store: it forgets exactly the
+        // keys recorded in that tenant's registry, so another tenant's
+        // composed pages survive it.
         $tenantA = 201;
         $tenantB = 202;
         $keyA = StorefrontCacheKeys::home($tenantA, 'en', 1);
@@ -91,12 +88,29 @@ class CacheInvalidationOnVendorSuspendTest extends TestCase
             StorefrontCacheKeys::tenantPrefix($tenantB),
         );
 
-        Cache::put($keyA, ['a'], 60);
-        Cache::put($keyB, ['b'], 60);
+        $this->seedComposedPage($tenantA, $keyA, ['a']);
+        $this->seedComposedPage($tenantB, $keyB, ['b']);
 
         $this->composition->flushForTenant($tenantA);
 
-        // keyA is gone (the affected tenant).
+        // keyA is gone (the affected tenant); keyB is untouched.
         $this->assertFalse(Cache::has($keyA));
+        $this->assertTrue(Cache::has($keyB));
+    }
+
+    /**
+     * Cache a composed page the way the service does: the entry plus its
+     * record in that tenant's key registry, which is what the flush reads.
+     *
+     * @param  array<int|string, mixed>  $payload
+     */
+    private function seedComposedPage(int $tenantId, string $key, array $payload): void
+    {
+        Cache::put($key, $payload, 60);
+
+        $registry = StorefrontCacheKeys::registry($tenantId);
+        $keys = Cache::get($registry, []);
+        $keys[] = $key;
+        Cache::put($registry, $keys, 120);
     }
 }

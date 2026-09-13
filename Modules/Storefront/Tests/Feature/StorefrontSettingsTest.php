@@ -128,7 +128,9 @@ class StorefrontSettingsTest extends TestCase
         return Tenant::create([
             'code' => $code,
             'email' => strtolower($code).'@example.test',
-            'phone' => '+966500000000',
+            // `tenants.phone` is unique — a fixed number collides the moment
+            // a case creates a second tenant.
+            'phone' => '+9665'.str_pad((string) random_int(0, 99999999), 8, '0', STR_PAD_LEFT),
             'is_active' => 1,
         ]);
     }

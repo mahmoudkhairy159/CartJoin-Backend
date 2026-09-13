@@ -7,7 +7,7 @@ namespace Modules\Storefront\Tests\Feature;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Event;
 use Modules\Cms\App\Models\CmsPage;
-use Modules\Cms\App\Models\CmsPageStatus;
+use Modules\Cms\App\Enums\CmsPageStatus;
 use Modules\Cms\App\Models\NavigationMenu;
 use Modules\Tenant\App\Models\Tenant;
 use Tests\TestCase;
@@ -31,8 +31,10 @@ class ProvisionDefaultPagesTest extends TestCase
         $pages = CmsPage::where('tenant_id', $tenant->id)->get();
 
         $this->assertSame(4, $pages->count(), 'Exactly four default pages seeded.');
+        // ->sort() orders alphabetically; the expectation was written in the
+        // provisioning order instead.
         $this->assertSame(
-            ['about', 'privacy', 'terms', 'contact'],
+            ['about', 'contact', 'privacy', 'terms'],
             $pages->pluck('slug')->sort()->values()->all(),
         );
         foreach ($pages as $page) {

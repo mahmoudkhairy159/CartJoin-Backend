@@ -26,6 +26,18 @@ final class StorefrontCacheKeys
         return self::TAG.':'.$tenantId;
     }
 
+    /**
+     * Where the list of keys cached for a tenant lives.
+     *
+     * The flush is exact rather than tag- or store-wide: composed pages
+     * record themselves here as they are written, and flushForTenant()
+     * forgets precisely those keys on any cache store.
+     */
+    public static function registry(int $tenantId): string
+    {
+        return self::tenantPrefix($tenantId).':keys';
+    }
+
     public static function home(int $tenantId, string $locale, int $currencyId): string
     {
         return self::tenantPrefix($tenantId).':'.$locale.':'.$currencyId.':home';
