@@ -102,18 +102,29 @@ class SitemapGeneratorService implements SitemapGeneratorServiceInterface
 
     public function indexPath(int $tenantId): string
     {
-        $tenant = Tenant::withoutActiveScope()->find($tenantId);
-        $code = $tenant !== null ? (string) $tenant->code : (string) $tenantId;
-
-        return storage_path("app/{$this->directory($code)}/sitemap.xml");
+        return $this->absolutePath($tenantId, 'sitemap.xml');
     }
 
     public function subPath(int $tenantId, string $typeSlug): string
     {
+        return $this->absolutePath($tenantId, "sitemap-{$typeSlug}.xml");
+    }
+
+    /**
+     * Resolve a generated file through the same disk that wrote it.
+     *
+     * Both paths used to be built as storage_path('app/...'), while
+     * generateSitemap() writes through Storage::disk('local') — whose root is
+     * storage/app/private. The controller's file_exists() check therefore
+     * looked one directory above the file and answered 404 for every sitemap
+     * that had just been generated.
+     */
+    protected function absolutePath(int $tenantId, string $filename): string
+    {
         $tenant = Tenant::withoutActiveScope()->find($tenantId);
         $code = $tenant !== null ? (string) $tenant->code : (string) $tenantId;
 
-        return storage_path("app/{$this->directory($code)}/sitemap-{$typeSlug}.xml");
+        return Storage::disk('local')->path("{$this->directory($code)}/{$filename}");
     }
 
     // ------------------------------------------------------------------

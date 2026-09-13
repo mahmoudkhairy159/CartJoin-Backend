@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Modules\Review\Tests\Feature;
 
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\Support\Tenancy\ActsWithinTenantContext;
 use Modules\Review\App\Contracts\ReviewModerationServiceInterface;
 use Modules\Review\App\Enums\ReviewStatus;
 use Modules\Review\App\Models\Review;
@@ -18,11 +19,12 @@ use Tests\TestCase;
  */
 final class RatingSummaryAtomicityTest extends TestCase
 {
+    use ActsWithinTenantContext;
     use RefreshDatabase;
 
     public function test_summary_reflects_only_approved_reviews_and_decrements_on_rejection(): void
     {
-        $tenant = Tenant::factory()->create();
+        $tenant = $this->tenantInContext();
         $productId = 4242;
 
         // Two pending reviews: a 5-star and a 3-star.
@@ -46,7 +48,9 @@ final class RatingSummaryAtomicityTest extends TestCase
         $moderation->approve($five->fresh());
         $summary = $summaryRepo->findForProduct((int) $tenant->id, $productId);
         $this->assertSame(1, (int) $summary->review_count);
-        $this->assertSame(5, (int) $summary->rating_5_count);
+        // One 5-star review — `rating_5_count` is a histogram bucket, not the
+        // star value.
+        $this->assertSame(1, (int) $summary->rating_5_count);
         $this->assertSame('5.00', (string) $summary->avg_rating);
 
         // Approve the 3-star: avg = 4.00, count = 2.

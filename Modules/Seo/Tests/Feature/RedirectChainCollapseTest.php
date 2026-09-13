@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Modules\Seo\Tests\Feature;
 
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\Support\Tenancy\ActsWithinTenantContext;
 use Modules\Seo\App\Contracts\SeoServiceInterface;
 use Modules\Seo\App\Enums\SeoRedirectType;
 use Modules\Seo\App\Exceptions\SeoValidationException;
@@ -21,6 +22,7 @@ use Tests\TestCase;
  */
 final class RedirectChainCollapseTest extends TestCase
 {
+    use ActsWithinTenantContext;
     use RefreshDatabase;
 
     private SeoServiceInterface $service;
@@ -55,7 +57,7 @@ final class RedirectChainCollapseTest extends TestCase
 
     public function test_introducing_a_new_redirect_re_collapses_existing_pointers(): void
     {
-        $tenant = Tenant::factory()->create();
+        $tenant = $this->tenantInContext();
 
         // A -> B
         $a = $this->service->createRedirect([
@@ -168,7 +170,7 @@ final class RedirectChainCollapseTest extends TestCase
 
     public function test_update_can_change_destination_and_re_collapses(): void
     {
-        $tenant = Tenant::factory()->create();
+        $tenant = $this->tenantInContext();
 
         $a = $this->service->createRedirect([
             'from_path' => '/a', 'to_path' => '/b', 'type' => SeoRedirectType::MOVED_PERMANENTLY,

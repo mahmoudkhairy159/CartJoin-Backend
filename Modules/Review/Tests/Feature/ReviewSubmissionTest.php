@@ -51,7 +51,10 @@ final class ReviewSubmissionTest extends TestCase
             'currency_id' => 1,
             'order_number' => 'ORD-'.Str::random(10),
             'subtotal' => 100,
-            'total' => 100,
+            // `orders` has no `total` column — the money column is
+            // `grand_total`, with `payable_total` beside it.
+            'grand_total' => 100,
+            'payable_total' => 100,
         ]);
 
         return OrderItem::create([
@@ -153,10 +156,12 @@ final class ReviewSubmissionTest extends TestCase
     public function test_review_auto_approve_true_publishes_immediately(): void
     {
         $tenant = Tenant::factory()->create();
-        TenantSetting::create([
-            'tenant_id' => $tenant->id,
-            'review_auto_approve' => 1,
-        ]);
+        // A tenant is provisioned with its settings row already, and
+        // `tenant_settings.tenant_id` is unique — creating a second one threw.
+        TenantSetting::updateOrCreate(
+            ['tenant_id' => $tenant->id],
+            ['review_auto_approve' => 1],
+        );
         $user = $this->createUser($tenant);
         $product = Product::factory()->create(['tenant_id' => $tenant->id]);
         $line = $this->seedDeliveredLine($tenant, $user, $product);

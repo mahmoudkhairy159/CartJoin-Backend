@@ -121,6 +121,9 @@ final class StructuredDataTest extends TestCase
             'status' => ProductStatus::ACTIVE->value,
             'sku' => 'SKU-sd-'.uniqid(),
             'slug' => 'sd-'.slugify($slugSuffix).'-'.uniqid(),
+            // `name` is translated and NOT NULL: a `slug` on its own
+            // writes a translation row with a null name.
+            'name' => 'Product '.uniqid(),
             'is_featured' => 0,
             'sort_order' => 0,
             'published_at' => now(),

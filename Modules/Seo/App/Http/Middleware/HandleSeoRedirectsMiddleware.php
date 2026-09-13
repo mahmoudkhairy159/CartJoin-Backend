@@ -31,6 +31,12 @@ class HandleSeoRedirectsMiddleware
 
     public function handle(Request $request, Closure $next): mixed
     {
+        // Global middleware, so the API surface passes straight through: a
+        // storefront redirect must never rewrite an API call.
+        if ($request->is('api/*')) {
+            return $next($request);
+        }
+
         $tenantId = $this->tenantResolver->resolve($request);
 
         if ($tenantId === null) {

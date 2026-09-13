@@ -33,6 +33,7 @@ use Mcamara\LaravelLocalization\Middleware\LocaleCookieRedirect;
 use Mcamara\LaravelLocalization\Middleware\LocaleSessionRedirect;
 use Modules\Admin\App\Http\Middleware\CheckPermission;
 use Modules\Payment\App\Jobs\RetryFailedPaymentWebhooksJob;
+use Modules\Seo\App\Http\Middleware\HandleSeoRedirectsMiddleware;
 use Modules\TenantAdmin\App\Http\Middleware\CheckPermission as TenantCheckPermission;
 use Modules\Wallet\App\Exceptions\WalletException;
 use Modules\Vendor\App\Http\Middleware\ResolveVendorTenantMiddleware;
@@ -61,6 +62,15 @@ return Application::configure(basePath: dirname(__DIR__))
             'initializeTenant' => InitializeCurrentTenant::class,
             'endTenancy' => EndTenancyAfterResponse::class,
         ]);
+        // A redirect middleware has to see paths that match no route at all —
+        // that is the whole point of `seo_redirects`. On Seo's route group,
+        // and even on the `web` group, it never ran for an unrouted path:
+        // the router 404s before group middleware, so /old-path answered 404
+        // instead of 301. Only the global stack runs first. It is registered
+        // here rather than from the module, keeping the
+        // no-module-self-registers-middleware convention intact, and it
+        // ignores API paths and passes through when nothing matches.
+        $middleware->append(HandleSeoRedirectsMiddleware::class);
         $middleware->api(prepend: [
             SetApiLanguage::class,
             SetTimezone::class,

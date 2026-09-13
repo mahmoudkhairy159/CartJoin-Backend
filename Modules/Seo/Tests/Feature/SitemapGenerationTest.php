@@ -104,10 +104,12 @@ final class SitemapGenerationTest extends TestCase
     public function test_robots_uses_custom_override_when_present(): void
     {
         $tenant = Tenant::factory()->create();
-        TenantSetting::create([
-            'tenant_id' => $tenant->id,
-            'seo_robots_custom' => "User-agent: *\nDisallow: /private",
-        ]);
+        // Provisioning already gives a tenant its settings row, and
+        // `tenant_settings.tenant_id` is unique.
+        TenantSetting::updateOrCreate(
+            ['tenant_id' => $tenant->id],
+            ['seo_robots_custom' => "User-agent: *\nDisallow: /private"],
+        );
 
         $robots = $this->generator->getRobotsContent((int) $tenant->id);
 
@@ -139,6 +141,9 @@ final class SitemapGenerationTest extends TestCase
             'status' => ProductStatus::ACTIVE->value,
             'sku' => 'SKU-seo-'.$slugSuffix.'-'.uniqid(),
             'slug' => 'prod-'.$slugSuffix.'-'.uniqid(),
+            // `name` is translated and NOT NULL: a `slug` on its own
+            // writes a translation row with a null name.
+            'name' => 'Product '.uniqid(),
             'is_featured' => 0,
             'sort_order' => 0,
             'published_at' => now(),

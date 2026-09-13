@@ -72,7 +72,14 @@ class ReturnRefundTest extends TestCase
         return ['return' => $return->fresh(), 'orderItemId' => (int) $item->id];
     }
 
-    public function test_issuing_a_refund_delegates_to_refund_and_finalises_the_return(): void
+    /**
+     * The fixture's order was paid by COD, a manual gateway: Refund commits
+     * the leg as owed but not yet settled, and issueRefund() deliberately
+     * leaves the return where it is until a human settles it. What this case
+     * pins is the delegation — a real Refund row, the chosen method recorded
+     * — not a REFUNDED status the manual path never reaches on its own.
+     */
+    public function test_issuing_a_refund_delegates_to_refund_and_waits_for_manual_settlement(): void
     {
         $ctx = $this->makeInspectedReturn();
 
@@ -82,8 +89,8 @@ class ReturnRefundTest extends TestCase
             $this->makeTenantAdmin(),
         );
 
-        $this->assertSame(ReturnStatus::REFUNDED, $refunded->status);
-        $this->assertNotNull($refunded->refunded_at);
+        $this->assertSame(ReturnStatus::RECEIVED, $refunded->status);
+        $this->assertNull($refunded->refunded_at);
         $this->assertSame(ReturnRefundMethod::ORIGINAL_PAYMENT, $refunded->refund_method);
 
         // A real Refund row exists — the money side is Refund's, not ours.
