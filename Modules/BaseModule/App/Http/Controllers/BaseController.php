@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\BaseModule\App\Http\Controllers;
 
+use Illuminate\Validation\ValidationException;
 use App\Http\Controllers\Controller;
 use App\Traits\ApiResponseTrait;
 use Exception;
@@ -311,6 +312,15 @@ abstract class BaseController extends Controller
 
     protected function internalServerErrorResponse(Exception $e): JsonResponse
     {
+        // A service that rejects input raises ValidationException, which is a
+        // 422 the caller can act on — not a server fault. Catching Exception
+        // wholesale turned those into 500s with the real message buried in
+        // `errors[]` (e.g. Category's nesting-depth rule). Rethrow and let the
+        // framework render it.
+        if ($e instanceof ValidationException) {
+            throw $e;
+        }
+
         return $this->errorResponse(
             [$e->getMessage()],
             __('basemodule::app.something-went-wrong'),

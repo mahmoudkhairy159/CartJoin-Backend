@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Category\Tests\Feature;
 
+use Modules\Vendor\App\Enums\TenantVendorStatus;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Modules\Admin\App\Models\Admin;
 use Modules\Admin\App\Models\Role;
@@ -119,7 +120,9 @@ class CategoryTenantScopingTest extends TestCase
         \DB::table('tenant_vendors')->insert([
             'tenant_id' => $this->tenantA->id,
             'vendor_id' => $vendor->id,
-            'status' => 'approved',
+            // tenant_vendors.status is the int-backed TenantVendorStatus;
+            // the string never matched, so the workspace read as unapproved.
+            'status' => TenantVendorStatus::APPROVED->value,
             'created_at' => now(),
             'updated_at' => now(),
         ]);
@@ -207,7 +210,11 @@ class CategoryTenantScopingTest extends TestCase
 
     public function test_vendor_show_returns_own_active_category(): void
     {
+        // The vendor surface resolves its workspace from X-Tenant-ID; without
+        // it the request is unresolvable and answers 404 like any other
+        // out-of-scope read.
         $this->actingAs($this->vendorAdminA, 'vendor-api')
+            ->withHeader('X-Tenant-ID', (string) $this->tenantA->id)
             ->getJson("/api/vendor/v1/category/categories/{$this->categoryA->id}")
             ->assertOk()
             ->assertJsonPath('data.id', $this->categoryA->id);

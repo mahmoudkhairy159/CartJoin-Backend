@@ -28,7 +28,8 @@ class VendorTagAndConfigReadTest extends TestCase
 
     public function test_vendor_with_permission_can_list_tags(): void
     {
-        Tag::create(['name' => ['en' => 'New'], 'is_active' => 1]);
+        // `tags.name` is a plain string column, not a translation map.
+        Tag::create(['name' => 'New', 'is_active' => 1]);
 
         $vendor = $this->vendorAdmin(['vendor.tags.show']);
 
@@ -37,7 +38,8 @@ class VendorTagAndConfigReadTest extends TestCase
             ->getJson('/api/vendor/v1/tags');
 
         $response->assertOk();
-        $response->assertJsonStructure(['data', 'pagination']);
+        // The paginated collection sits inside the success envelope's `data`.
+        $response->assertJsonStructure(['data' => ['data', 'pagination']]);
     }
 
     public function test_vendor_without_tags_permission_is_denied(): void
@@ -48,19 +50,22 @@ class VendorTagAndConfigReadTest extends TestCase
             ->withHeaders($this->approvedTenantHeader())
             ->getJson('/api/vendor/v1/tags');
 
-        $response->assertUnauthorized();
+        $response->assertForbidden();
         $response->assertJsonPath('statusCode', 403);
     }
 
     public function test_vendor_config_read_returns_only_general_and_contacts_sections(): void
     {
         // Seed one general + one credentials config row so the leakage check is real.
+        // The response is built from the registry in
+        // Modules/Core/config/core_config.php; a key that is not declared
+        // there never appears, however it is stored.
         CoreConfig::create([
-            'key' => 'store_name',
+            'key' => 'title_en',
             'value' => 'Vendor Store',
             'type' => CoreConfig::TYPE_STRING,
             'section' => CoreConfig::SECTION_TYPE_GENERAL,
-            'display_name' => 'Store Name',
+            'display_name' => 'Title (English)',
         ]);
 
         $vendor = $this->vendorAdmin(['vendor.configs.show']);
@@ -76,7 +81,7 @@ class VendorTagAndConfigReadTest extends TestCase
         // section key may appear.
         $data = $response->json('data');
         $this->assertIsArray($data);
-        $this->assertArrayHasKey('store_name', $data);
+        $this->assertArrayHasKey('title_en', $data);
 
         // The credentials section is not part of getWebClientConfigs()'s allowlist,
         // so none of its keys can be present. (getWebClientConfigs filters by section.)
@@ -92,7 +97,7 @@ class VendorTagAndConfigReadTest extends TestCase
             ->withHeaders($this->approvedTenantHeader())
             ->getJson('/api/vendor/v1/configs');
 
-        $response->assertUnauthorized();
+        $response->assertForbidden();
         $response->assertJsonPath('statusCode', 403);
     }
 

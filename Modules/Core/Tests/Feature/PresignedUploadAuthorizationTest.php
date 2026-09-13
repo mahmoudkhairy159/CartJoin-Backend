@@ -37,6 +37,8 @@ class PresignedUploadAuthorizationTest extends TestCase
             'model' => 'CoreConfig',
             'file_name' => 'logo.png',
             'file_type' => 'image/png',
+            // Required alongside a single file.
+            'file_size' => 1024,
         ];
     }
 
@@ -65,7 +67,7 @@ class PresignedUploadAuthorizationTest extends TestCase
         $response = $this->actingAs($admin, 'admin-api')
             ->postJson('/api/admin/v1/presigned-upload', $this->validPayload());
 
-        $response->assertUnauthorized();
+        $response->assertForbidden();
         $response->assertJsonPath('statusCode', 403);
     }
 

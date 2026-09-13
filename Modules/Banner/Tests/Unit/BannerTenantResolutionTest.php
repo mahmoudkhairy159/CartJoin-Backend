@@ -15,6 +15,7 @@ use Modules\TenantAdmin\App\Models\TenantAdmin;
 use Modules\TenantAdmin\App\Models\TenantRole;
 use Modules\User\App\Models\User;
 use ReflectionMethod;
+use Tests\Support\Tenancy\ActsWithinTenantContext;
 use Tests\TestCase;
 
 /**
@@ -30,6 +31,7 @@ use Tests\TestCase;
  */
 class BannerTenantResolutionTest extends TestCase
 {
+    use ActsWithinTenantContext;
     use RefreshDatabase;
 
     private Tenant $tenant;
@@ -112,9 +114,16 @@ class BannerTenantResolutionTest extends TestCase
         );
     }
 
+    /**
+     * resolvedTenantId() reads the tenant *context*, which
+     * InitializeCurrentTenant establishes per request — it no longer walks
+     * the guards itself. Authenticating alone therefore resolves nothing;
+     * these cases initialize the context the way the middleware would.
+     */
     public function test_service_resolved_tenant_id_returns_tenant_for_tenant_guard(): void
     {
         Auth::guard('tenant-api')->setUser($this->tenantAdmin);
+        $this->actWithinTenant($this->tenant);
 
         $service = $this->app->make(BannerService::class);
         $result = $this->callServiceResolvedTenantId($service);
@@ -125,6 +134,7 @@ class BannerTenantResolutionTest extends TestCase
     public function test_service_resolved_tenant_id_returns_tenant_for_user_guard(): void
     {
         Auth::guard('user-api')->setUser($this->customerUser);
+        $this->actWithinTenant($this->tenant);
 
         $service = $this->app->make(BannerService::class);
         $result = $this->callServiceResolvedTenantId($service);
@@ -189,6 +199,7 @@ class BannerTenantResolutionTest extends TestCase
     public function test_controller_resolved_tenant_id_returns_tenant_for_user_guard(): void
     {
         Auth::guard('user-api')->setUser($this->customerUser);
+        $this->actWithinTenant($this->tenant);
 
         $controller = $this->app->make(BannerController::class);
         $result = $this->callControllerResolvedTenantId($controller);
@@ -199,6 +210,7 @@ class BannerTenantResolutionTest extends TestCase
     public function test_controller_resolved_tenant_id_returns_tenant_for_tenant_guard(): void
     {
         Auth::guard('tenant-api')->setUser($this->tenantAdmin);
+        $this->actWithinTenant($this->tenant);
 
         $controller = $this->app->make(BannerController::class);
         $result = $this->callControllerResolvedTenantId($controller);

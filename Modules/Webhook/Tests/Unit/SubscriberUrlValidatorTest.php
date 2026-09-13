@@ -6,7 +6,7 @@ namespace Modules\Webhook\Tests\Unit;
 
 use Modules\Webhook\App\Exceptions\UnsafeWebhookUrlException;
 use PHPUnit\Framework\Attributes\DataProvider;
-use PHPUnit\Framework\TestCase;
+use Tests\TestCase;
 
 final class SubscriberUrlValidatorTest extends TestCase
 {

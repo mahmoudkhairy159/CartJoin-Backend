@@ -28,9 +28,14 @@ class VendorPresignedUploadTest extends TestCase
     {
         return [
             'upload_group_uuid' => '11111111-1111-1111-1111-111111111111',
-            'model' => 'CoreConfig',
+            // The vendor surface allows Vendor / VendorDocument /
+            // SupportTicket only — CoreConfig is an admin model and never
+            // passed the `in:` rule. `file_size` is required alongside a
+            // single file.
+            'model' => 'Vendor',
             'file_name' => 'logo.png',
             'file_type' => 'image/png',
+            'file_size' => 1024,
         ];
     }
 
@@ -38,10 +43,10 @@ class VendorPresignedUploadTest extends TestCase
     {
         return [
             'upload_group_uuid' => '22222222-2222-2222-2222-222222222222',
-            'model' => 'CoreConfig',
+            'model' => 'Vendor',
             'files' => [
-                ['file_name' => 'a.png', 'file_type' => 'image/png'],
-                ['file_name' => 'b.png', 'file_type' => 'image/png'],
+                ['file_name' => 'a.png', 'file_type' => 'image/png', 'file_size' => 1024],
+                ['file_name' => 'b.png', 'file_type' => 'image/png', 'file_size' => 2048],
             ],
         ];
     }
@@ -81,7 +86,7 @@ class VendorPresignedUploadTest extends TestCase
             ->withHeaders($this->approvedTenantHeader())
             ->postJson('/api/vendor/v1/presigned-upload', $this->validSinglePayload());
 
-        $response->assertUnauthorized();
+        $response->assertForbidden();
         $response->assertJsonPath('statusCode', 403);
     }
 

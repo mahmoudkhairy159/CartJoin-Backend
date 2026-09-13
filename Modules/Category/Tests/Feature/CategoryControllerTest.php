@@ -88,8 +88,9 @@ class CategoryControllerTest extends TestCase
                 'is_active' => 1,
             ]);
 
-        $response->assertCreated()
-            ->assertJsonPath('data.id', fn ($id) => $id !== null);
+        // handleStore() answers 201 with a message only — there is no `data`
+        // envelope to read an id from.
+        $response->assertCreated();
         $this->assertDatabaseHas('categories', ['tenant_id' => $this->tenantA->id]);
     }
 

@@ -56,11 +56,13 @@ class CoreConfigServiceComplianceTest extends TestCase
 
     public function test_admin_config_index_returns_data_through_the_service_layer(): void
     {
+        // Only keys declared in Modules/Core/config/core_config.php survive
+        // the registry merge — a made-up key is dropped from the response.
         CoreConfig::create([
-            'key' => 'store_name',
+            'key' => 'title_en',
             'value' => 'Compliance Store',
             'type' => CoreConfig::TYPE_STRING,
-            'display_name' => 'Store Name',
+            'display_name' => 'Title (English)',
             'section' => CoreConfig::SECTION_TYPE_GENERAL,
         ]);
 
@@ -68,7 +70,7 @@ class CoreConfigServiceComplianceTest extends TestCase
             ->getJson('/api/admin/v1/configs');
 
         $response->assertOk();
-        $response->assertJsonPath('data.store_name.value', 'Compliance Store');
+        $response->assertJsonPath('data.title_en.value', 'Compliance Store');
     }
 
     public function test_admin_config_update_persists_through_the_service_layer(): void

@@ -198,7 +198,7 @@ class CategoryService extends BaseService implements CategoryServiceInterface
             }
             $visited[$currentId] = true;
 
-            $node = $this->categoryRepository->model->newQuery()
+            $node = $this->categoryRepository->model()::query()
                 ->where('id', $currentId)
                 ->select('id', 'parent_id')
                 ->first();
@@ -220,7 +220,7 @@ class CategoryService extends BaseService implements CategoryServiceInterface
      */
     protected function computeSubtreeDepth(int $nodeId): int
     {
-        $node = $this->categoryRepository->model->newQuery()
+        $node = $this->categoryRepository->model()::query()
             ->where('id', $nodeId)
             ->with('childrenRecursive')
             ->first();

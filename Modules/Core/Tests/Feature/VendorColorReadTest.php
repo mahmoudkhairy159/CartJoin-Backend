@@ -43,7 +43,8 @@ class VendorColorReadTest extends TestCase
             ->getJson('/api/vendor/v1/colors');
 
         $response->assertOk();
-        $response->assertJsonStructure(['data', 'pagination']);
+        // The paginated collection sits inside the success envelope's `data`.
+        $response->assertJsonStructure(['data' => ['data', 'pagination']]);
     }
 
     public function test_vendor_with_permission_can_show_a_color(): void
@@ -74,7 +75,7 @@ class VendorColorReadTest extends TestCase
             ->withHeaders($this->approvedTenantHeader())
             ->getJson('/api/vendor/v1/colors');
 
-        $response->assertUnauthorized();
+        $response->assertForbidden();
         $response->assertJsonPath('statusCode', 403);
     }
 

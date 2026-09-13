@@ -68,7 +68,7 @@ class CountriesExportPermissionTest extends TestCase
             ->getJson('/api/admin/v1/area/countries/export');
 
         // Permission middleware returns HTTP 401 with statusCode: 403 in body.
-        $response->assertUnauthorized();
+        $response->assertForbidden();
         $response->assertJsonPath('statusCode', 403);
         $response->assertJsonPath('success', false);
     }

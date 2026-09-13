@@ -14,7 +14,7 @@ use Modules\Payment\App\Enums\PaymentStatus as GatewayPaymentStatus;
 use Modules\Payment\App\Events\PaymentSucceeded;
 use Modules\Payment\App\Models\Payment;
 use Modules\Webhook\App\Support\WebhookEventSerializer;
-use PHPUnit\Framework\TestCase;
+use Tests\TestCase;
 
 final class WebhookEventSerializerTest extends TestCase
 {
