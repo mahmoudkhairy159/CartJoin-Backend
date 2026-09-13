@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Modules\SettlementPayout\Tests\Feature;
 
+use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
+use Modules\SettlementPayout\App\Enums\SettlementStatus;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Modules\Currency\App\Models\Currency;
 use Modules\SettlementPayout\App\Contracts\SettlementPayoutServiceInterface;
@@ -30,7 +32,15 @@ class VendorIsolationTest extends TestCase
         $this->service = $this->app->make(SettlementPayoutServiceInterface::class);
     }
 
-    public function test_cross_tenant_settlement_returns_null(): void
+    /**
+     * The name said "returns null" because that is how the finder's own
+     * signature reads, but the scope guard runs first: a tenant asking about a
+     * vendor it has no approved relationship with is answered **404**, never a
+     * null it could tell apart from an empty result. That is the project's
+     * rule — an out-of-scope record is indistinguishable from a missing one —
+     * and it is what the isolation this case exists to pin depends on.
+     */
+    public function test_cross_tenant_settlement_is_answered_not_found(): void
     {
         [$tenantA, $vendorA, $currencyA] = $this->seedRelationship();
         [$tenantB] = $this->seedRelationship();
@@ -39,13 +49,16 @@ class VendorIsolationTest extends TestCase
             'tenant_id' => $tenantA->id,
             'vendor_id' => $vendorA->id,
             'currency_id' => $currencyA->id,
-            'status' => 'closed',
+            // `SettlementStatus` is an int-backed enum; the string 'closed'
+            // threw on the cast before the isolation check could run.
+            'status' => SettlementStatus::CLOSED->value,
         ]);
 
         // Tenant B has an approved link with its own vendor; asking for A's
         // settlement under tenant B's scope must miss.
-        $found = $this->service->findSettlementForVendor($tenantB->id, $vendorA->id, $statement->id);
-        $this->assertNull($found);
+        $this->expectException(NotFoundHttpException::class);
+
+        $this->service->findSettlementForVendor($tenantB->id, $vendorA->id, $statement->id);
     }
 
     public function test_cross_vendor_payout_returns_null(): void

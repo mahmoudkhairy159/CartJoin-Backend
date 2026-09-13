@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Modules\SettlementPayout\Tests\Feature;
 
+use Modules\Vendor\App\Models\VendorPayoutAccount;
+use Modules\Commission\App\Enums\CommissionRuleType;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Modules\Commission\App\Enums\CommissionStatus;
 use Modules\Commission\App\Models\OrderItemCommission;
@@ -71,7 +73,8 @@ class PayoutLifecycleTest extends TestCase
         $this->service->recordPaid($this->paidData('REF-DUP'));
 
         // A second payout for a different settlement reusing the same reference.
-        $secondPayout = $this->createApprovedPayout();
+        // Last month's, because this month's settlement already has a payout.
+        $secondPayout = $this->createApprovedPayout(monthsAgo: 1);
         $this->service->markProcessing($this->tenant->id, $secondPayout->id, 'k2', 1, 'TenantAdmin');
 
         $this->expectException(DuplicatePayoutReferenceException::class);
@@ -124,11 +127,36 @@ class PayoutLifecycleTest extends TestCase
             'updated_at' => now(),
         ]);
 
+        // Approval also requires an enabled settlement setting for the pair:
+        // without it `assertApprovalEligible()` refuses, and the fixture had
+        // only the `tenant_vendors` row.
+        \DB::table('tenant_vendor_settlement_settings')->insert([
+            'tenant_id' => $tenant->id,
+            'vendor_id' => $vendor->id,
+            'currency_id' => $currency->id,
+            'cadence' => 1,
+            'timezone' => 'UTC',
+            'payout_delay_days' => 0,
+            'minimum_payout_amount' => '0.00',
+            'is_enabled' => 1,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
         return [$tenant, $vendor, $currency];
     }
 
-    private function createApprovedPayout(): Payout
+    /**
+     * @param  int  $monthsAgo  Which month to settle. Generation is idempotent
+     *                          per (tenant, vendor, currency, period), so a
+     *                          second payout needs a second period — with the
+     *                          same one it returns the first payout, which is
+     *                          the behaviour the idempotency case relies on.
+     */
+    private function createApprovedPayout(int $monthsAgo = 0): Payout
     {
+        $month = now()->subMonths($monthsAgo);
+
         $commission = new OrderItemCommission;
         $commission->tenant_id = $this->tenant->id;
         $commission->vendor_id = $this->vendor->id;
@@ -138,11 +166,20 @@ class PayoutLifecycleTest extends TestCase
         $commission->gross_amount = '300.00';
         $commission->commission_base_amount = '300.00';
         $commission->commission_amount = '300.00';
-        $commission->commission_type = 1;
+        // `commission_type` casts to `CommissionRuleType`, a **string**
+        // enum ('percentage' / 'fixed'); the literal 1 this fixture used
+        // threw `"1" is not a valid backing value` before any assertion ran.
+        $commission->commission_type = CommissionRuleType::PERCENTAGE->value;
         $commission->commission_value = '0.00';
         $commission->resolution_source = 'config_default';
         $commission->status = CommissionStatus::AVAILABLE->value;
         $commission->save();
+
+        // Sources are bounded by `created_at` between the period's start and
+        // end (OrderItemCommissionRepository::forSettlement), so a commission
+        // left at `now()` gives an earlier period nothing to settle and
+        // generation produces no settlement at all.
+        $commission->forceFill(['created_at' => $month->copy()->startOfMonth()->addDay()])->save();
 
         $generation = $this->app->make(SettlementGenerationServiceInterface::class);
         $result = $generation->generate(new SettlementGenerationData(
@@ -150,21 +187,26 @@ class PayoutLifecycleTest extends TestCase
             vendorId: $this->vendor->id,
             currencyId: $this->currency->id,
             period: new SettlementPeriod(
-                start: now()->startOfMonth()->setTimezone('UTC')->toIso8601String(),
-                end: now()->endOfMonth()->setTimezone('UTC')->toIso8601String(),
+                start: $month->copy()->startOfMonth()->setTimezone('UTC')->toIso8601String(),
+                end: $month->copy()->endOfMonth()->setTimezone('UTC')->toIso8601String(),
                 timezone: 'UTC',
             ),
         ));
 
-        $accountId = \DB::table('vendor_payout_accounts')->insertGetId([
-            'vendor_id' => $this->vendor->id,
-            'tenant_id' => $this->tenant->id,
-            'provider' => 'bank',
-            'external_account_reference' => 'GB29NWBK60161331926819',
-            'is_verified' => 1,
-            'created_at' => now(),
-            'updated_at' => now(),
-        ]);
+        // `external_account_reference` is an `encrypted` cast (SEC-001), so a
+        // row inserted through the query builder stores plaintext and every
+        // read of it throws `DecryptException`. Written through the model so
+        // the cast applies.
+        // One account per (vendor, tenant) — the pair is unique, and this
+        // helper runs twice in the duplicate-reference test.
+        $accountId = VendorPayoutAccount::updateOrCreate(
+            ['vendor_id' => $this->vendor->id, 'tenant_id' => $this->tenant->id],
+            [
+                'provider' => 'bank',
+                'external_account_reference' => 'GB29NWBK60161331926819',
+                'is_verified' => 1,
+            ],
+        )->id;
 
         $service = $this->app->make(SettlementPayoutServiceInterface::class);
 

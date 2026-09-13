@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\SettlementPayout\Tests\Feature;
 
+use Modules\Commission\App\Enums\CommissionRuleType;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Modules\Commission\App\Enums\CommissionStatus;
 use Modules\Commission\App\Models\OrderItemCommission;
@@ -181,7 +182,10 @@ class SettlementGenerationTest extends TestCase
         $commission->gross_amount = $amount;
         $commission->commission_base_amount = $amount;
         $commission->commission_amount = $amount;
-        $commission->commission_type = 1;
+        // `commission_type` casts to `CommissionRuleType`, a **string**
+        // enum ('percentage' / 'fixed'); the literal 1 this fixture used
+        // threw `"1" is not a valid backing value` before any assertion ran.
+        $commission->commission_type = CommissionRuleType::PERCENTAGE->value;
         $commission->commission_value = '0.00';
         $commission->resolution_source = 'config_default';
         $commission->status = CommissionStatus::AVAILABLE->value;

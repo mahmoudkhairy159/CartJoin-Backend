@@ -85,17 +85,23 @@ class SettlementPayoutService implements SettlementPayoutServiceInterface
                 );
             }
 
+            // Idempotent: an existing payout for this settlement is the answer,
+            // and it is checked *first*. Approving moves the settlement out of
+            // CLOSED, so a repeat call — a double-clicked button, a retried
+            // request — used to hit the transition guard below and throw
+            // "a settlement in status 4 cannot be approved", even though the
+            // branch written to make this idempotent sat a few lines further
+            // down and could never be reached for the case it was for.
+            $existing = $this->payouts->findForSettlement($statement->tenant_id, $statement->id);
+            if ($existing !== null) {
+                return $existing;
+            }
+
             if ($statement->status !== SettlementStatus::CLOSED) {
                 throw InvalidSettlementTransitionException::forApproval($statement->status);
             }
 
             $this->assertApprovalEligible($statement, $data);
-
-            // Idempotent: an existing approved payout for this settlement is returned.
-            $existing = $this->payouts->findForSettlement($statement->tenant_id, $statement->id);
-            if ($existing !== null) {
-                return $existing;
-            }
 
             $account = $this->payoutAccounts->findOneByTenantId(
                 $statement->tenant_id,

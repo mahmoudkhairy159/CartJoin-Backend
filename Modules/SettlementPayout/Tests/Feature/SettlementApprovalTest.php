@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Modules\SettlementPayout\Tests\Feature;
 
+use Modules\Vendor\App\Models\VendorPayoutAccount;
+use Modules\Commission\App\Enums\CommissionRuleType;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Modules\Commission\App\Enums\CommissionStatus;
 use Modules\Commission\App\Models\OrderItemCommission;
@@ -118,20 +120,39 @@ class SettlementApprovalTest extends TestCase
             'updated_at' => now(),
         ]);
 
+        // Approval also requires an enabled settlement setting for the pair:
+        // without it `assertApprovalEligible()` refuses, and the fixture had
+        // only the `tenant_vendors` row.
+        \DB::table('tenant_vendor_settlement_settings')->insert([
+            'tenant_id' => $tenant->id,
+            'vendor_id' => $vendor->id,
+            'currency_id' => $currency->id,
+            'cadence' => 1,
+            'timezone' => 'UTC',
+            'payout_delay_days' => 0,
+            'minimum_payout_amount' => '0.00',
+            'is_enabled' => 1,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
         return [$tenant, $vendor, $currency];
     }
 
     private function seedPayoutAccount(bool $verified = true): int
     {
-        return \DB::table('vendor_payout_accounts')->insertGetId([
-            'vendor_id' => $this->vendor->id,
-            'tenant_id' => $this->tenant->id,
-            'provider' => 'bank',
-            'external_account_reference' => 'GB29NWBK60161331926819',
-            'is_verified' => $verified ? 1 : 0,
-            'created_at' => now(),
-            'updated_at' => now(),
-        ]);
+        // `external_account_reference` is an `encrypted` cast (SEC-001): a row
+        // inserted through the query builder stores plaintext, and every read
+        // throws `DecryptException`. The pair is also unique, so repeat calls
+        // update the one account rather than inserting a second.
+        return VendorPayoutAccount::updateOrCreate(
+            ['vendor_id' => $this->vendor->id, 'tenant_id' => $this->tenant->id],
+            [
+                'provider' => 'bank',
+                'external_account_reference' => 'GB29NWBK60161331926819',
+                'is_verified' => $verified ? 1 : 0,
+            ],
+        )->id;
     }
 
     private function seedCommission(string $amount): OrderItemCommission
@@ -145,7 +166,10 @@ class SettlementApprovalTest extends TestCase
         $commission->gross_amount = $amount;
         $commission->commission_base_amount = $amount;
         $commission->commission_amount = $amount;
-        $commission->commission_type = 1;
+        // `commission_type` casts to `CommissionRuleType`, a **string**
+        // enum ('percentage' / 'fixed'); the literal 1 this fixture used
+        // threw `"1" is not a valid backing value` before any assertion ran.
+        $commission->commission_type = CommissionRuleType::PERCENTAGE->value;
         $commission->commission_value = '0.00';
         $commission->resolution_source = 'config_default';
         $commission->status = CommissionStatus::AVAILABLE->value;
