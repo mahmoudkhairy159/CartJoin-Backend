@@ -6,6 +6,7 @@ namespace Modules\Payment\Tests\Feature;
 
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\Support\Tenancy\ActsWithinTenantContext;
 use Illuminate\Support\Facades\Event;
 use Mockery;
 use Modules\Invoice\App\Enums\InvoiceStatus;
@@ -42,6 +43,7 @@ use Tests\TestCase;
  */
 class InvoicePaymentLifecycleTest extends TestCase
 {
+    use ActsWithinTenantContext;
     use RefreshDatabase;
 
     protected PaymentServiceInterface $paymentService;
@@ -57,9 +59,11 @@ class InvoicePaymentLifecycleTest extends TestCase
         parent::setUp();
 
         $this->paymentService = app(PaymentServiceInterface::class);
-        $this->tenant = Tenant::factory()->create();
+        $this->tenant = $this->tenantInContext();
         $this->tenantId = (int) $this->tenant->id;
-        $this->buyer = User::factory()->create();
+        // UserFactory conjures its own tenant by default; the buyer has to
+        // live in the tenant under test or nothing scoped can see them.
+        $this->buyer = User::factory()->create(['tenant_id' => $this->tenantId]);
     }
 
     // ------------------------------------------------------------------

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Modules\Payment\Tests\Feature;
 
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\Support\Tenancy\ActsWithinTenantContext;
 use Modules\Invoice\App\Contracts\PaymentInitiatorInterface;
 use Modules\Invoice\App\DTOs\PaymentInitiationResult;
 use Modules\Invoice\App\Enums\InvoiceStatus;
@@ -30,6 +31,7 @@ use Tests\TestCase;
  */
 class PaymentServiceTest extends TestCase
 {
+    use ActsWithinTenantContext;
     use RefreshDatabase;
 
     protected PaymentServiceInterface $paymentService;
@@ -43,7 +45,7 @@ class PaymentServiceTest extends TestCase
         parent::setUp();
 
         $this->paymentService = app(PaymentServiceInterface::class);
-        $this->tenant = Tenant::factory()->create();
+        $this->tenant = $this->tenantInContext();
         $this->tenantId = (int) $this->tenant->id;
     }
 

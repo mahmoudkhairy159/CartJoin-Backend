@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Modules\Payment\Tests\Feature;
 
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\Support\Tenancy\ActsWithinTenantContext;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Storage;
@@ -26,6 +27,7 @@ use Tests\TestCase;
 
 class ManualCaptureTest extends TestCase
 {
+    use ActsWithinTenantContext;
     use RefreshDatabase;
 
     protected PaymentServiceInterface $paymentService;
@@ -39,7 +41,7 @@ class ManualCaptureTest extends TestCase
         parent::setUp();
 
         $this->paymentService = app(PaymentServiceInterface::class);
-        $this->tenant = Tenant::factory()->create();
+        $this->tenant = $this->tenantInContext();
         $this->tenantId = (int) $this->tenant->id;
         Storage::fake('private');
     }
@@ -66,7 +68,7 @@ class ManualCaptureTest extends TestCase
         $order = $this->createOrder('100.00');
         $payment = $this->createPayment($order, PaymentGatewayProvider::BANK_TRANSFER, PaymentStatus::AWAITING_CONFIRMATION);
 
-        $user = User::factory()->create();
+        $user = User::factory()->create(['tenant_id' => $this->tenantId]);
 
         // Step 1: User uploads proof → pending_approval.
         $file = UploadedFile::fake()->image('proof.jpg');
@@ -154,7 +156,7 @@ class ManualCaptureTest extends TestCase
 
     public function test_rejection_listener_notifies_buyer_when_order_was_not_eager_loaded(): void
     {
-        $user = User::factory()->create();
+        $user = User::factory()->create(['tenant_id' => $this->tenantId]);
         $order = $this->createOrder('100.00');
         $order->forceFill(['user_id' => $user->id])->save();
 
@@ -241,7 +243,7 @@ class ManualCaptureTest extends TestCase
         $order = $this->createOrder('50.00');
         $payment = $this->createPayment($order, PaymentGatewayProvider::COD, PaymentStatus::AWAITING_CONFIRMATION);
 
-        $user = User::factory()->create();
+        $user = User::factory()->create(['tenant_id' => $this->tenantId]);
         $file = UploadedFile::fake()->image('proof.jpg');
 
         $this->expectException(\InvalidArgumentException::class);
@@ -253,7 +255,7 @@ class ManualCaptureTest extends TestCase
         $order = $this->createOrder('50.00');
         $payment = $this->createPayment($order, PaymentGatewayProvider::BANK_TRANSFER, PaymentStatus::PAID);
 
-        $user = User::factory()->create();
+        $user = User::factory()->create(['tenant_id' => $this->tenantId]);
         $file = UploadedFile::fake()->image('proof.jpg');
 
         $this->expectException(\InvalidArgumentException::class);

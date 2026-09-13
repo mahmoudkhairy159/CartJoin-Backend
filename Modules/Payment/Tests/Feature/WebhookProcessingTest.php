@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Modules\Payment\Tests\Feature;
 
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\Support\Tenancy\ActsWithinTenantContext;
 use Illuminate\Http\Request;
 use Modules\Invoice\App\Enums\InvoiceStatus;
 use Modules\Invoice\App\Models\Invoice;
@@ -20,6 +21,7 @@ use Tests\TestCase;
 
 class WebhookProcessingTest extends TestCase
 {
+    use ActsWithinTenantContext;
     use RefreshDatabase;
 
     protected const HMAC_SECRET = 'test-hmac-secret';
@@ -35,7 +37,7 @@ class WebhookProcessingTest extends TestCase
         parent::setUp();
 
         $this->paymentService = app(PaymentServiceInterface::class);
-        $this->tenant = Tenant::factory()->create();
+        $this->tenant = $this->tenantInContext();
         $this->tenantId = (int) $this->tenant->id;
     }
 
