@@ -10,6 +10,7 @@ use Modules\Product\App\Enums\ProductStatus;
 use Modules\Product\App\Enums\ProductType;
 use Modules\Product\App\Models\Product;
 use Modules\Product\App\Models\ProductTranslation;
+use Modules\Product\App\Models\ProductVariant;
 use Modules\Tenant\App\Models\Tenant;
 use Modules\User\App\Models\User;
 use Tests\TestCase;
@@ -89,15 +90,38 @@ class ProductStorefrontGuestAccessTest extends TestCase
             'type' => ProductType::SIMPLE->value,
             'status' => $status->value,
             'sku' => $sku,
+            // Storefront visibility needs more than ACTIVE: ProductFilter's
+            // `published()` also wants a past `published_at` and an active
+            // variant priced above zero. ProductObserver's placeholder
+            // variant is priced 0.00, so a purchasable one is added below.
+            'published_at' => $status === ProductStatus::ACTIVE ? now()->subDay() : null,
         ]);
+
+        if ($status === ProductStatus::ACTIVE) {
+            ProductVariant::create([
+                'product_id' => $product->id,
+                'tenant_id' => $this->tenantA->id,
+                'sku' => $sku.'-V1',
+                'price' => 19.99,
+                'is_active' => 1,
+            ]);
+        }
+
+        $slug = \Str::slug($name).'-'.$product->id;
 
         ProductTranslation::create([
             'product_id' => $product->id,
             'locale' => 'en',
             'name' => $name,
-            'slug' => \Str::slug($name).'-'.$product->id,
+            'slug' => $slug,
             'description' => "{$name} description",
         ]);
+
+        // `products` carries its own `slug` column alongside the translated
+        // one, and User\ProductController::show() looks up the base column.
+        // Astrotomic routes a `slug` assignment to the translation, so the
+        // base column is written directly.
+        \DB::table('products')->where('id', $product->id)->update(['slug' => $slug]);
 
         return $product;
     }

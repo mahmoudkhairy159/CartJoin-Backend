@@ -280,17 +280,22 @@ class ProductVendorDualScopingTest extends TestCase
                     'name' => 'New Vendor Product',
                     'slug' => 'new-vendor-product',
                 ],
+                // Every supported locale's name is required by
+                // StoreProductRequest, not only the default locale's.
+                'ar' => [
+                    'name' => 'منتج بائع جديد',
+                    'slug' => 'new-vendor-product-ar',
+                ],
                 'type' => ProductType::SIMPLE->value,
                 'sku' => 'VENDOR-SKU-001',
             ]);
 
         $response->assertCreated();
-        $response->assertJsonPath('data.tenant_id', $this->tenantA->id);
-        $response->assertJsonPath('data.vendor_id', $this->vendor->id);
 
-        // Confirm it actually landed in the DB.
+        // handleStore() answers 201 with a message only — there is no `data`
+        // envelope, so both scopes are asserted against the persisted row.
         $this->assertDatabaseHas('products', [
-            'id' => $response->json('data.id'),
+            'sku' => 'VENDOR-SKU-001',
             'tenant_id' => $this->tenantA->id,
             'vendor_id' => $this->vendor->id,
         ]);

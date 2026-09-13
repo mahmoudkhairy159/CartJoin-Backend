@@ -62,7 +62,11 @@ class ProductMediaService implements ProductMediaServiceInterface
         $deleted = (bool) $image->delete();
 
         if ($deleted && $wasPrimary) {
-            $next = $this->imageRepository->model()
+            // `model()` returns the class *name* (BaseRepository declares it
+            // `: string`), so chaining a query off it fataled with
+            // "Call to a member function where() on string" on every
+            // primary-image delete.
+            $next = $this->imageRepository->model()::query()
                 ->where('product_id', $productId)
                 ->orderBy('sort_order')
                 ->first();

@@ -8,6 +8,7 @@ use App\Contracts\Tenancy\TenantContextInterface;
 use App\Exceptions\Tenancy\TenantContextMissing;
 use App\Http\Controllers\Controller;
 use App\Traits\ApiResponseTrait;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -74,7 +75,12 @@ class ProductImageController extends Controller
 
             return $this->successResponse(['id' => $image->id, 'url' => $image->url], __('product::app.products.image-uploaded'), 201);
         } catch (\Exception $e) {
-            if (str_contains(strtolower($e->getMessage()), 'not found')) {
+            // firstOrFail()/findOrFail() raise ModelNotFoundException, whose
+            // message ("No query results for model [...]") does not contain
+            // "not found" — so an unknown or out-of-scope product answered
+            // 500 instead of the 404 the surface promises.
+            if ($e instanceof ModelNotFoundException
+                || str_contains(strtolower($e->getMessage()), 'not found')) {
                 return $this->errorResponse([], __('product::app.products.not-found'), 404);
             }
 
@@ -91,6 +97,10 @@ class ProductImageController extends Controller
 
             return $this->messageResponse(__('product::app.products.images-reordered'), true, 200);
         } catch (\Exception $e) {
+            if ($e instanceof ModelNotFoundException) {
+                return $this->errorResponse([], __('product::app.products.not-found'), 404);
+            }
+
             return $this->errorResponse([$e->getMessage() ?? ''], __('basemodule::app.something-went-wrong'), 500);
         }
     }
@@ -103,7 +113,12 @@ class ProductImageController extends Controller
 
             return $this->messageResponse(__('product::app.products.image-deleted'), true, 200);
         } catch (\Exception $e) {
-            if (str_contains(strtolower($e->getMessage()), 'not found')) {
+            // firstOrFail()/findOrFail() raise ModelNotFoundException, whose
+            // message ("No query results for model [...]") does not contain
+            // "not found" — so an unknown or out-of-scope product answered
+            // 500 instead of the 404 the surface promises.
+            if ($e instanceof ModelNotFoundException
+                || str_contains(strtolower($e->getMessage()), 'not found')) {
                 return $this->errorResponse([], __('product::app.products.not-found'), 404);
             }
 

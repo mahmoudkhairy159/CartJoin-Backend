@@ -88,16 +88,12 @@ class SearchFilterTest extends TestCase
             'type' => ProductType::SIMPLE->value,
             'status' => ProductStatus::ACTIVE->value,
             'sku' => $sku,
-            'slug' => Str::slug($name),
-            'published_at' => now()->subDay(),
-        ]);
-
-        ProductTranslation::create([
-            'product_id' => $product->id,
-            'locale' => 'en',
+            // Translated attributes; see SearchControllerTest — `slug` on its
+            // own writes a translation row with a null `name`.
             'name' => $name,
             'slug' => Str::slug($name),
             'description' => $name.' description.',
+            'published_at' => now()->subDay(),
         ]);
 
         ProductVariant::create([

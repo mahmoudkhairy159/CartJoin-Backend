@@ -76,14 +76,28 @@ class ProductFilter extends ModelFilter
             ->whereHas('variants', fn ($q) => $q->where('is_active', 1)->where('price', '>', 0));
     }
 
+    /**
+     * Price bounds consider purchasable variants only.
+     *
+     * ProductObserver::created() gives every SIMPLE product a placeholder
+     * variant priced 0.00, so an unqualified `price <= X` matched *every*
+     * product through that placeholder and `maxPrice` filtered nothing at
+     * all. The same active-and-priced predicate `published()` uses is
+     * applied here.
+     */
     public function minPrice($amount): static
     {
-        return $this->whereHas('variants', fn ($q) => $q->where('price', '>=', $amount));
+        return $this->whereHas('variants', fn ($q) => $this->purchasable($q)->where('price', '>=', $amount));
     }
 
     public function maxPrice($amount): static
     {
-        return $this->whereHas('variants', fn ($q) => $q->where('price', '<=', $amount));
+        return $this->whereHas('variants', fn ($q) => $this->purchasable($q)->where('price', '<=', $amount));
+    }
+
+    private function purchasable($query)
+    {
+        return $query->where('is_active', 1)->where('price', '>', 0);
     }
 
     public function inStock($value = true): static

@@ -167,7 +167,13 @@ class ProductControllerTest extends TestCase
             ]);
 
         $response->assertCreated();
-        $response->assertJsonPath('data.tenant_id', $this->tenantA->id);
+        // handleStore() answers 201 with a message only — there is no `data`
+        // envelope to read the new id or tenant from, so the scope is
+        // asserted against the persisted row.
+        $this->assertDatabaseHas('products', [
+            'sku' => 'SKU-ADMIN-001',
+            'tenant_id' => $this->tenantA->id,
+        ]);
     }
 
     public function test_admin_show_nonexistent_product_returns_404(): void
@@ -225,12 +231,21 @@ class ProductControllerTest extends TestCase
                     'name' => 'Tenant Created Product',
                     'slug' => 'tenant-created-product',
                 ],
+                // StoreProductRequest requires `<locale>.name` for every
+                // supported locale, not just the default one.
+                'ar' => [
+                    'name' => 'منتج المستأجر',
+                    'slug' => 'tenant-created-product-ar',
+                ],
                 'type' => ProductType::SIMPLE->value,
                 'sku' => 'SKU-TENANT-001',
             ]);
 
         $response->assertCreated();
-        $response->assertJsonPath('data.tenant_id', $this->tenantA->id);
+        $this->assertDatabaseHas('products', [
+            'sku' => 'SKU-TENANT-001',
+            'tenant_id' => $this->tenantA->id,
+        ]);
     }
 
     public function test_tenant_admin_update_own_product(): void

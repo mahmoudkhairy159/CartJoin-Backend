@@ -56,13 +56,17 @@ class ProductResource extends JsonResource
                 'name' => $v->name,
                 'price' => (float) $v->price,
                 'compare_at_price' => $v->compare_at_price !== null ? (float) $v->compare_at_price : null,
-                'image_url' => $v->whenLoaded('image', fn () => $v->image?->url),
-                'attribute_values' => $v->whenLoaded('attributeValues', fn () => $v->attributeValues->map(fn ($av) => [
+                // `$v` is an Eloquent model, not a JsonResource: `whenLoaded()`
+                // exists only on resources, so calling it here threw
+                // "undefined method ProductVariant::whenLoaded()" and turned
+                // every storefront product listing into a 500.
+                'image_url' => $v->relationLoaded('image') ? $v->image?->url : null,
+                'attribute_values' => $v->relationLoaded('attributeValues') ? $v->attributeValues->map(fn ($av) => [
                     'id' => $av->id,
                     'label' => $av->label,
                     'value' => $av->value,
                     'color_hex' => $av->color_hex,
-                ])),
+                ]) : null,
             ])),
         ];
     }

@@ -117,19 +117,17 @@ class SearchControllerTest extends TestCase
             'type' => ProductType::SIMPLE->value,
             'status' => $status->value,
             'sku' => $sku,
+            // `name`, `slug` and `description` are translated attributes.
+            // Passing `slug` alone made astrotomic write a translation row
+            // for the current locale with a null `name`, which the NOT NULL
+            // column refused before the explicit translation below ever ran.
+            'name' => $name,
             'slug' => Str::slug($name),
+            'description' => $description,
             'published_at' => $status === ProductStatus::ACTIVE ? now()->subDay() : null,
         ]);
 
         $product->forceFill(['created_at' => $createdAt])->save();
-
-        ProductTranslation::create([
-            'product_id' => $product->id,
-            'locale' => 'en',
-            'name' => $name,
-            'slug' => Str::slug($name),
-            'description' => $description,
-        ]);
 
         // published() requires at least one active variant priced above zero.
         ProductVariant::create([
