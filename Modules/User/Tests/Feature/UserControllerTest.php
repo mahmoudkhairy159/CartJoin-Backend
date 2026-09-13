@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\User\Tests\Feature;
 
+use Modules\TenantAdmin\App\Models\TenantRole;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Modules\Admin\App\Models\Admin;
 use Modules\Admin\App\Models\Role;
@@ -249,8 +250,16 @@ class UserControllerTest extends TestCase
 
     private function tenantAdminFor(Tenant $tenant): TenantAdmin
     {
+        // Without a role the admin has no permissions at all and every
+        // tenantPermission-gated route answers 403.
+        $role = TenantRole::create([
+            'tenant_id' => $tenant->id,
+            'permission_type' => TenantRole::PERMISSION_TYPE_ALL,
+        ]);
+
         return TenantAdmin::create([
             'tenant_id' => $tenant->id,
+            'role_id' => $role->id,
             'name' => 'Tenant Admin '.$tenant->id,
             'username' => 'tenant_admin_'.$tenant->id,
             'email' => 'admin-'.$tenant->id.'@example.test',

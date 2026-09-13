@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\ShippingProvider\Tests\Feature;
 
+use Modules\Order\App\Models\Order;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Modules\Shipping\App\Enums\ShipmentStatus;
 use Modules\Shipping\App\Models\Shipment;
@@ -173,12 +174,9 @@ class LabelCarrierAdapterTest extends TestCase
 
     private function createShipment(int $tenantId): Shipment
     {
-        $orderId = \DB::table('orders')->insertGetId([
-            'tenant_id' => $tenantId,
-            'order_number' => 'ORD-'.uniqid(),
-            'created_at' => now(),
-            'updated_at' => now(),
-        ]);
+        // A raw insert has to satisfy every NOT NULL column on `orders`
+        // (currency_id, payable_total, ...); the factory already does.
+        $orderId = (int) Order::factory()->create(['tenant_id' => $tenantId])->id;
 
         return Shipment::create([
             'tenant_id' => $tenantId,

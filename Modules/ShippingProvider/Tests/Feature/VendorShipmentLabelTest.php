@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\ShippingProvider\Tests\Feature;
 
+use Modules\Order\App\Models\Order;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Modules\Shipping\App\Enums\ShipmentStatus;
@@ -120,13 +121,9 @@ class VendorShipmentLabelTest extends TestCase
     private function createVendorShipment(int $tenantId, int $vendorId): Shipment
     {
         // Insert a minimal orders row so the shipment's order soft-ref resolves;
-        // order_number is the only required non-null column.
-        $orderId = DB::table('orders')->insertGetId([
-            'tenant_id' => $tenantId,
-            'order_number' => 'ORD-'.uniqid(),
-            'created_at' => now(),
-            'updated_at' => now(),
-        ]);
+        // A raw insert has to satisfy every NOT NULL column on `orders`
+        // (currency_id, payable_total, ...); the factory already does.
+        $orderId = (int) Order::factory()->create(['tenant_id' => $tenantId])->id;
 
         return Shipment::create([
             'tenant_id' => $tenantId,

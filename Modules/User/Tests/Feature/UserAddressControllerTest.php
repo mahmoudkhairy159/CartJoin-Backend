@@ -165,7 +165,9 @@ class UserAddressControllerTest extends TestCase
             ->putJson('/api/user/v1/me/addresses/'.$theirs->id, ['address' => 'Hijacked']);
 
         $response->assertNotFound();
-        $this->assertSame('Foreign Update', $theirs->fresh()->address);
+        // createAddress() stores the label with an " Address" suffix as the
+        // address line; the label itself is the bare string.
+        $this->assertSame('Foreign Update Address', $theirs->fresh()->address);
     }
 
     public function test_destroy_on_foreign_address_returns_404(): void

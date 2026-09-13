@@ -71,7 +71,11 @@ class ShipmentLabelController extends Controller
         try {
             $labels = $this->labelService->listForVendor($tenantId, $vendorId, $shipmentId);
 
-            return $this->successResponse(new ShipmentLabelCollection($labels));
+            // listForVendor() returns a plain Collection — the labels of one
+            // shipment are never paginated. Wrapping it in the paginated
+            // ShipmentLabelCollection called total() on a Collection and
+            // fataled, so this endpoint always answered 500.
+            return $this->successResponse(ShipmentLabelResource::collection($labels));
         } catch (ModelNotFoundException $e) {
             return $this->errorResponse([], __('shippingprovider::app.vendor.labels.not-found'), 404);
         }
