@@ -253,7 +253,7 @@ class TenantAdminService extends BaseService implements TenantAdminServiceInterf
         }
     }
 
-    public function export(array $filters = [], int $chunkSize = 1000, ?int $requesterId = null): array
+    public function export(array $filters = [], int $chunkSize = 1000, ?int $requesterId = null, string $requesterGuard = 'admin-api'): array
     {
         try {
             $estimatedCount = $this->tenantAdminRepository->getTenantAdminsCountForExport($filters);
@@ -270,7 +270,9 @@ class TenantAdminService extends BaseService implements TenantAdminServiceInterf
                 'public_id' => Str::uuid()->toString(),
                 'type' => TenantAdminExportJobType::EXPORT->value,
                 'status' => TenantAdminExportJobStatus::QUEUED->value,
+                'requester_guard' => $requesterGuard,
                 'requester_id' => $requesterId,
+                'tenant_id' => isset($filters['tenantId']) ? (int) $filters['tenantId'] : null,
                 'filters_snapshot' => $filters,
                 'requested_at' => now(),
             ]);
@@ -295,9 +297,14 @@ class TenantAdminService extends BaseService implements TenantAdminServiceInterf
         }
     }
 
-    public function showExportJob(string $publicId, ?int $requesterId): array
+    /**
+     * Scoped to the requesting (guard, id) pair; when $tenantId is given the
+     * job must also belong to that tenant, so the tenant surface answers
+     * not-found for another tenant's job (Principle I).
+     */
+    public function showExportJob(string $publicId, ?int $requesterId, string $requesterGuard = 'admin-api', ?int $tenantId = null): array
     {
-        $job = $this->findOwnedExportJob($publicId, $requesterId);
+        $job = $this->findOwnedExportJob($publicId, $requesterId, $requesterGuard, $tenantId);
         if ($job === null) {
             return [
                 'success' => false,
@@ -338,9 +345,9 @@ class TenantAdminService extends BaseService implements TenantAdminServiceInterf
         ];
     }
 
-    public function downloadExportJob(string $publicId, ?int $requesterId): array
+    public function downloadExportJob(string $publicId, ?int $requesterId, string $requesterGuard = 'admin-api', ?int $tenantId = null): array
     {
-        $job = $this->findOwnedExportJob($publicId, $requesterId);
+        $job = $this->findOwnedExportJob($publicId, $requesterId, $requesterGuard, $tenantId);
         if ($job === null || $job->type !== TenantAdminExportJobType::EXPORT) {
             return [
                 'success' => false,
@@ -387,10 +394,14 @@ class TenantAdminService extends BaseService implements TenantAdminServiceInterf
         ];
     }
 
-    private function findOwnedExportJob(string $publicId, ?int $requesterId): ?TenantAdminExportJob
+    private function findOwnedExportJob(string $publicId, ?int $requesterId, string $requesterGuard = 'admin-api', ?int $tenantId = null): ?TenantAdminExportJob
     {
         $job = TenantAdminExportJob::query()->where('public_id', $publicId)->first();
-        if ($job === null || ! $job->belongsToRequester($requesterId)) {
+        if ($job === null || ! $job->belongsToRequester($requesterId, $requesterGuard)) {
+            return null;
+        }
+
+        if ($tenantId !== null && ! $job->belongsToTenant($tenantId)) {
             return null;
         }
 

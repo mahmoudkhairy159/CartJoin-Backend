@@ -27,7 +27,10 @@ Route::prefix('v1')->name('tenant-api.')->group(function () {
         Route::delete('/{id}', 'destroy')->name('destroy');
         Route::get('/{id}', 'show')->name('show');
         Route::post('/{id}/deactivate', 'deactivateAdmin')->name('deactivate');
+        // PERF-001: queued export, poll for status/download (mirrors users/export).
         Route::post('/export', 'exportTenantAdmins')->name('export');
+        Route::get('/export/{job}/status', 'exportStatus')->name('export.status');
+        Route::get('/export/{job}/download', 'downloadExported')->name('export.download');
         Route::post('/import', 'importTenantAdmins')->name('import');
         Route::post('/import/validate', 'validateImportTenantAdmins')->name('import.validate');
     });

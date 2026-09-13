@@ -46,11 +46,15 @@ interface TenantAdminServiceInterface extends BaseServiceInterface
      */
     public function replaceOwners(int $tenantId, array $ownerIds): void;
 
-    public function export(array $filters = [], int $chunkSize = 1000, ?int $requesterId = null): array;
+    public function export(array $filters = [], int $chunkSize = 1000, ?int $requesterId = null, string $requesterGuard = 'admin-api'): array;
 
-    public function showExportJob(string $publicId, ?int $requesterId): array;
+    /**
+     * $requesterGuard pins ownership to the (guard, id) pair; $tenantId, when
+     * given, additionally requires the job to belong to that tenant.
+     */
+    public function showExportJob(string $publicId, ?int $requesterId, string $requesterGuard = 'admin-api', ?int $tenantId = null): array;
 
-    public function downloadExportJob(string $publicId, ?int $requesterId): array;
+    public function downloadExportJob(string $publicId, ?int $requesterId, string $requesterGuard = 'admin-api', ?int $tenantId = null): array;
 
     public function validateImport(UploadedFile $file, int $chunkSize = 500, ?int $tenantId = null, bool $override = true, ?int $requesterId = null): array;
 }
