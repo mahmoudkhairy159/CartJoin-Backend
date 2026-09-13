@@ -96,18 +96,17 @@ class CartTenantIsolationTest extends TestCase
     public function test_store_returns_404_when_variant_product_reassigned_to_another_tenant(): void
     {
         // Create a product under tenant B, but a variant with tenant_id = tenant A.
+        // `name` and `slug` are translated attributes: passing `slug` at the
+        // top level wrote a translation row with no name, which the column's
+        // NOT NULL constraint rejected before the insert below ran.
         $product = Product::create([
             'tenant_id' => $this->tenantB->id,
             'sku' => 'mismatch-prod-'.uniqid(),
-            'slug' => 'mismatch-prod-'.uniqid(),
             'status' => ProductStatus::ACTIVE->value,
-        ]);
-
-        DB::table('product_translations')->insert([
-            'product_id' => $product->id,
-            'locale' => 'en',
-            'name' => 'Mismatch Product '.uniqid(),
-            'slug' => 'mismatch-product-'.uniqid(),
+            'en' => [
+                'name' => 'Mismatch Product '.uniqid(),
+                'slug' => 'mismatch-prod-'.uniqid(),
+            ],
         ]);
 
         // Variant's own tenant_id matches tenant A (the buyer's tenant), but

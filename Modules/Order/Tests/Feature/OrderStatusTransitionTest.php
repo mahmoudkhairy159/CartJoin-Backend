@@ -44,7 +44,7 @@ class OrderStatusTransitionTest extends TestCase
         $this->tenantAdmin = TenantAdmin::factory()->create(['tenant_id' => $this->tenant->id]);
         $this->admin = Admin::factory()->create();
 
-        $this->order = Order::create([
+        $this->order = Order::factory()->create([
             'tenant_id' => $this->tenant->id,
             'user_id' => $this->user->id,
             'order_number' => '001-202601-00001',

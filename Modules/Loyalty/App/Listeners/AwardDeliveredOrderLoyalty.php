@@ -10,6 +10,7 @@ use Modules\Loyalty\App\Contracts\LoyaltyAllocationInterface;
 use Modules\Loyalty\App\Contracts\LoyaltyEarningInterface;
 use Modules\Loyalty\App\DTOs\DeliveredOrderData;
 use Modules\Loyalty\App\DTOs\DeliveredOrderItemData;
+use Modules\Loyalty\App\Exceptions\LoyaltyIneligibleException;
 use Modules\Loyalty\App\Support\Money;
 use Modules\Order\App\Events\OrderDelivered;
 
@@ -52,14 +53,25 @@ final class AwardDeliveredOrderLoyalty implements ShouldQueue
             loyaltyDiscountAmount: Money::fromMinor((int) ($loyaltyByItem->get((int) $item->id)['value_minor'] ?? 0)),
         ))->all();
 
-        $this->earning->awardDeliveredItems(new DeliveredOrderData(
-            tenantId: (int) $order->tenant_id,
-            orderId: (int) $order->id,
-            userId: (int) $order->user_id,
-            currencyId: (int) $order->currency_id,
-            items: $items,
-            isFirstOrder: false, // independently determined from prior loyalty earning
-            sourceEventKey: 'order-delivered:'.$order->id,
-        ));
+        try {
+            $this->earning->awardDeliveredItems(new DeliveredOrderData(
+                tenantId: (int) $order->tenant_id,
+                orderId: (int) $order->id,
+                userId: (int) $order->user_id,
+                currencyId: (int) $order->currency_id,
+                items: $items,
+                isFirstOrder: false, // independently determined from prior loyalty earning
+                sourceEventKey: 'order-delivered:'.$order->id,
+            ));
+        } catch (LoyaltyIneligibleException) {
+            // A store with no loyalty programme — or one that is not active —
+            // has nothing to award. That is the ordinary case for most stores,
+            // not a failure: left uncaught it fails this job three times for
+            // every delivery, and on the `sync` connection it propagates into
+            // the request and the order cannot be marked delivered at all.
+            //
+            // Only ineligibility is swallowed. A genuine fault in awarding
+            // still fails the job, which is what the retries are for.
+        }
     }
 }

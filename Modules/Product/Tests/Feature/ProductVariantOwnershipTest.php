@@ -69,7 +69,7 @@ class ProductVariantOwnershipTest extends TestCase
             'permission_type' => TenantRole::PERMISSION_TYPE_ALL,
         ]);
 
-        $this->tenantAdmin = TenantAdmin::create([
+        $this->tenantAdmin = TenantAdmin::factory()->create([
             'tenant_id' => $this->tenant->id,
             'role_id' => $role->id,
             'name' => 'Variant Owner Admin',
@@ -118,7 +118,10 @@ class ProductVariantOwnershipTest extends TestCase
         ]);
 
         ProductVariantTranslation::create([
-            'product_variant_id' => $variant->id,
+            // The column — and the model's `$fillable` — is `variant_id`.
+            // `product_variant_id` is not fillable, so mass assignment dropped
+            // it and the insert went in with no foreign key at all.
+            'variant_id' => $variant->id,
             'locale' => 'en',
             'name' => $name,
             'description' => "{$name} description",

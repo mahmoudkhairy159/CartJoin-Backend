@@ -92,7 +92,7 @@ class VendorOrderScopingTest extends TestCase
         // independently of the order-level scope.
         $user = User::factory()->create();
 
-        $this->multiVendorOrder = Order::create([
+        $this->multiVendorOrder = Order::factory()->create([
             'tenant_id' => $this->tenant->id,
             'user_id' => $user->id,
             'vendor_id' => $this->vendorA->id,
@@ -177,7 +177,7 @@ class VendorOrderScopingTest extends TestCase
 
         $orders = $this->app->make(OrderServiceInterface::class);
 
-        $orderOnlyA = Order::create([
+        $orderOnlyA = Order::factory()->create([
             'tenant_id' => $this->tenant->id,
             'user_id' => User::factory()->create()->id,
             'vendor_id' => $this->vendorA->id,
@@ -463,7 +463,7 @@ class VendorOrderScopingTest extends TestCase
         $productB = Product::where('vendor_id', $this->vendorB->id)->first();
         $variantB = ProductVariant::where('product_id', $productB->id)->first();
 
-        $orderOnlyB = Order::create([
+        $orderOnlyB = Order::factory()->create([
             'tenant_id' => $this->tenant->id,
             'user_id' => User::factory()->create()->id,
             'vendor_id' => $this->vendorB->id,

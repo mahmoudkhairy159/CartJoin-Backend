@@ -97,7 +97,7 @@ class ProductControllerTest extends TestCase
             'permission_type' => TenantRole::PERMISSION_TYPE_ALL,
         ]);
 
-        return TenantAdmin::create([
+        return TenantAdmin::factory()->create([
             'tenant_id' => $tenant->id,
             'role_id' => $role->id,
             'name' => "Admin for {$tenant->code}",

@@ -55,7 +55,9 @@ class CartCurrencyResolutionTest extends TestCase
     public function test_cart_service_has_no_direct_currency_model_import(): void
     {
         $source = (string) file_get_contents(
-            dirname(__DIR__, 3).'/App/Services/CartService.php'
+            // Tests/Feature -> Tests -> Cart: two levels, not three, or the
+            // path lands on `Modules/App/...` and the read fails outright.
+            dirname(__DIR__, 2).'/App/Services/CartService.php'
         );
 
         $this->assertStringNotContainsString(

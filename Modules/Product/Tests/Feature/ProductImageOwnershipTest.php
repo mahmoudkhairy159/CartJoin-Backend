@@ -69,7 +69,7 @@ class ProductImageOwnershipTest extends TestCase
             'permission_type' => TenantRole::PERMISSION_TYPE_ALL,
         ]);
 
-        $this->tenantAdmin = TenantAdmin::create([
+        $this->tenantAdmin = TenantAdmin::factory()->create([
             'tenant_id' => $this->tenant->id,
             'role_id' => $role->id,
             'name' => 'Image Owner Admin',

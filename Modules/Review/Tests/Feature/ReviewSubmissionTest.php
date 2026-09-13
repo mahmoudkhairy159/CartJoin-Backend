@@ -42,7 +42,7 @@ final class ReviewSubmissionTest extends TestCase
 
     private function seedDeliveredLine(Tenant $tenant, User $user, Product $product, string $status = OrderStatus::DELIVERED->value): OrderItem
     {
-        $order = Order::create([
+        $order = Order::factory()->create([
             'tenant_id' => $tenant->id,
             'user_id' => $user->id,
             'status' => $status,

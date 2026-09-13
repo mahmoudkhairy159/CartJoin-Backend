@@ -264,7 +264,7 @@ class VendorShipmentControllerTest extends TestCase
      */
     private function createShipment(int $tenantId, int $vendorId): Shipment
     {
-        $order = Order::create([
+        $order = Order::factory()->create([
             'tenant_id' => $tenantId,
             'vendor_id' => $vendorId,
             'order_number' => 'ORD-'.uniqid(),
