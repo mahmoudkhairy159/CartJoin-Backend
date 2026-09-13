@@ -82,7 +82,6 @@ class FlashSaleStockCapTest extends TestCase
             'product_id' => 1,
             'sku' => "VARIANT-{$variantId}",
             'price' => 100.00,
-            'stock' => 50,
             'is_active' => 1,
             'created_at' => now(),
             'updated_at' => now(),
