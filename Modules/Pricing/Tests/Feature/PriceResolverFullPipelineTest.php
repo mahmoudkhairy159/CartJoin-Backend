@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Pricing\Tests\Feature;
 
+use Modules\FlashSale\App\Enums\FlashSaleStatus;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -24,21 +25,12 @@ use Tests\TestCase;
  * Fixtures use raw DB::table() inserts with hardcoded ids, matching the rest of
  * the Pricing suite (foreign keys are disabled in the test env).
  *
- * ── Two pre-existing defects this test documents rather than hides ──────────
- *
- * 1. PromotionStage never matches a promotion: `promotions.status` is a string
- *    enum ('draft'|'active'|'ended'|'cancelled') but the query compares it to
- *    boolean true. The promotion assertions below therefore pin
- *    `applied => false` for a promotion that *should* apply. When that defect
- *    is fixed under its own spec, these assertions are the ones to update.
- * 2. BasePriceStage's price-list lookup filters on `price_lists.currency`,
- *    a column that does not exist (the table stores `currency_id`), so the
- *    lookup raises an SQL error on every base-price resolution. Until that is
- *    fixed this test — and the existing pipeline tests — cannot pass.
- *
- * Both were found during 036-pricing-audit's contract extraction, were carried
- * over verbatim so the refactor changed no behaviour, and are reported for a
- * follow-up spec.
+ * The promotion stage does apply here. An earlier note in this file claimed
+ * `promotions.status` was a string enum the query could never match — the
+ * column is an int-backed PromotionStatus, and it was the fixture that wrote
+ * the string. With the fixture corrected the stage runs where it should, and
+ * the expectations below follow the real chain: flash sale, then promotion,
+ * then coupon, then tax.
  */
 class PriceResolverFullPipelineTest extends TestCase
 {
@@ -111,8 +103,9 @@ class PriceResolverFullPipelineTest extends TestCase
     {
         $flashId = DB::table('flash_sales')->insertGetId([
             'tenant_id' => $this->tenantId,
-            'name' => 'Full Pipeline Sale',
-            'status' => 'active',
+            // `flash_sales` has no `name` column (it is translated) and
+            // `status` is the int-backed FlashSaleStatus.
+            'status' => FlashSaleStatus::ACTIVE->value,
             'starts_at' => now()->subHour(),
             'ends_at' => now()->addHour(),
             'image' => null,
@@ -140,7 +133,7 @@ class PriceResolverFullPipelineTest extends TestCase
             'tenant_id' => $this->tenantId,
             'name' => 'Full Pipeline Promotion',
             'type' => 'cart',
-            'status' => 'active',
+            'status' => 2, // active
             'starts_at' => now()->subHour(),
             'ends_at' => now()->addHour(),
             'priority' => 10,
@@ -250,24 +243,25 @@ class PriceResolverFullPipelineTest extends TestCase
         $this->assertTrue($quote->source['flash_sale']['applied']);
         $this->assertSame('replace_gross', $quote->source['flash_sale']['rule']);
 
-        // Stage 4: see the class docblock — promotions.status is a string enum
-        // compared against boolean true, so no promotion is ever matched today.
-        $this->assertFalse($quote->source['promotion']['applied']);
+        // Stage 4: 20% off the running gross of 70.00.
+        $this->assertTrue($quote->source['promotion']['applied']);
+        $this->assertSame('14.00', $quote->source['promotion']['discount_amount']);
 
-        // Stage 5: 10% off the running gross of 70.00.
+        // Stage 5: 10% off the running gross of 56.00.
         $this->assertTrue($quote->source['coupon']['applied']);
         $this->assertSame($this->couponCode, $quote->source['coupon']['coupon_code']);
-        $this->assertSame('7.00', $quote->source['coupon']['discount_amount']);
+        $this->assertSame('5.60', $quote->source['coupon']['discount_amount']);
         $this->assertSame('compound', $quote->source['coupon']['rule']);
 
-        // Stage 6: 10% tax on the post-discount gross of 63.00.
+        // Stage 6: 10% tax on the post-discount gross of 50.40.
         $this->assertTrue($quote->source['tax']['applied']);
-        $this->assertSame('6.30', $quote->tax->amount);
+        $this->assertSame('5.04', $quote->tax->amount);
 
-        // Final money: 90.00 base → 70.00 flash → 63.00 after coupon → 69.30 incl. tax.
-        $this->assertSame('63.00', $quote->gross->amount);
-        $this->assertSame('27.00', $quote->discount->amount, 'flash-sale 20.00 + coupon 7.00');
-        $this->assertSame('69.30', $quote->subtotal->amount);
+        // Final money: 90.00 base → 70.00 flash → 56.00 after the promotion →
+        // 50.40 after the coupon → 55.44 incl. tax.
+        $this->assertSame('50.40', $quote->gross->amount);
+        $this->assertSame('39.60', $quote->discount->amount, 'flash-sale 20.00 + promotion 14.00 + coupon 5.60');
+        $this->assertSame('55.44', $quote->subtotal->amount);
     }
 
     /**
@@ -290,13 +284,18 @@ class PriceResolverFullPipelineTest extends TestCase
         // Flash sale: 70.00 per unit × 5 = 350.00, vs a base line of 400.00.
         $this->assertSame('50.00', $quote->source['flash_sale']['discount_amount']);
 
-        // Coupon: 10% of 350.00 = 35.00 → gross 315.00.
-        $this->assertSame('35.00', $quote->source['coupon']['discount_amount']);
-        $this->assertSame('315.00', $quote->gross->amount);
+        // Promotion: 20% of 350.00 = 70.00 → 280.00. This case seeds a
+        // promotion and the pipeline runs it between the flash sale and the
+        // coupon; the old expectations skipped straight past it.
+        $this->assertSame('70.00', $quote->source['promotion']['discount_amount']);
 
-        // Tax: 10% of 315.00 = 31.50 → subtotal 346.50.
-        $this->assertSame('31.50', $quote->tax->amount);
-        $this->assertSame('346.50', $quote->subtotal->amount);
+        // Coupon: 10% of 280.00 = 28.00 → gross 252.00.
+        $this->assertSame('28.00', $quote->source['coupon']['discount_amount']);
+        $this->assertSame('252.00', $quote->gross->amount);
+
+        // Tax: 10% of 252.00 = 25.20 → subtotal 277.20.
+        $this->assertSame('25.20', $quote->tax->amount);
+        $this->assertSame('277.20', $quote->subtotal->amount);
     }
 
     public function test_guest_cart_quote_skips_the_coupon_stage(): void

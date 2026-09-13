@@ -50,7 +50,9 @@ class TaxStageRegressionTest extends TestCase
     public function test_tax_stage_source_has_no_direct_tax_model_reference(): void
     {
         $source = (string) file_get_contents(
-            dirname(__DIR__, 3).'/App/Services/Stages/TaxStage.php'
+            // Tests/Feature/ -> Tests/ -> Pricing/ is two levels, not three:
+            // the third landed on Modules/ and the read failed outright.
+            dirname(__DIR__, 2).'/App/Services/Stages/TaxStage.php'
         );
 
         $this->assertStringNotContainsString(

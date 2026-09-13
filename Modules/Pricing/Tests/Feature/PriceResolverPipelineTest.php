@@ -2,6 +2,7 @@
 
 namespace Modules\Pricing\Tests\Feature;
 
+use Modules\FlashSale\App\Enums\FlashSaleStatus;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -96,8 +97,9 @@ class PriceResolverPipelineTest extends TestCase
         // Seed an active flash sale offering the variant at 70.00.
         $flashId = DB::table('flash_sales')->insertGetId([
             'tenant_id' => $this->tenantId,
-            'name' => 'Pipeline Test Sale',
-            'status' => 'active',
+            // `flash_sales` has no `name` column (it is translated) and
+            // `status` is the int-backed FlashSaleStatus.
+            'status' => FlashSaleStatus::ACTIVE->value,
             'starts_at' => now()->subHour(),
             'ends_at' => now()->addHour(),
             'image' => null,
