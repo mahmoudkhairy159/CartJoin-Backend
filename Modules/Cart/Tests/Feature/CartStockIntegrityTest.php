@@ -217,6 +217,7 @@ class CartStockIntegrityTest extends TestCase
             ->withHeader('X-Tenant-Id', (string) $this->tenant->id)
             ->postJson('/api/user/v1/cart/items', [
                 'variant_id' => $variant3->id,
+                'quantity' => 1,
             ]);
 
         $response->assertStatus(422)

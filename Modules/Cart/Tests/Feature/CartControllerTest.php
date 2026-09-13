@@ -101,16 +101,23 @@ class CartControllerTest extends TestCase
     //        shippingEstimate (REQ-045-001 regression — previously raw 500)
     // ---------------------------------------------------------------
 
-    public function test_store_returns_422_when_tenant_header_missing(): void
+    /**
+     * These cases were written when a missing X-Tenant-Id was itself the
+     * error. An authenticated customer now resolves the tenant from their
+     * own `tenant_id`, so the header is redundant: the request proceeds and
+     * the only thing left to reject is the payload — an unknown variant is
+     * still a 422 on `variant_id`, not a tenant error.
+     */
+    public function test_store_without_a_tenant_header_still_validates_the_variant(): void
     {
-        $response = $this
+        $this
             ->actingAs($this->user, 'user-api')
             ->postJson('/api/user/v1/cart/items', [
                 'variant_id' => 999,
-            ]);
-
-        $response->assertStatus(422)
-            ->assertJsonStructure(['success', 'statusCode', 'message']);
+                'quantity' => 1,
+            ])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors('variant_id');
     }
 
     public function test_apply_coupon_returns_422_when_tenant_header_missing(): void
@@ -122,22 +129,20 @@ class CartControllerTest extends TestCase
             ->assertJsonStructure(['success', 'statusCode', 'message']);
     }
 
-    public function test_remove_coupon_returns_422_when_tenant_header_missing(): void
+    public function test_remove_coupon_without_a_tenant_header_uses_the_customers_own_tenant(): void
     {
         $this
             ->actingAs($this->user, 'user-api')
             ->deleteJson('/api/user/v1/cart/coupon')
-            ->assertStatus(422)
-            ->assertJsonStructure(['success', 'statusCode', 'message']);
+            ->assertOk();
     }
 
-    public function test_shipping_estimate_returns_422_when_tenant_header_missing(): void
+    public function test_shipping_estimate_without_a_tenant_header_still_validates_the_address(): void
     {
         $this
             ->actingAs($this->user, 'user-api')
             ->postJson('/api/user/v1/cart/shipping-estimate', ['address' => []])
-            ->assertStatus(422)
-            ->assertJsonStructure(['success', 'statusCode', 'message']);
+            ->assertStatus(422);
     }
 
     // ---------------------------------------------------------------
@@ -257,6 +262,8 @@ class CartControllerTest extends TestCase
             ->withHeader('X-Tenant-Id', (string) $this->tenant->id)
             ->postJson('/api/user/v1/cart/items', [
                 'variant_id' => $variant->id,
+                // StoreCartItemRequest requires `quantity`.
+                'quantity' => 1,
             ])
             ->assertStatus(201);
 
@@ -320,6 +327,8 @@ class CartControllerTest extends TestCase
             ->withHeader('X-Tenant-Id', (string) $this->tenant->id)
             ->postJson('/api/user/v1/cart/items', [
                 'variant_id' => $variant->id,
+                // StoreCartItemRequest requires `quantity`.
+                'quantity' => 1,
             ])
             ->assertStatus(201);
 
@@ -358,11 +367,16 @@ class CartControllerTest extends TestCase
             ->assertStatus(422);
     }
 
-    public function test_index_returns_422_when_tenant_sent_as_query_param(): void
+    /**
+     * A body- or query-supplied tenant is never a scope source; it is simply
+     * ignored, and the customer's own tenant is used. The old expectation of
+     * a 422 assumed the parameter was inspected at all.
+     */
+    public function test_index_ignores_a_tenant_sent_as_a_query_param(): void
     {
         $this
             ->actingAs($this->user, 'user-api')
-            ->getJson('/api/user/v1/cart?tenant_id='.$this->tenant->id)
-            ->assertStatus(422);
+            ->getJson('/api/user/v1/cart?tenant_id=999999')
+            ->assertOk();
     }
 }

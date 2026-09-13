@@ -73,40 +73,47 @@ class WishlistControllerTest extends TestCase
     }
 
     // ---------------------------------------------------------------
-    // 422 — tenant context missing on store, destroy, moveToCart
-    // (REQ-044-001 regression — previously raw 500 TypeError)
+    // Tenant context without a header — resolved from the session
+    //
+    // These three cases were written when a missing X-Tenant-Id was an
+    // error (REQ-044-001, a raw 500 turned into a 422). An authenticated
+    // customer now resolves the tenant from their own `tenant_id`, so the
+    // header is not needed at all and the request proceeds normally: the
+    // route works, and an unknown id is a plain 404.
     // ---------------------------------------------------------------
 
-    public function test_store_returns_422_when_tenant_header_missing(): void
+    public function test_store_without_a_tenant_header_uses_the_customers_own_tenant(): void
     {
         $variant = $this->createActiveVariant($this->tenant->id);
 
-        $response = $this
+        $this
             ->actingAs($this->user, 'user-api')
             ->postJson('/api/user/v1/wishlist/items', [
                 'variant_id' => $variant->id,
-            ]);
+            ])
+            ->assertCreated();
 
-        // Must be 422 with standard envelope — never a raw 500.
-        $response->assertStatus(422)
-            ->assertJsonStructure(['success', 'statusCode', 'message']);
+        $this->assertDatabaseHas('wishlists', [
+            'user_id' => $this->user->id,
+            'tenant_id' => $this->tenant->id,
+        ]);
     }
 
-    public function test_destroy_returns_422_when_tenant_header_missing(): void
+    public function test_destroy_without_a_tenant_header_answers_not_found_for_an_unknown_variant(): void
     {
         $this
             ->actingAs($this->user, 'user-api')
             ->deleteJson('/api/user/v1/wishlist/items/999')
-            ->assertStatus(422)
+            ->assertNotFound()
             ->assertJsonStructure(['success', 'statusCode', 'message']);
     }
 
-    public function test_move_to_cart_returns_422_when_tenant_header_missing(): void
+    public function test_move_to_cart_without_a_tenant_header_answers_not_found_for_an_unknown_variant(): void
     {
         $this
             ->actingAs($this->user, 'user-api')
             ->postJson('/api/user/v1/wishlist/items/999/move-to-cart')
-            ->assertStatus(422)
+            ->assertNotFound()
             ->assertJsonStructure(['success', 'statusCode', 'message']);
     }
 
@@ -280,17 +287,13 @@ class WishlistControllerTest extends TestCase
         $product = Product::create([
             'tenant_id' => $tenantId,
             'sku' => 'test-prod-'.uniqid(),
+            // `name` is translated and NOT NULL; a lone translated `slug`
+            // writes a translation row without one.
+            'name' => 'Product '.uniqid(),
             'slug' => 'test-prod-'.uniqid(),
             'status' => ProductStatus::ACTIVE->value,
         ]);
 
-        // Create the required en translation.
-        DB::table('product_translations')->insert([
-            'product_id' => $product->id,
-            'locale' => 'en',
-            'name' => 'Test Product '.uniqid(),
-            'slug' => 'test-product-'.uniqid(),
-        ]);
 
         return ProductVariant::create([
             'product_id' => $product->id,

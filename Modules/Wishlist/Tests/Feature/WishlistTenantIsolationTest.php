@@ -74,12 +74,18 @@ class WishlistTenantIsolationTest extends TestCase
         $response->assertStatus(404)
             ->assertJsonStructure(['success', 'statusCode', 'message']);
 
-        // No wishlist item should have been created for tenant A.
+        // No wishlist *item* may have been created for tenant A. The
+        // wishlist container itself is resolved for the acting customer
+        // before the variant is checked, so its presence says nothing about
+        // whether the rejected add leaked.
         $wishlistA = Wishlist::where('user_id', $this->userA->id)
             ->where('tenant_id', $this->tenantA->id)
             ->first();
 
-        $this->assertNull($wishlistA);
+        $this->assertSame(
+            0,
+            $wishlistA === null ? 0 : $wishlistA->items()->count(),
+        );
     }
 
     // ---------------------------------------------------------------
@@ -219,16 +225,13 @@ class WishlistTenantIsolationTest extends TestCase
         $product = Product::create([
             'tenant_id' => $this->tenantB->id,
             'sku' => 'mismatch-prod-'.uniqid(),
+            // `name` is translated and NOT NULL; a lone translated `slug`
+            // writes a translation row without one.
+            'name' => 'Product '.uniqid(),
             'slug' => 'mismatch-prod-'.uniqid(),
             'status' => ProductStatus::ACTIVE->value,
         ]);
 
-        DB::table('product_translations')->insert([
-            'product_id' => $product->id,
-            'locale' => 'en',
-            'name' => 'Mismatch Product '.uniqid(),
-            'slug' => 'mismatch-product-'.uniqid(),
-        ]);
 
         // Variant's own tenant_id is tenant A (matches wishlist), but product
         // is tenant B — the both-column check must catch this.
@@ -258,16 +261,13 @@ class WishlistTenantIsolationTest extends TestCase
         $product = Product::create([
             'tenant_id' => $tenantId,
             'sku' => 'iso-prod-'.uniqid(),
+            // `name` is translated and NOT NULL; a lone translated `slug`
+            // writes a translation row without one.
+            'name' => 'Product '.uniqid(),
             'slug' => 'iso-prod-'.uniqid(),
             'status' => ProductStatus::ACTIVE->value,
         ]);
 
-        DB::table('product_translations')->insert([
-            'product_id' => $product->id,
-            'locale' => 'en',
-            'name' => 'Iso Product '.uniqid(),
-            'slug' => 'iso-product-'.uniqid(),
-        ]);
 
         return ProductVariant::create([
             'product_id' => $product->id,
