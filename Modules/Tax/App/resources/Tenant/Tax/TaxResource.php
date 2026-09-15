@@ -21,6 +21,10 @@ class TaxResource extends JsonResource
                 return $this->country?->name;
             }),
             'is_active' => $this->is_active,
+            'updated_at' => $this->updated_at?->toISO8601String(),
+            'created_at' => $this->created_at?->toISO8601String(),
+
+            'translations' => $this->getTranslationsArray(),
         ];
     }
 }
