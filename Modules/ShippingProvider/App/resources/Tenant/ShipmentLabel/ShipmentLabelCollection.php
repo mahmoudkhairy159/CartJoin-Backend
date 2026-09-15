@@ -10,16 +10,13 @@ class ShipmentLabelCollection extends ResourceCollection
 {
     public function toArray($request): array
     {
+        // listForShipment() returns every label for one shipment as a plain
+        // Collection, never a paginator — there is no page to describe, so
+        // (unlike a real index endpoint) this omits the pagination block
+        // rather than calling total()/perPage()/etc., which only exist on
+        // AbstractPaginator and threw on this resource's actual input.
         return [
             'data' => ShipmentLabelResource::collection($this->collection),
-            'pagination' => [
-                'total' => $this->total(),
-                'per_page' => $this->perPage(),
-                'current_page' => $this->currentPage(),
-                'last_page' => $this->lastPage(),
-                'from' => $this->firstItem(),
-                'to' => $this->lastItem(),
-            ],
         ];
     }
 }
