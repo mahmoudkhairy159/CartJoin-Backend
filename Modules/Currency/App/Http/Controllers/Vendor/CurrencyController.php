@@ -9,6 +9,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Modules\BaseModule\App\Http\Controllers\BaseController;
 use Modules\Currency\App\Contracts\CurrencyServiceInterface;
+use Modules\Currency\App\resources\Admin\Currency\CurrencyDropdownCollection;
 use Modules\Currency\App\resources\Vendor\Currency\CurrencyCollection;
 use Modules\Currency\App\resources\Vendor\Currency\CurrencyResource;
 
@@ -31,7 +32,7 @@ class CurrencyController extends BaseController
         $this->_config = request('_config') ?? [];
 
         $this->middleware('auth:'.$this->guard);
-        $this->middleware(['vendorPermission:currencies.show'])->only(['index', 'show']);
+        $this->middleware(['vendorPermission:vendor.currencies.show'])->only(['index', 'show', 'listDropdown']);
     }
 
     protected function getService(): CurrencyServiceInterface
@@ -76,6 +77,25 @@ class CurrencyController extends BaseController
     public function index(Request $request): JsonResponse
     {
         return $this->handleIndex($request);
+    }
+
+    /**
+     * Mirrors `Tenant\CurrencyController::listDropdown` — vendors only ever
+     * see active currencies (REQ-062-004 pricing/FX context).
+     */
+    public function listDropdown(): JsonResponse
+    {
+        try {
+            $data = $this->currencyService->listDropdown(
+                filters: ['isActive' => 1],
+                selected: ['id', 'code', 'symbol'],
+                perPage: (int) request()->get('per_page', 10),
+            );
+
+            return $this->successResponse(new CurrencyDropdownCollection($data));
+        } catch (\Exception $e) {
+            return $this->internalServerErrorResponse($e);
+        }
     }
 
     public function show(int $id): JsonResponse

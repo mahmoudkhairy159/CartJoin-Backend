@@ -16,6 +16,7 @@ Route::prefix('v1')->name('vendor-api.')->group(function () {
 
     Route::controller(CurrencyController::class)->name('currencies.')->prefix('/currencies')->group(function () {
         Route::get('/', 'index')->name('index');
+        Route::get('/list-dropdown', 'listDropdown')->name('listDropdown');
         Route::get('/{id}', 'show')->name('show');
     });
 

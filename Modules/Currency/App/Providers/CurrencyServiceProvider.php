@@ -130,6 +130,17 @@ class CurrencyServiceProvider extends ServiceProvider
                             'acl'
                         );
                     }
+
+                    // Vendor-portal RBAC permission grouping merged into the global
+                    // vendor-acl tree, consumed by `GET /api/vendor/v1/permissions`
+                    // and the vendor role editor — mirrors Modules/Brand and
+                    // Modules/Area's ServiceProviders.
+                    if ($config === 'vendor_acl.php') {
+                        $this->mergeConfigFrom(
+                            module_path($this->name, 'config/vendor_acl.php'),
+                            'vendor-acl'
+                        );
+                    }
                 }
             }
         }
