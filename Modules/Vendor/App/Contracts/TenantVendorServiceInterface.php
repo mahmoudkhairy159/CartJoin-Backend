@@ -45,4 +45,11 @@ interface TenantVendorServiceInterface extends BaseServiceInterface
      * tenant controller can call listByTenantId($id, $filters, with: [...], perPage: $n).
      */
     public function listByTenantId(int $tenantId, array $filters = [], array $with = [], array $selected = [], array $withCount = [], ?string $sortBy = null, string $sortDirection = 'desc', ?int $perPage = null);
+
+    /**
+     * List the `approved` tenant-vendor associations for a single vendor
+     * (vendor-portal tenant-workspace discovery — never leaks pending/
+     * suspended/rejected rows).
+     */
+    public function listApprovedByVendorId(int $vendorId, array $with = []);
 }

@@ -33,4 +33,26 @@ class DashboardController extends Controller
             return $this->errorResponse([], __('dashboard::app.not-found'), 404);
         }
     }
+
+    /**
+     * Combine every vendor-api widget key (`overview, sales, open_orders,
+     * low_stock, product_review`) for one `period` into a single response —
+     * purely additive alongside `show()`; existing per-key requests are
+     * untouched.
+     */
+    public function summary(WidgetRequest $request): JsonResponse
+    {
+        $actor = Auth::guard('vendor-api')->user();
+
+        try {
+            return $this->successResponse($this->service->vendorSummary(
+                (int) $actor->id,
+                (string) $request->input('period', 'today'),
+                (int) app(TenantContextInterface::class)->id(),
+                (int) $actor->vendor_id,
+            ));
+        } catch (ModelNotFoundException) {
+            return $this->errorResponse([], __('dashboard::app.not-found'), 404);
+        }
+    }
 }

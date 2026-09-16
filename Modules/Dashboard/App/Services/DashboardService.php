@@ -90,6 +90,24 @@ class DashboardService implements DashboardServiceInterface
         return $key === 'overview' ? $all : $this->slice($guard, $key, $all);
     }
 
+    /**
+     * Combine every vendor-api widget key into one response for `period`,
+     * e.g. for `GET /api/vendor/v1/dashboard/summary`. Each key is produced
+     * by the exact same `widget()` call the per-key endpoint uses (same
+     * validation, same cache entry, same shape) — this method only fans out
+     * and re-keys the results, it never re-implements a widget's data query.
+     */
+    public function vendorSummary(int $actorId, string $period, int $tenantId, int $vendorId): array
+    {
+        $summary = [];
+
+        foreach (self::KEYS['vendor-api'] as $key) {
+            $summary[$key] = $this->widget('vendor-api', $actorId, $key, $period, $tenantId, $vendorId);
+        }
+
+        return $summary;
+    }
+
     private function required(?int $id): int
     {
         if ($id === null || $id < 1) {

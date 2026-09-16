@@ -113,6 +113,49 @@ class DashboardControllerTest extends TestCase
             ->assertJsonPath('data.key', 'sales');
     }
 
+    public function test_vendor_dashboard_summary_requires_an_approved_workspace(): void
+    {
+        [$tenant, , $admin] = $this->vendorAdmin();
+
+        $this->actingAs($admin, 'vendor-api')
+            ->withHeader('X-Tenant-ID', (string) $tenant->id)
+            ->getJson('/api/vendor/v1/dashboard/summary')
+            ->assertNotFound();
+    }
+
+    public function test_vendor_dashboard_summary_combines_all_widget_keys_in_one_response(): void
+    {
+        [$tenant, $vendor, $admin] = $this->vendorAdmin();
+        TenantVendor::create([
+            'tenant_id' => $tenant->id,
+            'vendor_id' => $vendor->id,
+            'status' => TenantVendorStatus::APPROVED->value,
+        ]);
+
+        $service = Mockery::mock(DashboardServiceInterface::class);
+        $service->shouldReceive('vendorSummary')
+            ->once()
+            ->with($admin->id, '7d', $tenant->id, $vendor->id)
+            ->andReturn([
+                'overview' => $this->payload('overview', '7d'),
+                'sales' => $this->payload('sales', '7d'),
+                'open_orders' => $this->payload('open_orders', '7d'),
+                'low_stock' => $this->payload('low_stock', '7d'),
+                'product_review' => $this->payload('product_review', '7d'),
+            ]);
+        $this->app->instance(DashboardServiceInterface::class, $service);
+
+        $this->actingAs($admin, 'vendor-api')
+            ->withHeader('X-Tenant-ID', (string) $tenant->id)
+            ->getJson('/api/vendor/v1/dashboard/summary?period=7d')
+            ->assertOk()
+            ->assertJsonPath('data.overview.key', 'overview')
+            ->assertJsonPath('data.sales.key', 'sales')
+            ->assertJsonPath('data.open_orders.key', 'open_orders')
+            ->assertJsonPath('data.low_stock.key', 'low_stock')
+            ->assertJsonPath('data.product_review.key', 'product_review');
+    }
+
     public function test_invalid_period_returns_project_validation_envelope(): void
     {
         [$tenant, $admin] = $this->tenantAdmin();

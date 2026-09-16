@@ -1,12 +1,28 @@
 <?php
 
 use Illuminate\Support\Facades\Route;
+use Modules\Vendor\App\Http\Controllers\Vendor\TenantVendorController;
 use Modules\Vendor\App\Http\Controllers\Vendor\VendorAddressController;
 use Modules\Vendor\App\Http\Controllers\Vendor\VendorController;
 use Modules\Vendor\App\Http\Controllers\Vendor\VendorDocumentController;
 use Modules\Vendor\App\Http\Controllers\Vendor\VendorPayoutAccountController;
+use Modules\Vendor\App\Http\Middleware\ResolveVendorTenantMiddleware;
 
 Route::prefix('v1')->name('vendor-api.')->group(function () {
+
+    // Tenant-workspace discovery — deliberately excluded from
+    // `ResolveVendorTenantMiddleware` (mounted at the module's route-group
+    // level in RouteServiceProvider): this is the endpoint that tells the
+    // frontend which `X-Tenant-ID` value(s) it may even send, so it must
+    // work with only a valid JWT and no tenant header yet, same as
+    // login/refresh/forgot-password on the Auth module.
+    Route::controller(TenantVendorController::class)
+        ->withoutMiddleware(ResolveVendorTenantMiddleware::class)
+        ->name('tenant-workspaces.')
+        ->prefix('/tenant-workspaces')
+        ->group(function () {
+            Route::get('/', 'index')->name('index');
+        });
 
     // Vendor self-service profile (vendor_id resolved from auth context).
     Route::controller(VendorController::class)->name('vendors.')->prefix('/vendors')->group(function () {

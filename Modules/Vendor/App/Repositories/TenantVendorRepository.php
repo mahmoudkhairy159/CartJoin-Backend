@@ -110,6 +110,21 @@ class TenantVendorRepository extends CustomBaseRepository
             ->first();
     }
 
+    /**
+     * List the `approved` tenant-vendor associations for a single vendor —
+     * the vendor-portal tenant-workspace discovery query. Anti-enumeration:
+     * pending/suspended/rejected rows are never returned to the portal.
+     */
+    public function listApprovedByVendorId(int $vendorId, array $with = []): \Illuminate\Support\Collection
+    {
+        return $this->model
+            ->where('vendor_id', $vendorId)
+            ->where('status', TenantVendorStatus::APPROVED)
+            ->when(! empty($with), fn ($q) => $q->with($with))
+            ->orderBy('approved_at')
+            ->get();
+    }
+
     public function getTenantVendorsCountForExport(array $filters = []): int
     {
         $query = $this->model->newQuery();

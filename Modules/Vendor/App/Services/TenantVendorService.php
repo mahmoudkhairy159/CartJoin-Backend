@@ -260,4 +260,13 @@ class TenantVendorService extends BaseService implements TenantVendorServiceInte
 
         return $builder->paginate($size);
     }
+
+    /**
+     * List the `approved` tenant-vendor associations for a single vendor —
+     * backs the vendor-portal tenant-workspace discovery endpoint.
+     */
+    public function listApprovedByVendorId(int $vendorId, array $with = [])
+    {
+        return $this->tenantVendorRepository->listApprovedByVendorId($vendorId, $with);
+    }
 }

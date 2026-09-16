@@ -101,6 +101,54 @@ class DashboardServiceTest extends TestCase
         $service->widget('vendor-api', 4, 'payment_health', 'today', 17, 3);
     }
 
+    /**
+     * `vendorSummary()` backs `GET /api/vendor/v1/dashboard/summary` — it must
+     * combine all five vendor widget keys for the same period by calling the
+     * exact same `widget()` method the per-key endpoint uses (one cache entry
+     * per key, exactly as `show()` produces them individually), rather than
+     * duplicating `vendorMetrics()`/slicing logic.
+     */
+    public function test_vendor_summary_combines_every_vendor_widget_key(): void
+    {
+        Cache::flush();
+
+        $repository = Mockery::mock(DashboardRepository::class);
+        $repository->shouldReceive('vendorMetrics')->times(5)->with(17, 3, 'today')->andReturn([
+            'sales' => '42.00', 'open_orders' => 2, 'low_stock' => 1, 'product_review' => 5,
+        ]);
+
+        $summary = (new DashboardService($repository))->vendorSummary(4, 'today', 17, 3);
+
+        $this->assertSame(['overview', 'sales', 'open_orders', 'low_stock', 'product_review'], array_keys($summary));
+        $this->assertSame('42.00', $summary['sales']['data']['sales']);
+        $this->assertSame(2, $summary['open_orders']['data']['open_orders']);
+    }
+
+    /** Calling `widget()` per key directly beforehand primes the same cache `vendorSummary()` then hits. */
+    public function test_vendor_summary_shares_the_per_key_cache_with_the_individual_endpoint(): void
+    {
+        Cache::flush();
+
+        $repository = Mockery::mock(DashboardRepository::class);
+        // 1 call to pre-warm 'sales' below + 4 more for the remaining keys
+        // `vendorSummary()` still has to resolve fresh — never a 6th call
+        // for the already-cached 'sales' entry.
+        $repository->shouldReceive('vendorMetrics')->times(5)->with(17, 3, 'today')->andReturn([
+            'sales' => '0.00', 'open_orders' => 0, 'low_stock' => 0, 'product_review' => 0,
+        ]);
+
+        $service = new DashboardService($repository);
+        // Pre-warm exactly one of the five keys' cache entries via the
+        // per-key path (`widget()` is what `show()` calls).
+        $service->widget('vendor-api', 4, 'sales', 'today', 17, 3);
+
+        // `vendorSummary()` must reuse that cached entry for 'sales' instead
+        // of issuing a second `vendorMetrics()` call for it.
+        $summary = $service->vendorSummary(4, 'today', 17, 3);
+
+        $this->assertSame('0.00', $summary['sales']['data']['sales']);
+    }
+
     private function metrics(int $orders): array
     {
         return ['revenue' => '0.00', 'orders' => $orders, 'open_orders' => 0, 'low_stock' => 0, 'products' => 0, 'open_support_tickets' => 0];

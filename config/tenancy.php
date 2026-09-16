@@ -49,6 +49,10 @@ return [
         'vendor-api.area.',
         'vendor-api.currencies.',
         'vendor-api.auth.',
+        // Tenant-workspace discovery itself: the endpoint that tells the
+        // frontend which X-Tenant-ID it may even send, so it must work with
+        // only a valid JWT and no resolved tenant workspace yet.
+        'vendor-api.tenant-workspaces.',
     ],
     'migration_parameters' => [],
     'seeder_parameters' => [],
