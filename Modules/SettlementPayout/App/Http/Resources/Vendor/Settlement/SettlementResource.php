@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Modules\SettlementPayout\App\Http\Resources\Vendor\Settlement;
 
 use Illuminate\Http\Resources\Json\JsonResource;
+use Modules\SettlementPayout\App\Http\Resources\Vendor\Payout\PayoutResource;
 
 /**
  * Read-only vendor view of a settlement. Omits tenant-internal audit fields.
@@ -29,6 +30,8 @@ class SettlementResource extends JsonResource
             'closed_at' => $this->closed_at,
             'approved_at' => $this->approved_at,
             'paid_at' => $this->paid_at,
+            'lines' => SettlementLineResource::collection($this->whenLoaded('lines')),
+            'payouts' => PayoutResource::collection($this->whenLoaded('payouts')),
         ];
     }
 }

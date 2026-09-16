@@ -36,11 +36,11 @@ class DatabaseReportGenerator implements ReportGeneratorInterface
             'revenue' => $this->revenue($tenantId, $vendorId, $periodStart, $periodEnd),
             'orders' => $this->orders($tenantId, $vendorId, $periodStart, $periodEnd),
             'inventory' => $this->inventory($tenantId, $vendorId),
-            'coupons' => $this->coupons($tenantId, $periodStart, $periodEnd),
-            'payments' => $this->payments($tenantId, $periodStart, $periodEnd),
-            'shipping' => $this->shipping($tenantId, $periodStart, $periodEnd),
+            'coupons' => $this->coupons($tenantId, $vendorId, $periodStart, $periodEnd),
+            'payments' => $this->payments($tenantId, $vendorId, $periodStart, $periodEnd),
+            'shipping' => $this->shipping($tenantId, $vendorId, $periodStart, $periodEnd),
             'products' => $this->products($tenantId, $vendorId, $periodStart, $periodEnd),
-            'users' => $this->users($tenantId, $periodStart, $periodEnd),
+            'users' => $this->users($tenantId, $vendorId, $periodStart, $periodEnd),
             'refunds' => $this->refunds($tenantId, $vendorId, $periodStart, $periodEnd),
             'profit' => $this->profit($tenantId, $vendorId, $periodStart, $periodEnd),
             default => [],
@@ -124,40 +124,62 @@ class DatabaseReportGenerator implements ReportGeneratorInterface
     // Coupons / payments / shipping / users
     // ---------------------------------------------------------------------
 
-    private function coupons(?int $tenantId, string $start, string $end): array
+    private function coupons(?int $tenantId, ?int $vendorId, string $start, string $end): array
     {
         $query = DB::table('coupon_redemptions')->where('status', 'confirmed');
         $this->inRange($query, 'created_at', $start, $end);
         $this->scopeTenant($query, 'tenant_id', $tenantId);
+        // coupon_redemptions.order_id is nullable (cart-stage redemptions
+        // never reach checkout) — the vendor EXISTS naturally excludes those,
+        // same as refunds()/scopeVendorOrders().
+        $this->scopeVendorOrders($query, 'order_id', $vendorId);
         $row = $query->selectRaw('COUNT(*) AS redemption_count, COALESCE(SUM(discount_amount), 0) AS discount_total')->first();
 
         return ['redemption_count' => (int) ($row?->redemption_count ?? 0), 'discount_total' => $this->money($row?->discount_total)];
     }
 
-    private function payments(?int $tenantId, string $start, string $end): array
+    private function payments(?int $tenantId, ?int $vendorId, string $start, string $end): array
     {
         $query = DB::table('payments');
         $this->inRange($query, 'created_at', $start, $end);
         $this->scopeTenant($query, 'tenant_id', $tenantId);
+        $this->scopeVendorPayments($query, $vendorId);
 
         return ['by_status' => (clone $query)->select('status', DB::raw('COUNT(*) as total'))->groupBy('status')->pluck('total', 'status')->all(), 'by_provider' => (clone $query)->select('provider', DB::raw('COUNT(*) as total'))->groupBy('provider')->pluck('total', 'provider')->all()];
     }
 
-    private function shipping(?int $tenantId, string $start, string $end): array
+    private function shipping(?int $tenantId, ?int $vendorId, string $start, string $end): array
     {
         $query = DB::table('shipments');
         $this->inRange($query, 'created_at', $start, $end);
         $this->scopeTenant($query, 'tenant_id', $tenantId);
+        if ($vendorId !== null) {
+            // shipments.vendor_id is a direct (soft-ref) column, unlike the
+            // other three report types here — no EXISTS join needed.
+            $query->where('vendor_id', $vendorId);
+        }
         $byStatus = $query->select('status', DB::raw('COUNT(*) as total'))->groupBy('status')->pluck('total', 'status')->map(static fn ($total): int => (int) $total)->all();
 
         return ['shipment_count' => array_sum($byStatus), 'by_status' => $byStatus];
     }
 
-    private function users(?int $tenantId, string $start, string $end): array
+    private function users(?int $tenantId, ?int $vendorId, string $start, string $end): array
     {
         $query = DB::table('users');
         $this->inRange($query, 'created_at', $start, $end);
         $this->scopeTenant($query, 'tenant_id', $tenantId);
+        if ($vendorId !== null) {
+            // users carries no vendor relationship at all. "New users" for a
+            // vendor is defined as accounts created in the period that have
+            // placed at least one order with this vendor (i.e. customers the
+            // vendor can be credited with acquiring), via orders.user_id +
+            // orders.vendor_id. Flagged as a product-semantics assumption —
+            // confirm with product before relying on this for anything
+            // vendor-facing beyond a rough acquisition signal.
+            $query->whereExists(function (Builder $sub) use ($vendorId): void {
+                $sub->selectRaw('1')->from('orders as vo')->whereColumn('vo.user_id', 'users.id')->where('vo.vendor_id', $vendorId);
+            });
+        }
 
         return ['new_users' => $query->count()];
     }
@@ -390,6 +412,32 @@ class DatabaseReportGenerator implements ReportGeneratorInterface
         // orders.vendor_id is the frozen owner snapshot (AUTH-001).
         $query->whereExists(function (Builder $sub) use ($orderIdColumn, $vendorId): void {
             $sub->selectRaw('1')->from('orders as vo')->whereColumn('vo.id', $orderIdColumn)->where('vo.vendor_id', $vendorId);
+        });
+    }
+
+    /**
+     * Vendor attribution for payments. A checkout-originated payment targets
+     * either a single order directly (payments.order_id, pre-079 / single
+     * vendor paths) or an umbrella invoice covering N vendor-split orders
+     * (payments.invoice_id, 079-multi-vendor-checkout). invoice_items.vendor_id
+     * is denormalized at issue time specifically so vendor scoping doesn't
+     * need to re-join through products — see its migration. A payment is
+     * counted for a vendor if either path attributes it to them; since this
+     * report only counts occurrences (no cross-vendor sum), a payment
+     * touching multiple vendors correctly appears in each of their reports
+     * without double-counting a shared total.
+     */
+    private function scopeVendorPayments(Builder $query, ?int $vendorId): void
+    {
+        if ($vendorId === null) {
+            return;
+        }
+        $query->where(function (Builder $outer) use ($vendorId): void {
+            $outer->whereExists(function (Builder $sub) use ($vendorId): void {
+                $sub->selectRaw('1')->from('orders as vo')->whereColumn('vo.id', 'payments.order_id')->where('vo.vendor_id', $vendorId);
+            })->orWhereExists(function (Builder $sub) use ($vendorId): void {
+                $sub->selectRaw('1')->from('invoice_items as vii')->whereColumn('vii.invoice_id', 'payments.invoice_id')->where('vii.vendor_id', $vendorId);
+            });
         });
     }
 

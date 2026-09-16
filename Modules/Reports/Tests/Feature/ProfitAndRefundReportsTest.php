@@ -13,6 +13,7 @@ use Modules\Commission\App\Models\OrderItemCommission;
 use Modules\Invoice\App\Enums\InvoiceStatus;
 use Modules\Invoice\App\Models\CreditNote;
 use Modules\Invoice\App\Models\Invoice;
+use Modules\Invoice\App\Models\InvoiceItem;
 use Modules\Order\App\Enums\OrderStatus;
 use Modules\Order\App\Enums\PaymentStatus as OrderPaymentStatus;
 use Modules\Order\App\Models\Order;
@@ -221,6 +222,27 @@ class ProfitAndRefundReportsTest extends TestCase
         $this->assertSame(['confirmed' => 1, 'pending' => 1], $this->sorted($vendorA['by_status']));
     }
 
+    public function test_payments_report_vendor_scope_uses_invoice_items_and_order_id(): void
+    {
+        // Invoice-level payment P (order_id NULL) covers vendor A + vendor B
+        // via invoice_items.vendor_id; payment P2 targets orderF1 directly
+        // (order_id path, no invoice) and belongs to neither vendor.
+        $tenantWide = $this->generate('payments');
+        $this->assertSame(2, array_sum($tenantWide['by_status']));
+
+        $vendorA = $this->generate('payments', $this->vendorA->id);
+        $this->assertSame(1, array_sum($vendorA['by_status']));
+        $this->assertSame(['partial_refund' => 1], $vendorA['by_status']);
+
+        $vendorB = $this->generate('payments', $this->vendorB->id);
+        $this->assertSame(1, array_sum($vendorB['by_status']));
+        $this->assertSame(['partial_refund' => 1], $vendorB['by_status']);
+
+        // Different vendors reading the same tenant/period/type must not
+        // collapse to the tenant-wide numbers (the original bug).
+        $this->assertNotSame($tenantWide['by_status'], $vendorA['by_status']);
+    }
+
     public function test_new_report_keys_are_registered(): void
     {
         foreach (['refunds', 'profit'] as $type) {
@@ -290,6 +312,11 @@ class ProfitAndRefundReportsTest extends TestCase
         $orderB1 = $this->createPaidOrder($invoice->id, ['subtotal' => '95.00', 'discount_total' => '0.00', 'tax_total' => '5.00', 'shipping_total' => '0.00', 'grand_total' => '100.00'], $this->vendorB->id);
         $itemB1 = $this->createItem($orderB1, $this->vendorB->id, 201, '95.00');
 
+        // Denormalized vendor attribution for the shared invoice-level
+        // payment (see DatabaseReportGenerator::scopeVendorPayments()).
+        $this->createInvoiceItem($invoice->id, $itemA1, $this->vendorA->id, '120.00');
+        $this->createInvoiceItem($invoice->id, $itemB1, $this->vendorB->id, '95.00');
+
         $orderF1 = $this->createPaidOrder(null, ['subtotal' => '50.00', 'discount_total' => '0.00', 'tax_total' => '0.00', 'shipping_total' => '0.00', 'grand_total' => '50.00']);
         $this->createItem($orderF1, null, 301, '50.00');
 
@@ -321,6 +348,7 @@ class ProfitAndRefundReportsTest extends TestCase
             'currency_id' => 1,
             'status' => PaymentStatus::PARTIAL_REFUND,
             'paid_at' => $this->at,
+            'created_at' => $this->at,
             'refunded_amount' => '30.00',
         ]);
         Payment::factory()->create([
@@ -329,6 +357,7 @@ class ProfitAndRefundReportsTest extends TestCase
             'invoice_id' => null,
             'provider' => PaymentGatewayProvider::COD,
             'amount' => '50.00',
+            'created_at' => $this->at,
             'currency_id' => 1,
             'status' => PaymentStatus::PAID,
             'paid_at' => $this->at,
@@ -428,6 +457,24 @@ class ProfitAndRefundReportsTest extends TestCase
             'line_total' => $lineTotal,
             'refunded_amount' => $refundedAmount,
             'refunded_qty' => $refundedAmount === '0.00' ? 0 : 1,
+        ]);
+    }
+
+    private function createInvoiceItem(int $invoiceId, OrderItem $orderItem, int $vendorId, string $lineTotal): InvoiceItem
+    {
+        return InvoiceItem::create([
+            'invoice_id' => $invoiceId,
+            'order_item_id' => $orderItem->id,
+            'product_id' => $orderItem->product_id,
+            'vendor_id' => $vendorId,
+            'sku' => "SKU-{$orderItem->product_id}",
+            'quantity' => 1,
+            'unit_price' => $lineTotal,
+            'line_subtotal' => $lineTotal,
+            'discount_amount' => '0.00',
+            'tax_amount' => '0.00',
+            'line_total' => $lineTotal,
+            'tax_rate' => '0.00',
         ]);
     }
 

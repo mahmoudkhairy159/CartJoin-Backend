@@ -1440,7 +1440,15 @@ class RefundService implements RefundServiceInterface
 
     public function listForVendor(int $vendorId, int $tenantId, array $filters = [], int $perPage = 15): LengthAwarePaginator
     {
-        return $this->refundRepository->listForVendor($vendorId, $tenantId, $filters, $perPage);
+        $paginator = $this->refundRepository->listForVendor($vendorId, $tenantId, $filters, $perPage);
+
+        // Same vendor-owned-lines-only eager load `findForVendor()` applies,
+        // so `vendor_amount` is populated on list rows too, not just on show.
+        $paginator->getCollection()->each(
+            fn (Refund $refund) => $this->refundRepository->loadVendorItems($refund, $vendorId, $tenantId),
+        );
+
+        return $paginator;
     }
 
     public function findForUser(int $userId, int $tenantId, int $refundId): ?Refund

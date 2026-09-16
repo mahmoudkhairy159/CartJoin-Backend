@@ -12,7 +12,6 @@ return [
         'sort' => 160,
         'permissions' => [
             ['key' => 'settlements.show', 'name' => 'settlementpayout::app.acl.settlements.show'],
-            ['key' => 'settlements.export', 'name' => 'settlementpayout::app.acl.settlements.export'],
         ],
     ],
     'payouts' => [

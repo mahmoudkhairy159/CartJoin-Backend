@@ -157,7 +157,6 @@ class VendorAdminRoleSeeder extends Seeder
                     'dashboard.show',
                     'my-vendor.show',
                     'settlements.show',
-                    'settlements.export',
                     'payouts.show',
                     'commission.show',
                     'refunds.show',

@@ -1,8 +1,16 @@
 <?php
 
+declare(strict_types=1);
+
 return [
-    'vendor_inventory' => [
-        'inventory.balances.show',
-        'inventory.adjustments.create',
+
+    'inventory' => [
+        'name' => 'inventory::app.vendor-acl.inventory.inventory',
+        'sort' => 155,
+        'permissions' => [
+            ['key' => 'inventory.balances.show', 'name' => 'inventory::app.vendor-acl.inventory.balances-show'],
+            ['key' => 'inventory.adjustments.create', 'name' => 'inventory::app.vendor-acl.inventory.adjustments-create'],
+        ],
     ],
+
 ];

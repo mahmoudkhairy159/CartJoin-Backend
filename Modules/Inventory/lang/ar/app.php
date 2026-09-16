@@ -5,4 +5,12 @@ return [
     'create-failed' => 'فشل إنشاء سجل المخزون.',
     'insufficient-stock' => 'المخزون غير كافٍ.',
     'adjustment-applied' => 'تم تطبيق التسوية بنجاح.',
+
+    'vendor-acl' => [
+        'inventory' => [
+            'inventory' => 'المخزون',
+            'balances-show' => 'عرض أرصدة المخزون',
+            'adjustments-create' => 'إنشاء تسويات المخزون',
+        ],
+    ],
 ];
