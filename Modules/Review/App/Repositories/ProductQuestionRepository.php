@@ -81,4 +81,12 @@ class ProductQuestionRepository extends CustomBaseRepository
             ->where('id', $questionId)
             ->first();
     }
+
+    public function listForVendor(int $vendorId, int $tenantId, array $filters = [], int $perPage = 15): LengthAwarePaginator
+    {
+        return $this->whereOwnedByVendor($vendorId, $tenantId)
+            ->filter($filters)
+            ->latest()
+            ->paginate($perPage);
+    }
 }

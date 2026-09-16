@@ -96,6 +96,11 @@ interface ReviewServiceInterface
 
     public function findQuestionForTenant(int $tenantId, int $questionId): ?ProductQuestion;
 
+    /** Questions on a vendor's own products, within the active workspace. */
+    public function listQuestionsForVendor(int $vendorId, int $tenantId, array $filters = [], int $perPage = 15): LengthAwarePaginator;
+
+    public function findQuestionForVendor(int $vendorId, int $tenantId, int $questionId): ?ProductQuestion;
+
     /** The cached rating summary for a product (creates it lazily). */
     public function ratingSummary(int $tenantId, int $productId): array;
 }

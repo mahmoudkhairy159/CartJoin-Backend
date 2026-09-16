@@ -378,6 +378,16 @@ class ReviewService implements ReviewServiceInterface
         return $this->questionRepository->findForTenant($tenantId, $questionId);
     }
 
+    public function listQuestionsForVendor(int $vendorId, int $tenantId, array $filters = [], int $perPage = 15): LengthAwarePaginator
+    {
+        return $this->questionRepository->listForVendor($vendorId, $tenantId, $filters, $perPage);
+    }
+
+    public function findQuestionForVendor(int $vendorId, int $tenantId, int $questionId): ?ProductQuestion
+    {
+        return $this->questionRepository->findForVendor($vendorId, $tenantId, $questionId);
+    }
+
     // ------------------------------------------------------------------
     // Rating summary
     // ------------------------------------------------------------------

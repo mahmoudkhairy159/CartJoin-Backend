@@ -10,11 +10,13 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Modules\Review\App\Contracts\ReviewServiceInterface;
 use Modules\Review\App\Http\Requests\Vendor\Review\VendorAnswerQuestionRequest;
-use Modules\Review\App\Repositories\ProductQuestionRepository;
+use Modules\Review\App\Http\Resources\User\Review\ProductQuestionCollection;
+use Modules\Review\App\Http\Resources\User\Review\ProductQuestionResource;
 
 /**
- * Vendor-scoped Q&A: a vendor may answer questions on their own products
- * within the active workspace. Wrong-vendor access returns 404, never 403.
+ * Vendor-scoped Q&A: a vendor may read and answer questions on their own
+ * products within the active workspace. Wrong-vendor access returns 404,
+ * never 403.
  */
 class ProductAnswerController
 {
@@ -24,6 +26,34 @@ class ProductAnswerController
         protected readonly ReviewServiceInterface $reviewService,
     ) {}
 
+    /**
+     * Questions that touch this vendor's products, within the active workspace.
+     */
+    public function index(Request $request): JsonResponse
+    {
+        $paginator = $this->reviewService->listQuestionsForVendor(
+            $this->resolveVendorId(),
+            $this->resolveTenantId($request),
+            $request->query(),
+            (int) $request->get('per_page', 15),
+        );
+
+        return $this->successResponse(
+            new ProductQuestionCollection($paginator),
+            __('review::app.questions.list-retrieved'),
+        );
+    }
+
+    public function show(Request $request, int $question): JsonResponse
+    {
+        $found = $this->findOwnOr404($request, $question);
+
+        return $this->successResponse(
+            new ProductQuestionResource($found->load('answers')),
+            __('review::app.questions.retrieved'),
+        );
+    }
+
     public function answer(VendorAnswerQuestionRequest $request, int $question): JsonResponse
     {
         $vendorId = $this->resolveVendorId();
@@ -31,8 +61,7 @@ class ProductAnswerController
 
         // Resolve the question through the vendor-scoped read so a question on
         // another vendor's product surfaces as 404 before the write attempt.
-        $questionRepository = app(ProductQuestionRepository::class);
-        $found = $questionRepository->findForVendor($vendorId, $tenantId, $question);
+        $found = $this->reviewService->findQuestionForVendor($vendorId, $tenantId, $question);
 
         if (! $found) {
             abort(404, __('review::app.errors.not-found'));
@@ -51,6 +80,21 @@ class ProductAnswerController
             __('review::app.questions.answered'),
             201,
         );
+    }
+
+    protected function findOwnOr404(Request $request, int $questionId)
+    {
+        $found = $this->reviewService->findQuestionForVendor(
+            $this->resolveVendorId(),
+            $this->resolveTenantId($request),
+            $questionId,
+        );
+
+        if (! $found) {
+            abort(404, __('review::app.errors.not-found'));
+        }
+
+        return $found;
     }
 
     protected function resolveVendorId(): int
