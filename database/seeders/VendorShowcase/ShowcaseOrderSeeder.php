@@ -1,0 +1,389 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Database\Seeders\VendorShowcase;
+
+use Carbon\CarbonInterface;
+use Illuminate\Database\Seeder;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
+use Modules\Core\Database\Seeders\Concerns\ReportsSeederStatistics;
+use Modules\Core\Database\Seeders\Concerns\SeedsWithUtcTimestamps;
+use Modules\Currency\App\Models\Currency;
+use Modules\Order\App\Enums\OrderStatus;
+use Modules\Order\App\Enums\PaymentStatus;
+use Modules\Order\App\Enums\ShippingStatus;
+use Modules\Order\App\Models\Order;
+use Modules\Order\App\Models\OrderAddress;
+use Modules\Order\App\Models\OrderItem;
+use Modules\Order\App\Models\OrderNote;
+use Modules\Order\App\Models\OrderStatusHistory;
+use Modules\Product\App\Models\Product;
+use Modules\Product\App\Models\ProductVariant;
+use Modules\Tenant\App\Models\Tenant;
+use Modules\Tenant\App\Models\TenantSetting;
+use Modules\User\App\Models\User;
+use Modules\Vendor\App\Models\Vendor;
+
+/**
+ * Vendor-owned orders for the showcase scenario (see `ShowcaseCatalogSeeder`
+ * for the anchor tenant/vendor). Deliberately positioned right after the
+ * native `OrderSeeder` in `database/seeders/DatabaseSeeder.php` — NOT in the
+ * late "showcase finale" layer — so every downstream generic seeder that
+ * already exists (`InvoiceSeeder`, `PaymentSeeder`, `RefundSeeder`,
+ * `CreditNoteSeeder`) picks these orders up automatically the exact same
+ * way it does every native order, instead of this module re-implementing
+ * (and risking drift from) their bcmath-precise invoice/payment/refund
+ * logic. Only `ShipmentSeeder` explicitly excludes vendor-owned orders
+ * (`whereNull('vendor_id')`), which is why a vendor shipment is seeded
+ * separately in the late finale layer.
+ *
+ * Mirrors `Modules\Order\Database\Seeders\OrderSeeder`'s exact financial
+ * math (bcmath, 14% tax, same field set) so a showcase order is
+ * indistinguishable in shape from a native one — only its `order_number`
+ * prefix (`SHOWCASE-`) and `vendor_id` mark it as vendor-owned.
+ */
+class ShowcaseOrderSeeder extends Seeder
+{
+    use ReportsSeederStatistics;
+    use SeedsWithUtcTimestamps;
+
+    public function run(): void
+    {
+        $tenant = Tenant::query()->where('code', ShowcaseCatalogSeeder::TENANT_CODE)->first();
+        $vendor = Vendor::withoutGlobalScopes()->where('slug', ShowcaseCatalogSeeder::VENDOR_SLUG)->first();
+
+        if (! $tenant || ! $vendor) {
+            $this->command?->warn('ShowcaseOrderSeeder: anchor tenant/vendor not found.');
+
+            return;
+        }
+
+        $products = $this->showcaseProducts((int) $tenant->id, (int) $vendor->id);
+        $users = User::withoutGlobalScopes()->where('tenant_id', $tenant->id)->orderBy('id')->get(['id', 'name', 'phone']);
+        $currencyId = TenantSetting::withoutGlobalScopes()->where('tenant_id', $tenant->id)->value('currency_id')
+            ?? Currency::query()->value('id');
+
+        if ($products->isEmpty() || $users->isEmpty() || $currencyId === null) {
+            $this->command?->warn('ShowcaseOrderSeeder: run ShowcaseCatalogSeeder, UserSeeder and CurrencySeeder first.');
+
+            return;
+        }
+
+        $created = 0;
+        $updated = 0;
+        $itemsSeeded = 0;
+        $now = $this->seedNow();
+
+        foreach ($this->orderDefinitions() as $index => $definition) {
+            $orderNumber = sprintf('SHOWCASE-%03d-%03d', $tenant->id, $index + 1);
+            $order = Order::withoutGlobalScopes()
+                ->where('tenant_id', $tenant->id)
+                ->where('order_number', $orderNumber)
+                ->first();
+            $existed = $order !== null;
+
+            if ($order?->invoice_id !== null) {
+                $updated++;
+
+                continue;
+            }
+
+            $order ??= new Order;
+            $placedAt = $now->copy()->subDays($definition['days_ago']);
+            $user = $users[$index % $users->count()];
+            $selectedProducts = collect([
+                $products[$index % $products->count()],
+                $products[($index + 1) % $products->count()],
+            ])->unique('product_id')->values();
+            $financials = $this->financials($selectedProducts, $index);
+            $paidAt = in_array($definition['payment_status'], [PaymentStatus::PAID, PaymentStatus::REFUNDED, PaymentStatus::PARTIAL_REFUND], true)
+                ? $placedAt->copy()->addHours(2)
+                : null;
+            $refundedTotal = match ($definition['payment_status']) {
+                PaymentStatus::REFUNDED => $financials['grand_total'],
+                PaymentStatus::PARTIAL_REFUND => $this->minimum('20.00', $financials['grand_total']),
+                default => '0.00',
+            };
+
+            DB::transaction(function () use (
+                $order, $tenant, $vendor, $user, $orderNumber, $definition, $currencyId,
+                $financials, $paidAt, $refundedTotal, $placedAt, $selectedProducts, $index, &$itemsSeeded,
+            ): void {
+                $order->timestamps = false;
+                $order->forceFill([
+                    'tenant_id' => $tenant->id,
+                    'user_id' => $user->id,
+                    'vendor_id' => $vendor->id,
+                    'order_number' => $orderNumber,
+                    'status' => $definition['status'],
+                    'currency_id' => $currencyId,
+                    'subtotal' => $financials['subtotal'],
+                    'discount_total' => $financials['discount_total'],
+                    'coupon_id' => null,
+                    'coupon_code' => null,
+                    'coupon_discount' => '0.00',
+                    'tax_total' => $financials['tax_total'],
+                    'shipping_total' => $financials['shipping_total'],
+                    'grand_total' => $financials['grand_total'],
+                    'refunded_total' => $refundedTotal,
+                    'payable_total' => $financials['grand_total'],
+                    'gift_card_total' => '0.00',
+                    'wallet_total' => '0.00',
+                    'external_payment_due' => $financials['grand_total'],
+                    'payment_status' => $definition['payment_status'],
+                    'shipping_status' => $definition['shipping_status'],
+                    'paid_at' => $paidAt,
+                    'notes' => $definition['note'],
+                    'idempotency_key' => "showcase-order-{$tenant->id}-{$definition['key']}",
+                    'placed_at' => $placedAt,
+                    'created_at' => $placedAt,
+                    'updated_at' => $placedAt,
+                ])->saveQuietly();
+                $order->timestamps = true;
+
+                OrderItem::withoutGlobalScopes()->where('order_id', $order->id)->delete();
+                OrderAddress::withoutGlobalScopes()->where('order_id', $order->id)->delete();
+                OrderStatusHistory::withoutGlobalScopes()->where('order_id', $order->id)->delete();
+                OrderNote::withoutGlobalScopes()->where('order_id', $order->id)->delete();
+
+                foreach ($selectedProducts as $lineIndex => $product) {
+                    $this->createItem($order, $product, $lineIndex, $index, $placedAt);
+                    $itemsSeeded++;
+                }
+
+                $this->createAddresses($order, $user, $placedAt);
+                $this->createHistory($order, $definition['status'], $placedAt);
+                $this->createNote($order, $definition['note'], $placedAt);
+            });
+
+            $existed ? $updated++ : $created++;
+        }
+
+        $this->seedStatistics('ShowcaseOrderSeeder', [
+            'Tenant' => $tenant->code,
+            'Vendor' => $vendor->slug,
+            'Orders created' => $created,
+            'Orders updated/skipped' => $updated,
+            'Items seeded' => $itemsSeeded,
+        ]);
+    }
+
+    /**
+     * @return Collection<int, array{product_id: int, variant_id: int, vendor_id: int, product_name: string, variant_name: ?string, sku: ?string, price: string}>
+     */
+    private function showcaseProducts(int $tenantId, int $vendorId): Collection
+    {
+        return Product::withoutGlobalScopes()
+            ->where('tenant_id', $tenantId)
+            ->where('vendor_id', $vendorId)
+            ->where('sku', 'like', ShowcaseCatalogSeeder::SKU_PREFIX.'%')
+            ->orderBy('id')
+            ->get()
+            ->map(function (Product $product) use ($vendorId): ?array {
+                $variant = ProductVariant::withoutGlobalScopes()
+                    ->where('product_id', $product->id)
+                    ->where('price', '>', 0)
+                    ->orderBy('id')
+                    ->first();
+
+                if ($variant === null) {
+                    return null;
+                }
+
+                return [
+                    'product_id' => (int) $product->id,
+                    'variant_id' => (int) $variant->id,
+                    'vendor_id' => $vendorId,
+                    'product_name' => $product->translate('en')?->name ?? "Product #{$product->id}",
+                    'variant_name' => $variant->translate('en')?->name,
+                    'sku' => $variant->sku,
+                    'price' => (string) $variant->price,
+                ];
+            })
+            ->filter()
+            ->values();
+    }
+
+    /**
+     * @param  Collection<int, array{product_id: int, variant_id: int, vendor_id: int, product_name: string, variant_name: ?string, sku: ?string, price: string}>  $products
+     * @return array{subtotal: string, discount_total: string, tax_total: string, shipping_total: string, grand_total: string}
+     */
+    private function financials(Collection $products, int $index): array
+    {
+        $subtotal = '0.00';
+        $itemDiscount = '0.00';
+        $taxTotal = '0.00';
+
+        foreach ($products as $lineIndex => $product) {
+            $quantity = (string) (($index + $lineIndex) % 2 + 1);
+            $unitDiscount = ($index + $lineIndex) % 3 === 0 ? '5.00' : '0.00';
+            $lineSubtotal = bcmul($product['price'], $quantity, 2);
+            $lineDiscount = bcmul($unitDiscount, $quantity, 2);
+            $lineTax = bcmul($this->nonNegative(bcsub($lineSubtotal, $lineDiscount, 2)), '0.14', 2);
+
+            $subtotal = bcadd($subtotal, $lineSubtotal, 2);
+            $itemDiscount = bcadd($itemDiscount, $lineDiscount, 2);
+            $taxTotal = bcadd($taxTotal, $lineTax, 2);
+        }
+
+        $shippingTotal = $index % 2 === 0 ? '25.00' : '0.00';
+        $grandTotal = bcadd(
+            $this->nonNegative(bcsub($subtotal, $itemDiscount, 2)),
+            bcadd($taxTotal, $shippingTotal, 2),
+            2,
+        );
+
+        return [
+            'subtotal' => $subtotal,
+            'discount_total' => $itemDiscount,
+            'tax_total' => $taxTotal,
+            'shipping_total' => $shippingTotal,
+            'grand_total' => $grandTotal,
+        ];
+    }
+
+    /** @param array{product_id: int, variant_id: int, vendor_id: int, product_name: string, variant_name: ?string, sku: ?string, price: string} $product */
+    private function createItem(Order $order, array $product, int $lineIndex, int $orderIndex, CarbonInterface $createdAt): void
+    {
+        $quantity = ($orderIndex + $lineIndex) % 2 + 1;
+        $unitDiscount = ($orderIndex + $lineIndex) % 3 === 0 ? '5.00' : '0.00';
+        $lineSubtotal = bcmul($product['price'], (string) $quantity, 2);
+        $lineDiscount = bcmul($unitDiscount, (string) $quantity, 2);
+        $taxAmount = bcmul($this->nonNegative(bcsub($lineSubtotal, $lineDiscount, 2)), '0.14', 2);
+        $lineTotal = bcadd($this->nonNegative(bcsub($lineSubtotal, $lineDiscount, 2)), $taxAmount, 2);
+
+        $item = new OrderItem;
+        $item->timestamps = false;
+        $item->forceFill([
+            'order_id' => $order->id,
+            'tenant_id' => $order->tenant_id,
+            'variant_id' => $product['variant_id'],
+            'product_id' => $product['product_id'],
+            'vendor_id' => $order->vendor_id,
+            'product_name' => $product['product_name'],
+            'variant_name' => $product['variant_name'],
+            'sku' => $product['sku'],
+            'unit_price' => $product['price'],
+            'unit_discount' => $unitDiscount,
+            'tax_amount' => $taxAmount,
+            'quantity' => $quantity,
+            'line_total' => $lineTotal,
+            'refunded_amount' => $order->payment_status === PaymentStatus::REFUNDED ? $lineTotal : '0.00',
+            'refunded_qty' => $order->payment_status === PaymentStatus::REFUNDED ? $quantity : 0,
+            'image_url' => null,
+            'created_at' => $createdAt,
+            'updated_at' => $createdAt,
+        ])->saveQuietly();
+    }
+
+    private function createAddresses(Order $order, User $user, CarbonInterface $createdAt): void
+    {
+        $parts = preg_split('/\s+/', trim((string) $user->name), 2) ?: [];
+        $firstName = $parts[0] ?? 'Showcase';
+        $lastName = $parts[1] ?? 'Customer';
+
+        foreach (['shipping', 'billing'] as $type) {
+            $address = new OrderAddress;
+            $address->timestamps = false;
+            $address->forceFill([
+                'order_id' => $order->id,
+                'tenant_id' => $order->tenant_id,
+                'type' => $type,
+                'first_name' => $firstName,
+                'last_name' => $lastName,
+                'phone' => $user->phone,
+                'address_line_1' => $type === 'shipping' ? '21 Jumeirah Commerce Avenue' : '5 Marketplace Row',
+                'address_line_2' => $type === 'shipping' ? 'Floor 3' : null,
+                'city' => 'Cairo',
+                'state' => 'Cairo',
+                'country' => 'Egypt',
+                'postal_code' => '11511',
+                'created_at' => $createdAt,
+                'updated_at' => $createdAt,
+            ])->saveQuietly();
+        }
+    }
+
+    private function createHistory(Order $order, OrderStatus $status, CarbonInterface $placedAt): void
+    {
+        $previous = null;
+
+        foreach ($this->historyFor($status) as $step => $nextStatus) {
+            $history = new OrderStatusHistory;
+            $history->timestamps = false;
+            $history->forceFill([
+                'order_id' => $order->id,
+                'tenant_id' => $order->tenant_id,
+                'from_status' => $previous?->value,
+                'to_status' => $nextStatus->value,
+                'comment' => $step === 0 ? 'Order placed by showcase customer.' : 'Showcase lifecycle transition.',
+                'changed_by_id' => null,
+                'changed_by_type' => null,
+                'created_at' => $placedAt->copy()->addHours($step),
+            ])->saveQuietly();
+            $previous = $nextStatus;
+        }
+    }
+
+    private function createNote(Order $order, string $body, CarbonInterface $createdAt): void
+    {
+        $note = new OrderNote;
+        $note->timestamps = false;
+        $note->forceFill([
+            'order_id' => $order->id,
+            'tenant_id' => $order->tenant_id,
+            'body' => $body,
+            'is_internal' => 1,
+            'created_by_id' => null,
+            'created_by_type' => null,
+            'created_at' => $createdAt->copy()->addMinutes(15),
+            'updated_at' => $createdAt->copy()->addMinutes(15),
+        ])->saveQuietly();
+    }
+
+    /** @return list<OrderStatus> */
+    private function historyFor(OrderStatus $status): array
+    {
+        return match ($status) {
+            OrderStatus::PENDING => [OrderStatus::PENDING],
+            OrderStatus::CONFIRMED => [OrderStatus::PENDING, OrderStatus::CONFIRMED],
+            OrderStatus::PROCESSING => [OrderStatus::PENDING, OrderStatus::CONFIRMED, OrderStatus::PROCESSING],
+            OrderStatus::SHIPPED => [OrderStatus::PENDING, OrderStatus::CONFIRMED, OrderStatus::PROCESSING, OrderStatus::SHIPPED],
+            OrderStatus::DELIVERED => [OrderStatus::PENDING, OrderStatus::CONFIRMED, OrderStatus::PROCESSING, OrderStatus::SHIPPED, OrderStatus::DELIVERED],
+            OrderStatus::CANCELLED => [OrderStatus::PENDING, OrderStatus::CANCELLED],
+            OrderStatus::REFUND_REQUESTED => [OrderStatus::PENDING, OrderStatus::CONFIRMED, OrderStatus::PROCESSING, OrderStatus::SHIPPED, OrderStatus::DELIVERED, OrderStatus::REFUND_REQUESTED],
+            OrderStatus::REFUNDED => [OrderStatus::PENDING, OrderStatus::CONFIRMED, OrderStatus::PROCESSING, OrderStatus::SHIPPED, OrderStatus::DELIVERED, OrderStatus::REFUND_REQUESTED, OrderStatus::REFUNDED],
+        };
+    }
+
+    private function minimum(string $left, string $right): string
+    {
+        return bccomp($left, $right, 2) <= 0 ? $left : $right;
+    }
+
+    private function nonNegative(string $value): string
+    {
+        return bccomp($value, '0.00', 2) < 0 ? '0.00' : $value;
+    }
+
+    /**
+     * Five orders spanning the lifecycle a vendor dashboard needs to show:
+     * an unpaid draft, a paid-and-confirmed order, one mid-fulfillment, one
+     * delivered (the settlement/commission anchor), and one fully refunded
+     * (the return/refund/credit-note/commission-adjustment anchor).
+     *
+     * @return list<array{key: string, status: OrderStatus, payment_status: PaymentStatus, shipping_status: ShippingStatus, days_ago: int, note: string}>
+     */
+    private function orderDefinitions(): array
+    {
+        return [
+            ['key' => 'pending', 'status' => OrderStatus::PENDING, 'payment_status' => PaymentStatus::PENDING, 'shipping_status' => ShippingStatus::PENDING, 'days_ago' => 2, 'note' => 'Awaiting payment confirmation.'],
+            ['key' => 'confirmed', 'status' => OrderStatus::CONFIRMED, 'payment_status' => PaymentStatus::PAID, 'shipping_status' => ShippingStatus::PENDING, 'days_ago' => 5, 'note' => 'Payment captured; vendor notified to fulfill.'],
+            ['key' => 'shipped', 'status' => OrderStatus::SHIPPED, 'payment_status' => PaymentStatus::PAID, 'shipping_status' => ShippingStatus::SHIPPED, 'days_ago' => 9, 'note' => 'Vendor handed the order to the carrier.'],
+            ['key' => 'delivered', 'status' => OrderStatus::DELIVERED, 'payment_status' => PaymentStatus::PAID, 'shipping_status' => ShippingStatus::DELIVERED, 'days_ago' => 18, 'note' => 'Delivered — eligible for commission settlement.'],
+            ['key' => 'refunded', 'status' => OrderStatus::REFUNDED, 'payment_status' => PaymentStatus::REFUNDED, 'shipping_status' => ShippingStatus::RETURNED, 'days_ago' => 28, 'note' => 'Customer returned the order; fully refunded.'],
+        ];
+    }
+}

@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Database\Seeders;
 
+use Database\Seeders\VendorShowcase\VendorShowcaseFinaleSeeder;
+use Database\Seeders\VendorShowcase\VendorShowcaseSeeder;
 use Illuminate\Database\Seeder;
 use Modules\Admin\Database\Seeders\AdminSeeder;
 use Modules\Admin\Database\Seeders\RoleSeeder;
@@ -37,7 +39,6 @@ use Modules\Order\Database\Seeders\OrderSeeder;
 use Modules\OrderReturn\Database\Seeders\OrderReturnSeeder;
 use Modules\Payment\Database\Seeders\PaymentGatewaySeeder;
 use Modules\Payment\Database\Seeders\PaymentSeeder;
-use Modules\Shipping\Database\Seeders\ShipmentSeeder;
 use Modules\PriceList\Database\Seeders\PriceListSeeder;
 use Modules\Pricing\Database\Seeders\PricingSeeder;
 use Modules\Product\Database\Seeders\ProductSeeder;
@@ -50,6 +51,7 @@ use Modules\Search\Database\Seeders\SearchSeeder;
 use Modules\Seo\Database\Seeders\SeoSeeder;
 use Modules\Settings\Database\Seeders\PlatformSettingSeeder;
 use Modules\SettlementPayout\Database\Seeders\SettlementPayoutSeeder;
+use Modules\Shipping\Database\Seeders\ShipmentSeeder;
 use Modules\Shipping\Database\Seeders\ShippingSeeder;
 use Modules\ShippingProvider\Database\Seeders\ShippingProviderSeeder;
 use Modules\Storefront\Database\Seeders\StorefrontSeeder;
@@ -169,6 +171,15 @@ class DatabaseSeeder extends Seeder
             // ---- Layer 10: order lifecycle ----
             // Wallet intentionally omitted (no monetary seed / lazy-create).
             OrderSeeder::class,
+
+            // Vendor showcase orders (early half) — positioned here,
+            // deliberately BEFORE InvoiceSeeder/PaymentSeeder/RefundSeeder/
+            // CreditNoteSeeder below, so those generic seeders' broad,
+            // cross-tenant queries pick these vendor-owned orders up the
+            // exact same way they do every native order. See
+            // VendorShowcaseSeeder's own doc comment for why.
+            VendorShowcaseSeeder::class,
+
             InvoiceSeeder::class,
 
             // ---- Layer 11: post-order / fulfillment ----
@@ -187,6 +198,11 @@ class DatabaseSeeder extends Seeder
             DashboardSeeder::class,
             AuditLogSeeder::class,
             RecommendationEngineSeeder::class,
+
+            // ---- Layer 13: vendor showcase finale (commission, settlement,
+            // vendor shipment, reviews, engagement — everything downstream
+            // of the orders/payments/refunds seeded above) ----
+            VendorShowcaseFinaleSeeder::class,
         ]);
     }
 }
