@@ -14,9 +14,17 @@ Route::prefix('v1')->name('vendor-api.')->group(function () {
         Route::post('/', 'store')->name('store');
         Route::put('/{id}', 'update')->name('update');
         Route::delete('/{id}', 'destroy')->name('destroy');
+        // `exportVendorAdmins()` is a synchronous, read-only export
+        // (`handleExport()` streams the file directly) — GET, and registered
+        // before the `/{id}` show route, matching every other sync-export
+        // route in this codebase (Area, Brand, Faqs, Category, Tax, ...) and
+        // the frontend's `downloadSyncExport()` contract, which always issues
+        // a GET. A POST here (the previous verb) was silently swallowed by
+        // `GET /{id}` for the vendor dashboard's GET-based export button,
+        // resolving `$id = 'export'` and 500ing on the int type-hint.
+        Route::get('/export', 'exportVendorAdmins')->name('export');
         Route::get('/{id}', 'show')->name('show');
         Route::put('/{id}/toggle-is-active', 'toggleIsActive')->name('toggle-is-active');
-        Route::post('/export', 'exportVendorAdmins')->name('export');
         Route::post('/import', 'importVendorAdmins')->name('import');
         Route::post('/import/validate', 'validateImportVendorAdmins')->name('import.validate');
     });
