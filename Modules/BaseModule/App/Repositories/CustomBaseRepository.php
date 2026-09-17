@@ -83,7 +83,18 @@ abstract class CustomBaseRepository extends BaseRepository
                     );
                 }
             }
-            $created = $this->model->create($data);
+            // A FormRequest field validated as `nullable` still lands here as an
+            // explicit `null` whenever the client sends the key at all (every
+            // untouched optional number/select control in the Angular forms
+            // does). `Model::create()` then inserts that `null` verbatim,
+            // clobbering any NOT-NULL-with-a-default column (e.g. Product's
+            // `weight_unit`/`sort_order`) with a hard SQL constraint violation
+            // instead of letting the column's own default apply — which is
+            // what "nullable" actually meant to the caller. Dropping null
+            // values on CREATE is safe for every column: a genuinely nullable
+            // column with no default still ends up NULL when the key is
+            // simply absent, so this only changes behavior for the buggy case.
+            $created = $this->model->create(array_filter($data, static fn ($value) => $value !== null));
             DB::commit();
 
             return $created;
