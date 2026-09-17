@@ -34,4 +34,9 @@ final class WalletExportFilter extends ModelFilter
     {
         return $this->where('export_type', (string) $type);
     }
+
+    public function tenantId($id): static
+    {
+        return $this->where('tenant_id', $id);
+    }
 }

@@ -25,7 +25,9 @@ class DashboardController extends Controller
     public function show(WidgetRequest $request, string $key): JsonResponse
     {
         try {
-            return $this->successResponse($this->service->widget('admin-api', (int) Auth::guard('admin-api')->id(), $key, (string) $request->input('period', 'today')));
+            $tenantId = $request->filled('tenantId') ? (int) $request->input('tenantId') : null;
+
+            return $this->successResponse($this->service->widget('admin-api', (int) Auth::guard('admin-api')->id(), $key, (string) $request->input('period', 'today'), $tenantId));
         } catch (ModelNotFoundException) {
             return $this->errorResponse([], __('dashboard::app.not-found'), 404);
         }

@@ -31,7 +31,7 @@ final class WalletController extends Controller
     public function overview(Request $request): JsonResponse
     {
         return $this->successResponse(
-            $this->reportingService->platformOverview($request->only(['tenant_id', 'currency_id'])),
+            $this->reportingService->platformOverview($this->withTenantScope($request, ['currency_id'])),
             __('wallet::app.overview-retrieved')
         );
     }
@@ -40,7 +40,7 @@ final class WalletController extends Controller
     {
         // Admin sees cross-tenant cases via platformOverview-style listing.
         return $this->successResponse(
-            $this->reportingService->platformCases($request->only(['search', 'status', 'severity', 'case_type', 'page', 'per_page'])),
+            $this->reportingService->platformCases($this->withTenantScope($request, ['search', 'status', 'severity', 'case_type', 'page', 'per_page'])),
             __('wallet::app.reconciliation-cases-retrieved')
         );
     }
@@ -87,5 +87,21 @@ final class WalletController extends Controller
             )),
             __('wallet::app.account-unfrozen')
         );
+    }
+
+    /**
+     * Allowlisted filters plus the optional platform-admin tenant scope.
+     * Accepts the dashboard's `tenantId` query key (and the legacy
+     * `tenant_id`) and normalises it to `tenant_id` for the reporting service.
+     */
+    private function withTenantScope(Request $request, array $keys): array
+    {
+        $filters = $request->only($keys);
+        $tenantId = $request->input('tenantId', $request->input('tenant_id'));
+        if ($tenantId !== null && $tenantId !== '') {
+            $filters['tenant_id'] = (int) $tenantId;
+        }
+
+        return $filters;
     }
 }

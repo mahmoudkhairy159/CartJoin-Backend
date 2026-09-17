@@ -163,8 +163,12 @@ final class LoyaltyReportingService implements LoyaltyReportingServiceInterface
 
     public function platformOverview(array $filters = []): array
     {
+        // Optional platform-admin scope (`tenantId`, legacy `tenant_id`):
+        // narrows the per-tenant liability roll-up to one store.
+        $tenantId = $this->tenantFilter($filters);
         $tenants = LoyaltyProgram::query()
             ->select('tenant_id')
+            ->when($tenantId, fn ($q, $id) => $q->where('tenant_id', $id))
             ->distinct()->pluck('tenant_id');
         $overview = [];
         foreach ($tenants as $tenantId) {
@@ -195,7 +199,7 @@ final class LoyaltyReportingService implements LoyaltyReportingServiceInterface
     public function platformReconciliation(array $filters = []): array
     {
         $tenantIds = LoyaltyProgram::query()
-            ->when($filters['tenant_id'] ?? null, fn ($q, $tenantId) => $q->where('tenant_id', (int) $tenantId))
+            ->when($this->tenantFilter($filters), fn ($q, $tenantId) => $q->where('tenant_id', $tenantId))
             ->distinct()
             ->pluck('tenant_id');
         $results = $tenantIds->map(
@@ -212,7 +216,7 @@ final class LoyaltyReportingService implements LoyaltyReportingServiceInterface
     public function platformRiskAlerts(array $filters = [], int $perPage = 15): array
     {
         $p = LoyaltyRiskAlert::query()
-            ->when($filters['tenant_id'] ?? null, fn ($q, $t) => $q->where('tenant_id', $t))
+            ->when($this->tenantFilter($filters), fn ($q, $t) => $q->where('tenant_id', $t))
             ->when($filters['status'] ?? null, fn ($q, $s) => $q->where('status', (int) $s))
             ->latest()->paginate($perPage);
 
@@ -220,5 +224,13 @@ final class LoyaltyReportingService implements LoyaltyReportingServiceInterface
             'items' => $p->items(),
             'pagination' => ['current_page' => $p->currentPage(), 'last_page' => $p->lastPage(), 'total' => $p->total()],
         ];
+    }
+
+    /** Optional admin tenant scope from `tenantId` (dashboard) or `tenant_id` (legacy). */
+    private function tenantFilter(array $filters): ?int
+    {
+        $raw = $filters['tenantId'] ?? $filters['tenant_id'] ?? null;
+
+        return ($raw === null || $raw === '' || (int) $raw < 1) ? null : (int) $raw;
     }
 }

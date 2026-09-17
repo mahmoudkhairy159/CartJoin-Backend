@@ -77,11 +77,11 @@ class DashboardService implements DashboardServiceInterface
         if ($guard === 'admin-api' && isset(self::ADMIN_COMPOSITE[$key])) {
             $method = self::ADMIN_COMPOSITE[$key];
 
-            return $this->repository->{$method}($period);
+            return $this->repository->{$method}($period, $tenantId);
         }
 
         $all = match ($guard) {
-            'admin-api' => $this->repository->platformMetrics($period),
+            'admin-api' => $this->repository->platformMetrics($period, $tenantId),
             'tenant-api' => $this->repository->tenantMetrics($this->required($tenantId), $period),
             'vendor-api' => $this->repository->vendorMetrics($this->required($tenantId), $this->required($vendorId), $period),
             default => throw (new ModelNotFoundException)->setModel('DashboardWidget', [$key]),

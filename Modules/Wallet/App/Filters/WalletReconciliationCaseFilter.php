@@ -48,4 +48,9 @@ final class WalletReconciliationCaseFilter extends ModelFilter
     {
         return $this->where('wallet_account_id', (int) $id);
     }
+
+    public function tenantId($id): static
+    {
+        return $this->where('tenant_id', $id);
+    }
 }

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Dashboard\App\Repositories;
 
+use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
@@ -251,27 +252,33 @@ class DashboardRepository extends CustomBaseRepository
         ];
     }
 
-    public function platformMetrics(string $period): array
+    public function platformMetrics(string $period, ?int $tenantId = null): array
     {
-        // Intentionally platform-wide: this method is reachable only from the
-        // admin dashboard surface and aggregates all tenants by definition.
+        // Platform-wide by default: this method is reachable only from the
+        // admin dashboard surface. An optional `$tenantId` (a plain admin
+        // filter, never a resolved context) narrows every tenant-owned figure
+        // to one store; global counters answer for that tenant's slice.
         $from = $this->periodStart($period);
+        $scope = $this->tenantScope($tenantId);
 
         return [
-            'revenue' => $this->money(DB::table('payments')->where('status', 'paid')->where('paid_at', '>=', $from)->sum('amount')),
-            'orders' => DB::table('orders')->where('created_at', '>=', $from)->count(),
-            'tenants' => DB::table('tenants')->count(),
-            'vendors' => DB::table('vendors')->count(),
-            'failed_payments' => DB::table('payments')->where('status', 'failed')->where('created_at', '>=', $from)->count(),
-            'pending_vendor_approvals' => DB::table('tenant_vendors')->where('status', 1)->count(),
-            'open_support_tickets' => DB::table('support_tickets')->whereIn('status', [1, 2])->count(),
+            'revenue' => $this->money(DB::table('payments')->tap($scope)->where('status', 'paid')->where('paid_at', '>=', $from)->sum('amount')),
+            'orders' => DB::table('orders')->tap($scope)->where('created_at', '>=', $from)->count(),
+            'tenants' => DB::table('tenants')->when($tenantId, fn ($q, $id) => $q->where('id', $id))->count(),
+            'vendors' => $tenantId === null
+                ? DB::table('vendors')->count()
+                : DB::table('tenant_vendors')->where('tenant_id', $tenantId)->distinct()->count('vendor_id'),
+            'failed_payments' => DB::table('payments')->tap($scope)->where('status', 'failed')->where('created_at', '>=', $from)->count(),
+            'pending_vendor_approvals' => DB::table('tenant_vendors')->tap($scope)->where('status', 1)->count(),
+            'open_support_tickets' => DB::table('support_tickets')->tap($scope)->whereIn('status', [1, 2])->count(),
         ];
     }
 
     // -----------------------------------------------------------------
-    // Composite admin widgets (2026-09-11). Platform-wide by definition;
-    // reachable only from the admin dashboard surface. Money stays a bcmath
-    // 2dp string end-to-end; every other figure is an integer count.
+    // Composite admin widgets (2026-09-11). Platform-wide by default and
+    // reachable only from the admin dashboard surface; each accepts the same
+    // optional `$tenantId` admin filter as platformMetrics(). Money stays a
+    // bcmath 2dp string end-to-end; every other figure is an integer count.
     // -----------------------------------------------------------------
 
     /**
@@ -279,7 +286,7 @@ class DashboardRepository extends CustomBaseRepository
      * buckets for `today`, daily buckets otherwise. Empty buckets are zero
      * filled so the chart never has to guess the axis.
      */
-    public function platformOrdersTrend(string $period): array
+    public function platformOrdersTrend(string $period, ?int $tenantId = null): array
     {
         $from = $this->periodStart($period);
         $hourly = $period === 'today';
@@ -287,12 +294,14 @@ class DashboardRepository extends CustomBaseRepository
 
         $orders = DB::table('orders')
             ->selectRaw($this->bucketExpression('created_at', $hourly).' as bucket, COUNT(*) as orders')
+            ->tap($this->tenantScope($tenantId))
             ->where('created_at', '>=', $from)
             ->groupBy('bucket')
             ->pluck('orders', 'bucket');
 
         $revenue = DB::table('payments')
             ->selectRaw($this->bucketExpression('paid_at', $hourly).' as bucket, SUM(amount) as revenue')
+            ->tap($this->tenantScope($tenantId))
             ->where('status', 'paid')
             ->where('paid_at', '>=', $from)
             ->groupBy('bucket')
@@ -315,10 +324,11 @@ class DashboardRepository extends CustomBaseRepository
     }
 
     /** Orders created in the period, grouped by their status string. */
-    public function platformOrdersByStatus(string $period): array
+    public function platformOrdersByStatus(string $period, ?int $tenantId = null): array
     {
         $rows = DB::table('orders')
             ->selectRaw('status, COUNT(*) as count')
+            ->tap($this->tenantScope($tenantId))
             ->where('created_at', '>=', $this->periodStart($period))
             ->groupBy('status')
             ->orderByDesc('count')
@@ -328,10 +338,11 @@ class DashboardRepository extends CustomBaseRepository
     }
 
     /** Payments created in the period, grouped by status, with the money per bucket. */
-    public function platformPaymentsByStatus(string $period): array
+    public function platformPaymentsByStatus(string $period, ?int $tenantId = null): array
     {
         $rows = DB::table('payments')
             ->selectRaw('status, COUNT(*) as count, SUM(amount) as amount')
+            ->tap($this->tenantScope($tenantId))
             ->where('created_at', '>=', $this->periodStart($period))
             ->groupBy('status')
             ->orderByDesc('count')
@@ -345,11 +356,12 @@ class DashboardRepository extends CustomBaseRepository
     }
 
     /** Top five tenants by paid revenue in the period, with their order count. */
-    public function platformTopTenants(string $period): array
+    public function platformTopTenants(string $period, ?int $tenantId = null): array
     {
         $from = $this->periodStart($period);
         $rows = DB::table('payments')
             ->selectRaw('tenant_id, SUM(amount) as revenue, COUNT(*) as payments')
+            ->tap($this->tenantScope($tenantId))
             ->where('status', 'paid')
             ->where('paid_at', '>=', $from)
             ->groupBy('tenant_id')
@@ -375,10 +387,11 @@ class DashboardRepository extends CustomBaseRepository
     }
 
     /** Top five vendors by paid order value in the period (vendor-owned orders only). */
-    public function platformTopVendors(string $period): array
+    public function platformTopVendors(string $period, ?int $tenantId = null): array
     {
         $rows = DB::table('orders')
             ->selectRaw('vendor_id, SUM(grand_total) as revenue, COUNT(*) as orders')
+            ->tap($this->tenantScope($tenantId))
             ->whereNotNull('vendor_id')
             ->where('payment_status', 'paid')
             ->where('created_at', '>=', $this->periodStart($period))
@@ -399,11 +412,12 @@ class DashboardRepository extends CustomBaseRepository
     }
 
     /** The eight most recent orders platform-wide, independent of the period. */
-    public function platformRecentOrders(string $period): array
+    public function platformRecentOrders(string $period, ?int $tenantId = null): array
     {
         $rows = DB::table('orders as o')
             ->leftJoin('users as u', 'u.id', '=', 'o.user_id')
             ->select('o.id', 'o.order_number', 'o.tenant_id', 'o.vendor_id', 'o.status', 'o.payment_status', 'o.grand_total', 'o.created_at', 'u.name as customer')
+            ->tap($this->tenantScope($tenantId, 'o.tenant_id'))
             ->orderByDesc('o.created_at')
             ->limit(8)
             ->get();
@@ -425,29 +439,53 @@ class DashboardRepository extends CustomBaseRepository
     }
 
     /** Catalog health, independent of the period. Status ints are ProductStatus / ReviewStatus. */
-    public function platformCatalog(string $period): array
+    public function platformCatalog(string $period, ?int $tenantId = null): array
     {
+        $scope = $this->tenantScope($tenantId);
+
         return [
-            'products' => DB::table('products')->count(),
-            'active_products' => DB::table('products')->where('status', 2)->count(),
-            'products_under_review' => DB::table('products')->where('status', 5)->count(),
-            'categories' => DB::table('categories')->count(),
-            'brands' => DB::table('brands')->count(),
-            'pending_reviews' => DB::table('reviews')->where('status', 1)->count(),
+            'products' => DB::table('products')->tap($scope)->count(),
+            'active_products' => DB::table('products')->tap($scope)->where('status', 2)->count(),
+            'products_under_review' => DB::table('products')->tap($scope)->where('status', 5)->count(),
+            'categories' => DB::table('categories')->tap($scope)->count(),
+            'brands' => DB::table('brands')->tap($scope)->count(),
+            'pending_reviews' => DB::table('reviews')->tap($scope)->where('status', 1)->count(),
         ];
     }
 
     /** Customer and marketplace population counters; `new_users` honours the period. */
-    public function platformCustomers(string $period): array
+    public function platformCustomers(string $period, ?int $tenantId = null): array
     {
+        $scope = $this->tenantScope($tenantId);
+
         return [
-            'users' => DB::table('users')->count(),
-            'new_users' => DB::table('users')->where('created_at', '>=', $this->periodStart($period))->count(),
-            'active_tenants' => DB::table('tenants')->where('is_active', 1)->count(),
-            'active_vendors' => DB::table('vendors')->where('is_active', 1)->count(),
-            'approved_vendor_links' => DB::table('tenant_vendors')->where('status', 2)->count(),
-            'pending_vendor_approvals' => DB::table('tenant_vendors')->where('status', 1)->count(),
+            'users' => DB::table('users')->tap($scope)->count(),
+            'new_users' => DB::table('users')->tap($scope)->where('created_at', '>=', $this->periodStart($period))->count(),
+            'active_tenants' => DB::table('tenants')->when($tenantId, fn ($q, $id) => $q->where('id', $id))->where('is_active', 1)->count(),
+            'active_vendors' => $tenantId === null
+                ? DB::table('vendors')->where('is_active', 1)->count()
+                : DB::table('vendors as v')->join('tenant_vendors as tv', 'tv.vendor_id', '=', 'v.id')
+                    ->where('tv.tenant_id', $tenantId)->where('tv.status', 2)->where('v.is_active', 1)
+                    ->distinct()->count('v.id'),
+            'approved_vendor_links' => DB::table('tenant_vendors')->tap($scope)->where('status', 2)->count(),
+            'pending_vendor_approvals' => DB::table('tenant_vendors')->tap($scope)->where('status', 1)->count(),
         ];
+    }
+
+    /**
+     * The one tenant-scoping mechanism for admin widgets: the same explicit
+     * `where('tenant_id', ...)` predicate the tenant-surface queries use, made
+     * optional. A null id leaves the query platform-wide.
+     *
+     * @return callable(Builder): void
+     */
+    private function tenantScope(?int $tenantId, string $column = 'tenant_id'): callable
+    {
+        return static function ($query) use ($tenantId, $column): void {
+            if ($tenantId !== null) {
+                $query->where($column, $tenantId);
+            }
+        };
     }
 
     /** Driver-portable bucket expression (MySQL in production, SQLite in the test suite). */

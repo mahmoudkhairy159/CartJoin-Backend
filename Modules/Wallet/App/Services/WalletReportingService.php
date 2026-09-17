@@ -169,8 +169,9 @@ final class WalletReportingService implements WalletReportingServiceInterface
 
     public function platformCases(array $filters = []): array
     {
-        // Intentionally platform-wide: access is restricted by the platform
-        // reconciliation permission at the controller boundary.
+        // Platform-wide by default: access is restricted by the platform
+        // reconciliation permission at the controller boundary. An optional
+        // `tenant_id` filter narrows the listing to one tenant.
         $perPage = min(100, max(1, (int) ($filters['per_page'] ?? 15)));
         $paginator = WalletReconciliationCase::query()
             ->latest()
@@ -179,6 +180,7 @@ final class WalletReportingService implements WalletReportingServiceInterface
                 'status' => $filters['status'] ?? null,
                 'severity' => $filters['severity'] ?? null,
                 'caseType' => $filters['case_type'] ?? null,
+                'tenantId' => $filters['tenant_id'] ?? null,
             ], static fn ($value) => $value !== null && $value !== ''))
             ->paginate($perPage);
 
