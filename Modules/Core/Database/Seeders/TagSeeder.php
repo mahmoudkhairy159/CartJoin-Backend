@@ -70,7 +70,7 @@ class TagSeeder extends Seeder
         ];
 
         foreach ($tags as $tag) {
-            Tag::create($tag);
+            Tag::firstOrCreate(['name' => $tag['name']]);
         }
 
         $this->seedStatistics('TagSeeder', [

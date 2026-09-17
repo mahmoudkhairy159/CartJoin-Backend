@@ -20,14 +20,17 @@ return new class extends Migration
             $table->string('requester_guard')->default('admin-api')->after('status');
             $table->unsignedBigInteger('tenant_id')->nullable()->after('requester_guard');
 
-            $table->index(['tenant_id', 'requester_guard', 'requester_id']);
+            // Explicit short name: the auto-generated
+            // "tenant_admin_export_jobs_tenant_id_requester_guard_requester_id_index"
+            // is 71 characters, over MySQL's 64-character identifier limit.
+            $table->index(['tenant_id', 'requester_guard', 'requester_id'], 'tenant_admin_export_jobs_scope_idx');
         });
     }
 
     public function down(): void
     {
         Schema::table('tenant_admin_export_jobs', function (Blueprint $table) {
-            $table->dropIndex(['tenant_id', 'requester_guard', 'requester_id']);
+            $table->dropIndex('tenant_admin_export_jobs_scope_idx');
             $table->dropColumn(['requester_guard', 'tenant_id']);
         });
     }
