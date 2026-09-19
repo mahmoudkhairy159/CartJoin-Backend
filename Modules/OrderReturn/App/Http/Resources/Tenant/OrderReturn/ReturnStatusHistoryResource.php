@@ -22,8 +22,15 @@ class ReturnStatusHistoryResource extends JsonResource
             'to_status' => $this->to_status?->value,
             'to_status_label' => $this->to_status?->label(),
             'comment' => $this->comment,
+            // Raw morph columns stay — the resolved name is additive.
             'changed_by_type' => $this->changed_by_type,
             'changed_by_id' => $this->changed_by_id,
+            // Null for a system transition (no actor) and for an actor model
+            // without a `name`; the client keeps its "kind #id" fallback.
+            'changed_by_name' => $this->whenLoaded(
+                'changedBy',
+                fn () => $this->changedBy?->name ?? null,
+            ),
             'created_at' => $this->created_at,
         ];
     }

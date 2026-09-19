@@ -27,6 +27,7 @@ return [
     'export-queued' => 'تم وضع التصدير في قائمة الانتظار.',
     'export-retrieved' => 'تم استرداد التصدير.',
     'overview-retrieved' => 'تم استرداد نظرة عامة على المحفظة.',
+    'overview-insights-retrieved' => 'تم استرداد تفاصيل نظرة المحفظة العامة.',
 
     // Error codes
     'wallet-not-found' => 'لم يتم العثور على المحفظة أو المورد.',

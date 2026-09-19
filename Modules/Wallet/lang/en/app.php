@@ -27,6 +27,7 @@ return [
     'export-queued' => 'Wallet export queued.',
     'export-retrieved' => 'Wallet export retrieved.',
     'overview-retrieved' => 'Wallet overview retrieved.',
+    'overview-insights-retrieved' => 'Wallet overview insights retrieved.',
 
     // Error codes (mirror contracts §8)
     'wallet-not-found' => 'Wallet account or resource not found.',

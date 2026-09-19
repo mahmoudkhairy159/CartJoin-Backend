@@ -37,10 +37,41 @@ class RefundRepository extends CustomBaseRepository
             ->first();
     }
 
+    /**
+     * Every relation the platform-admin show screen names is eager-loaded here
+     * — the controller must NOT re-`load()` on top of this, or the same rows
+     * are fetched twice.
+     *
+     * `tenant` and `order.vendor` are loaded whole (plus `translations`)
+     * rather than column-projected: both `name`s are Astrotomic-translatable
+     * attributes living in a side table, so a `tenant:id,name` style select
+     * would resolve to nothing. `tenants.code` / `vendors.slug` are plain
+     * columns and stay available as stable fallbacks.
+     *
+     * The invoice is reached through the order (`orders.invoice_id`, which is
+     * NULLABLE) — there is no `refunds.invoice_id`; see `Refund::invoice()`.
+     */
     public function findGlobal(int $id): ?Refund
     {
         return Refund::query()
-            ->with(['items', 'statusHistory'])
+            ->with([
+                'order',
+                'order.invoice',
+                'order.user',
+                'order.vendor',
+                'order.vendor.translations',
+                'payment',
+                'tenant',
+                'tenant.translations',
+                'currency',
+                'initiatedBy',
+                'settledBy',
+                'withdrawnBy',
+                'items',
+                'items.orderItem',
+                'statusHistory',
+                'statusHistory.changedBy',
+            ])
             ->find($id);
     }
 
@@ -48,9 +79,17 @@ class RefundRepository extends CustomBaseRepository
     {
         // Platform-admin surface only — deliberately unscoped by tenant.
         // `currency` rides along so rows can render the currency code without
-        // N+1 lookups; the resource embeds it conditionally (whenLoaded).
+        // N+1 lookups; `order` so rows can render the human order number
+        // instead of a raw id, and `tenant` so the owning-tenant column has a
+        // name (translatable → loaded whole, never column-projected). The
+        // resource embeds each conditionally (whenLoaded).
         return Refund::query()
-            ->with('currency:id,code,symbol')
+            ->with([
+                'currency:id,code,symbol',
+                'order:id,order_number',
+                'tenant',
+                'tenant.translations',
+            ])
             ->filter($filters)
             ->latest()
             ->paginate($perPage);

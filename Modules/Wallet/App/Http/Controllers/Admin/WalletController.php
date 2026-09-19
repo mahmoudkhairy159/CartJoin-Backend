@@ -6,11 +6,20 @@ namespace Modules\Wallet\App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Traits\ApiResponseTrait;
+use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Validator;
 use Modules\Wallet\App\Contracts\WalletReportingServiceInterface;
 use Modules\Wallet\App\DTOs\Lifecycle\WalletAccountStatusCommand;
 use Modules\Wallet\App\Http\Requests\Admin\Account\WalletAccountStatusRequest;
+use Modules\Wallet\App\Queries\WalletAccountStatusBreakdownQuery;
+use Modules\Wallet\App\Queries\WalletCaseBreakdownQuery;
+use Modules\Wallet\App\Queries\WalletHoldPressureQuery;
+use Modules\Wallet\App\Queries\WalletLedgerVolumeQuery;
+use Modules\Wallet\App\Queries\WalletLiabilityByCurrencyQuery;
+use Modules\Wallet\App\Queries\WalletTopBalancesQuery;
 
 /**
  * Platform-admin Wallet surface (T056).
@@ -34,6 +43,81 @@ final class WalletController extends Controller
             $this->reportingService->platformOverview($this->withTenantScope($request, ['currency_id'])),
             __('wallet::app.overview-retrieved')
         );
+    }
+
+    /**
+     * Additive companion to `overview` — the shape behind its flat totals.
+     *
+     * Deliberately a **second endpoint** rather than an extension of
+     * `overview`: the two are gated by the same permission and rendered on the
+     * same screen, but a deploy skew (new dashboard, old API, or the reverse)
+     * then degrades to one failing tile instead of a broken page.
+     *
+     * Params are read straight off the request, in the snake_case
+     * `platformOverview()` already uses — not through an `EloquentFilter`,
+     * because there is no model being filtered here.
+     *
+     * The aggregate costs roughly ten queries, some of them over
+     * `wallet_ledger_entries`, so the whole response is cached on its exact
+     * scope for `wallet.insights_cache_ttl_seconds` (mirroring the Dashboard
+     * module). `as_of` is computed inside the closure, so the stamp an
+     * operator reads is the instant the figures were actually computed, not
+     * the instant the cached copy was served.
+     *
+     * Validation is inline rather than in a FormRequest — there is no model
+     * and no filter here, only four scalars — but the 422 body is built by
+     * hand to match the platform-wide envelope
+     * `{success, statusCode, message, errors}` that
+     * `BaseModule\App\Http\Requests\BaseFormRequest::failedValidation()`
+     * emits. Laravel's default `{message, errors}` would be a second 422
+     * shape on the same guard, and the dashboard branches on `success` and
+     * maps field errors off `errors`.
+     */
+    public function insights(Request $request): JsonResponse
+    {
+        $validator = Validator::make($request->all(), [
+            'tenant_id' => ['nullable', 'integer', 'min:1'],
+            'currency_id' => ['nullable', 'integer', 'min:1'],
+            'days' => ['nullable', 'integer', 'min:7', 'max:90'],
+            'limit' => ['nullable', 'integer', 'min:3', 'max:10'],
+        ]);
+
+        if ($validator->fails()) {
+            // Shape matches `BaseModule\...\BaseFormRequest::failedValidation()`,
+            // the corrected platform-wide error envelope — NOT this module's own
+            // FormRequests, which still omit `success` and are the stale outlier
+            // (see the note on BaseFormRequest: "422s were the one shape that
+            // omitted it, so a client branching on it saw undefined for
+            // validation errors alone"). Do not copy the local ones.
+            throw new HttpResponseException(response()->json([
+                'success' => false,
+                'errors' => $validator->errors(),
+                'message' => __('wallet::app.validation-error-message'),
+                'statusCode' => 422,
+            ], 422));
+        }
+
+        $validated = $validator->validated();
+
+        $tenantId = isset($validated['tenant_id']) ? (int) $validated['tenant_id'] : null;
+        $currencyId = isset($validated['currency_id']) ? (int) $validated['currency_id'] : null;
+        $days = isset($validated['days']) ? (int) $validated['days'] : 30;
+        $limit = isset($validated['limit']) ? (int) $validated['limit'] : 5;
+
+        $ttl = (int) config('wallet.insights_cache_ttl_seconds', 300);
+        $cacheKey = implode('|', ['wallet:insights', $tenantId ?? 0, $currencyId ?? 0, $days, $limit]);
+
+        $payload = Cache::remember($cacheKey, $ttl, fn (): array => [
+            'by_currency' => app(WalletLiabilityByCurrencyQuery::class)->execute($tenantId, $currencyId),
+            'by_status' => app(WalletAccountStatusBreakdownQuery::class)->execute($tenantId, $currencyId),
+            'ledger_volume' => app(WalletLedgerVolumeQuery::class)->execute($tenantId, $currencyId, $days),
+            'hold_pressure' => app(WalletHoldPressureQuery::class)->execute($tenantId, $currencyId),
+            'top_balances' => app(WalletTopBalancesQuery::class)->execute($tenantId, $currencyId, $limit),
+            'cases' => app(WalletCaseBreakdownQuery::class)->execute($tenantId, $currencyId),
+            'as_of' => now()->toIso8601String(),
+        ]);
+
+        return $this->successResponse($payload, __('wallet::app.overview-insights-retrieved'));
     }
 
     public function cases(Request $request): JsonResponse

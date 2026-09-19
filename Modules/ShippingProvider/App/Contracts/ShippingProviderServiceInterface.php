@@ -6,10 +6,18 @@ namespace Modules\ShippingProvider\App\Contracts;
 
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Modules\BaseModule\App\Contracts\BaseServiceInterface;
+use Modules\ShippingProvider\App\Models\ShippingProvider;
 use Modules\ShippingProvider\App\Models\TenantShippingProvider;
 
 interface ShippingProviderServiceInterface extends BaseServiceInterface
 {
+    /**
+     * Attach the detail-screen aggregates BaseService cannot express:
+     * last_label_at / last_rate_quote_at (loadMax) and a zero-filled
+     * shipment status breakdown reached through shipment_labels.
+     */
+    public function attachShowAggregates(ShippingProvider $provider): ShippingProvider;
+
     /**
      * List providers enabled by a tenant (tenant-scoped).
      */

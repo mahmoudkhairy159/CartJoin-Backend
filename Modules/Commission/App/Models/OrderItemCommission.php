@@ -16,6 +16,7 @@ use Modules\Commission\App\Enums\CommissionStatus;
 use Modules\Commission\App\Exceptions\SettledCommissionMutationException;
 use Modules\Commission\App\Filters\OrderItemCommissionFilter;
 use Modules\Currency\App\Models\Currency;
+use Modules\Order\App\Models\Order;
 use Modules\Tenant\App\Models\Tenant;
 use Modules\Vendor\App\Models\Vendor;
 
@@ -110,6 +111,20 @@ class OrderItemCommission extends Model
     public function currency(): BelongsTo
     {
         return $this->belongsTo(Currency::class);
+    }
+
+    /**
+     * The order this commission was captured against.
+     *
+     * `order_id` has always been a column on this table (and a filterable one),
+     * but there was no relation behind it, so anything wanting the human
+     * `order_number` — the admin commission picker, the dropdown search — had
+     * to join by hand. Read-only in practice: the column is written once by
+     * `CreateOrderItemCommissionAction` and frozen with the rest of the row.
+     */
+    public function order(): BelongsTo
+    {
+        return $this->belongsTo(Order::class, 'order_id');
     }
 
     public function vendor(): BelongsTo

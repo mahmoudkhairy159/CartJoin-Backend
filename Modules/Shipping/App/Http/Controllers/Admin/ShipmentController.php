@@ -57,6 +57,42 @@ class ShipmentController extends BaseController
     }
 
     /**
+     * The show payload is the shipment's full context. Without this override
+     * the inherited BaseController::showWith() is just ['tenant'], which made
+     * the detail page strictly thinner than a list row (SHIP-OPEN-2).
+     *
+     * Translatable names (tenant, vendor, shipping zone) are loaded as whole
+     * relations — never column-projected — so the translation join still runs.
+     */
+    protected function showWith(): array
+    {
+        return [
+            'tenant',
+            'vendor',
+            'shippingMethod',
+            'shippingMethod.shippingZone',
+            'events',
+            'order',
+            'order.currency',
+            'order.user',
+            'order.invoice',
+            'order.addresses',
+            'order.items',
+            'labels',
+            'labels.provider',
+            'rateQuotes',
+            'rateQuotes.provider',
+            'rateQuotes.currency',
+            'createdBy',
+        ];
+    }
+
+    protected function showWithCount(): array
+    {
+        return ['events'];
+    }
+
+    /**
      * Every key ShipmentFilter implements. The inherited BaseController
      * whitelist dropped orderId/vendorId/dateRange (SHIP-OPEN-4), which made
      * order- and vendor-scoped shipment tabs impossible on the admin surface.

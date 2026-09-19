@@ -8,7 +8,10 @@ use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\DB;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
 use Modules\BaseModule\App\Services\BaseService;
+use Modules\Shipping\App\Enums\ShipmentStatus;
+use Modules\Shipping\App\Models\Shipment;
 use Modules\ShippingProvider\App\Contracts\ShippingProviderServiceInterface;
+use Modules\ShippingProvider\App\Models\ShipmentLabel;
 use Modules\ShippingProvider\App\Models\ShippingProvider;
 use Modules\ShippingProvider\App\Models\TenantShippingProvider;
 use Modules\ShippingProvider\App\Repositories\ShippingProviderRepository;
@@ -24,6 +27,49 @@ class ShippingProviderService extends BaseService implements ShippingProviderSer
     protected function getRepository(): CustomBaseRepository
     {
         return $this->providerRepository;
+    }
+
+    /**
+     * Detail-screen aggregates that BaseService::findOneById() has no
+     * plumbing for (it supports `with`/`withCount` only).
+     *
+     * `shipments` has NO provider_id — only a free-text `carrier` column —
+     * so the ONLY provider→shipment path is
+     * shipment_labels.provider_id → shipment_labels.shipment_id → shipments.id.
+     * The breakdown therefore counts *labelled* shipments, and the UI copy
+     * says so. It is zero-filled across every ShipmentStatus case so the
+     * frontend can render a stable row set.
+     */
+    public function attachShowAggregates(ShippingProvider $provider): ShippingProvider
+    {
+        $provider->loadMax('labels as last_label_at', 'created_at');
+        $provider->loadMax('rateQuotes as last_rate_quote_at', 'created_at');
+
+        $breakdown = array_fill_keys(ShipmentStatus::values(), 0);
+
+        $tally = Shipment::query()
+            ->whereIn(
+                'id',
+                ShipmentLabel::query()
+                    ->where('provider_id', $provider->id)
+                    ->select('shipment_id'),
+            )
+            ->groupBy('status')
+            ->selectRaw('status, COUNT(*) as aggregate')
+            ->pluck('aggregate', 'status');
+
+        foreach ($tally as $status => $count) {
+            $key = $status instanceof ShipmentStatus ? $status->value : (int) $status;
+
+            // Defensive: a row carrying a status outside the enum would
+            // otherwise vanish from the total.
+            $breakdown[$key] = ($breakdown[$key] ?? 0) + (int) $count;
+        }
+
+        $provider->setAttribute('shipment_status_breakdown', $breakdown);
+        $provider->setAttribute('shipments_count', array_sum($breakdown));
+
+        return $provider;
     }
 
     public function listTenantProviders(int $tenantId, array $filters = []): LengthAwarePaginator

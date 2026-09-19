@@ -20,6 +20,8 @@ use Modules\Commission\App\Http\Controllers\Admin\CommissionController;
 Route::prefix('v1')->name('admin-api.')->middleware('auth:admin-api')->group(function () {
     Route::get('commissions', [CommissionController::class, 'index'])->name('commissions.index');
     Route::get('commissions/reports', [CommissionController::class, 'reports'])->name('commissions.reports');
+    // Before the {commission} wildcard (which is numeric-constrained anyway).
+    Route::get('commissions/list-dropdown', [CommissionController::class, 'listDropdown'])->name('commissions.listDropdown');
     Route::get('commissions/{commission}', [CommissionController::class, 'show'])
         ->whereNumber('commission')
         ->name('commissions.show');

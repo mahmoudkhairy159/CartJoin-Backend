@@ -36,10 +36,40 @@ class PaymentRepository extends CustomBaseRepository
             ->firstOrFail();
     }
 
+    /**
+     * Platform-admin show. `PaymentService::getPaymentGlobal()` is a pure
+     * passthrough, so EVERY eager-load for the detail screen belongs here.
+     *
+     * Notes on the selects:
+     * - `tenant.translations` / `currency.translations` are mandatory:
+     *   `tenants.name` and `currencies.name` are Astrotomic TRANSLATED
+     *   attributes with no column of their own, so a bare `tenant:id,code` /
+     *   `currency:id,code,symbol` yields a null name (never add `name` to
+     *   those selects — the column does not exist and the query throws).
+     * - `paymentIntent` is column-listed on purpose — `client_secret_reference`
+     *   and `metadata` are secrets and must never leave the server.
+     * - `confirmedBy` is an unconstrained MorphTo and therefore cannot take a
+     *   column list (the target table is unknown until the row is read).
+     * - the `refunds` select MUST include `payment_id` or Eloquent cannot
+     *   match the loaded rows back to their parent.
+     */
     public function findByIdGlobal(int $id): Payment
     {
         return Payment::query()
-            ->with(['order:id,order_number,user_id', 'invoice:id,invoice_number', 'currency:id,code,symbol'])
+            ->with([
+                'tenant:id,code',
+                'tenant.translations',
+                'order:id,order_number,user_id,status,payment_status,grand_total,vendor_id',
+                'invoice:id,invoice_number,status,grand_total',
+                'currency:id,code,symbol',
+                'currency.translations',
+                'paymentIntent:id,provider,provider_intent_id,status,amount,currency_id,expires_at',
+                'confirmedBy',
+                'refunds' => fn ($query) => $query
+                    ->select(['id', 'payment_id', 'status', 'amount', 'currency_id', 'created_at'])
+                    ->orderByDesc('id'),
+            ])
+            ->withCount('refunds')
             ->findOrFail($id);
     }
 
@@ -54,8 +84,17 @@ class PaymentRepository extends CustomBaseRepository
         // Narrow with the `tenantId` filter when a single tenant is wanted.
         // `order` (number + owner id) and `currency` ride along so the list
         // renders without N+1 lookups; the resource embeds them conditionally.
+        // `currency.translations` is eager-loaded because PaymentResource emits
+        // `currency.name`, which is an Astrotomic TRANSLATED attribute — there
+        // is no `currencies.name` column, so without the translations the field
+        // was always null on the wire (and the admin UI fell back to an id).
         return Payment::query()
-            ->with(['order:id,order_number,user_id', 'invoice:id,invoice_number', 'currency:id,code,symbol'])
+            ->with([
+                'order:id,order_number,user_id',
+                'invoice:id,invoice_number',
+                'currency:id,code,symbol',
+                'currency.translations',
+            ])
             ->filter($filters)
             ->latest()
             ->paginate($perPage);

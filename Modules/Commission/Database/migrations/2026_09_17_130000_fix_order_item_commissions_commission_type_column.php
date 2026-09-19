@@ -1,7 +1,9 @@
 <?php
 
 use Illuminate\Database\Migrations\Migration;
+use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 
 /**
  * `order_item_commissions.commission_type` was declared `unsignedTinyInteger`
@@ -17,20 +19,44 @@ use Illuminate\Support\Facades\DB;
  *
  * The frontend (`commission.model.ts`) already types this field as a string
  * (`'percentage' | 'fixed'`), so the column — not the enum/action/model — is
- * the thing out of step. Matches `commission_rules.type`'s exact column
- * definition for consistency. Raw SQL avoids a doctrine/dbal dependency for
- * a plain column-type change (same reasoning as the `products.weight_unit`
- * fix in Modules/Product).
+ * the thing out of step.
+ *
+ * `ALTER TABLE … MODIFY` is MySQL-only syntax. Issuing it unconditionally
+ * aborted the whole migration run on the in-memory SQLite connection the test
+ * suite uses (`SQLSTATE[HY000]: near "MODIFY": syntax error`), so *every*
+ * feature test failed before its body ran. MySQL keeps the raw statement so
+ * the column definition matches `commission_rules.type` exactly; other
+ * drivers get the equivalent through the Schema builder, which Laravel 12
+ * supports natively without doctrine/dbal. SQLite has no ENUM type — it
+ * stores the same strings in a TEXT column — so a plain string column is the
+ * faithful equivalent there. Driver guard mirrors
+ * `Modules/Wallet/.../add_wallet_financial_invariants.php`.
  */
 return new class extends Migration
 {
     public function up(): void
     {
-        DB::statement("ALTER TABLE `order_item_commissions` MODIFY `commission_type` ENUM('percentage', 'fixed') NOT NULL DEFAULT 'percentage'");
+        if (DB::connection()->getDriverName() === 'mysql') {
+            DB::statement("ALTER TABLE `order_item_commissions` MODIFY `commission_type` ENUM('percentage', 'fixed') NOT NULL DEFAULT 'percentage'");
+
+            return;
+        }
+
+        Schema::table('order_item_commissions', function (Blueprint $table): void {
+            $table->string('commission_type', 20)->default('percentage')->change();
+        });
     }
 
     public function down(): void
     {
-        DB::statement('ALTER TABLE `order_item_commissions` MODIFY `commission_type` TINYINT UNSIGNED NOT NULL DEFAULT 1');
+        if (DB::connection()->getDriverName() === 'mysql') {
+            DB::statement('ALTER TABLE `order_item_commissions` MODIFY `commission_type` TINYINT UNSIGNED NOT NULL DEFAULT 1');
+
+            return;
+        }
+
+        Schema::table('order_item_commissions', function (Blueprint $table): void {
+            $table->unsignedTinyInteger('commission_type')->default(1)->change();
+        });
     }
 };
