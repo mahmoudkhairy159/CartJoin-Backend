@@ -59,8 +59,6 @@ class AuthService implements AuthServiceInterface
             throw new Exception(__('auth::app.tenant.login.invalid-credentials'), 401);
         }
 
-        $tenantAdmin->update(['login_attempts' => 0, 'last_failed_login_at' => null]);
-
         if ($tenantAdmin->blocked) {
             auth()->guard($this->guard)->logout();
             throw new Exception(__('auth::app.tenant.login.account-blocked'), 400);
@@ -70,6 +68,16 @@ class AuthService implements AuthServiceInterface
             auth()->guard($this->guard)->logout();
             throw new Exception(__('auth::app.tenant.login.account-inactive'), 403);
         }
+
+        // Persist success-side counters only after every post-auth gate
+        // passes — otherwise a 400/403 rejection would wipe failed-attempt
+        // history and stamp last_login_at for a session that was never
+        // granted.
+        $tenantAdmin->update([
+            'last_login_at' => now(),
+            'login_attempts' => 0,
+            'last_failed_login_at' => null,
+        ]);
 
         return [
             'tenant_admin' => $tenantAdmin,
