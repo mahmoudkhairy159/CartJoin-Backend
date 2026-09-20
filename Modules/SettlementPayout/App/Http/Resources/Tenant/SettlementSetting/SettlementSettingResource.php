@@ -14,6 +14,7 @@ class SettlementSettingResource extends JsonResource
             'id' => $this->id,
             'tenant_id' => $this->tenant_id,
             'vendor_id' => $this->vendor_id,
+            'vendor_name' => $this->whenLoaded('vendor', fn () => $this->vendor?->name),
             'currency_id' => $this->currency_id,
             'cadence' => $this->cadence?->value,
             'cadence_label' => $this->cadence?->label(),

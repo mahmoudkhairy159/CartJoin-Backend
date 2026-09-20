@@ -24,10 +24,11 @@ class TenantVendorSettlementSettingRepository extends CustomBaseRepository
         return [];
     }
 
-    public function findForRelationship(int $tenantId, int $vendorId): ?TenantVendorSettlementSetting
+    public function findForRelationship(int $tenantId, int $vendorId, array $with = []): ?TenantVendorSettlementSetting
     {
         return TenantVendorSettlementSetting::where('tenant_id', $tenantId)
             ->where('vendor_id', $vendorId)
+            ->with($with)
             ->first();
     }
 
@@ -39,9 +40,10 @@ class TenantVendorSettlementSettingRepository extends CustomBaseRepository
             ->first();
     }
 
-    public function listForTenant(int $tenantId, array $filters = [], int $perPage = 15)
+    public function listForTenant(int $tenantId, array $filters = [], int $perPage = 15, array $with = [])
     {
         return TenantVendorSettlementSetting::where('tenant_id', $tenantId)
+            ->with($with)
             ->filter($filters)
             ->orderByDesc('updated_at')
             ->paginate($perPage);

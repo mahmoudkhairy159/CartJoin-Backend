@@ -46,6 +46,9 @@ class SettlementSettingController extends Controller
             $this->resolvedTenantId(),
             $request->query(),
             (int) $request->get('per_page', 15),
+            // `vendor.translations` — the display name lives in
+            // `vendor_translations`, so loading `vendor` alone would N+1.
+            ['vendor.translations'],
         );
 
         return $this->successResponse(
@@ -56,7 +59,7 @@ class SettlementSettingController extends Controller
 
     public function show(int $vendorId): JsonResponse
     {
-        $setting = $this->settingService->get($this->resolvedTenantId(), $vendorId);
+        $setting = $this->settingService->get($this->resolvedTenantId(), $vendorId, ['vendor.translations']);
         if ($setting === null) {
             abort(404, __('settlementpayout::app.errors.setting-not-found'));
         }

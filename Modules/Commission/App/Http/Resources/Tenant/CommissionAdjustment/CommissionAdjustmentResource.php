@@ -14,6 +14,7 @@ class CommissionAdjustmentResource extends JsonResource
             'id' => $this->id,
             'tenant_id' => $this->tenant_id,
             'vendor_id' => $this->vendor_id,
+            'vendor_name' => $this->whenLoaded('vendor', fn () => $this->vendor?->name),
             'order_id' => $this->order_id,
             'order_item_id' => $this->order_item_id,
             'refund_id' => $this->refund_id,

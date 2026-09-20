@@ -16,6 +16,7 @@ class OrderItemCommissionResource extends JsonResource
             'order_id' => $this->order_id,
             'order_item_id' => $this->order_item_id,
             'vendor_id' => $this->vendor_id,
+            'vendor_name' => $this->whenLoaded('vendor', fn () => $this->vendor?->name),
             'currency_id' => $this->currency_id,
             'gross_amount' => (string) $this->gross_amount,
             'commission_base_amount' => (string) $this->commission_base_amount,

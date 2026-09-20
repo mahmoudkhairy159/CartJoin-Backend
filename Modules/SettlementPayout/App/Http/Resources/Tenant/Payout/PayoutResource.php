@@ -14,6 +14,7 @@ class PayoutResource extends JsonResource
             'id' => $this->id,
             'tenant_id' => $this->tenant_id,
             'vendor_id' => $this->vendor_id,
+            'vendor_name' => $this->whenLoaded('vendor', fn () => $this->vendor?->name),
             'settlement_id' => $this->settlement_id,
             'payout_number' => $this->payout_number,
             'vendor_payout_account_id' => $this->vendor_payout_account_id,

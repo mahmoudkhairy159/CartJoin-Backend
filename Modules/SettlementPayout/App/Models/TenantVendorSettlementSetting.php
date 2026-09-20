@@ -14,6 +14,7 @@ use Modules\Currency\App\Models\Currency;
 use Modules\SettlementPayout\App\Enums\SettlementCadence;
 use Modules\SettlementPayout\App\Filters\TenantVendorSettlementSettingFilter;
 use Modules\Tenant\App\Models\Tenant;
+use Modules\Vendor\App\Models\Vendor;
 
 /**
  * Per-relationship settlement schedule. One row per (tenant_id, vendor_id).
@@ -61,5 +62,16 @@ class TenantVendorSettlementSetting extends Model
     public function currency(): BelongsTo
     {
         return $this->belongsTo(Currency::class);
+    }
+
+    /**
+     * The vendor this schedule belongs to. A vendor is a global record — the
+     * relationship row that scopes it to a tenant is `tenant_vendors`, not
+     * this one — so reading it here carries no cross-tenant risk.
+     * Display name is translatable: eager-load `vendor.translations`.
+     */
+    public function vendor(): BelongsTo
+    {
+        return $this->belongsTo(Vendor::class, 'vendor_id');
     }
 }

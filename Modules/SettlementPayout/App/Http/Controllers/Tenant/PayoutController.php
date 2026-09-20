@@ -59,7 +59,9 @@ class PayoutController extends Controller
             $this->resolvedTenantId(),
             $request->query(),
             (int) $request->get('per_page', 15),
-            ['settlement', 'events'],
+            // `vendor.translations` — the display name lives in
+            // `vendor_translations`, so loading `vendor` alone would N+1.
+            ['settlement', 'events', 'vendor.translations'],
         );
 
         return $this->successResponse(
@@ -70,7 +72,7 @@ class PayoutController extends Controller
 
     public function show(int $payout): JsonResponse
     {
-        $found = $this->service->findPayout($this->resolvedTenantId(), $payout, ['settlement', 'events']);
+        $found = $this->service->findPayout($this->resolvedTenantId(), $payout, ['settlement', 'events', 'vendor.translations']);
         if (! $found) {
             abort(404, __('settlementpayout::app.errors.payout-not-found'));
         }

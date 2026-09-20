@@ -47,6 +47,9 @@ class CommissionAdjustmentController extends Controller
     {
         $tenantId = $this->resolvedTenantId();
         $paginator = CommissionAdjustment::where('tenant_id', $tenantId)
+            // `vendor.translations` — the display name lives in
+            // `vendor_translations`, so loading `vendor` alone would N+1.
+            ->with('vendor.translations')
             ->filter($request->query())
             ->orderByDesc('created_at')
             ->paginate((int) $request->get('per_page', 15));

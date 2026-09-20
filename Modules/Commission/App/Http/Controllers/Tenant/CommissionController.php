@@ -46,6 +46,9 @@ class CommissionController extends Controller
     {
         $tenantId = $this->resolvedTenantId();
         $query = OrderItemCommission::where('tenant_id', $tenantId)
+            // `vendor.translations` — the display name lives in
+            // `vendor_translations`, so loading `vendor` alone would N+1.
+            ->with('vendor.translations')
             ->filter($request->query())
             ->orderByDesc('created_at');
         $paginator = $query->paginate((int) $request->get('per_page', 15));
@@ -60,6 +63,7 @@ class CommissionController extends Controller
     {
         $found = OrderItemCommission::where('id', $commission)
             ->where('tenant_id', $this->resolvedTenantId())
+            ->with('vendor.translations')
             ->first();
         if (! $found) {
             abort(404, __('commission::app.commissions.not-found'));
