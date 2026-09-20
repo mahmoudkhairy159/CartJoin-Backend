@@ -15,6 +15,12 @@ class SettlementSettingResource extends JsonResource
             'tenant_id' => $this->tenant_id,
             'vendor_id' => $this->vendor_id,
             'vendor_name' => $this->whenLoaded('vendor', fn () => $this->vendor?->name),
+            // Selected column from TenantVendorSettlementSettingRepository's
+            // tenant-scoped subquery, not a relation — so no whenLoaded().
+            // Null when this tenant has no `tenant_vendors` row for the vendor
+            // (and on the upsert response, which does not re-read); the
+            // dashboard degrades to plain text.
+            'tenant_vendor_id' => $this->tenant_vendor_id,
             'currency_id' => $this->currency_id,
             'cadence' => $this->cadence?->value,
             'cadence_label' => $this->cadence?->label(),

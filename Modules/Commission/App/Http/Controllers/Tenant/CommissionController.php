@@ -7,6 +7,7 @@ namespace Modules\Commission\App\Http\Controllers\Tenant;
 use App\Contracts\Tenancy\TenantContextInterface;
 use App\Exceptions\Tenancy\TenantContextMissing;
 use App\Traits\ApiResponseTrait;
+use Illuminate\Database\Eloquent\Builder as EloquentBuilder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controller;
@@ -17,6 +18,7 @@ use Modules\Commission\App\Http\Resources\Tenant\Commission\OrderItemCommissionR
 use Modules\Commission\App\Jobs\ExportVendorStatementJob;
 use Modules\Commission\App\Models\OrderItemCommission;
 use Modules\Order\App\Models\Order;
+use Modules\Vendor\App\Models\TenantVendor;
 
 class CommissionController extends Controller
 {
@@ -42,10 +44,39 @@ class CommissionController extends Controller
         return $tenantId;
     }
 
+    /**
+     * Correlated subquery resolving the `tenant_vendors` row id for the
+     * commission's vendor, within the tenant these queries already filter on.
+     * The dashboard's vendor link targets `/tenant-vendors/{id}`, which takes
+     * the association id, not the `vendors.id` the rows carry.
+     *
+     * It lives here rather than in OrderItemCommissionRepository because these
+     * two read paths query the model directly and never touch the repository.
+     *
+     * A subquery rather than a join: a join risks row multiplication and an
+     * `id` collision with the paginator. Deliberately not a relation either —
+     * a `hasOne(TenantVendor, 'vendor_id', 'vendor_id')` carries no tenant
+     * scope and would resolve an arbitrary tenant's row when lazy-loaded.
+     *
+     * Note the mandatory `select('order_item_commissions.*')` at both call
+     * sites: `addSelect()` on a query whose `columns` is still null makes the
+     * subquery the *only* selected column, silently emptying the payload.
+     */
+    private static function tenantVendorIdSubquery(int $tenantId): EloquentBuilder
+    {
+        return TenantVendor::query()
+            ->select('id')
+            ->whereColumn('tenant_vendors.vendor_id', 'order_item_commissions.vendor_id')
+            ->where('tenant_vendors.tenant_id', $tenantId)
+            ->limit(1);
+    }
+
     public function index(Request $request): JsonResponse
     {
         $tenantId = $this->resolvedTenantId();
         $query = OrderItemCommission::where('tenant_id', $tenantId)
+            ->select('order_item_commissions.*')
+            ->addSelect(['tenant_vendor_id' => self::tenantVendorIdSubquery($tenantId)])
             // `vendor.translations` — the display name lives in
             // `vendor_translations`, so loading `vendor` alone would N+1.
             ->with('vendor.translations')
@@ -61,8 +92,11 @@ class CommissionController extends Controller
 
     public function show(int $commission): JsonResponse
     {
+        $tenantId = $this->resolvedTenantId();
         $found = OrderItemCommission::where('id', $commission)
-            ->where('tenant_id', $this->resolvedTenantId())
+            ->where('tenant_id', $tenantId)
+            ->select('order_item_commissions.*')
+            ->addSelect(['tenant_vendor_id' => self::tenantVendorIdSubquery($tenantId)])
             ->with('vendor.translations')
             ->first();
         if (! $found) {
