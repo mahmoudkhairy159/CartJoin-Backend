@@ -25,6 +25,20 @@ class DashboardService implements DashboardServiceInterface
         'customers' => 'platformCustomers',
     ];
 
+    /**
+     * Vendor keys backed by their own repository query instead of a slice of
+     * vendorMetrics() — same mechanism as ADMIN_COMPOSITE, kept separate so
+     * `slice()` and the existing five vendor keys stay untouched. Every one is
+     * dual-scoped by tenant AND vendor inside the repository.
+     */
+    private const VENDOR_COMPOSITE = [
+        'sales_trend' => 'vendorSalesTrend',
+        'orders_by_status' => 'vendorOrdersByStatus',
+        'top_products' => 'vendorTopProducts',
+        'recent_orders' => 'vendorRecentOrders',
+        'low_stock_items' => 'vendorLowStockItems',
+    ];
+
     private const KEYS = [
         'admin-api' => [
             'overview', 'payment_health', 'vendor_approvals', 'support',
@@ -33,7 +47,11 @@ class DashboardService implements DashboardServiceInterface
             'recent_orders', 'catalog', 'customers',
         ],
         'tenant-api' => ['overview', 'summary', 'revenue', 'orders', 'low_stock', 'products', 'support'],
-        'vendor-api' => ['overview', 'sales', 'open_orders', 'low_stock', 'product_review'],
+        'vendor-api' => [
+            'overview', 'sales', 'open_orders', 'low_stock', 'product_review',
+            // Composite widgets for the vendor landing screen (2026-09-21).
+            'sales_trend', 'orders_by_status', 'top_products', 'recent_orders', 'low_stock_items',
+        ],
     ];
 
     public function __construct(private readonly DashboardRepository $repository) {}
@@ -78,6 +96,14 @@ class DashboardService implements DashboardServiceInterface
             $method = self::ADMIN_COMPOSITE[$key];
 
             return $this->repository->{$method}($period, $tenantId);
+        }
+
+        if ($guard === 'vendor-api' && isset(self::VENDOR_COMPOSITE[$key])) {
+            $method = self::VENDOR_COMPOSITE[$key];
+
+            // Both scopes are mandatory here: a vendor composite without a
+            // resolved workspace is a 404, never a platform-wide query.
+            return $this->repository->{$method}($this->required($tenantId), $this->required($vendorId), $period);
         }
 
         $all = match ($guard) {

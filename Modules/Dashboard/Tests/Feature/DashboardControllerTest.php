@@ -142,6 +142,13 @@ class DashboardControllerTest extends TestCase
                 'open_orders' => $this->payload('open_orders', '7d'),
                 'low_stock' => $this->payload('low_stock', '7d'),
                 'product_review' => $this->payload('product_review', '7d'),
+                // Composite keys added 2026-09-21 — the summary must carry
+                // them alongside the original five.
+                'sales_trend' => $this->payload('sales_trend', '7d'),
+                'orders_by_status' => $this->payload('orders_by_status', '7d'),
+                'top_products' => $this->payload('top_products', '7d'),
+                'recent_orders' => $this->payload('recent_orders', '7d'),
+                'low_stock_items' => $this->payload('low_stock_items', '7d'),
             ]);
         $this->app->instance(DashboardServiceInterface::class, $service);
 
@@ -153,7 +160,52 @@ class DashboardControllerTest extends TestCase
             ->assertJsonPath('data.sales.key', 'sales')
             ->assertJsonPath('data.open_orders.key', 'open_orders')
             ->assertJsonPath('data.low_stock.key', 'low_stock')
-            ->assertJsonPath('data.product_review.key', 'product_review');
+            ->assertJsonPath('data.product_review.key', 'product_review')
+            ->assertJsonPath('data.sales_trend.key', 'sales_trend')
+            ->assertJsonPath('data.orders_by_status.key', 'orders_by_status')
+            ->assertJsonPath('data.top_products.key', 'top_products')
+            ->assertJsonPath('data.recent_orders.key', 'recent_orders')
+            ->assertJsonPath('data.low_stock_items.key', 'low_stock_items');
+    }
+
+    /**
+     * Each new composite key is reachable on the existing per-key route under
+     * the existing `dashboard.show` permission — no new ACL key.
+     *
+     * @dataProvider vendorCompositeKeys
+     */
+    public function test_vendor_composite_widget_keys_are_reachable_on_the_per_key_route(string $key): void
+    {
+        [$tenant, $vendor, $admin] = $this->vendorAdmin();
+        TenantVendor::create([
+            'tenant_id' => $tenant->id,
+            'vendor_id' => $vendor->id,
+            'status' => TenantVendorStatus::APPROVED->value,
+        ]);
+
+        $service = Mockery::mock(DashboardServiceInterface::class);
+        $service->shouldReceive('widget')->once()
+            ->with('vendor-api', $admin->id, $key, 'today', $tenant->id, $vendor->id)
+            ->andReturn($this->payload($key));
+        $this->app->instance(DashboardServiceInterface::class, $service);
+
+        $this->actingAs($admin, 'vendor-api')
+            ->withHeader('X-Tenant-ID', (string) $tenant->id)
+            ->getJson('/api/vendor/v1/dashboard/widgets/'.$key)
+            ->assertOk()
+            ->assertJsonPath('data.key', $key);
+    }
+
+    /** @return array<string, array{0: string}> */
+    public static function vendorCompositeKeys(): array
+    {
+        return [
+            'sales_trend' => ['sales_trend'],
+            'orders_by_status' => ['orders_by_status'],
+            'top_products' => ['top_products'],
+            'recent_orders' => ['recent_orders'],
+            'low_stock_items' => ['low_stock_items'],
+        ];
     }
 
     public function test_invalid_period_returns_project_validation_envelope(): void
