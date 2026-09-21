@@ -242,18 +242,11 @@ class ShowcaseCommissionSeeder extends Seeder
      */
     private function resolveCommissionRule(Tenant $tenant, Vendor $vendor, string $percentage): CommissionRule
     {
-        $tenantWideRule = CommissionRule::withoutGlobalScopes()
-            ->where('tenant_id', $tenant->id)
-            ->whereNull('vendor_id')
-            ->whereNull('product_id')
-            ->whereNull('category_id')
-            ->where('status', CommissionRuleStatus::ACTIVE->value)
-            ->first();
-
-        if ($tenantWideRule !== null && bccomp((string) $tenantWideRule->value, $percentage, 2) === 0) {
-            return $tenantWideRule;
-        }
-
+        // Always create a VENDOR-SPECIFIC rule: the showcase exists so the
+        // vendor dashboard has a row of its own to render, and a
+        // vendor_id=NULL rule belongs to the tenant, not to this vendor.
+        // The tenant-wide rule (if any) stays untouched and keeps applying
+        // to every other vendor through normal resolution.
         return CommissionRule::withoutGlobalScopes()->firstOrCreate(
             [
                 'tenant_id' => $tenant->id,
