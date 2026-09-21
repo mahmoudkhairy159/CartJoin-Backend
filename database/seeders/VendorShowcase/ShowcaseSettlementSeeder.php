@@ -165,7 +165,9 @@ class ShowcaseSettlementSeeder extends Seeder
                 'settlement_id' => $settlement->id,
                 'vendor_id' => $vendor->id,
                 'currency_id' => $commission->currency_id,
-                'source_type' => OrderItemCommission::class,
+                // The closed vocabulary the generation service writes — the
+                // frontend translates it (settlements.lines.sources.*).
+                'source_type' => 'commission',
                 'source_id' => $commission->id,
                 // Commission earned on this item — positive in this
                 // commission-only ledger (see class doc comment for the
@@ -196,7 +198,7 @@ class ShowcaseSettlementSeeder extends Seeder
                 'settlement_id' => $settlement->id,
                 'vendor_id' => $vendor->id,
                 'currency_id' => $adjustment->currency_id,
-                'source_type' => CommissionAdjustment::class,
+                'source_type' => 'adjustment',
                 'source_id' => $adjustment->id,
                 // Already negative (it exactly cancels a positive commission
                 // line above) — stored as-is, no re-signing.
