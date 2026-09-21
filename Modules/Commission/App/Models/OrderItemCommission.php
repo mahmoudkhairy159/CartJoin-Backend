@@ -17,6 +17,7 @@ use Modules\Commission\App\Exceptions\SettledCommissionMutationException;
 use Modules\Commission\App\Filters\OrderItemCommissionFilter;
 use Modules\Currency\App\Models\Currency;
 use Modules\Order\App\Models\Order;
+use Modules\Order\App\Models\OrderItem;
 use Modules\Tenant\App\Models\Tenant;
 use Modules\Vendor\App\Models\Vendor;
 
@@ -125,6 +126,23 @@ class OrderItemCommission extends Model
     public function order(): BelongsTo
     {
         return $this->belongsTo(Order::class, 'order_id');
+    }
+
+    /**
+     * The purchased line this commission was captured against.
+     *
+     * `order_item_id` has always been a column here, but with no relation
+     * behind it every surface rendering a commission could only show the bare
+     * id — "#4711" instead of the product that earned it. `order_items` holds
+     * the immutable checkout snapshot (product_id, product_name, variant_name,
+     * sku), so this hop stays readable even after the product is deleted.
+     *
+     * Read-only in practice: the column is written once by
+     * CreateOrderItemCommissionAction and frozen with the rest of the row.
+     */
+    public function orderItem(): BelongsTo
+    {
+        return $this->belongsTo(OrderItem::class, 'order_item_id');
     }
 
     public function vendor(): BelongsTo

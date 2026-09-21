@@ -101,7 +101,10 @@ class InventoryAdjustmentController extends Controller
             return $adjustment;
         });
 
-        $adjustment->load('items');
+        // Same defect as the Vendor twin: applyAdjustment() transitions
+        // `status` on its own locked instance, leaving this one null, and the
+        // resource's `$this->status->value` 500s on a successful create.
+        $adjustment->refresh()->load('items');
 
         return $this->successResponse(new InventoryAdjustmentResource($adjustment), 201);
     }

@@ -32,8 +32,10 @@ class InventoryBalanceController extends Controller
             return $this->errorResponse([], __('inventory::app.not-found'), 404);
         }
 
+        // `productId` and `dateRange` are implemented by InventoryBalanceFilter
+        // (:60, :69) and were simply never whitelisted here.
         $filters = array_merge(
-            $request->only(['search', 'variantId', 'locationId', 'lowStock']),
+            $request->only(['search', 'variantId', 'locationId', 'lowStock', 'productId', 'dateRange']),
             [
                 'vendorId' => $vendor->vendor_id,
                 'tenantId' => $tenantId,
@@ -41,9 +43,21 @@ class InventoryBalanceController extends Controller
         );
 
         $balances = InventoryBalance::filter($filters)
-            ->paginate($request->input('perPage', 15));
+            // Without this the resource's product identity is dead code and
+            // the grid N+1s one query per row.
+            ->with(['variant.translations', 'variant.product.translations'])
+            ->paginate($this->perPage($request));
 
         return $this->successResponse(new InventoryBalanceCollection($balances));
+    }
+
+    /**
+     * Every other vendor controller reads `per_page`; this one only ever read
+     * `perPage`. Both are accepted so existing callers keep working.
+     */
+    private function perPage(Request $request): int
+    {
+        return (int) $request->input('per_page', $request->input('perPage', 15));
     }
 
     /**

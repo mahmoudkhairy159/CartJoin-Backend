@@ -121,8 +121,14 @@ class InvoiceRepository extends CustomBaseRepository
      */
     public function listForVendor(int $vendorId, int $tenantId, array $filters = [], int $perPage = 15): LengthAwarePaginator
     {
+        // `$filters` was accepted and silently dropped — InvoiceFilter's
+        // search/status/issuedAtRange never reached the query, so the vendor
+        // list's filter UI was inert. The vendor + tenant scope stays on the
+        // builder (`whereOwnedByVendor`), so a hostile `?tenantId=` can only
+        // narrow, never widen.
         return $this->whereOwnedByVendor($vendorId, $tenantId)
-            ->with($this->vendorScopedItemsRelation($vendorId))
+            ->with($this->vendorScopedRelations($vendorId))
+            ->filter($filters)
             ->latest()
             ->paginate($perPage);
     }
@@ -130,7 +136,7 @@ class InvoiceRepository extends CustomBaseRepository
     public function findForVendor(int $vendorId, int $tenantId, int $invoiceId): ?Invoice
     {
         return $this->whereOwnedByVendor($vendorId, $tenantId)
-            ->with($this->vendorScopedItemsRelation($vendorId))
+            ->with($this->vendorScopedRelations($vendorId))
             ->where('id', $invoiceId)
             ->first();
     }
@@ -153,5 +159,27 @@ class InvoiceRepository extends CustomBaseRepository
         return [
             'items' => fn ($query) => $query->where('vendor_id', $vendorId),
         ];
+    }
+
+    /**
+     * Everything the vendor invoice resource can render, each relation held
+     * to the same vendor scope as `items`:
+     *  - `orders` → this vendor's own child order on the umbrella invoice
+     *    (079-multi-vendor-checkout: `orders.vendor_id` is the split key), so
+     *    the invoice can link to an order the vendor is actually allowed to open.
+     *  - `currency` → the money embed (unscoped; it is invoice-level reference
+     *    data, not vendor data).
+     *
+     * Added as a superset of vendorScopedItemsRelation() rather than widening
+     * it, so the existing method keeps its single, auditable meaning.
+     *
+     * @return array<array-key, string|\Closure>
+     */
+    protected function vendorScopedRelations(int $vendorId): array
+    {
+        return array_merge($this->vendorScopedItemsRelation($vendorId), [
+            'orders' => fn ($query) => $query->where('vendor_id', $vendorId),
+            'currency',
+        ]);
     }
 }

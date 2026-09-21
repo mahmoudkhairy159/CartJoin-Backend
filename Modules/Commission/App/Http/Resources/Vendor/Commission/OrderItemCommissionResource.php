@@ -18,9 +18,31 @@ class OrderItemCommissionResource extends JsonResource
         return [
             'id' => $this->id,
             'order_id' => $this->order_id,
+            // Readable order label, matching the Vendor ShipmentResource embed
+            // shape ({id, order_number}) so every vendor surface agrees.
+            'order' => $this->whenLoaded('order', fn () => $this->order ? [
+                'id' => $this->order->id,
+                'order_number' => $this->order->order_number,
+            ] : null),
             'order_item_id' => $this->order_item_id,
+            // The immutable checkout snapshot on `order_items`, so a commission
+            // row names the product that earned it instead of "#4711". Safe on
+            // this guard: the row's own `vendor_id` already scopes it, so the
+            // hop can only reach a line this vendor sold.
+            'product_id' => $this->whenLoaded('orderItem', fn () => $this->orderItem?->product_id),
+            'product_name' => $this->whenLoaded('orderItem', fn () => $this->orderItem?->product_name),
+            'variant_name' => $this->whenLoaded('orderItem', fn () => $this->orderItem?->variant_name),
+            'sku' => $this->whenLoaded('orderItem', fn () => $this->orderItem?->sku),
             'vendor_id' => $this->vendor_id,
             'currency_id' => $this->currency_id,
+            // Lets the money on this row render as "1,234.50 EGP" rather than a
+            // bare number. Same shape as Order/Refund's embed.
+            'currency' => $this->whenLoaded('currency', fn () => $this->currency ? [
+                'id' => $this->currency->id,
+                'name' => $this->currency->name,
+                'code' => $this->currency->code,
+                'symbol' => $this->currency->symbol,
+            ] : null),
             'gross_amount' => (string) $this->gross_amount,
             'commission_base_amount' => (string) $this->commission_base_amount,
             'commission_amount' => (string) $this->commission_amount,

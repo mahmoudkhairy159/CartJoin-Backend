@@ -10,6 +10,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Modules\Invoice\App\Contracts\InvoiceServiceInterface;
 use Modules\Invoice\App\Http\Resources\Vendor\Invoice\InvoiceCollection;
+use Modules\Invoice\App\Http\Resources\Vendor\Invoice\InvoiceResource;
 
 class InvoiceController
 {
@@ -42,6 +43,34 @@ class InvoiceController
         return $this->successResponse(
             new InvoiceCollection($paginator),
             __('invoice::app.invoices.list-retrieved'),
+        );
+    }
+
+    /**
+     * One invoice, same dual scope as index(). Mirrors the Admin/User show:
+     * a miss is a 404 with no distinction between "does not exist", "other
+     * tenant" and "no line of mine" (anti-enumeration).
+     *
+     * Deliberately does NOT `->load(['items','orders'])` the way the Admin and
+     * User controllers do: findForVendor already eager-loaded both constrained
+     * to this vendor, and a reload would refetch them unscoped and leak
+     * another vendor's lines (REQ-078-013).
+     */
+    public function show(Request $request, int $invoice): JsonResponse
+    {
+        $found = $this->invoiceService->findForVendor(
+            $this->resolveVendorId(),
+            $this->resolveTenantId($request),
+            $invoice,
+        );
+
+        if (! $found) {
+            abort(404, __('invoice::app.errors.not-found'));
+        }
+
+        return $this->successResponse(
+            new InvoiceResource($found),
+            __('invoice::app.invoices.retrieved'),
         );
     }
 

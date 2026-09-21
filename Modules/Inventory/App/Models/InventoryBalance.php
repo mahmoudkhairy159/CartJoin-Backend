@@ -10,6 +10,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Modules\Inventory\App\Filters\InventoryBalanceFilter;
+use Modules\Product\App\Models\ProductVariant;
 use Modules\Tenant\App\Models\Tenant;
 
 class InventoryBalance extends Model
@@ -66,5 +67,17 @@ class InventoryBalance extends Model
     public function location(): BelongsTo
     {
         return $this->belongsTo(InventoryLocation::class, 'location_id');
+    }
+
+    /**
+     * The stocked variant. `inventory_balances.variant_id` always pointed at
+     * `product_variants.id`, but the relation was never declared, so every
+     * balance row could only ever render a bare numeric id. Declaring it makes
+     * `variant.product` (and both translation chains) eager-loadable, which is
+     * what gives a stock row its product identity.
+     */
+    public function variant(): BelongsTo
+    {
+        return $this->belongsTo(ProductVariant::class, 'variant_id');
     }
 }

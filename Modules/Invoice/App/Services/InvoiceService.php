@@ -324,6 +324,11 @@ class InvoiceService implements InvoiceServiceInterface
         return $this->invoiceRepository->listForVendor($vendorId, $tenantId, $filters, $perPage);
     }
 
+    public function findForVendor(int $vendorId, int $tenantId, int $invoiceId): ?Invoice
+    {
+        return $this->invoiceRepository->findForVendor($vendorId, $tenantId, $invoiceId);
+    }
+
     public function getOrCreateSettings(int $tenantId): InvoiceSetting
     {
         return InvoiceSetting::firstOrCreate(

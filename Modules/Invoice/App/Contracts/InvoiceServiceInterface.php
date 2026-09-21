@@ -71,6 +71,14 @@ interface InvoiceServiceInterface
     public function listForVendor(int $vendorId, int $tenantId, array $filters = [], int $perPage = 15): LengthAwarePaginator;
 
     /**
+     * Vendor surface: one invoice, same dual scope as listForVendor(). Null
+     * when the invoice does not exist, belongs to another tenant, or carries
+     * none of this vendor's lines — all three are indistinguishable by design
+     * (anti-enumeration: the caller renders 404, never 403).
+     */
+    public function findForVendor(int $vendorId, int $tenantId, int $invoiceId): ?Invoice;
+
+    /**
      * Current tenant's `InvoiceSetting` row, auto-created with column
      * defaults on first read if absent.
      */

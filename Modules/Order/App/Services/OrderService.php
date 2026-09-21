@@ -438,6 +438,9 @@ class OrderService extends BaseService implements OrderServiceInterface
         return $this->orderRepository
             ->getAll(filters: $filters, with: [
                 'user',
+                // Resolves OrderResource's `currency` embed; a belongsTo, so
+                // one extra query for the whole page, not one per row.
+                'currency',
                 'items' => fn ($query) => $query->where('vendor_id', $vendorId),
                 'statusHistory',
             ])
@@ -472,6 +475,8 @@ class OrderService extends BaseService implements OrderServiceInterface
             ->where('vendor_id', $vendorId)
             ->with([
                 'user',
+                // Resolves OrderResource's `currency` embed.
+                'currency',
                 'items' => fn ($query) => $query->where('vendor_id', $vendorId),
                 'addresses',
                 'statusHistory',

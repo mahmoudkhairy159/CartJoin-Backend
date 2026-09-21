@@ -5,14 +5,25 @@ declare(strict_types=1);
 namespace Modules\Inventory\App\resources\Vendor\InventoryBalance;
 
 use Illuminate\Http\Resources\Json\JsonResource;
+use Illuminate\Http\Resources\MissingValue;
 
 class InventoryBalanceResource extends JsonResource
 {
     public function toArray($request): array
     {
+        $variant = $this->whenLoaded('variant');
+        $variant = $variant instanceof MissingValue ? null : $variant;
+        $product = $variant?->relationLoaded('product') ? $variant->product : null;
+
         return [
             'id' => $this->id,
             'variant_id' => $this->variant_id,
+            // Product identity for the grid — without these a stock row can
+            // only ever read "#12 / #3" (the raw variant/location ids).
+            'product_id' => $variant?->product_id,
+            'product_name' => $product?->name,
+            'variant_name' => $variant?->name,
+            'sku' => $variant?->sku,
             'location_id' => $this->location_id,
             'on_hand' => $this->on_hand,
             'reserved' => $this->reserved,

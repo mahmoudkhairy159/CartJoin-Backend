@@ -8,6 +8,8 @@ use Modules\Product\App\Models\ProductVariant;
 use Modules\Product\App\Models\Product;
 use Modules\Inventory\App\Enums\InventoryLocationType;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Modules\Inventory\App\Models\InventoryAdjustment;
+use Modules\Inventory\App\Models\InventoryAdjustmentItem;
 use Modules\Inventory\App\Models\InventoryBalance;
 use Modules\Inventory\App\Models\InventoryLocation;
 use Modules\Tenant\App\Models\Tenant;
@@ -321,6 +323,236 @@ class VendorInventoryBalanceTest extends TestCase
                     ['variant_id' => (int) $inTenantB->id, 'quantity_change' => 2],
                 ],
             ]);
+
+        $response->assertNotFound();
+    }
+
+    // ─── I1: stock rows carry product identity ──────────────────────────────
+
+    public function test_balance_index_exposes_product_identity(): void
+    {
+        $this->approve($this->tenantA->id);
+
+        $variant = $this->createVendorVariant($this->tenantA->id);
+        $variant->fill(['name' => 'Large / Red'])->save();
+        $this->createLocationAndBalance($this->tenantA->id, (int) $variant->id, 7);
+
+        $response = $this->actingAs($this->vendorAdmin, 'vendor-api')
+            ->withHeader('X-Tenant-ID', (string) $this->tenantA->id)
+            ->getJson('/api/vendor/v1/inventory/balances');
+
+        $response->assertOk();
+        $response->assertJsonPath('data.data.0.product_id', (int) $variant->product_id);
+        $response->assertJsonPath('data.data.0.sku', $variant->sku);
+        $response->assertJsonPath('data.data.0.variant_name', 'Large / Red');
+        $response->assertJsonPath('data.data.0.product_name', $variant->product->name);
+        // The pre-existing keys must still be there — additive only.
+        $response->assertJsonPath('data.data.0.variant_id', (int) $variant->id);
+        $response->assertJsonPath('data.data.0.on_hand', 7);
+    }
+
+    // ─── I2: filters the filter class already implemented ───────────────────
+
+    public function test_balance_index_honours_product_id_filter(): void
+    {
+        $this->approve($this->tenantA->id);
+
+        $mine = $this->createVendorVariant($this->tenantA->id);
+        $other = $this->createVendorVariant($this->tenantA->id);
+        $this->createLocationAndBalance($this->tenantA->id, (int) $mine->id, 11);
+        $this->createLocationAndBalance($this->tenantA->id, (int) $other->id, 22);
+
+        $response = $this->actingAs($this->vendorAdmin, 'vendor-api')
+            ->withHeader('X-Tenant-ID', (string) $this->tenantA->id)
+            ->getJson('/api/vendor/v1/inventory/balances?productId='.$mine->product_id);
+
+        $response->assertOk();
+        $response->assertJsonPath('data.pagination.total', 1);
+        $response->assertJsonPath('data.data.0.on_hand', 11);
+        $response->assertJsonMissing(['on_hand' => 22]);
+    }
+
+    public function test_balance_index_accepts_both_per_page_spellings(): void
+    {
+        $this->approve($this->tenantA->id);
+
+        foreach (range(1, 3) as $i) {
+            $this->createLocationAndBalance(
+                $this->tenantA->id,
+                (int) $this->createVendorVariant($this->tenantA->id)->id,
+                $i,
+            );
+        }
+
+        $snake = $this->actingAs($this->vendorAdmin, 'vendor-api')
+            ->withHeader('X-Tenant-ID', (string) $this->tenantA->id)
+            ->getJson('/api/vendor/v1/inventory/balances?per_page=2');
+
+        $snake->assertOk();
+        $snake->assertJsonPath('data.pagination.per_page', 2);
+        $snake->assertJsonCount(2, 'data.data');
+
+        // The old camelCase spelling must keep working (non-breaking).
+        $camel = $this->actingAs($this->vendorAdmin, 'vendor-api')
+            ->withHeader('X-Tenant-ID', (string) $this->tenantA->id)
+            ->getJson('/api/vendor/v1/inventory/balances?perPage=1');
+
+        $camel->assertOk();
+        $camel->assertJsonPath('data.pagination.per_page', 1);
+    }
+
+    // ─── I3: the vendor can read back the adjustments it posted ─────────────
+
+    public function test_adjustment_index_returns_vendors_own_adjustment(): void
+    {
+        $this->approve($this->tenantA->id);
+
+        $variant = $this->createVendorVariant($this->tenantA->id);
+        $this->createLocationAndBalance($this->tenantA->id, (int) $variant->id, 10);
+
+        $store = $this->actingAs($this->vendorAdmin, 'vendor-api')
+            ->withHeader('X-Tenant-ID', (string) $this->tenantA->id)
+            ->postJson('/api/vendor/v1/inventory/adjustments', [
+                'reason' => 'Damage',
+                'items' => [
+                    ['variant_id' => (int) $variant->id, 'quantity_change' => -3],
+                ],
+            ]);
+
+        // ApiResponseTrait::successResponse() always emits HTTP 200 for a
+        // success envelope, whatever code the caller passes.
+        $store->assertOk();
+        $store->assertJsonPath('success', true);
+
+        $index = $this->actingAs($this->vendorAdmin, 'vendor-api')
+            ->withHeader('X-Tenant-ID', (string) $this->tenantA->id)
+            ->getJson('/api/vendor/v1/inventory/adjustments');
+
+        $index->assertOk();
+        $index->assertJsonPath('data.pagination.total', 1);
+        $index->assertJsonPath('data.data.0.reason', 'Damage');
+        $index->assertJsonPath('data.data.0.items.0.variant_id', (int) $variant->id);
+        $index->assertJsonPath('data.data.0.items.0.quantity_change', -3);
+    }
+
+    public function test_adjustment_index_is_tenant_scoped(): void
+    {
+        $this->approve($this->tenantA->id);
+        $this->approve($this->tenantB->id);
+
+        $variantA = $this->createVendorVariant($this->tenantA->id);
+        $this->createLocationAndBalance($this->tenantA->id, (int) $variantA->id, 10);
+
+        $this->actingAs($this->vendorAdmin, 'vendor-api')
+            ->withHeader('X-Tenant-ID', (string) $this->tenantA->id)
+            ->postJson('/api/vendor/v1/inventory/adjustments', [
+                'reason' => 'Tenant A only',
+                'items' => [['variant_id' => (int) $variantA->id, 'quantity_change' => -1]],
+            ])->assertOk();
+
+        // Same vendor, other workspace: the Tenant A adjustment must not leak.
+        $index = $this->actingAs($this->vendorAdmin, 'vendor-api')
+            ->withHeader('X-Tenant-ID', (string) $this->tenantB->id)
+            ->getJson('/api/vendor/v1/inventory/adjustments');
+
+        $index->assertOk();
+        $index->assertJsonPath('data.pagination.total', 0);
+        $index->assertJsonMissing(['reason' => 'Tenant A only']);
+    }
+
+    public function test_adjustment_index_excludes_other_vendors_adjustments(): void
+    {
+        $this->approve($this->tenantA->id);
+
+        $otherVendor = Vendor::create([
+            'slug' => 'adjustment-other-vendor',
+            'email' => 'adjustment-other@example.test',
+            'phone' => '+6000000052',
+            'is_active' => 1,
+        ]);
+        $foreign = $this->createVendorVariant($this->tenantA->id, (int) $otherVendor->id);
+        $balance = $this->createLocationAndBalance($this->tenantA->id, (int) $foreign->id, 10);
+
+        $adjustment = InventoryAdjustment::create([
+            'tenant_id' => $this->tenantA->id,
+            'location_id' => $balance->location_id,
+            'reason' => 'Someone else stock',
+        ]);
+        InventoryAdjustmentItem::create([
+            'adjustment_id' => $adjustment->id,
+            'variant_id' => $foreign->id,
+            'quantity_change' => -4,
+        ]);
+
+        $index = $this->actingAs($this->vendorAdmin, 'vendor-api')
+            ->withHeader('X-Tenant-ID', (string) $this->tenantA->id)
+            ->getJson('/api/vendor/v1/inventory/adjustments');
+
+        $index->assertOk();
+        $index->assertJsonPath('data.pagination.total', 0);
+        $index->assertJsonMissing(['reason' => 'Someone else stock']);
+    }
+
+    public function test_adjustment_index_redacts_other_vendors_lines_from_a_shared_adjustment(): void
+    {
+        $this->approve($this->tenantA->id);
+
+        $otherVendor = Vendor::create([
+            'slug' => 'shared-adjustment-vendor',
+            'email' => 'shared-adjustment@example.test',
+            'phone' => '+6000000053',
+            'is_active' => 1,
+        ]);
+
+        $mine = $this->createVendorVariant($this->tenantA->id);
+        $theirs = $this->createVendorVariant($this->tenantA->id, (int) $otherVendor->id);
+        $balance = $this->createLocationAndBalance($this->tenantA->id, (int) $mine->id, 10);
+
+        // A tenant-authored recount spanning two vendors.
+        $adjustment = InventoryAdjustment::create([
+            'tenant_id' => $this->tenantA->id,
+            'location_id' => $balance->location_id,
+            'reason' => 'Warehouse recount',
+        ]);
+        InventoryAdjustmentItem::create([
+            'adjustment_id' => $adjustment->id,
+            'variant_id' => $mine->id,
+            'quantity_change' => -1,
+        ]);
+        InventoryAdjustmentItem::create([
+            'adjustment_id' => $adjustment->id,
+            'variant_id' => $theirs->id,
+            'quantity_change' => -9,
+        ]);
+
+        $index = $this->actingAs($this->vendorAdmin, 'vendor-api')
+            ->withHeader('X-Tenant-ID', (string) $this->tenantA->id)
+            ->getJson('/api/vendor/v1/inventory/adjustments');
+
+        $index->assertOk();
+        $index->assertJsonPath('data.pagination.total', 1);
+        $index->assertJsonCount(1, 'data.data.0.items');
+        $index->assertJsonPath('data.data.0.items.0.variant_id', (int) $mine->id);
+        // The other vendor's quantity must never appear.
+        $index->assertJsonMissing(['quantity_change' => -9]);
+    }
+
+    public function test_unauthenticated_adjustment_index_returns_401(): void
+    {
+        $this->approve($this->tenantA->id);
+
+        $response = $this->withHeader('X-Tenant-ID', (string) $this->tenantA->id)
+            ->getJson('/api/vendor/v1/inventory/adjustments');
+
+        $response->assertUnauthorized();
+    }
+
+    public function test_missing_tenant_header_on_adjustment_index_returns_404(): void
+    {
+        $this->approve($this->tenantA->id);
+
+        $response = $this->actingAs($this->vendorAdmin, 'vendor-api')
+            ->getJson('/api/vendor/v1/inventory/adjustments');
 
         $response->assertNotFound();
     }

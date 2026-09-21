@@ -6,6 +6,7 @@ namespace Modules\Refund\App\Repositories;
 
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
 use Modules\Refund\App\Enums\RefundStatus;
 use Modules\Refund\App\Models\Refund;
@@ -166,6 +167,9 @@ class RefundRepository extends CustomBaseRepository
     public function listForVendor(int $vendorId, int $tenantId, array $filters = [], int $perPage = 15): LengthAwarePaginator
     {
         return $this->whereOwnedByVendor($vendorId, $tenantId)
+            // Resolves RefundResource's `currency` embed. A belongsTo, so it
+            // costs one query for the whole page, not one per row.
+            ->with('currency')
             ->filter($filters)
             ->latest()
             ->paginate($perPage);
@@ -174,6 +178,7 @@ class RefundRepository extends CustomBaseRepository
     public function findForVendor(int $vendorId, int $tenantId, int $refundId): ?Refund
     {
         return $this->whereOwnedByVendor($vendorId, $tenantId)
+            ->with('currency')
             ->where('id', $refundId)
             ->first();
     }
@@ -189,7 +194,47 @@ class RefundRepository extends CustomBaseRepository
      */
     public function loadVendorItems(Refund $refund, int $vendorId, int $tenantId): Refund
     {
-        return $refund->load(['items' => function ($query) use ($vendorId, $tenantId): void {
+        return $refund->load($this->vendorItemsRelation($vendorId, $tenantId));
+    }
+
+    /**
+     * Collection-wide counterpart of {@see loadVendorItems()}.
+     *
+     * Loading a paginated page row-by-row costs one `refund_items` query per
+     * refund (N+1); `EloquentCollection::load()` issues exactly ONE for the
+     * whole page with the same vendor constraint, so a vendor-facing list of
+     * 15 refunds now costs 2 queries instead of 16. The scoping is identical
+     * — the constraint closure is shared, never duplicated.
+     *
+     * @param  EloquentCollection<int, Refund>  $refunds
+     * @return EloquentCollection<int, Refund>
+     */
+    public function loadVendorItemsForCollection(
+        EloquentCollection $refunds,
+        int $vendorId,
+        int $tenantId,
+    ): EloquentCollection {
+        return $refunds->load($this->vendorItemsRelation($vendorId, $tenantId));
+    }
+
+    /**
+     * The vendor-owned `items` eager-load spec, constrained by the same
+     * `order_items.vendor_id` (with legacy `products.vendor_id` fallback) hop
+     * that {@see whereOwnedByVendor()} uses.
+     *
+     * @return array<string, \Closure>
+     */
+    protected function vendorItemsRelation(int $vendorId, int $tenantId): array
+    {
+        return [
+            // Resolves the product snapshot (`product_id`/`product_name`/
+            // `variant_name`/`sku`) that `RefundResource` reads off each line,
+            // so a refund row names the goods instead of rendering "#4711".
+            // Nested under the constrained `items` below, so it widens no
+            // scope: only the vendor's own lines are ever loaded, and only
+            // their order items are reached.
+            'items.orderItem',
+            'items' => function ($query) use ($vendorId, $tenantId): void {
             $query->whereIn('order_item_id', function ($sub) use ($vendorId, $tenantId): void {
                 $sub->select('order_items.id')
                     ->from('order_items')
@@ -203,7 +248,7 @@ class RefundRepository extends CustomBaseRepository
                     })
                     ->where('order_items.tenant_id', $tenantId);
             });
-        }]);
+        }];
     }
 
     public function listForUser(int $userId, int $tenantId, array $filters = [], int $perPage = 15): LengthAwarePaginator

@@ -23,4 +23,9 @@ Route::prefix('v1')->name('vendor-api.')->middleware('auth:vendor-api')->group(f
     Route::get('invoices', [InvoiceController::class, 'index'])
         ->name('invoices.index')
         ->middleware('vendorPermission:invoices.show');
+
+    Route::get('invoices/{invoice}', [InvoiceController::class, 'show'])
+        ->whereNumber('invoice')
+        ->name('invoices.show')
+        ->middleware('vendorPermission:invoices.show');
 });

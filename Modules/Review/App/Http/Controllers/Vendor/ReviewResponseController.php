@@ -11,8 +11,8 @@ use Illuminate\Http\Request;
 use Modules\Review\App\Contracts\ReviewServiceInterface;
 use Modules\Review\App\Exceptions\ReviewValidationException;
 use Modules\Review\App\Http\Requests\Vendor\Review\VendorRespondRequest;
-use Modules\Review\App\Http\Resources\User\Review\ReviewCollection;
-use Modules\Review\App\Http\Resources\User\Review\ReviewResource;
+use Modules\Review\App\Http\Resources\Vendor\Review\ReviewCollection;
+use Modules\Review\App\Http\Resources\Vendor\Review\ReviewResource;
 
 /**
  * Vendor-scoped reviews: read reviews on own products within the active
@@ -50,7 +50,10 @@ class ReviewResponseController
         $found = $this->findOwnOr404($request, $review);
 
         return $this->successResponse(
-            new ReviewResource($found->load(['images', 'responses'])),
+            // loadMissing, not load: findForVendor() already eager-loads
+            // `responses` (and `product`) for the has_vendor_response flag, so
+            // an unconditional load() would re-query it for no change in shape.
+            new ReviewResource($found->loadMissing(['images', 'responses'])),
             __('review::app.reviews.retrieved'),
         );
     }

@@ -7,6 +7,7 @@ namespace Modules\Inventory\App\Http\Controllers\Vendor;
 use App\Traits\ApiResponseTrait;
 use App\Traits\ResolvesTenantContext;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
 use Illuminate\Routing\Controller;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
@@ -16,6 +17,7 @@ use Modules\Inventory\App\Http\Requests\Vendor\InventoryAdjustment\StoreInventor
 use Modules\Inventory\App\Models\InventoryAdjustment;
 use Modules\Inventory\App\Models\InventoryAdjustmentItem;
 use Modules\Inventory\App\resources\Tenant\InventoryAdjustment\InventoryAdjustmentResource;
+use Modules\Inventory\App\resources\Vendor\InventoryAdjustment\InventoryAdjustmentCollection;
 
 class InventoryAdjustmentController extends Controller
 {
@@ -26,7 +28,50 @@ class InventoryAdjustmentController extends Controller
         private readonly InventoryServiceInterface $inventoryService,
     ) {
         $this->middleware('auth:vendor-api');
-        $this->middleware('vendorPermission:inventory.adjustments.create')->only(['store']);
+        // No `inventory.adjustments.show` key exists on the vendor ACL
+        // (Modules/Inventory/config/vendor_acl.php lists only
+        // `inventory.balances.show` and `inventory.adjustments.create`), and
+        // permission keys are generated, never hand-written. The read is
+        // therefore gated on the same key that authorises writing an
+        // adjustment: a vendor who may post one may list the ones it posted.
+        $this->middleware('vendorPermission:inventory.adjustments.create')->only(['index', 'store']);
+    }
+
+    /**
+     * Read-only history of the adjustments touching this vendor's own
+     * variants. Dual-scoped: vendorId (resolved through the items' variants,
+     * since `inventory_adjustments` has no vendor_id) + the active tenant.
+     */
+    public function index(Request $request): JsonResponse
+    {
+        $tenantId = $this->resolvedTenantId();
+
+        if ($tenantId === null) {
+            return $this->errorResponse([], __('inventory::app.not-found'), 404);
+        }
+
+        $vendor = Auth::guard('vendor-api')->user();
+
+        $filters = array_merge(
+            $request->only(['search', 'status', 'locationId', 'dateRange']),
+            [
+                'vendorId' => $vendor->vendor_id,
+                'tenantId' => $tenantId,
+            ]
+        );
+
+        $adjustments = InventoryAdjustment::filter($filters)
+            // Items are redacted to this vendor's own variants: a
+            // tenant-authored adjustment may span several vendors.
+            ->with(['items' => fn ($query) => $query->whereIn('variant_id', function ($sub) use ($vendor) {
+                $sub->select('product_variants.id')
+                    ->from('product_variants')
+                    ->join('products', 'products.id', '=', 'product_variants.product_id')
+                    ->where('products.vendor_id', $vendor->vendor_id);
+            })])
+            ->paginate((int) $request->input('per_page', $request->input('perPage', 15)));
+
+        return $this->successResponse(new InventoryAdjustmentCollection($adjustments));
     }
 
     public function store(StoreInventoryAdjustmentRequest $request): JsonResponse
@@ -73,7 +118,12 @@ class InventoryAdjustmentController extends Controller
             return $adjustment;
         });
 
-        $adjustment->load('items');
+        // `status` is a DB default and InventoryService::applyAdjustment()
+        // transitions it on its own pessimistically-locked instance, so this
+        // one still carries a null status in memory — and the resource's
+        // `$this->status->value` turned every successful POST into a 500.
+        // refresh() before serializing.
+        $adjustment->refresh()->load('items');
 
         return $this->successResponse(new InventoryAdjustmentResource($adjustment), 201);
     }

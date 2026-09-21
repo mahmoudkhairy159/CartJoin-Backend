@@ -10,8 +10,8 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Modules\Review\App\Contracts\ReviewServiceInterface;
 use Modules\Review\App\Http\Requests\Vendor\Review\VendorAnswerQuestionRequest;
-use Modules\Review\App\Http\Resources\User\Review\ProductQuestionCollection;
-use Modules\Review\App\Http\Resources\User\Review\ProductQuestionResource;
+use Modules\Review\App\Http\Resources\Vendor\Review\ProductQuestionCollection;
+use Modules\Review\App\Http\Resources\Vendor\Review\ProductQuestionResource;
 
 /**
  * Vendor-scoped Q&A: a vendor may read and answer questions on their own
@@ -49,7 +49,9 @@ class ProductAnswerController
         $found = $this->findOwnOr404($request, $question);
 
         return $this->successResponse(
-            new ProductQuestionResource($found->load('answers')),
+            // loadMissing: findQuestionForVendor() already eager-loads
+            // `answers` (and `product`) for the has_answer flag.
+            new ProductQuestionResource($found->loadMissing('answers')),
             __('review::app.questions.retrieved'),
         );
     }

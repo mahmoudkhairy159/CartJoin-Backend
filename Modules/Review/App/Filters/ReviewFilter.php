@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Modules\Review\App\Filters;
 
 use EloquentFilter\ModelFilter;
+use Modules\Review\App\Models\ReviewResponse;
 
 class ReviewFilter extends ModelFilter
 {
@@ -48,6 +49,34 @@ class ReviewFilter extends ModelFilter
     public function isVerifiedPurchase($value)
     {
         return $this->where('is_verified_purchase', (bool) $value);
+    }
+
+    /**
+     * Split the queue into "replied" and "awaiting reply" — the vendor's whole
+     * job on this screen, which until now could only be decided by counting
+     * `responses` client-side after the fact.
+     *
+     * A VENDOR reply specifically: a review may also carry a tenant
+     * store-reply, which is not this vendor's outstanding work.
+     *
+     * Optional and additive — omit `hasResponse` and nothing is constrained,
+     * so every existing caller is unaffected.
+     */
+    public function hasResponse($value)
+    {
+        $wants = filter_var($value, FILTER_VALIDATE_BOOLEAN);
+
+        return $this->when(
+            $wants,
+            fn ($q) => $q->whereHas(
+                'responses',
+                fn ($r) => $r->where('replier_type', ReviewResponse::VENDOR_REPLIER_TYPE),
+            ),
+            fn ($q) => $q->whereDoesntHave(
+                'responses',
+                fn ($r) => $r->where('replier_type', ReviewResponse::VENDOR_REPLIER_TYPE),
+            ),
+        );
     }
 
     public function dateRange($dates): static

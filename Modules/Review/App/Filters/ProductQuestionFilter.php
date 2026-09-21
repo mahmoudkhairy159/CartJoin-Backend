@@ -49,6 +49,25 @@ class ProductQuestionFilter extends ModelFilter
         return $this->where('user_id', $id);
     }
 
+    /**
+     * Split the queue into "answered" and "awaiting answer".
+     *
+     * Unlike a review reply, an answer is not restricted by responder type —
+     * a question answered by the tenant "as the store" is answered as far as
+     * the vendor's outstanding work goes, and `is_official` already records
+     * who said it.
+     *
+     * Optional and additive — omit `hasAnswer` and nothing is constrained.
+     */
+    public function hasAnswer($value)
+    {
+        return $this->when(
+            filter_var($value, FILTER_VALIDATE_BOOLEAN),
+            fn ($q) => $q->whereHas('answers'),
+            fn ($q) => $q->whereDoesntHave('answers'),
+        );
+    }
+
     public function dateRange($dates): static
     {
         if (is_array($dates) && count($dates) === 2) {

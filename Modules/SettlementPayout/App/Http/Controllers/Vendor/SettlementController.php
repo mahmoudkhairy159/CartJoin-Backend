@@ -54,7 +54,9 @@ class SettlementController extends Controller
             $this->resolvedVendorId(),
             $request->query(),
             (int) $request->get('per_page', 15),
-            ['lines'],
+            // `currency` resolves SettlementResource's embed; it is a belongsTo,
+            // so it costs one query for the page, not one per row.
+            ['lines', 'currency'],
         );
 
         return $this->successResponse(
@@ -69,7 +71,9 @@ class SettlementController extends Controller
             $this->resolvedTenantId(),
             $this->resolvedVendorId(),
             $settlement,
-            ['lines', 'payouts'],
+            // `lines.currency` resolves SettlementLineResource's embed for the
+            // detail table; `currency` resolves the header's.
+            ['lines', 'lines.currency', 'payouts', 'currency'],
         );
 
         // 404, not 403 — cross-scope ids must not leak existence.

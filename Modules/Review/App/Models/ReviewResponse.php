@@ -18,6 +18,17 @@ class ReviewResponse extends Model
 
     protected $table = 'review_responses';
 
+    /**
+     * The morph value a VENDOR reply carries in `replier_type`.
+     *
+     * A review can hold both a tenant store-reply and a vendor reply, so
+     * "has someone replied" and "has THE VENDOR replied" are different
+     * questions — and only the second one is the vendor's own job state.
+     * Single-sourced here so the one-reply-per-vendor guard, the
+     * `hasResponse` filter and the resource's derived flag cannot drift.
+     */
+    public const VENDOR_REPLIER_TYPE = \Modules\VendorAdmin\App\Models\VendorAdmin::class;
+
     protected $fillable = [
         'review_id',
         'tenant_id',

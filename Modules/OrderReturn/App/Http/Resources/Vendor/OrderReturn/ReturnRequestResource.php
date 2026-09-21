@@ -27,6 +27,14 @@ class ReturnRequestResource extends JsonResource
             'id' => $this->id,
             'tenant_id' => $this->tenant_id,
             'order_id' => $this->order_id,
+            // Readable order label, matching the Vendor ShipmentResource embed
+            // shape ({id, order_number}) so every vendor surface agrees. The
+            // order NUMBER only — nothing from the order that would reintroduce
+            // the customer PII this resource structurally omits.
+            'order' => $this->whenLoaded('order', fn () => $this->order ? [
+                'id' => $this->order->id,
+                'order_number' => $this->order->order_number,
+            ] : null),
             'return_number' => $this->return_number,
             'status' => $this->status?->value,
             'status_label' => $this->status?->label(),
@@ -35,6 +43,17 @@ class ReturnRequestResource extends JsonResource
             'items' => $this->whenLoaded('items', fn () => $this->items->map(static fn ($item): array => [
                 'id' => $item->id,
                 'order_item_id' => $item->order_item_id,
+                // The purchase snapshot `order_items` already stores, matching
+                // the Tenant ReturnItemResource's shape. Without it a return
+                // line is an unreadable pair of foreign keys. These are
+                // immutable snapshot COLUMNS on `order_items` — they survive
+                // product deletion, so a historical return stays readable.
+                // Vendor-safe by construction: `items` is already eager-loaded
+                // vendor-scoped, so every line here is this vendor's own.
+                'product_id' => $item->relationLoaded('orderItem') ? $item->orderItem?->product_id : null,
+                'product_name' => $item->relationLoaded('orderItem') ? $item->orderItem?->product_name : null,
+                'variant_name' => $item->relationLoaded('orderItem') ? $item->orderItem?->variant_name : null,
+                'sku' => $item->relationLoaded('orderItem') ? $item->orderItem?->sku : null,
                 'variant_id' => $item->variant_id,
                 'quantity_requested' => $item->quantity_requested,
                 'quantity_received' => $item->quantity_received,
