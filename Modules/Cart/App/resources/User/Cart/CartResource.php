@@ -23,9 +23,7 @@ class CartResource extends JsonResource
             'shipping_total' => (string) $this->shipping_total,
             'grand_total' => (string) $this->grand_total,
             'coupon_code' => $this->coupon_code,
-            'items' => [
-                'data' => CartItemResource::collection($this->whenLoaded('items')),
-            ],
+            'items' => CartItemResource::collection($this->whenLoaded('items')),
         ];
     }
 }

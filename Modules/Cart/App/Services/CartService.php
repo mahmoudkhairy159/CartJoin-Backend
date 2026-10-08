@@ -176,6 +176,8 @@ class CartService extends BaseService implements CartContextInterface, CartServi
             ->load([
                 'currency',
                 'items.variant.product',
+                'items.variant.product.translations',
+                'items.variant.product.vendor',
                 'items.variant.image',
                 'items' => fn ($q) => $q->orderBy('created_at', 'desc'),
             ])
@@ -201,9 +203,13 @@ class CartService extends BaseService implements CartContextInterface, CartServi
                 $qty = max(1, (int) $item->quantity);
 
                 // Per-line snapshot from the quote. The resolver's subtotal
-                // already factors in quantity (via PriceContext), so line_total
-                // = quote.subtotal; unit_* are derived by dividing by qty.
-                $lineSubtotal = $quote->subtotal->amount;
+                // already factors in quantity (via PriceContext). NOTE: in
+                // EXCLUSIVE tax mode the resolver's subtotal is gross + tax
+                // (in INCLUSIVE it is the gross that contains the tax) — the
+                // cart columns are pre-tax + tax, so store
+                // subtotal - tax on the line or `grand = subtotal + tax`
+                // bills the VAT twice (10,146 + 1,246 seen live).
+                $lineSubtotal = bcsub($quote->subtotal->amount, $quote->tax->amount, 2);
                 $lineDiscount = $quote->discount->amount;
                 $lineTax = $quote->tax->amount;
 

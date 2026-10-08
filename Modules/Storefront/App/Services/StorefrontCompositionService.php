@@ -178,8 +178,14 @@ class StorefrontCompositionService implements StorefrontCompositionServiceInterf
     {
         $product = Product::query()
             ->with(['translations', 'brand.translations', 'categories.translations', 'images', 'variants.translations', 'variants.attributeValues.attribute'])
-            ->where('slug', $slug)
             ->where('tenant_id', $tenantId)
+            // Slugs are translatable and live in product_translations
+            // (products.slug is a denormalized convenience that seeders leave
+            // NULL) — match either, same rule as UserRepository::slugExistsInTenant.
+            ->where(function ($query) use ($slug) {
+                $query->where('slug', $slug)
+                    ->orWhereHas('translations', fn ($t) => $t->where('slug', $slug));
+            })
             ->published()
             ->first();
 

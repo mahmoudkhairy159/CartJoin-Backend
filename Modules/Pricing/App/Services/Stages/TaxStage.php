@@ -35,7 +35,12 @@ class TaxStage implements PriceStage
     public function __invoke(PriceQuote $quote, PriceContext $ctx): PriceQuote
     {
         $taxMode = (string) config('pricing.tenant_tax_mode', 'exclusive');
-        $rate = $this->taxResolver->resolveRate($ctx->tenantId);
+        // `taxes.rate` is stored as a PERCENT (e.g. `14.0000` = 14% VAT).
+        // Both branches below assume a fraction (×0.14, ÷1.14) — normalize
+        // once here or exclusive tax bills rate-times the subtotal
+        // (8,900 × 14 = 124,600) and inclusive back-solves ÷15.
+        $rawRate = $this->taxResolver->resolveRate($ctx->tenantId);
+        $rate = $rawRate === null ? null : bcdiv($rawRate, '100', 6);
         $taxable = $quote->gross; // post-discount gross for this line
         $currency = $ctx->currency;
 

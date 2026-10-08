@@ -63,8 +63,18 @@ class FlashSaleSeeder extends Seeder
                 }
 
                 $flashSale->status = $definition['status'];
-                $flashSale->starts_at = $now->copy()->addDays($definition['starts_offset_days']);
-                $flashSale->ends_at = $now->copy()->addDays($definition['ends_offset_days']);
+                // ACTIVE sales must stay in-window forever: the storefront's
+                // `flash-sales/active` endpoint gates on starts_at <= now <=
+                // ends_at, so fixed multi-day offsets drift out and the /flash
+                // page goes empty a week after seeding. Anchor the window to
+                // NOW at every seed run; DRAFT/ENDED keep their offsets.
+                if ($definition['status'] === FlashSaleStatus::ACTIVE) {
+                    $flashSale->starts_at = $now->copy()->subHours(2);
+                    $flashSale->ends_at = $now->copy()->addDays(30);
+                } else {
+                    $flashSale->starts_at = $now->copy()->addDays($definition['starts_offset_days']);
+                    $flashSale->ends_at = $now->copy()->addDays($definition['ends_offset_days']);
+                }
                 $flashSale->translateOrNew('en')->name = $definition['name:en'];
                 $flashSale->translateOrNew('en')->slug = $definition['slug'];
                 $flashSale->translateOrNew('en')->description = $definition['description:en'];
