@@ -33,7 +33,8 @@ class CurrencyController extends BaseController
         Auth::setDefaultDriver($this->guard);
         $this->_config = request('_config') ?? [];
 
-        $this->middleware('auth:'.$this->guard);
+        // Public read-only reference data: the header currency picker needs
+        // the list before sign-in (guests browse the storefront).
     }
 
     protected function getService(): CurrencyServiceInterface

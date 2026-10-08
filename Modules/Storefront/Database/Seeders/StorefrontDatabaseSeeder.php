@@ -11,5 +11,6 @@ class StorefrontDatabaseSeeder extends Seeder
     public function run(): void
     {
         $this->call(StorefrontSeeder::class);
+        $this->call(StorefrontContentSeeder::class);
     }
 }

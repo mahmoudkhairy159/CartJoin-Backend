@@ -492,12 +492,22 @@ class StorefrontCompositionService implements StorefrontCompositionServiceInterf
     {
         try {
             return $this->contentBlockService->getActiveForTenant($tenantId)
-                ->map(fn ($block) => [
-                    'id' => $block->id,
-                    'key' => $block->key,
-                    'type' => $block->type,
-                    'content' => $block->content ?? null,
-                ])
+                ->map(function ($block) {
+                    // Storefront card contract: `title` (first line) + `body`
+                    // (the rest). Blocks are seeded as "Title\nBody"; a block
+                    // with no line break is all body.
+                    $content = $block->content ?? null;
+                    $split = $content === null ? [null, null] : explode("\n", $content, 2);
+
+                    return [
+                        'id' => $block->id,
+                        'key' => $block->key,
+                        'type' => $block->type,
+                        'title' => $split[0] ?? null,
+                        'body' => $split[1] ?? null,
+                        'content' => $content,
+                    ];
+                })
                 ->values()
                 ->all();
         } catch (Throwable) {
