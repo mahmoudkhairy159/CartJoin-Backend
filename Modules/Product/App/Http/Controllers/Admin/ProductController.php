@@ -59,7 +59,9 @@ class ProductController extends BaseController
 
     protected function showWith(): array
     {
-        return ['translations', 'tenant', 'vendor', 'brand', 'categories'];
+        // Gallery + variants feed the admin detail page (read-only there);
+        // authoring lives on the tenant guard.
+        return ['translations', 'tenant', 'vendor', 'brand', 'categories', 'images', 'variants'];
     }
 
     protected function notFoundMessage(): string
