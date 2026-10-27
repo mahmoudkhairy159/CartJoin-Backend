@@ -54,6 +54,7 @@ use Modules\SettlementPayout\Database\Seeders\SettlementPayoutSeeder;
 use Modules\Shipping\Database\Seeders\ShipmentSeeder;
 use Modules\Shipping\Database\Seeders\ShippingSeeder;
 use Modules\ShippingProvider\Database\Seeders\ShippingProviderSeeder;
+use Modules\Storefront\Database\Seeders\StorefrontContentSeeder;
 use Modules\Storefront\Database\Seeders\StorefrontSeeder;
 use Modules\SupportTicket\Database\Seeders\SupportTicketSeeder;
 use Modules\Tax\Database\Seeders\TaxSeeder;
@@ -152,6 +153,7 @@ class DatabaseSeeder extends Seeder
             FlashSaleSeeder::class,
             PromotionSeeder::class,
             StorefrontSeeder::class,
+            StorefrontContentSeeder::class,
             ReviewSeeder::class,
             WishlistSeeder::class,
             CouponSeeder::class,
