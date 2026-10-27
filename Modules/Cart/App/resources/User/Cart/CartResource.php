@@ -5,6 +5,10 @@ declare(strict_types=1);
 namespace Modules\Cart\App\resources\User\Cart;
 
 use Illuminate\Http\Resources\Json\JsonResource;
+use Modules\Loyalty\App\Enums\LoyaltyReservationStatus;
+use Modules\Loyalty\App\Models\LoyaltyRedemptionReservation;
+use Modules\Wallet\App\Enums\WalletHoldStatus;
+use Modules\Wallet\App\Models\WalletHold;
 
 class CartResource extends JsonResource
 {
@@ -14,6 +18,7 @@ class CartResource extends JsonResource
             'id' => $this->id,
             'tenant_id' => $this->tenant_id,
             'user_id' => $this->user_id,
+            'currency_id' => (int) $this->currency_id,
             'currency' => $this->whenLoaded('currency', fn () => $this->currency?->code, null),
             'expires_at' => $this->expires_at,
             'items_count' => $this->whenCounted('items', fn () => (int) $this->items_count, 0),
@@ -24,6 +29,39 @@ class CartResource extends JsonResource
             'grand_total' => (string) $this->grand_total,
             'coupon_code' => $this->coupon_code,
             'items' => CartItemResource::collection($this->whenLoaded('items')),
+            // Active cart-level holds so the storefront renders what is
+            // actually applied instead of guessing.
+            'wallet_applied' => $this->walletApplied(),
+            'loyalty_redemption' => $this->loyaltyRedemption(),
+        ];
+    }
+
+    /** Sum of ACTIVE wallet holds on this cart, as a DECIMAL string. */
+    private function walletApplied(): string
+    {
+        $sum = WalletHold::query()
+            ->where('cart_id', $this->id)
+            ->where('status', WalletHoldStatus::ACTIVE)
+            ->sum('amount');
+
+        return (string) $sum;
+    }
+
+    /** Active loyalty reservation on this cart, shaped for the storefront. */
+    private function loyaltyRedemption(): ?array
+    {
+        $reservation = LoyaltyRedemptionReservation::query()
+            ->where('cart_id', $this->id)
+            ->where('status', LoyaltyReservationStatus::ACTIVE)
+            ->first(['requested_points', 'value_minor']);
+
+        if (! $reservation) {
+            return null;
+        }
+
+        return [
+            'points' => (int) $reservation->requested_points,
+            'value' => bcdiv((string) $reservation->value_minor, '100', 2),
         ];
     }
 }
