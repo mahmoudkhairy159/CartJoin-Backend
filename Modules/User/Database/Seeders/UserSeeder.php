@@ -6,7 +6,6 @@ namespace Modules\User\Database\Seeders;
 
 use App\Support\PhoneNormalizer;
 use Illuminate\Database\Seeder;
-use Illuminate\Support\Str;
 use Modules\Core\Database\Seeders\Concerns\ReportsSeederStatistics;
 use Modules\Tenant\App\Models\Tenant;
 use Modules\User\App\Models\User;
