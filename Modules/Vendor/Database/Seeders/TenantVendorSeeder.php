@@ -5,11 +5,13 @@ declare(strict_types=1);
 namespace Modules\Vendor\Database\Seeders;
 
 use Illuminate\Database\Seeder;
+use Illuminate\Support\Carbon;
+use Modules\Core\Database\Seeders\Concerns\ReportsSeederStatistics;
+use Modules\Tenant\App\Models\Tenant;
+use Modules\Vendor\App\Enums\TenantVendorActorType;
 use Modules\Vendor\App\Enums\TenantVendorStatus;
 use Modules\Vendor\App\Models\TenantVendor;
 use Modules\Vendor\App\Models\Vendor;
-use Modules\Tenant\App\Models\Tenant;
-use Modules\Core\Database\Seeders\Concerns\ReportsSeederStatistics;
 
 /**
  * Seeds the single tenant↔vendor marketplace association:
@@ -44,10 +46,15 @@ class TenantVendorSeeder extends Seeder
                 'vendor_id' => $vendor->id,
             ],
             [
-                'status' => TenantVendorStatus::APPROVED,
+                'status' => TenantVendorStatus::APPROVED->value,
                 'commission_percentage' => '12.00',
                 'notes' => 'Launch partner — general merchandise catalog approved for Northstar Marketplace.',
-                'is_home' => true,
+                'approved_by_id' => null,
+                'approved_by_type' => TenantVendorActorType::SYSTEM->value,
+                'approved_at' => Carbon::now('UTC')->subDays((((int) $tenant->id + (int) $vendor->id) % 180) + 30),
+                'first_approved_by_id' => null,
+                'first_approved_by_type' => TenantVendorActorType::SYSTEM->value,
+                'first_approved_at' => Carbon::now('UTC')->subDays((((int) $tenant->id + (int) $vendor->id) % 180) + 30),
             ]
         );
 
