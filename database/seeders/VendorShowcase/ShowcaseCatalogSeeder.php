@@ -38,7 +38,7 @@ use Modules\Vendor\App\Models\Vendor;
  *
  * Anchors (resolved by natural key, never a hard-coded id, since ids shift
  * if the seed order or definitions upstream ever change):
- * - Tenant: `TEN006` (Jumia Egypt) — one of `TenantVendorSeeder`'s 3
+ * - Tenant: `TEN001` (Northstar Marketplace) — one of `TenantVendorSeeder`'s 3
  *   designated multi-vendor marketplace tenants.
  * - Vendor: `nile-supplies` (the first vendor `VendorSeeder` creates, and
  *   the same vendor `VendorAdminSeeder` anchors its owner/staff accounts
@@ -48,7 +48,7 @@ class ShowcaseCatalogSeeder extends Seeder
 {
     use ReportsSeederStatistics;
 
-    public const TENANT_CODE = 'TEN006';
+    public const TENANT_CODE = 'TEN001';
 
     public const VENDOR_SLUG = 'nile-supplies';
 
@@ -210,7 +210,7 @@ class ShowcaseCatalogSeeder extends Seeder
     /**
      * The vendor must be APPROVED on the showcase tenant for every
      * downstream vendor-scoped row (orders, commission, settlement, ...) to
-     * make sense. `TenantVendorSeeder`'s cross-listing onto TEN006 is
+     * make sense. `TenantVendorSeeder`'s cross-listing onto TEN001 is
      * probabilistic (hash-bucketed), so this seeder guarantees the one pair
      * the whole showcase depends on regardless of that hash outcome.
      */
