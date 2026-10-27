@@ -31,7 +31,10 @@ class ProductResource extends JsonResource
                 'name' => $this->tenant->name,
                 'code' => $this->tenant->code,
             ] : null),
-            'vendor' => $this->whenLoaded('vendor', fn () => $this->vendor ? ['id' => $this->vendor->id] : null),
+            'vendor' => $this->whenLoaded('vendor', fn () => $this->vendor ? [
+                'id' => $this->vendor->id,
+                'name' => $this->vendor->name,
+            ] : null),
             'brand' => $this->whenLoaded('brand', fn () => $this->brand ? [
                 'id' => $this->brand->id,
                 'name' => $this->brand->name,
