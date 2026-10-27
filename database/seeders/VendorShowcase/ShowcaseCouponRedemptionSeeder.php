@@ -68,7 +68,7 @@ class ShowcaseCouponRedemptionSeeder extends Seeder
             ->first();
 
         if ($coupon === null) {
-            $this->command?->warn('ShowcaseCouponRedemptionSeeder: run CouponSeeder first (WELCOME10 not found for TEN006).');
+            $this->command?->warn('ShowcaseCouponRedemptionSeeder: run CouponSeeder first (WELCOME10 not found for TEN001).');
 
             return;
         }

@@ -11,7 +11,6 @@ use Modules\Admin\App\Models\Admin;
 use Modules\Admin\App\Models\Role;
 use Modules\Admin\App\Support\AdminPasswordRules;
 use Modules\Core\Database\Seeders\Concerns\ReportsSeederStatistics;
-use Modules\Core\Database\Seeders\Data\EgyptEcommerceCorporates;
 
 class AdminSeeder extends Seeder
 {
@@ -65,32 +64,8 @@ class AdminSeeder extends Seeder
             ]
         );
 
-        $egyptAdmins = 0;
-
-        foreach (EgyptEcommerceCorporates::all() as $i => $corp) {
-            $username = 'eg.'.Str::slug($corp['slug'], '.');
-            $roleId = $corp['platform_admin_role'] === 'supervisor'
-                ? $supervisorRoleId
-                : $superAdminRoleId;
-
-            Admin::firstOrCreate(
-                ['username' => $username],
-                [
-                    'name' => $corp['platform_admin_name'],
-                    'email' => $username.'@platform-egypt.seed.test',
-                    'password' => $password,
-                    'phone' => EgyptEcommerceCorporates::seedPhone($i + 4, 31),
-                    'is_active' => 1,
-                    'role_id' => $roleId,
-                ]
-            );
-
-            $egyptAdmins++;
-        }
 
         $this->seedStatistics('AdminSeeder', [
-            'Legacy admins' => 2,
-            'Egypt platform admins' => $egyptAdmins,
             'Admin users in database' => Admin::count(),
         ]);
     }

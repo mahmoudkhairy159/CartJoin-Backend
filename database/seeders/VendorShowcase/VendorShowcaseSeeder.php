@@ -13,7 +13,7 @@ use Illuminate\Database\Seeder;
  * rows a dashboard can render end-to-end.
  *
  * Anchors (see `ShowcaseCatalogSeeder` for why these two specifically):
- * - Tenant: `TEN006` (Jumia Egypt)
+ * - Tenant: `TEN001` (Northstar Marketplace)
  * - Vendor: `nile-supplies` (vendor id 1, "the first vendor")
  *
  * Runs last in `database/seeders/DatabaseSeeder.php`, after every per-module

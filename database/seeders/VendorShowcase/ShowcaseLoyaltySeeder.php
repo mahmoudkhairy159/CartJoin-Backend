@@ -17,7 +17,7 @@ use Modules\Order\App\Models\Order;
 use Modules\Tenant\App\Models\Tenant;
 
 /**
- * Enrolls the showcase customer in tenant TEN006's existing loyalty program
+ * Enrolls the showcase customer in tenant TEN001's existing loyalty program
  * ("EG-REWARDS", seeded by `LoyaltySeeder`) and earns points from the
  * showcase `delivered` order — the one order in the lifecycle that's both
  * paid and fulfilled, matching `LoyaltyTransactionType::PURCHASE_EARN`'s

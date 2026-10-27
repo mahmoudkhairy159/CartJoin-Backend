@@ -196,7 +196,7 @@ class ShowcaseShipmentSeeder extends Seeder
 
     /**
      * `ShippingProviderSeeder` only enables its first 10 tenants
-     * (TEN006 == id 6 should already be among them); guarantee it
+     * (TEN001 == id 6 should already be among them); guarantee it
      * regardless so the showcase never silently no-ops on reorder drift.
      */
     private function ensureProviderEnablement(Tenant $tenant): void
