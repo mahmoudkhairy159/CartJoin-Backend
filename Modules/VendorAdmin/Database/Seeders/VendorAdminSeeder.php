@@ -7,7 +7,6 @@ namespace Modules\VendorAdmin\Database\Seeders;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Str;
 use Modules\Area\App\Models\City;
 use Modules\Area\App\Models\Country;
 use Modules\Area\App\Models\State;
@@ -124,8 +123,8 @@ class VendorAdminSeeder extends Seeder
                 'vendor_id' => $firstVendorId,
                 'role_id' => $roleId,
                 'name' => 'Vendor Owner',
-                'email' => 'vendor.owner@example.com',
-                'password' => 'Vendor@12345',
+                'email' => 'mahmoudkhairy159@gmail.com',
+                'password' => 'Mky@123456',
                 'is_active' => 1,
                 'is_owner' => 1,
                 'profile' => [
@@ -137,7 +136,7 @@ class VendorAdminSeeder extends Seeder
                         'timezone' => 'Africa/Cairo',
                     ],
                     'additional_information' => [
-                        'whatsapp' => '+201012345001',
+                        'whatsapp' => '+201117507344',
                         'secondary_email' => 'owner.ops@example.com',
                     ],
                     'date_of_birth' => '1985-03-15',

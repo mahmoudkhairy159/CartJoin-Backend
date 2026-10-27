@@ -40,6 +40,17 @@ class AdminSeeder extends Seeder
         if ($superAdminRoleId === null || $supervisorRoleId === null) {
             throw new \RuntimeException('AdminSeeder requires the Super Admin and Supervisor roles.');
         }
+        Admin::firstOrCreate(
+            ['username' => 'mahmoudkhairy159'],
+            [
+                'name' => 'Mahmoud Khairy',
+                'email' => 'mahmoudkhairy159@gmail.com',
+                'password' => $password,
+                'phone' => '+201117507344',
+                'is_active' => 1,
+                'role_id' => $superAdminRoleId,
+            ]
+        );
 
         Admin::firstOrCreate(
             ['username' => 'super.admin'],

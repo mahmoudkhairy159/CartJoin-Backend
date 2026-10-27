@@ -50,7 +50,7 @@ class UserSeeder extends Seeder
                 array_merge($userData, [
                     'phone' => $normalizedPhone ?? $userData['phone'],
                     'normalized_phone' => $normalizedPhone,
-                    'password' => 'EgyptDemo#2026',
+                    'password' => 'Mky@123456',
                     'is_active' => 1,
                     'blocked' => 0,
                     'verified_at' => now(),
@@ -80,6 +80,13 @@ class UserSeeder extends Seeder
     private function legacyUsers(): array
     {
         return [
+            [
+                'name' => 'Mahmoud Khairy',
+                'username' => 'mahmoudkhairy159',
+                'email' => 'mahmoudkhairy159@gmail.com',
+                'phone' => '+201117507344',
+                'tenant_code' => 'TEN001',
+            ],
             [
                 'name' => 'Amina Hassan',
                 'username' => 'amina.hassan',

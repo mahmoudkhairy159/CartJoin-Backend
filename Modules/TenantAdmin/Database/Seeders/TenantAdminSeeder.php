@@ -88,9 +88,9 @@ class TenantAdminSeeder extends Seeder
         $predefinedAdmins = [
             [
                 'name' => 'Mahmoud Khairy',
-                'username' => 'mahmoud.khairy',
-                'email' => 'mahmoud.khairy@mentmena.com',
-                'password' => 'EgyptDemo#2026',
+                'username' => 'mahmoudkhairy159',
+                'email' => 'mahmoudkhairy159@gmail.com',
+                'password' => 'Mky@123456',
                 'phone' => '+201117507344',
                 'email_verified_at' => now(),
                 'phone_verified_at' => now(),
