@@ -190,9 +190,15 @@ final class GiftCardService implements GiftCardCheckoutInterface, GiftCardServic
         return $this->liabilities->overview()->toArray();
     }
 
-    public function platformReconciliation(): array
+    public function platformReconciliation(?int $tenantId = null): array
     {
-        return GiftCard::query()->distinct()->pluck('tenant_id')->flatMap(fn ($tenantId) => $this->reconciliations->forTenant((int) $tenantId)->map(fn ($row) => ['tenant_id' => (int) $tenantId] + $row))->values()->toArray();
+        $tenantIds = GiftCard::query()->distinct()->pluck('tenant_id');
+
+        if ($tenantId !== null) {
+            $tenantIds = $tenantIds->filter(fn ($id) => (int) $id === $tenantId)->values();
+        }
+
+        return $tenantIds->flatMap(fn ($tenantId) => $this->reconciliations->forTenant((int) $tenantId)->map(fn ($row) => ['tenant_id' => (int) $tenantId] + $row))->values()->toArray();
     }
 
     /**

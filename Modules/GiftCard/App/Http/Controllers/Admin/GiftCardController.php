@@ -7,6 +7,7 @@ namespace Modules\GiftCard\App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Traits\ApiResponseTrait;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
 use Modules\GiftCard\App\Contracts\GiftCardServiceInterface;
 
 final class GiftCardController extends Controller
@@ -20,9 +21,17 @@ final class GiftCardController extends Controller
         return $this->successResponse($this->service->platformOverview());
     }
 
-    public function reconciliation(): JsonResponse
+    public function reconciliation(Request $request): JsonResponse
     {
-        return $this->successResponse($this->service->platformReconciliation());
+        $validated = $request->validate([
+            // The sanctioned admin query-param scope (see specs/080): without it
+            // the reconciliation covers every tenant that owns a gift card.
+            'tenantId' => ['nullable', 'integer', 'exists:tenants,id'],
+        ]);
+
+        return $this->successResponse($this->service->platformReconciliation(
+            isset($validated['tenantId']) ? (int) $validated['tenantId'] : null,
+        ));
     }
 
     public function securityAlerts(): JsonResponse

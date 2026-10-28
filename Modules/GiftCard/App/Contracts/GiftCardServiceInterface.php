@@ -54,7 +54,7 @@ interface GiftCardServiceInterface
 
     public function platformOverview(): array;
 
-    public function platformReconciliation(): array;
+    public function platformReconciliation(?int $tenantId = null): array;
 
     public function securityAlerts(): array;
 
