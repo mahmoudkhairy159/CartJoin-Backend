@@ -11,6 +11,8 @@ use Illuminate\Routing\Controller;
 use Illuminate\Support\Facades\Auth;
 use Modules\SettlementPayout\App\Contracts\SettlementPayoutServiceInterface;
 use Modules\SettlementPayout\App\Http\Resources\Admin\Settlement\SettlementCollection;
+use Modules\SettlementPayout\App\Http\Resources\Admin\Settlement\SettlementLineCollection;
+use Modules\SettlementPayout\App\Http\Resources\Admin\Settlement\SettlementResource;
 
 /**
  * Platform-admin cross-tenant settlement reads (REQ-058-018). Access is
@@ -26,6 +28,24 @@ class SettlementController extends Controller
         Auth::setDefaultDriver('admin-api');
         $this->middleware('auth:admin-api');
         $this->middleware('permission:settlements.show-all');
+    }
+
+    public function show(int $settlement): JsonResponse
+    {
+        return $this->successResponse(
+            new SettlementResource($this->service->findSettlementForAdmin($settlement)),
+            __('settlementpayout::app.settlements.retrieved'),
+        );
+    }
+
+    public function lines(Request $request, int $settlement): JsonResponse
+    {
+        return $this->successResponse(
+            new SettlementLineCollection(
+                $this->service->listSettlementLinesForAdmin($settlement, $request->query(), (int) $request->query('per_page', 15)),
+            ),
+            __('settlementpayout::app.settlements.lines-retrieved'),
+        );
     }
 
     public function index(Request $request): JsonResponse

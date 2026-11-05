@@ -86,3 +86,15 @@ T003–T012 → T013–T017 → T018–T025 → T026–T031 → T032–T038. T03
 ## MVP Completion Gate
 
 All T001–T050 are required for the manual MVP. Provider adapters/webhooks, payout attempts, reserves, partial payouts, FX, and reconciliation imports are excluded and must not be silently added during implementation.
+
+## Admin statement drill-down (2026-11-05, explicitly requested)
+
+- [x] Add and bind settlement/line repository contracts and parent-scoped reads.
+- [x] Add central admin service detail/line methods; exact bcmath summary.
+- [x] Add numeric routes, controller actions, admin resources and en/ar messages.
+- [x] Write AdminSettlementLinesTest covering data, permissions, pagination and missing IDs.
+- [x] Confirm existing Modules/SettlementPayout/Tests registration in phpunit.xml.
+- [x] Update API/module docs and Postman collection plus its maintained builder.
+- [x] Format changed PHP with Pint; all 15 PHP files pass php -l.
+- [ ] Execute feature tests: prohibited by the user's task constraints.
+- [ ] Verify runtime route listing: attempted allowed command; boot fails because cartjoin_db is missing (core_configs query). No database setup or further runtime validation performed.

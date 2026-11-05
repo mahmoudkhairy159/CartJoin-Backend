@@ -4,16 +4,20 @@ declare(strict_types=1);
 
 namespace Modules\SettlementPayout\App\Services;
 
+use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\DB;
 use Modules\Commission\App\Contracts\CommissionServiceInterface;
 use Modules\Commission\App\DTOs\CommissionAdjustmentData;
 use Modules\Commission\App\Enums\CommissionAdjustmentType;
+use Modules\SettlementPayout\App\Contracts\SettlementLineRepositoryInterface;
 use Modules\SettlementPayout\App\Contracts\SettlementPayoutServiceInterface;
+use Modules\SettlementPayout\App\Contracts\SettlementRepositoryInterface;
 use Modules\SettlementPayout\App\DTOs\ManualPayoutData;
 use Modules\SettlementPayout\App\DTOs\SettlementApprovalData;
 use Modules\SettlementPayout\App\Enums\PayoutEventProcessingStatus;
 use Modules\SettlementPayout\App\Enums\PayoutEventType;
 use Modules\SettlementPayout\App\Enums\PayoutStatus;
+use Modules\SettlementPayout\App\Enums\SettlementLineType;
 use Modules\SettlementPayout\App\Enums\SettlementStatus;
 use Modules\SettlementPayout\App\Exceptions\DuplicatePayoutReferenceException;
 use Modules\SettlementPayout\App\Exceptions\IneligibleApprovalException;
@@ -24,7 +28,6 @@ use Modules\SettlementPayout\App\Models\PayoutEvent;
 use Modules\SettlementPayout\App\Models\Settlement;
 use Modules\SettlementPayout\App\Repositories\PayoutEventRepository;
 use Modules\SettlementPayout\App\Repositories\PayoutRepository;
-use Modules\SettlementPayout\App\Repositories\SettlementRepository;
 use Modules\SettlementPayout\App\Repositories\TenantVendorSettlementSettingRepository;
 use Modules\SettlementPayout\App\Support\SettlementMath;
 use Modules\SettlementPayout\App\Support\SourceEventKeyBuilder;
@@ -39,12 +42,13 @@ use Modules\Vendor\App\Contracts\VendorPayoutAccountServiceInterface;
 class SettlementPayoutService implements SettlementPayoutServiceInterface
 {
     public function __construct(
-        private readonly SettlementRepository $settlements,
+        private readonly SettlementRepositoryInterface $settlements,
         private readonly PayoutRepository $payouts,
         private readonly PayoutEventRepository $events,
         private readonly TenantVendorSettlementSettingRepository $settings,
         private readonly VendorPayoutAccountServiceInterface $payoutAccounts,
         private readonly CommissionServiceInterface $commission,
+        private readonly SettlementLineRepositoryInterface $lines,
     ) {}
 
     // --- Reads ----------------------------------------------------------
@@ -416,6 +420,44 @@ class SettlementPayoutService implements SettlementPayoutServiceInterface
     }
 
     // --- Admin ops -----------------------------------------------------
+
+    public function findSettlementForAdmin(int $settlementId): Settlement
+    {
+        $statement = $this->settlements->findForAdmin($settlementId, ['vendor.translations', 'currency']);
+        if ($statement === null) {
+            abort(404, __('settlementpayout::app.errors.settlement-not-found'));
+        }
+
+        $summary = [];
+        foreach (SettlementLineType::cases() as $type) {
+            $summary[$type->value] = [
+                'line_type' => $type->value,
+                'line_type_label' => $type->label(),
+                'amount' => '0.00',
+            ];
+        }
+
+        $count = 0;
+        foreach ($this->lines->amountsForSettlement((int) $statement->tenant_id, $settlementId) as $line) {
+            $type = $line->line_type->value;
+            $summary[$type]['amount'] = bcadd($summary[$type]['amount'], (string) $line->amount, 2);
+            $count++;
+        }
+        $statement->setAttribute('lines_count', $count);
+        $statement->setAttribute('lines_summary', array_values($summary));
+
+        return $statement;
+    }
+
+    public function listSettlementLinesForAdmin(int $settlementId, array $filters = [], int $perPage = 15): LengthAwarePaginator
+    {
+        $statement = $this->settlements->findForAdmin($settlementId);
+        if ($statement === null) {
+            abort(404, __('settlementpayout::app.errors.settlement-not-found'));
+        }
+
+        return $this->lines->listForSettlement((int) $statement->tenant_id, $settlementId, $filters, $perPage);
+    }
 
     public function listAllSettlements(array $filters = [], int $perPage = 15, array $with = [])
     {

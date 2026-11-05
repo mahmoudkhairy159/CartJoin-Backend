@@ -30,6 +30,8 @@ class SettlementResource extends JsonResource
             'carry_forward_amount' => (string) $this->carry_forward_amount,
             'status' => $this->status?->value,
             'status_label' => $this->status?->label(),
+            'lines_count' => $this->whenHas('lines_count'),
+            'lines_summary' => $this->whenHas('lines_summary'),
             'calculation_hash' => $this->calculation_hash,
             'closed_at' => $this->closed_at,
             'approved_at' => $this->approved_at,

@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace Modules\SettlementPayout\App\Providers;
 
 use Modules\SettlementPayout\App\Contracts\SettlementGenerationServiceInterface;
+use Modules\SettlementPayout\App\Contracts\SettlementLineRepositoryInterface;
 use Modules\SettlementPayout\App\Contracts\SettlementPayoutServiceInterface;
+use Modules\SettlementPayout\App\Contracts\SettlementRepositoryInterface;
 use Modules\SettlementPayout\App\Contracts\SettlementSettingServiceInterface;
 use Modules\SettlementPayout\App\Repositories\PayoutEventRepository;
 use Modules\SettlementPayout\App\Repositories\PayoutRepository;
@@ -47,11 +49,14 @@ class SettlementPayoutServiceProvider extends ModuleServiceProvider
     }
 
     /**
-     * Bind repositories (concrete-only per project convention) and the public
+     * Bind repository implementations and the public
      * service contracts that sibling/admin/tenant/vendor surfaces consume.
      */
     protected function registerServices(): void
     {
+        $this->app->bind(SettlementRepositoryInterface::class, SettlementRepository::class);
+        $this->app->bind(SettlementLineRepositoryInterface::class, SettlementLineRepository::class);
+
         // Internal repositories — bound so the container can inject them.
         $this->app->bind(TenantVendorSettlementSettingRepository::class);
         $this->app->bind(SettlementRepository::class);

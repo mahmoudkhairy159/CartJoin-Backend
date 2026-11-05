@@ -10494,9 +10494,92 @@
               ]
             }
           }
+        },
+        {
+          "name": "Show Settlement",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{adminUrl}}/v1/settlements/:settlement",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "settlements",
+                ":settlement"
+              ],
+              "variable": [
+                {
+                  "key": "settlement",
+                  "value": "1"
+                }
+              ]
+            },
+            "description": "Permission: settlements.show-all. Cross-tenant statement totals, vendor_name, currency_code, lines_count and lines_summary (all eight line types; amount is a decimal string). Unknown settlement: 404."
+          }
+        },
+        {
+          "name": "List Settlement Lines",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{adminUrl}}/v1/settlements/:settlement/lines",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "settlements",
+                ":settlement",
+                "lines"
+              ],
+              "variable": [
+                {
+                  "key": "settlement",
+                  "value": "1"
+                }
+              ],
+              "query": [
+                {
+                  "key": "lineType",
+                  "value": "1",
+                  "disabled": true
+                },
+                {
+                  "key": "search",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "per_page",
+                  "value": "15",
+                  "disabled": true
+                },
+                {
+                  "key": "page",
+                  "value": "1",
+                  "disabled": true
+                }
+              ]
+            },
+            "description": "Permission: settlements.show-all. Ordered by effective_at then id ascending. per_page defaults to 15, clamped to 1?100. data contains data[] and pagination {total, per_page, current_page, last_page, from, to}. Unknown settlement: 404."
+          }
         }
       ],
-      "description": "Vendor money reconciliation on the admin surface (Modules/SettlementPayout). Guard admin-api;\npermissions: settlements.show-all (list settlements), payouts.reconcile (list payouts),\npayouts.hold (hold AND release). No settlement generation or approval is exposed here — those\nlive on the tenant surface. Admin is global — tenantId/vendorId are filters, not scopes.\n\nSettlement filters (SettlementFilter): search (tenant name/code), status, tenantId, vendorId,\ncurrencyId, settlementNumber, periodFrom, periodTo, dateRange. Ordered by period_end desc;\neager-loads lines. status (SettlementStatus): 1 = Generating, 2 = Closed, 3 = Approved,\n4 = Payout Pending, 5 = Paid, 6 = Disputed, 7 = Failed.\n\nPayout filters (PayoutFilter): search (provider, provider_reference), status, tenantId,\nvendorId, settlementId, currencyId, payoutNumber, transferReference, plus two reconciliation\nhelpers — staleProcessing (hours: payouts stuck in PROCESSING longer than N hours) and\npaidMissingEvidence (flag: pass 1 — paid payouts with no transfer_reference), amountRange,\ndateRange. Ordered by created_at desc; eager-loads settlement. status (PayoutStatus):\n1 = Pending, 2 = Processing, 3 = Held, 4 = Paid, 5 = Failed, 6 = Cancelled. per_page read on\nboth lists (default 15).\n\nHold: reason is required (string, 3-2000). Allowed only from PENDING or PROCESSING — anything\nelse returns 422 invalid-transition; writes hold_reason/held_at/held_by (morph to the admin)\nand records a HELD payout_event. Release takes no body and is allowed only from HELD, moving\nthe payout back to PENDING. Unknown payout id returns 404."
+      "description": "Vendor money reconciliation on the admin surface (Modules/SettlementPayout). Guard admin-api;\npermissions: settlements.show-all (list/detail/lines), payouts.reconcile (list payouts),\npayouts.hold (hold AND release). No settlement generation or approval is exposed here — those\nlive on the tenant surface. Admin is global — tenantId/vendorId are filters, not scopes.\n\nSettlement filters (SettlementFilter): search (tenant name/code), status, tenantId, vendorId,\ncurrencyId, settlementNumber, periodFrom, periodTo, dateRange. Ordered by period_end desc;\neager-loads lines. status (SettlementStatus): 1 = Generating, 2 = Closed, 3 = Approved,\n4 = Payout Pending, 5 = Paid, 6 = Disputed, 7 = Failed.\n\nPayout filters (PayoutFilter): search (provider, provider_reference), status, tenantId,\nvendorId, settlementId, currencyId, payoutNumber, transferReference, plus two reconciliation\nhelpers — staleProcessing (hours: payouts stuck in PROCESSING longer than N hours) and\npaidMissingEvidence (flag: pass 1 — paid payouts with no transfer_reference), amountRange,\ndateRange. Ordered by created_at desc; eager-loads settlement. status (PayoutStatus):\n1 = Pending, 2 = Processing, 3 = Held, 4 = Paid, 5 = Failed, 6 = Cancelled. per_page read on\nboth lists (default 15).\n\nHold: reason is required (string, 3-2000). Allowed only from PENDING or PROCESSING — anything\nelse returns 422 invalid-transition; writes hold_reason/held_at/held_by (morph to the admin)\nand records a HELD payout_event. Release takes no body and is allowed only from HELD, moving\nthe payout back to PENDING. Unknown payout id returns 404."
     },
     {
       "name": "Price Lists & User Groups (cross-tenant oversight)",

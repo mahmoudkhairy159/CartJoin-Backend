@@ -1,0 +1,15 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Modules\SettlementPayout\App\Contracts;
+
+use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use Illuminate\Support\LazyCollection;
+
+interface SettlementLineRepositoryInterface
+{
+    public function listForSettlement(int $tenantId, int $settlementId, array $filters = [], int $perPage = 15): LengthAwarePaginator;
+
+    public function amountsForSettlement(int $tenantId, int $settlementId): LazyCollection;
+}

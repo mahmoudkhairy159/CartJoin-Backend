@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\SettlementPayout\App\Contracts;
 
+use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Modules\SettlementPayout\App\DTOs\ManualPayoutData;
 use Modules\SettlementPayout\App\DTOs\SettlementApprovalData;
 use Modules\SettlementPayout\App\Exceptions\DuplicatePayoutReferenceException;
@@ -87,6 +88,10 @@ interface SettlementPayoutServiceInterface
     public function releaseForAdmin(int $payoutId, string $idempotencyKey, ?int $actorId, ?string $actorType): Payout;
 
     // --- Admin ops -----------------------------------------------------
+
+    public function findSettlementForAdmin(int $settlementId): Settlement;
+
+    public function listSettlementLinesForAdmin(int $settlementId, array $filters = [], int $perPage = 15): LengthAwarePaginator;
 
     public function listAllSettlements(array $filters = [], int $perPage = 15, array $with = []);
 

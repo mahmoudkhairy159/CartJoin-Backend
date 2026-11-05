@@ -18,6 +18,10 @@ use Modules\SettlementPayout\App\Http\Controllers\Admin\SettlementController as 
 */
 
 Route::prefix('v1')->name('admin-api.')->middleware('auth:admin-api')->group(function () {
+    Route::get('settlements/{settlement}', [AdminSettlementController::class, 'show'])
+        ->whereNumber('settlement')->name('settlements.show');
+    Route::get('settlements/{settlement}/lines', [AdminSettlementController::class, 'lines'])
+        ->whereNumber('settlement')->name('settlements.lines.index');
     Route::get('settlements', [AdminSettlementController::class, 'index'])->name('settlements.index');
 
     Route::get('payouts', [AdminPayoutController::class, 'index'])->name('payouts.index');

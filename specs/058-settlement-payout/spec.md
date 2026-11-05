@@ -203,3 +203,11 @@ As a Platform Finance Admin, I can filter held, failed, stale, or evidence-missi
 - `specs/057-commission/`
 - `Modules/Vendor/App/Contracts/VendorPayoutAccountServiceInterface.php`
 - `documentation/business-requirements/finance-admin.md`
+
+## Admin statement drill-down amendment (2026-11-05)
+
+User-authorized extension of REQ-058-018: expose GET /api/admin/v1/settlements/{settlement} and GET /api/admin/v1/settlements/{settlement}/lines, numeric IDs, admin-api and settlements.show-all. Show includes existing totals, vendor name, currency code, lines_count and lines_summary (one entry per enum type, including zero totals). Lines use the existing filter's lineType/search, ascending effective_at/id, pagination default 15 capped at 100, decimal strings, and readable morph source labels. Unknown parents return 404 even when they have no lines. No schema or tenant/vendor behavior changes.
+
+Clarification: the user's detailed contract is unambiguous; no additional clarification required. Summary entries contain line_type, line_type_label and amount; all eight types appear in enum order. Search retains the existing filter semantics (description, settlement number, tenant name/code).
+
+Quality gate: scope, actors, success/error contracts, pagination, money precision and acceptance tests are specified. Implementation is explicitly requested for SettlementPayout; no automatic rollout or issue publication is required by this bounded request.

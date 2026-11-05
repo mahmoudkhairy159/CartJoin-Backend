@@ -6,12 +6,19 @@ namespace Modules\SettlementPayout\App\Repositories;
 
 use Illuminate\Database\Eloquent\Builder;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
+use Modules\SettlementPayout\App\Contracts\SettlementRepositoryInterface;
 use Modules\SettlementPayout\App\Enums\SettlementStatus;
 use Modules\SettlementPayout\App\Models\Settlement;
 use Modules\Vendor\App\Models\TenantVendor;
 
-class SettlementRepository extends CustomBaseRepository
+class SettlementRepository extends CustomBaseRepository implements SettlementRepositoryInterface
 {
+    /** Central admin read; authorization is enforced by the admin controller. */
+    public function findForAdmin(int $id, array $with = []): ?Settlement
+    {
+        return Settlement::query()->with($with)->find($id);
+    }
+
     public function model(): string
     {
         return Settlement::class;

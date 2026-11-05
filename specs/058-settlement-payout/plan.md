@@ -141,3 +141,11 @@ Planning validation is document-only. Human implementation shall run targeted Se
 ## Complexity Tracking
 
 No constitution violations. The settings table and consolidated finance columns are required domain state, not speculative abstraction. Provider-specific tables are intentionally deferred.
+
+## Admin statement drill-down amendment (2026-11-05)
+
+Reuse the admin controller and resource, add service and repository contracts/bindings for central detail and scoped line reads. Resolve the parent through the settlement repository; constrain line queries to its tenant and settlement IDs. Aggregate decimal-cast amounts using streamed rows and bcmath (bounded memory, no SQL/SQLite floating SUM). Return summary through conditional resource attributes so index shape is preserved. Add an admin line resource/collection; reuse existing line filters and ACL.
+
+Constitution check: PASS ? central admin reads are explicitly authorized; tenant/vendor APIs unchanged; module-local controller/service/interface/repository layering, guard/ACL, resources, translations and PHPUnit coverage. No migrations. Validate with PHP lint/Pint and optional route listing only; tests are written but not run per user constraint.
+
+Tasks: add contracts/repository reads; service summary and parent existence check; routes/controller/resources/translations; feature tests; API/module docs and Postman requests; permitted static validation.

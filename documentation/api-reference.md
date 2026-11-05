@@ -1065,7 +1065,7 @@ POST   /payouts/{payout}/release
 ```
 
 > Vendor money reconciliation on the admin surface (Modules/SettlementPayout). Guard admin-api;
-> permissions: settlements.show-all (list settlements), payouts.reconcile (list payouts),
+> permissions: settlements.show-all (list/detail/lines), payouts.reconcile (list payouts),
 > payouts.hold (hold AND release). No settlement generation or approval is exposed here — those
 > live on the tenant surface. Admin is global — tenantId/vendorId are filters, not scopes.
 > 
@@ -1086,6 +1086,48 @@ POST   /payouts/{payout}/release
 > else returns 422 invalid-transition; writes hold_reason/held_at/held_by (morph to the admin)
 > and records a HELD payout_event. Release takes no body and is allowed only from HELD, moving
 > the payout back to PENDING. Unknown payout id returns 404.
+
+
+### Platform admin statement detail and lines
+
+Both endpoints require `auth:admin-api` and `permission:settlements.show-all`.
+They are central, cross-tenant, read-only endpoints; `{settlement}` is numeric.
+Unknown parents return the standard 404 response (including the lines endpoint).
+Missing authentication returns 401; missing permission returns 403.
+
+| Method | Path | Route name | Query |
+|---|---|---|---|
+| GET | `/api/admin/v1/settlements/{settlement}` | `admin-api.settlements.show` | None |
+| GET | `/api/admin/v1/settlements/{settlement}/lines` | `admin-api.settlements.lines.index` | `lineType`, `search`, `per_page`, `page` |
+
+Show returns `{data: Settlement, success: true, statusCode: 200, message: string}`.
+Settlement fields: `id`, `tenant_id`, `vendor_id`, `vendor_name`, `currency_id`,
+`currency_code`, `settlement_number`, `period_start`, `period_end`, `gross_amount`,
+`commission_amount`, `net_amount`, `carry_forward_amount`, `status`, `status_label`,
+`lines_count`, `lines_summary`, `calculation_hash`, `closed_at`, `approved_at`,
+`disputed_at`, `paid_at`, `approval_note`, `dispute_reason`, `failure_reason`,
+`created_at`, `updated_at`.
+
+`lines_summary` is an array of `{line_type: integer, line_type_label: string, amount: string}`,
+with all eight enum values in order: 1 sale, 2 commission, 3 refund, 4 return,
+5 chargeback, 6 fee, 7 manual adjustment, 8 carry forward. Missing types total
+`"0.00"`. These are signed line sums, computed using bcmath, independent of pagination.
+All money fields are decimal strings. Show does not embed the line rows.
+
+Lines return `{data: {data: Line[], pagination: {total, per_page, current_page,
+last_page, from, to}}, success: true, statusCode: 200, message: string}`.
+Line fields: `id`, `settlement_id`, `currency_id`, `currency: {id, code, symbol}`
+(or null if missing), `source_type`, `source_id`, `source_label`, `amount`,
+`line_type`, `line_type_label`, `description`, `effective_at`, `created_at`.
+Currency is eager-loaded; `source_label` uses the morph type's short readable name
+and source ID (e.g. `Order #123`), or null without a source type. Raw `source_type`
+is preserved. Timestamps use the standard model date serialization.
+
+Rows sort by `effective_at ASC, id ASC`. `per_page` defaults to 15 and is clamped
+to 1?100; `page` uses Laravel pagination. `lineType` filters the integer enum;
+`search` retains SettlementLineFilter semantics: description, settlement number,
+or tenant name/code. Other line filters are not accepted by this endpoint.
+An empty statement returns `data: []`, total 0, and null `from`/`to`.
 
 ### Price Lists & User Groups (cross-tenant oversight)
 

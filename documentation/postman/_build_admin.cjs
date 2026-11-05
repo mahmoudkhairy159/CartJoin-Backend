@@ -787,13 +787,15 @@ const collection = {
       'this index. Provider credentials, rate quotes and labels have NO admin surface.'
     ].join('\n')),
     folder('Settlements & Payouts', [
+      item('Show Settlement', req('GET', 'settlements/:settlement', { v: { settlement: '1' }, description: 'Permission: settlements.show-all. Cross-tenant statement totals, vendor_name, currency_code, lines_count and lines_summary (all eight line types; amount is a decimal string). Unknown settlement: 404.' })),
+      item('List Settlement Lines', req('GET', 'settlements/:settlement/lines', { v: { settlement: '1' }, query: [['lineType', '1', true], ['search', '', true], ['per_page', '15', true], ['page', '1', true]], description: 'Permission: settlements.show-all. Ordered by effective_at then id ascending. per_page defaults to 15, clamped to 1?100. data contains data[] and pagination {total, per_page, current_page, last_page, from, to}. Unknown settlement: 404.' })),
       item('List Settlements', req('GET', 'settlements', { query: [['search', '', true], ['status', '', true], ['tenantId', '', true], ['vendorId', '', true], ['currencyId', '', true], ['settlementNumber', '', true], ['periodFrom', '', true], ['periodTo', '', true], ['dateRange', '', true], ['per_page', '15', true]] })),
       item('List Payouts', req('GET', 'payouts', { query: [['search', '', true], ['status', '', true], ['tenantId', '', true], ['vendorId', '', true], ['settlementId', '', true], ['currencyId', '', true], ['payoutNumber', '', true], ['transferReference', '', true], ['staleProcessing', '', true], ['paidMissingEvidence', '', true], ['amountRange', '', true], ['dateRange', '', true], ['per_page', '15', true]] })),
       item('Hold Payout', req('POST', 'payouts/:payout/hold', { v: { payout: '1' }, body: { reason: 'Bank dispute opened, verifying transfer evidence' } })),
       item('Release Payout', req('POST', 'payouts/:payout/release', { v: { payout: '1' } }))
     ], [
       'Vendor money reconciliation on the admin surface (Modules/SettlementPayout). Guard admin-api;',
-      'permissions: settlements.show-all (list settlements), payouts.reconcile (list payouts),',
+      'permissions: settlements.show-all (list/detail/lines), payouts.reconcile (list payouts),',
       'payouts.hold (hold AND release). No settlement generation or approval is exposed here — those',
       'live on the tenant surface. Admin is global — tenantId/vendorId are filters, not scopes.',
       '',

@@ -62,6 +62,7 @@ return [
             'update' => 'Update settlement settings',
         ],
         'settlements' => [
+            'lines-retrieved' => 'Settlement lines retrieved successfully.',
             'show' => 'View settlements',
             'show-all' => 'View all tenants settlements',
             'create' => 'Generate settlements',
