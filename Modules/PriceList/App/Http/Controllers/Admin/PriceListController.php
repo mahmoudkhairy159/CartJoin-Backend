@@ -53,7 +53,10 @@ class PriceListController extends BaseController
 
     protected function indexWith(): array
     {
-        return ['tenant', 'currency'];
+        // `userGroup` feeds the readable user-group name on list rows
+        // (display-only, whenLoaded on the shared resource); `name` is a
+        // plain column on user_groups, so the whole-relation load is safe.
+        return ['tenant', 'currency', 'userGroup'];
     }
 
     protected function indexWithCount(): array

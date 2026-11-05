@@ -15,6 +15,12 @@ class PriceListResource extends JsonResource
             'id' => $this->id,
             'tenant_id' => $this->tenant_id,
             'user_group_id' => $this->user_group_id,
+            // Display-only readable reference — emitted only when the serving
+            // controller eager-loaded `userGroup` (the admin list does).
+            'user_group_name' => $this->whenLoaded(
+                'userGroup',
+                fn () => $this->userGroup?->name,
+            ),
             'name' => $this->name,
             'currency_id' => $this->currency_id,
             'currency_code' => $this->whenLoaded('currency', fn () => $this->currency->code),
