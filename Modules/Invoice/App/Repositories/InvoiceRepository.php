@@ -52,7 +52,14 @@ class InvoiceRepository extends CustomBaseRepository
      */
     public function listGlobal(array $filters = [], int $perPage = 15): LengthAwarePaginator
     {
-        return Invoice::filter($filters)->latest()->paginate($perPage);
+        // Display-only enrichment: the admin list previously shipped bare
+        // user_id/currency_id columns. The base resource reads the buyer name
+        // and the currency code behind whenLoaded, so eager-load them here
+        // (both are plain columns — no translatable access, no N+1).
+        return Invoice::filter($filters)
+            ->with(['user:id,name', 'currency:id,code'])
+            ->latest()
+            ->paginate($perPage);
     }
 
     public function create(array $data): Invoice
