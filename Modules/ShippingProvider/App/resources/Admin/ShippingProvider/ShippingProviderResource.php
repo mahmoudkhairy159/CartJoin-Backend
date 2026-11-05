@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Modules\ShippingProvider\App\resources\Admin\ShippingProvider;
 
 use Illuminate\Http\Resources\Json\JsonResource;
+use Illuminate\Http\Resources\MissingValue;
 use Illuminate\Support\Carbon;
 use Modules\ShippingProvider\App\Models\ProviderRateQuote;
 use Modules\ShippingProvider\App\Models\ShipmentLabel;
@@ -100,6 +101,12 @@ class ShippingProviderResource extends JsonResource
                         ? $label->tenant->name
                         : null,
                     'shipment_id' => $label->shipment_id,
+                    // Readable order reference — present only when the
+                    // controller nested-loaded shipment.order.
+                    'order_number' => $label->relationLoaded('shipment')
+                        && $label->shipment?->relationLoaded('order')
+                        ? $label->shipment?->order?->order_number
+                        : null,
                     'tracking_number' => $label->tracking_number,
                     'created_at' => $label->created_at,
                 ])->values(),
@@ -114,6 +121,10 @@ class ShippingProviderResource extends JsonResource
                         ? $quote->tenant->name
                         : null,
                     'shipment_id' => $quote->shipment_id,
+                    'order_number' => $quote->relationLoaded('shipment')
+                        && $quote->shipment?->relationLoaded('order')
+                        ? $quote->shipment?->order?->order_number
+                        : null,
                     // DECIMAL(10,2) stays a string end-to-end — never a float.
                     'amount' => $quote->amount === null ? null : (string) $quote->amount,
                     'currency_code' => $quote->relationLoaded('currency') && $quote->currency
@@ -128,7 +139,7 @@ class ShippingProviderResource extends JsonResource
 
         return array_filter(
             $payload,
-            fn ($value) => ! $value instanceof \Illuminate\Http\Resources\MissingValue,
+            fn ($value) => ! $value instanceof MissingValue,
         );
     }
 

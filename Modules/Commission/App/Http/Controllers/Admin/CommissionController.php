@@ -37,6 +37,15 @@ class CommissionController extends Controller
     public function index(Request $request): JsonResponse
     {
         $paginator = OrderItemCommission::query()
+            // Display-only enrichment for the admin list: readable vendor and
+            // order references on every row. `vendor_name` is a whenLoaded
+            // field on the shared resource, so the tenant surface — which
+            // loads only `vendor.translations` — keeps its exact shape.
+            ->with([
+                'vendor.translations',
+                'order:id,order_number',
+                'orderItem:id,product_name,variant_name,sku',
+            ])
             ->filter($request->query())
             ->orderByDesc('created_at')
             ->paginate((int) $request->get('per_page', 15));
@@ -84,7 +93,13 @@ class CommissionController extends Controller
 
     public function show(int $commission): JsonResponse
     {
-        $found = OrderItemCommission::find($commission);
+        $found = OrderItemCommission::query()
+            ->with([
+                'vendor.translations',
+                'order:id,order_number',
+                'orderItem:id,product_name,variant_name,sku',
+            ])
+            ->find($commission);
         if (! $found) {
             abort(404, __('commission::app.commissions.not-found'));
         }

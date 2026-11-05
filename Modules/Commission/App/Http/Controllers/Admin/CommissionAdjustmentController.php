@@ -33,6 +33,9 @@ class CommissionAdjustmentController extends Controller
     public function index(Request $request): JsonResponse
     {
         $paginator = CommissionAdjustment::query()
+            // Display-only enrichment: `vendor_name` is a whenLoaded field on
+            // the shared resource, so it stays absent without this load.
+            ->with('vendor.translations')
             ->filter($request->query())
             ->orderByDesc('created_at')
             ->paginate((int) $request->get('per_page', 15));

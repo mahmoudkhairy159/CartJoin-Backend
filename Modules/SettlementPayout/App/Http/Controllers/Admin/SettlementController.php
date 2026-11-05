@@ -33,7 +33,10 @@ class SettlementController extends Controller
         $paginator = $this->service->listAllSettlements(
             $request->query(),
             (int) $request->get('per_page', 15),
-            ['lines'],
+            // Display-only enrichment: the vendor relation feeds the readable
+            // vendor name on list rows (whole relation — Vendor is translatable,
+            // never column-projected).
+            ['lines', 'vendor'],
         );
 
         return $this->successResponse(

@@ -11,6 +11,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Modules\Currency\App\Models\Currency;
+use Modules\Shipping\App\Models\Shipment;
 use Modules\ShippingProvider\App\Filters\ProviderRateQuoteFilter;
 use Modules\Tenant\App\Models\Tenant;
 
@@ -76,5 +77,15 @@ class ProviderRateQuote extends Model
     public function currency(): BelongsTo
     {
         return $this->belongsTo(Currency::class, 'currency_id');
+    }
+
+    /**
+     * Read-only display reference — the admin provider screen renders the
+     * quoted shipment's order number instead of a bare `shipment_id`
+     * (ShipmentLabel carries the same relation).
+     */
+    public function shipment(): BelongsTo
+    {
+        return $this->belongsTo(Shipment::class, 'shipment_id');
     }
 }

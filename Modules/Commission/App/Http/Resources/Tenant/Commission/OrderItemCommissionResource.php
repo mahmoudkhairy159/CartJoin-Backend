@@ -14,7 +14,16 @@ class OrderItemCommissionResource extends JsonResource
             'id' => $this->id,
             'tenant_id' => $this->tenant_id,
             'order_id' => $this->order_id,
+            // Readable order reference — emitted only when the serving
+            // controller eager-loads `order` (the admin surface does).
+            'order_number' => $this->whenLoaded('order', fn () => $this->order?->order_number),
             'order_item_id' => $this->order_item_id,
+            // Checkout-snapshot labels from `order_items` — only when
+            // `orderItem` is eager-loaded (admin surface). Otherwise the
+            // admin UI degrades to the plain `#order_item_id`.
+            'product_name' => $this->whenLoaded('orderItem', fn () => $this->orderItem?->product_name),
+            'variant_name' => $this->whenLoaded('orderItem', fn () => $this->orderItem?->variant_name),
+            'sku' => $this->whenLoaded('orderItem', fn () => $this->orderItem?->sku),
             'vendor_id' => $this->vendor_id,
             'vendor_name' => $this->whenLoaded('vendor', fn () => $this->vendor?->name),
             // Selected column from the tenant CommissionController's

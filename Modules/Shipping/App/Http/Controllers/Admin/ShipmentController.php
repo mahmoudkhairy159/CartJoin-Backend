@@ -53,7 +53,10 @@ class ShipmentController extends BaseController
 
     protected function indexWith(): array
     {
-        return ['tenant', 'shippingMethod', 'vendor', 'events'];
+        // `order` (whole relation — never column-projected) enriches list rows
+        // with a readable order number; the embed's currency/items subsections
+        // stay guarded by relationLoaded() so the list shape stays lean.
+        return ['tenant', 'shippingMethod', 'vendor', 'order', 'events'];
     }
 
     /**

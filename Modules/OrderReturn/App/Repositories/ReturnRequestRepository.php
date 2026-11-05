@@ -155,7 +155,24 @@ class ReturnRequestRepository extends CustomBaseRepository
     public function listGlobal(array $filters = [], int $perPage = 15): LengthAwarePaginator
     {
         // Platform-admin surface only — deliberately unscoped by tenant.
+        //
+        // Display-only enrichment: the admin list previously shipped bare id
+        // columns, forcing the UI to render `#order_id`/`#tenant_id`. The
+        // admin resource reads tenant/order/vendor/currency/customer off the
+        // loaded `order`, so every relation its toArray() touches must be
+        // eager-loaded here (translatable relations loaded whole — never
+        // column-projected) to enrich the rows without an N+1.
         return ReturnRequest::filter($filters)
+            ->with([
+                // Astrotomic translations are loaded explicitly — on a list,
+                // the translatable name accessors would otherwise issue one
+                // lazy query per row per model.
+                'tenant.translations',
+                'order',
+                'order.vendor.translations',
+                'order.currency.translations',
+                'order.user',
+            ])
             ->latest()
             ->paginate($perPage);
     }

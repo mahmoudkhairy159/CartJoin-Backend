@@ -79,6 +79,17 @@ class UserController extends BaseController
         return __('user::app.users.updated-successfully');
     }
 
+    /**
+     * The resource's `created_by`/`updated_by` blocks are `whenLoaded`-guarded,
+     * so without this override the admin detail screen has no readable
+     * "who touched this account" trail. The morph relations resolve in one
+     * query each, on this single-model read only.
+     */
+    protected function showWith(): array
+    {
+        return ['tenant', 'createdBy', 'updatedBy'];
+    }
+
     protected function deletedMessage(): string
     {
         return __('user::app.users.deleted-successfully');

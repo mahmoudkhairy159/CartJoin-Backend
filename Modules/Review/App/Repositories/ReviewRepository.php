@@ -175,7 +175,13 @@ class ReviewRepository extends CustomBaseRepository
     public function listGlobal(array $filters = [], int $perPage = 15): LengthAwarePaginator
     {
         // Platform-admin surface only — deliberately unscoped by tenant.
+        //
+        // Display-only enrichment: the admin list previously shipped bare
+        // product_id/user_id columns. `ReviewResource` reads the names behind
+        // whenLoaded, so eager-load them here (product name is
+        // Astrotomic-translatable — translations ride along; user is plain).
         return Review::filter($filters)
+            ->with(['product.translations', 'user:id,name'])
             ->latest()
             ->paginate($perPage);
     }

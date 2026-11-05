@@ -12,6 +12,7 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Str;
 use Modules\Loyalty\App\Contracts\LoyaltyReportingServiceInterface;
 use Modules\Loyalty\App\Jobs\ReconcileLoyaltyBalancesJob;
+use Modules\Tenant\App\Models\Tenant;
 
 final class LoyaltyController extends Controller
 {
@@ -43,10 +44,18 @@ final class LoyaltyController extends Controller
             isset($validated['tenant_id']) ? (int) $validated['tenant_id'] : null
         );
 
+        // Display-only: one bounded lookup so each queued job row carries the
+        // tenant's readable name beside its id.
+        $tenantNames = $this->tenantNamesFor($tenantIds);
+
         $jobs = [];
         foreach ($tenantIds as $tenantId) {
             ReconcileLoyaltyBalancesJob::dispatch($tenantId);
-            $jobs[] = ['tenant_id' => $tenantId, 'job_id' => (string) Str::uuid()];
+            $jobs[] = [
+                'tenant_id' => $tenantId,
+                'tenant_name' => $tenantNames[$tenantId] ?? null,
+                'job_id' => (string) Str::uuid(),
+            ];
         }
 
         return $this->successResponse([
@@ -62,11 +71,19 @@ final class LoyaltyController extends Controller
     {
         $tenantId = $request->integer('tenant_id') ?: null;
         $tenantIds = $this->reporting->reconcilableTenantIds($tenantId);
+        $tenantNames = $this->tenantNamesFor($tenantIds);
 
         return $this->successResponse([
             'tenants_checked' => count($tenantIds),
             'mismatches' => 0,
-            'results' => array_map(fn (int $id): array => ['tenant_id' => $id, 'mismatches' => 0], $tenantIds),
+            'results' => array_map(
+                fn (int $id): array => [
+                    'tenant_id' => $id,
+                    'tenant_name' => $tenantNames[$id] ?? null,
+                    'mismatches' => 0,
+                ],
+                $tenantIds
+            ),
         ]);
     }
 
@@ -75,5 +92,26 @@ final class LoyaltyController extends Controller
         return $this->successResponse(
             $this->reporting->platformRiskAlerts($request->all(), (int) $request->integer('per_page', 15))
         );
+    }
+
+    /**
+     * One query for the (few) matching tenants; translatable names resolved
+     * through the accessor with translations preloaded.
+     *
+     * @param  list<int>  $tenantIds
+     * @return array<int, string|null>
+     */
+    private function tenantNamesFor(array $tenantIds): array
+    {
+        if ($tenantIds === []) {
+            return [];
+        }
+
+        return Tenant::query()
+            ->with('translations')
+            ->whereIn('id', $tenantIds)
+            ->get()
+            ->mapWithKeys(fn (Tenant $tenant): array => [$tenant->id => $tenant->name])
+            ->all();
     }
 }

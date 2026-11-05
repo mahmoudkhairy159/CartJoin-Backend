@@ -14,6 +14,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\MorphTo;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use Illuminate\Support\Facades\Hash;
@@ -172,6 +173,23 @@ class User extends Authenticatable implements JWTSubject
     public function tenant()
     {
         return $this->belongsTo(Tenant::class);
+    }
+
+    /**
+     * Audit morphs (nullableMorphs('created_by')/('updated_by') on the users
+     * table). Read-only display relations for the admin detail screen —
+     * `UserResource` serializes them behind `whenLoaded`. Typically an Admin
+     * or TenantAdmin; the resource emits a snake_cased `type` basename so
+     * clients never see the raw PHP FQCN.
+     */
+    public function createdBy(): MorphTo
+    {
+        return $this->morphTo();
+    }
+
+    public function updatedBy(): MorphTo
+    {
+        return $this->morphTo();
     }
 
     /**

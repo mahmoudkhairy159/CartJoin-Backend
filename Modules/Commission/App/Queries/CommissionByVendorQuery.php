@@ -6,6 +6,7 @@ namespace Modules\Commission\App\Queries;
 
 use Illuminate\Support\Facades\DB;
 use Modules\Commission\App\Support\CommissionMath;
+use Modules\Vendor\App\Models\Vendor;
 
 /**
  * Commission grouped by vendor for a tenant.
@@ -31,8 +32,20 @@ final class CommissionByVendorQuery
             $query->whereBetween('created_at', [$from, $to]);
         }
 
-        return $query->get()->map(fn ($row): array => [
+        $rows = $query->get();
+
+        // Display-only enrichment: one bounded lookup for the (few) vendors in
+        // the result set, so report rows carry a readable vendor name instead
+        // of a bare `vendor_id`. `null` when the vendor row is gone.
+        $vendorNames = Vendor::query()
+            ->whereIn('id', $rows->pluck('vendor_id'))
+            ->with('translations')
+            ->get()
+            ->mapWithKeys(fn (Vendor $vendor): array => [$vendor->id => $vendor->name]);
+
+        return $rows->map(fn ($row): array => [
             'vendor_id' => $row->vendor_id,
+            'vendor_name' => $vendorNames[$row->vendor_id] ?? null,
             'commission_count' => (int) $row->commission_count,
             'gross_commission' => CommissionMath::normalizeScale($row->gross_commission),
             'gross_base' => CommissionMath::normalizeScale($row->gross_base),

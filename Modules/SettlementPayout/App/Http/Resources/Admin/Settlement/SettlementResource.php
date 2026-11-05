@@ -14,6 +14,9 @@ class SettlementResource extends JsonResource
             'id' => $this->id,
             'tenant_id' => $this->tenant_id,
             'vendor_id' => $this->vendor_id,
+            // Readable vendor reference — absent unless the controller
+            // eager-loaded the (translatable) vendor relation.
+            'vendor_name' => $this->whenLoaded('vendor', fn () => $this->vendor?->name),
             'currency_id' => $this->currency_id,
             'settlement_number' => $this->settlement_number,
             'period_start' => $this->period_start,
