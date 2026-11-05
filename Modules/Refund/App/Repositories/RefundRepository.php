@@ -6,6 +6,7 @@ namespace Modules\Refund\App\Repositories;
 
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
 use Modules\Refund\App\Enums\RefundStatus;
 use Modules\Refund\App\Models\Refund;
@@ -37,10 +38,41 @@ class RefundRepository extends CustomBaseRepository
             ->first();
     }
 
+    /**
+     * Every relation the platform-admin show screen names is eager-loaded here
+     * — the controller must NOT re-`load()` on top of this, or the same rows
+     * are fetched twice.
+     *
+     * `tenant` and `order.vendor` are loaded whole (plus `translations`)
+     * rather than column-projected: both `name`s are Astrotomic-translatable
+     * attributes living in a side table, so a `tenant:id,name` style select
+     * would resolve to nothing. `tenants.code` / `vendors.slug` are plain
+     * columns and stay available as stable fallbacks.
+     *
+     * The invoice is reached through the order (`orders.invoice_id`, which is
+     * NULLABLE) — there is no `refunds.invoice_id`; see `Refund::invoice()`.
+     */
     public function findGlobal(int $id): ?Refund
     {
         return Refund::query()
-            ->with(['items', 'statusHistory'])
+            ->with([
+                'order',
+                'order.invoice',
+                'order.user',
+                'order.vendor',
+                'order.vendor.translations',
+                'payment',
+                'tenant',
+                'tenant.translations',
+                'currency',
+                'initiatedBy',
+                'settledBy',
+                'withdrawnBy',
+                'items',
+                'items.orderItem',
+                'statusHistory',
+                'statusHistory.changedBy',
+            ])
             ->find($id);
     }
 
@@ -48,9 +80,17 @@ class RefundRepository extends CustomBaseRepository
     {
         // Platform-admin surface only — deliberately unscoped by tenant.
         // `currency` rides along so rows can render the currency code without
-        // N+1 lookups; the resource embeds it conditionally (whenLoaded).
+        // N+1 lookups; `order` so rows can render the human order number
+        // instead of a raw id, and `tenant` so the owning-tenant column has a
+        // name (translatable → loaded whole, never column-projected). The
+        // resource embeds each conditionally (whenLoaded).
         return Refund::query()
-            ->with('currency:id,code,symbol')
+            ->with([
+                'currency:id,code,symbol',
+                'order:id,order_number',
+                'tenant',
+                'tenant.translations',
+            ])
             ->filter($filters)
             ->latest()
             ->paginate($perPage);
@@ -127,6 +167,9 @@ class RefundRepository extends CustomBaseRepository
     public function listForVendor(int $vendorId, int $tenantId, array $filters = [], int $perPage = 15): LengthAwarePaginator
     {
         return $this->whereOwnedByVendor($vendorId, $tenantId)
+            // Resolves RefundResource's `currency` embed. A belongsTo, so it
+            // costs one query for the whole page, not one per row.
+            ->with('currency')
             ->filter($filters)
             ->latest()
             ->paginate($perPage);
@@ -135,6 +178,7 @@ class RefundRepository extends CustomBaseRepository
     public function findForVendor(int $vendorId, int $tenantId, int $refundId): ?Refund
     {
         return $this->whereOwnedByVendor($vendorId, $tenantId)
+            ->with('currency')
             ->where('id', $refundId)
             ->first();
     }
@@ -150,7 +194,47 @@ class RefundRepository extends CustomBaseRepository
      */
     public function loadVendorItems(Refund $refund, int $vendorId, int $tenantId): Refund
     {
-        return $refund->load(['items' => function ($query) use ($vendorId, $tenantId): void {
+        return $refund->load($this->vendorItemsRelation($vendorId, $tenantId));
+    }
+
+    /**
+     * Collection-wide counterpart of {@see loadVendorItems()}.
+     *
+     * Loading a paginated page row-by-row costs one `refund_items` query per
+     * refund (N+1); `EloquentCollection::load()` issues exactly ONE for the
+     * whole page with the same vendor constraint, so a vendor-facing list of
+     * 15 refunds now costs 2 queries instead of 16. The scoping is identical
+     * — the constraint closure is shared, never duplicated.
+     *
+     * @param  EloquentCollection<int, Refund>  $refunds
+     * @return EloquentCollection<int, Refund>
+     */
+    public function loadVendorItemsForCollection(
+        EloquentCollection $refunds,
+        int $vendorId,
+        int $tenantId,
+    ): EloquentCollection {
+        return $refunds->load($this->vendorItemsRelation($vendorId, $tenantId));
+    }
+
+    /**
+     * The vendor-owned `items` eager-load spec, constrained by the same
+     * `order_items.vendor_id` (with legacy `products.vendor_id` fallback) hop
+     * that {@see whereOwnedByVendor()} uses.
+     *
+     * @return array<string, \Closure>
+     */
+    protected function vendorItemsRelation(int $vendorId, int $tenantId): array
+    {
+        return [
+            // Resolves the product snapshot (`product_id`/`product_name`/
+            // `variant_name`/`sku`) that `RefundResource` reads off each line,
+            // so a refund row names the goods instead of rendering "#4711".
+            // Nested under the constrained `items` below, so it widens no
+            // scope: only the vendor's own lines are ever loaded, and only
+            // their order items are reached.
+            'items.orderItem',
+            'items' => function ($query) use ($vendorId, $tenantId): void {
             $query->whereIn('order_item_id', function ($sub) use ($vendorId, $tenantId): void {
                 $sub->select('order_items.id')
                     ->from('order_items')
@@ -164,7 +248,7 @@ class RefundRepository extends CustomBaseRepository
                     })
                     ->where('order_items.tenant_id', $tenantId);
             });
-        }]);
+        }];
     }
 
     public function listForUser(int $userId, int $tenantId, array $filters = [], int $perPage = 15): LengthAwarePaginator

@@ -41,7 +41,7 @@ use Modules\Vendor\App\Models\Vendor;
  * precedent — see `VendorReturnRecommendation`'s own doc comment, which
  * calls out that a vendor's verdict is advisory-only for exactly this
  * reason). So this seeder attributes `approved_by` to the showcase tenant's
- * own `TenantAdmin` (first admin on `TEN006`, resolved by natural key),
+ * own `TenantAdmin` (first admin on `TEN001`, resolved by natural key),
  * never the vendor.
  */
 class ShowcaseReturnSeeder extends Seeder

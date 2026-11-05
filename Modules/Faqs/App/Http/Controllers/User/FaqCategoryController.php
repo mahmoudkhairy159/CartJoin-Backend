@@ -27,8 +27,9 @@ class FaqCategoryController extends Controller
         $this->guard = 'user-api';
 
         Auth::setDefaultDriver($this->guard);
-
-        $this->middleware('auth:'.$this->guard);
+        // No auth middleware — storefront browsing is public (guests allowed),
+        // matching the Storefront module's contract. The guard stays the
+        // default driver so authenticated calls still resolve their tenant.
     }
 
     protected function resolvedTenantId(): int

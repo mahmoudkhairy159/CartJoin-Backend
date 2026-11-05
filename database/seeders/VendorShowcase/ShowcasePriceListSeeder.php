@@ -19,7 +19,7 @@ use Modules\Vendor\App\Models\Vendor;
 /**
  * `price_lists`/`price_list_items` have no vendor-scoping column at all
  * (schema is tenant + `user_group_id` only), and `PriceListSeeder`'s
- * generic "EGP Wholesale 2026" list for TEN006 only ever covers that
+ * generic "EGP Wholesale 2026" list for TEN001 only ever covers that
  * tenant's *first* 8 variants by id — the showcase catalog's variants are
  * created after every other seeded product, so none of them land in that
  * window. This seeder adds a dedicated wholesale-buyer price list scoped

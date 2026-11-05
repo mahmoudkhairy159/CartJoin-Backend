@@ -18,6 +18,12 @@ class SettlementResource extends JsonResource
             'id' => $this->id,
             'vendor_id' => $this->vendor_id,
             'currency_id' => $this->currency_id,
+            'currency' => $this->whenLoaded('currency', fn () => $this->currency ? [
+                'id' => $this->currency->id,
+                'name' => $this->currency->name,
+                'code' => $this->currency->code,
+                'symbol' => $this->currency->symbol,
+            ] : null),
             'settlement_number' => $this->settlement_number,
             'period_start' => $this->period_start,
             'period_end' => $this->period_end,

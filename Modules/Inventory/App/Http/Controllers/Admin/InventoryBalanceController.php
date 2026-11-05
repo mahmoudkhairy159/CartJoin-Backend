@@ -26,6 +26,10 @@ class InventoryBalanceController extends Controller
         $filters = $request->only(['search', 'tenantId', 'variantId', 'locationId', 'lowStock', 'vendorId', 'productId']);
 
         $balances = InventoryBalance::filter($filters)
+            // Readable Variant/Location columns: the FE has no variant or
+            // location list feature to resolve bare ids against, so the rows
+            // carry their labels (variant → product name for the title).
+            ->with(['variant.product', 'location'])
             ->paginate($request->input('perPage', 15));
 
         return $this->successResponse(new InventoryBalanceCollection($balances));

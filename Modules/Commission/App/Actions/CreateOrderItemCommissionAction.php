@@ -137,16 +137,44 @@ final class CreateOrderItemCommissionAction
     }
 
     /**
-     * Resolve the product's category for category-scoped rules, tolerating
-     * products without a category column.
+     * Resolve the product's category for category-scoped rules.
+     *
+     * This previously read `$product->category_id`, a column that does not
+     * exist — products associate to categories through the many-to-many
+     * `product_category` pivot. Because the read was null-coalesced it failed
+     * silently rather than erroring, so `$categoryId` was **always null** and
+     * every category-scoped commission rule silently fell through to the
+     * vendor/tenant/default rate instead of matching.
+     *
+     * `CommissionRuleResolver` takes a single category, so we pick one
+     * deterministically: the pivot row flagged `is_primary` (which
+     * `ProductService::syncCategories()` sets on the first category of the
+     * submitted list), falling back to the lowest `category_id` for products
+     * imported or seeded without the flag. Same precedence as
+     * `CommissionByCategoryQuery`, so the rate a line was charged and the
+     * bucket it reports under always agree.
+     *
+     * Read straight off the pivot rather than through `$product->categories`:
+     * one indexed lookup, and it does not depend on the relation having been
+     * eager-loaded by the caller.
      */
     private function categoryIdOf($product): ?int
     {
         if ($product === null) {
             return null;
         }
-        $id = $product->category_id ?? null;
 
-        return $id === null ? null : (int) $id;
+        $productId = $product->getKey();
+        if ($productId === null) {
+            return null;
+        }
+
+        $categoryId = DB::table('product_category')
+            ->where('product_id', $productId)
+            ->orderByDesc('is_primary')
+            ->orderBy('category_id')
+            ->value('category_id');
+
+        return $categoryId === null ? null : (int) $categoryId;
     }
 }

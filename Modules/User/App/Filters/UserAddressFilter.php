@@ -44,4 +44,9 @@ class UserAddressFilter extends ModelFilter
     {
         return $this->where('type', $type);
     }
+
+    public function tenantId($id): static
+    {
+        return $this->where('tenant_id', $id);
+    }
 }

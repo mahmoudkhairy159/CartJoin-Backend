@@ -15,6 +15,18 @@ class InventoryBalanceResource extends JsonResource
             'tenant_id' => $this->tenant_id,
             'variant_id' => $this->variant_id,
             'location_id' => $this->location_id,
+            // Readable labels for the admin list — the FE has no variant or
+            // location list feature to resolve the bare ids against.
+            'variant_label' => $this->whenLoaded('variant', fn () => $this->variant ? [
+                'id' => $this->variant->id,
+                'sku' => $this->variant->sku,
+                'product_name' => $this->variant->product?->name,
+            ] : null),
+            'location_label' => $this->whenLoaded('location', fn () => $this->location ? [
+                'id' => $this->location->id,
+                'code' => $this->location->code,
+                'name' => $this->location->name,
+            ] : null),
             'on_hand' => $this->on_hand,
             'reserved' => $this->reserved,
             'available' => $this->available,

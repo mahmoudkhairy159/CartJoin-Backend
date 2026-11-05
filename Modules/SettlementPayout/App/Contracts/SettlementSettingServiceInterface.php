@@ -13,9 +13,9 @@ use Modules\SettlementPayout\App\Models\TenantVendorSettlementSetting;
  */
 interface SettlementSettingServiceInterface
 {
-    public function get(int $tenantId, int $vendorId): ?TenantVendorSettlementSetting;
+    public function get(int $tenantId, int $vendorId, array $with = []): ?TenantVendorSettlementSetting;
 
-    public function listForTenant(int $tenantId, array $filters = [], int $perPage = 15);
+    public function listForTenant(int $tenantId, array $filters = [], int $perPage = 15, array $with = []);
 
     /**
      * Create or update the schedule for one tenant/vendor relationship.

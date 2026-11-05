@@ -21,7 +21,6 @@ class ExportVendorStatementJob implements ShouldQueue
 {
     use Dispatchable, InteractsWithQueue, Queueable, SerializesModels, TenantAwareJob;
 
-
     public function __construct(
         public readonly int $tenantId,
         public readonly int $vendorId,

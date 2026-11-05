@@ -11,7 +11,7 @@ use Illuminate\Routing\Controller;
 use Illuminate\Support\Facades\Auth;
 use Modules\Payment\App\Contracts\PaymentServiceInterface;
 use Modules\Payment\App\Http\Resources\Admin\Payment\PaymentCollection;
-use Modules\Payment\App\Http\Resources\Admin\Payment\PaymentResource;
+use Modules\Payment\App\Http\Resources\Admin\Payment\PaymentDetailResource;
 
 class PaymentController extends Controller
 {
@@ -48,11 +48,15 @@ class PaymentController extends Controller
 
     /**
      * Display the specified payment (cross-tenant read).
+     *
+     * Uses the richer {@see PaymentDetailResource}; the plain
+     * {@see PaymentResource} stays the shape for lists and for the copies
+     * embedded in `OrderResource`.
      */
     public function show(int $payment): JsonResponse
     {
         return $this->successResponse(
-            new PaymentResource($this->paymentService->getPaymentGlobal($payment))
+            new PaymentDetailResource($this->paymentService->getPaymentGlobal($payment))
         );
     }
 }

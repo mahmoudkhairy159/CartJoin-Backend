@@ -96,6 +96,53 @@ class TenantAuthTest extends TestCase
     }
 
     /**
+     * A granted session stamps the sign-in history the dashboard renders:
+     * `last_login_at` set, the failed-attempt counters cleared.
+     */
+    public function test_successful_login_stamps_last_login_at_and_clears_failure_counters(): void
+    {
+        $this->tenantAdmin->forceFill([
+            'login_attempts' => 3,
+            'last_failed_login_at' => now()->subHour(),
+        ])->save();
+
+        $this->postJson('/api/tenant/v1/auth/login', [
+            'identity' => $this->tenantAdmin->email,
+            'password' => self::VALID_PASSWORD,
+        ])->assertOk();
+
+        $fresh = $this->tenantAdmin->fresh();
+
+        $this->assertNotNull($fresh->last_login_at);
+        $this->assertSame(0, (int) $fresh->login_attempts);
+        $this->assertNull($fresh->last_failed_login_at);
+    }
+
+    /**
+     * A rejected post-auth gate (inactive account) must neither stamp
+     * `last_login_at` nor wipe the failed-attempt history.
+     */
+    public function test_inactive_account_login_does_not_stamp_last_login_at(): void
+    {
+        $this->tenantAdmin->forceFill([
+            'is_active' => 0,
+            'login_attempts' => 3,
+            'last_failed_login_at' => now()->subHour(),
+        ])->save();
+
+        $this->postJson('/api/tenant/v1/auth/login', [
+            'identity' => $this->tenantAdmin->email,
+            'password' => self::VALID_PASSWORD,
+        ])->assertStatus(403);
+
+        $fresh = $this->tenantAdmin->fresh();
+
+        $this->assertNull($fresh->last_login_at);
+        $this->assertSame(3, (int) $fresh->login_attempts);
+        $this->assertNotNull($fresh->last_failed_login_at);
+    }
+
+    /**
      * REQ-026-001 — a nonexistent identity no longer produces a distinct 422
      * validation error from the removed `DB::table()->exists()` pre-check.
      */

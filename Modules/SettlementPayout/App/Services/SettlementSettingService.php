@@ -23,14 +23,14 @@ class SettlementSettingService implements SettlementSettingServiceInterface
         private readonly SettlementPeriodResolver $resolver,
     ) {}
 
-    public function get(int $tenantId, int $vendorId): ?TenantVendorSettlementSetting
+    public function get(int $tenantId, int $vendorId, array $with = []): ?TenantVendorSettlementSetting
     {
-        return $this->settings->findForRelationship($tenantId, $vendorId);
+        return $this->settings->findForRelationship($tenantId, $vendorId, $with);
     }
 
-    public function listForTenant(int $tenantId, array $filters = [], int $perPage = 15)
+    public function listForTenant(int $tenantId, array $filters = [], int $perPage = 15, array $with = [])
     {
-        return $this->settings->listForTenant($tenantId, $filters, $perPage);
+        return $this->settings->listForTenant($tenantId, $filters, $perPage, $with);
     }
 
     public function upsert(int $tenantId, int $vendorId, array $data): TenantVendorSettlementSetting

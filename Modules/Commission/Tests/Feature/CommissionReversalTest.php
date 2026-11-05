@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace Modules\Commission\Tests\Feature;
 
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Modules\Commission\App\Actions\CreateOrderItemCommissionAction;
 use Modules\Commission\App\Actions\CreateCommissionAdjustmentAction;
+use Modules\Commission\App\Actions\CreateOrderItemCommissionAction;
 use Modules\Commission\App\Actions\ReverseCommissionAction;
 use Modules\Commission\App\DTOs\CommissionAdjustmentData;
 use Modules\Commission\App\Enums\CommissionAdjustmentType;
@@ -169,9 +169,13 @@ class CommissionReversalTest extends TestCase
         $refund = $this->makeRefund($order, $item, '100.00');
         $this->reverseAction->execute($refund);
 
-        $totalReversed = (string) CommissionAdjustment::where('order_item_commission_id', $commission->id)
+        // `SUM()` over a DECIMAL does not carry the column's scale on every
+        // driver: MySQL answers '-10.00', SQLite answers '-10'. Normalise to
+        // two places so the assertion pins the *value* rather than whichever
+        // engine the suite happens to be running on.
+        $totalReversed = bcadd((string) CommissionAdjustment::where('order_item_commission_id', $commission->id)
             ->whereIn('type', [CommissionAdjustmentType::REFUND->value, CommissionAdjustmentType::RETURN->value])
-            ->sum('amount');
+            ->sum('amount'), '0', 2);
 
         $this->assertSame('-10.00', $totalReversed);
     }

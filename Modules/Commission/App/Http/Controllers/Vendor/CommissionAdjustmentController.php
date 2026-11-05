@@ -39,6 +39,9 @@ class CommissionAdjustmentController extends Controller
         $paginator = CommissionAdjustment::where('tenant_id', $this->resolvedTenantId())
             ->where('vendor_id', $this->resolvedVendorId())
             ->filter($request->query())
+            // Resolves the resource's `currency` embed — a belongsTo, so one
+            // query for the whole page rather than one per row.
+            ->with('currency')
             ->orderByDesc('created_at')
             ->paginate((int) $request->get('per_page', 15));
 

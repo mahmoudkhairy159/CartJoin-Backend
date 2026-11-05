@@ -111,6 +111,10 @@ class ReturnRequestRepository extends CustomBaseRepository
     public function listForVendor(int $vendorId, int $tenantId, array $filters = [], int $perPage = 15): LengthAwarePaginator
     {
         return $this->whereOwnedByVendor($vendorId, $tenantId)
+            // Resolves the Vendor ReturnRequestResource's `order` embed so the
+            // list shows an order NUMBER instead of "#123". A belongsTo, so it
+            // costs one query for the whole page, not one per row.
+            ->with('order')
             ->filter($filters)
             ->latest()
             ->paginate($perPage);
@@ -119,6 +123,7 @@ class ReturnRequestRepository extends CustomBaseRepository
     public function findForVendor(int $vendorId, int $tenantId, int $id): ?ReturnRequest
     {
         return $this->whereOwnedByVendor($vendorId, $tenantId)
+            ->with('order')
             ->where('id', $id)
             ->first();
     }
@@ -140,13 +145,34 @@ class ReturnRequestRepository extends CustomBaseRepository
                     ->where('products.vendor_id', $vendorId)
                     ->where('order_items.tenant_id', $tenantId);
             });
-        }, 'shipments']);
+            // The purchase snapshot behind each line (product_id,
+            // product_name, variant_name, sku). Nested under the CONSTRAINED
+            // `items` above, so it only ever resolves lines this vendor owns —
+            // it widens no scope. One extra query for the whole set.
+        }, 'items.orderItem', 'shipments']);
     }
 
     public function listGlobal(array $filters = [], int $perPage = 15): LengthAwarePaginator
     {
         // Platform-admin surface only — deliberately unscoped by tenant.
+        //
+        // Display-only enrichment: the admin list previously shipped bare id
+        // columns, forcing the UI to render `#order_id`/`#tenant_id`. The
+        // admin resource reads tenant/order/vendor/currency/customer off the
+        // loaded `order`, so every relation its toArray() touches must be
+        // eager-loaded here (translatable relations loaded whole — never
+        // column-projected) to enrich the rows without an N+1.
         return ReturnRequest::filter($filters)
+            ->with([
+                // Astrotomic translations are loaded explicitly — on a list,
+                // the translatable name accessors would otherwise issue one
+                // lazy query per row per model.
+                'tenant.translations',
+                'order',
+                'order.vendor.translations',
+                'order.currency.translations',
+                'order.user',
+            ])
             ->latest()
             ->paginate($perPage);
     }

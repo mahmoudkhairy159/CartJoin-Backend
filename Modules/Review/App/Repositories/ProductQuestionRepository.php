@@ -78,6 +78,7 @@ class ProductQuestionRepository extends CustomBaseRepository
     public function findForVendor(int $vendorId, int $tenantId, int $questionId): ?ProductQuestion
     {
         return $this->whereOwnedByVendor($vendorId, $tenantId)
+            ->with(['answers', 'product'])
             ->where('id', $questionId)
             ->first();
     }
@@ -85,6 +86,10 @@ class ProductQuestionRepository extends CustomBaseRepository
     public function listForVendor(int $vendorId, int $tenantId, array $filters = [], int $perPage = 15): LengthAwarePaginator
     {
         return $this->whereOwnedByVendor($vendorId, $tenantId)
+            // `answers` drives the answered / awaiting-answer state the vendor
+            // works this queue by; `product` names the row. One extra query
+            // each for the whole page.
+            ->with(['answers', 'product'])
             ->filter($filters)
             ->latest()
             ->paginate($perPage);

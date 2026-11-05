@@ -53,8 +53,6 @@ class AuthService implements AuthServiceInterface
             throw new Exception(__('auth::app.vendor.login.invalid-credentials'), 401);
         }
 
-        $vendorAdmin->update(['login_attempts' => 0, 'last_failed_login_at' => null]);
-
         if ($vendorAdmin->blocked) {
             Auth::guard($this->guard)->logout();
             throw new Exception(__('auth::app.vendor.login.account-blocked'), 400);
@@ -64,6 +62,16 @@ class AuthService implements AuthServiceInterface
             Auth::guard($this->guard)->logout();
             throw new Exception(__('auth::app.vendor.login.account-inactive'), 403);
         }
+
+        // Persist success-side counters only after every post-auth gate
+        // passes — otherwise a 400/403 rejection would wipe failed-attempt
+        // history and stamp last_login_at for a session that was never
+        // granted.
+        $vendorAdmin->update([
+            'last_login_at' => now(),
+            'login_attempts' => 0,
+            'last_failed_login_at' => null,
+        ]);
 
         return [
             'vendor_admin' => $vendorAdmin,

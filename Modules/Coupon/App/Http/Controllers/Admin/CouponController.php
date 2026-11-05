@@ -83,7 +83,10 @@ class CouponController extends BaseController
 
     protected function showWith(): array
     {
-        return ['tenant', 'currency', 'products', 'categories'];
+        // Product/category names are Astrotomic-translatable — the resource's
+        // restricted_* name lists need the translations loaded with the
+        // relations, never a column projection.
+        return ['tenant', 'currency', 'products.translations', 'categories.translations'];
     }
 
     protected function showWithCount(): array

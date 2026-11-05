@@ -13,6 +13,7 @@ Route::prefix('v1')->name('vendor-api.')->group(function () {
 
     // Adjustments
     Route::controller(InventoryAdjustmentController::class)->name('inventory.adjustments.')->prefix('/inventory/adjustments')->group(function () {
+        Route::get('/', 'index')->name('index');
         Route::post('/', 'store')->name('store');
     });
 

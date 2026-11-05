@@ -47,7 +47,10 @@ class CommissionController extends Controller
         $paginator = OrderItemCommission::where('tenant_id', $tenantId)
             ->where('vendor_id', $vendorId)
             ->filter($request->query())
-            ->with('adjustments')
+            // `order`/`orderItem`/`currency` resolve the resource's order
+            // label, product-identity and currency embeds. All three are
+            // belongsTo, so they cost one query each for the whole page.
+            ->with(['adjustments', 'order', 'orderItem', 'currency'])
             ->orderByDesc('created_at')
             ->paginate((int) $request->get('per_page', 15));
 
@@ -65,7 +68,7 @@ class CommissionController extends Controller
         $found = OrderItemCommission::where('id', $commission)
             ->where('tenant_id', $tenantId)
             ->where('vendor_id', $vendorId)
-            ->with('adjustments')
+            ->with(['adjustments', 'order', 'orderItem', 'currency'])
             ->first();
 
         // 404, not 403 — cross-vendor ids must not leak existence.

@@ -18,6 +18,12 @@ class SettlementLineResource extends JsonResource
             'id' => $this->id,
             'settlement_id' => $this->settlement_id,
             'currency_id' => $this->currency_id,
+            'currency' => $this->whenLoaded('currency', fn () => $this->currency ? [
+                'id' => $this->currency->id,
+                'name' => $this->currency->name,
+                'code' => $this->currency->code,
+                'symbol' => $this->currency->symbol,
+            ] : null),
             'source_type' => $this->source_type,
             'source_id' => $this->source_id,
             'amount' => (string) $this->amount,

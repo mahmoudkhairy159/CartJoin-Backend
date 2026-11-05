@@ -56,8 +56,10 @@ class ReviewController extends Controller
             abort(404, __('review::app.errors.not-found'));
         }
 
+        // `product`/`user` feed the resource's display-only product/user
+        // names; product is translatable, so its translations load with it.
         return $this->successResponse(
-            new ReviewResource($found->load(['images', 'responses'])),
+            new ReviewResource($found->load(['images', 'responses', 'product.translations', 'user'])),
             __('review::app.reviews.retrieved'),
         );
     }

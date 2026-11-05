@@ -38,4 +38,10 @@ class PriceListItem extends Model
     {
         return $this->belongsTo(PriceList::class, 'price_list_id');
     }
+
+    // Deliberately NO `variant()` relation: the module keeps FK-level links
+    // to `product_variants` without a PHP import of the Product module
+    // (documentation/dependency-map.md). The price-list detail screen gets
+    // its readable variant labels through the bounded query-builder lookup
+    // in PriceListController::show(), which attaches them as attributes.
 }

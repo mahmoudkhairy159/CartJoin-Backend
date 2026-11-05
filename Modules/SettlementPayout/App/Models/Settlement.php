@@ -16,6 +16,7 @@ use Modules\Currency\App\Models\Currency;
 use Modules\SettlementPayout\App\Enums\SettlementStatus;
 use Modules\SettlementPayout\App\Filters\SettlementFilter;
 use Modules\Tenant\App\Models\Tenant;
+use Modules\Vendor\App\Models\Vendor;
 
 class Settlement extends Model
 {
@@ -81,6 +82,17 @@ class Settlement extends Model
     public function currency(): BelongsTo
     {
         return $this->belongsTo(Currency::class);
+    }
+
+    /**
+     * The vendor this statement settles. A vendor is a global record — the
+     * relationship row that scopes it to a tenant is `tenant_vendors`, not
+     * this one — so reading it here carries no cross-tenant risk.
+     * Display name is translatable: eager-load `vendor.translations`.
+     */
+    public function vendor(): BelongsTo
+    {
+        return $this->belongsTo(Vendor::class, 'vendor_id');
     }
 
     public function lines(): HasMany

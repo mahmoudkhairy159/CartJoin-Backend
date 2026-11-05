@@ -36,9 +36,10 @@ class DashboardController extends Controller
 
     /**
      * Combine every vendor-api widget key (`overview, sales, open_orders,
-     * low_stock, product_review`) for one `period` into a single response —
-     * purely additive alongside `show()`; existing per-key requests are
-     * untouched.
+     * low_stock, product_review, sales_trend, orders_by_status, top_products,
+     * recent_orders, low_stock_items`) for one `period` into a single
+     * response — purely additive alongside `show()`; existing per-key requests
+     * are untouched.
      */
     public function summary(WidgetRequest $request): JsonResponse
     {

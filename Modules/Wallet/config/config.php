@@ -25,6 +25,10 @@ return [
         'notifications' => 'default',
     ],
 
+    // Platform-admin overview insights aggregate (~10 queries, some over the
+    // large ledger table). Mirrors Dashboard's `cache_ttl_seconds`.
+    'insights_cache_ttl_seconds' => (int) env('WALLET_INSIGHTS_CACHE_TTL_SECONDS', 300),
+
     // Export file retention window.
     'export_retention_days' => (int) env('WALLET_EXPORT_RETENTION_DAYS', 7),
     'export_row_limit' => (int) env('WALLET_EXPORT_ROW_LIMIT', 100000),

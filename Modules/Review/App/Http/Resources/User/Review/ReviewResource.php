@@ -13,6 +13,11 @@ class ReviewResource extends JsonResource
         return [
             'id' => $this->id,
             'product_id' => $this->product_id,
+            // Display-only references — emitted only when the serving
+            // controller eager-loads `product` (translatable, loaded whole) /
+            // `user`; otherwise the client falls back to the plain id.
+            'product_name' => $this->whenLoaded('product', fn () => $this->product?->name),
+            'user_name' => $this->whenLoaded('user', fn () => $this->user?->name),
             'user_id' => $this->user_id,
             'rating' => $this->rating,
             'title' => $this->title,

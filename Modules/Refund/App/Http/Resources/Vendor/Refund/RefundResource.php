@@ -28,6 +28,12 @@ class RefundResource extends JsonResource
             'payment_id' => $this->payment_id,
             'amount' => (string) $this->amount,
             'currency_id' => $this->currency_id,
+            'currency' => $this->whenLoaded('currency', fn () => $this->currency ? [
+                'id' => $this->currency->id,
+                'name' => $this->currency->name,
+                'code' => $this->currency->code,
+                'symbol' => $this->currency->symbol,
+            ] : null),
             'status' => $this->status?->value,
             'status_label' => $this->status?->label(),
             'settled_at' => $this->settled_at,
@@ -39,8 +45,21 @@ class RefundResource extends JsonResource
                 ),
                 '0.00',
             )),
+            // The product snapshot columns live on `order_items` and are
+            // immutable, so a renamed or deleted product still shows what was
+            // actually refunded. Mirrors the Tenant sibling
+            // `Tenant/OrderReturn/ReturnItemResource.php:23-26`.
+            //
+            // `relationLoaded()` rather than `whenLoaded()` because these are
+            // raw models mapped inside a closure, not a nested resource — the
+            // eager-load is `items.orderItem` in
+            // `RefundRepository::vendorItemsRelation()`.
             'items' => $this->whenLoaded('items', fn () => $this->items->map(static fn ($item): array => [
                 'order_item_id' => $item->order_item_id,
+                'product_id' => $item->relationLoaded('orderItem') ? $item->orderItem?->product_id : null,
+                'product_name' => $item->relationLoaded('orderItem') ? $item->orderItem?->product_name : null,
+                'variant_name' => $item->relationLoaded('orderItem') ? $item->orderItem?->variant_name : null,
+                'sku' => $item->relationLoaded('orderItem') ? $item->orderItem?->sku : null,
                 'quantity' => $item->quantity,
                 'amount' => (string) $item->amount,
                 'tax_amount' => (string) $item->tax_amount,

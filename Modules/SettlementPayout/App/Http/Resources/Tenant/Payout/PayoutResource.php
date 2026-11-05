@@ -14,6 +14,12 @@ class PayoutResource extends JsonResource
             'id' => $this->id,
             'tenant_id' => $this->tenant_id,
             'vendor_id' => $this->vendor_id,
+            'vendor_name' => $this->whenLoaded('vendor', fn () => $this->vendor?->name),
+            // Selected column from PayoutRepository's tenant-scoped subquery,
+            // not a relation — so no whenLoaded(). Null when this tenant has
+            // no `tenant_vendors` row for the vendor (possible on historical
+            // rows); the dashboard degrades to plain text.
+            'tenant_vendor_id' => $this->tenant_vendor_id,
             'settlement_id' => $this->settlement_id,
             'payout_number' => $this->payout_number,
             'vendor_payout_account_id' => $this->vendor_payout_account_id,

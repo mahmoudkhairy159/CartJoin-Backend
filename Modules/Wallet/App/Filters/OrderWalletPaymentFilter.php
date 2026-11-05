@@ -52,4 +52,9 @@ final class OrderWalletPaymentFilter extends ModelFilter
 
         return $this;
     }
+
+    public function tenantId($id): static
+    {
+        return $this->where('tenant_id', $id);
+    }
 }

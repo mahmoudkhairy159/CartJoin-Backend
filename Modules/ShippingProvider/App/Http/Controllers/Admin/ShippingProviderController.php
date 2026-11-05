@@ -54,7 +54,68 @@ class ShippingProviderController extends BaseController
         return [];
     }
 
+    /**
+     * Detail payload for the platform-admin registry screen.
+     *
+     * `shipping_providers` itself holds only 8 columns, so everything that
+     * makes the detail page useful is an aggregate over the three relations
+     * that point back at it. The two "recent activity" sets are hard-capped
+     * at 10 rows, newest first, and are deliberately NOT paginated: there is
+     * no admin list endpoint for labels or rate quotes, so a bounded preview
+     * is the honest shape (the UI states the cap explicitly).
+     *
+     * `tenant` is loaded as a full relation, never a column projection, so
+     * the translatable `name` resolves through Astrotomic.
+     *
+     * Both activity sets order by `created_at` desc **and then `id` desc**.
+     * The id tiebreaker is load-bearing, not decoration: `created_at` has
+     * second precision, so a burst of labels written in the same second ties,
+     * and "the 10 newest" then depends on whatever order the storage engine
+     * feels like returning — the preview could show the oldest of the tied
+     * rows and drop the newest. `id` is monotonic, so it settles the tie the
+     * way a reader expects.
+     */
     protected function showWith(): array
+    {
+        // `shipment.order` feeds the readable order number on the recent
+        // labels/quotes rows — bounded by the limit(10) of each roster.
+        return [
+            'tenantBindings' => fn ($query) => $query->with('tenant')->orderBy('id'),
+            'labels' => fn ($query) => $query->with(['tenant', 'shipment.order'])
+                ->orderByDesc('created_at')
+                ->orderByDesc('id')
+                ->limit(10),
+            'rateQuotes' => fn ($query) => $query->with(['tenant', 'currency', 'shipment.order'])
+                ->orderByDesc('created_at')
+                ->orderByDesc('id')
+                ->limit(10),
+        ];
+    }
+
+    /**
+     * Adoption/usage aggregates.
+     *
+     * NOTE: TenantShippingProvider's ActiveScope no-ops on the admin-api
+     * guard, so `active_tenant_bindings_count` MUST state `is_active` itself
+     * — without the explicit predicate it would equal the total.
+     */
+    protected function showWithCount(): array
+    {
+        return [
+            'tenantBindings',
+            'tenantBindings as active_tenant_bindings_count' => fn ($query) => $query->where('is_active', 1),
+            'tenantBindings as credentialed_tenant_bindings_count' => fn ($query) => $query->whereNotNull('credentials'),
+            'tenantBindings as vendor_label_purchase_tenants_count' => fn ($query) => $query->where('vendor_label_purchase_enabled', 1),
+            'labels',
+            'rateQuotes',
+            'rateQuotes as active_rate_quotes_count' => fn ($query) => $query->unexpired(),
+        ];
+    }
+
+    /**
+     * ShippingProvider has no tenant column at all — the registry is global.
+     */
+    protected function showSelected(): array
     {
         return [];
     }
@@ -84,9 +145,33 @@ class ShippingProviderController extends BaseController
         return $this->handleStore($request);
     }
 
+    /**
+     * Overridden rather than delegated to handleShow() because the payload
+     * needs two aggregates BaseService::findOneById() cannot express: a
+     * `loadMax` over each activity relation and a grouped Shipment status
+     * tally reached through shipment_labels. Follows the house precedent in
+     * Modules/Tenant/App/Http/Controllers/Admin/TenantController::show().
+     */
     public function show(int $id): JsonResponse
     {
-        return $this->handleShow($id);
+        try {
+            $data = $this->providerService->findOneById(
+                (int) $id,
+                $this->showWith(),
+                $this->showSelected(),
+                $this->showWithCount(),
+            );
+
+            if (! $data) {
+                return $this->errorResponse([], $this->notFoundMessage(), 404);
+            }
+
+            $this->providerService->attachShowAggregates($data);
+
+            return $this->successResponse(new ShippingProviderResource($data));
+        } catch (\Exception $e) {
+            return $this->handleNotFoundException($e);
+        }
     }
 
     public function update(UpdateShippingProviderRequest $request, int $id): JsonResponse

@@ -10,19 +10,25 @@ use Modules\Area\App\Models\Country;
 use Modules\Core\App\Contracts\WorkingHoursServiceInterface;
 use Modules\Core\App\Enums\WeekDay;
 use Modules\Core\Database\Seeders\Concerns\ReportsSeederStatistics;
-use Modules\Core\Database\Seeders\Data\EgyptEcommerceCorporates;
 use Modules\Currency\App\Models\Currency;
 use Modules\Tenant\App\Enums\TenantTypeEnum;
 use Modules\Tenant\App\Models\Tenant;
 use Modules\Tenant\App\Models\TenantSetting;
 
+/**
+ * Seeds exactly ONE tenant: TEN001 (Northstar Marketplace).
+ *
+ * Single-tenant demo profile: every downstream data seeder loops over
+ * Tenant::query()->get(), so restricting this seeder to one row collapses
+ * the whole seeded dataset onto tenant id 1 without touching any of them.
+ */
 class TenantSeeder extends Seeder
 {
     use ReportsSeederStatistics;
 
     public function run(): void
     {
-        $tenants = array_merge($this->legacyTenants(), $this->egyptEcommerceTenants());
+        $tenants = $this->singleTenant();
 
         $settingsDefaults = $this->resolveSettingsDefaults();
 
@@ -50,26 +56,47 @@ class TenantSeeder extends Seeder
             $this->createSettings($tenant, $settingsDefaults);
 
             // Branches and their addresses are seeded by TenantBranchSeeder,
-            // which runs next. They were inlined here until the branch address
-            // became translatable (2026-08-21) — keeping two places that build
-            // the same rows meant one of them was always about to go stale.
+            // which runs next.
         }
 
         $this->seedStatistics('TenantSeeder', [
             'Tenants in definition' => count($tenants),
-            'Legacy tenants' => 3,
-            'Egypt e-commerce tenants' => 50,
             'Tenants in database' => Tenant::count(),
             'Tenant settings rows' => TenantSetting::count(),
         ]);
     }
 
     /**
-     * Shared, query-once defaults for every seeded tenant's settings row.
+     * The single demo tenant. TEN001 keeps id 1 (first insert).
      *
-     * All demo tenants are Egyptian storefronts, so they share one shipping
-     * origin (Cairo, Egypt) and one currency (EGP). Resolving it once here
-     * rather than per tenant keeps a 53-tenant seed to three queries.
+     * @return list<array<string, mixed>>
+     */
+    private function singleTenant(): array
+    {
+        return [
+            [
+                'code' => 'TEN001',
+                'type' => TenantTypeEnum::RETAILER,
+                'name:en' => 'Northstar Marketplace',
+                'name:ar' => 'نورث ستار ماركت بليس',
+                'slug:en' => 'northstar-marketplace',
+                'slug:ar' => 'نورث-ستار-ماركت',
+                'email' => 'admin@northstar-seed.test',
+                'phone' => '+201****0001',
+                'owners' => [
+                    [
+                        'name' => 'Omar El-Sayed',
+                        'title' => 'Store Operations Manager',
+                        'email' => 'operations@northstar-seed.test',
+                        'phone' => '+201****0002',
+                    ],
+                ],
+            ],
+        ];
+    }
+
+    /**
+     * Shared, query-once defaults for the seeded tenant's settings row.
      *
      * @return array<string, mixed>
      */
@@ -88,129 +115,6 @@ class TenantSeeder extends Seeder
             'shipping_origin_state_id' => $city?->state_id,
             'shipping_origin_city_id' => $city?->id,
         ];
-    }
-
-    /**
-     * Fill in the settings row TenantObserver::created() already provisioned.
-     *
-     * The observer creates the row from platform defaults; this seeder gives
-     * the demo data its Egyptian shipping origin and currency. `timezone` is
-     * NOT set here — TenantSettingObserver derives it from the shipping-origin
-     * country on save. `tax_rate` is likewise left alone; TaxSeeder runs later
-     * and TaxObserver mirrors the resulting rate onto this row.
-     *
-     * @param  array<string, mixed>  $defaults
-     */
-    private function createSettings(Tenant $tenant, array $defaults): void
-    {
-        $setting = TenantSetting::query()->firstOrNew(['tenant_id' => $tenant->id]);
-
-        $setting->fill($defaults + [
-            'tenant_id' => $tenant->id,
-            'allow_guest_checkout' => 1,
-            'vendor_marketplace_enabled' => 1,
-            'return_window_days' => 14,
-            'vendor_product_auto_publish' => 0,
-            'review_auto_approve' => 0,
-            'seo_sitemap_change_frequency' => 'weekly',
-            'seo_noindex_out_of_stock' => 0,
-        ]);
-
-        $setting->save();
-    }
-
-    /**
-     * @return list<array<string, mixed>>
-     */
-    private function legacyTenants(): array
-    {
-        return [
-            [
-                'code' => 'TEN001',
-                'type' => TenantTypeEnum::RETAILER,
-                'name:en' => 'Northstar Marketplace',
-                'name:ar' => 'نورث ستار ماركت بليس',
-                'slug:en' => 'northstar-marketplace',
-                'slug:ar' => 'نورث-ستار-ماركت',
-                'email' => 'admin@northstar-seed.test',
-                'phone' => '+201001110001',
-                'owners' => [
-                    [
-                        'name' => 'Omar El-Sayed',
-                        'title' => 'Store Operations Manager',
-                        'email' => 'operations@northstar-seed.test',
-                        'phone' => '+201001110002',
-                    ],
-                ],
-            ],
-            [
-                'code' => 'TEN002',
-                'type' => TenantTypeEnum::RETAILER,
-                'name:en' => 'Riverlane Retail',
-                'name:ar' => 'ريفر لين ريتيل',
-                'slug:en' => 'riverlane-retail',
-                'slug:ar' => 'ريفر-لين-ريتيل',
-                'email' => 'admin@riverlane-seed.test',
-                'phone' => '+201002220001',
-                'owners' => [
-                    [
-                        'name' => 'Nadine Hassan',
-                        'title' => 'Catalog Manager',
-                        'email' => 'catalog@riverlane-seed.test',
-                        'phone' => '+201002220002',
-                    ],
-                ],
-            ],
-            [
-                'code' => 'TEN003',
-                'type' => TenantTypeEnum::RETAILER,
-                'name:en' => 'Palm Basket',
-                'name:ar' => 'بالم باسكت',
-                'slug:en' => 'palm-basket',
-                'slug:ar' => 'بالم-باسكت',
-                'email' => 'admin@palmbasket-seed.test',
-                'phone' => '+201003330001',
-                'owners' => [
-                    [
-                        'name' => 'Karim Saleh',
-                        'title' => 'Customer Success Manager',
-                        'email' => 'success@palmbasket-seed.test',
-                        'phone' => '+201003330002',
-                    ],
-                ],
-            ],
-        ];
-    }
-
-    /**
-     * @return list<array<string, mixed>>
-     */
-    private function egyptEcommerceTenants(): array
-    {
-        $tenants = [];
-
-        foreach (EgyptEcommerceCorporates::all() as $i => $corp) {
-            $tenants[] = [
-                'code' => $corp['code'],
-                'type' => $corp['type'],
-                'name:en' => $corp['name_en'],
-                'name:ar' => $corp['name_ar'],
-                'slug:en' => $corp['slug'],
-                'slug:ar' => $corp['slug'],
-                'email' => 'admin@'.$corp['domain'],
-                'phone' => EgyptEcommerceCorporates::seedPhone($i + 4, 11),
-                'owners' => [
-                    [
-                        'name' => $corp['owner_name'],
-                        'title' => $corp['owner_title'],
-                        'email' => 'owner@'.$corp['domain'],
-                        'phone' => EgyptEcommerceCorporates::seedPhone($i + 4, 12),
-                    ],
-                ],
-            ];
-        }
-
-        return $tenants;
     }
 
     /**
@@ -233,5 +137,29 @@ class TenantSeeder extends Seeder
         ];
 
         app(WorkingHoursServiceInterface::class)->createOrUpdate($tenant, $workingDays);
+    }
+
+    /**
+     * Fill in the settings row TenantObserver::created() already provisioned.
+     * TaxSeeder / TaxObserver mirrors the resulting rate onto this row.
+     *
+     * @param  array<string, mixed>  $defaults
+     */
+    private function createSettings(Tenant $tenant, array $defaults): void
+    {
+        $setting = TenantSetting::query()->firstOrNew(['tenant_id' => $tenant->id]);
+
+        $setting->fill($defaults + [
+            'tenant_id' => $tenant->id,
+            'allow_guest_checkout' => 1,
+            'vendor_marketplace_enabled' => 1,
+            'return_window_days' => 14,
+            'vendor_product_auto_publish' => 0,
+            'review_auto_approve' => 0,
+            'seo_sitemap_change_frequency' => 'weekly',
+            'seo_noindex_out_of_stock' => 0,
+        ]);
+
+        $setting->save();
     }
 }

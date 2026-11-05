@@ -19,12 +19,14 @@ use Modules\Product\App\Exports\ProductsExport;
 use Modules\Product\App\Jobs\ImportProductsJob;
 use Modules\Product\App\Models\Product;
 use Modules\Product\App\Repositories\ProductRepository;
+use Modules\Product\App\Services\ProductMedia\ProductMediaInputHandler;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
 class ProductService extends BaseService implements ProductServiceInterface
 {
     public function __construct(
-        protected ProductRepository $productRepository
+        protected ProductRepository $productRepository,
+        protected ProductMediaInputHandler $mediaInputHandler,
     ) {}
 
     protected function getRepository(): CustomBaseRepository
@@ -59,11 +61,21 @@ class ProductService extends BaseService implements ProductServiceInterface
 
             $data = $this->ensureUniqueSkuAndSlug($data, (int) ($data['tenant_id'] ?? 0));
 
+            // `images[]` must never reach model->create() — it is not a column.
+            $galleryFiles = $data['images'] ?? null;
+            unset($data['images']);
+
             $product = parent::createOne($data);
 
             if ($categories !== null) {
                 $this->syncCategories($product, (array) $categories);
             }
+
+            // `images[]` ride on the write as gallery uploads; `image` (the
+            // cover) is resolved inside parent::createOne via fileFields().
+            $this->mediaInputHandler->handleGalleryUploads($product, array_filter([
+                'images' => $galleryFiles,
+            ]));
 
             return $product->fresh(['translations', 'categories', 'brand', 'vendor']);
         });
@@ -84,12 +96,23 @@ class ProductService extends BaseService implements ProductServiceInterface
 
             $data = $this->ensureUniqueSkuAndSlug($data, (int) $product->tenant_id, $id);
 
+            // `images[]` must never reach model->update() — it is not a column.
+            $galleryFiles = $data['images'] ?? null;
+            unset($data['images']);
+
             $updated = parent::updateOne($data, $id);
 
             if (array_key_exists('categories', $data)) {
                 $product = $this->productRepository->getOneById($id);
                 $this->syncCategories($product, (array) $data['categories']);
             }
+
+            // Gallery uploads ride on the write; `image` (the cover) was
+            // replaced inside parent::updateOne via fileFields().
+            $product = $this->productRepository->getOneById($id);
+            $this->mediaInputHandler->handleGalleryUploads($product, array_filter([
+                'images' => $galleryFiles,
+            ]));
 
             return $updated;
         });

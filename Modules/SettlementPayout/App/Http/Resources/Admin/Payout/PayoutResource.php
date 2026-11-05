@@ -14,10 +14,21 @@ class PayoutResource extends JsonResource
             'id' => $this->id,
             'tenant_id' => $this->tenant_id,
             'vendor_id' => $this->vendor_id,
+            // Readable vendor reference — absent unless the controller
+            // eager-loaded the (translatable) vendor relation.
+            'vendor_name' => $this->whenLoaded('vendor', fn () => $this->vendor?->name),
             'settlement_id' => $this->settlement_id,
+            // Readable settlement reference for the reconciliation screens.
+            'settlement_number' => $this->whenLoaded(
+                'settlement',
+                fn () => $this->settlement?->settlement_number,
+            ),
             'payout_number' => $this->payout_number,
             'vendor_payout_account_id' => $this->vendor_payout_account_id,
             'currency_id' => $this->currency_id,
+            // Display-only — emitted only when the serving controller
+            // eager-loaded `currency` (the admin surface does).
+            'currency_code' => $this->whenLoaded('currency', fn () => $this->currency?->code),
             // Destination snapshot is masked and immutable — never raw credentials.
             'destination_snapshot' => $this->destination_snapshot,
             'amount' => (string) $this->amount,

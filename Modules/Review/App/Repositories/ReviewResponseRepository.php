@@ -44,7 +44,7 @@ class ReviewResponseRepository extends CustomBaseRepository
     public function vendorReplyExistsForReview(int $reviewId): bool
     {
         return ReviewResponse::where('review_id', $reviewId)
-            ->where('replier_type', 'Modules\\VendorAdmin\\App\\Models\\VendorAdmin')
+            ->where('replier_type', ReviewResponse::VENDOR_REPLIER_TYPE)
             ->exists();
     }
 }

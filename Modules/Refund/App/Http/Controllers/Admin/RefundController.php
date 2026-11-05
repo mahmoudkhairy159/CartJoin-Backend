@@ -46,8 +46,12 @@ class RefundController extends Controller
             abort(404, __('refund::app.errors.not-found'));
         }
 
+        // No ->load() here on purpose: RefundRepository::findGlobal() already
+        // eager-loads every relation the resource embeds (order, invoice via
+        // the order, payment, tenant, currency, actors, items, history).
+        // Re-loading them here would re-query the same rows.
         return $this->successResponse(
-            new RefundResource($found->load(['items', 'statusHistory'])),
+            new RefundResource($found),
             __('refund::app.refunds.retrieved'),
         );
     }

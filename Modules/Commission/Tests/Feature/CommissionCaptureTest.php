@@ -154,8 +154,15 @@ class CommissionCaptureTest extends TestCase
     public function test_cross_tenant_order_item_is_rejected(): void
     {
         [$order, $item] = $this->makePaidOrderWithItem();
+
         // Make the order's tenant disagree with the item's tenant.
-        $order->update(['tenant_id' => 999999]);
+        // `Order` uses ImmutableTenantAssignment, so `$order->update()` would
+        // throw before the action ever runs — the guard under test here is the
+        // action's own consistency check against a row that is *already*
+        // inconsistent, so seed that state through the query builder and
+        // bypass the model events deliberately.
+        \DB::table('orders')->where('id', $order->id)->update(['tenant_id' => 999999]);
+        $item->refresh();
 
         $commission = $this->action->execute($item);
 
@@ -174,5 +181,80 @@ class CommissionCaptureTest extends TestCase
         Event::assertDispatched(OrderItemCommissionCreated::class, function (OrderItemCommissionCreated $e) use ($item): bool {
             return $e->orderItemId === $item->id;
         });
+    }
+
+    /**
+     * Regression: the action used to read `$product->category_id`, a column
+     * that does not exist. The null-coalesce hid the mistake, so the resolver
+     * was always handed a null category and a category-scoped rule could
+     * never match — every such line silently fell through to the vendor rate.
+     */
+    public function test_category_scoped_rule_matches_via_the_product_category_pivot(): void
+    {
+        [$order, $item] = $this->makePaidOrderWithItem('100.00', '0.00', 1);
+
+        $this->attachCategory((int) $item->product_id, categoryId: 4242, isPrimary: true);
+
+        CommissionRule::create([
+            'tenant_id' => $this->tenant->id,
+            'vendor_id' => null,
+            'product_id' => null,
+            'category_id' => 4242,
+            'type' => 'percentage',
+            'value' => '25.00',
+            'priority' => 100,
+            'status' => 'active',
+        ]);
+
+        $commission = $this->action->execute($item);
+
+        $this->assertNotNull($commission);
+        // 25% of 100 — the category rule, not the 10% vendor agreement.
+        $this->assertSame('25.00', (string) $commission->commission_amount);
+        $this->assertSame('category_rule', $commission->resolution_source);
+    }
+
+    /**
+     * A product may sit in several categories but the resolver takes exactly
+     * one, so the pivot's `is_primary` flag decides — not the lowest id,
+     * which is only the fallback for rows imported without the flag.
+     */
+    public function test_primary_category_wins_over_a_lower_numbered_sibling(): void
+    {
+        [$order, $item] = $this->makePaidOrderWithItem('100.00', '0.00', 1);
+
+        // Lower id, but NOT primary — must lose.
+        $this->attachCategory((int) $item->product_id, categoryId: 111, isPrimary: false);
+        $this->attachCategory((int) $item->product_id, categoryId: 777, isPrimary: true);
+
+        CommissionRule::create([
+            'tenant_id' => $this->tenant->id,
+            'vendor_id' => null,
+            'product_id' => null,
+            'category_id' => 777,
+            'type' => 'percentage',
+            'value' => '25.00',
+            'priority' => 100,
+            'status' => 'active',
+        ]);
+
+        $commission = $this->action->execute($item);
+
+        $this->assertNotNull($commission);
+        $this->assertSame('25.00', (string) $commission->commission_amount);
+        $this->assertSame('category_rule', $commission->resolution_source);
+    }
+
+    /**
+     * `product_category.category_id` carries no FK, so the pivot row alone is
+     * enough to exercise resolution without booting the Category module.
+     */
+    private function attachCategory(int $productId, int $categoryId, bool $isPrimary): void
+    {
+        \DB::table('product_category')->insert([
+            'product_id' => $productId,
+            'category_id' => $categoryId,
+            'is_primary' => $isPrimary ? 1 : 0,
+        ]);
     }
 }

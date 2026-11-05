@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Loyalty\App\Services;
 
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
@@ -19,6 +20,7 @@ use Modules\Loyalty\App\Models\LoyaltyRiskAlert;
 use Modules\Loyalty\App\Repositories\LoyaltyAccountRepository;
 use Modules\Loyalty\App\Repositories\LoyaltyLedgerRepository;
 use Modules\Loyalty\App\Repositories\LoyaltyOperationsRepository;
+use Modules\Tenant\App\Models\Tenant;
 
 /**
  * Liability/aging/engagement reports, zero-difference reconciliation alerts,
@@ -163,8 +165,12 @@ final class LoyaltyReportingService implements LoyaltyReportingServiceInterface
 
     public function platformOverview(array $filters = []): array
     {
+        // Optional platform-admin scope (`tenantId`, legacy `tenant_id`):
+        // narrows the per-tenant liability roll-up to one store.
+        $tenantId = $this->tenantFilter($filters);
         $tenants = LoyaltyProgram::query()
             ->select('tenant_id')
+            ->when($tenantId, fn ($q, $id) => $q->where('tenant_id', $id))
             ->distinct()->pluck('tenant_id');
         $overview = [];
         foreach ($tenants as $tenantId) {
@@ -195,7 +201,7 @@ final class LoyaltyReportingService implements LoyaltyReportingServiceInterface
     public function platformReconciliation(array $filters = []): array
     {
         $tenantIds = LoyaltyProgram::query()
-            ->when($filters['tenant_id'] ?? null, fn ($q, $tenantId) => $q->where('tenant_id', (int) $tenantId))
+            ->when($this->tenantFilter($filters), fn ($q, $tenantId) => $q->where('tenant_id', $tenantId))
             ->distinct()
             ->pluck('tenant_id');
         $results = $tenantIds->map(
@@ -212,13 +218,60 @@ final class LoyaltyReportingService implements LoyaltyReportingServiceInterface
     public function platformRiskAlerts(array $filters = [], int $perPage = 15): array
     {
         $p = LoyaltyRiskAlert::query()
-            ->when($filters['tenant_id'] ?? null, fn ($q, $t) => $q->where('tenant_id', $t))
+            ->when($this->tenantFilter($filters), fn ($q, $t) => $q->where('tenant_id', $t))
             ->when($filters['status'] ?? null, fn ($q, $s) => $q->where('status', (int) $s))
             ->latest()->paginate($perPage);
 
+        $items = collect($p->items());
+        $this->attachDisplayReferences($items);
+
         return [
-            'items' => $p->items(),
+            'items' => $items->all(),
             'pagination' => ['current_page' => $p->currentPage(), 'last_page' => $p->lastPage(), 'total' => $p->total()],
         ];
+    }
+
+    /**
+     * Attach display-only `tenant_name`/`order_number` attributes so the admin
+     * risk-alert table shows readable references instead of bare ids.
+     *
+     * Two bounded queries per page. The tenant names go through the (already
+     * permitted) Tenant model with its translations; the order numbers come
+     * from a query-builder lookup — the module deliberately keeps no PHP
+     * import of the Order module, mirroring PriceList's FK-level discipline.
+     *
+     * @param  Collection<int, LoyaltyRiskAlert>  $alerts
+     */
+    private function attachDisplayReferences($alerts): void
+    {
+        if ($alerts->isEmpty()) {
+            return;
+        }
+
+        $tenantNames = Tenant::query()
+            ->with('translations')
+            ->whereIn('id', $alerts->pluck('tenant_id')->unique()->filter()->all())
+            ->get()
+            ->mapWithKeys(fn (Tenant $tenant): array => [$tenant->id => $tenant->name]);
+
+        $orderNumbers = DB::table('orders')
+            ->whereIn('id', $alerts->pluck('order_id')->unique()->filter()->all())
+            ->pluck('order_number', 'id');
+
+        foreach ($alerts as $alert) {
+            $alert->setAttribute('tenant_name', $tenantNames[$alert->tenant_id] ?? null);
+            $alert->setAttribute(
+                'order_number',
+                $alert->order_id !== null ? ($orderNumbers[$alert->order_id] ?? null) : null,
+            );
+        }
+    }
+
+    /** Optional admin tenant scope from `tenantId` (dashboard) or `tenant_id` (legacy). */
+    private function tenantFilter(array $filters): ?int
+    {
+        $raw = $filters['tenantId'] ?? $filters['tenant_id'] ?? null;
+
+        return ($raw === null || $raw === '' || (int) $raw < 1) ? null : (int) $raw;
     }
 }

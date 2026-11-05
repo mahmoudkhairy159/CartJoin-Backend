@@ -154,6 +154,11 @@ class ReviewRepository extends CustomBaseRepository
     public function listForVendor(int $vendorId, int $tenantId, array $filters = [], int $perPage = 15): LengthAwarePaginator
     {
         return $this->whereOwnedByVendor($vendorId, $tenantId)
+            // The vendor's whole job on this screen is "replied / awaiting
+            // reply", which needs `responses` loaded; `product` gives the row
+            // a name instead of a bare product_id. Both are eager — one extra
+            // query each for the page, never one per row.
+            ->with(['responses', 'product'])
             ->filter($filters)
             ->latest()
             ->paginate($perPage);
@@ -162,6 +167,7 @@ class ReviewRepository extends CustomBaseRepository
     public function findForVendor(int $vendorId, int $tenantId, int $reviewId): ?Review
     {
         return $this->whereOwnedByVendor($vendorId, $tenantId)
+            ->with(['responses', 'product'])
             ->where('id', $reviewId)
             ->first();
     }
@@ -169,7 +175,13 @@ class ReviewRepository extends CustomBaseRepository
     public function listGlobal(array $filters = [], int $perPage = 15): LengthAwarePaginator
     {
         // Platform-admin surface only — deliberately unscoped by tenant.
+        //
+        // Display-only enrichment: the admin list previously shipped bare
+        // product_id/user_id columns. `ReviewResource` reads the names behind
+        // whenLoaded, so eager-load them here (product name is
+        // Astrotomic-translatable — translations ride along; user is plain).
         return Review::filter($filters)
+            ->with(['product.translations', 'user:id,name'])
             ->latest()
             ->paginate($perPage);
     }

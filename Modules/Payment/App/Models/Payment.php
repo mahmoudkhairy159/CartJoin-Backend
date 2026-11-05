@@ -10,6 +10,7 @@ use EloquentFilter\Filterable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\MorphTo;
 use Illuminate\Support\Collection;
 use Modules\Currency\App\Models\Currency;
@@ -18,6 +19,7 @@ use Modules\Order\App\Models\Order;
 use Modules\Payment\App\Enums\PaymentGatewayProvider;
 use Modules\Payment\App\Enums\PaymentStatus;
 use Modules\Payment\App\Filters\PaymentFilter;
+use Modules\Refund\App\Models\Refund;
 use Modules\Tenant\App\Models\Tenant;
 
 class Payment extends Model
@@ -109,6 +111,25 @@ class Payment extends Model
     public function confirmedBy(): MorphTo
     {
         return $this->morphTo();
+    }
+
+    /**
+     * Refunds raised against this payment.
+     *
+     * `refunds.payment_id` is a real (nullable) FK with its own index, and
+     * `Refund::payment()` is its inverse — this is simply the missing
+     * forward side. A refund is always raised against exactly one child
+     * ORDER, so an invoice-level payment covering N vendor orders can carry
+     * N partial refunds here.
+     *
+     * Refund uses BelongsToCurrentTenant, whose stancl TenantScope is inert
+     * while `tenancy()->initialized` is false — which it always is on the
+     * central platform-admin surface — so this relation is NOT silently
+     * tenant-filtered when read through the admin guard.
+     */
+    public function refunds(): HasMany
+    {
+        return $this->hasMany(Refund::class, 'payment_id');
     }
 
     /**

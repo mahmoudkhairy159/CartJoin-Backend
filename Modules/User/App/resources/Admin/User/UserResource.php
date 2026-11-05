@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Modules\User\App\resources\Admin\User;
 
 use Illuminate\Http\Resources\Json\JsonResource;
+use Illuminate\Support\Str;
 
 class UserResource extends JsonResource
 {
@@ -36,6 +37,10 @@ class UserResource extends JsonResource
             'last_login_at' => $this->last_login_at,
             'created_by' => $this->whenLoaded('createdBy', function () {
                 return $this->createdBy ? [
+                    // snake_cased basename, never the PHP FQCN — matches the
+                    // client's shared actor-label resolver and the other
+                    // modules' polymorphic-actor shape.
+                    'type' => Str::snake(class_basename($this->createdBy)),
                     'id' => $this->createdBy->id,
                     'name' => $this->createdBy->name,
                     'email' => $this->createdBy->email,
@@ -44,6 +49,7 @@ class UserResource extends JsonResource
             }),
             'updated_by' => $this->whenLoaded('updatedBy', function () {
                 return $this->updatedBy ? [
+                    'type' => Str::snake(class_basename($this->updatedBy)),
                     'id' => $this->updatedBy->id,
                     'name' => $this->updatedBy->name,
                     'email' => $this->updatedBy->email,

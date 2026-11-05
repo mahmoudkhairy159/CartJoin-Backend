@@ -14,6 +14,8 @@ use Illuminate\Database\Eloquent\Relations\MorphTo;
 use Modules\Order\App\Models\Order;
 use Modules\Shipping\App\Enums\ShipmentStatus;
 use Modules\Shipping\App\Filters\ShipmentFilter;
+use Modules\ShippingProvider\App\Models\ProviderRateQuote;
+use Modules\ShippingProvider\App\Models\ShipmentLabel;
 use Modules\Tenant\App\Models\Tenant;
 use Modules\Vendor\App\Models\Vendor;
 
@@ -85,6 +87,24 @@ class Shipment extends Model
     public function events(): HasMany
     {
         return $this->hasMany(ShipmentEvent::class, 'shipment_id');
+    }
+
+    /**
+     * Carrier labels purchased for this shipment. Soft reference — the rows
+     * live in the ShippingProvider module and are keyed by shipment_id only.
+     */
+    public function labels(): HasMany
+    {
+        return $this->hasMany(ShipmentLabel::class, 'shipment_id');
+    }
+
+    /**
+     * Carrier rate quotes recorded against this shipment. A quote is an
+     * indicative price, never a charged cost.
+     */
+    public function rateQuotes(): HasMany
+    {
+        return $this->hasMany(ProviderRateQuote::class, 'shipment_id');
     }
 
     public function createdBy(): MorphTo

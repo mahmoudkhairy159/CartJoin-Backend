@@ -7,6 +7,7 @@ namespace Modules\Product\App\Http\Requests\Tenant\Product;
 use App\Contracts\Tenancy\TenantContextInterface;
 use Illuminate\Validation\Rule;
 use Modules\BaseModule\App\Http\Requests\BaseFormRequest;
+use Modules\Product\App\Services\ProductMedia\ProductMediaInputHandler;
 use Modules\Product\App\Enums\ProductStatus;
 use Modules\Product\App\Enums\ProductType;
 use Modules\Product\App\Enums\WeightUnit;
@@ -36,7 +37,7 @@ class StoreProductRequest extends BaseFormRequest
         $rules['status'] = ['nullable', 'integer', 'in:'.implode(',', ProductStatus::values())];
         $rules['sku'] = ['nullable', 'string', 'max:255'];
         $rules['slug'] = ['nullable', 'string', 'max:255'];
-        $rules['image'] = ['nullable', 'image'];
+        $rules['image'] = ['nullable', 'image', 'mimes:jpeg,png,jpg,webp', 'max:5000'];
         $rules['brand_id'] = ['nullable', 'integer', Rule::exists('brands', 'id')->where('tenant_id', $tenantId)];
         $rules['categories'] = ['nullable', 'array'];
         $rules['categories.*'] = ['integer', Rule::exists('categories', 'id')->where('tenant_id', $tenantId)];
@@ -50,6 +51,12 @@ class StoreProductRequest extends BaseFormRequest
         $rules['sort_order'] = ['nullable', 'integer', 'min:1'];
         $rules['is_featured'] = ['nullable', 'in:0,1,true,false'];
         $rules['published_at'] = ['nullable', 'date'];
+
+                // Gallery uploads ride on the write: each entry becomes a
+        // product_images row (see ProductMediaInputHandler). The single
+        // `image` cover keeps its own field.
+        $rules['images'] = ['nullable', 'array', 'max:' . ProductMediaInputHandler::MAX_IMAGES];
+        $rules['images.*'] = ['image', 'mimes:jpeg,png,jpg,webp', 'max:5000'];
 
         return $rules;
     }

@@ -1444,8 +1444,13 @@ class RefundService implements RefundServiceInterface
 
         // Same vendor-owned-lines-only eager load `findForVendor()` applies,
         // so `vendor_amount` is populated on list rows too, not just on show.
-        $paginator->getCollection()->each(
-            fn (Refund $refund) => $this->refundRepository->loadVendorItems($refund, $vendorId, $tenantId),
+        // Loaded for the whole page in one query rather than per row: the
+        // previous `each(loadVendorItems)` cost one `refund_items` query per
+        // refund (16 queries for a 15-row page instead of 2).
+        $this->refundRepository->loadVendorItemsForCollection(
+            $paginator->getCollection(),
+            $vendorId,
+            $tenantId,
         );
 
         return $paginator;

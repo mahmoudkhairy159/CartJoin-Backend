@@ -39,6 +39,23 @@ class InventoryAdjustmentFilter extends ModelFilter
         return $this->where('location_id', $id);
     }
 
+    /**
+     * Adjustments touching at least one variant owned by this vendor's own
+     * products. Mirrors InventoryBalanceFilter::vendorId — `inventory_adjustments`
+     * carries no vendor_id, so ownership is resolved through the items.
+     */
+    public function vendorId($vendorId): static
+    {
+        return $this->whereHas('items', function ($q) use ($vendorId) {
+            $q->whereIn('variant_id', function ($query) use ($vendorId) {
+                $query->select('product_variants.id')
+                    ->from('product_variants')
+                    ->join('products', 'products.id', '=', 'product_variants.product_id')
+                    ->where('products.vendor_id', $vendorId);
+            });
+        });
+    }
+
     public function dateRange($dates): static
     {
         if (is_array($dates) && count($dates) === 2) {

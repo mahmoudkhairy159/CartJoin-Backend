@@ -53,7 +53,46 @@ class ShipmentController extends BaseController
 
     protected function indexWith(): array
     {
-        return ['tenant', 'shippingMethod', 'vendor', 'events'];
+        // `order` (whole relation — never column-projected) enriches list rows
+        // with a readable order number; the embed's currency/items subsections
+        // stay guarded by relationLoaded() so the list shape stays lean.
+        return ['tenant', 'shippingMethod', 'vendor', 'order', 'events'];
+    }
+
+    /**
+     * The show payload is the shipment's full context. Without this override
+     * the inherited BaseController::showWith() is just ['tenant'], which made
+     * the detail page strictly thinner than a list row (SHIP-OPEN-2).
+     *
+     * Translatable names (tenant, vendor, shipping zone) are loaded as whole
+     * relations — never column-projected — so the translation join still runs.
+     */
+    protected function showWith(): array
+    {
+        return [
+            'tenant',
+            'vendor',
+            'shippingMethod',
+            'shippingMethod.shippingZone',
+            'events',
+            'order',
+            'order.currency',
+            'order.user',
+            'order.invoice',
+            'order.addresses',
+            'order.items',
+            'labels',
+            'labels.provider',
+            'rateQuotes',
+            'rateQuotes.provider',
+            'rateQuotes.currency',
+            'createdBy',
+        ];
+    }
+
+    protected function showWithCount(): array
+    {
+        return ['events'];
     }
 
     /**

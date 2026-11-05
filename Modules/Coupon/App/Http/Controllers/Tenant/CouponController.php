@@ -104,7 +104,11 @@ class CouponController extends BaseController
 
     protected function showWith(): array
     {
-        return ['products', 'categories'];
+        // Translations ride along: BaseCouponResource's display-only
+        // restricted_* name lists read the translatable product/category
+        // names, and without the translations eager load those accessors
+        // would lazy-query per product.
+        return ['products.translations', 'categories.translations'];
     }
 
     protected function createdMessage(): string
