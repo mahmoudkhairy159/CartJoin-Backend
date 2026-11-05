@@ -33,6 +33,9 @@ class OrderItemCommissionResource extends JsonResource
             // text.
             'tenant_vendor_id' => $this->tenant_vendor_id,
             'currency_id' => $this->currency_id,
+            // Display-only — emitted only when the serving controller
+            // eager-loaded `currency` (the admin surface does).
+            'currency_code' => $this->whenLoaded('currency', fn () => $this->currency?->code),
             'gross_amount' => (string) $this->gross_amount,
             'commission_base_amount' => (string) $this->commission_base_amount,
             'commission_amount' => (string) $this->commission_amount,

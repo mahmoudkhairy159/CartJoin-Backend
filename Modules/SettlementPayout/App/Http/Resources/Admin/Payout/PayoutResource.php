@@ -26,6 +26,9 @@ class PayoutResource extends JsonResource
             'payout_number' => $this->payout_number,
             'vendor_payout_account_id' => $this->vendor_payout_account_id,
             'currency_id' => $this->currency_id,
+            // Display-only — emitted only when the serving controller
+            // eager-loaded `currency` (the admin surface does).
+            'currency_code' => $this->whenLoaded('currency', fn () => $this->currency?->code),
             // Destination snapshot is masked and immutable — never raw credentials.
             'destination_snapshot' => $this->destination_snapshot,
             'amount' => (string) $this->amount,

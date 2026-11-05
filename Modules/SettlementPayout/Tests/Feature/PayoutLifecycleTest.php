@@ -4,9 +4,8 @@ declare(strict_types=1);
 
 namespace Modules\SettlementPayout\Tests\Feature;
 
-use Modules\Vendor\App\Models\VendorPayoutAccount;
-use Modules\Commission\App\Enums\CommissionRuleType;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Modules\Commission\App\Enums\CommissionRuleType;
 use Modules\Commission\App\Enums\CommissionStatus;
 use Modules\Commission\App\Models\OrderItemCommission;
 use Modules\Currency\App\Models\Currency;
@@ -23,6 +22,7 @@ use Modules\SettlementPayout\App\Exceptions\InvalidPayoutTransitionException;
 use Modules\SettlementPayout\App\Models\Payout;
 use Modules\Tenant\App\Models\Tenant;
 use Modules\Vendor\App\Models\Vendor;
+use Modules\Vendor\App\Models\VendorPayoutAccount;
 use Tests\TestCase;
 
 /**

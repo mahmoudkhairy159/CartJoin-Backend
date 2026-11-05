@@ -42,7 +42,7 @@ class PayoutController extends Controller
             // on list rows (settlement_number is a plain column, so it is the
             // one relation here that is safe to column-project; vendor is
             // translatable and loaded whole).
-            ['settlement:id,settlement_number', 'vendor'],
+            ['settlement:id,settlement_number', 'vendor', 'currency:id,code'],
         );
 
         return $this->successResponse(
@@ -91,6 +91,10 @@ class PayoutController extends Controller
      */
     private function loadDisplayRelations(Payout $payout): Payout
     {
-        return $payout->loadMissing(['vendor.translations', 'settlement:id,settlement_number']);
+        return $payout->loadMissing([
+            'vendor.translations',
+            'settlement:id,settlement_number',
+            'currency:id,code',
+        ]);
     }
 }

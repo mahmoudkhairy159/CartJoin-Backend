@@ -26,6 +26,9 @@ class CommissionAdjustmentResource extends JsonResource
             'refund_id' => $this->refund_id,
             'order_item_commission_id' => $this->order_item_commission_id,
             'currency_id' => $this->currency_id,
+            // Display-only — emitted only when the serving controller
+            // eager-loaded `currency` (the admin surface does).
+            'currency_code' => $this->whenLoaded('currency', fn () => $this->currency?->code),
             'amount' => (string) $this->amount,
             'type' => $this->type?->value,
             'type_label' => $this->type?->label(),

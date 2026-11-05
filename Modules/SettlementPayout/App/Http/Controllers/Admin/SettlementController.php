@@ -36,7 +36,7 @@ class SettlementController extends Controller
             // Display-only enrichment: the vendor relation feeds the readable
             // vendor name on list rows (whole relation — Vendor is translatable,
             // never column-projected).
-            ['lines', 'vendor'],
+            ['lines', 'vendor', 'currency:id,code'],
         );
 
         return $this->successResponse(

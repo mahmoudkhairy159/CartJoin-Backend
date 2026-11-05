@@ -9,7 +9,6 @@ use Modules\Commission\App\Builders\CommissionBaseBuilder;
 use Modules\Commission\App\Enums\TaxTreatment;
 use Modules\Commission\App\Support\CommissionPolicy;
 use Modules\Tenant\App\Models\Tenant;
-use Modules\Tenant\App\Models\TenantSetting;
 use Tests\TestCase;
 
 /**

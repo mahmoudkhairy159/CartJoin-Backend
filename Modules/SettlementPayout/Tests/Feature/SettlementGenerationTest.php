@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace Modules\SettlementPayout\Tests\Feature;
 
-use Modules\Commission\App\Enums\CommissionRuleType;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Modules\Commission\App\Enums\CommissionRuleType;
 use Modules\Commission\App\Enums\CommissionStatus;
 use Modules\Commission\App\Models\OrderItemCommission;
 use Modules\Currency\App\Models\Currency;

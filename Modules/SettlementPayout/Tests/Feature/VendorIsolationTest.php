@@ -4,15 +4,15 @@ declare(strict_types=1);
 
 namespace Modules\SettlementPayout\Tests\Feature;
 
-use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
-use Modules\SettlementPayout\App\Enums\SettlementStatus;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Modules\Currency\App\Models\Currency;
 use Modules\SettlementPayout\App\Contracts\SettlementPayoutServiceInterface;
+use Modules\SettlementPayout\App\Enums\SettlementStatus;
 use Modules\SettlementPayout\App\Models\Payout;
 use Modules\SettlementPayout\App\Models\Settlement;
 use Modules\Tenant\App\Models\Tenant;
 use Modules\Vendor\App\Models\Vendor;
+use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 use Tests\TestCase;
 
 /**

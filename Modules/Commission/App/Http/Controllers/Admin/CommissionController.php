@@ -45,6 +45,7 @@ class CommissionController extends Controller
                 'vendor.translations',
                 'order:id,order_number',
                 'orderItem:id,product_name,variant_name,sku',
+                'currency:id,code',
             ])
             ->filter($request->query())
             ->orderByDesc('created_at')
@@ -98,6 +99,7 @@ class CommissionController extends Controller
                 'vendor.translations',
                 'order:id,order_number',
                 'orderItem:id,product_name,variant_name,sku',
+                'currency:id,code',
             ])
             ->find($commission);
         if (! $found) {

@@ -18,6 +18,9 @@ class SettlementResource extends JsonResource
             // eager-loaded the (translatable) vendor relation.
             'vendor_name' => $this->whenLoaded('vendor', fn () => $this->vendor?->name),
             'currency_id' => $this->currency_id,
+            // Display-only — emitted only when the serving controller
+            // eager-loaded `currency` (the admin surface does).
+            'currency_code' => $this->whenLoaded('currency', fn () => $this->currency?->code),
             'settlement_number' => $this->settlement_number,
             'period_start' => $this->period_start,
             'period_end' => $this->period_end,
