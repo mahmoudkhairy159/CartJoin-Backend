@@ -4104,7 +4104,7 @@
                 "configs"
               ]
             },
-            "description": "Core registry read (`config/core_config`, 46 keys) merged with persisted `core_configs` rows. Each entry returns `{key, type, value, validation, section, display_name}`; the `validation` array is the literal Laravel rule set, so the admin form can be generated and pre-validated from this response alone.\n\nCasting (`ConfigValueType::castNumeric`): `boolean` -> `0`/`1`, `number` -> float, `file` -> public URL, `string` -> raw. This is Core’s wire form and differs on purpose from the Settings surfaces, which emit canonical JSON booleans."
+            "description": "Core registry read (`config/core_config`) merged with persisted `core_configs` rows. Each entry returns `{key, type, value, validation, section, display_name}`; the `validation` array is the literal Laravel rule set, so the admin form can be generated and pre-validated from this response alone.\n\nCasting (`ConfigValueType::castNumeric`): `boolean` -> `0`/`1`, `number` -> float, `file` -> public URL, `string` -> raw. This is Core’s wire form and differs on purpose from the Settings surfaces, which emit canonical JSON booleans."
           }
         },
         {
@@ -4123,7 +4123,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"maintenance_mode\": 0,\n  \"title_en\": \"JoinCart Platform\",\n  \"title_ar\": \"منصة جوين كارت\",\n  \"contact_email\": \"support@joincart.example\",\n  \"contact_phone_number\": \"+201234567890\",\n  \"facebook_link\": \"https://facebook.com/joincart\",\n  \"default_theme\": \"light\",\n  \"map_latitude\": \"30.0444\",\n  \"map_longitude\": \"31.2357\"\n}",
+              "raw": "{\n  \"title_en\": \"JoinCart Platform\",\n  \"title_ar\": \"منصة جوين كارت\",\n  \"auth_user_phone_login_enabled\": 1,\n  \"auth_user_otp_resend_cooldown_seconds\": 60\n}",
               "options": {
                 "raw": {
                   "language": "json"

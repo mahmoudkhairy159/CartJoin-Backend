@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Modules\Core\App\Http\Controllers\User;
 
 use App\Http\Controllers\Controller;
@@ -7,7 +9,6 @@ use App\Traits\ApiResponseTrait;
 use Exception;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Auth;
 use Modules\Core\App\Contracts\TagServiceInterface;
 use Modules\Core\App\resources\User\Tag\TagCollection;
 
@@ -15,19 +16,9 @@ class TagController extends Controller
 {
     use ApiResponseTrait;
 
-    protected string $guard;
-
     public function __construct(
         protected TagServiceInterface $tagService
-    ) {
-        $this->guard = 'user-api';
-
-        Auth::setDefaultDriver($this->guard);
-
-        if (! core()->isGuestModeAllowed()) {
-            $this->middleware('auth:'.$this->guard);
-        }
-    }
+    ) {}
 
     /**
      * Display a listing of the resource.

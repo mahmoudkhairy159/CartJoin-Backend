@@ -32,7 +32,7 @@ class ResetPasswordRequest extends BaseFormRequest
             // SEC-008 — same policy as ChangePasswordRequest: recovery must
             // never persist a password authenticated change would reject.
             'password' => ['required', 'min:8', 'confirmed', new StrongPasswordRule],
-            'code' => ['required', 'alpha_num'],
+            'code' => ['required', 'digits:6'],
         ];
     }
 

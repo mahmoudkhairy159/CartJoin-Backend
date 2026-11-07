@@ -148,7 +148,7 @@ Indexes: `INDEX(storefront_menu_id)`, `INDEX(parent_id)`
 | `maintenance_message` | text | nullable |
 | `cookie_consent_enabled` | tinyint unsigned | default `0` |
 | `footer_copyright_text` | varchar | nullable |
-| `social_links` | json | nullable |
+| `social_links` | json | Nullable map of profile names to HTTP or HTTPS URLs, each at most 2048 characters |
 | `custom_css` | longtext | nullable |
 | `favicon` | varchar | nullable |
 | `logo` | varchar | nullable |

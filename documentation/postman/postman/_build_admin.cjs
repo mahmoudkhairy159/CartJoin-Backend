@@ -45,18 +45,13 @@ const folder = (name, items, description) => ({ name, item: items, ...(descripti
 // are deliberate contract choices, not drift.
 // ---------------------------------------------------------------------------
 const CORE_CONFIG_BODY = {
-  maintenance_mode: 0,
   title_en: 'JoinCart Platform',
   title_ar: 'منصة جوين كارت',
-  contact_email: 'support@joincart.example',
-  contact_phone_number: '+201234567890',
-  facebook_link: 'https://facebook.com/joincart',
-  default_theme: 'light',
-  map_latitude: '30.0444',
-  map_longitude: '31.2357',
+  auth_user_phone_login_enabled: 1,
+  auth_user_otp_resend_cooldown_seconds: 60,
 };
 
-const DESC_GET_CONFIGS = 'Core registry read (`config/core_config`, 46 keys) merged with persisted `core_configs` rows. Each entry returns `{key, type, value, validation, section, display_name}`; the `validation` array is the literal Laravel rule set, so the admin form can be generated and pre-validated from this response alone.\n\nCasting (`ConfigValueType::castNumeric`): `boolean` -> `0`/`1`, `number` -> float, `file` -> public URL, `string` -> raw. This is Core’s wire form and differs on purpose from the Settings surfaces, which emit canonical JSON booleans.';
+const DESC_GET_CONFIGS = 'Core registry read (`config/core_config`) merged with persisted `core_configs` rows. Each entry returns `{key, type, value, validation, section, display_name}`; the `validation` array is the literal Laravel rule set, so the admin form can be generated and pre-validated from this response alone.\n\nCasting (`ConfigValueType::castNumeric`): `boolean` -> `0`/`1`, `number` -> float, `file` -> public URL, `string` -> raw. This is Core’s wire form and differs on purpose from the Settings surfaces, which emit canonical JSON booleans.';
 
 const DESC_UPDATE_CONFIGS = 'Partial update — send ONLY the keys you are changing; keys absent from the body are left untouched.\n\n- Every key must exist in the `core_config` registry. An unregistered key is **422** (`The config key ":key" is not registered.`), one error per offending key. Never send extra fields (no `_method`, no UI-only keys).\n- Per-key rules come from that key’s own `validation` array, shared with `GET /configs`.\n- Booleans are declared `in:1,0`; values are normalised through `ConfigValueType::normalizeForStorage()` before storage, so `false` can never be persisted as an empty string.\n- An EMPTY body is a 200 no-op on this surface (unlike `/settings/platform`, which 422s).\n- Success is message-only: no `data` payload.';
 

@@ -91,6 +91,12 @@ Refresh returns `{ "data": { "token": "...", "expires_in_minutes": 60 }, ... }`
 
 ## OTP Architecture
 
+### Customer dashboard-controlled authentication
+
+Customer password login and OTP read saved Core values at runtime, including when Laravel's configuration files are cached. Deployment values serve as fallbacks for unseeded keys. Phone login off permits email-based login. Phone login on and dual login off requires a phone. With both switches on, both methods are available. The SMS switch controls SMS delivery, including phone-based password reset. Email-based resets still use email.
+
+The OTP service applies the configured lifetime, maximum attempts and minimum interval between issued codes. An active code also prevents replacement. The HTTP throttle remains in force. The customer reset flow uses six-digit codes. The database stores only an HMAC and queued notification payloads are encrypted. Password reset resolves the storefront tenant before looking up the customer.
+
 OTP generation/storage/notify/resend/validate/purge is centralised in a generic
 **`OtpDispatchTrait`** (`Modules\Auth\App\Traits\OtpDispatchTrait`). Each guard
 ships a thin adapter trait that wires the trait to its concrete OTP repository

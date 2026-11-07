@@ -6,8 +6,8 @@ namespace Modules\Auth\App\Services\User;
 
 use App\Exceptions\Tenancy\TenantNotResolvable;
 use App\Services\Tenancy\StorefrontTenantResolver;
-use App\Support\PhoneNormalizer;
 use App\Support\CoreConfigValue;
+use App\Support\PhoneNormalizer;
 use Carbon\Carbon;
 use Exception;
 use Illuminate\Support\Facades\Auth;

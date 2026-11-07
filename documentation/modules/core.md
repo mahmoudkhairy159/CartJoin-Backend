@@ -69,6 +69,15 @@ Also fixed the long-standing Color list 500 (documented as frontend Constraint 1
 `colors` table has no timestamps — `GET /colors` and `/colors/list-dropdown`
 previously raised "Unknown column 'colors.created_at'" on every list read.
 
+## Platform config ownership and runtime behavior
+
+- **General** publishes platform title, slogan, and summary in both supported languages. Each storefront owns its branding and contact content. Social links come from that tenant's Storefront settings.
+- **Mobile App** publishes HTTP(S) download links and optional numeric version strings through the customer config API. The native client is responsible for interpreting minimum versions. Storefront browsing uses public routes, while checkout and account routes require customer authentication.
+- **Restrictions** control customer password login and OTP at runtime. The notification retention switch enables the scheduled daily pruning of platform notifications older than the configured age.
+- **Terms & Privacy** exposes localized platform documents through Core's terms routes. The customer's storefront pages come from the tenant CMS. Policy content does not change order or refund eligibility.
+- Platform contact details, map coordinates, social profiles, default theme, global maintenance, and mobile guest mode were removed from the registry and seeder. Storefront maintenance uses the tenant's Storefront setting. Deployment maintenance uses Laravel's maintenance mechanism.
+- Core configuration is stored in a generic key/value table. The seeder prunes retired keys, so the registry change requires no schema change.
+
 ## Models
 
 | Model | Table | Key Fields |
@@ -266,7 +275,7 @@ POST   /api/user/v1/presigned-upload                generate presigned upload UR
 GET    /api/vendor/v1/colors                        index (read-only, general platform set)
 GET    /api/vendor/v1/colors/{id}                   show (read-only)
 GET    /api/vendor/v1/tags                          index (read-only)
-GET    /api/vendor/v1/configs                       storefront configs (general + contacts only — vendor.configs.show)
+GET    /api/vendor/v1/configs                       storefront configs (general only — vendor.configs.show)
 POST   /api/vendor/v1/presigned-upload              generate presigned upload URL (vendor.uploads.generate)
 ```
 
@@ -277,7 +286,7 @@ POST   /api/vendor/v1/presigned-upload              generate presigned upload UR
 > `X-Tenant-ID` and an approved `(vendor_id, tenant_id)` relationship through
 > the application `vendorWorkspace` middleware alias; missing, invalid, or non-approved workspaces
 > return 404. The config endpoint returns **only** the
-> `general` + `contacts` sections — `credentials`/`mobile`/`terms` never leak
+> `general` section — `credentials`/`mobile`/`terms` never leak
 > (enforced by `getWebClientConfigs()`).
 >
 > **Deferred follow-up:** vendor-scoped S3 key namespacing

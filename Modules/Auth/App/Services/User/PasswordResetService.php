@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Modules\Auth\App\Services\User;
 
+use App\Exceptions\Tenancy\TenantNotResolvable;
+use App\Services\Tenancy\StorefrontTenantResolver;
 use App\Support\CoreConfigValue;
 use App\Support\PhoneNormalizer;
 use Exception;
@@ -22,7 +24,8 @@ class PasswordResetService implements PasswordResetServiceInterface
 
     public function __construct(
         private readonly UserRepository $userRepository,
-        private readonly OtpServiceInterface $otpService
+        private readonly OtpServiceInterface $otpService,
+        private readonly StorefrontTenantResolver $tenantResolver,
     ) {}
 
     /**
@@ -97,12 +100,7 @@ class PasswordResetService implements PasswordResetServiceInterface
     {
         $otpCode = $request->code;
         $identity = trim((string) $request->identity);
-        $isEmail = filter_var($identity, FILTER_VALIDATE_EMAIL) !== false;
-        $normalizedPhone = $isEmail ? null : PhoneNormalizer::normalizePhone($identity);
-
-        $user = $isEmail
-            ? $this->userRepository->where('email', $identity)->first()
-            : ($normalizedPhone ? $this->userRepository->findByPhone($normalizedPhone) : null);
+        [$user, $isEmail, $normalizedPhone] = $this->resolveUserByIdentity($identity);
 
         if (! $user) {
             throw new Exception(__('auth::app.user.verification.invalid_otp'), 400);
@@ -141,12 +139,7 @@ class PasswordResetService implements PasswordResetServiceInterface
     public function verifyOtp(array $data): bool
     {
         $identity = trim((string) ($data['identity'] ?? $data['phone'] ?? ''));
-        $isEmail = filter_var($identity, FILTER_VALIDATE_EMAIL) !== false;
-        $normalizedPhone = $isEmail ? null : PhoneNormalizer::normalizePhone($identity);
-
-        $user = $isEmail
-            ? $this->userRepository->where('email', $identity)->first()
-            : ($normalizedPhone ? $this->userRepository->findByPhone($normalizedPhone) : null);
+        [$user, $isEmail, $normalizedPhone] = $this->resolveUserByIdentity($identity);
 
         if (! $user) {
             throw new Exception(__('auth::app.user.otp.invalid_otp'), 400);
@@ -182,9 +175,15 @@ class PasswordResetService implements PasswordResetServiceInterface
         $isEmail = filter_var($identity, FILTER_VALIDATE_EMAIL) !== false;
         $normalizedPhone = $isEmail ? null : PhoneNormalizer::normalizePhone($identity);
 
+        try {
+            $tenantId = (int) $this->tenantResolver->resolveTenant(request())->getKey();
+        } catch (TenantNotResolvable) {
+            return [null, $isEmail, $normalizedPhone];
+        }
+
         $user = $isEmail
-            ? $this->userRepository->where('email', $identity)->first()
-            : ($normalizedPhone ? $this->userRepository->findByPhone($normalizedPhone) : null);
+            ? $this->userRepository->findByEmailAndTenant($identity, $tenantId)
+            : ($normalizedPhone ? $this->userRepository->findByPhone($normalizedPhone, $tenantId) : null);
 
         return [$user, $isEmail, $normalizedPhone];
     }

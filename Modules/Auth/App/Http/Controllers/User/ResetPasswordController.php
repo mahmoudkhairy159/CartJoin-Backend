@@ -8,9 +8,9 @@ use App\Http\Controllers\Controller;
 use App\Traits\ApiResponseTrait;
 use Exception;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Http\Request;
 use Modules\Auth\App\Contracts\User\PasswordResetServiceInterface;
 use Modules\Auth\App\Http\Requests\User\ResetPasswordRequest;
+use Modules\Auth\App\Http\Requests\User\VerifyPasswordResetOtpRequest;
 
 class ResetPasswordController extends Controller
 {
@@ -36,10 +36,10 @@ class ResetPasswordController extends Controller
         }
     }
 
-    public function verify(Request $request): JsonResponse
+    public function verify(VerifyPasswordResetOtpRequest $request): JsonResponse
     {
         try {
-            $this->passwordResetService->verifyOtp($request->only(['identity', 'code', 'phone']));
+            $this->passwordResetService->verifyOtp($request->validated());
 
             return $this->successResponse([], __('auth::app.user.otp.valid_otp'), 200);
         } catch (Exception $e) {

@@ -16,7 +16,7 @@ use Modules\Core\App\Contracts\CoreConfigServiceInterface;
  * REQ-062-003: a vendor admin can read the storefront config through the
  * vendor-api surface, gated by vendor.configs.show. SECURITY: this controller
  * calls CoreConfigServiceInterface::getWebClientConfigs(), which returns ONLY
- * the `general` + `contacts` sections (the storefront allowlist). It must
+ * the `general` section (the storefront allowlist). It must
  * NEVER call getConfigs(), which would return the full admin set including
  * the `credentials` section. CoreConfig is platform-wide (not tenant-scoped).
  */
@@ -40,12 +40,12 @@ class CoreConfigController extends Controller
     }
 
     /**
-     * Display the storefront-facing configuration (general + contacts only).
+     * Display the storefront-facing configuration (general only).
      */
     public function index()
     {
         try {
-            // SECURITY: getWebClientConfigs() returns only general + contacts.
+            // SECURITY: getWebClientConfigs() returns only general.
             $data = $this->coreConfigService->getWebClientConfigs();
 
             return $this->successResponse($data);

@@ -7,11 +7,12 @@ namespace Modules\Auth\App\Notifications\User;
 use App\Notifications\Channels\SmsMisrChannel;
 use App\Notifications\Messages\SmsMisrMessage;
 use Illuminate\Bus\Queueable;
+use Illuminate\Contracts\Queue\ShouldBeEncrypted;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Notifications\Messages\MailMessage;
 use Illuminate\Notifications\Notification;
 
-class SendUserResetPasswordOtpNotification extends Notification implements ShouldQueue
+class SendUserResetPasswordOtpNotification extends Notification implements ShouldBeEncrypted, ShouldQueue
 {
     use Queueable;
 

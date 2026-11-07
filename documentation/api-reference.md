@@ -1408,8 +1408,8 @@ PUT    /settings/platform  { default_currency_id, default_return_window_days, de
 > surface including this one — you can write it, you can never read it back.
 > 
 > This registry is separate from Core's /configs (core_configs): Core stays the public-read
-> layer for logo/contacts/terms/mobile/maintenance_mode; Settings owns these keys. Do not add
-> a key here that Core already owns.
+> layer for platform branding, terms, customer authentication and mobile release metadata.
+> Keep Core-owned keys out of the Settings registry.
 > 
 > Permissions: settings.platform.show / settings.platform.manage.
 
@@ -1631,7 +1631,7 @@ POST   /presigned-upload  { upload_group_uuid, model, file_name, file_type }
 > so these reads return the same platform set every surface sees (no tenant filtering).
 > Reads are unauthenticated storefront routes; the upload route is guarded.
 > 
-> Configs: index returns general + contacts + mobile sections; /web returns general + contacts;
+> Configs: index returns general + mobile sections; /web returns general;
 > /mobile adds the mobile section; /terms and /client-terms return the localized
 > privacy_policy / terms_of_services / cancellation_policy trio for the current locale.
 > 
@@ -3768,8 +3768,8 @@ GET    /colors
 > and accept ?currencyId to narrow the list.
 > 
 > Core reads (configs / tags / colors) are platform-wide reference data — NOT tenant-scoped —
-> so they return the same set on every surface. Configs: index returns general + contacts +
-> client_mobile; /web returns general + contacts; /mobile adds client_mobile; /terms returns the
+> so they return the same set on every surface. Configs: index returns general +
+> client_mobile; /web returns general; /mobile adds client_mobile; /terms returns the
 > localized privacy_policy / terms_of_services / cancellation_policy trio for the current locale.
 > Colors expose a translatable title per locale plus a code swatch.
 >
@@ -3900,7 +3900,7 @@ POST   /presigned-upload  { upload_group_uuid, model, file_name, file_type }
 > 
 > Colors: read-only, translatable (title per locale) + code swatch. vendor.colors.show.
 > Tags: read-only list. vendor.tags.show.
-> Configs: vendor.configs.show — returns ONLY the general + contacts sections
+> Configs: vendor.configs.show — returns ONLY the general section
 > (getWebClientConfigs). credentials / mobile / terms sections never leak here.
 > 
 > Presigned Upload: vendor.uploads.generate. Same payload + response shape as the

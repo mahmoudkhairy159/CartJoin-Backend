@@ -30,6 +30,7 @@ class UpdateStorefrontSettingsRequest extends BaseFormRequest
             'cookie_consent_enabled' => ['sometimes', 'boolean'],
             'footer_copyright_text' => ['sometimes', 'nullable', 'string', 'max:255'],
             'social_links' => ['sometimes', 'nullable', 'array'],
+            'social_links.*' => ['required', 'url:http,https', 'max:2048'],
             'custom_css' => ['sometimes', 'nullable', 'string'],
             'favicon' => ['sometimes', 'nullable', 'string', 'max:255'],
             'logo' => ['sometimes', 'nullable', 'string', 'max:255'],

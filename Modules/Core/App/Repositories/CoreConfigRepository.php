@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Modules\Core\App\Repositories;
 
 use Illuminate\Support\Facades\DB;
@@ -145,7 +147,6 @@ class CoreConfigRepository extends CustomBaseRepository
 
         $allowedSections = [
             CoreConfig::SECTION_TYPE_GENERAL,
-            CoreConfig::SECTION_TYPE_CONTACTS,
             CoreConfig::SECTION_TYPE_MOBILE,
 
         ];
@@ -158,7 +159,6 @@ class CoreConfigRepository extends CustomBaseRepository
 
         $allowedSections = [
             CoreConfig::SECTION_TYPE_GENERAL,
-            CoreConfig::SECTION_TYPE_CONTACTS,
             CoreConfig::SECTION_TYPE_CLIENT_MOBILE,
         ];
 
@@ -170,7 +170,6 @@ class CoreConfigRepository extends CustomBaseRepository
 
         $allowedSections = [
             CoreConfig::SECTION_TYPE_GENERAL,
-            CoreConfig::SECTION_TYPE_CONTACTS,
 
         ];
 
@@ -182,7 +181,6 @@ class CoreConfigRepository extends CustomBaseRepository
 
         $allowedSections = [
             CoreConfig::SECTION_TYPE_GENERAL,
-            CoreConfig::SECTION_TYPE_CONTACTS,
             CoreConfig::SECTION_TYPE_MOBILE,
 
         ];
@@ -195,7 +193,6 @@ class CoreConfigRepository extends CustomBaseRepository
 
         $allowedSections = [
             CoreConfig::SECTION_TYPE_GENERAL,
-            CoreConfig::SECTION_TYPE_CONTACTS,
 
         ];
 
@@ -207,7 +204,6 @@ class CoreConfigRepository extends CustomBaseRepository
 
         $allowedSections = [
             CoreConfig::SECTION_TYPE_GENERAL,
-            CoreConfig::SECTION_TYPE_CONTACTS,
             CoreConfig::SECTION_TYPE_CLIENT_MOBILE,
         ];
 

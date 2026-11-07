@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace Modules\Auth\App\Http\Requests\User;
 
-use App\Support\PhoneNormalizer;
 use App\Support\CoreConfigValue;
+use App\Support\PhoneNormalizer;
 use Modules\BaseModule\App\Http\Requests\BaseFormRequest;
 
 class LoginRequest extends BaseFormRequest

@@ -209,11 +209,10 @@ class UserRepository extends CustomBaseRepository
             ->first();
     }
 
-    public function findByPhone(string $phone): ?User
+    public function findByPhone(string $phone, int $tenantId): ?User
     {
-        return $this->model
-            ->where('phone', $phone)
-            ->orWhere('normalized_phone', $phone)
+        return $this->model->where('tenant_id', $tenantId)
+            ->where(fn ($query) => $query->where('phone', $phone)->orWhere('normalized_phone', $phone))
             ->first();
     }
 

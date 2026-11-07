@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Support;
 
 use Illuminate\Support\Facades\DB;
-use Throwable;
 
 final class CoreConfigValue
 {
@@ -38,13 +37,8 @@ final class CoreConfigValue
 
     private static function raw(string $key): ?string
     {
-        try {
-            // Deliberately hybrid T?: a null tenant row is the platform default.
-            $value = DB::table('core_configs')->where('key', $key)->value('value');
-            return $value !== null ? (string) $value : null;
-        } catch (Throwable) {
-            // Database may not be available yet (migrations/early boot).
-            return null;
-        }
+        $value = DB::table('core_configs')->where('key', $key)->value('value');
+
+        return $value !== null ? (string) $value : null;
     }
 }
