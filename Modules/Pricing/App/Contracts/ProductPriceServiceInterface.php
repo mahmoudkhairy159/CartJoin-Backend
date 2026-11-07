@@ -9,6 +9,8 @@ use Modules\BaseModule\App\Contracts\BaseServiceInterface;
 
 interface ProductPriceServiceInterface extends BaseServiceInterface
 {
+    public function hasTenantVariant(int $variantId): bool;
+
     /**
      * Build a base query scoped for the current request guard:
      *  - tenant surface: vendor_id IS NULL (tenant-owned prices)

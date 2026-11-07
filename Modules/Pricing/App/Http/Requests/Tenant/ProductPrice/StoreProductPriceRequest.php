@@ -12,7 +12,7 @@ class StoreProductPriceRequest extends BaseFormRequest
     public function rules(): array
     {
         return [
-            'variant_id' => ['required', 'exists:product_variants,id'],
+            'variant_id' => ['required', 'integer', 'min:1'],
             'type' => ['required', 'in:'.implode(',', ProductPriceType::values())],
             'price' => ['required', 'numeric', 'min:0', 'decimal:0,2'],
             'min_quantity' => ['required', 'integer', 'min:1'],

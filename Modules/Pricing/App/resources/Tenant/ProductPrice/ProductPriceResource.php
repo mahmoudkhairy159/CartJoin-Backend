@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Modules\Pricing\App\resources\Tenant\ProductPrice;
 
 use Illuminate\Http\Resources\Json\JsonResource;
@@ -23,6 +25,7 @@ class ProductPriceResource extends JsonResource
             'variant' => $this->whenLoaded('variant', fn () => [
                 'id' => $this->variant?->id,
                 'sku' => $this->variant?->sku,
+                'product_id' => $this->variant?->product_id,
             ]),
             'created_at' => $this->created_at?->toIso8601String(),
             'updated_at' => $this->updated_at?->toIso8601String(),

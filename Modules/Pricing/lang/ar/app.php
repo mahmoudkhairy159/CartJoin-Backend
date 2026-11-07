@@ -18,5 +18,6 @@ return [
         'updated-successfully' => 'تم تحديث سعر المنتج بنجاح.',
         'deleted-successfully' => 'تم حذف سعر المنتج بنجاح.',
         'not-found' => 'سعر المنتج غير موجود.',
+        'variant-not-found' => 'اختر متغير منتج متاحًا.',
     ],
 ];

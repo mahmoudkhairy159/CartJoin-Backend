@@ -204,6 +204,9 @@ explicitly out of `036`'s scope and awaiting a `TaxResolverInterface`.
   `vendor_id` and stamps both from resolved scope.
 - `scopeForCurrentGuard()` returns tenant-owned rows (`vendor_id IS NULL`) for
   `tenant-api`, and `vendor_id` + workspace `tenant_id` for `vendor-api`.
+- Tenant price writes require an integer `variant_id` on create and validate it
+  when supplied on update. A variant outside the tenant catalog and a missing
+  variant return the same 404 with an `errors.variant_id` field message.
 - The vendor branch takes its tenant from the middleware-merged request value,
   **not** from the shared `App\Traits\ResolvesTenantContext` trait: that trait's
   vendor branch reads `VendorAdmin.tenant_id`, a column that does not exist. The

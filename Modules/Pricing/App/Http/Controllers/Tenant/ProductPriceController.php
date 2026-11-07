@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Modules\Pricing\App\Http\Controllers\Tenant;
 
 use App\Contracts\Tenancy\TenantContextInterface;
+use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -108,6 +109,8 @@ class ProductPriceController extends BaseController
 
     public function store(StoreProductPriceRequest $request): JsonResponse
     {
+        $this->requireTenantVariant((int) $request->validated('variant_id'));
+
         return $this->handleStore($request);
     }
 
@@ -121,6 +124,10 @@ class ProductPriceController extends BaseController
     public function update(UpdateProductPriceRequest $request, int $id): JsonResponse
     {
         $this->requireTenantOwnership($id);
+        $variantId = $request->validated('variant_id');
+        if ($variantId !== null) {
+            $this->requireTenantVariant((int) $variantId);
+        }
 
         return $this->handleUpdate($request, $id);
     }
@@ -130,6 +137,15 @@ class ProductPriceController extends BaseController
         $this->requireTenantOwnership($id);
 
         return $this->handleDestroy($id);
+    }
+
+    private function requireTenantVariant(int $id): void
+    {
+        if (! $this->productPriceService->hasTenantVariant($id)) {
+            $message = __('pricing::app.product-price.variant-not-found');
+
+            throw new HttpResponseException($this->errorResponse(['variant_id' => [$message]], $message, 404));
+        }
     }
 
     /**

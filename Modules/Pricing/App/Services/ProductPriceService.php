@@ -29,6 +29,13 @@ class ProductPriceService extends BaseService implements ProductPriceServiceInte
         return $this->productPriceRepository;
     }
 
+    public function hasTenantVariant(int $variantId): bool
+    {
+        $tenantId = $this->resolvedScopeTenantId();
+
+        return $tenantId !== null && $this->productPriceRepository->hasTenantVariant($tenantId, $variantId);
+    }
+
     /**
      * Create a price row. tenant_id and vendor_id are NEVER trusted from the
      * request body — they are stamped from the resolved scope (constitution

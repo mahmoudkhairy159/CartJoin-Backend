@@ -18,5 +18,6 @@ return [
         'updated-successfully' => 'Product price updated successfully.',
         'deleted-successfully' => 'Product price deleted successfully.',
         'not-found' => 'Product price not found.',
+        'variant-not-found' => 'Choose an available product variant.',
     ],
 ];
