@@ -56,6 +56,11 @@ GET|PUT  /api/tenant/v1/settings                   tenantPermission:settings.man
 GET      /api/vendor/v1/settings/tenant-context    vendorPermission:settings.show (read-only, own tenant_vendors row)
 ```
 
+Tenant admins with `settings.show` can search active currency choices through
+`GET /api/tenant/v1/settings/currencies`. It accepts `search` and `per_page`.
+The dashboard uses the active Area country, state, and city lists for shipping
+origin and saves the three selected IDs together.
+
 ## Rules
 
 - Settings that affect tenant-owned behavior include `tenant_id` or validated vendor-tenant relationship.

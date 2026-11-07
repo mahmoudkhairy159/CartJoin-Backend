@@ -9,7 +9,10 @@ use App\Http\Controllers\Controller;
 use App\Traits\ApiResponseTrait;
 use Exception;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Modules\Currency\App\Contracts\CurrencyServiceInterface;
+use Modules\Currency\App\resources\Admin\Currency\CurrencyDropdownCollection;
 use Modules\Settings\App\Contracts\TenantSettingServiceInterface;
 use Modules\Settings\App\Http\Requests\Tenant\Settings\UpdateTenantSettingRequest;
 use Modules\Settings\App\resources\Admin\TenantSetting\TenantSettingExportResource;
@@ -42,7 +45,7 @@ class SettingController extends Controller
         Auth::setDefaultDriver($this->guard);
 
         $this->middleware('auth:'.$this->guard);
-        $this->middleware(['tenantPermission:settings.show'])->only(['show']);
+        $this->middleware(['tenantPermission:settings.show'])->only(['show', 'currencyOptions']);
         $this->middleware(['tenantPermission:settings.manage'])->only(['update']);
         $this->middleware(['tenantPermission:settings.export'])->only(['export']);
     }
@@ -77,6 +80,24 @@ class SettingController extends Controller
                 500
             );
         }
+    }
+
+    public function currencyOptions(Request $request, CurrencyServiceInterface $currencies): JsonResponse
+    {
+        $filters = ['isActive' => 1];
+        $search = $request->query('search');
+        if (is_string($search) && trim($search) !== '') {
+            $filters['search'] = trim($search);
+        }
+
+        $options = $currencies->listDropdown(
+            filters: $filters,
+            with: ['translations'],
+            selected: ['id', 'code', 'symbol'],
+            perPage: max(1, min($request->integer('per_page', 100), 1000)),
+        );
+
+        return $this->successResponse(new CurrencyDropdownCollection($options));
     }
 
     public function update(UpdateTenantSettingRequest $request): JsonResponse

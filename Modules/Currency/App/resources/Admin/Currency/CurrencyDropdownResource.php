@@ -14,6 +14,6 @@ class CurrencyDropdownResource extends JsonResource
     public function toArray($request): array
     {
         // name resolves the translated display name; currency has no image asset.
-        return $this->adminDropdownFields($this->name, false);
+        return $this->adminDropdownFields($this->name ?: $this->code, false);
     }
 }

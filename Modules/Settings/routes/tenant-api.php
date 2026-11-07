@@ -21,6 +21,7 @@ Route::prefix('v1')->name('tenant-api.')->group(function () {
         ->prefix('/settings')
         ->group(function () {
             Route::get('/', 'show')->name('show');
+            Route::get('/currencies', 'currencyOptions')->name('currencies');
             Route::put('/', 'update')->name('update');
             // Export only — import is Admin-only, since it would otherwise
             // bypass the `tenant_writable` whitelist (REQ-032-009).

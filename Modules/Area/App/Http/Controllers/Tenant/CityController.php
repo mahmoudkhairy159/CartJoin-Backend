@@ -72,13 +72,9 @@ class CityController extends GeoReadController
     {
         $filters = parent::listFilters($request);
 
-        if ($request->filled('country_id')) {
-            $filters['countryId'] = $request->get('country_id');
-        }
+        $filters['countryId'] = $request->query('country_id') ?? $request->query('countryId');
 
-        if ($request->filled('state_id')) {
-            $filters['stateId'] = $request->get('state_id');
-        }
+        $filters['stateId'] = $request->query('state_id') ?? $request->query('stateId');
 
         return $filters;
     }

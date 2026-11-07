@@ -7,6 +7,7 @@ namespace Modules\Settings\Tests\Feature;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Modules\Admin\App\Models\Admin;
 use Modules\Admin\App\Models\Role;
+use Modules\Currency\App\Models\Currency;
 use Modules\Tenant\App\Models\Tenant;
 use Modules\Tenant\App\Models\TenantSetting;
 use Modules\TenantAdmin\App\Models\TenantAdmin;
@@ -104,6 +105,26 @@ class TenantSettingsControllerTest extends TestCase
 
         $response->assertOk();
         $response->assertJsonPath('data.tenant_id', $this->tenantA->id);
+    }
+
+    public function test_settings_role_can_search_active_currency_options(): void
+    {
+        $role = TenantRole::create([
+            'tenant_id' => $this->tenantA->id,
+            'permission_type' => TenantRole::PERMISSION_TYPE_CUSTOM,
+            'permissions' => ['settings.show', 'settings.manage'],
+        ]);
+        $this->adminA->update(['role_id' => $role->id]);
+        $active = Currency::factory()->create(['code' => 'QXA']);
+        Currency::factory()->inactive()->create(['code' => 'QXB']);
+        Currency::factory()->create(['code' => 'ZZA']);
+
+        $this->actingAs($this->adminA, 'tenant-api')
+            ->getJson('/api/tenant/v1/settings/currencies?search=QX')
+            ->assertOk()
+            ->assertJsonCount(1, 'data.data')
+            ->assertJsonPath('data.data.0.id', $active->id)
+            ->assertJsonPath('data.data.0.name', 'QXA');
     }
 
     public function test_unauthenticated_tenant_request_is_rejected(): void
