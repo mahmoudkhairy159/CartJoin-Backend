@@ -12,6 +12,7 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
 use Modules\BaseModule\App\Services\BaseService;
+use Modules\Settings\App\Contracts\PlatformSettingServiceInterface;
 use Modules\Vendor\App\Contracts\TenantVendorServiceInterface;
 use Modules\Vendor\App\Enums\TenantVendorActorType;
 use Modules\Vendor\App\Enums\TenantVendorStatus;
@@ -23,7 +24,8 @@ use Modules\Vendor\App\Repositories\TenantVendorRepository;
 class TenantVendorService extends BaseService implements TenantVendorServiceInterface
 {
     public function __construct(
-        protected TenantVendorRepository $tenantVendorRepository
+        protected TenantVendorRepository $tenantVendorRepository,
+        protected PlatformSettingServiceInterface $settings,
     ) {}
 
     protected function getRepository(): CustomBaseRepository
@@ -48,6 +50,10 @@ class TenantVendorService extends BaseService implements TenantVendorServiceInte
 
         try {
             return DB::transaction(function () use ($data) {
+                if (in_array($data['status'], [TenantVendorStatus::APPROVED, TenantVendorStatus::APPROVED->value, (string) TenantVendorStatus::APPROVED->value], true)) {
+                    $this->checkApprovalCapacity((int) $data['tenant_id']);
+                }
+
                 $association = $this->tenantVendorRepository->createOne($data);
 
                 if (! $association) {
@@ -107,6 +113,14 @@ class TenantVendorService extends BaseService implements TenantVendorServiceInte
         $notesInput = request()->filled('notes') ? request()->input('notes') : null;
 
         [$association, $previousStatus] = DB::transaction(function () use ($id, $status, $actorId, $actorType, $notesInput) {
+            // Take the tenant lock before the association row lock for approvals.
+            if ($status === TenantVendorStatus::APPROVED) {
+                $association = $this->tenantVendorRepository->getOneById($id);
+                if ($association !== null) {
+                    $this->checkApprovalCapacity((int) $association->tenant_id);
+                }
+            }
+
             $association = $this->tenantVendorRepository->lockForUpdateById($id);
 
             if (! $association) {
@@ -176,6 +190,16 @@ class TenantVendorService extends BaseService implements TenantVendorServiceInte
      * tenant admins can share numeric IDs, so the guard is the only reliable
      * disambiguator available at this layer.
      */
+    private function checkApprovalCapacity(int $tenantId): void
+    {
+        $limit = (int) $this->settings->get('max_vendors_per_tenant');
+        if ($limit > 0 && $this->tenantVendorRepository->lockAndCountApproved($tenantId, $limit) >= $limit) {
+            throw new InvalidTenantVendorTransitionException(
+                __('vendor::app.admin.tenant_vendors.active-limit-reached', ['limit' => $limit])
+            );
+        }
+    }
+
     protected function resolveActorType(): TenantVendorActorType
     {
         return match (Auth::getDefaultDriver()) {

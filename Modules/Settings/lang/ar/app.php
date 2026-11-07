@@ -22,6 +22,7 @@ return [
     ],
 
     'validation' => [
+        'invalid-payment-providers' => 'استخدم قائمة بمزودي الدفع المدعومين مفصولة بفواصل (:providers)، أو اترك الحقل فارغاً.',
         'unknown-key' => 'مفتاح الإعداد ":key" غير مسجل.',
         'unknown-flag' => 'خاصية التفعيل ":key" غير مسجلة.',
         'not-tenant-writable' => 'الإعداد ":key" يمكن تغييره من قبل مدير المنصة فقط.',

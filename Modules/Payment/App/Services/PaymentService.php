@@ -44,6 +44,7 @@ use Modules\Payment\App\Repositories\PaymentGatewayRepository;
 use Modules\Payment\App\Repositories\PaymentIntentRepository;
 use Modules\Payment\App\Repositories\PaymentRepository;
 use Modules\Refund\App\Contracts\RefundServiceInterface;
+use Modules\Settings\App\Contracts\PlatformSettingServiceInterface;
 
 class PaymentService extends BaseService implements PaymentInitiatorInterface, PaymentServiceInterface
 {
@@ -53,6 +54,7 @@ class PaymentService extends BaseService implements PaymentInitiatorInterface, P
         protected readonly PaymentIntentRepository $intentRepository,
         protected readonly PaymentEventRepository $eventRepository,
         protected readonly Container $container,
+        protected readonly PlatformSettingServiceInterface $platformSettings,
     ) {}
 
     protected function getRepository(): CustomBaseRepository
@@ -141,10 +143,10 @@ class PaymentService extends BaseService implements PaymentInitiatorInterface, P
         }
 
         $tenantId = (int) $invoice->tenant_id;
-        $gateways = $this->gatewayRepository->getActive($tenantId);
+        $gateways = $this->getActiveMethods($tenantId);
 
         if ($gateways->isEmpty()) {
-            throw new \RuntimeException('No active payment gateway configured for this tenant.');
+            throw new \InvalidArgumentException('No payment method is currently available for this tenant.');
         }
 
         // The customer's chosen method wins; falling back to the lowest
@@ -204,7 +206,18 @@ class PaymentService extends BaseService implements PaymentInitiatorInterface, P
 
     public function getActiveMethods(int $tenantId): Collection
     {
-        return $this->gatewayRepository->getActive($tenantId);
+        $gateways = $this->gatewayRepository->getActive($tenantId);
+        $allowlist = PaymentGatewayProvider::parseAllowlist(
+            $this->platformSettings->get('payment_providers_enabled'),
+        );
+
+        if ($allowlist === []) {
+            return $gateways;
+        }
+
+        return $gateways->filter(
+            static fn (PaymentGateway $gateway): bool => in_array($gateway->provider->value, $allowlist, true),
+        )->values();
     }
 
     public function initiateForCustomerOrder(int $orderId, int $tenantId, int $userId, ?string $provider = null): PaymentInitiationResult

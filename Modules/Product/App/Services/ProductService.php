@@ -8,6 +8,7 @@ use App\Contracts\Tenancy\TenantContextInterface;
 use Exception;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Maatwebsite\Excel\Facades\Excel;
@@ -27,6 +28,7 @@ class ProductService extends BaseService implements ProductServiceInterface
     public function __construct(
         protected ProductRepository $productRepository,
         protected ProductMediaInputHandler $mediaInputHandler,
+        protected ProductActivationQuota $activationQuota,
     ) {}
 
     protected function getRepository(): CustomBaseRepository
@@ -65,6 +67,7 @@ class ProductService extends BaseService implements ProductServiceInterface
             $galleryFiles = $data['images'] ?? null;
             unset($data['images']);
 
+            $this->activationQuota->ensureCapacity(new Product(Arr::only($data, ['tenant_id', 'vendor_id', 'status'])));
             $product = parent::createOne($data);
 
             if ($categories !== null) {
@@ -100,6 +103,8 @@ class ProductService extends BaseService implements ProductServiceInterface
             $galleryFiles = $data['images'] ?? null;
             unset($data['images']);
 
+            $candidate = (clone $product)->fill(Arr::only($data, ['tenant_id', 'vendor_id', 'status']));
+            $this->activationQuota->ensureCapacity($candidate);
             $updated = parent::updateOne($data, $id);
 
             if (array_key_exists('categories', $data)) {
@@ -120,17 +125,21 @@ class ProductService extends BaseService implements ProductServiceInterface
 
     public function publish(int $id): Model
     {
-        $product = $this->productRepository->getOneById($id);
-        if (! $product) {
-            throw new Exception(__('product::app.products.not-found'));
-        }
+        return DB::transaction(function () use ($id): Model {
+            $product = $this->productRepository->getOneById($id);
+            if (! $product) {
+                throw new Exception(__('product::app.products.not-found'));
+            }
 
-        $product->update([
-            'status' => ProductStatus::ACTIVE,
-            'published_at' => $product->published_at ?? now(),
-        ]);
+            $product->fill([
+                'status' => ProductStatus::ACTIVE,
+                'published_at' => $product->published_at ?? now(),
+            ]);
+            $this->activationQuota->ensureCapacity($product);
+            $product->save();
 
-        return $product->fresh();
+            return $product->fresh();
+        });
     }
 
     public function unpublish(int $id): Model

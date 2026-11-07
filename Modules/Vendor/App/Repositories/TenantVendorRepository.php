@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Modules\Vendor\App\Repositories;
 
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Facades\DB;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
 use Modules\Vendor\App\Enums\TenantVendorActorType;
 use Modules\Vendor\App\Enums\TenantVendorStatus;
@@ -34,6 +35,19 @@ class TenantVendorRepository extends CustomBaseRepository
     public function lockForUpdateById(int $id): ?TenantVendor
     {
         return $this->model->where('id', $id)->lockForUpdate()->first();
+    }
+
+    public function lockAndCountApproved(int $tenantId, int $limit): int
+    {
+        DB::table('tenants')->where('id', $tenantId)->lockForUpdate()->first();
+
+        return $this->model->newQuery()
+            ->where('tenant_id', $tenantId)
+            ->where('status', TenantVendorStatus::APPROVED->value)
+            ->limit($limit)
+            ->lockForUpdate()
+            ->pluck('id')
+            ->count();
     }
 
     /**

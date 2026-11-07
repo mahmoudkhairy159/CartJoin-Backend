@@ -39,6 +39,7 @@ return [
             'rejected-successfully' => 'تم رفض المورّد بنجاح',
             'commission-updated-successfully' => 'تم تحديث عمولة المورّد بنجاح',
             'pending-successfully' => 'تمت إعادة حالة المورّد إلى قيد الانتظار بنجاح',
+            'active-limit-reached' => 'بلغ هذا المتجر الحد الأقصى وهو :limit ارتباطاً مع بائعين معتمدين.',
             'invalid-transition' => 'هذا الانتقال في الحالة غير مسموح به.',
             'duplicate-association' => 'هذا المورّد مرتبط بالمستأجر بالفعل.',
             'not-found' => 'ارتباط المورّد بالمستأجر غير موجود.',

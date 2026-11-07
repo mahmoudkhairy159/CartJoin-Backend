@@ -10,17 +10,17 @@ use Illuminate\Support\Facades\DB;
 use Modules\Order\App\Enums\OrderStatus;
 use Modules\Order\App\Models\Order;
 use Modules\OrderReturn\App\Contracts\ReturnPolicyServiceInterface;
+use Modules\Settings\App\Contracts\TenantSettingServiceInterface;
 use Modules\Shipping\App\Enums\ShipmentStatus;
 
 class ReturnPolicyService implements ReturnPolicyServiceInterface
 {
-    /**
-     * The ONLY read of the return-window config in the codebase
-     * (REQ-053-006). $tenantId is unused today and deliberately kept.
-     */
+    public function __construct(private readonly TenantSettingServiceInterface $tenantSettings) {}
+
     public function getReturnWindowDays(int $tenantId): int
     {
-        return (int) config('orderreturn.return_window_days', 14);
+        return (int) ($this->tenantSettings->findByTenantId($tenantId)?->return_window_days
+            ?? config('orderreturn.return_window_days', 14));
     }
 
     /**

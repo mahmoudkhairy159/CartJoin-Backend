@@ -22,6 +22,7 @@ return [
     ],
 
     'validation' => [
+        'invalid-payment-providers' => 'Use a comma-separated list of supported payment providers (:providers), or leave it blank.',
         'unknown-key' => 'The setting key ":key" is not registered.',
         'unknown-flag' => 'The feature flag ":key" is not registered.',
         'not-tenant-writable' => 'The setting ":key" can only be changed by a platform administrator.',

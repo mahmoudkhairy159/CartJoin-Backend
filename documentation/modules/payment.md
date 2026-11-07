@@ -77,6 +77,7 @@ This module **does not own** refunds or invoice documents:
 - It is **never** read from the request body.
 - Cross-tenant access returns **404, not 403** (enforced via `where('tenant_id', …)->firstOrFail()` in every repository lookup: `findById`, `findByIdForUser`, `PaymentGatewayRepository::findById`).
 - Customer ownership runs **through the target, not the payment**: a `payments` row carries no `user_id`. `findByIdForUser` / `listForUser` scope via `whereHas('order', user_id) **OR** `whereHas('invoice', user_id)` — both payment shapes (legacy order-linked and checkout invoice-level) resolve their buyer. The `userId` filter matches both shapes the same way.
+- New customer payment attempts and the payment-method list honor the optional platform provider allowlist. A blank list allows any active tenant gateway.
 - Gateway credentials are **per tenant** (`payment_gateways.tenant_id`, unique on `(tenant_id, provider)`); one tenant's HMAC secret can never validate another tenant's webhook.
 - No vendor scoping exists yet (no vendor surface).
 

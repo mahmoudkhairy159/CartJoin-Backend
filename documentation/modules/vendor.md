@@ -36,6 +36,8 @@
 
 ---
 
+> The platform vendor cap counts approved links per tenant. Suspended, pending, and rejected links do not use a slot.
+
 ## Core Architectural Decisions
 
 ### Vendors Are Independent Organizations

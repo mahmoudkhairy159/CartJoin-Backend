@@ -7,6 +7,7 @@ namespace Modules\Vendor\Tests\Feature;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Modules\Admin\App\Models\Admin;
 use Modules\Admin\App\Models\Role;
+use Modules\Settings\App\Contracts\PlatformSettingServiceInterface;
 use Modules\Tenant\App\Models\Tenant;
 use Modules\Vendor\App\Enums\TenantVendorStatus;
 use Modules\Vendor\App\Models\TenantVendor;
@@ -90,6 +91,24 @@ class TenantVendorStateMachineTest extends TestCase
             TenantVendorStatus::APPROVED->value,
             (int) $association->fresh()->status->value
         );
+    }
+
+    public function test_only_approved_links_use_vendor_capacity(): void
+    {
+        app(PlatformSettingServiceInterface::class)->update(['max_vendors_per_tenant' => 1]);
+        $approved = $this->association(TenantVendorStatus::APPROVED);
+        $otherVendor = Vendor::factory()->create();
+        $pending = TenantVendor::create([
+            'tenant_id' => $this->tenant->id,
+            'vendor_id' => $otherVendor->id,
+            'status' => TenantVendorStatus::PENDING,
+        ]);
+
+        $this->postTransition($pending->id, 'approve')->assertUnprocessable();
+        $this->assertSame(TenantVendorStatus::PENDING, $pending->fresh()->status);
+
+        $this->postTransition($approved->id, 'suspend')->assertOk();
+        $this->postTransition($pending->id, 'approve')->assertOk();
     }
 
     public function test_pending_can_transition_to_rejected(): void

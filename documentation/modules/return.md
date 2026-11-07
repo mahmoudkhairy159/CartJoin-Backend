@@ -198,9 +198,8 @@ GET   /api/admin/v1/returns/{return}                      returns.show
 
 **Not implemented:** there is no returns export endpoint and no
 `returns.export` permission — the ACL key listed above is aspirational.
-`return-policy` is **GET only**; the window is module config today
-(`orderreturn.return_window_days`, default 14) and becomes a per-tenant
-Settings (032) lookup behind the same endpoint without a contract change.
+`return-policy` is **GET only**; the window comes from the tenant settings row. Tenants without a configured
+window fall back to `orderreturn.return_window_days` (default 14).
 
 ## Events
 

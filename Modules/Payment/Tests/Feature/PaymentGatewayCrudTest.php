@@ -6,7 +6,10 @@ namespace Modules\Payment\Tests\Feature;
 
 use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Modules\Payment\App\Contracts\PaymentServiceInterface;
+use Modules\Payment\App\Enums\PaymentGatewayProvider;
 use Modules\Payment\App\Models\PaymentGateway;
+use Modules\Settings\App\Contracts\PlatformSettingServiceInterface;
 use Modules\Tenant\App\Models\Tenant;
 use Tests\TestCase;
 
@@ -24,6 +27,30 @@ class PaymentGatewayCrudTest extends TestCase
 
         $this->tenant = Tenant::factory()->create();
         $this->tenantId = (int) $this->tenant->id;
+    }
+
+    public function test_platform_allowlist_filters_available_tenant_methods(): void
+    {
+        foreach ([PaymentGatewayProvider::COD, PaymentGatewayProvider::PAYMOB] as $provider) {
+            PaymentGateway::factory()->create([
+                'tenant_id' => $this->tenantId,
+                'provider' => $provider,
+                'is_active' => 1,
+            ]);
+        }
+
+        $payments = app(PaymentServiceInterface::class);
+        $settings = app(PlatformSettingServiceInterface::class);
+        $this->assertCount(2, $payments->getActiveMethods($this->tenantId));
+
+        $settings->update(['payment_providers_enabled' => ' PAYMOB ']);
+        $this->assertSame(
+            [PaymentGatewayProvider::PAYMOB],
+            $payments->getActiveMethods($this->tenantId)->pluck('provider')->all(),
+        );
+
+        $settings->update(['payment_providers_enabled' => null]);
+        $this->assertCount(2, $payments->getActiveMethods($this->tenantId));
     }
 
     public function test_gateway_config_is_encrypted_on_write(): void

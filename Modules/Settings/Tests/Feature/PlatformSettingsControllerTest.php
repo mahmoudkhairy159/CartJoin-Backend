@@ -86,6 +86,17 @@ class PlatformSettingsControllerTest extends TestCase
         $this->assertArrayHasKey('default_return_window_days', $response->json('errors'));
     }
 
+    public function test_provider_allowlist_rejects_unsupported_and_internal_providers(): void
+    {
+        $this->actingAs($this->admin, 'admin-api')
+            ->putJson('/api/admin/v1/settings/platform', ['payment_providers_enabled' => 'cod,system_credit,stripe'])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('payment_providers_enabled');
+
+        $this->putJson('/api/admin/v1/settings/platform', ['payment_providers_enabled' => 'COD, paymob'])
+            ->assertOk();
+    }
+
     public function test_empty_payload_is_rejected_with_422(): void
     {
         $this->actingAs($this->admin, 'admin-api')

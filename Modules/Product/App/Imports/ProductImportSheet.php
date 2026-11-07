@@ -12,6 +12,7 @@ use Maatwebsite\Excel\Concerns\WithHeadingRow;
 use Modules\Product\App\Enums\ProductStatus;
 use Modules\Product\App\Enums\ProductType;
 use Modules\Product\App\Models\Product;
+use Modules\Product\App\Services\ProductActivationQuota;
 
 /**
  * Reads the imported spreadsheet and upserts products per row.
@@ -31,11 +32,13 @@ class ProductImportSheet implements ToCollection, WithChunkReading, WithHeadingR
 
     public function collection(Collection $rows): void
     {
+        $quota = app(ProductActivationQuota::class);
+
         foreach ($rows as $row) {
             $sku = $row->get('sku');
 
             try {
-                DB::transaction(function () use ($row, $sku) {
+                DB::transaction(function () use ($row, $sku, $quota) {
                     $existing = $sku
                         ? Product::where('tenant_id', $this->tenantId)->where('sku', $sku)->first()
                         : null;
@@ -50,13 +53,17 @@ class ProductImportSheet implements ToCollection, WithChunkReading, WithHeadingR
                     ];
 
                     if ($existing && $this->override) {
-                        $existing->update($payload);
+                        $existing->fill($payload);
+                        $quota->ensureCapacity($existing);
+                        $existing->save();
 
                         return;
                     }
 
                     if (! $existing) {
-                        Product::create($payload);
+                        $product = new Product($payload);
+                        $quota->ensureCapacity($product);
+                        $product->save();
                     }
                 });
             } catch (\Throwable $e) {

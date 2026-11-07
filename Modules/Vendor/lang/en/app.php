@@ -39,6 +39,7 @@ return [
             'rejected-successfully' => 'Vendor rejected successfully',
             'commission-updated-successfully' => 'Vendor commission updated successfully',
             'pending-successfully' => 'Vendor status reset to pending successfully',
+            'active-limit-reached' => 'This tenant has reached the limit of :limit approved vendor links.',
             'invalid-transition' => 'This status transition is not allowed.',
             'duplicate-association' => 'This vendor is already associated with the tenant.',
             'not-found' => 'Tenant vendor association not found.',

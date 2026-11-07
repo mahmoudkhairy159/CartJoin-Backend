@@ -18,6 +18,16 @@ enum PaymentGatewayProvider: string
     case PAYMOB = 'paymob';
     case SYSTEM_CREDIT = 'system_credit';
 
+    /** @return list<string> Empty means no platform restriction. */
+    public static function parseAllowlist(?string $value): array
+    {
+        if ($value === null || trim($value) === '') {
+            return [];
+        }
+
+        return array_map(static fn (string $provider): string => strtolower(trim($provider)), explode(',', $value));
+    }
+
     public function label(): string
     {
         return match ($this) {

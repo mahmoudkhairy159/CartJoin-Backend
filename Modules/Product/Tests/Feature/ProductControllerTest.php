@@ -11,9 +11,11 @@ use Modules\Product\App\Enums\ProductStatus;
 use Modules\Product\App\Enums\ProductType;
 use Modules\Product\App\Models\Product;
 use Modules\Product\App\Models\ProductTranslation;
+use Modules\Settings\App\Contracts\PlatformSettingServiceInterface;
 use Modules\Tenant\App\Models\Tenant;
 use Modules\TenantAdmin\App\Models\TenantAdmin;
 use Modules\TenantAdmin\App\Models\TenantRole;
+use Modules\Vendor\App\Models\Vendor;
 use Tests\TestCase;
 
 /**
@@ -106,6 +108,30 @@ class ProductControllerTest extends TestCase
             'is_active' => 1,
             'blocked' => 0,
         ]);
+    }
+
+    public function test_publishing_counts_only_active_products_for_the_vendor_in_the_tenant(): void
+    {
+        app(PlatformSettingServiceInterface::class)->update(['max_products_per_vendor' => 1]);
+        $vendor = Vendor::factory()->create();
+        $this->productA->update(['vendor_id' => $vendor->id]);
+        $this->productB->update(['vendor_id' => $vendor->id]);
+        $draft = Product::create([
+            'tenant_id' => $this->tenantA->id,
+            'vendor_id' => $vendor->id,
+            'type' => ProductType::SIMPLE,
+            'status' => ProductStatus::DRAFT,
+            'sku' => 'SKU-QUOTA-DRAFT',
+        ]);
+
+        $this->actingAs($this->tenantAdminA, 'tenant-api')
+            ->postJson("/api/tenant/v1/product/products/{$draft->id}/publish")
+            ->assertUnprocessable();
+        $this->assertSame(ProductStatus::DRAFT, $draft->fresh()->status);
+
+        $this->postJson("/api/tenant/v1/product/products/{$this->productA->id}/unpublish")->assertOk();
+        $this->postJson("/api/tenant/v1/product/products/{$draft->id}/publish")->assertOk();
+        $this->assertSame(ProductStatus::ACTIVE, $draft->fresh()->status);
     }
 
     private function createProduct(Tenant $tenant, string $name, string $sku): Product

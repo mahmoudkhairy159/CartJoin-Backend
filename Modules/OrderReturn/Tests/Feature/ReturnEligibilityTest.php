@@ -8,6 +8,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Modules\Order\App\Enums\PaymentStatus as OrderPaymentStatus;
 use Modules\OrderReturn\App\Contracts\ReturnServiceInterface;
 use Modules\OrderReturn\Tests\Feature\Concerns\BuildsReturnFixtures;
+use Modules\Settings\App\Contracts\TenantSettingServiceInterface;
 use Tests\TestCase;
 
 /**
@@ -61,9 +62,10 @@ class ReturnEligibilityTest extends TestCase
         $this->assertNull($verdict['delivered_at']);
     }
 
-    public function test_order_delivered_beyond_the_window_is_expired(): void
+    public function test_order_delivered_beyond_the_tenant_window_is_expired(): void
     {
-        config()->set('orderreturn.return_window_days', 14);
+        config()->set('orderreturn.return_window_days', 60);
+        app(TenantSettingServiceInterface::class)->update($this->tenantId, ['return_window_days' => 7]);
 
         $order = $this->createDeliveredOrder('100.00', deliveredDaysAgo: 30);
         $items = $this->createOrderItems($order, [['line_total' => '100.00']]);
@@ -72,7 +74,7 @@ class ReturnEligibilityTest extends TestCase
 
         $this->assertFalse($verdict['eligible']);
         $this->assertContains('window_expired', $verdict['reasons']);
-        $this->assertSame(14, $verdict['window_days']);
+        $this->assertSame(7, $verdict['window_days']);
     }
 
     public function test_unpaid_order_is_rejected(): void

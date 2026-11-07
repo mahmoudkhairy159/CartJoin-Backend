@@ -20,6 +20,7 @@ return [
     ],
 
     'products' => [
+        'active-limit-reached' => 'This vendor has reached the limit of :limit active products in this tenant.',
         'created-successfully' => 'Product created successfully.',
         'updated-successfully' => 'Product updated successfully.',
         'deleted-successfully' => 'Product deleted successfully.',

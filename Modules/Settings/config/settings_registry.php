@@ -51,7 +51,7 @@ return [
             'key' => 'default_currency_id',
             'type' => ConfigValueType::NUMBER->value,
             'value' => null,
-            'validation' => ['nullable', 'integer', 'min:1'],
+            'validation' => ['nullable', 'integer', 'min:1', 'exists:currencies,id'],
             'section' => SettingSection::TENANT_DEFAULTS->value,
             'display_name' => 'Default Currency (tenant provisioning)',
             'is_encrypted' => false,

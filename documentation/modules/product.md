@@ -9,6 +9,8 @@
 **Route files**: `admin-api.php`, `tenant-api.php`, `vendor-api.php`, `user-api.php`
 **Priority**: P1 — core catalog module; depends on Category and Brand
 
+> The platform product cap counts active products per vendor within each tenant and applies when creating, activating, publishing, or importing products.
+
 ## Responsibility
 
 The largest catalog module. Manages the full product lifecycle: creation,

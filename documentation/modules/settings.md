@@ -107,6 +107,24 @@ validation outcome changed. `SettingSection` stays in Settings — its values
 (`tenant_defaults`, `payments`, `limits`) are disjoint from Core's sections, so
 there was nothing to merge.
 
+## Platform settings and runtime behavior
+
+- Vendor approval counts approved links per tenant. Product activation counts
+  active products per vendor within that tenant. Zero means unlimited. Lowering
+  either cap leaves existing records active and blocks new activations until
+  there is room. The default commission percentage remains a fallback.
+- The payment provider allowlist accepts `cod`, `bank_transfer`, and `paymob`.
+  A blank list leaves tenant-configured methods available. A nonblank list
+  restricts method discovery and new payment attempts. Review any existing
+  nonblank value before rollout, since unmatched provider names cannot be used.
+  Existing attempts, refunds, and webhook verification continue to use the
+  tenant gateway. The legacy platform secret is encrypted and masked.
+- Tenant defaults are copied when the tenant settings row is first provisioned.
+  Return eligibility reads the tenant's return window. The currency default must
+  reference an existing currency when saved. New carts still resolve currency
+  from cart configuration. Guest checkout requires authentication today, and
+  marketplace access and vendor publication do not read their respective switches.
+
 ---
 
 ## Settings — Business Feature Brief

@@ -7,6 +7,7 @@ namespace Modules\Settings\App\Http\Requests\Admin\Settings;
 use Illuminate\Contracts\Validation\Validator;
 use Modules\BaseModule\App\Http\Requests\BaseFormRequest;
 use Modules\Core\App\Http\Requests\Concerns\ValidatesRegistryPayload;
+use Modules\Payment\App\Enums\PaymentGatewayProvider;
 use Modules\Settings\App\Support\SettingsRegistry;
 
 /**
@@ -33,6 +34,21 @@ class UpdatePlatformSettingRequest extends BaseFormRequest
     protected function registryEmptyPayloadMessage(): ?string
     {
         return 'settings::app.validation.empty-payload';
+    }
+
+    protected function validateRegistryKey(Validator $validator, string $key): void
+    {
+        if ($key !== 'payment_providers_enabled' || $validator->errors()->has($key)) {
+            return;
+        }
+
+        $allowed = PaymentGatewayProvider::selectableValues();
+        $configured = PaymentGatewayProvider::parseAllowlist($this->input($key));
+        if (array_diff($configured, $allowed) !== []) {
+            $validator->errors()->add($key, __('settings::app.validation.invalid-payment-providers', [
+                'providers' => implode(', ', $allowed),
+            ]));
+        }
     }
 
     public function rules(): array

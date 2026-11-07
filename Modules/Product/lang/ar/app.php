@@ -20,6 +20,7 @@ return [
     ],
 
     'products' => [
+        'active-limit-reached' => 'بلغ هذا البائع الحد الأقصى وهو :limit منتجاً نشطاً في هذا المتجر.',
         'created-successfully' => 'تم إنشاء المنتج بنجاح.',
         'updated-successfully' => 'تم تحديث المنتج بنجاح.',
         'deleted-successfully' => 'تم حذف المنتج بنجاح.',
