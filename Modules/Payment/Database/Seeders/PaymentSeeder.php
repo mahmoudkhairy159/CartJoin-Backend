@@ -7,6 +7,7 @@ namespace Modules\Payment\Database\Seeders;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 use Modules\Core\Database\Seeders\Concerns\ReportsSeederStatistics;
 use Modules\Core\Database\Seeders\Concerns\SeedsWithUtcTimestamps;
 use Modules\Invoice\App\Enums\InvoiceStatus;
@@ -61,7 +62,9 @@ class PaymentSeeder extends Seeder
                 : null;
             $refundedAt = in_array($definition['status'], [PaymentStatus::REFUNDED, PaymentStatus::PARTIAL_REFUND], true) ? $now : null;
 
-            DB::transaction(function () use ($payment, $invoice, $definition, $placedAt, $paidAt, $refundedAt, $now): void {
+            $proofPath = $definition['has_proof'] ? $this->storeDemoProof((int) $invoice->id) : null;
+
+            DB::transaction(function () use ($payment, $invoice, $definition, $placedAt, $paidAt, $refundedAt, $now, $proofPath): void {
                 $payment->timestamps = false;
                 $payment->forceFill([
                     'tenant_id' => $invoice->tenant_id,
@@ -76,7 +79,7 @@ class PaymentSeeder extends Seeder
                     'paid_at' => $paidAt,
                     'refunded_amount' => $definition['refunded_amount'],
                     'refunded_at' => $refundedAt,
-                    'proof_path' => $definition['has_proof'] ? "payments/proof/invoice-{$invoice->id}.png" : null,
+                    'proof_path' => $proofPath,
                     'metadata' => $definition['metadata'],
                     'confirmed_by_id' => null,
                     'confirmed_by_type' => null,
@@ -112,6 +115,22 @@ class PaymentSeeder extends Seeder
             'Payments updated' => $updated,
             'Payments in database' => Payment::withoutGlobalScopes()->count(),
         ]);
+    }
+
+    private function storeDemoProof(int $invoiceId): string
+    {
+        $path = "payments/proof/invoice-{$invoiceId}.png";
+        $disk = Storage::disk(config('payment.proof_disk'));
+
+        if (! $disk->fileExists($path)) {
+            $image = file_get_contents(__DIR__.'/fixtures/demo-proof.png');
+
+            if ($image === false || ! $disk->put($path, $image)) {
+                throw new \RuntimeException('Unable to store the demo payment proof.');
+            }
+        }
+
+        return $path;
     }
 
     /**

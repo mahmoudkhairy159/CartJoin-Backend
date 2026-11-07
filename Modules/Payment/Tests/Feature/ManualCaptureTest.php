@@ -9,6 +9,7 @@ use Tests\Support\Tenancy\ActsWithinTenantContext;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Testing\TestResponse;
 use Mockery;
 use Modules\Notification\App\Contracts\NotificationServiceInterface;
 use Modules\Order\App\Enums\PaymentStatus as OrderPaymentStatus;
@@ -18,6 +19,7 @@ use Modules\Payment\App\Enums\PaymentGatewayProvider;
 use Modules\Payment\App\Enums\PaymentStatus;
 use Modules\Payment\App\Events\ManualCaptureRejected;
 use Modules\Payment\App\Events\PaymentSucceeded;
+use Modules\Payment\App\Http\Controllers\Tenant\PaymentController;
 use Modules\Payment\App\Listeners\NotifyBuyerOfManualCaptureRejection;
 use Modules\Payment\App\Models\Payment;
 use Modules\Tenant\App\Models\Tenant;
@@ -89,6 +91,41 @@ class ManualCaptureTest extends TestCase
         $this->assertEquals(PaymentStatus::PAID, $afterApprove->status);
         $this->assertEquals(1, (int) $afterApprove->confirmed_by_id);
         Event::assertDispatched(PaymentSucceeded::class);
+    }
+
+    public function test_proof_download_returns_not_found_when_the_stored_path_is_stale(): void
+    {
+        config(['payment.proof_disk' => 'private']);
+        $payment = $this->createPayment(
+            $this->createOrder('100.00'),
+            PaymentGatewayProvider::BANK_TRANSFER,
+            PaymentStatus::PENDING_APPROVAL,
+            'payments/proof/invoice-7.png',
+        );
+
+        $response = TestResponse::fromBaseResponse(app(PaymentController::class)->proof($payment->id));
+
+        $response->assertNotFound()->assertJsonPath('statusCode', 404);
+    }
+
+    public function test_proof_download_streams_the_file_from_the_private_disk(): void
+    {
+        config(['payment.proof_disk' => 'private']);
+        $path = 'payments/proof/invoice-7.png';
+        $image = file_get_contents(__DIR__.'/../../Database/Seeders/fixtures/demo-proof.png');
+        $this->assertIsString($image);
+        Storage::disk('private')->put($path, $image);
+        $payment = $this->createPayment(
+            $this->createOrder('100.00'),
+            PaymentGatewayProvider::BANK_TRANSFER,
+            PaymentStatus::PENDING_APPROVAL,
+            $path,
+        );
+
+        $response = TestResponse::fromBaseResponse(app(PaymentController::class)->proof($payment->id));
+
+        $response->assertOk()->assertHeader('Content-Type', 'image/png');
+        $this->assertSame($image, $response->streamedContent());
     }
 
     public function test_reject_returns_to_awaiting_confirmation_and_clears_proof(): void

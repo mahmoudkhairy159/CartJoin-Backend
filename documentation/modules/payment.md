@@ -204,7 +204,7 @@ stateDiagram-v2
 | `handleWebhook(string $provider, Request $request): bool` | **Takes `(provider, request)` order.** Returns `true` for accepted/idempotent-replay/quarantined; `false` for unknown provider, unparseable payload, or failed signature (caller → 400). |
 | `resolvePaymentFromNormalizedWebhook(string $provider, array $normalized): ?Payment` | Public resolver shared with `RetryFailedPaymentWebhooksJob` (transaction-id first, then intent reference). |
 | `uploadProof(int $paymentId, int $userId, UploadedFile $file): Payment` | Bank-transfer only; payment must be `awaiting_confirmation` else `InvalidArgumentException`. Stores on `config('payment.proof_disk')` under `payment-proofs/`, moves payment to `pending_approval`; a DB failure deletes the just-stored object, and replacing a proof deletes the old file. |
-| `getProofFileForTenant(int $paymentId, int $tenantId): array{disk,path}` | Backs the tenant proof-streaming endpoint; `RuntimeException` when no proof exists. |
+| `getProofFileForTenant(int $paymentId, int $tenantId): array{disk,path}` | Resolves the private disk and path for the tenant proof endpoint. A missing proof path produces a 404. |
 | `approveManualCapture(int $paymentId, string $actorType, int $actorId): Payment` | Manual gateways only (online → `InvalidArgumentException`). Idempotent if already `paid`. Bank transfer requires `pending_approval` **and** a stored proof; proofless `awaiting_confirmation` is legal only for COD. Sets `paid_at`/`confirmed_by`, mirrors `payment_status = paid` on **every** affected order, dispatches `PaymentSucceeded` afterCommit. |
 | `rejectManualCapture(int $paymentId, string $reason, string $actorType, int $actorId): Payment` | Manual gateways only; must be `awaiting_confirmation`/`pending_approval`. Returns payment to `awaiting_confirmation`, clears proof + `confirmed_by`, merges rejection reason/actor/timestamp into `metadata`, mirrors `awaiting_confirmation` onto affected orders, deletes the replaced proof afterCommit, dispatches `ManualCaptureRejected` afterCommit. |
 | `ensureZeroTotalSettlement(Order $order): void` | Legacy order-based path, deliberately untouched: no-op unless `grand_total == '0.00'`, idempotent, creates a `0.00` `paid` `system_credit` payment keyed by `order_id`. |
@@ -298,7 +298,7 @@ Read-only, cross-tenant (no `tenant_id` filter).
 | GET\|PUT\|DELETE | `/payment-gateways/{gateway}` | `tenant-api.payment-gateways.{show,update,destroy}` | `.show` / `.update` / `.destroy` |
 | GET | `/payments` | `tenant-api.payments.index` | `payments.show` |
 | GET | `/payments/{payment}` | `tenant-api.payments.show` | `payments.show` |
-| GET | `/payments/{payment}/proof` | `tenant-api.payments.proof` | `payments.capture.confirm` — streams the stored bank-transfer proof |
+| GET | `/payments/{payment}/proof` | `tenant-api.payments.proof` | `payments.capture.confirm` — streams the stored bank-transfer proof, or returns 404 if the file is unavailable |
 | POST | `/payments/{payment}/approve` | `tenant-api.payments.approve` | `payments.capture.confirm` |
 | POST | `/payments/{payment}/reject` | `tenant-api.payments.reject` | `payments.capture.confirm` — body `{ reason }` (required, max 1000) |
 

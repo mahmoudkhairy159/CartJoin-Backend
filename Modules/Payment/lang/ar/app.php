@@ -45,6 +45,7 @@ return [
     ],
 
     'payment-proof' => [
+        'unavailable' => 'إثبات الدفع غير متاح.',
         'upload-success' => 'تم رفع إثبات الدفع بنجاح.',
         'proof-required' => 'ملف الإثبات مطلوب.',
         'proof-must-be-image' => 'يجب أن يكون الإثبات صورة أو ملف PDF.',

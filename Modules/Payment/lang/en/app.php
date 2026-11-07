@@ -45,6 +45,7 @@ return [
     ],
 
     'payment-proof' => [
+        'unavailable' => 'Payment proof is unavailable.',
         'upload-success' => 'Payment proof uploaded successfully.',
         'proof-required' => 'A proof file is required.',
         'proof-must-be-image' => 'The proof must be an image or PDF file.',

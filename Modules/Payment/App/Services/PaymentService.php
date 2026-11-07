@@ -463,7 +463,7 @@ class PaymentService extends BaseService implements PaymentInitiatorInterface, P
         $payment = $this->paymentRepository->findById($paymentId, $tenantId);
 
         if (empty($payment->proof_path)) {
-            throw new \RuntimeException('This payment has no proof on file.');
+            abort(404, __('payment::app.payment-proof.unavailable'));
         }
 
         return [
