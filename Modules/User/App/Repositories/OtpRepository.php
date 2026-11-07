@@ -54,6 +54,24 @@ class OtpRepository extends BaseRepository
             ->delete();
     }
 
+    public function issuedSince(
+        int $userId,
+        int $purpose,
+        ?string $targetPhone,
+        bool $anyTargetPhone,
+        CarbonInterface $since,
+    ): bool {
+        $query = $this->model->where('user_id', $userId)
+            ->where('purpose', $purpose)
+            ->where('created_at', '>', $since);
+
+        if (! $anyTargetPhone) {
+            $query->where('target_phone', $targetPhone);
+        }
+
+        return $query->exists();
+    }
+
     public function getLatestActiveOtp(int $userId, int $purpose, ?string $targetPhone = null): ?OTP
     {
         return $this->model->where('user_id', $userId)

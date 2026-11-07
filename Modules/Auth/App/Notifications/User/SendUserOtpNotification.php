@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Modules\Auth\App\Notifications\User;
 
 use App\Notifications\Channels\SmsMisrChannel;
@@ -16,7 +18,8 @@ class SendUserOtpNotification extends Notification implements ShouldQueue
 
     public function __construct(
         protected string $otpCode,
-        protected ?string $mobile = null
+        protected ?string $mobile = null,
+        protected int $validForMinutes = 5,
     ) {}
 
     public function via($notifiable): array
@@ -34,7 +37,7 @@ class SendUserOtpNotification extends Notification implements ShouldQueue
             ->subject(__('auth::app.user.otp.email.subject'))
             ->markdown('auth::emails.user_otp', [
                 'otpCode' => $this->otpCode,
-                'minutes' => CoreConfigValue::int('auth_user_otp_ttl_minutes', (int) config('user_auth.user.otp_ttl_minutes', 5)),
+                'minutes' => $this->validForMinutes,
                 'logoUrl' => asset('logo.png'),
                 'websiteName' => config('app.name'),
             ]);

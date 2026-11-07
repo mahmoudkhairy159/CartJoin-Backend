@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Auth\App\Services\User;
 
+use App\Support\CoreConfigValue;
 use App\Support\PhoneNormalizer;
 use Exception;
 use Illuminate\Support\Facades\Hash;
@@ -37,7 +38,10 @@ class PasswordResetService implements PasswordResetServiceInterface
     {
         [$user, $isEmail, $normalizedPhone] = $this->resolveUserByIdentity($identity);
 
-        if (! $user) {
+        if (! $user || (! $isEmail && ! CoreConfigValue::bool(
+            'auth_user_sms_otp_enabled',
+            (bool) config('user_auth.user.sms_otp_enabled', true)
+        ))) {
             return true;
         }
 
@@ -64,7 +68,10 @@ class PasswordResetService implements PasswordResetServiceInterface
     {
         [$user, $isEmail, $normalizedPhone] = $this->resolveUserByIdentity($identity);
 
-        if (! $user) {
+        if (! $user || (! $isEmail && ! CoreConfigValue::bool(
+            'auth_user_sms_otp_enabled',
+            (bool) config('user_auth.user.sms_otp_enabled', true)
+        ))) {
             return true;
         }
 

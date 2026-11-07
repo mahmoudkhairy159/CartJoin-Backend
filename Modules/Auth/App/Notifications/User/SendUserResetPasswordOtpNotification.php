@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Modules\Auth\App\Notifications\User;
 
 use App\Notifications\Channels\SmsMisrChannel;
@@ -15,7 +17,8 @@ class SendUserResetPasswordOtpNotification extends Notification implements Shoul
 
     public function __construct(
         protected string $otpCode,
-        protected ?string $mobile = null
+        protected ?string $mobile = null,
+        protected int $validForMinutes = 5,
     ) {}
 
     public function via($notifiable): array
@@ -33,7 +36,7 @@ class SendUserResetPasswordOtpNotification extends Notification implements Shoul
             ->subject(__('auth::app.user.resetPassword.email.subject'))
             ->markdown('auth::emails.password_reset', [
                 'otpCode' => $this->otpCode,
-                'minutes' => 5,
+                'minutes' => $this->validForMinutes,
                 'logoUrl' => asset('logo.png'),
                 'websiteName' => config('app.name'),
             ]);

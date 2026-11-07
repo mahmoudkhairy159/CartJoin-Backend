@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Modules\Auth\App\Traits;
 
 use Modules\Auth\App\Contracts\User\OtpServiceInterface;
@@ -17,9 +19,9 @@ trait OtpTrait
         }
 
         if ($purpose === OtpPurpose::PasswordReset->value) {
-            $user->notify(new SendUserResetPasswordOtpNotification($otp->otp, $targetPhone));
+            $user->notify(new SendUserResetPasswordOtpNotification($otp->code, $targetPhone, $otp->validForMinutes));
         } else {
-            $user->notify(new SendUserOtpNotification($otp->otp, $targetPhone));
+            $user->notify(new SendUserOtpNotification($otp->code, $targetPhone, $otp->validForMinutes));
         }
 
         return true;
@@ -33,9 +35,9 @@ trait OtpTrait
         }
 
         if ($purpose === OtpPurpose::PasswordReset->value) {
-            $user->notify(new SendUserResetPasswordOtpNotification($otp->otp, $targetPhone));
+            $user->notify(new SendUserResetPasswordOtpNotification($otp->code, $targetPhone, $otp->validForMinutes));
         } else {
-            $user->notify(new SendUserOtpNotification($otp->otp, $targetPhone));
+            $user->notify(new SendUserOtpNotification($otp->code, $targetPhone, $otp->validForMinutes));
         }
 
         return true;
