@@ -3,7 +3,6 @@
 namespace App\Helpers;
 
 use Mcamara\LaravelLocalization\Facades\LaravelLocalization;
-use Modules\Core\App\Repositories\CoreConfigRepository;
 
 class Core
 {
@@ -92,17 +91,5 @@ class Core
     public function getCurrentLocaleDirection()
     {
         return LaravelLocalization::getCurrentLocaleDirection();
-    }
-
-    public function isGuestModeAllowed()
-    {
-
-        $mode = app(CoreConfigRepository::class)->where('key', 'mobile_app_client_guest_mode')->first();
-
-        if (! $mode) {
-            return false;
-        }
-
-        return (int) $mode->value;
     }
 }

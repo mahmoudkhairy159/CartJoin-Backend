@@ -7,6 +7,7 @@ namespace Modules\Auth\App\Services\User;
 use App\Exceptions\Tenancy\TenantNotResolvable;
 use App\Services\Tenancy\StorefrontTenantResolver;
 use App\Support\PhoneNormalizer;
+use App\Support\CoreConfigValue;
 use Carbon\Carbon;
 use Exception;
 use Illuminate\Support\Facades\Auth;
@@ -58,8 +59,8 @@ class AuthService implements AuthServiceInterface
     {
         $identity = (string) ($credentials['identity'] ?? '');
         $normalizedPhone = PhoneNormalizer::normalizePhone($identity);
-        $phoneLoginEnabled = (bool) config('user_auth.user.phone_login_enabled', true);
-        $dualLoginEnabled = (bool) config('user_auth.user.dual_login_enabled', true);
+        $phoneLoginEnabled = CoreConfigValue::bool('auth_user_phone_login_enabled', (bool) config('user_auth.user.phone_login_enabled', true));
+        $dualLoginEnabled = CoreConfigValue::bool('auth_user_dual_login_enabled', (bool) config('user_auth.user.dual_login_enabled', true));
 
         try {
             $tenantId = (int) $this->tenantResolver->resolveTenant(request())->getKey();
@@ -79,7 +80,7 @@ class AuthService implements AuthServiceInterface
             throw new Exception(__('auth::app.user.login.invalid_credentials'), 401);
         }
 
-        if ($phoneLoginEnabled && ! $dualLoginEnabled && $normalizedPhone === null) {
+        if (($phoneLoginEnabled && ! $dualLoginEnabled && $normalizedPhone === null) || (! $phoneLoginEnabled && $normalizedPhone !== null)) {
             throw new Exception(__('auth::app.user.login.invalid_credentials'), 401);
         }
 

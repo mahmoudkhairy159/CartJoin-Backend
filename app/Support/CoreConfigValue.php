@@ -9,9 +9,6 @@ use Throwable;
 
 final class CoreConfigValue
 {
-    /** @var array<string, string|null> */
-    private static array $cache = [];
-
     public static function string(string $key, ?string $default = null): ?string
     {
         $value = self::raw($key);
@@ -41,20 +38,12 @@ final class CoreConfigValue
 
     private static function raw(string $key): ?string
     {
-        if (array_key_exists($key, self::$cache)) {
-            return self::$cache[$key];
-        }
-
         try {
             // Deliberately hybrid T?: a null tenant row is the platform default.
             $value = DB::table('core_configs')->where('key', $key)->value('value');
-            self::$cache[$key] = $value !== null ? (string) $value : null;
-
-            return self::$cache[$key];
+            return $value !== null ? (string) $value : null;
         } catch (Throwable) {
             // Database may not be available yet (migrations/early boot).
-            self::$cache[$key] = null;
-
             return null;
         }
     }

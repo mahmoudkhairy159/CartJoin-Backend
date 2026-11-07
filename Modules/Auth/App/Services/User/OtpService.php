@@ -3,6 +3,7 @@
 namespace Modules\Auth\App\Services\User;
 
 use Modules\Auth\App\Contracts\User\OtpServiceInterface;
+use App\Support\CoreConfigValue;
 use Modules\Auth\App\Enums\OtpPurpose;
 use Modules\User\App\Models\OTP;
 use Modules\User\App\Repositories\OtpRepository;
@@ -32,10 +33,10 @@ class OtpService implements OtpServiceInterface
         return $this->otpRepository->storeOtp(
             $userId,
             (string) random_int(100000, 999999),
-            now()->addMinutes((int) config('user_auth.user.otp_ttl_minutes', 5)),
+            now()->addMinutes(CoreConfigValue::int('auth_user_otp_ttl_minutes', (int) config('user_auth.user.otp_ttl_minutes', 5))),
             $purpose,
             $targetPhone,
-            (int) config('user_auth.user.otp_max_attempts', 5)
+            CoreConfigValue::int('auth_user_otp_max_attempts', (int) config('user_auth.user.otp_max_attempts', 5))
         );
     }
 
@@ -58,10 +59,10 @@ class OtpService implements OtpServiceInterface
         return $this->otpRepository->storeOtp(
             $userId,
             (string) random_int(100000, 999999),
-            now()->addMinutes((int) config('user_auth.user.otp_ttl_minutes', 5)),
+            now()->addMinutes(CoreConfigValue::int('auth_user_otp_ttl_minutes', (int) config('user_auth.user.otp_ttl_minutes', 5))),
             $purpose,
             $targetPhone,
-            (int) config('user_auth.user.otp_max_attempts', 5)
+            CoreConfigValue::int('auth_user_otp_max_attempts', (int) config('user_auth.user.otp_max_attempts', 5))
         );
     }
 

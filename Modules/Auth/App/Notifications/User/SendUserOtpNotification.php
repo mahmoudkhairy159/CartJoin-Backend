@@ -4,6 +4,7 @@ namespace Modules\Auth\App\Notifications\User;
 
 use App\Notifications\Channels\SmsMisrChannel;
 use App\Notifications\Messages\SmsMisrMessage;
+use App\Support\CoreConfigValue;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Notifications\Messages\MailMessage;
@@ -20,7 +21,7 @@ class SendUserOtpNotification extends Notification implements ShouldQueue
 
     public function via($notifiable): array
     {
-        if ((bool) config('user_auth.user.sms_otp_enabled', false)) {
+        if (CoreConfigValue::bool('auth_user_sms_otp_enabled', (bool) config('user_auth.user.sms_otp_enabled', false))) {
             return [SmsMisrChannel::class];
         }
 
@@ -33,7 +34,7 @@ class SendUserOtpNotification extends Notification implements ShouldQueue
             ->subject(__('auth::app.user.otp.email.subject'))
             ->markdown('auth::emails.user_otp', [
                 'otpCode' => $this->otpCode,
-                'minutes' => 5,
+                'minutes' => CoreConfigValue::int('auth_user_otp_ttl_minutes', (int) config('user_auth.user.otp_ttl_minutes', 5)),
                 'logoUrl' => asset('logo.png'),
                 'websiteName' => config('app.name'),
             ]);

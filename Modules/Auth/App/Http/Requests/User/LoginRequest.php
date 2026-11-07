@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Modules\Auth\App\Http\Requests\User;
 
 use App\Support\PhoneNormalizer;
+use App\Support\CoreConfigValue;
 use Modules\BaseModule\App\Http\Requests\BaseFormRequest;
 
 class LoginRequest extends BaseFormRequest
@@ -16,11 +17,11 @@ class LoginRequest extends BaseFormRequest
                 'required',
                 'string',
                 function ($attribute, $value, $fail) {
-                    $phoneLoginEnabled = (bool) config('user_auth.user.phone_login_enabled', true);
-                    $dualLoginEnabled = (bool) config('user_auth.user.dual_login_enabled', true);
+                    $phoneLoginEnabled = CoreConfigValue::bool('auth_user_phone_login_enabled', (bool) config('user_auth.user.phone_login_enabled', true));
+                    $dualLoginEnabled = CoreConfigValue::bool('auth_user_dual_login_enabled', (bool) config('user_auth.user.dual_login_enabled', true));
                     $normalizedPhone = PhoneNormalizer::normalizePhone($value);
 
-                    if ($phoneLoginEnabled && ! $dualLoginEnabled && $normalizedPhone === null) {
+                    if (($phoneLoginEnabled && ! $dualLoginEnabled && $normalizedPhone === null) || (! $phoneLoginEnabled && $normalizedPhone !== null)) {
                         $fail(__('user::app.auth.validation.invalid_credentials'));
                     }
                 },
