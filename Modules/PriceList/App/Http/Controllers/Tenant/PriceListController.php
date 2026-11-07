@@ -68,6 +68,11 @@ class PriceListController extends BaseController
         );
     }
 
+    protected function indexWith(): array
+    {
+        return ['currency', 'userGroup'];
+    }
+
     protected function indexWithCount(): array
     {
         return ['items'];
@@ -75,7 +80,7 @@ class PriceListController extends BaseController
 
     protected function showWith(): array
     {
-        return ['currency', 'items'];
+        return ['currency', 'userGroup', 'items'];
     }
 
     protected function createdMessage(): string
@@ -134,7 +139,14 @@ class PriceListController extends BaseController
         try {
             $this->requireTenantOwnership($id);
 
-            return $this->handleShow($id);
+            $priceList = $this->priceListService->findWithVariantLabels(
+                $id,
+                $this->showWith(),
+                $this->showSelected(),
+                $this->showWithCount(),
+            );
+
+            return $this->successResponse(new PriceListResource($priceList));
         } catch (\Exception $e) {
             return $this->handleNotFoundException($e);
         }

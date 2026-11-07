@@ -225,6 +225,8 @@ class CouponController extends BaseController
                 (int) $request->get('per_page', 10),
             );
 
+            $redemptions->getCollection()->load(['order:id,order_number', 'user:id,name']);
+
             return $this->successResponse(new CouponRedemptionCollection($redemptions));
         } catch (\Exception $e) {
             return $this->handleNotFoundException($e);

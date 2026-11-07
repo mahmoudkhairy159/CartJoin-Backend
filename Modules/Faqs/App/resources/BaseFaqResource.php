@@ -31,10 +31,10 @@ class BaseFaqResource extends JsonResource
             'answer' => $this->answer,
             'sort_order' => $this->sort_order,
 
-            'faq_category' => $this->whenLoaded('faqCategory', fn () => [
+            'faq_category' => $this->whenLoaded('faqCategory', fn () => $this->faqCategory ? [
                 'id' => $this->faqCategory->id,
                 'name' => $this->faqCategory->name,
-            ]),
+            ] : null),
         ];
     }
 }

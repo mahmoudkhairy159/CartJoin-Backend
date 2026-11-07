@@ -39,7 +39,7 @@ class InventoryAdjustmentController extends Controller
         );
 
         $adjustments = InventoryAdjustment::filter($filters)
-            ->with(['items'])
+            ->with(['location.translations', 'items.variant.product.translations'])
             ->paginate($request->input('perPage', 15));
 
         return $this->successResponse(new InventoryAdjustmentCollection($adjustments));
@@ -51,7 +51,7 @@ class InventoryAdjustmentController extends Controller
 
         // Wrong-tenant reads 404, not 403 (constitution).
         $adjustment = InventoryAdjustment::where('tenant_id', $tenantId)
-            ->with(['items'])
+            ->with(['location.translations', 'items.variant.product.translations'])
             ->findOrFail($id);
 
         return $this->successResponse(new InventoryAdjustmentResource($adjustment));
@@ -104,7 +104,7 @@ class InventoryAdjustmentController extends Controller
         // Same defect as the Vendor twin: applyAdjustment() transitions
         // `status` on its own locked instance, leaving this one null, and the
         // resource's `$this->status->value` 500s on a successful create.
-        $adjustment->refresh()->load('items');
+        $adjustment->refresh()->load(['location.translations', 'items.variant.product.translations']);
 
         return $this->successResponse(new InventoryAdjustmentResource($adjustment), 201);
     }

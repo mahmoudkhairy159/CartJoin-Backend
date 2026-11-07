@@ -23,7 +23,7 @@ class PriceListResource extends JsonResource
             ),
             'name' => $this->name,
             'currency_id' => $this->currency_id,
-            'currency_code' => $this->whenLoaded('currency', fn () => $this->currency->code),
+            'currency_code' => $this->whenLoaded('currency', fn () => $this->currency?->code),
             'is_active' => (bool) $this->is_active,
             'valid_from' => $this->valid_from,
             'valid_to' => $this->valid_to,

@@ -26,6 +26,7 @@ class RefundRepository extends CustomBaseRepository
     public function list(int $tenantId, array $filters = [], int $perPage = 15): LengthAwarePaginator
     {
         return Refund::where('tenant_id', $tenantId)
+            ->with(['order:id,order_number', 'payment:id,provider_transaction_id'])
             ->filter($filters)
             ->latest()
             ->paginate($perPage);
@@ -35,6 +36,7 @@ class RefundRepository extends CustomBaseRepository
     {
         return Refund::where('id', $id)
             ->where('tenant_id', $tenantId)
+            ->with(['order:id,order_number', 'payment:id,provider_transaction_id'])
             ->first();
     }
 

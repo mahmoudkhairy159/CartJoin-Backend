@@ -79,7 +79,7 @@ class CommissionController extends Controller
             ->addSelect(['tenant_vendor_id' => self::tenantVendorIdSubquery($tenantId)])
             // `vendor.translations` — the display name lives in
             // `vendor_translations`, so loading `vendor` alone would N+1.
-            ->with('vendor.translations')
+            ->with(['vendor.translations', 'order:id,order_number', 'orderItem:id,product_id,product_name,variant_name,sku'])
             ->filter($request->query())
             ->orderByDesc('created_at');
         $paginator = $query->paginate((int) $request->get('per_page', 15));
@@ -97,7 +97,12 @@ class CommissionController extends Controller
             ->where('tenant_id', $tenantId)
             ->select('order_item_commissions.*')
             ->addSelect(['tenant_vendor_id' => self::tenantVendorIdSubquery($tenantId)])
-            ->with('vendor.translations')
+            ->with([
+                'vendor.translations',
+                'order:id,order_number',
+                'orderItem:id,product_id,product_name,variant_name,sku',
+                'rule:id,type',
+            ])
             ->first();
         if (! $found) {
             abort(404, __('commission::app.commissions.not-found'));

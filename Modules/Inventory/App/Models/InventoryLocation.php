@@ -12,6 +12,7 @@ use EloquentFilter\Filterable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Modules\Tenant\App\Models\TenantBranch;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Modules\Inventory\App\Enums\InventoryLocationType;
 use Modules\Inventory\App\Filters\InventoryLocationFilter;
@@ -55,5 +56,10 @@ class InventoryLocation extends Model implements TranslatableContract
     public function balances(): HasMany
     {
         return $this->hasMany(InventoryBalance::class, 'location_id');
+    }
+
+    public function branch(): BelongsTo
+    {
+        return $this->belongsTo(TenantBranch::class, 'tenant_branch_id');
     }
 }

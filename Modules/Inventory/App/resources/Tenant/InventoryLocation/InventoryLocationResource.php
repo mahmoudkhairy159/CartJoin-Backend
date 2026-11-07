@@ -20,6 +20,7 @@ class InventoryLocationResource extends JsonResource
                 'label' => $this->type->label(),
             ],
             'tenant_branch_id' => $this->tenant_branch_id,
+            'branch_name' => $this->whenLoaded('branch', fn () => $this->branch?->name),
             'is_active' => $this->is_active,
             'created_at' => $this->created_at,
             'updated_at' => $this->updated_at,

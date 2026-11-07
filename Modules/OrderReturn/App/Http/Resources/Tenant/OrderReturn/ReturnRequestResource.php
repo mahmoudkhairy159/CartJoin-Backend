@@ -15,6 +15,8 @@ class ReturnRequestResource extends JsonResource
             'tenant_id' => $this->tenant_id,
             'order_id' => $this->order_id,
             'user_id' => $this->user_id,
+            'order_number' => $this->whenLoaded('order', fn () => $this->order?->order_number),
+            'user_name' => $this->whenLoaded('user', fn () => $this->user?->name),
             'return_number' => $this->return_number,
             'status' => $this->status?->value,
             'status_label' => $this->status?->label(),

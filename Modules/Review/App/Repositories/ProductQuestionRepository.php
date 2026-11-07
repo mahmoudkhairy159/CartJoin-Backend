@@ -47,6 +47,7 @@ class ProductQuestionRepository extends CustomBaseRepository
     public function listForTenant(int $tenantId, array $filters = [], int $perPage = 15): LengthAwarePaginator
     {
         return ProductQuestion::where('tenant_id', $tenantId)
+            ->with(['product.translations', 'user:id,name'])
             ->filter($filters)
             ->latest()
             ->paginate($perPage);
@@ -56,6 +57,7 @@ class ProductQuestionRepository extends CustomBaseRepository
     {
         return ProductQuestion::where('id', $questionId)
             ->where('tenant_id', $tenantId)
+            ->with(['product.translations', 'user:id,name'])
             ->first();
     }
 

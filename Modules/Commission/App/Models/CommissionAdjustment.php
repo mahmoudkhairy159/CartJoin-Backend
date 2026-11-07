@@ -10,6 +10,7 @@ use EloquentFilter\Filterable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Modules\Order\App\Models\Order;
 use Illuminate\Database\Eloquent\Relations\MorphTo;
 use Modules\Commission\App\Enums\CommissionAdjustmentType;
 use Modules\Commission\App\Filters\CommissionAdjustmentFilter;
@@ -79,5 +80,10 @@ class CommissionAdjustment extends Model
     public function actor(): MorphTo
     {
         return $this->morphTo();
+    }
+
+    public function order(): BelongsTo
+    {
+        return $this->belongsTo(Order::class);
     }
 }

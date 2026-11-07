@@ -33,6 +33,10 @@ class VendorPayoutAccountResource extends JsonResource
                     'id' => $this->vendor->id,
                     'name' => $this->vendor->name,
                     'slug' => $this->vendor->slug,
+                    'tenant_vendor_id' => $this->when(
+                        $this->vendor->relationLoaded('tenantVendors'),
+                        fn () => $this->vendor->tenantVendors->first()?->id,
+                    ),
                 ];
             }),
         ];

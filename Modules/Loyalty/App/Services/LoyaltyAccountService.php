@@ -169,7 +169,7 @@ final class LoyaltyAccountService implements LoyaltyAccountServiceInterface
         if ($account === null) {
             return [];
         }
-        $account->load(['user', 'loyaltyProgram', 'tier']);
+        $account->load(['user:id,name', 'tier:id,public_id,code']);
 
         return [
             'public_id' => $account->public_id,
@@ -180,6 +180,14 @@ final class LoyaltyAccountService implements LoyaltyAccountServiceInterface
             'available_points' => $account->availablePoints(),
             'lifetime_points_earned' => $account->lifetime_points_earned,
             'qualifying_points' => $account->qualifying_points,
+            'user' => $account->user ? [
+                'id' => $account->user->id,
+                'name' => $account->user->name,
+            ] : null,
+            'tier' => $account->tier ? [
+                'public_id' => $account->tier->public_id,
+                'code' => $account->tier->code,
+            ] : null,
             'tier_qualified_at' => $account->tier_qualified_at?->toIso8601String(),
             'tier_expires_at' => $account->tier_expires_at?->toIso8601String(),
         ];

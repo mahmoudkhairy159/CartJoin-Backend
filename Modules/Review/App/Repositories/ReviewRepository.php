@@ -119,6 +119,7 @@ class ReviewRepository extends CustomBaseRepository
     public function listForTenant(int $tenantId, array $filters = [], int $perPage = 15): LengthAwarePaginator
     {
         return Review::where('tenant_id', $tenantId)
+            ->with(['product.translations', 'user:id,name'])
             ->filter($filters)
             ->latest()
             ->paginate($perPage);
@@ -128,6 +129,7 @@ class ReviewRepository extends CustomBaseRepository
     {
         return Review::where('id', $reviewId)
             ->where('tenant_id', $tenantId)
+            ->with(['product.translations', 'user:id,name'])
             ->first();
     }
 

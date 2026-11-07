@@ -17,8 +17,8 @@ use Modules\Review\App\Http\Requests\Tenant\Review\AnswerQuestionRequest;
 use Modules\Review\App\Http\Requests\Tenant\Review\RejectReviewRequest;
 use Modules\Review\App\Http\Requests\Tenant\Review\RespondRequest;
 use Modules\Review\App\Http\Requests\Tenant\Review\UpdateReviewSettingsRequest;
-use Modules\Review\App\Http\Resources\User\Review\ProductQuestionCollection;
-use Modules\Review\App\Http\Resources\User\Review\ProductQuestionResource;
+use Modules\Review\App\Http\Resources\Tenant\Review\ProductQuestionCollection;
+use Modules\Review\App\Http\Resources\Tenant\Review\ProductQuestionResource;
 use Modules\Review\App\Http\Resources\User\Review\ReviewCollection;
 use Modules\Review\App\Http\Resources\User\Review\ReviewResource;
 use Modules\Tenant\App\Models\TenantSetting;
@@ -91,7 +91,7 @@ class ReviewController extends Controller
         $approved = $this->moderationService->approve($found);
 
         return $this->successResponse(
-            new ReviewResource($approved),
+            new ReviewResource($approved->loadMissing(['product.translations', 'user:id,name'])),
             __('review::app.reviews.approved'),
         );
     }
@@ -103,7 +103,7 @@ class ReviewController extends Controller
         $rejected = $this->moderationService->reject($found, (string) $request->input('reason'));
 
         return $this->successResponse(
-            new ReviewResource($rejected),
+            new ReviewResource($rejected->loadMissing(['product.translations', 'user:id,name'])),
             __('review::app.reviews.rejected'),
         );
     }
@@ -186,7 +186,7 @@ class ReviewController extends Controller
         $published = $this->moderationService->publishQuestion($found);
 
         return $this->successResponse(
-            new ProductQuestionResource($published),
+            new ProductQuestionResource($published->loadMissing(['product.translations', 'user:id,name'])),
             __('review::app.questions.published'),
         );
     }

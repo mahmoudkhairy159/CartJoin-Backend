@@ -10,6 +10,7 @@ use EloquentFilter\Filterable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Modules\User\App\Models\User;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Modules\Currency\App\Models\Currency;
 use Modules\GiftCard\App\Enums\GiftCardStatus;
@@ -91,5 +92,10 @@ class GiftCard extends Model
     public function getMaskedCodeAttribute(): string
     {
         return trim(($this->code_prefix ?: 'GC').'-????-'.($this->code_last_four ?: '????'));
+    }
+
+    public function owner(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'owner_user_id');
     }
 }

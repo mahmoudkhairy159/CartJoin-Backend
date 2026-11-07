@@ -15,6 +15,7 @@ class InventoryAdjustmentResource extends JsonResource
             'id' => $this->id,
             'tenant_id' => $this->tenant_id,
             'location_id' => $this->location_id,
+            'location_name' => $this->whenLoaded('location', fn () => $this->location?->name ?: $this->location?->code),
             'reason' => $this->reason,
             'notes' => $this->notes,
             'status' => [

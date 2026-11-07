@@ -18,6 +18,7 @@ class OrderItemCommissionResource extends JsonResource
             // controller eager-loads `order` (the admin surface does).
             'order_number' => $this->whenLoaded('order', fn () => $this->order?->order_number),
             'order_item_id' => $this->order_item_id,
+            'product_id' => $this->whenLoaded('orderItem', fn () => $this->orderItem?->product_id),
             // Checkout-snapshot labels from `order_items` — only when
             // `orderItem` is eager-loaded (admin surface). Otherwise the
             // admin UI degrades to the plain `#order_item_id`.
@@ -43,6 +44,7 @@ class OrderItemCommissionResource extends JsonResource
             'commission_type' => $this->commission_type?->value,
             'commission_value' => (string) $this->commission_value,
             'commission_rule_id' => $this->commission_rule_id,
+            'commission_rule_label' => $this->whenLoaded('rule', fn () => $this->rule?->type?->label()),
             'resolution_source' => $this->resolution_source,
             'resolution_trace' => $this->resolution_trace,
             'base_components' => $this->base_components,

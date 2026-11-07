@@ -13,6 +13,9 @@ class InventoryAdjustmentItemResource extends JsonResource
         return [
             'id' => $this->id,
             'variant_id' => $this->variant_id,
+            'variant_sku' => $this->whenLoaded('variant', fn () => $this->variant?->sku),
+            'product_id' => $this->whenLoaded('variant', fn () => $this->variant?->product?->id),
+            'product_name' => $this->whenLoaded('variant', fn () => $this->variant?->product?->name),
             'quantity_before' => $this->quantity_before,
             'quantity_change' => $this->quantity_change,
             'quantity_after' => $this->quantity_after,

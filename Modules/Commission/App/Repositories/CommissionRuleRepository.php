@@ -97,6 +97,7 @@ class CommissionRuleRepository extends CustomBaseRepository
     {
         return CommissionRule::where('id', $ruleId)
             ->where('tenant_id', $tenantId)
+            ->with(['vendor.translations', 'product.translations', 'category.translations'])
             ->first();
     }
 }

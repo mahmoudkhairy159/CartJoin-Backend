@@ -26,6 +26,24 @@ enum documentation here mirrors the verified collections 1:1.
 > module folder). The per-request folder notes carry the validation rules,
 > enum value tables, permission keys, and scoping contracts.
 
+## Related record labels on the tenant API
+
+Tenant dashboard responses include display fields alongside existing relation IDs.
+Use IDs to address records and labels for display. Labels can be null or absent
+when the related record is unavailable or the endpoint did not load it.
+
+| Area | Display fields |
+|---|---|
+| Reviews, product questions, recommendations | `product_name` and, for reviews and questions, `user_name` |
+| Coupon redemptions, returns, refunds and commissions | `order_number`, customer names where applicable, and purchase snapshot `product_name` and `sku` on related item rows |
+| Invoices and credit notes | `user_name` on invoice details and `invoice_number` on credit note lists |
+| Refunds and payouts | `payment_reference` and `settlement_number` where the related record has one |
+| Gift cards and loyalty | `owner_name` on gift card details and compact `user` and `tier` summaries on loyalty account details |
+| Inventory, flash sales and pricing | Location and branch names, variant SKUs or names, and the parent `product_id` where available |
+| Price lists | `currency_code`, `user_group_name` and display fields on variant lines |
+| Shipping rate quotes | `shipment_tracking_number` when a shipment has a tracking number |
+| Commission rules, vendor addresses and payout accounts | Related labels and the current tenant's `tenant_vendor_id` for vendor navigation |
+
 ## How to read endpoints
 
 - Paths are shown **after** the guard prefix. The full URL is `<base>/<path>`.

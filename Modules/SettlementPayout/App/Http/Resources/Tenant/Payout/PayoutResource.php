@@ -21,6 +21,7 @@ class PayoutResource extends JsonResource
             // rows); the dashboard degrades to plain text.
             'tenant_vendor_id' => $this->tenant_vendor_id,
             'settlement_id' => $this->settlement_id,
+            'settlement_number' => $this->whenLoaded('settlement', fn () => $this->settlement?->settlement_number),
             'payout_number' => $this->payout_number,
             'vendor_payout_account_id' => $this->vendor_payout_account_id,
             'currency_id' => $this->currency_id,

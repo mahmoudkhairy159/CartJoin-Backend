@@ -22,6 +22,7 @@ class CommissionAdjustmentResource extends JsonResource
             // dashboard degrades to plain text.
             'tenant_vendor_id' => $this->tenant_vendor_id,
             'order_id' => $this->order_id,
+            'order_number' => $this->whenLoaded('order', fn () => $this->order?->order_number),
             'order_item_id' => $this->order_item_id,
             'refund_id' => $this->refund_id,
             'order_item_commission_id' => $this->order_item_commission_id,

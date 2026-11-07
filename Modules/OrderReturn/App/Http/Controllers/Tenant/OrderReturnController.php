@@ -89,7 +89,7 @@ class OrderReturnController extends Controller
         $found = $this->findOr404($return);
 
         return $this->successResponse(
-            new ReturnRequestResource($found->load(['items', 'shipments', 'statusHistory'])),
+            new ReturnRequestResource($found->load(['items.orderItem', 'shipments', 'statusHistory'])),
             __('orderreturn::app.returns.retrieved'),
         );
     }
@@ -109,7 +109,7 @@ class OrderReturnController extends Controller
         );
 
         return $this->successResponse(
-            new ReturnRequestResource($updated->load(['items', 'shipments', 'statusHistory'])),
+            new ReturnRequestResource($updated->load(['items.orderItem', 'shipments', 'statusHistory'])),
             __('orderreturn::app.returns.updated'),
         );
     }
@@ -125,7 +125,7 @@ class OrderReturnController extends Controller
         );
 
         return $this->successResponse(
-            new ReturnRequestResource($approved->load(['items', 'shipments', 'statusHistory'])),
+            new ReturnRequestResource($approved->load(['items.orderItem', 'shipments', 'statusHistory'])),
             __('orderreturn::app.returns.approved'),
         );
     }
@@ -141,7 +141,7 @@ class OrderReturnController extends Controller
         );
 
         return $this->successResponse(
-            new ReturnRequestResource($rejected->load(['items', 'shipments', 'statusHistory'])),
+            new ReturnRequestResource($rejected->load(['items.orderItem', 'shipments', 'statusHistory'])),
             __('orderreturn::app.returns.rejected'),
         );
     }
@@ -160,7 +160,7 @@ class OrderReturnController extends Controller
         );
 
         return $this->successResponse(
-            new ReturnRequestResource($received->load(['items', 'shipments', 'statusHistory'])),
+            new ReturnRequestResource($received->load(['items.orderItem', 'shipments', 'statusHistory'])),
             __('orderreturn::app.returns.received'),
         );
     }
@@ -177,7 +177,7 @@ class OrderReturnController extends Controller
         $restocked = $this->returnService->restock($found, Auth::guard('tenant-api')->user());
 
         return $this->successResponse(
-            new ReturnRequestResource($restocked->load(['items', 'shipments', 'statusHistory'])),
+            new ReturnRequestResource($restocked->load(['items.orderItem', 'shipments', 'statusHistory'])),
             __('orderreturn::app.returns.restocked'),
         );
     }
@@ -208,7 +208,7 @@ class OrderReturnController extends Controller
         }
 
         return $this->successResponse(
-            new ReturnRequestResource($refunded->load(['items', 'shipments', 'statusHistory'])),
+            new ReturnRequestResource($refunded->load(['items.orderItem', 'shipments', 'statusHistory'])),
             __('orderreturn::app.returns.refunded'),
         );
     }

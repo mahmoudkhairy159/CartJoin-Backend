@@ -28,7 +28,7 @@ class ProviderRateQuoteService extends BaseService implements ProviderRateQuoteS
 
         return $this->rateQuoteRepository->getAll(
             filters: $filters,
-            with: ['provider', 'currency'],
+            with: ['provider', 'currency', 'shipment:id,tracking_number'],
         )->paginate(15);
     }
 

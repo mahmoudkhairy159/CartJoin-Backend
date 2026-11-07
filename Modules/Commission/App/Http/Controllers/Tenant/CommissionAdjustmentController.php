@@ -80,7 +80,7 @@ class CommissionAdjustmentController extends Controller
             ->addSelect(['tenant_vendor_id' => self::tenantVendorIdSubquery($tenantId)])
             // `vendor.translations` — the display name lives in
             // `vendor_translations`, so loading `vendor` alone would N+1.
-            ->with('vendor.translations')
+            ->with(['vendor.translations', 'order:id,order_number'])
             ->filter($request->query())
             ->orderByDesc('created_at')
             ->paginate((int) $request->get('per_page', 15));

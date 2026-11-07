@@ -6,6 +6,7 @@ namespace Modules\PriceList\App\Contracts;
 
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Modules\BaseModule\App\Contracts\BaseServiceInterface;
+use Modules\PriceList\App\Models\PriceList;
 
 /**
  * CRUD + bulk-item contract for tenant-scoped price lists (segment-specific
@@ -14,6 +15,8 @@ use Modules\BaseModule\App\Contracts\BaseServiceInterface;
  */
 interface PriceListServiceInterface extends BaseServiceInterface
 {
+    public function findWithVariantLabels(int $id, array $with = [], array $selected = [], array $withCount = []): PriceList;
+
     /**
      * Bulk upsert price-list items against the `(price_list_id, variant_id)`
      * unique key. Existing rows update in place; new rows insert. Rows for

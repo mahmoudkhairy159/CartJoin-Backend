@@ -77,7 +77,7 @@ class RefundController extends Controller
         }
 
         return $this->successResponse(
-            new RefundResource($found->load(['items', 'statusHistory'])),
+            new RefundResource($found->load(['items.orderItem', 'statusHistory'])),
             __('refund::app.refunds.retrieved'),
         );
     }
@@ -143,7 +143,7 @@ class RefundController extends Controller
         );
 
         return $this->successResponse(
-            new RefundResource($settled->load(['items', 'statusHistory'])),
+            new RefundResource($settled->load(['items.orderItem', 'statusHistory'])),
             __('refund::app.refunds.settled'),
         );
     }
@@ -163,7 +163,7 @@ class RefundController extends Controller
         );
 
         return $this->successResponse(
-            new RefundResource($withdrawn->load(['items', 'statusHistory'])),
+            new RefundResource($withdrawn->load(['items.orderItem', 'statusHistory'])),
             __('refund::app.refunds.withdrawn'),
         );
     }

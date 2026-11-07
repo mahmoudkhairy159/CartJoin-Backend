@@ -13,7 +13,11 @@ class InventoryBalanceResource extends JsonResource
         return [
             'id' => $this->id,
             'variant_id' => $this->variant_id,
+            'variant_sku' => $this->whenLoaded('variant', fn () => $this->variant?->sku),
+            'product_id' => $this->whenLoaded('variant', fn () => $this->variant?->product?->id),
+            'product_name' => $this->whenLoaded('variant', fn () => $this->variant?->product?->name),
             'location_id' => $this->location_id,
+            'location_name' => $this->whenLoaded('location', fn () => $this->location?->name ?: $this->location?->code),
             'on_hand' => $this->on_hand,
             'reserved' => $this->reserved,
             'available' => $this->available,

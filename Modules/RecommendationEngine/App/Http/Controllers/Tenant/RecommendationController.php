@@ -58,6 +58,7 @@ class RecommendationController extends Controller
             ['exclusions' => $exclusions->map(fn ($e) => [
                 'id' => $e->id,
                 'product_id' => $e->product_id,
+                'product_name' => $e->product?->name,
                 'scope' => $e->scope?->value,
                 'scope_label' => $e->scope?->label(),
             ])],

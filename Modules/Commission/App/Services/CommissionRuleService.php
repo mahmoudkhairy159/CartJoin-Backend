@@ -31,7 +31,16 @@ class CommissionRuleService
 
     public function listForTenant(int $tenantId, array $filters = [], int $perPage = 15): LengthAwarePaginator
     {
-        $query = CommissionRule::where('tenant_id', $tenantId)->filter($filters)
+        $query = CommissionRule::where('tenant_id', $tenantId)
+            ->with([
+                'vendor.translations',
+                'product.translations',
+                'category.translations',
+                'vendor.tenantVendors' => fn ($query) => $query
+                    ->where('tenant_id', $tenantId)
+                    ->select('id', 'vendor_id'),
+            ])
+            ->filter($filters)
             ->orderByDesc('priority')
             ->orderByDesc('created_at');
 

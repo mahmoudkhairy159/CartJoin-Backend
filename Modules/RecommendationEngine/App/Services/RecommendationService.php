@@ -382,7 +382,7 @@ class RecommendationService extends BaseService implements RecommendationService
 
     public function listExclusions(int $tenantId): Collection
     {
-        return RecommendationExclusion::where('tenant_id', $tenantId)->get();
+        return RecommendationExclusion::where('tenant_id', $tenantId)->with('product.translations')->get();
     }
 
     /**

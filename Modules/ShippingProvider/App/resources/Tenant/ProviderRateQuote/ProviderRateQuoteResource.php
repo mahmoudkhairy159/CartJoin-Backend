@@ -15,6 +15,7 @@ class ProviderRateQuoteResource extends JsonResource
             'tenant_id' => $this->tenant_id,
             'provider_id' => $this->provider_id,
             'shipment_id' => $this->shipment_id,
+            'shipment_tracking_number' => $this->whenLoaded('shipment', fn () => $this->shipment?->tracking_number),
             // Decimal-safe: expose as string (matches Pricing's Money DTO pattern).
             'amount' => (string) $this->amount,
             'currency_id' => $this->currency_id,

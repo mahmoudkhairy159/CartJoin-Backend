@@ -113,6 +113,15 @@ class PriceListService extends BaseService implements PriceListServiceInterface
         });
     }
 
+    public function findWithVariantLabels(int $id, array $with = [], array $selected = [], array $withCount = []): PriceList
+    {
+        /** @var PriceList $list */
+        $list = $this->findOneById($id, $with, $selected, $withCount);
+        $this->priceListRepository->attachVariantLabels($list->items, (int) $list->tenant_id);
+
+        return $list;
+    }
+
     /**
      * Paginated list of a price list's items.
      */
@@ -120,9 +129,12 @@ class PriceListService extends BaseService implements PriceListServiceInterface
     {
         $list = $this->findOrFailTenantOwned($priceListId);
 
-        return $list->items()
+        $page = $list->items()
             ->select('id', 'price_list_id', 'variant_id', 'price', 'min_quantity')
             ->paginate($perPage);
+        $this->priceListRepository->attachVariantLabels($page->getCollection(), (int) $list->tenant_id);
+
+        return $page;
     }
 
     /**

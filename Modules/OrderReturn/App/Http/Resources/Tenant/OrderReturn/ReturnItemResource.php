@@ -17,6 +17,9 @@ class ReturnItemResource extends JsonResource
         return [
             'id' => $this->id,
             'order_item_id' => $this->order_item_id,
+            'product_id' => $this->whenLoaded('orderItem', fn () => $this->orderItem?->product_id),
+            'product_name' => $this->whenLoaded('orderItem', fn () => $this->orderItem?->product_name),
+            'sku' => $this->whenLoaded('orderItem', fn () => $this->orderItem?->sku),
             // The purchase snapshot `order_items` already stores. Without it a
             // return line is an unreadable pair of foreign keys. Money is
             // copied verbatim (DECIMAL → string); nothing is computed here.

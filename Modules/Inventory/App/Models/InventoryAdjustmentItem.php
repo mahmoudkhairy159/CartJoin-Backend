@@ -8,6 +8,7 @@ use EloquentFilter\Filterable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Modules\Product\App\Models\ProductVariant;
 use Modules\Inventory\App\Filters\InventoryAdjustmentItemFilter;
 
 class InventoryAdjustmentItem extends Model
@@ -41,5 +42,10 @@ class InventoryAdjustmentItem extends Model
     public function adjustment(): BelongsTo
     {
         return $this->belongsTo(InventoryAdjustment::class, 'adjustment_id');
+    }
+
+    public function variant(): BelongsTo
+    {
+        return $this->belongsTo(ProductVariant::class);
     }
 }

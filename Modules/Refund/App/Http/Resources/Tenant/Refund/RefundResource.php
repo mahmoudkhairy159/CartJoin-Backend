@@ -15,6 +15,8 @@ class RefundResource extends JsonResource
             'tenant_id' => $this->tenant_id,
             'order_id' => $this->order_id,
             'payment_id' => $this->payment_id,
+            'order_number' => $this->whenLoaded('order', fn () => $this->order?->order_number),
+            'payment_reference' => $this->whenLoaded('payment', fn () => $this->payment?->provider_transaction_id),
             'amount' => (string) $this->amount,
             'currency_id' => $this->currency_id,
             'status' => $this->status?->value,
@@ -40,6 +42,9 @@ class RefundResource extends JsonResource
             ] : null,
             'items' => $this->whenLoaded('items', fn () => $this->items->map(static fn ($item): array => [
                 'order_item_id' => $item->order_item_id,
+                'product_id' => $item->relationLoaded('orderItem') ? $item->orderItem?->product_id : null,
+                'product_name' => $item->relationLoaded('orderItem') ? $item->orderItem?->product_name : null,
+                'sku' => $item->relationLoaded('orderItem') ? $item->orderItem?->sku : null,
                 'quantity' => $item->quantity,
                 'amount' => (string) $item->amount,
                 'tax_amount' => (string) $item->tax_amount,

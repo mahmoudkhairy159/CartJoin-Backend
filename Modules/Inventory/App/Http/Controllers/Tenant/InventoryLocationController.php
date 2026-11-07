@@ -56,6 +56,11 @@ class InventoryLocationController extends BaseController
         ];
     }
 
+    protected function indexWith(): array
+    {
+        return ['branch.translations'];
+    }
+
     protected function indexFilters(Request $request): array
     {
         $tenantId = app(TenantContextInterface::class)->id();

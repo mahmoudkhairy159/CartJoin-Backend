@@ -50,7 +50,12 @@ class VendorAddressController extends Controller
                 $this->resolvedTenantId(),
                 $request->only(['search', 'vendorId', 'type', 'countryId']),
                 // Eager-load translations so `vendor.name` display avoids an N+1.
-                with: ['vendor.translations'],
+                with: [
+                    'vendor.translations',
+                    'vendor.tenantVendors' => fn ($query) => $query
+                        ->where('tenant_id', $this->resolvedTenantId())
+                        ->select('id', 'vendor_id'),
+                ],
                 perPage: (int) $request->get('per_page', config('app.pagination.per_page'))
             );
 

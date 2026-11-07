@@ -19,6 +19,8 @@ class CouponRedemptionResource extends JsonResource
             'tenant_id' => $this->tenant_id,
             'user_id' => $this->user_id,
             'order_id' => $this->order_id,
+            'order_number' => $this->whenLoaded('order', fn () => $this->order?->order_number),
+            'user_name' => $this->whenLoaded('user', fn () => $this->user?->name),
             'discount_amount' => $this->discount_amount,
             'status' => $this->status,
             'status_label' => $status?->label(),

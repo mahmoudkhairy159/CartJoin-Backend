@@ -32,6 +32,7 @@ class InventoryBalanceController extends Controller
         );
 
         $balances = InventoryBalance::filter($filters)
+            ->with(['variant.product.translations', 'location.translations'])
             ->paginate($request->input('perPage', 15));
 
         return $this->successResponse(new InventoryBalanceCollection($balances));
@@ -43,6 +44,7 @@ class InventoryBalanceController extends Controller
 
         $balance = InventoryBalance::where('tenant_id', $tenantId)
             ->where('variant_id', $variantId)
+            ->with(['variant.product.translations', 'location.translations'])
             ->firstOrFail();
 
         return $this->successResponse(new InventoryBalanceResource($balance));

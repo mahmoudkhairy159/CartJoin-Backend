@@ -14,7 +14,11 @@ class InventoryMovementResource extends JsonResource
             'id' => $this->id,
             'tenant_id' => $this->tenant_id,
             'variant_id' => $this->variant_id,
+            'variant_sku' => $this->whenLoaded('variant', fn () => $this->variant?->sku),
+            'product_id' => $this->whenLoaded('variant', fn () => $this->variant?->product?->id),
+            'product_name' => $this->whenLoaded('variant', fn () => $this->variant?->product?->name),
             'location_id' => $this->location_id,
+            'location_name' => $this->whenLoaded('location', fn () => $this->location?->name ?: $this->location?->code),
             'type' => [
                 'value' => $this->type->value,
                 'label' => $this->type->label(),

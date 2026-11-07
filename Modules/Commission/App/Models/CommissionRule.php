@@ -10,6 +10,8 @@ use EloquentFilter\Filterable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Modules\Category\App\Models\Category;
+use Modules\Product\App\Models\Product;
 use Modules\Commission\App\Enums\CommissionRuleStatus;
 use Modules\Commission\App\Enums\CommissionRuleType;
 use Modules\Commission\App\Filters\CommissionRuleFilter;
@@ -60,5 +62,15 @@ class CommissionRule extends Model
     public function vendor(): BelongsTo
     {
         return $this->belongsTo(Vendor::class);
+    }
+
+    public function product(): BelongsTo
+    {
+        return $this->belongsTo(Product::class);
+    }
+
+    public function category(): BelongsTo
+    {
+        return $this->belongsTo(Category::class);
     }
 }

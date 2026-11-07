@@ -42,7 +42,7 @@ final class GiftCardController extends Controller
 
     public function show(string $publicId): JsonResponse
     {
-        return $this->successResponse(new GiftCardResource($this->service->showForTenant($this->tenantId(), $publicId)));
+        return $this->successResponse(new GiftCardResource($this->service->showForTenant($this->tenantId(), $publicId)->load('owner:id,name')));
     }
 
     public function suspend(string $publicId): JsonResponse
@@ -59,7 +59,7 @@ final class GiftCardController extends Controller
     {
         $d = $r->validated();
 
-        return $this->successResponse(new GiftCardResource($this->service->adjust($this->tenantId(), $publicId, (string) $d['amount'], $d['reason'], $d['idempotency_key'])));
+        return $this->successResponse(new GiftCardResource($this->service->adjust($this->tenantId(), $publicId, (string) $d['amount'], $d['reason'], $d['idempotency_key'])->load('owner:id,name')));
     }
 
     public function liability(): JsonResponse

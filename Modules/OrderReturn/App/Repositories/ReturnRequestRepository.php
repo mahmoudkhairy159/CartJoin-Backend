@@ -57,6 +57,7 @@ class ReturnRequestRepository extends CustomBaseRepository
     public function list(int $tenantId, array $filters = [], int $perPage = 15): LengthAwarePaginator
     {
         return ReturnRequest::where('tenant_id', $tenantId)
+            ->with(['order:id,order_number', 'user:id,name'])
             ->filter($filters)
             ->latest()
             ->paginate($perPage);
@@ -66,6 +67,7 @@ class ReturnRequestRepository extends CustomBaseRepository
     {
         return ReturnRequest::where('id', $id)
             ->where('tenant_id', $tenantId)
+            ->with(['order:id,order_number', 'user:id,name'])
             ->first();
     }
 

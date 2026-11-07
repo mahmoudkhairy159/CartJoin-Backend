@@ -15,6 +15,7 @@ class BaseCreditNoteResource extends JsonResource
             'tenant_id' => $this->tenant_id,
             'credit_note_number' => $this->credit_note_number,
             'invoice_id' => $this->invoice_id,
+            'invoice_number' => $this->whenLoaded('invoice', fn () => $this->invoice?->invoice_number),
             'refund_id' => $this->refund_id,
             'subtotal' => (string) $this->subtotal,
             'tax_total' => (string) $this->tax_total,

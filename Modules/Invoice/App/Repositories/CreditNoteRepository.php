@@ -26,6 +26,7 @@ class CreditNoteRepository extends CustomBaseRepository
     public function list(int $tenantId, array $filters = [], int $perPage = 15): LengthAwarePaginator
     {
         return CreditNote::where('tenant_id', $tenantId)
+            ->with('invoice:id,invoice_number')
             ->filter($filters)
             ->latest()
             ->paginate($perPage);

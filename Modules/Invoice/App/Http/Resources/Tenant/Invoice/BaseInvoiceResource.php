@@ -18,6 +18,7 @@ class BaseInvoiceResource extends JsonResource
             'invoiceable_type' => $this->invoiceable_type,
             'invoiceable_id' => $this->invoiceable_id,
             'user_id' => $this->user_id,
+            'user_name' => $this->whenLoaded('user', fn () => $this->user?->name),
             'currency_id' => $this->currency_id,
             'subtotal' => (string) $this->subtotal,
             'discount_total' => (string) $this->discount_total,

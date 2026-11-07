@@ -9,6 +9,7 @@ use EloquentFilter\Filterable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Modules\Product\App\Models\ProductVariant;
 use Illuminate\Database\Eloquent\Relations\MorphTo;
 use Modules\Inventory\App\Enums\InventoryMovementType;
 use Modules\Inventory\App\Filters\InventoryMovementFilter;
@@ -68,5 +69,10 @@ class InventoryMovement extends Model
     public function createdBy(): MorphTo
     {
         return $this->morphTo();
+    }
+
+    public function variant(): BelongsTo
+    {
+        return $this->belongsTo(ProductVariant::class);
     }
 }
