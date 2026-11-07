@@ -121,6 +121,24 @@ class OrderControllerTest extends TestCase
         $this->assertNull($data['vendor']);
     }
 
+    public function test_tenant_order_resource_serializes_the_notes_relation_separately_from_legacy_text(): void
+    {
+        $this->order->update(['notes' => 'Leave the package at reception.']);
+        $note = $this->order->notes()->create([
+            'tenant_id' => $this->tenant->id,
+            'body' => 'Confirmed delivery instructions.',
+            'is_internal' => 1,
+        ]);
+
+        $resource = new TenantOrderResource($this->order->load('notes'));
+        $data = json_decode($resource->toJson(), true, flags: JSON_THROW_ON_ERROR);
+
+        $this->assertSame('Leave the package at reception.', $data['legacy_note']);
+        $this->assertCount(1, $data['notes']);
+        $this->assertSame($note->id, $data['notes'][0]['id']);
+        $this->assertSame('Confirmed delivery instructions.', $data['notes'][0]['body']);
+    }
+
     public function test_vendor_relation_round_trips_both_directions(): void
     {
         $vendor = Vendor::factory()->create();

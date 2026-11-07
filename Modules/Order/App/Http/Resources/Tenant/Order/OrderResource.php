@@ -47,7 +47,15 @@ class OrderResource extends JsonResource
             'items' => $this->whenLoaded('items', fn () => OrderItemResource::collection($this->items)),
             'addresses' => $this->whenLoaded('addresses', fn () => OrderAddressResource::collection($this->addresses)),
             'status_history' => $this->whenLoaded('statusHistory'),
-            'notes' => $this->whenLoaded('notes'),
+            // The legacy orders.notes column shadows the eager-loaded notes relation.
+            'notes' => $this->when(
+                $this->resource->relationLoaded('notes'),
+                fn () => $this->resource->getRelation('notes'),
+            ),
+            'legacy_note' => $this->when(
+                $this->resource->relationLoaded('notes'),
+                fn () => $this->resource->getAttribute('notes'),
+            ),
             // 079-multi-vendor-checkout: orders.invoice_id is now a real FK
             // (Order::invoice() BelongsTo) — no more lazy cross-module
             // lookup needed.

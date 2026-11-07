@@ -381,6 +381,10 @@ include `/v1`.
 | POST | `/orders/{id}/cancel` | `tenant-api.orders.cancel` | `tenantPermission:orders.cancel` |
 | POST | `/orders/{id}/notes` | `tenant-api.orders.add-note` | `tenantPermission:orders.add_note` |
 
+The tenant order detail returns `notes` as an array of order-note records.
+`legacy_note` contains the original text from `orders.notes` when present.
+Legacy text has no separate visibility or timestamp metadata.
+
 ### Vendor — `/api/vendor/v1/`  (group: `auth:vendor-api` + `ResolveVendorTenantMiddleware`)
 
 | Method | Path | Name | Permission |
