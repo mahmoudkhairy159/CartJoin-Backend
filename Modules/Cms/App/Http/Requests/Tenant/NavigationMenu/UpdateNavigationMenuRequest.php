@@ -6,7 +6,6 @@ namespace Modules\Cms\App\Http\Requests\Tenant\NavigationMenu;
 
 use App\Contracts\Tenancy\TenantContextInterface;
 use Illuminate\Contracts\Validation\Validator;
-use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Modules\BaseModule\App\Http\Requests\BaseFormRequest;
 use Modules\Cms\App\Traits\ValidatesNavigationMenuItems;
@@ -14,28 +13,6 @@ use Modules\Cms\App\Traits\ValidatesNavigationMenuItems;
 class UpdateNavigationMenuRequest extends BaseFormRequest
 {
     use ValidatesNavigationMenuItems;
-
-    protected function prepareForValidation(): void
-    {
-        $payload = [];
-
-        foreach (core()->getSupportedLanguagesKeys() as $locale) {
-            $translation = $this->input($locale);
-
-            if (! is_array($translation)) {
-                continue;
-            }
-
-            if (empty($translation['slug']) && ! empty($translation['name'])) {
-                $translation['slug'] = Str::slug((string) $translation['name']);
-                $payload[$locale] = $translation;
-            }
-        }
-
-        if ($payload !== []) {
-            $this->merge($payload);
-        }
-    }
 
     /**
      * Sending `items` replaces the whole item set; omitting the key leaves the

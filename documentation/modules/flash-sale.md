@@ -106,6 +106,8 @@ flash-sales.cancel
 
 ## API Endpoints
 
+The tenant API generates omitted flash sale slugs from the locale names on creation. A rename without a slug preserves the existing slug.
+
 All endpoints are under a `v1` prefix.
 
 ```

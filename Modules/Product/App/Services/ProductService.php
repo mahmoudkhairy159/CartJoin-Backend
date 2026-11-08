@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Modules\Product\App\Services;
 
 use App\Contracts\Tenancy\TenantContextInterface;
+use App\Helpers\MySlugHelper;
 use Exception;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\UploadedFile;
@@ -61,7 +62,11 @@ class ProductService extends BaseService implements ProductServiceInterface
                 }
             }
 
-            $data = $this->ensureUniqueSkuAndSlug($data, (int) ($data['tenant_id'] ?? 0));
+            $tenantId = (int) ($data['tenant_id'] ?? 0);
+            if (Auth::getDefaultDriver() === 'tenant-api') {
+                $data = $this->generateMissingSlugs($data, $tenantId);
+            }
+            $data = $this->ensureUniqueSkuAndSlug($data, $tenantId);
 
             // `images[]` must never reach model->create() — it is not a column.
             $galleryFiles = $data['images'] ?? null;
@@ -220,6 +225,30 @@ class ProductService extends BaseService implements ProductServiceInterface
         ];
     }
 
+    private function generateMissingSlugs(array $data, int $tenantId): array
+    {
+        $slugs = [];
+        foreach (core()->getSupportedLanguagesKeys() as $locale) {
+            $name = $data[$locale]['name'] ?? null;
+            if (! is_string($name) || trim($name) === '') {
+                continue;
+            }
+
+            if (blank($data[$locale]['slug'] ?? null)) {
+                $base = rtrim(mb_substr(MySlugHelper::slug($name), 0, 220), '-') ?: 'product';
+                $data[$locale]['slug'] = $this->productRepository->uniqueSlugForTenant($base, $tenantId);
+            }
+
+            $slugs[$locale] = $data[$locale]['slug'];
+        }
+
+        if ($slugs !== [] && blank($data['slug'] ?? null)) {
+            $data['slug'] = $slugs[config('app.fallback_locale')] ?? reset($slugs);
+        }
+
+        return $data;
+    }
+
     /**
      * Enforce per-tenant SKU uniqueness (descriptive error) and per-tenant
      * slug uniqueness (auto-suffix). Both per Constitution Principle I.
@@ -236,7 +265,7 @@ class ProductService extends BaseService implements ProductServiceInterface
             }
         }
 
-        if (! empty($data['slug'])) {
+        if (filled($data['slug'] ?? null)) {
             $data['slug'] = $this->productRepository->uniqueSlugForTenant($data['slug'], $tenantId, $ignoreId);
         }
 

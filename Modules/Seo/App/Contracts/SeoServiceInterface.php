@@ -79,6 +79,10 @@ interface SeoServiceInterface
      */
     public function getMeta(SeoEntityType $entityType, int $entityId, int $tenantId): array;
 
+    public function listMetaEntities(SeoEntityType $type, int $tenantId, string $search, int $perPage): LengthAwarePaginator;
+
+    public function hasMetaEntity(SeoEntityType $type, int $entityId, int $tenantId): bool;
+
     /** Tenant-scoped single meta-override lookup, or null. */
     public function findMetaOverride(int $tenantId, SeoEntityType $entityType, int $entityId): ?SeoMetaOverride;
 

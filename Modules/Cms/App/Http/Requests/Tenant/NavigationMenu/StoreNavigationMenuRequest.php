@@ -6,7 +6,6 @@ namespace Modules\Cms\App\Http\Requests\Tenant\NavigationMenu;
 
 use App\Contracts\Tenancy\TenantContextInterface;
 use Illuminate\Contracts\Validation\Validator;
-use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Modules\BaseModule\App\Http\Requests\BaseFormRequest;
 use Modules\Cms\App\Traits\ValidatesNavigationMenuItems;
@@ -14,31 +13,6 @@ use Modules\Cms\App\Traits\ValidatesNavigationMenuItems;
 class StoreNavigationMenuRequest extends BaseFormRequest
 {
     use ValidatesNavigationMenuItems;
-
-    /**
-     * A per-locale slug is derived from that locale's name when omitted.
-     */
-    protected function prepareForValidation(): void
-    {
-        $payload = [];
-
-        foreach (core()->getSupportedLanguagesKeys() as $locale) {
-            $translation = $this->input($locale);
-
-            if (! is_array($translation)) {
-                continue;
-            }
-
-            if (empty($translation['slug']) && ! empty($translation['name'])) {
-                $translation['slug'] = Str::slug((string) $translation['name']);
-                $payload[$locale] = $translation;
-            }
-        }
-
-        if ($payload !== []) {
-            $this->merge($payload);
-        }
-    }
 
     /**
      * tenant_id is stamped from the authenticated guard, never accepted here.
@@ -61,7 +35,7 @@ class StoreNavigationMenuRequest extends BaseFormRequest
 
         foreach (core()->getSupportedLanguagesKeys() as $locale) {
             $rules[$locale.'.name'] = ['required', 'string', 'max:255'];
-            $rules[$locale.'.slug'] = ['required', 'string', 'max:255'];
+            $rules[$locale.'.slug'] = ['sometimes', 'required', 'string', 'max:255'];
         }
 
         return array_merge($rules, $this->itemRules());

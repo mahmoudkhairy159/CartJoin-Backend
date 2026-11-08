@@ -26,8 +26,9 @@ Route::prefix('v1')->name('tenant-api.')->middleware('auth:tenant-api')->group(f
     Route::delete('seo/redirects/{redirect}', [SeoRedirectController::class, 'destroy'])->name('seo.redirects.destroy');
 
     // Meta overrides (override-or-default block)
-    Route::get('seo/meta/{entityType}/{entityId}', [SeoMetaController::class, 'show'])->name('seo.meta.show');
-    Route::put('seo/meta/{entityType}/{entityId}', [SeoMetaController::class, 'update'])->name('seo.meta.update');
+    Route::get('seo/meta/entities/{entityType}', [SeoMetaController::class, 'entities'])->name('seo.meta.entities');
+    Route::get('seo/meta/{entityType}/{entityId}', [SeoMetaController::class, 'show'])->whereNumber('entityId')->name('seo.meta.show');
+    Route::put('seo/meta/{entityType}/{entityId}', [SeoMetaController::class, 'update'])->whereNumber('entityId')->name('seo.meta.update');
 
     // The 6 tenant_settings SEO fields
     Route::get('seo/settings', [SeoSettingsController::class, 'show'])->name('seo.settings.show');

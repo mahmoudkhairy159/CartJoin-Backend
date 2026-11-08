@@ -24,5 +24,6 @@ Route::prefix('v1')->name('tenant-api.')->group(function () {
 
         Route::get('/home-config', [StorefrontHomeConfigController::class, 'show'])->name('home-config.show');
         Route::put('/home-config', [StorefrontHomeConfigController::class, 'update'])->name('home-config.update');
+        Route::get('/home-config/categories', [StorefrontHomeConfigController::class, 'categories'])->name('home-config.categories');
     });
 });

@@ -59,12 +59,21 @@ class StorefrontSettings extends Model
 
     protected function getFaviconUrlAttribute()
     {
-        return $this->favicon ? $this->getFileUrl($this->favicon) : null;
+        return $this->resolveBrandingUrl($this->favicon);
     }
 
     protected function getLogoUrlAttribute()
     {
-        return $this->logo ? $this->getFileUrl($this->logo) : null;
+        return $this->resolveBrandingUrl($this->logo);
+    }
+
+    private function resolveBrandingUrl(?string $value): ?string
+    {
+        if (! $value) {
+            return null;
+        }
+
+        return preg_match('~^https?://~i', $value) ? $value : $this->getFileUrl($value);
     }
 
     protected function getOgDefaultImageUrlAttribute()

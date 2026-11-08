@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Modules\FlashSale\App\Http\Requests\Tenant\FlashSale;
 
-use Illuminate\Support\Str;
 use Modules\BaseModule\App\Http\Requests\BaseFormRequest;
 
 class StoreFlashSaleRequest extends BaseFormRequest
@@ -17,33 +16,6 @@ class StoreFlashSaleRequest extends BaseFormRequest
      * Model::create() in a shape it could not store and died on "Array to
      * string conversion", so the endpoint never created anything.
      */
-
-    /**
-     * `flash_sale_translations.slug` is NOT NULL, so a payload that only
-     * carries a name has to derive one — the same convention CMS pages use.
-     */
-    protected function prepareForValidation(): void
-    {
-        $payload = [];
-
-        foreach (core()->getSupportedLanguagesKeys() as $locale) {
-            $translation = $this->input($locale);
-
-            if (! is_array($translation)) {
-                continue;
-            }
-
-            if (empty($translation['slug']) && ! empty($translation['name'])) {
-                $translation['slug'] = Str::slug((string) $translation['name']);
-                $payload[$locale] = $translation;
-            }
-        }
-
-        if ($payload !== []) {
-            $this->merge($payload);
-        }
-    }
-
     public function rules(): array
     {
         $rules = [];

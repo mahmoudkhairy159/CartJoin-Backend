@@ -55,7 +55,8 @@ seo.sitemap.regenerate
 GET|POST         /api/tenant/seo/redirects
 PUT|DELETE       /api/tenant/seo/redirects/{redirect}
 GET|PUT          /api/tenant/seo/settings
-GET|PUT          /api/tenant/seo/meta/{entity_type}/{entity_id}
+GET              /api/tenant/v1/seo/meta/entities/{entity_type}?search=&page=&per_page=
+GET|PUT          /api/tenant/v1/seo/meta/{entity_type}/{entity_id}
 POST             /api/tenant/seo/sitemap/regenerate
 
 // Public routes (tenant-resolved from domain)
@@ -64,6 +65,12 @@ GET              /sitemap-products.xml
 GET              /sitemap-categories.xml
 GET              /robots.txt
 ```
+
+The meta entity picker lists records in the authenticated tenant using the
+`seo.meta.manage` permission. Supported types are `product`, `category`,
+`page`, and `brand`. Search matches translated names or page titles. Results
+contain `id` and `name` in the standard paginated envelope. Meta reads and
+writes return 404 for a missing record or a record outside the tenant.
 
 ## Sitemap Generation
 

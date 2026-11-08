@@ -15,31 +15,47 @@ class StoreCmsPageRequest extends BaseFormRequest
 {
     use ValidatesCmsPageSlugs;
 
-    /**
-     * Per-locale slugs are optional — an omitted one is derived from that
-     * locale's title, so a tenant only has to supply slugs when it wants to
-     * override the derived value.
-     */
     protected function prepareForValidation(): void
     {
-        $payload = [];
+        $tenantId = $this->resolvedTenantId();
+        if ($tenantId === null) {
+            return;
+        }
 
+        $payload = [];
+        $titles = [];
         foreach (core()->getSupportedLanguagesKeys() as $locale) {
             $translation = $this->input($locale);
-
-            if (! is_array($translation)) {
+            $title = is_array($translation) ? ($translation['title'] ?? null) : null;
+            if (! is_string($title) || trim($title) === '') {
                 continue;
             }
 
-            if (empty($translation['slug']) && ! empty($translation['title'])) {
-                $translation['slug'] = Str::slug((string) $translation['title']);
+            $titles[$locale] = $title;
+            if (blank($translation['slug'] ?? null)) {
+                $translation['slug'] = $this->generateSlug($tenantId, $title);
                 $payload[$locale] = $translation;
             }
         }
 
-        if ($payload !== []) {
-            $this->merge($payload);
+        if ($titles !== [] && blank($this->input('slug'))) {
+            $title = $titles[config('app.fallback_locale')] ?? reset($titles);
+            $payload['slug'] = $this->generateSlug($tenantId, $title);
         }
+
+        $this->merge($payload);
+    }
+
+    private function generateSlug(int $tenantId, string $title): string
+    {
+        $base = rtrim(substr(Str::slug($title), 0, 220), '-') ?: 'page';
+        $slug = $base;
+
+        for ($suffix = 2; $this->slugTakenByAnotherPage($tenantId, $slug, null); $suffix++) {
+            $slug = $base.'-'.$suffix;
+        }
+
+        return $slug;
     }
 
     /**

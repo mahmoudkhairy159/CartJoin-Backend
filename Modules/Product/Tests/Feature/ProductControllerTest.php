@@ -15,6 +15,7 @@ use Modules\Settings\App\Contracts\PlatformSettingServiceInterface;
 use Modules\Tenant\App\Models\Tenant;
 use Modules\TenantAdmin\App\Models\TenantAdmin;
 use Modules\TenantAdmin\App\Models\TenantRole;
+use Modules\Vendor\App\Models\TenantVendor;
 use Modules\Vendor\App\Models\Vendor;
 use Tests\TestCase;
 
@@ -240,6 +241,30 @@ class ProductControllerTest extends TestCase
         $response->assertJsonPath('data.id', $this->productA->id);
     }
 
+    public function test_tenant_product_detail_names_vendor_and_uses_its_own_association(): void
+    {
+        $vendor = Vendor::factory()->create();
+        $vendor->translateOrNew('en')->name = 'Catalog Supplier';
+        $vendor->save();
+
+        TenantVendor::factory()->create([
+            'tenant_id' => $this->tenantB->id,
+            'vendor_id' => $vendor->id,
+        ]);
+        $association = TenantVendor::factory()->create([
+            'tenant_id' => $this->tenantA->id,
+            'vendor_id' => $vendor->id,
+        ]);
+        $this->productA->forceFill(['vendor_id' => $vendor->id])->save();
+
+        $this->actingAs($this->tenantAdminA, 'tenant-api')
+            ->getJson('/api/tenant/v1/product/products/'.$this->productA->id, ['Accept-Language' => 'en'])
+            ->assertOk()
+            ->assertJsonPath('data.vendor.id', $vendor->id)
+            ->assertJsonPath('data.vendor.name', 'Catalog Supplier')
+            ->assertJsonPath('data.vendor.tenant_vendor_id', $association->id);
+    }
+
     public function test_tenant_admin_show_cross_tenant_product_returns_404(): void
     {
         // Tenant A admin tries to view Tenant B's product.
@@ -255,13 +280,11 @@ class ProductControllerTest extends TestCase
             ->postJson('/api/tenant/v1/product/products', [
                 'en' => [
                     'name' => 'Tenant Created Product',
-                    'slug' => 'tenant-created-product',
                 ],
                 // StoreProductRequest requires `<locale>.name` for every
                 // supported locale, not just the default one.
                 'ar' => [
                     'name' => 'منتج المستأجر',
-                    'slug' => 'tenant-created-product-ar',
                 ],
                 'type' => ProductType::SIMPLE->value,
                 'sku' => 'SKU-TENANT-001',
@@ -271,6 +294,12 @@ class ProductControllerTest extends TestCase
         $this->assertDatabaseHas('products', [
             'sku' => 'SKU-TENANT-001',
             'tenant_id' => $this->tenantA->id,
+            'slug' => 'tenant-created-product',
+        ]);
+        $this->assertDatabaseHas('product_translations', [
+            'name' => 'Tenant Created Product',
+            'locale' => 'en',
+            'slug' => 'tenant-created-product',
         ]);
     }
 

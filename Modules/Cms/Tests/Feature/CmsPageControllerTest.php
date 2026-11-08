@@ -48,6 +48,21 @@ class CmsPageControllerTest extends CmsTestCase
         $this->assertDatabaseHas('cms_page_translations', ['title' => 'About Us']);
     }
 
+    public function test_tenant_store_generates_unique_slugs_from_titles(): void
+    {
+        $payload = $this->validPayload();
+        unset($payload['slug'], $payload['en']['slug'], $payload['ar']['slug']);
+
+        $this->actingAs($this->tenantAdminA, 'tenant-api');
+        $this->postJson('/api/tenant/v1/cms/pages', $payload)->assertCreated();
+        $this->postJson('/api/tenant/v1/cms/pages', $payload)->assertCreated();
+
+        foreach (['about-us', 'about-us-2'] as $slug) {
+            $this->assertDatabaseHas('cms_pages', ['tenant_id' => $this->tenantA->id, 'slug' => $slug]);
+            $this->assertDatabaseHas('cms_page_translations', ['locale' => 'en', 'slug' => $slug]);
+        }
+    }
+
     public function test_tenant_store_ignores_body_tenant_id(): void
     {
         $this->actingAs($this->tenantAdminA, 'tenant-api')

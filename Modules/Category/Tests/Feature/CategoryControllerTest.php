@@ -243,14 +243,19 @@ class CategoryControllerTest extends TestCase
     {
         $this->actingAs($this->tenantAdminA, 'tenant-api')
             ->postJson('/api/tenant/v1/category/categories', [
-                'en' => ['name' => 'Local Cat', 'slug' => 'local-cat'],
-                'ar' => ['name' => 'محلي', 'slug' => 'local-cat-ar'],
+                'en' => ['name' => 'Local Cat'],
+                'ar' => ['name' => 'محلي'],
                 'is_active' => 1,
             ])
             ->assertCreated();
 
         $this->assertDatabaseHas('categories', [
             'tenant_id' => $this->tenantA->id,
+        ]);
+        $this->assertDatabaseHas('category_translations', [
+            'name' => 'Local Cat',
+            'locale' => 'en',
+            'slug' => 'local-cat',
         ]);
     }
 

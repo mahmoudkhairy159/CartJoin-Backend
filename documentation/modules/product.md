@@ -97,6 +97,8 @@ catalog.attributes.manage
 
 ## API Endpoints
 
+The tenant API generates omitted product slugs from the translated names on creation. Storefront URLs use the canonical slug. Renaming a product preserves its slug when the update omits it.
+
 All routes are registered inside a `v1` prefix group and a `product/` resource
 prefix. The full URL structure is shown below.
 
@@ -161,6 +163,10 @@ GET    /api/tenant/v1/product/attribute-values/{id}             — show an attr
 PUT    /api/tenant/v1/product/attribute-values/{id}             — update an attribute value
 DELETE /api/tenant/v1/product/attribute-values/{id}             — delete an attribute value
 ```
+
+The tenant product detail includes the vendor name for vendor-supplied products.
+`vendor.tenant_vendor_id` identifies the acting tenant's vendor association
+when it exists. The vendor detail route uses this association ID.
 
 ### Vendor API Endpoints (`auth:vendor-api`)
 

@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Modules\Product\App\resources\Tenant\Product;
 
 use Illuminate\Http\Resources\Json\JsonResource;
@@ -50,6 +52,10 @@ class ProductResource extends JsonResource
             ] : null),
             'vendor' => $this->whenLoaded('vendor', fn () => $this->vendor ? [
                 'id' => $this->vendor->id,
+                'name' => $this->vendor->name,
+                'tenant_vendor_id' => $this->vendor->relationLoaded('tenantVendors')
+                    ? $this->vendor->tenantVendors->first()?->id
+                    : null,
             ] : null),
             'categories' => $this->whenLoaded('categories', fn () => $this->categories->map(fn ($c) => [
                 'id' => $c->id,

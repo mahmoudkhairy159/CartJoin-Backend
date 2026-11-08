@@ -90,7 +90,19 @@ class ProductController extends BaseController
 
     protected function showWith(): array
     {
-        return ['translations', 'brand', 'vendor', 'categories', 'images', 'variants'];
+        $tenantId = $this->resolvedTenantId();
+
+        return [
+            'translations',
+            'brand',
+            'vendor.translations',
+            'vendor.tenantVendors' => fn ($query) => $query
+                ->where('tenant_id', $tenantId)
+                ->select('id', 'vendor_id'),
+            'categories',
+            'images',
+            'variants',
+        ];
     }
 
     protected function createdMessage(): string

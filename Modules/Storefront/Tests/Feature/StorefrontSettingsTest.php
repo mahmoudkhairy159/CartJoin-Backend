@@ -5,9 +5,13 @@ declare(strict_types=1);
 namespace Modules\Storefront\Tests\Feature;
 
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Modules\Category\App\Models\Category;
+use Modules\Category\App\Models\CategoryTranslation;
 use Modules\Storefront\App\Contracts\StorefrontSettingsServiceInterface;
 use Modules\Storefront\App\Models\StorefrontSettings;
 use Modules\Tenant\App\Models\Tenant;
+use Modules\TenantAdmin\App\Models\TenantRole;
+use Modules\TenantAdmin\Database\Factories\TenantAdminFactory;
 use Tests\TestCase;
 
 /**
@@ -94,6 +98,23 @@ class StorefrontSettingsTest extends TestCase
         $this->assertSame('B maintenance', $this->service->get($tenantB->id)->maintenance_message);
     }
 
+    public function test_public_branding_uses_the_saved_urls_and_can_be_cleared(): void
+    {
+        $tenant = $this->createTenant('BRANDING');
+        $settings = $this->service->update([
+            'logo' => 'https://assets.example.test/logo.png',
+            'favicon' => 'https://assets.example.test/favicon.png',
+        ], $tenant->id);
+
+        $this->assertSame('https://assets.example.test/logo.png', $settings->logo_url);
+        $this->assertSame('https://assets.example.test/favicon.png', $settings->favicon_url);
+
+        $settings = $this->service->update(['favicon' => null], $tenant->id);
+
+        $this->assertNull($settings->favicon_url);
+        $this->assertSame('https://assets.example.test/logo.png', $settings->logo_url);
+    }
+
     public function test_update_strips_body_supplied_tenant_id(): void
     {
         $tenant = $this->createTenant('SEED_F');
@@ -121,6 +142,39 @@ class StorefrontSettingsTest extends TestCase
             'tenant_id' => $tenant->id,
             'maintenance_mode' => 1,
         ]);
+    }
+
+    public function test_home_editor_can_search_only_active_categories_in_its_tenant(): void
+    {
+        $tenant = $this->createTenant('HOME_CAT_A');
+        $otherTenant = $this->createTenant('HOME_CAT_B');
+        $role = TenantRole::create([
+            'tenant_id' => $tenant->id,
+            'permission_type' => TenantRole::PERMISSION_TYPE_CUSTOM,
+            'permissions' => ['storefront.home.manage'],
+        ]);
+        $editor = TenantAdminFactory::new()->forTenant($tenant->id)->create(['role_id' => $role->id]);
+
+        foreach ([
+            [$tenant->id, 'Accessories', 1],
+            [$tenant->id, 'Accessories inactive', 0],
+            [$otherTenant->id, 'Accessories in another store', 1],
+            [$tenant->id, 'Clothing', 1],
+        ] as [$tenantId, $name, $active]) {
+            $category = Category::create(['tenant_id' => $tenantId, 'sort_order' => 0, 'is_active' => $active]);
+            CategoryTranslation::create([
+                'category_id' => $category->id,
+                'locale' => 'en',
+                'name' => $name,
+                'slug' => 'home-category-'.$category->id,
+            ]);
+        }
+
+        $this->actingAs($editor, 'tenant-api')
+            ->getJson('/api/tenant/v1/storefront/home-config/categories?search=Accessories')
+            ->assertOk()
+            ->assertJsonCount(1, 'data.data')
+            ->assertJsonPath('data.data.0.name', 'Accessories');
     }
 
     private function createTenant(string $code): Tenant

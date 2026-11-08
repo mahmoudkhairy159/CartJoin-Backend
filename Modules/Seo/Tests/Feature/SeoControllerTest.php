@@ -6,15 +6,13 @@ namespace Modules\Seo\Tests\Feature;
 
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Route;
+use Modules\Category\App\Models\Category;
+use Modules\Category\App\Models\CategoryTranslation;
+use Modules\Tenant\Database\Factories\TenantFactory;
+use Modules\TenantAdmin\App\Models\TenantRole;
+use Modules\TenantAdmin\Database\Factories\TenantAdminFactory;
 use Tests\TestCase;
 
-/**
- * REQ-072 RBAC wiring — verifies the routes exist and are correctly guarded,
- * without depending on authenticated-user factories (which several actor
- * modules don't ship). Cross-tenant scoping is covered at the service layer
- * in RedirectChainCollapseTest; permission-check semantics are covered by the
- * CheckPermission middleware's own suite.
- */
 final class SeoControllerTest extends TestCase
 {
     use RefreshDatabase;
@@ -25,6 +23,7 @@ final class SeoControllerTest extends TestCase
         $this->assertTrue(Route::has('tenant-api.seo.redirects.store'));
         $this->assertTrue(Route::has('tenant-api.seo.redirects.update'));
         $this->assertTrue(Route::has('tenant-api.seo.redirects.destroy'));
+        $this->assertTrue(Route::has('tenant-api.seo.meta.entities'));
         $this->assertTrue(Route::has('tenant-api.seo.meta.show'));
         $this->assertTrue(Route::has('tenant-api.seo.meta.update'));
         $this->assertTrue(Route::has('tenant-api.seo.settings.show'));
@@ -51,6 +50,37 @@ final class SeoControllerTest extends TestCase
         $this->getJson('/api/tenant/v1/seo/redirects')->assertUnauthorized();
     }
 
+    public function test_meta_entity_picker_requires_authentication(): void
+    {
+        $this->getJson('/api/tenant/v1/seo/meta/entities/category')->assertUnauthorized();
+    }
+
+    public function test_meta_manager_can_search_own_records_and_cannot_access_other_tenant_records(): void
+    {
+        $tenant = TenantFactory::new()->create();
+        $otherTenant = TenantFactory::new()->create();
+        $role = TenantRole::create([
+            'tenant_id' => $tenant->id,
+            'permission_type' => TenantRole::PERMISSION_TYPE_CUSTOM,
+            'permissions' => ['seo.meta.manage'],
+        ]);
+        $editor = TenantAdminFactory::new()->forTenant($tenant->id)->create(['role_id' => $role->id]);
+        $ownCategory = $this->createCategory($tenant->id, 'Accessories');
+        $foreignCategory = $this->createCategory($otherTenant->id, 'Accessories elsewhere');
+        $this->createCategory($tenant->id, 'Clothing');
+        $this->actingAs($editor, 'tenant-api');
+
+        $this->getJson('/api/tenant/v1/seo/meta/entities/category?search=Accessories&per_page=5')
+            ->assertOk()
+            ->assertJsonPath('data.data', [['id' => $ownCategory->id, 'name' => 'Accessories']])
+            ->assertJsonPath('data.pagination.per_page', 5);
+
+        $this->getJson('/api/tenant/v1/seo/meta/category/'.$ownCategory->id)->assertOk();
+        $this->getJson('/api/tenant/v1/seo/meta/category/'.$foreignCategory->id)->assertNotFound();
+        $this->putJson('/api/tenant/v1/seo/meta/category/'.$foreignCategory->id, ['title' => 'Foreign'])
+            ->assertNotFound();
+    }
+
     public function test_admin_seo_index_requires_authentication(): void
     {
         $this->getJson('/api/admin/v1/seo/redirects')->assertUnauthorized();
@@ -68,5 +98,18 @@ final class SeoControllerTest extends TestCase
         $response = $this->get('/robots.txt');
 
         $this->assertNotSame(401, $response->getStatusCode());
+    }
+
+    private function createCategory(int $tenantId, string $name): Category
+    {
+        $category = Category::create(['tenant_id' => $tenantId, 'sort_order' => 0, 'is_active' => 1]);
+        CategoryTranslation::create([
+            'category_id' => $category->id,
+            'locale' => 'en',
+            'name' => $name,
+            'slug' => 'seo-category-'.$category->id,
+        ]);
+
+        return $category;
     }
 }

@@ -24,7 +24,7 @@ class StoreCategoryRequest extends BaseFormRequest
 
         foreach ($supportedLocales as $locale) {
             $rules[$locale.'.name'] = ['required', 'string', 'max:255'];
-            $rules[$locale.'.slug'] = ['required', 'string', 'max:255'];
+            $rules[$locale.'.slug'] = ['sometimes', 'required', 'string', 'max:255'];
             $rules[$locale.'.meta_title'] = ['nullable', 'string', 'max:255'];
             $rules[$locale.'.meta_description'] = ['nullable', 'string'];
             $rules[$locale.'.description'] = ['nullable', 'string'];

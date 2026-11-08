@@ -5,7 +5,13 @@ declare(strict_types=1);
 namespace Modules\Seo\App\Repositories;
 
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Model;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
+use Modules\Brand\App\Models\Brand;
+use Modules\Category\App\Models\Category;
+use Modules\Cms\App\Models\CmsPage;
+use Modules\Product\App\Models\Product;
 use Modules\Seo\App\Enums\SeoEntityType;
 use Modules\Seo\App\Models\SeoMetaOverride;
 
@@ -47,6 +53,39 @@ class SeoMetaOverrideRepository extends CustomBaseRepository
             ->where('entity_type', $entityType->value)
             ->where('entity_id', $entityId)
             ->first();
+    }
+
+    public function listEntities(SeoEntityType $type, int $tenantId, string $search, int $perPage): LengthAwarePaginator
+    {
+        $label = $type === SeoEntityType::PAGE ? 'title' : 'name';
+
+        return $this->entityQuery($type, $tenantId)
+            ->select('id')
+            ->with('translations')
+            ->when($search !== '', fn (Builder $query) => $query->whereTranslationLike($label, '%'.$search.'%'))
+            ->orderBy('id')
+            ->paginate($perPage)
+            ->through(fn (Model $record): array => [
+                'id' => (int) $record->getKey(),
+                'name' => $record->getAttribute($label) ?: '#'.$record->getKey(),
+            ]);
+    }
+
+    public function entityExists(SeoEntityType $type, int $tenantId, int $entityId): bool
+    {
+        return $this->entityQuery($type, $tenantId)->whereKey($entityId)->exists();
+    }
+
+    private function entityQuery(SeoEntityType $type, int $tenantId): Builder
+    {
+        $model = match ($type) {
+            SeoEntityType::PRODUCT => Product::class,
+            SeoEntityType::CATEGORY => Category::class,
+            SeoEntityType::PAGE => CmsPage::class,
+            SeoEntityType::BRAND => Brand::class,
+        };
+
+        return $model::query()->where('tenant_id', $tenantId);
     }
 
     /**

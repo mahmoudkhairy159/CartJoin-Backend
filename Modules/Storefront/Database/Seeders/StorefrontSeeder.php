@@ -38,7 +38,7 @@ class StorefrontSeeder extends Seeder
             $settings->fill([
                 'announcement_bar_enabled' => 1,
                 'announcement_bar_text' => 'شحن مجاني داخل القاهرة والجيزة للطلبات فوق ٥٠٠ جنيه | Free Cairo & Giza shipping over 500 EGP',
-                'announcement_bar_url' => '/shipping',
+                'announcement_bar_url' => '/shop',
                 'maintenance_mode' => 0,
                 'maintenance_message' => null,
                 'cookie_consent_enabled' => 1,
@@ -48,12 +48,6 @@ class StorefrontSeeder extends Seeder
                     'instagram' => 'https://www.instagram.com/',
                     'tiktok' => 'https://www.tiktok.com/',
                     'whatsapp' => 'https://wa.me/201000000000',
-                ],
-                'custom_css' => null,
-                'home_config' => [
-                    'hero_title_en' => 'Shop Egypt\'s bestsellers',
-                    'hero_title_ar' => 'تسوق الأكثر مبيعاً في مصر',
-                    'currency' => 'EGP',
                 ],
             ]);
             $settings->save();

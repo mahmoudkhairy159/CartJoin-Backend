@@ -11,6 +11,8 @@ use Modules\ShippingProvider\App\Models\TenantShippingProvider;
 
 interface ShippingProviderServiceInterface extends BaseServiceInterface
 {
+    public function availableForTenant(int $tenantId, string $search, int $perPage): LengthAwarePaginator;
+
     /**
      * Attach the detail-screen aggregates BaseService cannot express:
      * last_label_at / last_rate_quote_at (loadMax) and a zero-filled
@@ -28,7 +30,7 @@ interface ShippingProviderServiceInterface extends BaseServiceInterface
      *
      * @throws \Exception when already enabled.
      */
-    public function enableForTenant(int $tenantId, int $providerId): TenantShippingProvider;
+    public function enableForTenant(int $tenantId, int $providerId, bool $isActive = true): TenantShippingProvider;
 
     /**
      * Persist encrypted credentials for an enabled provider.

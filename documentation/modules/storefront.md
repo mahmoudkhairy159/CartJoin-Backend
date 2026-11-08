@@ -66,6 +66,11 @@ GET              /api/user/menus/{handle}
 GET              /api/user/storefront/settings
 ```
 
+The home layout editor searches active categories at
+`GET /api/tenant/v1/storefront/home-config/categories`. It uses the
+`storefront.home.manage` permission and returns paginated ID and name options
+from the acting tenant. The layout saves the selected category ID.
+
 ## Database Tables
 
 ### `storefront_pages`
@@ -149,14 +154,21 @@ Indexes: `INDEX(storefront_menu_id)`, `INDEX(parent_id)`
 | `cookie_consent_enabled` | tinyint unsigned | default `0` |
 | `footer_copyright_text` | varchar | nullable |
 | `social_links` | json | Nullable map of profile names to HTTP or HTTPS URLs, each at most 2048 characters |
-| `custom_css` | longtext | nullable |
-| `favicon` | varchar | nullable |
-| `logo` | varchar | nullable |
-| `og_default_image` | varchar | nullable |
+| `custom_css` | longtext | Historical value for platform-admin inspection |
+| `favicon` | varchar | Nullable HTTPS image URL, with legacy storage keys resolved on reads |
+| `logo` | varchar | Nullable HTTPS image URL, with legacy storage keys resolved on reads |
+| `og_default_image` | varchar | Historical value for platform-admin inspection |
 | `created_at` | timestamp | — |
 | `updated_at` | timestamp | — |
 
 Unique: `(tenant_id)`
+
+The tenant editor controls the announcement bar and its link, the header
+logo, the browser tab icon, the footer text and social links, the cookie notice,
+and the maintenance page message. Announcement links accept storefront paths
+such as `/shop` and full HTTP or HTTPS URLs. Saving settings invalidates the
+affected tenant's cached storefront responses. Omitted branding fields keep
+their saved assets. An explicit `null` clears the asset.
 
 ---
 

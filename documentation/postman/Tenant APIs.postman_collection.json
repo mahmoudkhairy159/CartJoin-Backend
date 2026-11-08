@@ -17757,7 +17757,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"announcement_bar_enabled\": true,\n  \"announcement_bar_text\": \"Summer sale is live!\",\n  \"announcement_bar_url\": \"/sale\",\n  \"maintenance_mode\": false,\n  \"maintenance_message\": \"\",\n  \"cookie_consent_enabled\": true,\n  \"footer_copyright_text\": \"© 2026 Acme Store\",\n  \"social_links\": {\n    \"facebook\": \"https://facebook.com/acme\",\n    \"instagram\": \"https://instagram.com/acme\"\n  },\n  \"custom_css\": \"\",\n  \"favicon\": \"\",\n  \"logo\": \"\",\n  \"og_default_image\": \"\"\n}",
+              "raw": "{\n  \"announcement_bar_enabled\": true,\n  \"announcement_bar_text\": \"Summer sale is live!\",\n  \"announcement_bar_url\": \"/shop\",\n  \"maintenance_mode\": false,\n  \"maintenance_message\": \"\",\n  \"cookie_consent_enabled\": true,\n  \"footer_copyright_text\": \"© 2026 Acme Store\",\n  \"social_links\": {\n    \"facebook\": \"https://facebook.com/acme\",\n    \"instagram\": \"https://instagram.com/acme\"\n  },\n  \"favicon\": null,\n  \"logo\": null\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -17837,7 +17837,7 @@
           }
         }
       ],
-      "description": "The acting tenant's storefront presentation settings and home-page layout (Modules/Storefront,\nREQ-073). Guard tenant-api; permissions storefront.settings.manage (settings) and\nstorefront.home.manage (home-config) — the tenant is the JWT one, no id segment.\n\nUpdateStorefrontSettingsRequest (all sometimes): announcement_bar_enabled/text/url,\nmaintenance_mode + maintenance_message (max 1000 — flipping maintenance ON immediately 503s\nthe public storefront group), cookie_consent_enabled, footer_copyright_text (max 255),\nsocial_links (array), custom_css, favicon/logo/og_default_image (string paths, max 255 —\nupload via the presigned-upload pipeline first), home_config (same shape as the dedicated\nhome-config endpoint).\n\nUpdateHomeConfigRequest: home_config.sections[] where type ∈ banner_placement |\nfeatured_category | featured_products, with placement (max 100) for banner_placement,\ncategory_id for featured_category, optional label (max 100) and limit (1..48) for all.\nTenant-scoped endpoint. Cross-tenant resource access returns 404, not 403."
+      "description": "The acting tenant's storefront presentation settings and home-page layout (Modules/Storefront,\nREQ-073). Guard tenant-api; permissions storefront.settings.manage (settings) and\nstorefront.home.manage (home-config) — the tenant is the JWT one, no id segment.\n\nUpdateStorefrontSettingsRequest (all sometimes): announcement_bar_enabled/text/url,\nmaintenance_mode + maintenance_message (max 1000 — flipping maintenance ON immediately 503s\nthe public storefront group), cookie_consent_enabled, footer_copyright_text (max 255),\nsocial_links (map of platform names to HTTP or HTTPS URLs), favicon/logo (HTTPS URLs, max 255),\nand home_config (same shape as the dedicated endpoint). Announcement URLs accept storefront paths\nsuch as /shop and HTTP or HTTPS URLs.\n\nUpdateHomeConfigRequest: home_config.sections[] where type ∈ banner_placement |\nfeatured_category | featured_products, with placement (max 100) for banner_placement,\ncategory_id for featured_category, optional label (max 100) and limit (1..48) for all.\nTenant-scoped endpoint. Cross-tenant resource access returns 404, not 403."
     },
     {
       "name": "Settings (own tenant)",

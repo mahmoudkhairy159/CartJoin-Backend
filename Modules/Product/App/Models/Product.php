@@ -32,16 +32,19 @@ class Product extends Model implements TranslatableContract
     use Filterable,
         HasFactory,
         TracksUserActionsTrait,
-        Translatable,
         UploadFileTrait;
+
+    use Translatable {
+        getTranslationsArray as private translatableFieldsArray;
+    }
 
     public const FILES_DIRECTORY = 'products';
 
     protected $table = 'products';
 
+    // The canonical slug is stored on products and used by storefront URLs.
     public $translatedAttributes = [
         'name',
-        'slug',
         'description',
         'short_description',
         'meta_title',
@@ -133,6 +136,22 @@ class Product extends Model implements TranslatableContract
     public function tenant(): BelongsTo
     {
         return $this->belongsTo(Tenant::class);
+    }
+
+    public function getSlugAttribute(?string $slug): ?string
+    {
+        return $slug ?? $this->translateOrDefault()?->slug;
+    }
+
+    public function getTranslationsArray(): array
+    {
+        $translations = $this->translatableFieldsArray();
+
+        foreach ($this->translations as $translation) {
+            $translations[$translation->{$this->getLocaleKey()}]['slug'] = $translation->slug;
+        }
+
+        return $translations;
     }
 
     public function vendor(): BelongsTo

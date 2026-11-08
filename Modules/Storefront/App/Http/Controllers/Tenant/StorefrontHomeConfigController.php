@@ -9,7 +9,10 @@ use App\Http\Controllers\Controller;
 use App\Traits\ApiResponseTrait;
 use Exception;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Modules\Category\App\Contracts\CategoryServiceInterface;
+use Modules\Category\App\resources\Tenant\Category\CategoryDropdownCollection;
 use Modules\Storefront\App\Contracts\StorefrontSettingsServiceInterface;
 
 /**
@@ -17,7 +20,7 @@ use Modules\Storefront\App\Contracts\StorefrontSettingsServiceInterface;
  *
  * A dedicated controller so the home-layout permission
  * (`storefront.home.manage`) can be granted independently of the broader
- * settings permission. Reads/writes only the `home_config` field.
+ * settings permission. Also exposes the category choices for that layout.
  */
 class StorefrontHomeConfigController extends Controller
 {
@@ -63,6 +66,27 @@ class StorefrontHomeConfigController extends Controller
                 500,
             );
         }
+    }
+
+    public function categories(Request $request, CategoryServiceInterface $categoryService): JsonResponse
+    {
+        $tenantId = $this->tenantId();
+        if ($tenantId === null) {
+            return $this->errorResponse([], __('basemodule::app.not-found'), 404);
+        }
+
+        $search = $request->query('search');
+        $filters = ['tenantId' => $tenantId];
+        if (is_string($search) && trim($search) !== '') {
+            $filters['search'] = trim($search);
+        }
+
+        $categories = $categoryService->listForDropdown(
+            $filters,
+            min(1000, max(1, $request->integer('per_page', 100))),
+        );
+
+        return $this->successResponse(new CategoryDropdownCollection($categories));
     }
 
     public function update(UpdateHomeConfigRequest $request): JsonResponse

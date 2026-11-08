@@ -27,10 +27,10 @@ class StorefrontSettingsResource extends JsonResource
             'cookie_consent_enabled' => (bool) $this->cookie_consent_enabled,
             'footer_copyright_text' => $this->footer_copyright_text,
             'social_links' => $this->social_links,
-            'custom_css' => $this->custom_css,
+            'favicon' => $this->favicon,
             'favicon_url' => $this->favicon_url,
+            'logo' => $this->logo,
             'logo_url' => $this->logo_url,
-            'og_default_image_url' => $this->og_default_image_url,
             'home_config' => $this->home_config,
             'updated_at' => $this->updated_at?->toIso8601String(),
         ];

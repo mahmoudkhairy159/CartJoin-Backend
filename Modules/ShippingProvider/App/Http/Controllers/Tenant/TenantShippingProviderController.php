@@ -26,7 +26,7 @@ class TenantShippingProviderController extends BaseController
 
         $this->middleware('auth:tenant-api');
         $this->middleware('tenantPermission:shipping-providers.show')->only(['index']);
-        $this->middleware('tenantPermission:shipping-providers.enable')->only(['enable', 'activate', 'deactivate']);
+        $this->middleware('tenantPermission:shipping-providers.enable')->only(['available', 'enable', 'activate', 'deactivate']);
         $this->middleware('tenantPermission:shipping-providers.credentials')->only(['credentials']);
         $this->middleware('tenantPermission:shipping-providers.destroy')->only(['destroy']);
     }
@@ -69,12 +69,35 @@ class TenantShippingProviderController extends BaseController
         return $this->successResponse(new TenantShippingProviderCollection($data));
     }
 
+    public function available(Request $request): JsonResponse
+    {
+        $search = $request->query('search');
+        $providers = $this->providerService->availableForTenant(
+            (int) $this->resolvedTenantId(),
+            is_string($search) ? trim($search) : '',
+            min(1000, max(1, $request->integer('per_page', 100))),
+        );
+
+        return $this->successResponse([
+            'data' => $providers->items(),
+            'pagination' => [
+                'total' => $providers->total(),
+                'per_page' => $providers->perPage(),
+                'current_page' => $providers->currentPage(),
+                'last_page' => $providers->lastPage(),
+                'from' => $providers->firstItem(),
+                'to' => $providers->lastItem(),
+            ],
+        ]);
+    }
+
     public function enable(EnableShippingProviderRequest $request, int $providerId): JsonResponse
     {
         try {
             $binding = $this->providerService->enableForTenant(
                 (int) $this->resolvedTenantId(),
                 $providerId,
+                $request->boolean('is_active', true),
             );
 
             return $this->successResponse(

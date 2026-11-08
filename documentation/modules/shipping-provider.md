@@ -23,6 +23,10 @@
 
 Manages carrier/provider integrations such as Aramex, DHL, FedEx, local couriers, tenant-owned fleet, pickup, and marketplace-delivery networks. Shipping owns shipments; Shipping Provider owns credentials, labels, tracking synchronization, and provider capabilities.
 
+The carrier connection picker uses `GET /api/tenant/v1/shipping-providers/available`.
+It requires `shipping-providers.enable` and returns paginated IDs and names of
+active platform carriers with no binding for the authenticated tenant.
+
 ## Models
 
 | Model | Table | Key Fields |
@@ -173,6 +177,7 @@ GET|PUT|DELETE   /api/admin/v1/shipping-providers/{provider}
 
 // Tenant surface — auth:tenant-api
 GET              /api/tenant/v1/shipping-providers
+GET              /api/tenant/v1/shipping-providers/available?search=&page=&per_page=
 POST             /api/tenant/v1/shipping-providers/{providerId}/enable
 PUT              /api/tenant/v1/shipping-providers/{providerId}/credentials
 POST|DELETE      /api/tenant/v1/shipping-providers/{providerId}/{activate,deactivate,destroy}

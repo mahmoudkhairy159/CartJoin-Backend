@@ -24,17 +24,18 @@ class UpdateStorefrontSettingsRequest extends BaseFormRequest
         return [
             'announcement_bar_enabled' => ['sometimes', 'boolean'],
             'announcement_bar_text' => ['sometimes', 'nullable', 'string', 'max:255'],
-            'announcement_bar_url' => ['sometimes', 'nullable', 'string', 'max:255'],
+            'announcement_bar_url' => [
+                'sometimes', 'nullable', 'string', 'max:255',
+                Rule::anyOf(['url:http,https', 'regex:~^/(?!/)[^\x00-\x20\x5c\x7f]*\z~']),
+            ],
             'maintenance_mode' => ['sometimes', 'boolean'],
             'maintenance_message' => ['sometimes', 'nullable', 'string', 'max:1000'],
             'cookie_consent_enabled' => ['sometimes', 'boolean'],
             'footer_copyright_text' => ['sometimes', 'nullable', 'string', 'max:255'],
             'social_links' => ['sometimes', 'nullable', 'array'],
             'social_links.*' => ['required', 'url:http,https', 'max:2048'],
-            'custom_css' => ['sometimes', 'nullable', 'string'],
-            'favicon' => ['sometimes', 'nullable', 'string', 'max:255'],
-            'logo' => ['sometimes', 'nullable', 'string', 'max:255'],
-            'og_default_image' => ['sometimes', 'nullable', 'string', 'max:255'],
+            'favicon' => ['sometimes', 'nullable', 'url:https', 'max:255'],
+            'logo' => ['sometimes', 'nullable', 'url:https', 'max:255'],
             'home_config' => ['sometimes', 'nullable', 'array'],
             'home_config.sections' => ['sometimes', 'array'],
             'home_config.sections.*.type' => ['required_with:home_config.sections', 'string', Rule::in([

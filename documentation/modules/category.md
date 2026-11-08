@@ -107,6 +107,8 @@ and auto-scoped to the authenticated account's `tenant_id` — no ACL keys, no c
 
 ## API Endpoints
 
+The tenant API generates omitted category slugs from each locale name on creation. A rename without a slug preserves the existing slug.
+
 ### Admin surface (`auth:admin-api`, `permission:categories.*`)
 ```
 GET    /api/admin/v1/category/categories            list (filters: search, isActive, tenantId, parentId, dateRange)

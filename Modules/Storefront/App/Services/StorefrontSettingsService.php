@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Modules\Storefront\App\Services;
 
 use Illuminate\Support\Facades\DB;
+use Modules\Storefront\App\Contracts\StorefrontCompositionServiceInterface;
 use Modules\Storefront\App\Contracts\StorefrontSettingsServiceInterface;
 use Modules\Storefront\App\Models\StorefrontSettings;
 use Modules\Storefront\App\Repositories\StorefrontSettingsRepository;
@@ -15,7 +16,7 @@ use Modules\Storefront\App\Repositories\StorefrontSettingsRepository;
  * Each tenant has exactly one settings row (`unique(tenant_id)`). `get()`
  * upserts a default row on first access; `update()` persists announcement bar,
  * maintenance mode/message, cookie consent, copyright, social links, branding,
- * custom CSS, and the `home_config` layout. A `tenant_id` in the payload is
+ * and the `home_config` layout. A `tenant_id` in the payload is
  * always ignored — it is resolved from context by the caller.
  */
 class StorefrontSettingsService implements StorefrontSettingsServiceInterface
@@ -49,16 +50,12 @@ class StorefrontSettingsService implements StorefrontSettingsServiceInterface
         }
 
         return DB::transaction(function () use ($data, $tenantId): StorefrontSettings {
-            // Ensure a row exists (upsert semantics on first write).
-            $updated = $this->settingsRepository->updateForTenant($tenantId, $data);
+            $updated = $this->settingsRepository->updateForTenant($tenantId, $data)
+                ?? $this->settingsRepository->createForTenant($tenantId, $data);
 
-            if ($updated !== null) {
-                return $updated;
-            }
+            DB::afterCommit(fn () => app(StorefrontCompositionServiceInterface::class)->flushForTenant($tenantId));
 
-            $this->settingsRepository->createForTenant($tenantId, $data);
-
-            return $this->settingsRepository->findByTenantId($tenantId);
+            return $updated;
         });
     }
 }

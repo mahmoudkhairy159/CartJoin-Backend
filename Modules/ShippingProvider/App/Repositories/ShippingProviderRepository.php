@@ -4,11 +4,25 @@ declare(strict_types=1);
 
 namespace Modules\ShippingProvider\App\Repositories;
 
+use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use Illuminate\Database\Eloquent\Builder;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
 use Modules\ShippingProvider\App\Models\ShippingProvider;
 
 class ShippingProviderRepository extends CustomBaseRepository
 {
+    public function availableForTenant(int $tenantId, string $search, int $perPage): LengthAwarePaginator
+    {
+        return ShippingProvider::query()
+            ->select(['id', 'name'])
+            ->where('status', 1)
+            ->whereDoesntHave('tenantBindings', fn (Builder $query) => $query->where('tenant_id', $tenantId))
+            ->filter(['search' => $search])
+            ->orderBy('name')
+            ->orderBy('id')
+            ->paginate($perPage);
+    }
+
     public function model(): string
     {
         return ShippingProvider::class;

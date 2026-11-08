@@ -11,6 +11,8 @@
 
 ## Responsibility
 
+The tenant API generates omitted page slugs from the titles and navigation menu slugs from the names. Renaming a page or menu preserves its slugs when the update omits them.
+
 Manages tenant storefront content: pages, menus, landing sections, announcement bars, policies, SEO metadata, and localized content blocks. CMS is tenant-owned and must not leak drafts between tenants.
 
 ## Models

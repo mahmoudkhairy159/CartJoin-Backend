@@ -2980,7 +2980,8 @@ DELETE /shipments/{shipmentId}/labels/{id}
 
 ```
 GET    /shipping-providers  ?isActive=&dateRange=
-POST   /shipping-providers/{providerId}/enable
+GET    /shipping-providers/available  ?search=&page=&per_page=
+POST   /shipping-providers/{providerId}/enable  { is_active? }
 POST   /shipping-providers/{providerId}/activate
 POST   /shipping-providers/{providerId}/deactivate
 PUT    /shipping-providers/{providerId}/credentials  { credentials{ api_key, api_secret, account_number } }
@@ -3045,6 +3046,7 @@ GET    /seo/redirects  ?search=&type=&isActive=&dateRange=&per_page=
 POST   /seo/redirects  { from_path, to_path, type, is_active }
 PUT    /seo/redirects/{redirect}  { from_path, to_path, type, is_active }
 DELETE /seo/redirects/{redirect}
+GET    /seo/meta/entities/{entityType}  ?search=&page=&per_page=
 GET    /seo/meta/{entityType}/{entityId}
 PUT    /seo/meta/{entityType}/{entityId}  { title, description, keywords, og_image, canonical_url, noindex }
 GET    /seo/settings
@@ -3060,9 +3062,12 @@ POST   /seo/sitemap/regenerate
 > Permanently, 302 = Found. Store requires from_path + to_path (max 500 each) + type; update
 > is all-sometimes. Filters: search (paths), type, isActive, dateRange, per_page (default 15).
 > 
-> Meta: addressed by {entityType} ∈ product | category | page | brand (string keys, SeoEntityType
-> 1-4) + {entityId}. PUT upserts: title (max 200), description (max 5000), keywords (max 2000),
-> og_image/canonical_url (max 500), noindex (boolean).
+> Meta uses the entity type slugs product, category, page, and brand. The
+> entity picker returns paginated id and name pairs scoped to the authenticated
+> tenant. Search matches translated names or page titles. GET and PUT return
+> 404 for missing records and records outside the tenant. PUT upserts title
+> (max 200), description (max 5000), keywords (max 2000), og_image and
+> canonical_url (max 500 each), and noindex (boolean).
 > 
 > Settings: analytics/tag-manager/pixel ids (max 50), seo_robots_custom (max 5000),
 > seo_noindex_out_of_stock (boolean), seo_sitemap_change_frequency ∈ daily|weekly|monthly.
@@ -3097,9 +3102,10 @@ GET    /recommendations/performance
 
 ```
 GET    /storefront/settings
-PUT    /storefront/settings  { announcement_bar_enabled, announcement_bar_text, announcement_bar_url, maintenance_mode, maintenance_message, cookie_consent_enabled, footer_copyright_text, social_links{ facebook, instagram }, custom_css, favicon, logo, og_default_image }
+PUT    /storefront/settings  { announcement_bar_enabled, announcement_bar_text, announcement_bar_url, maintenance_mode, maintenance_message, cookie_consent_enabled, footer_copyright_text, social_links{ facebook, instagram }, favicon, logo }
 GET    /storefront/home-config
 PUT    /storefront/home-config  { home_config{ sections } }
+GET    /storefront/home-config/categories  ?search=&per_page=
 ```
 
 > The acting tenant's storefront presentation settings and home-page layout (Modules/Storefront,
@@ -3109,9 +3115,14 @@ PUT    /storefront/home-config  { home_config{ sections } }
 > UpdateStorefrontSettingsRequest (all sometimes): announcement_bar_enabled/text/url,
 > maintenance_mode + maintenance_message (max 1000 — flipping maintenance ON immediately 503s
 > the public storefront group), cookie_consent_enabled, footer_copyright_text (max 255),
-> social_links (array), custom_css, favicon/logo/og_default_image (string paths, max 255 —
-> upload via the presigned-upload pipeline first), home_config (same shape as the dedicated
-> home-config endpoint).
+> social_links (map of platform names to HTTP or HTTPS URLs), favicon and logo
+> (nullable HTTPS image URLs, max 255), and home_config (same shape as the
+> dedicated endpoint). Announcement URLs accept storefront paths or HTTP(S)
+> URLs. Responses include the saved branding values and their resolved
+> `favicon_url` and `logo_url` previews.
+>
+> The home-config category dropdown returns active tenant categories and uses
+> `storefront.home.manage`.
 > 
 > UpdateHomeConfigRequest: home_config.sections[] where type ∈ banner_placement |
 > featured_category | featured_products, with placement (max 100) for banner_placement,

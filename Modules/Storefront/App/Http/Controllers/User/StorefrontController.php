@@ -114,7 +114,6 @@ class StorefrontController extends Controller
             'branding' => [
                 'logo_url' => $settings->logo_url,
                 'favicon_url' => $settings->favicon_url,
-                'og_default_image_url' => $settings->og_default_image_url,
             ],
             'social_links' => $settings->social_links,
             'footer_copyright_text' => $settings->footer_copyright_text,

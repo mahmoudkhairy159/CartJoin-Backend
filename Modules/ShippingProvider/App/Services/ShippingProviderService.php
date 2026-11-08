@@ -29,6 +29,11 @@ class ShippingProviderService extends BaseService implements ShippingProviderSer
         return $this->providerRepository;
     }
 
+    public function availableForTenant(int $tenantId, string $search, int $perPage): LengthAwarePaginator
+    {
+        return $this->providerRepository->availableForTenant($tenantId, $search, $perPage);
+    }
+
     /**
      * Detail-screen aggregates that BaseService::findOneById() has no
      * plumbing for (it supports `with`/`withCount` only).
@@ -82,7 +87,7 @@ class ShippingProviderService extends BaseService implements ShippingProviderSer
         )->paginate(15);
     }
 
-    public function enableForTenant(int $tenantId, int $providerId): TenantShippingProvider
+    public function enableForTenant(int $tenantId, int $providerId, bool $isActive = true): TenantShippingProvider
     {
         $provider = ShippingProvider::findOrFail($providerId);
 
@@ -95,11 +100,11 @@ class ShippingProviderService extends BaseService implements ShippingProviderSer
             throw new \Exception(__('shippingprovider::app.tenant.shipping_providers.already-enabled'));
         }
 
-        return DB::transaction(function () use ($tenantId, $providerId) {
+        return DB::transaction(function () use ($tenantId, $providerId, $isActive) {
             return TenantShippingProvider::create([
                 'tenant_id' => $tenantId,
                 'provider_id' => $providerId,
-                'is_active' => true,
+                'is_active' => (int) $isActive,
             ]);
         });
     }

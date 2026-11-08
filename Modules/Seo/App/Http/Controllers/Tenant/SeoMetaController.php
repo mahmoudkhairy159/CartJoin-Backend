@@ -8,6 +8,7 @@ use App\Contracts\Tenancy\TenantContextInterface;
 use App\Exceptions\Tenancy\TenantContextMissing;
 use App\Traits\ApiResponseTrait;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
 use Illuminate\Routing\Controller;
 use Illuminate\Support\Facades\Auth;
 use Modules\Product\App\Models\Product;
@@ -15,6 +16,7 @@ use Modules\Seo\App\Contracts\SeoServiceInterface;
 use Modules\Seo\App\Contracts\SeoStructuredDataServiceInterface;
 use Modules\Seo\App\Enums\SeoEntityType;
 use Modules\Seo\App\Http\Requests\Tenant\SeoMeta\UpdateSeoMetaRequest;
+use Modules\Seo\App\Http\Resources\Tenant\Seo\SeoEntityOptionCollection;
 use Modules\Seo\App\Http\Resources\Tenant\Seo\SeoMetaResource;
 
 /**
@@ -47,10 +49,24 @@ class SeoMetaController extends Controller
         return $tenantId;
     }
 
+    public function entities(Request $request, string $entityType): JsonResponse
+    {
+        $search = $request->query('search');
+        $options = $this->seoService->listMetaEntities(
+            $this->resolveEntityType($entityType),
+            $this->resolvedTenantId(),
+            is_string($search) ? trim($search) : '',
+            min(1000, max(1, $request->integer('per_page', 100))),
+        );
+
+        return $this->successResponse(new SeoEntityOptionCollection($options));
+    }
+
     public function show(string $entityType, int $entityId): JsonResponse
     {
         $type = $this->resolveEntityType($entityType);
         $tenantId = $this->resolvedTenantId();
+        $this->requireMetaEntity($type, $entityId, $tenantId);
 
         $meta = $this->seoService->getMeta($type, $entityId, $tenantId);
         $meta['entity_type'] = $entityType;
@@ -71,11 +87,13 @@ class SeoMetaController extends Controller
     public function update(UpdateSeoMetaRequest $request, string $entityType, int $entityId): JsonResponse
     {
         $type = $this->resolveEntityType($entityType);
+        $tenantId = $this->resolvedTenantId();
+        $this->requireMetaEntity($type, $entityId, $tenantId);
 
         $override = $this->seoService->updateMeta(
             $type,
             $entityId,
-            $this->resolvedTenantId(),
+            $tenantId,
             $request->validated(),
         );
 
@@ -105,6 +123,11 @@ class SeoMetaController extends Controller
         }
 
         return $type;
+    }
+
+    private function requireMetaEntity(SeoEntityType $type, int $entityId, int $tenantId): void
+    {
+        abort_unless($this->seoService->hasMetaEntity($type, $entityId, $tenantId), 404, __('basemodule::app.not-found'));
     }
 
     /**

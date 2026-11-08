@@ -13,6 +13,7 @@ Route::prefix('v1')->name('tenant-api.')->middleware('auth:tenant-api')->group(f
         ->prefix('/shipping-providers')
         ->group(function () {
             Route::get('/', 'index')->name('index');
+            Route::get('/available', 'available')->name('available');
             Route::post('/{providerId}/enable', 'enable')->name('enable')->whereNumber('providerId');
             Route::put('/{providerId}/credentials', 'credentials')->name('credentials')->whereNumber('providerId');
             Route::post('/{providerId}/activate', 'activate')->name('activate')->whereNumber('providerId');

@@ -1313,7 +1313,7 @@ const collection = {
     ].join('\n')),
     folder('Storefront Settings (tenant)', [
       item('Get Storefront Settings', req('GET', 'storefront/settings')),
-      item('Update Storefront Settings', req('PUT', 'storefront/settings', { body: { announcement_bar_enabled: true, announcement_bar_text: 'Summer sale is live!', announcement_bar_url: '/sale', maintenance_mode: false, maintenance_message: '', cookie_consent_enabled: true, footer_copyright_text: '© 2026 Acme Store', social_links: { facebook: 'https://facebook.com/acme', instagram: 'https://instagram.com/acme' }, custom_css: '', favicon: '', logo: '', og_default_image: '' } })),
+      item('Update Storefront Settings', req('PUT', 'storefront/settings', { body: { announcement_bar_enabled: true, announcement_bar_text: 'Summer sale is live!', announcement_bar_url: '/shop', maintenance_mode: false, maintenance_message: '', cookie_consent_enabled: true, footer_copyright_text: '© 2026 Acme Store', social_links: { facebook: 'https://facebook.com/acme', instagram: 'https://instagram.com/acme' }, favicon: null, logo: null } })),
       item('Get Home Config', req('GET', 'storefront/home-config')),
       item('Update Home Config', req('PUT', 'storefront/home-config', { body: { home_config: { sections: [{ type: 'banner_placement', placement: 'homepage_hero', label: 'Hero', limit: '5' }, { type: 'featured_category', category_id: '1', label: 'Electronics', limit: '8' }, { type: 'featured_products', label: 'Best Sellers', limit: '12' }] } } }))
     ], [
@@ -1324,9 +1324,9 @@ const collection = {
       'UpdateStorefrontSettingsRequest (all sometimes): announcement_bar_enabled/text/url,',
       'maintenance_mode + maintenance_message (max 1000 — flipping maintenance ON immediately 503s',
       'the public storefront group), cookie_consent_enabled, footer_copyright_text (max 255),',
-      'social_links (array), custom_css, favicon/logo/og_default_image (string paths, max 255 —',
-      'upload via the presigned-upload pipeline first), home_config (same shape as the dedicated',
-      'home-config endpoint).',
+      'social_links (map of platform names to HTTP or HTTPS URLs), favicon/logo (HTTPS URLs, max 255),',
+      'and home_config (same shape as the dedicated endpoint). Announcement URLs accept storefront paths',
+      'such as /shop and HTTP or HTTPS URLs.',
       '',
       'UpdateHomeConfigRequest: home_config.sections[] where type ∈ banner_placement |',
       'featured_category | featured_products, with placement (max 100) for banner_placement,',

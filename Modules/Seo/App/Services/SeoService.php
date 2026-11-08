@@ -204,6 +204,16 @@ class SeoService implements SeoServiceInterface
         return $this->metaRepository->findOverride($tenantId, $entityType, $entityId);
     }
 
+    public function listMetaEntities(SeoEntityType $type, int $tenantId, string $search, int $perPage): LengthAwarePaginator
+    {
+        return $this->metaRepository->listEntities($type, $tenantId, $search, $perPage);
+    }
+
+    public function hasMetaEntity(SeoEntityType $type, int $entityId, int $tenantId): bool
+    {
+        return $this->metaRepository->entityExists($type, $tenantId, $entityId);
+    }
+
     public function listMetaGlobal(array $filters = [], int $perPage = 15): LengthAwarePaginator
     {
         return $this->metaRepository->listGlobal($filters, $perPage);
