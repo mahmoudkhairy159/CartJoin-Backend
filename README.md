@@ -1,5 +1,7 @@
 <div align="center">
 
+<img src="public/cartjoin-mark.svg" width="64" height="64" alt="" />
+
 # CartJoin — Platform Core
 
 **A multi-tenant, multi-vendor e-commerce platform on one Laravel 12 modular monolith.**
@@ -20,9 +22,9 @@
 
 ## What this is
 
-One Laravel application serving an entire marketplace: independent businesses (tenants) run isolated storefronts, vendors sell across tenants, and three separate back-office clients consume the same API — all from **one codebase, one database, zero cross-tenant leakage**.
+One Laravel application serving an entire marketplace: independent businesses (tenants) run isolated storefronts, vendors sell across tenants, and three separate back-office clients consume the same API from one codebase and one database with tenant-scoped access.
 
-The architecture is a strict modular monolith: 50 domain modules under `Modules/`, each owning its models, controllers, services, repositories and routes. Modules talk to each other only through public contracts — delete a module folder and the rest of the platform compiles.
+The architecture is a strict modular monolith: 50 domain modules under `Modules/`, each owning its models, controllers, services, repositories and routes. Module contracts define how controllers, services, and repositories interact.
 
 ```text
 Angular 22 apps ──┐
@@ -47,9 +49,9 @@ Angular 22 apps ──┐
 
 Single shared database — isolation is enforced in three layers:
 
-1. **Eloquent scope** — tenant-classified models extend `BelongsToCurrentTenant`
+1. **Eloquent scope** — tenant-classified models use `BelongsToCurrentTenant`
 2. **Repository predicates** — explicit `tenant_id` conditions as defence in depth
-3. **Tenant resolution** — context resolved from the authenticated token or subdomain, *never* trusted from the request body; cross-tenant reads return **404**, not 403
+3. **Tenant resolution** — context resolved from the authenticated token, storefront host, or validated tenant header, *never* trusted from the request body; cross-tenant reads return **404**, not 403
 
 Auth runs on four JWT guards (`admin-api`, `tenant-api`, `vendor-api`, `user-api`), each with its own config-driven RBAC catalogue.
 
@@ -69,27 +71,37 @@ Every service is interface-bound in the module's service provider. Controllers n
 
 ## Running locally
 
+Use PHP 8.2+ with BCMath and PDO MySQL, Composer, and a dedicated MySQL 8 database. Copy `.env.example` to `.env`, set `APP_ENV=local` and `DB_CONNECTION=mysql`, and configure the MySQL host and credentials. Point `DB_DATABASE` at your empty demo database.
+
 ```bash
 composer install
-cp .env.example .env && php artisan key:generate
-php artisan migrate --seed
+php artisan key:generate
+php artisan jwt:secret
+php artisan module:migrate-fresh-ordered
+php artisan migrate --path=database/migrations
+php artisan db:seed
 php artisan serve
 ```
 
-Requires PHP 8.2+, MySQL 8, Redis (queues/cache), and a Firebase project for push notifications.
+> [!WARNING]
+> The ordered fresh command wipes all tables in the configured database. Use a dedicated local demo database. Module migrations run first, followed by framework tables and the application seeder.
 
-## Try it — seeded demo accounts
+The API runs on `http://localhost:8000`. Each frontend README shows how to point the development app at this API.
 
-After `php artisan migrate --seed`, these accounts exist — created by the public [`DemoAccountsSeeder`](Modules/Core/Database/Seeders/DemoAccountsSeeder.php). One password for everything: **`Cartjoin@12345`**. Login field is `identity` (username *or* email).
+## Try it with seeded demo accounts
 
-| Guard | Login | Also try it at |
-|---|---|---|
-| Admin API | `demo.admin` | [admin-cart-join.mahmoud-khairy.com](https://admin-cart-join.mahmoud-khairy.com) |
-| Tenant API | `demo.tenant` (tenant TEN001) | [tenant-cart-join.mahmoud-khairy.com](https://tenant-cart-join.mahmoud-khairy.com) |
-| Vendor API | `demo.vendor@cartjoin.test` (vendor `nile-supplies`) | [vendor-cart-join.mahmoud-khairy.com](https://vendor-cart-join.mahmoud-khairy.com) |
-| User API | `demo.user@cartjoin.test` | [cart-join.mahmoud-khairy.com](https://cart-join.mahmoud-khairy.com) |
+All four demo accounts use **`Cartjoin@12345`**. The accounts and their sample data are seeded in `local` and `testing` environments.
 
-Login endpoints issue JWTs per guard; send `Accept: application/json`. Catalog, orders, wallets and loyalty balances are seeded by the `VendorShowcase` seeders — 26 products, live orders, real balances.
+| App | Login | Workspace |
+| --- | --- | --- |
+| Platform admin | `demo.admin` | Platform administration |
+| Tenant dashboard | `demo.tenant` | Northstar Marketplace (`TEN001`, ID `1` on a fresh database) |
+| Vendor portal | `demo.vendor@cartjoin.test` | Nile Supplies in Northstar Marketplace |
+| Customer storefront | `demo.user@cartjoin.test` | Northstar Marketplace |
+
+For direct API sign-in, send `identity` and `password` to `POST /api/{admin,tenant,vendor,user}/v1/auth/login` with `Accept: application/json`. For local tenant and customer login, send `X-Tenant-ID: 1`. The vendor selects its approved workspace after sign-in.
+
+The [demo seeder](Modules/Core/Database/Seeders/DemoAccountsSeeder.php) assigns staff roles and creates the demo customer before the commerce seeders populate the tenant's catalog and customer activity.
 
 ## The sibling apps
 
