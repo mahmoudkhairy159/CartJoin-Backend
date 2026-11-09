@@ -12,6 +12,7 @@ use Modules\Admin\Database\Seeders\RoleSeeder;
 use Modules\Area\Database\Seeders\CitySeeder;
 use Modules\Area\Database\Seeders\CountrySeeder;
 use Modules\Area\Database\Seeders\StateSeeder;
+use Modules\Core\Database\Seeders\DemoAccountsSeeder;
 use Modules\AuditLog\Database\Seeders\AuditLogSeeder;
 use Modules\Banner\Database\Seeders\BannerSeeder;
 use Modules\Brand\Database\Seeders\BrandSeeder;
@@ -205,6 +206,9 @@ class DatabaseSeeder extends Seeder
             // vendor shipment, reviews, engagement — everything downstream
             // of the orders/payments/refunds seeded above) ----
             VendorShowcaseFinaleSeeder::class,
+
+            // ---- Layer 14: public demo accounts (README testers) ----
+            DemoAccountsSeeder::class,
         ]);
     }
 }

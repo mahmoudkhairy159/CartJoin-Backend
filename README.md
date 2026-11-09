@@ -80,19 +80,16 @@ Requires PHP 8.2+, MySQL 8, Redis (queues/cache), and a Firebase project for pus
 
 ## Try it — seeded demo accounts
 
-After `php artisan migrate --seed`, these accounts exist (all seeded by `database/seeders`, tenant **TEN001 — "Northstar Marketplace"**):
+After `php artisan migrate --seed`, these accounts exist — created by the public [`DemoAccountsSeeder`](Modules/Core/Database/Seeders/DemoAccountsSeeder.php). One password for everything: **`Cartjoin@12345`**. Login field is `identity` (username *or* email).
 
-| Guard | Login (field `identity`) | Password | What you can do |
-|---|---|---|---|
-| Admin API | `super.admin` | `Mky@123456` | Platform back office — tenants, vendors, settlements |
-| Admin API | `mahmoudkhairy159@gmail.com` | `Mky@123456` | Same admin surface, mailbox-style login |
-| Tenant API | `mahmoudkhairy159@gmail.com` + header `X-Tenant-ID: 1` | `Mky@123456` | Store-operator dashboard for the seeded tenant |
-| Vendor API | `mahmoudkhairy159@gmail.com` | `Mky@123456` | Vendor owner portal (vendor `nile-supplies`) |
-| Vendor API | `vendor.staff@example.com` | `Vendor@12345` | Vendor staff — reduced role |
-| User API | `amina.hassan@northstar-seed.test` | `Mky@123456` | Seeded customer with order history |
-| User API | `omar.salah@northstar-seed.test` | `Mky@123456` | Seeded customer |
+| Guard | Login | Also try it at |
+|---|---|---|
+| Admin API | `demo.admin` | [admin-cart-join.mahmoud-khairy.com](https://admin-cart-join.mahmoud-khairy.com) |
+| Tenant API | `demo.tenant` (tenant TEN001) | [tenant-cart-join.mahmoud-khairy.com](https://tenant-cart-join.mahmoud-khairy.com) |
+| Vendor API | `demo.vendor@cartjoin.test` (vendor `nile-supplies`) | [vendor-cart-join.mahmoud-khairy.com](https://vendor-cart-join.mahmoud-khairy.com) |
+| User API | `demo.user@cartjoin.test` | [cart-join.mahmoud-khairy.com](https://cart-join.mahmoud-khairy.com) |
 
-Login endpoints issue JWTs per guard; send `Accept: application/json`. Tenant/vendor/user data (catalog, orders, currencies) is seeded by `VendorShowcase` seeders — 26 products, live orders, wallets and loyalty balances included.
+Login endpoints issue JWTs per guard; send `Accept: application/json`. Catalog, orders, wallets and loyalty balances are seeded by the `VendorShowcase` seeders — 26 products, live orders, real balances.
 
 ## The sibling apps
 
