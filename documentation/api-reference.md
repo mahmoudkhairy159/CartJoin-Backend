@@ -3839,6 +3839,7 @@ POST   /reset-password  { email, code, password, password_confirmation }
 ```
 
 > Vendor-admin authentication, password reset (OTP), profile, FCM, and account management against the vendor-api JWT guard (VendorAdmin model).
+> Login, get-info, and update-info include the actor's own role and its permissions. Role reads return numeric permission types (1 for all and 2 for custom). Role writes accept the labels `all` and `custom`.
 
 ### Permissions & Vendor Roles
 
@@ -4077,6 +4078,7 @@ PUT    /orders/{id}/status  { status, comment }
 
 ```
 GET    /invoices  ?status=&per_page=
+GET    /invoices/{invoice}
 ```
 
 > Read-only listing of invoices containing the vendor's own lines (Modules/Invoice), within
@@ -4085,9 +4087,11 @@ GET    /invoices  ?status=&per_page=
 > time) + the resolved tenant — a vendor sees their own lines of a shared invoice, never
 > sibling vendors' lines.
 >
-> Structurally PII-redacted: buyer is limited to name + address; no email/phone, no money
-> totals, no tenant/user/currency ids. Fields: id, invoice_number, status, status_label,
-> issued_at, buyer{name, address…}, items[{sku, name, quantity, unit_price, line_total}].
+> Buyer data is limited to name and postal address. The response identifies
+> the currency and separates the vendor's own line subtotal from the entire
+> invoice total. Detail adds the vendor's own child order and per-line
+> discount and tax values. An invoice outside the current vendor/workspace
+> scope returns 404.
 > status INT enum (InvoiceStatus): 1=draft, 2=issued, 3=paid, 4=partially_paid, 5=cancelled,
 > 6=credited, 7=partially_credited. per_page honored (default 15).
 
@@ -4230,13 +4234,15 @@ GET    /refunds/{refund}
 GET    /reviews  ?search=&status=&productId=&rating=&isVerifiedPurchase=&dateRange=&per_page=
 GET    /reviews/{review}
 POST   /reviews/{review}/respond  { body }
+GET    /questions
+GET    /questions/{question}
 POST   /questions/{question}/answer  { answer }
 ```
 
 > Reviews on the vendor's own products in the active workspace, exactly ONE public
 > reply per review (REQ-071-004), and answering customer questions on own products.
-> Guard vendor-api — note these routes are auth-only: no vendorPermission middleware is
-> wired (vendor_acl.php registers reviews.show / reviews.respond in the catalog).
+> Guard vendor-api. Reads require `reviews.show`. Replies and answers require
+> `reviews.respond`.
 > 
 > VendorRespondRequest: body (required string, max 3000). VendorAnswerQuestionRequest:
 > answer (required string, max 3000). Both resolve the target through a vendor-scoped

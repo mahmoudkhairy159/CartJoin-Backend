@@ -23,7 +23,7 @@ Route::prefix('v1')->name('vendor-api.')->group(function () {
         // `GET /{id}` for the vendor dashboard's GET-based export button,
         // resolving `$id = 'export'` and 500ing on the int type-hint.
         Route::get('/export', 'exportVendorAdmins')->name('export');
-        Route::get('/{id}', 'show')->name('show');
+        Route::get('/{id}', 'show')->whereNumber('id')->name('show');
         Route::put('/{id}/toggle-is-active', 'toggleIsActive')->name('toggle-is-active');
         Route::post('/import', 'importVendorAdmins')->name('import');
         Route::post('/import/validate', 'validateImportVendorAdmins')->name('import.validate');

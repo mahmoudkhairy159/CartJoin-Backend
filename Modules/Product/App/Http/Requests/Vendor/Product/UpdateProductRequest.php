@@ -33,12 +33,18 @@ class UpdateProductRequest extends BaseFormRequest
         $rules['slug'] = ['nullable', 'string', 'max:255'];
         $rules['image'] = ['nullable', 'image', 'mimes:jpeg,png,jpg,webp', 'max:5000'];
         $rules['brand_id'] = ['nullable', 'integer', Rule::exists('brands', 'id')->where('tenant_id', $tenantId)];
-        $rules['categories'] = ['sometimes', 'array'];
+        $rules['categories'] = ['sometimes', 'nullable', 'array'];
         $rules['categories.*'] = ['integer', Rule::exists('categories', 'id')->where('tenant_id', $tenantId)];
         $rules['weight'] = ['nullable', 'numeric', 'min:0'];
         $rules['weight_unit'] = ['nullable', 'integer', 'in:'.implode(',', WeightUnit::values())];
+        $rules['width'] = ['nullable', 'numeric', 'min:0'];
+        $rules['height'] = ['nullable', 'numeric', 'min:0'];
+        $rules['depth'] = ['nullable', 'numeric', 'min:0'];
+        $rules['dimension_unit'] = ['nullable', 'string', 'max:10'];
+        $rules['sort_order'] = ['nullable', 'integer', 'min:1'];
+        $rules['is_featured'] = ['nullable', 'in:0,1,true,false'];
 
-                // Gallery uploads ride on the write: each entry becomes a
+        // Gallery uploads ride on the write: each entry becomes a
         // product_images row (see ProductMediaInputHandler). The single
         // `image` cover keeps its own field.
         $rules['images'] = ['nullable', 'array', 'max:' . ProductMediaInputHandler::MAX_IMAGES];

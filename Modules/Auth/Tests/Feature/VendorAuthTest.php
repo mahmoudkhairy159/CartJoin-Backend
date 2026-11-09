@@ -7,6 +7,7 @@ namespace Modules\Auth\Tests\Feature;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Modules\Vendor\App\Models\Vendor;
 use Modules\VendorAdmin\App\Models\VendorAdmin;
+use Modules\VendorAdmin\App\Models\VendorRole;
 use Tests\TestCase;
 
 /**
@@ -81,6 +82,26 @@ class VendorAuthTest extends TestCase
         $response->assertOk();
         $response->assertJsonPath('success', true);
         $response->assertJsonStructure(['data' => ['vendor_admin', 'token', 'expires_in_minutes']]);
+    }
+
+    public function test_staff_receives_own_role_permissions_before_selecting_a_workspace(): void
+    {
+        $role = VendorRole::create([
+            'vendor_id' => $this->vendorAdmin->vendor_id,
+            'permission_type' => VendorRole::PERMISSION_TYPE_CUSTOM,
+            'permissions' => ['orders.show'],
+        ]);
+        $this->vendorAdmin->update(['role_id' => $role->id]);
+
+        $login = $this->postJson('/api/vendor/v1/auth/login', [
+            'identity' => $this->vendorAdmin->email,
+            'password' => self::VALID_PASSWORD,
+        ])->assertOk()->assertJsonPath('data.vendor_admin.role.permissions', ['orders.show']);
+
+        $this->withToken($login->json('data.token'))->getJson('/api/vendor/v1/auth/get-info')
+            ->assertOk()
+            ->assertJsonPath('data.role.permission_type', VendorRole::PERMISSION_TYPE_CUSTOM)
+            ->assertJsonPath('data.role.permissions', ['orders.show']);
     }
 
     /**

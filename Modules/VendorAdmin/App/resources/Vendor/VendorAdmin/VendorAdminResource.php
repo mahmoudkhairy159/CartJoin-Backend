@@ -8,6 +8,7 @@ use Illuminate\Http\Resources\Json\JsonResource;
 use Modules\VendorAdmin\App\resources\Vendor\VendorAdminAddress\VendorAdminAddressResource;
 use Modules\VendorAdmin\App\resources\Vendor\VendorAdminProfile\VendorAdminProfileResource;
 use Modules\VendorAdmin\App\resources\Vendor\VendorRole\BaseVendorRoleResource;
+use Modules\VendorAdmin\App\resources\Vendor\VendorRole\VendorRoleResource;
 
 /**
  * Self-service resource used by the vendor portal (vendor-api guard) to
@@ -15,6 +16,11 @@ use Modules\VendorAdmin\App\resources\Vendor\VendorRole\BaseVendorRoleResource;
  */
 class VendorAdminResource extends JsonResource
 {
+    public function __construct($resource, private readonly bool $includeRolePermissions = false)
+    {
+        parent::__construct($resource);
+    }
+
     public function toArray($request): array
     {
         return [
@@ -29,7 +35,9 @@ class VendorAdminResource extends JsonResource
             'updated_at' => $this->updated_at,
 
             'role' => $this->whenLoaded('role', function () {
-                return new BaseVendorRoleResource($this->role);
+                return $this->includeRolePermissions
+                    ? new VendorRoleResource($this->role)
+                    : new BaseVendorRoleResource($this->role);
             }),
             'profile' => $this->whenLoaded('profile', function () {
                 return new VendorAdminProfileResource($this->profile);

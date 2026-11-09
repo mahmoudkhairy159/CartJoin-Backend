@@ -12,6 +12,7 @@ use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 use Maatwebsite\Excel\Facades\Excel;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
 use Modules\BaseModule\App\Services\BaseService;
@@ -63,7 +64,7 @@ class ProductService extends BaseService implements ProductServiceInterface
             }
 
             $tenantId = (int) ($data['tenant_id'] ?? 0);
-            if (Auth::getDefaultDriver() === 'tenant-api') {
+            if (in_array(Auth::getDefaultDriver(), ['tenant-api', 'vendor-api'], true)) {
                 $data = $this->generateMissingSlugs($data, $tenantId);
             }
             $data = $this->ensureUniqueSkuAndSlug($data, $tenantId);
@@ -259,9 +260,11 @@ class ProductService extends BaseService implements ProductServiceInterface
             return $data;
         }
 
-        if (! empty($data['sku'])) {
+        if (filled($data['sku'] ?? null)) {
             if ($this->productRepository->skuExistsInTenant($data['sku'], $tenantId, $ignoreId)) {
-                throw new Exception(__('product::app.products.sku-already-taken'));
+                throw ValidationException::withMessages([
+                    'sku' => __('product::app.products.sku-already-taken'),
+                ]);
             }
         }
 

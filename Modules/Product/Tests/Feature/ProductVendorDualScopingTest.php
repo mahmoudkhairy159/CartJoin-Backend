@@ -300,4 +300,42 @@ class ProductVendorDualScopingTest extends TestCase
             'vendor_id' => $this->vendor->id,
         ]);
     }
+
+    public function test_vendor_product_generates_missing_slugs_and_keeps_them_on_rename(): void
+    {
+        $this->approve($this->tenantA->id);
+        $this->actingAs($this->vendorAdmin, 'vendor-api')
+            ->withHeader('X-Tenant-ID', (string) $this->tenantA->id);
+
+        $payload = [
+            'en' => ['name' => 'Vendor Trail Bag'],
+            'ar' => ['name' => 'حقيبة رحلات'],
+            'type' => ProductType::SIMPLE->value,
+            'sku' => 'VENDOR-BAG',
+        ];
+        $this->postJson('/api/vendor/v1/product/products', $payload)->assertCreated();
+
+        $product = Product::where('sku', 'VENDOR-BAG')->firstOrFail();
+        $this->assertSame('vendor-trail-bag', $product->slug);
+        $arabicSlug = $product->translate('ar')->slug;
+        $this->assertNotEmpty($arabicSlug);
+
+        $payload['en']['name'] = 'Renamed Trail Bag';
+        $payload['width'] = '25.50';
+        $payload['dimension_unit'] = 'cm';
+        $payload['sort_order'] = 4;
+        $this->putJson('/api/vendor/v1/product/products/'.$product->id, $payload)->assertOk();
+
+        $product->refresh();
+        $this->assertSame('vendor-trail-bag', $product->slug);
+        $this->assertSame('vendor-trail-bag', $product->translate('en')->slug);
+        $this->assertSame($arabicSlug, $product->translate('ar')->slug);
+        $this->assertEquals(25.5, $product->width);
+        $this->assertSame('cm', $product->dimension_unit);
+        $this->assertSame(4, $product->sort_order);
+
+        $this->postJson('/api/vendor/v1/product/products', $payload)
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('sku');
+    }
 }

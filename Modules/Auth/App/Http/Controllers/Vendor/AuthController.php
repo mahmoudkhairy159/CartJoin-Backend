@@ -40,7 +40,7 @@ class AuthController extends Controller
             $loginData = $this->authService->login($request->only(['identity', 'password']));
 
             return $this->successResponse([
-                'vendor_admin' => new VendorAdminResource($loginData['vendor_admin']),
+                'vendor_admin' => new VendorAdminResource($loginData['vendor_admin'], includeRolePermissions: true),
                 'token' => $loginData['token'],
                 'expires_in_minutes' => $loginData['expires_in_minutes'],
                 // SEC-011 — clients need the refresh window to tell an
@@ -64,7 +64,7 @@ class AuthController extends Controller
         try {
             $vendorAdmin = $this->authService->getAuthenticatedVendorAdmin()->load(['role', 'vendor']);
 
-            return $this->successResponse(new VendorAdminResource($vendorAdmin));
+            return $this->successResponse(new VendorAdminResource($vendorAdmin, includeRolePermissions: true));
         } catch (Exception $e) {
             return $this->errorResponse([], __('basemodule::app.something-went-wrong'), 500);
         }
@@ -76,7 +76,7 @@ class AuthController extends Controller
             $vendorAdmin = $this->authService->updateProfile($request->validated());
 
             return $this->successResponse(
-                new VendorAdminResource($vendorAdmin->load(['role', 'vendor'])),
+                new VendorAdminResource($vendorAdmin->load(['role', 'vendor']), includeRolePermissions: true),
                 __('auth::app.vendor.profile.updated')
             );
         } catch (Exception $e) {

@@ -192,6 +192,10 @@ review_settings.manage
 
 ## API Endpoints
 
+Vendor review and question reads require `reviews.show`. Posting a review
+response or a product answer requires `reviews.respond`. Both operations are
+scoped to the authenticated vendor and the selected approved workspace.
+
 ```
 // Public (storefront — no auth)
 GET  /api/user/products/{slug}/reviews          (approved only, paginated)

@@ -74,7 +74,7 @@ class AuthService implements AuthServiceInterface
         ]);
 
         return [
-            'vendor_admin' => $vendorAdmin,
+            'vendor_admin' => $vendorAdmin->load('role'),
             'token' => $jwtToken,
             'expires_in_minutes' => $this->accessTokenMinutes(),
             'refresh_expires_in_minutes' => $this->refreshWindowMinutes(),

@@ -19,11 +19,15 @@ use Modules\Review\App\Http\Controllers\Vendor\ReviewResponseController;
 */
 
 Route::prefix('v1')->name('vendor-api.')->middleware('auth:vendor-api')->group(function () {
-    Route::get('reviews', [ReviewResponseController::class, 'index'])->name('reviews.index');
-    Route::get('reviews/{review}', [ReviewResponseController::class, 'show'])->name('reviews.show');
-    Route::post('reviews/{review}/respond', [ReviewResponseController::class, 'respond'])->name('reviews.respond');
+    Route::middleware('vendorPermission:reviews.show')->group(function () {
+        Route::get('reviews', [ReviewResponseController::class, 'index'])->name('reviews.index');
+        Route::get('reviews/{review}', [ReviewResponseController::class, 'show'])->name('reviews.show');
+        Route::get('questions', [ProductAnswerController::class, 'index'])->name('questions.index');
+        Route::get('questions/{question}', [ProductAnswerController::class, 'show'])->name('questions.show');
+    });
 
-    Route::get('questions', [ProductAnswerController::class, 'index'])->name('questions.index');
-    Route::get('questions/{question}', [ProductAnswerController::class, 'show'])->name('questions.show');
-    Route::post('questions/{question}/answer', [ProductAnswerController::class, 'answer'])->name('questions.answer');
+    Route::middleware('vendorPermission:reviews.respond')->group(function () {
+        Route::post('reviews/{review}/respond', [ReviewResponseController::class, 'respond'])->name('reviews.respond');
+        Route::post('questions/{question}/answer', [ProductAnswerController::class, 'answer'])->name('questions.answer');
+    });
 });

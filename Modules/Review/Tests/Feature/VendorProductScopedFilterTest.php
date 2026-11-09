@@ -13,6 +13,8 @@ use Modules\Tenant\App\Models\Tenant;
 use Modules\User\App\Models\User;
 use Modules\Vendor\App\Enums\TenantVendorStatus;
 use Modules\Vendor\App\Models\Vendor;
+use Modules\VendorAdmin\App\Models\VendorAdmin;
+use Modules\VendorAdmin\App\Models\VendorRole;
 use Tests\TestCase;
 
 /**
@@ -61,6 +63,36 @@ final class VendorProductScopedFilterTest extends TestCase
             ->pluck('id')->all();
 
         $this->assertSame([$wanted], $ids);
+    }
+
+    public function test_vendor_review_and_question_endpoints_require_their_declared_permissions(): void
+    {
+        $role = VendorRole::create([
+            'vendor_id' => $this->vendorA->id,
+            'permission_type' => VendorRole::PERMISSION_TYPE_CUSTOM,
+            'permissions' => ['reviews.show'],
+        ]);
+        $admin = VendorAdmin::create([
+            'vendor_id' => $this->vendorA->id,
+            'role_id' => $role->id,
+            'name' => 'Review Reader',
+            'email' => 'review-reader@example.test',
+            'password' => 'ReviewReader!123',
+            'is_active' => 1,
+        ]);
+
+        $this->actingAs($admin, 'vendor-api')
+            ->withHeader('X-Tenant-ID', (string) $this->tenant->id);
+
+        $this->getJson('/api/vendor/v1/reviews')->assertOk();
+        $this->getJson('/api/vendor/v1/questions')->assertOk();
+        $this->postJson('/api/vendor/v1/reviews/1/respond', ['body' => 'Thank you'])->assertForbidden();
+        $this->postJson('/api/vendor/v1/questions/1/answer', ['answer' => 'Yes'])->assertForbidden();
+
+        $role->update(['permissions' => []]);
+        $admin->unsetRelation('role');
+        $this->getJson('/api/vendor/v1/reviews')->assertForbidden();
+        $this->getJson('/api/vendor/v1/questions')->assertForbidden();
     }
 
     public function test_review_product_id_cannot_reach_another_vendors_product(): void

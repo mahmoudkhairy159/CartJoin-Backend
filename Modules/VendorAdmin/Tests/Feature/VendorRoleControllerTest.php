@@ -117,6 +117,13 @@ class VendorRoleControllerTest extends TestCase
             ->withHeader('X-Tenant-ID', (string) $this->tenantA->id);
     }
 
+    public function test_vendor_staff_invites_are_not_matched_as_a_staff_id(): void
+    {
+        $this->asVendorA()
+            ->getJson('/api/vendor/v1/vendor-staff/invites')
+            ->assertOk();
+    }
+
     // ---------------------------------------------------------------
     // REQ-031-003 — vendor-portal list/dropdown/show isolation
     // ---------------------------------------------------------------

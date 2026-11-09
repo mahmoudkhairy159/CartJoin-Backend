@@ -97,7 +97,11 @@ catalog.attributes.manage
 
 ## API Endpoints
 
-The tenant API generates omitted product slugs from the translated names on creation. Storefront URLs use the canonical slug. Renaming a product preserves its slug when the update omits it.
+The tenant and vendor APIs generate omitted product slugs from the translated names on creation. Storefront URLs use the canonical slug. Renaming a product preserves its slug when the update omits it.
+
+Duplicate product SKUs return a field-level `422` error under `errors.sku`.
+Vendor product updates accept the same dimensions, sort order, and featured
+flag as vendor product creation.
 
 All routes are registered inside a `v1` prefix group and a `product/` resource
 prefix. The full URL structure is shown below.

@@ -78,6 +78,11 @@ matches the actor):
 Refresh returns `{ "data": { "token": "...", "expires_in_minutes": 60 }, ... }`
 (the key is `token`, never `access_token`).
 
+Vendor login, `GET /auth/get-info`, and `POST /auth/update-info` include the
+authenticated vendor admin's own role with its `permission_type` and
+`permissions`. These account endpoints work before a workspace is selected,
+including for staff without access to the vendor roles screen.
+
 ## Feature Parity (implemented)
 
 | Feature | User | Admin | Tenant | Vendor |
