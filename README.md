@@ -1,29 +1,98 @@
-# Laravel Multitenancy E-Commerce Single DB
+<div align="center">
 
-Laravel foundation for building a multitenant e-commerce platform on one shared database. The current codebase provides reusable platform infrastructure: authentication, authorization, tenant administration, user accounts, location data, notifications, support tickets, imports, exports, file uploads, queues, cache, and shared API patterns.
+# CartJoin — Platform Core
 
-## Current Scope
+**A multi-tenant, multi-vendor e-commerce platform on one Laravel 12 modular monolith.**
 
-- Laravel 12 modular monolith using `nwidart/laravel-modules`.
-- Single database multitenancy with tenant-owned records scoped by `tenant_id`.
-- JWT guards for platform admins, tenant admins, and users.
-- Reusable modules: Admin, Area, Core, Notification, Tenant, and User.
-- Commerce modules still to implement: Products, Categories, Carts, Orders, Inventory, Coupons, Payments, Shipping, Customer Management, Vendor Management, Vendor Admin guard/workflows, and marketplace operations.
+[![Laravel](https://img.shields.io/badge/Laravel-12-FF2F23?style=flat-square&logo=laravel&logoColor=white)](https://laravel.com)
+[![PHP](https://img.shields.io/badge/PHP-8.2%2B-777BB4?style=flat-square&logo=php&logoColor=white)](https://www.php.net)
+[![Modules](https://img.shields.io/badge/domain%20modules-50-1F6FEB?style=flat-square)](Modules/)
+[![License](https://img.shields.io/badge/license-MIT-2EA043?style=flat-square)](LICENSE)
+[![Live API](https://img.shields.io/badge/%E2%9A%A1-live%20API-app--cart--join.mahmoud--khairy.com-1F6FEB?style=flat-square)](https://app-cart-join.mahmoud-khairy.com)
 
-## Documentation
+*This repository is the core of [CartJoin](https://cart-join.mahmoud-khairy.com) — a live marketplace running four Angular 22 apps against this single API.*
 
-Start with [documentation/README.md](documentation/README.md) for the architecture notes, active modules, API surfaces, multitenancy guidance, and commerce roadmap.
+[Storefront](https://cart-join.mahmoud-khairy.com) · [API](https://app-cart-join.mahmoud-khairy.com) · [Admin](https://admin-cart-join.mahmoud-khairy.com) · [Tenant](https://tenant-cart-join.mahmoud-khairy.com) · [Vendor](https://vendor-cart-join.mahmoud-khairy.com)
 
-## Useful Commands
+</div>
+
+---
+
+## What this is
+
+One Laravel application serving an entire marketplace: independent businesses (tenants) run isolated storefronts, vendors sell across tenants, and three separate back-office clients consume the same API — all from **one codebase, one database, zero cross-tenant leakage**.
+
+The architecture is a strict modular monolith: 50 domain modules under `Modules/`, each owning its models, controllers, services, repositories and routes. Modules talk to each other only through public contracts — delete a module folder and the rest of the platform compiles.
+
+```text
+Angular 22 apps ──┐
+  Storefront      │        ┌──────────────────────────────────┐
+  Admin dashboard ├───▶ 50 domain modules (Laravel 12) ── MySQL
+  Tenant back office       │ 4 JWT guards · per-guard RBAC    │
+  Vendor portal   ─┘        └──────────────────────────────────┘
+```
+
+## Feature surface
+
+| Domain | What's inside |
+|---|---|
+| **Catalog** | Products, variants, categories & tree, brands, price lists, pricing pipeline, taxes |
+| **Commerce** | Carts, orders, invoices, refunds, returns, coupons, gift cards, flash sales, promotions |
+| **Money** | Wallets (holds + settlement), loyalty points, commissions, payouts & settlements |
+| **Fulfillment** | Inventory (multi-location), shipments, shipping zones, vendors & vendor products |
+| **People** | Tenants, vendor admins, tenant admins, users & groups, support tickets |
+| **Platform** | CMS pages & content blocks, navigation menus, banners, FAQs, SEO meta, notifications (FCM), audit log, imports/exports, recommendations |
+
+## Multitenancy model
+
+Single shared database — isolation is enforced in three layers:
+
+1. **Eloquent scope** — tenant-classified models extend `BelongsToCurrentTenant`
+2. **Repository predicates** — explicit `tenant_id` conditions as defence in depth
+3. **Tenant resolution** — context resolved from the authenticated token or subdomain, *never* trusted from the request body; cross-tenant reads return **404**, not 403
+
+Auth runs on four JWT guards (`admin-api`, `tenant-api`, `vendor-api`, `user-api`), each with its own config-driven RBAC catalogue.
+
+## Repository layout
+
+```text
+Modules/<Name>/
+  App/Http/Controllers/{Admin,Tenant,Vendor}/   # one controller set per guard
+  App/Http/Requests/…                           # validation, per surface
+  App/{Models,Services,Repositories,Enums}/     # domain core
+  routes/{admin-api,tenant-api,vendor-api,user-api}.php
+  config/{acl,tenant_acl,vendor_acl}.php        # RBAC catalogues
+  tests/{Feature,Unit}/
+```
+
+Every service is interface-bound in the module's service provider. Controllers never touch repositories directly.
+
+## Running locally
 
 ```bash
 composer install
-php artisan key:generate
-php artisan migrate
-php artisan db:seed
-php artisan test
+cp .env.example .env && php artisan key:generate
+php artisan migrate --seed
+php artisan serve
 ```
 
-## Development Notes
+Requires PHP 8.2+, MySQL 8, Redis (queues/cache), and a Firebase project for push notifications.
 
-Keep tenant-owned commerce data scoped by `tenant_id`, reuse existing FormRequest/Service/Repository/Resource conventions, and add permissions for every new admin or tenant workflow.
+## The sibling apps
+
+| App | Stack | Repository |
+|---|---|---|
+| Customer storefront | Angular 22 | [Angular-Multitenancy-Ecommerce-Storefront-Frontend](https://github.com/mahmoudkhairy159/Angular-Multitenancy-Ecommerce-Storefront-Frontend) |
+| Platform admin | Angular 22 | [Angular-Multitenancy-Ecommerce-Admin-Dashboard-Frontend](https://github.com/mahmoudkhairy159/Angular-Multitenancy-Ecommerce-Admin-Dashboard-Frontend) |
+| Tenant back office | Angular 22 | [Angular-Multitenancy-Ecommerce-Tenant-Dashboard-Frontend](https://github.com/mahmoudkhairy159/Angular-Multitenancy-Ecommerce-Tenant-Dashboard-Frontend) |
+| Vendor portal | Angular 22 | [Angular-Multitenancy-Ecommerce-Vendor-Dashboard-Frontend](https://github.com/mahmoudkhairy159/Angular-Multitenancy-Ecommerce-Vendor-Dashboard-Frontend) |
+
+A slimmed-down, public-friendly extract of the modular API patterns also lives at [Laravel-Ecommerce-Modular-API](https://github.com/mahmoudkhairy159/Laravel-Ecommerce-Modular-API).
+
+---
+
+<div align="center">
+
+Built and maintained by [Mahmoud Khairy](https://github.com/mahmoudkhairy159) — running in production since 2025.
+
+</div>
