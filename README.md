@@ -90,16 +90,16 @@ The API runs on `http://localhost:8000`. Each frontend README shows how to point
 
 ## Try it with seeded demo accounts
 
-All four demo accounts use **`Cartjoin@12345`**. The accounts and their sample data are seeded in `local` and `testing` environments.
+Use the email and password for your app. These accounts and their sample data are seeded in `local` and `testing` environments.
 
-| App | Login | Workspace |
-| --- | --- | --- |
-| Platform admin | `demo.admin` | Platform administration |
-| Tenant dashboard | `demo.tenant` | Northstar Marketplace (`TEN001`, ID `1` on a fresh database) |
-| Vendor portal | `demo.vendor@cartjoin.test` | Nile Supplies in Northstar Marketplace |
-| Customer storefront | `demo.user@cartjoin.test` | Northstar Marketplace |
+| App | Email | Password | Workspace |
+| --- | --- | --- | --- |
+| Platform admin | `demo.admin@cartjoin.test` | `Cartjoin@12345` | Platform administration |
+| Tenant dashboard | `demo.tenant@cartjoin.test` | `Cartjoin@12345` | Northstar Marketplace (`TEN001`, ID `1` on a fresh database) |
+| Vendor portal | `demo.vendor@cartjoin.test` | `Cartjoin@12345` | Nile Supplies in Northstar Marketplace |
+| Customer storefront | `demo.user@cartjoin.test` | `Cartjoin@12345` | Northstar Marketplace |
 
-For direct API sign-in, send `identity` and `password` to `POST /api/{admin,tenant,vendor,user}/v1/auth/login` with `Accept: application/json`. For local tenant and customer login, send `X-Tenant-ID: 1`. The vendor selects its approved workspace after sign-in.
+For direct API sign-in, send the email as `identity` along with `password` to `POST /api/{admin,tenant,vendor,user}/v1/auth/login` with `Accept: application/json`. For local tenant and customer login, send `X-Tenant-ID: 1`. The vendor selects its approved workspace after sign-in.
 
 The [demo seeder](Modules/Core/Database/Seeders/DemoAccountsSeeder.php) assigns staff roles and creates the demo customer before the commerce seeders populate the tenant's catalog and customer activity.
 
