@@ -8,6 +8,7 @@ use Illuminate\Database\Seeder;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Str;
 use Modules\Core\Database\Seeders\Concerns\ReportsSeederStatistics;
+use Modules\Core\Database\Seeders\DemoAccountsSeeder;
 use Modules\Vendor\App\Enums\VendorDocumentStatus;
 use Modules\Vendor\App\Enums\VendorDocumentType;
 use Modules\Vendor\App\Models\Vendor;
@@ -26,7 +27,7 @@ use Modules\VendorAdmin\App\Models\VendorRole;
  *   `ensureApprovedLink()` — so its KYB paperwork should read as cleared,
  *   not still pending);
  * - a pending invite for a prospective "Operations Staff" hire, issued by
- *   the vendor's owner admin (`vendor.owner@example.com`), not yet
+ *   the demo vendor owner, not yet
  *   accepted (`accepted_at`/`revoked_at` both null).
  */
 class ShowcaseVendorAdminSeeder extends Seeder
@@ -45,11 +46,11 @@ class ShowcaseVendorAdminSeeder extends Seeder
 
         $ownerAdmin = VendorAdmin::withoutGlobalScopes()
             ->where('vendor_id', $vendor->id)
-            ->where('email', 'vendor.owner@example.com')
+            ->where('email', DemoAccountsSeeder::VENDOR_EMAIL)
             ->first();
 
         if ($ownerAdmin === null) {
-            $this->command?->warn('ShowcaseVendorAdminSeeder: run VendorAdminSeeder first (owner admin not found).');
+            $this->command?->warn('ShowcaseVendorAdminSeeder: run DemoAccountsSeeder first (owner admin not found).');
 
             return;
         }

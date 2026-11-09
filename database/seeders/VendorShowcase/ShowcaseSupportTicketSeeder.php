@@ -7,6 +7,7 @@ namespace Database\Seeders\VendorShowcase;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Carbon;
 use Modules\Core\Database\Seeders\Concerns\ReportsSeederStatistics;
+use Modules\Core\Database\Seeders\DemoAccountsSeeder;
 use Modules\Order\App\Enums\OrderStatus;
 use Modules\Order\App\Models\Order;
 use Modules\SupportTicket\App\Enums\SupportTicketPriority;
@@ -50,11 +51,11 @@ class ShowcaseSupportTicketSeeder extends Seeder
 
         $ownerAdmin = VendorAdmin::withoutGlobalScopes()
             ->where('vendor_id', $vendor->id)
-            ->where('email', 'vendor.owner@example.com')
+            ->where('email', DemoAccountsSeeder::VENDOR_EMAIL)
             ->first();
 
         if ($refundedOrder === null || $refundedOrder->user_id === null || $ownerAdmin === null) {
-            $this->command?->warn('ShowcaseSupportTicketSeeder: run ShowcaseOrderSeeder/VendorAdminSeeder first.');
+            $this->command?->warn('ShowcaseSupportTicketSeeder: run ShowcaseOrderSeeder and DemoAccountsSeeder first.');
 
             return;
         }

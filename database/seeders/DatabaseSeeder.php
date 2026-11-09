@@ -12,7 +12,6 @@ use Modules\Admin\Database\Seeders\RoleSeeder;
 use Modules\Area\Database\Seeders\CitySeeder;
 use Modules\Area\Database\Seeders\CountrySeeder;
 use Modules\Area\Database\Seeders\StateSeeder;
-use Modules\Core\Database\Seeders\DemoAccountsSeeder;
 use Modules\AuditLog\Database\Seeders\AuditLogSeeder;
 use Modules\Banner\Database\Seeders\BannerSeeder;
 use Modules\Brand\Database\Seeders\BrandSeeder;
@@ -22,6 +21,7 @@ use Modules\Cms\Database\Seeders\CmsSeeder;
 use Modules\Commission\Database\Seeders\CommissionSeeder;
 use Modules\Core\Database\Seeders\ColorSeeder;
 use Modules\Core\Database\Seeders\CoreConfigSeeder;
+use Modules\Core\Database\Seeders\DemoAccountsSeeder;
 use Modules\Core\Database\Seeders\TagSeeder;
 use Modules\Coupon\Database\Seeders\CouponSeeder;
 use Modules\Currency\Database\Seeders\CurrencySeeder;
@@ -126,7 +126,6 @@ class DatabaseSeeder extends Seeder
             AdminSeeder::class,
             TenantAdminRoleSeeder::class,
             TenantAdminSeeder::class,
-            UserSeeder::class,
 
             // ---- Layer 3: foundation-adjacent ----
             VendorSeeder::class,
@@ -135,6 +134,11 @@ class DatabaseSeeder extends Seeder
             VendorPayoutAccountSeeder::class,
             VendorAdminRoleSeeder::class,
             VendorAdminSeeder::class,
+
+            // Put the demo customer among the first accounts so the existing
+            // cart, wishlist and order fixtures include it on a fresh database.
+            DemoAccountsSeeder::class,
+            UserSeeder::class,
 
             // ---- Layer 4: catalog & content ----
             CategorySeeder::class,
@@ -206,9 +210,6 @@ class DatabaseSeeder extends Seeder
             // vendor shipment, reviews, engagement — everything downstream
             // of the orders/payments/refunds seeded above) ----
             VendorShowcaseFinaleSeeder::class,
-
-            // ---- Layer 14: public demo accounts (README testers) ----
-            DemoAccountsSeeder::class,
         ]);
     }
 }
