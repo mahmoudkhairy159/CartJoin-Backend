@@ -78,6 +78,22 @@ php artisan serve
 
 Requires PHP 8.2+, MySQL 8, Redis (queues/cache), and a Firebase project for push notifications.
 
+## Try it — seeded demo accounts
+
+After `php artisan migrate --seed`, these accounts exist (all seeded by `database/seeders`, tenant **TEN001 — "Northstar Marketplace"**):
+
+| Guard | Login (field `identity`) | Password | What you can do |
+|---|---|---|---|
+| Admin API | `super.admin` | `Mky@123456` | Platform back office — tenants, vendors, settlements |
+| Admin API | `mahmoudkhairy159@gmail.com` | `Mky@123456` | Same admin surface, mailbox-style login |
+| Tenant API | `mahmoudkhairy159@gmail.com` + header `X-Tenant-ID: 1` | `Mky@123456` | Store-operator dashboard for the seeded tenant |
+| Vendor API | `mahmoudkhairy159@gmail.com` | `Mky@123456` | Vendor owner portal (vendor `nile-supplies`) |
+| Vendor API | `vendor.staff@example.com` | `Vendor@12345` | Vendor staff — reduced role |
+| User API | `amina.hassan@northstar-seed.test` | `Mky@123456` | Seeded customer with order history |
+| User API | `omar.salah@northstar-seed.test` | `Mky@123456` | Seeded customer |
+
+Login endpoints issue JWTs per guard; send `Accept: application/json`. Tenant/vendor/user data (catalog, orders, currencies) is seeded by `VendorShowcase` seeders — 26 products, live orders, wallets and loyalty balances included.
+
 ## The sibling apps
 
 | App | Stack | Repository |
