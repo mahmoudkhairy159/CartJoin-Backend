@@ -54,7 +54,7 @@ return [
     ],
 
     'google_maps' => [
-        'api_key' => env('GOOGLE_MAPS_API_KEY', 'AIzaSyC-gDSuqbONQzOyfOO_AQkSeFZCTBgO7uE'),
+        'api_key' => env('GOOGLE_MAPS_API_KEY', null),
     ],
 
 ];
