@@ -80,23 +80,16 @@ Requires PHP 8.2+, MySQL 8, Redis (queues/cache), and a Firebase project for pus
 
 ## Try it — seeded demo accounts
 
-After `php artisan migrate --seed`, these accounts exist — created by the public [`DemoAccountsSeeder`](Modules/Core/Database/Seeders/DemoAccountsSeeder.php). Login field is `identity` (username *or* email).
+After `php artisan migrate --seed`, these accounts exist — created by the public [`DemoAccountsSeeder`](Modules/Core/Database/Seeders/DemoAccountsSeeder.php). Login field is `identity` (username *or* email). Password for all: `Cartjoin@12345`.
 
-**Admin API** — [admin-cart-join.mahmoud-khairy.com](https://admin-cart-join.mahmoud-khairy.com)
-- email/username: `demo.admin`
-- password: `Cartjoin@12345`
+| App | Demo email | Password |
+|---|---|---|
+| Admin dashboard | `demo.admin@cartjoin.test` | `Cartjoin@12345` |
+| Tenant dashboard | `demo.tenant@cartjoin.test` | `Cartjoin@12345` |
+| Vendor portal | `demo.vendor@cartjoin.test` | `Cartjoin@12345` |
+| Storefront | `demo.user@cartjoin.test` | `Cartjoin@12345` |
 
-**Tenant API** (tenant TEN001) — [tenant-cart-join.mahmoud-khairy.com](https://tenant-cart-join.mahmoud-khairy.com)
-- email/username: `demo.tenant`
-- password: `Cartjoin@12345`
-
-**Vendor API** (vendor `nile-supplies`) — [vendor-cart-join.mahmoud-khairy.com](https://vendor-cart-join.mahmoud-khairy.com)
-- email/username: `demo.vendor@cartjoin.test`
-- password: `Cartjoin@12345`
-
-**User API** (customer) — [cart-join.mahmoud-khairy.com](https://cart-join.mahmoud-khairy.com)
-- email/username: `demo.user@cartjoin.test`
-- password: `Cartjoin@12345`
+Live surfaces: [Admin](https://admin-cart-join.mahmoud-khairy.com) · [Tenant](https://tenant-cart-join.mahmoud-khairy.com) · [Vendor](https://vendor-cart-join.mahmoud-khairy.com) · [Storefront](https://cart-join.mahmoud-khairy.com)
 
 Login endpoints issue JWTs per guard; send `Accept: application/json`. Catalog, orders, wallets and loyalty balances are seeded by the `VendorShowcase` seeders — 26 products, live orders, real balances.
 
