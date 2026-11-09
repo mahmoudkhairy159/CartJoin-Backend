@@ -38,8 +38,16 @@ trait ResolvesTenantAuthContext
             throw new TenantNotResolvable;
         }
 
+        // Host labels that are tenant aliases (e.g. `tenant-cart-join` is the
+        // deployed dashboard host label for TEN001) map through the same
+        // config-driven table the storefront resolver uses. Comparison is
+        // case-insensitive: codes are stored uppercase, host labels lowercase.
+        $effectiveSubdomain = mb_strtolower(
+            (string) config("tenancy.storefront_subdomain_aliases.{$subdomain}", $subdomain)
+        );
+
         $tenant = Tenant::withoutActiveScope()
-            ->whereRaw('LOWER(code) = ?', [$subdomain])
+            ->whereRaw('LOWER(code) = ?', [$effectiveSubdomain])
             ->first();
 
         if (! $tenant instanceof Tenant) {

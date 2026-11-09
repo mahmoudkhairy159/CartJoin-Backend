@@ -72,10 +72,13 @@ return [
      * Storefront subdomain aliases — host labels that resolve to a tenant
      * code when the request arrives on a non-tenant subdomain (e.g. the
      * flagship storefront lives on `cart-join.<domain>` rather than
-     * `ten001.<domain>`). The header/subdomain strict-match in
-     * StorefrontTenantResolver treats these labels as the alias's tenant.
+     * `ten001.<domain>`). Resolvers (StorefrontTenantResolver and the
+     * tenant-guard ResolvesTenantAuthContext trait) map these labels
+     * through this table; values are lowercase tenant codes.
      */
     'storefront_subdomain_aliases' => [
-        'cart-join' => 'TEN001',
+        'cart-join' => 'ten001',
+        'tenant-cart-join' => 'ten001',
+        'vendor-cart-join' => 'ten001',
     ],
 ];
