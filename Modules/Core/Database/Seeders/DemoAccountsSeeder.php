@@ -5,8 +5,6 @@ declare(strict_types=1);
 namespace Modules\Core\Database\Seeders;
 
 use Illuminate\Database\Seeder;
-use Illuminate\Support\Arr;
-use Illuminate\Support\Facades\Hash;
 use Modules\Admin\App\Models\Admin;
 use Modules\TenantAdmin\App\Models\TenantAdmin;
 use Modules\User\App\Models\User;
@@ -27,7 +25,8 @@ class DemoAccountsSeeder extends Seeder
 
     public function run(): void
     {
-        $password = Hash::make(self::DEMO_PASSWORD);
+        // Models hash passwords via set PasswordAttribute mutators — pass plaintext.
+        $password = self::DEMO_PASSWORD;
 
         // ---- Admin guard ----
         Admin::query()->firstOrCreate(
@@ -73,7 +72,7 @@ class DemoAccountsSeeder extends Seeder
         $vendor = \Modules\Vendor\App\Models\Vendor::query()->first();
 
         if ($vendor !== null) {
-            $ownerRoleId = \Modules\VendorAdmin\App\Models\Role::query()
+            $ownerRoleId = \Modules\VendorAdmin\App\Models\VendorRole::query()
                 ->whereTranslation('name', 'Vendor Owner', 'en')->value('id');
 
             VendorAdmin::query()->firstOrCreate(

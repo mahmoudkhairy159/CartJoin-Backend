@@ -67,4 +67,15 @@ return [
 
     /* One emergency rollback switch; enabled requests have one enforcement path. */
     'enabled' => env('TENANCY_PACKAGE_ENABLED', false),
+
+    /*
+     * Storefront subdomain aliases — host labels that resolve to a tenant
+     * code when the request arrives on a non-tenant subdomain (e.g. the
+     * flagship storefront lives on `cart-join.<domain>` rather than
+     * `ten001.<domain>`). The header/subdomain strict-match in
+     * StorefrontTenantResolver treats these labels as the alias's tenant.
+     */
+    'storefront_subdomain_aliases' => [
+        'cart-join' => 'TEN001',
+    ],
 ];

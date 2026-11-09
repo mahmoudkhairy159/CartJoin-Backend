@@ -63,23 +63,26 @@ final readonly class StorefrontTenantResolver
         $routeName = $request->route()?->getName();
         $headerTenantId = $this->strictHeaderTenantId($request);
         $subdomain = $this->subdomain($request);
+        $effectiveSubdomain = $subdomain === null
+            ? null
+            : (string) config("tenancy.storefront_subdomain_aliases.{$subdomain}", $subdomain);
 
         if ($headerTenantId !== null) {
             $tenant = $this->context->resolve($headerTenantId, Surface::STOREFRONT_PUBLIC, $routeName);
 
-            if ($subdomain !== null && mb_strtolower((string) $tenant->code) !== $subdomain) {
+            if ($effectiveSubdomain !== null && mb_strtolower((string) $tenant->code) !== mb_strtolower($effectiveSubdomain)) {
                 throw new TenantNotResolvable;
             }
 
             return $tenant;
         }
 
-        if ($subdomain === null) {
+        if ($effectiveSubdomain === null) {
             throw new TenantNotResolvable;
         }
 
         $tenant = Tenant::withoutActiveScope()
-            ->whereRaw('LOWER(code) = ?', [$subdomain])
+            ->whereRaw('LOWER(code) = ?', [$effectiveSubdomain])
             ->first();
 
         if (! $tenant instanceof Tenant || ! $this->statusPolicy->allows($tenant, Surface::STOREFRONT_PUBLIC, $routeName)) {
