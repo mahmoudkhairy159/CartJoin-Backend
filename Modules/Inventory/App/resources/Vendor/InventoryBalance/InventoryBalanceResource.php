@@ -14,6 +14,8 @@ class InventoryBalanceResource extends JsonResource
         $variant = $this->whenLoaded('variant');
         $variant = $variant instanceof MissingValue ? null : $variant;
         $product = $variant?->relationLoaded('product') ? $variant->product : null;
+        $location = $this->whenLoaded('location');
+        $location = $location instanceof MissingValue ? null : $location;
 
         return [
             'id' => $this->id,
@@ -25,6 +27,11 @@ class InventoryBalanceResource extends JsonResource
             'variant_name' => $variant?->name,
             'sku' => $variant?->sku,
             'location_id' => $this->location_id,
+            // Readable location label — same shape the admin surface ships.
+            // The vendor FE has no location lookup endpoint to resolve the
+            // bare id against (no location index on this guard).
+            'location_name' => $location?->name,
+            'location_code' => $location?->code,
             'on_hand' => $this->on_hand,
             'reserved' => $this->reserved,
             'available' => $this->available,

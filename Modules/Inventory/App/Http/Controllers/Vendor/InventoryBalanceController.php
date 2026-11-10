@@ -45,7 +45,7 @@ class InventoryBalanceController extends Controller
         $balances = InventoryBalance::filter($filters)
             // Without this the resource's product identity is dead code and
             // the grid N+1s one query per row.
-            ->with(['variant.translations', 'variant.product.translations'])
+            ->with(['variant.translations', 'variant.product.translations', 'location'])
             ->paginate($this->perPage($request));
 
         return $this->successResponse(new InventoryBalanceCollection($balances));
