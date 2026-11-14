@@ -21,6 +21,10 @@ class BaseInvoiceResource extends JsonResource
         return [
             'id' => $this->id,
             'invoice_number' => $this->invoice_number,
+            // A plain string column (not enum-cast on the model) — same as the
+            // admin base resource; values are InvoiceSeries's `standard` /
+            // `credit_note` / `proforma`.
+            'series' => $this->series,
             'status' => $this->status?->value,
             'status_label' => $this->status?->label(),
             'issued_at' => $this->issued_at,
@@ -38,9 +42,36 @@ class BaseInvoiceResource extends JsonResource
                 'code' => $this->currency->code,
                 'symbol' => $this->currency->symbol,
             ] : null),
-            // THE VENDOR'S OWN SHARE: bcmath sum of this vendor's lines only.
-            // `items` arrives pre-constrained to vendor_id, so this is never
-            // another vendor's money (REQ-078-013).
+            // WHOLE-INVOICE HEADER FIGURES (all vendors' lines on the umbrella
+            // invoice) — the same plain columns the admin resource emits, so
+            // the UI can show the invoice-level build-up next to the vendor's
+            // own share. Named fields below carry the distinction; these keep
+            // the admin names verbatim.
+            'subtotal' => (string) $this->subtotal,
+            'discount_total' => (string) $this->discount_total,
+            'tax_total' => (string) $this->tax_total,
+            'shipping_total' => (string) $this->shipping_total,
+            'tax_rate' => (string) $this->tax_rate,
+            // Informational only — there is no vendor PDF route; the UI may
+            // badge it, never link it (mirrors the admin resource).
+            'pdf_ready' => ! empty($this->pdf_path),
+            // THE VENDOR'S OWN SHARE: bcmath sums over this vendor's lines
+            // only. `items` arrives pre-constrained to vendor_id, so these
+            // are never another vendor's money (REQ-078-013). The build-up
+            // mirrors the admin paper-invoice rows: gross subtotal → line
+            // discounts → tax, landing on `vendor_line_subtotal`.
+            'vendor_subtotal' => $this->whenLoaded('items', fn (): string => $this->items->reduce(
+                static fn (string $carry, $item): string => bcadd($carry, (string) $item->line_subtotal, 2),
+                '0.00',
+            )),
+            'vendor_discount_total' => $this->whenLoaded('items', fn (): string => $this->items->reduce(
+                static fn (string $carry, $item): string => bcadd($carry, (string) $item->discount_amount, 2),
+                '0.00',
+            )),
+            'vendor_tax_total' => $this->whenLoaded('items', fn (): string => $this->items->reduce(
+                static fn (string $carry, $item): string => bcadd($carry, (string) $item->tax_amount, 2),
+                '0.00',
+            )),
             'vendor_line_subtotal' => $this->whenLoaded('items', fn (): string => $this->items->reduce(
                 static fn (string $carry, $item): string => bcadd($carry, (string) $item->line_total, 2),
                 '0.00',

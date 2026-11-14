@@ -480,6 +480,12 @@ class OrderService extends BaseService implements OrderServiceInterface
                 'items' => fn ($query) => $query->where('vendor_id', $vendorId),
                 'addresses',
                 'statusHistory',
+                // Money trail + umbrella invoice, mirroring the admin show
+                // (`OrderController::show`) so the vendor resource can embed
+                // `payments` / `invoice_id` — the order already belongs to
+                // this vendor, so no extra scoping is required here.
+                'payments',
+                'invoice',
             ])
             ->first();
 

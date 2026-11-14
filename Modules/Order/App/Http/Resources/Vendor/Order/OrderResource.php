@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Modules\Order\App\Http\Resources\Vendor\Order;
 
 use Illuminate\Http\Resources\Json\JsonResource;
+use Modules\Payment\App\Http\Resources\Vendor\Payment\PaymentResource;
 
 class OrderResource extends JsonResource
 {
@@ -48,13 +49,27 @@ class OrderResource extends JsonResource
             'status' => $this->status?->value,
             'status_label' => $this->status?->label(),
             'payment_status' => $this->payment_status?->value,
+            'payment_status_label' => $this->payment_status?->label(),
             'shipping_status' => $this->shipping_status?->value,
+            'shipping_status_label' => $this->shipping_status?->label(),
             'subtotal' => $this->subtotal,
             'discount_total' => $this->discount_total,
             'coupon_discount' => $this->coupon_discount,
             'tax_total' => $this->tax_total,
             'shipping_total' => $this->shipping_total,
             'grand_total' => $this->grand_total,
+            // Order-level tender + refund figures (plain `orders` columns) —
+            // they describe how the customer settled the invoice, mirroring
+            // the admin resource. `payable_total` is the tender target;
+            // `gift_card_total` / `wallet_total` / `external_payment_due`
+            // break it down by tender source; `refunded_total` is whole-order
+            // (one order = one vendor, so it is this vendor's refunds).
+            'payable_total' => $this->payable_total,
+            'gift_card_total' => $this->gift_card_total,
+            'wallet_total' => $this->wallet_total,
+            'external_payment_due' => $this->external_payment_due,
+            'refunded_total' => $this->refunded_total,
+            'paid_at' => $this->paid_at,
             'currency_id' => $this->currency_id,
             'currency' => $this->whenLoaded('currency', fn () => $this->currency ? [
                 'id' => $this->currency->id,
@@ -115,6 +130,16 @@ class OrderResource extends JsonResource
                 : null),
             // Already vendor-scoped by the loading query — see the class docblock.
             'items' => $this->whenLoaded('items', fn () => OrderItemResource::collection($this->items)),
+            // Money trail for this order (one order = one vendor, so these
+            // payments all belong to the caller). Serialized through the
+            // vendor `PaymentResource`, which redacts gateway intent /
+            // transaction identifiers and raw gateway metadata.
+            'payments' => $this->whenLoaded('payments', fn () => PaymentResource::collection($this->payments)),
+            // Umbrella invoice reference (079-multi-vendor-checkout). The
+            // vendor invoice surface (`invoices.show`) re-scopes lines to
+            // `invoice_items.vendor_id`, so exposing the id is safe.
+            'invoice_id' => $this->invoice_id,
+            'invoice_number' => $this->whenLoaded('invoice', fn () => $this->invoice?->invoice_number),
             'status_history' => $this->whenLoaded('statusHistory'),
             'created_at' => $this->created_at,
             'updated_at' => $this->updated_at,

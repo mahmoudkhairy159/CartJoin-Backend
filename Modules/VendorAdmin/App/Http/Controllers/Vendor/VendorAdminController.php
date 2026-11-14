@@ -158,7 +158,17 @@ class VendorAdminController extends BaseController
         try {
             $this->requireVendorOwnership($id);
 
-            return $this->handleShow($id);
+            // Role permissions ride the staff show payload (the resource's
+            // includeRolePermissions branch — VendorRoleResource instead of
+            // the base embed) so the staff detail screen can render the
+            // role's grant without a second vendor-roles round-trip. The
+            // permissions are this vendor's own ACL configuration, not
+            // cross-vendor data.
+            $data = $this->vendorAdminService->findOneById($id, $this->showWith());
+
+            return $this->successResponse(
+                new VendorAdminResource($data, includeRolePermissions: true),
+            );
         } catch (\Exception $e) {
             return $this->handleNotFoundException($e);
         }

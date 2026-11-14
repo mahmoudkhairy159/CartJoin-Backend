@@ -4,9 +4,11 @@ declare(strict_types=1);
 
 namespace Modules\Invoice\App\Http\Resources\Vendor\Invoice;
 
+use Modules\Payment\App\Http\Resources\Vendor\Payment\PaymentResource;
+
 /**
  * Vendor invoice detail. Mirrors User\Invoice\InvoiceResource's shape, with
- * two deliberate differences:
+ * deliberate differences:
  *
  *  - `billing_snapshot` is NOT merged back in. The vendor base resource omits
  *    buyer PII structurally (REQ-078-013); echoing the raw snapshot on the
@@ -16,6 +18,10 @@ namespace Modules\Invoice\App\Http\Resources\Vendor\Invoice;
  *    loaded — i.e. already constrained to this vendor. Callers must never
  *    `->load(['items','orders'])` on the way in, which would refetch them
  *    unscoped and leak another vendor's lines.
+ *  - `payments` are the umbrella invoice's money trail (`payments.invoice_id`
+ *    — checkout payments charge the invoice, not a single order). Like
+ *    `currency`, they are invoice-level reference data, not vendor-scoped
+ *    rows; the vendor PaymentResource redacts gateway identifiers.
  */
 class InvoiceResource extends BaseInvoiceResource
 {
@@ -23,6 +29,7 @@ class InvoiceResource extends BaseInvoiceResource
     {
         return array_merge(parent::toArray($request), [
             'issuer_snapshot' => $this->issuer_snapshot,
+            'payments' => $this->whenLoaded('payments', fn () => PaymentResource::collection($this->payments)),
             'items' => $this->whenLoaded('items', fn () => $this->items->map(static fn ($item): array => [
                 'id' => $item->id,
                 'order_item_id' => $item->order_item_id,

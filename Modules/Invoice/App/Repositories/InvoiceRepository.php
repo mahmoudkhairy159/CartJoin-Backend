@@ -187,6 +187,10 @@ class InvoiceRepository extends CustomBaseRepository
         return array_merge($this->vendorScopedItemsRelation($vendorId), [
             'orders' => fn ($query) => $query->where('vendor_id', $vendorId),
             'currency',
+            // Umbrella invoice money trail (`payments.invoice_id`) —
+            // invoice-level reference data like `currency`, not vendor-scoped
+            // rows; the vendor PaymentResource redacts gateway identifiers.
+            'payments',
         ]);
     }
 }
