@@ -17,12 +17,18 @@ class BaseCategoryResource extends JsonResource
 {
     /**
      * Return the fields common to every Category resource surface.
+     *
+     * `parent_name` is a flat convenience mirror of `parent.name`, present on
+     * every surface whenever the repository's REQUIRED_WITH eager load has
+     * run (it always does — see CategoryRepository) — clients that only need
+     * a readable parent label don't have to reach into the `parent` object.
      */
     protected function baseFields(): array
     {
         return [
             'id' => $this->id,
             'parent_id' => $this->parent_id,
+            'parent_name' => $this->whenLoaded('parent', fn () => $this->parent?->name),
             'name' => $this->name,
             'slug' => $this->slug,
             'description' => $this->description,

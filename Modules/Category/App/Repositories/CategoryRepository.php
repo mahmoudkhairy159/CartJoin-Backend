@@ -5,15 +5,46 @@ declare(strict_types=1);
 namespace Modules\Category\App\Repositories;
 
 use App\Support\AdminDropdown;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
 use Modules\Category\App\Models\Category;
 
 class CategoryRepository extends CustomBaseRepository
 {
+    /**
+     * Relations every category payload needs so surface resources can always
+     * render a readable parent (and the row's own translated name): merged
+     * into every fetch this repository performs, on top of whatever the
+     * caller passes — a controller forgetting the parent load must never
+     * silently degrade the API's `parent`/`parent_name` fields to nothing.
+     */
+    private const REQUIRED_WITH = ['translations', 'parent.translations'];
+
     public function model(): string
     {
         return Category::class;
+    }
+
+    private function mergeRequiredWith(array $with): array
+    {
+        return array_values(array_unique(array_merge(self::REQUIRED_WITH, $with)));
+    }
+
+    public function getAll(
+        array $filters = [],
+        array $with = [],
+        array $selected = [],
+        ?string $sortBy = null,
+        string $sortDirection = 'desc',
+        array $withCount = []
+    ): Builder {
+        return parent::getAll($filters, $this->mergeRequiredWith($with), $selected, $sortBy, $sortDirection, $withCount);
+    }
+
+    public function getOneById(int $id, array $with = [], array $selected = [], array $withCount = []): ?Model
+    {
+        return parent::getOneById($id, $this->mergeRequiredWith($with), $selected, $withCount);
     }
 
     /**
@@ -47,7 +78,7 @@ class CategoryRepository extends CustomBaseRepository
             ->where('id', $id)
             ->where('tenant_id', $tenantId);
 
-        $this->applyQueryOptions($query, $with, $selected, $withCount);
+        $this->applyQueryOptions($query, $this->mergeRequiredWith($with), $selected, $withCount);
 
         return $query->firstOrFail();
     }

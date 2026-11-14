@@ -222,6 +222,45 @@ class CategoryControllerTest extends TestCase
             ->assertJsonValidationErrors(['parent_id']);
     }
 
+    public function test_admin_update_rejects_parent_cycle_through_descendant(): void
+    {
+        // A ← B (B's parent is A). Moving A under B would close A → B → A.
+        $parent = $this->createCategory($this->tenantA->id, 'Cycle Parent');
+        $child = $this->createCategory($this->tenantA->id, 'Cycle Child', $parent->id);
+
+        $this->actingAs($this->platformAdmin, 'admin-api')
+            ->putJson("/api/admin/v1/category/categories/{$parent->id}", [
+                'parent_id' => $child->id,
+                'en' => ['name' => 'Cycle Parent Updated', 'slug' => 'cycle-parent-upd-'.$parent->id],
+                'ar' => ['name' => 'محدث', 'slug' => 'cycle-parent-upd-ar-'.$parent->id],
+                'is_active' => 1,
+            ])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors(['parent_id']);
+
+        // The rejected move must not have persisted.
+        $this->assertDatabaseHas('categories', ['id' => $parent->id, 'parent_id' => null]);
+    }
+
+    public function test_admin_update_accepts_parent_chain_move_without_cycle(): void
+    {
+        $root = $this->createCategory($this->tenantA->id, 'Chain Root');
+        $mid = $this->createCategory($this->tenantA->id, 'Chain Mid', $root->id);
+        $otherRoot = $this->createCategory($this->tenantA->id, 'Other Root');
+
+        // Moving `mid` under a sibling root does not close a cycle.
+        $this->actingAs($this->platformAdmin, 'admin-api')
+            ->putJson("/api/admin/v1/category/categories/{$mid->id}", [
+                'parent_id' => $otherRoot->id,
+                'en' => ['name' => 'Chain Mid Moved', 'slug' => 'chain-mid-moved-'.$mid->id],
+                'ar' => ['name' => 'محدث', 'slug' => 'chain-mid-moved-ar-'.$mid->id],
+                'is_active' => 1,
+            ])
+            ->assertOk();
+
+        $this->assertDatabaseHas('categories', ['id' => $mid->id, 'parent_id' => $otherRoot->id]);
+    }
+
     public function test_admin_store_accepts_same_tenant_parent_id(): void
     {
         $parentA = $this->createCategory($this->tenantA->id, 'Parent A');

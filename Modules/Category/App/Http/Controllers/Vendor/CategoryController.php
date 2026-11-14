@@ -53,7 +53,7 @@ class CategoryController extends Controller
 
             $data = $this->categoryService->getAll(
                 $filters,
-                with: ['translations'],
+                with: ['translations', 'parent.translations'],
                 selected: ['id', 'parent_id', 'image', 'icon', 'sort_order', 'is_active'],
                 perPage: (int) $request->get('per_page', config('app.pagination.per_page'))
             );
@@ -68,7 +68,7 @@ class CategoryController extends Controller
     {
         try {
             $tenantId = $this->resolvedTenantId();
-            $category = $this->categoryService->findOneByIdForTenant($id, $tenantId, with: ['translations']);
+            $category = $this->categoryService->findOneByIdForTenant($id, $tenantId, with: ['translations', 'parent.translations']);
 
             // Vendor surface: inactive categories remain invisible (404).
             if (! $category->is_active) {

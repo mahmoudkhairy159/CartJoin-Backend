@@ -49,6 +49,8 @@ class UpdateCategoryRequest extends BaseFormRequest
             $categoryId = (int) $this->route('category');
             $locales = core()->getSupportedLanguagesKeys();
 
+            $this->rejectParentCycle($validator, $categoryId);
+
             foreach ($locales as $locale) {
                 $slug = $this->input("$locale.slug");
 
@@ -68,6 +70,37 @@ class UpdateCategoryRequest extends BaseFormRequest
                 }
             }
         });
+    }
+
+    /**
+     * `whereNot('id', ...)` on parent_id only blocks direct self-parenting —
+     * moving a category under one of its own DESCENDANTS (A → B → A) would
+     * still form a cycle. Walk the proposed parent chain up to the root; if
+     * it reaches the category being moved, reject.
+     */
+    private function rejectParentCycle($validator, int $categoryId): void
+    {
+        $parentId = $this->input('parent_id');
+
+        if ($parentId === null || (int) $parentId === 0 || (int) $parentId === $categoryId) {
+            return;
+        }
+
+        $cursor = (int) $parentId;
+        $maxDepth = 20; // deeper chains are impossible: the depth limit is 6
+
+        while ($cursor > 0 && $maxDepth-- > 0) {
+            if ($cursor === $categoryId) {
+                $validator->errors()->add(
+                    'parent_id',
+                    __('category::app.categories.parent-creates-cycle')
+                );
+
+                return;
+            }
+
+            $cursor = (int) (Category::query()->where('id', $cursor)->value('parent_id') ?? 0);
+        }
     }
 
     protected function resolvedTenantId(): ?int

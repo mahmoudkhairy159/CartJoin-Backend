@@ -20,6 +20,7 @@ return [
         'updated-failed' => 'Category update failed',
         'deleted-failed' => 'Category deletion failed',
         'max-nesting-depth-exceeded' => 'Maximum nesting depth of 5 levels exceeded.',
+        'parent-creates-cycle' => 'The selected parent would create a category cycle.',
     ],
     'export' => [
         'no_categories_found' => 'No categories found matching the specified criteria.',
