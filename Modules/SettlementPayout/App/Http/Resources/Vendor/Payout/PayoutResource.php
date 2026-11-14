@@ -24,6 +24,13 @@ class PayoutResource extends JsonResource
             'id' => $this->id,
             'vendor_id' => $this->vendor_id,
             'settlement_id' => $this->settlement_id,
+            // The settlement this payout closes: id + number so the UI labels
+            // the payout with a readable reference (and links it) instead of
+            // "#1". Same shape as the order embed on Vendor/Shipment.
+            'settlement' => $this->whenLoaded('settlement', fn () => $this->settlement ? [
+                'id' => $this->settlement->id,
+                'settlement_number' => $this->settlement->settlement_number,
+            ] : null),
             'payout_number' => $this->payout_number,
             'currency_id' => $this->currency_id,
             'currency' => $this->whenLoaded('currency', fn () => $this->currency ? [

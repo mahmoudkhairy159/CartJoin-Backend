@@ -46,9 +46,10 @@ class PayoutController extends Controller
             $this->resolvedVendorId(),
             $request->query(),
             (int) $request->get('per_page', 15),
-            // Resolves PayoutResource's `currency` embed; a belongsTo, so one
-            // query for the page rather than one per row.
-            ['currency'],
+            // Resolves PayoutResource's `currency` and `settlement` embeds;
+            // both belongsTo, so one query each for the page rather than one
+            // per row.
+            ['currency', 'settlement'],
         );
 
         return $this->successResponse(
@@ -63,7 +64,7 @@ class PayoutController extends Controller
             $this->resolvedTenantId(),
             $this->resolvedVendorId(),
             $payout,
-            ['currency'],
+            ['currency', 'settlement'],
         );
 
         if (! $found) {
