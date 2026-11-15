@@ -1,6 +1,15 @@
 <?php
 
+declare(strict_types=1);
+
 return [
+
+    'notifications' => [
+        'invoice-available' => [
+            'subject' => 'فاتورتك :number متاحة',
+            'line' => 'فاتورتك متاحة. **`:number`**',
+        ],
+    ],
 
     'invoices' => [
         'list-retrieved' => 'تم استرجاع الفواتير.',

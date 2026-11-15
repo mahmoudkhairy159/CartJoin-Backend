@@ -1,6 +1,15 @@
 <?php
 
+declare(strict_types=1);
+
 return [
+
+    'notifications' => [
+        'invoice-available' => [
+            'subject' => 'Your invoice :number is available',
+            'line' => 'Your invoice is available. **`:number`**',
+        ],
+    ],
 
     'invoices' => [
         'list-retrieved' => 'Invoices retrieved.',
