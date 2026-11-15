@@ -107,10 +107,10 @@ The [demo seeder](Modules/Core/Database/Seeders/DemoAccountsSeeder.php) assigns 
 
 | App | Stack | Repository |
 |---|---|---|
-| Customer storefront | Angular 22 | [Angular-Multitenancy-Ecommerce-Storefront-Frontend](https://github.com/mahmoudkhairy159/Angular-Multitenancy-Ecommerce-Storefront-Frontend) |
-| Platform admin | Angular 22 | [Angular-Multitenancy-Ecommerce-Admin-Dashboard-Frontend](https://github.com/mahmoudkhairy159/Angular-Multitenancy-Ecommerce-Admin-Dashboard-Frontend) |
-| Tenant back office | Angular 22 | [Angular-Multitenancy-Ecommerce-Tenant-Dashboard-Frontend](https://github.com/mahmoudkhairy159/Angular-Multitenancy-Ecommerce-Tenant-Dashboard-Frontend) |
-| Vendor portal | Angular 22 | [Angular-Multitenancy-Ecommerce-Vendor-Dashboard-Frontend](https://github.com/mahmoudkhairy159/Angular-Multitenancy-Ecommerce-Vendor-Dashboard-Frontend) |
+| Customer storefront | Angular 22 | [Angular-Multitenancy-Ecommerce-Storefront-Frontend](https://github.com/mahmoudkhairy159/CartJoin-Storefront-Frontend) |
+| Platform admin | Angular 22 | [Angular-Multitenancy-Ecommerce-Admin-Dashboard-Frontend](https://github.com/mahmoudkhairy159/CartJoin-Admin-Dashboard-Frontend) |
+| Tenant back office | Angular 22 | [Angular-Multitenancy-Ecommerce-Tenant-Dashboard-Frontend](https://github.com/mahmoudkhairy159/CartJoin-Tenant-Dashboard-Frontend) |
+| Vendor portal | Angular 22 | [Angular-Multitenancy-Ecommerce-Vendor-Dashboard-Frontend](https://github.com/mahmoudkhairy159/CartJoin-Vendor-Dashboard-Frontend) |
 
 A slimmed-down, public-friendly extract of the modular API patterns also lives at [Laravel-Ecommerce-Modular-API](https://github.com/mahmoudkhairy159/Laravel-Ecommerce-Modular-API).
 
