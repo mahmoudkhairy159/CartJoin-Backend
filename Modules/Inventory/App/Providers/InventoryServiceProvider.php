@@ -10,9 +10,13 @@ use Illuminate\Support\Facades\Blade;
 use Illuminate\Support\ServiceProvider;
 use Modules\Inventory\App\Contracts\InventoryLocationServiceInterface;
 use Modules\Inventory\App\Contracts\InventoryServiceInterface;
+use Modules\Inventory\App\Contracts\InventoryVariantRepositoryInterface;
+use Modules\Inventory\App\Contracts\InventoryVariantServiceInterface;
 use Modules\Inventory\App\Jobs\ReleaseExpiredReservationsJob;
+use Modules\Inventory\App\Repositories\InventoryVariantRepository;
 use Modules\Inventory\App\Services\InventoryLocationService;
 use Modules\Inventory\App\Services\InventoryService;
+use Modules\Inventory\App\Services\InventoryVariantService;
 use Nwidart\Modules\Traits\PathNamespace;
 use RecursiveDirectoryIterator;
 use RecursiveIteratorIterator;
@@ -46,6 +50,8 @@ class InventoryServiceProvider extends ServiceProvider
     {
         $this->app->bind(InventoryLocationServiceInterface::class, InventoryLocationService::class);
         $this->app->bind(InventoryServiceInterface::class, InventoryService::class);
+        $this->app->bind(InventoryVariantServiceInterface::class, InventoryVariantService::class);
+        $this->app->bind(InventoryVariantRepositoryInterface::class, InventoryVariantRepository::class);
     }
 
     protected function registerCommands(): void {}

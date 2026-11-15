@@ -1,6 +1,9 @@
 <?php
 
+declare(strict_types=1);
+
 return [
+    'variants-retrieved' => 'Inventory variants retrieved successfully.',
     'not-found' => 'Inventory record not found.',
     'create-failed' => 'Failed to create inventory record.',
     'insufficient-stock' => 'Insufficient stock available.',

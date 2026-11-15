@@ -26,6 +26,8 @@ class RefundResource extends JsonResource
             'tenant_id' => $this->tenant_id,
             'order_id' => $this->order_id,
             'payment_id' => $this->payment_id,
+            'order_number' => $this->whenLoaded('order', fn () => $this->order?->order_number),
+            'payment_reference' => $this->whenLoaded('payment', fn () => $this->payment?->provider_transaction_id),
             'amount' => (string) $this->amount,
             'currency_id' => $this->currency_id,
             'currency' => $this->whenLoaded('currency', fn () => $this->currency ? [

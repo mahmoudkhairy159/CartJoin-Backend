@@ -7,6 +7,7 @@ namespace Modules\Refund\Tests\Feature;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Modules\Refund\Tests\Feature\Concerns\BuildsRefundFixtures;
 use Modules\TenantAdmin\App\Models\TenantAdmin;
+use Modules\TenantAdmin\App\Models\TenantRole;
 use Tests\TestCase;
 
 class RefundServiceTest extends TestCase
@@ -31,7 +32,15 @@ class RefundServiceTest extends TestCase
     {
         // Wallet is a live, supported destination — replaces the stale
         // feature-unavailable expectation (TEST-001).
-        $admin = TenantAdmin::factory()->create(['tenant_id' => $this->tenantId]);
+        $role = TenantRole::create([
+            'tenant_id' => $this->tenantId,
+            'permission_type' => TenantRole::PERMISSION_TYPE_CUSTOM,
+            'permissions' => ['refunds.create'],
+        ]);
+        $admin = TenantAdmin::factory()->create([
+            'tenant_id' => $this->tenantId,
+            'role_id' => $role->id,
+        ]);
         $token = auth('tenant-api')->login($admin);
 
         $order = $this->createOrder('12.00');

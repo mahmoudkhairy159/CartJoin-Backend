@@ -216,6 +216,13 @@ original refund legs instead of allocating a second time.
 | GET | `/refunds` | `vendor-api.refunds.index` | `vendorPermission:refunds.show` |
 | GET | `/refunds/{refund}` | `vendor-api.refunds.show` | `vendorPermission:refunds.show` |
 
+Both list items and detail include `order_number` (from `orders.order_number`)
+and `payment_reference` (from `payments.provider_transaction_id`) alongside the
+unchanged `order_id` and `payment_id`. `payment_reference` is `null` when there
+is no payment or no provider reference. The repository eager-loads both
+relations for the whole page, avoiding per-refund queries. Existing vendor
+ownership, item redaction, and pagination remain unchanged.
+
 ### User — `/api/user/v1/` (`auth:user-api`) and Admin — `/api/admin/v1/` (`auth:admin-api`)
 
 Read-only `index` + `show` on `/refunds` for each. Admin additionally carries

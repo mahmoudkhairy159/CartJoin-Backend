@@ -1,6 +1,9 @@
 <?php
 
+declare(strict_types=1);
+
 return [
+    'variants-retrieved' => 'تم جلب متغيرات المنتجات للمخزون بنجاح.',
     'not-found' => 'سجل المخزون غير موجود.',
     'create-failed' => 'فشل إنشاء سجل المخزون.',
     'insufficient-stock' => 'المخزون غير كافٍ.',

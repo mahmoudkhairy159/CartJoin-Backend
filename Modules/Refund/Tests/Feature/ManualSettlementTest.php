@@ -41,6 +41,7 @@ class ManualSettlementTest extends TestCase
     public function test_cod_refund_reaches_succeeded_via_manual_settle_without_gateway_call(): void
     {
         $spy = $this->spy(CodGateway::class);
+        $spy->shouldReceive('capabilities')->andReturn((new CodGateway)->capabilities());
         $this->app->instance('payment-gateway.cod', $spy);
 
         $order = $this->createOrder('50.00');

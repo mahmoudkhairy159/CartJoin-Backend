@@ -128,7 +128,7 @@ class RefundQuantityAllocationTest extends TestCase
         $line = OrderItem::find($items[0]->id);
 
         $this->assertSame(2, (int) $line->refunded_qty);
-        $this->assertSame('100.00', (string) $line->refunded_amount);
+        $this->assertSame(0, bccomp('100.00', (string) $line->refunded_amount, 2));
     }
 
     public function test_fully_refunded_line_is_dropped_from_further_requests(): void

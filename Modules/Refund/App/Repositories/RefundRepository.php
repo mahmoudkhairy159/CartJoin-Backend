@@ -169,9 +169,7 @@ class RefundRepository extends CustomBaseRepository
     public function listForVendor(int $vendorId, int $tenantId, array $filters = [], int $perPage = 15): LengthAwarePaginator
     {
         return $this->whereOwnedByVendor($vendorId, $tenantId)
-            // Resolves RefundResource's `currency` embed. A belongsTo, so it
-            // costs one query for the whole page, not one per row.
-            ->with('currency')
+            ->with(['currency', 'order:id,order_number', 'payment:id,provider_transaction_id'])
             ->filter($filters)
             ->latest()
             ->paginate($perPage);
@@ -180,7 +178,7 @@ class RefundRepository extends CustomBaseRepository
     public function findForVendor(int $vendorId, int $tenantId, int $refundId): ?Refund
     {
         return $this->whereOwnedByVendor($vendorId, $tenantId)
-            ->with('currency')
+            ->with(['currency', 'order:id,order_number', 'payment:id,provider_transaction_id'])
             ->where('id', $refundId)
             ->first();
     }
@@ -237,20 +235,20 @@ class RefundRepository extends CustomBaseRepository
             // their order items are reached.
             'items.orderItem',
             'items' => function ($query) use ($vendorId, $tenantId): void {
-            $query->whereIn('order_item_id', function ($sub) use ($vendorId, $tenantId): void {
-                $sub->select('order_items.id')
-                    ->from('order_items')
-                    ->leftJoin('products', 'products.id', '=', 'order_items.product_id')
-                    ->where(function ($vendorMatch) use ($vendorId): void {
-                        $vendorMatch->where('order_items.vendor_id', $vendorId)
-                            ->orWhere(function ($legacy) use ($vendorId): void {
-                                $legacy->whereNull('order_items.vendor_id')
-                                    ->where('products.vendor_id', $vendorId);
-                            });
-                    })
-                    ->where('order_items.tenant_id', $tenantId);
-            });
-        }];
+                $query->whereIn('order_item_id', function ($sub) use ($vendorId, $tenantId): void {
+                    $sub->select('order_items.id')
+                        ->from('order_items')
+                        ->leftJoin('products', 'products.id', '=', 'order_items.product_id')
+                        ->where(function ($vendorMatch) use ($vendorId): void {
+                            $vendorMatch->where('order_items.vendor_id', $vendorId)
+                                ->orWhere(function ($legacy) use ($vendorId): void {
+                                    $legacy->whereNull('order_items.vendor_id')
+                                        ->where('products.vendor_id', $vendorId);
+                                });
+                        })
+                        ->where('order_items.tenant_id', $tenantId);
+                });
+            }];
     }
 
     public function listForUser(int $userId, int $tenantId, array $filters = [], int $perPage = 15): LengthAwarePaginator

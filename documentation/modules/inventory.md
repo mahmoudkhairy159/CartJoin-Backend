@@ -35,6 +35,7 @@ notifications when available stock drops below a configured threshold.
 |---|---|
 | `InventoryServiceInterface` | `InventoryService` |
 | `InventoryLocationServiceInterface` | `InventoryLocationService` |
+| `InventoryVariantServiceInterface` | `InventoryVariantService` (vendor catalog lookup via `InventoryVariantRepositoryInterface`) |
 
 ### Key Service Methods
 - `initBalance(ProductVariant $variant, ?int $locationId = null): InventoryBalance` — called on variant creation
@@ -110,6 +111,25 @@ GET              /api/tenant/inventory/movements/{variant}
 
 GET              /api/tenant/inventory/export
 ```
+
+### Vendor variant lookup
+
+`GET /api/vendor/v1/inventory/variants?search=&page=&per_page=`
+(`vendor-api.inventory.variants.index`) requires `auth:vendor-api`, an approved
+`X-Tenant-ID` workspace, and `vendorPermission:inventory.adjustments.create`.
+It lists catalog variants belonging to the authenticated vendor and current
+tenant, including variants with no inventory balance. The lookup is read-only.
+
+`search` matches SKU, translated product/variant names, and translated option
+labels. Each item contains `variant_id`, `product_id`, `product_name`,
+`variant_name`, and `sku`. Names use the current locale and normal translation
+fallback; an unnamed variant uses its option labels joined with ` / `, then SKU.
+Stock quantities remain available through balances (which are per location).
+
+The response uses `{data: {data: [...], pagination: {total, count, per_page,
+current_page, total_pages}}, success, statusCode, message}`. `page` starts at 1;
+`per_page` defaults to 15 and accepts 1–100. Invalid query parameters use the
+standard 422 validation envelope inherited from `BaseFormRequest`.
 
 ## Scheduled Jobs
 

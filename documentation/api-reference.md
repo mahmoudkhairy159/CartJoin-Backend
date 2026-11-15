@@ -4036,6 +4036,22 @@ GET    /inventory/balances  ?variantId=&locationId=&lowStock=
 
 > Dual-scoped to the authenticated vendor AND its current tenant workspace (404, never 403 cross-vendor/cross-tenant). Returns balances for the vendor's own variants only. lowStock filters to balances at/below their threshold. Permission: inventory.balances.show. Locations and movements have NO vendor surface — tenant-managed.
 
+### Inventory Variants (vendor)
+
+```
+GET    /inventory/variants  ?search=&page=&per_page=
+```
+
+> Read-only catalog lookup for stock adjustments, including variants with no balance.
+> Guard `vendor-api`; permission `inventory.adjustments.create`; route name
+> `vendor-api.inventory.variants.index`. Vendor identity comes from authentication
+> and tenant identity from the approved `X-Tenant-ID` workspace. Search matches SKU,
+> translated product/variant names, and translated option labels. Items contain
+> `{variant_id, product_id, product_name, variant_name, sku}`; unnamed variants use
+> option labels joined by ` / `, falling back to SKU. `page` starts at 1;
+> `per_page` defaults to 15 (1–100). Standard Inventory envelope:
+> `{data: {data: [...], pagination: {total, count, per_page, current_page, total_pages}}, success, statusCode, message}`.
+
 ### Inventory Adjustments (vendor)
 
 ```
@@ -4218,6 +4234,9 @@ GET    /refunds/{refund}
 > are payment/tenant driven — the vendor surface exposes no writes. Guard vendor-api;
 > permission refunds.show. A refund header on a multi-vendor order is visible, but only
 > the vendor's own refund lines are included; a foreign refund id → 404, never 403.
+> Both list and detail add `order_number` and `payment_reference` alongside the
+> existing IDs. The payment reference is `payments.provider_transaction_id`, or
+> `null` for a missing payment/reference. Both relations are eager-loaded per page.
 > 
 > RefundStatus ints: 1=pending, 2=manual_pending, 3=succeeded, 4=failed.
 > 

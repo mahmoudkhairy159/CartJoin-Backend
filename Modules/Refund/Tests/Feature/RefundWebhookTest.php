@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Modules\Refund\Tests\Feature;
 
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Modules\Payment\App\Contracts\PaymentGatewayInterface;
 use Modules\Payment\App\DTOs\GatewayCapabilities;
 use Modules\Payment\App\DTOs\RefundResult;
 use Modules\Payment\App\Enums\GatewayKind;
@@ -30,27 +31,19 @@ class RefundWebhookTest extends TestCase
         $this->setUpRefundFixtures();
         $this->refunds = app(RefundServiceInterface::class);
 
-        $this->app->bind('payment-gateway.paymob', fn () => new class
-        {
-            public function capabilities(): GatewayCapabilities
-            {
-                return new GatewayCapabilities(
-                    kind: GatewayKind::ONLINE,
-                    supportsWebhook: true,
-                    supportsPartialRefund: true,
-                    requiresProof: false,
-                );
-            }
-
-            public function refund(...$args): RefundResult
-            {
-                return new RefundResult(
-                    successful: true,
-                    providerRefundReference: 'prov-ref-1',
-                    status: 'refunded',
-                );
-            }
-        });
+        $driver = $this->createMock(PaymentGatewayInterface::class);
+        $driver->method('capabilities')->willReturn(new GatewayCapabilities(
+            kind: GatewayKind::ONLINE,
+            supportsWebhook: true,
+            supportsPartialRefund: true,
+            requiresProof: false,
+        ));
+        $driver->method('refund')->willReturn(new RefundResult(
+            successful: true,
+            providerRefundReference: 'prov-ref-1',
+            status: 'refunded',
+        ));
+        $this->app->instance('payment-gateway.paymob', $driver);
     }
 
     public function test_initiate_leaves_online_refund_pending_despite_sync_success(): void
