@@ -10,7 +10,7 @@ return [
     // 'vendor-acl' config key by CoreServiceProvider::registerConfig().
 
     'colors' => [
-        'name' => 'core::app.vendor-acl.colors',
+        'name' => 'core::app.vendor-acl.colors.label',
         'sort' => 70,
         'permissions' => [
             [
@@ -21,7 +21,7 @@ return [
     ],
 
     'tags' => [
-        'name' => 'core::app.vendor-acl.tags',
+        'name' => 'core::app.vendor-acl.tags.label',
         'sort' => 71,
         'permissions' => [
             [
@@ -32,7 +32,7 @@ return [
     ],
 
     'configs' => [
-        'name' => 'core::app.vendor-acl.configs',
+        'name' => 'core::app.vendor-acl.configs.label',
         'sort' => 72,
         'permissions' => [
             [
@@ -43,7 +43,7 @@ return [
     ],
 
     'uploads' => [
-        'name' => 'core::app.vendor-acl.uploads',
+        'name' => 'core::app.vendor-acl.uploads.label',
         'sort' => 73,
         'permissions' => [
             [

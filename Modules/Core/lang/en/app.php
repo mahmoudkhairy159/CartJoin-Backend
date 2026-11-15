@@ -61,14 +61,22 @@ return [
     ],
 
     'vendor-acl' => [
-        'colors' => 'Vendor Colors',
-        'colors.show' => 'View Colors',
-        'tags' => 'Vendor Tags',
-        'tags.show' => 'View Tags',
-        'configs' => 'Vendor Configs',
-        'configs.show' => 'View Storefront Configs',
-        'uploads' => 'Vendor Uploads',
-        'uploads.generate' => 'Generate Presigned Upload URL',
+        'colors' => [
+            'label' => 'Vendor Colors',
+            'show' => 'View Colors',
+        ],
+        'tags' => [
+            'label' => 'Vendor Tags',
+            'show' => 'View Tags',
+        ],
+        'configs' => [
+            'label' => 'Vendor Configs',
+            'show' => 'View Storefront Configs',
+        ],
+        'uploads' => [
+            'label' => 'Vendor Uploads',
+            'generate' => 'Generate Presigned Upload URL',
+        ],
     ],
 
     'support-tickets' => [

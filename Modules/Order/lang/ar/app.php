@@ -1,6 +1,15 @@
 <?php
 
 return [
+    'vendor-acl' => [
+        'orders' => [
+            'label' => 'طلبات البائع',
+            'orders' => 'طلبات البائع',
+            'show' => 'عرض طلبات البائع',
+            'update-status' => 'تحديث حالة طلب البائع',
+        ],
+    ],
+
     'orders' => [
         'list-retrieved' => 'تم استرجاع الطلبات.',
         'retrieved' => 'تم استرجاع الطلب.',

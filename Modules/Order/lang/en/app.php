@@ -1,6 +1,15 @@
 <?php
 
 return [
+    'vendor-acl' => [
+        'orders' => [
+            'label' => 'Vendor Orders',
+            'orders' => 'Vendor Orders',
+            'show' => 'View vendor orders',
+            'update-status' => 'Update vendor order status',
+        ],
+    ],
+
     'orders' => [
         'list-retrieved' => 'Orders retrieved.',
         'retrieved' => 'Order retrieved.',

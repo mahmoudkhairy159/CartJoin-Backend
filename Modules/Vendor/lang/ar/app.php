@@ -108,12 +108,22 @@ return [
             'not-found' => 'المورّد غير موجود.',
         ],
 
+
+
         'vendor_documents' => [
+            'vendor_documents' => 'مستندات البائع',
+            'show' => 'عرض مستندات البائع',
+            'create' => 'رفع مستند بائع',
             'created-successfully' => 'تم رفع مستند المورّد بنجاح',
             'not-found' => 'مستند المورّد غير موجود.',
         ],
 
         'vendor_payout_accounts' => [
+            'vendor_payout_accounts' => 'حسابات دفع البائع',
+            'show' => 'عرض حسابات دفع البائع',
+            'create' => 'إنشاء حساب دفع بائع',
+            'update' => 'تحديث حساب دفع البائع',
+            'destroy' => 'حذف حساب دفع البائع',
             'created-successfully' => 'تم إنشاء حساب دفع المورّد بنجاح',
             'updated-successfully' => 'تم تحديث حساب دفع المورّد بنجاح',
             'deleted-successfully' => 'تم حذف حساب دفع المورّد بنجاح',

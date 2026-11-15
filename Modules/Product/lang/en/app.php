@@ -16,7 +16,14 @@ return [
         'attributes' => [
             'manage' => 'Manage attributes',
         ],
-        'vendor_products' => 'Vendor Products',
+        'vendor_products' => [
+            'label' => 'Vendor Products',
+            'show' => 'View vendor products',
+            'create' => 'Create vendor products',
+            'update' => 'Update vendor products',
+            'destroy' => 'Delete vendor products',
+            'submit' => 'Submit vendor products for review',
+        ],
     ],
 
     'products' => [

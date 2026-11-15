@@ -3,7 +3,7 @@
 return [
 
     'products' => [
-        'name' => 'product::app.acl.vendor_products',
+        'name' => 'product::app.acl.vendor_products.label',
         'sort' => 10,
         'permissions' => [
             ['key' => 'vendor.products.show', 'name' => 'product::app.acl.vendor_products.show'],

@@ -108,12 +108,22 @@ return [
             'not-found' => 'Vendor not found.',
         ],
 
+
+
         'vendor_documents' => [
+            'vendor_documents' => 'Vendor Documents',
+            'show' => 'View Vendor Documents',
+            'create' => 'Upload a Vendor Document',
             'created-successfully' => 'Vendor document uploaded successfully',
             'not-found' => 'Vendor document not found.',
         ],
 
         'vendor_payout_accounts' => [
+            'vendor_payout_accounts' => 'Vendor Payout Accounts',
+            'show' => 'Show Vendor Payout Accounts',
+            'create' => 'Create a Vendor Payout Account',
+            'update' => 'Update a Vendor Payout Account',
+            'destroy' => 'Delete a Vendor Payout Account',
             'created-successfully' => 'Vendor payout account created successfully',
             'updated-successfully' => 'Vendor payout account updated successfully',
             'deleted-successfully' => 'Vendor payout account deleted successfully',
