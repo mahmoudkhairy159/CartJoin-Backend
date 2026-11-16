@@ -64,7 +64,19 @@ class OrderResource extends JsonResource
             'items' => $this->whenLoaded('items', fn () => OrderItemResource::collection($this->items)),
             'addresses' => $this->whenLoaded('addresses', fn () => OrderAddressResource::collection($this->addresses)),
             'status_history' => $this->whenLoaded('statusHistory'),
-            'notes' => $this->whenLoaded('notes'),
+            // The legacy `orders.notes` string column shadows the `notes()`
+            // hasMany — `$this->notes` resolves to the column even when the
+            // relation is eager-loaded, which serialized a bare string and
+            // broke the admin notes tab (it iterated the string char-by-char).
+            // Read the loaded relation directly, mirroring the Tenant resource.
+            'notes' => $this->when(
+                $this->resource->relationLoaded('notes'),
+                fn () => $this->resource->getRelation('notes'),
+            ),
+            'legacy_note' => $this->when(
+                $this->resource->relationLoaded('notes'),
+                fn () => $this->resource->getAttribute('notes'),
+            ),
             // Embedded money trail (show endpoint eager-loads it). Reuses the
             // Payment module's admin projection so both surfaces agree on the
             // shape; proof_path stays hidden and only has_proof is exposed.

@@ -188,7 +188,11 @@ class OrderSeeder extends Seeder
 
                     $this->createAddresses($order, $user, $placedAt);
                     $this->createHistory($order, $definition['status'], $placedAt);
-                    $this->createNote($order, $definition['note'], $placedAt);
+                    $this->createNoteThread($order, $definition['note'], $placedAt, [
+                        ['body' => 'Customer notified by email with the order summary and tracking timeline.', 'internal' => false],
+                        ['body' => 'Inventory reserved for all line items; no stock shortfalls.', 'internal' => true],
+                        ['body' => 'Fraud screening passed — address and payment details matched.', 'internal' => true],
+                    ]);
                 });
 
                 $existed ? $updated++ : $created++;
@@ -373,20 +377,50 @@ class OrderSeeder extends Seeder
         }
     }
 
-    private function createNote(Order $order, string $body, CarbonInterface $createdAt): void
-    {
+    private function createNote(
+        Order $order,
+        string $body,
+        CarbonInterface $createdAt,
+        bool $isInternal = true,
+        ?string $authorType = null,
+        ?int $authorId = null,
+        int $minutesAfterPlacement = 15,
+    ): void {
         $note = new OrderNote;
         $note->timestamps = false;
         $note->forceFill([
             'order_id' => $order->id,
             'tenant_id' => $order->tenant_id,
             'body' => $body,
-            'is_internal' => 1,
-            'created_by_id' => null,
-            'created_by_type' => null,
-            'created_at' => $createdAt->copy()->addMinutes(15),
-            'updated_at' => $createdAt->copy()->addMinutes(15),
+            'is_internal' => $isInternal ? 1 : 0,
+            'created_by_id' => $authorId,
+            'created_by_type' => $authorType,
+            'created_at' => $createdAt->copy()->addMinutes($minutesAfterPlacement),
+            'updated_at' => $createdAt->copy()->addMinutes($minutesAfterPlacement),
         ])->saveQuietly();
+    }
+
+    /**
+     * A believable note thread per order: an internal ops line, a
+     * customer-visible update, and (when the definition supplies one) the
+     * status-specific ops note — so the admin notes tab shows a real,
+     * readable conversation instead of a single terse system line.
+     *
+     * @param list<array{body: string, internal?: bool}> $extras
+     */
+    private function createNoteThread(Order $order, string $statusNote, CarbonInterface $placedAt, array $extras = []): void
+    {
+        $this->createNote($order, $statusNote, $placedAt, internal: true);
+
+        foreach ($extras as $i => $extra) {
+            $this->createNote(
+                $order,
+                $extra['body'],
+                $placedAt,
+                internal: $extra['internal'] ?? false,
+                minutesAfterPlacement: 30 + ($i * 45),
+            );
+        }
     }
 
     /** @return list<OrderStatus> */
