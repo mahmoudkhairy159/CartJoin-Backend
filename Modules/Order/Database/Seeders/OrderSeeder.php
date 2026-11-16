@@ -410,7 +410,7 @@ class OrderSeeder extends Seeder
      */
     private function createNoteThread(Order $order, string $statusNote, CarbonInterface $placedAt, array $extras = []): void
     {
-        $this->createNote($order, $statusNote, $placedAt, internal: true);
+        $this->createNote($order, $statusNote, $placedAt, isInternal: true);
 
         foreach ($extras as $i => $extra) {
             $this->createNote(
