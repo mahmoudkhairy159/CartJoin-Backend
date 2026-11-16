@@ -224,6 +224,16 @@ class CoreConfigRepository extends CustomBaseRepository
             return in_array($config['section'], $allowedSections);
         });
         $configs = array_map(function ($config) {
+            // Localized display name: resolved per request locale from the
+            // module lang files (Accept-Language), with the English registry
+            // string as the fallback so a missing translation degrades to the
+            // current behaviour instead of leaking the lang key.
+            $transKey = 'core::app.configs.entries.'.($config['key'] ?? '');
+            $translated = __($transKey);
+            $config['display_name'] = is_string($translated) && $translated !== $transKey
+                ? $translated
+                : $config['display_name'];
+
             unset($config['validation']);
             unset($config['section']);
             unset($config['key']);
