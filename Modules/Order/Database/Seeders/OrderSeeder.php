@@ -417,7 +417,7 @@ class OrderSeeder extends Seeder
                 $order,
                 $extra['body'],
                 $placedAt,
-                internal: $extra['internal'] ?? false,
+                isInternal: $extra['internal'] ?? false,
                 minutesAfterPlacement: 30 + ($i * 45),
             );
         }
