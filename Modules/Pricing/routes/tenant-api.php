@@ -7,10 +7,10 @@ use Modules\Pricing\App\Http\Controllers\Tenant\ProductPriceController;
     |--------------------------------------------------------------------------
     | Tenant API Routes — Pricing Module
     |--------------------------------------------------------------------------
-    | Tenant admins manage prices on their own catalog. Guard: tenant-api.
-    | Only rows where vendor_id IS NULL are returned — tenant-owned prices.
-    | Both tenant_id and the vendor_id=null scope are stamped from auth context,
-    | never from the request body.
+    | Tenant admins manage every price row of their own catalog — tenant-owned
+    | AND vendor-set (vendors price products inside the tenant's catalog).
+    | Guard: tenant-api. tenant_id is stamped from auth context, never from
+    | the request body; the vendor guard stays dual-scoped (vendor_id + tenant_id).
 */
 
 Route::prefix('v1')->name('tenant-api.')->group(function () {

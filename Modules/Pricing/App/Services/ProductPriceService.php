@@ -143,10 +143,13 @@ class ProductPriceService extends BaseService implements ProductPriceServiceInte
             return $query->where('vendor_id', $vendorId)->where('tenant_id', $tenantId);
         }
 
-        // Tenant surface: tenant-owned prices only (vendor_id IS NULL).
+        // Tenant surface: every price row of this tenant's catalog — tenant-
+        // owned AND vendor-set (vendors price their own products inside the
+        // tenant's catalog, and the tenant marketplace admin manages the whole
+        // catalog). Matching the index, which has always listed both.
         $tenantId = $this->resolvedScopeTenantId();
 
-        return $query->where('tenant_id', $tenantId)->whereNull('vendor_id');
+        return $query->where('tenant_id', $tenantId);
     }
 
     /**

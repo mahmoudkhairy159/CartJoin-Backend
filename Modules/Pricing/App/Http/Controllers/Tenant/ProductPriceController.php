@@ -61,8 +61,8 @@ class ProductPriceController extends BaseController
     }
 
     /**
-     * Tenant surface: list prices for the authenticated tenant where
-     * vendor_id IS NULL (tenant-owned prices only).
+     * Tenant surface: list every price row of this tenant's catalog —
+     * tenant-owned AND vendor-set — scoped by tenant_id in the service layer.
      */
     protected function indexFilters(Request $request): array
     {
