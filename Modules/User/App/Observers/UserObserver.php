@@ -25,6 +25,10 @@ class UserObserver
 
     public function updating(User $user): void
     {
+        if ($user->isDirty('tenant_id')) {
+            throw new \DomainException('Customer signup tenant cannot be reassigned.');
+        }
+
         if ($user->isDirty('phone')) {
             $this->normalizePhone($user);
         }

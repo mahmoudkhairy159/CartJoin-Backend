@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 return [
     'users' => [
+        'signup-origin-immutable' => 'The registration store cannot be changed after the customer is created.',
         'users' => 'Users',
         'show' => 'Show Users',
         'create' => 'create a User',

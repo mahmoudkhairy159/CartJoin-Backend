@@ -1,0 +1,26 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Modules\User\App\Repositories;
+
+use Modules\User\App\Models\TenantCustomer;
+use Prettus\Repository\Eloquent\BaseRepository;
+
+final class TenantCustomerRepository extends BaseRepository
+{
+    public function model(): string
+    {
+        return TenantCustomer::class;
+    }
+
+    public function ensureRelationship(int $tenantId, int $userId): TenantCustomer
+    {
+        // firstOrCreate recovers concurrent unique-key collisions. Existing
+        // local restrictions and preferences must never be reset by a login.
+        return $this->model->where('tenant_id', $tenantId)->firstOrCreate([
+            'tenant_id' => $tenantId,
+            'user_id' => $userId,
+        ]);
+    }
+}

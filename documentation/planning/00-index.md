@@ -5,6 +5,8 @@
 Complete architecture and implementation plan for the Laravel Multitenancy
 E-Commerce platform.
 
+[Store/Marketplace implementation status and cross-dashboard gaps](store-marketplace-implementation.md) tracks the current rollout separately from planned behavior.
+
 ## Documents
 
 ### Foundation Planning

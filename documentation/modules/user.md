@@ -321,3 +321,7 @@ POST             /api/tenant/v1/users/import/validate
 ## Tenancy Ownership (Feature 077)
 
 `users` and `user_addresses` are `T`; authentication providers, OTPs, and FCM tokens are `Pâ†’T` through their user parent.
+
+## Store/Marketplace foundation — 17 November 2026
+
+See [implementation status and cross-dashboard gaps](../planning/store-marketplace-implementation.md). Added tenant_customers relationship infrastructure, aggregate-only `users:audit-central-identity` CLI preflight, and immutable signup-tenant protection in ORM/admin validation. These do not enable centralized login yet. Current User scoping and commerce contracts remain active until the coordinated cutover.

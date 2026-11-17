@@ -4,13 +4,19 @@ declare(strict_types=1);
 
 namespace Modules\User\App\Providers;
 
+use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Support\Facades\Blade;
 use Illuminate\Support\ServiceProvider;
+use Modules\User\App\Console\Commands\AuditCustomerIdentityCommand;
+use Modules\User\App\Console\Commands\PruneUserExportJobsCommand;
+use Modules\User\App\Contracts\CustomerIdentityAuditServiceInterface;
+use Modules\User\App\Contracts\TenantCustomerServiceInterface;
 use Modules\User\App\Contracts\UserAddressServiceInterface;
 use Modules\User\App\Contracts\UserServiceInterface;
 use Modules\User\App\Models\User;
-use Modules\User\App\Console\Commands\PruneUserExportJobsCommand;
 use Modules\User\App\Observers\UserObserver;
+use Modules\User\App\Services\CustomerIdentityAuditService;
+use Modules\User\App\Services\TenantCustomerService;
 use Modules\User\App\Services\UserAddressService;
 use Modules\User\App\Services\UserService;
 
@@ -48,6 +54,8 @@ class UserServiceProvider extends ServiceProvider
      */
     protected function registerServices(): void
     {
+        $this->app->bind(CustomerIdentityAuditServiceInterface::class, CustomerIdentityAuditService::class);
+        $this->app->bind(TenantCustomerServiceInterface::class, TenantCustomerService::class);
         $this->app->bind(
             UserServiceInterface::class,
             UserService::class
@@ -71,6 +79,7 @@ class UserServiceProvider extends ServiceProvider
     {
         $this->commands([
             PruneUserExportJobsCommand::class,
+            AuditCustomerIdentityCommand::class,
         ]);
     }
 
@@ -80,7 +89,7 @@ class UserServiceProvider extends ServiceProvider
     protected function registerCommandSchedules(): void
     {
         $this->app->booted(function () {
-            $schedule = $this->app->make(\Illuminate\Console\Scheduling\Schedule::class);
+            $schedule = $this->app->make(Schedule::class);
             $schedule->command(PruneUserExportJobsCommand::class)
                 ->hourly()
                 ->onOneServer()

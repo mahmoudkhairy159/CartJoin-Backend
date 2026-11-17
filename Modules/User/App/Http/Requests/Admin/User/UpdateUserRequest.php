@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\User\App\Http\Requests\Admin\User;
 
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Modules\BaseModule\App\Http\Requests\BaseFormRequest;
 
@@ -22,7 +23,8 @@ class UpdateUserRequest extends BaseFormRequest
     public function rules(): array
     {
         $userId = $this->route('id') ?? $this->route('user');
-        $tenantId = $this->integer('tenant_id');
+        $existing = DB::table('users')->where('id', $userId)->first(['tenant_id']);
+        $tenantId = $existing?->tenant_id ?? $this->integer('tenant_id');
 
         return [
             'name' => ['nullable', 'string', 'min:3', 'max:255'],
@@ -44,7 +46,13 @@ class UpdateUserRequest extends BaseFormRequest
             'is_active' => ['required', 'integer', 'in:0,1'],
             'blocked' => ['required', 'integer', 'in:0,1'],
             'image' => ['nullable', 'file', 'mimes:jpg,jpeg,png,gif', 'max:10240'],
-            'tenant_id' => ['required', 'integer', 'exists:tenants,id'],
+            'tenant_id' => ['required', 'integer', 'exists:tenants,id',
+                function (string $attribute, mixed $value, \Closure $fail) use ($existing): void {
+                    if ($existing !== null && (int) $value !== (int) $existing->tenant_id) {
+                        $fail(__('user::app.users.signup-origin-immutable'));
+                    }
+                },
+            ],
         ];
     }
 }

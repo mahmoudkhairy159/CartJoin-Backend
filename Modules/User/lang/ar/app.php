@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 return [
     'users' => [
+        'signup-origin-immutable' => 'لا يمكن تغيير متجر التسجيل بعد إنشاء حساب العميل.',
         'users' => 'المستخدمين',
         'show' => 'عرض المستخدمين',
         'create' => 'إنشاء مستخدم',
