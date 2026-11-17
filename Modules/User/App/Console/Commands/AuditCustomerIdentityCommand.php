@@ -40,7 +40,7 @@ final class AuditCustomerIdentityCommand extends Command
             $this->line(json_encode($report, JSON_PRETTY_PRINT | JSON_THROW_ON_ERROR));
         } else {
             $this->table(['Check', 'Count'], collect($report['summary'])->map(fn ($value, $key) => [$key, $value])->values()->all());
-            $this->components->warn('Global login is not enabled by this audit. Complete every cutover requirement.');
+            $this->components->warn('This data-only audit does not assess runtime authorization. Use endpoint regression evidence for the verification checklist.');
             foreach ($report['cutover_requirements'] as $requirement) {
                 $this->line('- '.$requirement);
             }

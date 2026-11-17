@@ -335,6 +335,23 @@ class CheckoutServiceTest extends TestCase
         $this->assertEquals(1, $invoiceCount);
     }
 
+    public function test_restricted_checkout_explains_availability_without_disclosing_merchant_billing(): void
+    {
+        $variant = $this->createActiveVariant($this->tenantId);
+        $this->createCartWithItem($this->userId, $this->tenantId, $variant, 1, '25.00');
+        $billing = app(SubscriptionServiceInterface::class);
+        $plan = $billing->createPlan(['slug' => 'private-billing-test', 'version' => 1, 'billing_cycle' => 1, 'currency_code' => 'EGP', 'price' => '100.00', 'trial_days' => 0, 'grace_days' => 0, 'marketplace_enabled' => 1, 'is_test' => 1, 'is_active' => 1, 'is_published' => 1, 'en' => ['name' => 'Test'], 'ar' => ['name' => 'اختبار']]);
+        $billing->enroll($this->tenantId, (int) $plan->id);
+        try {
+            app(CheckoutServiceInterface::class)->checkout($this->userId, $this->tenantId, 'restricted-purchase-attempt', $this->validCheckoutData());
+            self::fail('Restricted store accepted new exposure.');
+        } catch (CheckoutValidationException $e) {
+            self::assertSame(__('subscription::app.checkout-unavailable'), $e->errors['subscription']);
+            self::assertStringNotContainsString('billing', $e->errors['subscription']);
+        }
+        self::assertSame(0, Invoice::count());
+    }
+
     // -----------------------------------------------------------------
     // Atomicity: insufficient stock aborts with no partial state
     // -----------------------------------------------------------------

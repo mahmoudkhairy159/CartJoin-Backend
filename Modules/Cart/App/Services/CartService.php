@@ -736,7 +736,7 @@ class CartService extends BaseService implements CartContextInterface, CartServi
     private function assertNewSalesAllowed(int $tenantId): void
     {
         if (app()->bound(EntitlementServiceInterface::class) && ! app(EntitlementServiceInterface::class)->canStartSales($tenantId)) {
-            throw new \RuntimeException(__('subscription::app.sales-restricted'));
+            throw new \RuntimeException(__('subscription::app.checkout-unavailable'));
         }
     }
 }

@@ -26,6 +26,8 @@ final readonly class CustomerIdentityAuditService implements CustomerIdentityAud
                 && $summary['accounts_without_login_identity'] === 0,
             // Clean data alone cannot establish authorization or migration safety.
             'authorization_cutover_ready' => false,
+            'authorization_assessment' => 'not_assessed_by_data_audit',
+            'checklist_semantics' => 'Required verification checklist; not a runtime feature-status or detected-gap report.',
             'cutover_requirements' => [
                 'Review collisions through verified ownership; never auto-merge credentials, purchases or balances.',
                 'Audit every users.tenant_id consumer and separate signup attribution from active commerce context.',

@@ -130,7 +130,7 @@ class CheckoutService extends BaseService implements CheckoutServiceInterface
             }
 
             if (app()->bound(EntitlementServiceInterface::class) && ! app(EntitlementServiceInterface::class)->canStartSales($tenantId)) {
-                throw new CheckoutValidationException(['subscription' => __('subscription::app.sales-restricted')]);
+                throw new CheckoutValidationException(['subscription' => __('subscription::app.checkout-unavailable')]);
             }
             // Step 1: Validate cart
             $validationResult = $this->cartService->validate($cart);
