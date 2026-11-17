@@ -115,6 +115,7 @@ class ProductControllerTest extends TestCase
     {
         app(PlatformSettingServiceInterface::class)->update(['max_products_per_vendor' => 1]);
         $vendor = Vendor::factory()->create();
+        TenantVendor::factory()->create(['tenant_id' => $this->tenantA->id, 'vendor_id' => $vendor->id]);
         $this->productA->update(['vendor_id' => $vendor->id]);
         $this->productB->update(['vendor_id' => $vendor->id]);
         $draft = Product::create([

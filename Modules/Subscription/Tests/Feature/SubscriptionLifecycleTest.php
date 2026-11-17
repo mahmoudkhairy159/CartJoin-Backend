@@ -22,6 +22,8 @@ use Modules\Subscription\App\Models\SubscriptionPlan;
 use Modules\Tenant\App\Models\Tenant;
 use Modules\TenantAdmin\App\Contracts\TenantAdminServiceInterface;
 use Modules\TenantAdmin\App\Models\TenantAdmin;
+use Modules\Vendor\App\Models\TenantVendor;
+use Modules\Vendor\App\Models\Vendor;
 use Tests\TestCase;
 
 final class SubscriptionLifecycleTest extends TestCase
@@ -322,6 +324,35 @@ final class SubscriptionLifecycleTest extends TestCase
         self::assertNotNull($removed->fresh()->deleted_by_user_at);
         $staff->toggleIsActive((int) $active->id, (int) $tenant->id);
         $staff->toggleIsActive((int) $inactive->id, (int) $tenant->id);
-        self::assertSame(1,(int) $inactive->fresh()->is_active);
+        self::assertSame(1, (int) $inactive->fresh()->is_active);
+    }
+
+    public function test_confirmed_marketplace_exit_blocks_new_seller_exposure_until_cancelled(): void
+    {
+        $tenant = Tenant::factory()->create();
+        $market = $this->plan(['price' => '200.00']);
+        $this->activate($tenant, $market);
+        $store = $this->plan(['price' => '100.00', 'marketplace_enabled' => 0, 'max_vendors' => 0]);
+        $quote = $this->billing->quote((int) $tenant->id, (int) $store->id);
+        $this->billing->requestChange((int) $tenant->id, $quote['quote_id'], (string) Str::uuid());
+        $entitlements = app(EntitlementServiceInterface::class);
+        self::assertFalse($entitlements->marketplaceAllowed((int) $tenant->id));
+        try {
+            $entitlements->assertCapacity((int) $tenant->id, 'vendors');
+            self::fail('New seller exposure during closing.');
+        } catch (ValidationException $e) {
+            self::assertArrayHasKey('subscription', $e->errors());
+        }
+        self::assertTrue($entitlements->canStartSales((int) $tenant->id), 'First-party Store commerce still works.');
+        $vendor = Vendor::factory()->create(['is_active' => 1]);
+        TenantVendor::factory()->create(['tenant_id' => $tenant->id, 'vendor_id' => $vendor->id]);
+        $own = Product::factory()->create(['tenant_id' => $tenant->id, 'status' => 2, 'published_at' => now()]);
+        $own->variants()->update(['price' => '10.00']);
+        $external = Product::factory()->create(['tenant_id' => $tenant->id, 'vendor_id' => $vendor->id, 'status' => 2, 'published_at' => now()]);
+        $external->variants()->update(['price' => '10.00']);
+        self::assertSame([$own->id], Product::published()->pluck('id')->all());
+        $this->billing->cancelScheduledChange((int) $tenant->id);
+        self::assertTrue($entitlements->marketplaceAllowed((int) $tenant->id));
+        self::assertSame(2, Product::published()->count());
     }
 }

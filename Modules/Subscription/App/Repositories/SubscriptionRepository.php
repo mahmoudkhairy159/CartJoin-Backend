@@ -150,7 +150,8 @@ final class SubscriptionRepository extends BaseRepository
         return $query->where(function ($q): void {
             $q->whereNull('products.vendor_id')->orWhereNotExists(fn ($sub) => $sub->selectRaw('1')->from('tenant_subscriptions as offer_subscription')
                 ->join('subscription_plans as offer_plan', 'offer_plan.id', '=', 'offer_subscription.plan_id')
-                ->whereColumn('offer_subscription.tenant_id', 'products.tenant_id')->where('offer_plan.marketplace_enabled', 0));
+                ->leftJoin('subscription_plans as pending_offer_plan', 'pending_offer_plan.id', '=', 'offer_subscription.pending_plan_id')
+                ->whereColumn('offer_subscription.tenant_id', 'products.tenant_id')->where(fn ($plan) => $plan->where('offer_plan.marketplace_enabled', 0)->orWhere('pending_offer_plan.marketplace_enabled', 0)));
         });
     }
 

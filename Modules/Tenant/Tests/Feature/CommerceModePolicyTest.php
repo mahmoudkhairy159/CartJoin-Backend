@@ -7,6 +7,7 @@ namespace Modules\Tenant\Tests\Feature;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
+use Modules\Order\App\Models\Order;
 use Modules\Product\App\Models\Product;
 use Modules\Product\App\Models\ProductVariant;
 use Modules\Settings\App\Contracts\TenantSettingServiceInterface;
@@ -99,5 +100,23 @@ final class CommerceModePolicyTest extends TestCase
         $role = TenantRole::create(['tenant_id' => $store->id, 'permission_type' => 1]);
         $admin = TenantAdmin::factory()->create(['tenant_id' => $store->id, 'role_id' => $role->id]);
         $this->actingAs($admin, 'tenant-api')->putJson('/api/tenant/v1/settings', ['vendor_marketplace_enabled' => false])->assertUnprocessable()->assertJsonPath('statusCode', 422);
+    }
+
+    public function test_downgrade_preserves_the_return_window_even_without_a_return_request(): void
+    {
+        $store = Tenant::factory()->create();
+        $vendor = Vendor::factory()->create();
+        TenantSetting::updateOrCreate(['tenant_id' => $store->id], ['vendor_marketplace_enabled' => 1, 'return_window_days' => 14]);
+        Order::factory()->create(['tenant_id' => $store->id, 'vendor_id' => $vendor->id, 'status' => 'delivered', 'payable_total' => '100.00']);
+        $policy = app(CommercePolicyInterface::class);
+        self::assertSame(1, $policy->downgradeBlockers((int) $store->id)['vendor_return_windows']);
+        try {
+            $policy->assertModeChange((int) $store->id, false);
+            self::fail('An unexpired return window was discarded.');
+        } catch (ValidationException $e) {
+            self::assertArrayHasKey('vendor_marketplace_enabled', $e->errors());
+        }
+        $this->travel(16)->days();
+        self::assertArrayNotHasKey('vendor_return_windows', $policy->downgradeBlockers((int) $store->id));
     }
 }

@@ -174,7 +174,7 @@ should always agree with it.
 | Webhook | **Implemented** — P2 (tenant outbound subscriptions, signed versioned delivery, retries/replay, SSRF containment, admin monitoring/blocking) | [modules/webhook.md](modules/webhook.md) |
 | SEO | **Routed** — P1 (3/9/0/0) | [modules/seo.md](modules/seo.md) |
 | Storefront | **Routed** — P1 (1/4/0/4) | [modules/storefront.md](modules/storefront.md) |
-| Subscription (tenant SaaS billing) | Planned — P2 (no module folder yet) | [modules/subscription.md](modules/subscription.md) |
+| Subscription (tenant SaaS billing) | **Implemented in development** — versioned packages, exact quotes, quotas, assisted onboarding, private notices and test-only billing | [modules/subscription.md](modules/subscription.md) |
 
 ---
 

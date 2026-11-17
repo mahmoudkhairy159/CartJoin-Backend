@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Modules\Product\Tests\Feature;
 
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Modules\Product\App\Enums\ProductStatus;
 use Modules\Product\App\Enums\ProductType;
 use Modules\Product\App\Models\Product;
@@ -337,5 +338,15 @@ class ProductVendorDualScopingTest extends TestCase
         $this->postJson('/api/vendor/v1/product/products', $payload)
             ->assertUnprocessable()
             ->assertJsonValidationErrors('sku');
+    }
+
+    public function test_store_mode_rejects_direct_vendor_offer_creation_even_with_an_old_approved_link(): void
+    {
+        $this->approve($this->tenantA->id);
+        DB::table('tenant_settings')->where('tenant_id', $this->tenantA->id)->update(['vendor_marketplace_enabled' => 0]);
+        $this->actingAs($this->vendorAdmin, 'vendor-api')->withHeader('X-Tenant-ID', (string) $this->tenantA->id)
+            ->postJson('/api/vendor/v1/product/products', ['en' => ['name' => 'Blocked external draft'], 'ar' => ['name' => 'مسودة خارجية مرفوضة'], 'type' => 1, 'sku' => 'BLOCKED-STORE-OFFER'])
+            ->assertUnprocessable()->assertJsonValidationErrors('vendor_id');
+        self::assertDatabaseMissing('products', ['sku' => 'BLOCKED-STORE-OFFER']);
     }
 }

@@ -43,6 +43,7 @@ final class CommercePolicyRepository extends BaseRepository
             'approved_vendors' => DB::table('tenant_vendors')->where('tenant_id', $tenantId)->where('status', 2)->count(),
             'active_vendor_products' => DB::table('products')->where('tenant_id', $tenantId)->whereNotNull('vendor_id')->where('status', 2)->count(),
             'open_vendor_orders' => DB::table('orders')->where('tenant_id', $tenantId)->whereNotNull('vendor_id')->whereNotIn('status', ['delivered', 'cancelled'])->count(),
+            'vendor_return_windows' => $this->returnWindowExposure($tenantId),
             'open_vendor_returns' => DB::table('return_requests as rr')->join('orders as o', 'o.id', '=', 'rr.order_id')
                 ->where('rr.tenant_id', $tenantId)->where('o.tenant_id', $tenantId)->whereNotNull('o.vendor_id')->whereIn('rr.status', [1, 2, 4, 5])->count(),
             'unresolved_vendor_refunds' => DB::table('refunds as r')->join('orders as o', 'o.id', '=', 'r.order_id')
@@ -51,6 +52,19 @@ final class CommercePolicyRepository extends BaseRepository
             'unresolved_payouts' => DB::table('payouts')->where('tenant_id', $tenantId)->whereNotIn('status', [4, 6])->count(),
             'unsettled_commissions' => DB::table('order_item_commissions')->where('tenant_id', $tenantId)->whereIn('status', [1, 2])->count(),
         ], fn ($count) => $count > 0);
+    }
+
+    private function returnWindowExposure(int $tenantId): int
+    {
+        $days = (int) ($this->model->newQuery()->where('tenant_id', $tenantId)->value('return_window_days') ?? config('orderreturn.return_window_days', 14));
+        $delivered = DB::table('orders as exposure_order')->where('exposure_order.tenant_id', $tenantId)->whereNotNull('exposure_order.vendor_id')->where('exposure_order.status', 'delivered')
+            ->select('exposure_order.updated_at')
+            ->selectSub(fn ($q) => $q->from('shipments')->selectRaw('MAX(delivered_at)')->whereColumn('order_id', 'exposure_order.id')->where('tenant_id', $tenantId)->where('status', 6), 'shipment_delivery')
+            ->selectSub(fn ($q) => $q->from('order_status_history')->selectRaw('MAX(created_at)')->whereColumn('order_id', 'exposure_order.id')->where('tenant_id', $tenantId)->where('to_status', 'delivered'), 'history_delivery');
+
+        // Match ReturnPolicyService: shipment, history, then the imported order's
+        // last update; the return window lasts through the final calendar day.
+        return DB::query()->fromSub($delivered, 'return_exposure')->whereRaw('COALESCE(shipment_delivery, history_delivery, updated_at) >= ?', [now()->subDays(max(0, $days))->startOfDay()])->count();
     }
 
     public function scopePublicOffers(Builder $query): Builder

@@ -5,7 +5,7 @@ Authorized 17 November 2026: publish bilingual docs and start implementation of 
 ## Phases
 - [x] Publish docs and open EN/AR review pages. Docs main e798aee; EN/AR opened.
 - [ ] Phase 0: source and migration audit, reconcile current behavior and decision gates.
-- [ ] Phase 1: central customer identity, signup-origin tenant_id, private tenant relationships, capability enforcement.
+- [x] Phase 1: central customer identity, signup-origin tenant_id, private tenant relationships, capability enforcement.
 - [ ] Phase 2: versioned plans, billing lifecycle, guided onboarding.
 - [ ] Phase 3: Store journey and pilot readiness.
 - [ ] Phase 4: Marketplace onboarding, servicing and settlement readiness.
@@ -17,7 +17,7 @@ Authorized 17 November 2026: publish bilingual docs and start implementation of 
 Customer tenant_id is first-signup attribution only; normal login/profile changes cannot alter it. Commerce retains tenant ownership. No repeated signup per tenant. Current tenant storefront stays separate from future platform. No unverified production migration, provider commitment or commercial amount is assumed.
 
 ## Validation
-Use focused PHPUnit tests and relevant regressions, static/style checks, frontend build/browser review as needed. Preserve unrelated changes. Publish only docs unless application publishing is requested separately.
+Use focused PHPUnit tests and relevant regressions, static/style checks, frontend build/browser review as needed. Preserve unrelated changes. Push verified scoped application and documentation changes to master; live deployment remains separate.
 
 ## Errors
 None yet.
@@ -41,3 +41,5 @@ Central identity and bilingual dashboard/docs cutover is published. Mode enforce
 - [ ] Remaining full roadmap after identity: mode enforcement, test-adapter billing/onboarding, Store/Marketplace readiness, growth, separate private CartJoin-Platform-Frontend and opt-in discovery.
 
 Owner confirmed: use test adapters for payment/shipping/SMS until provider access; create separate private platform repository; test and push master only, no live deployment. Identity JWT identifies the global customer; each commerce request independently validates its storefront (host/header), never signup origin.
+
+Billing checkpoint a565c369 is committed locally; master push awaits the current reviewed dashboard/docs release. Broad mode/commerce regression: 337 passed, two obsolete role-backfill fixtures corrected for the current development schema and both passed. Subscription/BaseModule 65 passed/897 assertions. Product offer policy 30 passed/73 assertions; mode return-window protection 7 passed/18 assertions. Browser verified EN/AR package comparison, application receipt/admin review, quote confirmation and simulated paid activation, with zero admin/tenant console errors. Added localized screenshot tours and bilingual guides. Remaining roadmap phases remain active work.

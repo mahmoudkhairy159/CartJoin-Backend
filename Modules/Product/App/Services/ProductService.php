@@ -73,7 +73,7 @@ class ProductService extends BaseService implements ProductServiceInterface
             $galleryFiles = $data['images'] ?? null;
             unset($data['images']);
 
-            $this->activationQuota->ensureCapacity(new Product(Arr::only($data, ['tenant_id', 'vendor_id', 'status'])));
+            $this->activationQuota->ensureCapacity(new Product(Arr::only($data, ['tenant_id', 'vendor_id', 'status', 'published_at'])));
             $product = parent::createOne($data);
 
             if ($categories !== null) {
@@ -109,7 +109,7 @@ class ProductService extends BaseService implements ProductServiceInterface
             $galleryFiles = $data['images'] ?? null;
             unset($data['images']);
 
-            $candidate = (clone $product)->fill(Arr::only($data, ['tenant_id', 'vendor_id', 'status']));
+            $candidate = (clone $product)->fill(Arr::only($data, ['tenant_id', 'vendor_id', 'status', 'published_at']));
             $this->activationQuota->ensureCapacity($candidate);
             $updated = parent::updateOne($data, $id);
 

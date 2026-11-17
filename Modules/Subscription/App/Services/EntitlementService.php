@@ -40,7 +40,9 @@ final readonly class EntitlementService implements EntitlementServiceInterface
 
     public function marketplaceAllowed(int $tenantId): bool
     {
-        return (bool) ($this->repository->subscription($tenantId)?->plan->marketplace_enabled ?? true);
+        $subscription = $this->repository->subscription($tenantId);
+
+        return $subscription === null || ($subscription->plan->marketplace_enabled && ($subscription->pendingPlan?->marketplace_enabled ?? true));
     }
 
     public function assertCapacity(int $tenantId, string $resource, int $additional = 1): void
@@ -60,6 +62,9 @@ final readonly class EntitlementService implements EntitlementServiceInterface
             $subscription = $this->repository->subscription($tenantId);
             if ($subscription === null) {
                 return;
+            }
+            if ($resource === 'vendors' && ! $this->marketplaceAllowed($tenantId)) {
+                throw ValidationException::withMessages(['subscription' => __('tenant::app.commerce.marketplace-required')]);
             }
             $limit = $subscription->plan->getAttribute('max_'.$resource);
             if ($limit !== null && $this->repository->usage($tenantId)[$resource] + $additional > (int) $limit) {

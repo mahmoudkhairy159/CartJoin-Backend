@@ -9,6 +9,9 @@ use Illuminate\Validation\ValidationException;
 use Modules\Product\App\Enums\ProductStatus;
 use Modules\Product\App\Models\Product;
 use Modules\Settings\App\Contracts\PlatformSettingServiceInterface;
+use Modules\Subscription\App\Contracts\EntitlementServiceInterface;
+use Modules\Tenant\App\Contracts\CommercePolicyInterface;
+use Modules\Tenant\App\Enums\CommerceMode;
 
 final class ProductActivationQuota
 {
@@ -16,6 +19,15 @@ final class ProductActivationQuota
 
     public function ensureCapacity(Product $product): void
     {
+        if ($product->vendor_id !== null && (! $product->exists || $product->isDirty(['vendor_id', 'tenant_id']) || ($product->status === ProductStatus::ACTIVE && $product->isDirty(['status', 'published_at'])))) {
+            $policy = app(CommercePolicyInterface::class);
+            $mode = $policy->lockMode((int) $product->tenant_id);
+            $entitlements = app(EntitlementServiceInterface::class);
+            if ($mode === CommerceMode::STORE || ! $entitlements->marketplaceAllowed((int) $product->tenant_id) || ! $entitlements->canStartSales((int) $product->tenant_id)
+                || ($product->status === ProductStatus::ACTIVE && ! $policy->canSellVendor((int) $product->tenant_id, (int) $product->vendor_id))) {
+                throw ValidationException::withMessages(['vendor_id' => __('tenant::app.commerce.marketplace-required')]);
+            }
+        }
         if ($product->vendor_id === null || $product->status !== ProductStatus::ACTIVE
             || ($product->exists && ! $product->isDirty(['status', 'vendor_id', 'tenant_id']))) {
             return;
