@@ -36,16 +36,22 @@ final class ShippingOption
     }
 
     /**
-     * Adapt to Cart's ShippingEstimatorInterface shape.
+     * Adapt to Cart's ShippingEstimatorInterface shape — the storefront
+     * contract: `id` for the checkout payload's shipping_method_id, `name`/
+     * `description` for the radio list, `cost` for totals, `eta_*_days` for
+     * the day estimate.
      *
-     * @return array{method: string, rate: string, eta: ?string}
+     * @return array{id: int, name: string, description: ?string, cost: string, eta_min_days: ?int, eta_max_days: ?int}
      */
     public function toEstimatorArray(): array
     {
         return [
-            'method' => $this->methodName,
-            'rate' => $this->rate,
-            'eta' => $this->eta(),
+            'id' => $this->methodId,
+            'name' => $this->methodName,
+            'description' => $this->carrier,
+            'cost' => $this->rate,
+            'eta_min_days' => $this->estimatedDays,
+            'eta_max_days' => $this->estimatedDays,
         ];
     }
 }

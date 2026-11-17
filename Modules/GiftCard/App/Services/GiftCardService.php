@@ -59,12 +59,22 @@ final class GiftCardService implements GiftCardCheckoutInterface, GiftCardServic
      */
     public function claim(int $tenantId, int $userId, string $rawCode): GiftCard
     {
-        $card = $this->cards->findByDigest($tenantId, $this->codes->digest($tenantId, $rawCode), true) ?? abort(404);
+        // Unknown / unclaimable codes answer with the validation envelope so
+        // the storefront can show a human message — a bare abort(404) ships an
+        // empty message the UI cannot act on.
+        $notFound = fn (): ValidationException => ValidationException::withMessages([
+            'code' => __('giftcard::app.code_not_found'),
+        ]);
+
+        $card = $this->cards->findByDigest($tenantId, $this->codes->digest($tenantId, $rawCode), true);
+        if ($card === null) {
+            throw $notFound();
+        }
         if (! $this->isClaimable($card)) {
-            abort(404);
+            throw $notFound();
         }
         if ($card->owner_user_id !== null && $card->owner_user_id !== $userId) {
-            abort(404);
+            throw $notFound();
         }
         if ($card->owner_user_id === null) {
             $card->update(['owner_user_id' => $userId, 'claimed_at' => now()]);

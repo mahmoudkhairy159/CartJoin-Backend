@@ -48,6 +48,12 @@ trait UploadFileTrait
 
     public function getFileUrl(string $filePath, int $expirationDays = 6, string $disk = 's3'): ?string
     {
+        // Absolute URLs (vendor-supplied or seeded demo imagery) pass through
+        // untouched — only relative storage keys get S3-presigned.
+        if (str_starts_with($filePath, 'https://') || str_starts_with($filePath, 'http://')) {
+            return $filePath;
+        }
+
         try {
             // Generate temporary URL for S3 - let S3 handle the existence check
             // @phpstan-ignore-next-line

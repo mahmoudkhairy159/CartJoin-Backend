@@ -312,7 +312,8 @@ class CheckoutService extends BaseService implements CheckoutServiceInterface
                 );
 
                 foreach ($methods as $option) {
-                    if (isset($option->method) && (int) $option->method->id === (int) $shippingMethodId) {
+                    // ShippingOption exposes the method id as methodId (int).
+                    if ((int) ($option->methodId ?? 0) === (int) $shippingMethodId) {
                         return bcmul((string) ($option->rate ?? 0), '1', 2);
                     }
                 }
@@ -657,6 +658,14 @@ class CheckoutService extends BaseService implements CheckoutServiceInterface
                 ?? $item->variant?->product?->vendor_id
                 ?? Product::whereKey($productId)->value('vendor_id');
 
+            // Snapshot image chain: variant image → product primary image →
+            // the cart line's own image_url. Without the product fallback
+            // every seeded order item froze with a null image.
+            $imageUrl = $item->variant?->image?->url
+                ?? Product::whereKey($productId)->first()?->image_url
+                ?? $item->image_url
+                ?? null;
+
             OrderItem::create([
                 'order_id' => $order->id,
                 'tenant_id' => $tenantId,
@@ -671,7 +680,7 @@ class CheckoutService extends BaseService implements CheckoutServiceInterface
                 'tax_amount' => (string) ($item->tax_amount ?? '0.00'),
                 'quantity' => (int) ($item->quantity ?? 1),
                 'line_total' => (string) ($item->line_total ?? '0.00'),
-                'image_url' => $item->variant?->image?->url ?? $item->image_url ?? null,
+                'image_url' => $imageUrl,
             ]);
         }
 

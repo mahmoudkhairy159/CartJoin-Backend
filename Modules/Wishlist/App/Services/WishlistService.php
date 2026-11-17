@@ -57,9 +57,11 @@ class WishlistService extends BaseService implements WishlistServiceInterface
 
     public function list(Wishlist $wishlist): Wishlist
     {
-        // Eager-load items + variant + product + image to avoid N+1 on the list surface.
+        // Eager-load items + variant + product (+ its vendor and primary
+        // image) to avoid N+1 on the list surface — the resource needs the
+        // product name/slug/vendor to render storefront cards.
         return $wishlist->load([
-            'items.variant.product',
+            'items.variant.product.vendor',
             'items.variant.image',
             'items' => fn ($q) => $q->orderBy('added_at', 'desc'),
         ])->loadCount(['items']);

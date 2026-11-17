@@ -51,7 +51,7 @@ class ShippingSeeder extends Seeder
             $standardId = $this->seedMethod(
                 $tenantId,
                 $zoneId,
-                ['en' => 'Standard Delivery (2–5 days)', 'ar' => 'توصيل قياسي (٢–٥ أيام)'],
+                ['en' => 'Standard Delivery', 'ar' => 'توصيل قياسي'],
                 ShippingMethodType::FLAT_RATE,
                 4,
                 'bosta',
@@ -150,15 +150,23 @@ class ShippingSeeder extends Seeder
         ?string $carrier,
         int &$counter
     ): int {
-        $existing = DB::table('shipping_method_translations as t')
-            ->join('shipping_methods as m', 'm.id', '=', 't.shipping_method_id')
-            ->where('m.tenant_id', $tenantId)
-            ->where('m.shipping_zone_id', $zoneId)
-            ->where('t.locale', 'en')
-            ->where('t.name', $names['en'])
-            ->value('m.id');
+        // One method per type within a zone; re-seeds update the stored
+        // translations (names evolve — e.g. dropping the ETA parenthetical
+        // that duplicated estimated_days) instead of inserting a second row.
+        $existing = DB::table('shipping_methods')
+            ->where('tenant_id', $tenantId)
+            ->where('shipping_zone_id', $zoneId)
+            ->where('type', $type->value)
+            ->value('id');
 
         if ($existing) {
+            foreach ($names as $locale => $name) {
+                DB::table('shipping_method_translations')->updateOrInsert(
+                    ['shipping_method_id' => $existing, 'locale' => $locale],
+                    ['name' => $name],
+                );
+            }
+
             return (int) $existing;
         }
 

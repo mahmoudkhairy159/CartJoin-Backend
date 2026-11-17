@@ -5,6 +5,9 @@ declare(strict_types=1);
 namespace Modules\Storefront\App\Providers;
 
 use Illuminate\Foundation\Support\Providers\EventServiceProvider as ServiceProvider;
+use Modules\Product\App\Events\ProductPublished;
+use Modules\Product\App\Events\ProductUnpublished;
+use Modules\Storefront\App\Listeners\FlushStorefrontCacheOnProductPublish;
 use Modules\Storefront\App\Listeners\FlushStorefrontCacheOnVendorStatusChange;
 use Modules\Storefront\App\Listeners\ProvisionDefaultPages;
 use Modules\Tenant\App\Models\Tenant;
@@ -20,6 +23,9 @@ class EventServiceProvider extends ServiceProvider
      *     tenant is created (REQ-073-007), mirroring Settings' pattern.
      *   - FlushStorefrontCacheOnVendorStatusChange purges the affected tenant's
      *     composed-page cache when a vendor is suspended (REQ-073-006).
+     *   - FlushStorefrontCacheOnProductPublish purges it when a product crosses
+     *     the publish gate, so a fresh product never serves a cached 404 and an
+     *     unpublished one never sells on for the rest of the TTL.
      *
      * @var array<string, array<int, string>>
      */
@@ -29,6 +35,12 @@ class EventServiceProvider extends ServiceProvider
         ],
         TenantVendorStatusChanged::class => [
             FlushStorefrontCacheOnVendorStatusChange::class,
+        ],
+        ProductPublished::class => [
+            FlushStorefrontCacheOnProductPublish::class,
+        ],
+        ProductUnpublished::class => [
+            FlushStorefrontCacheOnProductPublish::class,
         ],
     ];
 

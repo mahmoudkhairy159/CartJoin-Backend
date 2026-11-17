@@ -649,6 +649,8 @@ class CartService extends BaseService implements CartContextInterface, CartServi
 
         $cart = $this->recalculate($cart);
 
+        // The estimator self-normalizes: id keys and name strings both resolve
+        // to the area ids its zone matcher needs.
         return $estimator->estimate($cart, $address);
     }
 

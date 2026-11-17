@@ -44,7 +44,12 @@ class BasePriceStage implements PriceStage
         $currency = $ctx->currency;
         [$unit, $rule] = $this->resolveUnit($ctx, $quote->variantId);
 
-        $base = new Money((string) $unit, $currency);
+        // base/gross are LINE amounts (unit × quantity). Every downstream
+        // stage (flash-sale replace, promotion/coupon compounding, tax) and
+        // CartService::recalculate assume the quote describes the whole line;
+        // a per-unit base here silently ignored quantity everywhere except
+        // the flash-sale stage (cart line for qty 3 billed 1× the price).
+        $base = (new Money((string) $unit, $currency))->mul((string) $ctx->quantity);
 
         // gross starts at base; later stages may replace it (flash sale) or
         // compound-discount it (promotion/coupon).

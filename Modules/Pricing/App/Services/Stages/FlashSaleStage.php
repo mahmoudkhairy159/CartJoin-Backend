@@ -31,8 +31,8 @@ class FlashSaleStage implements PriceStage
 
         $salePerUnit = new Money((string) $result->salePrice, $ctx->currency);
         $newGross = $salePerUnit->mul((string) $ctx->quantity);
-        $baseQty = $quote->base->mul((string) $ctx->quantity);
-        $flashDiscount = $baseQty->sub($newGross)->clampToZero();
+        // base is already a line amount (unit × qty, set by BasePriceStage).
+        $flashDiscount = $quote->base->sub($newGross)->clampToZero();
         $cumulativeDiscount = $quote->discount->add($flashDiscount);
 
         return $quote->withAmounts(

@@ -85,14 +85,22 @@ final readonly class PriceQuote
 
     /**
      * Immutable snapshot persisted into order_items at checkout freeze.
+     * base/gross/discount/tax/subtotal are LINE amounts (unit × quantity);
+     * unit_price is the per-unit figure derived back from the line base.
      *
      * @return array<string,mixed>
      */
     public function snapshot(): array
     {
+        $qty = max(1, (int) ($this->source['base']['quantity'] ?? 1));
+        $unitPrice = $qty === 1
+            ? $this->base->amount
+            : bcdiv($this->base->amount, (string) $qty, 2);
+
         return [
             'variant_id' => $this->variantId,
-            'unit_price' => $this->base->amount,
+            'quantity' => $qty,
+            'unit_price' => $unitPrice,
             'gross_amount' => $this->gross->amount,
             'discount_amount' => $this->discount->amount,
             'tax_amount' => $this->tax->amount,

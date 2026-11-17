@@ -37,7 +37,10 @@ class ShippingCalculatorService implements ShippingCalculatorServiceInterface, S
 
     /**
      * Map of address-key → [morph-alias, model-class] probed in order during
-     * zone resolution.
+     * zone resolution. The model class is what shipping_zone_regions stores
+     * in regionable_type (no morph map is registered, so the FQCN is the
+     * stored key) — resolveZoneForRegion must be queried with it, not the
+     * short alias, or every zone lookup misses.
      */
     protected const RESOLUTION_MAP = [
         'city_id' => ['city', City::class],
@@ -60,7 +63,11 @@ class ShippingCalculatorService implements ShippingCalculatorServiceInterface, S
                 continue;
             }
 
-            $zone = $this->zoneRepository->resolveZoneForRegion($tenantId, $alias, $regionId);
+            $zone = $this->zoneRepository->resolveZoneForRegion(
+                $tenantId,
+                self::RESOLUTION_MAP[$key][1],
+                $regionId,
+            );
 
             if ($zone) {
                 return $zone;
@@ -72,7 +79,9 @@ class ShippingCalculatorService implements ShippingCalculatorServiceInterface, S
 
     public function getAvailableMethods(int $tenantId, array $address, float $cartSubtotal, float $cartWeight = 0): array
     {
-        $zone = $this->resolveZone($tenantId, $address);
+        // Callers hand us either id keys or name strings (Cart estimate vs
+        // checkout billing) — normalize here so resolveZone always sees ids.
+        $zone = $this->resolveZone($tenantId, $this->normalizeAddress($address));
 
         if (! $zone) {
             return [];
@@ -222,11 +231,61 @@ class ShippingCalculatorService implements ShippingCalculatorServiceInterface, S
      */
     protected function normalizeAddress(array $address): array
     {
+        $countryId = $this->resolveAddressId($address, 'country', 'country_id')
+            ?? $this->countryIdFrom((string) ($address['country'] ?? ''));
+        $stateId = $this->resolveAddressId($address, 'state', 'state_id', 'region')
+            ?? ($countryId !== null
+                ? $this->stateIdFrom($countryId, (string) ($address['state'] ?? $address['region'] ?? ''))
+                : null);
+        $cityId = $this->resolveAddressId($address, 'city', 'city_id')
+            ?? ($stateId !== null
+                ? $this->cityIdFrom($stateId, (string) ($address['city'] ?? ''))
+                : null);
+
         return [
-            'country_id' => $this->resolveAddressId($address, 'country', 'country_id'),
-            'state_id' => $this->resolveAddressId($address, 'state', 'state_id', 'region'),
-            'city_id' => $this->resolveAddressId($address, 'city', 'city_id'),
+            'country_id' => $countryId,
+            'state_id' => $stateId,
+            'city_id' => $cityId,
         ];
+    }
+
+    /** ISO-2 code or (translated) country name → id. */
+    protected function countryIdFrom(string $codeOrName): ?int
+    {
+        if ($codeOrName === '') {
+            return null;
+        }
+
+        return Country::query()
+            ->where('code', strtoupper($codeOrName))
+            ->orWhereHas('translations', fn ($q) => $q->where('name', $codeOrName))
+            ->value('id');
+    }
+
+    /** Translated state name within a country → id. */
+    protected function stateIdFrom(int $countryId, string $name): ?int
+    {
+        if ($name === '') {
+            return null;
+        }
+
+        return State::query()
+            ->where('country_id', $countryId)
+            ->whereHas('translations', fn ($q) => $q->where('name', $name))
+            ->value('id');
+    }
+
+    /** Translated city name within a state → id. */
+    protected function cityIdFrom(int $stateId, string $name): ?int
+    {
+        if ($name === '') {
+            return null;
+        }
+
+        return City::query()
+            ->where('state_id', $stateId)
+            ->whereHas('translations', fn ($q) => $q->where('name', $name))
+            ->value('id');
     }
 
     /**
