@@ -80,5 +80,10 @@ return [
         'cart-join' => 'ten001',
         'tenant-cart-join' => 'ten001',
         'vendor-cart-join' => 'ten001',
+        'admin-cart-join' => 'ten001',
+        // The API host itself: direct curl/scripts hit login on
+        // app-cart-join without an X-Tenant-ID header, and the strict
+        // subdomain check would otherwise reject the label.
+        'app-cart-join' => 'ten001',
     ],
 ];
