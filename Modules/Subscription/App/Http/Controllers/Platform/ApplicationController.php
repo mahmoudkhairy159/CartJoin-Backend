@@ -1,0 +1,24 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Modules\Subscription\App\Http\Controllers\Platform;
+
+use Illuminate\Http\JsonResponse;
+use Modules\Subscription\App\Contracts\MerchantOnboardingServiceInterface;
+use Modules\Subscription\App\Http\Controllers\BillingController;
+use Modules\Subscription\App\Http\Requests\PublicApplicationRequest;
+
+final class ApplicationController extends BillingController
+{
+    public function __construct(private readonly MerchantOnboardingServiceInterface $service) {}
+
+    public function submit(PublicApplicationRequest $request): JsonResponse
+    {
+        return $this->execute(function () use ($request) {
+            $application = $this->service->submit($request->validated());
+
+            return ['reference' => $application->reference, 'status' => $application->status->value, 'message' => __('subscription::app.application-received')];
+        }, 201);
+    }
+}

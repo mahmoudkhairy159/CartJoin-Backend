@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 return [
+    'commerce' => ['downgrade-blocked' => 'Resolve vendor obligations before switching to Store mode', 'marketplace-required' => 'This offer requires Marketplace mode and an approved active vendor'],
 
     'admin' => [
         'tenants' => [

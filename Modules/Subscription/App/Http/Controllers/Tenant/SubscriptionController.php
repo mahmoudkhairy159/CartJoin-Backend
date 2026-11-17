@@ -1,0 +1,90 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Modules\Subscription\App\Http\Controllers\Tenant;
+
+use App\Contracts\Tenancy\TenantContextInterface;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Support\Facades\Auth;
+use Modules\Subscription\App\Contracts\SubscriptionServiceInterface;
+use Modules\Subscription\App\Http\Controllers\BillingController;
+use Modules\Subscription\App\Http\Requests\BillingActionRequest;
+use Modules\Subscription\App\Http\Resources\BillingInvoiceCollection;
+use Modules\Subscription\App\Http\Resources\BillingInvoiceResource;
+use Modules\Subscription\App\Http\Resources\PlanResource;
+use Modules\Subscription\App\Http\Resources\SubscriptionResource;
+
+final class SubscriptionController extends BillingController
+{
+    public function __construct(private readonly SubscriptionServiceInterface $service)
+    {
+        Auth::setDefaultDriver('tenant-api');
+        $this->middleware('auth:tenant-api');
+        $this->middleware('tenantPermission:subscriptions.show')->only(['show', 'plans', 'invoices', 'invoice']);
+        $this->middleware('tenantPermission:subscriptions.manage')->only(['enroll', 'quote', 'change', 'testPayment', 'cancel', 'cancelScheduledChange']);
+    }
+
+    private function tenantId(): int
+    {
+        return app(TenantContextInterface::class)->id() ?? throw new ModelNotFoundException;
+    }
+
+    public function show(): JsonResponse
+    {
+        return $this->execute(function () {
+            $data = $this->service->overview($this->tenantId());
+            if ($data['subscription']) {
+                $data['subscription'] = new SubscriptionResource($data['subscription']);
+            }
+
+            return $data;
+        });
+    }
+
+    public function plans(): JsonResponse
+    {
+        return $this->execute(fn () => PlanResource::collection($this->service->plans(true)));
+    }
+
+    public function enroll(BillingActionRequest $request): JsonResponse
+    {
+        return $this->execute(fn () => new SubscriptionResource($this->service->enroll($this->tenantId(), (int) $request->validated('plan_id'))), 201);
+    }
+
+    public function quote(BillingActionRequest $request): JsonResponse
+    {
+        return $this->execute(fn () => $this->service->quote($this->tenantId(), (int) $request->validated('plan_id')));
+    }
+
+    public function change(BillingActionRequest $request): JsonResponse
+    {
+        return $this->execute(fn () => $this->service->requestChange($this->tenantId(), $request->validated('quote_id'), $request->validated('idempotency_key')));
+    }
+
+    public function invoices(): JsonResponse
+    {
+        return $this->execute(fn () => new BillingInvoiceCollection($this->service->invoices($this->tenantId())));
+    }
+
+    public function invoice(int $id): JsonResponse
+    {
+        return $this->execute(fn () => new BillingInvoiceResource($this->service->invoice($this->tenantId(), $id)));
+    }
+
+    public function testPayment(BillingActionRequest $request, int $id): JsonResponse
+    {
+        return $this->execute(fn () => new BillingInvoiceResource($this->service->testPayment($this->tenantId(), $id, $request->validated('event_id'), (bool) $request->validated('succeeded'))));
+    }
+
+    public function cancel(BillingActionRequest $request): JsonResponse
+    {
+        return $this->execute(fn () => new SubscriptionResource($this->service->cancel($this->tenantId(), (bool) $request->validated('cancel_at_period_end'))));
+    }
+
+    public function cancelScheduledChange(): JsonResponse
+    {
+        return $this->execute(fn () => new SubscriptionResource($this->service->cancelScheduledChange($this->tenantId())));
+    }
+}

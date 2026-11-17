@@ -12,6 +12,7 @@ use Modules\Settings\App\Repositories\TenantSettingRepository;
 use Modules\Settings\App\Support\SettingsAuditLogger;
 use Modules\Settings\App\Support\SettingsCacheKeys;
 use Modules\Settings\App\Support\SettingsRegistry;
+use Modules\Tenant\App\Contracts\CommercePolicyInterface;
 use Modules\Tenant\App\Models\TenantSetting;
 
 /**
@@ -60,6 +61,9 @@ class TenantSettingService implements TenantSettingServiceInterface
         $diff = [];
 
         DB::transaction(function () use ($tenantId, $values, $existing, &$diff): void {
+            if (array_key_exists('vendor_marketplace_enabled', $values)) {
+                app(CommercePolicyInterface::class)->assertModeChange($tenantId, (bool) $values['vendor_marketplace_enabled']);
+            }
             $normalized = [];
 
             foreach ($values as $key => $value) {

@@ -11,6 +11,8 @@ use Modules\TenantAdmin\App\Console\Commands\PruneTenantAdminExportJobsCommand;
 use Modules\TenantAdmin\App\Contracts\TenantAdminServiceInterface;
 use Modules\TenantAdmin\App\Contracts\TenantPermissionServiceInterface;
 use Modules\TenantAdmin\App\Contracts\TenantRoleServiceInterface;
+use Modules\TenantAdmin\App\Models\TenantAdmin;
+use Modules\TenantAdmin\App\Observers\SubscriptionCapacityObserver;
 use Modules\TenantAdmin\App\Services\TenantAdminService;
 use Modules\TenantAdmin\App\Services\TenantPermissionService;
 use Modules\TenantAdmin\App\Services\TenantRoleService;
@@ -31,6 +33,7 @@ class TenantAdminServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
+        TenantAdmin::observe(SubscriptionCapacityObserver::class);
         $this->registerCommands();
         $this->registerCommandSchedules();
         $this->registerTranslations();

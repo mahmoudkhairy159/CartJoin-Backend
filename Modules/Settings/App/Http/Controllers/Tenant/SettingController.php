@@ -11,6 +11,7 @@ use Exception;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Validation\ValidationException;
 use Modules\Currency\App\Contracts\CurrencyServiceInterface;
 use Modules\Currency\App\resources\Admin\Currency\CurrencyDropdownCollection;
 use Modules\Settings\App\Contracts\TenantSettingServiceInterface;
@@ -73,6 +74,8 @@ class SettingController extends Controller
             }
 
             return $this->successResponse(new TenantSettingResource($setting));
+        } catch (ValidationException $e) {
+            return $this->errorResponse($e->errors(), $e->getMessage(), 422);
         } catch (Exception $e) {
             return $this->errorResponse(
                 [$e->getMessage()],
@@ -120,6 +123,8 @@ class SettingController extends Controller
                 true,
                 200
             );
+        } catch (ValidationException $e) {
+            return $this->errorResponse($e->errors(), $e->getMessage(), 422);
         } catch (Exception $e) {
             return $this->errorResponse(
                 [$e->getMessage()],
@@ -153,6 +158,8 @@ class SettingController extends Controller
             }
 
             return $this->successResponse(new TenantSettingExportResource($export));
+        } catch (ValidationException $e) {
+            return $this->errorResponse($e->errors(), $e->getMessage(), 422);
         } catch (Exception $e) {
             return $this->errorResponse(
                 [$e->getMessage()],

@@ -80,6 +80,7 @@ final class NotifyBuyerOfManualCaptureRejection implements ShouldQueue
             ]),
             ['database'],
             [
+                '_notification_tenant_id' => (int) $payment->tenant_id,
                 'tenant_id' => (int) $payment->tenant_id,
                 'payment_id' => (int) $payment->id,
                 'order_id' => $order instanceof Order ? (int) $order->id : null,

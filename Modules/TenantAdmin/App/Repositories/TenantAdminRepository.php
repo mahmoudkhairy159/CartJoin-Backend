@@ -6,6 +6,7 @@ namespace Modules\TenantAdmin\App\Repositories;
 
 use App\Support\PhoneNormalizer;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\DB;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
 use Modules\TenantAdmin\App\Models\TenantAdmin;
@@ -15,6 +16,16 @@ class TenantAdminRepository extends CustomBaseRepository
     public function model(): string
     {
         return TenantAdmin::class;
+    }
+
+    public function activeAdminsForTenant(int $tenantId): Collection
+    {
+        return $this->model->newQuery()->where('tenant_id', $tenantId)->where('is_active', 1)->whereNull('deleted_by_user_at')->with('role')->get();
+    }
+
+    public function ownersForTenant(int $tenantId): Collection
+    {
+        return $this->model->newQuery()->where('tenant_id', $tenantId)->where('is_owner', 1)->where('is_active', 1)->whereNull('deleted_by_user_at')->get();
     }
 
     /**

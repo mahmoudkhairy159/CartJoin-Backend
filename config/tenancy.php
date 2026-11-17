@@ -42,6 +42,9 @@ return [
     'features' => [],
     'routes' => false,
     'unscoped_route_prefixes' => [
+        // Global platform catalog/application endpoints contain no private tenant commerce.
+        'platform-api.plans.',
+        'platform-api.merchant-applications.',
         'user-api.area.',
         'user-api.currencies.',
         'tenant-api.area.',

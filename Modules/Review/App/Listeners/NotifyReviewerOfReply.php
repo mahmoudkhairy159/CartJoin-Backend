@@ -40,6 +40,7 @@ final class NotifyReviewerOfReply implements ShouldQueue
             trans('review::app.notifications.reply-message'),
             ['email', 'database'],
             [
+                '_notification_tenant_id' => (int) $review->tenant_id,
                 'tenant_id' => (int) $review->tenant_id,
                 'review_id' => (int) $review->id,
                 'response_id' => (int) $event->response->id,

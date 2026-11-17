@@ -106,6 +106,7 @@ class SendReviewRequestJob implements ShouldQueue
             ]),
             ['email', 'database'],
             [
+                '_notification_tenant_id' => (int) $this->order->tenant_id,
                 'tenant_id' => (int) $this->order->tenant_id,
                 'order_id' => (int) $this->order->id,
             ],

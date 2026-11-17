@@ -9,6 +9,7 @@ use App\Traits\HandlesExcelImport;
 use App\Traits\UploadFileTrait;
 use Exception;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
@@ -42,6 +43,16 @@ class TenantAdminService extends BaseService implements TenantAdminServiceInterf
     protected function getRepository(): CustomBaseRepository
     {
         return $this->tenantAdminRepository;
+    }
+
+    public function notificationRecipients(int $tenantId, string $permission): Collection
+    {
+        return $this->tenantAdminRepository->activeAdminsForTenant($tenantId)->filter(fn ($admin) => $admin->hasPermission($permission))->values();
+    }
+
+    public function ownersForTenant(int $tenantId): Collection
+    {
+        return $this->tenantAdminRepository->ownersForTenant($tenantId);
     }
 
     public function listTenantAdmins(
@@ -221,7 +232,7 @@ class TenantAdminService extends BaseService implements TenantAdminServiceInterf
             throw new Exception(__('basemodule::app.not-found'));
         }
 
-        return (bool) $this->tenantAdminRepository->updateOne(['is_active' => ! $tenantAdmin->is_active], $id);
+        return DB::transaction(fn () => (bool) $this->tenantAdminRepository->updateOne(['is_active' => ! $tenantAdmin->is_active], $id));
     }
 
     public function restoreTenantAdminAccount(int $id, ?int $tenantId = null): mixed
@@ -229,7 +240,7 @@ class TenantAdminService extends BaseService implements TenantAdminServiceInterf
         // REQ-028-007: defense-in-depth ownership check.
         $this->requireTenantOwnership($id, $tenantId);
 
-        return $this->tenantAdminRepository->restoreTenantAdminAccount($id);
+        return DB::transaction(fn () => $this->tenantAdminRepository->restoreTenantAdminAccount($id));
     }
 
     /**

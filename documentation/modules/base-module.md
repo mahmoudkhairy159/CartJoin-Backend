@@ -363,3 +363,7 @@ When scaffolding a new commerce module (see
 `prettus/l5-repository`, `eloquentfilter`, `maatwebsite/excel`,
 `astrotomic/laravel-translatable` (used by translatable models, not the base
 itself). `BaseModule` itself depends on no other *feature* module.
+
+## Business validation propagation — 18 November 2026
+
+CustomBaseRepository rolls back and rethrows ValidationException on create/update/delete so controllers can return the existing actionable 422 response. Other unexpected repository failures retain the existing observable failure behavior. This preserves package quota validation raised by model observers through normal CRUD services.

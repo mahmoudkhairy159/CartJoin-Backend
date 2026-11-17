@@ -462,3 +462,7 @@ All four catalog enums (`ProductStatus`, `ProductType`, `AttributeType`,
 ## Tenancy Ownership (Feature 077)
 
 Attribute groups, attributes, products, and variants are `T`; values, images, and translations are `P→T` through those roots.
+
+## Store/Marketplace roadmap integration — 18 November 2026
+
+The canonical commerce policy and versioned subscription entitlements now apply to new sales and capacity writes. Existing servicing and tenant-private records remain available under their existing permissions. See [Subscription and onboarding](subscription.md) for the implemented state machine, quota counts, exception recovery and test-only provider boundary.

@@ -1,0 +1,32 @@
+<?php
+
+declare(strict_types=1);
+use Illuminate\Support\Facades\Route;
+use Modules\Subscription\App\Http\Controllers\Admin\ApplicationController;
+use Modules\Subscription\App\Http\Controllers\Admin\SubscriptionController as C;
+
+Route::prefix('api/admin/v1')->middleware('api')->name('admin-api.')->controller(C::class)->group(function (): void {
+    Route::get('subscription-plans', 'plans')->name('subscription-plans.index');
+    Route::post('subscription-plans', 'createPlan')->name('subscription-plans.store');
+    Route::post('subscription-plans/{id}/retire', 'retirePlan')->name('subscription-plans.retire');
+    Route::prefix('tenants/{tenantId}/subscription')->name('subscription.')->group(function (): void {
+        Route::get('', 'show')->name('show');
+        Route::post('enroll', 'enroll')->name('enroll');
+        Route::post('quotes', 'quote')->name('quote');
+        Route::post('changes', 'change')->name('change');
+        Route::delete('changes/scheduled', 'cancelScheduledChange')->name('cancel-scheduled-change');
+        Route::get('invoices', 'invoices')->name('invoices');
+        Route::get('invoices/{id}', 'invoice')->name('invoice');
+        Route::post('invoices/{id}/test-payment', 'testPayment')->name('test-payment');
+        Route::post('invoices/{id}/reconcile', 'reconcile')->name('reconcile');
+        Route::post('invoices/{id}/void', 'voidInvoice')->name('void');
+        Route::put('cancellation', 'cancel')->name('cancel');
+    });
+});
+
+Route::prefix('api/admin/v1')->middleware('api')->name('admin-api.')->controller(ApplicationController::class)->group(function (): void {
+    Route::get('merchant-applications', 'index')->name('merchant-applications.index');
+    Route::post('merchant-applications/{id}/approve', 'approveApplication')->name('merchant-applications.approve');
+    Route::post('merchant-applications/{id}/reject', 'rejectApplication')->name('merchant-applications.reject');
+    Route::get('tenants/{tenantId}/onboarding', 'readiness')->name('onboarding.show');
+});

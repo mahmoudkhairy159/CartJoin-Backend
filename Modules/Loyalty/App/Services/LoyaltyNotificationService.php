@@ -88,7 +88,7 @@ final class LoyaltyNotificationService
                 trans('loyalty::app.notifications.expiry_title'),
                 trans('loyalty::app.notifications.expiry_message', ['days' => $days]),
                 ['database'],
-                ['tenant_id' => $tenantId, 'days' => $days, 'expires_at' => $nextExpiryAt],
+                ['_notification_tenant_id' => $tenantId, 'tenant_id' => $tenantId, 'days' => $days, 'expires_at' => $nextExpiryAt],
             );
             $delivery->update(['status' => LoyaltyNotificationDeliveryStatus::SENT->value]);
         } catch (\Throwable $exception) {

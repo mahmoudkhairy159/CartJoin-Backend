@@ -31,13 +31,13 @@ CustomerIdentityFoundation: 13 passed / 5 failed because newly inserted Eloquent
 - CLI preflight against configured MySQL failed (connection refused); handle as an explicit incomplete audit, exit 2, and verify sanitized output. SQLite test validation remains available.
 
 ### Current delivery boundary
-First foundation slice is implemented and verified; full Phase 0 audit and Phase 1 auth cutover remain in progress. Later roadmap phases are not marked complete. MySQL preflight is now available after six reviewed development migrations; no reset/reseed. All scoped code/docs changes will be published to master.
+Central identity and bilingual dashboard/docs cutover is published. Mode enforcement and versioned test billing/onboarding are being implemented and verified. Later roadmap phases are not marked complete. MySQL preflight is now available after six reviewed development migrations; no reset/reseed. All scoped code/docs changes will be published to master.
 
-## Centralized login execution — 17 November 2026
-- [ ] Global identity schema with immutable nullable signup attribution; relationships backfilled without merging customers.
-- [ ] Global password/recovery/social identity lookup, automatic store membership and request-store authorization.
-- [ ] Tenant-local status/default addresses, customer management, exports/groups/notifications; guest claims remain ownership-verified.
-- [ ] Four-frontend contract and regression checks; bilingual docs/screenshots and master publication.
+## Centralized login execution â€” 17 November 2026
+- [x] Global identity schema with immutable nullable signup attribution; relationships backfilled without merging customers.
+- [x] Global password/recovery/social identity lookup, automatic store membership and request-store authorization.
+- [x] Tenant-local status/default addresses, customer management, exports/groups/notifications; guest claims remain ownership-verified.
+- [x] Four-frontend contract and regression checks; bilingual docs/screenshots and master publication.
 - [ ] Remaining full roadmap after identity: mode enforcement, test-adapter billing/onboarding, Store/Marketplace readiness, growth, separate private CartJoin-Platform-Frontend and opt-in discovery.
 
 Owner confirmed: use test adapters for payment/shipping/SMS until provider access; create separate private platform repository; test and push master only, no live deployment. Identity JWT identifies the global customer; each commerce request independently validates its storefront (host/header), never signup origin.

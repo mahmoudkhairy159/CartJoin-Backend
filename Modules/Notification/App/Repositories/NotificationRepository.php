@@ -193,13 +193,6 @@ class NotificationRepository extends CustomBaseRepository
 
         $directNotification = $directNotificationQuery->first();
 
-        if (! $directNotification && $userType !== null && ! $this->isStoreInbox()) {
-            $directNotification = Notification::query()
-                ->where('id', $notificationId)
-                ->where('user_id', $userId)
-                ->first();
-        }
-
         if ($directNotification) {
             if ($directNotification->read_at) {
                 return true;
@@ -216,14 +209,6 @@ class NotificationRepository extends CustomBaseRepository
         $this->applyUserTypeFilter($pivotQuery, 'user_type', $normalizedUserTypes);
 
         $pivotNotification = $pivotQuery->first();
-
-        if (! $pivotNotification && $userType !== null && ! $this->isStoreInbox()) {
-            $pivotNotification = NotificationUser::query()
-                ->where('system_notification_id', $notificationId)
-                ->where('user_id', $userId)
-                ->where('channel', self::IN_APP_CHANNEL)
-                ->first();
-        }
 
         if (! $pivotNotification) {
             return false;
@@ -258,21 +243,6 @@ class NotificationRepository extends CustomBaseRepository
             ->with(['topic', 'translations']);
 
         $notification = $query->first();
-
-        if (! $notification && $userType && ! $this->isStoreInbox()) {
-            $fallbackQuery = Notification::query()
-                ->select('system_notifications.*', 'snu.read_at as pivot_read_at')
-                ->leftJoin('system_notification_users as snu', function ($join) use ($userId) {
-                    $join->on('snu.system_notification_id', '=', 'system_notifications.id')
-                        ->where('snu.user_id', '=', $userId)
-                        ->where('snu.channel', '=', self::IN_APP_CHANNEL);
-                })
-                ->where('system_notifications.id', $notificationId);
-
-            $notification = $this->applyUserScope($fallbackQuery, $userId, [])
-                ->with(['topic', 'translations'])
-                ->first();
-        }
 
         return $notification;
     }

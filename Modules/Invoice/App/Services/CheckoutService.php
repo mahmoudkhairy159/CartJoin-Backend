@@ -40,6 +40,8 @@ use Modules\Payment\App\Enums\PaymentStatus as GatewayPaymentStatus;
 use Modules\Payment\App\Models\Payment;
 use Modules\Product\App\Models\Product;
 use Modules\Shipping\App\Contracts\ShippingCalculatorServiceInterface;
+use Modules\Subscription\App\Contracts\EntitlementServiceInterface;
+use Modules\Tenant\App\Contracts\CommercePolicyInterface;
 use Modules\Wallet\App\Contracts\WalletCheckoutInterface;
 use Modules\Wallet\App\DTOs\Checkout\WalletAttachOrderData;
 use Modules\Wallet\App\DTOs\Checkout\WalletAttachOrdersData;
@@ -127,6 +129,9 @@ class CheckoutService extends BaseService implements CheckoutServiceInterface
                 return $existingInvoice;
             }
 
+            if (app()->bound(EntitlementServiceInterface::class) && ! app(EntitlementServiceInterface::class)->canStartSales($tenantId)) {
+                throw new CheckoutValidationException(['subscription' => __('subscription::app.sales-restricted')]);
+            }
             // Step 1: Validate cart
             $validationResult = $this->cartService->validate($cart);
             if (! $validationResult->ready) {
@@ -173,6 +178,9 @@ class CheckoutService extends BaseService implements CheckoutServiceInterface
                 // Group key is the vendor id, or 'tenant' for lines whose
                 // product has no vendor (platform/tenant-owned).
                 $vendorId = $groupKey === 'tenant' ? null : (int) $groupKey;
+                if ($vendorId !== null && ! app(CommercePolicyInterface::class)->canSellVendor($tenantId, $vendorId)) {
+                    throw new CheckoutValidationException(['commerce_mode' => __('tenant::app.commerce.marketplace-required')]);
+                }
 
                 $orders[] = $this->createOrderWithReservations(
                     $userId,

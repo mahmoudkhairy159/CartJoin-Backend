@@ -5,15 +5,15 @@
 ## Platform Rules
 
 - Platform admins require roles and permissions for every protected platform action.
-- Platform admins can access cross-tenant data — all platform-level queries use `withoutTenancy()`.
+- Authorized platform admins can access cross-tenant data through the central TenantContextInterface boundary and explicit repository predicates.
 - Tenant admins require tenant-scoped permissions for every protected tenant action.
-- User (User) accounts belong to one tenant; they can never access another tenant's data.
+- Customer identities are global. `users.tenant_id` is immutable nullable first-registration attribution only. Each store resolves its own context and private customer relationship; global login never shares another tenant's commerce records.
 - Support tickets use a polymorphic creator model and can be reviewed by platform admins.
 - Notification delivery can target users, tenant admins, platform admins, topics, or broadcasts.
 
 ## Tenant Rules
 
-- A tenant may be suspended by a platform admin, which immediately blocks all tenant admin and User API access.
+- Platform tenant suspension follows the existing suspended-tenant allowlist. Subscription delinquency separately restricts new sales and expansion while preserving authorized servicing; it never changes the tenant's active flag.
 - Tenant admins inherit only the permissions explicitly granted by their tenant role.
 - A tenant admin cannot grant permissions they do not themselves hold.
 - Tenant branches map to physical locations and are used by inventory locations and shipping origin resolution.
@@ -169,3 +169,7 @@
 - Dashboard widget data is cached for 5 minutes per tenant.
 - Vendor dashboards are dual-scoped by vendor and tenant.
 - Audit logs record actor guard, actor ID, tenant ID, vendor ID where applicable, action, target, IP, user agent, and safe before/after metadata.
+
+## Store/Marketplace capabilities and platform billing
+
+`tenant_settings.vendor_marketplace_enabled` is the canonical persisted mode switch. Store mode sells tenant-owned offers; Marketplace requires an eligible package and approved active tenant–vendor relationships. Public offers, cart writes, checkout and vendor approvals enforce these rules server-side. Downgrading cannot bypass approved vendors, published vendor catalog or unsettled order, return, refund, commission and payout obligations. See [Subscription](modules/subscription.md) for versioned contracts, quotas, billing exceptions and assisted onboarding.

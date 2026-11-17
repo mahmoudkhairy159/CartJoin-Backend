@@ -8,6 +8,7 @@ use App\Contracts\Tenancy\TenantContextInterface;
 use App\Enums\Tenancy\Origin;
 use App\Enums\Tenancy\Surface;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Modules\Admin\App\Models\Admin;
 use Modules\Notification\App\Models\Notification;
 use Modules\Notification\App\Repositories\NotificationRepository;
 use Modules\Tenant\App\Models\Tenant;
@@ -69,6 +70,17 @@ final class CentralCustomerNotificationIsolationTest extends TestCase
         self::assertSame((int) $store->id, (int) $notification->tenant_id);
         app(TenantContextInterface::class)->end();
         self::assertNotNull(Notification::query()->find($notification->id));
+    }
+
+    public function test_platform_admin_inbox_does_not_fall_back_to_a_customers_matching_numeric_id(): void
+    {
+        $store = Tenant::factory()->create();
+        $customer = User::factory()->create(['tenant_id' => $store->id]);
+        $message = $this->message($customer, (int) $store->id);
+        $repository = app(NotificationRepository::class);
+        self::assertNull($repository->findForUser($message->id, $customer->id, Admin::class));
+        self::assertFalse($repository->markAsReadForUser($message->id, $customer->id, Admin::class));
+        self::assertNull($message->fresh()->read_at);
     }
 
     private function message(User $user, ?int $tenantId): Notification

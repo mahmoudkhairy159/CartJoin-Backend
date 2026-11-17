@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Scopes;
 
 use Illuminate\Database\Eloquent\Builder;
@@ -19,6 +21,6 @@ class ActiveScope implements Scope
             return; // Don't apply the scope for admin requests
         }
 
-        $builder->where('is_active', 1);
+        $builder->where($model->qualifyColumn('is_active'), 1);
     }
 }

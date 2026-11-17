@@ -7,12 +7,14 @@ use Illuminate\Support\Facades\Blade;
 use Illuminate\Support\ServiceProvider;
 use Modules\Tenant\App\Console\Commands\PruneTenantBranchExportJobsCommand;
 use Modules\Tenant\App\Console\Commands\PruneTenantExportJobsCommand;
+use Modules\Tenant\App\Contracts\CommercePolicyInterface;
 use Modules\Tenant\App\Contracts\TenantBranchServiceInterface;
 use Modules\Tenant\App\Contracts\TenantServiceInterface;
 use Modules\Tenant\App\Models\Tenant;
 use Modules\Tenant\App\Models\TenantSetting;
 use Modules\Tenant\App\Observers\TenantObserver;
 use Modules\Tenant\App\Observers\TenantSettingObserver;
+use Modules\Tenant\App\Services\CommercePolicy;
 use Modules\Tenant\App\Services\TenantBranchService;
 use Modules\Tenant\App\Services\TenantService;
 use Nwidart\Modules\Traits\PathNamespace;
@@ -50,6 +52,7 @@ class TenantServiceProvider extends ServiceProvider
         $this->app->register(EventServiceProvider::class);
         $this->app->register(RouteServiceProvider::class);
         $this->app->bind(TenantServiceInterface::class, TenantService::class);
+        $this->app->bind(CommercePolicyInterface::class, CommercePolicy::class);
         $this->app->bind(TenantBranchServiceInterface::class, TenantBranchService::class);
 
     }

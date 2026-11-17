@@ -1,0 +1,11 @@
+{
+    "name": "Subscription",
+    "alias": "subscription",
+    "description": "Versioned SaaS plans, tenant billing and assisted onboarding",
+    "keywords": [],
+    "priority": 0,
+    "providers": [
+        "Modules\\Subscription\\App\\Providers\\SubscriptionServiceProvider"
+    ],
+    "files": []
+}

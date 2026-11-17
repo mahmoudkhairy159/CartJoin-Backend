@@ -12,9 +12,17 @@ use Modules\Product\App\Events\ProductPublished;
 use Modules\Product\App\Events\ProductUnpublished;
 use Modules\Product\App\Models\Product;
 use Modules\Product\App\Models\ProductVariant;
+use Modules\Subscription\App\Contracts\EntitlementServiceInterface;
 
 class ProductObserver
 {
+    public function creating(Product $product): void
+    {
+        if (app()->bound(EntitlementServiceInterface::class)) {
+            app(EntitlementServiceInterface::class)->assertCapacity((int) $product->tenant_id, 'products');
+        }
+    }
+
     /**
      * Auto-generate the default variant for simple products (product.md
      * Observers; spec REQ-017 needs a variant for storefront visibility).

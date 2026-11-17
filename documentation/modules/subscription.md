@@ -1,123 +1,71 @@
-# Subscription Module
+# Subscription and merchant onboarding
 
-> **Project Context Note:** This project is a Laravel Modular Monolith Multitenancy E-commerce Marketplace using a Single Shared Database. Vendor admins have their own guard and can manage only their assigned vendor and tenant data. Vendors and vendor admins can belong to multiple tenants. All architecture, workflows, permissions, and module planning must respect these relationships and enforce strict tenant isolation.
+Implemented in development on 18 November 2026. Payment simulation is explicitly test-only; no live platform charge or deployment is enabled. This module bills merchants for CartJoin, independently from buyer invoices, vendor commissions and payouts.
 
-> **Status:** Planned — P2 (Phase 13, platform operations). No module folder yet.
-> Confirmed in roadmap by product owner 2026-07-03.
+## Actors and boundaries
 
-**Namespace**: `Modules\Subscription` (to be scaffolded)
-**Guards**: `auth:admin-api`, `auth:tenant-api`
-**Route files**: `admin-api.php`, `tenant-api.php`
-**Priority**: P2 — SaaS monetization of the platform itself
+Platform admins use `subscriptions.show/manage` and `merchant-applications.show/manage`. Tenant staff use `subscriptions.show/manage` for their resolved store. Customers and vendors cannot manage platform billing. Tenant IDs come from context; platform admin tenant selection is an authorized URL parameter. Foreign-store invoices and quotes return 404. Public applications return a reference/status, never owner credentials or contact records.
 
-## Responsibility
+## Packages and quotas
 
-Bills **tenants** for using the platform: subscription plans (tier, limits,
-features), billing cycles, trials, plan upgrades/downgrades, dunning, and
-enforcement of plan limits (products, vendors, staff seats, storage). This is
-platform-level SaaS billing — it is unrelated to buyer-facing product
-subscriptions (a possible separate Phase 3+ feature of the Product module).
+Packages have an immutable slug/version, monthly or annual cycle, exact decimal price/currency, trial/grace days, product/vendor/active staff limits, and Marketplace entitlement. A published version and its translations cannot be edited or deleted. Publishing a higher version retires earlier offers while preserving existing contracts and invoice snapshots. Null means unlimited; zero means none. Existing merchants without an explicit subscription retain legacy access until reviewed enrollment.
 
-## Subscription — Business Feature Brief
+Product creation/import, staff creation/reactivation/restoration and vendor approval enforce capacity on the server. Owning write services hold a tenant lock through the transaction. Usage counts persisted products, approved vendor relationships and active nonremoved staff, including the owner. Removing products or suspending vendors to fit a lower package must preserve financial obligations.
 
-### Problem & outcome
-
-The platform owner has no way to monetize tenants: every tenant currently gets
-unlimited products, vendors, and staff for free. Outcome: platform admin
-defines plans, every tenant holds exactly one active subscription, limits are
-enforced at write-time in owning modules, and expired/unpaid tenants degrade
-gracefully (read-only storefront, then suspension) instead of hard-deleting.
-
-### Primary actors & permissions
-
-| Actor | Guard | Capabilities | Data scope |
-|-------|-------|--------------|------------|
-| Platform Admin | `auth:admin-api` | Plan CRUD, assign/override tenant subscriptions, comp/extend trials, view billing health | All tenants |
-| Tenant Owner/Admin | `auth:tenant-api` | View own plan + usage, upgrade/downgrade, update billing method, download invoices | Own tenant only |
-| Vendor Admin | `auth:vendor-api` | None (plan limits surface indirectly, e.g. "tenant vendor quota reached" on onboarding) | — |
-| User | `auth:user-api` | None | — |
-
-### User stories (MVP)
-
-- As a **platform admin**, I want to define plans (name, price, cycle, limits JSON), so that tenants can be billed consistently.
-  - Acceptance: plan create/update never mutates historical invoices; deactivating a plan hides it from signup but keeps existing subscribers.
-- As a **tenant owner**, I want to see my current plan, usage vs. limits, and next invoice date, so that I can manage costs.
-  - Acceptance: usage counters (products, vendors, staff) match live counts; wrong-tenant subscription access returns **404**.
-- As a **platform admin**, I want unpaid subscriptions to enter dunning (retry schedule + notifications) before suspension, so that churn is minimized.
-  - Acceptance: state machine `trialing → active → past_due → suspended → cancelled` with configurable grace days; suspension makes the tenant storefront read-only, never deletes data.
-- As a **tenant owner**, I want to upgrade mid-cycle with proration, so that I can grow without waiting for renewal.
-  - Acceptance: proration computed server-side with `bcmath`; downgrade blocked if current usage exceeds the target plan's limits (422 with the violating limit named).
-
-### User stories (Phase 2+)
-
-- Per-tenant custom (negotiated) plans; annual billing with discount; usage-based add-ons (extra vendor seats); reseller/partner billing.
-
-### Marketplace-specific scenarios
-
-- **Single-seller tenant** — plan limits on products/staff only; vendor quota irrelevant (0).
-- **Multi-vendor tenant** — plan tier gates `max_vendors`; hitting the cap blocks new `tenant_vendors` approvals with a clear error, never silently.
-- **Vendor on multiple tenants** — vendor is unaffected by one tenant's suspension; their workspace list simply hides suspended tenants.
-
-### Data ownership
-
-| Entity | tenant_id | vendor_id | Global |
-|--------|-----------|-----------|--------|
-| `subscription_plans` | — | — | ✅ platform-owned |
-| `tenant_subscriptions` | ✅ (unique — one active per tenant) | — | — |
-| `subscription_invoices` | ✅ | — | — (immutable after issue) |
-| `subscription_usage_snapshots` | ✅ | — | — |
-
-### Workflow / state machine
+## Billing workflow
 
 ```mermaid
-stateDiagram-v2
-    [*] --> trialing: tenant provisioned
-    trialing --> active: first payment captured
-    trialing --> expired: trial ends unpaid
-    active --> past_due: renewal charge fails
-    past_due --> active: dunning retry succeeds
-    past_due --> suspended: grace period exhausted
-    suspended --> active: manual payment / admin restore
-    active --> cancelled: tenant cancels (end of cycle)
-    suspended --> cancelled: admin cancels
+flowchart TD
+  E[Reviewed enrollment] --> T[Trial]
+  T --> Q[15 minute server quote]
+  Q --> C[Explicit confirmation and idempotency key]
+  C --> I[Immutable invoice and package snapshot]
+  I --> P{Payment evidence}
+  P -->|Test success or zero amount| A[Active service period]
+  P -->|Declined| F[Failure recorded; existing paid access retained]
+  A --> R[Renewal invoice]
+  R --> G[Past due and grace]
+  G --> S[Restrict new sales; retain servicing]
+  P -->|Captured but usage changed| X[Paid provisioning exception]
+  X --> M[Finance review and idempotent reconciliation]
+  M --> A
 ```
 
-### Integrations & dependencies
+Enrollment is idempotent and cannot reset a trial. Activation is quoted at the selected package price. Same-currency/cycle upgrades charge the remaining-time price difference using bcmath and retain the paid cycle end. Any currency/cycle change, reduced limit or Marketplace removal is scheduled at renewal; no implicit currency conversion occurs. A quote expires after 15 minutes and binds the current plan, status and period. Confirmation is replay-safe and allows one unresolved change invoice. Zero-total invoices settle with a `no-charge:` reference and require no provider event.
 
-Upstream: `Tenant` (provisioning hook seeds trial), `Payment` (charge/webhook
-infrastructure reused for platform billing), `Currency`. Downstream consumers
-of limits: `Product`, `Vendor`, `TenantAdmin` (seat checks). Events emitted:
-`SubscriptionActivated`, `SubscriptionPastDue`, `SubscriptionSuspended`,
-`PlanLimitReached`.
+A captured invoice stays paid if provisioning fails. `paid_unprovisioned` and its exact invoice ID are retained. Admin reconciliation rechecks current quotas/obligations; an old invoice cannot roll back a later package. Unpaid invoices may be voided only by an authorized platform admin with a retained reason. Paid invoices cannot be voided. Scheduled changes and end-of-period cancellations can be revoked; cancellation preserves access through the current period.
 
-### Notifications & audit
+Hourly `subscriptions:process-cycles` queues tenant-aware maintenance jobs. Renewal is invoiced once; it never automatically charges a provider. Grace is anchored to period end. After grace, new cart quantities, checkout, catalog expansion, seats and vendor approvals are restricted. Authorized order history, fulfillment, returns, refunds, finance and exports remain available. This does not set the tenant's global active flag to false. Checkout idempotency replay remains available after restriction.
 
-Notify tenant owner on: trial ending (T-7/T-1), payment failed (each dunning
-attempt), suspension, renewal receipt. Notify platform admin on: dunning
-exhaustion, high-value cancellations. Audit: every plan change, override,
-comp, proration calculation, and state transition (old/new values).
+## Notices and recovery
 
-### KPIs / reports
+Billing audits enqueue private English/Arabic owner notices in a transactional outbox. Delivery is idempotent and database-only. T−7/T−1 trial reminders use stable source keys. Jobs retry three times; hourly recovery retries unsent notices created within the preceding day. Older failed notices remain stored for operator review and explicit delivery retry. A missing owner or queue failure cannot undo a committed billing action. Ensure a scheduler and workers for `default` and `maintenance` are running.
 
-MRR, churn rate, trial→paid conversion, past-due aging, plan distribution,
-limit-utilization per tenant (upsell signals).
+## Assisted merchant activation
 
-### Risks & edge cases
+A public application accepts business/owner names, phone, optional email, requested mode and optional published package. A stable idempotency key cannot be reused for different details. Submission does not create a store. An authorized reviewer approves/rejects with notes. Approval atomically creates a tenant, owner role/account, package trial and requested eligible mode; retry returns the original result. The random owner secret is never returned. Owner access requires the existing verified password recovery flow; reviewer approval does not verify phone ownership.
 
-Webhook replay double-activating a cycle (idempotency keys); clock-boundary
-proration errors (always compute in tenant timezone, store UTC); suspending a
-tenant mid-checkout of its buyers (grace: complete in-flight orders, block new
-carts); plan-limit race on concurrent writes (enforce via atomic COUNT checks
-in the owning module's service, not client-side).
+Readiness checks business profile, owner login, currency, shipping origin, payment method, actually publishable catalog and package. This is a setup checklist, not evidence of live provider certification or completed operational pilot.
 
-### Open decisions
+## API contracts
 
-1. Payment rails for platform billing: reuse the Payment module's gateways or a dedicated PSP account (Stripe Billing)?
-2. Do suspended tenants keep API read access for export, and for how long before data archival?
-3. Are plan limits hard (block writes) or soft (allow + notify) for the first release?
+All endpoints return the standard `{data, success, statusCode, message}` envelope. Paginated invoice/application data is `{data: [...], pagination: {...}}` inside envelope data.
 
-## Related Docs
+| Surface | Prefix and operations |
+|---|---|
+| Public | `/api/platform/v1/plans` GET; `/merchant-applications` POST (throttled) |
+| Admin packages | `/api/admin/v1/subscription-plans` GET/POST; `/{id}/retire` POST |
+| Admin billing | `/api/admin/v1/tenants/{tenantId}/subscription` |
+| Tenant billing | `/api/tenant/v1/subscription` |
+| Billing actions | GET overview, `plans` (tenant only), `invoices`, `invoices/{id}`; POST `enroll`, `quotes`, `changes`, `invoices/{id}/test-payment`; PUT `cancellation`; DELETE `changes/scheduled` |
+| Finance only | Admin POST `invoices/{id}/reconcile`, `invoices/{id}/void` |
+| Admin applications | `/api/admin/v1/merchant-applications` GET; `/{id}/approve`, `/{id}/reject` POST |
+| Readiness | Tenant `/api/tenant/v1/onboarding`; admin `/api/admin/v1/tenants/{tenantId}/onboarding` GET |
 
-- [Tenant module](tenant.md) — provisioning hook
-- [Payment module](payment.md) — charge + webhook infrastructure
-- [planning/21-platform-operations.md](../planning/21-platform-operations.md)
+Quote/enrollment: `plan_id`. Confirmation: `quote_id`, `idempotency_key`. Test evidence: `event_id`, `succeeded`. Cancellation: `cancel_at_period_end`. Finance void: `reason` (10–1000 chars). Approval: `plan_id`, `review_notes` (10–2000 chars). Bodies cannot choose tenant_id.
+
+## Data and live activation
+
+Global: subscription_plans/translations, merchant_applications. Tenant-owned: tenant_subscriptions, subscription_invoices, subscription_quotes, subscription_change_requests, subscription_payment_events, subscription_audit_entries, subscription_notices. Evidence and audits are append-only; invoices freeze plan and quote terms.
+
+`SUBSCRIPTION_TEST_ADAPTER_ENABLED` permits simulation only in local/testing and only for invoices marked test. No live capture, automated provider retry or tax certification is claimed. Tax is zero in this approved test commercial model. Before live activation, configure the approved provider/account, tax/legal terms, commercial package amounts, authenticated provider callbacks, reconciliation and operational ownership. Live deployment is a separate user decision.

@@ -50,6 +50,7 @@ final class NotifyReviewerOfModeration implements ShouldQueue
             $message,
             ['database'],
             [
+                '_notification_tenant_id' => (int) $review->tenant_id,
                 'tenant_id' => (int) $review->tenant_id,
                 'review_id' => (int) $review->id,
                 'outcome' => $event->to->value,

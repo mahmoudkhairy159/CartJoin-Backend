@@ -303,6 +303,20 @@ final class CustomerIdentityFoundationTest extends TestCase
         (new ImportTenantUsersJob('unused.csv', 100, null, (int) $store->id))->handle();
     }
 
+    public function test_tenant_customer_counts_use_relationships_instead_of_signup_origin(): void
+    {
+        $origin = Tenant::factory()->create();
+        $store = Tenant::factory()->create();
+        $customer = $this->customer($origin, 'related_buyer');
+        $this->enter($store);
+        app(TenantCustomerServiceInterface::class)->ensureRelationship($customer);
+        app(TenantContextInterface::class)->end();
+        self::assertSame(1, $origin->users()->count());
+        self::assertSame(1, $store->users()->count());
+        self::assertSame(0, $store->signupCustomers()->count());
+        self::assertSame(1, $origin->signupCustomers()->count());
+    }
+
     private function customer(Tenant $tenant, string $identity): User
     {
         // Deliberately recreate a pre-cutover legacy collision for the read-only auditor.

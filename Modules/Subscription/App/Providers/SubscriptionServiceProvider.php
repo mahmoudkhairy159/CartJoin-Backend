@@ -1,0 +1,50 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Modules\Subscription\App\Providers;
+
+use Illuminate\Console\Scheduling\Schedule;
+use Illuminate\Support\ServiceProvider;
+use Modules\Subscription\App\Console\ProcessSubscriptionCyclesCommand;
+use Modules\Subscription\App\Contracts\BillingNoticeServiceInterface;
+use Modules\Subscription\App\Contracts\BillingPaymentAdapterInterface;
+use Modules\Subscription\App\Contracts\EntitlementServiceInterface;
+use Modules\Subscription\App\Contracts\MerchantOnboardingServiceInterface;
+use Modules\Subscription\App\Contracts\SubscriptionServiceInterface;
+use Modules\Subscription\App\Models\SubscriptionAuditEntry;
+use Modules\Subscription\App\Observers\SubscriptionAuditObserver;
+use Modules\Subscription\App\Services\BillingNoticeService;
+use Modules\Subscription\App\Services\EntitlementService;
+use Modules\Subscription\App\Services\MerchantOnboardingService;
+use Modules\Subscription\App\Services\SubscriptionService;
+use Modules\Subscription\App\Services\TestBillingPaymentAdapter;
+
+final class SubscriptionServiceProvider extends ServiceProvider
+{
+    public function register(): void
+    {
+        $this->app->bind(SubscriptionServiceInterface::class, SubscriptionService::class);
+        $this->app->bind(BillingNoticeServiceInterface::class, BillingNoticeService::class);
+        $this->app->bind(EntitlementServiceInterface::class, EntitlementService::class);
+        $this->app->bind(BillingPaymentAdapterInterface::class, TestBillingPaymentAdapter::class);
+        $this->app->bind(MerchantOnboardingServiceInterface::class, MerchantOnboardingService::class);
+        $this->mergeConfigFrom(module_path('Subscription', 'config/config.php'), 'subscription');
+        $this->mergeConfigFrom(module_path('Subscription', 'config/acl.php'), 'acl');
+        $this->mergeConfigFrom(module_path('Subscription', 'config/tenant_acl.php'), 'tenant-acl');
+    }
+
+    public function boot(): void
+    {
+        SubscriptionAuditEntry::observe(SubscriptionAuditObserver::class);
+        $this->loadMigrationsFrom(module_path('Subscription', 'Database/migrations'));
+        $this->loadTranslationsFrom(module_path('Subscription', 'lang'), 'subscription');
+        foreach (['admin-api', 'tenant-api', 'platform-api'] as $surface) {
+            $this->loadRoutesFrom(module_path('Subscription', 'routes/'.$surface.'.php'));
+        }
+        $this->commands([ProcessSubscriptionCyclesCommand::class]);
+        $this->app->booted(function (): void {
+            $this->app->make(Schedule::class)->command('subscriptions:process-cycles')->hourly()->onOneServer()->withoutOverlapping();
+        });
+    }
+}

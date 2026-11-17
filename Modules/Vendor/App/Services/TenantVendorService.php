@@ -13,6 +13,9 @@ use Illuminate\Support\Facades\DB;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
 use Modules\BaseModule\App\Services\BaseService;
 use Modules\Settings\App\Contracts\PlatformSettingServiceInterface;
+use Modules\Subscription\App\Contracts\EntitlementServiceInterface;
+use Modules\Tenant\App\Contracts\CommercePolicyInterface;
+use Modules\Tenant\App\Enums\CommerceMode;
 use Modules\Vendor\App\Contracts\TenantVendorServiceInterface;
 use Modules\Vendor\App\Enums\TenantVendorActorType;
 use Modules\Vendor\App\Enums\TenantVendorStatus;
@@ -95,12 +98,12 @@ class TenantVendorService extends BaseService implements TenantVendorServiceInte
      * @param  int|null  $actorId  Explicit actor; falls back to the authenticated user
      *                             on the active guard via Auth::id().
      * @param  TenantVendorActorType|null  $actorType  Explicit actor type; falls back to
-     *                             resolving the active guard set by the calling controller.
+     *                                                 resolving the active guard set by the calling controller.
      *
      * @throws Exception when the association is not found
      * @throws InvalidTenantVendorTransitionException when the edge is illegal
-     *                             or a concurrent writer already committed a
-     *                             different transition first.
+     *                                                or a concurrent writer already committed a
+     *                                                different transition first.
      */
     protected function transition(
         int $id,
@@ -192,6 +195,12 @@ class TenantVendorService extends BaseService implements TenantVendorServiceInte
      */
     private function checkApprovalCapacity(int $tenantId): void
     {
+        if (app(CommercePolicyInterface::class)->lockMode($tenantId) === CommerceMode::STORE) {
+            throw new InvalidTenantVendorTransitionException(__('tenant::app.commerce.marketplace-required'));
+        }
+        if (app()->bound(EntitlementServiceInterface::class)) {
+            app(EntitlementServiceInterface::class)->assertCapacity($tenantId, 'vendors');
+        }
         $limit = (int) $this->settings->get('max_vendors_per_tenant');
         if ($limit > 0 && $this->tenantVendorRepository->lockAndCountApproved($tenantId, $limit) >= $limit) {
             throw new InvalidTenantVendorTransitionException(

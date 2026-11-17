@@ -205,7 +205,7 @@ class ProductStorefrontGuestAccessTest extends TestCase
 
     // ─── Authenticated user (user-api guard) ───────────────────────────────
 
-    public function test_authenticated_user_browses_via_their_tenant(): void
+    public function test_authenticated_user_browses_the_explicit_request_store(): void
     {
         $user = User::create([
             'name' => 'Storefront User',
@@ -217,7 +217,7 @@ class ProductStorefrontGuestAccessTest extends TestCase
         ]);
 
         $response = $this->actingAs($user, 'user-api')
-            ->getJson('/api/user/v1/product/products');
+            ->getJson('/api/user/v1/product/products', ['X-Tenant-ID' => $this->tenantA->id]);
 
         $response->assertOk();
     }

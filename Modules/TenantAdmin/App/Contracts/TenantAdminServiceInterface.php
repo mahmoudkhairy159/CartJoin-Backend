@@ -5,11 +5,16 @@ declare(strict_types=1);
 namespace Modules\TenantAdmin\App\Contracts;
 
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\UploadedFile;
 use Modules\BaseModule\App\Contracts\BaseServiceInterface;
 
 interface TenantAdminServiceInterface extends BaseServiceInterface
 {
+    public function notificationRecipients(int $tenantId, string $permission): Collection;
+
+    public function ownersForTenant(int $tenantId): Collection;
+
     public function listTenantAdmins(
         int $tenantId,
         array $filters = [],

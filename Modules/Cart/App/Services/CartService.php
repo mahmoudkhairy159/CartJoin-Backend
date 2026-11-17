@@ -31,6 +31,8 @@ use Modules\Pricing\App\Contracts\PriceResolverInterface;
 use Modules\Pricing\App\DTOs\PriceContext;
 use Modules\Pricing\App\DTOs\PriceQuote;
 use Modules\Product\App\Models\ProductVariant;
+use Modules\Subscription\App\Contracts\EntitlementServiceInterface;
+use Modules\Tenant\App\Contracts\CommercePolicyInterface;
 
 class CartService extends BaseService implements CartContextInterface, CartServiceInterface
 {
@@ -319,6 +321,7 @@ class CartService extends BaseService implements CartContextInterface, CartServi
 
     public function addItem(Cart $cart, int $variantId, int $qty = 1): mixed
     {
+        $this->assertNewSalesAllowed((int) $cart->tenant_id);
         $qty = max(1, (int) $qty);
 
         // Tenant-match check (Principle I): variant must belong to the cart's tenant.
@@ -329,6 +332,9 @@ class CartService extends BaseService implements CartContextInterface, CartServi
             || (int) $variant->tenant_id !== (int) $cart->tenant_id
             || (int) $variant->product->tenant_id !== (int) $cart->tenant_id
         ) {
+            throw new CartItemNotFoundException;
+        }
+        if ($variant->product->vendor_id !== null && ! app(CommercePolicyInterface::class)->canSellVendor((int) $cart->tenant_id, (int) $variant->product->vendor_id)) {
             throw new CartItemNotFoundException;
         }
         if (! (bool) $variant->is_active) {
@@ -424,6 +430,9 @@ class CartService extends BaseService implements CartContextInterface, CartServi
     public function updateItem(CartItem $item, int $qty): ?CartItem
     {
         $qty = (int) $qty;
+        if ($qty > (int) $item->quantity) {
+            $this->assertNewSalesAllowed((int) $item->tenant_id);
+        }
 
         if ($qty <= 0) {
             $this->removeItem($item);
@@ -722,5 +731,12 @@ class CartService extends BaseService implements CartContextInterface, CartServi
     protected function clampNegative(string $amount): string
     {
         return bccomp($amount, '0', 2) < 0 ? '0.00' : $amount;
+    }
+
+    private function assertNewSalesAllowed(int $tenantId): void
+    {
+        if (app()->bound(EntitlementServiceInterface::class) && ! app(EntitlementServiceInterface::class)->canStartSales($tenantId)) {
+            throw new \RuntimeException(__('subscription::app.sales-restricted'));
+        }
     }
 }

@@ -48,5 +48,6 @@
     "BaseModule": true,
     "TenantAdmin": true,
     "Reports": true,
-    "Invoice": true
+    "Invoice": true,
+    "Subscription": true
 }

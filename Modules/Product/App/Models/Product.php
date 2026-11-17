@@ -23,6 +23,7 @@ use Modules\Product\App\Enums\ProductStatus;
 use Modules\Product\App\Enums\ProductType;
 use Modules\Product\App\Enums\WeightUnit;
 use Modules\Product\App\Filters\ProductFilter;
+use Modules\Tenant\App\Contracts\CommercePolicyInterface;
 use Modules\Tenant\App\Models\Tenant;
 use Modules\Vendor\App\Models\Vendor;
 
@@ -33,7 +34,6 @@ class Product extends Model implements TranslatableContract
         HasFactory,
         TracksUserActionsTrait,
         UploadFileTrait;
-
     use Translatable {
         getTranslationsArray as private translatableFieldsArray;
     }
@@ -113,7 +113,7 @@ class Product extends Model implements TranslatableContract
      */
     public function scopePublished(Builder $query): Builder
     {
-        return $query
+        return app(CommercePolicyInterface::class)->scopePublicOffers($query)
             ->where('status', ProductStatus::ACTIVE->value)
             ->whereNotNull('published_at')
             ->where('published_at', '<=', now())

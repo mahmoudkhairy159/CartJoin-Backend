@@ -15,8 +15,10 @@ final class SuspendedTenantAllowlist
         'tenant-api.tenants.show',
         'tenant-api.tenants.suspension-state',
         'tenant-api.subscription.show',
-        'tenant-api.subscription.billing',
-        'tenant-api.subscription.reactivate',
+        'tenant-api.subscription.invoices',
+        'tenant-api.subscription.invoice',
+        'tenant-api.subscription.plans',
+        'tenant-api.subscription.cancel',
     ];
 
     public function contains(?string $routeName): bool

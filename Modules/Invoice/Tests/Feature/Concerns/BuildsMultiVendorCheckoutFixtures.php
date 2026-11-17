@@ -28,6 +28,7 @@ use Modules\Product\App\Models\Product;
 use Modules\Product\App\Models\ProductVariant;
 use Modules\Tenant\App\Models\Tenant;
 use Modules\User\App\Models\User;
+use Modules\Vendor\App\Models\TenantVendor;
 
 /**
  * Shared fixtures for the 079-multi-vendor-checkout feature tests that drive
@@ -83,6 +84,9 @@ trait BuildsMultiVendorCheckoutFixtures
      */
     protected function createActiveVariant(?int $vendorId = null): ProductVariant
     {
+        if ($vendorId !== null) {
+            TenantVendor::firstOrCreate(['tenant_id' => $this->tenantId, 'vendor_id' => $vendorId], ['status' => 2]);
+        }
         $product = Product::factory()->create([
             'tenant_id' => $this->tenantId,
             'status' => ProductStatus::ACTIVE,

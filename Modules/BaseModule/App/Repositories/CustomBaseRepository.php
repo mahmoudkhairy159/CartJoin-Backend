@@ -13,6 +13,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 use Prettus\Repository\Eloquent\BaseRepository;
 
 abstract class CustomBaseRepository extends BaseRepository
@@ -100,6 +101,9 @@ abstract class CustomBaseRepository extends BaseRepository
             return $created;
         } catch (\Throwable $th) {
             DB::rollBack();
+            if ($th instanceof ValidationException) {
+                throw $th;
+            }
             report($th); // REQ-055-001 — observable failure logging (was silently discarded)
 
             return false;
@@ -134,6 +138,9 @@ abstract class CustomBaseRepository extends BaseRepository
             return $updated;
         } catch (\Throwable $th) {
             DB::rollBack();
+            if ($th instanceof ValidationException) {
+                throw $th;
+            }
             report($th); // REQ-055-001 — observable failure logging (was silently discarded)
 
             return false;
@@ -162,6 +169,9 @@ abstract class CustomBaseRepository extends BaseRepository
             return $deleted;
         } catch (\Throwable $th) {
             DB::rollBack();
+            if ($th instanceof ValidationException) {
+                throw $th;
+            }
             report($th); // REQ-055-001 — observable failure logging (was silently discarded)
 
             return false;

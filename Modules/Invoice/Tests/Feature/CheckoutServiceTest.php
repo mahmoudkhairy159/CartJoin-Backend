@@ -39,8 +39,11 @@ use Modules\Order\App\Models\OrderItem;
 use Modules\Product\App\Enums\ProductStatus;
 use Modules\Product\App\Models\Product;
 use Modules\Product\App\Models\ProductVariant;
+use Modules\Subscription\App\Contracts\EntitlementServiceInterface;
+use Modules\Subscription\App\Contracts\SubscriptionServiceInterface;
 use Modules\Tenant\App\Models\Tenant;
 use Modules\User\App\Models\User;
+use Modules\Vendor\App\Models\TenantVendor;
 use Modules\Vendor\App\Models\Vendor;
 use Modules\Wallet\App\Contracts\WalletCheckoutInterface;
 use Modules\Wallet\App\DTOs\Checkout\WalletAttachOrderData;
@@ -276,6 +279,47 @@ class CheckoutServiceTest extends TestCase
         $first = $checkoutService->checkout($this->userId, $this->tenantId, $idempotencyKey, $checkoutData);
         $this->assertTrue($first->created);
 
+        $replay = $checkoutService->checkout($this->userId, $this->tenantId, $idempotencyKey, $checkoutData);
+
+        $this->assertFalse($replay->created);
+        $this->assertFalse($replay->paymentUnavailable);
+        $this->assertEquals((int) $first->invoice->id, (int) $replay->invoice->id);
+        $this->assertEquals($idempotencyKey, $replay->invoice->idempotency_key);
+        $this->assertTrue($replay->invoice->relationLoaded('orders'));
+
+        $invoiceCount = Invoice::where('tenant_id', $this->tenantId)
+            ->where('user_id', $this->userId)
+            ->where('idempotency_key', $idempotencyKey)
+            ->count();
+        $this->assertEquals(1, $invoiceCount);
+    }
+
+    public function test_checkout_replay_survives_subscription_sales_restriction(): void
+    {
+        $variant = $this->createActiveVariant($this->tenantId);
+        $this->createCartWithItem($this->userId, $this->tenantId, $variant, 1, '25.00');
+
+        $checkoutData = $this->validCheckoutData();
+        $idempotencyKey = 'idem-key-replay-test';
+
+        $this->app->instance(InventoryServiceInterface::class, $this->mockInventoryService());
+
+        // The gateway must be hit exactly once — a replay never re-initiates.
+        $initiator = $this->createMock(PaymentInitiatorInterface::class);
+        $initiator->expects($this->once())
+            ->method('initiate')
+            ->willReturn(new PaymentInitiationResult('awaiting_confirmation'));
+        $this->app->instance(PaymentInitiatorInterface::class, $initiator);
+
+        $checkoutService = $this->app->make(CheckoutServiceInterface::class);
+
+        $first = $checkoutService->checkout($this->userId, $this->tenantId, $idempotencyKey, $checkoutData);
+        $this->assertTrue($first->created);
+
+        $billing = app(SubscriptionServiceInterface::class);
+        $plan = $billing->createPlan(['slug' => 'checkout-restriction', 'version' => 1, 'billing_cycle' => 1, 'currency_code' => 'EGP', 'price' => '100.00', 'trial_days' => 0, 'grace_days' => 0, 'marketplace_enabled' => 1, 'is_test' => 1, 'is_active' => 1, 'is_published' => 1, 'en' => ['name' => 'Test'], 'ar' => ['name' => 'اختبار']]);
+        $billing->enroll($this->tenantId, (int) $plan->id);
+        self::assertFalse(app(EntitlementServiceInterface::class)->canStartSales($this->tenantId));
         $replay = $checkoutService->checkout($this->userId, $this->tenantId, $idempotencyKey, $checkoutData);
 
         $this->assertFalse($replay->created);
@@ -946,6 +990,9 @@ class CheckoutServiceTest extends TestCase
 
     protected function createActiveVariant(int $tenantId, ?int $vendorId = null): ProductVariant
     {
+        if ($vendorId !== null) {
+            TenantVendor::firstOrCreate(['tenant_id' => $tenantId, 'vendor_id' => $vendorId], ['status' => 2]);
+        }
         $product = Product::factory()->create([
             'tenant_id' => $tenantId,
             'status' => ProductStatus::ACTIVE,

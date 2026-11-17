@@ -9,6 +9,7 @@ use App\Traits\ApiResponseTrait;
 use Exception;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Validation\ValidationException;
 use Modules\Settings\App\Contracts\TenantSettingServiceInterface;
 use Modules\Settings\App\Http\Requests\Admin\Settings\ImportTenantSettingRequest;
 use Modules\Settings\App\Http\Requests\Admin\Settings\UpdateTenantSettingRequest;
@@ -53,6 +54,8 @@ class TenantSettingController extends Controller
             }
 
             return $this->successResponse(new TenantSettingResource($setting));
+        } catch (ValidationException $e) {
+            return $this->errorResponse($e->errors(), $e->getMessage(), 422);
         } catch (Exception $e) {
             return $this->errorResponse(
                 [$e->getMessage()],
@@ -76,6 +79,8 @@ class TenantSettingController extends Controller
                 true,
                 200
             );
+        } catch (ValidationException $e) {
+            return $this->errorResponse($e->errors(), $e->getMessage(), 422);
         } catch (Exception $e) {
             return $this->errorResponse(
                 [$e->getMessage()],
@@ -103,6 +108,8 @@ class TenantSettingController extends Controller
             }
 
             return $this->successResponse(new TenantSettingExportResource($export));
+        } catch (ValidationException $e) {
+            return $this->errorResponse($e->errors(), $e->getMessage(), 422);
         } catch (Exception $e) {
             return $this->errorResponse(
                 [$e->getMessage()],
@@ -142,6 +149,8 @@ class TenantSettingController extends Controller
                 ['imported_keys' => array_keys($diff)],
                 __('settings::app.tenant-settings.imported-successfully')
             );
+        } catch (ValidationException $e) {
+            return $this->errorResponse($e->errors(), $e->getMessage(), 422);
         } catch (Exception $e) {
             return $this->errorResponse(
                 [$e->getMessage()],

@@ -13,6 +13,7 @@ use Astrotomic\Translatable\Translatable;
 use EloquentFilter\Filterable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\MorphMany;
 use Modules\Core\App\Models\WorkingHour;
@@ -148,9 +149,15 @@ class Tenant extends Model implements TenantContract
         return $this->hasMany(TenantAdmin::class, 'tenant_id')->where('is_owner', true);
     }
 
-    public function users(): HasMany
+    public function users(): BelongsToMany
     {
-        return $this->hasMany(User::class, 'tenant_id');
+        return $this->belongsToMany(User::class, 'tenant_customers', 'tenant_id', 'user_id');
+    }
+
+    /** First registration attribution, independent of current store customers. */
+    public function signupCustomers(): HasMany
+    {
+        return $this->hasMany(User::class, 'tenant_id')->where('is_guest', 0);
     }
 
     /**

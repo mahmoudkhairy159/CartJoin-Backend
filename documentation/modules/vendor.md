@@ -523,3 +523,7 @@ controller force-scopes every lookup to the authenticated tenant (404 on cross-t
   already enforced manually via `ResolveVendorTenantMiddleware`, independent of the
   global-scope rollout.
 - Events (`VendorApproved`, `VendorSuspended`, …) and listeners.
+
+## Store/Marketplace roadmap integration — 18 November 2026
+
+The canonical commerce policy and versioned subscription entitlements now apply to new sales and capacity writes. Existing servicing and tenant-private records remain available under their existing permissions. See [Subscription and onboarding](subscription.md) for the implemented state machine, quota counts, exception recovery and test-only provider boundary.

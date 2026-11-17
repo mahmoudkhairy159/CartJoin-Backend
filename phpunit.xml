@@ -161,6 +161,9 @@
         <testsuite name="Invoice">
             <directory>Modules/Invoice/Tests</directory>
         </testsuite>
+        <testsuite name="Subscription">
+            <directory>Modules/Subscription/Tests</directory>
+        </testsuite>
     </testsuites>
     <source>
         <include>

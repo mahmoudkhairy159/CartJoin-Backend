@@ -557,3 +557,7 @@ controllers/services.
 ## Tenancy Ownership (Feature 077)
 
 `tenants` is `ROOT`; settings, branches, and branch addresses are `T`; translations and branch-vendor access are `P→T`/pivot. Tenant admins, addresses, and roles are `T`; their translations and actor-child records remain parent-linked or explicitly documented `T?` where no direct tenant column exists.
+
+## Store/Marketplace roadmap integration — 18 November 2026
+
+The canonical commerce policy and versioned subscription entitlements now apply to new sales and capacity writes. Existing servicing and tenant-private records remain available under their existing permissions. See [Subscription and onboarding](subscription.md) for the implemented state machine, quota counts, exception recovery and test-only provider boundary.

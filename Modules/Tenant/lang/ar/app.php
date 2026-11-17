@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 return [
+    'commerce' => ['downgrade-blocked' => 'يجب تسوية التزامات البائعين قبل التحويل إلى وضع المتجر', 'marketplace-required' => 'يتطلب هذا العرض وضع السوق وبائعًا نشطًا معتمدًا'],
 
     'admin' => [
         'tenants' => [

@@ -183,3 +183,7 @@ Cache invalidation races on multi-instance deploys (use cache tags or versioned 
 ## Tenancy Ownership (Feature 077)
 
 Feature flags and platform settings remain `T?`: a nullable tenant means a platform default and therefore these models never receive the tenancy trait.
+
+## Store/Marketplace roadmap integration — 18 November 2026
+
+The canonical commerce policy and versioned subscription entitlements now apply to new sales and capacity writes. Existing servicing and tenant-private records remain available under their existing permissions. See [Subscription and onboarding](subscription.md) for the implemented state machine, quota counts, exception recovery and test-only provider boundary.

@@ -17,7 +17,7 @@ return new class extends Migration
             $table->string('code')->unique(); // Client code
             $table->tinyInteger('type')->default(TenantTypeEnum::RETAILER)->index();
             $table->tinyInteger('is_active')->default(1)->index();
-            $table->string('email')->unique()->index();
+            $table->string('email')->nullable()->unique()->index();
             $table->string('phone')->unique()->index();
             $table->string('image')->nullable(); // logo
             // Add polymorphic audit columns

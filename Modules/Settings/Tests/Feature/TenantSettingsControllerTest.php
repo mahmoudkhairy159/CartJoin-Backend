@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Modules\Settings\Tests\Feature;
 
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Auth;
 use Modules\Admin\App\Models\Admin;
 use Modules\Admin\App\Models\Role;
 use Modules\Currency\App\Models\Currency;
@@ -115,12 +116,14 @@ class TenantSettingsControllerTest extends TestCase
             'permissions' => ['settings.show', 'settings.manage'],
         ]);
         $this->adminA->update(['role_id' => $role->id]);
+        $this->adminA->refresh();
         $active = Currency::factory()->create(['code' => 'QXA']);
         Currency::factory()->inactive()->create(['code' => 'QXB']);
         Currency::factory()->create(['code' => 'ZZA']);
 
-        $this->actingAs($this->adminA, 'tenant-api')
-            ->getJson('/api/tenant/v1/settings/currencies?search=QX')
+        $token = Auth::guard('tenant-api')->login($this->adminA->fresh());
+        Auth::forgetGuards();
+        $this->getJson('/api/tenant/v1/settings/currencies?search=QX', ['Authorization' => 'Bearer '.$token])
             ->assertOk()
             ->assertJsonCount(1, 'data.data')
             ->assertJsonPath('data.data.0.id', $active->id)
