@@ -21,7 +21,7 @@ use Modules\Vendor\App\resources\User\VendorAddress\VendorAddressResource;
  * Every read requires the address's vendor to be active AND approved for the
  * resolved tenant (TENANCY-001), and the address itself to be tenant-agnostic
  * or explicitly scoped to that tenant (TENANCY-002's rule, reused here).
- * Authenticated users only — no permission middleware.
+ * Public for guests (storefront browsing) — no permission middleware.
  */
 class VendorAddressController extends Controller
 {
@@ -36,7 +36,8 @@ class VendorAddressController extends Controller
 
         Auth::setDefaultDriver($this->guard);
 
-        $this->middleware('auth:'.$this->guard);
+        // No auth middleware — vendor pickup/branch addresses are part of the
+        // public maker page guests browse (matching VendorController).
     }
 
     public function index(Request $request): JsonResponse
