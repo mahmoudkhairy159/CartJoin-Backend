@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Auth\App\Http\Controllers\User;
 
+use App\Exceptions\Tenancy\TenantNotResolvable;
 use App\Http\Controllers\Controller;
 use App\Traits\ApiResponseTrait;
 use Exception;
@@ -48,6 +49,8 @@ class AuthController extends Controller
                 // session (sign in again).
                 'refresh_expires_in_minutes' => $loginData['refresh_expires_in_minutes'],
             ], __('auth::app.user.login.success'), 200);
+        } catch (TenantNotResolvable $e) {
+            throw $e;
         } catch (Exception $e) {
             return match ($e->getCode()) {
                 // API-001 — normalized to 401 across all four guards; Tenant
@@ -70,6 +73,8 @@ class AuthController extends Controller
             $this->authService->logout();
 
             return $this->messageResponse(__('auth::app.user.logout.success'), true);
+        } catch (TenantNotResolvable $e) {
+            throw $e;
         } catch (Exception $e) {
             return $this->errorResponse([], __('basemodule::app.something-went-wrong'), 500);
         }
@@ -84,6 +89,8 @@ class AuthController extends Controller
                 __('auth::app.user.token.refresh_success'),
                 200
             );
+        } catch (TenantNotResolvable $e) {
+            throw $e;
         } catch (Exception $e) {
             // SEC-011 — an unusable or revoked token is a 401, not a server
             // fault: the client distinguishes "renew failed, sign in again"
@@ -103,6 +110,8 @@ class AuthController extends Controller
             $this->authService->setFcmToken($request->validated());
 
             return $this->messageResponse(__('auth::app.user.fcm-token.updated-successfully'), true, 201);
+        } catch (TenantNotResolvable $e) {
+            throw $e;
         } catch (Exception $e) {
             return $this->errorResponse([], __('basemodule::app.something-went-wrong'), 500);
         }
@@ -118,6 +127,8 @@ class AuthController extends Controller
             return $deleted
                 ? $this->messageResponse(__('auth::app.user.account.delete-successfully'), true)
                 : $this->messageResponse(__('auth::app.user.account.delete-failed'), false, 400);
+        } catch (TenantNotResolvable $e) {
+            throw $e;
         } catch (Exception $e) {
             return $this->errorResponse([], __('basemodule::app.something-went-wrong'), 500);
         }

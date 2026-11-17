@@ -24,6 +24,8 @@ final class ImportTenantUsersJob implements ShouldQueue
 
     public int $tries = 2;
 
+    private bool $globalIdentityImportAuthorized = false;
+
     public function __construct(
         private readonly string $filePath,
         private readonly int $chunkSize,
@@ -31,12 +33,17 @@ final class ImportTenantUsersJob implements ShouldQueue
         public readonly int $tenantId,
         private readonly bool $override = true,
         private readonly bool $filterRowsByTenantColumn = false,
+        bool $globalIdentityImportAuthorized = false,
     ) {
+        $this->globalIdentityImportAuthorized = $globalIdentityImportAuthorized;
         $this->onQueue('imports');
     }
 
     public function handle(): void
     {
+        if (! $this->globalIdentityImportAuthorized) {
+            throw new \RuntimeException('Tenant jobs cannot modify global customer credentials. Requeue an authorized platform import.');
+        }
         if (! Storage::disk('local')->exists($this->filePath)) {
             throw new Exception("Import file not found: {$this->filePath}");
         }

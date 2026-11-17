@@ -36,8 +36,8 @@ final class CrossModuleIsolationTest extends TestCase
                 ['id' => 7712, 'tenant_id' => $second->id, 'user_id' => 999002, 'currency_id' => 999001],
             ]);
             DB::table('orders')->insert([
-                ['id' => 7721, 'tenant_id' => $first->id, 'order_number' => 'TENANT-A', 'currency_id' => 999001],
-                ['id' => 7722, 'tenant_id' => $second->id, 'order_number' => 'TENANT-B', 'currency_id' => 999001],
+                ['id' => 7721, 'tenant_id' => $first->id, 'order_number' => 'TENANT-A', 'currency_id' => 999001, 'payable_total' => '0.00'],
+                ['id' => 7722, 'tenant_id' => $second->id, 'order_number' => 'TENANT-B', 'currency_id' => 999001, 'payable_total' => '0.00'],
             ]);
         } finally {
             Schema::enableForeignKeyConstraints();

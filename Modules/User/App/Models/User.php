@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\User\App\Models;
 
-use App\Models\Concerns\BelongsToCurrentTenant;
+use App\Contracts\Tenancy\TenantContextInterface;
 use App\Scopes\NotSelfDeletedScope;
 use App\Traits\HasActiveScope;
 use App\Traits\HasTokenVersion;
@@ -26,7 +26,6 @@ use PHPOpenSourceSaver\JWTAuth\Contracts\JWTSubject;
 
 class User extends Authenticatable implements JWTSubject
 {
-    use BelongsToCurrentTenant;
     use Filterable,
         HasActiveScope,
         HasFactory,
@@ -147,6 +146,28 @@ class User extends Authenticatable implements JWTSubject
     }
 
     /**************************** Relationships  *************************************************/
+
+    public function tenantCustomers(): HasMany
+    {
+        return $this->hasMany(TenantCustomer::class);
+    }
+
+    public function currentStoreRelationship(): ?TenantCustomer
+    {
+        $tenantId = app(TenantContextInterface::class)->id();
+
+        return $tenantId === null ? null : $this->tenantCustomers()->where('tenant_id', $tenantId)->first();
+    }
+
+    public function getDefaultShippingAddressIdAttribute(): ?int
+    {
+        return $this->currentStoreRelationship()?->default_shipping_address_id;
+    }
+
+    public function getDefaultBillingAddressIdAttribute(): ?int
+    {
+        return $this->currentStoreRelationship()?->default_billing_address_id;
+    }
 
     public function addresses(): HasMany
     {

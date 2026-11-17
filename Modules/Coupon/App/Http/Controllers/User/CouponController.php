@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Coupon\App\Http\Controllers\User;
 
+use App\Contracts\Tenancy\TenantContextInterface;
 use App\Http\Controllers\Controller;
 use App\Traits\ApiResponseTrait;
 use Illuminate\Http\JsonResponse;
@@ -38,7 +39,7 @@ class CouponController extends Controller
     {
         try {
             $user = Auth::guard('user-api')->user();
-            $tenantId = $user?->tenant_id;
+            $tenantId = app(TenantContextInterface::class)->id();
 
             if ($tenantId === null) {
                 return $this->errorResponse([], __('coupon::app.coupons.not-found'), 404);

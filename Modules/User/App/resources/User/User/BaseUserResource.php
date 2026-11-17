@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\User\App\resources\User\User;
 
+use App\Contracts\Tenancy\TenantContextInterface;
 use Illuminate\Http\Resources\Json\JsonResource;
 
 class BaseUserResource extends JsonResource
@@ -22,6 +23,9 @@ class BaseUserResource extends JsonResource
             'is_active' => $this->is_active,
             'blocked' => $this->blocked,
             'tenant_id' => $this->tenant_id,
+            'active_tenant_id' => app(TenantContextInterface::class)->id(),
+            'default_shipping_address_id' => $this->default_shipping_address_id,
+            'default_billing_address_id' => $this->default_billing_address_id,
             'must_change_password' => $this->must_change_password,
             'deleted_by_user_at' => $this->deleted_by_user_at,
             'login_attempts' => $this->login_attempts,

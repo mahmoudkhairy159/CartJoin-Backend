@@ -7,6 +7,7 @@ namespace Modules\User\Tests\Feature;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Modules\Tenant\App\Models\Tenant;
 use Modules\User\App\Enums\UserAddressType;
+use Modules\User\App\Models\TenantCustomer;
 use Modules\User\App\Models\User;
 use Modules\User\App\Models\UserAddress;
 use Tests\TestCase;
@@ -45,6 +46,7 @@ class UserAddressControllerTest extends TestCase
         ]);
 
         $this->owner = $this->createUser('owner', '+2020000001', 'owner@example.test');
+        $this->withHeader('X-Tenant-ID', (string) $this->tenant->id);
     }
 
     // ------------------------------------------------------------------
@@ -194,7 +196,7 @@ class UserAddressControllerTest extends TestCase
             ->postJson('/api/user/v1/me/addresses/'.$mine->id.'/set-default-shipping');
 
         $response->assertOk();
-        $this->assertSame($mine->id, (int) $this->owner->fresh()->default_shipping_address_id);
+        $this->assertSame($mine->id, (int) $this->localDefaults()->default_shipping_address_id);
     }
 
     public function test_set_default_billing_updates_user_pointer(): void
@@ -205,7 +207,7 @@ class UserAddressControllerTest extends TestCase
             ->postJson('/api/user/v1/me/addresses/'.$mine->id.'/set-default-billing');
 
         $response->assertOk();
-        $this->assertSame($mine->id, (int) $this->owner->fresh()->default_billing_address_id);
+        $this->assertSame($mine->id, (int) $this->localDefaults()->default_billing_address_id);
     }
 
     public function test_set_default_on_foreign_address_returns_404(): void
@@ -217,7 +219,7 @@ class UserAddressControllerTest extends TestCase
             ->postJson('/api/user/v1/me/addresses/'.$theirs->id.'/set-default-shipping');
 
         $response->assertNotFound();
-        $this->assertNull($this->owner->fresh()->default_shipping_address_id);
+        $this->assertNull($this->localDefaults()->default_shipping_address_id);
     }
 
     // ------------------------------------------------------------------
@@ -227,34 +229,34 @@ class UserAddressControllerTest extends TestCase
     public function test_deleting_default_shipping_address_clears_pointer(): void
     {
         $mine = $this->createAddress($this->owner, 'Default Then Deleted');
-        $this->owner->update(['default_shipping_address_id' => $mine->id]);
-        $this->assertSame($mine->id, (int) $this->owner->fresh()->default_shipping_address_id);
+        $this->localDefaults()->update(['default_shipping_address_id' => $mine->id]);
+        $this->assertSame($mine->id, (int) $this->localDefaults()->default_shipping_address_id);
 
         $response = $this->actingAs($this->owner, 'user-api')
             ->deleteJson('/api/user/v1/me/addresses/'.$mine->id);
 
         $response->assertOk();
         $this->assertDatabaseMissing('user_addresses', ['id' => $mine->id]);
-        $this->assertNull($this->owner->fresh()->default_shipping_address_id);
+        $this->assertNull($this->localDefaults()->default_shipping_address_id);
     }
 
     public function test_deleting_default_billing_address_clears_pointer(): void
     {
         $mine = $this->createAddress($this->owner, 'Billing Then Deleted');
-        $this->owner->update(['default_billing_address_id' => $mine->id]);
+        $this->localDefaults()->update(['default_billing_address_id' => $mine->id]);
 
         $response = $this->actingAs($this->owner, 'user-api')
             ->deleteJson('/api/user/v1/me/addresses/'.$mine->id);
 
         $response->assertOk();
-        $this->assertNull($this->owner->fresh()->default_billing_address_id);
+        $this->assertNull($this->localDefaults()->default_billing_address_id);
     }
 
     public function test_deleting_non_default_address_leaves_pointers_intact(): void
     {
         $default = $this->createAddress($this->owner, 'Kept Default');
         $other = $this->createAddress($this->owner, 'Deleted Other');
-        $this->owner->update([
+        $this->localDefaults()->update([
             'default_shipping_address_id' => $default->id,
             'default_billing_address_id' => $default->id,
         ]);
@@ -263,7 +265,7 @@ class UserAddressControllerTest extends TestCase
             ->deleteJson('/api/user/v1/me/addresses/'.$other->id);
 
         $response->assertOk();
-        $fresh = $this->owner->fresh();
+        $fresh = $this->localDefaults();
         $this->assertSame($default->id, (int) $fresh->default_shipping_address_id);
         $this->assertSame($default->id, (int) $fresh->default_billing_address_id);
     }
@@ -294,5 +296,10 @@ class UserAddressControllerTest extends TestCase
             'label' => $label,
             'address' => $label.' Address',
         ]);
+    }
+
+    private function localDefaults(): TenantCustomer
+    {
+        return TenantCustomer::query()->where('tenant_id', $this->tenant->id)->where('user_id', $this->owner->id)->firstOrFail();
     }
 }

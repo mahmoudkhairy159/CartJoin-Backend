@@ -68,7 +68,7 @@ class UserAddress extends Model
      */
     public function setAsDefaultShipping(): void
     {
-        $this->user?->update(['default_shipping_address_id' => $this->id]);
+        TenantCustomer::query()->where('tenant_id', $this->tenant_id)->where('user_id', $this->user_id)->update(['default_shipping_address_id' => $this->id]);
     }
 
     /**
@@ -77,6 +77,6 @@ class UserAddress extends Model
      */
     public function setAsDefaultBilling(): void
     {
-        $this->user?->update(['default_billing_address_id' => $this->id]);
+        TenantCustomer::query()->where('tenant_id', $this->tenant_id)->where('user_id', $this->user_id)->update(['default_billing_address_id' => $this->id]);
     }
 }

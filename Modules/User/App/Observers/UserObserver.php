@@ -4,9 +4,13 @@ declare(strict_types=1);
 
 namespace Modules\User\App\Observers;
 
+use App\Contracts\Tenancy\TenantContextInterface;
 use App\Support\PhoneNormalizer;
+use Illuminate\Validation\ValidationException;
 use Modules\User\App\Models\User;
+use Modules\User\App\Repositories\TenantCustomerRepository;
 use Modules\User\App\Repositories\UserRepository;
+use Modules\User\App\Rules\GlobalCustomerIdentity;
 
 class UserObserver
 {
@@ -21,6 +25,19 @@ class UserObserver
         }
 
         $this->normalizePhone($user);
+        $this->validateIdentities($user);
+    }
+
+    public function created(User $user): void
+    {
+        if ($user->tenant_id !== null && ! $user->is_guest) {
+            app(TenantContextInterface::class)->central(function () use ($user): void {
+                $relationship = app(TenantCustomerRepository::class)->ensureRelationship((int) $user->tenant_id, (int) $user->id);
+                if ($relationship->wasRecentlyCreated && $user->wasRecentlyCreated) {
+                    $relationship->forceFill(['created_at' => $user->created_at, 'updated_at' => $user->updated_at])->save();
+                }
+            });
+        }
     }
 
     public function updating(User $user): void
@@ -31,6 +48,26 @@ class UserObserver
 
         if ($user->isDirty('phone')) {
             $this->normalizePhone($user);
+        }
+        if ($user->isDirty(['email', 'username', 'phone', 'normalized_phone'])) {
+            $this->validateIdentities($user);
+        }
+    }
+
+    public function updated(User $user): void
+    {
+        if ($user->wasChanged('is_guest') && ! $user->is_guest) {
+            $this->created($user);
+        }
+    }
+
+    private function validateIdentities(User $user): void
+    {
+        $rule = new GlobalCustomerIdentity($user->exists ? (int) $user->id : null);
+        foreach (['email', 'username', 'phone', 'normalized_phone'] as $field) {
+            $rule->validate($field, $user->getAttribute($field), function ($message) use ($field): void {
+                throw ValidationException::withMessages([$field => $message]);
+            });
         }
     }
 

@@ -100,15 +100,16 @@ class PriceListService extends BaseService implements PriceListServiceInterface
                 $price = (string) ($item['price'] ?? '0.00');
                 $minQuantity = isset($item['min_quantity']) ? (int) $item['min_quantity'] : 1;
 
-                DB::table('price_list_items')->updateOrInsert(
-                    ['price_list_id' => $list->id, 'variant_id' => $variantId],
+                DB::table('price_list_items')->upsert([
                     [
+                        'price_list_id' => $list->id,
+                        'variant_id' => $variantId,
                         'price' => $price,
                         'min_quantity' => $minQuantity,
+                        'created_at' => $now,
                         'updated_at' => $now,
-                        'created_at' => DB::raw('COALESCE(created_at, '.$now->format('\'Y-m-d H:i:s\'').')'),
                     ],
-                );
+                ], ['price_list_id', 'variant_id'], ['price', 'min_quantity', 'updated_at']);
             }
         });
     }

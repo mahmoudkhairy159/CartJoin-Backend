@@ -7,6 +7,7 @@ namespace Modules\User\App\Http\Requests\Tenant\User;
 use App\Contracts\Tenancy\TenantContextInterface;
 use Illuminate\Validation\Rule;
 use Modules\BaseModule\App\Http\Requests\BaseFormRequest;
+use Modules\User\App\Rules\GlobalCustomerIdentity;
 
 class StoreUserRequest extends BaseFormRequest
 {
@@ -19,21 +20,15 @@ class StoreUserRequest extends BaseFormRequest
 
         return [
             'name' => ['required', 'string', 'min:6', 'max:256'],
-            'username' => ['nullable', 'string', 'min:6', 'max:256', Rule::unique('users', 'username')->where('tenant_id', $tenantId)],
-            'email' => ['nullable', 'email', Rule::unique('users', 'email')->where('tenant_id', $tenantId)],
+            'username' => ['nullable', 'string', 'min:6', 'max:256', Rule::unique('users', 'username'), new GlobalCustomerIdentity],
+            'email' => ['nullable', 'email', Rule::unique('users', 'email'), new GlobalCustomerIdentity],
             'phone' => [
                 'required',
                 'regex:/^\+\d{10,15}$/',
-                Rule::unique('users', 'phone')->where('tenant_id', $tenantId),
+                Rule::unique('users', 'phone'), new GlobalCustomerIdentity,
             ],
-            'password' => [
-                'required',
-                'string',
-                'min:8',
-                'max:256',
-                'confirmed',
-                'regex:/^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[\W_]).+$/',
-            ],
+            'password' => ['prohibited'],
+            'password_confirmation' => ['prohibited'],
             'is_active' => ['required', 'integer', 'in:0,1'],
             'blocked' => ['required', 'integer', 'in:0,1'],
             'image' => ['nullable', 'file', 'mimes:jpg,jpeg,png,gif', 'max:10240'],

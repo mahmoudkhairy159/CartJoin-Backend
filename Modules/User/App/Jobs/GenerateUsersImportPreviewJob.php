@@ -63,6 +63,14 @@ final class GenerateUsersImportPreviewJob implements RunsWithoutTenancy, ShouldQ
             return;
         }
 
+        if ($job->requester_guard === 'tenant-api') {
+            $job->update(['status' => UserExportJobStatus::FAILED->value, 'failure_code' => 'central_identity_restricted',
+                'error_message' => 'Customer identity imports are platform-only.']);
+            Storage::disk('local')->delete($this->filePath);
+
+            return;
+        }
+
         try {
             if (! Storage::disk('local')->exists($this->filePath)) {
                 throw new \RuntimeException("Import file not found: {$this->filePath}");

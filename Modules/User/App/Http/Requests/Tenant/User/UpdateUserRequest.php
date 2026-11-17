@@ -4,50 +4,19 @@ declare(strict_types=1);
 
 namespace Modules\User\App\Http\Requests\Tenant\User;
 
-use App\Contracts\Tenancy\TenantContextInterface;
-use Illuminate\Validation\Rule;
 use Modules\BaseModule\App\Http\Requests\BaseFormRequest;
 
 class UpdateUserRequest extends BaseFormRequest
 {
-    /**
-     * Get the validation rules that apply to the request.
-     */
     public function rules(): array
     {
-        $userId = $this->route('id') ?? $this->route('user');
-        $tenantId = app(TenantContextInterface::class)->id();
-
         return [
-            'name' => ['nullable', 'string', 'min:3', 'max:255'],
-            //   'username' => ['required', 'string', 'min:3', 'max:255', 'unique:users,username,' . $userId],
-            'email' => ['sometimes', 'nullable', 'email', 'max:255', Rule::unique('users', 'email')->where('tenant_id', $tenantId)->ignore($userId)],
-            'phone' => [
-                'required',
-                'regex:/^\+\d{10,15}$/',
-                Rule::unique('users', 'phone')->where('tenant_id', $tenantId)->ignore($userId),
-            ],
-            'password' => [
-                'nullable',
-                'string',
-                'min:8',
-                'max:256',
-                'confirmed',
-                'regex:/^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[\W_]).+$/',
-            ],
             'is_active' => ['required', 'integer', 'in:0,1'],
             'blocked' => ['required', 'integer', 'in:0,1'],
-            'image' => ['nullable', 'file', 'mimes:jpg,jpeg,png,gif', 'max:10240'],
+            'name' => ['prohibited'], 'username' => ['prohibited'],
+            'email' => ['prohibited'], 'phone' => ['prohibited'],
+            'password' => ['prohibited'], 'password_confirmation' => ['prohibited'],
+            'tenant_id' => ['prohibited'], 'image' => ['prohibited'],
         ];
-    }
-
-    /**
-     * Prepare data for validation
-     */
-    protected function prepareForValidation(): void
-    {
-        $this->merge([
-            'tenant_id' => app(TenantContextInterface::class)->id(),
-        ]);
     }
 }

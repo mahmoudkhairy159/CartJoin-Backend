@@ -15,9 +15,9 @@ final class TenantCustomer extends Model
 
     protected $attributes = ['is_active' => 1, 'blocked' => 0];
 
-    protected $fillable = ['tenant_id', 'user_id', 'is_active', 'blocked'];
+    protected $fillable = ['tenant_id', 'user_id', 'is_active', 'blocked', 'default_shipping_address_id', 'default_billing_address_id'];
 
-    protected $casts = ['is_active' => 'integer', 'blocked' => 'integer'];
+    protected $casts = ['is_active' => 'integer', 'blocked' => 'integer', 'default_shipping_address_id' => 'integer', 'default_billing_address_id' => 'integer'];
 
     public function user(): BelongsTo
     {

@@ -14,6 +14,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Log;
 use Modules\Tenant\App\Models\Tenant;
+use Modules\User\App\Contracts\TenantCustomerServiceInterface;
 use Symfony\Component\HttpFoundation\Response;
 
 final readonly class InitializeCurrentTenant
@@ -33,7 +34,7 @@ final readonly class InitializeCurrentTenant
 
         // Emergency rollback is a true bypass. When enabled there is one
         // canonical path only: resolve, enforce policy, then initialize.
-        if (! (bool) config('tenancy.enabled', false)) {
+        if (! (bool) config('tenancy.enabled', false) && ! in_array($surface, [Surface::CUSTOMER, Surface::TENANT_ADMIN], true)) {
             return $next($request);
         }
 
@@ -47,6 +48,10 @@ final readonly class InitializeCurrentTenant
         ]);
 
         $this->context->initialize($tenant, $surface, $origin);
+        if ($surface === Surface::CUSTOMER) {
+            app(TenantCustomerServiceInterface::class)
+                ->ensureRelationship(Auth::guard('user-api')->user());
+        }
 
         return $next($request);
     }
@@ -79,14 +84,7 @@ final readonly class InitializeCurrentTenant
 
     private function resolveCustomerTenant(Request $request, ?string $routeName): Tenant
     {
-        $claimTenantId = (int) Auth::guard('user-api')->user()?->tenant_id;
-        $header = $request->header('X-Tenant-ID');
-
-        if ($header !== null && (! is_string($header) || ! ctype_digit($header) || (int) $header !== $claimTenantId)) {
-            throw new TenantNotResolvable;
-        }
-
-        return $this->context->resolve($claimTenantId, Surface::CUSTOMER, $routeName);
+        return $this->storefrontResolver->resolveTenant($request);
     }
 
     private function surface(Request $request): Surface

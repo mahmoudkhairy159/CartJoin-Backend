@@ -83,9 +83,10 @@ class DashboardRepository extends CustomBaseRepository
             // Average order value. `bcdiv` keeps it a string; a zero divisor is
             // "no orders", not an error, so it answers '0.00'.
             'aov' => $paidOrders > 0 ? bcdiv($paidRevenue, (string) $paidOrders, 2) : '0.00',
-            'new_customers' => DB::table('users')->where('tenant_id', $tenantId)
+            'new_customers' => DB::table('tenant_customers')->where('tenant_id', $tenantId)
                 ->where('created_at', '>=', $from)->count(),
-            'customers' => DB::table('users')->where('tenant_id', $tenantId)->count(),
+            'customers' => DB::table('tenant_customers')->where('tenant_id', $tenantId)->count(),
+            'first_registration_customers' => DB::table('users')->where('tenant_id', $tenantId)->where('is_guest', 0)->count(),
             'failed_payments' => DB::table('payments')->where('tenant_id', $tenantId)
                 ->where('status', 'failed')->where('created_at', '>=', $from)->count(),
             'pending_returns' => DB::table('return_requests')->where('tenant_id', $tenantId)
@@ -664,8 +665,11 @@ class DashboardRepository extends CustomBaseRepository
         $scope = $this->tenantScope($tenantId);
 
         return [
-            'users' => DB::table('users')->tap($scope)->count(),
-            'new_users' => DB::table('users')->tap($scope)->where('created_at', '>=', $this->periodStart($period))->count(),
+            'users' => $tenantId === null ? DB::table('users')->where('is_guest', 0)->count() : DB::table('tenant_customers')->where('tenant_id', $tenantId)->count(),
+            'new_users' => $tenantId === null
+                ? DB::table('users')->where('is_guest', 0)->where('created_at', '>=', $this->periodStart($period))->count()
+                : DB::table('tenant_customers')->where('tenant_id', $tenantId)->where('created_at', '>=', $this->periodStart($period))->count(),
+            'first_registration_customers' => DB::table('users')->where('is_guest', 0)->tap($scope)->count(),
             'active_tenants' => DB::table('tenants')->when($tenantId, fn ($q, $id) => $q->where('id', $id))->where('is_active', 1)->count(),
             'active_vendors' => $tenantId === null
                 ? DB::table('vendors')->where('is_active', 1)->count()

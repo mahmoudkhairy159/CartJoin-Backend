@@ -4,11 +4,13 @@ declare(strict_types=1);
 
 namespace Modules\User\App\Services;
 
+use App\Contracts\Tenancy\TenantContextInterface;
 use Exception;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\DB;
 use Modules\User\App\Contracts\UserAddressServiceInterface;
+use Modules\User\App\Models\TenantCustomer;
 use Modules\User\App\Models\User;
 use Modules\User\App\Models\UserAddress;
 use Modules\User\App\Repositories\UserAddressRepository;
@@ -71,7 +73,7 @@ class UserAddressService implements UserAddressServiceInterface
         }
 
         $data['user_id'] = $userId;
-        $data['tenant_id'] = $user->tenant_id;
+        $data['tenant_id'] = app(TenantContextInterface::class)->id();
 
         $created = $this->userAddressRepository->createOne($data);
 
@@ -132,7 +134,7 @@ class UserAddressService implements UserAddressServiceInterface
             }
 
             if ($clears) {
-                $user->update($clears);
+                TenantCustomer::query()->where('tenant_id', $address->tenant_id)->where('user_id', $userId)->update($clears);
             }
 
             return true;

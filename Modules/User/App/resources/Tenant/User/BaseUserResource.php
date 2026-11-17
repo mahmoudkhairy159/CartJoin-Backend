@@ -13,36 +13,32 @@ class BaseUserResource extends JsonResource
      */
     public function toArray($request): array
     {
+        $relationship = $this->resource->currentStoreRelationship();
+
         return [
             'id' => $this->id,
             'name' => $this->name,
             'username' => $this->username,
             'phone' => $this->phone,
             'email' => $this->email,
-            'is_active' => $this->is_active,
-            'blocked' => $this->blocked,
-            'tenant_id' => $this->tenant_id,
+            'is_active' => $relationship?->is_active,
+            'blocked' => $relationship?->blocked,
+            'tenant_id' => null,
+            'relationship_tenant_id' => $relationship?->tenant_id,
 
             'deleted_by_user_at' => $this->deleted_by_user_at,
-            'login_attempts' => $this->login_attempts,
-            'last_failed_login_at' => $this->last_failed_login_at,
+            'login_attempts' => null,
+            'last_failed_login_at' => null,
             'verified_at' => $this->verified_at,
             'image_url' => $this->image_url,
             'preferable_language' => $this->preferable_language,
-            'dark_mode' => $this->dark_mode,
-            'registered_from' => $this->registered_from,
-            'created_at' => $this->created_at?->toISO8601String(),
+            'dark_mode' => null,
+            'registered_from' => null,
+            'created_at' => $relationship?->created_at?->toISO8601String(),
 
-            'updated_at' => $this->updated_at?->toISO8601String(),
-            'last_login_at' => $this->last_login_at,
-            'tenant' => $this->whenLoaded('tenant', function () {
-                return $this->tenant ? [
-                    'id' => $this->tenant->id,
-                    'name' => $this->tenant->name,
-                    'email' => $this->tenant->email,
-                    'image_url' => $this->tenant->image_url,
-                ] : null;
-            }),
+            'updated_at' => $relationship?->updated_at?->toISO8601String(),
+            'last_login_at' => null,
+            'tenant' => null,
         ];
     }
 }

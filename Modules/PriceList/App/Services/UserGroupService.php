@@ -77,10 +77,10 @@ class UserGroupService extends BaseService implements UserGroupServiceInterface
             return;
         }
 
-        $ownedUserIds = DB::table('users')
+        $ownedUserIds = DB::table('tenant_customers')
             ->where('tenant_id', $group->tenant_id)
-            ->whereIn('id', $userIds)
-            ->pluck('id')
+            ->whereIn('user_id', $userIds)
+            ->pluck('user_id')
             ->map(fn ($id): int => (int) $id)
             ->all();
 

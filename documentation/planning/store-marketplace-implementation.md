@@ -4,14 +4,14 @@ Date: 17 November 2026. Product roadmap: CartJoin-Client-Docs `/docs/en/roadmap`
 
 ## Confirmed product boundary
 
-Customers will be centralized: one credential account usable at every tenant without repeated registration. The central customer's `tenant_id` records first registration source for statistics only. Active storefront context and commerce ownership are independent. Current authentication still uses tenant-owned users; the foundation below does not claim that cutover is complete.
+Customers will be centralized: one credential account usable at every tenant without repeated registration. The central customer's `tenant_id` records first registration source for statistics only. Active storefront context and commerce ownership are independent. Central customer login is implemented in development; commerce remains store-private.
 
 The existing storefront is the tenant shop. A separate global marketing/subscription/discovery interface belongs to later roadmap phases. Checkout, invoices, money and vendor workspaces remain tenant-isolated. Development migrations and seeders may be revised directly under the owner's instruction; no reset/reseed of the working database was performed for this change.
 
 ## Implemented foundation
 
 - `users:audit-central-identity [--json]`: read-only console preflight across active, inactive and self-deleted customer identities. Excludes guest placeholders. Detects cross-store and cross-field collisions, noncanonical phone rows and missing identities. Outputs aggregate counts, never email, phone, password or tokens. No data mutation, automatic merging or global-login toggle. Exit 1 indicates data blockers; exit 0 means data checks passed, never authorization cutover approval.
-- `tenant_customers`: reversible module migration, unique tenant/customer pair, private local active/block state and no credentials. Tenant ownership has Eloquent scoping plus an explicit repository predicate. The relationship service derives the tenant exclusively from TenantContextInterface, creates idempotently and preserves local restrictions. Global blocked/deleted/inactive or guest actors are rejected. This service is preparation and is not connected to login yet.
+- `tenant_customers`: reversible module migration, unique tenant/customer pair, private local active/block state and no credentials. Tenant ownership has Eloquent scoping plus an explicit repository predicate. The relationship service derives the tenant exclusively from TenantContextInterface, creates idempotently and preserves local restrictions. Global blocked/deleted/inactive or guest actors are rejected. This service is connected to successful login and authorized customer requests.
 - User ORM updates reject registration-tenant reassignment. The platform-admin update request validates a changed registration store as 422 with English/Arabic copy. Existing origin remains in unchanged payloads.
 - Platform-admin customer edit disables the store picker and explains its fixed value in both languages. Creation remains unchanged.
 
@@ -45,3 +45,11 @@ Subsequent phases must update this register, the affected dashboard contract gui
 MySQL at 127.0.0.1:3306 became reachable during the work. Six pending migrations (five existing guest/phone updates plus the new relationship table) were applied successfully, without reset or reseed. The aggregate identity preflight completed: four customer accounts, zero collision groups, zero phone-normalization blockers and zero missing login identities. Authorization cutover is still false. The isolated preview SQLite audit also completed independently.
 
 Validation: 21 foundation tests passed (53 assertions); the earlier Auth/User suite run passed 86 tests (227 assertions, including the then-current 18 foundation tests). Six tenancy architecture/scoping/financial tests passed (12,262 assertions). Frontend baseline runs passed: admin 177, tenant 85, vendor 86, storefront 2; admin edit form subsequently passed 18 tests including the new safeguard. All four app TypeScript checks passed. Admin development build and browser checks verified the disabled store field and its actual English/Arabic text; tenant customers, vendor orders and storefront shop loaded without captured console errors. These checks do not establish readiness of unimplemented phases.
+
+## Central login delivery
+
+Global identity and local notification/default-address migrations are applied to development MySQL and the separate browser-preview SQLite database without reset/reseed. Same credentials work across stores; origin remains unchanged; local blocks do not revoke access elsewhere. Tenant identity editing/import is disabled, deletion revokes only local access, and verified guest claims preserve existing credentials.
+
+Broad regression: 280 passed plus one relationship timestamp failure, corrected and verified separately. Additional merchant access and guest ownership regression:24 passed/72 assertions. Admin customer frontend61tests pass. Tenant build and affected TypeScript checks pass. Four bilingual screenshots capture actual customer sign-in and tenant local access management. Final financial/tenant checks are recorded in progress.md. No live deployment.
+
+Remaining roadmap: canonical mode policy, versioned billing/onboarding with test adapters, Store/Marketplace readiness, consent-aware growth, separate private platform frontend and opt-in discovery. These are not yet declared complete.

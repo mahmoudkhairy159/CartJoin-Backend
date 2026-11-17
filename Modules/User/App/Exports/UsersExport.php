@@ -17,14 +17,14 @@ class UsersExport extends BaseExportFile
     {
         $repository = app(UserRepository::class);
 
-        return $repository->filter($this->filters)
+        return $repository->getAll($this->filters)
             ->select([
                 'id',
                 'name',
                 'username',
                 'email',
                 'phone',
-                'status',
+                'is_active',
                 'blocked',
                 'last_login_at',
                 'verified_at',
@@ -32,7 +32,7 @@ class UsersExport extends BaseExportFile
                 'created_at',
                 'updated_at',
             ])
-            ->with('tenant:id,email,phone')
+            ->when(! isset($this->filters['customerTenantId']), fn ($q) => $q->with('tenant:id,email,phone'))
             ->orderBy('id', 'desc');
     }
 
@@ -64,21 +64,24 @@ class UsersExport extends BaseExportFile
      */
     public function map($user): array
     {
+        $tenantId = $this->filters['customerTenantId'] ?? null;
+        $local = $tenantId ? $user->tenantCustomers()->where('tenant_id', $tenantId)->first() : null;
+
         return [
             $user->id,
             $user->name ?? 'N/A',
             $user->username,
             $user->email ?? 'N/A',
             $user->phone ?? 'N/A',
-            $user->is_active ? 'Active' : 'Inactive',
-            $user->blocked ? 'Yes' : 'No',
-            $user->last_login_at ? $this->formatDateTime($user->last_login_at) : 'Never',
+            ($local?->is_active ?? $user->is_active) ? 'Active' : 'Inactive',
+            ($local?->blocked ?? $user->blocked) ? 'Yes' : 'No',
+            $tenantId ? 'N/A' : ($user->last_login_at ? $this->formatDateTime($user->last_login_at) : 'Never'),
             $user->verified_at ? $this->formatDateTime($user->verified_at) : 'Not Verified',
-            $user->tenant->name ?? 'N/A',
-            $user->tenant->email ?? 'N/A',
-            $user->tenant->phone ?? 'N/A',
-            $this->formatDateTime($user->created_at),
-            $this->formatDateTime($user->updated_at),
+            $tenantId ? 'N/A' : ($user->tenant?->name ?? 'N/A'),
+            $tenantId ? 'N/A' : ($user->tenant?->email ?? 'N/A'),
+            $tenantId ? 'N/A' : ($user->tenant?->phone ?? 'N/A'),
+            $this->formatDateTime($local?->created_at ?? $user->created_at),
+            $this->formatDateTime($local?->updated_at ?? $user->updated_at),
         ];
     }
 }

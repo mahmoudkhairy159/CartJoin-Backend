@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 return [
     'users' => [
+        'store-access-revoked' => 'Customer access to this store was revoked. The shared account and purchase history are preserved.',
+        'central-import-restricted' => 'Customer identity imports are platform-admin operations. Tenant operators manage store relationships only.',
         'signup-origin-immutable' => 'The registration store cannot be changed after the customer is created.',
         'users' => 'Users',
         'show' => 'Show Users',

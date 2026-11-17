@@ -4,12 +4,12 @@ declare(strict_types=1);
 
 namespace Modules\User\Tests\Feature;
 
-use Modules\TenantAdmin\App\Models\TenantRole;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Modules\Admin\App\Models\Admin;
 use Modules\Admin\App\Models\Role;
 use Modules\Tenant\App\Models\Tenant;
 use Modules\TenantAdmin\App\Models\TenantAdmin;
+use Modules\TenantAdmin\App\Models\TenantRole;
 use Modules\User\App\Models\User;
 use Tests\TestCase;
 
@@ -45,6 +45,7 @@ class UserControllerTest extends TestCase
 
         $this->tenantA = $this->createTenant('Tenant A', '+2010000001', 'tenant-a@example.test');
         $this->tenantB = $this->createTenant('Tenant B', '+2010000002', 'tenant-b@example.test');
+        $this->withHeader('X-Tenant-ID', (string) $this->tenantA->id);
     }
 
     // ------------------------------------------------------------------
@@ -174,8 +175,6 @@ class UserControllerTest extends TestCase
                 'username' => 'tenant_created_user',
                 'email' => 'tenant-created@example.test',
                 'phone' => '+2011000005',
-                'password' => 'Secret-1!',
-                'password_confirmation' => 'Secret-1!',
                 'is_active' => 1,
                 'blocked' => 0,
             ]);
@@ -246,6 +245,25 @@ class UserControllerTest extends TestCase
             'password' => 'Secret-1!',
             'is_active' => 1,
         ]);
+    }
+
+    public function test_tenant_can_manage_local_access_but_cannot_change_global_identity(): void
+    {
+        $buyer = $this->createUser('shared_buyer', '+201122233344', 'shared@example.test', $this->tenantA);
+        $this->actingAs($this->tenantAdminFor($this->tenantA), 'tenant-api')
+            ->putJson('/api/tenant/v1/users/'.$buyer->id, ['name' => 'Merchant overwrite', 'phone' => '+201199999999', 'is_active' => 1, 'blocked' => 0])
+            ->assertUnprocessable()->assertJsonValidationErrors(['name', 'phone']);
+        $this->putJson('/api/tenant/v1/users/'.$buyer->id, ['is_active' => 1, 'blocked' => 1])->assertOk();
+        $this->assertSame(0, (int) $buyer->fresh()->blocked);
+        $this->assertDatabaseHas('tenant_customers', ['tenant_id' => $this->tenantA->id, 'user_id' => $buyer->id, 'blocked' => 1]);
+    }
+
+    public function test_tenant_delete_revokes_relationship_and_preserves_global_customer(): void
+    {
+        $buyer = $this->createUser('preserved_buyer', '+201122233345', 'preserved@example.test', $this->tenantA);
+        $this->actingAs($this->tenantAdminFor($this->tenantA), 'tenant-api')->deleteJson('/api/tenant/v1/users/'.$buyer->id)->assertOk();
+        $this->assertDatabaseHas('users', ['id' => $buyer->id, 'deleted_by_user_at' => null]);
+        $this->assertDatabaseHas('tenant_customers', ['tenant_id' => $this->tenantA->id, 'user_id' => $buyer->id, 'is_active' => 0, 'blocked' => 1]);
     }
 
     private function tenantAdminFor(Tenant $tenant): TenantAdmin

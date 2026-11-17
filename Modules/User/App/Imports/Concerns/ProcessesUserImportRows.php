@@ -484,7 +484,7 @@ trait ProcessesUserImportRows
         if (! empty($data['email'])) {
             $user = User::query()
                 ->where('email', $data['email'])
-                ->when($tenantId !== null, fn ($query) => $query->where('tenant_id', $tenantId))
+
                 ->first();
             if ($user) {
                 return $user;
@@ -494,7 +494,7 @@ trait ProcessesUserImportRows
         if (! empty($data['username'])) {
             return User::query()
                 ->where('username', $data['username'])
-                ->when($tenantId !== null, fn ($query) => $query->where('tenant_id', $tenantId))
+
                 ->first();
         }
 
@@ -507,14 +507,14 @@ trait ProcessesUserImportRows
             $data['phone'] = $data['normalized_phone'];
         }
 
-        $updateData = collect($data)->except(['password'])->toArray();
+        $updateData = collect($data)->except(['password', 'tenant_id', 'phone_verified_at'])->toArray();
 
         if ($this->shouldUpdatePassword($data['password'] ?? '')) {
             $updateData['password'] = $data['password'];
         }
 
-        if (! $user->phone_verified_at && ! empty($data['phone'])) {
-            $updateData['phone_verified_at'] = now();
+        if (! empty($updateData['phone']) && $updateData['phone'] !== $user->phone) {
+            $updateData['phone_verified_at'] = null;
         }
 
         $user->update($updateData);

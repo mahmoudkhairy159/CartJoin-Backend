@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Cart\App\Services;
 
+use App\Contracts\Tenancy\TenantContextInterface;
 use App\Support\CoreConfigValue;
 use App\Support\PhoneNormalizer;
 use Illuminate\Support\Facades\DB;
@@ -17,6 +18,7 @@ use Modules\Cart\App\Contracts\GuestShoppingServiceInterface;
 use Modules\Cart\App\Models\GuestShoppingSession;
 use Modules\Cart\App\Repositories\GuestShoppingRepository;
 use Modules\Storefront\App\Contracts\StorefrontSettingsServiceInterface;
+use Modules\User\App\Repositories\TenantCustomerRepository;
 use Modules\User\App\Repositories\UserRepository;
 
 class GuestShoppingService implements GuestShoppingServiceInterface
@@ -135,6 +137,9 @@ class GuestShoppingService implements GuestShoppingServiceInterface
                 $guest->update(['is_guest' => 0, 'phone' => $phone, 'normalized_phone' => $phone,
                     'phone_verified_at' => now(), 'verified_at' => now(), 'password' => $data['password']]);
             }
+            $account = $buyer ?? $guest;
+            app(TenantContextInterface::class)->central(fn () => app(TenantCustomerRepository::class)
+                ->ensureRelationship((int) $session->tenant_id, (int) $account->id));
             $this->sessions->revoke((int) $session->tenant_id, (int) $guest->id);
         });
     }

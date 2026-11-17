@@ -10,6 +10,17 @@
 **Layering**: `Controller → UserServiceInterface → UserService → UserRepository → User` (extends `BaseService` / `CustomBaseRepository` for shared CRUD, export/import, and query helpers).
 **Permissions**: platform RBAC in `config/acl.php` (`users.*`); tenant RBAC in `config/tenant_acl.php` (same keys, enforced via the `tenantPermission` middleware).
 
+
+## Central customer cutover — 17 November 2026
+
+Customer identity is global: one credential account works across eligible storefronts. `users.tenant_id` is immutable nullable first-registration attribution only; origin deletion sets it null and preserves the account. Never use signup origin for commerce scope. The global customer JWT identifies the person; every private request independently validates its trusted storefront and local relationship. Missing/conflicting context and local denial return 404. Automatic cross-domain browser SSO is not implemented.
+
+`tenant_customers` is unique per tenant/customer and holds local access state and default addresses. Login/authorized requests create it idempotently without resetting restrictions. Tenant operators change local flags only; deletion revokes local access while preserving identity and history. Merchant-created accounts require ownership-verified password setup. Tenant identity imports are prohibited; trusted platform imports preserve origin.
+
+Identity uniqueness and lookup are global. Ambiguity fails closed, provider sign-in requires an already-linked identity, and email matches never silently link credentials. Migration preflight rejects collisions without automatic merges. Verified guest claims reuse existing central accounts without changing credentials or origin.
+
+Commerce, addresses, wallet, rewards and groups remain tenant-owned. Notifications carry private tenant scope or explicitly global null scope; deleting a store deletes its private notifications. Lists, exports and acquisition metrics use store relationships; signup-origin metrics are separately named. This section supersedes older tenant-owned customer identity descriptions below. Staff and vendor guards are unchanged.
+
 ## Responsibility
 
 Provides the user account base: profile management, notification preferences, self-service address book (`user_addresses`), import/export, and account lifecycle management. **Authentication, registration, OTP, password reset, FCM-token registration, and social login are owned by the Auth module** (`Modules/Auth`) and operate on the `User` model defined here; the User module exposes no FCM route of its own (the dead `setFcmToken()` path was removed in `029-user-audit`).
@@ -322,6 +333,6 @@ POST             /api/tenant/v1/users/import/validate
 
 `users` and `user_addresses` are `T`; authentication providers, OTPs, and FCM tokens are `P→T` through their user parent.
 
-## Store/Marketplace foundation � 17 November 2026
+## Store/Marketplace foundation — 17 November 2026
 
 See [implementation status and cross-dashboard gaps](../planning/store-marketplace-implementation.md). Added tenant_customers relationship infrastructure, aggregate-only `users:audit-central-identity` CLI preflight, and immutable signup-tenant protection in ORM/admin validation. These do not enable centralized login yet. Current User scoping and commerce contracts remain active until the coordinated cutover.

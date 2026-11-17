@@ -108,7 +108,7 @@ class CartControllerTest extends TestCase
      * the only thing left to reject is the payload — an unknown variant is
      * still a 422 on `variant_id`, not a tenant error.
      */
-    public function test_store_without_a_tenant_header_still_validates_the_variant(): void
+    public function test_store_without_store_context_is_not_found(): void
     {
         $this
             ->actingAs($this->user, 'user-api')
@@ -116,33 +116,32 @@ class CartControllerTest extends TestCase
                 'variant_id' => 999,
                 'quantity' => 1,
             ])
-            ->assertStatus(422)
-            ->assertJsonValidationErrors('variant_id');
+            ->assertNotFound();
     }
 
-    public function test_apply_coupon_returns_422_when_tenant_header_missing(): void
+    public function test_apply_coupon_without_store_context_is_not_found(): void
     {
         $this
             ->actingAs($this->user, 'user-api')
             ->postJson('/api/user/v1/cart/coupon', ['code' => 'SAVE10'])
-            ->assertStatus(422)
+            ->assertNotFound()
             ->assertJsonStructure(['success', 'statusCode', 'message']);
     }
 
-    public function test_remove_coupon_without_a_tenant_header_uses_the_customers_own_tenant(): void
+    public function test_remove_coupon_without_store_context_does_not_use_signup_origin(): void
     {
         $this
             ->actingAs($this->user, 'user-api')
             ->deleteJson('/api/user/v1/cart/coupon')
-            ->assertOk();
+            ->assertNotFound();
     }
 
-    public function test_shipping_estimate_without_a_tenant_header_still_validates_the_address(): void
+    public function test_shipping_estimate_without_store_context_is_not_found(): void
     {
         $this
             ->actingAs($this->user, 'user-api')
             ->postJson('/api/user/v1/cart/shipping-estimate', ['address' => []])
-            ->assertStatus(422);
+            ->assertNotFound();
     }
 
     // ---------------------------------------------------------------
@@ -354,7 +353,7 @@ class CartControllerTest extends TestCase
     // 422 — query param tenant_id no longer resolves (header-only)
     // ---------------------------------------------------------------
 
-    public function test_store_returns_422_when_tenant_sent_as_query_param(): void
+    public function test_query_parameter_cannot_supply_missing_store_context(): void
     {
         $variant = $this->createActiveVariant($this->tenant->id);
 
@@ -364,7 +363,7 @@ class CartControllerTest extends TestCase
             ->postJson('/api/user/v1/cart/items?tenant_id='.$this->tenant->id, [
                 'variant_id' => $variant->id,
             ])
-            ->assertStatus(422);
+            ->assertNotFound();
     }
 
     /**
@@ -372,11 +371,11 @@ class CartControllerTest extends TestCase
      * ignored, and the customer's own tenant is used. The old expectation of
      * a 422 assumed the parameter was inspected at all.
      */
-    public function test_index_ignores_a_tenant_sent_as_a_query_param(): void
+    public function test_query_parameter_is_not_a_store_context(): void
     {
         $this
             ->actingAs($this->user, 'user-api')
             ->getJson('/api/user/v1/cart?tenant_id=999999')
-            ->assertOk();
+            ->assertNotFound();
     }
 }

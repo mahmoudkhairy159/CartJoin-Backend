@@ -19,3 +19,9 @@
 - MySQL restored on 3306. Reviewed pending migrations; prechecked staff phone collisions (none). Applied six pending migrations without reset/reseed. Live MySQL identity audit: four customer accounts, zero data blockers, authorization cutover still false. Preview SQLite data preflight also clean.
 - Expanded foundation suite: 21 passed / 53 assertions, including sanitized database failure. Six tenancy architecture/scoping/financial checks pass / 12,262 assertions.
 - Admin development build succeeds. Browser confirms store picker disabled with actual EN/AR text; captured both languages in docs. Tenant customer list, vendor orders and tenant storefront shop smoke checks pass with no captured console errors. Original admin English preference restored.
+
+- Implemented central identity cutover across auth/context/schema, tenant CRM, local defaults, notifications, reporting/groups/imports/exports and verified cross-store guest claims. MySQL and preview SQLite migrated without reset/reseed. Four registered candidates/zero audit blockers.
+- Broad regression280pass/one acquisition timestamp failure; fixed forceFill handling and focused regression passes. Added merchant-local edit/delete and global guest claim checks:24pass/72assertions. Final tenant/financial boundary run ongoing.
+- Admin customer frontend61tests pass; tenant build passes; affected TypeScript checks pass. Four EN/AR screenshots captured. Updated bilingual customer/roadmap guides.
+
+- Final boundary suite34pass/12,398assertions; legacy CrossModuleIsolation fixture lacked required payable_total and failed before scope assertions. Fixed fixture, rerun passes6assertions. Source policy still under active review; not full roadmap completion.

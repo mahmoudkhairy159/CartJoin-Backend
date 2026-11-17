@@ -10,6 +10,7 @@ use Modules\Dashboard\App\Repositories\DashboardRepository;
 use Modules\Order\App\Models\Order;
 use Modules\Order\App\Models\OrderItem;
 use Modules\Payment\App\Models\Payment;
+use Modules\User\App\Models\User;
 use Tests\TestCase;
 
 /**
@@ -256,7 +257,7 @@ class DashboardTenantSummaryTest extends TestCase
 
     private function customer(int $tenantId, string $username, $createdAt): void
     {
-        DB::table('users')->insert([
+        User::factory()->create([
             'tenant_id' => $tenantId,
             'username' => $username,
             'name' => $username,

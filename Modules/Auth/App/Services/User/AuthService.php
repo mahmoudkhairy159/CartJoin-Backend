@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace Modules\Auth\App\Services\User;
 
+use App\Contracts\Tenancy\TenantContextInterface;
+use App\Enums\Tenancy\Origin;
+use App\Enums\Tenancy\Surface;
 use App\Exceptions\Tenancy\TenantNotResolvable;
 use App\Services\Tenancy\StorefrontTenantResolver;
 use App\Support\CoreConfigValue;
@@ -12,11 +15,13 @@ use Carbon\Carbon;
 use Exception;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
 use Laravel\Socialite\Contracts\User as SocialiteUser;
 use Laravel\Socialite\Facades\Socialite;
 use Modules\Auth\App\Contracts\User\AuthServiceInterface;
 use Modules\Auth\App\Traits\IssuesJwtSessions;
+use Modules\User\App\Contracts\TenantCustomerServiceInterface;
 use Modules\User\App\Models\User;
 use Modules\User\App\Repositories\UserRepository;
 use PHPOpenSourceSaver\JWTAuth\Facades\JWTAuth;
@@ -46,12 +51,9 @@ class AuthService implements AuthServiceInterface
     /**
      * Authenticate a user and return token data.
      *
-     * TENANCY-001 — identity uniqueness is scoped to (tenant_id, identity),
-     * so login must resolve the trusted storefront tenant (header/subdomain)
-     * before any identity lookup, and every subsequent query/credential is
-     * scoped to that tenant. An unresolvable tenant fails the same way an
-     * unknown identity does — never a distinct error that would help an
-     * attacker enumerate tenant context.
+     * Resolve a trusted storefront independently of the global identity.
+     * The signup origin is attribution only. Local relationship restrictions
+     * are checked before issuing a global customer identity token.
      *
      * @throws Exception
      */
@@ -63,7 +65,8 @@ class AuthService implements AuthServiceInterface
         $dualLoginEnabled = CoreConfigValue::bool('auth_user_dual_login_enabled', (bool) config('user_auth.user.dual_login_enabled', true));
 
         try {
-            $tenantId = (int) $this->tenantResolver->resolveTenant(request())->getKey();
+            $tenant = $this->tenantResolver->resolveTenant(request());
+            $tenantId = (int) $tenant->getKey();
         } catch (TenantNotResolvable) {
             throw new Exception(__('auth::app.user.login.invalid_credentials'), 401);
         }
@@ -84,33 +87,19 @@ class AuthService implements AuthServiceInterface
             throw new Exception(__('auth::app.user.login.invalid_credentials'), 401);
         }
 
-        $authCredentials = ['password' => $credentials['password'], 'tenant_id' => $tenantId];
-
-        if ($phoneLoginEnabled && $normalizedPhone !== null) {
-            $authCredentials['phone'] = $normalizedPhone;
-        } else {
-            $authCredentials['email'] = $user->email;
-        }
-
-        if (! $jwtToken = Auth::guard($this->guard)->attempt($authCredentials)) {
+        if (! Hash::check((string) $credentials['password'], (string) $user->password)) {
             $this->handleFailedLogin($user);
             throw new Exception(__('auth::app.user.login.invalid_credentials'), 401);
         }
-
-        $this->validateUserStatus($user);
-
-        // SEC-001 — an account still pending password setup (e.g. a bulk
-        // import row that received a random one-time credential) cannot
-        // receive a normal session; it must complete the OTP-based
-        // forgot-password flow, which clears must_change_password.
+        if (! $user->is_active) {
+            throw new Exception(__('auth::app.user.login.account_inactive'), 403);
+        }
         if ($user->must_change_password) {
-            Auth::guard($this->guard)->logout();
-
-            // 428 Precondition Required — distinct from the 403 (account
-            // inactive) branch so the controller can map it to its own
-            // message instead of being conflated with account_inactive.
             throw new Exception(__('auth::app.user.login.password_setup_required'), 428);
         }
+        app(TenantContextInterface::class)->run($tenant, Surface::CUSTOMER, Origin::STOREFRONT_ADDRESS,
+            fn () => app(TenantCustomerServiceInterface::class)->ensureRelationship($user));
+        $jwtToken = Auth::guard($this->guard)->login($user);
 
         // Persist success-side counters only after every post-auth gate
         // passes — otherwise a 403/428 rejection would wipe failed-attempt
@@ -219,8 +208,10 @@ class AuthService implements AuthServiceInterface
         }
 
         $user = DB::transaction(function () use ($provider, $socialUser, $tenantId, $email) {
-            $user = $this->userRepository->findByProviderIdentity($provider, (string) $socialUser->getId(), $tenantId)
-                ?? $this->userRepository->findByEmailAndTenant($email, $tenantId);
+            $user = $this->userRepository->findByProviderIdentity($provider, (string) $socialUser->getId(), $tenantId);
+            if (! $user && $this->userRepository->findByEmailAndTenant($email, $tenantId)) {
+                throw new Exception('Sign in to the existing account before linking a new provider.', 422);
+            }
 
             if (! $user) {
                 $user = $this->userRepository->createOne([
@@ -248,6 +239,8 @@ class AuthService implements AuthServiceInterface
 
         $this->assertSocialUserEligible($user);
 
+        app(TenantContextInterface::class)->run($tenant, Surface::CUSTOMER, Origin::STOREFRONT_ADDRESS,
+            fn () => app(TenantCustomerServiceInterface::class)->ensureRelationship($user));
         $jwtToken = JWTAuth::fromUser($user);
 
         return [

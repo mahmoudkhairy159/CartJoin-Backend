@@ -1,7 +1,10 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Modules\Notification\App\Models;
 
+use App\Contracts\Tenancy\TenantContextInterface;
 use Astrotomic\Translatable\Translatable;
 use EloquentFilter\Filterable;
 use Illuminate\Database\Eloquent\Builder;
@@ -68,6 +71,7 @@ class Notification extends Model
 
     // The user can be a customer, admin, or tenant admin.
     protected $fillable = [
+        'tenant_id',
         'topic_id',
         'user_id',
         'user_type',
@@ -93,6 +97,15 @@ class Notification extends Model
     /**
      * Get the topic this notification was sent to
      */
+    protected static function booted(): void
+    {
+        static::creating(function (self $notification): void {
+            if ($notification->tenant_id === null && app(TenantContextInterface::class)->id() !== null) {
+                $notification->tenant_id = app(TenantContextInterface::class)->id();
+            }
+        });
+    }
+
     public function topic(): BelongsTo
     {
         return $this->belongsTo(NotificationTopic::class, 'topic_id');

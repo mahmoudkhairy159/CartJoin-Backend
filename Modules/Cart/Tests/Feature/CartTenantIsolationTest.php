@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Modules\Cart\Tests\Feature;
 
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Support\Facades\DB;
 use Modules\Cart\App\Models\Cart;
 use Modules\Cart\App\Models\CartItem;
 use Modules\Cart\Tests\Concerns\CreatesActiveVariant;
@@ -180,8 +179,8 @@ class CartTenantIsolationTest extends TestCase
             ->getJson('/api/user/v1/cart')
             ->assertStatus(200);
 
-        // CartResource nests the collection: `items` is `{data: [...]}`.
-        $items = $response->json('data.items.data');
+        // Nested JsonResource collections serialize as the item array.
+        $items = $response->json('data.items');
         $this->assertCount(1, $items);
         $this->assertTrue((bool) $items[0]['is_available']);
     }
@@ -224,8 +223,8 @@ class CartTenantIsolationTest extends TestCase
             ->getJson('/api/user/v1/cart')
             ->assertStatus(200);
 
-        // CartResource nests the collection: `items` is `{data: [...]}`.
-        $items = $response->json('data.items.data');
+        // Nested JsonResource collections serialize as the item array.
+        $items = $response->json('data.items');
 
         // The item is still listed — never hidden.
         $this->assertCount(1, $items);

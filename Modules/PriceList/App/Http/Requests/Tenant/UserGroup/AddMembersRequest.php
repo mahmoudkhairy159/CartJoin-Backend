@@ -20,10 +20,7 @@ class AddMembersRequest extends BaseFormRequest
                 'integer',
                 // Membership targets must belong to the same tenant as the
                 // group (cross-tenant user linkage rejected at validation).
-                Rule::exists('users', 'id')->when(
-                    $tenantId !== null,
-                    fn ($rule) => $rule->where('tenant_id', $tenantId),
-                ),
+                Rule::exists('tenant_customers', 'user_id')->where('tenant_id', $tenantId),
             ],
         ];
     }

@@ -1,7 +1,11 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Modules\Notification\App\Repositories;
 
+use App\Contracts\Tenancy\TenantContextInterface;
+use App\Enums\Tenancy\Surface;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Str;
@@ -117,9 +121,13 @@ class NotificationRepository extends CustomBaseRepository
 
         $query = Notification::query()
             ->select('system_notifications.*', 'snu.read_at as pivot_read_at')
-            ->leftJoin('system_notification_users as snu', function ($join) {
+            ->leftJoin('system_notification_users as snu', function ($join) use ($userId, $normalizedUserTypes) {
                 $join->on('snu.system_notification_id', '=', 'system_notifications.id')
+                    ->where('snu.user_id', '=', $userId)
                     ->where('snu.channel', '=', self::IN_APP_CHANNEL);
+                if ($normalizedUserTypes) {
+                    $join->whereIn('snu.user_type', $normalizedUserTypes);
+                }
             });
 
         $query = $this->applyUserScope($query, $userId, $normalizedUserTypes);
@@ -171,6 +179,10 @@ class NotificationRepository extends CustomBaseRepository
 
     public function markAsReadForUser(int $notificationId, int|string $userId, ?string $userType = null): bool
     {
+        if ($this->isStoreInbox() && $this->findForUser($notificationId, $userId, $userType) === null) {
+            return false;
+        }
+
         $normalizedUserTypes = $this->normalizeUserTypeIdentifiers($userType);
 
         $directNotificationQuery = Notification::query()
@@ -181,7 +193,7 @@ class NotificationRepository extends CustomBaseRepository
 
         $directNotification = $directNotificationQuery->first();
 
-        if (! $directNotification && $userType !== null) {
+        if (! $directNotification && $userType !== null && ! $this->isStoreInbox()) {
             $directNotification = Notification::query()
                 ->where('id', $notificationId)
                 ->where('user_id', $userId)
@@ -205,7 +217,7 @@ class NotificationRepository extends CustomBaseRepository
 
         $pivotNotification = $pivotQuery->first();
 
-        if (! $pivotNotification && $userType !== null) {
+        if (! $pivotNotification && $userType !== null && ! $this->isStoreInbox()) {
             $pivotNotification = NotificationUser::query()
                 ->where('system_notification_id', $notificationId)
                 ->where('user_id', $userId)
@@ -232,10 +244,13 @@ class NotificationRepository extends CustomBaseRepository
 
         $query = Notification::query()
             ->select('system_notifications.*', 'snu.read_at as pivot_read_at')
-            ->leftJoin('system_notification_users as snu', function ($join) use ($userId) {
+            ->leftJoin('system_notification_users as snu', function ($join) use ($userId, $normalizedUserTypes) {
                 $join->on('snu.system_notification_id', '=', 'system_notifications.id')
                     ->where('snu.user_id', '=', $userId)
                     ->where('snu.channel', '=', self::IN_APP_CHANNEL);
+                if ($normalizedUserTypes) {
+                    $join->whereIn('snu.user_type', $normalizedUserTypes);
+                }
             })
             ->where('system_notifications.id', $notificationId);
 
@@ -244,7 +259,7 @@ class NotificationRepository extends CustomBaseRepository
 
         $notification = $query->first();
 
-        if (! $notification && $userType) {
+        if (! $notification && $userType && ! $this->isStoreInbox()) {
             $fallbackQuery = Notification::query()
                 ->select('system_notifications.*', 'snu.read_at as pivot_read_at')
                 ->leftJoin('system_notification_users as snu', function ($join) use ($userId) {
@@ -275,6 +290,9 @@ class NotificationRepository extends CustomBaseRepository
 
         $this->applyUserTypeFilter($directQuery, 'user_type', $normalizedUserTypes);
 
+        if ($this->isStoreInbox()) {
+            $this->applyCustomerStore($directQuery);
+        }
         $affectedDirect = $directQuery->update(['read_at' => $now]);
 
         $pivotQuery = NotificationUser::query()
@@ -284,6 +302,11 @@ class NotificationRepository extends CustomBaseRepository
 
         $this->applyUserTypeFilter($pivotQuery, 'user_type', $normalizedUserTypes);
 
+        if ($this->isStoreInbox()) {
+            $allowed = Notification::query()->select('id');
+            $this->applyCustomerStore($allowed);
+            $pivotQuery->whereIn('system_notification_id', $allowed);
+        }
         $affectedPivot = $pivotQuery->update(['read_at' => $now, 'status' => 'sent']);
 
         return $affectedDirect + $affectedPivot;
@@ -442,6 +465,10 @@ class NotificationRepository extends CustomBaseRepository
      */
     protected function applyUserScope(Builder $query, int|string $userId, array $userTypes): Builder
     {
+        if ($this->isStoreInbox()) {
+            $this->applyCustomerStore($query);
+        }
+
         return $query->where(function (Builder $userQuery) use ($userId, $userTypes) {
             $userQuery->where(function (Builder $direct) use ($userId, $userTypes) {
                 $direct->where('system_notifications.user_id', $userId);
@@ -530,5 +557,16 @@ class NotificationRepository extends CustomBaseRepository
         }
 
         return app()->getLocale() ?? config('app.locale', 'en');
+    }
+
+    private function isStoreInbox(): bool
+    {
+        return in_array(app(TenantContextInterface::class)->surface(), [Surface::CUSTOMER, Surface::TENANT_ADMIN, Surface::VENDOR_ADMIN], true);
+    }
+
+    private function applyCustomerStore(Builder $query): void
+    {
+        $tenantId = app(TenantContextInterface::class)->id();
+        $query->where(fn ($q) => $q->where('system_notifications.tenant_id', $tenantId)->orWhereNull('system_notifications.tenant_id'));
     }
 }

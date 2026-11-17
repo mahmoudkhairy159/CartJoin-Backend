@@ -33,7 +33,7 @@ class GuestShoppingRepository extends CustomBaseRepository
 
     public function registeredBuyer(string $phone, int $tenantId): ?User
     {
-        return User::query()->where('tenant_id', $tenantId)
+        return User::query()
             ->where('normalized_phone', $phone)->where('is_guest', 0)->lockForUpdate()->first();
     }
 

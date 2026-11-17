@@ -4,10 +4,23 @@ declare(strict_types=1);
 
 namespace Modules\User\App\Filters;
 
+use App\Contracts\Tenancy\TenantContextInterface;
+use App\Enums\Tenancy\Surface;
 use EloquentFilter\ModelFilter;
 
 class UserFilter extends ModelFilter
 {
+    private function relationshipTenantId(): ?int
+    {
+        $context = app(TenantContextInterface::class);
+        if ($context->surface() === Surface::TENANT_ADMIN) {
+            return $context->id();
+        }
+        $tenantId = $this->input('customerTenantId');
+
+        return $tenantId !== null ? (int) $tenantId : null;
+    }
+
     /**
      * Search across multiple fields
      */
@@ -21,13 +34,13 @@ class UserFilter extends ModelFilter
                 ->orWhereHas('addresses', function ($q) use ($search) {
                     $q->whereLike('address', "%$search%");
                 })
-                ->orWhereHas('tenant', function ($q) use ($search) {
+                ->when(app(TenantContextInterface::class)->surface() !== Surface::TENANT_ADMIN, fn ($q) => $q->orWhereHas('tenant', function ($q) use ($search) {
                     $q->whereTranslationLike('name', "%$search%")
                         ->orWhereTranslationLike('slug', "%$search%")
                         ->orWhereLike('code', "%$search%")
                         ->orWhereLike('email', "%$search%")
                         ->orWhereLike('phone', "%$search%");
-                });
+                }));
         });
     }
 
@@ -36,6 +49,10 @@ class UserFilter extends ModelFilter
      */
     public function isActive($value)
     {
+        if ($tenantId = $this->relationshipTenantId()) {
+            return $this->whereHas('tenantCustomers', fn ($q) => $q->where('tenant_id', $tenantId)->where('is_active', $value));
+        }
+
         return $this->where('is_active', $value);
     }
 
@@ -44,12 +61,21 @@ class UserFilter extends ModelFilter
      */
     public function blocked($blocked)
     {
+        if ($tenantId = $this->relationshipTenantId()) {
+            return $this->whereHas('tenantCustomers', fn ($q) => $q->where('tenant_id', $tenantId)->where('blocked', $blocked));
+        }
+
         return $this->where('blocked', $blocked);
     }
 
     /**
      * Filter by tenant ID
      */
+    public function customerTenantId($tenantId)
+    {
+        return $this->whereHas('tenantCustomers', fn ($q) => $q->where('tenant_customers.tenant_id', $tenantId));
+    }
+
     public function tenantId($tenantId)
     {
         return $this->where('tenant_id', $tenantId);
@@ -82,6 +108,10 @@ class UserFilter extends ModelFilter
      */
     public function createdBetween($dates)
     {
+        if (($tenantId = $this->relationshipTenantId()) && is_array($dates) && count($dates) === 2) {
+            return $this->whereHas('tenantCustomers', fn ($q) => $q->where('tenant_id', $tenantId)->whereBetween('created_at', $dates));
+        }
+
         if (is_array($dates) && count($dates) === 2) {
             return $this->whereBetween('created_at', $dates);
         }

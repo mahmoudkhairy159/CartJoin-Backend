@@ -60,6 +60,7 @@ final class ImportUsersJob implements RunsWithoutTenancy, ShouldQueue
                     (int) $tenant->id,
                     $this->override,
                     true,
+                    true,
                 )->onQueue('imports');
             });
 

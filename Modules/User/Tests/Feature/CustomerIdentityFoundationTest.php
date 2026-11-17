@@ -18,6 +18,8 @@ use Modules\Admin\App\Models\Role;
 use Modules\Tenant\App\Models\Tenant;
 use Modules\User\App\Contracts\CustomerIdentityAuditServiceInterface;
 use Modules\User\App\Contracts\TenantCustomerServiceInterface;
+use Modules\User\App\Exports\UsersExport;
+use Modules\User\App\Jobs\ImportTenantUsersJob;
 use Modules\User\App\Models\TenantCustomer;
 use Modules\User\App\Models\User;
 use Tests\TestCase;
@@ -161,7 +163,8 @@ final class CustomerIdentityFoundationTest extends TestCase
     public function test_cross_field_email_username_collision_is_detected(): void
     {
         $first = $this->customer(Tenant::factory()->create(), 'first');
-        $this->customer(Tenant::factory()->create(), 'second')->update(['username' => strtoupper($first->email)]);
+        $second = $this->customer(Tenant::factory()->create(), 'second');
+        DB::table('users')->where('id', $second->id)->update(['username' => strtoupper($first->email)]);
         $report = app(CustomerIdentityAuditServiceInterface::class)->audit();
         self::assertSame(1, $report['summary']['collision_groups']);
     }
@@ -276,8 +279,46 @@ final class CustomerIdentityFoundationTest extends TestCase
         self::assertStringNotContainsString('private-connection-detail', $output);
     }
 
+    public function test_export_filters_and_rows_use_store_relationship_state_in_central_jobs(): void
+    {
+        $customer = $this->customer(Tenant::factory()->create(), 'export_buyer');
+        $store = Tenant::factory()->create();
+        $this->enter($store);
+        app(TenantCustomerServiceInterface::class)->ensureRelationship($customer)->update(['blocked' => 1]);
+        app(TenantContextInterface::class)->end();
+        $export = new UsersExport(['customerTenantId' => $store->id, 'blocked' => 1], 1000);
+        $rows = $export->query()->get();
+        self::assertSame([$customer->id], $rows->pluck('id')->all());
+        $mapped = $export->map($rows->first());
+        self::assertSame('Yes', $mapped[6]);
+        self::assertSame('N/A', $mapped[9]);
+        self::assertSame(0, (int) $customer->fresh()->blocked);
+    }
+
+    public function test_pre_cutover_tenant_import_job_cannot_mutate_global_identities(): void
+    {
+        $store = Tenant::factory()->create();
+        $this->expectException(\RuntimeException::class);
+        $this->expectExceptionMessage('Tenant jobs cannot modify global customer credentials');
+        (new ImportTenantUsersJob('unused.csv', 100, null, (int) $store->id))->handle();
+    }
+
     private function customer(Tenant $tenant, string $identity): User
     {
+        // Deliberately recreate a pre-cutover legacy collision for the read-only auditor.
+        if ($identity === 'same' && DB::table('users')->where('username', 'same')->exists()) {
+            Schema::table('users', function ($table): void {
+                $table->dropUnique('users_global_username_unique');
+                $table->dropUnique('users_global_email_unique');
+            });
+            $row = (array) DB::table('users')->where('username', 'same')->first();
+            unset($row['id']);
+            $row['tenant_id'] = $tenant->id;
+            $id = DB::table('users')->insertGetId($row);
+
+            return User::withoutGlobalScopes()->findOrFail($id);
+        }
+
         return User::factory()->create([
             'tenant_id' => $tenant->id,
             'name' => 'Customer '.$identity,

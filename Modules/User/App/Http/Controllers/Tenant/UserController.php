@@ -86,12 +86,12 @@ class UserController extends BaseController
 
     protected function indexWith(): array
     {
-        return ['tenant'];
+        return [];
     }
 
     protected function showWith(): array
     {
-        return ['tenant'];
+        return [];
     }
 
     /**
@@ -101,7 +101,7 @@ class UserController extends BaseController
     {
         return array_merge(
             $request->only(['search', 'isActive', 'blocked', 'verified', 'createdBetween', 'createdBy', 'updatedBy']),
-            ['tenantId' => $this->resolvedTenantId()],
+            ['customerTenantId' => $this->resolvedTenantId()],
         );
     }
 
@@ -117,7 +117,7 @@ class UserController extends BaseController
 
     protected function deletedMessage(): string
     {
-        return __('user::app.users.deleted-successfully');
+        return __('user::app.users.store-access-revoked');
     }
 
     /**
@@ -130,7 +130,7 @@ class UserController extends BaseController
     {
         $user = $this->userService->findOneById($id);
 
-        if ((int) $user->tenant_id !== (int) $this->resolvedTenantId()) {
+        if (! $user->tenantCustomers()->where('tenant_customers.tenant_id', $this->resolvedTenantId())->exists()) {
             throw new \Exception(__('basemodule::app.not-found'));
         }
     }
@@ -320,7 +320,7 @@ class UserController extends BaseController
      */
     protected function exportFilters(Request $request): array
     {
-        return array_merge($request->all(), ['tenantId' => $this->resolvedTenantId()]);
+        return array_merge($this->indexFilters($request), ['customerTenantId' => $this->resolvedTenantId()]);
     }
 
     /**

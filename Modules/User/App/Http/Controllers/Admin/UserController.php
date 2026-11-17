@@ -51,7 +51,7 @@ class UserController extends BaseController
      */
     protected function indexFilters(Request $request): array
     {
-        return array_merge(parent::indexFilters($request), $request->only(['userGroupId']));
+        return array_merge(parent::indexFilters($request), $request->only(['userGroupId', 'customerTenantId']));
     }
 
     protected function getService(): UserServiceInterface

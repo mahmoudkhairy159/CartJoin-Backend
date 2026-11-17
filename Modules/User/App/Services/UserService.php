@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Modules\User\App\Services;
 
+use App\Contracts\Tenancy\TenantContextInterface;
+use App\Enums\Tenancy\Surface;
 use App\Traits\HandlesExcelImport;
 use App\Traits\UploadFileTrait;
 use Exception;
@@ -11,6 +13,7 @@ use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
@@ -24,6 +27,7 @@ use Modules\User\App\Jobs\GenerateUsersExportJob;
 use Modules\User\App\Jobs\GenerateUsersImportPreviewJob;
 use Modules\User\App\Jobs\ImportTenantUsersJob;
 use Modules\User\App\Jobs\ImportUsersJob;
+use Modules\User\App\Models\TenantCustomer;
 use Modules\User\App\Models\User;
 use Modules\User\App\Models\UserExportJob;
 use Modules\User\App\Repositories\UserRepository;
@@ -44,7 +48,17 @@ class UserService extends BaseService implements UserServiceInterface
 
     public function createOne(array $data): Model
     {
+        if (app(TenantContextInterface::class)->surface() === Surface::TENANT_ADMIN) {
+            $data['password'] = Str::random(48);
+            $data['must_change_password'] = 1;
+            $localState = ['is_active' => (int) ($data['is_active'] ?? 1), 'blocked' => (int) ($data['blocked'] ?? 0)];
+            $data['is_active'] = 1;
+            $data['blocked'] = 0;
+        }
         $user = parent::createOne($data);
+        if (isset($localState)) {
+            TenantCustomer::query()->where('tenant_id', app(TenantContextInterface::class)->id())->where('user_id', $user->id)->update($localState);
+        }
         DB::afterCommit(fn () => UserRegistered::dispatch($user->fresh()));
 
         return $user;
@@ -73,6 +87,11 @@ class UserService extends BaseService implements UserServiceInterface
      */
     public function updateOne(array $data, int $id): bool
     {
+        if (app(TenantContextInterface::class)->surface() === Surface::TENANT_ADMIN) {
+            $relationship = $this->localRelationship($id);
+
+            return $relationship->update(array_intersect_key($data, array_flip(['is_active', 'blocked'])));
+        }
         $updated = $this->userRepository->updateOne($data, $id);
 
         if (! $updated) {
@@ -107,7 +126,12 @@ class UserService extends BaseService implements UserServiceInterface
      */
     public function deleteOne(int $id): bool
     {
-        return $this->userRepository->deleteOne($id);
+        if (app(TenantContextInterface::class)->surface() === Surface::TENANT_ADMIN) {
+            return $this->localRelationship($id)->update(['is_active' => 0, 'blocked' => 1]);
+        }
+        $customer = $this->findOneById($id);
+
+        return (bool) $customer->update(['deleted_by_user_at' => now()]);
     }
 
     // ── Profile / image / language ──
@@ -131,6 +155,13 @@ class UserService extends BaseService implements UserServiceInterface
 
     public function toggleIsActive(int $id)
     {
+        if (app(TenantContextInterface::class)->surface() === Surface::TENANT_ADMIN) {
+            $relationship = $this->localRelationship($id);
+            $relationship->update(['is_active' => $relationship->is_active === 1 ? 0 : 1]);
+
+            return $relationship;
+        }
+
         return $this->userRepository->toggleIsActive($id);
     }
 
@@ -195,7 +226,7 @@ class UserService extends BaseService implements UserServiceInterface
                 ];
             }
 
-            $tenantId = isset($filters['tenantId']) ? (int) $filters['tenantId'] : null;
+            $tenantId = isset($filters['customerTenantId']) ? (int) $filters['customerTenantId'] : (isset($filters['tenantId']) ? (int) $filters['tenantId'] : null);
 
             $job = UserExportJob::create([
                 'public_id' => Str::uuid()->toString(),
@@ -334,6 +365,9 @@ class UserService extends BaseService implements UserServiceInterface
      */
     public function import(UploadedFile $file, int $chunkSize = 1000, ?int $tenantId = null, bool $override = true): array
     {
+        if ($tenantId !== null && app(TenantContextInterface::class)->surface() === Surface::TENANT_ADMIN) {
+            return ['success' => false, 'message' => __('user::app.users.central-import-restricted'), 'errors' => []];
+        }
         try {
             $uploadResult = $this->validateAndUploadImportFile($file);
             if (! $uploadResult['success']) {
@@ -345,7 +379,7 @@ class UserService extends BaseService implements UserServiceInterface
             if ($tenantId === null) {
                 ImportUsersJob::dispatch($filePath, $chunkSize, $jobId, $override)->onQueue('imports');
             } else {
-                ImportTenantUsersJob::dispatch($filePath, $chunkSize, $jobId, $tenantId, $override)->onQueue('imports');
+                ImportTenantUsersJob::dispatch($filePath, $chunkSize, $jobId, $tenantId, $override, false, Auth::guard('admin-api')->check())->onQueue('imports');
             }
 
             return [
@@ -373,6 +407,9 @@ class UserService extends BaseService implements UserServiceInterface
      */
     public function validateImport(UploadedFile $file, int $chunkSize = 1000, ?int $tenantId = null, bool $override = true, string $requesterGuard = 'admin-api', ?int $requesterId = null): array
     {
+        if ($tenantId !== null && app(TenantContextInterface::class)->surface() === Surface::TENANT_ADMIN) {
+            return ['success' => false, 'message' => __('user::app.users.central-import-restricted'), 'errors' => []];
+        }
         try {
             $uploadResult = $this->validateAndUploadImportFile($file);
             if (! $uploadResult['success']) {
@@ -422,5 +459,11 @@ class UserService extends BaseService implements UserServiceInterface
     protected function importStorageDirectory(): string
     {
         return 'user_imports';
+    }
+
+    private function localRelationship(int $userId): TenantCustomer
+    {
+        return TenantCustomer::query()->where('tenant_id', app(TenantContextInterface::class)->id())
+            ->where('user_id', $userId)->firstOrFail();
     }
 }

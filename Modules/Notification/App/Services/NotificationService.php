@@ -1,7 +1,10 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Modules\Notification\App\Services;
 
+use App\Contracts\Tenancy\TenantContextInterface;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
@@ -272,6 +275,7 @@ class NotificationService implements NotificationServiceInterface
         if ($channel === 'fcm' && is_array($to)) {
             // FCM: All tokens should be sent together in one notification
             $notification = $this->repository->create([
+                'tenant_id' => $data['_notification_tenant_id'] ?? app(TenantContextInterface::class)->id(),
                 'topic_id' => $data['topic_id'] ?? null,
                 'user_id' => $data['user_id'] ?? null,
                 'user_type' => $data['user_type'] ?? null,
@@ -296,6 +300,7 @@ class NotificationService implements NotificationServiceInterface
             foreach ($recipients as $recipient) {
                 // Create notification record first
                 $notification = $this->repository->create([
+                    'tenant_id' => $data['_notification_tenant_id'] ?? app(TenantContextInterface::class)->id(),
                     'topic_id' => $data['topic_id'] ?? null,
                     'user_id' => $data['user_id'] ?? null,
                     'user_type' => $data['user_type'] ?? null,
@@ -515,6 +520,7 @@ class NotificationService implements NotificationServiceInterface
         // rows (especially under the `sync` queue driver used in tests).
         [$notification, $dispatches] = DB::transaction(function () use ($userModels, $channels, $data, $target, $translations) {
             $notification = $this->repository->create([
+                'tenant_id' => $data['_notification_tenant_id'] ?? app(TenantContextInterface::class)->id(),
                 'topic_id' => $data['topic_id'] ?? null,
                 'user_id' => null, // No single user for broadcasts
                 'user_type' => get_class($userModels[0]),
@@ -591,8 +597,9 @@ class NotificationService implements NotificationServiceInterface
     {
         $userClass = config('notification.user_model', User::class);
 
-        $userClass::where('tenant_id', $tenantId)
-            ->chunk(500, function ($users) use ($title, $message, $channels, $data, $target) {
+        $userClass::whereHas('tenantCustomers', fn ($q) => $q->where('tenant_customers.tenant_id', $tenantId)->where('tenant_customers.is_active', 1)->where('tenant_customers.blocked', 0))
+            ->chunk(500, function ($users) use ($title, $message, $channels, $data, $target, $tenantId) {
+                $data['_notification_tenant_id'] = $tenantId;
                 foreach ($users as $user) {
                     $this->sendToUser($user, $title, $message, $channels, $data, $target);
                 }
@@ -622,6 +629,9 @@ class NotificationService implements NotificationServiceInterface
         $parsed = NotificationTopic::parse($topic);
         $topicType = $parsed['type'] ?? null;
         $identifier = $parsed['identifier'] ?? null;
+        if ($topicType === 'tenant' && ctype_digit((string) $identifier) && (int) $identifier > 0) {
+            $data['_notification_tenant_id'] = (int) $identifier;
+        }
 
         $users = collect();
 
@@ -723,7 +733,7 @@ class NotificationService implements NotificationServiceInterface
     {
         $userClass = config('notification.user_model', User::class);
 
-        return $userClass::where('tenant_id', $tenantId)->get();
+        return $userClass::whereHas('tenantCustomers', fn ($q) => $q->where('tenant_customers.tenant_id', $tenantId)->where('tenant_customers.is_active', 1)->where('tenant_customers.blocked', 0))->get();
     }
 
     /**

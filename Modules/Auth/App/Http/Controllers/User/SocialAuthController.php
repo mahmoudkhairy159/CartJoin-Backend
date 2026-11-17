@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Auth\App\Http\Controllers\User;
 
+use App\Exceptions\Tenancy\TenantNotResolvable;
 use App\Http\Controllers\Controller;
 use App\Traits\ApiResponseTrait;
 use Exception;
@@ -39,6 +40,8 @@ class SocialAuthController extends Controller
                 // session (sign in again).
                 'refresh_expires_in_minutes' => $loginData['refresh_expires_in_minutes'],
             ], __('auth::app.user.login.success'), 200);
+        } catch (TenantNotResolvable $e) {
+            throw $e;
         } catch (Exception $e) {
             return match ($e->getCode()) {
                 422 => $this->errorResponse([], $e->getMessage(), 422),
@@ -78,6 +81,8 @@ class SocialAuthController extends Controller
                 // session (sign in again).
                 'refresh_expires_in_minutes' => $loginData['refresh_expires_in_minutes'],
             ], __('auth::app.user.login.success'), 200);
+        } catch (TenantNotResolvable $e) {
+            throw $e;
         } catch (Exception $e) {
             return match ($e->getCode()) {
                 422 => $this->errorResponse([], $e->getMessage(), 422),

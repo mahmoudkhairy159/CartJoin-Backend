@@ -88,6 +88,21 @@ class GuestShoppingTest extends TestCase
         $this->assertDatabaseHas('invoices', ['invoice_number' => 'GUEST-TEST', 'user_id' => $buyer->id]);
     }
 
+    public function test_verified_guest_claim_reuses_global_account_without_changing_credentials_or_signup_origin(): void
+    {
+        [$store, $session, $headers] = $this->purchaseFixture();
+        $origin = Tenant::factory()->create();
+        $buyer = User::factory()->create(['tenant_id' => $origin->id, 'phone' => '201012345678', 'password' => 'OriginalCustomer@123']);
+        $password = $buyer->password;
+        $issued = app(OtpServiceInterface::class)->issueOtp((int) $session->user_id, OtpPurpose::GuestPurchaseClaim->value, '201012345678');
+        $this->postJson('/api/user/v1/guest/claim', ['code' => $issued->code], $headers)->assertOk();
+        $this->assertDatabaseHas('invoices', ['invoice_number' => 'GUEST-TEST', 'tenant_id' => $store->id, 'user_id' => $buyer->id]);
+        $this->assertDatabaseHas('tenant_customers', ['tenant_id' => $store->id, 'user_id' => $buyer->id]);
+        $this->assertSame($origin->id, $buyer->fresh()->tenant_id);
+        $this->assertSame($password, $buyer->fresh()->password);
+        $this->assertSame(1, User::query()->where('is_guest', 0)->count());
+    }
+
     private function purchaseFixture(): array
     {
         $tenant = Tenant::factory()->create();

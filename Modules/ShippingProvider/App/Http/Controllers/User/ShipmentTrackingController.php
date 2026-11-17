@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\ShippingProvider\App\Http\Controllers\User;
 
+use App\Contracts\Tenancy\TenantContextInterface;
 use App\Http\Controllers\Controller;
 use App\Traits\ApiResponseTrait;
 use Illuminate\Http\JsonResponse;
@@ -60,6 +61,6 @@ class ShipmentTrackingController extends Controller
 
         $user = auth('user-api')->user();
 
-        return (int) ($user?->tenant_id ?? 0);
+        return (int) app(TenantContextInterface::class)->id();
     }
 }

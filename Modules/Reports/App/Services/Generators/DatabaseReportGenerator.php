@@ -165,9 +165,14 @@ class DatabaseReportGenerator implements ReportGeneratorInterface
 
     private function users(?int $tenantId, ?int $vendorId, string $start, string $end): array
     {
-        $query = DB::table('users');
-        $this->inRange($query, 'created_at', $start, $end);
-        $this->scopeTenant($query, 'tenant_id', $tenantId);
+        $query = DB::table('users')->where('is_guest', 0);
+        if ($tenantId !== null) {
+            $query->whereExists(fn ($q) => $q->selectRaw('1')->from('tenant_customers as tc')
+                ->whereColumn('tc.user_id', 'users.id')->where('tc.tenant_id', $tenantId)
+                ->whereBetween('tc.created_at', [$start, $end]));
+        } else {
+            $this->inRange($query, 'created_at', $start, $end);
+        }
         if ($vendorId !== null) {
             // users carries no vendor relationship at all. "New users" for a
             // vendor is defined as accounts created in the period that have
@@ -176,8 +181,8 @@ class DatabaseReportGenerator implements ReportGeneratorInterface
             // orders.vendor_id. Flagged as a product-semantics assumption —
             // confirm with product before relying on this for anything
             // vendor-facing beyond a rough acquisition signal.
-            $query->whereExists(function (Builder $sub) use ($vendorId): void {
-                $sub->selectRaw('1')->from('orders as vo')->whereColumn('vo.user_id', 'users.id')->where('vo.vendor_id', $vendorId);
+            $query->whereExists(function (Builder $sub) use ($vendorId, $tenantId): void {
+                $sub->selectRaw('1')->from('orders as vo')->whereColumn('vo.user_id', 'users.id')->where('vo.vendor_id', $vendorId)->when($tenantId !== null, fn ($q) => $q->where('vo.tenant_id', $tenantId));
             });
         }
 

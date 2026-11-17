@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Modules\User\App\Repositories;
 
+use App\Contracts\Tenancy\TenantContextInterface;
+use App\Enums\Tenancy\Surface;
 use App\Scopes\NotSelfDeletedScope;
 use App\Traits\UploadFileTrait;
 use Carbon\Carbon;
@@ -11,6 +13,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
+use Modules\User\App\Models\TenantCustomer;
 use Modules\User\App\Models\User;
 
 class UserRepository extends CustomBaseRepository
@@ -137,7 +140,7 @@ class UserRepository extends CustomBaseRepository
      */
     public function getAllTenantUsers(int $tenantId, array $filters = [], array $with = [], array $selected = [], ?string $sortBy = null, string $sortDirection = 'desc', array $withCount = [])
     {
-        $query = $this->model->filter($filters)->where('tenant_id', $tenantId);
+        $query = $this->model->filter($filters)->whereHas('tenantCustomers', fn ($q) => $q->where('tenant_customers.tenant_id', $tenantId))->where('is_guest', 0);
         $this->applyQueryOptions($query, $with, $selected, $withCount);
         $this->applySorting($query, $sortBy, $sortDirection);
 
@@ -161,35 +164,31 @@ class UserRepository extends CustomBaseRepository
     }
 
     /**
-     * TENANCY-001 — identity uniqueness is scoped to (tenant_id, identity),
-     * so an unscoped lookup can return an arbitrary global match once two
-     * tenants share the same email/phone/username. When `$tenantId` is
-     * supplied (the customer-guard login path always supplies a trusted,
-     * server-resolved tenant), the query is a defense-in-depth explicit
-     * `tenant_id` predicate on top of any active-tenant global scope.
+     * Resolve the central customer identity. Ambiguous legacy data fails closed.
+     * The optional tenant argument remains for compatibility and never filters
+     * the identity by signup origin.
      */
     public function findByIdentity(string $identity, ?int $tenantId = null): ?User
     {
-        return $this->model
-            ->when($tenantId !== null, fn ($query) => $query->where('tenant_id', $tenantId))
-            ->where(function ($query) use ($identity) {
-                $query->where('email', $identity)
-                    ->orWhere('username', $identity)
-                    ->orWhere('phone', $identity)
-                    ->orWhere('normalized_phone', $identity);
-            })
-            ->first();
+        $key = mb_strtolower(trim($identity));
+        $matches = $this->model->where('is_guest', 0)
+            ->where(function ($query) use ($key): void {
+                foreach (['email', 'username', 'phone', 'normalized_phone'] as $column) {
+                    $query->orWhereRaw("LOWER(TRIM({$column})) = ?", [$key]);
+                }
+            })->limit(2)->get();
+
+        return $matches->count() === 1 ? $matches->first() : null;
     }
 
     /**
-     * SEC-002 — resolve an already-linked social identity, scoped to the
-     * tenant. Checked before any email-based lookup so a provider identity
+     * SEC-002 — resolve an already-linked global social identity. Checked before any email-based lookup so a provider identity
      * always maps to the same account it was originally linked to.
      */
     public function findByProviderIdentity(string $provider, string $providerId, int $tenantId): ?User
     {
         return $this->model
-            ->where('tenant_id', $tenantId)
+            ->where('is_guest', 0)
             ->whereHas('authProviders', function ($query) use ($provider, $providerId) {
                 $query->where('provider', $provider)->where('provider_id', $providerId);
             })
@@ -197,21 +196,21 @@ class UserRepository extends CustomBaseRepository
     }
 
     /**
-     * SEC-002 — exact, tenant-scoped, non-null email match only. Never
+     * SEC-002 — exact global, non-null email match only. Never
      * matches a null/empty email, which is what allowed social auth to
      * select an arbitrary null-email row.
      */
     public function findByEmailAndTenant(string $email, int $tenantId): ?User
     {
         return $this->model
-            ->where('tenant_id', $tenantId)
-            ->where('email', $email)
+            ->where('is_guest', 0)
+            ->whereRaw('LOWER(TRIM(email)) = ?', [mb_strtolower(trim($email))])
             ->first();
     }
 
     public function findByPhone(string $phone, int $tenantId): ?User
     {
-        return $this->model->where('tenant_id', $tenantId)
+        return $this->model->where('is_guest', 0)
             ->where(fn ($query) => $query->where('phone', $phone)->orWhere('normalized_phone', $phone))
             ->first();
     }
@@ -227,5 +226,31 @@ class UserRepository extends CustomBaseRepository
         $user->update(['deleted_by_user_at' => null]);
 
         return $user;
+    }
+
+    protected function applyTenantPredicate(Builder $query): Builder
+    {
+        $context = app(TenantContextInterface::class);
+        if ($context->surface() === Surface::TENANT_ADMIN || Auth::guard('tenant-api')->check()) {
+            $tenantId = $context->id();
+
+            return $tenantId === null ? $query->whereRaw('1 = 0') : $query
+                ->where('users.is_guest', 0)
+                ->whereHas('tenantCustomers', fn ($q) => $q->where('tenant_customers.tenant_id', $tenantId));
+        }
+
+        return $query;
+    }
+
+    protected function applySorting(Builder $query, ?string $sortBy = null, string $sortDirection = 'desc'): void
+    {
+        $context = app(TenantContextInterface::class);
+        if ($context->surface() === Surface::TENANT_ADMIN && in_array($sortBy, ['created_at', 'updated_at', 'is_active'], true)) {
+            $query->orderBy(TenantCustomer::query()->select($sortBy)
+                ->whereColumn('user_id', 'users.id')->where('tenant_id', $context->id())->limit(1), $sortDirection);
+
+            return;
+        }
+        parent::applySorting($query, $sortBy, $sortDirection);
     }
 }

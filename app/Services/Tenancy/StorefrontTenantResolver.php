@@ -30,21 +30,13 @@ final readonly class StorefrontTenantResolver
 
     public function resolveTenant(Request $request): Tenant
     {
-        if (Auth::guard('user-api')->check()) {
-            return $this->context->resolve(
-                (int) Auth::guard('user-api')->user()->tenant_id,
-                Surface::CUSTOMER,
-                $request->route()?->getName(),
-            );
-        }
-
         // The public storefront routes are guard-free, so a tenant-admin or
         // vendor-admin token reaches them too. Their own `tenant_id` is the
         // only scope such a token can name, and without reading it the
         // request had no header and no subdomain to resolve from and
         // answered 404. Visibility stays the public one: the surface passed
         // to the status policy is still STOREFRONT_PUBLIC.
-        foreach (['tenant-api', 'vendor-api'] as $guard) {
+        foreach (Auth::guard('user-api')->check() ? [] : ['tenant-api', 'vendor-api'] as $guard) {
             if (! Auth::guard($guard)->check()) {
                 continue;
             }
@@ -63,12 +55,15 @@ final readonly class StorefrontTenantResolver
         $routeName = $request->route()?->getName();
         $headerTenantId = $this->strictHeaderTenantId($request);
         $subdomain = $this->subdomain($request);
+        if (in_array($subdomain, (array) config('tenancy.storefront_api_subdomains', ['api', 'app-cart-join']), true)) {
+            $subdomain = null;
+        }
         $effectiveSubdomain = $subdomain === null
             ? null
             : (string) config("tenancy.storefront_subdomain_aliases.{$subdomain}", $subdomain);
 
         if ($headerTenantId !== null) {
-            $tenant = $this->context->resolve($headerTenantId, Surface::STOREFRONT_PUBLIC, $routeName);
+            $tenant = $this->context->resolve($headerTenantId, Auth::guard('user-api')->check() ? Surface::CUSTOMER : Surface::STOREFRONT_PUBLIC, $routeName);
 
             if ($effectiveSubdomain !== null && mb_strtolower((string) $tenant->code) !== mb_strtolower($effectiveSubdomain)) {
                 throw new TenantNotResolvable;
@@ -85,7 +80,7 @@ final readonly class StorefrontTenantResolver
             ->whereRaw('LOWER(code) = ?', [$effectiveSubdomain])
             ->first();
 
-        if (! $tenant instanceof Tenant || ! $this->statusPolicy->allows($tenant, Surface::STOREFRONT_PUBLIC, $routeName)) {
+        if (! $tenant instanceof Tenant || ! $this->statusPolicy->allows($tenant, Auth::guard('user-api')->check() ? Surface::CUSTOMER : Surface::STOREFRONT_PUBLIC, $routeName)) {
             throw new TenantNotResolvable;
         }
 

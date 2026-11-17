@@ -65,6 +65,13 @@ final class GenerateUsersExportJob implements RunsWithoutTenancy, ShouldQueue
 
         try {
             $filters = $job->filters_snapshot ?? [];
+            if ($job->requester_guard === 'tenant-api') {
+                if (! $job->tenant_id) {
+                    throw new \RuntimeException('Tenant export has no authorized store.');
+                }
+                unset($filters['tenantId']);
+                $filters['customerTenantId'] = (int) $job->tenant_id;
+            }
             $export = new UsersExport($filters, 1000);
             $disk = (string) config('user.export_disk', 'local');
             $path = 'user_exports/'.$job->public_id.'.xlsx';
