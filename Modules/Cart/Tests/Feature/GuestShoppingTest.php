@@ -10,6 +10,7 @@ use Modules\Auth\App\Enums\OtpPurpose;
 use Modules\Cart\App\Models\GuestShoppingSession;
 use Modules\Currency\App\Models\Currency;
 use Modules\Invoice\App\Models\Invoice;
+use Modules\Storefront\App\Models\StorefrontSettings;
 use Modules\Tenant\App\Models\Tenant;
 use Modules\User\App\Models\User;
 use Tests\TestCase;
@@ -97,5 +98,21 @@ class GuestShoppingTest extends TestCase
         Invoice::create(['tenant_id' => $tenant->id, 'user_id' => $session->user_id, 'currency_id' => $currency->id, 'invoice_number' => 'GUEST-TEST', 'subtotal' => '10.00', 'grand_total' => '10.00']);
 
         return [$tenant, $session, ['X-Tenant-ID' => $tenant->id, 'X-Guest-Token' => $token]];
+    }
+
+    public function test_disabling_guest_checkout_keeps_existing_receipts_accessible(): void
+    {
+        [$tenant, $session, $headers] = $this->purchaseFixture();
+        StorefrontSettings::create(['tenant_id' => $tenant->id, 'guest_checkout_enabled' => 0]);
+        $payload = ['payment_method' => 'cod', 'shipping_address' => ['first_name' => 'Demo', 'last_name' => 'Guest', 'phone' => '01012345678', 'address_line_1' => '10 Demo Street', 'city' => 'Cairo', 'country' => 'EG']];
+        $this->postJson('/api/user/v1/guest/checkout', $payload, $headers)->assertUnprocessable()->assertJsonValidationErrors('guest_checkout');
+        $this->getJson('/api/user/v1/guest/invoices/1', $headers)->assertOk();
+    }
+
+    public function test_another_guest_in_the_same_store_cannot_read_the_purchase(): void
+    {
+        [$tenant, $session, $headers] = $this->purchaseFixture();
+        $otherToken = $this->postJson('/api/user/v1/guest/session', [], ['X-Tenant-ID' => $tenant->id])->assertCreated()->json('data.token');
+        $this->getJson('/api/user/v1/guest/invoices/1', ['X-Tenant-ID' => $tenant->id, 'X-Guest-Token' => $otherToken])->assertNotFound();
     }
 }
