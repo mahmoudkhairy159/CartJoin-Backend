@@ -83,17 +83,20 @@ class WishlistController extends Controller
             }
 
             $wishlist = $this->resolveWishlist($request);
-            [$item, $wasCreated] = $this->wishlistService->addItem(
+            $this->wishlistService->addItem(
                 $wishlist,
                 (int) $request->validated('variant_id'),
             );
 
-            $statusCode = $wasCreated ? 201 : 200;
-            $message = $wasCreated
-                ? __('wishlist::app.wishlist.items.added')
-                : __('wishlist::app.wishlist.items.already-saved');
+            $statusCode = 200;
+            $message = __('wishlist::app.wishlist.items.added');
 
-            return $this->successResponse(new WishlistItemResource($item), $message, $statusCode);
+            // Return the whole refreshed wishlist (like the cart endpoints do)
+            // so the client store can swap it in wholesale — a bare item here
+            // wiped the client's items list after every save.
+            $wishlist = $this->wishlistService->list($wishlist);
+
+            return $this->successResponse(new WishlistResource($wishlist), $message, $statusCode);
         } catch (WishlistItemNotFoundException $e) {
             return $this->errorResponse([], $e->getMessage(), 404);
         } catch (Exception $e) {
@@ -115,7 +118,10 @@ class WishlistController extends Controller
             $wishlist = $this->resolveWishlist($request);
             $this->wishlistService->removeItem($wishlist, $variantId);
 
-            return $this->messageResponse(__('wishlist::app.wishlist.items.removed'), true, 200);
+            // Whole refreshed wishlist back to the client (same contract as store).
+            $wishlist = $this->wishlistService->list($wishlist);
+
+            return $this->successResponse(new WishlistResource($wishlist), __('wishlist::app.wishlist.items.removed'), 200);
         } catch (WishlistItemNotFoundException $e) {
             return $this->errorResponse([], $e->getMessage(), 404);
         } catch (Exception $e) {
