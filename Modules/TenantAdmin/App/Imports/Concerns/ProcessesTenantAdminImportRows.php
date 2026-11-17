@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Modules\TenantAdmin\App\Imports\Concerns;
 
 use App\Support\ImportPreviewResponse;
+use App\Support\PhoneNormalizer;
 use Exception;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -35,6 +36,7 @@ trait ProcessesTenantAdminImportRows
         $this->stats['total'] += $rows->count();
 
         foreach ($rows as $index => $row) {
+            $row = $row instanceof Collection ? $row : collect($row);
             try {
                 $this->processRow($row, $index);
             } catch (Exception $e) {
@@ -117,7 +119,7 @@ trait ProcessesTenantAdminImportRows
             'name' => $name,
             'username' => $username,
             'username_provided' => $usernameProvided,
-            'email' => $email,
+            'email' => $email ?: null,
             'phone' => $this->normalizePhone($row->get('phone')),
             'birth_date' => $this->parseBirthDate($row->get('birth_date')),
             'password' => $this->trimValue($row->get('password')),
@@ -133,31 +135,9 @@ trait ProcessesTenantAdminImportRows
 
     private function normalizePhone(mixed $phone): string
     {
-        $phone = trim((string) $phone);
+        $value = trim((string) $phone);
 
-        if ($phone === '') {
-            return '';
-        }
-
-        // Already in international format with plus
-        if (str_starts_with($phone, '+')) {
-            return preg_replace('/\s+/', '', $phone);
-        }
-
-        // Remove all non-digits (Excel may strip '+', format as number, etc.)
-        $digits = preg_replace('/\D+/', '', $phone);
-
-        if ($digits === '') {
-            return '';
-        }
-
-        $length = strlen($digits);
-        if ($length >= 10 && $length <= 15) {
-            return '+'.$digits;
-        }
-
-        // Fallback: return original to let validation fail explicitly if invalid
-        return $phone;
+        return PhoneNormalizer::normalizePhone($value) ?? $value;
     }
 
     private function normalizeUsername(mixed $username): string
@@ -249,8 +229,8 @@ trait ProcessesTenantAdminImportRows
             'role_id' => ['required', 'integer', Rule::exists('tenant_roles', 'id')->where('tenant_id', $actingTenantId)],
             'name' => ['required', 'string', 'min:3', 'max:256'],
             'username' => ['nullable', 'string', 'min:3', 'max:256'],
-            'email' => ['required', 'email:rfc,strict', 'max:255'],
-            'phone' => ['required', 'string', 'regex:/^\+\d{10,15}$/'],
+            'email' => ['nullable', 'email:rfc,strict', 'max:255'],
+            'phone' => ['required', 'string', 'regex:/^\+?\d{10,14}$/'],
             'birth_date' => ['nullable', 'date', 'before:today'],
             'is_active' => ['required', 'integer', 'in:0,1'],
             'blocked' => ['required', 'integer', 'in:0,1'],

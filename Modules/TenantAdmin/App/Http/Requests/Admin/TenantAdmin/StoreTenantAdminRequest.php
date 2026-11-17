@@ -5,10 +5,13 @@ declare(strict_types=1);
 namespace Modules\TenantAdmin\App\Http\Requests\Admin\TenantAdmin;
 
 use Illuminate\Validation\Rule;
+use Modules\Auth\App\Traits\NormalizesPhoneIdentity;
 use Modules\BaseModule\App\Http\Requests\BaseFormRequest;
 
 class StoreTenantAdminRequest extends BaseFormRequest
 {
+    use NormalizesPhoneIdentity;
+
     /**
      * Get the validation rules that apply to the request.
      */
@@ -30,10 +33,10 @@ class StoreTenantAdminRequest extends BaseFormRequest
             // (tenant_id, username/email/phone), scoped to the submitted tenant,
             // not global — two different tenants may share an identifier.
             'username' => ['nullable', 'string', 'min:3', 'max:256', Rule::unique('tenant_admins', 'username')->where('tenant_id', $tenantId)],
-            'email' => ['required', 'email', 'max:255', Rule::unique('tenant_admins', 'email')->where('tenant_id', $tenantId)],
+            'email' => ['nullable', 'email', 'max:255', Rule::unique('tenant_admins', 'email')->where('tenant_id', $tenantId)],
             'phone' => [
                 'required',
-                'regex:/^\+\d{10,15}$/',
+                'regex:/^\+?\d{10,14}$/',
                 Rule::unique('tenant_admins', 'phone')->where('tenant_id', $tenantId),
             ],
             'password' => [
@@ -57,7 +60,7 @@ class StoreTenantAdminRequest extends BaseFormRequest
             'address.state_id' => ['nullable', 'integer'],
             'address.country_id' => ['nullable', 'integer'],
             'address.postal_code' => ['nullable', 'string', 'max:255'],
-           
+
         ];
     }
 }

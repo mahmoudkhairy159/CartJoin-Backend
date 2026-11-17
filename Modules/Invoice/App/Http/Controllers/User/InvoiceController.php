@@ -28,7 +28,8 @@ class InvoiceController extends Controller
         protected readonly OrderServiceInterface $orderService,
     ) {
         Auth::setDefaultDriver('user-api');
-        $this->middleware('auth:user-api');
+        // JWT auth is enforced by Invoice/routes/api.php; the explicit guest
+        // routes authenticate their restricted capability before this controller.
     }
 
     protected function resolvedTenantId(): int
@@ -80,7 +81,7 @@ class InvoiceController extends Controller
         }
 
         return $this->successResponse(
-            new InvoiceResource($found->load(['items', 'orders.items', 'orders.vendor'])),
+            new InvoiceResource($found->load(['items', 'orders.items', 'orders.vendor', 'currency'])),
             __('invoice::app.invoices.retrieved'),
         );
     }

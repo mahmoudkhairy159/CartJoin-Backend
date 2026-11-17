@@ -16,6 +16,7 @@ class BaseVendorAdminResource extends JsonResource
             'role_id' => $this->role_id,
             'name' => $this->name,
             'email' => $this->email,
+            'phone' => $this->phone,
             'is_active' => $this->is_active,
             'is_owner' => $this->is_owner,
         ];

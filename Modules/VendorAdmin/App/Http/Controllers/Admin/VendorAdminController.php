@@ -66,7 +66,7 @@ class VendorAdminController extends BaseController
 
     protected function indexSelected(): array
     {
-        return ['id', 'vendor_id', 'role_id', 'name', 'email', 'is_active', 'is_owner'];
+        return ['id', 'vendor_id', 'role_id', 'name', 'email', 'phone', 'is_active', 'is_owner'];
     }
 
     protected function showWith(): array

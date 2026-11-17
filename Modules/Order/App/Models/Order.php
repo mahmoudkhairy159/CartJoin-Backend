@@ -32,6 +32,7 @@ class Order extends Model
     protected $table = 'orders';
 
     protected $fillable = [
+        'is_guest_checkout',
         'tenant_id',
         'user_id',
         'vendor_id',

@@ -5,10 +5,13 @@ declare(strict_types=1);
 namespace Modules\Admin\App\Http\Requests\Admin;
 
 use Modules\Admin\App\Support\AdminPasswordRules;
+use Modules\Auth\App\Traits\NormalizesPhoneIdentity;
 use Modules\BaseModule\App\Http\Requests\BaseFormRequest;
 
 class UpdateAdminRequest extends BaseFormRequest
 {
+    use NormalizesPhoneIdentity;
+
     /**
      * Get the validation rules that apply to the request.
      */
@@ -29,7 +32,7 @@ class UpdateAdminRequest extends BaseFormRequest
             ],
             'phone' => [
                 'required',
-                'regex:/^\+\d{10,15}$/',
+                'regex:/^\+?\d{10,14}$/',
                 'unique:admins,phone,'.$adminId,
             ],
             'birth_date' => ['nullable', 'date', 'before:today'],

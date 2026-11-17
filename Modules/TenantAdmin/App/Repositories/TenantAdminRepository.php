@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\TenantAdmin\App\Repositories;
 
+use App\Support\PhoneNormalizer;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
@@ -91,6 +92,10 @@ class TenantAdminRepository extends CustomBaseRepository
             ->where('tenant_id', $tenantId)
             ->where(function ($query) use ($identity) {
                 $query->where('email', $identity)->orWhere('username', $identity);
+                $phone = PhoneNormalizer::normalizePhone($identity);
+                if ($phone !== null) {
+                    $query->orWhereIn('phone', [$identity, $phone, '+'.$phone]);
+                }
             })
             ->first();
     }
@@ -101,10 +106,7 @@ class TenantAdminRepository extends CustomBaseRepository
      */
     public function findByEmailAndTenant(string $email, int $tenantId): ?TenantAdmin
     {
-        return $this->model
-            ->where('tenant_id', $tenantId)
-            ->where('email', $email)
-            ->first();
+        return $this->findByIdentity($email, $tenantId);
     }
 
     public function deactivateAdmin(int $adminId): bool

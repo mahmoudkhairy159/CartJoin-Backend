@@ -57,6 +57,9 @@ class User extends Authenticatable implements JWTSubject
      * The attributes that are mass assignable.
      */
     protected $fillable = [
+        'is_guest',
+        'guest_phone',
+        'guest_email',
         'name',
         'username',
         'phone',

@@ -22,6 +22,7 @@ class UpdateStorefrontSettingsRequest extends BaseFormRequest
     public function rules(): array
     {
         return [
+            'guest_checkout_enabled' => ['sometimes', 'boolean'],
             'announcement_bar_enabled' => ['sometimes', 'boolean'],
             'announcement_bar_text' => ['sometimes', 'nullable', 'string', 'max:255'],
             'announcement_bar_url' => [

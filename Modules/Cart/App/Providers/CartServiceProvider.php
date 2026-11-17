@@ -8,8 +8,10 @@ use App\Jobs\Tenancy\FanOutTenantsJob;
 use Illuminate\Console\Scheduling\Schedule;
 use Modules\Cart\App\Contracts\CartContextInterface;
 use Modules\Cart\App\Contracts\CartServiceInterface;
+use Modules\Cart\App\Contracts\GuestShoppingServiceInterface;
 use Modules\Cart\App\Jobs\ExpireCartsJob;
 use Modules\Cart\App\Services\CartService;
+use Modules\Cart\App\Services\GuestShoppingService;
 use Nwidart\Modules\Support\ModuleServiceProvider;
 
 class CartServiceProvider extends ModuleServiceProvider
@@ -61,6 +63,7 @@ class CartServiceProvider extends ModuleServiceProvider
      */
     protected function registerServices(): void
     {
+        $this->app->bind(GuestShoppingServiceInterface::class, GuestShoppingService::class);
         $this->app->bind(CartServiceInterface::class, CartService::class);
         $this->app->bind(CartContextInterface::class, CartService::class);
     }

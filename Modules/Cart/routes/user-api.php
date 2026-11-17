@@ -2,6 +2,33 @@
 
 use Illuminate\Support\Facades\Route;
 use Modules\Cart\App\Http\Controllers\User\CartController;
+use Modules\Cart\App\Http\Controllers\User\GuestCartController;
+use Modules\Cart\App\Http\Controllers\User\GuestClaimController;
+use Modules\Cart\App\Http\Controllers\User\GuestSessionController;
+use Modules\Cart\App\Http\Middleware\AuthenticateGuestShopping;
+use Modules\Invoice\App\Http\Controllers\User\GuestCheckoutController;
+use Modules\Invoice\App\Http\Controllers\User\GuestInvoiceController;
+use Modules\Payment\App\Http\Controllers\User\PaymentController;
+
+// A guest capability authenticates only this allowlist; account routes retain JWT auth.
+Route::prefix('v1/guest')->name('guest-api.')->group(function (): void {
+    Route::post('session', [GuestSessionController::class, 'store'])->middleware('throttle:10,1')->name('session.store');
+    Route::middleware([AuthenticateGuestShopping::class, 'throttle:60,1'])->group(function (): void {
+        $cart = GuestCartController::class;
+        Route::get('cart', [$cart, 'index'])->name('cart.index');
+        Route::post('cart/items', [$cart, 'store'])->name('cart.items.store');
+        Route::put('cart/items/{itemId}', [$cart, 'update'])->whereNumber('itemId')->name('cart.items.update');
+        Route::delete('cart/items/{itemId}', [$cart, 'destroy'])->whereNumber('itemId')->name('cart.items.destroy');
+        Route::post('cart/shipping-estimate', [$cart, 'shippingEstimate'])->name('cart.shipping-estimate');
+        Route::post('checkout', [GuestCheckoutController::class, 'checkout'])->middleware('throttle:10,1')->name('checkout');
+        $invoices = GuestInvoiceController::class;
+        Route::get('invoices/{invoice}', [$invoices, 'show'])->whereNumber('invoice')->name('invoices.show');
+        Route::get('invoices/{invoice}/pdf', [$invoices, 'pdf'])->whereNumber('invoice')->name('invoices.pdf');
+        Route::get('payment/methods', [PaymentController::class, 'methods'])->name('payment.methods');
+        Route::post('claim/request', [GuestClaimController::class, 'requestCode'])->middleware('throttle:5,1')->name('claim.request');
+        Route::post('claim', [GuestClaimController::class, 'claim'])->middleware('throttle:5,1')->name('claim');
+    });
+});
 
 /*
     |--------------------------------------------------------------------------
@@ -15,6 +42,7 @@ use Modules\Cart\App\Http\Controllers\User\CartController;
 */
 
 Route::prefix('v1')->name('user-api.')->middleware('auth:user-api')->group(function () {
+    Route::post('cart/merge-guest', [GuestSessionController::class, 'merge'])->middleware('throttle:10,1')->name('cart.merge-guest');
     // Cart root — view + (coupon / shipping helpers)
     Route::get('cart', [CartController::class, 'index'])->name('cart.index');
     Route::post('cart/coupon', [CartController::class, 'applyCoupon'])->name('cart.coupon.apply');

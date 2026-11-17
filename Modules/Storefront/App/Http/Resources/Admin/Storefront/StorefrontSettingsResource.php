@@ -19,6 +19,7 @@ class StorefrontSettingsResource extends JsonResource
     public function toArray($request): array
     {
         return [
+            'guest_checkout_enabled' => (bool) $this->guest_checkout_enabled,
             'announcement_bar_enabled' => (bool) $this->announcement_bar_enabled,
             'announcement_bar_text' => $this->announcement_bar_text,
             'announcement_bar_url' => $this->announcement_bar_url,

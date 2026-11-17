@@ -5,20 +5,19 @@ declare(strict_types=1);
 namespace Modules\Auth\App\Notifications\Vendor;
 
 use Illuminate\Bus\Queueable;
+use Illuminate\Contracts\Queue\ShouldBeEncrypted;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Notifications\Messages\MailMessage;
 use Illuminate\Notifications\Notification;
+use Modules\Auth\App\Traits\DeliversPhoneRecoveryOtp;
 
-class SendVendorAdminResetPasswordOtpNotification extends Notification implements ShouldQueue
+class SendVendorAdminResetPasswordOtpNotification extends Notification implements ShouldBeEncrypted, ShouldQueue
 {
     use Queueable;
 
     public function __construct(protected $otpCode) {}
 
-    public function via($notifiable): array
-    {
-        return ['mail'];
-    }
+    use DeliversPhoneRecoveryOtp;
 
     public function toMail($notifiable): MailMessage
     {

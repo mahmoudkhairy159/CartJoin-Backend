@@ -43,7 +43,7 @@ class AuthService implements AuthServiceInterface
         }
 
         $authCredentials = [
-            'email' => $admin ? $admin->email : $credentials['identity'],
+            'id' => $admin?->id ?? 0,
             'password' => $credentials['password'],
         ];
 

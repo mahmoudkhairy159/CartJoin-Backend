@@ -5,10 +5,13 @@ declare(strict_types=1);
 namespace Modules\Admin\App\Http\Requests\Admin;
 
 use Modules\Admin\App\Support\AdminPasswordRules;
+use Modules\Auth\App\Traits\NormalizesPhoneIdentity;
 use Modules\BaseModule\App\Http\Requests\BaseFormRequest;
 
 class StoreAdminRequest extends BaseFormRequest
 {
+    use NormalizesPhoneIdentity;
+
     /**
      * Get the validation rules that apply to the request.
      */
@@ -17,10 +20,10 @@ class StoreAdminRequest extends BaseFormRequest
         return [
             'name' => ['required', 'string', 'min:6', 'max:256'],
             'username' => ['nullable', 'string', 'min:6', 'max:256', 'unique:admins,username'],
-            'email' => ['required', 'email', 'unique:admins,email'],
+            'email' => ['nullable', 'email', 'unique:admins,email'],
             'phone' => [
                 'required',
-                'regex:/^\+\d{10,15}$/',
+                'regex:/^\+?\d{10,14}$/',
                 'unique:admins,phone',
             ],
             'birth_date' => ['nullable', 'date', 'before:today'],

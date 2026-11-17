@@ -6,10 +6,13 @@ namespace Modules\TenantAdmin\App\Http\Requests\Tenant\TenantAdmin;
 
 use App\Contracts\Tenancy\TenantContextInterface;
 use Illuminate\Validation\Rule;
+use Modules\Auth\App\Traits\NormalizesPhoneIdentity;
 use Modules\BaseModule\App\Http\Requests\BaseFormRequest;
 
 class StoreTenantAdminRequest extends BaseFormRequest
 {
+    use NormalizesPhoneIdentity;
+
     /**
      * Get the validation rules that apply to the request.
      */
@@ -29,7 +32,7 @@ class StoreTenantAdminRequest extends BaseFormRequest
             // uniques (tenant_id, email/phone/username)), not global — two
             // different tenants may legitimately share an identifier.
             'username' => ['nullable', 'string', 'min:3', 'max:256', Rule::unique('tenant_admins', 'username')->where('tenant_id', $tenantId)],
-            'email' => ['required', 'email', 'max:255', Rule::unique('tenant_admins', 'email')->where('tenant_id', $tenantId)],
+            'email' => ['nullable', 'email', 'max:255', Rule::unique('tenant_admins', 'email')->where('tenant_id', $tenantId)],
             'phone' => ['required', 'string', 'max:255', Rule::unique('tenant_admins', 'phone')->where('tenant_id', $tenantId)],
             'password' => ['required', 'string', 'min:8', 'confirmed', 'regex:/^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[\W_]).+$/'],
             'image' => ['sometimes', 'image', 'mimes:jpeg,png,jpg,svg', 'max:15000'],

@@ -1,0 +1,62 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Modules\Cart\App\Repositories;
+
+use Illuminate\Support\Facades\DB;
+use Modules\BaseModule\App\Repositories\CustomBaseRepository;
+use Modules\Cart\App\Models\Cart;
+use Modules\Cart\App\Models\GuestShoppingSession;
+use Modules\Invoice\App\Models\Invoice;
+use Modules\User\App\Models\User;
+
+class GuestShoppingRepository extends CustomBaseRepository
+{
+    public function model(): string
+    {
+        return GuestShoppingSession::class;
+    }
+
+    public function resolve(string $token, int $tenantId): ?GuestShoppingSession
+    {
+        return $this->model->newQuery()->where('tenant_id', $tenantId)
+            ->where('token_hash', hash('sha256', $token))->where('expires_at', '>', now())
+            ->whereHas('user', fn ($query) => $query->where('is_guest', 1)->where('is_active', 1)->where('blocked', 0)->where('tenant_id', $tenantId))
+            ->with('user')->first();
+    }
+
+    public function lockSession(int $id, int $tenantId): GuestShoppingSession
+    {
+        return $this->model->newQuery()->where('tenant_id', $tenantId)->whereKey($id)->lockForUpdate()->firstOrFail();
+    }
+
+    public function registeredBuyer(string $phone, int $tenantId): ?User
+    {
+        return User::query()->where('tenant_id', $tenantId)
+            ->where('normalized_phone', $phone)->where('is_guest', 0)->lockForUpdate()->first();
+    }
+
+    public function transferPurchases(int $tenantId, int $guestId, int $buyerId): void
+    {
+        foreach (['orders', 'invoices'] as $table) {
+            DB::table($table)->where('tenant_id', $tenantId)
+                ->where('user_id', $guestId)->update(['user_id' => $buyerId]);
+        }
+    }
+
+    public function hasPurchases(int $tenantId, int $buyerId): bool
+    {
+        return Invoice::query()->where('tenant_id', $tenantId)->where('user_id', $buyerId)->exists();
+    }
+
+    public function cart(int $tenantId, int $buyerId): ?Cart
+    {
+        return Cart::query()->where('tenant_id', $tenantId)->where('user_id', $buyerId)->lockForUpdate()->first();
+    }
+
+    public function revoke(int $tenantId, int $guestId): void
+    {
+        $this->model->newQuery()->where('tenant_id', $tenantId)->where('user_id', $guestId)->delete();
+    }
+}

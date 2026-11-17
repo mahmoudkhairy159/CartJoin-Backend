@@ -6,6 +6,7 @@ namespace Modules\VendorAdmin\App\Http\Requests\Vendor\VendorAdmin;
 
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Validation\Rule;
+use Modules\Auth\App\Traits\NormalizesPhoneIdentity;
 use Modules\BaseModule\App\Http\Requests\BaseFormRequest;
 use Modules\VendorAdmin\App\Enums\Gender;
 use Modules\VendorAdmin\App\Support\VendorAdminPasswordRules;
@@ -19,6 +20,8 @@ use Modules\VendorAdmin\App\Support\VendorAdminPasswordRules;
  */
 class StoreVendorAdminRequest extends BaseFormRequest
 {
+    use NormalizesPhoneIdentity;
+
     public function rules(): array
     {
         $vendorId = Auth::guard('vendor-api')->user()?->vendor_id;
@@ -29,7 +32,8 @@ class StoreVendorAdminRequest extends BaseFormRequest
             // (mirrors 028's tenant-scoped role_id validation).
             'role_id' => ['nullable', Rule::exists('vendor_roles', 'id')->where('vendor_id', $vendorId)],
             'name' => ['required', 'string', 'min:3', 'max:255'],
-            'email' => ['required', 'email', 'max:255', 'unique:vendor_admins,email'],
+            'phone' => ['required', 'string', 'regex:/^\+?\d{10,14}$/', Rule::unique('vendor_admins', 'phone')],
+            'email' => ['nullable', 'email', 'max:255', 'unique:vendor_admins,email'],
             'password' => VendorAdminPasswordRules::rules(required: true, confirmed: true),
             'is_active' => ['nullable', 'in:0,1'],
             'is_owner' => ['nullable', 'in:0,1'],

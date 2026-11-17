@@ -7,6 +7,7 @@ namespace Modules\Invoice\Tests\Feature;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Modules\Cart\App\Models\Cart;
 use Modules\Cart\App\Models\CartItem;
+use Modules\Cart\App\Models\GuestShoppingSession;
 use Modules\Inventory\App\Contracts\InventoryServiceInterface;
 use Modules\Inventory\App\Models\InventoryReservation;
 use Modules\Invoice\App\Contracts\PaymentInitiatorInterface;
@@ -65,6 +66,7 @@ class CheckoutControllerTest extends TestCase
             'shipping_address' => [
                 'first_name' => 'John',
                 'last_name' => 'Doe',
+                'phone' => '201012345678',
                 'address_line_1' => '123 Main St',
                 'city' => 'Cairo',
                 'country' => 'EG',
@@ -216,6 +218,25 @@ class CheckoutControllerTest extends TestCase
     // -----------------------------------------------------------------
     // Helpers
     // -----------------------------------------------------------------
+
+    public function test_guest_cod_checkout_creates_owned_invoice_and_replays_without_duplicate_order(): void
+    {
+        $token = $this->postJson('/api/user/v1/guest/session', [], ['X-Tenant-ID' => $this->tenant->id])->assertCreated()->json('data.token');
+        $this->user = GuestShoppingSession::query()->firstOrFail()->user;
+        $this->seedCart();
+        $this->bindInventoryMock();
+        $initiator = $this->createMock(PaymentInitiatorInterface::class);
+        $initiator->expects($this->once())->method('initiate')->with($this->isInstanceOf(Invoice::class), 'cod')->willReturn(new PaymentInitiationResult('pending'));
+        $this->app->instance(PaymentInitiatorInterface::class, $initiator);
+        $headers = ['X-Tenant-ID' => $this->tenant->id, 'X-Guest-Token' => $token, 'Idempotency-Key' => 'guest-success'];
+        $payload = $this->checkoutPayload(['payment_method' => 'cod']);
+        $first = $this->postJson('/api/user/v1/guest/checkout', $payload, $headers)->assertCreated();
+        $invoiceId = $first->json('data.invoice.id');
+        $this->assertDatabaseHas('orders', ['user_id' => $this->user->id, 'is_guest_checkout' => 1]);
+        $this->postJson('/api/user/v1/guest/checkout', $payload, $headers)->assertOk()->assertJsonPath('data.invoice.id', $invoiceId);
+        $this->getJson('/api/user/v1/guest/invoices/'.$invoiceId, $headers)->assertOk();
+        $this->assertSame(1, Invoice::where('idempotency_key', 'guest-success')->count());
+    }
 
     protected function seedCart(): Cart
     {

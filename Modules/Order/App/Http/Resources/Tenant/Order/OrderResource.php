@@ -11,6 +11,7 @@ class OrderResource extends JsonResource
     public function toArray($request): array
     {
         return [
+            'is_guest_checkout' => (bool) $this->is_guest_checkout,
             'id' => $this->id,
             'tenant_id' => $this->tenant_id,
             'user_id' => $this->user_id,
@@ -41,8 +42,8 @@ class OrderResource extends JsonResource
             'user' => $this->whenLoaded('user', fn () => [
                 'id' => $this->user?->id,
                 'name' => $this->user?->name,
-                'email' => $this->user?->email,
-                'phone' => $this->user?->phone,
+                'email' => $this->user?->guest_email ?? $this->user?->email,
+                'phone' => $this->user?->guest_phone ?? $this->user?->phone,
             ]),
             'items' => $this->whenLoaded('items', fn () => OrderItemResource::collection($this->items)),
             'addresses' => $this->whenLoaded('addresses', fn () => OrderAddressResource::collection($this->addresses)),

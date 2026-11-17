@@ -1,0 +1,101 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Modules\Cart\Tests\Feature;
+
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Modules\Auth\App\Contracts\User\OtpServiceInterface;
+use Modules\Auth\App\Enums\OtpPurpose;
+use Modules\Cart\App\Models\GuestShoppingSession;
+use Modules\Currency\App\Models\Currency;
+use Modules\Invoice\App\Models\Invoice;
+use Modules\Tenant\App\Models\Tenant;
+use Modules\User\App\Models\User;
+use Tests\TestCase;
+
+class GuestShoppingTest extends TestCase
+{
+    use RefreshDatabase;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        config()->set('tenancy.enabled', true);
+    }
+
+    public function test_guest_token_is_hashed_and_bound_to_one_store(): void
+    {
+        $tenant = Tenant::factory()->create();
+        $other = Tenant::factory()->create();
+        $response = $this->postJson('/api/user/v1/guest/session', [], ['X-Tenant-ID' => $tenant->id])->assertCreated();
+        $token = $response->json('data.token');
+        $this->assertSame(64, strlen($token));
+        $this->assertDatabaseHas('guest_shopping_sessions', ['tenant_id' => $tenant->id, 'token_hash' => hash('sha256', $token)]);
+        $this->getJson('/api/user/v1/guest/cart', ['X-Tenant-ID' => $other->id, 'X-Guest-Token' => $token])->assertNotFound();
+    }
+
+    public function test_guest_can_view_basket_but_cannot_access_account_routes(): void
+    {
+        $tenant = Tenant::factory()->create();
+        Currency::create(['code' => 'EGP', 'name' => 'Egyptian Pound', 'symbol' => 'EGP', 'exchange_rate' => '1.00', 'is_active' => 1]);
+        $token = $this->postJson('/api/user/v1/guest/session', [], ['X-Tenant-ID' => $tenant->id])->json('data.token');
+        $headers = ['X-Tenant-ID' => $tenant->id, 'X-Guest-Token' => $token];
+        $this->getJson('/api/user/v1/guest/cart', $headers)->assertOk()->assertJsonPath('data.items', []);
+        $this->getJson('/api/user/v1/invoices', $headers)->assertUnauthorized();
+        $this->getJson('/api/user/v1/guest/invoices/999', $headers)->assertNotFound();
+    }
+
+    public function test_expired_guest_capability_is_rejected(): void
+    {
+        $tenant = Tenant::factory()->create();
+        $token = $this->postJson('/api/user/v1/guest/session', [], ['X-Tenant-ID' => $tenant->id])->json('data.token');
+        GuestShoppingSession::query()->update(['expires_at' => now()->subMinute()]);
+        $this->getJson('/api/user/v1/guest/cart', ['X-Tenant-ID' => $tenant->id, 'X-Guest-Token' => $token])->assertNotFound();
+    }
+
+    public function test_checkout_requires_phone_and_accepts_omitted_email(): void
+    {
+        $tenant = Tenant::factory()->create();
+        $token = $this->postJson('/api/user/v1/guest/session', [], ['X-Tenant-ID' => $tenant->id])->json('data.token');
+        $headers = ['X-Tenant-ID' => $tenant->id, 'X-Guest-Token' => $token];
+        $payload = ['shipping_address' => ['first_name' => 'Guest', 'last_name' => 'Buyer', 'address_line_1' => '10 Test Street', 'city' => 'Cairo', 'country' => 'EG']];
+        $this->postJson('/api/user/v1/guest/checkout', $payload, $headers)->assertUnprocessable()->assertJsonValidationErrors('shipping_address.phone');
+        $payload['shipping_address']['phone'] = '01012345678';
+        $this->postJson('/api/user/v1/guest/checkout', $payload, $headers)->assertUnprocessable()->assertJsonMissingValidationErrors(['email', 'shipping_address.phone']);
+    }
+
+    public function test_phone_verification_creates_a_phone_only_account_and_revokes_guest_access(): void
+    {
+        [$tenant, $session, $headers] = $this->purchaseFixture();
+        $issued = app(OtpServiceInterface::class)->issueOtp((int) $session->user_id, OtpPurpose::GuestPurchaseClaim->value, '201012345678');
+        $this->postJson('/api/user/v1/guest/claim', ['code' => $issued->code, 'password' => 'PhoneGuest@123', 'password_confirmation' => 'PhoneGuest@123'], $headers)->assertOk();
+        $this->assertDatabaseHas('users', ['id' => $session->user_id, 'is_guest' => 0, 'phone' => '201012345678', 'email' => null]);
+        $this->getJson('/api/user/v1/guest/cart', $headers)->assertNotFound();
+        $this->postJson('/api/user/v1/auth/login', ['identity' => '01012345678', 'password' => 'PhoneGuest@123'], ['X-Tenant-ID' => $tenant->id])->assertOk();
+    }
+
+    public function test_guest_claim_requires_proof_and_only_transfers_its_own_purchases(): void
+    {
+        [$tenant, $session, $headers] = $this->purchaseFixture();
+        $buyer = User::factory()->create(['tenant_id' => $tenant->id, 'phone' => '201012345678', 'email' => null]);
+        $otp = app(OtpServiceInterface::class);
+        $issued = $otp->issueOtp((int) $session->user_id, OtpPurpose::GuestPurchaseClaim->value, '201012345678');
+        $this->postJson('/api/user/v1/guest/claim', ['code' => '000000'], $headers)->assertUnprocessable();
+        $this->assertDatabaseHas('invoices', ['invoice_number' => 'GUEST-TEST', 'user_id' => $session->user_id]);
+        $this->postJson('/api/user/v1/guest/claim', ['code' => $issued->code], $headers)->assertOk();
+        $this->assertDatabaseHas('invoices', ['invoice_number' => 'GUEST-TEST', 'user_id' => $buyer->id]);
+    }
+
+    private function purchaseFixture(): array
+    {
+        $tenant = Tenant::factory()->create();
+        $currency = Currency::create(['code' => 'EGP', 'name' => 'Egyptian Pound', 'symbol' => 'EGP', 'exchange_rate' => '1.00', 'is_active' => 1]);
+        $token = $this->postJson('/api/user/v1/guest/session', [], ['X-Tenant-ID' => $tenant->id])->json('data.token');
+        $session = GuestShoppingSession::query()->firstOrFail();
+        $session->user->update(['guest_phone' => '01012345678']);
+        Invoice::create(['tenant_id' => $tenant->id, 'user_id' => $session->user_id, 'currency_id' => $currency->id, 'invoice_number' => 'GUEST-TEST', 'subtotal' => '10.00', 'grand_total' => '10.00']);
+
+        return [$tenant, $session, ['X-Tenant-ID' => $tenant->id, 'X-Guest-Token' => $token]];
+    }
+}

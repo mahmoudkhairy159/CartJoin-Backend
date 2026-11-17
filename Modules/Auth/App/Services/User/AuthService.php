@@ -76,7 +76,7 @@ class AuthService implements AuthServiceInterface
             $user->load('tenant');
         }
 
-        if (! $user) {
+        if (! $user || $user->is_guest) {
             throw new Exception(__('auth::app.user.login.invalid_credentials'), 401);
         }
 

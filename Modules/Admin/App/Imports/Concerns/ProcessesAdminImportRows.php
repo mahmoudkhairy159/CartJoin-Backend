@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Admin\App\Imports\Concerns;
 
+use App\Support\PhoneNormalizer;
 use Exception;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -115,7 +116,7 @@ trait ProcessesAdminImportRows
         return [
             'name' => $this->trimValue($row->get('name')),
             'username' => $username,
-            'email' => $email,
+            'email' => $email ?: null,
             'phone' => $this->normalizePhone($row->get('phone')),
             'birth_date' => $this->parseBirthDate($row->get('birth_date')),
             'password' => $this->trimValue($row->get('password')),
@@ -148,31 +149,9 @@ trait ProcessesAdminImportRows
 
     private function normalizePhone(mixed $phone): string
     {
-        $phone = trim((string) $phone);
+        $value = trim((string) $phone);
 
-        if ($phone === '') {
-            return '';
-        }
-
-        // Already in international format with plus
-        if (str_starts_with($phone, '+')) {
-            return preg_replace('/\s+/', '', $phone);
-        }
-
-        // Remove all non-digits (Excel may strip '+' or add formatting)
-        $digits = preg_replace('/\D+/', '', $phone);
-
-        if ($digits === '') {
-            return '';
-        }
-
-        $length = strlen($digits);
-        if ($length >= 10 && $length <= 15) {
-            return '+'.$digits;
-        }
-
-        // Fallback: return original so validation can still fail explicitly
-        return $phone;
+        return PhoneNormalizer::normalizePhone($value) ?? $value;
     }
 
     /**
@@ -225,8 +204,8 @@ trait ProcessesAdminImportRows
         $rules = [
             'name' => ['required', 'string', 'min:6', 'max:256'],
             'username' => ['nullable', 'string', 'min:6', 'max:256'],
-            'email' => ['required', 'email', 'max:255'],
-            'phone' => ['required', 'string', 'regex:/^\+\d{10,15}$/'],
+            'email' => ['nullable', 'email', 'max:255'],
+            'phone' => ['required', 'string', 'regex:/^\+?\d{10,14}$/'],
             'birth_date' => ['nullable', 'date', 'before:today'],
             'is_active' => ['required', 'integer', 'in:0,1'],
             'blocked' => ['required', 'integer', 'in:0,1'],

@@ -63,6 +63,7 @@ class VendorAdmin extends Authenticatable implements JWTSubject
         'role_id',
         'name',
         'email',
+        'phone',
         'password',
         'is_active',
         'is_owner',

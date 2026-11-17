@@ -1,3 +1,5 @@
+> Phone-first update: all four actors support phone/password identity; staff emails are optional. Verified guest purchase claiming creates phone-only customer accounts. See [guest checkout and identity rules](../guest-checkout.md).
+
 # Auth Module
 
 > **Project Context Note:** This project is a Laravel Modular Monolith Multitenancy E-commerce Marketplace using a Single Shared Database. Vendor admins have their own guard and can manage only their assigned vendor's data. Vendors are global organizations that can be approved onto one or more tenants. All architecture, workflows, permissions, and module planning must respect these relationships.

@@ -36,6 +36,18 @@ class AdminImportTest extends TestCase
 {
     use RefreshDatabase;
 
+    public function test_phone_only_import_does_not_reserve_an_empty_email_identity(): void
+    {
+        $import = new AdminsImport(chunkSize: 500, override: true);
+        $import->collection(new Collection([[
+            'name' => 'Phone Only Admin', 'username' => 'phone_only_admin', 'email' => '',
+            'phone' => '01012345678', 'role_id' => (string) Role::first()->id,
+            'is_active' => '1', 'blocked' => '0',
+        ]]));
+        $this->assertSame(0, $import->getStats()['failed']);
+        $this->assertDatabaseHas('admins', ['username' => 'phone_only_admin', 'phone' => '201012345678', 'email' => null]);
+    }
+
     protected function setUp(): void
     {
         parent::setUp();

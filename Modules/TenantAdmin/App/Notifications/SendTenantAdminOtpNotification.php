@@ -5,11 +5,13 @@ declare(strict_types=1);
 namespace Modules\TenantAdmin\App\Notifications;
 
 use Illuminate\Bus\Queueable;
+use Illuminate\Contracts\Queue\ShouldBeEncrypted;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Notifications\Messages\MailMessage;
 use Illuminate\Notifications\Notification;
+use Modules\Auth\App\Traits\DeliversPhoneRecoveryOtp;
 
-class SendTenantAdminOtpNotification extends Notification implements ShouldQueue
+class SendTenantAdminOtpNotification extends Notification implements ShouldBeEncrypted, ShouldQueue
 {
     use Queueable;
 
@@ -20,10 +22,7 @@ class SendTenantAdminOtpNotification extends Notification implements ShouldQueue
         $this->otpCode = $otpCode;
     }
 
-    public function via($notifiable)
-    {
-        return ['mail'];
-    }
+    use DeliversPhoneRecoveryOtp;
 
     public function toMail($notifiable)
     {

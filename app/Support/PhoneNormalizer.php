@@ -23,6 +23,12 @@ class PhoneNormalizer
             return null;
         }
 
+        // An email or username containing digits must never resolve another
+        // actor's phone identity. Accept phone formatting only before stripping it.
+        if (preg_match('/^\+?[\d().-]+$/', $sanitized) !== 1) {
+            return null;
+        }
+
         // Keep digits only, but allow a leading '+'
         $sanitized = ltrim($sanitized, '+');
         $digits = preg_replace('/\D+/', '', $sanitized);

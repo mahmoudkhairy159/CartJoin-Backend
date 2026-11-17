@@ -1,3 +1,5 @@
+> Updated guest shopping contract: see [guest checkout](../guest-checkout.md). The authenticated-only restriction below is superseded by the explicit restricted guest surface.
+
 ﻿# Cart Module
 
 > **Project Context Note:** This project is a Laravel Modular Monolith Multitenancy E-commerce Marketplace using a Single Shared Database. Vendor admins have their own guard and can manage only their assigned vendor and tenant data. Vendors and vendor admins can belong to multiple tenants. All architecture, workflows, permissions, and module planning must respect these relationships and enforce strict tenant isolation.

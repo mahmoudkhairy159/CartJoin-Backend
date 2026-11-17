@@ -42,6 +42,7 @@ class OrderResource extends JsonResource
     public function toArray($request): array
     {
         return [
+            'is_guest_checkout' => (bool) $this->is_guest_checkout,
             'id' => $this->id,
             'tenant_id' => $this->tenant_id,
             'vendor_id' => $this->vendor_id,

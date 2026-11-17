@@ -52,7 +52,7 @@ class CheckoutService extends BaseService implements CheckoutServiceInterface
      * Relation graph every returned invoice carries — loaded exactly once
      * per checkout call (no load()+fresh() double round-trip).
      */
-    private const INVOICE_GRAPH = ['items', 'orders.items', 'orders.addresses'];
+    private const INVOICE_GRAPH = ['items', 'orders.items', 'orders.addresses', 'currency'];
 
     public function __construct(
         protected readonly OrderRepository $orderRepository,
@@ -620,6 +620,7 @@ class CheckoutService extends BaseService implements CheckoutServiceInterface
 
         // Create the Order row first (needed as referenceable for inventory)
         $order = Order::create([
+            'is_guest_checkout' => (int) ($cart->user?->is_guest ?? 0),
             'tenant_id' => $tenantId,
             'user_id' => $userId,
             'vendor_id' => $vendorId,

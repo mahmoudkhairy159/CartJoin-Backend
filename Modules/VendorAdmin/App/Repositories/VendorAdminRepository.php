@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\VendorAdmin\App\Repositories;
 
+use App\Support\PhoneNormalizer;
 use Illuminate\Database\Eloquent\Builder;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
 use Modules\VendorAdmin\App\Models\VendorAdmin;
@@ -64,7 +65,9 @@ class VendorAdminRepository extends CustomBaseRepository
      */
     public function findByIdentity(string $identity): ?VendorAdmin
     {
-        return $this->model->where('email', $identity)->first();
+        $phone = PhoneNormalizer::normalizePhone($identity);
+
+        return $this->model->where('email', $identity)->when($phone !== null, fn ($query) => $query->orWhereIn('phone', [$identity, $phone, '+'.$phone]))->first();
     }
 
     /**
@@ -72,7 +75,7 @@ class VendorAdminRepository extends CustomBaseRepository
      */
     public function findByEmail(string $email): ?VendorAdmin
     {
-        return $this->model->where('email', $email)->first();
+        return $this->findByIdentity($email);
     }
 
     /**

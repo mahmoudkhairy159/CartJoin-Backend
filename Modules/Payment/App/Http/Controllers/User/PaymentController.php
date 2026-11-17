@@ -80,6 +80,9 @@ class PaymentController extends Controller
     public function methods(Request $request): JsonResponse
     {
         $gateways = $this->paymentService->getActiveMethods($this->tenantId($request));
+        if ($request->attributes->has('guest.shopping')) {
+            $gateways = $gateways->filter(fn ($gateway) => $gateway->provider->value === 'cod');
+        }
 
         return $this->successResponse(
             $gateways->map(fn ($gateway) => [

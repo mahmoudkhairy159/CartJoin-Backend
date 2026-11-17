@@ -72,6 +72,7 @@ class DemoAccountsSeeder extends Seeder
                 ['email' => self::VENDOR_EMAIL],
                 [
                     'name' => 'Demo Vendor Owner',
+                    'phone' => '201000000003',
                     'password' => self::DEMO_PASSWORD,
                     'is_active' => 1,
                     'is_owner' => 1,

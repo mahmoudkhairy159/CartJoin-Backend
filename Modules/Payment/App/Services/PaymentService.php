@@ -1179,7 +1179,7 @@ class PaymentService extends BaseService implements PaymentInitiatorInterface, P
         return [
             'first_name' => $shipping->first_name ?? '',
             'last_name' => $shipping->last_name ?? '',
-            'email' => $order->user?->email ?? '',
+            'email' => $order->user?->guest_email ?? $order->user?->email ?? '',
             'phone_number' => $shipping->phone ?? '',
             'city' => $shipping->city ?? '',
             'country' => $shipping->country ?? 'EG',
@@ -1203,7 +1203,7 @@ class PaymentService extends BaseService implements PaymentInitiatorInterface, P
         return [
             'first_name' => $billing->first_name ?? '',
             'last_name' => $billing->last_name ?? '',
-            'email' => $order->user?->email ?? '',
+            'email' => $order->user?->guest_email ?? $order->user?->email ?? '',
             'phone_number' => $billing->phone ?? '',
             'city' => $billing->city ?? '',
             'country' => $billing->country ?? 'EG',
@@ -1291,7 +1291,7 @@ class PaymentService extends BaseService implements PaymentInitiatorInterface, P
         return [
             'first_name' => $shipping->first_name ?? '',
             'last_name' => $shipping->last_name ?? '',
-            'email' => $invoice->user?->email ?? '',
+            'email' => $invoice->user?->guest_email ?? $invoice->user?->email ?? '',
             'phone_number' => $shipping->phone ?? '',
             'city' => $shipping->city ?? '',
             'country' => $shipping->country ?? 'EG',
@@ -1315,7 +1315,7 @@ class PaymentService extends BaseService implements PaymentInitiatorInterface, P
         return [
             'first_name' => $billing->first_name ?? '',
             'last_name' => $billing->last_name ?? '',
-            'email' => $invoice->user?->email ?? '',
+            'email' => $invoice->user?->guest_email ?? $invoice->user?->email ?? '',
             'phone_number' => $billing->phone ?? '',
             'city' => $billing->city ?? '',
             'country' => $billing->country ?? 'EG',

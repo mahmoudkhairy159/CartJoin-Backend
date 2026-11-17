@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Modules\VendorAdmin\App\Imports\Concerns;
 
 use App\Support\ImportPreviewResponse;
+use App\Support\PhoneNormalizer;
 use Exception;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -57,6 +58,7 @@ trait ProcessesVendorAdminImportRows
         $this->stats['total'] += $rows->count();
 
         foreach ($rows as $index => $row) {
+            $row = $row instanceof Collection ? $row : collect($row);
             try {
                 $this->processRow($row, $index);
             } catch (Exception $e) {
@@ -116,7 +118,8 @@ trait ProcessesVendorAdminImportRows
             'vendor_id' => $this->vendorId() ?? $this->parseInt($row->get('vendor_id')),
             'role_id' => $this->parseInt($row->get('role_id')),
             'name' => trim((string) ($row->get('name') ?? '')),
-            'email' => $this->normalizeEmail($row->get('email', '')),
+            'email' => $this->normalizeEmail($row->get('email', '')) ?: null,
+            'phone' => PhoneNormalizer::normalizePhone((string) $row->get('phone', '')) ?? (string) $row->get('phone', ''),
             'password' => trim((string) ($row->get('password') ?? '')),
             'is_active' => (string) $this->parseStatus($row->get('status', '1')),
             'is_owner' => (string) $this->parseBoolean($row->get('is_owner', '0')),
@@ -196,29 +199,37 @@ trait ProcessesVendorAdminImportRows
         ];
 
         if ($existingAdmin) {
-            $rules['email'] = ['required', 'email', 'max:255', Rule::unique('vendor_admins', 'email')->ignore($existingAdmin->id)];
+            $rules['email'] = ['nullable', 'email', 'max:255', Rule::unique('vendor_admins', 'email')->ignore($existingAdmin->id)];
             // SEC-003: an updated row that supplies a password must meet the
             // same composition policy as the interactive APIs; omitting it
             // leaves the existing hash untouched.
             $rules['password'] = VendorAdminPasswordRules::rules(required: false);
         } else {
-            $rules['email'] = ['required', 'email', 'max:255', 'unique:vendor_admins,email'];
+            $rules['email'] = ['nullable', 'email', 'max:255', 'unique:vendor_admins,email'];
             // SEC-003: a brand-new imported account can no longer be
             // provisioned with a bare `min:8` password — it must satisfy the
             // exact policy Store{VendorAdmin}Request already enforces.
             $rules['password'] = VendorAdminPasswordRules::rules(required: true);
         }
 
+        $rules['phone'] = ['required', 'string', 'regex:/^\+?\d{10,14}$/', Rule::unique('vendor_admins', 'phone')->ignore($existingAdmin?->id)];
+
         return $rules;
     }
 
     private function findExistingVendorAdmin(array $data): ?VendorAdmin
     {
-        if (empty($data['email'])) {
+        if (empty($data['email']) && empty($data['phone'])) {
             return null;
         }
 
-        $query = VendorAdmin::where('email', $data['email']);
+        $query = VendorAdmin::query()->where(function ($query) use ($data): void {
+            if (! empty($data['phone'])) {
+                $query->where('phone', $data['phone']);
+            } else {
+                $query->where('email', $data['email']);
+            }
+        });
 
         // TENANCY-001: a vendor-portal import must never treat another
         // vendor's account with the same email as "existing" — that would
@@ -252,6 +263,7 @@ trait ProcessesVendorAdminImportRows
             'role_id' => $data['role_id'],
             'name' => $data['name'],
             'email' => $data['email'],
+            'phone' => $data['phone'],
             'password' => $data['password'],
             'is_active' => (int) $data['is_active'],
             'is_owner' => (int) $data['is_owner'],
@@ -263,6 +275,8 @@ trait ProcessesVendorAdminImportRows
     private function updateVendorAdmin(VendorAdmin $admin, array $data): void
     {
         $payload = [
+            'phone' => $data['phone'],
+            'email' => $data['email'],
             // TENANCY-001: a vendor-scoped import already forced this to the
             // acting vendor above; for the Platform Admin surface this is the
             // explicitly authorized cross-vendor reassignment path.

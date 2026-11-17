@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Admin\App\Repositories;
 
+use App\Support\PhoneNormalizer;
 use App\Traits\UploadFileTrait;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -42,7 +43,7 @@ class AdminRepository extends CustomBaseRepository
      */
     public function findByEmail(string $email): ?Admin
     {
-        return $this->findWhere(['email' => $email])->first();
+        return $this->findByIdentity($email);
     }
 
     /**
@@ -51,6 +52,7 @@ class AdminRepository extends CustomBaseRepository
     public function findByIdentity(string $identity): ?Admin
     {
         return $this->model->where('email', $identity)
+            ->orWhereIn('phone', array_filter([$identity, PhoneNormalizer::normalizePhone($identity), '+'.PhoneNormalizer::normalizePhone($identity)]))
             ->orWhere('username', $identity)
             ->first();
     }

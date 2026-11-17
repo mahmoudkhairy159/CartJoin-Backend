@@ -4,15 +4,18 @@ declare(strict_types=1);
 
 namespace Modules\Auth\App\Http\Requests\Admin;
 
+use Modules\Auth\App\Traits\AcceptsPhoneRecoveryIdentity;
 use Modules\BaseModule\App\Http\Requests\BaseFormRequest;
 
 class AdminResetPasswordRequest extends BaseFormRequest
 {
+    use AcceptsPhoneRecoveryIdentity;
+
     public function rules(): array
     {
         return [
             // SEC-005 — no `exists:` rule; see ForgotPasswordRequest.
-            'email' => ['required', 'email'],
+            'email' => ['required', 'string'],
             'password' => [
                 'required',
                 'confirmed',

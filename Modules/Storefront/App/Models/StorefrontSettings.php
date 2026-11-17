@@ -24,7 +24,10 @@ class StorefrontSettings extends Model
 
     protected $table = 'storefront_settings';
 
+    protected $attributes = ['guest_checkout_enabled' => 1];
+
     protected $fillable = [
+        'guest_checkout_enabled',
         'tenant_id',
         'announcement_bar_enabled',
         'announcement_bar_text',

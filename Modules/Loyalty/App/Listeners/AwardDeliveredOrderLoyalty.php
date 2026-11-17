@@ -34,6 +34,9 @@ final class AwardDeliveredOrderLoyalty implements ShouldQueue
     public function handle(OrderDelivered $event): void
     {
         $order = $event->order;
+        if ($order->is_guest_checkout || $order->user?->is_guest) {
+            return;
+        }
         $order->loadMissing('items.product.categories');
         $loyaltyByItem = collect($this->allocations->forOrder((int) $order->tenant_id, (int) $order->id))
             ->keyBy('order_item_id');

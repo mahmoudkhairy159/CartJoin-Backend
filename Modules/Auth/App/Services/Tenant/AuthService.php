@@ -49,7 +49,7 @@ class AuthService implements AuthServiceInterface
         }
 
         $authCredentials = [
-            'email' => $tenantAdmin ? $tenantAdmin->email : $credentials['identity'],
+            'id' => $tenantAdmin?->id ?? 0,
             'password' => $credentials['password'],
         ];
 

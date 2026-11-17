@@ -526,6 +526,7 @@ class StorefrontCompositionService implements StorefrontCompositionServiceInterf
     protected function publicSettingsSubset($settings): array
     {
         return [
+            'guest_checkout_enabled' => (bool) $settings->guest_checkout_enabled,
             'announcement_bar' => [
                 'enabled' => (bool) $settings->announcement_bar_enabled,
                 'text' => $settings->announcement_bar_text,

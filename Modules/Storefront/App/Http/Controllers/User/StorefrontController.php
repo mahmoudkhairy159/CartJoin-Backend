@@ -106,6 +106,7 @@ class StorefrontController extends Controller
 
         // Public-safe subset only — never maintenance_mode internals or tenant_id.
         return $this->successResponse([
+            'guest_checkout_enabled' => (bool) $settings->guest_checkout_enabled,
             'announcement_bar' => [
                 'enabled' => (bool) $settings->announcement_bar_enabled,
                 'text' => $settings->announcement_bar_text,

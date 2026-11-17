@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Invoice\App\Http\Requests\User\Checkout;
 
+use App\Support\PhoneNormalizer;
 use Modules\BaseModule\App\Http\Requests\BaseFormRequest;
 
 class CheckoutRequest extends BaseFormRequest
@@ -11,12 +12,17 @@ class CheckoutRequest extends BaseFormRequest
     public function rules(): array
     {
         return [
+            'email' => ['nullable', 'email', 'max:255'],
             'shipping_method_id' => ['nullable', 'integer'],
             'payment_method' => ['nullable', 'string', 'max:50'],
             'shipping_address' => ['required', 'array'],
             'shipping_address.first_name' => ['required', 'string', 'max:100'],
             'shipping_address.last_name' => ['required', 'string', 'max:100'],
-            'shipping_address.phone' => ['nullable', 'string', 'max:30'],
+            'shipping_address.phone' => ['required', 'string', 'max:30', function ($attribute, $value, $fail): void {
+                if (PhoneNormalizer::normalizePhone($value) === null) {
+                    $fail('Please enter a valid phone number including its country code.');
+                }
+            }],
             'shipping_address.address_line_1' => ['required', 'string', 'max:255'],
             'shipping_address.address_line_2' => ['nullable', 'string', 'max:255'],
             'shipping_address.city' => ['required', 'string', 'max:100'],

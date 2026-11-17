@@ -6,6 +6,7 @@ namespace Modules\TenantAdmin\Tests\Feature;
 
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Modules\Tenant\App\Models\Tenant;
+use Modules\TenantAdmin\App\Imports\TenantAdminsImport;
 use Modules\TenantAdmin\App\Imports\TenantAdminsImportPreview;
 use Modules\TenantAdmin\App\Models\TenantAdmin;
 use Modules\TenantAdmin\App\Models\TenantRole;
@@ -24,11 +25,9 @@ use Tests\TestCase;
  * existing record" → a new tenant-scoped row is created, never an update of
  * the other tenant's admin.
  *
- * This test uses the dry-run preview importer to exercise the
- * create-vs-update decision without dispatching a queued job.
+ * Exercises the row pipeline directly, including tenant-scoped persistence.
  *
- * NOTE: per the human override in `prompt.md`, this test file is **written but
- * not executed** — it exists for a later human run.
+ * Test execution is authorized for the phone-first and guest-checkout change.
  */
 class TenantAdminImportTest extends TestCase
 {
@@ -63,7 +62,7 @@ class TenantAdminImportTest extends TestCase
 
         // Tenant A imports a row with the SAME email — should create a new
         // tenant-A admin, NOT mutate tenant B's row.
-        $import = new TenantAdminsImportPreview(chunkSize: 100, tenantId: $tenantA->id, override: true);
+        $import = new TenantAdminsImport(chunkSize: 100, tenantId: $tenantA->id, override: true);
         $rows = collect([[
             'role_id' => (string) $roleA->id,
             'name' => 'Tenant A New Admin',
