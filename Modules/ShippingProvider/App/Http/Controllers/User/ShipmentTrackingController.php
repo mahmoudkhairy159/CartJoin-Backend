@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Modules\ShippingProvider\App\Http\Controllers\User;
 
 use App\Contracts\Tenancy\TenantContextInterface;
+use App\Exceptions\Tenancy\TenantContextMissing;
 use App\Http\Controllers\Controller;
 use App\Traits\ApiResponseTrait;
 use Illuminate\Http\JsonResponse;
@@ -22,14 +23,14 @@ class ShipmentTrackingController extends Controller
     }
 
     /**
-     * Resolve the tenant_id from the authenticated user's session and look
+     * Resolve the current storefront independently of signup origin and look
      * up the shipment. Wrong-tenant IDs return 404 — Principle I.
      */
     public function track(int $id): JsonResponse
     {
         $tenantId = $this->resolveUserTenantId();
 
-        $result = $this->trackingService->track($tenantId, $id);
+        $result = $this->trackingService->track($tenantId, $id, (int) auth('user-api')->id());
 
         if (! $result) {
             return $this->errorResponse(
@@ -45,22 +46,14 @@ class ShipmentTrackingController extends Controller
         );
     }
 
-    /**
-     * Users belong to a tenant via their session/header context. For MVP we
-     * rely on the resolved tenant header (X-Tenant-Id) — same source the
-     * Cart module uses. Fall back to the user's stored tenant_id when
-     * available.
-     */
+    /** The signup-origin tenant never scopes private tracking. */
     protected function resolveUserTenantId(): int
     {
-        $fromHeader = request()->header('X-Tenant-Id');
-
-        if ($fromHeader) {
-            return (int) $fromHeader;
+        $tenantId = app(TenantContextInterface::class)->id();
+        if ($tenantId === null) {
+            throw new TenantContextMissing(static::class);
         }
 
-        $user = auth('user-api')->user();
-
-        return (int) app(TenantContextInterface::class)->id();
+        return $tenantId;
     }
 }

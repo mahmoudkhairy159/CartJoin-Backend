@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Shipping\App\Repositories;
 
+use App\Contracts\Tenancy\TenantContextInterface;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
@@ -53,6 +54,7 @@ class ShipmentRepository extends CustomBaseRepository
     {
         return $this->model
             ->where('order_id', $orderId)
+            ->where('tenant_id', (int) app(TenantContextInterface::class)->id())
             ->with(['events'])
             ->get();
     }
@@ -64,6 +66,7 @@ class ShipmentRepository extends CustomBaseRepository
     {
         return $this->model
             ->where('id', $shipmentId)
+            ->where('tenant_id', (int) app(TenantContextInterface::class)->id())
             ->whereHas('order', function (Builder $q) use ($userId): void {
                 $q->where('user_id', $userId);
             })
