@@ -21,6 +21,8 @@
 
 ## Platform customer sessions
 
+Global phone-first signup and tenant-neutral password recovery are implemented alongside these sessions. See [global customer registration and recovery](../global-customer-registration.md) for endpoint contracts, verified identity and immutable null-origin rules, queued proof delivery, test-only transports, abuse limits, atomicity and release checks. No customer is created before proof, and global signup creates no store relationship.
+
 The global platform accepts phone, username or email and password through POST /api/platform/v1/customer/login. It uses the customer credential verifier, account lockout, password setup, account status and JWT version controls. Login creates no store relationship. Authenticated GET and DELETE /api/platform/v1/customer/session return the display name and sign out respectively. Storefront requests still resolve and authorize their own tenant. The platform keeps its bearer token in same-origin tab storage.
 
 ## Central customer cutover — 17 November 2026

@@ -5,6 +5,8 @@
 
 ## Central customer cutover — 17 November 2026
 
+Platform-first customers can now register with a verified phone and recover their password without choosing a store. See [the complete flow and API contract](../global-customer-registration.md). A successful signup issues the central session with null first-registration tenant attribution; store relationships are created only on later authorized store access. Verification delivery currently uses explicit private test adapters; live activation is separate.
+
 Customer identity is global: one credential account works across eligible storefronts. `users.tenant_id` is immutable nullable first-registration attribution only; origin deletion sets it null and preserves the account. Never use signup origin for commerce scope. The global customer JWT identifies the person; every private request independently validates its trusted storefront and local relationship. Missing/conflicting context and local denial return 404. Automatic cross-domain browser SSO is not implemented.
 
 `tenant_customers` is unique per tenant/customer and holds local access state and default addresses. Login/authorized requests create it idempotently without resetting restrictions. Tenant operators change local flags only; deletion revokes local access while preserving identity and history. Merchant-created accounts require ownership-verified password setup. Tenant identity imports are prohibited; trusted platform imports preserve origin.

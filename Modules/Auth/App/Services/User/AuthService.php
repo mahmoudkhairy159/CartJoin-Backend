@@ -73,12 +73,12 @@ class AuthService implements AuthServiceInterface
         return $this->issueSession($user);
     }
 
-    public function loginToPlatform(array $credentials): array
+    public function loginToPlatform(#[\SensitiveParameter] array $credentials): array
     {
         return $this->issueSession($this->verifyCredentials($credentials));
     }
 
-    private function verifyCredentials(array $credentials): User
+    private function verifyCredentials(#[\SensitiveParameter] array $credentials): User
     {
         $identity = (string) ($credentials['identity'] ?? '');
         $normalizedPhone = PhoneNormalizer::normalizePhone($identity);

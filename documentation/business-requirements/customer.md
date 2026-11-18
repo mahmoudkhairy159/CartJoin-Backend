@@ -4,9 +4,9 @@
 
 ## 1. Actor Overview
 
-The Customer is an authenticated buyer shopping within one tenant storefront. The customer browses products, manages profile and addresses, uses wishlist/cart, places orders, tracks fulfillment, requests returns/refunds, writes reviews, receives notifications, and interacts with support.
+The Customer is a central authenticated buyer who can use the same account across eligible tenant storefronts. The customer browses products, manages profile and store-owned addresses, uses wishlist/cart, places orders, tracks fulfillment, requests returns/refunds, writes reviews, receives notifications, and interacts with support. The global CartJoin Platform also offers verified phone-first registration, neutral account recovery and the customer's allowlisted cross-store purchase summary.
 
-Relationship to tenants: customer data is tenant-scoped and cannot move across tenants unless an explicit business migration process is defined.
+Relationship to tenants: identity and credentials are global; commerce, addresses and local access restrictions remain tenant-owned. `users.tenant_id` is immutable nullable first-registration attribution only. Platform registration leaves it null permanently. Later store visits create `tenant_customers` relationships idempotently, preserving local blocks. No store membership or purchase ownership is inferred merely from registration. See [global signup and recovery](../global-customer-registration.md).
 
 Relationship to vendors: customers may buy products supplied by multiple vendors inside the same tenant marketplace but do not directly manage vendor relationships.
 
@@ -18,7 +18,7 @@ Authentication guard: `auth:user-api`.
 
 | Data Area | Scope |
 |---|---|
-| Profile | Self-owned customer profile in active tenant |
+| Profile | Central self-owned identity; store access and private commerce still require the active store context |
 | Addresses | Self-owned addresses in active tenant |
 | Wishlist/cart | Self-owned cart and wishlist in active tenant (authenticated users only) |
 | Orders | Self-owned orders in active tenant |

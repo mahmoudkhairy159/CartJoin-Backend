@@ -13,6 +13,8 @@
 
 ## Central customer cutover — 17 November 2026
 
+The [global registration flow](../global-customer-registration.md) creates phone-verified central customers through `CentralCustomerRegistrationInterface`, with immutable null registration origin and no initial store relationship. Its User-owned recovery operation locks the account, checks the issued credential version and current destination, changes the password and revokes old proofs/sessions atomically. It never restores blocked/deleted accounts or moves tenant data.
+
 Customer identity is global: one credential account works across eligible storefronts. `users.tenant_id` is immutable nullable first-registration attribution only; origin deletion sets it null and preserves the account. Never use signup origin for commerce scope. The global customer JWT identifies the person; every private request independently validates its trusted storefront and local relationship. Missing/conflicting context and local denial return 404. Automatic cross-domain browser SSO is not implemented.
 
 `tenant_customers` is unique per tenant/customer and holds local access state and default addresses. Login/authorized requests create it idempotently without resetting restrictions. Tenant operators change local flags only; deletion revokes local access while preserving identity and history. Merchant-created accounts require ownership-verified password setup. Tenant identity imports are prohibited; trusted platform imports preserve origin.

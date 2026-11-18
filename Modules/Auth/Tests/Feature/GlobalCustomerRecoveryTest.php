@@ -1,0 +1,186 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Modules\Auth\Tests\Feature;
+
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Queue;
+use Modules\Auth\App\Contracts\User\CustomerRegistrationServiceInterface;
+use Modules\Auth\App\Contracts\User\GlobalCustomerRecoveryServiceInterface;
+use Modules\Auth\App\Enums\OtpPurpose;
+use Modules\Auth\App\Models\CustomerVerificationChallenge;
+use Modules\Auth\App\Services\User\CustomerVerificationEmailOutbox;
+use Modules\Notification\App\Contracts\SmsTransportInterface;
+use Modules\User\App\Contracts\CentralCustomerRegistrationInterface;
+use Modules\User\App\Models\User;
+use Modules\User\App\Repositories\OtpRepository;
+use Tests\TestCase;
+
+final class GlobalCustomerRecoveryTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private const BASE = '/api/platform/v1/customer';
+
+    private User $customer;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        config(['tenancy.enabled' => true, 'notification.test_sms_enabled' => true]);
+        Queue::fake();
+        Http::preventStrayRequests();
+        $this->customer = User::factory()->create(['tenant_id' => null, 'phone' => '201099880091', 'password' => 'Original@123']);
+    }
+
+    public function test_neutral_reset_revokes_existing_sessions_and_other_reset_proofs_without_creating_store_memberships(): void
+    {
+        $oldToken = $this->postJson(self::BASE.'/login', ['identity' => $this->customer->phone, 'password' => 'Original@123'])->assertOk()->json('data.token');
+        Auth::forgetGuards();
+        app(OtpRepository::class)->storeOtp($this->customer->id, '729143', now()->addMinutes(5), OtpPurpose::PasswordReset->value, $this->customer->phone, 5);
+        $code = $this->requestCode();
+        $this->postJson(self::BASE.'/reset-password', $this->resetData($code))->assertOk()->assertJsonMissingPath('data.token');
+        self::assertTrue(Hash::check('Replacement@123', $this->customer->fresh()->password));
+        self::assertSame(2, $this->customer->fresh()->token_version);
+        self::assertNull($this->customer->fresh()->tenant_id);
+        self::assertDatabaseCount('tenant_customers', 0);
+        self::assertDatabaseCount('o_t_ps', 0);
+        Auth::forgetGuards();
+        $this->withToken($oldToken)->getJson(self::BASE.'/session')->assertUnauthorized();
+        Auth::forgetGuards();
+        $this->postJson(self::BASE.'/reset-password', $this->resetData($code))->assertUnprocessable();
+    }
+
+    public function test_known_unknown_and_disabled_recovery_have_equal_public_response(): void
+    {
+        $known = $this->postJson(self::BASE.'/forgot-password', ['identity' => $this->customer->phone])->assertOk();
+        $unknown = $this->postJson(self::BASE.'/forgot-password', ['identity' => '201099880092'])->assertOk();
+        self::assertSame($known->json(), $unknown->json());
+        $this->travel(61)->seconds();
+        config(['notification.test_sms_enabled' => false]);
+        $disabled = $this->postJson(self::BASE.'/forgot-password', ['identity' => $this->customer->phone])->assertOk();
+        self::assertSame($known->json(), $disabled->json());
+        Http::assertNothingSent();
+    }
+
+    public function test_wrong_attempts_remain_and_recovery_proof_cannot_be_used_to_register(): void
+    {
+        $code = $this->requestCode();
+        $challenge = CustomerVerificationChallenge::sole();
+        $this->postJson(self::BASE.'/register', [
+            'challenge_id' => $challenge->public_id, 'code' => $code, 'name' => 'Attacker',
+            'password' => 'Replacement@123', 'password_confirmation' => 'Replacement@123',
+        ])->assertUnprocessable();
+        for ($i = 0; $i < 5; $i++) {
+            $this->postJson(self::BASE.'/reset-password', $this->resetData($code === '100000' ? '100001' : '100000'))->assertUnprocessable();
+        }
+        self::assertSame(5, $challenge->fresh()->attempts);
+        $this->postJson(self::BASE.'/reset-password', $this->resetData($code))->assertUnprocessable();
+        self::assertTrue(Hash::check('Original@123', $this->customer->fresh()->password));
+    }
+
+    public function test_blocked_account_is_not_revived_by_a_previously_issued_code(): void
+    {
+        $code = $this->requestCode();
+        $this->customer->update(['blocked' => 1]);
+        $this->postJson(self::BASE.'/reset-password', $this->resetData($code))->assertUnprocessable();
+        self::assertSame(1, (int) $this->customer->fresh()->blocked);
+        self::assertTrue(Hash::check('Original@123', $this->customer->fresh()->password));
+    }
+
+    public function test_password_change_invalidates_preexisting_global_recovery_code(): void
+    {
+        $code = $this->requestCode();
+        $this->customer->update(['password' => 'ChangedElsewhere@123']);
+        $this->postJson(self::BASE.'/reset-password', $this->resetData($code))->assertUnprocessable();
+        self::assertTrue(Hash::check('ChangedElsewhere@123', $this->customer->fresh()->password));
+    }
+
+    public function test_failed_password_commit_rolls_back_proof_and_credentials_and_can_retry(): void
+    {
+        $code = $this->requestCode();
+        $real = app(CentralCustomerRegistrationInterface::class);
+        $mock = \Mockery::mock(CentralCustomerRegistrationInterface::class);
+        $mock->shouldReceive('resetVerifiedPassword')->once()->andReturnUsing(function (...$args) use ($real): never {
+            self::assertTrue($real->resetVerifiedPassword(...$args));
+            throw new \RuntimeException('Synthetic reset commit failure');
+        });
+        $this->app->instance(CentralCustomerRegistrationInterface::class, $mock);
+        $this->postJson(self::BASE.'/reset-password', $this->resetData($code))->assertStatus(500);
+        self::assertTrue(Hash::check('Original@123', $this->customer->fresh()->password));
+        self::assertSame(1, $this->customer->fresh()->token_version);
+        self::assertNull(CustomerVerificationChallenge::sole()->consumed_at);
+        $this->app->instance(CentralCustomerRegistrationInterface::class, $real);
+        app(GlobalCustomerRecoveryServiceInterface::class)->reset($this->resetData($code));
+        self::assertTrue(Hash::check('Replacement@123', $this->customer->fresh()->password));
+    }
+
+    public function test_phone_proof_never_targets_a_replacement_number_and_deleted_account_stays_deleted(): void
+    {
+        $code = $this->requestCode();
+        $this->customer->update(['phone' => '201099880093']);
+        $this->postJson(self::BASE.'/reset-password', $this->resetData($code))->assertUnprocessable();
+        $this->customer->update(['deleted_by_user_at' => now()]);
+        $this->postJson(self::BASE.'/reset-password', $this->resetData($code))->assertUnprocessable();
+        self::assertTrue(Hash::check('Original@123', $this->customer->password));
+    }
+
+    public function test_email_recovery_is_explicit_mail_delivery_and_does_not_verify_phone(): void
+    {
+        config(['auth.test_customer_email_enabled' => true]);
+        $this->postJson(self::BASE.'/forgot-password', ['identity' => $this->customer->email])->assertOk();
+        // Explicit encrypted local simulation; no SMTP or code-bearing queued payload.
+        $challenge = CustomerVerificationChallenge::sole();
+        app(CustomerRegistrationServiceInterface::class)->deliver((int) $challenge->id);
+        $body = app(CustomerVerificationEmailOutbox::class)->read($this->customer->email)['message'];
+        preg_match('/\b(\d{6})\b/', $body, $matches);
+        self::assertNotEmpty($matches[1]);
+        $this->postJson(self::BASE.'/reset-password', [...$this->resetData($matches[1]), 'identity' => mb_strtoupper($this->customer->email)])->assertOk();
+        self::assertTrue(Hash::check('Replacement@123', $this->customer->fresh()->password));
+        Http::assertNothingSent();
+    }
+
+    public function test_production_cannot_send_or_read_test_email_even_if_flagged_or_smtp_configured(): void
+    {
+        config(['auth.test_customer_email_enabled' => true, 'mail.default' => 'smtp']);
+        $this->app->instance('env', 'production');
+        $outbox = app(CustomerVerificationEmailOutbox::class);
+        self::assertFalse($outbox->send($this->customer->email, '729143'));
+        $this->postJson(self::BASE.'/forgot-password', ['identity' => $this->customer->email])->assertOk();
+        self::assertDatabaseCount('customer_verification_challenges', 0);
+        $this->expectException(\RuntimeException::class);
+        $outbox->read($this->customer->email);
+    }
+
+    public function test_email_outbox_is_encrypted_short_lived_and_has_no_public_reader(): void
+    {
+        config(['auth.test_customer_email_enabled' => true]);
+        $outbox = app(CustomerVerificationEmailOutbox::class);
+        self::assertTrue($outbox->send($this->customer->email, '729143'));
+        $key = 'customer-verification:test-email:'.hash_hmac('sha256', mb_strtolower($this->customer->email), (string) config('app.key'));
+        self::assertStringNotContainsString('729143', Cache::get($key));
+        $this->travel(301)->seconds();
+        self::assertNull($outbox->read($this->customer->email));
+        $this->getJson(self::BASE.'/test-email')->assertNotFound();
+    }
+
+    private function requestCode(): string
+    {
+        $this->postJson(self::BASE.'/forgot-password', ['identity' => $this->customer->phone])->assertOk();
+        $challenge = CustomerVerificationChallenge::where('purpose', OtpPurpose::PasswordReset->value)->firstOrFail();
+        app(CustomerRegistrationServiceInterface::class)->deliver((int) $challenge->id);
+        preg_match('/\b(\d{6})\b/', app(SmsTransportInterface::class)->readTestMessage($this->customer->phone)['message'], $matches);
+
+        return $matches[1];
+    }
+
+    private function resetData(string $code): array
+    {
+        return ['identity' => '201099880091', 'code' => $code, 'password' => 'Replacement@123', 'password_confirmation' => 'Replacement@123'];
+    }
+}

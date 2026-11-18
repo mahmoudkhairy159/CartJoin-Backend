@@ -25,6 +25,11 @@ class UserRepository extends CustomBaseRepository
         return User::class;
     }
 
+    public function lockCentralCustomer(int $id): ?User
+    {
+        return $this->model->newQuery()->whereKey($id)->lockForUpdate()->first();
+    }
+
     /**
      * DATA-003 — staged replacement: upload the new object first, commit the
      * database reference, and only then delete the old object. If upload or

@@ -25,7 +25,7 @@ class StrongPasswordRule implements ValidationRule
             ! preg_match('/[0-9]/', $value) ||
             ! preg_match('/[\W_]/', $value)
         ) {
-            $fail(__('driver::validation.password.complexity'));
+            $fail(__('auth::customer.password_complexity'));
         }
     }
 }

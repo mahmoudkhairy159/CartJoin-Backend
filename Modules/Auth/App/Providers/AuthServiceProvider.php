@@ -5,24 +5,34 @@ declare(strict_types=1);
 namespace Modules\Auth\App\Providers;
 
 use App\Services\SmsMisrOtpSender;
+use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Auth;
+use Modules\Auth\App\Console\PruneCustomerVerificationChallenges;
+use Modules\Auth\App\Console\ReadCustomerVerificationEmail;
 use Modules\Auth\App\Contracts\Admin\AuthServiceInterface as AdminAuthServiceInterface;
 use Modules\Auth\App\Contracts\Admin\PasswordResetServiceInterface as AdminPasswordResetServiceInterface;
 use Modules\Auth\App\Contracts\Tenant\AuthServiceInterface as TenantAuthServiceInterface;
 use Modules\Auth\App\Contracts\Tenant\PasswordResetServiceInterface as TenantPasswordResetServiceInterface;
 use Modules\Auth\App\Contracts\User\AuthServiceInterface as UserAuthServiceInterface;
+use Modules\Auth\App\Contracts\User\CustomerRegistrationServiceInterface;
+use Modules\Auth\App\Contracts\User\CustomerVerificationChallengeRepositoryInterface;
+use Modules\Auth\App\Contracts\User\CustomerVerificationDeliveryInterface;
+use Modules\Auth\App\Contracts\User\GlobalCustomerRecoveryServiceInterface;
 use Modules\Auth\App\Contracts\User\OtpServiceInterface as UserOtpServiceInterface;
 use Modules\Auth\App\Contracts\User\PasswordResetServiceInterface as UserPasswordResetServiceInterface;
 use Modules\Auth\App\Contracts\Vendor\AuthServiceInterface as VendorAuthServiceInterface;
 use Modules\Auth\App\Contracts\Vendor\PasswordResetServiceInterface as VendorPasswordResetServiceInterface;
 use Modules\Auth\App\Guards\VersionedJwtGuard;
+use Modules\Auth\App\Repositories\CustomerVerificationChallengeRepository;
 use Modules\Auth\App\Services\Admin\AuthService as AdminAuthService;
 use Modules\Auth\App\Services\Admin\PasswordResetService as AdminPasswordResetService;
 use Modules\Auth\App\Services\Tenant\AuthService as TenantAuthService;
 use Modules\Auth\App\Services\Tenant\PasswordResetService as TenantPasswordResetService;
 use Modules\Auth\App\Services\TestOtpSender;
 use Modules\Auth\App\Services\User\AuthService as UserAuthService;
+use Modules\Auth\App\Services\User\CustomerRegistrationService;
+use Modules\Auth\App\Services\User\CustomerVerificationDelivery;
 use Modules\Auth\App\Services\User\OtpService as UserOtpService;
 use Modules\Auth\App\Services\User\PasswordResetService as UserPasswordResetService;
 use Modules\Auth\App\Services\Vendor\AuthService as VendorAuthService;
@@ -51,11 +61,21 @@ class AuthServiceProvider extends ModuleServiceProvider
         $this->bindTenantAuth();
         $this->bindUserAuth();
         $this->bindVendorAuth();
+        $this->app->bind(CustomerRegistrationServiceInterface::class, CustomerRegistrationService::class);
+        $this->app->bind(GlobalCustomerRecoveryServiceInterface::class, CustomerRegistrationService::class);
+        $this->app->bind(CustomerVerificationDeliveryInterface::class, CustomerVerificationDelivery::class);
+        $this->app->bind(CustomerVerificationChallengeRepositoryInterface::class, CustomerVerificationChallengeRepository::class);
     }
 
     public function boot(): void
     {
         parent::boot();
+        if ($this->app->runningInConsole()) {
+            $this->commands([ReadCustomerVerificationEmail::class, PruneCustomerVerificationChallenges::class]);
+        }
+        $this->app->booted(function (): void {
+            $this->app->make(Schedule::class)->command('auth:prune-customer-challenges')->hourly()->onOneServer()->withoutOverlapping();
+        });
 
         $this->registerVersionedJwtGuard();
     }

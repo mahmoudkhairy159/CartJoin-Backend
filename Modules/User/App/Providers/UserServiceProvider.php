@@ -9,12 +9,14 @@ use Illuminate\Support\Facades\Blade;
 use Illuminate\Support\ServiceProvider;
 use Modules\User\App\Console\Commands\AuditCustomerIdentityCommand;
 use Modules\User\App\Console\Commands\PruneUserExportJobsCommand;
+use Modules\User\App\Contracts\CentralCustomerRegistrationInterface;
 use Modules\User\App\Contracts\CustomerIdentityAuditServiceInterface;
 use Modules\User\App\Contracts\TenantCustomerServiceInterface;
 use Modules\User\App\Contracts\UserAddressServiceInterface;
 use Modules\User\App\Contracts\UserServiceInterface;
 use Modules\User\App\Models\User;
 use Modules\User\App\Observers\UserObserver;
+use Modules\User\App\Services\CentralCustomerRegistrationService;
 use Modules\User\App\Services\CustomerIdentityAuditService;
 use Modules\User\App\Services\TenantCustomerService;
 use Modules\User\App\Services\UserAddressService;
@@ -54,6 +56,7 @@ class UserServiceProvider extends ServiceProvider
      */
     protected function registerServices(): void
     {
+        $this->app->bind(CentralCustomerRegistrationInterface::class, CentralCustomerRegistrationService::class);
         $this->app->bind(CustomerIdentityAuditServiceInterface::class, CustomerIdentityAuditService::class);
         $this->app->bind(TenantCustomerServiceInterface::class, TenantCustomerService::class);
         $this->app->bind(
