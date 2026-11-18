@@ -18,6 +18,8 @@ interface ProductImportRepositoryInterface
 
     public function claim(ImportJob $job): bool;
 
+    public function failed(int $id, int $tenantId): void;
+
     public function row(ImportJob $job, int $number, array $errors): void;
 
     public function result(ImportJob $job): array;

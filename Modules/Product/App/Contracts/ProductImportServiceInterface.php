@@ -13,4 +13,6 @@ interface ProductImportServiceInterface
     public function result(int $id): array;
 
     public function run(int $id, int $tenantId, bool $override = true): void;
+
+    public function failed(int $id, int $tenantId): void;
 }

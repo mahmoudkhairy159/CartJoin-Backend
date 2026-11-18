@@ -28,6 +28,7 @@ use Modules\Product\App\Enums\ProductReviewAction;
 use Modules\Product\App\Enums\ProductStatus;
 use Modules\Product\App\Exceptions\ProductReviewConflict;
 use Modules\Product\App\Imports\ProductImportSheet;
+use Modules\Product\App\Jobs\ImportProductsJob;
 use Modules\Product\App\Models\Product;
 use Modules\Product\App\Models\ProductReviewEvent;
 use Modules\Product\App\Repositories\ProductImportRepository;
@@ -508,5 +509,47 @@ final class ProductReviewWorkflowTest extends TestCase
         app(ProductServiceInterface::class)->updateOne(['sku' => 'NEW-VENDOR-DRAFT-IDENTITY'], $this->product->id);
         self::assertSame(ProductStatus::DRAFT, $this->product->fresh()->status);
         self::assertSame(2, ProductReviewEvent::count());
+    }
+
+    public function test_import_failure_hook_uses_captured_store_and_does_not_overwrite_completed_receipts(): void
+    {
+        $repository = app(ProductImportRepository::class);
+        $journal = $repository->open(ProductReviewContext::authenticated(), 'private/synthetic-import.csv');
+        $other = Tenant::factory()->create();
+        app(TenantContextInterface::class)->end();
+        (new ImportProductsJob($journal->id, $other->id))->failed(new \RuntimeException('Synthetic interrupted worker'));
+        self::assertSame('queued', DB::table('import_jobs')->where('id', $journal->id)->value('status'));
+        (new ImportProductsJob($journal->id, $this->tenant->id))->failed(new \RuntimeException('Synthetic interrupted worker'));
+        self::assertSame('failed', DB::table('import_jobs')->where('id', $journal->id)->value('status'));
+        DB::table('import_jobs')->where('id', $journal->id)->update(['status' => 'completed']);
+        (new ImportProductsJob($journal->id, $this->tenant->id))->failed(new \RuntimeException('Delayed failure notification'));
+        self::assertSame('completed', DB::table('import_jobs')->where('id', $journal->id)->value('status'));
+    }
+
+    public function test_operational_correction_queue_uses_actual_receipts_and_excludes_inactive_or_unreviewed_drafts(): void
+    {
+        Product::factory()->create(['tenant_id' => $this->tenant->id, 'vendor_id' => $this->seller->vendor_id, 'status' => ProductStatus::INACTIVE]);
+        Product::factory()->create(['tenant_id' => $this->tenant->id, 'vendor_id' => $this->seller->vendor_id, 'status' => ProductStatus::DRAFT]);
+        $legacy = Product::factory()->create(['tenant_id' => $this->tenant->id, 'vendor_id' => $this->seller->vendor_id, 'status' => ProductStatus::UNDER_REVIEW]);
+        $this->asSeller();
+        $this->reviews->submit($this->product->id, $this->command());
+        $this->asPublisher();
+        $this->reviews->reject($this->product->id, $this->command('Correct the synthetic catalog information before resubmitting.'));
+        $url = '/api/vendor/v1/marketplace-operations/queues/';
+        $this->asSeller();
+        $this->withToken(auth('vendor-api')->login($this->seller))->withHeader('X-Tenant-ID', (string) $this->tenant->id);
+        $this->getJson($url.'publication-corrections')->assertOk()->assertJsonPath('data.pagination.total', 1)
+            ->assertJsonPath('data.items.0.review_action', ProductReviewAction::REJECTED->value)
+            ->assertJsonMissingPath('data.items.0.message')->assertJsonMissingPath('data.items.0.snapshot')->assertJsonMissingPath('data.items.0.actor_id');
+        $this->asSeller();
+        app(ProductServiceInterface::class)->updateOne(['sku' => 'CORRECTED-QUEUE-OFFER'], $this->product->id);
+        $this->getJson($url.'publication-corrections')->assertOk()->assertJsonPath('data.items.0.review_action', ProductReviewAction::INVALIDATED->value);
+        $this->asSeller();
+        $this->reviews->submit($this->product->id, $this->command());
+        $this->getJson($url.'publication-corrections')->assertOk()->assertJsonPath('data.pagination.total', 0);
+        $items = $this->getJson($url.'offers-under-review')->assertOk()->assertJsonPath('data.pagination.total', 2)->json('data.items');
+        $byId = collect($items)->keyBy('source_id');
+        self::assertSame(ProductReviewAction::SUBMITTED->value, $byId[$this->product->id]['review_action']);
+        self::assertNull($byId[$legacy->id]['review_action']);
     }
 }

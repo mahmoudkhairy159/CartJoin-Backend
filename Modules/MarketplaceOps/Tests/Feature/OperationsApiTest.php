@@ -192,7 +192,7 @@ final class OperationsApiTest extends TestCase
     public function test_all_queue_projections_compile_and_keep_an_unknown_queue_private(): void
     {
         $this->actingAs($this->staff, 'tenant-api');
-        foreach (['late-dispatch', 'document-expiry', 'required-evidence', 'participation', 'offers-under-review', 'open-returns', 'payout-exceptions'] as $queue) {
+        foreach (['late-dispatch', 'document-expiry', 'required-evidence', 'participation', 'offers-under-review', 'publication-corrections', 'open-returns', 'payout-exceptions'] as $queue) {
             $this->getJson(self::TENANT.'/queues/'.$queue)->assertOk()->assertJsonPath('data.pagination.total', 0);
         }
         $this->getJson(self::TENANT.'/queues/not-a-source')->assertNotFound();

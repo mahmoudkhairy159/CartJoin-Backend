@@ -81,6 +81,8 @@ returns store-scoped progress and the first100 row corrections without staged
 file paths. A failed run is terminal and must be deliberately retried as a new
 import; completed delivery retries do not rerun its rows. Export currently streams
 its workbook synchronously; there is no `ExportProductsJob` in this module.
+The queue failure hook marks only its captured store's unfinished import as
+failed after middleware unwinds. A delayed failure never overwrites completion.
 
 > The platform product cap counts active products per vendor within each tenant and applies when creating, activating, publishing, or importing products.
 

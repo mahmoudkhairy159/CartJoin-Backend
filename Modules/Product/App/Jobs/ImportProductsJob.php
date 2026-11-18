@@ -35,4 +35,9 @@ class ImportProductsJob implements ShouldQueue
     {
         $imports->run($this->importId, $this->tenantId, $this->override);
     }
+
+    public function failed(\Throwable $error): void
+    {
+        app(ProductImportServiceInterface::class)->failed($this->importId, $this->tenantId);
+    }
 }

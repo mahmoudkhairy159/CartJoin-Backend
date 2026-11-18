@@ -83,4 +83,9 @@ final class ProductImportService implements ProductImportServiceInterface
             report($error);
         }
     }
+
+    public function failed(int $id, int $tenantId): void
+    {
+        $this->repository->failed($id, $tenantId);
+    }
 }

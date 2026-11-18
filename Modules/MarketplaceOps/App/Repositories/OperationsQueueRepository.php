@@ -12,6 +12,8 @@ use Modules\BaseModule\App\Repositories\CustomBaseRepository;
 use Modules\MarketplaceOps\App\Contracts\OperationsQueueRepositoryInterface;
 use Modules\MarketplaceOps\App\DTOs\OperationsContext;
 use Modules\MarketplaceOps\App\Models\ServiceCase;
+use Modules\Product\App\Enums\ProductReviewAction;
+use Modules\Product\App\Enums\ProductStatus;
 use Modules\Vendor\App\Enums\VendorDocumentType;
 
 final class OperationsQueueRepository extends CustomBaseRepository implements OperationsQueueRepositoryInterface
@@ -29,6 +31,7 @@ final class OperationsQueueRepository extends CustomBaseRepository implements Op
             'required-evidence' => [$this->requiredEvidence(), 'requirement'],
             'participation' => [$this->participation(), 'link'],
             'offers-under-review' => [$this->offers(), 'product'],
+            'publication-corrections' => [$this->offers(true), 'product'],
             'open-returns' => [$this->returns(), 'order_record'],
             'payout-exceptions' => [$this->payouts(), 'payout'],
             default => throw new ModelNotFoundException,
@@ -102,11 +105,21 @@ final class OperationsQueueRepository extends CustomBaseRepository implements Op
         return DB::query()->fromSub($union, 'requirement')->select('requirement.*');
     }
 
-    private function offers(): Builder
+    private function offers(bool $corrections = false): Builder
     {
-        // UNDER_REVIEW is not rejection. A rejected-publication receipt will be a separate producer capability.
-        return DB::table('products as product')->whereNotNull('product.vendor_id')->where('product.status', 5)
-            ->select(['product.id as queue_id', 'product.tenant_id', 'product.vendor_id', 'product.id as source_id', 'product.sku as reference', 'product.status', 'product.updated_at as observed_at']);
+        $latest = DB::table('product_review_events as event')->selectRaw('MAX(event.id) as latest_id, event.product_id, event.tenant_id, event.vendor_id')
+            ->groupBy('event.product_id', 'event.tenant_id', 'event.vendor_id');
+
+        return DB::table('products as product')->whereNotNull('product.vendor_id')
+            ->leftJoinSub($latest, 'latest_review', fn ($join) => $join->on('latest_review.product_id', '=', 'product.id')
+                ->on('latest_review.tenant_id', '=', 'product.tenant_id')->on('latest_review.vendor_id', '=', 'product.vendor_id'))
+            ->leftJoin('product_review_events as review', 'review.id', '=', 'latest_review.latest_id')
+            ->where('product.status', $corrections ? ProductStatus::DRAFT->value : ProductStatus::UNDER_REVIEW->value)
+            ->when($corrections, fn ($query) => $query->whereIn('review.action', [ProductReviewAction::REJECTED->value, ProductReviewAction::INVALIDATED->value]))
+            // A correction and an invalidated review are distinct actual receipts;
+            // legacy Under review rows remain honest about missing review evidence.
+            ->select(['product.id as queue_id', 'product.tenant_id', 'product.vendor_id', 'product.id as source_id', 'product.sku as reference', 'product.status',
+                'review.id as review_id', 'review.action as review_action', 'review.result_revision as review_revision', 'review.occurred_at as reviewed_at', 'product.updated_at as observed_at']);
     }
 
     private function returns(): Builder

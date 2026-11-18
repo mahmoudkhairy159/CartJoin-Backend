@@ -2,6 +2,17 @@
 
 ## 18 November — product review backend checkpoint
 
+Published backend review743ef3d4 and weight-unit contract208074e7. Added a distinct
+publication-corrections queue based only on actual Rejected/Invalidated receipts,
+with nullable metadata for legacy Under review rows, and a captured-store import
+failure hook that cannot overwrite completion. Queue/consumer test1 passed14
+assertions, failure-hook1 passed3, full operations API16 passed116; all eight
+MySQL queue queries and the bounded reconciliation/publication reads pass.
+Tenant31 focused feature/i18n checks and Admin61 passed. Vendor47 passed with one
+obsolete tab-count assertion updated for the new review tab; focused retry pending.
+All three initial development builds passed. Import-progress UI, final builds,
+browser review and bilingual client screenshots/clips remain active work.
+
 Implemented immutable submission/approval/rejection/invalidation receipts, revision
 and content-hash concurrency, UUID retry receipts, publisher permissions, safe
 scoped actor history and operational readiness explanations. Material vendor

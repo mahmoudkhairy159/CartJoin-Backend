@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Product\App\Repositories;
 
+use Illuminate\Support\Facades\DB;
 use Modules\Admin\App\Models\Admin;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
 use Modules\Core\App\Models\ImportJob;
@@ -42,6 +43,14 @@ final class ProductImportRepository extends CustomBaseRepository implements Prod
     public function claim(ImportJob $job): bool
     {
         return ImportJob::query()->where('tenant_id', $job->tenant_id)->whereKey($job->id)->where('status', 'queued')->update(['status' => 'processing']) === 1;
+    }
+
+    public function failed(int $id, int $tenantId): void
+    {
+        // Queue failure hooks run after middleware unwinds. Use the captured
+        // store explicitly; never depend on a previous worker's ambient scope.
+        DB::table('import_jobs')->where('tenant_id', $tenantId)->where('module', 'Product')->where('id', $id)
+            ->whereIn('status', ['queued', 'processing'])->update(['status' => 'failed', 'updated_at' => now()]);
     }
 
     public function row(ImportJob $job, int $number, array $errors): void
