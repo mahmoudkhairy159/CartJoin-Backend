@@ -1,6 +1,15 @@
 <?php
 
+declare(strict_types=1);
+
 return [
+    'fulfillment' => [
+        'states' => ['draft' => 'مسودة التجهيز', 'sealed' => 'تجهيز مؤكد'],
+        'actions' => ['saved' => 'حُفظت مسودة التجهيز', 'sealed' => 'تأكد تجهيز جميع الكميات',
+            'reopened' => 'أعيد فتح التجهيز للتصحيح', 'parcel_voided' => 'أُلغي طرد غير مستخدم'],
+        'actors' => ['platform' => 'فريق المنصة', 'tenant' => 'فريق المتجر', 'vendor' => 'فريق البائع',
+            'system' => 'النظام', 'unknown' => 'فاعل غير محدد'],
+    ],
     'admin' => [
         'shipments' => [
             'shipments' => 'الشحنات',

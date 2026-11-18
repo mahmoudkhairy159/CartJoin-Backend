@@ -1,6 +1,15 @@
 <?php
 
+declare(strict_types=1);
+
 return [
+    'fulfillment' => [
+        'states' => ['draft' => 'Packing draft', 'sealed' => 'Packing confirmed'],
+        'actions' => ['saved' => 'Packing draft saved', 'sealed' => 'Complete packing confirmed',
+            'reopened' => 'Packing reopened for correction', 'parcel_voided' => 'Unused parcel voided'],
+        'actors' => ['platform' => 'Platform team', 'tenant' => 'Store team', 'vendor' => 'Vendor team',
+            'system' => 'System', 'unknown' => 'Unresolved actor'],
+    ],
     'admin' => [
         'shipments' => [
             'shipments' => 'Shipments',

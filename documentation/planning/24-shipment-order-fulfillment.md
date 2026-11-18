@@ -1,8 +1,12 @@
 # Shipment evidence and whole-order fulfillment
 
-Status: implementation boundary selected after source audit, 18 November 2026.
-Not implemented by this document. Product review is delivered; this is the next
-Store/Marketplace readiness gap. Existing orders and shipments must be preserved.
+Status: implementation in progress after source audit, 18 November 2026.
+The local schema foundation has tenant/order composite ownership constraints,
+quantity allocation models, immutable command receipts and reversible additive
+migration tests. Eight schema tests and the full Shipping suite45/116 pass.
+APIs, packing rules, trusted evidence, Order integration, dashboards and guides
+are not implemented yet. The migration is not applied to working databases.
+Product review is delivered. Existing orders and shipments must be preserved.
 
 ## Verified source gaps
 
