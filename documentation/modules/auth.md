@@ -208,3 +208,7 @@ constant-time OTP comparison).
 ## Local provider testing
 
 OTP delivery can use the Notification module encrypted, ten-minute local SMS test outbox. This never verifies a contact by itself: the normal OTP challenge, expiry, attempt and token-version rules still apply. Production cannot use the test sender or read its outbox. See [Notification](notification.md) for the operator command and configuration.
+
+### Browser session renewal (18 November 2026)
+
+Admin, tenant and vendor clients serialize scheduled/reactive JWT rotation and use same-origin browser Web Locks across tabs. A browser-only sign-in lineage prevents replay into a different login, while logout wins over a late refresh response. Customer storefront honors the advertised minute-based access/refresh expiry and renews an expired access token before restoring its profile. Tokens remain header credentials; no cross-domain silent SSO is implied. Unresolved tenant login context retains the canonical 404 response. Legacy stored sessions may require one fresh sign-in to establish lineage.
