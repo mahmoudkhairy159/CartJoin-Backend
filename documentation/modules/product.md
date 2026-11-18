@@ -81,6 +81,9 @@ returns store-scoped progress and the first100 row corrections without staged
 file paths. A failed run is terminal and must be deliberately retried as a new
 import; completed delivery retries do not rerun its rows. Export currently streams
 its workbook synchronously; there is no `ExportProductsJob` in this module.
+Recognized Product correction messages render in the reader's current English
+or Arabic API language, even when the queue worker used another language. The
+stored journal is unchanged; unrecognized retained details remain as recorded.
 SKU identifies the existing store-owned row. Missing or blank type/status/featured
 cells preserve that row's values; new rows default to Simple/Draft/not featured.
 Merchandising-only changes do not create an approval or invalidate review.

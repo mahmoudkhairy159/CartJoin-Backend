@@ -7,6 +7,7 @@ namespace Modules\Product\App\Services;
 use App\Contracts\Tenancy\TenantContextInterface;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Lang;
 use Illuminate\Support\Facades\Storage;
 use Maatwebsite\Excel\Facades\Excel;
 use Modules\Admin\App\Models\Admin;
@@ -45,7 +46,22 @@ final class ProductImportService implements ProductImportServiceInterface
             throw new AuthorizationException;
         }
 
-        return $this->reviews->withImportContext($context, fn () => $this->repository->result($this->repository->job($id, $context->tenantId)));
+        $result = $this->reviews->withImportContext($context, fn () => $this->repository->result($this->repository->job($id, $context->tenantId)));
+        // Queue workers may use a different language from the reader. Translate
+        // recognized Product messages at read time without rewriting the journal
+        // or interpreting arbitrary spreadsheet text as a translation key.
+        $messages = [];
+        foreach (['en', 'ar'] as $locale) {
+            foreach (Lang::get('product::app.review.errors', [], $locale) as $key => $message) {
+                $messages[$message] = __('product::app.review.errors.'.$key);
+            }
+        }
+        foreach ($result['errors'] as &$error) {
+            $error['message'] = $messages[$error['message']] ?? $error['message'];
+        }
+        unset($error);
+
+        return $result;
     }
 
     public function run(int $id, int $tenantId, bool $override = true): void
