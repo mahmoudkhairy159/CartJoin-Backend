@@ -28,7 +28,7 @@ final class OperationsRequest extends BaseFormRequest
             'assign' => [...$command, 'owner_id' => 'required|integer|min:1', 'due_at' => 'sometimes|nullable|date'],
             default => ['page' => 'sometimes|integer|min:1', 'per_page' => 'sometimes|integer|between:1,100', 'before_id' => 'sometimes|integer|min:1',
                 'vendor_id' => 'sometimes|integer|min:1', 'owner_id' => 'sometimes|integer|min:1', 'kind' => 'sometimes|integer|between:1,4',
-                'case_status' => 'sometimes|integer|between:1,5', 'search' => 'sometimes|string|max:160'],
+                'case_status' => 'sometimes|integer|between:1,5', 'search' => 'sometimes|nullable|string|max:160'],
         };
 
         return [...$rules, ...$common];

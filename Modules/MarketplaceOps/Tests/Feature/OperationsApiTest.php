@@ -79,6 +79,7 @@ final class OperationsApiTest extends TestCase
 
     public function test_participant_picker_is_named_and_store_scoped_without_vendor_contacts(): void
     {
+        $this->actingAs($this->staff, 'tenant-api')->getJson(self::TENANT.'/participants?search=')->assertOk()->assertJsonPath('data.pagination.total', 1);
         $this->actingAs($this->staff, 'tenant-api')->getJson(self::TENANT.'/participants?search=api-operations')
             ->assertOk()->assertJsonPath('data.pagination.total', 1)->assertJsonPath('data.items.0.id', $this->vendor->id)
             ->assertJsonPath('data.items.0.name', 'api-operations-seller')->assertJsonMissingPath('data.items.0.email')->assertJsonMissingPath('data.items.0.phone');
