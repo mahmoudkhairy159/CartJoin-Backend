@@ -14,6 +14,8 @@ Cases have an owner, optional due time, optimistic revision and append-only conv
 
 All routes are under `/api/{admin|tenant|vendor}/v1/marketplace-operations`. Each surface uses its own JWT guard and view permission. Tenant identity comes from the resolved context; vendors additionally require their approved workspace. Platform oversight never accepts a body tenant scope.
 
+Platform lists, summary and queues accept optional query-only `tenantId` to narrow an authorized central read and respect the admin dashboard's existing store filter. This is not an acting-tenant identity or a mutation scope. Case detail/history/review/assignment derive ownership from the saved case; caller-supplied write scope is rejected. Tenant/vendor readers cannot choose this filter.
+
 - Every surface: `GET summary`, `GET cases`, `GET cases/{id}`, `GET cases/{id}/events`, `GET queues/{key}`.
 - Tenant: `GET policies`, `GET policies/current`, `POST policies`, `GET reviewers`, `GET participants`, `POST cases`, `POST cases/{id}/review`, `PUT cases/{id}/assignment`. The participant picker is named, searchable and server-paged, restricted to linked vendors, with no contact fields.
 - Vendor: `GET policies`, `GET policies/current`, `POST policies/accept`, `POST cases/{id}/responses`.

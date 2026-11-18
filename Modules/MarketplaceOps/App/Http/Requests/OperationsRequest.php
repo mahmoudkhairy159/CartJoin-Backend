@@ -33,7 +33,20 @@ final class OperationsRequest extends BaseFormRequest
                 'case_status' => 'sometimes|integer|between:1,5', 'search' => 'sometimes|nullable|string|max:160'],
         };
 
+        if ($this->isMethod('GET') && str_starts_with((string) $this->route()?->getName(), 'admin-api.')
+            && in_array($this->route()?->getActionMethod(), ['index', 'summary', 'queue'], true)) {
+            $rules['tenantId'] = 'sometimes|nullable|integer|min:1';
+        } else {
+            $common['tenantId'] = 'prohibited';
+        }
+
         return [...$rules, ...$common];
+    }
+
+    public function validationData(): array
+    {
+        // Read filters are query parameters, never a second source of tenant identity from a request body.
+        return $this->isMethod('GET') ? $this->query() : parent::validationData();
     }
 
     protected function failedValidation(Validator $validator): void

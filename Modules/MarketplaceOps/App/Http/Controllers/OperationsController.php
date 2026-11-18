@@ -42,15 +42,15 @@ abstract class OperationsController extends Controller
         }
     }
 
-    public function summary(): JsonResponse
+    public function summary(OperationsRequest $request): JsonResponse
     {
-        return $this->execute(fn () => $this->service->summary($this->context()));
+        return $this->execute(fn () => $this->service->summary($this->readContext($request)));
     }
 
     public function queue(OperationsRequest $request, string $key): JsonResponse
     {
         return $this->execute(function () use ($request, $key): array {
-            $page = $this->service->queue($this->context(), $key, (int) $request->validated('per_page', 15));
+            $page = $this->service->queue($this->readContext($request), $key, (int) $request->validated('per_page', 15));
 
             return ['items' => OperationsQueueResource::collection($page->items()), 'pagination' => ['current_page' => $page->currentPage(), 'last_page' => $page->lastPage(), 'per_page' => $page->perPage(), 'total' => $page->total()],
                 'generated_at' => now()->toIso8601String(), 'source' => $key];
@@ -102,7 +102,7 @@ abstract class OperationsController extends Controller
             if (isset($filters['case_status'])) {
                 $filters['status'] = $filters['case_status'];
             }
-            $page = $this->service->listCases($this->context(), $filters, (int) ($filters['per_page'] ?? 15));
+            $page = $this->service->listCases($this->readContext($request), $filters, (int) ($filters['per_page'] ?? 15));
 
             return ['items' => $page->getCollection()->map(fn ($case) => (new ServiceCaseResource($case, $this->staff()))->resolve($request))->all(),
                 'pagination' => ['current_page' => $page->currentPage(), 'last_page' => $page->lastPage(), 'per_page' => $page->perPage(), 'total' => $page->total()]];
@@ -158,6 +158,18 @@ abstract class OperationsController extends Controller
         return new OperationsContext(static::ACTOR, (int) $actor->id,
             static::ACTOR === OperationsActorType::PLATFORM ? null : (app(TenantContextInterface::class)->id() ?? throw new ModelNotFoundException),
             static::ACTOR === OperationsActorType::VENDOR ? (int) $actor->vendor_id : null);
+    }
+
+    private function readContext(OperationsRequest $request): OperationsContext
+    {
+        $context = $this->context();
+        $tenantId = $request->validated('tenantId');
+        if ($context->actorType === OperationsActorType::PLATFORM && $tenantId !== null) {
+            // Optional narrowing of a platform read; mutations still derive ownership from their saved case.
+            return new OperationsContext(OperationsActorType::PLATFORM, $context->actorId, (int) $tenantId);
+        }
+
+        return $context;
     }
 
     private function staff(): bool

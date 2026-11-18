@@ -144,6 +144,32 @@ final class OperationsApiTest extends TestCase
         $this->postJson(self::ADMIN.'/policies', [])->assertNotFound();
     }
 
+    public function test_platform_read_filter_narrows_cases_summary_and_queues_without_becoming_write_scope(): void
+    {
+        $this->openCase();
+        $other = Tenant::factory()->create();
+        $role = TenantRole::create(['tenant_id' => $other->id, 'permission_type' => 1]);
+        $staff = TenantAdmin::factory()->create(['tenant_id' => $other->id, 'role_id' => $role->id]);
+        TenantVendor::create(['tenant_id' => $other->id, 'vendor_id' => $this->vendor->id, 'status' => 2]);
+        $otherCase = $this->actingAs($staff, 'tenant-api')->postJson(self::TENANT.'/cases', $this->opening())->assertCreated()->json('data.id');
+        $pending = Vendor::create(['slug' => 'pending-ops-participant', 'email' => 'pending-ops@example.test', 'phone' => '+2010000066', 'is_active' => 1]);
+        TenantVendor::create(['tenant_id' => $other->id, 'vendor_id' => $pending->id, 'status' => 1]);
+        $adminRole = Role::create(['permission_type' => Role::PERMISSION_TYPE_ALL]);
+        $admin = Admin::factory()->create(['role_id' => $adminRole->id]);
+        $this->actingAs($admin, 'admin-api')->getJson(self::ADMIN.'/cases?tenantId='.$this->tenant->id)->assertOk()->assertJsonPath('data.pagination.total', 1)->assertJsonPath('data.items.0.tenant_id', $this->tenant->id);
+        $this->getJson(self::ADMIN.'/summary?tenantId='.$this->tenant->id)->assertOk()->assertJsonPath('data.cases.open', 1);
+        $this->getJson(self::ADMIN.'/queues/participation?tenantId='.$this->tenant->id)->assertOk()->assertJsonPath('data.pagination.total', 0);
+        $this->getJson(self::ADMIN.'/queues/participation?tenantId='.$other->id)->assertOk()->assertJsonPath('data.pagination.total', 1);
+        $this->getJson(self::ADMIN.'/cases/'.$otherCase.'?tenantId='.$this->tenant->id)->assertUnprocessable()->assertJsonValidationErrors('tenantId');
+        $this->postJson(self::ADMIN.'/cases/'.$otherCase.'/review', ['expected_revision' => 1, 'outcome' => 5, 'idempotency_key' => (string) Str::uuid(), 'message' => 'A review still belongs to its saved case.', 'tenantId' => $this->tenant->id])->assertUnprocessable()->assertJsonValidationErrors('tenantId');
+    }
+
+    public function test_store_and_vendor_readers_cannot_supply_a_tenant_filter(): void
+    {
+        $this->actingAs($this->staff, 'tenant-api')->getJson(self::TENANT.'/cases?tenantId=999')->assertUnprocessable()->assertJsonValidationErrors('tenantId');
+        $this->actingAs($this->seller, 'vendor-api')->withHeader('X-Tenant-ID', (string) $this->tenant->id)->getJson(self::VENDOR.'/summary?tenantId=999')->assertUnprocessable()->assertJsonValidationErrors('tenantId');
+    }
+
     public function test_case_list_filters_are_scoped_and_join_columns_are_unambiguous(): void
     {
         $this->openCase();
