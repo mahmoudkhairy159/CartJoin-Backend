@@ -115,6 +115,10 @@ class CheckoutService extends BaseService implements CheckoutServiceInterface
         $created = false;
 
         $invoice = DB::transaction(function () use ($userId, $tenantId, $idempotencyKey, $checkoutData, $cart, &$created): Invoice {
+            // Match financial writers' store-first ordering before locking the
+            // cart. A recovery worker holding that cart cannot accept a reminder
+            // concurrently with an uncommitted checkout for the same contents.
+            DB::table('tenants')->where('id', $tenantId)->lockForUpdate()->first();
             // Idempotency check: lock-for-update lookup (mirrors Cart's
             // getOrCreate pattern). Lives on Invoice — one checkout key
             // maps to one invoice, which may have N child orders.
@@ -126,6 +130,12 @@ class CheckoutService extends BaseService implements CheckoutServiceInterface
 
             if ($existingInvoice) {
                 return $existingInvoice;
+            }
+
+            $cart = Cart::where('tenant_id', $tenantId)->where('user_id', $userId)
+                ->whereKey($cart->getKey())->lockForUpdate()->first();
+            if (! $cart || $cart->isExpired()) {
+                throw new CheckoutValidationException(['cart' => 'Cart is unavailable or expired.'], 'Cart is unavailable or expired.');
             }
 
             if (app()->bound(EntitlementServiceInterface::class) && ! app(EntitlementServiceInterface::class)->canStartSales($tenantId)) {

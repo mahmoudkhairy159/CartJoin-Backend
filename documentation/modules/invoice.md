@@ -1,5 +1,16 @@
 # Invoice Module
 
+## Checkout and recovery serialization
+
+Placement acquires the existing tenant serialization lock before invoice and
+cart locks, then reloads the same tenant/customer cart inside the transaction.
+Missing or newly expired carts fail before order creation. The parent cart lock
+is retained through item snapshotting and checkout clearing, so a recovery
+worker using the same store/cart order cannot accept a stale reminder while a
+checkout is being committed. Preflight state is not placement authorization.
+Gateway calls still run after commit. Existing-invoice replay retains its prior
+short circuit and never starts a second payment.
+
 > **Project Context Note:** This project is a Laravel Modular Monolith Multitenancy E-commerce Marketplace using a Single Shared Database. Vendor admins have their own guard and can manage only their assigned vendor and tenant data. Vendors and vendor admins can belong to multiple tenants. All architecture, workflows, permissions, and module planning must respect these relationships and enforce strict tenant isolation.
 
 > **Status:** Implemented — `Modules/Invoice/` ships all 4 API surfaces.

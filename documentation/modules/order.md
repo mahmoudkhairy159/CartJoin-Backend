@@ -1,5 +1,17 @@
 # Order Module
 
+## Cart recovery purchase suppression
+
+`CartRecoveryPurchaseReadInterface::hasAfter(tenantId, userId, observedActionAt)`
+is an internal, tenant-context-checked read port for recovery evaluation. It
+matches both the owning store and central customer, independently of signup
+attribution. An order recorded or placed at/after the observed action suppresses
+recovery; equal-second and unknown-time records fail conservatively. Cancelled,
+unpaid and test attempts may suppress a reminder too. This Boolean is never
+campaign conversion attribution, delivered-message evidence or recovered revenue.
+Query errors and missing/conflicting tenant context must fail closed at the
+consumer. The port alone does not enable campaigns.
+
 The new internal [physical fulfillment receipt port](order-fulfillment.md)
 records sequential system decisions with independent test and occurrence-time
 metadata. Its producer coordinator and buyer/staff progress integration remain

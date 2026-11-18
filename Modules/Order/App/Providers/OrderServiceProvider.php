@@ -8,6 +8,8 @@ use App\Jobs\Tenancy\FanOutTenantsJob;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Support\ServiceProvider;
+use Modules\Order\App\Contracts\CartRecoveryPurchaseReadInterface;
+use Modules\Order\App\Contracts\CartRecoveryPurchaseRepositoryInterface;
 use Modules\Order\App\Contracts\FulfillmentPublicationInterface;
 use Modules\Order\App\Contracts\FulfillmentPublicationRepositoryInterface;
 use Modules\Order\App\Contracts\OrderFulfillmentInterface;
@@ -17,8 +19,10 @@ use Modules\Order\App\Contracts\PaidOrderItemBasisInterface;
 use Modules\Order\App\Jobs\PublishPendingFulfillmentReceipts;
 use Modules\Order\App\Jobs\RetryOrderSettlements;
 use Modules\Order\App\Models\Order;
+use Modules\Order\App\Repositories\CartRecoveryPurchaseRepository;
 use Modules\Order\App\Repositories\FulfillmentPublicationRepository;
 use Modules\Order\App\Repositories\OrderFulfillmentRepository;
+use Modules\Order\App\Services\CartRecoveryPurchaseReadService;
 use Modules\Order\App\Services\FulfillmentPublicationService;
 use Modules\Order\App\Services\OrderFulfillmentService;
 use Modules\Order\App\Services\OrderService;
@@ -60,6 +64,8 @@ class OrderServiceProvider extends ServiceProvider
 
     protected function registerServices(): void
     {
+        $this->app->bind(CartRecoveryPurchaseReadInterface::class, CartRecoveryPurchaseReadService::class);
+        $this->app->bind(CartRecoveryPurchaseRepositoryInterface::class, CartRecoveryPurchaseRepository::class);
         $this->app->bind(PaidOrderItemBasisInterface::class, PaidOrderItemBasisService::class);
         $this->app->bind(FulfillmentPublicationInterface::class, FulfillmentPublicationService::class);
         $this->app->bind(FulfillmentPublicationRepositoryInterface::class, FulfillmentPublicationRepository::class);

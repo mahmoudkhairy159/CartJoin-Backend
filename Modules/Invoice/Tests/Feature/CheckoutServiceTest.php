@@ -4,9 +4,13 @@ declare(strict_types=1);
 
 namespace Modules\Invoice\Tests\Feature;
 
+use App\Contracts\Tenancy\TenantContextInterface;
+use App\Enums\Tenancy\Origin;
+use App\Enums\Tenancy\Surface;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 use Modules\Cart\App\Contracts\ShippingEstimatorInterface;
 use Modules\Cart\App\Models\Cart;
 use Modules\Cart\App\Models\CartItem;
@@ -32,6 +36,7 @@ use Modules\Invoice\App\Exceptions\CheckoutPaymentException;
 use Modules\Invoice\App\Exceptions\CheckoutValidationException;
 use Modules\Invoice\App\Models\Invoice;
 use Modules\Loyalty\App\Contracts\LoyaltyCheckoutInterface;
+use Modules\Order\App\Contracts\PaidOrderItemBasisInterface;
 use Modules\Order\App\Enums\OrderStatus;
 use Modules\Order\App\Enums\OrderStatusCode;
 use Modules\Order\App\Enums\PaymentStatus;
@@ -39,12 +44,16 @@ use Modules\Order\App\Enums\PaymentStatusCode;
 use Modules\Order\App\Enums\ShippingStatus;
 use Modules\Order\App\Models\Order;
 use Modules\Order\App\Models\OrderItem;
+use Modules\Payment\App\Enums\PaymentGatewayProvider;
+use Modules\Payment\App\Models\Payment;
 use Modules\Product\App\Enums\ProductStatus;
 use Modules\Product\App\Models\Product;
 use Modules\Product\App\Models\ProductVariant;
+use Modules\Refund\App\Contracts\RefundServiceInterface;
 use Modules\Subscription\App\Contracts\EntitlementServiceInterface;
 use Modules\Subscription\App\Contracts\SubscriptionServiceInterface;
 use Modules\Tenant\App\Models\Tenant;
+use Modules\TenantAdmin\App\Models\TenantAdmin;
 use Modules\User\App\Models\User;
 use Modules\Vendor\App\Models\TenantVendor;
 use Modules\Vendor\App\Models\Vendor;
@@ -99,6 +108,30 @@ class CheckoutServiceTest extends TestCase
     // Happy path: cart converts to invoice + order with correct totals
     // -----------------------------------------------------------------
 
+    public function test_cart_is_reloaded_inside_placement_after_an_intervening_expiry(): void
+    {
+        $variant = $this->createActiveVariant($this->tenantId);
+        $cart = $this->createCartWithItem($this->userId, $this->tenantId, $variant, 1, '10.00');
+        $intervened = false;
+        DB::listen(function ($query) use ($cart, &$intervened): void {
+            if (! $intervened && str_starts_with(strtolower($query->sql), 'select') && str_contains($query->sql, '"invoices"')) {
+                $intervened = true;
+                DB::table('carts')->where('id', $cart->id)->update(['expires_at' => now()->subMinute()]);
+            }
+        });
+
+        try {
+            app(CheckoutServiceInterface::class)->checkout($this->userId, $this->tenantId, 'expired-after-preflight', $this->validCheckoutData());
+            self::fail('Preflight cart state cannot authorize a later placement.');
+        } catch (CheckoutValidationException $exception) {
+            self::assertTrue($intervened);
+            self::assertArrayHasKey('cart', $exception->errors);
+        }
+        $this->assertDatabaseCount('invoices', 0);
+        $this->assertDatabaseCount('orders', 0);
+        self::assertCount(1, $cart->fresh()->items);
+    }
+
     public function test_stale_shipping_selection_preserves_cart_and_does_not_issue_invoice(): void
     {
         $variant = $this->createActiveVariant($this->tenantId);
@@ -126,22 +159,22 @@ class CheckoutServiceTest extends TestCase
         self::assertSame(2, (int) $order->pricing_snapshot_version);
         self::assertSame('90.00', (string) $order->items->first()->line_total);
         self::assertSame('104.00', (string) $order->grand_total);
-        $basis = app(\Modules\Order\App\Contracts\PaidOrderItemBasisInterface::class)->forOrder($this->tenantId, (int) $order->id);
+        $basis = app(PaidOrderItemBasisInterface::class)->forOrder($this->tenantId, (int) $order->id);
         self::assertSame('104.00', $basis->items[0]->lineGross);
         self::assertSame('104.00', $basis->items[0]->paidGross);
         self::assertSame('14.00', $basis->items[0]->taxAmount);
         self::assertSame('10.00', $basis->items[0]->lineDiscount);
-        \Modules\Payment\App\Models\Payment::factory()->create(['tenant_id' => $this->tenantId,
+        Payment::factory()->create(['tenant_id' => $this->tenantId,
             'order_id' => null, 'invoice_id' => $order->invoice_id, 'currency_id' => $order->currency_id,
-            'amount' => '104.00', 'refunded_amount' => '0.00', 'provider' => \Modules\Payment\App\Enums\PaymentGatewayProvider::COD,
+            'amount' => '104.00', 'refunded_amount' => '0.00', 'provider' => PaymentGatewayProvider::COD,
             'status' => \Modules\Payment\App\Enums\PaymentStatus::PAID]);
-        $preview = app(\Modules\Refund\App\Contracts\RefundServiceInterface::class)->preview($order,
+        $preview = app(RefundServiceInterface::class)->preview($order,
             [['order_item_id' => $basis->items[0]->orderItemId, 'quantity' => 2]], '104.00');
         self::assertSame('104.00', $preview['total_refundable']);
-        app(\App\Contracts\Tenancy\TenantContextInterface::class)->initialize($this->tenant,
-            \App\Enums\Tenancy\Surface::TENANT_ADMIN, \App\Enums\Tenancy\Origin::UNIT_OF_WORK);
-        $actor = \Modules\TenantAdmin\App\Models\TenantAdmin::factory()->create(['tenant_id' => $this->tenantId]);
-        $refunds = app(\Modules\Refund\App\Contracts\RefundServiceInterface::class)->initiate($order,
+        app(TenantContextInterface::class)->initialize($this->tenant,
+            Surface::TENANT_ADMIN, Origin::UNIT_OF_WORK);
+        $actor = TenantAdmin::factory()->create(['tenant_id' => $this->tenantId]);
+        $refunds = app(RefundServiceInterface::class)->initiate($order,
             [['order_item_id' => $basis->items[0]->orderItemId, 'quantity' => 2]], '104.00', $actor);
         $refundedLine = $refunds[0]->items()->firstOrFail();
         self::assertSame('14.00', (string) $refundedLine->tax_amount);
