@@ -100,4 +100,18 @@ final class LoyaltyEarningTest extends TestCase
         $account->refresh();
         $this->assertSame(0, (int) $account->points_balance);
     }
+
+    public function test_empty_or_excluded_delivery_cannot_receive_a_first_order_bonus(): void
+    {
+        [$tenant, , , , , $account] = $this->loyaltyFixture(versionOverrides: [
+            'first_order_bonus_enabled' => 1, 'first_order_bonus_points' => 25, 'excluded_vendor_ids' => [17],
+        ]);
+        $earning = app(LoyaltyEarningInterface::class);
+        $empty = $earning->awardDeliveredItems(new DeliveredOrderData($tenant->id, 9701, $account->user_id, 1, [], isFirstOrder: true));
+        $excluded = $earning->awardDeliveredItems(new DeliveredOrderData($tenant->id, 9702, $account->user_id, 1,
+            [new DeliveredOrderItemData(9901, null, null, null, 17, 1, '100.00', '100.00')], isFirstOrder: true));
+        self::assertSame(0, $empty->pointsAwarded);
+        self::assertSame(0, $excluded->pointsAwarded);
+        self::assertSame(0, $account->fresh()->points_balance);
+    }
 }

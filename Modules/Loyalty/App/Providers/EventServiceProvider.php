@@ -7,7 +7,9 @@ namespace Modules\Loyalty\App\Providers;
 use Illuminate\Foundation\Support\Providers\EventServiceProvider as ServiceProvider;
 use Modules\Loyalty\App\Listeners\ApplyRefundLoyaltyCompensation;
 use Modules\Loyalty\App\Listeners\AwardDeliveredOrderLoyalty;
+use Modules\Loyalty\App\Listeners\ReconcilePaidOrderRewards;
 use Modules\Order\App\Events\OrderDelivered;
+use Modules\Payment\App\Events\PaymentSucceeded;
 use Modules\Refund\App\Events\RefundSucceeded;
 
 class EventServiceProvider extends ServiceProvider
@@ -20,6 +22,7 @@ class EventServiceProvider extends ServiceProvider
     protected $listen = [
         OrderDelivered::class => [AwardDeliveredOrderLoyalty::class],
         RefundSucceeded::class => [ApplyRefundLoyaltyCompensation::class],
+        PaymentSucceeded::class => [ReconcilePaidOrderRewards::class],
     ];
 
     /**

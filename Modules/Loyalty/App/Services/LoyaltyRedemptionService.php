@@ -44,6 +44,7 @@ final class LoyaltyRedemptionService implements LoyaltyCheckoutInterface
         private LoyaltyLotAllocationService $lots,
         private LoyaltyLedgerService $ledgerService,
         private LoyaltyRedemptionAllocationService $allocationService,
+        private LoyaltyOrderHoldGuardService $holdGuard,
     ) {}
 
     public function preview(int $tenantId, int $userId, int $cartId, int $currencyId, int $pointsRequested, string $cartTotal): RedemptionPreviewResult
@@ -154,7 +155,7 @@ final class LoyaltyRedemptionService implements LoyaltyCheckoutInterface
             if ($candidate !== null) {
                 $this->accounts->lockById($tenantId, $candidate->loyalty_account_id);
                 $reservation = $this->reservations->findByPublicId($tenantId, $candidate->public_id, lock: true);
-                if ($reservation !== null) {
+                if ($reservation !== null && $reservation->order_id === null) {
                     $this->releaseReservation($tenantId, $reservation);
                 }
             }
@@ -335,6 +336,9 @@ final class LoyaltyRedemptionService implements LoyaltyCheckoutInterface
             if ($reservation === null) {
                 return new OrderLoyaltyRedemptionResult(0, '0.00', '', wasReplay: false);
             }
+            // Real purchase locks precede account/reservation locks; a retained handoff
+            // never makes an expired authorization valid again.
+            $this->holdGuard->isProtected($tenantId, $orderId);
             $account = $this->accounts->lockById($tenantId, $reservation->loyalty_account_id)
                 ?? throw new LoyaltyStateConflictException(trans('loyalty::app.reservation_not_active'));
             $reservation = $this->reservations->findByPublicId($tenantId, $reservation->public_id, lock: true)
@@ -446,6 +450,9 @@ final class LoyaltyRedemptionService implements LoyaltyCheckoutInterface
         DB::transaction(function () use ($tenantId, $orderId): void {
             $candidate = $this->reservations->findActiveForOrder($tenantId, $orderId);
             if ($candidate !== null) {
+                if ($this->holdGuard->isProtected($tenantId, $orderId)) {
+                    throw new LoyaltyStateConflictException(trans('loyalty::app.physical_hold_protected'));
+                }
                 $this->accounts->lockById($tenantId, $candidate->loyalty_account_id);
                 $reservation = $this->reservations->findByPublicId($tenantId, $candidate->public_id, lock: true);
                 if ($reservation !== null) {
@@ -471,12 +478,15 @@ final class LoyaltyRedemptionService implements LoyaltyCheckoutInterface
                     DB::transaction(function () use ($tenantId, $row): void {
                         $candidate = $this->reservations->findByPublicId($tenantId, $row->public_id);
                         if ($candidate !== null) {
+                            if ($candidate->order_id !== null && $this->holdGuard->isProtected($tenantId, (int) $candidate->order_id)) {
+                                return;
+                            }
                             $this->accounts->lockById($tenantId, $candidate->loyalty_account_id);
                             $reservation = $this->reservations->findByPublicId($tenantId, $row->public_id, lock: true);
                         } else {
                             $reservation = null;
                         }
-                        if ($reservation && $reservation->status === LoyaltyReservationStatus::ACTIVE) {
+                        if ($reservation && (string) $reservation->order_id === (string) $candidate?->order_id && $reservation->status === LoyaltyReservationStatus::ACTIVE && $reservation->expires_at->isPast()) {
                             $this->expireReservation($tenantId, $reservation);
                         }
                     }, 3);
@@ -550,6 +560,21 @@ final class LoyaltyRedemptionService implements LoyaltyCheckoutInterface
         }
 
         return $shares;
+    }
+
+    /** Release cart authorizations only; attached purchase funding remains protected. */
+    public function releaseAccountReservationsForClawback(int $tenantId, int $accountId): array
+    {
+        $this->accounts->lockById($tenantId, $accountId) ?? throw new \RuntimeException('Loyalty account not found.');
+        $released = [];
+        $reservations = $this->reservations->queryForTenant($tenantId)->where('loyalty_account_id', $accountId)->whereNull('order_id')
+            ->where('status', LoyaltyReservationStatus::ACTIVE->value)->orderBy('id')->lockForUpdate()->get();
+        foreach ($reservations as $reservation) {
+            $this->releaseReservation($tenantId, $reservation);
+            $released[] = (int) $reservation->id;
+        }
+
+        return $released;
     }
 
     private function releaseReservation(int $tenantId, LoyaltyRedemptionReservation $reservation, ?string $orderId = null): void

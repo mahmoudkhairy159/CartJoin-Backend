@@ -46,12 +46,12 @@ final class LoyaltyEarningService implements LoyaltyEarningInterface
         $evaluateAccountId = null;
         $result = DB::transaction(function () use ($data, $version, &$evaluateAccountId): AwardResult {
             $account = $this->accounts->ensureAccount($data->tenantId, $data->userId);
-            // The tier held at delivery time determines the earn multiplier; it
+            // The tier held at the successful qualification decision determines the earn multiplier; it
             // is snapshotted per award so the credit stays reproducible.
             $tier = $this->resolveTier($data->tenantId, $account->tier_id);
             $isFirstQualifyingOrder = ! $this->ledger->transactionQueryForTenant($data->tenantId)
                 ->where('loyalty_account_id', $account->id)
-                ->where('type', LoyaltyTransactionType::PURCHASE_EARN->value)
+                ->whereIn('type', [LoyaltyTransactionType::PURCHASE_EARN->value, LoyaltyTransactionType::FIRST_ORDER_BONUS->value])
                 ->exists();
 
             $awardedItems = [];
@@ -59,6 +59,7 @@ final class LoyaltyEarningService implements LoyaltyEarningInterface
             $primaryTransactionId = null;
             $primaryLotId = null;
             $wasReplay = false;
+            $hasQualifyingItem = false;
 
             foreach ($data->items as $item) {
                 $sourceKey = $this->itemSourceKey($data->orderId, $item->orderItemId);
@@ -66,6 +67,7 @@ final class LoyaltyEarningService implements LoyaltyEarningInterface
                 if ($existing !== null) {
                     $awardedItems[] = new AwardedItemResult($item->orderItemId, 0, $existing->id, eligible: true, reason: 'replay');
                     $wasReplay = true;
+                    $hasQualifyingItem = true;
 
                     continue;
                 }
@@ -77,9 +79,10 @@ final class LoyaltyEarningService implements LoyaltyEarningInterface
                 }
 
                 $qualifyingSpend = $this->qualifyingSpend($version, $item);
+                $hasQualifyingItem = $hasQualifyingItem || bccomp($qualifyingSpend, '0.00', 2) > 0;
                 $basePoints = $this->calculatePoints($version, $qualifyingSpend);
                 $points = $this->applyTierMultiplier($basePoints, $tier);
-                if ($points <= 0) {
+                if ($points <= 0 && bccomp($qualifyingSpend, '0.00', 2) <= 0) {
                     $awardedItems[] = new AwardedItemResult($item->orderItemId, 0, null, eligible: false, reason: 'zero_points');
 
                     continue;
@@ -101,6 +104,11 @@ final class LoyaltyEarningService implements LoyaltyEarningInterface
                         'calculation_snapshot' => [
                             'qualifying_spend' => $qualifyingSpend,
                             'qualifying_spend_minor' => Money::toMinor($qualifyingSpend),
+                            'paid_basis_minor' => Money::toMinor($item->paidLineTotal ?? bcsub($item->lineTotal, $item->loyaltyDiscountAmount, 2)),
+                            'paid_basis_excludes_loyalty' => true,
+                            'loyalty_funded_minor' => Money::toMinor($item->loyaltyDiscountAmount),
+                            'original_quantity' => $item->quantity,
+                            'original_line_total_minor' => Money::toMinor($item->lineTotal),
                             'numerator' => $version->earn_numerator,
                             'denominator' => $version->earn_denominator,
                             'base_points' => $basePoints,
@@ -118,12 +126,12 @@ final class LoyaltyEarningService implements LoyaltyEarningInterface
 
                 $totalAwarded += $points;
                 $primaryTransactionId ??= $transaction->id;
-                $primaryLotId ??= $transaction->getRelation('pointLot')?->id;
+                $primaryLotId ??= $transaction->relationLoaded('pointLot') ? $transaction->getRelation('pointLot')?->id : null;
                 $awardedItems[] = new AwardedItemResult($item->orderItemId, $points, $transaction->id);
             }
 
             // First-order bonus (one credit for the whole order, idempotent).
-            if (($data->isFirstOrder || $isFirstQualifyingOrder) && $version->first_order_bonus_enabled && $version->first_order_bonus_points > 0) {
+            if ($hasQualifyingItem && $isFirstQualifyingOrder && $version->first_order_bonus_enabled && $version->first_order_bonus_points > 0) {
                 $bonusSourceKey = 'earn:first-order:'.$data->orderId;
                 $bonusExisting = $this->ledger->findTransactionBySourceEventKey($data->tenantId, $bonusSourceKey);
                 if ($bonusExisting === null) {
@@ -146,7 +154,7 @@ final class LoyaltyEarningService implements LoyaltyEarningInterface
                 }
             }
 
-            $evaluateAccountId = $totalAwarded > 0 ? (int) $account->id : null;
+            $evaluateAccountId = $hasQualifyingItem ? (int) $account->id : null;
 
             return new AwardResult($totalAwarded, $primaryTransactionId, $primaryLotId, $awardedItems, $wasReplay);
         }, 3);
@@ -221,12 +229,12 @@ final class LoyaltyEarningService implements LoyaltyEarningInterface
      */
     private function qualifyingSpend(LoyaltyProgramVersion $version, mixed $item): string
     {
-        $components = bcadd($item->lineTotal, '0.00', 2);
+        $components = bcsub($item->lineTotal, $item->orderDiscountAmount, 2);
         if (! $version->fund_tax) {
             $components = bcsub($components, $item->taxAmount, 2);
         }
         if ($version->fund_discount) {
-            $components = bcadd($components, $item->discountAmount, 2);
+            $components = bcadd($components, bcadd($item->discountAmount, $item->orderDiscountAmount, 2), 2);
         }
         // Loyalty-funded value never earns points, regardless of configurable
         // discount funding, preventing an earn-redeem loop.

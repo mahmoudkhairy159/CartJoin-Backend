@@ -88,7 +88,7 @@ final class LoyaltyAccountService implements LoyaltyAccountServiceInterface
             ],
             'points_balance' => $account->points_balance,
             'reserved_points' => $account->reserved_points,
-            'available_points' => $account->availablePoints(),
+            'available_points' => $account->status === LoyaltyAccountStatus::ACTIVE ? $account->availablePoints() : 0,
             'lifetime_points_earned' => $account->lifetime_points_earned,
             'qualifying_points' => $account->qualifying_points,
             'tier' => $account->tier_id ? [
@@ -177,7 +177,7 @@ final class LoyaltyAccountService implements LoyaltyAccountServiceInterface
             'status_id' => $account->status?->value,
             'points_balance' => $account->points_balance,
             'reserved_points' => $account->reserved_points,
-            'available_points' => $account->availablePoints(),
+            'available_points' => $account->status === LoyaltyAccountStatus::ACTIVE ? $account->availablePoints() : 0,
             'lifetime_points_earned' => $account->lifetime_points_earned,
             'qualifying_points' => $account->qualifying_points,
             'user' => $account->user ? [

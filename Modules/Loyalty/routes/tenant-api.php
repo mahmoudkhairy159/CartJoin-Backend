@@ -7,8 +7,14 @@ use Modules\Loyalty\App\Http\Controllers\Tenant\LoyaltyAccountController;
 use Modules\Loyalty\App\Http\Controllers\Tenant\LoyaltyAdjustmentController;
 use Modules\Loyalty\App\Http\Controllers\Tenant\LoyaltyProgramController;
 use Modules\Loyalty\App\Http\Controllers\Tenant\LoyaltyTierController;
+use Modules\Loyalty\App\Http\Controllers\Tenant\OrderRewardController;
 
 Route::prefix('v1')->name('tenant-api.')->middleware('auth:tenant-api')->group(function (): void {
+    Route::get('loyalty/order-rewards', [OrderRewardController::class, 'index'])
+        ->name('loyalty.order-rewards.index')->middleware('tenantPermission:loyalty.reconcile');
+    Route::post('loyalty/order-rewards/{order}/retry', [OrderRewardController::class, 'retry'])
+        ->whereNumber('order')->name('loyalty.order-rewards.retry')->middleware('tenantPermission:loyalty.reconcile');
+
     // Program lifecycle
     Route::prefix('loyalty/program')->name('loyalty.program.')->group(function (): void {
         Route::get('/', [LoyaltyProgramController::class, 'show'])->name('show')->middleware('tenantPermission:loyalty.program.show');

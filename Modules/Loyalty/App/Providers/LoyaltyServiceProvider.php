@@ -12,6 +12,7 @@ use Modules\Loyalty\App\Jobs\ExpireLoyaltyReservationsJob;
 use Modules\Loyalty\App\Jobs\NotifyExpiringPointsJob;
 use Modules\Loyalty\App\Jobs\RecalculateLoyaltyTiersJob;
 use Modules\Loyalty\App\Jobs\ReconcileLoyaltyBalancesJob;
+use Modules\Loyalty\App\Jobs\ReconcileTenantOrderRewards;
 use Modules\Loyalty\App\Repositories;
 use Modules\Loyalty\App\Services;
 use Nwidart\Modules\Support\ModuleServiceProvider;
@@ -63,6 +64,8 @@ class LoyaltyServiceProvider extends ModuleServiceProvider
             Contracts\LoyaltyEarningInterface::class => Services\LoyaltyEarningService::class,
             Contracts\LoyaltyRefundInterface::class => Services\LoyaltyRefundService::class,
             Contracts\LoyaltyAllocationInterface::class => Services\LoyaltyRedemptionAllocationService::class,
+            Contracts\OrderRewardReconciliationInterface::class => Services\OrderRewardReconciliationService::class,
+            Contracts\OrderRewardRepositoryInterface::class => Repositories\OrderRewardRepository::class,
         ];
         foreach ($integrationMap as $contract => $concrete) {
             if (class_exists($concrete)) {
@@ -101,6 +104,8 @@ class LoyaltyServiceProvider extends ModuleServiceProvider
             ->dailyAt('06:00')->withoutOverlapping();
         $schedule->job(new FanOutTenantsJob(RecalculateLoyaltyTiersJob::class, childQueue: $tiersQueue), 'maintenance')
             ->dailyAt('01:00')->withoutOverlapping();
+        $schedule->job(new FanOutTenantsJob(ReconcileTenantOrderRewards::class, childQueue: $reconQueue), 'maintenance')
+            ->everyFiveMinutes()->withoutOverlapping();
         $schedule->job(new FanOutTenantsJob(ReconcileLoyaltyBalancesJob::class, childQueue: $reconQueue), 'maintenance')
             ->dailyAt('02:30')->withoutOverlapping();
     }

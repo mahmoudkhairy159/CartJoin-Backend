@@ -17,5 +17,8 @@ final readonly class SuccessfulRefundData
         public array $items,
         public string $refundAmount,
         public ?string $sourceEventKey = null,
+        public bool $isOrderFullyRefunded = false,
+        public bool $restoreOnly = false,
+        public ?array $cumulativeItems = null,
     ) {}
 }

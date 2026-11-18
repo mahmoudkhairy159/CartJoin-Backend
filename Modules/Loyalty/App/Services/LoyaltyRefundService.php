@@ -5,20 +5,25 @@ declare(strict_types=1);
 namespace Modules\Loyalty\App\Services;
 
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Modules\Loyalty\App\Contracts\LoyaltyRefundInterface;
 use Modules\Loyalty\App\DTOs\RefundLoyaltyResult;
 use Modules\Loyalty\App\DTOs\SuccessfulRefundData;
+use Modules\Loyalty\App\Enums\LoyaltyAccountStatus;
 use Modules\Loyalty\App\Enums\LoyaltyOrderRedemptionStatus;
+use Modules\Loyalty\App\Enums\LoyaltyRiskAlertStatus;
 use Modules\Loyalty\App\Enums\LoyaltyTransactionType;
 use Modules\Loyalty\App\Models\LoyaltyAccount;
 use Modules\Loyalty\App\Models\LoyaltyProgramVersion;
 use Modules\Loyalty\App\Models\LoyaltyReservationAllocation;
+use Modules\Loyalty\App\Models\LoyaltyRiskAlert;
 use Modules\Loyalty\App\Models\OrderLoyaltyRedemption;
 use Modules\Loyalty\App\Models\OrderLoyaltyRedemptionAllocation;
 use Modules\Loyalty\App\Repositories\LoyaltyAccountRepository;
 use Modules\Loyalty\App\Repositories\LoyaltyLedgerRepository;
 use Modules\Loyalty\App\Repositories\LoyaltyReservationRepository;
 use Modules\Loyalty\App\Support\Money;
+use Modules\Loyalty\App\Support\RefundEarningTarget;
 
 /**
  * Exact item-allocation refund compensation. All persisted money is integer
@@ -33,6 +38,9 @@ final class LoyaltyRefundService implements LoyaltyRefundInterface
         private LoyaltyLedgerService $ledgerService,
         private LoyaltyTierEvaluationService $tiers,
         private LoyaltyLotAllocationService $lots,
+        private LoyaltyRedemptionService $redemptions,
+        private RefundEarningTarget $targets,
+        private LoyaltyAuditService $audit,
     ) {}
 
     public function applySuccessfulRefund(SuccessfulRefundData $data): RefundLoyaltyResult
@@ -46,23 +54,22 @@ final class LoyaltyRefundService implements LoyaltyRefundInterface
                 || $this->ledger->transactionQueryForTenant($data->tenantId)
                     ->where('source_event_key', 'like', $sourceKey.':earn:item:%')
                     ->exists();
-            if ($alreadyProcessed) {
-                return new RefundLoyaltyResult(0, '0.00', 0, false, wasReplay: true);
-            }
+            // Redemption restoration and earn reversal can become eligible at different times.
+            // Each effect owns its idempotency; a prior restoration must not hide a later earning.
 
             $orderRedemption = $this->reservations->orderRedemptionQueryForTenant($data->tenantId)
                 ->where('order_id', $data->orderId)
                 ->lockForUpdate()
                 ->latest('id')
                 ->first();
-            $account = $this->resolveAccount($data, $orderRedemption);
+            $account = $this->resolveAccount($data, $data->cumulativeItems !== null ? null : $orderRedemption);
 
             if ($account === null) {
                 return new RefundLoyaltyResult(0, '0.00', 0, false);
             }
 
-            $version = $this->resolveHistoricalVersion($data->tenantId, $account, $orderRedemption);
-            [$restoredPoints, $restoredValueMinor] = $this->restoreRedemption(
+            $version = $this->resolveHistoricalVersion($data->tenantId, $account, $data->cumulativeItems !== null ? null : $orderRedemption);
+            [$restoredPoints, $restoredValueMinor] = $data->cumulativeItems !== null ? [0, 0] : $this->restoreRedemption(
                 $data,
                 $account,
                 $version,
@@ -74,20 +81,26 @@ final class LoyaltyRefundService implements LoyaltyRefundInterface
             // the current projection rather than the pre-credit model snapshot.
             $account = $this->accounts->lockById($data->tenantId, $account->id)
                 ?? throw new \RuntimeException('Loyalty account not found.');
-            [$reversedPoints, $cappedAtFloor] = $this->reverseItemEarnings(
+            [$reversedPoints, $cappedAtFloor] = $data->restoreOnly ? [0, false] : $this->reverseItemEarnings(
                 $data,
                 $account,
                 $version,
                 $sourceKey,
             );
 
-            $evaluateAccountId = $reversedPoints > 0 ? (int) $account->id : null;
+            if ($data->isOrderFullyRefunded && ! $data->restoreOnly) {
+                [$bonusReversed, $bonusCapped] = $this->reverseFirstOrderBonus($data, $account, $version);
+                $reversedPoints += $bonusReversed;
+                $cappedAtFloor = $cappedAtFloor || $bonusCapped;
+            }
+            $evaluateAccountId = $reversedPoints > 0 || $data->cumulativeItems !== null ? (int) $account->id : null;
 
             return new RefundLoyaltyResult(
                 redemptionRestoredPoints: $restoredPoints,
                 redemptionRestoredValue: Money::fromMinor($restoredValueMinor),
                 earnedReversedPoints: $reversedPoints,
                 cappedAtFloor: $cappedAtFloor,
+                wasReplay: $alreadyProcessed && $restoredPoints === 0 && $reversedPoints === 0,
             );
         }, 3);
 
@@ -267,6 +280,9 @@ final class LoyaltyRefundService implements LoyaltyRefundInterface
         LoyaltyProgramVersion $version,
         string $sourceKey,
     ): array {
+        if ($data->cumulativeItems !== null) {
+            return $this->reverseCumulativeEarnings($data, $account, $version);
+        }
         $totalReversed = 0;
         $cappedAtFloor = false;
 
@@ -364,6 +380,151 @@ final class LoyaltyRefundService implements LoyaltyRefundInterface
         return [$totalReversed, $cappedAtFloor];
     }
 
+    /** @return array{0:int,1:bool} */
+    private function reverseCumulativeEarnings(SuccessfulRefundData $data, LoyaltyAccount $account, LoyaltyProgramVersion $fallbackVersion): array
+    {
+        $total = 0;
+        $anyCapped = false;
+        foreach ($data->items as $item) {
+            $refund = $data->cumulativeItems[$item->orderItemId] ?? null;
+            if ($refund === null) {
+                continue;
+            }
+            $earnings = $this->ledger->transactionQueryForTenant($data->tenantId)->where('loyalty_account_id', $account->id)
+                ->where('type', LoyaltyTransactionType::PURCHASE_EARN->value)->where('reference_type', 'order_item')
+                ->where('reference_id', $item->orderItemId)->get();
+            if ($earnings->isEmpty()) {
+                continue;
+            }
+            $desiredPoints = $desiredSpend = $desiredBase = 0;
+            $rules = [];
+            foreach ($earnings as $earn) {
+                $snapshot = (array) ($earn->calculation_snapshot ?? []);
+                $retained = $this->targets->remaining((int) $earn->points, $snapshot, $refund);
+                $desiredPoints += max(0, (int) $earn->points - $retained['points']);
+                $desiredSpend += max(0, (int) ($snapshot['qualifying_spend_minor'] ?? 0) - $retained['spend_minor']);
+                $desiredBase += max(0, (int) ($snapshot['base_points'] ?? $earn->points) - $retained['base_points']);
+                $rules[] = $retained['rule'];
+            }
+            $prior = $this->ledger->transactionQueryForTenant($data->tenantId)->where('loyalty_account_id', $account->id)
+                ->where('type', LoyaltyTransactionType::EARN_REVERSAL->value)->where('reference_type', 'order_item')
+                ->where('reference_id', $item->orderItemId)->get();
+            $points = max(0, $desiredPoints - abs((int) $prior->sum('points')));
+            $spend = max(0, $desiredSpend - (int) $prior->sum(fn ($p) => (int) ($p->calculation_snapshot['qualifying_spend_minor_reversed'] ?? 0)));
+            $base = max(0, $desiredBase - (int) $prior->sum(fn ($p) => (int) ($p->calculation_snapshot['qualifying_base_points_reversed'] ?? abs((int) $p->points))));
+            if ($points === 0 && $spend === 0 && $base === 0) {
+                continue;
+            }
+            $key = 'refund-net:order:'.$data->orderId.':item:'.$item->orderItemId.':'.substr(hash('sha256',
+                json_encode([$desiredPoints, $desiredSpend, $desiredBase], JSON_THROW_ON_ERROR)), 0, 32);
+            if ($this->ledger->findTransactionBySourceEventKey($data->tenantId, $key) !== null) {
+                continue;
+            }
+            $version = LoyaltyProgramVersion::where('tenant_id', $data->tenantId)->whereKey($earnings->first()->program_version_id)->first()
+                ?? $fallbackVersion;
+            $current = $this->accounts->lockById($data->tenantId, (int) $account->id)
+                ?? throw new \RuntimeException('Loyalty account not found.');
+            $released = $points > max(0, (int) $current->points_balance - (int) $current->reserved_points) && (int) $current->reserved_points > 0
+                ? $this->redemptions->releaseAccountReservationsForClawback($data->tenantId, (int) $account->id) : [];
+            $current = $this->accounts->lockById($data->tenantId, (int) $account->id) ?? throw new \RuntimeException('Loyalty account not found.');
+            $allowed = max(0, (int) $current->points_balance - ((int) $current->reserved_points > 0 ? (int) $current->reserved_points : (int) $version->negative_floor));
+            $applied = min($points, $allowed);
+            $capped = $applied < $points;
+            $anyCapped = $anyCapped || $capped;
+            $lots = $this->lots->debitLots($data->tenantId, (int) $account->id, $applied,
+                $earnings->pluck('id')->map(fn ($id) => (int) $id)->all());
+            $this->ledgerService->post($data->tenantId, (int) $account->id, LoyaltyTransactionType::EARN_REVERSAL,
+                -$applied, $key, $key, (int) $version->id,
+                ['reference_type' => 'order_item', 'reference_id' => $item->orderItemId,
+                    'calculation_snapshot' => ['refund_id' => $data->refundId, 'covered_refund_ids' => $refund['refund_ids'],
+                        'cumulative_refund_minor' => $refund['amount_minor'], 'cumulative_refunded_quantity' => $refund['refunded_quantity'],
+                        'qualifying_spend_minor_reversed' => $spend, 'qualifying_base_points_reversed' => $base,
+                        'requested_reversal_points' => $points, 'applied_reversal_points' => $applied,
+                        'lot_points_debited' => $lots, 'rules' => array_values(array_unique($rules))],
+                    'qualifying_points_delta' => -$base, 'qualifying_spend_minor_delta' => -$spend]);
+            if ($capped || $released !== []) {
+                $this->recordClawbackRisk($data, (int) $account->id, ['requested_points' => $points, 'applied_points' => $applied,
+                    'floor' => (int) $version->negative_floor, 'released_reservation_ids' => $released, 'capped_at_floor' => $capped,
+                    'ledger_source_key' => $key]);
+            }
+            $total += $applied;
+        }
+
+        return [$total, $anyCapped];
+    }
+
+    private function recordClawbackRisk(SuccessfulRefundData $data, int $accountId, array $evidence): void
+    {
+        $alert = LoyaltyRiskAlert::where('tenant_id', $data->tenantId)
+            ->where('loyalty_account_id', $accountId)->where('order_id', $data->orderId)->where('type', 1)
+            ->whereIn('status', [LoyaltyRiskAlertStatus::OPEN->value,
+                LoyaltyRiskAlertStatus::INVESTIGATING->value])->first();
+        $sources = array_values(array_unique(array_filter(array_merge($alert?->evidence['ledger_source_keys'] ?? [],
+            [$evidence['ledger_source_key'] ?? null]))));
+        $evidence['capped_at_floor'] = (bool) ($evidence['capped_at_floor'] ?? false) || (bool) ($alert?->evidence['capped_at_floor'] ?? false);
+        $payload = ['refund_id' => $data->refundId, 'severity' => 3,
+            'evidence' => array_merge(['reason' => 'refund_clawback_constraint', 'ledger_source_keys' => $sources], $evidence)];
+        if ($alert !== null) {
+            $alert->update($payload);
+        } else {
+            $alert = LoyaltyRiskAlert::create(array_merge($payload, ['tenant_id' => $data->tenantId,
+                'loyalty_account_id' => $accountId, 'order_id' => $data->orderId, 'type' => 1,
+                'status' => LoyaltyRiskAlertStatus::OPEN->value,
+                'public_id' => (string) Str::uuid()]));
+        }
+        if ($evidence['capped_at_floor']) {
+            $account = $this->accounts->lockById($data->tenantId, $accountId)
+                ?? throw new \RuntimeException('Loyalty account not found.');
+            if ($account->status === LoyaltyAccountStatus::ACTIVE) {
+                $account->update(['status' => LoyaltyAccountStatus::SUSPENDED]);
+                $this->audit->record($data->tenantId, 'account.suspended-for-clawback', 'loyalty_account', (string) $account->public_id,
+                    actorType: 'system', reason: 'Reward reversal needs operator review before further redemption.',
+                    before: ['status' => 1], after: ['status' => 2, 'risk_alert' => $alert->public_id, 'order_id' => $data->orderId]);
+            }
+        }
+    }
+
+    /** @return array{0:int,1:bool} */
+    private function reverseFirstOrderBonus(SuccessfulRefundData $data, LoyaltyAccount $account, LoyaltyProgramVersion $version): array
+    {
+        $sourceKey = 'refund:first-order-bonus:order:'.$data->orderId;
+        if ($this->ledger->findTransactionBySourceEventKey($data->tenantId, $sourceKey) !== null) {
+            return [0, false];
+        }
+        $bonuses = $this->ledger->transactionQueryForTenant($data->tenantId)->where('loyalty_account_id', $account->id)
+            ->where('type', LoyaltyTransactionType::FIRST_ORDER_BONUS->value)->where('reference_type', 'order')
+            ->where('reference_id', $data->orderId)->get();
+        $original = (int) $bonuses->sum('points');
+        if ($original <= 0) {
+            return [0, false];
+        }
+        $current = $this->accounts->lockById($data->tenantId, (int) $account->id)
+            ?? throw new \RuntimeException('Loyalty account not found.');
+        $version = LoyaltyProgramVersion::where('tenant_id', $data->tenantId)->whereKey($bonuses->first()->program_version_id)->first() ?? $version;
+        $released = $original > max(0, (int) $current->points_balance - (int) $current->reserved_points) && (int) $current->reserved_points > 0
+            ? $this->redemptions->releaseAccountReservationsForClawback($data->tenantId, (int) $account->id) : [];
+        $current = $this->accounts->lockById($data->tenantId, (int) $account->id) ?? throw new \RuntimeException('Loyalty account not found.');
+        $allowed = max(0, (int) $current->points_balance - ((int) $current->reserved_points > 0 ? (int) $current->reserved_points : (int) $version->negative_floor));
+        $reverse = min($original, $allowed);
+        if ($reverse < $original || $released !== []) {
+            $this->recordClawbackRisk($data, (int) $account->id, ['requested_bonus_points' => $original, 'applied_bonus_points' => $reverse,
+                'floor' => (int) $version->negative_floor, 'released_reservation_ids' => $released,
+                'capped_at_floor' => $reverse < $original, 'ledger_source_key' => $sourceKey]);
+        }
+        if ($reverse === 0) {
+            return [0, true];
+        }
+        $debited = $this->lots->debitLots($data->tenantId, (int) $account->id, $reverse,
+            $bonuses->pluck('id')->map(fn ($id): int => (int) $id)->all());
+        $this->ledgerService->post($data->tenantId, (int) $account->id, LoyaltyTransactionType::EARN_REVERSAL,
+            -$reverse, $sourceKey, $sourceKey, $bonuses->first()->program_version_id,
+            ['reference_type' => 'order', 'reference_id' => $data->orderId,
+                'calculation_snapshot' => ['refund_id' => $data->refundId, 'first_order_bonus_reversed' => $reverse,
+                    'lot_points_debited' => $debited]]);
+
+        return [$reverse, $reverse < $original];
+    }
+
     private function resolveAccount(SuccessfulRefundData $data, ?OrderLoyaltyRedemption $redemption): ?LoyaltyAccount
     {
         $accountId = $redemption?->loyalty_account_id;
@@ -373,6 +534,12 @@ final class LoyaltyRefundService implements LoyaltyRefundInterface
                 ->where('reference_type', 'order_item')
                 ->whereIn('reference_id', collect($data->items)->pluck('orderItemId'))
                 ->value('loyalty_account_id');
+        }
+
+        if ($accountId === null) {
+            $accountId = $this->ledger->transactionQueryForTenant($data->tenantId)
+                ->where('type', LoyaltyTransactionType::FIRST_ORDER_BONUS->value)
+                ->where('reference_type', 'order')->where('reference_id', $data->orderId)->value('loyalty_account_id');
         }
 
         return $accountId === null ? null : $this->accounts->lockById($data->tenantId, (int) $accountId);

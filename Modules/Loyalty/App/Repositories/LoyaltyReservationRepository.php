@@ -11,12 +11,26 @@ use Modules\Loyalty\App\Enums\LoyaltyReservationStatus;
 use Modules\Loyalty\App\Models\LoyaltyRedemptionReservation;
 use Modules\Loyalty\App\Models\OrderLoyaltyRedemption;
 use Modules\Loyalty\App\Models\OrderLoyaltyRedemptionAllocation;
+use Modules\Order\App\Models\Order;
+use Modules\Tenant\App\Models\Tenant;
 
 final class LoyaltyReservationRepository extends CustomBaseRepository
 {
     public function model(): string
     {
         return LoyaltyRedemptionReservation::class;
+    }
+
+    public function tenantForHold(int $tenantId): ?Tenant
+    {
+        return Tenant::withoutActiveScope()->whereKey($tenantId)->first();
+    }
+
+    public function lockAttachedOrder(int $tenantId, int $orderId): bool
+    {
+        Tenant::withoutActiveScope()->whereKey($tenantId)->lockForUpdate()->firstOrFail();
+
+        return Order::where('tenant_id', $tenantId)->whereKey($orderId)->lockForUpdate()->first(['id']) !== null;
     }
 
     public function queryForTenant(int $tenantId): Builder

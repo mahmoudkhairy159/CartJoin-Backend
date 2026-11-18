@@ -7,7 +7,7 @@ namespace Modules\Loyalty\App\DTOs;
 final readonly class RefundItemData
 {
     public function __construct(
-        public int $refundItemId,
+        public ?int $refundItemId,
         public int $orderItemId,
         public int $quantity,
         public int $originalQuantity,

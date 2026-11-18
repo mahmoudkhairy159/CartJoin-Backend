@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 return [
+    'physical_hold_protected' => 'Points attached to a physically handed-off purchase remain held for financial review.',
     'split_requires_more_points' => 'These points cannot be split safely across the selected sellers. Remove points to continue, or check out each seller separately.',
     'validation-error-message' => 'Validation failed.',
 

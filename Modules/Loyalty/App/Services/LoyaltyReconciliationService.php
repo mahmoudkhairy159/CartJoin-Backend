@@ -100,6 +100,7 @@ final class LoyaltyReconciliationService
             ->where('tenant_id', $tenantId)
             ->where('loyalty_account_id', $accountId)
             ->where('type', 1)
+            ->whereNull('order_id')->whereNull('refund_id')
             ->whereIn('status', [LoyaltyRiskAlertStatus::OPEN->value, LoyaltyRiskAlertStatus::INVESTIGATING->value])
             ->first();
         $payload = [

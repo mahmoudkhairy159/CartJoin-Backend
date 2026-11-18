@@ -10,9 +10,7 @@
 **Layering**: `Controller → ServiceInterface → Repository → Model`. Financial mutations route through `LoyaltyLedgerService`, the sole writer of posted balances.
 
 Repositories are concrete, module-internal dependencies injected directly into
-services. Loyalty does not create repository interfaces or register repository
-container bindings; interfaces are reserved for controller-facing services and
-producer-owned cross-module integration boundaries.
+services. Existing reporting repositories are internal concrete dependencies. Order reward reconciliation uses an explicit repository contract bound in the module provider; controller-facing and producer-owned integration contracts remain module-owned.
 
 ## Responsibility
 
@@ -28,8 +26,7 @@ The original six-requirement baseline assumed a native `enum('type', ...)`
 transaction column, global `code` uniqueness, no versioning, immediate
 debit at checkout, and bonus award on `OrderConfirmed`. The implemented
 module supersedes all of these: see the migration set
-`2026_08_05_000001…000010`. Award happens on **`OrderDelivered`**
-(anti-gaming), redemption uses a **reservation** lifecycle, codes are unique
+`2026_08_05_000001…000010`. Award requires **physical delivery plus completed, unheld payment settlement**, redemption uses a **reservation** lifecycle, codes are unique
 **per tenant**, and every historical financial decision references an
 **immutable program version**.
 
@@ -113,8 +110,8 @@ vs positive balance, and `reserved_points` vs active reservation holds.
 ## Integration contracts (producer-owned)
 
 - `LoyaltyCheckoutInterface` — consumed by Cart (preview/apply/remove), Invoice's `CheckoutService` (apply the authorized checkout adjustment; `attachOrder` for a single-vendor checkout, `attachOrders(tenantId, cartId, legs)` to split the cart reservation across N vendor orders by each order's loyalty value — largest-remainder points, FIFO-carved lot allocations, parent → `split`, account/lot `reserved_points` unchanged) and Order (consume/release per order).
-- `LoyaltyEarningInterface` — consumed by the `OrderDelivered` listener.
-- `LoyaltyRefundInterface` — consumed by the `RefundSucceeded` listener.
+- `LoyaltyEarningInterface` — consumed inside Order reward reconciliation after fresh qualification checks.
+- `LoyaltyRefundInterface` — consumed inside Order reward reconciliation, with independent redemption restoration followed by cumulative net reward compensation.
 - `LoyaltyAllocationInterface` — read-only allocations for SettlementPayout.
 
 Consumer modules never touch Loyalty models directly. Cart resolves the
@@ -123,8 +120,7 @@ calls consume/release inside its confirmation/failure transactions.
 
 ## Consumed events
 
-`OrderDelivered` (earning), `RefundSucceeded` (refund compensation — new
-producer event dispatched after `RefundService::markSucceeded` commits).
+`OrderDelivered`, `PaymentSucceeded`, and `RefundSucceeded` synchronously retain one tenant/order reconciliation request. Actual earning/refund work is queued after commit. A late COD collection resumes the same purchase; no second delivery event is fabricated. Test evidence is sticky. Legacy queued listener instances use the same fresh-fact path.
 
 ## Published events
 
@@ -136,7 +132,7 @@ plus the base `LoyaltyEvent`.
 `ExpireLoyaltyReservationsJob` (5 min), `ExpireLoyaltyPointsJob` (hourly),
 `NotifyExpiringPointsJob` (daily 06:00), `RecalculateLoyaltyTiersJob`
 (daily 01:00), `ReconcileLoyaltyBalancesJob` (daily 02:30). All bounded,
-idempotent, `withoutOverlapping()`, on named queues.
+idempotent, `withoutOverlapping()`, on named queues. `ReconcileTenantOrderRewards` fans out every five minutes to inspect tenant-scoped delivered/refunded purchases in 200-row batches. `ReconcileOrderRewards` runs on `critical`; unchanged failures stop at five attempts with sanitized error classes.
 
 ## API surface
 
@@ -169,7 +165,7 @@ rejected even if the expiry worker has not run. A new checkout's immutable
 silently fund a known discount. Captured reservations replay after expiry through
 their existing redemption. Spend allocation and delivery reward seller identity
 use `order_items.vendor_id`, including null store ownership, never the mutable
-product seller. Later-paid COD earning and net-refund reconciliation remain work.
+product seller. Late-paid COD and cumulative refund reward reconciliation now use the durable path below.
 
 Multi-seller attachment now requires the leg values to equal the reservation's
 value. A positive monetary discount cannot silently lose its reservation when
@@ -177,3 +173,31 @@ its point share rounds to zero. That checkout returns a localized 409 and rolls
 back; the buyer can remove points or purchase seller groups separately. Supporting
 sub-point monetary entitlements across independent refundable orders needs a
 separate rounding/refund allocation policy and remains a tracked improvement.
+
+## Order reward reconciliation (18 November 2026)
+
+`loyalty_order_reconciliations` has one row per tenant/order with a composite ownership FK, sticky test marker, input/processed fingerprints, bounded attempts, due time, and an earning-decision marker. The new additive migration235300 was applied locally to MySQL and the named isolated preview without changes to producer counts/lifecycle. Run this migration before activating the new subscribers in other environments.
+
+Qualification requires fresh paid/partially-refunded Order state, `settlement_completed_at`, no settlement review, actual delivery, registered active unblocked customer, non-test provenance, and an eligible program. Original `users.tenant_id` is first-signup attribution only. Loyalty remains per store. A no-program/excluded/zero-award decision is retained; changing later rules does not regrant it.
+
+Gross award and all actual SUCCEEDED refunds are reconciled atomically. Restore each refund's consumed redemption allocations once, then recompute the cumulative retained reward from tax-inclusive refund amounts, actual producer-partitioned quantities and restored loyalty value. New awards snapshot paid item basis, Q spend, original rational earn/tier multipliers and base-before-tier floor order. Historical awards without a paid/rate snapshot use the explicitly labeled proportional purchased-line compatibility rule, not invented historical data. Fully refunded/returned purchases lose their first-order bonus exactly once; bonus-only first purchases cannot qualify again on another order.
+
+Clawbacks preserve the original negative floor, tier qualification spend/base counters and account/lot/reservation invariants. Release only holds that cannot remain backed; offset negative debt before creating new spendable lots. Capped clawbacks or released holds retain restricted risk evidence without overwriting investigating assignments or generic reconciliation alerts.
+
+Tenant endpoints (both require `loyalty.reconcile`):
+
+- `GET /api/tenant/v1/loyalty/order-rewards`: at most50 failed work rows; order id, attempts, attention flag, next retry time and updated time only. No source hashes, exception details, customer data or financial evidence.
+- `POST /api/tenant/v1/loyalty/order-rewards/{order}/retry`: 10–1000 character investigation reason; audit actor/reason/attempt reset, then queue fresh-fact work. Wrong-tenant404; no failed work409; no synchronous reward grant, settlement or delivery mutation. Duplicate operator retries cannot silently reset an already-reset work row.
+
+Tenant UI: Customers → Loyalty → Loyalty reports → Order reward checks. Admin risk monitoring and customer balances/history remain on existing surfaces. Vendors have no loyalty retry surface.
+
+See [financial/recovery rules and acceptance](../planning/25-order-reward-reconciliation.md) for the full decision record and verification scope.
+
+
+### Canonical paid basis and protected obligations
+
+New Checkout orders declare `pricing_snapshot_version=2`. Loyalty consumes the Order-owned `PaidOrderItemBasisInterface`: gross merchandise, tax, line/coupon discounts and loyalty funding come from validated frozen purchase components. New award snapshots use actual non-loyalty money/tender-paid basis; restored loyalty discount is not subtracted from that basis a second time. Refund line amounts are net plus `tax_amount`; both count toward gross money returned. Null/1 legacy snapshots retain the explicitly declared legacy contract; no historical price facts or awards are backfilled.
+
+Positive qualifying spend that rounds to zero points retains a zero-point ledger snapshot and tier-spend qualification, without a spendable lot or earned-points notification; monetary refunds reverse its retained spend too.
+
+Loyalty hold release/expiry obtains store/order locks before account/reservation locks, checks actual retained physical handoff, and rechecks attachment identity. Partial physical obligations (test included) retain attached holds; TTL expiry never renews capture authorization. Cart-only expiry remains unchanged. Clawback releases cart-only holds, preserves attached purchase backing, and records any constrained reversal. A capped reversal automatically suspends new redemptions with a system audit; customer available-points projection becomes0 while history stays readable. Existing valid attached obligations remain fundable. Authorized status-management operators can resume only after review; merely cancelling another purchase cannot unlock previously unreversed rewards.

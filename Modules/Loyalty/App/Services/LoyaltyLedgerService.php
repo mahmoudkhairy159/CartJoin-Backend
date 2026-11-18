@@ -139,11 +139,11 @@ final class LoyaltyLedgerService
                     'source_transaction_id' => $transaction->id,
                     'program_version_id' => $programVersionId,
                     'original_points' => $signedPoints,
-                    'remaining_points' => $signedPoints,
+                    'remaining_points' => min($signedPoints, max(0, $after)),
                     'reserved_points' => 0,
                     'earned_at' => now(),
                     'expires_at' => $context['expires_at'] ?? null,
-                    'status' => LoyaltyLotStatus::AVAILABLE->value,
+                    'status' => $after > 0 ? LoyaltyLotStatus::AVAILABLE->value : LoyaltyLotStatus::CONSUMED->value,
                     'lock_version' => 0,
                 ]);
                 $transaction->setRelation('pointLot', $lot);
@@ -176,7 +176,7 @@ final class LoyaltyLedgerService
                 ),
                 default => null,
             };
-            if ($event !== null) {
+            if ($event !== null && $signedPoints !== 0) {
                 DB::afterCommit(fn () => event($event));
             }
 

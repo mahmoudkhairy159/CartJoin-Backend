@@ -4,20 +4,24 @@ declare(strict_types=1);
 
 namespace Modules\Invoice\Tests\Feature;
 
-use Modules\Order\App\Enums\PaymentStatusCode;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Modules\Inventory\App\Contracts\InventoryServiceInterface;
 use Modules\Invoice\App\Contracts\InvoiceServiceInterface;
 use Modules\Invoice\App\Enums\InvoiceStatus;
 use Modules\Invoice\App\Listeners\MarkInvoicePaidOnPaymentSucceeded;
 use Modules\Invoice\App\Models\Invoice;
 use Modules\Invoice\Tests\Feature\Concerns\BuildsInvoiceFixtures;
 use Modules\Order\App\Enums\OrderStatus;
+use Modules\Order\App\Enums\OrderStatusCode;
 use Modules\Order\App\Enums\PaymentStatus as OrderPaymentStatus;
+use Modules\Order\App\Enums\PaymentStatusCode;
 use Modules\Order\App\Models\Order;
 use Modules\Payment\App\Enums\PaymentGatewayProvider;
 use Modules\Payment\App\Enums\PaymentStatus;
 use Modules\Payment\App\Events\PaymentSucceeded;
 use Modules\Payment\App\Models\Payment;
+use Modules\Product\App\Models\Product;
+use Modules\Product\App\Models\ProductVariant;
 use Modules\User\App\Models\User;
 use Tests\TestCase;
 
@@ -127,7 +131,7 @@ class MarkInvoicePaidOnPaymentSucceededTest extends TestCase
         // every child order is already cancelled, so Payment's synchronous
         // ConfirmOrderOnPaymentSucceeded has nothing left to confirm.
         Order::whereIn('id', array_map(static fn (Order $o): int => (int) $o->id, $orders))
-            ->update(['status' => OrderStatus::CANCELLED->value]);
+            ->update(['status' => OrderStatusCode::CANCELLED->value]);
         $this->invoices->cancel($invoice, 'All child orders were cancelled.');
         $this->assertSame(InvoiceStatus::CANCELLED, $invoice->fresh()->status);
 
@@ -255,7 +259,17 @@ class MarkInvoicePaidOnPaymentSucceededTest extends TestCase
                 'payment_status' => OrderPaymentStatus::PENDING->value,
             ]);
 
-            $this->createOrderItems($order, [['line_total' => $grandTotal, 'vendor_id' => $index + 1]]);
+            // Confirmation must exercise valid stock instead of a nonexistent
+            // factory-default variant. Short-stock review has its own regression.
+            $product = Product::factory()->create(['tenant_id' => $this->tenantId]);
+            $variant = ProductVariant::factory()->create(['tenant_id' => $this->tenantId, 'product_id' => $product->id]);
+            $inventory = app(InventoryServiceInterface::class);
+            $location = $inventory->getDefaultLocation($this->tenantId);
+            $balance = $inventory->getOrCreateBalance($variant->id, $location->id, $this->tenantId);
+            $balance->update(['on_hand' => 10]);
+            foreach ($this->createOrderItems($order, [['line_total' => $grandTotal, 'vendor_id' => $index + 1]]) as $item) {
+                $item->forceFill(['product_id' => $product->id, 'variant_id' => $variant->id])->save();
+            }
 
             $orders[] = $order->fresh();
         }
