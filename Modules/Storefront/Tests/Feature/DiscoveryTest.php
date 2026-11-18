@@ -30,6 +30,54 @@ final class DiscoveryTest extends TestCase
 {
     use CreatesActiveVariant, RefreshDatabase;
 
+    public function test_a_store_with_no_featured_products_requires_current_consent_and_domain_approval(): void
+    {
+        $tenant = Tenant::factory()->create();
+        DB::table('tenant_translations')->insert([
+            ['tenant_id' => $tenant->id, 'locale' => 'en', 'name' => 'Cedar Studio'],
+            ['tenant_id' => $tenant->id, 'locale' => 'ar', 'name' => 'متجر سدر'],
+        ]);
+        $service = app(DiscoveryServiceInterface::class);
+        $tenant->run(fn () => $service->optInStore($tenant->id, ['opted_in' => true, 'storefront_url' => 'https://cedar.example.test/']));
+        $directory = '/api/platform/v1/discovery/stores';
+        $this->getJson($directory)->assertOk()->assertJsonCount(0, 'data.stores');
+
+        $this->approve($tenant);
+        $reference = (string) DB::table('discovery_stores')->where('tenant_id', $tenant->id)->value('id');
+        $store = $this->getJson($directory)->assertOk()->assertJsonCount(1, 'data.stores')->json('data.stores.0');
+        $this->assertEquals([
+            'reference' => $reference, 'shop_url' => 'https://cedar.example.test',
+            'name' => ['en' => 'Cedar Studio', 'ar' => 'متجر سدر'],
+        ], $store);
+        $this->getJson('/api/platform/v1/discovery')->assertOk()->assertJsonCount(0, 'data.offers');
+
+        $tenant->run(fn () => $service->optInStore($tenant->id, ['opted_in' => true, 'storefront_url' => 'https://new.example.test']));
+        $this->getJson($directory)->assertOk()->assertJsonCount(0, 'data.stores');
+        $this->approve($tenant);
+        $this->getJson($directory)->assertOk()->assertJsonPath('data.stores.0.reference', $reference)->assertJsonPath('data.stores.0.shop_url', 'https://new.example.test');
+        $tenant->run(fn () => $service->optInStore($tenant->id, ['opted_in' => false]));
+        $this->getJson($directory)->assertOk()->assertJsonCount(0, 'data.stores');
+    }
+
+    public function test_store_cursor_progresses_across_unavailable_candidates_independently_of_offers(): void
+    {
+        $references = [];
+        for ($i = 1; $i <= 25; $i++) {
+            $tenant = Tenant::factory()->create(['is_active' => $i === 25 ? 1 : 0]);
+            DB::table('tenant_translations')->insert(['tenant_id' => $tenant->id, 'locale' => 'ar', 'name' => 'متجر '.$i]);
+            $references[] = DB::table('discovery_stores')->insertGetId([
+                'tenant_id' => $tenant->id, 'status' => 2, 'opted_in' => 1, 'reviewed_at' => now(),
+                'storefront_url' => 'https://shop-'.$i.'.example.test',
+            ]);
+        }
+
+        $this->getJson('/api/platform/v1/discovery/stores')->assertOk()
+            ->assertJsonCount(0, 'data.stores')->assertJsonPath('data.next_cursor', $references[23]);
+        $this->getJson('/api/platform/v1/discovery/stores?after='.$references[23])->assertOk()
+            ->assertJsonCount(1, 'data.stores')->assertJsonPath('data.stores.0.reference', (string) $references[24])->assertJsonPath('data.next_cursor', null);
+        $this->getJson('/api/platform/v1/discovery')->assertOk()->assertJsonPath('data.next_cursor', null);
+    }
+
     public function test_publication_requires_independent_store_and_offer_approval_then_removes_stale_stock_price_and_opt_out_immediately(): void
     {
         [$tenant, $variant, $balance] = $this->fixture();
@@ -251,12 +299,14 @@ final class DiscoveryTest extends TestCase
         $tenant->run(fn () => $service->reconcile($tenant->id));
     }
 
-    private function approve(Tenant $tenant, int $productId): void
+    private function approve(Tenant $tenant, ?int $productId = null): void
     {
         $admin = Admin::create(['name' => 'Reviewer', 'username' => 'reviewer'.uniqid(), 'email' => uniqid().'@example.test', 'phone' => (string) random_int(10000000, 99999999), 'password' => 'Sup3rSecret!1', 'role_id' => Role::create(['permission_type' => Role::PERMISSION_TYPE_ALL])->id, 'is_active' => 1]);
         $service = app(DiscoveryServiceInterface::class);
         $service->review($tenant->id, null, true, 'Verified the store domain and consent.', $admin->id, (int) DB::table('discovery_stores')->where('tenant_id', $tenant->id)->value('revision'));
-        $service->review($tenant->id, $productId, true, 'Approved the selected public offer.', $admin->id, (int) DB::table('discovery_offers')->where('tenant_id', $tenant->id)->where('product_id', $productId)->value('revision'), app(DiscoveryRepository::class)->sourceHash($tenant->id, $productId));
+        if ($productId !== null) {
+            $service->review($tenant->id, $productId, true, 'Approved the selected public offer.', $admin->id, (int) DB::table('discovery_offers')->where('tenant_id', $tenant->id)->where('product_id', $productId)->value('revision'), app(DiscoveryRepository::class)->sourceHash($tenant->id, $productId));
+        }
     }
 
     private function staff(Tenant $tenant): TenantAdmin

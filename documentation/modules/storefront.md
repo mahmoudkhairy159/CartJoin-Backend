@@ -226,7 +226,7 @@ The public facets endpoint counts distinct matching products for each active att
 
 A signed-in buyer may subscribe to an unavailable variant. Every five minutes the scheduler dispatches a per-tenant job on the maintenance queue. It checks active public variants and current inventory, writes the localized notification to the requesting buyer's inbox and consumes the watch. Repeated subscription and delivery attempts are safe. An inactive buyer or unpublished variant receives no message.
 
-## Separate platform discovery and customer summaries (18 November 2026)
+## Platform storefront directory, reviewed offers and customer summaries (18 November 2026)
 
 These endpoints belong to the separate CartJoin Platform frontend, not a tenant shop. No existing tenant storefront composition endpoint becomes a global catalog.
 
@@ -254,6 +254,7 @@ Operators inspect queue failures together with `synced_at`/`sync_error` in the r
 
 | Guard | Method/path | Contract |
 |---|---|---|
+| Public | GET `/api/platform/v1/discovery/stores` | Store directory with its own cursor `after`, checked on each read |
 | Public | GET `/api/platform/v1/discovery` | Cursor `after`, up to24 public candidates, fresh filtering and `next_cursor` |
 | Tenant | GET `/api/tenant/v1/discovery?page=1` | Own store choice and paginated selected offers |
 | Tenant | GET `/api/tenant/v1/discovery/catalog?search=&page=1` | Own product picker only, localized names and server pagination |
