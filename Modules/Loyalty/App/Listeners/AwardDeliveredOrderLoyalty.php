@@ -12,6 +12,7 @@ use Modules\Loyalty\App\DTOs\DeliveredOrderData;
 use Modules\Loyalty\App\DTOs\DeliveredOrderItemData;
 use Modules\Loyalty\App\Exceptions\LoyaltyIneligibleException;
 use Modules\Loyalty\App\Support\Money;
+use Modules\Order\App\Enums\PaymentStatus;
 use Modules\Order\App\Events\OrderDelivered;
 
 /**
@@ -34,6 +35,9 @@ final class AwardDeliveredOrderLoyalty implements ShouldQueue
     public function handle(OrderDelivered $event): void
     {
         $order = $event->order;
+        if (($event->isTest ?? false) || $order->payment_status !== PaymentStatus::PAID) {
+            return;
+        }
         if ($order->is_guest_checkout || $order->user?->is_guest) {
             return;
         }

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Modules\Payment\App\Providers;
 
 use Modules\Invoice\App\Contracts\PaymentInitiatorInterface;
+use Modules\Order\App\Contracts\FulfillmentPaymentPolicyInterface;
 use Modules\Payment\App\Contracts\PaymentGatewayServiceInterface;
 use Modules\Payment\App\Contracts\PaymentServiceInterface;
 use Modules\Payment\App\Contracts\TestPaymentServiceInterface;
@@ -13,6 +14,7 @@ use Modules\Payment\App\Gateways\CodGateway;
 use Modules\Payment\App\Gateways\PaymobGateway;
 use Modules\Payment\App\Gateways\SystemCreditGateway;
 use Modules\Payment\App\Gateways\TestPaymobGateway;
+use Modules\Payment\App\Services\FulfillmentPaymentPolicy;
 use Modules\Payment\App\Services\PaymentGatewayService;
 use Modules\Payment\App\Services\PaymentService;
 use Modules\Payment\App\Services\TestPaymentService;
@@ -49,6 +51,8 @@ class PaymentServiceProvider extends ModuleServiceProvider
      */
     public function register(): void
     {
+        $this->app->bind(FulfillmentPaymentPolicyInterface::class,
+            FulfillmentPaymentPolicy::class);
         parent::register();
         $this->registerServices();
     }

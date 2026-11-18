@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Modules\Webhook\App\Support;
 
 use BackedEnum;
+use Carbon\CarbonImmutable;
 use DateTimeInterface;
 use Modules\Inventory\App\Events\LowStockThresholdReached;
 use Modules\Order\App\Events\OrderCancelled;
@@ -31,10 +32,12 @@ final class WebhookEventSerializer
             $event instanceof OrderPlaced => [$this->order('order.placed', $event->order)],
             $event instanceof OrderConfirmed => [$this->order('order.confirmed', $event->order)],
             $event instanceof OrderCancelled => [$this->order('order.cancelled', $event->order)],
-            $event instanceof OrderDelivered => [$this->order('order.delivered', $event->order)],
+            $event instanceof OrderDelivered => [$this->order('order.delivered', $event->order, ['is_test' => $event->isTest ?? false,
+                'fulfillment_occurred_at' => ($event->occurredAt ?? null)?->toIso8601String()], null, $event->snapshot ?? null)],
             $event instanceof OrderStatusChanged => [$this->order('order.status_changed', $event->order, [
                 'from_status' => $this->value($event->from), 'to_status' => $this->value($event->to),
-            ], sprintf('%s:%s', $this->value($event->from), $this->value($event->to)))],
+                'is_test' => $event->isTest ?? false, 'fulfillment_occurred_at' => ($event->occurredAt ?? null)?->toIso8601String(),
+            ], sprintf('%s:%s', $this->value($event->from), $this->value($event->to)), $event->snapshot ?? null)],
             $event instanceof PaymentSucceeded => [$this->payment('payment.succeeded', $event->payment)],
             $event instanceof PaymentFailed => [$this->payment('payment.failed', $event->payment)],
             $event instanceof RefundSucceeded => [$this->refund($event->refund)],
@@ -47,9 +50,9 @@ final class WebhookEventSerializer
         };
     }
 
-    private function order(string $type, object $order, array $extra = [], ?string $transition = null): array
+    private function order(string $type, object $order, array $extra = [], ?string $transition = null, ?array $snapshot = null): array
     {
-        return $this->result($type, $order, 'order:'.$order->id.':'.($transition ?? $type), [
+        $data = [
             'order_id' => (int) $order->id,
             'order_number' => (string) $order->order_number,
             'user_id' => (int) $order->user_id,
@@ -59,7 +62,18 @@ final class WebhookEventSerializer
             'currency_id' => (int) $order->currency_id,
             'grand_total' => (string) $order->grand_total,
             'placed_at' => $order->placed_at?->toIso8601String(),
-        ] + $extra);
+        ] + $extra;
+        $recordedAt = null;
+        if ($snapshot !== null) {
+            if (($snapshot['tenant_id'] ?? null) !== (int) $order->tenant_id || ($snapshot['order_id'] ?? null) !== (int) $order->id) {
+                throw new \InvalidArgumentException('Fulfillment event snapshot ownership mismatch.');
+            }
+            $data = array_replace($data, array_intersect_key($snapshot, array_flip(['order_id', 'order_number', 'user_id',
+                'status', 'payment_status', 'shipping_status', 'currency_id', 'grand_total', 'placed_at'])));
+            $recordedAt = isset($snapshot['recorded_at']) ? CarbonImmutable::parse($snapshot['recorded_at'], 'UTC') : null;
+        }
+
+        return $this->result($type, $order, 'order:'.$order->id.':'.($transition ?? $type), $data, $recordedAt);
     }
 
     /**
@@ -191,13 +205,13 @@ final class WebhookEventSerializer
         ]);
     }
 
-    private function result(string $type, object $model, string $key, array $data): array
+    private function result(string $type, object $model, string $key, array $data, ?DateTimeInterface $recordedAt = null): array
     {
         return [
             'event_type' => $type,
             'tenant_id' => (int) $model->tenant_id,
             'event_key' => $key,
-            'occurred_at' => $model->updated_at ?? $model->created_at ?? now(),
+            'occurred_at' => $recordedAt ?? $model->updated_at ?? $model->created_at ?? now(),
             'data' => $data,
         ];
     }

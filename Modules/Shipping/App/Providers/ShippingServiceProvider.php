@@ -6,6 +6,7 @@ declare(strict_types=1);
 
 namespace Modules\Shipping\App\Providers;
 
+use App\Jobs\Tenancy\FanOutTenantsJob;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Support\Facades\Blade;
@@ -18,6 +19,8 @@ use Modules\Shipping\App\Contracts\CarrierObservationInterface;
 use Modules\Shipping\App\Contracts\FulfillmentAssessmentRepositoryInterface;
 use Modules\Shipping\App\Contracts\FulfillmentAssessmentServiceInterface;
 use Modules\Shipping\App\Contracts\FulfillmentEvidenceEvaluatorInterface;
+use Modules\Shipping\App\Contracts\FulfillmentProjectionInterface;
+use Modules\Shipping\App\Contracts\FulfillmentProjectionRepositoryInterface;
 use Modules\Shipping\App\Contracts\PackingManifestRepositoryInterface;
 use Modules\Shipping\App\Contracts\PackingManifestServiceInterface;
 use Modules\Shipping\App\Contracts\ShipmentEvidenceRepositoryInterface;
@@ -26,11 +29,14 @@ use Modules\Shipping\App\Contracts\ShippingCalculatorServiceInterface;
 use Modules\Shipping\App\Contracts\ShippingMethodServiceInterface;
 use Modules\Shipping\App\Contracts\ShippingRateServiceInterface;
 use Modules\Shipping\App\Contracts\ShippingZoneServiceInterface;
+use Modules\Shipping\App\Jobs\ReconcileWholeOrderFulfillment;
 use Modules\Shipping\App\Repositories\FulfillmentAssessmentRepository;
+use Modules\Shipping\App\Repositories\FulfillmentProjectionRepository;
 use Modules\Shipping\App\Repositories\PackingManifestRepository;
 use Modules\Shipping\App\Repositories\ShipmentEvidenceRepository;
 use Modules\Shipping\App\Services\FulfillmentAssessmentService;
 use Modules\Shipping\App\Services\FulfillmentEvidenceEvaluator;
+use Modules\Shipping\App\Services\FulfillmentProjectionService;
 use Modules\Shipping\App\Services\PackingManifestService;
 use Modules\Shipping\App\Services\ShipmentEvidenceService;
 use Modules\Shipping\App\Services\ShipmentService;
@@ -74,6 +80,10 @@ class ShippingServiceProvider extends ServiceProvider
      */
     protected function registerServices(): void
     {
+        $this->app->bind(FulfillmentProjectionInterface::class,
+            FulfillmentProjectionService::class);
+        $this->app->bind(FulfillmentProjectionRepositoryInterface::class,
+            FulfillmentProjectionRepository::class);
         $this->app->bind(FulfillmentAssessmentServiceInterface::class,
             FulfillmentAssessmentService::class);
         $this->app->bind(FulfillmentAssessmentRepositoryInterface::class,
@@ -123,7 +133,7 @@ class ShippingServiceProvider extends ServiceProvider
     {
         $this->app->booted(function () {
             $schedule = $this->app->make(Schedule::class);
-            // Future: scheduled shipment SLA checks go here.
+            $schedule->job(new FanOutTenantsJob(ReconcileWholeOrderFulfillment::class))->everyFiveMinutes();
         });
     }
 

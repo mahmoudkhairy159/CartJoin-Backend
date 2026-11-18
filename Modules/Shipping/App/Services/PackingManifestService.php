@@ -16,6 +16,7 @@ use Modules\Order\App\Enums\OrderStatus;
 use Modules\Order\App\Enums\PaymentStatus;
 use Modules\Order\App\Models\Order;
 use Modules\Shipping\App\Contracts\CarrierBookingEvidenceInterface;
+use Modules\Shipping\App\Contracts\FulfillmentProjectionInterface;
 use Modules\Shipping\App\Contracts\PackingManifestRepositoryInterface;
 use Modules\Shipping\App\Contracts\PackingManifestServiceInterface;
 use Modules\Shipping\App\DTOs\FulfillmentContext;
@@ -191,6 +192,8 @@ final class PackingManifestService implements PackingManifestServiceInterface
                 'actor_id' => $context->actorId, 'result_revision' => $revision,
                 'idempotency_key' => $data['idempotency_key'], 'payload_hash' => $hash,
                 'snapshot' => $after, 'message' => $data['message'], 'occurred_at' => now()]);
+            $this->container->make(FulfillmentProjectionInterface::class)
+                ->request((int) $order->tenant_id, (int) $order->id);
 
             return [...$this->describe($context, $actor, $order), 'receipt' => $this->event($receipt), 'replayed' => false];
         }, 3);

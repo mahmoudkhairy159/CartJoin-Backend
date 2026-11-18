@@ -10,6 +10,7 @@ use Modules\Shipping\App\Contracts\ShipmentEvidenceRepositoryInterface;
 use Modules\Shipping\App\Enums\ShipmentEvidenceSource;
 use Modules\Shipping\App\Models\Shipment;
 use Modules\Shipping\App\Models\ShipmentFulfillmentEvidence;
+use Modules\Tenant\App\Models\Tenant;
 use Prettus\Repository\Eloquent\BaseRepository;
 
 final class ShipmentEvidenceRepository extends BaseRepository implements ShipmentEvidenceRepositoryInterface
@@ -48,5 +49,10 @@ final class ShipmentEvidenceRepository extends BaseRepository implements Shipmen
     public function record(array $attributes): ShipmentFulfillmentEvidence
     {
         return ShipmentFulfillmentEvidence::create($attributes);
+    }
+
+    public function tenantForVerifiedShipment(Shipment $shipment): Tenant
+    {
+        return Tenant::withoutActiveScope()->whereKey($shipment->tenant_id)->firstOrFail();
     }
 }

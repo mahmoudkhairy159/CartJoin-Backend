@@ -5,12 +5,21 @@ declare(strict_types=1);
 namespace Modules\Order\App\Providers;
 
 use App\Jobs\Tenancy\FanOutTenantsJob;
-use Modules\Order\App\Jobs\RetryOrderSettlements;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Support\ServiceProvider;
+use Modules\Order\App\Contracts\FulfillmentPublicationInterface;
+use Modules\Order\App\Contracts\FulfillmentPublicationRepositoryInterface;
+use Modules\Order\App\Contracts\OrderFulfillmentInterface;
+use Modules\Order\App\Contracts\OrderFulfillmentRepositoryInterface;
 use Modules\Order\App\Contracts\OrderServiceInterface;
+use Modules\Order\App\Jobs\PublishPendingFulfillmentReceipts;
+use Modules\Order\App\Jobs\RetryOrderSettlements;
 use Modules\Order\App\Models\Order;
+use Modules\Order\App\Repositories\FulfillmentPublicationRepository;
+use Modules\Order\App\Repositories\OrderFulfillmentRepository;
+use Modules\Order\App\Services\FulfillmentPublicationService;
+use Modules\Order\App\Services\OrderFulfillmentService;
 use Modules\Order\App\Services\OrderService;
 use Nwidart\Modules\Traits\PathNamespace;
 use RecursiveDirectoryIterator;
@@ -49,6 +58,10 @@ class OrderServiceProvider extends ServiceProvider
 
     protected function registerServices(): void
     {
+        $this->app->bind(FulfillmentPublicationInterface::class, FulfillmentPublicationService::class);
+        $this->app->bind(FulfillmentPublicationRepositoryInterface::class, FulfillmentPublicationRepository::class);
+        $this->app->bind(OrderFulfillmentInterface::class, OrderFulfillmentService::class);
+        $this->app->bind(OrderFulfillmentRepositoryInterface::class, OrderFulfillmentRepository::class);
         $this->app->bind(OrderServiceInterface::class, OrderService::class);
 
         // Checkout orchestration no longer lives here. `CheckoutServiceInterface`
@@ -72,6 +85,7 @@ class OrderServiceProvider extends ServiceProvider
     {
         $this->app->booted(function () {
             $this->app->make(Schedule::class)->job(new FanOutTenantsJob(RetryOrderSettlements::class))->everyFiveMinutes();
+            $this->app->make(Schedule::class)->job(new FanOutTenantsJob(PublishPendingFulfillmentReceipts::class))->everyMinute();
         });
     }
 

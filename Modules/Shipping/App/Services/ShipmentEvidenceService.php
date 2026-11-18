@@ -4,8 +4,12 @@ declare(strict_types=1);
 
 namespace Modules\Shipping\App\Services;
 
+use App\Contracts\Tenancy\TenantContextInterface;
+use App\Enums\Tenancy\Origin;
+use App\Enums\Tenancy\Surface;
 use Illuminate\Support\Facades\DB;
 use Modules\Shipping\App\Contracts\CarrierObservationInterface;
+use Modules\Shipping\App\Contracts\FulfillmentProjectionInterface;
 use Modules\Shipping\App\Contracts\ShipmentEvidenceRepositoryInterface;
 use Modules\Shipping\App\DTOs\VerifiedCarrierObservation;
 use Modules\Shipping\App\Enums\ShipmentEvidenceSource;
@@ -13,7 +17,9 @@ use Modules\Shipping\App\Models\ShipmentFulfillmentEvidence;
 
 final class ShipmentEvidenceService implements CarrierObservationInterface
 {
-    public function __construct(private readonly ShipmentEvidenceRepositoryInterface $repository) {}
+    public function __construct(private readonly ShipmentEvidenceRepositoryInterface $repository,
+        private readonly TenantContextInterface $context,
+        private readonly FulfillmentProjectionInterface $projections) {}
 
     public function recordCarrier(VerifiedCarrierObservation $observation): ShipmentFulfillmentEvidence
     {
@@ -39,7 +45,17 @@ final class ShipmentEvidenceService implements CarrierObservationInterface
                 return $existing;
             }
 
-            return $this->repository->record([...$attributes, 'payload_hash' => $hash, 'recorded_at' => now()]);
+            $receipt = $this->repository->record([...$attributes, 'payload_hash' => $hash, 'recorded_at' => now()]);
+            if ($this->context->id() === null) {
+                // Resolve from the already verified, freshly locked parcel owner, not a request body.
+                $this->context->run($this->repository->tenantForVerifiedShipment($shipment),
+                    Surface::BACKGROUND_WORK, Origin::UNIT_OF_WORK,
+                    fn () => $this->projections->request((int) $shipment->tenant_id, (int) $shipment->order_id));
+            } else {
+                $this->projections->request((int) $shipment->tenant_id, (int) $shipment->order_id);
+            }
+
+            return $receipt;
         }, 3);
     }
 }

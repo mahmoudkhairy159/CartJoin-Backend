@@ -14,31 +14,46 @@ use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Modules\Admin\App\Models\Admin;
 use Modules\Currency\App\Models\Currency;
+use Modules\Order\App\Contracts\OrderServiceInterface;
 use Modules\Order\App\Enums\OrderStatus;
 use Modules\Order\App\Enums\PaymentStatus;
+use Modules\Order\App\Events\OrderDelivered;
+use Modules\Order\App\Events\OrderStatusChanged;
 use Modules\Order\App\Models\Order;
+use Modules\Order\App\Models\OrderFulfillmentReceipt;
 use Modules\Order\App\Models\OrderItem;
 use Modules\Shipping\App\Contracts\CarrierBookingEvidenceInterface;
 use Modules\Shipping\App\Contracts\CarrierObservationInterface;
 use Modules\Shipping\App\Contracts\FulfillmentAssessmentServiceInterface;
+use Modules\Shipping\App\Contracts\FulfillmentProjectionInterface;
+use Modules\Shipping\App\Contracts\FulfillmentProjectionRepositoryInterface;
 use Modules\Shipping\App\Contracts\PackingManifestRepositoryInterface;
 use Modules\Shipping\App\Contracts\PackingManifestServiceInterface;
 use Modules\Shipping\App\Contracts\ShipmentServiceInterface;
 use Modules\Shipping\App\DTOs\VerifiedCarrierObservation;
+use Modules\Shipping\App\Enums\FulfillmentProjectionState;
 use Modules\Shipping\App\Enums\PackingManifestAction;
 use Modules\Shipping\App\Enums\PackingManifestState;
 use Modules\Shipping\App\Enums\ShipmentStatus;
 use Modules\Shipping\App\Exceptions\PackingManifestConflict;
+use Modules\Shipping\App\Jobs\ProjectWholeOrderFulfillment;
+use Modules\Shipping\App\Jobs\ReconcileWholeOrderFulfillment;
+use Modules\Shipping\App\Models\FulfillmentProjectionRequest;
 use Modules\Shipping\App\Models\Shipment;
 use Modules\Shipping\App\Models\ShipmentFulfillmentEvent;
+use Modules\Shipping\App\Models\ShipmentFulfillmentEvidence;
 use Modules\Shipping\App\Models\ShipmentFulfillmentManifest;
 use Modules\Shipping\App\Models\ShipmentItemAllocation;
+use Modules\Shipping\App\Repositories\FulfillmentProjectionRepository;
 use Modules\Shipping\App\resources\User\Shipment\ShipmentResource;
+use Modules\Shipping\App\Services\FulfillmentProjectionService;
 use Modules\Shipping\App\Services\PackingManifestService;
 use Modules\ShippingProvider\App\Contracts\ShipmentLabelServiceInterface;
 use Modules\ShippingProvider\App\Models\ShipmentLabel;
@@ -340,6 +355,126 @@ final class PackingManifestWorkflowTest extends TestCase
         $this->expectException(ModelNotFoundException::class);
         app(FulfillmentAssessmentServiceInterface::class)
             ->forOrder($this->tenant->id, $foreign->id);
+    }
+
+    private function projection(): FulfillmentProjectionInterface
+    {
+        config(['shipping.auto_fulfillment_enabled' => true]);
+        $this->app->bind(FulfillmentProjectionRepositoryInterface::class,
+            FulfillmentProjectionRepository::class);
+        $this->app->bind(FulfillmentProjectionInterface::class,
+            FulfillmentProjectionService::class);
+        Bus::fake([ProjectWholeOrderFulfillment::class]);
+        Event::fake([OrderStatusChanged::class,
+            OrderDelivered::class]);
+
+        return app(FulfillmentProjectionInterface::class);
+    }
+
+    private function deliveredEvidenceForProjection(): void
+    {
+        foreach ([$this->first, $this->second] as $parcel) {
+            app(CarrierObservationInterface::class)->recordCarrier(new VerifiedCarrierObservation(
+                tenantId: (int) $this->tenant->id, shipmentId: (int) $parcel->id,
+                providerId: 10, receiptId: (int) $parcel->id, eventKey: hash('sha256', 'projection:'.$parcel->id),
+                payloadHash: hash('sha256', 'projection-payload:'.$parcel->id), status: ShipmentStatus::DELIVERED,
+                occurredAt: CarbonImmutable::now()->subMinute(), isTest: true,
+            ));
+        }
+    }
+
+    public function test_projection_applies_every_qualified_stage_once_with_durable_progress(): void
+    {
+        $this->order->forceFill(['payment_status' => PaymentStatus::PAID, 'settlement_completed_at' => now()->subMinutes(30),
+            'placed_at' => now()->subHour()])->save();
+        $stock = \Mockery::mock(OrderServiceInterface::class);
+        $stock->shouldReceive('prepareForDispatch')->twice()->with($this->tenant->id, $this->order->id)->andReturnNull();
+        $this->app->instance(OrderServiceInterface::class, $stock);
+        $projector = $this->projection();
+        $this->saved();
+        $this->packing->seal($this->order->id, $this->command());
+        $projector->request($this->tenant->id, $this->order->id);
+        $projector->project($this->tenant->id, $this->order->id);
+        self::assertSame(OrderStatus::PROCESSING, $this->order->fresh()->status);
+        $request = FulfillmentProjectionRequest::query()->firstOrFail();
+        self::assertSame(FulfillmentProjectionState::BLOCKED, $request->state);
+        self::assertContains('awaiting_physical_evidence', $request->blockers);
+        $this->deliveredEvidenceForProjection();
+        $projector->request($this->tenant->id, $this->order->id);
+        $projector->project($this->tenant->id, $this->order->id);
+        $projector->project($this->tenant->id, $this->order->id);
+        self::assertSame(OrderStatus::DELIVERED, $this->order->fresh()->status);
+        self::assertSame(PaymentStatus::PAID, $this->order->fresh()->payment_status);
+        self::assertSame(3, OrderFulfillmentReceipt::count());
+        self::assertSame(3, $this->order->statusHistory()->count());
+        self::assertSame(FulfillmentProjectionState::COMPLETE, $request->fresh()->state);
+        self::assertSame($request->fresh()->requested_generation, $request->fresh()->processed_generation);
+        Event::assertDispatchedTimes(OrderDelivered::class, 1);
+    }
+
+    public function test_projection_recovers_a_payment_hold_without_needing_another_carrier_callback(): void
+    {
+        $this->order->forceFill(['payment_status' => PaymentStatus::PAID, 'settlement_completed_at' => null,
+            'placed_at' => now()->subHour()])->save();
+        $projector = $this->projection();
+        $this->saved();
+        $this->packing->seal($this->order->id, $this->command());
+        $projector->request($this->tenant->id, $this->order->id);
+        $projector->project($this->tenant->id, $this->order->id);
+        self::assertSame(OrderStatus::CONFIRMED, $this->order->fresh()->status);
+        $this->order->forceFill(['settlement_completed_at' => now()])->save();
+        $this->travel(6)->minutes();
+        try {
+            $repository = app(FulfillmentProjectionRepositoryInterface::class);
+            self::assertCount(1, $repository->due($this->tenant->id, 0));
+            $projector->project($this->tenant->id, $this->order->id);
+            self::assertSame(OrderStatus::PROCESSING, $this->order->fresh()->status);
+        } finally {
+            $this->travelBack();
+        }
+    }
+
+    public function test_projection_stock_failure_retains_retry_state_and_stops_after_five_attempts(): void
+    {
+        $this->order->forceFill(['payment_status' => PaymentStatus::PAID, 'settlement_completed_at' => now(),
+            'placed_at' => now()->subHour()])->save();
+        $stock = \Mockery::mock(OrderServiceInterface::class);
+        $stock->shouldReceive('prepareForDispatch')->times(5)->andThrow(new \DomainException('Synthetic stock failure.'));
+        $this->app->instance(OrderServiceInterface::class, $stock);
+        $projector = $this->projection();
+        $this->saved();
+        $this->packing->seal($this->order->id, $this->command());
+        $this->deliveredEvidenceForProjection();
+        $projector->request($this->tenant->id, $this->order->id);
+        for ($attempt = 1; $attempt <= 5; $attempt++) {
+            $projector->project($this->tenant->id, $this->order->id);
+            $request = FulfillmentProjectionRequest::query()->firstOrFail();
+            self::assertSame($attempt, $request->attempts);
+            self::assertSame(OrderStatus::CONFIRMED, $this->order->fresh()->status);
+            self::assertSame(0, OrderFulfillmentReceipt::count());
+            DB::table('shipment_fulfillment_projection_requests')->where('id', $request->id)->update(['available_at' => now()->subMinute()]);
+        }
+        $projector->project($this->tenant->id, $this->order->id);
+        self::assertSame(FulfillmentProjectionState::ATTENTION, $request->fresh()->state);
+        self::assertCount(0, app(FulfillmentProjectionRepositoryInterface::class)->due($this->tenant->id, 0));
+    }
+
+    public function test_projection_reconciliation_repairs_missing_work_for_a_real_seal_without_inventing_evidence(): void
+    {
+        $projector = $this->projection();
+        $this->saved();
+        $this->packing->seal($this->order->id, $this->command());
+        DB::table('shipment_fulfillment_projection_requests')->where('tenant_id', $this->tenant->id)->where('order_id', $this->order->id)->delete();
+        Bus::fake([ProjectWholeOrderFulfillment::class]);
+        $repository = app(FulfillmentProjectionRepositoryInterface::class);
+        self::assertCount(1, $repository->unrequestedSeals($this->tenant->id, 0));
+        (new ReconcileWholeOrderFulfillment($this->tenant->id))->handle($repository, $projector);
+        self::assertSame(1, FulfillmentProjectionRequest::count());
+        self::assertCount(0, $repository->unrequestedSeals($this->tenant->id, 0));
+        Bus::assertDispatchedTimes(ProjectWholeOrderFulfillment::class, 1);
+        self::assertSame(0, OrderFulfillmentReceipt::count());
+        self::assertSame(0, ShipmentFulfillmentEvidence::count());
+        self::assertSame(OrderStatus::CONFIRMED, $this->order->fresh()->status);
     }
 
     public function test_immutable_handoff_prevents_reopen_even_when_operational_status_is_pending(): void

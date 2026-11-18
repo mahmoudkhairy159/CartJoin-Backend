@@ -7,7 +7,9 @@ namespace Modules\Webhook\Tests\Unit;
 use Modules\Order\App\Enums\OrderStatus;
 use Modules\Order\App\Enums\PaymentStatus;
 use Modules\Order\App\Enums\ShippingStatus;
+use Modules\Order\App\Events\OrderDelivered;
 use Modules\Order\App\Events\OrderPlaced;
+use Modules\Order\App\Events\OrderStatusChanged;
 use Modules\Order\App\Models\Order;
 use Modules\Payment\App\Enums\PaymentGatewayProvider;
 use Modules\Payment\App\Enums\PaymentStatus as GatewayPaymentStatus;
@@ -18,6 +20,33 @@ use Tests\TestCase;
 
 final class WebhookEventSerializerTest extends TestCase
 {
+    public function test_fulfillment_event_uses_its_frozen_snapshot_instead_of_later_model_state(): void
+    {
+        $order = (new Order)->forceFill(['id' => 44, 'tenant_id' => 7, 'user_id' => 9, 'order_number' => 'ORD-44',
+            'status' => OrderStatus::CANCELLED, 'payment_status' => PaymentStatus::REFUNDED,
+            'shipping_status' => ShippingStatus::RETURNED, 'currency_id' => 1, 'grand_total' => '25.00',
+            'updated_at' => '2026-11-18 11:00:00']);
+        $snapshot = ['tenant_id' => 7, 'order_id' => 44, 'status' => 'processing', 'payment_status' => 'paid',
+            'shipping_status' => 'processing', 'recorded_at' => '2026-11-18T09:00:00+00:00', 'private_note' => 'never expose'];
+        $event = new OrderStatusChanged($order, OrderStatus::CONFIRMED, OrderStatus::PROCESSING,
+            null, null, null, false, $snapshot);
+        $serialized = (new WebhookEventSerializer)->serialize($event)[0];
+        self::assertSame('processing', $serialized['data']['status']);
+        self::assertSame('paid', $serialized['data']['payment_status']);
+        self::assertSame('processing', $serialized['data']['shipping_status']);
+        self::assertSame('2026-11-18T09:00:00+00:00', $serialized['occurred_at']->format(DATE_ATOM));
+        self::assertArrayNotHasKey('private_note', $serialized['data']);
+        self::assertArrayNotHasKey('tenant_id', $serialized['data']);
+    }
+
+    public function test_fulfillment_snapshot_cannot_change_event_ownership(): void
+    {
+        $order = (new Order)->forceFill(['id' => 44, 'tenant_id' => 7]);
+        $event = new OrderDelivered($order, false, null, ['tenant_id' => 8, 'order_id' => 44]);
+        $this->expectException(\InvalidArgumentException::class);
+        (new WebhookEventSerializer)->serialize($event);
+    }
+
     public function test_order_payload_is_tenant_scoped_allowlisted_and_deterministic(): void
     {
         $order = new Order;

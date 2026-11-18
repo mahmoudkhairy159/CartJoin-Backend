@@ -1,0 +1,98 @@
+# Order-owned physical fulfillment receipts
+
+Development implementation in progress. The internal receipt/transition port,
+durable event publication and Shipping coordinator have focused integration
+tests. Source records now retain durable work requests, but automatic execution
+is disabled by default while financial release, recipient idempotency, explicit
+store confirmation and buyer/staff progress are completed. This is not a complete
+fulfillment release.
+
+## Boundary and transaction
+
+`OrderFulfillmentInterface::apply(PhysicalFulfillmentData)` consumes trusted
+internal evidence, never an HTTP request body. The producer must retain its
+store/order/evidence locks in the same outer transaction. A matching resolved
+tenant context is required; wrong tenant/order/seller identity returns not found.
+Order imports no Shipping classes or tables. Manifest identifiers are opaque.
+
+The port rechecks purchased/refunded/remaining quantities and frozen seller:
+
+| Proof stage | Required current status | Result |
+|---|---|---|
+| Complete sealed packing | Confirmed | Processing |
+| Qualified whole-order handoff | Processing | Shipped |
+| Qualified whole-order delivery | Shipped | Delivered |
+
+Pending, cancelled, refunded, refund-requested, failed-payment and settlement-review
+orders cannot advance. Existing manual stages are not relabelled as new system
+decisions. Dispatch/delivery invoke Order's existing inventory preparation;
+failure rolls receipt, history and transition back atomically.
+
+## Financial boundary
+
+Payment implements Order's `FulfillmentPaymentPolicyInterface`. Paid or partially
+refunded orders need completed settlement and no review hold. Unpaid release
+requires the latest scoped COD attempt in an eligible pending state and matching
+currency. Bank-transfer proof awaiting approval is not COD. Checkout payments
+belong to the parent invoice; legacy payments belong to their order. Contradictory
+mixed associations do not qualify.
+
+The port never collects cash, captures an external payment or rewrites monetary
+snapshots. COD/internal-credit combinations, payment-term changes during
+fulfillment and reward resumption after subsequent COD collection remain required
+integration work before the automated producer is enabled.
+
+## Retained facts and timing
+
+`order_fulfillment_receipts` has a tenant/order/stage unique key, immutable model
+hooks, proof/quantity hashes, canonical quantity snapshot, test flag, nullable
+actual occurrence and separate recorded time. Internal hashes and quantity
+snapshots are hidden from implicit serialization. A repeated stage returns its
+first receipt without rewriting it or repeating history/events, even if a later
+observation changes the current producer proof hash.
+
+History references the receipt through a composite tenant/order ownership key.
+System decisions have null human actor fields. `occurred_at` stays null for
+unknown dispatch timing; `created_at` records when the row was written. Existing
+history receives no invented receipt or physical time. Future/pre-placement
+physical times are rejected. Later timing corrections require additional retained
+evidence, not mutation. Marketplace metrics must distinguish unknown physical
+timing from recording time before automated projection is enabled.
+
+Each transition creates a pending event publication in the same transaction as
+its receipt and history. A tenant-aware critical job publishes
+OrderStatusChanged/OrderDelivered after commit with optional test and
+physical-time metadata. The durable record survives failed queue enqueue or a
+listener exception; a per-tenant maintenance sweep recovers pending work. Status
+and delivery are tracked separately so a delivery retry does not republish an
+already acknowledged status event. Claims have five-minute lease tokens and
+bounded exponential retries; five failed claims require attention. Expired
+worker leases can be reclaimed, while stale tokens cannot acknowledge work.
+Subscribers must tolerate at-least-once delivery within an individual event.
+The existing review-reminder cache/delay path needs a durable duplicate-safe
+replacement before the automated producer is activated.
+
+Test delivery does not award loyalty or request customer
+reviews; unpaid delivery does not award loyalty. Outbound order events carry an
+explicit test flag and nullable physical time. Legacy queued events lacking the
+new optional fields remain readable.
+
+## Migration and verification
+
+Each new receipt also freezes its allowlisted event payload and recording time.
+A delayed publisher may load the current Order for recipient eligibility, but
+webhook data describes the original decision, not a later cancellation/refund.
+Snapshot tenant/order ownership is checked, private fields are excluded, and the
+snapshot is hidden from implicit receipt serialization. The additive
+`235000` migration leaves historical snapshots null rather than inventing them.
+
+The additive `2026_11_18_210000` migration creates receipts and optional history
+fields. Composite keys reject cross-order/cross-tenant links; one stage cannot
+have duplicate receipts. The tested down path preserves orders/items/legacy
+history. The producer ownership index is retained for possible other consumers.
+
+Applied only to local MySQL and the named isolated SQLite preview, preserving
+orders/items/shipments/history/payments/invoices and lifecycle fields. No receipt
+was invented for historical orders. Focused receipt/schema/side-effect checks and
+related regression results are tracked in the development progress log. No live
+deployment or provider activation is included.

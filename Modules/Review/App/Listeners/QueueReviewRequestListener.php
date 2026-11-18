@@ -26,6 +26,9 @@ final class QueueReviewRequestListener implements ShouldQueue
 
     public function handle(OrderDelivered $event): void
     {
+        if ($event->isTest ?? false) {
+            return;
+        }
         SendReviewRequestJob::dispatch($event->order);
     }
 }

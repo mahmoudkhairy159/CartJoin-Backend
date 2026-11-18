@@ -34,10 +34,15 @@ class OrderStatusHistory extends Model
         'changed_by_id',
         'changed_by_type',
         'created_at',
+        'fulfillment_receipt_id',
+        'occurred_at',
+        'is_test',
     ];
 
     protected $casts = [
         'created_at' => 'datetime',
+        'occurred_at' => 'immutable_datetime',
+        'is_test' => 'boolean',
     ];
 
     public function modelFilter(): string

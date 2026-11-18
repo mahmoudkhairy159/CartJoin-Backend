@@ -1,5 +1,10 @@
 # Order Module
 
+The new internal [physical fulfillment receipt port](order-fulfillment.md)
+records sequential system decisions with independent test and occurrence-time
+metadata. Its producer coordinator and buyer/staff progress integration remain
+development work; the internal port alone does not enable automatic fulfillment.
+
 Order status, payment status, shipping status and address type use one-based unsigned tiny integers in storage. Order resources, status-history receipts, filters and API requests retain their existing wire names. Reports and queue queries bind the matching storage codes.
 
 ## November 2026 operating rules

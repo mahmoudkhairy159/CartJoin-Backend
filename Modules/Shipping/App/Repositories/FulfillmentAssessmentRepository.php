@@ -51,10 +51,11 @@ final class FulfillmentAssessmentRepository extends BaseRepository implements Fu
             'allocations' => $rows->map(fn ($row) => ['shipment_id' => (int) $row->shipment_id,
                 'order_item_id' => (int) $row->order_item_id, 'quantity' => (int) $row->quantity])->all()];
 
-        return ['snapshot' => $snapshot, 'manifest' => $manifest === null ? [] : [
+        return ['snapshot' => $snapshot, 'order_status' => $order->status->value, 'manifest' => $manifest === null ? [] : [
             'id' => (int) $manifest->id, 'tenant_id' => $tenantId, 'order_id' => $orderId,
             'status' => $manifest->status->value, 'revision' => $manifest->revision,
             'sealed_revision' => $manifest->sealed_revision, 'sealed_snapshot' => $manifest->sealed_snapshot,
+            'sealed_at' => $manifest->sealed_at?->utc()->toDateTimeString(),
             'sealed_fingerprint' => $manifest->sealed_fingerprint],
             'evidence' => $evidence->map(fn ($row) => ['id' => (int) $row->id,
                 'tenant_id' => (int) $row->tenant_id, 'order_id' => (int) $row->order_id, 'shipment_id' => (int) $row->shipment_id,

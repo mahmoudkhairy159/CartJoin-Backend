@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\ShippingProvider\Tests\Feature;
 
+use App\Contracts\Tenancy\TenantContextInterface;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Cache;
@@ -12,6 +13,7 @@ use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
 use Modules\Order\App\Models\Order;
 use Modules\Shipping\App\Contracts\CarrierObservationInterface;
+use Modules\Shipping\App\Contracts\FulfillmentProjectionInterface;
 use Modules\Shipping\App\Enums\ShipmentEvidenceSource;
 use Modules\Shipping\App\Models\Shipment;
 use Modules\Shipping\App\Models\ShipmentEvent;
@@ -105,6 +107,36 @@ final class SignedTestCarrierTest extends TestCase
         self::assertNull($evidence->actor_id);
         self::assertSame((int) $tenant->id, (int) $evidence->tenant_id);
         self::assertSame((int) $shipment->order_id, (int) $evidence->order_id);
+    }
+
+    public function test_verified_observation_records_durable_work_once_and_restores_tenant_context(): void
+    {
+        [$tenant, $shipment] = $this->fixture();
+        $event = $this->event($tenant, $shipment);
+        $this->send($event, 'durable-projection')->assertStatus(202);
+        $request = DB::table('shipment_fulfillment_projection_requests')->where('tenant_id', $tenant->id)
+            ->where('order_id', $shipment->order_id)->first();
+        self::assertNotNull($request);
+        self::assertSame(1, (int) $request->requested_generation);
+        self::assertSame(0, (int) $request->processed_generation);
+        self::assertNull(app(TenantContextInterface::class)->id());
+        $this->send($event, 'durable-projection')->assertOk();
+        self::assertSame(1, (int) DB::table('shipment_fulfillment_projection_requests')->where('id', $request->id)->value('requested_generation'));
+        self::assertSame(0, DB::table('order_fulfillment_receipts')->count());
+    }
+
+    public function test_failed_durable_work_write_rolls_back_carrier_producer_and_evidence(): void
+    {
+        [$tenant, $shipment] = $this->fixture();
+        $requests = \Mockery::mock(FulfillmentProjectionInterface::class);
+        $requests->shouldReceive('request')->once()->andThrow(new \RuntimeException('Synthetic durable-work failure.'));
+        $this->app->instance(FulfillmentProjectionInterface::class, $requests);
+        $this->send($this->event($tenant, $shipment), 'failed-projection-write')->assertStatus(500);
+        self::assertSame(0, ShipmentFulfillmentEvidence::count());
+        self::assertSame(0, ShippingWebhookReceipt::count());
+        self::assertSame(0, ShipmentEvent::count());
+        self::assertSame(1, $shipment->fresh()->status->value);
+        self::assertNull(app(TenantContextInterface::class)->id());
     }
 
     public function test_late_exact_dispatch_is_retained_without_regressing_delivered_status(): void

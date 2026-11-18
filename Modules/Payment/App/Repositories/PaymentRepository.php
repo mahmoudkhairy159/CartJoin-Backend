@@ -8,10 +8,22 @@ use App\Contracts\Tenancy\TenantContextInterface;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
+use Modules\Order\App\Models\Order;
 use Modules\Payment\App\Models\Payment;
 
 class PaymentRepository extends CustomBaseRepository
 {
+    public function latestForFulfillment(Order $order): ?Payment
+    {
+        return Payment::query()->where('tenant_id', $order->tenant_id)
+            ->where(function ($query) use ($order): void {
+                $query->where(fn ($legacy) => $legacy->where('order_id', $order->id)->whereNull('invoice_id'));
+                if ($order->invoice_id !== null) {
+                    $query->orWhere(fn ($invoice) => $invoice->where('invoice_id', $order->invoice_id)->whereNull('order_id'));
+                }
+            })->orderByDesc('id')->lockForUpdate()->first();
+    }
+
     public function model(): string
     {
         return Payment::class;

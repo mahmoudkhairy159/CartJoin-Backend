@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 return [
     'name' => 'Shipping',
+    // Kept off during integration of payment servicing, durable recipients and dashboard controls.
+    'auto_fulfillment_enabled' => env('SHIPPING_AUTO_FULFILLMENT_ENABLED', false),
 
     /*
     |--------------------------------------------------------------------------
