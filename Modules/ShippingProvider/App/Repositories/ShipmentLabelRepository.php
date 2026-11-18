@@ -22,13 +22,15 @@ class ShipmentLabelRepository extends CustomBaseRepository
         return ShipmentLabel::class;
     }
 
-    public function lockShipmentForWrite(int $tenantId, int $shipmentId, int $providerId): void
+    public function lockShipmentForWrite(int $tenantId, int $shipmentId, int $providerId): Shipment
     {
-        Shipment::query()->where('tenant_id', $tenantId)->whereKey($shipmentId)->lockForUpdate()->firstOrFail();
+        $shipment = Shipment::with('order')->where('tenant_id', $tenantId)->whereKey($shipmentId)->lockForUpdate()->firstOrFail();
         $enabled = TenantShippingProvider::query()->where('tenant_id', $tenantId)->where('provider_id', $providerId)->where('is_active', 1)->whereHas('provider', fn ($q) => $q->where('status', 1))->exists();
         if (! $enabled) {
             throw new ModelNotFoundException;
         }
+
+        return $shipment;
     }
 
     public function findShipment(int $tenantId, int $shipmentId): Shipment
@@ -56,6 +58,11 @@ class ShipmentLabelRepository extends CustomBaseRepository
         }
         // Retain the private object as evidence; deleting a row is not a remote booking cancellation.
         $label->delete();
+    }
+
+    public function existingProviderLabel(int $tenantId, int $shipmentId, int $providerId): ?ShipmentLabel
+    {
+        return $this->model->newQuery()->where('tenant_id', $tenantId)->where('shipment_id', $shipmentId)->where('provider_id', $providerId)->latest('id')->first();
     }
 
     public function storeCarrierLabel(array $data): ShipmentLabel

@@ -10,6 +10,8 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
 use Modules\BaseModule\App\Services\BaseService;
+use Modules\Order\App\Enums\OrderStatus;
+use Modules\Shipping\App\Enums\ShipmentStatus;
 use Modules\ShippingProvider\App\Carriers\ManualCarrier;
 use Modules\ShippingProvider\App\Carriers\TestCarrier;
 use Modules\ShippingProvider\App\Contracts\CarrierInterface;
@@ -75,7 +77,17 @@ class ShipmentLabelService extends BaseService implements ShipmentLabelServiceIn
     public function createForShipment(int $tenantId, int $shipmentId, array $data): ShipmentLabel
     {
         return DB::transaction(function () use ($tenantId, $shipmentId, $data): ShipmentLabel {
-            $this->labelRepository->lockShipmentForWrite($tenantId, $shipmentId, (int) $data['provider_id']);
+            $shipment = $this->labelRepository->lockShipmentForWrite($tenantId, $shipmentId, (int) $data['provider_id']);
+            if ($this->resolveCarrierForProvider((int) $data['provider_id'])) {
+                $existing = $this->labelRepository->existingProviderLabel($tenantId, $shipmentId, (int) $data['provider_id']);
+                if ($existing) {
+                    return $existing;
+                }
+                if ($shipment->status->value >= ShipmentStatus::DISPATCHED->value
+                    || $shipment->order?->status === OrderStatus::CANCELLED) {
+                    throw ValidationException::withMessages(['label' => __('shippingprovider::app.booking-closed')]);
+                }
+            }
             $data['tenant_id'] = $tenantId;
             $data['shipment_id'] = $shipmentId;
             $carrierGenerated = $this->applyCarrierLabel($tenantId, $shipmentId, $data);

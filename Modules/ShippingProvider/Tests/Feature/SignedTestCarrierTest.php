@@ -13,6 +13,8 @@ use Modules\Order\App\Models\Order;
 use Modules\Shipping\App\Models\Shipment;
 use Modules\Shipping\App\Models\ShipmentEvent;
 use Modules\ShippingProvider\App\Carriers\TestCarrier;
+use Modules\ShippingProvider\App\Contracts\CarrierInterface;
+use Modules\ShippingProvider\App\Contracts\ShipmentLabelServiceInterface;
 use Modules\ShippingProvider\App\Contracts\ShippingProviderServiceInterface;
 use Modules\ShippingProvider\App\Models\ShipmentLabel;
 use Modules\ShippingProvider\App\Models\ShippingProvider;
@@ -177,6 +179,28 @@ final class SignedTestCarrierTest extends TestCase
         Storage::disk('local')->assertExists($label->label_path);
         self::assertStringStartsWith('%PDF', Storage::disk('local')->get($label->label_path));
         self::assertStringContainsString('expiration=', $first->json('data.label_url')); // Storage::fake provides a synthetic temporary URL.
+    }
+
+    public function test_existing_adapter_label_is_reused_without_another_booking_even_after_dispatch(): void
+    {
+        [$tenant, $shipment] = $this->fixture();
+        $shipment->update(['status' => 4]);
+        $existing = ShipmentLabel::where('shipment_id', $shipment->id)->firstOrFail();
+        $driver = \Mockery::mock(CarrierInterface::class);
+        $driver->shouldNotReceive('purchaseLabel');
+        $this->app->instance('carrier.test', $driver);
+        $label = app(ShipmentLabelServiceInterface::class)->createForShipment($tenant->id, $shipment->id, ['provider_id' => $this->provider->id]);
+        self::assertSame($existing->id, $label->id);
+        self::assertSame(1, ShipmentLabel::count());
+    }
+
+    public function test_new_adapter_booking_after_dispatch_is_rejected(): void
+    {
+        [$tenant, $shipment] = $this->fixture();
+        ShipmentLabel::where('shipment_id', $shipment->id)->delete();
+        $shipment->update(['status' => 4]);
+        $this->expectException(ValidationException::class);
+        app(ShipmentLabelServiceInterface::class)->createForShipment($tenant->id, $shipment->id, ['provider_id' => $this->provider->id]);
     }
 
     public function test_label_provider_choices_are_safe_active_store_specific_and_test_guarded(): void
