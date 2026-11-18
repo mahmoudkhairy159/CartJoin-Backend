@@ -340,6 +340,26 @@ final class ProductReviewWorkflowTest extends TestCase
         self::assertStringNotContainsString('private/', json_encode($result, JSON_THROW_ON_ERROR));
     }
 
+    public function test_import_corrections_follow_the_readers_language_without_rewriting_the_journal(): void
+    {
+        $repository = app(ProductImportRepository::class);
+        $journal = $repository->open(ProductReviewContext::authenticated(), 'private/synthetic-import.csv');
+        $english = __('product::app.review.errors.import_held', [], 'en');
+        $arabic = __('product::app.review.errors.import_enum', [], 'ar');
+        $repository->row($journal, 2, ['status' => [$english], 'type' => [$arabic], 'row' => ['Unrecognized retained detail']]);
+        app()->setLocale('ar');
+        $result = app(ProductImportServiceInterface::class)->result($journal->id);
+        self::assertSame(__('product::app.review.errors.import_held'), $result['errors'][0]['message']);
+        self::assertSame($arabic, $result['errors'][1]['message']);
+        self::assertSame('Unrecognized retained detail', $result['errors'][2]['message']);
+        app()->setLocale('en');
+        $result = app(ProductImportServiceInterface::class)->result($journal->id);
+        self::assertSame($english, $result['errors'][0]['message']);
+        self::assertSame(__('product::app.review.errors.import_enum'), $result['errors'][1]['message']);
+        $this->assertDatabaseHas('import_row_errors', ['import_job_id' => $journal->id, 'field' => 'status', 'message' => $english]);
+        $this->assertDatabaseHas('import_row_errors', ['import_job_id' => $journal->id, 'field' => 'type', 'message' => $arabic]);
+    }
+
     public function test_import_cannot_change_published_content_without_publisher_permission(): void
     {
         $this->reviews->approve($this->product->id, $this->command('Approved this simple catalog identity for publication.'));
