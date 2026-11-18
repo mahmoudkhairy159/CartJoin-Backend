@@ -31,7 +31,7 @@ final class DiscoveryController
     public function purchases(Request $request): JsonResponse
     {
         $user = auth('user-api')->user();
-        abort_unless($user && $user->is_active && ! $user->blocked && ! $user->deleted_by_user_at, 403);
+        abort_unless($user && $user->is_active && ! $user->is_guest && ! $user->blocked && ! $user->deleted_by_user_at, 403);
 
         return $this->successResponse($this->service->purchases((int) auth('user-api')->id(), max(1, (int) $request->query('page', 1))))->header('Cache-Control', 'private, no-store');
     }

@@ -256,6 +256,7 @@ final class DiscoveryTest extends TestCase
     public function test_http_loopback_demo_origin_is_local_only_and_cannot_be_emitted_after_environment_changes(): void
     {
         [$tenant, $variant] = $this->fixture();
+        DB::table('tenant_translations')->updateOrInsert(['tenant_id' => $tenant->id, 'locale' => 'en'], ['name' => 'Local approved store']);
         $staff = $this->staff($tenant);
         $this->actingAs($staff, 'tenant-api')->putJson('/api/tenant/v1/discovery/store', ['opted_in' => true, 'storefront_url' => 'http://localhost:4300'])->assertOk();
         $service = app(DiscoveryServiceInterface::class);
@@ -263,6 +264,7 @@ final class DiscoveryTest extends TestCase
         $this->approve($tenant, $variant->product_id);
         $tenant->run(fn () => $service->reconcile($tenant->id));
         $this->assertSame('http://localhost:4300', $service->browse()['offers'][0]['shop_url']);
+        $this->assertSame('http://localhost:4300', $service->browseStores()['stores'][0]['shop_url']);
         foreach (['http://shop.example.test', 'http://localhost.evil.test', 'http://shop.localhost', 'http://127.0.0.2', 'http://localhost:4300/path', 'http://localhost:4300?token=secret', 'http://user:secret@localhost:4300'] as $origin) {
             $this->assertFalse(DiscoveryOrigin::allows($origin));
         }
@@ -272,8 +274,15 @@ final class DiscoveryTest extends TestCase
         $this->app['env'] = 'production';
         $this->putJson('/api/tenant/v1/discovery/store', ['opted_in' => true, 'storefront_url' => 'http://localhost:4300'])->assertUnprocessable();
         $this->assertSame([], $service->browse()['offers']);
+        $this->assertSame([], $service->browseStores()['stores']);
         $this->assertFalse(DiscoveryOrigin::allows('https://localhost:4300'));
         $this->assertTrue(DiscoveryOrigin::allows('https://shop.example.test'));
+    }
+
+    public function test_a_guest_token_cannot_open_the_central_registered_customer_summary(): void
+    {
+        $guest = User::factory()->create(['is_guest' => 1, 'is_active' => 1, 'blocked' => 0]);
+        $this->actingAs($guest, 'user-api')->getJson('/api/platform/v1/customer/purchases')->assertForbidden();
     }
 
     private function fixture(): array

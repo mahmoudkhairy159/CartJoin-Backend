@@ -50,7 +50,7 @@ final class DiscoveryService implements DiscoveryServiceInterface
             $tenantId = (int) $row->tenant_id;
             $entry = $this->inTenant($tenantId, function () use ($tenantId, $row): ?array {
                 $store = $this->eligibleStore($tenantId);
-                if (! $store || (int) $store->getKey() !== (int) $row->id || strtolower((string) parse_url($store->storefront_url, PHP_URL_SCHEME)) !== 'https') {
+                if (! $store || (int) $store->getKey() !== (int) $row->id) {
                     return null;
                 }
                 $names = array_filter($this->repo->storeName($tenantId), static fn ($name): bool => is_string($name) && trim($name) !== '');
