@@ -6,6 +6,7 @@ namespace Modules\GiftCard\App\Services;
 
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
@@ -27,6 +28,7 @@ use Modules\GiftCard\App\Jobs\ExportGiftCardsJob;
 use Modules\GiftCard\App\Models\CartGiftCardApplication;
 use Modules\GiftCard\App\Models\GiftCard;
 use Modules\GiftCard\App\Models\GiftCardReservation;
+use Modules\GiftCard\App\Models\GiftCardTransaction;
 use Modules\GiftCard\App\Models\OrderGiftCardRedemption;
 
 final class GiftCardService implements GiftCardCheckoutInterface, GiftCardServiceInterface
@@ -113,7 +115,7 @@ final class GiftCardService implements GiftCardCheckoutInterface, GiftCardServic
 
     public function consumeOrder(int $tenantId, int $orderId, string $sourceEventKey, ?string $expectedAmount = null): void
     {
-        \Illuminate\Support\Facades\DB::transaction(function () use ($tenantId, $orderId, $sourceEventKey, $expectedAmount): void {
+        DB::transaction(function () use ($tenantId, $orderId, $sourceEventKey, $expectedAmount): void {
             $active = GiftCardReservation::query()->where('tenant_id', $tenantId)->where('order_id', $orderId)
                 ->where('status', GiftCardReservationStatus::ACTIVE->value)->orderBy('id')->get();
             foreach ($active as $reservation) {
@@ -177,25 +179,49 @@ final class GiftCardService implements GiftCardCheckoutInterface, GiftCardServic
 
     public function cancel(int $tenantId, string $publicId): GiftCard
     {
-        $card = $this->showForTenant($tenantId, $publicId);
-        $this->states->assertOperable($card);
-        if (bccomp((string) $card->current_balance, '0.00', 2) > 0) {
-            $this->ledger->append($card, GiftCardTransactionType::CANCELLATION_DEBIT, '-'.(string) $card->current_balance, 'cancel:'.$card->public_id.':'.$card->lock_version);
-        }
-        $this->states->transition($card, GiftCardStatus::CANCELLED);
-        GiftCardCancelled::dispatch($tenantId, $publicId);
+        return DB::transaction(function () use ($tenantId, $publicId): GiftCard {
+            $card = $this->cards->findByPublicId($tenantId, $publicId, true);
+            abort_if($card === null, 404);
+            $this->states->assertOperable($card);
+            // Reservation creators serialize on this card. Reject conservatively
+            // without acquiring purchase locks after the instrument lock.
+            abort_if(GiftCardReservation::query()->where('tenant_id', $tenantId)->where('gift_card_id', $card->id)
+                ->where('status', GiftCardReservationStatus::ACTIVE->value)->exists(), 409, __('giftcard::app.active_reservations_block_cancel'));
+            if (bccomp((string) $card->current_balance, '0.00', 2) > 0) {
+                $this->ledger->append($card, GiftCardTransactionType::CANCELLATION_DEBIT, '-'.(string) $card->current_balance, 'cancel:'.$card->public_id.':'.$card->lock_version);
+            }
+            $this->states->transition($card, GiftCardStatus::CANCELLED);
+            DB::afterCommit(fn () => GiftCardCancelled::dispatch($tenantId, $publicId));
 
-        return $card->refresh();
+            return $card->refresh();
+        }, 3);
     }
 
     public function adjust(int $tenantId, string $publicId, string $amount, string $reason, string $idempotencyKey): GiftCard
     {
-        $card = $this->showForTenant($tenantId, $publicId);
-        $this->states->assertOperable($card);
-        $type = bccomp($amount, '0.00', 2) >= 0 ? GiftCardTransactionType::ADJUSTMENT_CREDIT : GiftCardTransactionType::ADJUSTMENT_DEBIT;
-        $this->ledger->append($card, $type, $amount, 'adjust:'.$idempotencyKey, null, ['reason' => $reason]);
+        return DB::transaction(function () use ($tenantId, $publicId, $amount, $reason, $idempotencyKey): GiftCard {
+            $card = $this->cards->findByPublicId($tenantId, $publicId, true);
+            abort_if($card === null, 404);
+            $this->states->assertOperable($card);
+            $type = bccomp($amount, '0.00', 2) >= 0 ? GiftCardTransactionType::ADJUSTMENT_CREDIT : GiftCardTransactionType::ADJUSTMENT_DEBIT;
+            $existing = GiftCardTransaction::query()->where('tenant_id', $tenantId)
+                ->where('idempotency_key', 'adjust:'.$idempotencyKey)->first();
+            if ($existing !== null) {
+                abort_if((int) $existing->gift_card_id !== (int) $card->id || bccomp((string) $existing->amount, $amount, 2) !== 0
+                    || $existing->entry_type !== $type, 409, __('giftcard::app.adjustment_conflict'));
 
-        return $card->refresh();
+                return $card->refresh();
+            }
+            if ($type === GiftCardTransactionType::ADJUSTMENT_DEBIT) {
+                $reserved = (string) GiftCardReservation::query()->where('tenant_id', $tenantId)->where('gift_card_id', $card->id)
+                    ->where('status', GiftCardReservationStatus::ACTIVE->value)->sum('amount');
+                abort_if(bccomp(bcadd((string) $card->current_balance, $amount, 2), $reserved, 2) < 0,
+                    409, __('giftcard::app.active_reservations_block_adjustment'));
+            }
+            $this->ledger->append($card, $type, $amount, 'adjust:'.$idempotencyKey, null, ['reason' => $reason]);
+
+            return $card->refresh();
+        }, 3);
     }
 
     public function liability(int $tenantId): array

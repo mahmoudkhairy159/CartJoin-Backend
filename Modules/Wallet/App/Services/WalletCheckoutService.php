@@ -7,6 +7,8 @@ namespace Modules\Wallet\App\Services;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Modules\Cart\App\Contracts\CartContextInterface;
+use Modules\Order\App\Contracts\OrderFulfillmentRepositoryInterface;
+use Modules\Order\App\Contracts\PhysicalHandoffReadInterface;
 use Modules\Wallet\App\Contracts\WalletCheckoutInterface;
 use Modules\Wallet\App\Contracts\WalletLedgerServiceInterface;
 use Modules\Wallet\App\DTOs\Checkout\WalletAttachOrderData;
@@ -413,6 +415,7 @@ final class WalletCheckoutService implements WalletCheckoutInterface
     {
         try {
             return DB::transaction(function () use ($data): WalletCaptureResult {
+                app(OrderFulfillmentRepositoryInterface::class)->lockOrder($data->tenantId, $data->orderId);
                 $capturePayloadHash = SourceEventKeyBuilder::payloadHash(
                     "capture|{$data->tenantId}|{$data->orderId}|{$data->currencyId}|".json_encode($data->items, JSON_THROW_ON_ERROR)
                 );
@@ -425,7 +428,8 @@ final class WalletCheckoutService implements WalletCheckoutInterface
                     throw WalletStateConflictException::forCode('wallet-currency-mismatch', 'wallet::app.wallet-currency-mismatch');
                 }
 
-                // Fixed mutation lock order: account -> hold -> order tender.
+                // Store/order boundary is already retained, followed by
+                // account -> hold -> order tender.
                 $account = $this->accounts->lockById($data->tenantId, (int) $payment->wallet_account_id);
                 if ($account === null) {
                     throw new WalletNotFoundException;
@@ -541,6 +545,9 @@ final class WalletCheckoutService implements WalletCheckoutInterface
     public function releaseOrder(WalletOrderReleaseData $data): void
     {
         DB::transaction(function () use ($data): void {
+            if ($this->hasRetainedHandoff($data->tenantId, $data->orderId)) {
+                return;
+            }
             $payment = $this->payments->findForOrder($data->tenantId, $data->orderId);
 
             // If already captured, the order succeeded — release is a no-op/error.
@@ -659,7 +666,14 @@ final class WalletCheckoutService implements WalletCheckoutInterface
     public function expireHold(WalletHold $hold): void
     {
         DB::transaction(function () use ($hold): void {
+            $hold = $this->holds->findByPublicId((int) $hold->tenant_id, (string) $hold->public_id);
+            if ($hold === null) {
+                return;
+            }
             if ($hold->expires_at === null || $hold->expires_at->isFuture()) {
+                return;
+            }
+            if ($hold->order_id !== null && $this->hasRetainedHandoff((int) $hold->tenant_id, (int) $hold->order_id)) {
                 return;
             }
 
@@ -667,6 +681,9 @@ final class WalletCheckoutService implements WalletCheckoutInterface
             $locked = $this->holds->lockById((int) $hold->tenant_id, $hold->id);
             if ($locked === null || $locked->status !== WalletHoldStatus::ACTIVE) {
                 return;
+            }
+            if ($locked->order_id !== $hold->order_id) {
+                throw WalletStateConflictException::forCode('wallet-state-conflict', 'wallet::app.wallet-recovery-required');
             }
 
             if ($account === null) {
@@ -690,10 +707,16 @@ final class WalletCheckoutService implements WalletCheckoutInterface
      */
     private function releaseHold(WalletHold $hold, string $reason): void
     {
+        if ($hold->order_id !== null && $this->hasRetainedHandoff((int) $hold->tenant_id, (int) $hold->order_id)) {
+            return;
+        }
         $account = $this->accounts->lockById((int) $hold->tenant_id, (int) $hold->wallet_account_id);
         $locked = $this->holds->lockById((int) $hold->tenant_id, $hold->id);
         if ($locked === null || $locked->status !== WalletHoldStatus::ACTIVE) {
             return;
+        }
+        if ($locked->order_id !== $hold->order_id) {
+            throw WalletStateConflictException::forCode('wallet-state-conflict', 'wallet::app.wallet-recovery-required');
         }
 
         $locked->update([
@@ -712,6 +735,14 @@ final class WalletCheckoutService implements WalletCheckoutInterface
     /**
      * Atomically bump (or reduce) the held_balance projection by an amount.
      */
+    private function hasRetainedHandoff(int $tenantId, int $orderId): bool
+    {
+        // Store -> order locks must precede wallet account / hold locks.
+        app(OrderFulfillmentRepositoryInterface::class)->lockOrder($tenantId, $orderId);
+
+        return app(PhysicalHandoffReadInterface::class)->hasForOrder($tenantId, $orderId);
+    }
+
     private function bumpHeld($account, string $amount, bool $add): void
     {
         $newHeld = $add

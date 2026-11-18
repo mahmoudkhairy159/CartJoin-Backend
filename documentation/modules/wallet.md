@@ -1,5 +1,7 @@
 # Wallet Module (Store Credit)
 
+> **2026-11-18 physical obligation retention:** attached ACTIVE holds are not released or expired while the Order-owned handoff port reports retained partial DISPATCHED-or-later evidence, including test evidence. Store/order locks precede wallet account/hold locks. Mutable shipment state/labels alone do not retain money; cart-only expiry remains independent. Retention does not extend TTL or permit overdue capture. See [physical tender retention](../planning/28-physical-tender-retention.md).
+
 > **Status:** Implemented; static review complete, PHPUnit validation pending approval (2026-08-06)
 > **Feature spec:** [`specs/061-wallet`](../../specs/061-wallet/)
 > **Business requirements:** [`wallet-business-requirements-and-implementation-plan.md`](../Feature%20Business%20Requirements/wallet-business-requirements-and-implementation-plan.md)

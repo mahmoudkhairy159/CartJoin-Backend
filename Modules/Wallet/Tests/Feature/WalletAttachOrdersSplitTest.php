@@ -195,6 +195,12 @@ final class WalletAttachOrdersSplitTest extends TestCase
      */
     public function test_children_capture_and_release_independently_through_the_existing_per_order_paths(): void
     {
+        \Modules\Order\App\Models\Order::factory()->create(['id' => 9401, 'tenant_id' => $this->tenant->id,
+            'user_id' => $this->user->id, 'currency_id' => $this->currency->id]);
+        \Modules\Order\App\Models\Order::factory()->create(['id' => 9402, 'tenant_id' => $this->tenant->id,
+            'user_id' => $this->user->id, 'currency_id' => $this->currency->id]);
+        app(\App\Contracts\Tenancy\TenantContextInterface::class)->initialize($this->tenant,
+            \App\Enums\Tenancy\Surface::TENANT_ADMIN, \App\Enums\Tenancy\Origin::UNIT_OF_WORK);
         $this->activeCartHold(cartId: 505, amount: '30.00');
 
         $this->service()->attachOrders($this->splitData(cartId: 505, legs: [

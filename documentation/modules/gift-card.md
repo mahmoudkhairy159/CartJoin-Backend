@@ -1,5 +1,7 @@
 # GiftCard Module
 
+> **2026-11-18 physical obligation retention:** active attached reservations and their card liability survive expiry/release when retained partial physical handoff exists. Card expiry prelocks sorted purchases before instrument locks. Keyset sweeps skip protected rows without starving other due cards/holds. Cancellation with any active checkout authorization or a negative adjustment that would consume reserved backing returns 409 under the card lock, leaving held value intact. Retention does not authorize expired capture. See [physical tender retention](../planning/28-physical-tender-retention.md).
+
 > **Status:** Implemented on feature `059-gift-card`; pending approved test execution and production migration review. Secure routes must remain disabled until legacy quarantine and reconciliation are complete.
 
 **Namespace:** `Modules\GiftCard`<br>

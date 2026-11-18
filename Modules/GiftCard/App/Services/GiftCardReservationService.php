@@ -16,6 +16,8 @@ use Modules\GiftCard\App\Enums\GiftCardType;
 use Modules\GiftCard\App\Events\GiftCardReservationReleased;
 use Modules\GiftCard\App\Events\GiftCardReserved;
 use Modules\GiftCard\App\Models\GiftCardReservation;
+use Modules\Order\App\Contracts\OrderFulfillmentRepositoryInterface;
+use Modules\Order\App\Contracts\PhysicalHandoffReadInterface;
 
 final class GiftCardReservationService
 {
@@ -117,25 +119,60 @@ final class GiftCardReservationService
     public function release(int $tenantId, int $reservationId, bool $expired = false): GiftCardReservation
     {
         return DB::transaction(function () use ($tenantId, $reservationId, $expired): GiftCardReservation {
-            $r = $this->reservations->queryForTenant($tenantId)->whereKey($reservationId)->lockForUpdate()->firstOrFail();
-            if ($r->status !== GiftCardReservationStatus::ACTIVE) {
+            $snapshot = $this->reservations->queryForTenant($tenantId)->whereKey($reservationId)->firstOrFail();
+            if ($snapshot->order_id !== null) {
+                app(OrderFulfillmentRepositoryInterface::class)->lockOrder($tenantId, (int) $snapshot->order_id);
+                if (app(PhysicalHandoffReadInterface::class)->hasForOrder($tenantId, (int) $snapshot->order_id)) {
+                    return $snapshot;
+                }
+            }
+
+            return $this->releaseUnderOrderLocks($tenantId, $reservationId,
+                $snapshot->order_id === null ? [] : [(int) $snapshot->order_id], $expired);
+        }, 3);
+    }
+
+    /** Internal card-expiry path; caller already holds store -> sorted orders. */
+    public function releaseUnderOrderLocks(int $tenantId, int $reservationId, array $lockedOrderIds, bool $expired = false): GiftCardReservation
+    {
+        if (DB::transactionLevel() < 1) {
+            throw new \LogicException('Gift-card release requires retained order locks.');
+        }
+        $r = $this->reservations->queryForTenant($tenantId)->whereKey($reservationId)->lockForUpdate()->firstOrFail();
+        if ($r->order_id !== null) {
+            if (! in_array((int) $r->order_id, $lockedOrderIds, true)) {
+                throw ValidationException::withMessages(['reservation' => __('giftcard::app.reservation_not_active')]);
+            }
+            if (app(PhysicalHandoffReadInterface::class)->hasForOrder($tenantId, (int) $r->order_id)) {
                 return $r;
             }
-            $r->update(['status' => $expired ? GiftCardReservationStatus::EXPIRED->value : GiftCardReservationStatus::RELEASED->value, 'released_at' => now()]);
-            GiftCardReservationReleased::dispatch($tenantId, (string) $r->giftCard()->value('public_id'), (string) $r->amount, ['reservation_id' => $r->id, 'expired' => $expired]);
-
+        }
+        if ($r->status !== GiftCardReservationStatus::ACTIVE) {
             return $r;
-        }, 3);
+        }
+        $r->update(['status' => $expired ? GiftCardReservationStatus::EXPIRED->value : GiftCardReservationStatus::RELEASED->value, 'released_at' => now()]);
+        GiftCardReservationReleased::dispatch($tenantId, (string) $r->giftCard()->value('public_id'), (string) $r->amount, ['reservation_id' => $r->id, 'expired' => $expired]);
+
+        return $r;
     }
 
     public function expireStale(int $tenantId, int $limit = 500): int
     {
-        $ids = $this->reservations->queryForTenant($tenantId)->where('status', GiftCardReservationStatus::ACTIVE->value)->where('expires_at', '<=', now())->limit($limit)->pluck('id');
-        foreach ($ids as $id) {
-            $this->release($tenantId, (int) $id, true);
-        }
+        $expired = 0;
+        $after = 0;
+        do {
+            $ids = $this->reservations->queryForTenant($tenantId)->where('status', GiftCardReservationStatus::ACTIVE->value)
+                ->where('expires_at', '<=', now())->where('id', '>', $after)->orderBy('id')->limit(max(1, $limit))->pluck('id');
+            foreach ($ids as $id) {
+                $after = (int) $id;
+                $expired += $this->release($tenantId, $after, true)->status === GiftCardReservationStatus::EXPIRED ? 1 : 0;
+                if ($expired >= max(1, $limit)) {
+                    break 2;
+                }
+            }
+        } while ($ids->isNotEmpty());
 
-        return $ids->count();
+        return $expired;
     }
 
     private function minimum(string ...$amounts): string
