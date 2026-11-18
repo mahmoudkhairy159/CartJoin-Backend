@@ -144,9 +144,15 @@ class OperationsRepository extends CustomBaseRepository implements OperationsRep
     {
         $case = $this->scopedCases($context)->whereKey($id)->firstOrFail();
 
-        return ServiceCaseEvent::query()->where('tenant_id', $case->tenant_id)->where('vendor_id', $case->vendor_id)
-            ->where('case_id', $case->id)->when($beforeId !== null, fn ($q) => $q->where('id', '<', $beforeId))
-            ->orderByDesc('id')->limit(min(100, max(1, $perPage)))->get();
+        $table = 'marketplace_service_case_events';
+
+        return ServiceCaseEvent::query()->where($table.'.tenant_id', $case->tenant_id)->where($table.'.vendor_id', $case->vendor_id)
+            ->where($table.'.case_id', $case->id)->when($beforeId !== null, fn ($q) => $q->where($table.'.id', '<', $beforeId))
+            ->leftJoin('tenant_admins as event_store_actor', fn ($join) => $join->on('event_store_actor.id', '=', $table.'.actor_id')->on('event_store_actor.tenant_id', '=', $table.'.tenant_id')->where($table.'.actor_type', OperationsActorType::TENANT->value))
+            ->leftJoin('vendor_admins as event_vendor_actor', fn ($join) => $join->on('event_vendor_actor.id', '=', $table.'.actor_id')->on('event_vendor_actor.vendor_id', '=', $table.'.vendor_id')->where($table.'.actor_type', OperationsActorType::VENDOR->value))
+            ->leftJoin('admins as event_platform_actor', fn ($join) => $join->on('event_platform_actor.id', '=', $table.'.actor_id')->where($table.'.actor_type', OperationsActorType::PLATFORM->value))
+            ->select($table.'.*')->selectRaw('COALESCE(event_store_actor.name, event_vendor_actor.name, event_platform_actor.name) as actor_name')
+            ->orderByDesc($table.'.id')->limit(min(100, max(1, $perPage)))->get();
     }
 
     public function lockCase(OperationsContext $context, int $id): ServiceCase

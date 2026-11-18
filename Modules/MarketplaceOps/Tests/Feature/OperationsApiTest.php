@@ -10,6 +10,7 @@ use Illuminate\Support\Str;
 use Modules\Admin\App\Models\Admin;
 use Modules\Admin\App\Models\Role;
 use Modules\Currency\App\Models\Currency;
+use Modules\MarketplaceOps\App\Models\ServiceCaseEvent;
 use Modules\Tenant\App\Models\Tenant;
 use Modules\TenantAdmin\App\Models\TenantAdmin;
 use Modules\TenantAdmin\App\Models\TenantRole;
@@ -90,7 +91,7 @@ final class OperationsApiTest extends TestCase
     {
         $this->actingAs($this->staff, 'tenant-api')->postJson(self::TENANT.'/cases', [...$this->opening(), 'tenant_id' => $this->tenant->id])->assertUnprocessable()->assertJsonValidationErrors('tenant_id');
         $this->postJson(self::TENANT.'/cases', $this->opening())->assertCreated()->assertJsonPath('data.status', 1)->assertJsonCount(1, 'data.events')
-            ->assertJsonMissingPath('data.request_hash')->assertJsonMissingPath('data.idempotency_key')->assertJsonMissingPath('data.events.0.actor_id');
+            ->assertJsonMissingPath('data.request_hash')->assertJsonMissingPath('data.idempotency_key')->assertJsonPath('data.events.0.actor_id', $this->staff->id)->assertJsonPath('data.events.0.actor_name', $this->staff->name);
     }
 
     public function test_another_store_cannot_read_case_or_history(): void
@@ -103,11 +104,25 @@ final class OperationsApiTest extends TestCase
         $this->getJson(self::TENANT.'/cases/'.$id.'/events')->assertNotFound();
     }
 
+    public function test_history_actor_metadata_never_resolves_a_foreign_store_reviewer(): void
+    {
+        $id = $this->openCase();
+        $other = Tenant::factory()->create();
+        $role = TenantRole::create(['tenant_id' => $other->id, 'permission_type' => 1]);
+        $foreign = TenantAdmin::factory()->create(['tenant_id' => $other->id, 'role_id' => $role->id, 'name' => 'Foreign store reviewer']);
+        ServiceCaseEvent::create(['tenant_id' => $this->tenant->id, 'vendor_id' => $this->vendor->id, 'case_id' => $id,
+            'event_kind' => 2, 'actor_type' => 2, 'actor_id' => $foreign->id, 'from_status' => 1, 'to_status' => 1, 'result_revision' => 1,
+            'idempotency_key' => (string) Str::uuid(), 'payload_hash' => str_repeat('d', 64), 'note' => 'Synthetic malformed legacy actor reference.', 'occurred_at' => now()]);
+        $response = $this->actingAs($this->staff, 'tenant-api')->getJson(self::TENANT.'/cases/'.$id)->assertOk()
+            ->assertJsonPath('data.events.1.actor_id', null)->assertJsonPath('data.events.1.actor_name', null);
+        self::assertStringNotContainsString('Foreign store reviewer', $response->getContent());
+    }
+
     public function test_vendor_reads_and_responds_without_internal_staff_ids(): void
     {
         $id = $this->openCase();
         $this->actingAs($this->seller, 'vendor-api')->withHeader('X-Tenant-ID', (string) $this->tenant->id)
-            ->getJson(self::VENDOR.'/cases/'.$id)->assertOk()->assertJsonMissingPath('data.owner_id')->assertJsonMissingPath('data.events.0.changes.owner_id');
+            ->getJson(self::VENDOR.'/cases/'.$id)->assertOk()->assertJsonMissingPath('data.owner_id')->assertJsonMissingPath('data.events.0.changes.owner_id')->assertJsonMissingPath('data.events.0.actor_id')->assertJsonMissingPath('data.events.0.actor_name');
         $input = ['expected_revision' => 1, 'intent' => 1, 'idempotency_key' => (string) Str::uuid(), 'message' => 'The synthetic vendor has provided an explanation.'];
         $this->postJson(self::VENDOR.'/cases/'.$id.'/responses', $input)->assertOk()->assertJsonPath('data.revision', 2)->assertJsonPath('data.status', 2);
         $this->postJson(self::VENDOR.'/cases/'.$id.'/responses', $input)->assertOk()->assertJsonPath('data.revision', 2);

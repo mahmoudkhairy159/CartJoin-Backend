@@ -23,6 +23,8 @@ Mutation permissions are separate from view: `marketplace-policies.publish`, `ma
 
 Case lists use server pagination (default15, maximum100), optional `case_status`, `kind`, `vendor_id`, `owner_id`, `search`. A detail returns the latest100 events in chronological order. Older events are available in descending order using `before_id`, with `next_before_id`; warning/appeal eligibility uses independent aggregates rather than the loaded history window. Vendor responses omit internal staff IDs, assignment IDs and request hashes.
 
+Staff history includes actor ID/display name only when its reference resolves in the correct tenant/vendor scope (platform actors resolve centrally). A malformed or missing actor reference has no resolved ID/name. Vendor history omits these fields entirely and retains team-level actor types. Contact data is never included.
+
 Queue keys currently implemented: `late-dispatch`, `document-expiry`, `required-evidence`, `participation`, `offers-under-review`, `open-returns`, `payout-exceptions`. Queue rows select allowlisted producer fields only. Required evidence is evaluated against the latest explicit store policy: approved status, a nonempty file reference, non-expired validity and a known expiry where required. Empty synthetic file references cannot satisfy it. Under-review offers are explicitly **not** rejected offers; a producer rejection receipt remains subsequent work. Payout rows retain their individual currency ID and decimal amount; there is no mixed-currency sum or payout destination.
 
 ## Projection and reconciliation

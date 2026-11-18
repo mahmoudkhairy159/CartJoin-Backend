@@ -17,6 +17,10 @@ Authorized 17 November 2026: publish bilingual docs and start implementation of 
 Customer tenant_id is first-signup attribution only; normal login/profile changes cannot alter it. Commerce retains tenant ownership. No repeated signup per tenant. Current tenant storefront stays separate from future platform. No unverified production migration, provider commitment or commercial amount is assumed.
 
 ## Validation
+
+Remaining Phase4 hardening to finish after admin UI/media: add publication eligibility and rejection receipts; complete carrier→whole-order lifecycle integration and dispatch metrics; make the overdue-dispatch work queue actionable rather than indefinitely retaining already-dispatched exceptions; bound reconciliation to missing/changed evidence instead of repeatedly scanning settled history; verify recorded cancellation actor membership before attributing it. Existing local fixtures and policies must not rewrite historical targets or cause automatic penalties.
+
+Current Phase4 checkpoint: MarketplaceOps backend4411943f and tenant operations5832c51 are published;43 focused server tests171 assertions plus225 producer regression tests680 assertions pass. Vendor operations UI24 tests/builds and EN/AR browser acceptance/reply/appeal/queue checks pass locally, publication pending. Tenant draft-protection follow-up21 tests/builds passes locally. Admin oversight UI, producer publication eligibility/rejection, carrier/order lifecycle integration, client guide/video integration and later consent/discovery phases remain active work.
 Use focused PHPUnit tests and relevant regressions, static/style checks, frontend build/browser review as needed. Preserve unrelated changes. Push verified scoped application and documentation changes to master; live deployment remains separate.
 
 ## Errors
