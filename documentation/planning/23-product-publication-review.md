@@ -1,7 +1,8 @@
 # Product publication review — next implementation boundary
 
-Status: backend and three dashboard implementations verified and pushed to master;
-bilingual guide/media integration is in final rendering/playback verification.
+Status: backend, three dashboards and bilingual guides/media verified and pushed
+to master. Client guides2667836 include23 captures, three interactive tours and
+six localized clips, with browser playback, caption and navigation verification.
 This document records the selected design.
 The earlier policy/evidence activation gate is at backend d081101b. The current
 review implementation adds immutable receipts, explicit publisher authority,

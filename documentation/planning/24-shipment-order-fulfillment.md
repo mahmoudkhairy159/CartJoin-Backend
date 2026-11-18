@@ -1,0 +1,132 @@
+# Shipment evidence and whole-order fulfillment
+
+Status: implementation boundary selected after source audit, 18 November 2026.
+Not implemented by this document. Product review is delivered; this is the next
+Store/Marketplace readiness gap. Existing orders and shipments must be preserved.
+
+## Verified source gaps
+
+- Shipping has parcels and tracking events, but no per-order-item quantity
+  allocation or explicit complete packing declaration. Counting parcels cannot
+  prove that every purchased unit dispatched or arrived.
+- Manual ShipmentService emits ShipmentStatusChanged after commit. The signed
+  carrier webhook repository writes shipment state/events directly without that
+  event. Neither path advances the Order lifecycle from whole-order evidence.
+- Current manual shipment statuses can be supplied on creation, tracking and
+  events. Legacy status alone does not prove an authenticated carrier delivery.
+- Order owns transitions and the OrderDelivered event consumed by loyalty and
+  other domains. Generic updateStatus assumes an actor object. Do not pass null
+  into it from a worker or create a fictitious human reviewer.
+- MarketplaceOps derives dispatch monitoring from order history. A future
+  automated projection must distinguish actual dispatch time from the time a
+  delayed callback was observed. Do not classify an unknown time as late/on-time.
+
+## Boundaries and dependency direction
+
+Shipping owns packing manifests, parcel/item allocation, sealing and authenticated
+shipment evidence. ShippingProvider verifies provider callbacks and delegates
+normalized evidence through a Shipping-owned port. Shipping may call an
+Order-owned fulfillment contract; Order must not depend on Shipping or
+ShippingProvider. MarketplaceOps consumes Order/Shipping evidence, not vice
+versa. No business logic goes in app/.
+
+Order owns its lifecycle, history, downstream OrderDelivered dispatch and the
+durable whole-order fulfillment receipt. Automated history uses a real system
+source with nullable actor ID, not a forged staff identity. Confirming physical
+delivery must never imply that a payment or COD remittance was collected.
+
+## Packing business rules
+
+1. An order belongs to one immutable seller group. Match the order, parcels and
+   item snapshots by tenant/order/vendor; never use the current product's owner.
+2. A packing draft assigns positive integer purchased quantities to explicit
+   parcels. Reject foreign IDs, duplicated lines, over-allocation, empty parcels
+   and quantities above the purchased snapshot. Tenant identity is resolved, and
+   vendor identity comes from the authenticated approved workspace.
+3. An authorized operator explicitly seals the manifest after every purchased
+   quantity is allocated exactly once. Partial draft allocations are useful but
+   cannot advance the whole order. A label is neither a seal nor dispatch proof.
+4. A seal records its actor, version, fingerprint and immutable allocation
+   snapshot. Commands need UUID retries and expected revision. Replaying an
+   identical command returns the original receipt; changed payload/revision is
+   a conflict. Readiness must be recomputed under locks.
+5. Before any handoff evidence, an explicit reasoned revision can reopen a plan
+   while retaining its old seal receipt. After handoff, do not silently move
+   quantities or add a parcel to the sealed set. Replacement/reshipment belongs
+   to a deliberate correction/return workflow.
+6. Incorrect unused parcels need a reasoned void action, not deletion of
+   tracking history. Only pre-handoff parcels with no retained active carrier
+   booking may be voided. Existing label deletion is not proof that a live
+   carrier booking was cancelled. Test/manual cancellation must stay marked.
+7. New parcels cannot be appended behind a sealed manifest. Check this in every
+   create path, including vendor APIs and trusted services, under the same order
+   lock used for manifest commands.
+8. Legacy unallocated shipments remain visible and need deliberate allocation
+   and sealing. Do not invent allocation or historical confirmation in a seeder,
+   migration or background repair.
+
+## Evidence and order transitions
+
+- Maintain source/provenance separately from status: authenticated carrier
+  evidence, authorized store manual confirmation, vendor operational claim, and
+  unknown historical evidence are different facts. Preserve test-mode marking.
+- A vendor's manual delivered claim is not independent delivery proof for an
+  automatic whole-order delivered transition. Provide the store a reasoned
+  confirmation path; carrier callbacks must pass signature, tenant credentials,
+  shipment/provider binding, replay and timestamp checks first.
+- Dispatch requires the sealed purchased quantities to be covered by qualifying
+  evidence for every included parcel. Delivery requires all those quantities to
+  have qualifying delivery evidence. Zero parcels/items never means complete.
+- Processing precedes shipped; shipped precedes delivered. Do not confirm an
+  unpaid pending order merely because a callback arrived. Packing acceptance
+  can explicitly start processing for an eligible confirmed order.
+- Cancelled/refunded orders are never resurrected. A returned parcel does not
+  refund an order or release money. Later return tracking must not reverse an
+  already recorded delivered order automatically.
+- A first observed Delivered/InTransit callback can prove a physical outcome
+  without establishing the actual earlier handoff time. Keep unknown dispatch
+  timing distinct from an exact Dispatched receipt. Reject future timestamps;
+  retain authenticated out-of-order observations without regressing state.
+- Recheck locked current evidence when processing an event. Do not trust an old
+  queued Eloquent object. Serialize manifest changes, parcel creation, callbacks,
+  cancellation and order transitions consistently. Make order status/history and
+  fulfillment receipts atomic; downstream effects dispatch after commit.
+- A bounded, tenant-safe queued reconciliation repairs missed projections.
+  Reprocessing must not duplicate history, loyalty, settlement or notifications.
+
+## Interfaces and user experience to deliver
+
+- Tenant: create seller-consistent parcels for tenant-owned or vendor orders;
+  see unallocated units, save packing drafts, review/seal/reopen before handoff,
+  void unused parcels safely, and explicitly confirm supported manual evidence.
+- Vendor: same packing workflow for its approved store and immutable seller
+  group; no access to sibling orders or staff identity/evidence secrets.
+- Admin: read-only whole-order allocation, provenance and receipt oversight with
+  explicit owning store/vendor. Any supported override must be a separate
+  authorized, reasoned command, not generic status editing.
+- Customer: tenant-isolated order and parcel progress, partial dispatch/delivery
+  explanation and test-provider markers. No operator-only notes or private files.
+- Replace unsafe direct shipped/delivered transitions where necessary with the
+  explicit packing/evidence workflow and actionable errors. Preserve legitimate
+  manual fulfillment through deliberate confirmation, not a bypass or silent flag.
+- EN/AR guides and actual local browser captures accompany the completed flow.
+
+## Verification and release gates
+
+Test unauthenticated/unauthorized requests, wrong tenant/vendor/order-item IDs,
+store-owned orders, immutable seller snapshots, multi-parcel partial quantities,
+over-allocation, stale seal, replay, void/reopen guards and concurrent new parcel
+creation. Include deleted/currently reassigned product references and legacy
+unallocated records. Exercise signed callbacks, manual/vendor provenance,
+out-of-order/repeated events, missing dispatch times and reconciliation.
+
+Verify pending/cancelled/refunded orders do not advance. Prove delivery once for
+all quantities with one status history/event and no duplicate loyalty or
+settlement effects. COD remains unpaid until Payment records collection; failed
+payments, refunds and inventory reservations must retain their own invariants.
+Test MySQL query/lock compatibility and migration down without resetting working
+data. Test all four dashboards and their related order/return/financial views.
+
+Only claim this boundary complete after backend, UI, browser, bilingual media and
+master publication evidence exists. Live carrier credentials, real bookings,
+commercial pilot sign-off and deployment remain separate external gates.

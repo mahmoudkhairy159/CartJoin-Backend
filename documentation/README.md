@@ -1,6 +1,6 @@
 # Laravel Multitenancy E-Commerce Documentation
 
-Development addition: [Marketplace operations](modules/marketplace-ops.md) implements registered policy, acceptance, case and operational-queue APIs with admin, tenant and vendor dashboard integration. Focused server/UI and bilingual browser checks pass. Remaining seller-publication, carrier lifecycle, metrics, growth and discovery work stays tracked. This is not a live deployment or full-roadmap completion.
+Development addition: [Marketplace operations](modules/marketplace-ops.md) implements registered policy, acceptance, case and operational-queue APIs with admin, tenant and vendor dashboard integration. [Product publication review](modules/product.md) includes immutable submission/correction/approval receipts, publisher authority and safe import reports with all three staff dashboards. Focused server/UI and bilingual browser checks pass. Remaining [whole-order shipping](planning/24-shipment-order-fulfillment.md), metrics, growth and discovery work stays tracked. This is not a live deployment or full-roadmap completion.
 
 > **Project Context Note:** This project is a Laravel Modular Monolith Multitenancy E-commerce Marketplace using a Single Shared Database. Vendor admins have their own guard and can manage only their assigned vendor and tenant data. Vendors and vendor admins can belong to multiple tenants. All architecture, workflows, permissions, and module planning must respect these relationships and enforce strict tenant isolation.
 

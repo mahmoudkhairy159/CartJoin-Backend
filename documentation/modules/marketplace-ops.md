@@ -1,6 +1,6 @@
 # Marketplace operations
 
-**Status: development implementation and focused verification across server, admin, tenant and vendor dashboards. Bilingual client guides/media are being finalized. Remaining publication and carrier lifecycle gates are open. No live deployment.**
+**Status: development implementation and focused verification across server, admin, tenant and vendor dashboards. Bilingual client guides/media and producer-owned Product publication review are delivered. Whole-order carrier lifecycle, dispatch metrics and wider roadmap gates remain open. No live deployment.**
 
 MarketplaceOps owns tenant service-policy versions, vendor acceptance evidence, immutable order-service target snapshots, manual review cases and operational queue projections. Producer modules retain ownership of orders, shipments, compliance files, offers, returns, commissions and payouts. Dependency decisions are in [planning22](../planning/22-marketplace-operations.md).
 
