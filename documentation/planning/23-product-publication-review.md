@@ -1,7 +1,8 @@
 # Product publication review — next implementation boundary
 
-Status: backend implementation verified in development; dashboard and bilingual
-guide/media integration in progress. This document records the selected design.
+Status: backend and three dashboard implementations verified and pushed to master;
+bilingual guide/media integration is in final rendering/playback verification.
+This document records the selected design.
 The earlier policy/evidence activation gate is at backend d081101b. The current
 review implementation adds immutable receipts, explicit publisher authority,
 material edit invalidation and captured-actor imports with scoped row results.
