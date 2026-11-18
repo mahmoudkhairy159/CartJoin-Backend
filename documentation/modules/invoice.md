@@ -662,3 +662,8 @@ Pinned by `Modules/Invoice/Tests/Feature/`:
   [contracts/endpoints.md](../../specs/078-invoice-module/contracts/endpoints.md),
   [tasks.md](../../specs/078-invoice-module/tasks.md);
   `specs/079-multi-vendor-checkout/` for the checkout-time issuance redesign
+
+
+## Versioned frozen paid-item basis (18 November 2026)
+
+New Checkout-created orders declare `pricing_snapshot_version=2`. Persisted cart/order `line_total` is post-line-discount/pre-tax; it must not be mistaken for tax-inclusive money paid. Order's `PaidOrderItemBasisInterface` validates frozen header/item totals, allocates coupon/loyalty cents, separates paid shipping and loyalty funding, and reports actual merchandise money/tender-paid basis. Wallet and gift cards are payment tenders, not discounts. Refund and Loyalty consumers use this owned port rather than duplicating price formulas. Null/1 legacy orders keep the explicit legacy compatibility contract; no historical snapshots are fabricated or backfilled. See [paid-item basis and refund rules](../planning/27-paid-item-basis.md).

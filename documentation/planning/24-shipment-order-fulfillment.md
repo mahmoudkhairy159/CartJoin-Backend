@@ -12,8 +12,9 @@ an interactive four-step tour and localized32-second screenshot clips. Trusted
 carrier observations are now retained through the
 [Shipping evidence port](../modules/shipping-evidence.md), atomically with their
 verified producer receipts. Packing guards and fingerprints consult retained
-evidence, with explicit test and timing metadata. Store manual confirmation,
-Order integration and customer partial-fulfillment presentation remain required work.
+evidence, with explicit test and timing metadata. Reasoned store physical confirmation, guarded Order integration and customer
+partial-fulfillment presentation are implemented with all-role bilingual views.
+The activation flag remains off while final cross-module acceptance completes.
 The Shipping-owned physical-assessment policy and fresh scoped read port now
 qualify sealed quantity coverage, independent provenance, coherent actual times
 and separate test/live coverage. This is not an Order transition or a payment
@@ -21,7 +22,7 @@ decision. The Order-owned [receipt port](../modules/order-fulfillment.md) is now
 implemented with sequential, scoped, atomic transitions and focused
 tests. The [Shipping coordinator and reconciliation](../modules/shipping-fulfillment-projection.md)
 now retain source work and have controlled integration tests; automatic execution
-remains off pending financial, recipient, manual-confirmation and dashboard gates.
+remains off pending final financial/recipient and cross-dashboard acceptance gates.
 Review reminders now retain due/sent/retry records rather than cache scheduling
 markers; duplicate requests cannot bypass the three-day minimum. Test fulfillment
 receipts are excluded from review eligibility. Notification transport recovery,
@@ -41,17 +42,20 @@ Product review is delivered. Existing orders and shipments must be preserved.
 - The initial lack of item allocation and complete packing declaration is closed
   by packing manifests. Counting parcels alone still cannot prove that every
   purchased unit dispatched or arrived.
-- Manual ShipmentService emits ShipmentStatusChanged after commit. The signed
-  carrier path now also writes immutable Shipping evidence. Neither path yet
-  advances the Order lifecycle from whole-order evidence.
-- Current manual shipment statuses can be supplied on creation, tracking and
-  events. Legacy status alone does not prove an authenticated carrier delivery.
+- Manual ShipmentService emits operational ShipmentStatusChanged after commit.
+  Signed carrier and accountable tenant-store evidence are retained immutably.
+  The default-off coordinator advances the Order only from full qualifying
+  quantity coverage and financial/stock readiness through Order receipts.
+- Current manual shipment statuses remain operational claims. Legacy status
+  alone does not prove authenticated carrier delivery. Generic Order Shipped
+  and Delivered writes are rejected; use the evidence workflow.
 - Order owns transitions and the OrderDelivered event consumed by loyalty and
   other domains. Generic updateStatus assumes an actor object. Do not pass null
   into it from a worker or create a fictitious human reviewer.
-- MarketplaceOps derives dispatch monitoring from order history. A future
-  automated projection must distinguish actual dispatch time from the time a
-  delayed callback was observed. Do not classify an unknown time as late/on-time.
+- MarketplaceOps derives actual dispatch timing from live immutable Order
+  receipts and fresh later exact physical assessments. History recording time
+  never substitutes for unknown actual time; test/unknown observations do not
+  qualify for exact on-time/late metrics.
 
 ## Boundaries and dependency direction
 
@@ -164,3 +168,29 @@ data. Test all four dashboards and their related order/return/financial views.
 Only claim this boundary complete after backend, UI, browser, bilingual media and
 master publication evidence exists. Live carrier credentials, real bookings,
 commercial pilot sign-off and deployment remain separate external gates.
+
+
+## Partial-obligation closure checkpoint
+
+Retained partial parcel handoff now protects cancellation, failed-collection
+release, payment replacement and attached stock/credit expiry before the whole
+order reaches Shipped. The Order-owned `PhysicalHandoffReadInterface` recognizes
+immutable parcel and whole-order receipt proof, including test proof, under
+resolved scope. Labels, packing and editable statuses alone are not proof.
+Mutation consumers retain store → sorted Order → reservation/account locks and
+recheck ownership. Inventory marks blocked release for attention without freeing
+units. Payment online-provider requests stay outside DB publication locks; a
+handoff arriving during the request blocks local payment/redirect publication
+and retains the provider-owned intent reference for reconciliation.
+
+The user Invoice/staff Order `can_cancel` capability agrees with the authoritative
+mutation boundary. Per-role progress is allowlisted, English/Arabic, test-marked,
+quantity-based and tolerant of unknown physical times. Customer reads exclude
+staff reasons/private evidence IDs and verify purchase ownership under the same
+store/order transaction. Reconciliation retry has its own immutable reviewer /
+reason / pre-retry snapshot receipt; it never rewrites the sealed revision.
+
+Default `SHIPPING_AUTO_FULFILLMENT_ENABLED=false` remains deliberate. Named local
+preview `TEST-PHYSICAL-PROGRESS-20261118` demonstrates three units in two parcels,
+with one test-only received unit and no real carrier action, collection or Order
+lifecycle advancement. Existing working purchases are not changed for screenshots.

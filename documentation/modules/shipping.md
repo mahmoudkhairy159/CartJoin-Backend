@@ -437,3 +437,14 @@ Address edited after rate quote (re-quote before payment, lock at placement); fr
 ## Tenancy Ownership (Feature 077)
 
 Zones, methods, rates, shipments, and shipment events are `T`; translations and zone-region links are `P→T`.
+
+
+## Physical fulfillment and partial obligations
+
+Use [packing manifests](shipping-packing.md), [retained evidence](shipping-evidence.md)
+and [default-off coordination](shipping-fulfillment-projection.md) for current
+quantity, confirmation, buyer progress and reasoned retry contracts. Tenant-only
+physical confirmation and reconciliation retry have separate permissions;
+platform reads stay read-only and vendor claims are not independent delivery
+proof. Retained partial handoff protects existing physical obligations before
+whole-order status advances, without implying payment collection.

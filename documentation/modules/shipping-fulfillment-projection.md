@@ -2,8 +2,9 @@
 
 Development implementation behind `shipping.auto_fulfillment_enabled`, default
 false. Source work capture and internal coordinator tests are implemented.
-Do not enable automatic execution until payment servicing, durable notification
-recipients, explicit store confirmation and dashboard acceptance are complete.
+Reasoned store confirmation, partial quantity dashboards and explicit retry
+are implemented. Do not enable execution until final payment/credit servicing,
+durable notification recipients and cross-module acceptance are complete.
 
 ## Durable input and tenant identity
 
