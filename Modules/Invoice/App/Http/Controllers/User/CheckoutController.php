@@ -136,6 +136,8 @@ class CheckoutController
             'status' => $payment->status,
             'redirect_url' => $payment->redirectUrl,
             'gateway_reference' => $payment->gatewayReference,
+            'is_test' => $payment->isTest,
+            'payment_id' => $payment->paymentId,
         ];
     }
 }

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Payment\App\Repositories;
 
+use App\Contracts\Tenancy\TenantContextInterface;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
@@ -124,9 +125,12 @@ class PaymentRepository extends CustomBaseRepository
         return $this->applyTenantPredicate($this->model->newQuery())->findOrFail((int) $id);
     }
 
-    public function findByIdForUser(int $id, int $userId): Payment
+    public function findByIdForUser(int $id, int $userId, bool $forUpdate = false): Payment
     {
-        return Payment::where('id', $id)
+        return Payment::with(['invoice.orders', 'order', 'currency'])
+            ->where('id', $id)
+            ->where('tenant_id', (int) app(TenantContextInterface::class)->id())
+            ->when($forUpdate, fn (Builder $query) => $query->lockForUpdate())
             ->where(fn (Builder $query) => $this->scopeOwnedByUser($query, $userId))
             ->firstOrFail();
     }
@@ -140,7 +144,8 @@ class PaymentRepository extends CustomBaseRepository
 
     public function listForUser(int $tenantId, int $userId, array $filters = [], int $perPage = 15): LengthAwarePaginator
     {
-        return Payment::where('tenant_id', $tenantId)
+        return Payment::with(['invoice.orders', 'order', 'currency'])
+            ->where('tenant_id', $tenantId)
             ->where(fn (Builder $query) => $this->scopeOwnedByUser($query, $userId))
             ->filter($filters)
             ->latest()

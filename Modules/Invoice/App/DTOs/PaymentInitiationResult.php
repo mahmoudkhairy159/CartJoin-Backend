@@ -10,5 +10,7 @@ final readonly class PaymentInitiationResult
         public string $status,
         public ?string $redirectUrl = null,
         public ?string $gatewayReference = null,
+        public bool $isTest = false,
+        public ?int $paymentId = null,
     ) {}
 }

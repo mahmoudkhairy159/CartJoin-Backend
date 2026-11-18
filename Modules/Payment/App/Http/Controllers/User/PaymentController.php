@@ -11,7 +11,9 @@ use Illuminate\Http\Request;
 use Illuminate\Routing\Controller;
 use Illuminate\Support\Facades\Auth;
 use Modules\Payment\App\Contracts\PaymentServiceInterface;
+use Modules\Payment\App\Contracts\TestPaymentServiceInterface;
 use Modules\Payment\App\Http\Requests\Api\Payment\InitiateOrderPaymentRequest;
+use Modules\Payment\App\Http\Requests\Api\Payment\SimulatePaymentRequest;
 use Modules\Payment\App\Http\Requests\Api\Payment\UploadPaymentProofRequest;
 use Modules\Payment\App\Http\Resources\Api\Payment\PaymentCollection;
 use Modules\Payment\App\Http\Resources\Api\Payment\PaymentResource;
@@ -31,12 +33,7 @@ class PaymentController extends Controller
         return (int) Auth::guard('user-api')->id();
     }
 
-    /**
-     * A customer belongs to exactly one tenant, so the authenticated record is
-     * the authoritative source. The X-Tenant-ID header is only a fallback for
-     * a not-yet-migrated caller, and is never allowed to override the claim —
-     * otherwise `methods()` would disclose another store's enabled gateways.
-     */
+    /** The global buyer and validated request storefront are separate identities. */
     protected function tenantId(Request $request): int
     {
         return (int) app(TenantContextInterface::class)->id();
@@ -89,6 +86,7 @@ class PaymentController extends Controller
                 'provider' => $gateway->provider->value,
                 'label' => $gateway->label,
                 'sort_order' => $gateway->sort_order,
+                'is_test_adapter' => (bool) $gateway->getAttribute('is_test_adapter'),
             ])->values()
         );
     }
@@ -112,7 +110,19 @@ class PaymentController extends Controller
             'status' => $result->status,
             'redirect_url' => $result->redirectUrl,
             'gateway_reference' => $result->gatewayReference,
+            'is_test' => $result->isTest,
+            'payment_id' => $result->paymentId,
         ], __('payment::app.payment.initiated'));
+    }
+
+    public function simulate(
+        SimulatePaymentRequest $request,
+        int $payment,
+        TestPaymentServiceInterface $simulator,
+    ): JsonResponse {
+        return $this->successResponse(new PaymentResource($simulator->simulate(
+            $payment, $this->userId(), $request->validated('event_id'), $request->validated('outcome'),
+        )));
     }
 
     /**

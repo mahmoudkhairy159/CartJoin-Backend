@@ -34,6 +34,7 @@ use Modules\Payment\App\Events\ManualCaptureRejected;
 use Modules\Payment\App\Events\PaymentFailed;
 use Modules\Payment\App\Events\PaymentSucceeded;
 use Modules\Payment\App\Exceptions\CurrencyMismatchException;
+use Modules\Payment\App\Gateways\TestPaymobGateway;
 use Modules\Payment\App\Jobs\ProcessPaymentWebhookJob;
 use Modules\Payment\App\Models\Payment;
 use Modules\Payment\App\Models\PaymentEvent;
@@ -207,6 +208,7 @@ class PaymentService extends BaseService implements PaymentInitiatorInterface, P
     public function getActiveMethods(int $tenantId): Collection
     {
         $gateways = $this->gatewayRepository->getActive($tenantId);
+        $gateways->each(fn (PaymentGateway $gateway) => $gateway->setAttribute('is_test_adapter', $gateway->provider === PaymentGatewayProvider::PAYMOB && TestPaymobGateway::enabled()));
         $allowlist = PaymentGatewayProvider::parseAllowlist(
             $this->platformSettings->get('payment_providers_enabled'),
         );
@@ -779,6 +781,7 @@ class PaymentService extends BaseService implements PaymentInitiatorInterface, P
             'amount' => $externalPaymentDue,
             'currency_id' => $invoice->currency_id,
             'status' => PaymentStatus::PENDING,
+            'metadata' => ['is_test' => ($result['is_test'] ?? false) === true, 'redirect_url' => $result['redirect_url']],
         ]);
 
         // Every child order mirrors the invoice's pending payment status.
@@ -788,6 +791,8 @@ class PaymentService extends BaseService implements PaymentInitiatorInterface, P
             status: 'requires_action',
             redirectUrl: $result['redirect_url'],
             gatewayReference: $result['client_secret_reference'],
+            isTest: ($result['is_test'] ?? false) === true,
+            paymentId: (int) $payment->id,
         );
     }
 

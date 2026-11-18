@@ -901,3 +901,13 @@ attribute to child orders on an invoice-level payment (must flow through
 ## Tenancy Ownership (Feature 077)
 
 Gateways, intents, and payments are immutable `T-FIN`; nullable orphan payment events remain quarantined `T?` until mapped from a trusted payment.
+
+## Development payment simulation (18 November 2026)
+
+Set `PAYMENT_TEST_ADAPTER_ENABLED=true` only in local/testing to replace Paymob network calls with the test adapter. New online attempts carry `is_test=true`, a `CJTEST-` intent reference, and a `payment_id` in checkout/pay responses. No card data, external redirect, money collection, or public webhook is involved. Existing real attempts cannot be simulated. Production ignores the flag; the real driver refuses `CJTEST-` refunds so test evidence never becomes a real refund call.
+
+`POST /api/user/v1/payments/{payment}/simulate` requires the customer JWT, independently resolved storefront, buyer ownership, a UUID `event_id`, and `outcome=succeeded|failed`. It accepts only pending test attempts. Identical event retries return the recorded result; changing an event outcome returns 409. A completed attempt cannot change its result. A definitive gateway decline cancels the invoice/orders and releases inventory/tender holds; the customer checks out again with current prices and stock. A retry is offered only for a failed attempt whose invoice and order remain open (for example, an explicitly rejected manual proof), never for a cancelled order. Amount/currency come from the stored payment; the existing state machine updates child orders, intent, and queued invoice/domain reactions. Payment detail/proof access now also has an explicit repository tenant predicate in addition to the model scope.
+
+The customer payments response includes a safe `retry_order_id` for invoice-level attempts, human-readable status/provider labels, currency/invoice number, and `test_actions_available`. The isolated storefront uses these fields for retry, proof state, and local simulation. On retry it sends the documented `payment_gateway` field, not `payment_method`. Numeric legacy frontend statuses remain supported, while current Payment string statuses drive the same buttons and tones.
+
+Customer credit-note listings now include the owning invoice number and currency, with explicit owner and tenant predicates and eager loading. The storefront renders the actual `credit_note_number` and `grand_total` rather than unsupported aliases; these documents indicate issuance, not proof of a cash refund.

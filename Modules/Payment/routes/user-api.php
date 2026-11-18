@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 use Illuminate\Support\Facades\Route;
 use Modules\Payment\App\Http\Controllers\User\PaymentController;
 
@@ -34,6 +36,9 @@ Route::prefix('v1')->name('user-api.')->middleware('auth:user-api')->group(funct
     Route::get('payments/{payment}', [PaymentController::class, 'show'])
         ->whereNumber('payment')
         ->name('payment.show');
+
+    Route::post('payments/{payment}/simulate', [PaymentController::class, 'simulate'])
+        ->whereNumber('payment')->middleware('throttle:30,1')->name('payment.simulate');
 
     Route::post('payments/{payment}/proof', [PaymentController::class, 'proof'])
         ->whereNumber('payment')

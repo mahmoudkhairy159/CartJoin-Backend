@@ -1197,6 +1197,8 @@ class CheckoutService extends BaseService implements CheckoutServiceInterface
             status: $payment->status instanceof \BackedEnum ? (string) $payment->status->value : (string) $payment->status,
             redirectUrl: isset($metadata['redirect_url']) ? (string) $metadata['redirect_url'] : null,
             gatewayReference: $payment->provider_transaction_id !== null ? (string) $payment->provider_transaction_id : null,
+            isTest: ($metadata['is_test'] ?? false) === true,
+            paymentId: (int) $payment->id,
         );
     }
 

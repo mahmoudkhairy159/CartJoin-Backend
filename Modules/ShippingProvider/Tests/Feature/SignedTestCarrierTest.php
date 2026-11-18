@@ -35,7 +35,7 @@ final class SignedTestCarrierTest extends TestCase
     {
         parent::setUp();
         config(['shippingprovider.test_adapter_enabled' => true]);
-        $this->provider = ShippingProvider::create(['code' => 'test', 'name' => 'Test carrier â€” no live shipping', 'status' => 1, 'supports_labels' => 1, 'supports_tracking' => 1]);
+        $this->provider = ShippingProvider::create(['code' => 'test', 'name' => 'Test carrier — no live shipping', 'status' => 1, 'supports_labels' => 1, 'supports_tracking' => 1]);
     }
 
     private function fixture(?string $secret = null): array

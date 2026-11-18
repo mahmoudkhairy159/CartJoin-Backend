@@ -1,6 +1,14 @@
 <?php
 
+declare(strict_types=1);
+
 return [
+    'test' => [
+        'unavailable' => 'Payment simulation is unavailable for this payment.',
+        'invalid' => 'Choose a valid simulation event and outcome.',
+        'conflict' => 'This simulation event already has a different outcome.',
+        'finished' => 'This test payment has already finished. Start a new payment attempt if needed.',
+    ],
 
     'payment-status' => [
         'pending' => 'Pending',

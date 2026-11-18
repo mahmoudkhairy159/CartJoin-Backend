@@ -7,12 +7,15 @@ namespace Modules\Payment\App\Providers;
 use Modules\Invoice\App\Contracts\PaymentInitiatorInterface;
 use Modules\Payment\App\Contracts\PaymentGatewayServiceInterface;
 use Modules\Payment\App\Contracts\PaymentServiceInterface;
+use Modules\Payment\App\Contracts\TestPaymentServiceInterface;
 use Modules\Payment\App\Gateways\BankTransferGateway;
 use Modules\Payment\App\Gateways\CodGateway;
 use Modules\Payment\App\Gateways\PaymobGateway;
 use Modules\Payment\App\Gateways\SystemCreditGateway;
+use Modules\Payment\App\Gateways\TestPaymobGateway;
 use Modules\Payment\App\Services\PaymentGatewayService;
 use Modules\Payment\App\Services\PaymentService;
+use Modules\Payment\App\Services\TestPaymentService;
 use Nwidart\Modules\Support\ModuleServiceProvider;
 
 class PaymentServiceProvider extends ModuleServiceProvider
@@ -81,7 +84,8 @@ class PaymentServiceProvider extends ModuleServiceProvider
         // Per-driver gateway bindings (resolved by "payment-gateway.{code}")
         $this->app->bind('payment-gateway.cod', CodGateway::class);
         $this->app->bind('payment-gateway.bank_transfer', BankTransferGateway::class);
-        $this->app->bind('payment-gateway.paymob', PaymobGateway::class);
+        $this->app->bind('payment-gateway.paymob', fn ($app) => $app->make(TestPaymobGateway::enabled() ? TestPaymobGateway::class : PaymobGateway::class));
+        $this->app->bind(TestPaymentServiceInterface::class, TestPaymentService::class);
         $this->app->bind('payment-gateway.system_credit', SystemCreditGateway::class);
     }
 }

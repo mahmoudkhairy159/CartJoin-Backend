@@ -6,6 +6,7 @@ namespace Modules\Payment\App\Gateways;
 
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Validation\ValidationException;
 use Modules\Payment\App\Contracts\PaymentGatewayInterface;
 use Modules\Payment\App\DTOs\GatewayCapabilities;
 use Modules\Payment\App\DTOs\RefundResult;
@@ -99,6 +100,10 @@ class PaymobGateway implements PaymentGatewayInterface
 
     public function refund(PaymentGateway $gateway, string $providerTransactionId, int $cents, string $idempotencyKey): RefundResult
     {
+        if (str_starts_with($providerTransactionId, 'CJTEST-')) {
+            throw ValidationException::withMessages(['payment' => __('payment::app.test.unavailable')]);
+        }
+
         $config = $gateway->decryptConfig();
 
         $authResponse = Http::asForm()->post('https://egypt.paymob.com/api/auth/tokens', [

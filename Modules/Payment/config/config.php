@@ -1,7 +1,10 @@
 <?php
 
+declare(strict_types=1);
+
 return [
     'name' => 'Payment',
+    'test_adapter_enabled' => env('PAYMENT_TEST_ADAPTER_ENABLED', false),
 
     /*
     |--------------------------------------------------------------------------

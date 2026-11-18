@@ -102,7 +102,8 @@ class InvoiceRepository extends CustomBaseRepository
 
     public function findForUser(int $userId, int $tenantId, int $invoiceId): ?Invoice
     {
-        return Invoice::where('id', $invoiceId)
+        return Invoice::with(['payments.currency'])
+            ->where('id', $invoiceId)
             ->where('tenant_id', $tenantId)
             ->where('user_id', $userId)
             ->first();

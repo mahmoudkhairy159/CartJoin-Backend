@@ -50,9 +50,9 @@ class ShippingProviderService extends BaseService implements ShippingProviderSer
      * Detail-screen aggregates that BaseService::findOneById() has no
      * plumbing for (it supports `with`/`withCount` only).
      *
-     * `shipments` has NO provider_id â€” only a free-text `carrier` column â€”
-     * so the ONLY providerâ†’shipment path is
-     * shipment_labels.provider_id â†’ shipment_labels.shipment_id â†’ shipments.id.
+     * `shipments` has NO provider_id — only a free-text `carrier` column —
+     * so the ONLY provider→shipment path is
+     * shipment_labels.provider_id → shipment_labels.shipment_id → shipments.id.
      * The breakdown therefore counts *labelled* shipments, and the UI copy
      * says so. It is zero-filled across every ShipmentStatus case so the
      * frontend can render a stable row set.
@@ -147,7 +147,7 @@ class ShippingProviderService extends BaseService implements ShippingProviderSer
     }
 
     /**
-     * Resolve a tenant-provider binding or raise a "not found" â€” used by
+     * Resolve a tenant-provider binding or raise a "not found" — used by
      * every cross-tenant-touching method so a missing/wrong-tenant row maps
      * uniformly to a 404 in the controller layer (Principle I).
      *

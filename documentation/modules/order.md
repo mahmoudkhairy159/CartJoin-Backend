@@ -599,9 +599,7 @@ Also reads: `Tenant`, `User`, `Vendor` (`orders.vendor_id` FK, `belongsTo`), `Pr
   `order::app.orders.checkout-success`, `order::app.orders.payment-unavailable` and the
   whole `order::app.checkout.*` group were removed from `Modules/Order/lang/{en,ar}`; they
   now live under `invoice::app.checkout.*`.
-- **`OrderService::failOrder()` leaves `status` untouched** and surfaces as
-  `OrderCancelled` (via `handleCancellation`), not `OrderFailed`; the `OrderFailed` class
-  exists only for Wallet's listener.
+- **`OrderService::failOrder()` cancels unpaid nonterminal orders** and releases inventory/tender holds. It dispatches `OrderCancelled` via `handleCancellation`; when all child orders are cancelled, the unpaid umbrella invoice is cancelled. The customer must check out again rather than retry against released stock. Already paid or terminal orders are preserved.
 - **`refunded_total` / `paid_at` are not on `Order::$fillable`** — Refund and Payment own
   those columns and write them with query-builder updates.
 
