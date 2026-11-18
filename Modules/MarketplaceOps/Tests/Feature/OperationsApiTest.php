@@ -5,9 +5,11 @@ declare(strict_types=1);
 namespace Modules\MarketplaceOps\Tests\Feature;
 
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Modules\Admin\App\Models\Admin;
 use Modules\Admin\App\Models\Role;
+use Modules\Currency\App\Models\Currency;
 use Modules\Tenant\App\Models\Tenant;
 use Modules\TenantAdmin\App\Models\TenantAdmin;
 use Modules\TenantAdmin\App\Models\TenantRole;
@@ -152,6 +154,15 @@ final class OperationsApiTest extends TestCase
             $this->getJson(self::TENANT.'/queues/'.$queue)->assertOk()->assertJsonPath('data.pagination.total', 0);
         }
         $this->getJson(self::TENANT.'/queues/not-a-source')->assertNotFound();
+    }
+
+    public function test_payout_queue_keeps_decimal_money_and_currency_without_bank_or_buyer_data(): void
+    {
+        $currency = Currency::factory()->create(['code' => 'EGP']);
+        DB::table('payouts')->insert(['tenant_id' => $this->tenant->id, 'vendor_id' => $this->vendor->id, 'payout_number' => 'SYNTHETIC-HELD', 'amount' => '25.50', 'currency_id' => $currency->id, 'status' => 3, 'destination_snapshot' => '{"private":"excluded"}', 'proof_reference' => 'excluded-private-proof', 'created_at' => now(), 'updated_at' => now()]);
+        $this->actingAs($this->staff, 'tenant-api')->getJson(self::TENANT.'/queues/payout-exceptions')->assertOk()
+            ->assertJsonPath('data.items.0.amount', '25.50')->assertJsonPath('data.items.0.currency_code', 'EGP')
+            ->assertJsonMissingPath('data.items.0.destination_snapshot')->assertJsonMissingPath('data.items.0.proof_reference')->assertJsonMissingPath('data.items.0.user_id');
     }
 
     public function test_required_evidence_is_policy_specific_and_empty_or_undated_files_do_not_satisfy_expiry_requirements(): void

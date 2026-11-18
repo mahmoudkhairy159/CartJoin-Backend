@@ -114,8 +114,8 @@ final class OperationsQueueRepository extends CustomBaseRepository implements Op
 
     private function payouts(): Builder
     {
-        return DB::table('payouts as payout')->whereIn('payout.status', [3, 5])
-            ->select(['payout.id as queue_id', 'payout.tenant_id', 'payout.vendor_id', 'payout.id as source_id', 'payout.payout_number as reference', 'payout.status', 'payout.amount', 'payout.currency_id', 'payout.updated_at as observed_at']);
+        return DB::table('payouts as payout')->leftJoin('currencies as payout_currency', 'payout_currency.id', '=', 'payout.currency_id')->whereIn('payout.status', [3, 5])
+            ->select(['payout.id as queue_id', 'payout.tenant_id', 'payout.vendor_id', 'payout.id as source_id', 'payout.payout_number as reference', 'payout.status', 'payout.amount', 'payout.currency_id', 'payout_currency.code as currency_code', 'payout.updated_at as observed_at']);
     }
 
     private function scope(Builder $query, OperationsContext $context, string $owner): Builder

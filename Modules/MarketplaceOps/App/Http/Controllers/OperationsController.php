@@ -16,6 +16,7 @@ use Modules\MarketplaceOps\App\DTOs\OperationsContext;
 use Modules\MarketplaceOps\App\Enums\OperationsActorType;
 use Modules\MarketplaceOps\App\Exceptions\OperationsException;
 use Modules\MarketplaceOps\App\Http\Requests\OperationsRequest;
+use Modules\MarketplaceOps\App\Http\Resources\OperationsQueueResource;
 use Modules\MarketplaceOps\App\Http\Resources\ServiceCaseEventResource;
 use Modules\MarketplaceOps\App\Http\Resources\ServiceCaseResource;
 use Modules\MarketplaceOps\App\Http\Resources\ServicePolicyResource;
@@ -51,7 +52,7 @@ abstract class OperationsController extends Controller
         return $this->execute(function () use ($request, $key): array {
             $page = $this->service->queue($this->context(), $key, (int) $request->validated('per_page', 15));
 
-            return ['items' => $page->items(), 'pagination' => ['current_page' => $page->currentPage(), 'last_page' => $page->lastPage(), 'per_page' => $page->perPage(), 'total' => $page->total()],
+            return ['items' => OperationsQueueResource::collection($page->items()), 'pagination' => ['current_page' => $page->currentPage(), 'last_page' => $page->lastPage(), 'per_page' => $page->perPage(), 'total' => $page->total()],
                 'generated_at' => now()->toIso8601String(), 'source' => $key];
         });
     }
