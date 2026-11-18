@@ -9,6 +9,7 @@ use Modules\Admin\App\Models\Admin;
 use Modules\Admin\App\Models\Role;
 use Modules\Product\App\Enums\ProductStatus;
 use Modules\Product\App\Enums\ProductType;
+use Modules\Product\App\Enums\WeightUnit;
 use Modules\Product\App\Models\Product;
 use Modules\Product\App\Models\ProductTranslation;
 use Modules\Settings\App\Contracts\PlatformSettingServiceInterface;
@@ -172,11 +173,13 @@ class ProductControllerTest extends TestCase
 
     public function test_admin_show_returns_product(): void
     {
+        $this->productA->update(['weight_unit' => WeightUnit::LB]);
         $response = $this->actingAs($this->admin, 'admin-api')
             ->getJson('/api/admin/v1/product/products/'.$this->productA->id);
 
         $response->assertOk();
         $response->assertJsonPath('data.id', $this->productA->id);
+        $response->assertJsonPath('data.weight_unit', WeightUnit::LB->value);
         $response->assertJsonPath('data.translations.en.name', 'Tenant A Product');
         $response->assertJsonPath(
             'data.translations.en.description',

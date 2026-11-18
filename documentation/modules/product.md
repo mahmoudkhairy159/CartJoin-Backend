@@ -39,6 +39,8 @@ independent of the immutable review workflow below.
 Backend implementation is in development; dashboard and client-guide integration
 is being completed. Product owns immutable `product_review_events` and a positive
 `review_revision` on each product. No migration fabricates legacy approvals.
+Admin and tenant product responses include the stored nullable `weight_unit`;
+edit forms must preserve it rather than silently replacing it with a default.
 
 Staff reads use `GET /api/{admin|tenant}/v1/product/products/{id}/review` and
 `/review/events?before_id=...`. Vendor reads use the equivalent vendor path and

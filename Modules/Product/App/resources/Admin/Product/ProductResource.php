@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Modules\Product\App\resources\Admin\Product;
 
 use Illuminate\Http\Resources\Json\JsonResource;
@@ -21,6 +23,7 @@ class ProductResource extends JsonResource
             'slug' => $this->slug,
             'image_url' => $this->image_url,
             'is_featured' => (bool) $this->is_featured,
+            'weight_unit' => $this->weight_unit?->value,
             'published_at' => $this->published_at?->toIso8601String(),
             'created_at' => $this->created_at?->toIso8601String(),
             'updated_at' => $this->updated_at?->toIso8601String(),
