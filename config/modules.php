@@ -129,6 +129,7 @@ return [
 
             // ---- Layer 1: depend on Area/Currency ----
             'Tenant',      // tenants -> Currency, Area; tenant_* tables
+            'TenantAdmin', // tenant roles/admins and their export/notification tables
 
             // ---- Layer 2: depend on Admin/Tenant ----
             'Core',        // tags -> admins; import/export -> tenants
@@ -198,6 +199,9 @@ return [
             'Dashboard',            // no migrations
             'AuditLog',             // no FK deps beyond base
             'RecommendationEngine', // no migrations
+
+            // ---- Layer 13: platform billing and operational orchestration ----
+            'Subscription', // versioned plans, billing, merchant provisioning
         ],
 
         /*
