@@ -36,6 +36,8 @@ notifications when available stock drops below a configured threshold.
 
 ## Services & Contracts
 
+`CheckoutStockReadInterface::available(tenantId, variantId, quantity)` exposes read-only current availability for reminder eligibility. It requires the exact resolved tenant and owned variant/product, selects the oldest active inventory location by ID (any location type, matching `InventoryService::getDefaultLocation`), and checks that location's `on_hand - reserved` against a positive integer quantity. Missing location/balance, invalid inputs and inconsistent ownership return false. Secondary/inactive stock is never substituted or summed. The read creates no default location, balance, reservation or movement. It is not a stock guarantee: checkout must still reserve atomically and revalidate current availability.
+
 | Interface | Implementation |
 |---|---|
 | `InventoryServiceInterface` | `InventoryService` |

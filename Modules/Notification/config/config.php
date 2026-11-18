@@ -13,6 +13,7 @@ use Modules\VendorAdmin\App\Models\VendorAdmin;
 
 return [
     'name' => 'Notification',
+    'marketing_test_enabled' => env('NOTIFICATION_MARKETING_TEST_ENABLED', false),
     'test_sms_enabled' => env('NOTIFICATION_TEST_SMS_ENABLED', env('APP_ENV') === 'local'),
     'user_model' => User::class,
 

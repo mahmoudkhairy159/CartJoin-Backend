@@ -230,3 +230,9 @@ The canonical commerce policy and versioned subscription entitlements now apply 
 Use `PUT cart/from-orders/{orderId}` to restore the quantities from a seller order to the current buyer's basket in that store. The transaction validates publication, current checkout-location inventory and active variants, applies current prices and rolls back if any requested addition is unavailable. Repeating the request keeps the larger existing line quantity.
 
 Guest tracking uses the order number, original shipping phone, and a short-lived OTP scoped to guest tracking. Requests are rate limited. Customers with claimed purchases use their authenticated orders. See the storefront section of [the API reference](../api-reference.md).
+
+### Bounded consent-aware reminder test pilot
+
+Cart now owns the default-off recovery action facts, immutable episode ledger, tenant-aware scan/delivery jobs and reasoned operator retry. New signed-in cart writes are observed only while `CART_RECOVERY_ENABLED=true`; reads/recalculation do not create activity and existing carts are not backfilled. Delivery rechecks current tenant/purpose/channel consent, explicit SMS phone verification, store/account/local relationship, sales/maintenance/vendor/stock eligibility, current cart and later tenant order attempts. It never uses first-registration `users.tenant_id` as purchase ownership.
+
+`GET /api/tenant/v1/cart-recovery` requires `cart-recovery.show`; `POST /api/tenant/v1/cart-recovery/{work}/retry` requires `cart-recovery.retry` and a 3–500-character reason. Wrong-tenant work is 404. A failed episode may be retried only within its original 24-hour deadline and three-attempt budget. Only the separately flagged local/testing Notification adapter can accept it; no live campaigns or conversion/revenue claims are implemented. See [the pilot contract and acceptance coverage](../planning/30-cart-recovery-test-pilot.md).

@@ -9,11 +9,14 @@ use Illuminate\Support\Facades\Blade;
 use Illuminate\Support\ServiceProvider;
 use Modules\Notification\App\Console\ReadTestSmsCommand;
 use Modules\Notification\App\Contracts\CustomerMarketingConsentInterface;
+use Modules\Notification\App\Contracts\MarketingTestTransportInterface;
 use Modules\Notification\App\Contracts\NotificationServiceInterface;
 use Modules\Notification\App\Contracts\SmsTransportInterface;
+use Modules\Notification\App\Jobs\ExpireMarketingTestPayloads;
 use Modules\Notification\App\Models\Notification;
 use Modules\Notification\App\Services\CustomerMarketingConsentService;
 use Modules\Notification\App\Services\NotificationService;
+use Modules\Notification\App\Services\Transports\MarketingTestTransport;
 use Modules\Notification\App\Services\Transports\TestSmsTransport;
 use Modules\Notification\App\Services\Transports\UnavailableSmsTransport;
 use Nwidart\Modules\Traits\PathNamespace;
@@ -46,6 +49,7 @@ class NotificationServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
+        $this->app->bind(MarketingTestTransportInterface::class, MarketingTestTransport::class);
         $this->app->bind(CustomerMarketingConsentInterface::class, CustomerMarketingConsentService::class);
         $this->app->register(EventServiceProvider::class);
         $this->app->register(RouteServiceProvider::class);
@@ -77,6 +81,7 @@ class NotificationServiceProvider extends ServiceProvider
     protected function registerCommandSchedules(): void
     {
         $this->callAfterResolving(Schedule::class, static function (Schedule $schedule): void {
+            $schedule->job(new ExpireMarketingTestPayloads)->hourly();
             $schedule->command('model:prune', ['--model' => [Notification::class]])
                 ->daily()
                 ->withoutOverlapping();

@@ -7,9 +7,12 @@ namespace Modules\Cart\App\Providers;
 use App\Jobs\Tenancy\FanOutTenantsJob;
 use Illuminate\Console\Scheduling\Schedule;
 use Modules\Cart\App\Contracts\CartContextInterface;
+use Modules\Cart\App\Contracts\CartRecoveryInterface;
 use Modules\Cart\App\Contracts\CartServiceInterface;
 use Modules\Cart\App\Contracts\GuestShoppingServiceInterface;
 use Modules\Cart\App\Jobs\ExpireCartsJob;
+use Modules\Cart\App\Jobs\ScanCartRecovery;
+use Modules\Cart\App\Services\CartRecoveryService;
 use Modules\Cart\App\Services\CartService;
 use Modules\Cart\App\Services\GuestShoppingService;
 use Nwidart\Modules\Support\ModuleServiceProvider;
@@ -51,6 +54,7 @@ class CartServiceProvider extends ModuleServiceProvider
         parent::register();
 
         $this->registerServices();
+        $this->mergeConfigFrom(module_path($this->name, 'config/tenant_acl.php'), 'tenant-acl');
     }
 
     /**
@@ -63,6 +67,7 @@ class CartServiceProvider extends ModuleServiceProvider
      */
     protected function registerServices(): void
     {
+        $this->app->bind(CartRecoveryInterface::class, CartRecoveryService::class);
         $this->app->bind(GuestShoppingServiceInterface::class, GuestShoppingService::class);
         $this->app->bind(CartServiceInterface::class, CartService::class);
         $this->app->bind(CartContextInterface::class, CartService::class);
@@ -74,6 +79,8 @@ class CartServiceProvider extends ModuleServiceProvider
      */
     protected function configureSchedules(Schedule $schedule): void
     {
+        $schedule->job(new FanOutTenantsJob(ScanCartRecovery::class))->everyFiveMinutes()
+            ->when(fn () => (bool) config('cart.recovery_enabled', false));
         $schedule->job(new FanOutTenantsJob(ExpireCartsJob::class))->everyFifteenMinutes();
     }
 }

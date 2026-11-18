@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Cart\App\Services;
 
+use App\Contracts\Tenancy\TenantContextInterface;
 use Illuminate\Contracts\Container\BindingResolutionException;
 use Illuminate\Contracts\Container\Container;
 use Illuminate\Database\QueryException;
@@ -11,6 +12,7 @@ use Illuminate\Support\Facades\DB;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
 use Modules\BaseModule\App\Services\BaseService;
 use Modules\Cart\App\Contracts\CartContextInterface;
+use Modules\Cart\App\Contracts\CartRecoveryInterface;
 use Modules\Cart\App\Contracts\CartServiceInterface;
 use Modules\Cart\App\Contracts\CouponEligibilityInterface;
 use Modules\Cart\App\Contracts\ShippingEstimatorInterface;
@@ -36,6 +38,8 @@ use Modules\Tenant\App\Contracts\CommercePolicyInterface;
 
 class CartService extends BaseService implements CartContextInterface, CartServiceInterface
 {
+    private ?int $observedMutationCart = null;
+
     /**
      * Result of the most recent addItem() call. Read once by the controller
      * via consumeAddResult() to pick 201 vs 200 and attach clamping metadata.
@@ -56,6 +60,84 @@ class CartService extends BaseService implements CartContextInterface, CartServi
         protected readonly CurrencyServiceInterface $currencyService,
         protected readonly Container $container,
     ) {}
+
+    /** Serialize actual buyer writes with checkout and recovery; reads never call this hook. */
+    private function buyerMutation(Cart $cart, callable $mutation): mixed
+    {
+        if (! config('cart.recovery_enabled', false)) {
+            return $mutation();
+        }
+        if ($this->observedMutationCart === (int) $cart->id) {
+            return $mutation();
+        }
+        abort_unless(app(TenantContextInterface::class)->id() === (int) $cart->tenant_id, 404);
+
+        return DB::transaction(function () use ($cart, $mutation) {
+            DB::table('tenants')->where('id', $cart->tenant_id)->lockForUpdate()->firstOrFail();
+            Cart::query()->where('tenant_id', $cart->tenant_id)->whereKey($cart->id)->lockForUpdate()->firstOrFail();
+            $cart->refresh();
+            $this->observedMutationCart = (int) $cart->id;
+            try {
+                $result = $mutation();
+            } finally {
+                $this->observedMutationCart = null;
+            }
+            $this->container->make(CartRecoveryInterface::class)
+                ->observeAction((int) $cart->tenant_id, (int) $cart->id, (int) $cart->user_id);
+
+            return $result;
+        }, 3);
+    }
+
+    public function repeatOrder(Cart $cart, int $orderId): Cart
+    {
+        return $this->buyerMutation($cart, fn () => $this->performRepeatOrder($cart, $orderId));
+    }
+
+    public function addItem(Cart $cart, int $variantId, int $qty = 1): mixed
+    {
+        return $this->buyerMutation($cart, fn () => $this->performAddItem($cart, $variantId, $qty));
+    }
+
+    public function updateItem(CartItem $item, int $qty): ?CartItem
+    {
+        return $this->buyerMutation($item->cart()->firstOrFail(), fn () => $this->performUpdateItem($item->refresh(), $qty));
+    }
+
+    public function removeItem(CartItem $item): bool
+    {
+        return $this->buyerMutation($item->cart()->firstOrFail(), fn () => $this->performRemoveItem($item->refresh()));
+    }
+
+    public function applyCoupon(Cart $cart, string $code): Cart
+    {
+        return $this->buyerMutation($cart, fn () => $this->performApplyCoupon($cart, $code));
+    }
+
+    public function removeCoupon(Cart $cart): Cart
+    {
+        return $this->buyerMutation($cart, fn () => $this->performRemoveCoupon($cart));
+    }
+
+    public function applyGiftCard(Cart $cart, string $rawCode, string $requestedAmount): array
+    {
+        return $this->buyerMutation($cart, fn () => $this->performApplyGiftCard($cart, $rawCode, $requestedAmount));
+    }
+
+    public function removeGiftCard(Cart $cart, int $applicationId): void
+    {
+        $this->buyerMutation($cart, fn () => $this->performRemoveGiftCard($cart, $applicationId));
+    }
+
+    public function applyLoyalty(Cart $cart, int $pointsRequested, string $idempotencyKey, string $policyChecksum): array
+    {
+        return $this->buyerMutation($cart, fn () => $this->performApplyLoyalty($cart, $pointsRequested, $idempotencyKey, $policyChecksum));
+    }
+
+    public function removeLoyalty(Cart $cart): void
+    {
+        $this->buyerMutation($cart, fn () => $this->performRemoveLoyalty($cart));
+    }
 
     protected function getRepository(): CustomBaseRepository
     {
@@ -320,7 +402,7 @@ class CartService extends BaseService implements CartContextInterface, CartServi
     // Items — add / update / remove
     // ---------------------------------------------------------------------
 
-    public function repeatOrder(Cart $cart, int $orderId): Cart
+    protected function performRepeatOrder(Cart $cart, int $orderId): Cart
     {
         return DB::transaction(function () use ($cart, $orderId) {
             $locked = Cart::query()->where('tenant_id', $cart->tenant_id)->where('user_id', $cart->user_id)
@@ -346,7 +428,7 @@ class CartService extends BaseService implements CartContextInterface, CartServi
         }, 3);
     }
 
-    public function addItem(Cart $cart, int $variantId, int $qty = 1): mixed
+    protected function performAddItem(Cart $cart, int $variantId, int $qty = 1): mixed
     {
         $this->assertNewSalesAllowed((int) $cart->tenant_id);
         $qty = max(1, (int) $qty);
@@ -454,7 +536,7 @@ class CartService extends BaseService implements CartContextInterface, CartServi
         return $item->fresh(['variant.product', 'variant.image']);
     }
 
-    public function updateItem(CartItem $item, int $qty): ?CartItem
+    protected function performUpdateItem(CartItem $item, int $qty): ?CartItem
     {
         $qty = (int) $qty;
         if ($qty > (int) $item->quantity) {
@@ -501,7 +583,7 @@ class CartService extends BaseService implements CartContextInterface, CartServi
         return $item->fresh(['variant.product', 'variant.image']);
     }
 
-    public function removeItem(CartItem $item): bool
+    protected function performRemoveItem(CartItem $item): bool
     {
         $cart = $item->cart()->first();
 
@@ -583,7 +665,7 @@ class CartService extends BaseService implements CartContextInterface, CartServi
     // Coupon (lazy port)
     // ---------------------------------------------------------------------
 
-    public function applyCoupon(Cart $cart, string $code): Cart
+    protected function performApplyCoupon(Cart $cart, string $code): Cart
     {
         $service = $this->resolveCoupon();
 
@@ -603,7 +685,7 @@ class CartService extends BaseService implements CartContextInterface, CartServi
         return $this->recalculate($cart);
     }
 
-    public function removeCoupon(Cart $cart): Cart
+    protected function performRemoveCoupon(Cart $cart): Cart
     {
         // If a coupon is already absent, recalculate and return.
         if ($cart->coupon_id === null && $cart->coupon_code === null) {
@@ -621,12 +703,12 @@ class CartService extends BaseService implements CartContextInterface, CartServi
         return $this->recalculate($cart);
     }
 
-    public function applyGiftCard(Cart $cart, string $rawCode, string $requestedAmount): array
+    protected function performApplyGiftCard(Cart $cart, string $rawCode, string $requestedAmount): array
     {
         return $this->container->make(GiftCardCheckoutInterface::class)->applyToCart((int) $cart->tenant_id, (int) $cart->user_id, (int) $cart->id, (int) $cart->currency_id, $rawCode, $requestedAmount);
     }
 
-    public function removeGiftCard(Cart $cart, int $applicationId): void
+    protected function performRemoveGiftCard(Cart $cart, int $applicationId): void
     {
         $this->container->make(GiftCardCheckoutInterface::class)->removeFromCart((int) $cart->tenant_id, (int) $cart->user_id, (int) $cart->id, $applicationId);
     }
@@ -647,7 +729,7 @@ class CartService extends BaseService implements CartContextInterface, CartServi
             ->toArray();
     }
 
-    public function applyLoyalty(Cart $cart, int $pointsRequested, string $idempotencyKey, string $policyChecksum): array
+    protected function performApplyLoyalty(Cart $cart, int $pointsRequested, string $idempotencyKey, string $policyChecksum): array
     {
         $cart = $this->recalculate($cart);
         $result = $this->container->make(LoyaltyCheckoutInterface::class)
@@ -659,7 +741,7 @@ class CartService extends BaseService implements CartContextInterface, CartServi
         return $result->toArray();
     }
 
-    public function removeLoyalty(Cart $cart): void
+    protected function performRemoveLoyalty(Cart $cart): void
     {
         $this->container->make(LoyaltyCheckoutInterface::class)
             ->releaseCart((int) $cart->tenant_id, (int) $cart->id, 'cart-remove:'.((int) $cart->id).':'.$cart->updated_at->timestamp);

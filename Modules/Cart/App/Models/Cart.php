@@ -41,6 +41,9 @@ class Cart extends Model
     ];
 
     protected $casts = [
+        'buyer_action_revision' => 'integer',
+        'buyer_action_at' => 'immutable_datetime',
+        'buyer_action_is_test' => 'boolean',
         'coupon_discount' => 'decimal:2',
         'subtotal' => 'decimal:2',
         'discount_total' => 'decimal:2',
