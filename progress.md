@@ -15,8 +15,9 @@ MarketplaceOps129 tests434 assertions. Final localized-label/blank-evidence
 checks12 tests63 assertions pass; MySQL locked evidence/queue reads pass.
 Local EN/AR browser attempts on synthetic draft27 were
 blocked with actionable translated messages; reload confirmed Draft/unpublished.
-Two captures and a fourth tenant tour step are being added. No real offer was
-published. Rejection receipts, publisher/import permission hardening, material
+Docs26aa34b adds two captures and a fourth tenant tour step; both revised40s
+clips played to completion with correct captions. No real offer was published.
+Planning23 defines the next review boundary. Rejection receipts, publisher/import permission hardening, material
 vendor edit review, carrier lifecycle, metrics, growth and discovery remain open.
 
 ## 18 November — operations dashboards and evidence hardening

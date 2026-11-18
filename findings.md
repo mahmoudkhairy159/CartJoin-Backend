@@ -1,5 +1,40 @@
 # Implementation findings
 
+## Current checkpoint — 18 November
+
+Published: backendd081101b, adminc90cb93, tenant3c983a6, vendor86a1063,
+clientdocs26aa34b. Admin read-only in-repository backend checkout is updated to
+d081101b via fast-forward origin/master; its local branch still has the old
+codex/store-marketplace-foundation name. Plain git pull follows that old branch,
+so explicitly fast-forward origin/master when refreshing it. Preserve its files.
+
+MarketplaceOps policies, acceptance, cases/review/appeal/assignment and queues
+are implemented. New vendor publication gate is a Product-owned lazy port;
+Product's bindIf cannot overwrite the MarketplaceOps implementation. New
+activation/republication checks exact current acceptance and required approved,
+nonblank, unexpired/datetime-required evidence. Existing servicing/drafts/stock/
+unpublish remain available.53 earlier target-hardening tests plus Product+
+MarketplaceOps129 tests434 assertions and final locale/evidence12 tests63 pass.
+Order62 tests177 assertions passed; MySQL queries verified read-only.
+
+Important next gaps discovered in live source: tenant publish/unpublish checks
+catalog.products.update although catalog.products.publish exists. Generic
+create/update/import can activate. Vendor material edits of active offers can
+replace reviewed content; there is no actual rejection receipt/status. Selected
+next implementation is documented in planning23; no receipt schema/API is built.
+Carrier webhooks update Shipment directly, omit ShipmentStatusChanged, and
+numeric status ordering alone is insufficient for order lifecycle. Shipment
+has no line-allocation model or explicit packing-complete seal: all current
+parcels alone cannot prove an entire order is represented. Do not auto-deliver
+an order or release money merely because one parcel/label changes. A safe
+fulfillment plan/finalization contract is needed before carrier→order automation.
+
+Clientdocs232 pages28 diagrams78 tours86 MP4s,47 guides/language,194 mapped
+frontend routes. Six localized Ops clips played to completion; tenant/vendor40s,
+admin30s. Synthetic policy/case1 and draftProduct27 exist only in previewSQLite.
+Draft27 remains unpublished after both EN/AR blocked UI attempts. Provider, pilot
+and live deployment remain separate; consent, discovery and full roadmap pending.
+
 - Backend starts on master with unrelated untracked bun.lock; preserve it.
 - Existing User has BelongsToCurrentTenant, and user auth credentials include tenant_id. A safe centralization needs every consumer reviewed; removing one scope is insufficient.
 - Historical memory files lag live code. Live code includes phone-first and guest checkout changes from 17 November 2026.

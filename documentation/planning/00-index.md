@@ -37,6 +37,8 @@ E-Commerce platform.
 | 19 | [User Retention & Search](19-customer-retention-search.md) | Abandoned cart, price alerts, user groups, Scout+Meilisearch, outbound webhooks |
 | 20 | [Multi-Currency & i18n](20-multi-currency-internationalization.md) | Currency conversion, exchange rates, RTL, locale switching, subscriptions |
 | 21 | [Platform Operations](21-platform-operations.md) | Audit log, media library, feature flags, async job tracker |
+| 22 | [Marketplace Operations](22-marketplace-operations.md) | Versioned service policies, case/appeal fairness, evidence queues and producer boundaries |
+| 23 | [Product Publication Review](23-product-publication-review.md) | Next implementation: durable moderation receipts, real publication permissions and material-edit review |
 
 ## Quick Reference
 
