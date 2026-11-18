@@ -2,6 +2,34 @@
 
 Date: 17 November 2026. Product roadmap: CartJoin-Client-Docs `/docs/en/roadmap` and `/docs/ar/roadmap`.
 
+## Current checkpoint — 18 November 2026
+
+The historical sections below describe earlier checkpoints. Central identity,
+canonical mode/entitlement checks, versioned test billing and assisted merchant
+onboarding are implemented in development. The private platform frontend offers
+packages and applications. Guarded payment, shipping and SMS test adapters are
+implemented; provider activation and live deployment remain separate.
+
+MarketplaceOps now implements immutable bilingual policies/acceptances, frozen
+dispatch evidence, revisioned cases, manual review, vendor reply/appeal, owner
+assignment and seven metadata-only queues. Tenant3c983a6, vendor86a1063 and
+adminc90cb93 are published with EN/AR browser verification. Admin55 focused and
+related regression tests pass. New bilingual client guidance has25 screenshots,
+3 interactive tours and6 captioned30–40s screenshot clips with completed playback.
+
+Target hardening: completed late dispatch clears actionable work without erasing
+evidence or closing cases; cancellation actors must belong to the order's
+store/vendor/buyer; customer signup origin never controls attribution. Reconciliation
+queues missing or changed durable evidence in batches up to200, including delayed
+backdated history, instead of requeueing unchanged settled orders. MarketplaceOps
+51 tests230 assertions plus2 final tests9 assertions pass; relevant Order regression
+62 tests177 assertions passes. Development MySQL queue/reconciliation reads pass.
+
+Still active: publication eligibility/rejection receipts, carrier-to-whole-order
+lifecycle integration, explicit performance cohorts/metrics, consent-aware growth,
+platform completion and opt-in discovery/customer-only purchase aggregation.
+No full-roadmap completion or live release is claimed.
+
 ## Confirmed product boundary
 
 Customers will be centralized: one credential account usable at every tenant without repeated registration. The central customer's `tenant_id` records first registration source for statistics only. Active storefront context and commerce ownership are independent. Central customer login is implemented in development; commerce remains store-private.

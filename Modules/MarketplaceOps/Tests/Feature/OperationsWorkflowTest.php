@@ -11,6 +11,7 @@ use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
@@ -18,10 +19,13 @@ use Modules\MarketplaceOps\App\DTOs\OperationsContext;
 use Modules\MarketplaceOps\App\Enums\OperationsActorType;
 use Modules\MarketplaceOps\App\Enums\ServiceCaseStatus;
 use Modules\MarketplaceOps\App\Exceptions\OperationsException;
+use Modules\MarketplaceOps\App\Jobs\ProjectOrderTarget;
 use Modules\MarketplaceOps\App\Models\PolicyAcceptance;
 use Modules\MarketplaceOps\App\Models\ServiceCase;
 use Modules\MarketplaceOps\App\Models\ServiceCaseEvent;
 use Modules\MarketplaceOps\App\Models\ServicePolicy;
+use Modules\MarketplaceOps\App\Repositories\OperationsQueueRepository;
+use Modules\MarketplaceOps\App\Repositories\ServiceTargetRepository;
 use Modules\MarketplaceOps\App\Services\OperationsService;
 use Modules\MarketplaceOps\App\Services\ServiceTargetProjector;
 use Modules\Order\App\Models\Order;
@@ -149,10 +153,12 @@ final class OperationsWorkflowTest extends TestCase
 
     public function test_dispatch_evidence_uses_observed_history_and_cancellation_does_not_imply_vendor_fault(): void
     {
+        $buyer = User::factory()->create(['tenant_id' => $this->tenant->id]);
         $order = $this->confirmedOrder('2026-11-18 10:00:00');
+        $order->update(['user_id' => $buyer->id]);
         DB::table('order_status_history')->insert([
             ['tenant_id' => $this->tenant->id, 'order_id' => $order->id, 'from_status' => 'processing', 'to_status' => 'shipped', 'created_at' => '2026-11-18 12:00:00', 'changed_by_type' => null, 'changed_by_id' => null],
-            ['tenant_id' => $this->tenant->id, 'order_id' => $order->id, 'from_status' => 'shipped', 'to_status' => 'cancelled', 'created_at' => '2026-11-18 13:00:00', 'changed_by_type' => User::class, 'changed_by_id' => 8],
+            ['tenant_id' => $this->tenant->id, 'order_id' => $order->id, 'from_status' => 'shipped', 'to_status' => 'cancelled', 'created_at' => '2026-11-18 13:00:00', 'changed_by_type' => User::class, 'changed_by_id' => $buyer->id],
         ]);
         $target = app(ServiceTargetProjector::class)->project($this->tenant->id, $order->id);
         self::assertSame('2026-11-18 12:00:00', $target->dispatched_at->format('Y-m-d H:i:s'));
@@ -160,10 +166,124 @@ final class OperationsWorkflowTest extends TestCase
         self::assertSame(OperationsActorType::CUSTOMER, $target->cancellation_actor_type);
     }
 
+    public function test_cancellation_attribution_rejects_foreign_staff_and_unrelated_customers(): void
+    {
+        $otherTenant = Tenant::factory()->create();
+        $otherStaff = app(TenantContextInterface::class)->run($otherTenant, Surface::TENANT_ADMIN, Origin::UNIT_OF_WORK, function () use ($otherTenant): TenantAdmin {
+            $role = TenantRole::create(['tenant_id' => $otherTenant->id, 'permission_type' => 1]);
+
+            return TenantAdmin::create(['tenant_id' => $otherTenant->id, 'role_id' => $role->id, 'name' => 'Other store reviewer', 'username' => 'other-reviewer', 'email' => 'other-reviewer@example.test', 'phone' => '+201100000009', 'password' => 'Secret-1!', 'is_active' => 1]);
+        });
+        $unrelated = User::factory()->create(['tenant_id' => $this->tenant->id]);
+        foreach ([[TenantAdmin::class, $otherStaff->id], [User::class, $unrelated->id], [VendorAdmin::class, $this->seller->actorId + 1000]] as [$type, $id]) {
+            $buyer = User::factory()->create(['tenant_id' => $this->tenant->id]);
+            $order = $this->confirmedOrder('2026-11-18 10:00:00');
+            $order->update(['user_id' => $buyer->id]);
+            DB::table('order_status_history')->insert(['tenant_id' => $this->tenant->id, 'order_id' => $order->id, 'from_status' => 'confirmed', 'to_status' => 'cancelled', 'created_at' => '2026-11-18 11:00:00', 'changed_by_type' => $type, 'changed_by_id' => $id]);
+            $target = app(ServiceTargetProjector::class)->project($this->tenant->id, $order->id);
+            self::assertSame(OperationsActorType::UNKNOWN, $target->cancellation_actor_type);
+            self::assertNull($target->cancellation_actor_id);
+        }
+    }
+
+    public function test_global_customer_cancellation_is_verified_by_purchase_not_signup_origin(): void
+    {
+        $origin = Tenant::factory()->create();
+        $buyer = User::factory()->create(['tenant_id' => $origin->id]);
+        $order = $this->confirmedOrder('2026-11-18 10:00:00');
+        $order->update(['user_id' => $buyer->id]);
+        DB::table('order_status_history')->insert(['tenant_id' => $this->tenant->id, 'order_id' => $order->id, 'from_status' => 'confirmed', 'to_status' => 'cancelled', 'created_at' => '2026-11-18 11:00:00', 'changed_by_type' => User::class, 'changed_by_id' => $buyer->id]);
+        $target = app(ServiceTargetProjector::class)->project($this->tenant->id, $order->id);
+        self::assertSame(OperationsActorType::CUSTOMER, $target->cancellation_actor_type);
+        self::assertSame($buyer->id, $target->cancellation_actor_id);
+        self::assertSame($origin->id, $buyer->fresh()->tenant_id);
+    }
+
+    public function test_cancellation_preserves_verified_store_and_vendor_actors_but_rejects_another_organization(): void
+    {
+        $foreignVendor = Vendor::create(['slug' => 'foreign-operations-seller', 'email' => 'foreign-seller@example.test', 'phone' => '+201200000099', 'is_active' => 1]);
+        $foreignRole = VendorRole::create(['vendor_id' => $foreignVendor->id, 'permission_type' => VendorRole::PERMISSION_TYPE_ALL]);
+        $foreignStaff = VendorAdmin::create(['vendor_id' => $foreignVendor->id, 'role_id' => $foreignRole->id, 'name' => 'Other vendor reviewer', 'email' => 'foreign-vendor-staff@example.test', 'phone' => '+201400000099', 'password' => 'Secret-1!', 'is_active' => 1]);
+        foreach ([[TenantAdmin::class, $this->staff->actorId, OperationsActorType::TENANT], [VendorAdmin::class, $this->seller->actorId, OperationsActorType::VENDOR], [VendorAdmin::class, $foreignStaff->id, OperationsActorType::UNKNOWN]] as [$type, $id, $expected]) {
+            $order = $this->confirmedOrder('2026-11-18 10:00:00');
+            DB::table('order_status_history')->insert(['tenant_id' => $this->tenant->id, 'order_id' => $order->id, 'from_status' => 'confirmed', 'to_status' => 'cancelled', 'created_at' => '2026-11-18 11:00:00', 'changed_by_type' => $type, 'changed_by_id' => $id]);
+            $target = app(ServiceTargetProjector::class)->project($this->tenant->id, $order->id);
+            self::assertSame($expected, $target->cancellation_actor_type);
+            self::assertSame($expected === OperationsActorType::UNKNOWN ? null : $id, $target->cancellation_actor_id);
+        }
+    }
+
+    public function test_dispatch_queue_clears_completed_late_work_without_erasing_history_or_closing_a_case(): void
+    {
+        $this->travelTo(Carbon::parse('2026-11-18 08:00:00', 'UTC'));
+        $policy = $this->service->publishPolicy($this->staff, $this->policy(['dispatch_hours' => 1]));
+        $this->service->acceptPolicy($this->seller, $policy->id, $policy->policy_hash);
+        $order = $this->confirmedOrder('2026-11-18 09:00:00');
+        $projector = app(ServiceTargetProjector::class);
+        $target = $projector->project($this->tenant->id, $order->id);
+        $this->travelTo(now()->addHours(3));
+        $queues = app(OperationsQueueRepository::class);
+        self::assertSame(1, $queues->queue($this->staff, 'late-dispatch')->total());
+        $case = $this->service->openCase($this->staff, $this->opening(['kind' => 1, 'source_id' => $order->id]));
+        DB::table('order_status_history')->insert(['tenant_id' => $this->tenant->id, 'order_id' => $order->id, 'from_status' => 'confirmed', 'to_status' => 'shipped', 'created_at' => '2026-11-18 11:00:00']);
+        $projector->project($this->tenant->id, $order->id);
+        self::assertSame(0, $queues->queue($this->staff, 'late-dispatch')->total());
+        self::assertSame('2026-11-18 11:00:00', $target->fresh()->dispatched_at->format('Y-m-d H:i:s'));
+        self::assertSame('2026-11-18 10:00:00', $target->fresh()->dispatch_due_at->format('Y-m-d H:i:s'));
+        self::assertSame(ServiceCaseStatus::OPEN, $case->fresh()->status);
+        $this->travelBack();
+    }
+
     public function test_target_projector_cannot_read_another_store_order(): void
     {
         $order = $this->confirmedOrder('2026-11-18 10:00:00');
         self::assertNull(app(ServiceTargetProjector::class)->project($this->tenant->id + 100, $order->id));
+    }
+
+    public function test_reconciliation_only_selects_missing_or_changed_durable_evidence(): void
+    {
+        $repository = app(ServiceTargetRepository::class);
+        $projector = app(ServiceTargetProjector::class);
+        $order = $this->confirmedOrder('2026-11-18 10:00:00');
+        self::assertSame([$order->id], $repository->reconciliationBatch(0)->pluck('id')->all());
+        $target = $projector->project($this->tenant->id, $order->id);
+        self::assertCount(0, $repository->reconciliationBatch(0));
+        // A delayed, backdated history insertion must still be repairable without a timestamp watermark.
+        DB::table('order_status_history')->insert(['tenant_id' => $this->tenant->id, 'order_id' => $order->id, 'from_status' => 'confirmed', 'to_status' => 'shipped', 'created_at' => '2026-11-18 11:00:00']);
+        self::assertSame([$order->id], $repository->reconciliationBatch(0)->pluck('id')->all());
+        $projector->project($this->tenant->id, $order->id);
+        self::assertCount(0, $repository->reconciliationBatch(0));
+        DB::table('order_status_history')->insert(['tenant_id' => $this->tenant->id, 'order_id' => $order->id, 'from_status' => 'shipped', 'to_status' => 'cancelled', 'created_at' => '2026-11-18 12:00:00']);
+        self::assertSame([$order->id], $repository->reconciliationBatch(0)->pluck('id')->all());
+        $projector->project($this->tenant->id, $order->id);
+        self::assertCount(0, $repository->reconciliationBatch(0));
+        self::assertSame($target->id, $target->fresh()->id);
+    }
+
+    public function test_unknown_fulfillment_is_reconciled_once_and_command_queues_bounded_candidates(): void
+    {
+        $order = $this->confirmedOrder('2026-11-18 10:00:00');
+        $projector = app(ServiceTargetProjector::class);
+        $projector->project($this->tenant->id, $order->id);
+        DB::table('orders')->where('id', $order->id)->update(['status' => 'shipped']);
+        Queue::fake();
+        $this->artisan('marketplace-operations:reconcile')->expectsOutput('Queued 1 monitoring projections.')->assertSuccessful();
+        Queue::assertPushed(ProjectOrderTarget::class, fn ($job) => $job->orderId === $order->id && $job->tenantId === $this->tenant->id && $job->queue === 'maintenance');
+        $target = $projector->project($this->tenant->id, $order->id);
+        self::assertSame(3, $target->dispatch_evidence->value);
+        self::assertNull($target->dispatched_at);
+        $this->artisan('marketplace-operations:reconcile')->expectsOutput('Queued 0 monitoring projections.')->assertSuccessful();
+    }
+
+    public function test_reconciliation_pages_by_source_id_without_reselecting_prior_orders(): void
+    {
+        $first = $this->confirmedOrder('2026-11-18 10:00:00');
+        $second = $this->confirmedOrder('2026-11-18 10:00:00');
+        $third = $this->confirmedOrder('2026-11-18 10:00:00');
+        $repository = app(ServiceTargetRepository::class);
+        self::assertSame([$first->id, $second->id], $repository->reconciliationBatch(0, 2)->pluck('id')->all());
+        self::assertSame([$third->id], $repository->reconciliationBatch($second->id, 2)->pluck('id')->all());
+        self::assertCount(0, $repository->reconciliationBatch($third->id, 2));
     }
 
     public function test_case_history_is_bounded_and_cursor_retains_older_evidence(): void

@@ -4,9 +4,12 @@ declare(strict_types=1);
 
 namespace Modules\MarketplaceOps\App\Repositories;
 
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
 use Modules\MarketplaceOps\App\Contracts\ServiceTargetRepositoryInterface;
+use Modules\MarketplaceOps\App\Enums\DispatchEvidence;
+use Modules\MarketplaceOps\App\Enums\OperationsActorType;
 use Modules\MarketplaceOps\App\Models\OrderServiceTarget;
 
 final class ServiceTargetRepository extends CustomBaseRepository implements ServiceTargetRepositoryInterface
@@ -18,7 +21,52 @@ final class ServiceTargetRepository extends CustomBaseRepository implements Serv
 
     public function lockOrder(int $tenantId, int $orderId): ?object
     {
-        return DB::table('orders')->where('tenant_id', $tenantId)->where('id', $orderId)->whereNotNull('vendor_id')->lockForUpdate()->first(['id', 'tenant_id', 'vendor_id', 'status']);
+        return DB::table('orders')->where('tenant_id', $tenantId)->where('id', $orderId)->whereNotNull('vendor_id')
+            ->whereExists(fn ($seller) => $seller->selectRaw('1')->from('vendors')->whereColumn('vendors.id', 'orders.vendor_id'))
+            ->lockForUpdate()->first(['id', 'tenant_id', 'vendor_id', 'user_id', 'status']);
+    }
+
+    public function actorBelongsToOrder(OperationsActorType $type, int $actorId, object $order): bool
+    {
+        if ($actorId <= 0) {
+            return false;
+        }
+
+        return match ($type) {
+            OperationsActorType::PLATFORM => DB::table('admins')->where('id', $actorId)->exists(),
+            OperationsActorType::TENANT => DB::table('tenant_admins')->where('id', $actorId)->where('tenant_id', $order->tenant_id)->exists(),
+            OperationsActorType::VENDOR => DB::table('vendor_admins')->where('id', $actorId)->where('vendor_id', $order->vendor_id)->exists(),
+            OperationsActorType::CUSTOMER => (int) $order->user_id === $actorId && DB::table('users')->where('id', $actorId)->exists(),
+            default => false,
+        };
+    }
+
+    public function reconciliationBatch(int $afterId, int $limit = 200): Collection
+    {
+        return DB::table('orders as producer')
+            // A missing historical organization cannot own a new FK-backed snapshot.
+            ->join('vendors as seller', 'seller.id', '=', 'producer.vendor_id')
+            ->leftJoin('marketplace_order_service_targets as target', function ($join): void {
+                $join->on('target.order_id', '=', 'producer.id')->on('target.tenant_id', '=', 'producer.tenant_id');
+            })
+            ->where('producer.id', '>', $afterId)->where('producer.status', '<>', 'pending')
+            ->where(function ($candidate): void {
+                $candidate->whereNull('target.id')
+                    ->orWhere(function ($dispatch): void {
+                        $dispatch->whereNull('target.dispatched_at')->whereExists(function ($history): void {
+                            $history->selectRaw('1')->from('order_status_history as evidence')
+                                ->whereColumn('evidence.tenant_id', 'producer.tenant_id')->whereColumn('evidence.order_id', 'producer.id')->whereIn('evidence.to_status', ['shipped', 'delivered']);
+                        });
+                    })->orWhere(function ($cancel): void {
+                        $cancel->whereNull('target.cancelled_at')->whereExists(function ($history): void {
+                            $history->selectRaw('1')->from('order_status_history as evidence')
+                                ->whereColumn('evidence.tenant_id', 'producer.tenant_id')->whereColumn('evidence.order_id', 'producer.id')->where('evidence.to_status', 'cancelled');
+                        });
+                    })->orWhere(function ($unknown): void {
+                        $unknown->where('target.dispatch_evidence', DispatchEvidence::AWAITING->value)
+                            ->whereIn('producer.status', ['shipped', 'delivered', 'refund_requested', 'refunded']);
+                    });
+            })->orderBy('producer.id')->limit(min(200, max(1, $limit)))->get(['producer.id', 'producer.tenant_id']);
     }
 
     public function target(int $tenantId, int $orderId): ?OrderServiceTarget

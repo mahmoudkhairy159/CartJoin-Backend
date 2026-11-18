@@ -62,8 +62,9 @@ final class OperationsQueueRepository extends CustomBaseRepository implements Op
         return DB::table('marketplace_order_service_targets as target')->join('orders as producer', function ($join): void {
             $join->on('producer.id', '=', 'target.order_id')->on('producer.tenant_id', '=', 'target.tenant_id')->on('producer.vendor_id', '=', 'target.vendor_id');
         })->where('target.monitoring_reason', 1)->where('target.dispatch_evidence', '<>', 3)->whereNull('target.cancelled_at')
-            ->whereNotIn('producer.status', ['cancelled', 'refunded', 'refund_requested'])->where('target.dispatch_due_at', '<', now())
-            ->where(fn ($q) => $q->whereNull('target.dispatched_at')->orWhereColumn('target.dispatched_at', '>', 'target.dispatch_due_at'))
+            ->whereNotIn('producer.status', ['cancelled', 'shipped', 'delivered', 'refunded', 'refund_requested'])->where('target.dispatch_due_at', '<', now())
+            // This is an actionable work queue; retain late dispatch history on the target, not as unfinished work.
+            ->whereNull('target.dispatched_at')
             ->select(['target.id as queue_id', 'target.tenant_id', 'target.vendor_id', 'target.order_id as source_id', 'producer.order_number as reference', 'target.dispatch_due_at as due_at', 'target.dispatched_at', 'target.confirmed_at', 'target.updated_at as observed_at']);
     }
 

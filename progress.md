@@ -1,5 +1,30 @@
 # Progress
 
+## 18 November — operations dashboards and evidence hardening
+
+Admin c90cb93, tenant3c983a6 and vendor86a1063 are pushed to master. Policies,
+acceptance, cases, reply/appeal, explicit review, assignment and evidence queues
+have bilingual browser checks. Admin55 focused/related tests, generated145-file
+drift check, scoped lint and production/development builds pass. Synthetic local
+assignment and dismissal were recorded without changing real orders/payments.
+Client guide additions include25 screenshots,3 contextual tours,6 localized
+30–40s captioned screenshot videos; all six played to completion with correct
+default captions and no captured console errors. Docs232 pages/28 diagrams/78
+tours and194 frontend route entries validate; final publication is pending.
+
+Backend follow-up clears dispatched/fulfilled work from the actionable dispatch
+queue while preserving due/dispatch history and open cases. Cancellation actor
+identity is verified against owning store/vendor/order buyer, ignoring signup
+origin. Evidence-only reconciliation batches at most200 order IDs and skips
+unchanged history; delayed backdated producer evidence remains discoverable.
+Full MarketplaceOps51 tests230 assertions plus final2 tests9 assertions pass.
+All seven queue queries and the bounded reconciliation query execute against
+development MySQL read-only. Relevant Order regression62 tests177 assertions passes.
+
+Still active: publication/rejection eligibility, carrier→whole-order integration,
+explicit dispatch cohorts/metrics, consent-aware growth, separate-platform
+completion and opt-in discovery/customer-only aggregation. No live deployment.
+
 Vendor operations checkpoint:24 operations/navigation/workspace/i18n tests pass, development+production builds and enum drift check pass. EN/AR browser verified exact synthetic policy acceptance, Arabic reply, unsaved-draft navigation stay, tenant manual warning/resolution, one vendor appeal after resolution, then reply-only eligibility. Evidence queue contains no files/customer/payout destinations; Arabic390px mobile/light/dark has no overflow or console errors. New role-specific JPEGs saved in Client-Docs. Tenant review-refresh draft fix21 tests/builds passes locally. Vendor publication and tenant follow-up pending; admin oversight, remaining producer/growth/discovery work and client-guide media integration remain active. Backend4411943f is published, full Ops43 tests171 assertions pass.
 
 Tenant operations browser checkpoint: local named-vendor synthetic case/history, bilingual synthetic policy version1, and required-evidence queue verified in English/Arabic; six JPEG screenshots saved in Client-Docs. Arabic390px mobile/light/dark checked with no horizontal overflow or console errors. Browser caught empty-search participant validation; fixed by omitting empty query in client and permitting nullable search on API; focused backend picker1 passed10 assertions. Preview-only reconciliation processed13 historical vendor orders without changing commerce records; absent prior policy/acceptance remains unmonitored. Tenant final scope/i18n/build checks running; vendor/admin operations screens and guide/media integration still outstanding.

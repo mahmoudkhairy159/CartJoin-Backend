@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace Modules\MarketplaceOps\App\Console;
 
 use Illuminate\Console\Command;
-use Illuminate\Support\Facades\DB;
+use Modules\MarketplaceOps\App\Contracts\ServiceTargetRepositoryInterface;
 use Modules\MarketplaceOps\App\Jobs\ProjectOrderTarget;
 
 final class ReconcileServiceTargets extends Command
@@ -14,16 +14,18 @@ final class ReconcileServiceTargets extends Command
 
     protected $description = 'Queue repair of vendor order monitoring projections from durable order history.';
 
-    public function handle(): int
+    public function handle(ServiceTargetRepositoryInterface $repository): int
     {
         $count = 0;
-        DB::table('orders')->whereNotNull('vendor_id')->where('status', '<>', 'pending')->select(['id', 'tenant_id'])
-            ->chunkById(200, function ($orders) use (&$count): void {
-                foreach ($orders as $order) {
-                    ProjectOrderTarget::dispatch((int) $order->tenant_id, (int) $order->id);
-                    $count++;
-                }
-            });
+        $lastId = 0;
+        do {
+            $orders = $repository->reconciliationBatch($lastId);
+            foreach ($orders as $order) {
+                ProjectOrderTarget::dispatch((int) $order->tenant_id, (int) $order->id);
+                $lastId = (int) $order->id;
+                $count++;
+            }
+        } while ($orders->count() === 200);
         $this->info('Queued '.$count.' monitoring projections.');
 
         return self::SUCCESS;

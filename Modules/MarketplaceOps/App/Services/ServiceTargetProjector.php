@@ -61,8 +61,10 @@ final class ServiceTargetProjector implements ServiceTargetProjectorInterface
                 $cancel = $this->repository->history($tenantId, $orderId, ['cancelled']);
                 if ($cancel) {
                     $attributes['cancelled_at'] = $cancel->created_at;
-                    $attributes['cancellation_actor_type'] = $this->actor($cancel->changed_by_type)->value;
-                    $attributes['cancellation_actor_id'] = $cancel->changed_by_id;
+                    $actor = $this->actor($cancel->changed_by_type);
+                    $verified = $this->repository->actorBelongsToOrder($actor, (int) $cancel->changed_by_id, $order);
+                    $attributes['cancellation_actor_type'] = $verified ? $actor->value : OperationsActorType::UNKNOWN->value;
+                    $attributes['cancellation_actor_id'] = $verified ? $cancel->changed_by_id : null;
                 }
             }
 
