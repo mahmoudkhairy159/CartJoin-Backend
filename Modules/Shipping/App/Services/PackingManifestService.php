@@ -363,7 +363,7 @@ final class PackingManifestService implements PackingManifestServiceInterface
             'can_save' => $write && ! $sealed && ! $legacy,
             'can_seal' => $write && ! $sealed && ! $legacy && $ready === [],
             'can_reopen' => $write && $sealed && ! $this->hasHandoff($parcels),
-            'can_void' => $write && ! $sealed && $this->container->bound(CarrierBookingEvidenceInterface::class),
+            'can_void' => $write && ! $sealed && $this->canVoidAny($parcels),
             'can_create_parcel' => ! $sealed && $this->eligibleOrder($context, $order)
                 && in_array($order->status, [OrderStatus::CONFIRMED, OrderStatus::PROCESSING], true)
                 && match ($context->type) {
@@ -373,6 +373,18 @@ final class PackingManifestService implements PackingManifestServiceInterface
                 },
             'events' => $events->reverse()->values()->map(fn ($event) => $this->event($event))->all(),
             'history_before_id' => $events->count() === 100 ? (int) $events->last()->id : null];
+    }
+
+    private function canVoidAny(Collection $parcels): bool
+    {
+        if (! $this->container->bound(CarrierBookingEvidenceInterface::class)) {
+            return false;
+        }
+        $bookings = $this->container->make(CarrierBookingEvidenceInterface::class);
+
+        return $parcels->contains(fn ($parcel) => $parcel->voided_at === null
+            && ! $this->hasHandoff(collect([$parcel]))
+            && ! $bookings->hasBooking((int) $parcel->tenant_id, (int) $parcel->id));
     }
 
     private function event(ShipmentFulfillmentEvent $event): array

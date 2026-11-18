@@ -295,6 +295,14 @@ final class PackingManifestWorkflowTest extends TestCase
         $this->packing->voidParcel($this->order->id, $this->command(['shipment_id' => $this->first->id]));
     }
 
+    public function test_void_capability_is_absent_when_no_eligible_parcel_remains(): void
+    {
+        $this->carrierObservation(ShipmentStatus::DISPATCHED);
+        self::assertTrue($this->packing->state($this->order->id)['can_void']);
+        $this->second->forceFill(['voided_at' => now(), 'voided_reason' => 'Unused synthetic parcel.'])->save();
+        self::assertFalse($this->packing->state($this->order->id)['can_void']);
+    }
+
     public function test_voiding_an_unused_parcel_retains_it_and_allows_the_remaining_quantities_to_be_packed(): void
     {
         $voided = $this->packing->voidParcel($this->order->id, $this->command(['shipment_id' => $this->second->id]));
