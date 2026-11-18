@@ -33,11 +33,14 @@ final class ReviewSubmissionTest extends TestCase
 
     private function createUser(Tenant $tenant): User
     {
-        return User::create([
+        $user = User::create([
             'username' => 'user-'.Str::random(10),
             'tenant_id' => $tenant->id,
             'password' => bcrypt('secret'),
         ]);
+        $user->tenantCustomers()->firstOrCreate(['tenant_id' => $tenant->id]);
+
+        return $user;
     }
 
     private function seedDeliveredLine(Tenant $tenant, User $user, Product $product, string $status = OrderStatus::DELIVERED->value): OrderItem

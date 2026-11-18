@@ -13,12 +13,15 @@ use Maatwebsite\Excel\Concerns\WithChunkReading;
 use Maatwebsite\Excel\Concerns\WithHeadingRow;
 use Modules\Product\App\Contracts\ProductReviewServiceInterface;
 use Modules\Product\App\DTOs\ProductReviewContext;
+use Modules\Product\App\Enums\ProductReviewActorType;
 use Modules\Product\App\Enums\ProductStatus;
 use Modules\Product\App\Enums\ProductType;
 use Modules\Product\App\Models\Product;
 use Modules\Product\App\Repositories\ProductImportRepository;
 use Modules\Product\App\Repositories\ProductReviewRepository;
 use Modules\Product\App\Services\ProductActivationQuota;
+use Modules\Settings\App\Contracts\FeaturePolicyServiceInterface;
+use Modules\Settings\App\Exceptions\FeatureUnavailableException;
 
 /**
  * Reads the imported spreadsheet and upserts products per row.
@@ -46,6 +49,7 @@ class ProductImportSheet implements ToCollection, WithChunkReading, WithHeadingR
     {
         $repository = app(ProductImportRepository::class);
         $reviews = app(ProductReviewServiceInterface::class);
+        $featurePolicies = app(FeaturePolicyServiceInterface::class);
         foreach ($rows as $row) {
             $this->rowNumber++;
             $errors = [];
@@ -54,8 +58,10 @@ class ProductImportSheet implements ToCollection, WithChunkReading, WithHeadingR
                 if ($context->tenantId !== $this->tenantId) {
                     throw new AuthorizationException;
                 }
-                $errors = $reviews->withImportContext($context, fn () => DB::transaction(function () use ($row, $repository, $reviews) {
-                    app(ProductReviewRepository::class)->lockOwner($this->tenantId);
+                $process = function () use ($row, $repository, $reviews, $context, $featurePolicies) {
+                    if ($context->type === ProductReviewActorType::TENANT) {
+                        $featurePolicies->assertAvailable($this->tenantId, 'tenant.catalog.import');
+                    }
                     $sku = trim((string) $row->get('sku'));
                     if ($sku === '') {
                         throw ValidationException::withMessages(['sku' => __('product::app.review.errors.import_sku')]);
@@ -100,7 +106,14 @@ class ProductImportSheet implements ToCollection, WithChunkReading, WithHeadingR
                     }
 
                     return $held ? ['status' => [__('product::app.review.errors.import_held')]] : [];
-                }));
+                };
+                $errors = DB::transaction(function () use ($reviews, $context, $process) {
+                    app(ProductReviewRepository::class)->lockOwner($this->tenantId);
+
+                    return $reviews->withImportContext($context, $process);
+                });
+            } catch (FeatureUnavailableException $error) {
+                throw $error;
             } catch (ValidationException $error) {
                 $errors = $error->errors();
             } catch (AuthorizationException) {

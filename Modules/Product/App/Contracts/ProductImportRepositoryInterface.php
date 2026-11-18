@@ -20,6 +20,8 @@ interface ProductImportRepositoryInterface
 
     public function failed(int $id, int $tenantId): void;
 
+    public function failForFeature(ImportJob $job): void;
+
     public function row(ImportJob $job, int $number, array $errors): void;
 
     public function result(ImportJob $job): array;

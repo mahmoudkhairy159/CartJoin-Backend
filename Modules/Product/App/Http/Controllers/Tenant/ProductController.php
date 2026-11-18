@@ -17,6 +17,8 @@ use Modules\Product\App\Http\Requests\Tenant\Product\StoreProductRequest;
 use Modules\Product\App\Http\Requests\Tenant\Product\UpdateProductRequest;
 use Modules\Product\App\resources\Tenant\Product\ProductCollection;
 use Modules\Product\App\resources\Tenant\Product\ProductResource;
+use Modules\Settings\App\Contracts\FeaturePolicyServiceInterface;
+use Modules\Settings\App\Exceptions\FeatureUnavailableException;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
 class ProductController extends BaseController
@@ -214,6 +216,8 @@ class ProductController extends BaseController
 
     public function export(): JsonResponse|BinaryFileResponse
     {
+        app(FeaturePolicyServiceInterface::class)->assertAvailable($this->resolvedTenantId(), 'tenant.catalog.export');
+
         return $this->handleExport();
     }
 
@@ -245,6 +249,8 @@ class ProductController extends BaseController
             );
 
             return $this->handleImportResult($result);
+        } catch (FeatureUnavailableException $e) {
+            throw $e;
         } catch (\Exception $e) {
             return $this->internalServerErrorResponse($e);
         }

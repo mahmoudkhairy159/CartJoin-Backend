@@ -17,6 +17,7 @@ use Modules\Coupon\App\Contracts\CouponServiceInterface;
 use Modules\Coupon\App\Exports\CouponsExport;
 use Modules\Coupon\App\Repositories\CouponRedemptionRepository;
 use Modules\Coupon\App\Repositories\CouponRepository;
+use Modules\Settings\App\Contracts\FeaturePolicyServiceInterface;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
 /**
@@ -42,6 +43,7 @@ class CouponService extends BaseService implements CouponServiceInterface
     public function createOne(array $data): Model
     {
         $data = $this->normalizeCode($data);
+        $tenantId = null;
 
         if (! $this->currentGuardIsAdmin()) {
             // Tenant surface: strip any client-supplied tenant_id and stamp
@@ -60,7 +62,11 @@ class CouponService extends BaseService implements CouponServiceInterface
 
         [$data, $productIds, $categoryIds] = $this->extractRestrictions($data);
 
-        return DB::transaction(function () use ($data, $productIds, $categoryIds) {
+        return DB::transaction(function () use ($data, $productIds, $categoryIds, $tenantId) {
+            if ($tenantId !== null) {
+                app(FeaturePolicyServiceInterface::class)->assertAvailable($tenantId, 'tenant.coupons.create');
+            }
+
             $coupon = parent::createOne($data);
 
             $this->syncRestrictions((int) $coupon->tenant_id, (int) $coupon->id, $productIds, $categoryIds);

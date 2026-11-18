@@ -9,7 +9,9 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Modules\Subscription\App\Contracts\EntitlementServiceInterface;
 use Modules\Subscription\App\Enums\SubscriptionStatus;
+use Modules\Subscription\App\Models\TenantSubscription;
 use Modules\Subscription\App\Repositories\SubscriptionRepository;
+use Modules\Subscription\App\Support\PackageFeatureCatalog;
 
 final readonly class EntitlementService implements EntitlementServiceInterface
 {
@@ -25,7 +27,28 @@ final readonly class EntitlementService implements EntitlementServiceInterface
         if (! $this->repository->tenantActive($tenantId)) {
             return false;
         }
+
+        return $this->serviceAvailable($this->repository->subscription($tenantId));
+    }
+
+    public function marketplaceAllowed(int $tenantId): bool
+    {
+        return $this->planAllowsMarketplace($this->repository->subscription($tenantId));
+    }
+
+    public function packageFeatureAccess(int $tenantId): array
+    {
         $subscription = $this->repository->subscription($tenantId);
+
+        return [
+            'keys' => $subscription?->plan->effectiveFeatureKeys() ?? PackageFeatureCatalog::legacyKeys(true),
+            'service_available' => $this->repository->tenantActive($tenantId) && $this->serviceAvailable($subscription),
+            'marketplace_allowed' => $this->planAllowsMarketplace($subscription),
+        ];
+    }
+
+    private function serviceAvailable(?TenantSubscription $subscription): bool
+    {
         // Existing merchants retain legacy access until explicitly enrolled.
         if ($subscription === null) {
             return true;
@@ -38,10 +61,8 @@ final readonly class EntitlementService implements EntitlementServiceInterface
         };
     }
 
-    public function marketplaceAllowed(int $tenantId): bool
+    private function planAllowsMarketplace(?TenantSubscription $subscription): bool
     {
-        $subscription = $this->repository->subscription($tenantId);
-
         return $subscription === null || ($subscription->plan->marketplace_enabled && ($subscription->pendingPlan?->marketplace_enabled ?? true));
     }
 

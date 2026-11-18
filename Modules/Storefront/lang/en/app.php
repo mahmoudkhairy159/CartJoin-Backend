@@ -11,6 +11,11 @@ return [
         'updated-successfully' => 'Storefront settings updated successfully.',
         'tenant-id-required' => 'The tenant_id query parameter is required.',
     ],
+    'design' => [
+        'conflict' => 'This storefront design has changed. Reload the editor before trying again.',
+        'contrast' => 'Choose text and background colors with a contrast ratio of at least 4.5:1.',
+        'logo-url' => 'Use an HTTPS image URL without sign-in details.',
+    ],
     'home-config' => [
         'updated-successfully' => 'Home page layout updated successfully.',
     ],

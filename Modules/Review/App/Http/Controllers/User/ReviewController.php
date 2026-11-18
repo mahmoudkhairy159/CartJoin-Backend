@@ -145,7 +145,7 @@ class ReviewController extends Controller
 
         // The API exposes the vote by lowercase name (helpful|not_helpful);
         // resolve to the int-backed enum via the uppercase case name.
-        $vote = ReviewVoteType::fromName(strtoupper((string) $request->input('vote')));
+        $vote = ReviewVoteType::from(ReviewVoteType::toArray()[strtoupper((string) $request->validated('vote'))]);
 
         $updated = $this->reviewService->vote(
             $found,

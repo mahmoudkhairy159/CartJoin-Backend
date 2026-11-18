@@ -3147,6 +3147,21 @@ GET    /storefront/home-config/categories  ?search=&per_page=
 > category_id for featured_category, optional label (max 100) and limit (1..48) for all.
 > Tenant-scoped endpoint. Cross-tenant resource access returns 404, not 403.
 
+### Storefront design (tenant)
+
+All four routes use the `tenant-api` guard and `storefront.settings.manage` permission.
+
+| Method and path | JSON body |
+|---|---|
+| GET `/api/tenant/v1/storefront/design` | — |
+| PUT `/api/tenant/v1/storefront/design` | `{revision, design}` replaces the draft overrides |
+| POST `/api/tenant/v1/storefront/design/publish` | `{revision}` publishes the saved draft |
+| POST `/api/tenant/v1/storefront/design/reset` | `{revision}` clears the draft overrides |
+
+Editor data contains `draft`, `published`, `revision`, `preview_url` and `preview_tenant_key`. The design object accepts `site_name`, `logo_url`, `hero.en` and `hero.ar` (each with `heading`, `description`, `primary_label` and `secondary_label`), and `colors.noir` and `colors.ivory` (each with `background`, `text`, `accent` and `accent_text` as six-digit hex). Missing and null values inherit. A stale revision returns 409. Invalid values and insufficient publish contrast return 422. Tenant scope comes from the authenticated context.
+
+The public `GET /api/user/v1/storefront/settings` returns the published `design` and an opaque `preview_tenant_key` for browser scope verification. `GET /api/user/v1/storefront/home` also exposes the published design under `settings.design`.
+
 ### Settings (own tenant)
 
 ```

@@ -100,3 +100,5 @@ Phase 14: Hardening & Scale                              (ongoing)
 - Key architectural decisions → [`project-overview.md`](../project-overview.md)
 - Guard and route mapping → [`ai-context.md`](../ai-context.md)
 - Module dependencies → [`dependency-map.md`](../dependency-map.md)
+
+- [Tenant storefront customization and package-controlled features](29-tenant-storefront-feature-controls.md) covers defaults, audience controls, subscription rules and release gates.

@@ -10,6 +10,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Modules\Cms\App\Support\StorefrontTenantResolver;
 use Modules\Storefront\App\Contracts\StorefrontCompositionServiceInterface;
+use Modules\Storefront\App\Contracts\StorefrontDesignServiceInterface;
 use Modules\Storefront\App\Contracts\StorefrontSettingsServiceInterface;
 
 /**
@@ -32,6 +33,7 @@ class StorefrontController extends Controller
         protected StorefrontTenantResolver $tenantResolver,
         protected StorefrontCompositionServiceInterface $compositionService,
         protected StorefrontSettingsServiceInterface $settingsService,
+        protected StorefrontDesignServiceInterface $designService,
     ) {
         // No auth middleware — storefront browsing is public (guests allowed).
     }
@@ -48,6 +50,8 @@ class StorefrontController extends Controller
             $this->locale($request),
             $this->currencyId($request),
         );
+        // Read publication separately from the cached catalog composition.
+        $payload['settings']['design'] = $this->designService->published($tenantId);
 
         return $this->successResponse($payload);
     }
@@ -127,10 +131,30 @@ class StorefrontController extends Controller
                 'logo_url' => $settings->logo_url,
                 'favicon_url' => $settings->favicon_url,
             ],
+            ...$this->publishedDesign($tenantId),
             'social_links' => $settings->social_links,
             'footer_copyright_text' => $settings->footer_copyright_text,
             'cookie_consent_enabled' => (bool) $settings->cookie_consent_enabled,
-        ]);
+        ])->header('Cache-Control', 'no-store, private');
+    }
+
+    public function publicDesign(Request $request): JsonResponse
+    {
+        $tenantId = $this->resolveTenant($request);
+        if ($tenantId instanceof JsonResponse) {
+            return $tenantId;
+        }
+
+        return $this->successResponse($this->publishedDesign($tenantId))
+            ->header('Cache-Control', 'no-store, private');
+    }
+
+    private function publishedDesign(int $tenantId): array
+    {
+        return [
+            'design' => $this->designService->published($tenantId),
+            'preview_tenant_key' => $this->designService->previewTenantKey($tenantId),
+        ];
     }
 
     /**

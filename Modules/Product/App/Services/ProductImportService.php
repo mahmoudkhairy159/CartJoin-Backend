@@ -18,6 +18,8 @@ use Modules\Product\App\Enums\ProductReviewActorType;
 use Modules\Product\App\Imports\ProductImportSheet;
 use Modules\Product\App\Jobs\ImportProductsJob;
 use Modules\Product\App\Repositories\ProductImportRepository;
+use Modules\Settings\App\Contracts\FeaturePolicyServiceInterface;
+use Modules\Settings\App\Exceptions\FeatureUnavailableException;
 use Modules\TenantAdmin\App\Models\TenantAdmin;
 
 final class ProductImportService implements ProductImportServiceInterface
@@ -31,6 +33,7 @@ final class ProductImportService implements ProductImportServiceInterface
             throw new AuthorizationException;
         }
         $this->reviews->withImportContext($context, fn () => null);
+        app(FeaturePolicyServiceInterface::class)->assertAvailable($context->tenantId, 'tenant.catalog.import');
         $path = $file->store('product-imports', 's3');
         $job = $this->repository->open($context, $path);
         ImportProductsJob::dispatch($job->id, $context->tenantId, $override)->afterCommit();
@@ -87,8 +90,13 @@ final class ProductImportService implements ProductImportServiceInterface
             if (! $this->repository->claim($job)) {
                 return;
             }
+            if ($type === ProductReviewActorType::TENANT) {
+                app(FeaturePolicyServiceInterface::class)->assertAvailable($tenantId, 'tenant.catalog.import');
+            }
             Excel::import(new ProductImportSheet($tenantId, $override, $context, $job->id), $job->file_path, 's3');
             $this->repository->status($job, 'completed');
+        } catch (FeatureUnavailableException) {
+            $this->repository->failForFeature($job);
         } catch (\Throwable $error) {
             $this->repository->failed($id, $tenantId);
             throw $error;

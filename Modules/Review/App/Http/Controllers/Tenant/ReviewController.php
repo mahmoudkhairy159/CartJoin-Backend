@@ -199,6 +199,7 @@ class ReviewController extends Controller
             $found,
             (string) $request->input('answer'),
             Auth::guard('tenant-api')->user(),
+            tenantId: $this->resolvedTenantId(),
         );
 
         return $this->successResponse(

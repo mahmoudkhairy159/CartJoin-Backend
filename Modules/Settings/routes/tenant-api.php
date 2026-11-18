@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use Illuminate\Support\Facades\Route;
+use Modules\Settings\App\Http\Controllers\Tenant\FeaturePolicyController;
 use Modules\Settings\App\Http\Controllers\Tenant\SettingController;
 
 /*
@@ -15,6 +16,17 @@ use Modules\Settings\App\Http\Controllers\Tenant\SettingController;
 */
 
 Route::prefix('v1')->name('tenant-api.')->group(function () {
+
+    Route::prefix('feature-policies')->name('feature-policies.')
+        ->middleware(['auth:tenant-api', 'tenantPermission:feature-policies.manage'])
+        ->controller(FeaturePolicyController::class)
+        ->group(function (): void {
+            Route::get('/', 'index')->name('index');
+            Route::put('/{feature}', 'update')->name('update');
+            Route::get('/{feature}/subjects', 'subjects')->name('subjects.index');
+            Route::put('/{feature}/subjects/{subject}', 'updateSubject')->whereNumber('subject')->name('subjects.update');
+            Route::delete('/{feature}/subjects/{subject}', 'resetSubject')->whereNumber('subject')->name('subjects.destroy');
+        });
 
     Route::controller(SettingController::class)
         ->name('settings.')

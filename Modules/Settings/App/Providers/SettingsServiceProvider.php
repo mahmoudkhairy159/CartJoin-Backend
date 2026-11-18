@@ -8,10 +8,14 @@ use Illuminate\Support\Facades\Blade;
 use Illuminate\Support\ServiceProvider;
 use Modules\Settings\App\Console\BackfillTenantSettingsCommand;
 use Modules\Settings\App\Contracts\FeatureFlagServiceInterface;
+use Modules\Settings\App\Contracts\FeaturePolicyRepositoryInterface;
+use Modules\Settings\App\Contracts\FeaturePolicyServiceInterface;
 use Modules\Settings\App\Contracts\PlatformSettingServiceInterface;
 use Modules\Settings\App\Contracts\TenantSettingServiceInterface;
 use Modules\Settings\App\Contracts\VendorTenantSettingServiceInterface;
+use Modules\Settings\App\Repositories\FeaturePolicyRepository;
 use Modules\Settings\App\Services\FeatureFlagService;
+use Modules\Settings\App\Services\FeaturePolicyService;
 use Modules\Settings\App\Services\PlatformSettingService;
 use Modules\Settings\App\Services\TenantSettingService;
 use Modules\Settings\App\Services\VendorTenantSettingService;
@@ -53,6 +57,8 @@ class SettingsServiceProvider extends ServiceProvider
         $this->app->bind(PlatformSettingServiceInterface::class, PlatformSettingService::class);
         $this->app->bind(TenantSettingServiceInterface::class, TenantSettingService::class);
         $this->app->bind(FeatureFlagServiceInterface::class, FeatureFlagService::class);
+        $this->app->bind(FeaturePolicyRepositoryInterface::class, FeaturePolicyRepository::class);
+        $this->app->bind(FeaturePolicyServiceInterface::class, FeaturePolicyService::class);
         $this->app->bind(VendorTenantSettingServiceInterface::class, VendorTenantSettingService::class);
     }
 

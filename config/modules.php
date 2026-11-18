@@ -112,8 +112,7 @@ return [
         |   separate concern handled by each module's provider.
         |
         | Modules without migrations (Auth, Branch, Dashboard,
-        | RecommendationEngine, Search,
-        | Settings) are interleaved at the position dictated by their
+        | RecommendationEngine, Search) are interleaved at the position dictated by their
         | service-provider deps.
         |
         | NOTE (2026-07): the duplicate `CommerceReport` and `StoreCreditWallet`
@@ -140,8 +139,8 @@ return [
 
             // ---- Layer 3: foundation-adjacent (no FK deps beyond Layer 1/2) ----
             'Auth',        // no migrations
-            'Settings',    // no migrations
             'Vendor',      // -> Tenant
+            'Settings',    // feature overrides -> Vendor and User relationships
             'VendorAdmin', // no migrations
 
             // ---- Layer 4: catalog & content (depend on Tenant) ----

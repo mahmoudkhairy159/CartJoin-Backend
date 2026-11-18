@@ -9,12 +9,14 @@ use Illuminate\Console\Scheduling\Schedule;
 use Modules\Storefront\App\Contracts\DiscoveryServiceInterface;
 use Modules\Storefront\App\Contracts\StockWatchServiceInterface;
 use Modules\Storefront\App\Contracts\StorefrontCompositionServiceInterface;
+use Modules\Storefront\App\Contracts\StorefrontDesignServiceInterface;
 use Modules\Storefront\App\Contracts\StorefrontSettingsServiceInterface;
 use Modules\Storefront\App\Jobs\NotifyRestockedBuyers;
 use Modules\Storefront\App\Jobs\SweepDiscoveryIndex;
 use Modules\Storefront\App\Services\DiscoveryService;
 use Modules\Storefront\App\Services\StockWatchService;
 use Modules\Storefront\App\Services\StorefrontCompositionService;
+use Modules\Storefront\App\Services\StorefrontDesignService;
 use Modules\Storefront\App\Services\StorefrontSettingsService;
 use Nwidart\Modules\Support\ModuleServiceProvider;
 
@@ -78,6 +80,7 @@ class StorefrontServiceProvider extends ModuleServiceProvider
     protected function registerServices(): void
     {
         $this->app->bind(DiscoveryServiceInterface::class, DiscoveryService::class);
+        $this->app->bind(StorefrontDesignServiceInterface::class, StorefrontDesignService::class);
         $this->app->bind(
             StorefrontSettingsServiceInterface::class,
             StorefrontSettingsService::class,

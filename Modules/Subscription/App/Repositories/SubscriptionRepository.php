@@ -15,6 +15,7 @@ use Modules\Subscription\App\Models\SubscriptionPaymentEvent;
 use Modules\Subscription\App\Models\SubscriptionPlan;
 use Modules\Subscription\App\Models\SubscriptionQuote;
 use Modules\Subscription\App\Models\TenantSubscription;
+use Modules\Subscription\App\Support\PackageFeatureCatalog;
 use Prettus\Repository\Eloquent\BaseRepository;
 
 final class SubscriptionRepository extends BaseRepository
@@ -36,10 +37,17 @@ final class SubscriptionRepository extends BaseRepository
 
     public function createPlan(array $data): SubscriptionPlan
     {
-        $existing = SubscriptionPlan::query()->where('slug', $data['slug'])->lockForUpdate()->get();
-        if ($existing->isNotEmpty() && (int) $data['version'] <= (int) $existing->max('version')) {
+        $latest = SubscriptionPlan::query()->where('slug', $data['slug'])->orderByDesc('version')->lockForUpdate()->get()->first();
+        if ($latest !== null && (int) $data['version'] <= (int) $latest->version) {
             throw ValidationException::withMessages(['version' => 'Create a higher plan version.']);
         }
+        if (! array_key_exists('feature_keys', $data)) {
+            $marketplace = (bool) $data['marketplace_enabled'];
+            $keys = $latest?->effectiveFeatureKeys() ?? PackageFeatureCatalog::legacyKeys($marketplace);
+            $data['feature_keys'] = $marketplace ? $keys : PackageFeatureCatalog::withoutVendorKeys($keys);
+        }
+
+        $data['feature_catalog_version'] = PackageFeatureCatalog::VERSION;
         $plan = SubscriptionPlan::create($data)->load('translations');
         if ($plan->is_published && $plan->is_active) {
             SubscriptionPlan::query()->where('slug', $plan->slug)->where('id', '<>', $plan->id)->update(['is_active' => 0]);

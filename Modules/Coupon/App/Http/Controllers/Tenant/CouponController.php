@@ -16,6 +16,7 @@ use Modules\Coupon\App\Models\Coupon;
 use Modules\Coupon\App\resources\Tenant\Coupon\CouponCollection;
 use Modules\Coupon\App\resources\Tenant\Coupon\CouponResource;
 use Modules\Coupon\App\resources\Tenant\CouponRedemption\CouponRedemptionCollection;
+use Modules\Settings\App\Exceptions\FeatureUnavailableException;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
 /**
@@ -164,7 +165,15 @@ class CouponController extends BaseController
 
     public function store(StoreCouponRequest $request): JsonResponse
     {
-        return $this->handleStore($request);
+        try {
+            $this->couponService->createOne($request->validated());
+
+            return $this->messageResponse($this->createdMessage(), true, 201);
+        } catch (FeatureUnavailableException $e) {
+            throw $e;
+        } catch (\Exception $e) {
+            return $this->internalServerErrorResponse($e);
+        }
     }
 
     public function show(int $id): JsonResponse

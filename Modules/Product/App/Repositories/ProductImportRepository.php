@@ -54,6 +54,26 @@ final class ProductImportRepository extends CustomBaseRepository implements Prod
             ->whereIn('status', [ImportJobStatus::QUEUED->value, ImportJobStatus::PROCESSING->value])->update(['status' => ImportJobStatus::FAILED->value, 'updated_at' => now()]);
     }
 
+    public function failForFeature(ImportJob $job): void
+    {
+        DB::transaction(function () use ($job): void {
+            $current = ImportJob::query()->where('tenant_id', $job->tenant_id)->where('module', 'Product')
+                ->whereKey($job->id)->where('status', ImportJobStatus::PROCESSING->value)->lockForUpdate()->first();
+            if ($current === null) {
+                return;
+            }
+
+            $current->update(['status' => 'failed', 'error_count' => $current->error_count + 1]);
+            ImportRowError::create([
+                'tenant_id' => $current->tenant_id,
+                'import_job_id' => $current->id,
+                'row_number' => $current->processed_rows + 2,
+                'field' => 'feature',
+                'message' => __('product::app.review.errors.import_feature_unavailable'),
+            ]);
+        });
+    }
+
     public function row(ImportJob $job, int $number, array $errors): void
     {
         $job->increment('total_rows');

@@ -19,6 +19,7 @@ return [
             'import_enum' => 'Use a recognized product type or status name or integer value.',
             'import_held' => 'Saved as a draft. Open the product and use its explicit review action before publication.',
             'import_permission' => 'Your current account permissions do not allow this import change. Ask a store publisher to review live content changes.',
+            'import_feature_unavailable' => 'Catalog imports are unavailable for this store. Review the store’s feature settings and package before retrying the unfinished rows.',
             'import_failed' => 'This row could not be saved. Check its values and retry it in a new import.',
             'immutable_store' => 'An existing product cannot be moved to another store. Create a separate offer in that store.',
             'immutable_vendor' => 'A product with review history cannot be reassigned to another seller. Create a separate seller offer.',

@@ -14,5 +14,8 @@ interface EntitlementServiceInterface
 
     public function marketplaceAllowed(int $tenantId): bool;
 
+    /** @return array{keys: list<string>, service_available: bool, marketplace_allowed: bool} */
+    public function packageFeatureAccess(int $tenantId): array;
+
     public function assertCapacity(int $tenantId, string $resource, int $additional = 1): void;
 }

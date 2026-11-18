@@ -12,6 +12,22 @@ Packages have an immutable slug/version, monthly or annual cycle, exact decimal 
 
 Product creation/import, staff creation/reactivation/restoration and vendor approval enforce capacity on the server. Owning write services hold a tenant lock through the transaction. Usage counts persisted products, approved vendor relationships and active nonremoved staff, including the owner. Removing products or suspending vendors to fit a lower package must preserve financial obligations.
 
+### Versioned package features
+
+In the admin dashboard, open **Packages & versions** to select tenant, vendor and customer grants on a new package version. **Create next version** copies an existing version's grants. New packages created in the editor start with an empty selection. Publishing a version makes it available to eligible merchants. Subscriptions continue to reference their accepted version until a change takes effect.
+
+| Audience | Registered actions |
+|---|---|
+| Tenant | Import catalog products and respond to reviews |
+| Vendor | Respond to reviews in an approved Marketplace workspace |
+| Customer | Add products to a wishlist and subscribe to stock alerts |
+
+The admin tenant subscription overview shows whether the current version grants each feature and the effective store default. The API applies that default and any vendor or customer exception together with existing permissions, approval, ownership and transaction rules. Vendor grants require a Marketplace package. Decisions also check the store's current mode and existing pending Marketplace exit restrictions. See [Package feature controls](settings.md#package-feature-controls).
+
+Historical versions resolve a fixed compatibility grant list, with vendor grants limited to Marketplace packages. Merchants without a subscription use legacy access and their current commerce mode. In the create API, an explicit empty array saves no grants. With the field omitted, a new version inherits the latest same-slug grants, limited by its Marketplace setting. A new slug created by an older client uses the compatibility list.
+
+New quotes report added and removed keys and record the current and target grants. Removing a grant from an active paid subscription schedules the change at renewal, even at the same price and limits. The existing plan grants remain in place through the pending change and unpaid renewal. Settlement applies the renewed version. New invoices record their version's grants. Quotes created before this feature keep their original terms.
+
 ### Commercial catalog
 
 The catalog seeder publishes four bilingual version 1 offers in EGP. Each includes a 14-day trial and a 7-day grace period. Staff counts include the owner.
@@ -71,7 +87,7 @@ All endpoints return the standard `{data, success, statusCode, message}` envelop
 | Surface | Prefix and operations |
 |---|---|
 | Public | `/api/platform/v1/plans` GET; `/merchant-applications` POST (throttled) |
-| Admin packages | `/api/admin/v1/subscription-plans` GET/POST; `/{id}/retire` POST |
+| Admin packages | `/api/admin/v1/subscription-plans` GET/POST; `/features` GET; `/{id}/retire` POST |
 | Admin billing | `/api/admin/v1/tenants/{tenantId}/subscription` |
 | Tenant billing | `/api/tenant/v1/subscription` |
 | Billing actions | GET overview, `plans` (tenant only), `invoices`, `invoices/{id}`; POST `enroll`, `quotes`, `changes`, `invoices/{id}/test-payment`; PUT `cancellation`; DELETE `changes/scheduled` |
@@ -80,6 +96,8 @@ All endpoints return the standard `{data, success, statusCode, message}` envelop
 | Readiness | Tenant `/api/tenant/v1/onboarding`; admin `/api/admin/v1/tenants/{tenantId}/onboarding` GET |
 
 Quote/enrollment: `plan_id`. Confirmation: `quote_id`, `idempotency_key`. Test evidence: `event_id`, `succeeded`. Cancellation: `cancel_at_period_end`. Finance void: `reason` (10–1000 chars). Approval: `plan_id`, `review_notes` (10–2000 chars). Bodies cannot choose tenant_id.
+
+Package creation accepts optional `feature_keys`, a list of distinct registered strings. Unknown keys and vendor grants on a non-Marketplace package return 422. The catalog returns localized `key`, `audience`, `label`, and `description` entries. The admin tenant subscription response includes `feature_access` with `mode: "enforce"`, the source (`legacy` or `plan`) and each key's `granted`, `available` and `reason` for the store default. Package responses include `feature_keys`. Quotes include `base_feature_keys`, `feature_keys`, `gained_feature_keys` and `removed_feature_keys`.
 
 ## Data and live activation
 

@@ -27,6 +27,7 @@ use Modules\Review\App\Repositories\ProductQuestionRepository;
 use Modules\Review\App\Repositories\ProductRatingSummaryRepository;
 use Modules\Review\App\Repositories\ReviewRepository;
 use Modules\Review\App\Repositories\ReviewResponseRepository;
+use Modules\Settings\App\Contracts\FeaturePolicyServiceInterface;
 use Modules\Tenant\App\Models\TenantSetting;
 use Modules\TenantAdmin\App\Models\TenantAdmin;
 use Modules\User\App\Models\User;
@@ -62,6 +63,7 @@ class ReviewService implements ReviewServiceInterface
         protected readonly ProductQuestionRepository $questionRepository,
         protected readonly ProductAnswerRepository $answerRepository,
         protected readonly NotificationServiceInterface $notifications,
+        protected readonly FeaturePolicyServiceInterface $featurePolicies,
     ) {}
 
     // ------------------------------------------------------------------
@@ -102,6 +104,8 @@ class ReviewService implements ReviewServiceInterface
         $status = $this->isAutoApproveOn($tenantId) ? ReviewStatus::APPROVED : ReviewStatus::PENDING;
 
         return DB::transaction(function () use ($data, $user, $tenantId, $productId, $orderItemId, $status): Review {
+            $this->featurePolicies->assertAvailable($tenantId, 'customer.reviews.create', (int) $user->id);
+
             $review = $this->reviewRepository->create([
                 'tenant_id' => $tenantId,
                 'product_id' => $productId,
@@ -163,6 +167,8 @@ class ReviewService implements ReviewServiceInterface
     public function vote(Review $review, User $user, ReviewVoteType $vote): Review
     {
         DB::transaction(function () use ($review, $user, $vote): void {
+            $this->featurePolicies->assertAvailable((int) $review->tenant_id, 'customer.reviews.vote', (int) $user->id);
+
             $existing = $review->votes()->where('user_id', $user->id)->first();
 
             if ($existing) {
@@ -200,6 +206,8 @@ class ReviewService implements ReviewServiceInterface
 
     public function respond(Review $review, string $body, object $replier, int $vendorId, int $tenantId, bool $asStore = false): ReviewResponse
     {
+        abort_unless((int) $review->tenant_id === $tenantId, 404);
+
         if (! $asStore) {
             // Ownership: the review must be on one of this vendor's own
             // products, within the resolved tenant. A miss returns null and
@@ -218,16 +226,21 @@ class ReviewService implements ReviewServiceInterface
                     'not_vendor_product',
                 );
             }
-
-            if ($this->responseRepository->vendorReplyExistsForReview((int) $review->id)) {
-                throw new ReviewValidationException(
-                    __('review::app.errors.already-replied'),
-                    'already_replied',
-                );
-            }
         }
 
-        return DB::transaction(function () use ($review, $body, $replier, $tenantId): ReviewResponse {
+        return DB::transaction(function () use ($review, $body, $replier, $tenantId, $asStore, $vendorId): ReviewResponse {
+            if ($asStore) {
+                $this->featurePolicies->assertAvailable($tenantId, 'tenant.reviews.respond');
+            } else {
+                $this->featurePolicies->assertAvailable($tenantId, 'vendor.reviews.respond', $vendorId);
+                if ($this->responseRepository->vendorReplyExistsForReview((int) $review->id)) {
+                    throw new ReviewValidationException(
+                        __('review::app.errors.already-replied'),
+                        'already_replied',
+                    );
+                }
+            }
+
             $response = $this->responseRepository->create([
                 'review_id' => (int) $review->id,
                 'tenant_id' => $tenantId,
@@ -278,17 +291,23 @@ class ReviewService implements ReviewServiceInterface
 
     public function askQuestion(array $data, User $user, int $tenantId): ProductQuestion
     {
-        return $this->questionRepository->create([
-            'tenant_id' => $tenantId,
-            'product_id' => (int) $data['product_id'],
-            'user_id' => (int) $user->id,
-            'question' => $data['question'],
-            'status' => ProductQuestionStatus::PENDING,
-        ]);
+        return DB::transaction(function () use ($data, $user, $tenantId): ProductQuestion {
+            $this->featurePolicies->assertAvailable($tenantId, 'customer.questions.ask', (int) $user->id);
+
+            return $this->questionRepository->create([
+                'tenant_id' => $tenantId,
+                'product_id' => (int) $data['product_id'],
+                'user_id' => (int) $user->id,
+                'question' => $data['question'],
+                'status' => ProductQuestionStatus::PENDING,
+            ]);
+        });
     }
 
     public function answerQuestion(ProductQuestion $question, string $answer, object $responder, ?int $vendorId = null, ?int $tenantId = null): ProductAnswer
     {
+        abort_if($tenantId !== null && (int) $question->tenant_id !== $tenantId, 404);
+
         // A vendor admin may only answer questions on their own products.
         if ($vendorId !== null && $tenantId !== null) {
             $owned = $this->questionRepository->findForVendor($vendorId, $tenantId, (int) $question->id);
@@ -301,17 +320,25 @@ class ReviewService implements ReviewServiceInterface
             }
         }
 
-        return $this->answerRepository->create([
-            'question_id' => (int) $question->id,
-            'responder_id' => $responder->getKey(),
-            'responder_type' => $responder->getMorphClass(),
-            'answer' => $answer,
-            // Official when a staff/authority figure answers; the flag is
-            // presentation, not authorization.
-            'is_official' => $vendorId !== null || $responder instanceof Admin
-                || $responder instanceof TenantAdmin,
-            'helpful_count' => 0,
-        ]);
+        return DB::transaction(function () use ($question, $answer, $responder, $vendorId, $tenantId): ProductAnswer {
+            if ($tenantId !== null && $vendorId !== null) {
+                $this->featurePolicies->assertAvailable($tenantId, 'vendor.questions.answer', $vendorId);
+            } elseif ($tenantId !== null && $responder instanceof TenantAdmin) {
+                $this->featurePolicies->assertAvailable($tenantId, 'tenant.questions.answer');
+            }
+
+            return $this->answerRepository->create([
+                'question_id' => (int) $question->id,
+                'responder_id' => $responder->getKey(),
+                'responder_type' => $responder->getMorphClass(),
+                'answer' => $answer,
+                // Official when a staff/authority figure answers; the flag is
+                // presentation, not authorization.
+                'is_official' => $vendorId !== null || $responder instanceof Admin
+                    || $responder instanceof TenantAdmin,
+                'helpful_count' => 0,
+            ]);
+        });
     }
 
     // ------------------------------------------------------------------

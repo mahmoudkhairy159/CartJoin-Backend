@@ -22,7 +22,7 @@ final class SubscriptionController extends BillingController
     {
         Auth::setDefaultDriver('admin-api');
         $this->middleware('auth:admin-api');
-        $this->middleware('permission:subscriptions.show')->only(['plans', 'show', 'invoices', 'invoice']);
+        $this->middleware('permission:subscriptions.show')->only(['plans', 'featureCatalog', 'show', 'invoices', 'invoice']);
         $this->middleware('permission:subscriptions.manage')->only(['createPlan', 'retirePlan', 'enroll', 'quote', 'change', 'testPayment', 'cancel', 'cancelScheduledChange', 'reconcile', 'voidInvoice']);
     }
 
@@ -34,6 +34,11 @@ final class SubscriptionController extends BillingController
     public function createPlan(StorePlanRequest $request): JsonResponse
     {
         return $this->execute(fn () => new PlanResource($this->service->createPlan($request->validated())), 201);
+    }
+
+    public function featureCatalog(): JsonResponse
+    {
+        return $this->execute(fn () => $this->service->featureCatalog());
     }
 
     public function retirePlan(int $id): JsonResponse
@@ -48,7 +53,7 @@ final class SubscriptionController extends BillingController
     public function show(int $tenantId): JsonResponse
     {
         return $this->execute(function () use ($tenantId) {
-            $data = $this->service->overview($tenantId);
+            $data = $this->service->overview($tenantId, includeFeatureAccess: true);
             if ($data['subscription']) {
                 $data['subscription'] = new SubscriptionResource($data['subscription']);
             }

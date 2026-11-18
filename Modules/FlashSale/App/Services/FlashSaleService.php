@@ -17,6 +17,7 @@ use Modules\FlashSale\App\Events\FlashSaleEnded;
 use Modules\FlashSale\App\Events\FlashSaleStarted;
 use Modules\FlashSale\App\Models\FlashSale;
 use Modules\FlashSale\App\Repositories\FlashSaleRepository;
+use Modules\Settings\App\Contracts\FeaturePolicyServiceInterface;
 
 class FlashSaleService extends BaseService implements FlashSaleServiceInterface
 {
@@ -51,7 +52,11 @@ class FlashSaleService extends BaseService implements FlashSaleServiceInterface
 
         $data['tenant_id'] = $tenantId;
 
-        return parent::createOne($data);
+        return DB::transaction(function () use ($data, $tenantId): Model {
+            app(FeaturePolicyServiceInterface::class)->assertAvailable($tenantId, 'tenant.flash-sales.create');
+
+            return parent::createOne($data);
+        });
     }
 
     /**

@@ -7,6 +7,7 @@ namespace Modules\Webhook\App\Services;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
+use Modules\Settings\App\Contracts\FeaturePolicyServiceInterface;
 use Modules\Webhook\App\Contracts\WebhookDispatcherServiceInterface;
 use Modules\Webhook\App\Contracts\WebhookServiceInterface;
 use Modules\Webhook\App\Enums\TenantWebhookDeliveryStatus;
@@ -38,17 +39,21 @@ final class WebhookService implements WebhookServiceInterface
         $events = array_values(array_unique($data['events']));
         sort($events);
 
-        /** @var TenantWebhook $webhook */
-        $webhook = $this->webhooks->create([
-            'tenant_id' => $tenantId,
-            'url' => $data['url'],
-            'secret' => $secret,
-            'events' => $events,
-            'is_active' => (int) ($data['is_active'] ?? 1),
-            'secret_last_rotated_at' => now(),
-        ]);
+        return DB::transaction(function () use ($tenantId, $data, $secret, $events): array {
+            app(FeaturePolicyServiceInterface::class)->assertAvailable($tenantId, 'tenant.webhooks.create');
 
-        return ['webhook' => $webhook, 'secret' => $secret];
+            /** @var TenantWebhook $webhook */
+            $webhook = $this->webhooks->create([
+                'tenant_id' => $tenantId,
+                'url' => $data['url'],
+                'secret' => $secret,
+                'events' => $events,
+                'is_active' => (int) ($data['is_active'] ?? 1),
+                'secret_last_rotated_at' => now(),
+            ]);
+
+            return ['webhook' => $webhook, 'secret' => $secret];
+        });
     }
 
     public function findForTenant(int $tenantId, int|string $id): ?TenantWebhook

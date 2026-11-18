@@ -32,6 +32,14 @@ This module is the backend for what headless frontends render as non-catalog pag
 |---|---|
 | `StorefrontServiceInterface` | `StorefrontService` |
 
+## Storefront design
+
+Tenant staff with `storefront.settings.manage` can open **Storefront → Design** to set the display name, an HTTPS logo URL, English and Arabic hero text and CTA labels, and the Noir and Ivory background, text, accent and accent text colors. The hero links and product cards use their existing destinations and catalog data. Blank fields inherit the [captured defaults](../planning/29-storefront-design-baseline.md), including the existing storefront settings logo where configured.
+
+Save creates a private draft. Preview opens the tenant storefront in a separate tab and displays that draft in memory for the current tab. The editor and storefront verify the browser origins and the resolved tenant before exchanging the draft. Publish requires at least 4.5:1 contrast for the text against the background and the accent text against the accent in each palette. Clear an individual field to inherit its value or use Reset to clear the whole draft. Preview the result and publish it to apply the reset to the storefront. Existing brand assets, settings and CMS records remain available to the inheritance path.
+
+Configure `STOREFRONT_PREVIEW_ORIGINS` as a JSON object mapping each tenant ID to its trusted HTTPS storefront origin. Preview requires the matching tenant-dashboard origin and browser popup support. Local and testing environments can use HTTP loopback and localhost subdomains. Both frontends and the design migration must be deployed together to enable the workflow.
+
 ## Maintenance Mode
 
 When `storefront_settings.maintenance_mode = true`:

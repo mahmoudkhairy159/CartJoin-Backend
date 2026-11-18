@@ -8,6 +8,7 @@ use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
+use Modules\Settings\App\Contracts\FeaturePolicyServiceInterface;
 use Modules\Settings\App\Contracts\TenantSettingServiceInterface;
 use Modules\Subscription\App\Contracts\BillingPaymentAdapterInterface;
 use Modules\Subscription\App\Contracts\EntitlementServiceInterface;
@@ -19,6 +20,7 @@ use Modules\Subscription\App\Models\SubscriptionInvoice;
 use Modules\Subscription\App\Models\SubscriptionPlan;
 use Modules\Subscription\App\Models\TenantSubscription;
 use Modules\Subscription\App\Repositories\SubscriptionRepository;
+use Modules\Subscription\App\Support\PackageFeatureCatalog;
 use Modules\Tenant\App\Contracts\CommercePolicyInterface;
 
 final readonly class SubscriptionService implements SubscriptionServiceInterface
@@ -32,6 +34,11 @@ final readonly class SubscriptionService implements SubscriptionServiceInterface
 
     public function createPlan(array $data): SubscriptionPlan
     {
+        if (isset($data['feature_keys']) && empty($data['marketplace_enabled'])
+            && $data['feature_keys'] !== PackageFeatureCatalog::withoutVendorKeys($data['feature_keys'])) {
+            $this->invalid('feature_keys', __('subscription::features.vendor_requires_marketplace'));
+        }
+
         if (! empty($data['is_published']) && empty($data['marketplace_enabled']) && ($data['max_vendors'] ?? null) !== 0) {
             $data['max_vendors'] = 0;
         }
@@ -44,16 +51,33 @@ final readonly class SubscriptionService implements SubscriptionServiceInterface
         $this->repository->plan($id)->update(['is_active' => 0]);
     }
 
-    public function overview(int $tenantId): array
+    public function featureCatalog(): array
+    {
+        return PackageFeatureCatalog::definitions();
+    }
+
+    public function overview(int $tenantId, bool $includeFeatureAccess = false): array
     {
         if (! $this->repository->tenantExists($tenantId)) {
             throw new ModelNotFoundException;
         }
 
-        return ['test_payments_available' => app()->environment(['local', 'testing']) && (bool) config('subscription.test_adapter_enabled'), 'subscription' => $this->repository->subscription($tenantId), 'usage' => $this->repository->usage($tenantId),
-            'legacy_access' => $this->repository->subscription($tenantId) === null,
+        $subscription = $this->repository->subscription($tenantId);
+        $mode = $this->commerce->mode($tenantId);
+        $overview = ['test_payments_available' => app()->environment(['local', 'testing']) && (bool) config('subscription.test_adapter_enabled'), 'subscription' => $subscription, 'usage' => $this->repository->usage($tenantId),
+            'legacy_access' => $subscription === null,
             'new_sales_allowed' => app(EntitlementServiceInterface::class)->canStartSales($tenantId),
-            'mode' => $this->commerce->mode($tenantId)->value, 'downgrade_blockers' => $this->commerce->downgradeBlockers($tenantId)];
+            'mode' => $mode->value, 'downgrade_blockers' => $this->commerce->downgradeBlockers($tenantId)];
+
+        if ($includeFeatureAccess) {
+            $overview['feature_access'] = [
+                'mode' => 'enforce',
+                'source' => $subscription === null ? 'legacy' : 'plan',
+                'features' => app(FeaturePolicyServiceInterface::class)->listPolicies($tenantId),
+            ];
+        }
+
+        return $overview;
     }
 
     public function enroll(int $tenantId, int $planId): TenantSubscription
@@ -91,6 +115,10 @@ final readonly class SubscriptionService implements SubscriptionServiceInterface
             $plan = $this->repository->plan($planId, true);
             $this->assertFits($tenantId, $plan);
             $current = $subscription->plan;
+            $currentKeys = $current->effectiveFeatureKeys();
+            $targetKeys = $plan->effectiveFeatureKeys();
+            $gainedKeys = array_values(array_diff($targetKeys, $currentKeys));
+            $removedKeys = array_values(array_diff($currentKeys, $targetKeys));
             $activation = in_array($subscription->status, [SubscriptionStatus::TRIALING, SubscriptionStatus::SUSPENDED, SubscriptionStatus::CANCELLED, SubscriptionStatus::EXPIRED], true);
             if ($subscription->exception_code === 'paid_unprovisioned') {
                 $this->invalid('subscription', 'Reconcile the paid provisioning exception first.');
@@ -102,7 +130,7 @@ final readonly class SubscriptionService implements SubscriptionServiceInterface
             if (! $activation && ! $subscription->period_ends_at->isFuture()) {
                 $this->invalid('subscription', 'Resolve the current renewal invoice first.');
             }
-            $downgrade = $billingChange || (! $activation && (bccomp($plan->price, $current->price, 2) < 0 || ($current->marketplace_enabled && ! $plan->marketplace_enabled)));
+            $downgrade = $billingChange || (! $activation && ($removedKeys !== [] || bccomp($plan->price, $current->price, 2) < 0 || ($current->marketplace_enabled && ! $plan->marketplace_enabled)));
             foreach (['products', 'vendors', 'staff'] as $resource) {
                 $old = $current->getAttribute('max_'.$resource);
                 $new = $plan->getAttribute('max_'.$resource);
@@ -128,6 +156,8 @@ final readonly class SubscriptionService implements SubscriptionServiceInterface
             $snapshot = ['kind' => $activation ? 'activation' : ($downgrade ? 'scheduled' : 'upgrade'), 'plan_id' => $plan->id,
                 'base_plan_id' => $current->id, 'base_status' => $subscription->status->value,
                 'base_period_end' => $subscription->period_ends_at->toIso8601String(),
+                'base_feature_keys' => $currentKeys, 'feature_keys' => $targetKeys,
+                'gained_feature_keys' => $gainedKeys, 'removed_feature_keys' => $removedKeys,
                 'subscription_period_start' => ($activation || $downgrade ? $starts : $subscription->period_starts_at)->toIso8601String(),
                 'period_start' => $starts->toIso8601String(), 'period_end' => $ends->toIso8601String(),
                 'currency_code' => $plan->currency_code, 'subtotal' => $subtotal, 'tax_total' => '0.00', 'total' => $subtotal];
@@ -173,6 +203,7 @@ final readonly class SubscriptionService implements SubscriptionServiceInterface
                 $invoice = $this->createInvoice($subscription, $plan, $idempotencyKey, $snapshot);
             }
             $result = ['kind' => $snapshot['kind'], 'plan_id' => $plan->id, 'invoice_id' => $invoice?->id, 'effective_at' => $snapshot['period_start'], 'total' => $snapshot['total'], 'currency_code' => $snapshot['currency_code']];
+            $result += array_intersect_key($snapshot, array_flip(['feature_keys', 'gained_feature_keys', 'removed_feature_keys']));
             $this->repository->saveChangeRequest(['tenant_id' => $tenantId, 'quote_id' => $quote->id, 'invoice_id' => $invoice?->id, 'idempotency_key' => $idempotencyKey, 'result' => $result]);
             $this->repository->audit($tenantId, 'change_confirmed', $result);
 
@@ -412,9 +443,12 @@ final readonly class SubscriptionService implements SubscriptionServiceInterface
 
     private function createInvoice(TenantSubscription $subscription, SubscriptionPlan $plan, string $key, array $snapshot): SubscriptionInvoice
     {
+        $snapshot += ['feature_keys' => $plan->effectiveFeatureKeys()];
+        $planSnapshot = $plan->only(['id', 'slug', 'version', 'price', 'currency_code', 'billing_cycle', 'max_products', 'max_vendors', 'max_staff', 'marketplace_enabled', 'trial_days', 'grace_days']);
+        $planSnapshot['feature_keys'] = $snapshot['feature_keys'];
         $invoice = $this->repository->createInvoice(['tenant_id' => $subscription->tenant_id, 'subscription_id' => $subscription->id, 'plan_id' => $plan->id,
             'number' => 'CJ-SUB-'.strtoupper(Str::random(18)), 'idempotency_key' => $key,
-            'request_snapshot' => $snapshot, 'plan_snapshot' => $plan->only(['id', 'slug', 'version', 'price', 'currency_code', 'billing_cycle', 'max_products', 'max_vendors', 'max_staff', 'marketplace_enabled', 'trial_days', 'grace_days']),
+            'request_snapshot' => $snapshot, 'plan_snapshot' => $planSnapshot,
             'currency_code' => $snapshot['currency_code'], 'subtotal' => $snapshot['subtotal'], 'tax_total' => $snapshot['tax_total'], 'total' => $snapshot['total'],
             'status' => BillingInvoiceStatus::PENDING->value, 'is_test' => $plan->is_test,
             'period_starts_at' => $snapshot['period_start'], 'period_ends_at' => $snapshot['period_end'], 'due_at' => now()]);

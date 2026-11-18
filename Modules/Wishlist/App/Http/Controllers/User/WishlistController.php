@@ -11,11 +11,11 @@ use Exception;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Modules\Settings\App\Exceptions\FeatureUnavailableException;
 use Modules\Wishlist\App\Contracts\WishlistServiceInterface;
 use Modules\Wishlist\App\Exceptions\WishlistItemNotFoundException;
 use Modules\Wishlist\App\Http\Requests\User\Wishlist\StoreWishlistItemRequest;
 use Modules\Wishlist\App\Models\Wishlist;
-use Modules\Wishlist\App\resources\User\Wishlist\WishlistItemResource;
 use Modules\Wishlist\App\resources\User\Wishlist\WishlistResource;
 
 class WishlistController extends Controller
@@ -99,6 +99,8 @@ class WishlistController extends Controller
             return $this->successResponse(new WishlistResource($wishlist), $message, $statusCode);
         } catch (WishlistItemNotFoundException $e) {
             return $this->errorResponse([], $e->getMessage(), 404);
+        } catch (FeatureUnavailableException $e) {
+            throw $e;
         } catch (Exception $e) {
             return $this->errorResponse([$e->getMessage()], $e->getMessage(), 422);
         }

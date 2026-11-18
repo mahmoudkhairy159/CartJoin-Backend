@@ -6,13 +6,18 @@ namespace Modules\Storefront\App\Services;
 
 use Illuminate\Support\Facades\DB;
 use Modules\Notification\App\Contracts\NotificationServiceInterface;
+use Modules\Settings\App\Contracts\FeaturePolicyServiceInterface;
 use Modules\Storefront\App\Contracts\StockWatchServiceInterface;
 use Modules\Storefront\App\Repositories\StockWatchRepository;
 use Modules\User\App\Models\User;
 
 final class StockWatchService implements StockWatchServiceInterface
 {
-    public function __construct(private StockWatchRepository $repo, private NotificationServiceInterface $notifications) {}
+    public function __construct(
+        private StockWatchRepository $repo,
+        private NotificationServiceInterface $notifications,
+        private FeaturePolicyServiceInterface $featurePolicies,
+    ) {}
 
     public function watching(int $tenantId, int $userId, int $variantId): bool
     {
@@ -28,9 +33,12 @@ final class StockWatchService implements StockWatchServiceInterface
             return;
         }
         abort_unless($this->repo->variant($tenantId, $variantId), 404);
-        $balance = $this->repo->balances($tenantId)->where('variant_id', $variantId)->first();
-        abort_unless($balance && $balance->available <= 0, 409);
-        $this->repo->forTenant($tenantId)->firstOrCreate($keys);
+        DB::transaction(function () use ($tenantId, $userId, $variantId, $keys): void {
+            $this->featurePolicies->assertAvailable($tenantId, 'customer.stock-watch.subscribe', $userId);
+            $balance = $this->repo->balances($tenantId)->where('variant_id', $variantId)->first();
+            abort_unless($balance && $balance->available <= 0, 409);
+            $this->repo->forTenant($tenantId)->firstOrCreate($keys);
+        }, 3);
     }
 
     public function notifyAvailable(int $tenantId): void

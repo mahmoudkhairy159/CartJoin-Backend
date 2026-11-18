@@ -9,16 +9,25 @@ use EloquentFilter\Filterable;
 use Illuminate\Database\Eloquent\Model;
 use Modules\Subscription\App\Enums\BillingCycle;
 use Modules\Subscription\App\Filters\SubscriptionPlanFilter;
+use Modules\Subscription\App\Support\PackageFeatureCatalog;
 
 final class SubscriptionPlan extends Model
 {
     use Filterable, Translatable;
 
-    protected $fillable = ['slug', 'version', 'billing_cycle', 'currency_code', 'price', 'trial_days', 'grace_days', 'max_products', 'max_vendors', 'max_staff', 'marketplace_enabled', 'is_published', 'is_active', 'is_test'];
+    protected $fillable = ['slug', 'version', 'billing_cycle', 'currency_code', 'price', 'trial_days', 'grace_days', 'max_products', 'max_vendors', 'max_staff', 'marketplace_enabled', 'feature_keys', 'feature_catalog_version', 'is_published', 'is_active', 'is_test'];
 
     public $translatedAttributes = ['name', 'description'];
 
-    protected $casts = ['billing_cycle' => BillingCycle::class, 'price' => 'decimal:2', 'marketplace_enabled' => 'boolean', 'is_published' => 'boolean', 'is_active' => 'boolean', 'is_test' => 'boolean'];
+    protected $casts = ['billing_cycle' => BillingCycle::class, 'price' => 'decimal:2', 'marketplace_enabled' => 'boolean', 'feature_keys' => 'array', 'feature_catalog_version' => 'integer', 'is_published' => 'boolean', 'is_active' => 'boolean', 'is_test' => 'boolean'];
+
+    /** @return list<string> */
+    public function effectiveFeatureKeys(): array
+    {
+        return $this->feature_keys === null
+            ? PackageFeatureCatalog::legacyKeys($this->marketplace_enabled)
+            : PackageFeatureCatalog::effectivePlanKeys($this->feature_keys, $this->feature_catalog_version ?? 1, $this->marketplace_enabled);
+    }
 
     public function modelFilter(): string
     {

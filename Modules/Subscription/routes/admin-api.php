@@ -7,6 +7,7 @@ use Modules\Subscription\App\Http\Controllers\Admin\SubscriptionController as C;
 
 Route::prefix('api/admin/v1')->middleware('api')->name('admin-api.')->controller(C::class)->group(function (): void {
     Route::get('subscription-plans', 'plans')->name('subscription-plans.index');
+    Route::get('subscription-plans/features', 'featureCatalog')->name('subscription-plans.features');
     Route::post('subscription-plans', 'createPlan')->name('subscription-plans.store');
     Route::post('subscription-plans/{id}/retire', 'retirePlan')->name('subscription-plans.retire');
     Route::prefix('tenants/{tenantId}/subscription')->name('subscription.')->group(function (): void {

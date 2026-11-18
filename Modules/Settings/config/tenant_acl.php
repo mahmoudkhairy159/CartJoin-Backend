@@ -31,6 +31,10 @@ return [
                 'key' => 'settings.export',
                 'name' => 'settings::app.tenant-acl.settings.export',
             ],
+            [
+                'key' => 'feature-policies.manage',
+                'name' => 'settings::feature_policies.manage',
+            ],
         ],
     ],
 

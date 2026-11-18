@@ -5,8 +5,8 @@
 > **Status:** Implemented (2026-07-30, spec `specs/032-settings`). 34 feature tests passing.
 
 **Namespace**: Shared `Tenant` and platform settings services
-**Guards**: `auth:admin-api`, `auth:tenant-api`, `auth:vendor-api`
-**Route files**: `admin-api.php`, `tenant-api.php`, `vendor-api.php` (`user-api.php` intentionally empty)
+**Guards**: `auth:admin-api`, `auth:tenant-api`, `auth:vendor-api`, `auth:user-api`
+**Route files**: `admin-api.php`, `tenant-api.php`, `vendor-api.php`, `user-api.php`
 **Priority**: P0 - platform and tenant configuration foundation
 
 ## Responsibility
@@ -46,6 +46,39 @@ The set of valid keys, their types, validation rules, encryption flag and tenant
    platform defaults at provisioning time (see Tenant module).
 4. **Feature flag evaluation** — `FeatureFlagService::isEnabled(key, tenantId, actor)`
    checks tenant-specific override first, then platform-wide default.
+
+## Package feature controls
+
+In the tenant dashboard, open **System → Feature controls**. Staff with `feature-policies.manage` can set the default for a registered action, disable it for everyone in the store, or set an allow, deny or inherited choice for a vendor workspace or customer membership. Search shows tenant-local matches. Choose **Inherit** to return a vendor or customer to the store's default.
+
+The subscription package, service status and applicable Marketplace requirements determine the maximum access. Within those limits, disabling a feature for everyone takes precedence over a subject exception. When the feature is enabled for the store, an individual choice takes precedence over its audience default. Without saved settings, included features inherit the enabled state. The API still checks role permissions, vendor approval, customer membership, resource ownership and the owning action's eligibility.
+
+The first enforced actions are tenant catalog import and review replies, vendor review replies, customer wishlist additions, and stock-alert subscriptions. A queued catalog import checks current policy before processing and before writing rows. Imported rows and result reports remain available. Customers can view and remove existing wishlist items and stock alerts. Orders, invoices, payments, fulfillment, returns and refunds continue through their existing APIs.
+
+### Tenant API
+
+All routes below use `auth:tenant-api` and `tenantPermission:feature-policies.manage`. The tenant comes from the authenticated context.
+
+| Method and path | Purpose |
+|---|---|
+| GET `/api/tenant/v1/feature-policies` | List registered features, package grant, saved defaults and effective decision |
+| PUT `/api/tenant/v1/feature-policies/{feature}` | Save `master_enabled` and `default_enabled` |
+| GET `/api/tenant/v1/feature-policies/{feature}/subjects?search=` | Find up to 25 local vendors or customers and show their overrides |
+| PUT `/api/tenant/v1/feature-policies/{feature}/subjects/{id}` | Save an explicit `enabled` choice for a vendor ID or customer user ID |
+| DELETE `/api/tenant/v1/feature-policies/{feature}/subjects/{id}` | Remove the individual override |
+
+Foreign subject IDs return 404. Feature denials on authorized action endpoints return 403 with the feature key and reason in `data`, such as `not_included`, `master_disabled`, `default_disabled` or `override_disabled`. Defaults and overrides are persisted separately and writes record the actor, scope and old/new values through the Settings audit logger.
+
+### Vendor and customer access
+
+| Method and path | Scope and returned keys |
+|---|---|
+| GET `/api/vendor/v1/feature-access` | Authenticated vendor staff, approved active workspace and the role's reply permission. Returns `vendor.reviews.respond`. |
+| GET `/api/user/v1/feature-access` | Authenticated customer in the resolved storefront. Returns `customer.wishlist.add` and `customer.stock-watch.subscribe`. |
+
+The standard response envelope contains `data.tenant_id` and `data.features[]` with `key`, `available` and `reason`. The routes use the vendor workspace or storefront resolver and current actor identity. Responses use `Cache-Control: private, no-store`. Package or tenant settings, other actors' decisions and individual overrides are confined to their management surfaces.
+
+The vendor review detail shows reply availability while retaining the review and existing replies. The customer account shows availability on Wishlist and Notifications, with the same decisions applied to storefront wishlist and stock-alert actions. Saved-item removal and alert unsubscribe remain usable. Order servicing pages and their actions keep their existing permissions. The action API checks the policy again when a change is submitted.
 
 ## API Endpoints (planned)
 

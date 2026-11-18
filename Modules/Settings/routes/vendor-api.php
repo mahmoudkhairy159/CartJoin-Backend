@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use Illuminate\Support\Facades\Route;
+use Modules\Settings\App\Http\Controllers\FeatureAccessController;
 use Modules\Settings\App\Http\Controllers\Vendor\SettingController;
 
 /*
@@ -20,6 +21,9 @@ use Modules\Settings\App\Http\Controllers\Vendor\SettingController;
 */
 
 Route::prefix('v1')->name('vendor-api.')->group(function () {
+
+    Route::get('feature-access', [FeatureAccessController::class, 'vendor'])
+        ->middleware('auth:vendor-api')->name('feature-access.show');
 
     Route::controller(SettingController::class)
         ->name('settings.')

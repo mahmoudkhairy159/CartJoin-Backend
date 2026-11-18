@@ -15,6 +15,7 @@ use Modules\FlashSale\App\Http\Requests\Tenant\FlashSale\UpdateFlashSaleRequest;
 use Modules\FlashSale\App\Models\FlashSale;
 use Modules\FlashSale\App\resources\Tenant\FlashSale\FlashSaleCollection;
 use Modules\FlashSale\App\resources\Tenant\FlashSale\FlashSaleResource;
+use Modules\Settings\App\Exceptions\FeatureUnavailableException;
 
 class FlashSaleController extends BaseController
 {
@@ -130,6 +131,8 @@ class FlashSaleController extends BaseController
             $this->flashSaleService->createOne($request->validated());
 
             return $this->messageResponse($this->createdMessage(), true, 201);
+        } catch (FeatureUnavailableException $e) {
+            throw $e;
         } catch (\Exception $e) {
             return $this->internalServerErrorResponse($e);
         }

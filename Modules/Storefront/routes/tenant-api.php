@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use Illuminate\Support\Facades\Route;
 use Modules\Storefront\App\Http\Controllers\DiscoveryController;
+use Modules\Storefront\App\Http\Controllers\Tenant\StorefrontDesignController;
 use Modules\Storefront\App\Http\Controllers\Tenant\StorefrontHomeConfigController;
 use Modules\Storefront\App\Http\Controllers\Tenant\StorefrontSettingsController;
 
@@ -29,6 +30,13 @@ Route::prefix('v1')->name('tenant-api.')->group(function () {
     Route::prefix('storefront')->name('storefront.')->group(function () {
         Route::get('/settings', [StorefrontSettingsController::class, 'show'])->name('settings.show');
         Route::put('/settings', [StorefrontSettingsController::class, 'update'])->name('settings.update');
+
+        Route::prefix('design')->name('design.')->middleware(['auth:tenant-api', 'tenantPermission:storefront.settings.manage'])->group(function (): void {
+            Route::get('', [StorefrontDesignController::class, 'show'])->name('show');
+            Route::put('', [StorefrontDesignController::class, 'update'])->name('update');
+            Route::post('publish', [StorefrontDesignController::class, 'publish'])->name('publish');
+            Route::post('reset', [StorefrontDesignController::class, 'reset'])->name('reset');
+        });
 
         Route::get('/home-config', [StorefrontHomeConfigController::class, 'show'])->name('home-config.show');
         Route::put('/home-config', [StorefrontHomeConfigController::class, 'update'])->name('home-config.update');

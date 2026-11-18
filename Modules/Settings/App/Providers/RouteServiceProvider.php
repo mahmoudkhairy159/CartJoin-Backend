@@ -78,8 +78,7 @@ class RouteServiceProvider extends ServiceProvider
     }
 
     /**
-     * User API routes — prefix "api/user". Registered for parity with sibling
-     * modules; the route file is intentionally empty (see its header).
+     * User API routes — prefix "api/user", resolved in the active storefront.
      */
     protected function mapApiRoutes(): void
     {

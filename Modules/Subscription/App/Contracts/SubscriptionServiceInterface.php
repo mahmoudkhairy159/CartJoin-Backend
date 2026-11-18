@@ -16,7 +16,9 @@ interface SubscriptionServiceInterface
 
     public function retirePlan(int $id): void;
 
-    public function overview(int $tenantId): array;
+    public function featureCatalog(): array;
+
+    public function overview(int $tenantId, bool $includeFeatureAccess = false): array;
 
     public function enroll(int $tenantId, int $planId): TenantSubscription;
 
