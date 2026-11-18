@@ -11,6 +11,7 @@ use Illuminate\Validation\ValidationException;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
 use Modules\BaseModule\App\Services\BaseService;
 use Modules\Order\App\Enums\OrderStatus;
+use Modules\Shipping\App\Contracts\ShipmentServiceInterface;
 use Modules\Shipping\App\Enums\ShipmentStatus;
 use Modules\ShippingProvider\App\Carriers\ManualCarrier;
 use Modules\ShippingProvider\App\Carriers\TestCarrier;
@@ -28,6 +29,7 @@ class ShipmentLabelService extends BaseService implements ShipmentLabelServiceIn
     public function __construct(
         private readonly ShipmentLabelRepository $labelRepository,
         private readonly CarrierInterface $defaultCarrier,
+        private readonly ShipmentServiceInterface $shipments,
     ) {}
 
     protected function getRepository(): CustomBaseRepository
@@ -81,6 +83,14 @@ class ShipmentLabelService extends BaseService implements ShipmentLabelServiceIn
             if ($this->resolveCarrierForProvider((int) $data['provider_id'])) {
                 $existing = $this->labelRepository->existingProviderLabel($tenantId, $shipmentId, (int) $data['provider_id']);
                 if ($existing) {
+                    if (! $shipment->tracking_number && $shipment->status->value < ShipmentStatus::DISPATCHED->value) {
+                        $existing->loadMissing('provider');
+                        $this->shipments->addTracking($tenantId, $shipmentId, [
+                            'carrier' => $existing->provider?->name,
+                            'tracking_number' => $existing->tracking_number,
+                        ]);
+                    }
+
                     return $existing;
                 }
                 if ($shipment->status->value >= ShipmentStatus::DISPATCHED->value
@@ -97,6 +107,13 @@ class ShipmentLabelService extends BaseService implements ShipmentLabelServiceIn
             $label = $carrierGenerated ? $this->labelRepository->storeCarrierLabel($data) : $this->labelRepository->createOne($data);
             if (! $label) {
                 throw new \Exception(__('basemodule::app.create-failed'));
+            }
+            if ($carrierGenerated) {
+                $label->loadMissing('provider');
+                $this->shipments->addTracking($tenantId, $shipmentId, [
+                    'carrier' => $label->provider?->name,
+                    'tracking_number' => $label->tracking_number,
+                ]);
             }
 
             return $label;
