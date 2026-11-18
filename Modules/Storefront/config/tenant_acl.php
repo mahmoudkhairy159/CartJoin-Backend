@@ -11,6 +11,7 @@ declare(strict_types=1);
  */
 return [
     'storefront' => [
+        'discovery.manage' => ['name' => 'Manage global discovery publication', 'description' => 'Opt in the store and selected offers for independent platform review.'],
         'storefront.settings.manage' => [
             'name' => 'Manage storefront settings',
             'description' => 'Configure storefront settings, branding, and maintenance mode for the acting tenant.',
