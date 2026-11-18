@@ -13,6 +13,16 @@
 
 ## Responsibility
 
+### Tenant-purpose customer marketing consent (2026-11-18)
+
+Authenticated customers manage opt-in at `GET` / `PUT /api/user/v1/marketing-consents` in the resolved storefront. PUT accepts `purpose` (`offers`, `cart_recovery`), `channel` (`email`, `sms`), `granted` (Boolean), and the current `notice_version` returned by GET. Body `tenant_id` / `user_id` are prohibited. Missing context returns 404; missing authentication returns 401; invalid purpose/channel/notice/body scope returns 422 with the standard validation envelope.
+
+All four preferences default off. The unique scope is `(tenant_id, user_id, purpose, channel)`. The global customer's immutable `users.tenant_id` remains first-registration attribution only and is never the preference scope. Changed choices append an event with the notice version and timestamp; identical retries do not append duplicate events. User-row locking serializes initial/concurrent choices. Guest, blocked, inactive, and self-deleted accounts cannot grant permission. No administrative opt-in or tenant-wide default is provided.
+
+`CustomerMarketingConsentInterface::allows()` fails closed for missing/different tenant context, withdrawn consent, a superseded notice, and an ineligible customer. Future marketing workers must invoke this check at send time and must independently verify channel contact validity and campaign/cart eligibility. This preference foundation does **not** dispatch marketing, enable providers, or retrofit every Notification topic into a campaign. Transactional order/payment/security notifications continue separately; topic subscriptions and read state are not marketing opt-in.
+
+Persistence is in `customer_marketing_consents` and append-only application event writes to `customer_marketing_consent_events`, with purpose/channel values stored as tinyInteger closed sets (1 offers/email; 2 recovery/SMS) and granted as tinyInteger 0/1. The additive module migration has a reversible `down()`. `CustomerMarketingConsentTest` covers resolved tenant vs first-signup attribution, independent purposes/channels, auth/validation, idempotency, withdrawal, old notices and ineligible accounts.
+
 Manages notification infrastructure across all channels: database (in-app),
 push (FCM), email (SMTP/Mailgun), and SMS. Provides topic subscriptions,
 delivery records, template translations, and channel dispatch.
