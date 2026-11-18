@@ -57,6 +57,7 @@ use Modules\Shipping\Database\Seeders\ShippingSeeder;
 use Modules\ShippingProvider\Database\Seeders\ShippingProviderSeeder;
 use Modules\Storefront\Database\Seeders\StorefrontContentSeeder;
 use Modules\Storefront\Database\Seeders\StorefrontSeeder;
+use Modules\Subscription\Database\Seeders\SubscriptionPlanSeeder;
 use Modules\SupportTicket\Database\Seeders\SupportTicketSeeder;
 use Modules\Tax\Database\Seeders\TaxSeeder;
 use Modules\Tenant\Database\Seeders\TenantBranchSeeder;
@@ -107,6 +108,7 @@ class DatabaseSeeder extends Seeder
             // ---- Layer 0: no DB dependencies ----
             CoreConfigSeeder::class,
             CurrencySeeder::class,
+            SubscriptionPlanSeeder::class,
             CountrySeeder::class,
             StateSeeder::class,
             CitySeeder::class,

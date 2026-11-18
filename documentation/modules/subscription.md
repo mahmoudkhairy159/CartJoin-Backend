@@ -12,6 +12,23 @@ Packages have an immutable slug/version, monthly or annual cycle, exact decimal 
 
 Product creation/import, staff creation/reactivation/restoration and vendor approval enforce capacity on the server. Owning write services hold a tenant lock through the transaction. Usage counts persisted products, approved vendor relationships and active nonremoved staff, including the owner. Removing products or suspending vendors to fit a lower package must preserve financial obligations.
 
+### Commercial catalog
+
+The catalog seeder publishes four bilingual version 1 offers in EGP. Each includes a 14-day trial and a 7-day grace period. Staff counts include the owner.
+
+| Package | Monthly | Annual | Products | Staff | Approved vendors |
+|---|---:|---:|---:|---:|---:|
+| Store · المتجر | 499 | 4,990 | 500 | 3 | 0 |
+| Marketplace · السوق متعدد البائعين | 1,499 | 14,990 | 5,000 | 10 | 25 |
+
+After running the Subscription migrations, seed just the public catalog with the following command. Use `--force` for an approved production run.
+
+```sh
+php artisan db:seed --class='Modules\Subscription\Database\Seeders\SubscriptionPlanSeeder'
+```
+
+The seeder creates only missing slugs. Any existing version with the same slug preserves the administrator's publication, retirement and pricing decisions. Monthly and annual offers have separate slugs so they can be published together. The seeder writes plan records and translations only. Payment collection requires a separate billing integration.
+
 ## Billing workflow
 
 ```mermaid
