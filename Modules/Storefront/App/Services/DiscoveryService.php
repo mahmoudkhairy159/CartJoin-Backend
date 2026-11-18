@@ -13,7 +13,9 @@ use Modules\Order\App\Enums\OrderStatusCode;
 use Modules\Order\App\Enums\PaymentStatusCode;
 use Modules\Order\App\Enums\ShippingStatusCode;
 use Modules\Storefront\App\Contracts\DiscoveryServiceInterface;
+use Modules\Storefront\App\Enums\DiscoveryStatus;
 use Modules\Storefront\App\Jobs\ReconcileDiscovery;
+use Modules\Storefront\App\Models\DiscoveryStore;
 use Modules\Storefront\App\Repositories\DiscoveryRepository;
 use Modules\Storefront\App\Support\DiscoveryOrigin;
 use Modules\Subscription\App\Contracts\EntitlementServiceInterface;
@@ -37,6 +39,33 @@ final class DiscoveryService implements DiscoveryServiceInterface
         }
 
         return ['offers' => $offers, 'next_cursor' => $rows->count() > 24 ? (int) $rows->get(23)->id : null];
+    }
+
+    public function browseStores(int $after = 0): array
+    {
+        $pageSize = 24;
+        $rows = $this->repo->storeCandidates($after, $pageSize + 1);
+        $stores = [];
+        foreach ($rows->take($pageSize) as $row) {
+            $tenantId = (int) $row->tenant_id;
+            $entry = $this->inTenant($tenantId, function () use ($tenantId, $row): ?array {
+                $store = $this->eligibleStore($tenantId);
+                if (! $store || (int) $store->getKey() !== (int) $row->id || strtolower((string) parse_url($store->storefront_url, PHP_URL_SCHEME)) !== 'https') {
+                    return null;
+                }
+                $names = array_filter($this->repo->storeName($tenantId), static fn ($name): bool => is_string($name) && trim($name) !== '');
+                if ($names === []) {
+                    return null;
+                }
+
+                return ['reference' => (string) $store->getKey(), 'name' => $names, 'shop_url' => rtrim($store->storefront_url, '/')];
+            });
+            if ($entry !== null) {
+                $stores[] = $entry;
+            }
+        }
+
+        return ['stores' => $stores, 'next_cursor' => $rows->count() > $pageSize ? (int) $rows->get($pageSize - 1)->id : null];
     }
 
     public function workspace(int $tenantId, ?int $vendorId = null, int $page = 1): array
@@ -182,11 +211,21 @@ final class DiscoveryService implements DiscoveryServiceInterface
         return ['data' => $data, 'pagination' => ['current_page' => $rows->currentPage(), 'last_page' => $rows->lastPage(), 'total' => $rows->total()]];
     }
 
+    private function eligibleStore(int $tenantId): ?DiscoveryStore
+    {
+        $store = $this->repo->stores($tenantId)->where('opted_in', 1)->where('status', DiscoveryStatus::APPROVED->value)->first();
+        if (! $store || ! $store->storefront_url || ! DiscoveryOrigin::allows($store->storefront_url) || ! $this->repo->activeTenant($tenantId) || ! $this->entitlements->canStartSales($tenantId)) {
+            return null;
+        }
+
+        return $store;
+    }
+
     private function publicOffer(int $tenantId, int $productId): ?array
     {
-        $store = $this->repo->stores($tenantId)->where('opted_in', 1)->where('status', 2)->first();
+        $store = $this->eligibleStore($tenantId);
         $offer = $this->repo->offers($tenantId)->where('product_id', $productId)->where('opted_in', 1)->where('status', 2)->first();
-        if (! $store || ! $offer || ! $store->storefront_url || ! DiscoveryOrigin::allows($store->storefront_url) || ! $this->repo->activeTenant($tenantId) || ! $this->entitlements->canStartSales($tenantId)) {
+        if (! $store || ! $offer) {
             return null;
         }
         $product = $this->repo->publishedProduct($tenantId, $productId);

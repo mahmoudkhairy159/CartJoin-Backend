@@ -8,6 +8,8 @@ interface DiscoveryServiceInterface
 {
     public function browse(int $after = 0): array;
 
+    public function browseStores(int $after = 0): array;
+
     public function workspace(int $tenantId, ?int $vendorId = null, int $page = 1): array;
 
     public function catalog(int $tenantId, string $search, int $page): array;

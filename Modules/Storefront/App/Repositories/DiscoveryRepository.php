@@ -10,6 +10,7 @@ use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Modules\Product\App\Models\Product;
 use Modules\Product\App\Models\ProductVariant;
+use Modules\Storefront\App\Enums\DiscoveryStatus;
 use Modules\Storefront\App\Models\DiscoveryOffer;
 use Modules\Storefront\App\Models\DiscoveryStore;
 use Prettus\Repository\Eloquent\BaseRepository;
@@ -93,6 +94,14 @@ final class DiscoveryRepository extends BaseRepository
     public function candidates(int $after): Collection
     {
         return DB::table('discovery_offers')->where('status', 2)->where('opted_in', 1)->where('id', '>', $after)->orderBy('id')->limit(25)->get();
+    }
+
+    /** Cross-tenant discovery only reads candidate publication IDs until the scoped eligibility check. */
+    public function storeCandidates(int $after, int $limit): Collection
+    {
+        return DB::table('discovery_stores')
+            ->where('status', DiscoveryStatus::APPROVED->value)->where('opted_in', 1)
+            ->where('id', '>', $after)->orderBy('id')->limit($limit)->get(['id', 'tenant_id']);
     }
 
     /** Authenticated owner-only projection; signup origin is deliberately absent. */

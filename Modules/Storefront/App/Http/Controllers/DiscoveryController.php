@@ -23,6 +23,11 @@ final class DiscoveryController
         return $this->successResponse($this->service->browse(max(0, (int) $request->query('after', 0))))->header('Cache-Control', 'no-store');
     }
 
+    public function browseStores(Request $request): JsonResponse
+    {
+        return $this->successResponse($this->service->browseStores(max(0, $request->integer('after'))))->header('Cache-Control', 'no-store');
+    }
+
     public function purchases(Request $request): JsonResponse
     {
         $user = auth('user-api')->user();
