@@ -120,6 +120,10 @@ new physical shipment status.
 Commands lock store → order → manifest → sorted parcels/items, then recheck
 current state. Parcel creation follows the same order; manual parcel changes and
 label writes lock fresh parcel state so they cannot revive a voided parcel.
+Retained carrier evidence independently guards handoff. Parcel snapshots include
+`has_handoff_evidence`, `has_test_evidence` and `last_evidence_id`, with the latest
+ID participating in fingerprint conflicts. Resetting ordinary status cannot
+erase retained handoff proof. See [shipment evidence](shipping-evidence.md).
 History mutations and allocation updates commit atomically. The additive
 migration has a tested down path retaining orders, items and parcels; it is not
 permission to reset working databases.

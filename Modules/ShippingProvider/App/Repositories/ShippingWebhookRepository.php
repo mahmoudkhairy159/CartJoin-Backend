@@ -4,9 +4,10 @@ declare(strict_types=1);
 
 namespace Modules\ShippingProvider\App\Repositories;
 
+use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
-use Modules\Shipping\App\Models\Shipment;
 use Modules\Shipping\App\Enums\ShipmentStatus;
+use Modules\Shipping\App\Models\Shipment;
 use Modules\Shipping\App\Models\ShipmentEvent;
 use Modules\ShippingProvider\App\Models\ShippingProvider;
 use Modules\ShippingProvider\App\Models\ShippingWebhookReceipt;
@@ -63,10 +64,12 @@ final class ShippingWebhookRepository extends BaseRepository
         ShipmentEvent::create(['tenant_id' => $shipment->tenant_id, 'shipment_id' => $shipment->id, ...$event]);
         $changes = [];
         // Retain late exact timestamps even when a more advanced status arrived first.
-        if ($event['status'] === ShipmentStatus::DELIVERED->value && $shipment->delivered_at === null) {
+        if ($event['status'] === ShipmentStatus::DELIVERED->value && $shipment->delivered_at === null
+            && ($shipment->shipped_at === null || CarbonImmutable::parse($event['occurred_at'], 'UTC')->greaterThanOrEqualTo($shipment->shipped_at))) {
             $changes['delivered_at'] = $event['occurred_at'];
         }
-        if ($event['status'] === ShipmentStatus::DISPATCHED->value && $shipment->shipped_at === null) {
+        if ($event['status'] === ShipmentStatus::DISPATCHED->value && $shipment->shipped_at === null
+            && ($shipment->delivered_at === null || CarbonImmutable::parse($event['occurred_at'], 'UTC')->lessThanOrEqualTo($shipment->delivered_at))) {
             $changes['shipped_at'] = $event['occurred_at'];
         }
         if ($event['status'] >= $shipment->status->value) {

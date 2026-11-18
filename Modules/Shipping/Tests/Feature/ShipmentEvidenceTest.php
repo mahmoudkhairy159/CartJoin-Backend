@@ -10,8 +10,8 @@ use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
-use Modules\Order\App\Models\Order;
 use Modules\Currency\App\Models\Currency;
+use Modules\Order\App\Models\Order;
 use Modules\Shipping\App\Contracts\CarrierObservationInterface;
 use Modules\Shipping\App\DTOs\VerifiedCarrierObservation;
 use Modules\Shipping\App\Enums\ShipmentEvidenceSource;
@@ -26,7 +26,9 @@ final class ShipmentEvidenceTest extends TestCase
     use RefreshDatabase { beginDatabaseTransaction as private beginOriginalDatabaseTransaction; }
 
     private Tenant $tenant;
+
     private Shipment $shipment;
+
     private CarrierObservationInterface $observations;
 
     public function beginDatabaseTransaction(): void

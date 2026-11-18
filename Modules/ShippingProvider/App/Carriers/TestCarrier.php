@@ -60,6 +60,9 @@ final class TestCarrier extends ManualCarrier
 
     public function normalizeTrackingEvent(array $payload): array
     {
+        if (! isset($payload['occurred_at']) || ! is_string($payload['occurred_at']) || trim($payload['occurred_at']) === '') {
+            throw new \InvalidArgumentException('A test callback must supply the actual observation time.');
+        }
         $raw = $payload['status'] ?? null;
         if ((! (is_int($raw) || (is_string($raw) && preg_match('/^[1-7]$/D', $raw))) || ! ShipmentStatus::tryFrom((int) $raw)) && (! is_string($raw) || ! isset(self::STATUS_SLUGS[strtolower(trim($raw))]))) {
             throw new \InvalidArgumentException('Unknown test carrier status.');

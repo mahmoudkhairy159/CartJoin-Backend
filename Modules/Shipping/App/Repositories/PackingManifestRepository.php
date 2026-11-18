@@ -15,6 +15,7 @@ use Modules\Order\App\Models\OrderItem;
 use Modules\Shipping\App\Contracts\PackingManifestRepositoryInterface;
 use Modules\Shipping\App\DTOs\FulfillmentContext;
 use Modules\Shipping\App\Enums\FulfillmentActorType;
+use Modules\Shipping\App\Enums\ShipmentStatus;
 use Modules\Shipping\App\Models\Shipment;
 use Modules\Shipping\App\Models\ShipmentFulfillmentEvent;
 use Modules\Shipping\App\Models\ShipmentFulfillmentManifest;
@@ -111,6 +112,14 @@ final class PackingManifestRepository extends BaseRepository implements PackingM
     public function saveManifest(ShipmentFulfillmentManifest $manifest, array $data): void
     {
         $manifest->fill($data)->save();
+    }
+
+    public function parcelEvidence(int $tenantId, int $orderId, array $shipmentIds): Collection
+    {
+        return DB::table('shipment_fulfillment_evidence')->where('tenant_id', $tenantId)->where('order_id', $orderId)
+            ->whereIn('shipment_id', $shipmentIds)->select('shipment_id')->selectRaw('MAX(id) AS last_evidence_id')
+            ->selectRaw('MAX(CASE WHEN status >= ? THEN 1 ELSE 0 END) AS has_handoff', [ShipmentStatus::DISPATCHED->value])
+            ->selectRaw('MAX(is_test) AS has_test')->groupBy('shipment_id')->get()->keyBy('shipment_id');
     }
 
     public function record(ShipmentFulfillmentManifest $manifest, array $data): ShipmentFulfillmentEvent

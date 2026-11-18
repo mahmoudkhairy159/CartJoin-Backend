@@ -7,9 +7,10 @@ namespace Modules\ShippingProvider\App\Services;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
-use Modules\Shipping\App\Enums\ShipmentStatus;
+use Illuminate\Support\Facades\Validator;
 use Modules\Shipping\App\Contracts\CarrierObservationInterface;
 use Modules\Shipping\App\DTOs\VerifiedCarrierObservation;
+use Modules\Shipping\App\Enums\ShipmentStatus;
 use Modules\ShippingProvider\App\Contracts\CarrierInterface;
 use Modules\ShippingProvider\App\Contracts\ShippingWebhookServiceInterface;
 use Modules\ShippingProvider\App\Repositories\ShippingWebhookRepository;
@@ -46,18 +47,30 @@ final class ShippingWebhookService implements ShippingWebhookServiceInterface
             if (! is_int($event['status']) || ! ShipmentStatus::tryFrom($event['status'])) {
                 return $this->result(422, 'webhook-invalid');
             }
-            $occurred = CarbonImmutable::parse($event['occurred_at']);
+            Validator::make($event, ['occurred_at' => ['required', 'string', 'date',
+                'regex:/^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?(?:Z|[+-]\d{2}:\d{2})?$/D']])->validate();
+            $occurred = CarbonImmutable::parse($event['occurred_at'], 'UTC');
             if ($occurred->isFuture()) {
                 return $this->result(422, 'webhook-invalid');
             }
-            $event['occurred_at'] = $occurred->utc()->toDateTimeString();
-            $event['description'] = isset($event['description']) ? mb_substr((string) $event['description'], 0, 2000) : null;
+            if ((isset($event['description']) && ! is_string($event['description']))
+                || (isset($event['location']) && ! is_string($event['location']))) {
+                return $this->result(422, 'webhook-invalid');
+            }
+            // Normalize only observation fields. An adapter cannot override the signed owner IDs.
+            $event = ['status' => $event['status'], 'occurred_at' => $occurred->utc()->toDateTimeString(),
+                'description' => isset($event['description']) ? mb_substr($event['description'], 0, 2000) : null,
+                'location' => isset($event['location']) ? mb_substr($event['location'], 0, 255) : null];
         } catch (\Throwable) {
             return $this->result(422, 'webhook-invalid');
         }
 
-        return DB::transaction(function () use ($tenantId, $shipmentId, $provider, $eventId, $rawBody, $event): array {
+        return DB::transaction(function () use ($tenantId, $shipmentId, $provider, $eventId, $rawBody, $event, $carrier, $verification): array {
             $this->repository->lockTenant($tenantId);
+            // Credential rotation while waiting for the store lock revokes the old signature too.
+            if (! $carrier->verifyWebhookSignature($verification, $rawBody)) {
+                return $this->result(401, 'webhook.signature-invalid');
+            }
             $shipment = $this->repository->shipment($tenantId, $shipmentId);
             if (! $shipment || ! $this->repository->hasProviderLabel($tenantId, $shipmentId, (int) $provider->id)) {
                 return $this->result(404, 'tracking.not-found');

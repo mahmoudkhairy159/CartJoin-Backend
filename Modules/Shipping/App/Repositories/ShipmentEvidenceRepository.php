@@ -14,7 +14,10 @@ use Prettus\Repository\Eloquent\BaseRepository;
 
 final class ShipmentEvidenceRepository extends BaseRepository implements ShipmentEvidenceRepositoryInterface
 {
-    public function model(): string { return ShipmentFulfillmentEvidence::class; }
+    public function model(): string
+    {
+        return ShipmentFulfillmentEvidence::class;
+    }
 
     public function lockShipment(int $tenantId, int $shipmentId): Shipment
     {
@@ -23,11 +26,15 @@ final class ShipmentEvidenceRepository extends BaseRepository implements Shipmen
         }
         $reference = Shipment::query()->where('tenant_id', $tenantId)->whereKey($shipmentId)->firstOrFail();
         $order = DB::table('orders')->where('tenant_id', $tenantId)->where('id', $reference->order_id)->lockForUpdate()->first();
-        if (! $order) { throw new ModelNotFoundException; }
+        if (! $order) {
+            throw new ModelNotFoundException;
+        }
         $shipment = Shipment::query()->where('tenant_id', $tenantId)->where('order_id', $order->id)
             ->whereKey($shipmentId)->whereNull('voided_at')->lockForUpdate()->firstOrFail();
         if (($shipment->vendor_id === null ? null : (int) $shipment->vendor_id)
-            !== ($order->vendor_id === null ? null : (int) $order->vendor_id)) { throw new ModelNotFoundException; }
+            !== ($order->vendor_id === null ? null : (int) $order->vendor_id)) {
+            throw new ModelNotFoundException;
+        }
 
         return $shipment;
     }

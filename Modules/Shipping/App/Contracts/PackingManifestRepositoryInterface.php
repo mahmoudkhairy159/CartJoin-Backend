@@ -28,6 +28,8 @@ interface PackingManifestRepositoryInterface
 
     public function parcels(Order $order, bool $lock = false): Collection;
 
+    public function parcelEvidence(int $tenantId, int $orderId, array $shipmentIds): Collection;
+
     public function allocations(Order $order): Collection;
 
     public function replaceAllocations(ShipmentFulfillmentManifest $manifest, array $rows): void;

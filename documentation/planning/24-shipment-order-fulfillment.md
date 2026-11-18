@@ -9,18 +9,21 @@ checkpoint. The additive packing migration is applied to local MySQL and preview
 SQLite, preserving existing order/item/parcel counts. Tenant/vendor packing
 workspaces and read-only platform oversight are implemented with EN/AR guides,
 an interactive four-step tour and localized32-second screenshot clips. Trusted
-carrier/manual provenance, Order integration and customer partial-fulfillment
-presentation remain required work.
+carrier observations are now retained through the
+[Shipping evidence port](../modules/shipping-evidence.md), atomically with their
+verified producer receipts. Packing guards and fingerprints consult retained
+evidence, with explicit test and timing metadata. Store manual confirmation,
+Order integration and customer partial-fulfillment presentation remain required work.
 Product review is delivered. Existing orders and shipments must be preserved.
 
-## Verified source gaps
+## Baseline audit and remaining gaps
 
-- Shipping has parcels and tracking events, but no per-order-item quantity
-  allocation or explicit complete packing declaration. Counting parcels cannot
-  prove that every purchased unit dispatched or arrived.
+- The initial lack of item allocation and complete packing declaration is closed
+  by packing manifests. Counting parcels alone still cannot prove that every
+  purchased unit dispatched or arrived.
 - Manual ShipmentService emits ShipmentStatusChanged after commit. The signed
-  carrier webhook repository writes shipment state/events directly without that
-  event. Neither path advances the Order lifecycle from whole-order evidence.
+  carrier path now also writes immutable Shipping evidence. Neither path yet
+  advances the Order lifecycle from whole-order evidence.
 - Current manual shipment statuses can be supplied on creation, tracking and
   events. Legacy status alone does not prove an authenticated carrier delivery.
 - Order owns transitions and the OrderDelivered event consumed by loyalty and

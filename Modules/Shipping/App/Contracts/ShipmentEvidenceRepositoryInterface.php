@@ -11,6 +11,8 @@ use Modules\Shipping\App\Models\ShipmentFulfillmentEvidence;
 interface ShipmentEvidenceRepositoryInterface
 {
     public function lockShipment(int $tenantId, int $shipmentId): Shipment;
+
     public function findSource(int $tenantId, ShipmentEvidenceSource $source, string $key): ?ShipmentFulfillmentEvidence;
+
     public function record(array $attributes): ShipmentFulfillmentEvidence;
 }

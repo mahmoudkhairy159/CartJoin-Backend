@@ -4,16 +4,17 @@ declare(strict_types=1);
 
 namespace Modules\ShippingProvider\Tests\Feature;
 
+use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
 use Modules\Order\App\Models\Order;
-use Modules\Shipping\App\Models\Shipment;
-use Modules\Shipping\App\Models\ShipmentEvent;
 use Modules\Shipping\App\Contracts\CarrierObservationInterface;
 use Modules\Shipping\App\Enums\ShipmentEvidenceSource;
+use Modules\Shipping\App\Models\Shipment;
+use Modules\Shipping\App\Models\ShipmentEvent;
 use Modules\Shipping\App\Models\ShipmentFulfillmentEvidence;
 use Modules\ShippingProvider\App\Carriers\TestCarrier;
 use Modules\ShippingProvider\App\Contracts\CarrierInterface;
@@ -26,6 +27,7 @@ use Modules\ShippingProvider\App\Models\TenantShippingProvider;
 use Modules\Tenant\App\Models\Tenant;
 use Modules\TenantAdmin\App\Models\TenantAdmin;
 use Modules\TenantAdmin\App\Models\TenantRole;
+use Modules\Vendor\App\Models\Vendor;
 use Tests\TestCase;
 
 final class SignedTestCarrierTest extends TestCase
@@ -127,6 +129,38 @@ final class SignedTestCarrierTest extends TestCase
         self::assertSame(0, ShipmentFulfillmentEvidence::count());
     }
 
+    public function test_missing_relative_or_invalid_calendar_times_do_not_become_exact_handoff_times(): void
+    {
+        [$tenant, $shipment] = $this->fixture();
+        $base = $this->event($tenant, $shipment, 4);
+        unset($base['occurred_at']);
+        $this->send($base, 'missing-time')->assertStatus(422);
+        foreach (['yesterday', '2026-02-30T12:00:00Z', '2026-11-18'] as $index => $time) {
+            $this->send([...$base, 'occurred_at' => $time], 'invalid-time-'.$index)->assertStatus(422);
+        }
+        self::assertSame(0, ShippingWebhookReceipt::count());
+        self::assertSame(0, ShipmentFulfillmentEvidence::count());
+        self::assertNull($shipment->fresh()->shipped_at);
+    }
+
+    public function test_a_dispatch_report_after_the_reported_delivery_time_is_retained_but_not_stamped_as_handoff(): void
+    {
+        [$tenant, $shipment] = $this->fixture();
+        $this->send([...$this->event($tenant, $shipment, 6), 'occurred_at' => now()->subHour()->toDateTimeString()], 'delivery-time')->assertStatus(202);
+        $this->send([...$this->event($tenant, $shipment, 4), 'occurred_at' => now()->subMinute()->toDateTimeString()], 'contradictory-dispatch')->assertStatus(202);
+        self::assertSame(2, ShipmentFulfillmentEvidence::count());
+        self::assertSame(6, $shipment->fresh()->status->value);
+        self::assertNull($shipment->fresh()->shipped_at);
+    }
+
+    public function test_absolute_timezone_offsets_are_normalized_to_utc_evidence(): void
+    {
+        [$tenant, $shipment] = $this->fixture();
+        $time = CarbonImmutable::now('UTC')->subHour()->startOfSecond();
+        $this->send([...$this->event($tenant, $shipment, 4), 'occurred_at' => $time->setTimezone('+02:00')->toIso8601String()])->assertStatus(202);
+        self::assertSame($time->toDateTimeString(), ShipmentFulfillmentEvidence::firstOrFail()->occurred_at->utc()->toDateTimeString());
+    }
+
     public function test_voided_parcel_cannot_receive_authenticated_tracking_evidence(): void
     {
         [$tenant, $shipment] = $this->fixture();
@@ -140,7 +174,7 @@ final class SignedTestCarrierTest extends TestCase
     public function test_frozen_seller_mismatch_is_not_found_before_any_callback_write(): void
     {
         [$tenant, $shipment] = $this->fixture();
-        $vendor = \Modules\Vendor\App\Models\Vendor::factory()->create();
+        $vendor = Vendor::factory()->create();
         $shipment->forceFill(['vendor_id' => $vendor->id])->save();
         $this->send($this->event($tenant, $shipment))->assertNotFound();
         self::assertSame(0, ShippingWebhookReceipt::count());
@@ -197,6 +231,39 @@ final class SignedTestCarrierTest extends TestCase
         $this->send($payload, 'same-event', 'wrong-secret')->assertUnauthorized();
         $this->send($payload, 'same-event')->assertStatus(202);
         self::assertSame(1, ShippingWebhookReceipt::count());
+    }
+
+    public function test_a_signature_revoked_while_waiting_for_the_store_lock_is_rejected(): void
+    {
+        [$tenant, $shipment] = $this->fixture();
+        $driver = \Mockery::mock(CarrierInterface::class);
+        $driver->shouldReceive('verifyWebhookSignature')->twice()->andReturn(true, false);
+        $driver->shouldReceive('normalizeTrackingEvent')->once()->andReturn([
+            'status' => 6, 'occurred_at' => now()->subMinute()->toDateTimeString(), 'description' => 'Trusted normalized observation.',
+        ]);
+        $this->app->instance('carrier.test', $driver);
+        $this->send($this->event($tenant, $shipment))->assertUnauthorized();
+        self::assertSame(0, ShippingWebhookReceipt::count());
+        self::assertSame(0, ShipmentFulfillmentEvidence::count());
+        self::assertSame(1, $shipment->fresh()->status->value);
+    }
+
+    public function test_adapter_output_cannot_replace_signed_tenant_parcel_or_test_provenance(): void
+    {
+        [$tenant, $shipment] = $this->fixture();
+        [$other, $foreign] = $this->fixture();
+        $driver = \Mockery::mock(CarrierInterface::class);
+        $driver->shouldReceive('verifyWebhookSignature')->twice()->andReturnTrue();
+        $driver->shouldReceive('normalizeTrackingEvent')->once()->andReturn([
+            'status' => 6, 'occurred_at' => now()->subMinute()->toDateTimeString(), 'description' => 'Normalized event.',
+            'tenant_id' => $other->id, 'shipment_id' => $foreign->id, 'is_test' => false, 'actor_id' => 999,
+        ]);
+        $this->app->instance('carrier.test', $driver);
+        $this->send($this->event($tenant, $shipment))->assertStatus(202);
+        $this->assertDatabaseHas('shipment_events', ['tenant_id' => $tenant->id, 'shipment_id' => $shipment->id]);
+        $this->assertDatabaseMissing('shipment_events', ['tenant_id' => $other->id]);
+        self::assertTrue(ShipmentFulfillmentEvidence::firstOrFail()->is_test);
+        self::assertSame(1, $foreign->fresh()->status->value);
     }
 
     public function test_same_provider_event_reference_is_independent_between_tenants(): void

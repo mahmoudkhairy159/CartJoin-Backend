@@ -35,6 +35,7 @@ final class ShipmentEvidenceService implements CarrierObservationInterface
                 if (! hash_equals($existing->payload_hash, $hash)) {
                     throw new \DomainException('A carrier observation cannot replace its original evidence.');
                 }
+
                 return $existing;
             }
 

@@ -7,6 +7,7 @@ namespace Modules\Shipping\Tests\Feature;
 use App\Contracts\Tenancy\TenantContextInterface;
 use App\Enums\Tenancy\Origin;
 use App\Enums\Tenancy\Surface;
+use Carbon\CarbonImmutable;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Container\Container;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
@@ -23,9 +24,11 @@ use Modules\Order\App\Enums\PaymentStatus;
 use Modules\Order\App\Models\Order;
 use Modules\Order\App\Models\OrderItem;
 use Modules\Shipping\App\Contracts\CarrierBookingEvidenceInterface;
+use Modules\Shipping\App\Contracts\CarrierObservationInterface;
 use Modules\Shipping\App\Contracts\PackingManifestRepositoryInterface;
 use Modules\Shipping\App\Contracts\PackingManifestServiceInterface;
 use Modules\Shipping\App\Contracts\ShipmentServiceInterface;
+use Modules\Shipping\App\DTOs\VerifiedCarrierObservation;
 use Modules\Shipping\App\Enums\PackingManifestAction;
 use Modules\Shipping\App\Enums\PackingManifestState;
 use Modules\Shipping\App\Enums\ShipmentStatus;
@@ -249,6 +252,47 @@ final class PackingManifestWorkflowTest extends TestCase
         self::assertFalse($this->packing->state($this->order->id)['can_reopen']);
         $this->expectException(ValidationException::class);
         $this->packing->reopen($this->order->id, $this->command());
+    }
+
+    private function carrierObservation(ShipmentStatus $status): void
+    {
+        app(CarrierObservationInterface::class)->recordCarrier(new VerifiedCarrierObservation(
+            tenantId: (int) $this->tenant->id, shipmentId: (int) $this->first->id,
+            providerId: 10, receiptId: 20, eventKey: hash('sha256', 'packing-carrier-event'),
+            payloadHash: hash('sha256', 'verified-packing-payload'), status: $status,
+            occurredAt: CarbonImmutable::now()->subMinute(), isTest: true,
+        ));
+    }
+
+    public function test_immutable_handoff_prevents_reopen_even_when_operational_status_is_pending(): void
+    {
+        $this->saved();
+        $this->packing->seal($this->order->id, $this->command());
+        $this->carrierObservation(ShipmentStatus::DISPATCHED);
+        self::assertSame(ShipmentStatus::PENDING, $this->first->fresh()->status);
+        $state = $this->packing->state($this->order->id);
+        self::assertFalse($state['can_reopen']);
+        self::assertTrue($state['parcels'][0]['has_handoff_evidence']);
+        self::assertTrue($state['parcels'][0]['has_test_evidence']);
+        $this->expectException(ValidationException::class);
+        $this->packing->reopen($this->order->id, $this->command());
+    }
+
+    public function test_new_carrier_evidence_invalidates_a_previous_packing_fingerprint(): void
+    {
+        $command = $this->command(['allocations' => $this->rows()]);
+        $before = $command['content_fingerprint'];
+        $this->carrierObservation(ShipmentStatus::PICKED);
+        self::assertNotSame($before, $this->packing->state($this->order->id)['content_fingerprint']);
+        $this->expectException(PackingManifestConflict::class);
+        $this->packing->save($this->order->id, $command);
+    }
+
+    public function test_immutable_handoff_blocks_voiding_when_manual_status_alone_would_allow_it(): void
+    {
+        $this->carrierObservation(ShipmentStatus::DISPATCHED);
+        $this->expectException(ValidationException::class);
+        $this->packing->voidParcel($this->order->id, $this->command(['shipment_id' => $this->first->id]));
     }
 
     public function test_voiding_an_unused_parcel_retains_it_and_allows_the_remaining_quantities_to_be_packed(): void

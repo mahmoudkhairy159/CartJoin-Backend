@@ -1,5 +1,10 @@
 # Shipping Provider Module
 
+November 2026: verified callbacks also atomically write the Shipping-owned
+[retained evidence ledger](shipping-evidence.md). The test adapter requires actual
+absolute timestamps; test provenance cannot be supplied by a caller. This does
+not yet connect callbacks to whole-order dispatch/delivery or payment settlement.
+
 > **Project Context Note:** This project is a Laravel Modular Monolith Multitenancy E-commerce Marketplace using a Single Shared Database. Vendor admins have their own guard and can manage only their assigned vendor and tenant data. Vendors and vendor admins can belong to multiple tenants. All architecture, workflows, permissions, and module planning must respect these relationships and enforce strict tenant isolation.
 
 > **Status:** Implemented — full Controller→Service→Repository→Contract layering across Admin (provider registry CRUD), Tenant (enable/credentials/rate-quotes/labels), Vendor (label purchase, gated by an opt-in policy flag — REQ-048-001), User (tracking), and a signed carrier-webhook surface. Encrypted write-only credentials, textbook-correct signature trust boundary with idempotency-key dedupe. See the [Module Status Matrix](../README.md#module-status-matrix).

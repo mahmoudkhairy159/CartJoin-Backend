@@ -255,8 +255,14 @@ final class PackingManifestService implements PackingManifestServiceInterface
 
     private function hasHandoff(Collection $parcels): bool
     {
-        return $parcels->contains(fn ($parcel) => $parcel->shipped_at !== null || $parcel->delivered_at !== null
-            || in_array($parcel->status, [ShipmentStatus::DISPATCHED, ShipmentStatus::IN_TRANSIT, ShipmentStatus::DELIVERED, ShipmentStatus::RETURNED], true));
+        if ($parcels->contains(fn ($parcel) => $parcel->shipped_at !== null || $parcel->delivered_at !== null
+            || in_array($parcel->status, [ShipmentStatus::DISPATCHED, ShipmentStatus::IN_TRANSIT, ShipmentStatus::DELIVERED, ShipmentStatus::RETURNED], true))) {
+            return true;
+        }
+        $first = $parcels->first();
+
+        return $first !== null && $this->repository->parcelEvidence((int) $first->tenant_id, (int) $first->order_id, $parcels->pluck('id')->all())
+            ->contains(fn ($evidence) => (int) $evidence->has_handoff === 1);
     }
 
     private function validateAllocations(Order $order, Collection $items, Collection $parcels, array $rows): void
@@ -317,6 +323,8 @@ final class PackingManifestService implements PackingManifestServiceInterface
 
     private function snapshot(Order $order, Collection $items, Collection $parcels, Collection $allocations): array
     {
+        $evidence = $this->repository->parcelEvidence((int) $order->tenant_id, (int) $order->id, $parcels->pluck('id')->all());
+
         return ['order_id' => (int) $order->id, 'tenant_id' => (int) $order->tenant_id, 'vendor_id' => $order->vendor_id,
             'order_status' => $order->status->value,
             'items' => $items->map(fn ($item) => ['id' => (int) $item->id, 'vendor_id' => $item->vendor_id,
@@ -325,7 +333,10 @@ final class PackingManifestService implements PackingManifestServiceInterface
             'parcels' => $parcels->map(fn ($parcel) => ['id' => (int) $parcel->id, 'vendor_id' => $parcel->vendor_id,
                 'status' => $parcel->status->value, 'tracking_number' => $parcel->tracking_number,
                 'shipped_at' => $parcel->getRawOriginal('shipped_at'), 'delivered_at' => $parcel->getRawOriginal('delivered_at'),
-                'voided_at' => $parcel->getRawOriginal('voided_at')])->all(),
+                'voided_at' => $parcel->getRawOriginal('voided_at'),
+                'has_handoff_evidence' => (bool) ($evidence->get($parcel->id)?->has_handoff ?? false),
+                'has_test_evidence' => (bool) ($evidence->get($parcel->id)?->has_test ?? false),
+                'last_evidence_id' => isset($evidence[$parcel->id]) ? (int) $evidence[$parcel->id]->last_evidence_id : null])->all(),
             'allocations' => $allocations->map(fn ($row) => ['shipment_id' => (int) $row->shipment_id,
                 'order_item_id' => (int) $row->order_item_id, 'quantity' => (int) $row->quantity])->all()];
     }
