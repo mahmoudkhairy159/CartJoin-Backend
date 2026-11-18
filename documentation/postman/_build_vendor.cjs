@@ -2,6 +2,7 @@
 // Run: node documentation/postman/_build_vendor.cjs
 const fs = require('fs');
 const path = require('path');
+const productReview = require('./_product_review.cjs');
 
 const JSON_HDR = { key: 'Accept', value: 'application/json' };
 const CT_HDR = { key: 'Content-Type', value: 'application/json' };
@@ -112,7 +113,7 @@ const collection = {
       item('Update Vendor Staff', req('PUT', 'vendor-staff/:id', { v: { id: '1' }, body: { role_id: '1', name: '', email: '', phone: '', is_active: '1', blocked: '0' } })),
       item('Delete Vendor Staff', req('DELETE', 'vendor-staff/:id', { v: { id: '1' } })),
       item('Toggle Staff Active', req('PUT', 'vendor-staff/:id/toggle-is-active', { v: { id: '1' } })),
-      item('Export Vendor Staff', req('POST', 'vendor-staff/export')),
+      item('Export Vendor Staff', req('GET', 'vendor-staff/export')),
       item('Import Vendor Staff', req('POST', 'vendor-staff/import', { formdata: importFile })),
       item('Validate Import Vendor Staff', req('POST', 'vendor-staff/import/validate', { formdata: importFile }))
     ], 'Portal-scoped via vendorPermission: middleware; force-scoped to the authenticated vendor organization.'),
@@ -202,7 +203,9 @@ const collection = {
       item('Get Product', req('GET', 'product/products/:id', { v: { id: '1' } })),
       item('Create Product', req('POST', 'product/products', { body: { 'en.name': '', 'ar.name': '', type: '1', sku: '', slug: '', brand_id: '', categories: [], weight: '', weight_unit: '1', sort_order: '0', is_featured: '0' } })),
       item('Update Product', req('PUT', 'product/products/:id', { v: { id: '1' }, body: { 'en.name': '', type: '1', sku: '', slug: '', brand_id: '', categories: [], sort_order: '0', is_featured: '0' } })),
-      item('Submit Product for Review', req('POST', 'product/products/:id/submit-for-review', { v: { id: '1' } })),
+      item('Publication Review', req('GET', 'product/products/:id/review', { v: { id: '1' } })),
+      item('Older Publication Receipts', req('GET', 'product/products/:id/review/events', { v: { id: '1' }, query: [['before_id', '', true]] })),
+      item('Submit Product for Review', req('POST', 'product/products/:id/submit-for-review', { v: { id: '1' }, ...productReview })),
       item('Delete Product', req('DELETE', 'product/products/:id', { v: { id: '1' } }))
     ], 'Dual-scoped to the authenticated vendor AND its current tenant workspace (404, never 403 cross-vendor/cross-tenant). vendor_id + tenant_id are stamped from auth — do NOT send them. StoreProductRequest: {locale}.name required per supported locale (en, ar); {locale}.slug/description/short_description/meta_* optional. type ∈ ProductType (1=simple, 2=variable). status is PROHIBITED on create — vendors create drafts only and submit via submit-for-review. brand_id/categories must belong to the same tenant. Permissions: vendor.products.{show,create,update,destroy}.'),
     folder('Product Prices (vendor-owned)', [

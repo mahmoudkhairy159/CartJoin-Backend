@@ -4,14 +4,15 @@ declare(strict_types=1);
 
 namespace Modules\BaseModule\App\Http\Controllers;
 
-use Illuminate\Validation\ValidationException;
 use App\Http\Controllers\Controller;
 use App\Traits\ApiResponseTrait;
 use Exception;
+use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 use Modules\BaseModule\App\Contracts\BaseServiceInterface;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
@@ -312,6 +313,9 @@ abstract class BaseController extends Controller
 
     protected function internalServerErrorResponse(Exception $e): JsonResponse
     {
+        if ($e instanceof AuthorizationException) {
+            return $this->errorResponse([], __('basemodule::app.unauthorized'), 403);
+        }
         // A service that rejects input raises ValidationException, which is a
         // 422 the caller can act on — not a server fault. Catching Exception
         // wholesale turned those into 500s with the real message buried in

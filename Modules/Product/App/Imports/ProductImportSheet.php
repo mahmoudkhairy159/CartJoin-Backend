@@ -4,14 +4,20 @@ declare(strict_types=1);
 
 namespace Modules\Product\App\Imports;
 
+use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 use Maatwebsite\Excel\Concerns\ToCollection;
 use Maatwebsite\Excel\Concerns\WithChunkReading;
 use Maatwebsite\Excel\Concerns\WithHeadingRow;
+use Modules\Product\App\Contracts\ProductReviewServiceInterface;
+use Modules\Product\App\DTOs\ProductReviewContext;
 use Modules\Product\App\Enums\ProductStatus;
 use Modules\Product\App\Enums\ProductType;
 use Modules\Product\App\Models\Product;
+use Modules\Product\App\Repositories\ProductImportRepository;
+use Modules\Product\App\Repositories\ProductReviewRepository;
 use Modules\Product\App\Services\ProductActivationQuota;
 
 /**
@@ -20,9 +26,15 @@ use Modules\Product\App\Services\ProductActivationQuota;
  */
 class ProductImportSheet implements ToCollection, WithChunkReading, WithHeadingRow
 {
+    private int $rowNumber = 1;
+
+    public array $rowErrors = [];
+
     public function __construct(
         protected int $tenantId,
         protected bool $override = true,
+        protected ?ProductReviewContext $context = null,
+        protected ?int $importId = null,
     ) {}
 
     public function chunkSize(): int
@@ -32,43 +44,72 @@ class ProductImportSheet implements ToCollection, WithChunkReading, WithHeadingR
 
     public function collection(Collection $rows): void
     {
-        $quota = app(ProductActivationQuota::class);
-
+        $repository = app(ProductImportRepository::class);
+        $reviews = app(ProductReviewServiceInterface::class);
         foreach ($rows as $row) {
-            $sku = $row->get('sku');
-
+            $this->rowNumber++;
+            $errors = [];
             try {
-                DB::transaction(function () use ($row, $sku, $quota) {
-                    $existing = $sku
-                        ? Product::where('tenant_id', $this->tenantId)->where('sku', $sku)->first()
-                        : null;
-
+                $context = $this->context ?? ProductReviewContext::authenticated();
+                if ($context->tenantId !== $this->tenantId) {
+                    throw new AuthorizationException;
+                }
+                $errors = $reviews->withImportContext($context, fn () => DB::transaction(function () use ($row, $repository, $reviews) {
+                    app(ProductReviewRepository::class)->lockOwner($this->tenantId);
+                    $sku = trim((string) $row->get('sku'));
+                    if ($sku === '') {
+                        throw ValidationException::withMessages(['sku' => __('product::app.review.errors.import_sku')]);
+                    }
+                    $existing = $repository->product($this->tenantId, $sku);
+                    if ($existing && ! $this->override) {
+                        return [];
+                    }
+                    $requested = $this->enumValue(ProductStatus::class, $row->get('status'), ProductStatus::DRAFT);
+                    if (! in_array($row->get('is_featured'), [null, '', 0, 1, '0', '1', false, true], true)) {
+                        throw ValidationException::withMessages(['is_featured' => __('product::app.review.errors.import_boolean')]);
+                    }
                     $payload = [
                         'tenant_id' => $this->tenantId,
                         'sku' => $sku,
                         'type' => $this->enumValue(ProductType::class, $row->get('type'), ProductType::SIMPLE),
-                        'status' => $this->enumValue(ProductStatus::class, $row->get('status'), ProductStatus::DRAFT),
+                        'status' => $requested,
                         'is_featured' => (int) ($row->get('is_featured') ?? 0),
                         'published_at' => $existing?->published_at,
                     ];
+                    $held = false;
+                    if (($requested === ProductStatus::UNDER_REVIEW->value && $existing?->status !== ProductStatus::UNDER_REVIEW)
+                        || ($existing?->vendor_id !== null && $requested === ProductStatus::ACTIVE->value && $existing->status !== ProductStatus::ACTIVE)) {
+                        $payload['status'] = ProductStatus::DRAFT->value;
+                        $held = true;
+                    }
+                    $write = function (?Product $product = null) use ($payload, $repository, $reviews): Product {
+                        $candidate = $product ? (clone $product)->fill($payload) : new Product($payload);
+                        $reviews->authorizeVisibility($candidate);
+                        app(ProductActivationQuota::class)->ensureCapacity($candidate, $product !== null && $candidate->status === ProductStatus::ACTIVE && $candidate->isDirty('type'));
 
-                    if ($existing && $this->override) {
-                        $existing->fill($payload);
-                        $quota->ensureCapacity($existing);
-                        $existing->save();
-
-                        return;
+                        return $repository->write($product, $payload);
+                    };
+                    if ($existing) {
+                        $reviews->edit($existing->id, $write);
+                    } else {
+                        $write();
                     }
 
-                    if (! $existing) {
-                        $product = new Product($payload);
-                        $quota->ensureCapacity($product);
-                        $product->save();
-                    }
-                });
-            } catch (\Throwable $e) {
-                // Swallow per-row errors so a single bad row doesn't abort the batch.
-                report($e);
+                    return $held ? ['status' => [__('product::app.review.errors.import_held')]] : [];
+                }));
+            } catch (ValidationException $error) {
+                $errors = $error->errors();
+            } catch (AuthorizationException) {
+                $errors = ['permission' => [__('product::app.review.errors.import_permission')]];
+            } catch (\Throwable $error) {
+                report($error);
+                $errors = ['row' => [__('product::app.review.errors.import_failed')]];
+            }
+            if ($errors !== [] && count($this->rowErrors) < 100) {
+                $this->rowErrors[$this->rowNumber] = $errors;
+            }
+            if ($this->importId !== null) {
+                $repository->row($repository->job($this->importId, $this->tenantId), $this->rowNumber, $errors);
             }
         }
     }
@@ -85,7 +126,10 @@ class ProductImportSheet implements ToCollection, WithChunkReading, WithHeadingR
         if (is_numeric($value)) {
             $case = $enumClass::tryFrom((int) $value);
 
-            return $case?->value ?? $default->value;
+            if ($case) {
+                return $case->value;
+            }
+            throw ValidationException::withMessages(['row' => __('product::app.review.errors.import_enum')]);
         }
 
         foreach ($enumClass::cases() as $case) {
@@ -94,6 +138,6 @@ class ProductImportSheet implements ToCollection, WithChunkReading, WithHeadingR
             }
         }
 
-        return $default->value;
+        throw ValidationException::withMessages(['row' => __('product::app.review.errors.import_enum')]);
     }
 }

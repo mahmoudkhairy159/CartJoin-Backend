@@ -17,7 +17,8 @@ provider registration order cannot replace the real gate. Product imports no
 MarketplaceOps class. Existing `ProductActivationQuota` invokes it for new vendor
 activation, changed vendor/store ownership or republication, alongside canonical
 mode/entitlement/approved-participation and quota checks. Create, generic update,
-publish and existing-vendor import activation share that entry point.
+and explicit publication share that entry point. Imports cannot approve an
+external offer; an activation request is retained as a draft with a row result.
 
 When a store has published a service policy, the vendor must have accepted its
 exact current ID/hash and hold every required approved document with a nonblank
@@ -31,8 +32,53 @@ from vendor operational requirements.
 Draft creation/editing, unchanged active offer corrections, inventory servicing,
 unpublishing and historical orders do not acquire retroactive policy terms. A
 blocked publication leaves the existing product state unchanged. This gate is
-not a rejection receipt or a substitute for dedicated moderation permissions;
-those producer workflows remain active implementation work.
+independent of the immutable review workflow below.
+
+## Product publication review
+
+Backend implementation is in development; dashboard and client-guide integration
+is being completed. Product owns immutable `product_review_events` and a positive
+`review_revision` on each product. No migration fabricates legacy approvals.
+
+Staff reads use `GET /api/{admin|tenant}/v1/product/products/{id}/review` and
+`/review/events?before_id=...`. Vendor reads use the equivalent vendor path and
+are restricted to its approved store workspace and organization. State includes
+the current safe content snapshot, latest submission, review history, permitted
+actions and advisory `publication_errors`. Advisory eligibility is checked again
+under the tenant/product locks when publishing.
+
+| Command | Endpoint suffix | Authority / result |
+|---|---|---|
+| Submit | Vendor `/{id}/submit-for-review` | `vendor.products.submit`; Under review and immutable submission |
+| Approve | Admin/Tenant `/{id}/publish` | `catalog.products.publish`; current eligibility and approval receipt |
+| Return for correction | Admin/Tenant `/{id}/reject` | `catalog.products.publish`; Under review → Draft with reason |
+| Withdraw | Admin/Tenant `/{id}/unpublish` | `catalog.products.publish`; Inactive, even if new sales are restricted |
+
+Submit, approve and reject require `idempotency_key` (UUID), `expected_revision`,
+`content_fingerprint` and `message` (10–4000 characters after trimming). Caller
+scope/identity fields are rejected422. Identical retries return their original
+receipt; changed-body retries or stale content/revision return409. Wrong store or
+vendor returns404. Receipt bodies never expose staged file paths, request hashes
+or credentials. Vendor history omits staff IDs/names. Staff names are resolved
+through scoped actor joins. History is bounded to100 with an older-page cursor.
+
+Material vendor edits invalidate a pending/live review and return the offer to
+Draft. Parent content, translations, categories, media and variant identity,
+options or activation participate in the content fingerprint. Price and stock
+servicing are excluded. Update-only staff cannot change live reviewable content;
+authorized publisher changes record the resulting approved content. Generic
+edits cannot approve or submit external offers. Reviewed product removal archives
+the offer and retains receipts rather than deleting its history.
+
+Queued imports capture the requesting staff identity in Core's import journal,
+then recheck current import authority in the worker and for each row. No JWT is
+stored in the job. Live material edits also require publisher authority. External
+activation requests are saved as drafts and reported for explicit review. The
+queue response returns `import_id`; `GET /api/tenant/v1/product/products/imports/{id}`
+returns store-scoped progress and the first100 row corrections without staged
+file paths. A failed run is terminal and must be deliberately retried as a new
+import; completed delivery retries do not rerun its rows. Export currently streams
+its workbook synchronously; there is no `ExportProductsJob` in this module.
 
 > The platform product cap counts active products per vendor within each tenant and applies when creating, activating, publishing, or importing products.
 
@@ -61,6 +107,10 @@ purchasable only when active, published, priced, and in stock.
 | Interface | Implementation |
 |---|---|
 | `ProductServiceInterface` | `ProductService` |
+| `ProductReviewServiceInterface` | `ProductReviewService` |
+| `ProductReviewRepositoryInterface` | `ProductReviewRepository` |
+| `ProductImportServiceInterface` | `ProductImportService` |
+| `ProductImportRepositoryInterface` | `ProductImportRepository` |
 | `ProductVariantServiceInterface` | `ProductVariantService` |
 | `ProductMediaServiceInterface` | `ProductMediaService` |
 | `AttributeServiceInterface` | `AttributeService` |
@@ -74,9 +124,7 @@ All interfaces are bound in `ProductServiceProvider::registerServices()`.
 - `create(array $data): Product`
 - `update(Product $product, array $data): Product`
 - `delete(Product $product): bool`
-- `publish(int $id): Model` — sets `status = active`, `published_at = now()`
-- `unpublish(int $id): Model` — sets `status = inactive`
-- `submitForReview(int $id): Model` — moves status from `draft` to `under_review` (vendor surface)
+- Review commands live in `ProductReviewServiceInterface`; CRUD has no alternative publish/submit method.
 
 ### Key Service Methods — ProductVariantService
 - `generate(Product $product, array $matrix): Collection` — auto-generates all variant combinations from an attribute-value matrix
@@ -367,7 +415,8 @@ Indexes: `INDEX(product_id)`
 | Operation | Endpoint | Job | Queue |
 |---|---|---|---|
 | Import | `POST /api/tenant/v1/product/products/import` | `ImportProductsJob` | `imports` |
-| Export | `GET /api/tenant/v1/product/products/export` | `ExportProductsJob` | `exports` |
+| Import result | `GET /api/tenant/v1/product/products/imports/{id}` | Store-scoped Core import journal | — |
+| Export | `GET /api/tenant/v1/product/products/export` | Workbook response | Synchronous |
 
 ## Observers
 

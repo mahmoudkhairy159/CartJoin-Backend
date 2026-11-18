@@ -4722,6 +4722,37 @@
           }
         },
         {
+          "name": "Product Import Result",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{tenantUrl}}/v1/product/products/imports/:id",
+              "host": [
+                "{{tenantUrl}}"
+              ],
+              "path": [
+                "v1",
+                "product",
+                "products",
+                "imports",
+                ":id"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "1"
+                }
+              ]
+            }
+          }
+        },
+        {
           "name": "Get Product",
           "request": {
             "method": "GET",
@@ -4831,6 +4862,76 @@
           }
         },
         {
+          "name": "Publication Review",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{tenantUrl}}/v1/product/products/:id/review",
+              "host": [
+                "{{tenantUrl}}"
+              ],
+              "path": [
+                "v1",
+                "product",
+                "products",
+                ":id",
+                "review"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "1"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Older Publication Receipts",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{tenantUrl}}/v1/product/products/:id/review/events",
+              "host": [
+                "{{tenantUrl}}"
+              ],
+              "path": [
+                "v1",
+                "product",
+                "products",
+                ":id",
+                "review",
+                "events"
+              ],
+              "query": [
+                {
+                  "key": "before_id",
+                  "value": "",
+                  "disabled": true
+                }
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "1"
+                }
+              ]
+            }
+          }
+        },
+        {
           "name": "Publish Product",
           "request": {
             "method": "POST",
@@ -4838,8 +4939,21 @@
               {
                 "key": "Accept",
                 "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
               }
             ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"idempotency_key\": \"{{productReviewRequestKey}}\",\n  \"expected_revision\": \"{{productReviewRevision}}\",\n  \"content_fingerprint\": \"{{productReviewFingerprint}}\",\n  \"message\": \"I inspected the current catalog content and explained this decision.\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
             "url": {
               "raw": "{{tenantUrl}}/v1/product/products/:id/publish",
               "host": [
@@ -4858,7 +4972,53 @@
                   "value": "1"
                 }
               ]
-            }
+            },
+            "description": "Read GET /product/products/{id}/review first. Set productReviewRevision and productReviewFingerprint from that response and productReviewRequestKey to a new UUID for this decision. Explain what was inspected or needs correction (10–4000 characters). Preserve the entire body, including UUID, for an interrupted retry. Changed-body replay or stale content returns409. No scope or actor fields are accepted."
+          }
+        },
+        {
+          "name": "Return Product for Correction",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"idempotency_key\": \"{{productReviewRequestKey}}\",\n  \"expected_revision\": \"{{productReviewRevision}}\",\n  \"content_fingerprint\": \"{{productReviewFingerprint}}\",\n  \"message\": \"I inspected the current catalog content and explained this decision.\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{tenantUrl}}/v1/product/products/:id/reject",
+              "host": [
+                "{{tenantUrl}}"
+              ],
+              "path": [
+                "v1",
+                "product",
+                "products",
+                ":id",
+                "reject"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "1"
+                }
+              ]
+            },
+            "description": "Read GET /product/products/{id}/review first. Set productReviewRevision and productReviewFingerprint from that response and productReviewRequestKey to a new UUID for this decision. Explain what was inspected or needs correction (10–4000 characters). Preserve the entire body, including UUID, for an interrupted retry. Changed-body replay or stale content returns409. No scope or actor fields are accepted."
           }
         },
         {
@@ -16933,7 +17093,7 @@
           }
         }
       ],
-      "description": "Manual carrier rate quotes recorded for the tenant (Modules/ShippingProvider): a snapshot\nof an amount a provider quoted, optionally tied to a shipment. There is no update —\ndelete and re-create instead.\nGuard: tenant-api. Permissions: shipping-rate-quotes.{show,create,destroy}.\nStoreProviderRateQuoteRequest: provider_id (required, exists in shipping_providers),\ncurrency_id (required, exists in currencies), amount (required, numeric >= 0),\nshipment_id (nullable int), expires_at (date after now), metadata (array).\nList filters honored: providerId, dateRange — the controller also forwards search/isActive\nbut ProviderRateQuoteFilter has no handlers for them (silently ignored) and the table has no\nis_active column. Paginated 15/page.\nTenant-scoped endpoint. Cross-tenant resource access returns 404, not 403."
+      "description": "Manual carrier rate quotes recorded for the tenant (Modules/ShippingProvider): a snapshot\nof an amount a provider quoted, optionally tied to a shipment. There is no update —\ndelete and re-create instead.\nGuard: tenant-api. Permissions: shipping-rate-quotes.{show,create,destroy}.\nStoreProviderRateQuoteRequest: provider_id (required, exists in shipping_providers),\ncurrency_id (required, exists in currencies), amount (required, numeric >= 0),\nshipment_id (nullable int), expires_at (date after now), metadata (array).\nList filters: search (provider code/name + tenant name/code), providerId, dateRange.\nisActive is not a column on this table and is ignored if sent. Paginated 15/page.\nTenant-scoped endpoint. Cross-tenant resource access returns 404, not 403."
     },
     {
       "name": "Gift Cards",

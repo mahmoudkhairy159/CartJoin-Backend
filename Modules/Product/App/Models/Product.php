@@ -78,6 +78,7 @@ class Product extends Model implements TranslatableContract
     ];
 
     protected $casts = [
+        'review_revision' => 'integer',
         'type' => ProductType::class,
         'status' => ProductStatus::class,
         'weight_unit' => WeightUnit::class,

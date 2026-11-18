@@ -30,7 +30,6 @@ class ProductController extends BaseController
         $this->middleware(['vendorPermission:vendor.products.show'])->only(['index', 'show']);
         $this->middleware(['vendorPermission:vendor.products.create'])->only(['store']);
         $this->middleware(['vendorPermission:vendor.products.update'])->only(['update']);
-        $this->middleware(['vendorPermission:vendor.products.submit'])->only(['submitForReview']);
         $this->middleware(['vendorPermission:vendor.products.destroy'])->only(['destroy']);
     }
 
@@ -203,18 +202,6 @@ class ProductController extends BaseController
             $this->requireVendorOwnership($id);
 
             return $this->handleDestroy($id);
-        } catch (\Exception $e) {
-            return $this->handleNotFoundException($e);
-        }
-    }
-
-    public function submitForReview(int $id): JsonResponse
-    {
-        try {
-            $this->requireVendorOwnership($id);
-            $this->productService->submitForReview($id);
-
-            return $this->messageResponse(__('product::app.products.submitted-for-review'), true, 200);
         } catch (\Exception $e) {
             return $this->handleNotFoundException($e);
         }

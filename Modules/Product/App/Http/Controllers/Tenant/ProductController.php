@@ -11,6 +11,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Modules\BaseModule\App\Http\Controllers\BaseController;
+use Modules\Product\App\Contracts\ProductImportServiceInterface;
 use Modules\Product\App\Contracts\ProductServiceInterface;
 use Modules\Product\App\Http\Requests\Tenant\Product\StoreProductRequest;
 use Modules\Product\App\Http\Requests\Tenant\Product\UpdateProductRequest;
@@ -32,10 +33,10 @@ class ProductController extends BaseController
         $this->middleware('auth:'.$this->guard);
         $this->middleware(['tenantPermission:catalog.products.show'])->only(['index', 'show', 'listDropdown']);
         $this->middleware(['tenantPermission:catalog.products.create'])->only(['store']);
-        $this->middleware(['tenantPermission:catalog.products.update'])->only(['update', 'publish', 'unpublish']);
+        $this->middleware(['tenantPermission:catalog.products.update'])->only(['update']);
         $this->middleware(['tenantPermission:catalog.products.destroy'])->only(['destroy']);
         $this->middleware(['tenantPermission:catalog.products.export'])->only(['export']);
-        $this->middleware(['tenantPermission:catalog.products.import'])->only(['import']);
+        $this->middleware(['tenantPermission:catalog.products.import'])->only(['import', 'importResult']);
     }
 
     protected function getService(): ProductServiceInterface
@@ -191,30 +192,6 @@ class ProductController extends BaseController
         }
     }
 
-    public function publish(int $id): JsonResponse
-    {
-        try {
-            $this->requireTenantOwnership($id);
-            $this->productService->publish($id);
-
-            return $this->messageResponse(__('product::app.products.published-successfully'), true, 200);
-        } catch (\Exception $e) {
-            return $this->handleNotFoundException($e);
-        }
-    }
-
-    public function unpublish(int $id): JsonResponse
-    {
-        try {
-            $this->requireTenantOwnership($id);
-            $this->productService->unpublish($id);
-
-            return $this->messageResponse(__('product::app.products.unpublished-successfully'), true, 200);
-        } catch (\Exception $e) {
-            return $this->handleNotFoundException($e);
-        }
-    }
-
     public function listDropdown(): JsonResponse
     {
         try {
@@ -246,6 +223,15 @@ class ProductController extends BaseController
             $request->only(['search', 'status', 'type', 'vendorId', 'brandId']),
             ['tenantId' => $this->resolvedTenantId()],
         );
+    }
+
+    public function importResult(int $id): JsonResponse
+    {
+        try {
+            return $this->successResponse(app(ProductImportServiceInterface::class)->result($id), __('product::app.review.import_result'));
+        } catch (\Exception $error) {
+            return $this->handleNotFoundException($error);
+        }
     }
 
     public function import(Request $request): JsonResponse

@@ -7,6 +7,7 @@ namespace Modules\Product\App\Services;
 use App\Contracts\Tenancy\TenantContextInterface;
 use App\Helpers\MySlugHelper;
 use Exception;
+use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Arr;
@@ -16,10 +17,12 @@ use Illuminate\Validation\ValidationException;
 use Maatwebsite\Excel\Facades\Excel;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
 use Modules\BaseModule\App\Services\BaseService;
+use Modules\Product\App\Contracts\ProductImportServiceInterface;
+use Modules\Product\App\Contracts\ProductReviewRepositoryInterface;
+use Modules\Product\App\Contracts\ProductReviewServiceInterface;
 use Modules\Product\App\Contracts\ProductServiceInterface;
 use Modules\Product\App\Enums\ProductStatus;
 use Modules\Product\App\Exports\ProductsExport;
-use Modules\Product\App\Jobs\ImportProductsJob;
 use Modules\Product\App\Models\Product;
 use Modules\Product\App\Repositories\ProductRepository;
 use Modules\Product\App\Services\ProductMedia\ProductMediaInputHandler;
@@ -60,6 +63,8 @@ class ProductService extends BaseService implements ProductServiceInterface
                 // Vendor surface: vendor_id stamped from the guard, never the body.
                 if (Auth::guard('vendor-api')->check()) {
                     $data['vendor_id'] = Auth::guard('vendor-api')->user()->vendor_id;
+                    $data['status'] = ProductStatus::DRAFT;
+                    unset($data['published_at']);
                 }
             }
 
@@ -73,7 +78,9 @@ class ProductService extends BaseService implements ProductServiceInterface
             $galleryFiles = $data['images'] ?? null;
             unset($data['images']);
 
-            $this->activationQuota->ensureCapacity(new Product(Arr::only($data, ['tenant_id', 'vendor_id', 'status', 'published_at'])));
+            $candidate = new Product(Arr::only($data, ['tenant_id', 'vendor_id', 'status', 'published_at']));
+            app(ProductReviewServiceInterface::class)->authorizeVisibility($candidate);
+            $this->activationQuota->ensureCapacity($candidate);
             $product = parent::createOne($data);
 
             if ($categories !== null) {
@@ -92,15 +99,26 @@ class ProductService extends BaseService implements ProductServiceInterface
 
     public function updateOne(array $data, int $id): bool
     {
-        return DB::transaction(function () use ($data, $id) {
+        return app(ProductReviewServiceInterface::class)->edit($id, function () use ($data, $id) {
             if (! $this->currentGuardIsAdmin()) {
                 // Tenant identity is immutable for scoped guards.
                 unset($data['tenant_id']);
+            }
+            if (Auth::getDefaultDriver() === 'vendor-api') {
+                unset($data['status'], $data['published_at'], $data['vendor_id']);
             }
 
             $product = $this->productRepository->getOneById($id);
             if (! $product) {
                 throw new Exception(__('basemodule::app.not-found'));
+            }
+            if (array_key_exists('tenant_id', $data) && (int) $data['tenant_id'] !== (int) $product->tenant_id) {
+                throw ValidationException::withMessages(['tenant_id' => __('product::app.review.errors.immutable_store')]);
+            }
+            unset($data['tenant_id']);
+            if (array_key_exists('vendor_id', $data) && $data['vendor_id'] != $product->vendor_id
+                && app(ProductReviewRepositoryInterface::class)->hasHistory($product)) {
+                throw ValidationException::withMessages(['vendor_id' => __('product::app.review.errors.immutable_vendor')]);
             }
 
             $data = $this->ensureUniqueSkuAndSlug($data, (int) $product->tenant_id, $id);
@@ -109,8 +127,9 @@ class ProductService extends BaseService implements ProductServiceInterface
             $galleryFiles = $data['images'] ?? null;
             unset($data['images']);
 
-            $candidate = (clone $product)->fill(Arr::only($data, ['tenant_id', 'vendor_id', 'status', 'published_at']));
-            $this->activationQuota->ensureCapacity($candidate);
+            $candidate = (clone $product)->fill(Arr::only($data, ['tenant_id', 'vendor_id', 'status', 'published_at', 'sku', 'type']));
+            app(ProductReviewServiceInterface::class)->authorizeVisibility($candidate);
+            $this->activationQuota->ensureCapacity($candidate, $candidate->status === ProductStatus::ACTIVE && Auth::getDefaultDriver() !== 'vendor-api' && $candidate->isDirty(['sku', 'type']));
             $updated = parent::updateOne($data, $id);
 
             if (array_key_exists('categories', $data)) {
@@ -126,50 +145,53 @@ class ProductService extends BaseService implements ProductServiceInterface
             ]));
 
             return $updated;
-        });
+        }, fn (Product $product): bool => $this->materiallyChanges($product, $data));
     }
 
-    public function publish(int $id): Model
+    private function materiallyChanges(Product $product, array $data): bool
     {
-        return DB::transaction(function () use ($id): Model {
-            $product = $this->productRepository->getOneById($id);
-            if (! $product) {
-                throw new Exception(__('product::app.products.not-found'));
+        foreach ($data as $field => $value) {
+            if (in_array($field, ['sort_order', 'is_featured', 'tenant_id'], true)) {
+                continue;
             }
-
-            $product->fill([
-                'status' => ProductStatus::ACTIVE,
-                'published_at' => $product->published_at ?? now(),
-            ]);
-            $this->activationQuota->ensureCapacity($product);
-            $product->save();
-
-            return $product->fresh();
-        });
-    }
-
-    public function unpublish(int $id): Model
-    {
-        $product = $this->productRepository->getOneById($id);
-        if (! $product) {
-            throw new Exception(__('product::app.products.not-found'));
+            if (Auth::getDefaultDriver() === 'vendor-api' && in_array($field, ['vendor_id', 'status', 'published_at'], true)) {
+                continue;
+            }
+            if ($field === 'images') {
+                if (! empty($value)) {
+                    return true;
+                }
+            } elseif ($field === 'categories') {
+                $before = $product->categories()->pluck('categories.id')->map(fn ($id) => (int) $id)->sort()->values()->all();
+                $after = collect($value)->map(fn ($id) => (int) $id)->sort()->values()->all();
+                $primary = $product->categories()->wherePivot('is_primary', 1)->value('categories.id');
+                if ($before !== $after || (int) $primary !== (int) (array_values(array_filter((array) $value))[0] ?? 0)) {
+                    return true;
+                }
+            } elseif (is_array($value)) {
+                $translation = $product->translate($field);
+                foreach ($value as $key => $translated) {
+                    if ((string) ($translation?->getAttribute($key)) !== (string) $translated) {
+                        return true;
+                    }
+                }
+            } elseif ($value instanceof UploadedFile) {
+                return true;
+            } else {
+                $candidate = clone $product;
+                $candidate->fill([$field => $value]);
+                if ($candidate->isDirty($field)) {
+                    return true;
+                }
+            }
         }
 
-        $product->update(['status' => ProductStatus::INACTIVE]);
-
-        return $product->fresh();
+        return false;
     }
 
-    public function submitForReview(int $id): Model
+    public function deleteOne(int $id): bool
     {
-        $product = $this->productRepository->getOneById($id);
-        if (! $product) {
-            throw new Exception(__('product::app.products.not-found'));
-        }
-
-        $product->update(['status' => ProductStatus::UNDER_REVIEW]);
-
-        return $product->fresh();
+        return app(ProductReviewServiceInterface::class)->archiveOrDelete($id, fn () => parent::deleteOne($id));
     }
 
     public function export(array $filters = [], int $chunkSize = 1000): BinaryFileResponse|array
@@ -206,24 +228,11 @@ class ProductService extends BaseService implements ProductServiceInterface
      */
     public function import(UploadedFile $file, int $chunkSize = 500, ?int $tenantId = null, bool $override = true): array
     {
-        $tenantId ??= $this->resolvedTenantId();
-
-        if ($tenantId === null) {
-            return [
-                'success' => false,
-                'message' => __('basemodule::app.unauthenticated'),
-            ];
+        if ($tenantId !== null && $tenantId !== $this->resolvedTenantId()) {
+            throw new AuthorizationException;
         }
 
-        $path = $file->store('product-imports', 's3');
-
-        ImportProductsJob::dispatch($path, $tenantId, $chunkSize, $override);
-
-        return [
-            'success' => true,
-            'message' => __('product::app.products.import.dispatched'),
-            'data' => ['file' => $path],
-        ];
+        return app(ProductImportServiceInterface::class)->queue($file, $override);
     }
 
     private function generateMissingSlugs(array $data, int $tenantId): array

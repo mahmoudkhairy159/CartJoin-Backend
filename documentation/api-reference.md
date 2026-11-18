@@ -575,6 +575,20 @@ DELETE /taxes/{tax}
 
 ### Products (cross-tenant moderation)
 
+Publication review now has a dedicated contract on both Admin and Tenant surfaces.
+`GET /product/products/{id}/review` returns revision, content fingerprint, safe
+current/submitted snapshots, advisory publication requirements and immutable
+receipts. `GET /product/products/{id}/review/events?before_id=...` reads older
+receipts (maximum100). `POST /product/products/{id}/publish` and `/reject` require
+`catalog.products.publish` and a body containing `idempotency_key` (UUID),
+`expected_revision`, `content_fingerprint` and `message` (10–4000 trimmed
+characters). `/unpublish` requires the same publisher permission and an empty
+body. Reject only applies while Under review; it returns Draft with a reason.
+Identical interrupted retries reuse their original receipt; changed-body or
+stale revision/content returns409. Scope and actor keys are rejected422.
+Generic external-offer edits and imports cannot approve publication. Reviewed
+product removal archives its offer. See [Product review rules](modules/product.md#product-publication-review).
+
 ```
 GET    /product/products  ?search=&status=&type=&tenantId=&vendorId=&brandId=&categoryId=&isFeatured=&dateRange=
 GET    /product/products/{id}
@@ -1816,10 +1830,14 @@ GET    /product/products  ?search=&status=&type=&vendorId=&brandId=&categoryId=&
 GET    /product/products/list-dropdown
 GET    /product/products/export  ?search=&status=&type=&vendorId=&brandId=
 POST   /product/products/import  { file (file) }  (multipart)
+GET    /product/products/imports/{id}  → scoped progress / first100 row corrections
 GET    /product/products/{id}
 POST   /product/products  { {locale}.name, type, status, sku, slug, brand_id, categories[], weight, weight_unit, sort_order, is_featured, published_at }
 PUT    /product/products/{id}  { {locale}.name, type, status, sku, slug, brand_id, categories[], sort_order, is_featured, published_at }
-POST   /product/products/{id}/publish
+GET    /product/products/{id}/review
+GET    /product/products/{id}/review/events  ?before_id=
+POST   /product/products/{id}/publish  { idempotency_key, expected_revision, content_fingerprint, message }
+POST   /product/products/{id}/reject  { idempotency_key, expected_revision, content_fingerprint, message }
 POST   /product/products/{id}/unpublish
 DELETE /product/products/{id}
 ```
@@ -4010,7 +4028,9 @@ GET    /product/products  ?search=&status=&type=&brandId=&categoryId=
 GET    /product/products/{id}
 POST   /product/products  { {locale}.name, type, sku, slug, brand_id, categories[], weight, weight_unit, sort_order, is_featured }
 PUT    /product/products/{id}  { {locale}.name, type, sku, slug, brand_id, categories[], sort_order, is_featured }
-POST   /product/products/{id}/submit-for-review
+GET    /product/products/{id}/review
+GET    /product/products/{id}/review/events  ?before_id=
+POST   /product/products/{id}/submit-for-review  { idempotency_key, expected_revision, content_fingerprint, message }
 DELETE /product/products/{id}
 ```
 

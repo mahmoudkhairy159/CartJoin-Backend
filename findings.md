@@ -1,5 +1,21 @@
 # Implementation findings
 
+## Product moderation and import boundary — 18 November
+
+Reviewable content needs producer-owned revision/hash receipts; policy/document
+eligibility alone is not an approval. Generic external activation and caller
+identity fields are rejected. Existing active corrections must distinguish actual
+material deltas from full-form unchanged fields and ordinary price/order changes.
+New identity retained as live rechecks current eligibility; a vendor correction
+that becomes Draft does not retroactively block on new policy terms. Category
+primary selection participates in the fingerprint. Reviewed products archive
+instead of deleting receipts. Core already provides the scoped import journal;
+Product adapts it and exposes safe progress/first100 row corrections. Captured
+worker identity is re-authorized from current records, with no serialized JWT.
+The existing translation fragment directory contains old wording; merging every
+fragment would overwrite later copy. Only the new productReview namespace was
+merged, preserving existing English/Arabic catalogues.
+
 ## Current checkpoint — 18 November
 
 Published: backendd081101b, adminc90cb93, tenant3c983a6, vendor86a1063,

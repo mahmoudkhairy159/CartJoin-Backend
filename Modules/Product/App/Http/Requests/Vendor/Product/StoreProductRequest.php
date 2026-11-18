@@ -8,9 +8,9 @@ use App\Contracts\Tenancy\TenantContextInterface;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Validation\Rule;
 use Modules\BaseModule\App\Http\Requests\BaseFormRequest;
-use Modules\Product\App\Services\ProductMedia\ProductMediaInputHandler;
 use Modules\Product\App\Enums\ProductType;
 use Modules\Product\App\Enums\WeightUnit;
+use Modules\Product\App\Services\ProductMedia\ProductMediaInputHandler;
 
 class StoreProductRequest extends BaseFormRequest
 {
@@ -36,6 +36,7 @@ class StoreProductRequest extends BaseFormRequest
         $rules['type'] = ['required', 'integer', 'in:'.implode(',', ProductType::values())];
         // Vendors create drafts only; status cannot be force-set.
         $rules['status'] = ['prohibited'];
+        $rules['published_at'] = ['prohibited'];
         $rules['sku'] = ['nullable', 'string', 'max:255'];
         $rules['slug'] = ['nullable', 'string', 'max:255'];
         $rules['image'] = ['nullable', 'image', 'mimes:jpeg,png,jpg,webp', 'max:5000'];
@@ -51,10 +52,10 @@ class StoreProductRequest extends BaseFormRequest
         $rules['sort_order'] = ['nullable', 'integer', 'min:1'];
         $rules['is_featured'] = ['nullable', 'in:0,1,true,false'];
 
-                // Gallery uploads ride on the write: each entry becomes a
+        // Gallery uploads ride on the write: each entry becomes a
         // product_images row (see ProductMediaInputHandler). The single
         // `image` cover keeps its own field.
-        $rules['images'] = ['nullable', 'array', 'max:' . ProductMediaInputHandler::MAX_IMAGES];
+        $rules['images'] = ['nullable', 'array', 'max:'.ProductMediaInputHandler::MAX_IMAGES];
         $rules['images.*'] = ['image', 'mimes:jpeg,png,jpg,webp', 'max:5000'];
 
         return $rules;

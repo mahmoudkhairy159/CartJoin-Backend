@@ -7,17 +7,25 @@ namespace Modules\Product\App\Providers;
 use Modules\Product\App\Contracts\AttributeGroupServiceInterface;
 use Modules\Product\App\Contracts\AttributeServiceInterface;
 use Modules\Product\App\Contracts\AttributeValueServiceInterface;
+use Modules\Product\App\Contracts\ProductImportRepositoryInterface;
+use Modules\Product\App\Contracts\ProductImportServiceInterface;
 use Modules\Product\App\Contracts\ProductMediaServiceInterface;
+use Modules\Product\App\Contracts\ProductReviewRepositoryInterface;
+use Modules\Product\App\Contracts\ProductReviewServiceInterface;
 use Modules\Product\App\Contracts\ProductServiceInterface;
 use Modules\Product\App\Contracts\ProductVariantServiceInterface;
 use Modules\Product\App\Contracts\VendorPublicationRequirementsInterface;
 use Modules\Product\App\Models\Product;
 use Modules\Product\App\Observers\ProductObserver;
+use Modules\Product\App\Repositories\ProductImportRepository;
+use Modules\Product\App\Repositories\ProductReviewRepository;
 use Modules\Product\App\Services\AttributeGroupService;
 use Modules\Product\App\Services\AttributeService;
 use Modules\Product\App\Services\AttributeValueService;
 use Modules\Product\App\Services\NoAdditionalVendorPublicationRequirements;
+use Modules\Product\App\Services\ProductImportService;
 use Modules\Product\App\Services\ProductMediaService;
+use Modules\Product\App\Services\ProductReviewService;
 use Modules\Product\App\Services\ProductService;
 use Modules\Product\App\Services\ProductVariantService;
 use Nwidart\Modules\Support\ModuleServiceProvider;
@@ -70,6 +78,10 @@ class ProductServiceProvider extends ModuleServiceProvider
     protected function registerServices(): void
     {
         $this->app->bindIf(VendorPublicationRequirementsInterface::class, NoAdditionalVendorPublicationRequirements::class);
+        $this->app->bind(ProductImportRepositoryInterface::class, ProductImportRepository::class);
+        $this->app->bind(ProductImportServiceInterface::class, ProductImportService::class);
+        $this->app->bind(ProductReviewRepositoryInterface::class, ProductReviewRepository::class);
+        $this->app->scoped(ProductReviewServiceInterface::class, ProductReviewService::class);
         $this->app->bind(ProductServiceInterface::class, ProductService::class);
         $this->app->bind(ProductVariantServiceInterface::class, ProductVariantService::class);
         $this->app->bind(ProductMediaServiceInterface::class, ProductMediaService::class);

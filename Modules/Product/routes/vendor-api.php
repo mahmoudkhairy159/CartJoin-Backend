@@ -1,7 +1,10 @@
 <?php
 
+declare(strict_types=1);
+
 use Illuminate\Support\Facades\Route;
 use Modules\Product\App\Http\Controllers\Vendor\ProductController;
+use Modules\Product\App\Http\Controllers\Vendor\ProductReviewController;
 
 /*
     |--------------------------------------------------------------------------
@@ -14,8 +17,10 @@ use Modules\Product\App\Http\Controllers\Vendor\ProductController;
 
 Route::prefix('v1')->name('vendor-api.')->group(function () {
 
-    Route::controller(ProductController::class)->prefix('product/products')->name('products.')->group(function () {
-        Route::post('/{id}/submit-for-review', 'submitForReview')->name('submitForReview');
+    Route::controller(ProductReviewController::class)->prefix('product/products')->name('products.')->group(function () {
+        Route::get('/{id}/review', 'state')->whereNumber('id')->name('review');
+        Route::get('/{id}/review/events', 'events')->whereNumber('id')->name('review.events');
+        Route::post('/{id}/submit-for-review', 'submit')->whereNumber('id')->name('submitForReview');
     });
 
     Route::apiResource('product/products', ProductController::class)->only(['index', 'show', 'store', 'update', 'destroy'])->names([

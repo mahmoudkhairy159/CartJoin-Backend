@@ -2,6 +2,7 @@
 // Run: node documentation/postman/_build_tenant.cjs
 const fs = require('fs');
 const path = require('path');
+const productReview = require('./_product_review.cjs');
 
 const JSON_HDR = { key: 'Accept', value: 'application/json' };
 const CT_HDR = { key: 'Content-Type', value: 'application/json' };
@@ -267,10 +268,14 @@ const collection = {
       item('Products Dropdown', req('GET', 'product/products/list-dropdown', { query: [['search', '', true]] })),
       item('Export Products', req('GET', 'product/products/export', { query: [['search', '', true], ['status', '', true], ['type', '', true], ['vendorId', '', true], ['brandId', '', true]] })),
       item('Import Products', req('POST', 'product/products/import', { formdata: importFile })),
+      item('Product Import Result', req('GET', 'product/products/imports/:id', { v: { id: '1' } })),
       item('Get Product', req('GET', 'product/products/:id', { v: { id: '1' } })),
       item('Create Product', req('POST', 'product/products', { body: { 'en.name': '', 'ar.name': '', type: '1', status: '1', sku: '', slug: '', brand_id: '', categories: [], weight: '', weight_unit: '1', sort_order: '0', is_featured: '0', published_at: '' } })),
       item('Update Product', req('PUT', 'product/products/:id', { v: { id: '1' }, body: { 'en.name': '', type: '1', status: '1', sku: '', slug: '', brand_id: '', categories: [], sort_order: '0', is_featured: '0', published_at: '' } })),
-      item('Publish Product', req('POST', 'product/products/:id/publish', { v: { id: '1' } })),
+      item('Publication Review', req('GET', 'product/products/:id/review', { v: { id: '1' } })),
+      item('Older Publication Receipts', req('GET', 'product/products/:id/review/events', { v: { id: '1' }, query: [['before_id', '', true]] })),
+      item('Publish Product', req('POST', 'product/products/:id/publish', { v: { id: '1' }, ...productReview })),
+      item('Return Product for Correction', req('POST', 'product/products/:id/reject', { v: { id: '1' }, ...productReview })),
       item('Unpublish Product', req('POST', 'product/products/:id/unpublish', { v: { id: '1' } })),
       item('Delete Product', req('DELETE', 'product/products/:id', { v: { id: '1' } }))
     ], 'Force-scoped to the authenticated tenant (404, never 403 cross-tenant). tenant_id is auto-merged from auth context — do NOT send it in the body. StoreProductRequest: {locale}.name required per supported locale (en, ar); {locale}.slug/description/short_description/meta_* optional. type ∈ ProductType (1=simple, 2=variable). status ∈ ProductStatus (1=draft, 2=active, 3=inactive, 4=archived, 5=under_review). brand_id/categories must belong to the same tenant. weight_unit ∈ WeightUnit (1=g, 2=kg, 3=lb). image is multipart (nullable). publish/unpublish flip published_at. Permissions: catalog.products.{show,create,update,destroy,export,import}.'),

@@ -5,11 +5,17 @@ declare(strict_types=1);
 namespace Modules\Product\App\Repositories;
 
 use App\Support\AdminDropdown;
+use Illuminate\Database\Eloquent\Builder;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
 use Modules\Product\App\Models\Product;
 
 class ProductRepository extends CustomBaseRepository
 {
+    public function reviewQuery(): Builder
+    {
+        return $this->applyTenantPredicate($this->model->newQuery());
+    }
+
     public function model(): string
     {
         return Product::class;

@@ -18,9 +18,13 @@ final class ProductActivationQuota
 {
     public function __construct(private readonly PlatformSettingServiceInterface $settings) {}
 
-    public function ensureCapacity(Product $product): void
+    public function ensureCapacity(Product $product, bool $forceReadiness = false): void
     {
-        if ($product->vendor_id !== null && (! $product->exists || $product->isDirty(['vendor_id', 'tenant_id']) || ($product->status === ProductStatus::ACTIVE && $product->isDirty(['status', 'published_at'])))) {
+        if ($product->status === ProductStatus::ACTIVE && ($forceReadiness || ! $product->exists || $product->isDirty(['status', 'published_at', 'tenant_id', 'vendor_id']))
+            && ! app(EntitlementServiceInterface::class)->canStartSales((int) $product->tenant_id)) {
+            throw ValidationException::withMessages(['status' => __('subscription::app.sales-restricted')]);
+        }
+        if ($product->vendor_id !== null && ($forceReadiness || ! $product->exists || $product->isDirty(['vendor_id', 'tenant_id']) || ($product->status === ProductStatus::ACTIVE && $product->isDirty(['status', 'published_at'])))) {
             $policy = app(CommercePolicyInterface::class);
             $mode = $policy->lockMode((int) $product->tenant_id);
             $entitlements = app(EntitlementServiceInterface::class);

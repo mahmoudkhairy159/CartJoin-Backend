@@ -867,7 +867,7 @@
         {
           "name": "Export Vendor Staff",
           "request": {
-            "method": "POST",
+            "method": "GET",
             "header": [
               {
                 "key": "Accept",
@@ -2584,6 +2584,76 @@
           }
         },
         {
+          "name": "Publication Review",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{vendorUrl}}/v1/product/products/:id/review",
+              "host": [
+                "{{vendorUrl}}"
+              ],
+              "path": [
+                "v1",
+                "product",
+                "products",
+                ":id",
+                "review"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "1"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Older Publication Receipts",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{vendorUrl}}/v1/product/products/:id/review/events",
+              "host": [
+                "{{vendorUrl}}"
+              ],
+              "path": [
+                "v1",
+                "product",
+                "products",
+                ":id",
+                "review",
+                "events"
+              ],
+              "query": [
+                {
+                  "key": "before_id",
+                  "value": "",
+                  "disabled": true
+                }
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "1"
+                }
+              ]
+            }
+          }
+        },
+        {
           "name": "Submit Product for Review",
           "request": {
             "method": "POST",
@@ -2591,8 +2661,21 @@
               {
                 "key": "Accept",
                 "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
               }
             ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"idempotency_key\": \"{{productReviewRequestKey}}\",\n  \"expected_revision\": \"{{productReviewRevision}}\",\n  \"content_fingerprint\": \"{{productReviewFingerprint}}\",\n  \"message\": \"I inspected the current catalog content and explained this decision.\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
             "url": {
               "raw": "{{vendorUrl}}/v1/product/products/:id/submit-for-review",
               "host": [
@@ -3502,7 +3585,7 @@
           }
         }
       ],
-      "description": "Vendor admins manage shipments for their own sub-orders (orders containing their\nproducts in the active tenant). Guard vendor-api; permissions vendor.shipments.show\n(index/show), vendor.shipments.create (store), vendor.shipments.tracking,\nvendor.shipments.events. There is deliberately NO PUT/update route on this surface —\nstatus advances via events/tracking; full update is tenant-surface only.\n\nStoreVendorShipmentRequest: order_id (required integer — vendor must own an item in it,\nelse 404), shipping_method_id/carrier/tracking_number/tracking_url (sometimes nullable,\nmax 255), status sometimes int. ShipmentStatus ints: 1=pending, 2=picked, 3=packed,\n4=dispatched, 5=in_transit, 6=delivered, 7=returned. addEvent: status required int,\ndescription/location (max 255)/occurred_at date optional. addTracking: carrier/\ntracking_number/tracking_url all optional (max 255), returns a plain message (200);\nstore/addEvent return 201.\n\nList filters are whitelisted in the controller to search (carrier/tracking_number),\nstatus (ShipmentStatus int), orderId, dateRange[min,max]. per_page is NOT honored —\nfixed at 15.\n\nVendor-scoped endpoint. Request is scoped to the authenticated vendor admin and the\nactive tenant workspace selected by `X-Tenant-ID`. The tenant-vendor relationship must\nbe approved (wrong scope → 404, never 403)."
+      "description": "Vendor admins manage shipments for their own sub-orders (orders.vendor_id = caller\nin the active tenant). Guard vendor-api; permissions vendor.shipments.show\n(index/show), vendor.shipments.create (store), vendor.shipments.tracking,\nvendor.shipments.events. There is deliberately NO PUT/update route on this surface —\nstatus advances via events/tracking; full update is tenant-surface only.\n\nStoreVendorShipmentRequest: order_id (required integer — vendor must own an item in it,\nelse 404), shipping_method_id/carrier/tracking_number/tracking_url (sometimes nullable,\nmax 255), status sometimes int. ShipmentStatus ints: 1=pending, 2=picked, 3=packed,\n4=dispatched, 5=in_transit, 6=delivered, 7=returned. addEvent: status required int,\ndescription/location (max 255)/occurred_at date optional. addTracking: carrier/\ntracking_number/tracking_url all optional (max 255), returns a plain message (200);\nstore/addEvent return 201.\n\nList filters are whitelisted in the controller to search (carrier/tracking_number),\nstatus (ShipmentStatus int), orderId, dateRange[min,max]. per_page is NOT honored —\nfixed at 15.\n\nVendor-scoped endpoint. Request is scoped to the authenticated vendor admin and the\nactive tenant workspace selected by `X-Tenant-ID`. The tenant-vendor relationship must\nbe approved (wrong scope → 404, never 403)."
     },
     {
       "name": "Shipment Labels",

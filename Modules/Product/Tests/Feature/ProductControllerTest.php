@@ -126,13 +126,16 @@ class ProductControllerTest extends TestCase
             'sku' => 'SKU-QUOTA-DRAFT',
         ]);
 
-        $this->actingAs($this->tenantAdminA, 'tenant-api')
-            ->postJson("/api/tenant/v1/product/products/{$draft->id}/publish")
+        $this->actingAs($this->tenantAdminA, 'tenant-api');
+        $state = $this->getJson("/api/tenant/v1/product/products/{$draft->id}/review")->assertOk()->json('data');
+        $command = ['idempotency_key' => (string) \Illuminate\Support\Str::uuid(), 'expected_revision' => $state['revision'],
+            'content_fingerprint' => $state['content_fingerprint'], 'message' => 'Reviewed this offer and its available publication capacity.'];
+        $this->postJson("/api/tenant/v1/product/products/{$draft->id}/publish", $command)
             ->assertUnprocessable();
         $this->assertSame(ProductStatus::DRAFT, $draft->fresh()->status);
 
         $this->postJson("/api/tenant/v1/product/products/{$this->productA->id}/unpublish")->assertOk();
-        $this->postJson("/api/tenant/v1/product/products/{$draft->id}/publish")->assertOk();
+        $this->postJson("/api/tenant/v1/product/products/{$draft->id}/publish", $command)->assertOk();
         $this->assertSame(ProductStatus::ACTIVE, $draft->fresh()->status);
     }
 

@@ -6507,6 +6507,197 @@
           }
         },
         {
+          "name": "Publication Review",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{adminUrl}}/v1/product/products/:id/review",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "product",
+                "products",
+                ":id",
+                "review"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "1"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Older Publication Receipts",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{adminUrl}}/v1/product/products/:id/review/events",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "product",
+                "products",
+                ":id",
+                "review",
+                "events"
+              ],
+              "query": [
+                {
+                  "key": "before_id",
+                  "value": "",
+                  "disabled": true
+                }
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "1"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Approve Product Publication",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"idempotency_key\": \"{{productReviewRequestKey}}\",\n  \"expected_revision\": \"{{productReviewRevision}}\",\n  \"content_fingerprint\": \"{{productReviewFingerprint}}\",\n  \"message\": \"I inspected the current catalog content and explained this decision.\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{adminUrl}}/v1/product/products/:id/publish",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "product",
+                "products",
+                ":id",
+                "publish"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "1"
+                }
+              ]
+            },
+            "description": "Read GET /product/products/{id}/review first. Set productReviewRevision and productReviewFingerprint from that response and productReviewRequestKey to a new UUID for this decision. Explain what was inspected or needs correction (10–4000 characters). Preserve the entire body, including UUID, for an interrupted retry. Changed-body replay or stale content returns409. No scope or actor fields are accepted."
+          }
+        },
+        {
+          "name": "Return Product for Correction",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"idempotency_key\": \"{{productReviewRequestKey}}\",\n  \"expected_revision\": \"{{productReviewRevision}}\",\n  \"content_fingerprint\": \"{{productReviewFingerprint}}\",\n  \"message\": \"I inspected the current catalog content and explained this decision.\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{adminUrl}}/v1/product/products/:id/reject",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "product",
+                "products",
+                ":id",
+                "reject"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "1"
+                }
+              ]
+            },
+            "description": "Read GET /product/products/{id}/review first. Set productReviewRevision and productReviewFingerprint from that response and productReviewRequestKey to a new UUID for this decision. Explain what was inspected or needs correction (10–4000 characters). Preserve the entire body, including UUID, for an interrupted retry. Changed-body replay or stale content returns409. No scope or actor fields are accepted."
+          }
+        },
+        {
+          "name": "Withdraw Product Publication",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{adminUrl}}/v1/product/products/:id/unpublish",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "product",
+                "products",
+                ":id",
+                "unpublish"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "1"
+                }
+              ]
+            }
+          }
+        },
+        {
           "name": "Create Product",
           "request": {
             "method": "POST",
@@ -10260,6 +10451,89 @@
       "name": "Settlements & Payouts",
       "item": [
         {
+          "name": "Show Settlement",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{adminUrl}}/v1/settlements/:settlement",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "settlements",
+                ":settlement"
+              ],
+              "variable": [
+                {
+                  "key": "settlement",
+                  "value": "1"
+                }
+              ]
+            },
+            "description": "Permission: settlements.show-all. Cross-tenant statement totals, vendor_name, currency_code, lines_count and lines_summary (all eight line types; amount is a decimal string). Unknown settlement: 404."
+          }
+        },
+        {
+          "name": "List Settlement Lines",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{adminUrl}}/v1/settlements/:settlement/lines",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "settlements",
+                ":settlement",
+                "lines"
+              ],
+              "query": [
+                {
+                  "key": "lineType",
+                  "value": "1",
+                  "disabled": true
+                },
+                {
+                  "key": "search",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "per_page",
+                  "value": "15",
+                  "disabled": true
+                },
+                {
+                  "key": "page",
+                  "value": "1",
+                  "disabled": true
+                }
+              ],
+              "variable": [
+                {
+                  "key": "settlement",
+                  "value": "1"
+                }
+              ]
+            },
+            "description": "Permission: settlements.show-all. Ordered by effective_at then id ascending. per_page defaults to 15, clamped to 1?100. data contains data[] and pagination {total, per_page, current_page, last_page, from, to}. Unknown settlement: 404."
+          }
+        },
+        {
           "name": "List Settlements",
           "request": {
             "method": "GET",
@@ -10493,89 +10767,6 @@
                 }
               ]
             }
-          }
-        },
-        {
-          "name": "Show Settlement",
-          "request": {
-            "method": "GET",
-            "header": [
-              {
-                "key": "Accept",
-                "value": "application/json"
-              }
-            ],
-            "url": {
-              "raw": "{{adminUrl}}/v1/settlements/:settlement",
-              "host": [
-                "{{adminUrl}}"
-              ],
-              "path": [
-                "v1",
-                "settlements",
-                ":settlement"
-              ],
-              "variable": [
-                {
-                  "key": "settlement",
-                  "value": "1"
-                }
-              ]
-            },
-            "description": "Permission: settlements.show-all. Cross-tenant statement totals, vendor_name, currency_code, lines_count and lines_summary (all eight line types; amount is a decimal string). Unknown settlement: 404."
-          }
-        },
-        {
-          "name": "List Settlement Lines",
-          "request": {
-            "method": "GET",
-            "header": [
-              {
-                "key": "Accept",
-                "value": "application/json"
-              }
-            ],
-            "url": {
-              "raw": "{{adminUrl}}/v1/settlements/:settlement/lines",
-              "host": [
-                "{{adminUrl}}"
-              ],
-              "path": [
-                "v1",
-                "settlements",
-                ":settlement",
-                "lines"
-              ],
-              "variable": [
-                {
-                  "key": "settlement",
-                  "value": "1"
-                }
-              ],
-              "query": [
-                {
-                  "key": "lineType",
-                  "value": "1",
-                  "disabled": true
-                },
-                {
-                  "key": "search",
-                  "value": "",
-                  "disabled": true
-                },
-                {
-                  "key": "per_page",
-                  "value": "15",
-                  "disabled": true
-                },
-                {
-                  "key": "page",
-                  "value": "1",
-                  "disabled": true
-                }
-              ]
-            },
-            "description": "Permission: settlements.show-all. Ordered by effective_at then id ascending. per_page defaults to 15, clamped to 1?100. data contains data[] and pagination {total, per_page, current_page, last_page, from, to}. Unknown settlement: 404."
           }
         }
       ],

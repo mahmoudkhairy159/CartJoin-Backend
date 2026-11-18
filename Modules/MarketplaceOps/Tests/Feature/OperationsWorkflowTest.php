@@ -188,7 +188,10 @@ final class OperationsWorkflowTest extends TestCase
         $policy = $this->service->publishPolicy($this->staff, $this->policy());
         $product = Product::factory()->create(['tenant_id' => $this->tenant->id, 'vendor_id' => $this->vendor->id]);
         $this->signInForPublicationRequests();
-        $response = $this->postJson('/api/tenant/v1/product/products/'.$product->id.'/publish');
+        $state = $this->getJson('/api/tenant/v1/product/products/'.$product->id.'/review')->assertOk()->json('data');
+        $command = ['idempotency_key' => (string) Str::uuid(), 'expected_revision' => $state['revision'],
+            'content_fingerprint' => $state['content_fingerprint'], 'message' => 'Reviewed the current product and operational publication requirements.'];
+        $response = $this->postJson('/api/tenant/v1/product/products/'.$product->id.'/publish', $command);
         self::assertSame(422, $response->status(), $response->getContent());
         $response->assertJsonValidationErrors('status');
         self::assertSame(ProductStatus::DRAFT, $product->fresh()->status);
@@ -196,7 +199,7 @@ final class OperationsWorkflowTest extends TestCase
         self::assertSame(ProductStatus::DRAFT, $product->fresh()->status);
         app(TenantContextInterface::class)->run($this->tenant, Surface::VENDOR_ADMIN, Origin::UNIT_OF_WORK, fn () => $this->service->acceptPolicy($this->seller, $policy->id, $policy->policy_hash));
         DB::table('vendor_documents')->insert(['vendor_id' => $this->vendor->id, 'type' => 1, 'path' => 'private/verified-synthetic.pdf', 'status' => 2, 'expires_on' => '2099-01-01', 'created_at' => now(), 'updated_at' => now()]);
-        $this->postJson('/api/tenant/v1/product/products/'.$product->id.'/publish')->assertOk();
+        $this->postJson('/api/tenant/v1/product/products/'.$product->id.'/publish', $command)->assertOk();
         self::assertSame(ProductStatus::ACTIVE, $product->fresh()->status);
         self::assertNotNull($product->fresh()->published_at);
     }
@@ -221,7 +224,10 @@ final class OperationsWorkflowTest extends TestCase
         $this->putJson('/api/tenant/v1/product/products/'.$product->id, ['en' => ['name' => 'Existing offer correction']])->assertOk();
         $this->postJson('/api/tenant/v1/product/products/'.$product->id.'/unpublish')->assertOk();
         $this->putJson('/api/tenant/v1/product/products/'.$product->id, ['status' => 1])->assertOk();
-        $this->postJson('/api/tenant/v1/product/products/'.$product->id.'/publish')->assertUnprocessable();
+        $state = $this->getJson('/api/tenant/v1/product/products/'.$product->id.'/review')->assertOk()->json('data');
+        $this->postJson('/api/tenant/v1/product/products/'.$product->id.'/publish', ['idempotency_key' => (string) Str::uuid(),
+            'expected_revision' => $state['revision'], 'content_fingerprint' => $state['content_fingerprint'],
+            'message' => 'Reviewed the current content and requested a fresh publication.'])->assertUnprocessable()->assertJsonValidationErrors('status');
     }
 
     public function test_dispatch_target_uses_policy_actually_accepted_before_confirmation(): void

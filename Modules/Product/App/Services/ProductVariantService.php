@@ -7,10 +7,13 @@ namespace Modules\Product\App\Services;
 use Exception;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Collection;
-use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Validation\ValidationException;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
 use Modules\BaseModule\App\Services\BaseService;
+use Modules\Product\App\Contracts\ProductReviewServiceInterface;
 use Modules\Product\App\Contracts\ProductVariantServiceInterface;
+use Modules\Product\App\Enums\ProductStatus;
 use Modules\Product\App\Models\Product;
 use Modules\Product\App\Repositories\ProductVariantRepository;
 
@@ -42,11 +45,12 @@ class ProductVariantService extends BaseService implements ProductVariantService
             return collect();
         }
 
-        // Load the tenant relation once before the loop to prevent N+1 queries
-        // inside buildVariantSku(), which accesses $product->tenant->code.
-        $product->loadMissing('tenant');
-
-        return DB::transaction(function () use ($product, $tenantId, $combinations) {
+        return app(ProductReviewServiceInterface::class)->edit($product->id, function (Product $product) use ($combinations) {
+            $tenantId = (int) $product->tenant_id;
+            $product->loadMissing('tenant');
+            if ($product->status === ProductStatus::ACTIVE && Auth::getDefaultDriver() !== 'vendor-api') {
+                app(ProductActivationQuota::class)->ensureCapacity($product, true);
+            }
             $created = [];
             $suffix = 1;
 
@@ -76,35 +80,73 @@ class ProductVariantService extends BaseService implements ProductVariantService
 
     public function updateVariant(int $productId, int $variantId, array $data): Model
     {
-        $variant = $this->variantRepository->getOneById($variantId);
-        if (! $variant || (int) $variant->product_id !== $productId) {
-            throw new Exception(__('product::app.products.not-found'));
-        }
-
-        // SKU (if provided) must remain per-tenant unique.
-        if (! empty($data['sku']) && $data['sku'] !== $variant->sku) {
-            if ($this->variantRepository->skuExistsInTenant($data['sku'], (int) $variant->tenant_id, $variantId)) {
-                throw new Exception(__('product::app.products.sku-already-taken'));
+        unset($data['product_id'], $data['tenant_id']);
+        if (array_key_exists('is_active', $data)) {
+            if ($data['is_active'] === null) {
+                unset($data['is_active']);
+            } else {
+                $data['is_active'] = (int) filter_var($data['is_active'], FILTER_VALIDATE_BOOLEAN);
             }
         }
+        $material = function (Product $product) use ($productId, $variantId, $data): bool {
+            $variant = $this->variantRepository->getOneById($variantId);
+            if (! $variant || (int) $variant->product_id !== $productId) {
+                throw new Exception(__('product::app.products.not-found'));
+            }
 
-        $variant->update($data);
+            return $this->materiallyChanges($variant, $data);
+        };
 
-        if (array_key_exists('attributeValues', $data)) {
-            $variant->attributeValues()->sync((array) $data['attributeValues']);
-        }
+        return app(ProductReviewServiceInterface::class)->edit($productId, function (Product $product) use ($productId, $variantId, $data) {
+            $variant = $this->variantRepository->getOneById($variantId);
+            if (! $variant || (int) $variant->product_id !== $productId) {
+                throw new Exception(__('product::app.products.not-found'));
+            }
 
-        return $variant->fresh(['attributeValues.attribute', 'image']);
+            // SKU (if provided) must remain per-tenant unique.
+            if (! empty($data['sku']) && $data['sku'] !== $variant->sku) {
+                if ($this->variantRepository->skuExistsInTenant($data['sku'], (int) $variant->tenant_id, $variantId)) {
+                    throw ValidationException::withMessages(['sku' => __('product::app.products.sku-already-taken')]);
+                }
+            }
+
+            if (array_key_exists('is_active', $data)) {
+                if ($data['is_active'] === null) {
+                    unset($data['is_active']);
+                } else {
+                    $data['is_active'] = (int) filter_var($data['is_active'], FILTER_VALIDATE_BOOLEAN);
+                }
+            }
+            $newIdentity = (isset($data['sku']) && $data['sku'] !== $variant->sku)
+                || (isset($data['is_active']) && $data['is_active'] === 1 && ! $variant->is_active);
+            if (array_key_exists('attributeValues', $data)) {
+                $before = $variant->attributeValues()->pluck('attribute_values.id')->map(fn ($id) => (int) $id)->sort()->values()->all();
+                $after = collect($data['attributeValues'])->map(fn ($id) => (int) $id)->sort()->values()->all();
+                $newIdentity = $newIdentity || $before !== $after;
+            }
+            if ($newIdentity && $product->status === ProductStatus::ACTIVE && Auth::getDefaultDriver() !== 'vendor-api') {
+                app(ProductActivationQuota::class)->ensureCapacity($product, true);
+            }
+            $variant->update($data);
+
+            if (array_key_exists('attributeValues', $data)) {
+                $variant->attributeValues()->sync((array) $data['attributeValues']);
+            }
+
+            return $variant->fresh(['attributeValues.attribute', 'image']);
+        }, $material);
     }
 
     public function deleteVariant(int $productId, int $variantId): bool
     {
-        $variant = $this->variantRepository->getOneById($variantId);
-        if (! $variant || (int) $variant->product_id !== $productId) {
-            throw new Exception(__('product::app.products.not-found'));
-        }
+        return app(ProductReviewServiceInterface::class)->edit($productId, function () use ($productId, $variantId) {
+            $variant = $this->variantRepository->getOneById($variantId);
+            if (! $variant || (int) $variant->product_id !== $productId) {
+                throw new Exception(__('product::app.products.not-found'));
+            }
 
-        return (bool) $this->variantRepository->deleteOne($variantId);
+            return (bool) $this->variantRepository->deleteOne($variantId);
+        });
     }
 
     /**
@@ -138,5 +180,40 @@ class ProductVariantService extends BaseService implements ProductVariantService
         }
 
         return $final;
+    }
+
+    private function materiallyChanges(Model $variant, array $data): bool
+    {
+        foreach ($data as $field => $value) {
+            if (in_array($field, ['price', 'compare_at_price', 'cost_price', 'sort_order'], true)) {
+                continue;
+            }
+            if ($field === 'attributeValues') {
+                $before = $variant->attributeValues()->pluck('attribute_values.id')->map(fn ($id) => (int) $id)->sort()->values()->all();
+                $after = collect($value)->map(fn ($id) => (int) $id)->sort()->values()->all();
+                if ($before !== $after) {
+                    return true;
+                }
+            } elseif (is_array($value)) {
+                $translation = $variant->translate($field);
+                foreach ($value as $key => $translated) {
+                    if ((string) ($translation?->getAttribute($key)) !== (string) $translated) {
+                        return true;
+                    }
+                }
+            } elseif ($field === 'is_active') {
+                if ((bool) $variant->is_active !== (bool) $value) {
+                    return true;
+                }
+            } elseif ($field === 'weight' && $variant->weight !== null && $value !== null && is_numeric($value)) {
+                if (bccomp((string) $variant->weight, (string) $value, 3) !== 0) {
+                    return true;
+                }
+            } elseif ((string) $variant->getAttribute($field) !== (string) $value) {
+                return true;
+            }
+        }
+
+        return false;
     }
 }

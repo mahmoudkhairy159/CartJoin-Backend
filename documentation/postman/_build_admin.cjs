@@ -2,6 +2,7 @@
 // Run: node documentation/postman/_build_admin.cjs
 const fs = require('fs');
 const path = require('path');
+const productReview = require('./_product_review.cjs');
 
 const JSON_HDR = { key: 'Accept', value: 'application/json' };
 const CT_HDR = { key: 'Content-Type', value: 'application/json' };
@@ -354,6 +355,11 @@ const collection = {
     folder('Products (cross-tenant moderation)', [
       item('List Products', req('GET', 'product/products', { query: [['search', '', true], ['status', '', true], ['type', '', true], ['tenantId', '', true], ['vendorId', '', true], ['brandId', '', true], ['categoryId', '', true], ['isFeatured', '', true], ['dateRange', '', true]] })),
       item('Get Product', req('GET', 'product/products/:id', { v: { id: '1' } })),
+      item('Publication Review', req('GET', 'product/products/:id/review', { v: { id: '1' } })),
+      item('Older Publication Receipts', req('GET', 'product/products/:id/review/events', { v: { id: '1' }, query: [['before_id', '', true]] })),
+      item('Approve Product Publication', req('POST', 'product/products/:id/publish', { v: { id: '1' }, ...productReview })),
+      item('Return Product for Correction', req('POST', 'product/products/:id/reject', { v: { id: '1' }, ...productReview })),
+      item('Withdraw Product Publication', req('POST', 'product/products/:id/unpublish', { v: { id: '1' } })),
       item('Create Product', req('POST', 'product/products', { body: { tenant_id: '1', 'en.name': '', 'ar.name': '', type: '1', status: '1', sku: '', slug: '', weight_unit: '1' } })),
       item('Update Product', req('PUT', 'product/products/:id', { v: { id: '1' }, body: { tenant_id: '1', 'en.name': '', type: '1', status: '1', sku: '', slug: '', weight_unit: '1' } })),
       item('Delete Product', req('DELETE', 'product/products/:id', { v: { id: '1' } }))

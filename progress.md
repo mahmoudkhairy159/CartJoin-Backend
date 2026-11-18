@@ -1,5 +1,24 @@
 # Progress
 
+## 18 November — product review backend checkpoint
+
+Implemented immutable submission/approval/rejection/invalidation receipts, revision
+and content-hash concurrency, UUID retry receipts, publisher permissions, safe
+scoped actor history and operational readiness explanations. Material vendor
+content/media/variant changes invalidate publication; ordinary price/stock
+servicing stays independent. Reviewed removal archives history. Import workers
+capture staff identity, recheck current authority, keep external activation as a
+draft and expose tenant-scoped row corrections without staged file paths.
+
+Product/MarketplaceOps regression148 tests520 assertions passed; expanded review
+suite29 tests110 assertions passed, plus final identity/readiness2 tests7
+assertions. MySQL and preview SQLite additive migration passed; MySQL snapshot,
+actor joins and history cursor read queries passed. No reset/reseed. Postman and
+API documentation refreshed. Tenant review UI first development build passes;
+tenant API tests, vendor/admin UI, browser verification, correction queue and
+English/Arabic client media remain in progress. Carrier/order lifecycle, metrics,
+growth and discovery remain open; the full roadmap is not complete.
+
 ## 18 November — vendor publication readiness
 
 Docs af3a7a1 is pushed and its EN/AR operations guides are open for review.

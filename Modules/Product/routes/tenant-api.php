@@ -1,11 +1,14 @@
 <?php
 
+declare(strict_types=1);
+
 use Illuminate\Support\Facades\Route;
 use Modules\Product\App\Http\Controllers\Tenant\AttributeController;
 use Modules\Product\App\Http\Controllers\Tenant\AttributeGroupController;
 use Modules\Product\App\Http\Controllers\Tenant\AttributeValueController;
 use Modules\Product\App\Http\Controllers\Tenant\ProductController;
 use Modules\Product\App\Http\Controllers\Tenant\ProductImageController;
+use Modules\Product\App\Http\Controllers\Tenant\ProductReviewController;
 use Modules\Product\App\Http\Controllers\Tenant\ProductVariantController;
 
 /*
@@ -19,13 +22,20 @@ use Modules\Product\App\Http\Controllers\Tenant\ProductVariantController;
 
 Route::prefix('v1')->name('tenant-api.')->group(function () {
 
+    Route::controller(ProductReviewController::class)->prefix('product/products')->name('products.')->group(function () {
+        Route::get('/{id}/review', 'state')->whereNumber('id')->name('review');
+        Route::get('/{id}/review/events', 'events')->whereNumber('id')->name('review.events');
+        Route::post('/{id}/publish', 'approve')->whereNumber('id')->name('publish');
+        Route::post('/{id}/reject', 'reject')->whereNumber('id')->name('reject');
+        Route::post('/{id}/unpublish', 'unpublish')->whereNumber('id')->name('unpublish');
+    });
+
     // ----- Products -----
     Route::controller(ProductController::class)->prefix('product/products')->name('products.')->group(function () {
         Route::get('/list-dropdown', 'listDropdown')->name('listDropdown');
         Route::get('/export', 'export')->name('export');
         Route::post('/import', 'import')->name('import');
-        Route::post('/{id}/publish', 'publish')->name('publish');
-        Route::post('/{id}/unpublish', 'unpublish')->name('unpublish');
+        Route::get('/imports/{id}', 'importResult')->whereNumber('id')->name('import.result');
 
         // Variants nested under a product.
         Route::get('/{productId}/variants', [ProductVariantController::class, 'index'])->name('variants.index');

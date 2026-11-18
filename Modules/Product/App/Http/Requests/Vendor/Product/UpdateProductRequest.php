@@ -8,9 +8,9 @@ use App\Contracts\Tenancy\TenantContextInterface;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Validation\Rule;
 use Modules\BaseModule\App\Http\Requests\BaseFormRequest;
-use Modules\Product\App\Services\ProductMedia\ProductMediaInputHandler;
 use Modules\Product\App\Enums\ProductType;
 use Modules\Product\App\Enums\WeightUnit;
+use Modules\Product\App\Services\ProductMedia\ProductMediaInputHandler;
 
 class UpdateProductRequest extends BaseFormRequest
 {
@@ -29,6 +29,7 @@ class UpdateProductRequest extends BaseFormRequest
         $rules['type'] = ['sometimes', 'integer', 'in:'.implode(',', ProductType::values())];
         // Vendors cannot publish/unpublish directly; that's submit-for-review.
         $rules['status'] = ['prohibited'];
+        $rules['published_at'] = ['prohibited'];
         $rules['sku'] = ['nullable', 'string', 'max:255'];
         $rules['slug'] = ['nullable', 'string', 'max:255'];
         $rules['image'] = ['nullable', 'image', 'mimes:jpeg,png,jpg,webp', 'max:5000'];
@@ -47,7 +48,7 @@ class UpdateProductRequest extends BaseFormRequest
         // Gallery uploads ride on the write: each entry becomes a
         // product_images row (see ProductMediaInputHandler). The single
         // `image` cover keeps its own field.
-        $rules['images'] = ['nullable', 'array', 'max:' . ProductMediaInputHandler::MAX_IMAGES];
+        $rules['images'] = ['nullable', 'array', 'max:'.ProductMediaInputHandler::MAX_IMAGES];
         $rules['images.*'] = ['image', 'mimes:jpeg,png,jpg,webp', 'max:5000'];
 
         return $rules;

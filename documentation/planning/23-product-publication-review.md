@@ -1,8 +1,10 @@
 # Product publication review — next implementation boundary
 
-Status: selected development design; not shipped. The current policy/evidence
-activation gate is implemented at backend d081101b. This document specifies the
-remaining review receipts, permission and material-edit work before coding it.
+Status: backend implementation verified in development; dashboard and bilingual
+guide/media integration in progress. This document records the selected design.
+The earlier policy/evidence activation gate is at backend d081101b. The current
+review implementation adds immutable receipts, explicit publisher authority,
+material edit invalidation and captured-actor imports with scoped row results.
 
 ## Business outcome
 
