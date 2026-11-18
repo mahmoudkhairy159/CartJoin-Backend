@@ -4,10 +4,10 @@ declare(strict_types=1);
 
 namespace Modules\MarketplaceOps\Tests\Feature;
 
-use Modules\Order\App\Enums\OrderStatusCode;
 use App\Contracts\Tenancy\TenantContextInterface;
 use App\Enums\Tenancy\Origin;
 use App\Enums\Tenancy\Surface;
+use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
@@ -30,11 +30,14 @@ use Modules\MarketplaceOps\App\Repositories\ServiceTargetRepository;
 use Modules\MarketplaceOps\App\Services\OperationsService;
 use Modules\MarketplaceOps\App\Services\ServiceTargetProjector;
 use Modules\MarketplaceOps\App\Services\VendorPublicationRequirements;
+use Modules\Order\App\Enums\OrderStatusCode;
 use Modules\Order\App\Models\Order;
 use Modules\Product\App\Contracts\VendorPublicationRequirementsInterface;
 use Modules\Product\App\Enums\ProductStatus;
 use Modules\Product\App\Imports\ProductImportSheet;
 use Modules\Product\App\Models\Product;
+use Modules\Shipping\App\Contracts\FulfillmentAssessmentServiceInterface;
+use Modules\Shipping\App\DTOs\FulfillmentAssessment;
 use Modules\Tenant\App\Models\Tenant;
 use Modules\TenantAdmin\App\Models\TenantAdmin;
 use Modules\TenantAdmin\App\Models\TenantRole;
@@ -290,6 +293,28 @@ final class OperationsWorkflowTest extends TestCase
                 self::assertSame(2, $target->dispatch_evidence->value);
             }
         }
+    }
+
+    public function test_unknown_first_dispatch_receipt_stays_immutable_when_later_exact_evidence_refines_metrics(): void
+    {
+        $order = $this->confirmedOrder('2026-11-18 10:00:00');
+        $receipt = DB::table('order_fulfillment_receipts')->insertGetId(['tenant_id' => $this->tenant->id, 'order_id' => $order->id,
+            'target_status' => 4, 'manifest_reference' => 123, 'manifest_revision' => 1,
+            'proof_hash' => str_repeat('a', 64), 'items_hash' => str_repeat('b', 64), 'quantity_snapshot' => '[]',
+            'event_snapshot' => '[]', 'is_test' => 0, 'occurred_at' => null, 'recorded_at' => now()]);
+        $reader = \Mockery::mock(FulfillmentAssessmentServiceInterface::class);
+        $reader->shouldReceive('forOrder')->with($this->tenant->id, $order->id)->once()->andReturn(
+            new FulfillmentAssessment(true, true, true, false, null, CarbonImmutable::now(), [], [], str_repeat('a', 64)));
+        $this->app->instance(FulfillmentAssessmentServiceInterface::class, $reader);
+        $projector = app(ServiceTargetProjector::class);
+        self::assertNull($projector->project($this->tenant->id, $order->id)->dispatched_at);
+        $later = \Mockery::mock(FulfillmentAssessmentServiceInterface::class);
+        $later->shouldReceive('forOrder')->with($this->tenant->id, $order->id)->once()->andReturn(
+            new FulfillmentAssessment(true, true, true, false,
+                CarbonImmutable::parse('2026-11-18 11:00:00', 'UTC'), CarbonImmutable::now(), [], [], str_repeat('b', 64)));
+        $this->app->instance(FulfillmentAssessmentServiceInterface::class, $later);
+        self::assertSame('2026-11-18 11:00:00', $projector->project($this->tenant->id, $order->id)->dispatched_at->format('Y-m-d H:i:s'));
+        self::assertNull(DB::table('order_fulfillment_receipts')->where('id', $receipt)->value('occurred_at'));
     }
 
     public function test_legacy_confirmation_without_history_never_invents_a_clock(): void

@@ -4,20 +4,27 @@ declare(strict_types=1);
 
 namespace Modules\Inventory\Tests\Feature;
 
-use Modules\Inventory\App\Enums\InventoryReservationStatus;
-use Modules\Order\App\Models\Order;
+use App\Contracts\Tenancy\TenantContextInterface;
+use App\Enums\Tenancy\Origin;
+use App\Enums\Tenancy\Surface;
 use Illuminate\Database\Eloquent\Model;
-use Modules\Inventory\App\Enums\InventoryLocationType;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Modules\Cart\App\Models\Cart;
 use Modules\Inventory\App\Contracts\InventoryServiceInterface;
 use Modules\Inventory\App\Enums\InventoryAdjustmentStatus;
+use Modules\Inventory\App\Enums\InventoryLocationType;
 use Modules\Inventory\App\Enums\InventoryMovementType;
+use Modules\Inventory\App\Enums\InventoryReleaseBlockReason;
+use Modules\Inventory\App\Enums\InventoryReservationStatus;
 use Modules\Inventory\App\Exceptions\InsufficientStockException;
 use Modules\Inventory\App\Models\InventoryAdjustment;
 use Modules\Inventory\App\Models\InventoryAdjustmentItem;
 use Modules\Inventory\App\Models\InventoryBalance;
 use Modules\Inventory\App\Models\InventoryLocation;
 use Modules\Inventory\App\Models\InventoryMovement;
+use Modules\Order\App\Models\Order;
+use Modules\Shipping\App\Models\Shipment;
+use Modules\Shipping\App\Models\ShipmentFulfillmentEvidence;
 use Modules\Tenant\App\Models\Tenant;
 use Tests\TestCase;
 
@@ -68,6 +75,8 @@ class ReservationEngineTest extends TestCase
             'is_active' => 1,
         ]);
 
+        app(TenantContextInterface::class)->initialize($this->tenant, Surface::BACKGROUND_WORK, Origin::UNIT_OF_WORK);
+
         $this->location = InventoryLocation::create([
             'tenant_id' => $this->tenant->id,
             // `name` is not a column here; the identifier is `code`, and it
@@ -97,6 +106,35 @@ class ReservationEngineTest extends TestCase
      *   - Request 1: reserve(6) → succeeds, reserved becomes 6
      *   - Request 2: reserve(6) → fails (on_hand - reserved = 10 - 6 = 4 < 6)
      */
+    public function test_expiry_retains_order_stock_with_partial_test_handoff_and_records_attention(): void
+    {
+        $order = $this->makeReferenceable();
+        $reservation = $this->service->reserve(1, 5, $order, (int) $this->tenant->id);
+        $reservation->update(['expires_at' => now()->subHour()]);
+        $parcel = Shipment::create(['tenant_id' => $this->tenant->id, 'order_id' => $order->id, 'status' => 1]);
+        ShipmentFulfillmentEvidence::create(['tenant_id' => $this->tenant->id, 'order_id' => $order->id,
+            'shipment_id' => $parcel->id, 'source' => 1, 'source_reference' => 'synthetic-expiry-proof', 'source_key' => str_repeat('a', 64),
+            'payload_hash' => str_repeat('b', 64), 'status' => 4, 'is_test' => true, 'occurred_at' => now(), 'recorded_at' => now()]);
+        $this->service->releaseExpiredReservations();
+        $this->service->releaseReservation($reservation);
+        self::assertSame(InventoryReservationStatus::ACTIVE, $reservation->fresh()->status);
+        self::assertSame(5, $this->balance->fresh()->reserved);
+        self::assertNotNull($reservation->fresh()->release_blocked_at);
+        self::assertSame(InventoryReleaseBlockReason::PHYSICAL_OBLIGATION, $reservation->fresh()->release_blocked_reason);
+    }
+
+    public function test_packing_and_cart_only_holds_do_not_become_physical_obligations(): void
+    {
+        $cart = new Cart;
+        $cart->id = 9001;
+        $reservation = $this->service->reserve(1, 4, $cart, (int) $this->tenant->id);
+        $reservation->update(['expires_at' => now()->subHour()]);
+        $this->service->releaseExpiredReservations();
+        self::assertSame(InventoryReservationStatus::RELEASED, $reservation->fresh()->status);
+        self::assertNull($reservation->fresh()->release_blocked_at);
+        self::assertSame(0, $this->balance->fresh()->reserved);
+    }
+
     public function test_a_damaged_balance_does_not_create_a_fictitious_sale_movement(): void
     {
         $reservation = $this->service->reserve(1, 4, $this->makeReferenceable(), (int) $this->tenant->id);

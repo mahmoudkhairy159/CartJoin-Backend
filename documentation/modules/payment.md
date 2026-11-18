@@ -940,3 +940,22 @@ payment is blocked after retained handoff or internal commitment, including when
 an editable status was reset; preserve the original collection for reconciliation.
 The blocker is localized in English/Arabic. This does not enable automatic
 fulfillment or close later-payment loyalty/net-refund work.
+
+
+## Partial handoff and provider-result publication
+
+New invoice payment attempts are frozen on retained partial parcel handoff before
+the whole order reaches Shipped, including test proof. The Order-owned scoped
+handoff port supplements existing whole-order history/receipt/commitment guards.
+The initial and cache-lease checks inspect current source evidence. Manual local
+publication, zero-total settlement and publication of an online result recheck
+under store → sorted seller-order locks retained through local writes. Provider
+network calls occur outside those DB publication locks.
+
+If physical proof arrives during online intent creation, the result is not
+published as a new Payment or customer redirect. Its private provider reference
+is retained on the existing intent in PROCESSING with physical-publication-blocked
+and reconciliation metadata. No provider cancellation, successful collection or
+financial reversal is fabricated. An operator must reconcile the provider-owned
+intent before live activation. Focused tests use a mock adapter and assert the
+race preserves the original order payment state with no Payment row.

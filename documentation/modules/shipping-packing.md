@@ -1,9 +1,8 @@
 # Packing manifests and parcel quantities
 
 Development implementation: operator APIs and focused tests are implemented.
-This document describes the Shipping-owned packing contract. Whole-order carrier
-evidence integration is still separate required
-work under [the fulfillment plan](../planning/24-shipment-order-fulfillment.md).
+This document describes the Shipping-owned packing contract. Whole-order carrier/store evidence and Order receipt coordination are implemented
+behind a default-off activation flag under [the fulfillment plan](../planning/24-shipment-order-fulfillment.md).
 
 ## Dashboard workflow
 
@@ -135,3 +134,31 @@ erase retained handoff proof. See [shipment evidence](shipping-evidence.md).
 History mutations and allocation updates commit atomically. The additive
 migration has a tested down path retaining orders, items and parcels; it is not
 permission to reset working databases.
+
+## Physical progress and operational recovery
+
+Packing state now includes allowlisted `physical_progress`: required, dispatched
+and delivered quantities; per-parcel units/outcome; whole-order coverage; test
+provenance; actual nullable UTC times; stable assessment blockers; projection
+state/attempts/next availability/pending generation and activation status. It
+omits source hashes, producer payloads and customer/private files. Staff pages
+explain partial coverage and actionable blockers in English/Arabic. Numeric
+fractions stay LTR inside Arabic text. A paused coordinator shows no active retry
+countdown. Admin stays read-only; vendors cannot attest independent store delivery.
+
+`POST /api/tenant/v1/shipping/orders/{order}/packing/retry-fulfillment` requires
+`shipments.show` plus separate `shipments.retry-fulfillment`. Use the same UUID,
+revision, fingerprint and reason protocol, without parcel/outcome/time fields.
+A current seal and eligible order are required. The immutable separate retry
+receipt retains its reviewer, reason and pre-retry projection snapshot before
+resetting pending work; it does not change a sealed packing revision or invent
+physical proof. Identical retry does not enqueue another generation. Tenant and
+platform reads receive the latest20 retry receipts; vendor/customer views omit
+reviewer reasons. The default-off activation gate still applies.
+
+Buyer `GET /api/user/v1/shipments/orders/{order}/progress` verifies the current
+storefront purchase owner under store/order locks, independent of the customer's
+first-registration tenant. Its allowlist contains counts, per-parcel outcomes,
+test marker and actual nullable times only. It excludes staff reasons, evidence
+IDs, blockers and private documents; wrong customer/store is404. The invoice
+page shows one progress panel per seller order and offers retry for failed reads.

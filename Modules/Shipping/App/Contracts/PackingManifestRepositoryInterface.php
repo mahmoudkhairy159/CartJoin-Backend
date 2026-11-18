@@ -8,6 +8,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Collection;
 use Modules\Order\App\Models\Order;
 use Modules\Shipping\App\DTOs\FulfillmentContext;
+use Modules\Shipping\App\Models\FulfillmentProjectionRetry;
 use Modules\Shipping\App\Models\Shipment;
 use Modules\Shipping\App\Models\ShipmentFulfillmentEvent;
 use Modules\Shipping\App\Models\ShipmentFulfillmentManifest;
@@ -16,9 +17,11 @@ interface PackingManifestRepositoryInterface
 {
     public function projection(Order $order): ?array;
 
-    public function retryByRequest(Order $order, string $key): ?\Modules\Shipping\App\Models\FulfillmentProjectionRetry;
+    public function retryHistory(Order $order): array;
 
-    public function recordRetry(Order $order, array $data): \Modules\Shipping\App\Models\FulfillmentProjectionRetry;
+    public function retryByRequest(Order $order, string $key): ?FulfillmentProjectionRetry;
+
+    public function recordRetry(Order $order, array $data): FulfillmentProjectionRetry;
 
     public function actor(FulfillmentContext $context): Model;
 

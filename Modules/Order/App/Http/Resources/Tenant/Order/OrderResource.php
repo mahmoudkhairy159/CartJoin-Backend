@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace Modules\Order\App\Http\Resources\Tenant\Order;
 
 use Illuminate\Http\Resources\Json\JsonResource;
+use Illuminate\Support\Facades\Auth;
+use Modules\Order\App\Contracts\OrderServiceInterface;
 
 class OrderResource extends JsonResource
 {
@@ -22,6 +24,7 @@ class OrderResource extends JsonResource
                 'slug' => $this->vendor->slug,
             ] : null),
             'order_number' => $this->order_number,
+            'can_cancel' => app(OrderServiceInterface::class)->mayCancel($this->resource, Auth::guard('tenant-api')->user()),
             'status' => $this->status?->value,
             'settlement_review_at' => $this->settlement_review_at,
             'status_label' => $this->status?->label(),

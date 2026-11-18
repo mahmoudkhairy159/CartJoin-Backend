@@ -15,6 +15,7 @@ use Modules\Area\App\Models\City;
 use Modules\Area\App\Models\Country;
 use Modules\Area\App\Models\State;
 use Modules\Cart\App\Contracts\ShippingEstimatorInterface;
+use Modules\Order\App\Contracts\PhysicalHandoffReadInterface;
 use Modules\Shipping\App\Contracts\CarrierObservationInterface;
 use Modules\Shipping\App\Contracts\FulfillmentAssessmentRepositoryInterface;
 use Modules\Shipping\App\Contracts\FulfillmentAssessmentServiceInterface;
@@ -33,6 +34,7 @@ use Modules\Shipping\App\Jobs\ReconcileWholeOrderFulfillment;
 use Modules\Shipping\App\Repositories\FulfillmentAssessmentRepository;
 use Modules\Shipping\App\Repositories\FulfillmentProjectionRepository;
 use Modules\Shipping\App\Repositories\PackingManifestRepository;
+use Modules\Shipping\App\Repositories\PhysicalHandoffRepository;
 use Modules\Shipping\App\Repositories\ShipmentEvidenceRepository;
 use Modules\Shipping\App\Services\FulfillmentAssessmentService;
 use Modules\Shipping\App\Services\FulfillmentEvidenceEvaluator;
@@ -80,6 +82,7 @@ class ShippingServiceProvider extends ServiceProvider
      */
     protected function registerServices(): void
     {
+        $this->app->bind(PhysicalHandoffReadInterface::class, PhysicalHandoffRepository::class);
         $this->app->bind(FulfillmentProjectionInterface::class,
             FulfillmentProjectionService::class);
         $this->app->bind(FulfillmentProjectionRepositoryInterface::class,

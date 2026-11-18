@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Modules\MarketplaceOps\App\Repositories;
 
-use Modules\Order\App\Enums\OrderStatusCode;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
@@ -12,6 +11,7 @@ use Modules\MarketplaceOps\App\Contracts\ServiceTargetRepositoryInterface;
 use Modules\MarketplaceOps\App\Enums\DispatchEvidence;
 use Modules\MarketplaceOps\App\Enums\OperationsActorType;
 use Modules\MarketplaceOps\App\Models\OrderServiceTarget;
+use Modules\Order\App\Enums\OrderStatusCode;
 
 final class ServiceTargetRepository extends CustomBaseRepository implements ServiceTargetRepositoryInterface
 {

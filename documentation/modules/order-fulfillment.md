@@ -117,3 +117,33 @@ orders/items/shipments/history/payments/invoices and lifecycle fields. No receip
 was invented for historical orders. Focused receipt/schema/side-effect checks and
 related regression results are tracked in the development progress log. No live
 deployment or provider activation is included.
+
+## Exclusive physical transition boundary
+
+Generic staff `OrderService::updateStatus` rejects SHIPPED and DELIVERED even
+with a valid payment and a permitted generic status action. Use reasoned tenant
+store parcel confirmation or signed carrier evidence instead, then the retained
+whole-order coordinator invokes this receipt port. Other ordinary status actions
+retain their existing rules. `prepareForDispatch` remains the financial/stock
+boundary used here; its internal-credit commitments and unpaid COD semantics are
+unchanged. Staff generic dropdowns omit physical stages rather than offer an
+action that cannot satisfy their evidence requirements.
+
+
+## Partial handoff protects obligations before full status
+
+`PhysicalHandoffReadInterface` is Order-owned and implemented/bound by Shipping.
+`hasForOrder(tenantId,orderId)` is a scoped, context-matched read of immutable
+parcel handoff or immutable Order Shipped/Delivered receipt proof, including test
+proof. Mutation callers retain their canonical store/order locks. `hasForInvoice`
+locks the store and sorted seller orders in a nested transaction; an outer local
+publication transaction retains those locks. Editable statuses, labels or packing
+alone do not count as retained proof.
+
+Order cancellation and failed-payment release use this read even while the
+whole-order state remains Confirmed. Failed collection marks payment failed for
+review without cancelling/releasing already dispatched obligations. Scope-aware
+`can_cancel` is allowlisted on staff Order and buyer Invoice nested-order reads;
+UI capabilities supplement, never replace, the authoritative locked mutation guard.
+Inventory/credit consumers use the same port before their own reservation/account
+locks. Physical activity does not manufacture successful payment collection.

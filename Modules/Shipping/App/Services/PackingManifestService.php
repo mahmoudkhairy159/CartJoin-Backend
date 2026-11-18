@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Shipping\App\Services;
 
+use Carbon\CarbonImmutable;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Contracts\Container\Container;
 use Illuminate\Database\Eloquent\Model;
@@ -16,13 +17,19 @@ use Modules\Order\App\Enums\OrderStatus;
 use Modules\Order\App\Enums\PaymentStatus;
 use Modules\Order\App\Models\Order;
 use Modules\Shipping\App\Contracts\CarrierBookingEvidenceInterface;
+use Modules\Shipping\App\Contracts\CarrierBookingProvenanceInterface;
+use Modules\Shipping\App\Contracts\FulfillmentAssessmentRepositoryInterface;
+use Modules\Shipping\App\Contracts\FulfillmentAssessmentServiceInterface;
+use Modules\Shipping\App\Contracts\FulfillmentEvidenceEvaluatorInterface;
 use Modules\Shipping\App\Contracts\FulfillmentProjectionInterface;
 use Modules\Shipping\App\Contracts\PackingManifestRepositoryInterface;
 use Modules\Shipping\App\Contracts\PackingManifestServiceInterface;
+use Modules\Shipping\App\Contracts\ShipmentEvidenceRepositoryInterface;
 use Modules\Shipping\App\DTOs\FulfillmentContext;
 use Modules\Shipping\App\Enums\FulfillmentActorType;
 use Modules\Shipping\App\Enums\PackingManifestAction;
 use Modules\Shipping\App\Enums\PackingManifestState;
+use Modules\Shipping\App\Enums\ShipmentEvidenceSource;
 use Modules\Shipping\App\Enums\ShipmentStatus;
 use Modules\Shipping\App\Exceptions\PackingManifestConflict;
 use Modules\Shipping\App\Models\ShipmentFulfillmentEvent;
@@ -78,8 +85,9 @@ final class PackingManifestService implements PackingManifestServiceInterface
             throw new AuthorizationException;
         }
         $data = $this->validated(PackingManifestAction::SEALED, $command);
-        $hash = $this->fingerprint(['action' => PackingManifestAction::SEALED->value,
+        $hash = $this->fingerprint(['action' => 'retry-fulfillment',
             'actor_id' => $context->actorId, 'tenant_id' => $context->tenantId, 'command' => $data]);
+
         return DB::transaction(function () use ($context, $orderId, $data, $hash): array {
             $this->repository->lockTenant($context->tenantId);
             $order = $this->repository->order($context, $orderId, true);
@@ -92,6 +100,7 @@ final class PackingManifestService implements PackingManifestServiceInterface
                 if (! hash_equals($receipt->payload_hash, $hash)) {
                     throw new PackingManifestConflict(__('shipping::app.fulfillment.errors.replay'));
                 }
+
                 return [...$this->describe($context, $actor, $order), 'retry_receipt_id' => (int) $receipt->id, 'replayed' => true];
             }
             $parcels = $this->repository->parcels($order, true);
@@ -105,8 +114,9 @@ final class PackingManifestService implements PackingManifestServiceInterface
             }
             $receipt = $this->repository->recordRetry($order, ['actor_id' => $context->actorId,
                 'idempotency_key' => $data['idempotency_key'], 'payload_hash' => $hash,
-                'reason' => $data['message'], 'recorded_at' => now()]);
+                'reason' => $data['message'], 'previous_projection' => $this->repository->projection($order), 'recorded_at' => now()]);
             $this->container->make(FulfillmentProjectionInterface::class)->request($context->tenantId, $orderId);
+
             return [...$this->describe($context, $actor, $order), 'retry_receipt_id' => (int) $receipt->id, 'replayed' => false];
         }, 3);
     }
@@ -132,7 +142,7 @@ final class PackingManifestService implements PackingManifestServiceInterface
             $data[$field] = (int) $data[$field];
         }
         $data['is_test'] = (bool) $data['is_test'];
-        $time = \Carbon\CarbonImmutable::parse($data['occurred_at'])->utc();
+        $time = CarbonImmutable::parse($data['occurred_at'])->utc();
         $data['occurred_at'] = $time->toDateTimeString();
         $hash = $this->fingerprint(['actor_id' => $context->actorId, 'tenant_id' => $context->tenantId, 'order_id' => $orderId, 'command' => $data]);
 
@@ -144,13 +154,14 @@ final class PackingManifestService implements PackingManifestServiceInterface
                 throw new AuthorizationException;
             }
             $manifest = $this->repository->manifest($order, true);
-            $evidence = $this->container->make(\Modules\Shipping\App\Contracts\ShipmentEvidenceRepositoryInterface::class);
-            $source = \Modules\Shipping\App\Enums\ShipmentEvidenceSource::STORE_CONFIRMATION;
+            $evidence = $this->container->make(ShipmentEvidenceRepositoryInterface::class);
+            $source = ShipmentEvidenceSource::STORE_CONFIRMATION;
             $key = hash('sha256', $orderId.':'.$data['idempotency_key']);
             if ($receipt = $evidence->findSource($context->tenantId, $source, $key)) {
                 if (! hash_equals($receipt->payload_hash, $hash)) {
                     throw new PackingManifestConflict(__('shipping::app.fulfillment.errors.replay'));
                 }
+
                 return [...$this->describe($context, $actor, $order), 'confirmation_id' => (int) $receipt->id, 'replayed' => true];
             }
             $parcels = $this->repository->parcels($order, true);
@@ -172,7 +183,7 @@ final class PackingManifestService implements PackingManifestServiceInterface
                 throw ValidationException::withMessages(['occurred_at' => __('shipping::app.fulfillment.errors.physical_time')]);
             }
             $existing = $this->repository->parcelEvidence($context->tenantId, $orderId, [$parcel->id])->get($parcel->id);
-            $provenance = \Modules\Shipping\App\Contracts\CarrierBookingProvenanceInterface::class;
+            $provenance = CarrierBookingProvenanceInterface::class;
             if (! $this->container->bound($provenance)) {
                 throw new \LogicException('Physical confirmation requires the booking provenance registry.');
             }
@@ -185,11 +196,12 @@ final class PackingManifestService implements PackingManifestServiceInterface
                 'source_key' => $key, 'payload_hash' => $hash, 'status' => $data['physical_status'], 'is_test' => $data['is_test'],
                 'actor_type' => FulfillmentActorType::TENANT, 'actor_id' => $context->actorId,
                 'explanation' => $data['message'], 'occurred_at' => $time, 'recorded_at' => now()]);
-            $assessment = $this->container->make(\Modules\Shipping\App\Contracts\FulfillmentAssessmentServiceInterface::class)->forOrder($context->tenantId, $orderId);
+            $assessment = $this->container->make(FulfillmentAssessmentServiceInterface::class)->forOrder($context->tenantId, $orderId);
             if ($assessment->blockers !== []) {
                 throw ValidationException::withMessages(['physical_status' => __('shipping::app.fulfillment.errors.physical_conflict')]);
             }
             $this->container->make(FulfillmentProjectionInterface::class)->request($context->tenantId, $orderId);
+
             return [...$this->describe($context, $actor, $order), 'confirmation_id' => (int) $receipt->id, 'replayed' => false];
         }, 3);
     }
@@ -485,6 +497,7 @@ final class PackingManifestService implements PackingManifestServiceInterface
             'revision' => (int) ($manifest?->revision ?? 1), 'sealed_revision' => $manifest?->sealed_revision,
             'sealed_at' => $manifest?->sealed_at?->toIso8601String(), 'content_fingerprint' => $this->fingerprint($snapshot),
             'physical_progress' => $this->progress($order),
+            'retry_receipts' => $context->type === FulfillmentActorType::VENDOR ? [] : $this->repository->retryHistory($order),
             'readiness_errors' => $ready, 'complete' => $ready === [],
             'readiness_error_codes' => $ready === [] ? [] : ['incomplete'],
             'order_ready' => $this->eligibleOrder($context, $order),
@@ -510,16 +523,17 @@ final class PackingManifestService implements PackingManifestServiceInterface
     private function progress(Order $order): array
     {
         return DB::transaction(function () use ($order): array {
-            $input = $this->container->make(\Modules\Shipping\App\Contracts\FulfillmentAssessmentRepositoryInterface::class)
+            $input = $this->container->make(FulfillmentAssessmentRepositoryInterface::class)
                 ->lockedInput((int) $order->tenant_id, (int) $order->id);
-            $assessment = $this->container->make(\Modules\Shipping\App\Contracts\FulfillmentEvidenceEvaluatorInterface::class)
-                ->assess($input['snapshot'], $input['manifest'], $input['evidence'], \Carbon\CarbonImmutable::now('UTC'));
+            $assessment = $this->container->make(FulfillmentEvidenceEvaluatorInterface::class)
+                ->assess($input['snapshot'], $input['manifest'], $input['evidence'], CarbonImmutable::now('UTC'));
             $parcels = array_map(fn ($parcel) => [
                 'shipment_id' => $parcel['shipment_id'], 'quantity' => $parcel['quantity'],
                 'dispatched' => $parcel['dispatched'], 'delivered' => $parcel['delivered'],
                 'dispatched_at' => $parcel['dispatched_at']?->toIso8601String(),
                 'delivered_at' => $parcel['delivered_at']?->toIso8601String(),
             ], $assessment->parcels);
+
             return ['packing_complete' => $assessment->packingComplete, 'all_dispatched' => $assessment->allDispatched,
                 'all_delivered' => $assessment->allDelivered, 'is_test' => $assessment->isTest,
                 'required_quantity' => array_sum(array_column($input['snapshot']['items'], 'required_quantity')),

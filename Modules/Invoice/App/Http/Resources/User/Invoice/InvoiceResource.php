@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Modules\Invoice\App\Http\Resources\User\Invoice;
 
+use Illuminate\Support\Facades\Auth;
+use Modules\Order\App\Contracts\OrderServiceInterface;
 use Modules\Payment\App\Http\Resources\Api\Payment\PaymentResource;
 
 class InvoiceResource extends BaseInvoiceResource
@@ -34,6 +36,7 @@ class InvoiceResource extends BaseInvoiceResource
             'orders' => $this->whenLoaded('orders', fn () => $this->orders->map(static fn ($order): array => [
                 'id' => $order->id,
                 'order_number' => $order->order_number,
+                'can_cancel' => app(OrderServiceInterface::class)->mayCancel($order, Auth::guard('user-api')->user()),
                 'status' => $order->status?->value,
                 'status_label' => $order->status?->label(),
                 'shipping_status' => $order->shipping_status?->value,

@@ -13,6 +13,7 @@ use Illuminate\Validation\ValidationException;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
 use Modules\BaseModule\App\Services\BaseService;
 use Modules\Order\App\Contracts\OrderServiceInterface;
+use Modules\Shipping\App\Contracts\FulfillmentAssessmentServiceInterface;
 use Modules\Shipping\App\Contracts\PackingManifestServiceInterface;
 use Modules\Shipping\App\Contracts\ShipmentServiceInterface;
 use Modules\Shipping\App\Enums\FulfillmentActorType;
@@ -274,19 +275,22 @@ class ShipmentService extends BaseService implements ShipmentServiceInterface
     public function progressForUserOrder(int $userId, int $orderId): array
     {
         // Purchase ownership is checked in the current storefront, never signup tenant_id.
-        $this->listForUserOrder($userId, $orderId);
-        $assessment = app(\Modules\Shipping\App\Contracts\FulfillmentAssessmentServiceInterface::class)
-            ->forOrder(app(TenantContextInterface::class)->id(), $orderId);
-        $parcels = array_map(fn ($p) => ['shipment_id' => $p['shipment_id'], 'quantity' => $p['quantity'],
-            'dispatched' => $p['dispatched'], 'delivered' => $p['delivered'],
-            'dispatched_at' => $p['dispatched_at']?->toIso8601String(), 'delivered_at' => $p['delivered_at']?->toIso8601String()], $assessment->parcels);
-        return ['required_quantity' => $this->shipmentRepository->requiredQuantity(app(TenantContextInterface::class)->id(), $orderId),
-            'packing_complete' => $assessment->packingComplete, 'all_dispatched' => $assessment->allDispatched,
-            'all_delivered' => $assessment->allDelivered, 'is_test' => $assessment->isTest,
-            'dispatched_quantity' => array_sum(array_column(array_filter($parcels, fn ($p) => $p['dispatched']), 'quantity')),
-            'delivered_quantity' => array_sum(array_column(array_filter($parcels, fn ($p) => $p['delivered']), 'quantity')),
-            'dispatched_at' => $assessment->dispatchedAt?->toIso8601String(), 'delivered_at' => $assessment->deliveredAt?->toIso8601String(),
-            'parcels' => $parcels];
+        return DB::transaction(function () use ($userId, $orderId): array {
+            $this->shipmentRepository->lockUserOrder($userId, $orderId);
+            $assessment = app(FulfillmentAssessmentServiceInterface::class)
+                ->forOrder(app(TenantContextInterface::class)->id(), $orderId);
+            $parcels = array_map(fn ($p) => ['shipment_id' => $p['shipment_id'], 'quantity' => $p['quantity'],
+                'dispatched' => $p['dispatched'], 'delivered' => $p['delivered'],
+                'dispatched_at' => $p['dispatched_at']?->toIso8601String(), 'delivered_at' => $p['delivered_at']?->toIso8601String()], $assessment->parcels);
+
+            return ['required_quantity' => $this->shipmentRepository->requiredQuantity(app(TenantContextInterface::class)->id(), $orderId),
+                'packing_complete' => $assessment->packingComplete, 'all_dispatched' => $assessment->allDispatched,
+                'all_delivered' => $assessment->allDelivered, 'is_test' => $assessment->isTest,
+                'dispatched_quantity' => array_sum(array_column(array_filter($parcels, fn ($p) => $p['dispatched']), 'quantity')),
+                'delivered_quantity' => array_sum(array_column(array_filter($parcels, fn ($p) => $p['delivered']), 'quantity')),
+                'dispatched_at' => $assessment->dispatchedAt?->toIso8601String(), 'delivered_at' => $assessment->deliveredAt?->toIso8601String(),
+                'parcels' => $parcels];
+        }, 3);
     }
 
     public function findForUser(int $userId, int $shipmentId): Shipment

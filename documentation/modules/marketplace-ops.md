@@ -1,6 +1,6 @@
 # Marketplace operations
 
-**Status: development implementation and focused verification across server, admin, tenant and vendor dashboards. Bilingual client guides/media and producer-owned Product publication review are delivered. Whole-order carrier lifecycle, dispatch metrics and wider roadmap gates remain open. No live deployment.**
+**Status: development implementation and focused verification across server, admin, tenant and vendor dashboards. Bilingual client guides/media and producer-owned Product publication review are delivered. Whole-order physical lifecycle is implemented behind its default-off activation gate. Dispatch metrics distinguish actual, unknown and test evidence; wider roadmap gates remain. No live deployment.**
 
 MarketplaceOps owns tenant service-policy versions, vendor acceptance evidence, immutable order-service target snapshots, manual review cases and operational queue projections. Producer modules retain ownership of orders, shipments, compliance files, offers, returns, commissions and payouts. Dependency decisions are in [planning22](../planning/22-marketplace-operations.md).
 
@@ -48,3 +48,17 @@ After committed OrderConfirmed/OrderStatusChanged/OrderCancelled events, a retry
 The late-dispatch action queue contains overdue, still-undispatched orders only. Whole-order dispatch clears that task even if it was late; fulfilled/refunded/cancelled orders do not appear as unfinished dispatch work while projection catches up. The original due/dispatch timestamps remain on the target, and existing cases remain open until an explicit human decision. A supported historical late-dispatch case can still reference the retained target.
 
 Remaining implementation gates: finish review dashboard/client-media integration, carrier/order lifecycle integration, explicit performance cohorts/metrics, consent-aware growth and opt-in discovery. Product review backend743ef3d4 and safe weight-unit contract208074e7 are published. Earlier admin operations c90cb93, tenant3c983a6 and vendor86a1063 are published. New review frontend work remains in development. Existing client operations guidance/media has six EN/AR captioned screenshot clips with verified playback; publication is tracked in the execution log. Real provider, commercial acceptance, pilot and live deployment gates remain separate.
+
+## Physical dispatch timing
+
+A label, one dispatched parcel, legacy mutable status or history `created_at`
+cannot establish actual whole-order dispatch time. The projector uses the live
+Order SHIPPED receipt's nullable `occurred_at`; test receipts are excluded from
+real seller clocks. Unknown physical time remains `TIME_UNKNOWN`, outside exact
+late/on-time classification. The recording timestamp is never substituted.
+Later exact retained physical evidence may refine the mutable service-target
+projection through a fresh Shipping assessment; the original unknown-time Order
+receipt stays immutable. Reconciliation selects missing/changing durable sources
+and separately recognizes later exact evidence. Store/order locks precede
+assessment to preserve the producer lock order. These metrics never automatically
+warn, punish or change vendor approval or money.

@@ -333,3 +333,23 @@ The balance listing is dual-scoped by `vendorId` + `tenantId`. **Before this aud
 ## Tenancy Ownership (Feature 077)
 
 Locations, balances, reservations, movements, and adjustments are `T`; adjustment items and translations are `P→T`.
+
+
+## Retained physical obligations and reservation expiry
+
+Order-attached reservation release now locks store → current Order through the
+Order-owned fulfillment repository port → reservation, then rechecks the
+polymorphic attachment before touching the balance. A retained partial parcel
+handoff or immutable whole-order Shipped/Delivered receipt (test included) keeps
+the ACTIVE reservation and reserved units unchanged, even after TTL expiry.
+`release_blocked_at` retains the first blocked observation, and tiny-integer
+`release_blocked_reason=1` identifies physical-obligation review. Repeated sweeps
+are safe and emit no StockReleased event for the retained hold. Current display
+status resets do not erase proof. Labels, packing only and cart-only references
+are not handoff; their existing release path remains. Missing/changed ownership
+fails closed rather than acquiring an Order lock after a reservation lock.
+
+The additive235420 migration preserves reservation/balance producer rows and has
+a working down(). No order, cash payment, refund or stock sale is invented by the
+attention marker. Financial reconciliation must service an already dispatched
+obligation explicitly; expiry is not proof that goods became available again.

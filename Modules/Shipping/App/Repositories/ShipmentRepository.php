@@ -73,6 +73,16 @@ class ShipmentRepository extends CustomBaseRepository
      * All shipments for an order (no tenant filter — the caller has already
      * verified the user owns the order via the order_items check).
      */
+    public function lockUserOrder(int $userId, int $orderId): void
+    {
+        $tenantId = app(TenantContextInterface::class)->id();
+        if (DB::transactionLevel() < 1 || ! $tenantId
+            || ! DB::table('tenants')->where('id', $tenantId)->lockForUpdate()->first()
+            || ! DB::table('orders')->where('tenant_id', $tenantId)->where('user_id', $userId)->where('id', $orderId)->lockForUpdate()->first()) {
+            throw new ModelNotFoundException;
+        }
+    }
+
     public function requiredQuantity(int $tenantId, int $orderId): int
     {
         return (int) DB::table('order_items')->where('tenant_id', $tenantId)->where('order_id', $orderId)

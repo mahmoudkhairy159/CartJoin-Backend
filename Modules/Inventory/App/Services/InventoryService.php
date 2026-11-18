@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Modules\Inventory\App\Services;
 
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -12,6 +13,7 @@ use Modules\Inventory\App\Contracts\InventoryServiceInterface;
 use Modules\Inventory\App\Enums\InventoryAdjustmentStatus;
 use Modules\Inventory\App\Enums\InventoryLocationType;
 use Modules\Inventory\App\Enums\InventoryMovementType;
+use Modules\Inventory\App\Enums\InventoryReleaseBlockReason;
 use Modules\Inventory\App\Enums\InventoryReservationStatus;
 use Modules\Inventory\App\Events\LowStockThresholdReached;
 use Modules\Inventory\App\Events\StockAdjusted;
@@ -25,6 +27,9 @@ use Modules\Inventory\App\Models\InventoryBalance;
 use Modules\Inventory\App\Models\InventoryLocation;
 use Modules\Inventory\App\Models\InventoryMovement;
 use Modules\Inventory\App\Models\InventoryReservation;
+use Modules\Order\App\Contracts\OrderFulfillmentRepositoryInterface;
+use Modules\Order\App\Contracts\PhysicalHandoffReadInterface;
+use Modules\Order\App\Models\Order;
 
 class InventoryService implements InventoryServiceInterface
 {
@@ -178,7 +183,17 @@ class InventoryService implements InventoryServiceInterface
     {
         DB::transaction(function () use ($reservation) {
             $id = $reservation instanceof InventoryReservation ? $reservation->id : $reservation;
-            $locked = InventoryReservation::lockForUpdate()->findOrFail($id);
+            $reference = InventoryReservation::findOrFail($id);
+            $ownerType = Relation::getMorphedModel($reference->referenceable_type) ?? $reference->referenceable_type;
+            $orderReference = $ownerType === Order::class;
+            if ($orderReference) {
+                app(OrderFulfillmentRepositoryInterface::class)
+                    ->lockOrder((int) $reference->tenant_id, (int) $reference->referenceable_id);
+            }
+            $locked = InventoryReservation::where('tenant_id', $reference->tenant_id)->lockForUpdate()->findOrFail($id);
+            if ($locked->referenceable_type !== $reference->referenceable_type || $locked->referenceable_id !== $reference->referenceable_id) {
+                throw new \DomainException('Reservation ownership changed during release.');
+            }
 
             // Idempotent revisit: re-releasing an already-released row is a safe
             // no-op (e.g. a retried cancel callback or the expiry sweep catching
@@ -192,6 +207,14 @@ class InventoryService implements InventoryServiceInterface
             // reserved and silently corrupt the ledger. Throw so the caller learns.
             if (! $locked->status->isActive()) {
                 throw new ReservationNotActiveException($locked, InventoryReservationStatus::RELEASED);
+            }
+
+            if ($orderReference && app(PhysicalHandoffReadInterface::class)
+                ->hasForOrder((int) $locked->tenant_id, (int) $locked->referenceable_id)) {
+                $locked->forceFill(['release_blocked_at' => $locked->release_blocked_at ?? now(),
+                    'release_blocked_reason' => InventoryReleaseBlockReason::PHYSICAL_OBLIGATION])->save();
+
+                return;
             }
 
             DB::table('inventory_balances')

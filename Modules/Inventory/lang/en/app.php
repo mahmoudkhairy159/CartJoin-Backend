@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 return [
+    'release_attention' => ['physical_obligation' => 'Stock hold retained: physical handoff evidence requires store review.'],
     'variants-retrieved' => 'Inventory variants retrieved successfully.',
     'not-found' => 'Inventory record not found.',
     'create-failed' => 'Failed to create inventory record.',

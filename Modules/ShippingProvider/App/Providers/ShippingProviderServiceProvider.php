@@ -9,6 +9,7 @@ namespace Modules\ShippingProvider\App\Providers;
 use Illuminate\Support\Facades\Blade;
 use Illuminate\Support\ServiceProvider;
 use Modules\Shipping\App\Contracts\CarrierBookingEvidenceInterface;
+use Modules\Shipping\App\Contracts\CarrierBookingProvenanceInterface;
 use Modules\ShippingProvider\App\Carriers\ManualCarrier;
 use Modules\ShippingProvider\App\Carriers\TestCarrier;
 use Modules\ShippingProvider\App\Contracts\CarrierInterface;
@@ -60,7 +61,7 @@ class ShippingProviderServiceProvider extends ServiceProvider
      */
     protected function registerServices(): void
     {
-        $this->app->bind(\Modules\Shipping\App\Contracts\CarrierBookingProvenanceInterface::class, CarrierBookingEvidenceRepository::class);
+        $this->app->bind(CarrierBookingProvenanceInterface::class, CarrierBookingEvidenceRepository::class);
         $this->app->bind(CarrierBookingEvidenceInterface::class,
             CarrierBookingEvidenceRepository::class);
         $this->app->bind(ShippingProviderServiceInterface::class, ShippingProviderService::class);

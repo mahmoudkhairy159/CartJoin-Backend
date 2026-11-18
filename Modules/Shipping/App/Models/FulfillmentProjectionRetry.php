@@ -13,9 +13,12 @@ final class FulfillmentProjectionRetry extends Model
     use BelongsToCurrentTenant, ImmutableTenantAssignment;
 
     protected $table = 'shipment_fulfillment_projection_retries';
+
     public $timestamps = false;
-    protected $fillable = ['tenant_id', 'order_id', 'idempotency_key', 'payload_hash', 'actor_id', 'reason', 'recorded_at'];
-    protected $casts = ['recorded_at' => 'immutable_datetime'];
+
+    protected $fillable = ['tenant_id', 'order_id', 'idempotency_key', 'payload_hash', 'actor_id', 'reason', 'recorded_at', 'previous_projection'];
+
+    protected $casts = ['previous_projection' => 'array', 'recorded_at' => 'immutable_datetime'];
 
     protected static function booted(): void
     {

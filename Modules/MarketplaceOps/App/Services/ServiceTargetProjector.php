@@ -14,6 +14,7 @@ use Modules\MarketplaceOps\App\Enums\OperationsActorType;
 use Modules\MarketplaceOps\App\Enums\ServiceTargetReason;
 use Modules\MarketplaceOps\App\Models\OrderServiceTarget;
 use Modules\MarketplaceOps\App\Repositories\ServiceTargetRepository;
+use Modules\Shipping\App\Contracts\FulfillmentAssessmentServiceInterface;
 use Modules\TenantAdmin\App\Models\TenantAdmin;
 use Modules\User\App\Models\User;
 use Modules\VendorAdmin\App\Models\VendorAdmin;
@@ -58,7 +59,7 @@ final class ServiceTargetProjector implements ServiceTargetProjectorInterface
             if ($dispatch && ! $dispatch->is_test && $actual === null) {
                 // Later exact observations may refine this read model. The original
                 // unknown-time Order receipt stays immutable and is never rewritten.
-                $assessment = app(\Modules\Shipping\App\Contracts\FulfillmentAssessmentServiceInterface::class)->forOrder($tenantId, $orderId);
+                $assessment = app(FulfillmentAssessmentServiceInterface::class)->forOrder($tenantId, $orderId);
                 if ($assessment->allDispatched && ! $assessment->isTest) {
                     $actual = $assessment->dispatchedAt?->toDateTimeString();
                 }

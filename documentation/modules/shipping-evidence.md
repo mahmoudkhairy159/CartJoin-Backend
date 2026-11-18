@@ -1,8 +1,8 @@
 # Retained shipment evidence
 
 This Shipping-owned boundary records provenance independently from editable
-parcel status. Whole-order dispatch/delivery projection and explicit store manual
-confirmation remain implementation work under
+parcel status. Whole-order dispatch/delivery projection is implemented behind the default-off
+activation flag, with explicit store manual confirmation under
 [the fulfillment plan](../planning/24-shipment-order-fulfillment.md).
 
 ## Verified carrier producer
@@ -34,8 +34,8 @@ updates/deletes are rejected. Reversing the additive migration retains existing
 order, item, parcel and provider receipt data.
 
 `ShipmentEvidenceSource` is an integer enum: authenticated carrier1, store
-confirmation2, vendor claim3, unknown legacy4. Only the authenticated-carrier
-writer is connected here; other labels do not claim those workflows have shipped.
+confirmation2, vendor claim3, unknown legacy4. Authenticated-carrier and reasoned tenant-store confirmation writers are connected.
+Vendor claims and unknown legacy statuses do not become trusted physical proof.
 Booleans remain tiny integers in storage.
 
 ## Time and physical meaning
@@ -78,8 +78,8 @@ JSON object-key order does not affect identity comparison or the proof hash.
 Only authenticated carrier observations and explicitly attributed, reasoned store
 confirmations qualify. Vendor operational claims, legacy statuses and editable
 parcel status do not. Store confirmation requires a positive store actor, a
-10–4,000 character reason and a supported Dispatch/Deliver action. The separate
-permission-controlled confirmation command is not implemented by this read port.
+10–4,000 character reason and a supported Dispatch/Deliver action. The separate permission-controlled confirmation command is described below; this
+assessment read remains side-effect free.
 Carrier attribution cannot masquerade as a human reviewer. Physical timestamps
 must be absolute, valid, no earlier than order placement, and no later than the
 assessment time. Contradictory physical chronology blocks automatic completion.
@@ -123,3 +123,36 @@ fresh scoped assessment integration passed four tests/16 assertions. Read-only
 probes assessed all 16 local MySQL orders and all 22 isolated preview SQLite
 orders without changing producer counts or order lifecycle fields. One preview
 order had complete packing; no order was automatically advanced by the probe.
+
+## Explicit store physical confirmation
+
+`POST /api/tenant/v1/shipping/orders/{order}/packing/confirm-physical` requires
+`shipments.show` and separate `shipments.confirm-physical` permission. It is not
+registered on vendor or platform surfaces. Current active tenant staff and the
+role are reloaded under store → order → manifest → sorted parcels/items locks.
+The body cannot select tenant, vendor, actor or evidence source.
+
+The command contains UUID `idempotency_key`, `expected_revision`, current
+`content_fingerprint`, positive `shipment_id`, `physical_status` (4 dispatched or
+6 delivered), an actual absolute `occurred_at` (`YYYY-MM-DDTHH:mm:ss+HH:mm`),
+explicit Boolean `is_test` and a trimmed 10–4,000 character `message` explaining
+verification. The parcel must be active, owned by the frozen seller and covered
+by the current sealed allocation. Pending/terminal/review-held orders are blocked.
+Times before placement, future times and contradictory retained chronology fail.
+
+The retained immutable row records the real tenant actor, reason, manifest/revision
+source reference and recording time separately from physical time. An identical
+retry returns its original confirmation ID without another generation; a changed
+retry conflicts409. Stale revision/fingerprint conflicts409. Wrong tenant/order/
+parcel is404. ShippingProvider's scoped booking provenance port prevents a
+retained test-label parcel becoming a live store confirmation, including before
+its first carrier callback. Existing test evidence likewise cannot be cleared by
+supplying `is_test=false`. Absence of that registry fails closed.
+
+Each accepted fact and reconciliation request commit atomically. The fresh
+assessment is rerun before commit; invalid whole-order proof rolls the new fact
+back. Delivery-first evidence does not invent dispatch time. Generic Order
+SHIPPED/DELIVERED writes are rejected; only the Order receipt port performs those
+stages after full physical and financial readiness. Recording a parcel fact alone
+never collects COD, approves payment or awards rewards. Local execution remains
+default-off until the cross-module acceptance gate.

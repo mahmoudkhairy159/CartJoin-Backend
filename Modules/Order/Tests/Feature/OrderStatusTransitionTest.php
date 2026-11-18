@@ -48,6 +48,8 @@ class OrderStatusTransitionTest extends TestCase
         parent::setUp();
 
         $this->tenant = Tenant::factory()->create();
+        app(\App\Contracts\Tenancy\TenantContextInterface::class)->initialize($this->tenant, \App\Enums\Tenancy\Surface::BACKGROUND_WORK, \App\Enums\Tenancy\Origin::UNIT_OF_WORK);
+
         $this->user = User::factory()->create();
         $this->tenantAdmin = TenantAdmin::factory()->create(['tenant_id' => $this->tenant->id]);
         $this->admin = Admin::factory()->create();
@@ -135,7 +137,7 @@ class OrderStatusTransitionTest extends TestCase
         ]);
         $this->order->update(['status' => OrderStatus::PROCESSING]);
         $service = $this->app->make(OrderServiceInterface::class);
-        $this->expectException(\Modules\Order\App\Exceptions\InvalidOrderStatusTransitionException::class);
+        $this->expectException(InvalidOrderStatusTransitionException::class);
         $service->updateStatus($this->order, OrderStatus::SHIPPED, $this->tenantAdmin);
     }
 
@@ -156,7 +158,7 @@ class OrderStatusTransitionTest extends TestCase
         ]);
         $this->order->update(['status' => OrderStatus::SHIPPED]);
         $service = $this->app->make(OrderServiceInterface::class);
-        $this->expectException(\Modules\Order\App\Exceptions\InvalidOrderStatusTransitionException::class);
+        $this->expectException(InvalidOrderStatusTransitionException::class);
         $service->updateStatus($this->order, OrderStatus::DELIVERED, $this->tenantAdmin);
     }
 

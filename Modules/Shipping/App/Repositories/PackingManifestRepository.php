@@ -16,6 +16,8 @@ use Modules\Shipping\App\Contracts\PackingManifestRepositoryInterface;
 use Modules\Shipping\App\DTOs\FulfillmentContext;
 use Modules\Shipping\App\Enums\FulfillmentActorType;
 use Modules\Shipping\App\Enums\ShipmentStatus;
+use Modules\Shipping\App\Models\FulfillmentProjectionRequest;
+use Modules\Shipping\App\Models\FulfillmentProjectionRetry;
 use Modules\Shipping\App\Models\Shipment;
 use Modules\Shipping\App\Models\ShipmentFulfillmentEvent;
 use Modules\Shipping\App\Models\ShipmentFulfillmentManifest;
@@ -34,22 +36,32 @@ final class PackingManifestRepository extends BaseRepository implements PackingM
 
     public function projection(Order $order): ?array
     {
-        $request = \Modules\Shipping\App\Models\FulfillmentProjectionRequest::query()
+        $request = FulfillmentProjectionRequest::query()
             ->where('tenant_id', $order->tenant_id)->where('order_id', $order->id)->first();
+
         return $request ? ['state' => $request->state->value, 'attempts' => $request->attempts,
             'blockers' => $request->blockers, 'available_at' => $request->available_at?->toIso8601String(),
             'pending_changes' => $request->requested_generation > $request->processed_generation] : null;
     }
 
-    public function retryByRequest(Order $order, string $key): ?\Modules\Shipping\App\Models\FulfillmentProjectionRetry
+    public function retryHistory(Order $order): array
     {
-        return \Modules\Shipping\App\Models\FulfillmentProjectionRetry::query()->where('tenant_id', $order->tenant_id)
+        return FulfillmentProjectionRetry::query()->where('tenant_id', $order->tenant_id)
+            ->where('order_id', $order->id)->orderByDesc('id')->limit(20)->get()
+            ->map(fn ($receipt) => ['id' => (int) $receipt->id, 'actor_id' => (int) $receipt->actor_id,
+                'reason' => $receipt->reason, 'previous_projection' => $receipt->previous_projection,
+                'recorded_at' => $receipt->recorded_at->toIso8601String()])->all();
+    }
+
+    public function retryByRequest(Order $order, string $key): ?FulfillmentProjectionRetry
+    {
+        return FulfillmentProjectionRetry::query()->where('tenant_id', $order->tenant_id)
             ->where('order_id', $order->id)->where('idempotency_key', $key)->first();
     }
 
-    public function recordRetry(Order $order, array $data): \Modules\Shipping\App\Models\FulfillmentProjectionRetry
+    public function recordRetry(Order $order, array $data): FulfillmentProjectionRetry
     {
-        return \Modules\Shipping\App\Models\FulfillmentProjectionRetry::create(['tenant_id' => $order->tenant_id, 'order_id' => $order->id, ...$data]);
+        return FulfillmentProjectionRetry::create(['tenant_id' => $order->tenant_id, 'order_id' => $order->id, ...$data]);
     }
 
     public function actor(FulfillmentContext $context): Model

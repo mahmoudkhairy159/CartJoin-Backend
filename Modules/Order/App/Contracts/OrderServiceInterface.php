@@ -25,6 +25,8 @@ interface OrderServiceInterface extends BaseServiceInterface
      */
     public function updateStatus(Order $order, OrderStatus $to, mixed $actor, ?string $comment = null): Order;
 
+    public function mayCancel(Order $order, mixed $actor): bool;
+
     public function prepareForDispatch(int $tenantId, int $orderId): void;
 
     /** List orders scoped to a tenant. */

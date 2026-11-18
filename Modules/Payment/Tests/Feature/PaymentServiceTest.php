@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Modules\Payment\Tests\Feature;
 
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Modules\Currency\App\Models\Currency;
 use Modules\Invoice\App\Contracts\PaymentInitiatorInterface;
 use Modules\Invoice\App\DTOs\PaymentInitiationResult;
@@ -12,12 +13,19 @@ use Modules\Invoice\App\Enums\InvoiceStatus;
 use Modules\Invoice\App\Models\Invoice;
 use Modules\Order\App\Enums\PaymentStatus as OrderPaymentStatus;
 use Modules\Order\App\Models\Order;
+use Modules\Payment\App\Contracts\PaymentGatewayInterface;
 use Modules\Payment\App\Contracts\PaymentServiceInterface;
+use Modules\Payment\App\DTOs\GatewayCapabilities;
+use Modules\Payment\App\Enums\GatewayKind;
 use Modules\Payment\App\Enums\PaymentGatewayProvider;
+use Modules\Payment\App\Enums\PaymentIntentStatus;
 use Modules\Payment\App\Enums\PaymentStatus;
 use Modules\Payment\App\Exceptions\CurrencyMismatchException;
 use Modules\Payment\App\Models\Payment;
 use Modules\Payment\App\Models\PaymentGateway;
+use Modules\Payment\App\Models\PaymentIntent;
+use Modules\Shipping\App\Models\Shipment;
+use Modules\Shipping\App\Models\ShipmentFulfillmentEvidence;
 use Modules\Tenant\App\Models\Tenant;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\Support\Tenancy\ActsWithinTenantContext;
@@ -341,6 +349,63 @@ class PaymentServiceTest extends TestCase
         $order->forceFill(['invoice_id' => $invoice->id])->save();
 
         return $invoice->fresh();
+    }
+
+    private function retainedPartialHandoff(Order $order): void
+    {
+        $parcel = Shipment::create(['tenant_id' => $this->tenantId, 'order_id' => $order->id, 'status' => 1]);
+        ShipmentFulfillmentEvidence::create(['tenant_id' => $this->tenantId, 'order_id' => $order->id,
+            'shipment_id' => $parcel->id, 'source' => 1, 'source_reference' => 'synthetic-payment-handoff',
+            'source_key' => hash('sha256', 'synthetic-payment-'.$parcel->id), 'payload_hash' => str_repeat('b', 64),
+            'status' => 6, 'is_test' => true, 'occurred_at' => now(), 'recorded_at' => now()]);
+    }
+
+    public function test_partial_test_handoff_blocks_replacement_before_whole_order_status_advances(): void
+    {
+        $order = Order::factory()->create(['tenant_id' => $this->tenantId, 'grand_total' => '100.00']);
+        $invoice = $this->createInvoiceForOrder($order);
+        $this->retainedPartialHandoff($order);
+        try {
+            $this->paymentService->initiate($invoice, 'cod');
+            self::fail('A partial retained physical obligation freezes payment replacement.');
+        } catch (\InvalidArgumentException $error) {
+            self::assertSame(__('payment::app.payment-terms-frozen'), $error->getMessage());
+        }
+        self::assertSame(0, Payment::count());
+        self::assertSame(0, PaymentIntent::count());
+        self::assertSame(OrderPaymentStatus::PENDING, $order->fresh()->payment_status);
+    }
+
+    public function test_online_result_cannot_publish_new_payment_if_handoff_arrives_during_provider_call(): void
+    {
+        $order = Order::factory()->create(['tenant_id' => $this->tenantId, 'grand_total' => '100.00']);
+        $invoice = $this->createInvoiceForOrder($order);
+        PaymentGateway::factory()->paymob()->create(['tenant_id' => $this->tenantId, 'is_active' => 1]);
+        $driver = \Mockery::mock(PaymentGatewayInterface::class);
+        $driver->shouldReceive('capabilities')->andReturn(new GatewayCapabilities(
+            GatewayKind::ONLINE, true, true, false));
+        $driver->shouldReceive('supportedCurrencies')->andReturn([]);
+        $level = DB::transactionLevel();
+        $driver->shouldReceive('createIntent')->once()->andReturnUsing(function () use ($order, $level): array {
+            self::assertSame($level, DB::transactionLevel(), 'Provider call must not hold publication locks.');
+            $this->retainedPartialHandoff($order);
+
+            return ['provider_intent_id' => 'test-blocked-provider-intent', 'redirect_url' => 'https://example.test/unpublished',
+                'client_secret_reference' => 'test-not-a-real-secret', 'is_test' => true];
+        });
+        $this->app->instance('payment-gateway.paymob', $driver);
+        try {
+            $this->paymentService->initiate($invoice, 'paymob');
+            self::fail('Provider result cannot replace frozen collection terms.');
+        } catch (\InvalidArgumentException $error) {
+            self::assertSame(__('payment::app.payment-terms-frozen'), $error->getMessage());
+        }
+        self::assertSame(0, Payment::count());
+        $intent = PaymentIntent::firstOrFail();
+        self::assertSame('test-blocked-provider-intent', $intent->provider_intent_id);
+        self::assertTrue($intent->metadata['requires_reconciliation']);
+        self::assertSame(PaymentIntentStatus::PROCESSING, $intent->status);
+        self::assertSame(OrderPaymentStatus::PENDING, $order->fresh()->payment_status);
     }
 
     public static function paymentLanguages(): array

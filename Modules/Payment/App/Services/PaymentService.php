@@ -21,6 +21,7 @@ use Modules\Invoice\App\Contracts\PaymentInitiatorInterface;
 use Modules\Invoice\App\DTOs\PaymentInitiationResult;
 use Modules\Invoice\App\Enums\InvoiceStatus;
 use Modules\Invoice\App\Models\Invoice;
+use Modules\Order\App\Contracts\PhysicalHandoffReadInterface;
 use Modules\Order\App\Enums\OrderAddressTypeCode;
 use Modules\Order\App\Enums\OrderStatusCode;
 use Modules\Order\App\Enums\PaymentStatus as OrderPaymentStatus;
@@ -36,6 +37,7 @@ use Modules\Payment\App\Events\ManualCaptureRejected;
 use Modules\Payment\App\Events\PaymentFailed;
 use Modules\Payment\App\Events\PaymentSucceeded;
 use Modules\Payment\App\Exceptions\CurrencyMismatchException;
+use Modules\Payment\App\Exceptions\PhysicalPaymentTermsFrozen;
 use Modules\Payment\App\Gateways\PaymobGateway;
 use Modules\Payment\App\Gateways\TestPaymobGateway;
 use Modules\Payment\App\Jobs\ProcessPaymentWebhookJob;
@@ -96,9 +98,7 @@ class PaymentService extends BaseService implements PaymentInitiatorInterface, P
             throw new \InvalidArgumentException('This invoice has no open order left to pay for.');
         }
 
-        if ($this->paymentRepository->invoiceHasPhysicalRelease((int) $invoice->tenant_id, (int) $invoice->id)) {
-            throw new \InvalidArgumentException(__('payment::app.payment-terms-frozen'));
-        }
+        $this->assertPhysicalTermsMutable($invoice);
 
         // Zero-total shortcut — settle immediately via system_credit.
         $externalPaymentDue = $this->invoiceExternalPaymentDue($invoice);
@@ -116,11 +116,20 @@ class PaymentService extends BaseService implements PaymentInitiatorInterface, P
             ->block(5, fn () => $this->initiateLocked($invoice, $provider, $externalPaymentDue));
     }
 
+    private function assertPhysicalTermsMutable(Invoice $invoice): void
+    {
+        // The Shipping-bound Order read port serializes against retained parcel producers.
+        // When called in the publication transaction, these locks last through local writes.
+        $partial = $this->container->make(PhysicalHandoffReadInterface::class)
+            ->hasForInvoice((int) $invoice->tenant_id, (int) $invoice->id);
+        if ($partial || $this->paymentRepository->invoiceHasPhysicalRelease((int) $invoice->tenant_id, (int) $invoice->id)) {
+            throw new PhysicalPaymentTermsFrozen;
+        }
+    }
+
     protected function initiateLocked(Invoice $invoice, ?string $provider, string $externalPaymentDue): PaymentInitiationResult
     {
-        if ($this->paymentRepository->invoiceHasPhysicalRelease((int) $invoice->tenant_id, (int) $invoice->id)) {
-            throw new \InvalidArgumentException(__('payment::app.payment-terms-frozen'));
-        }
+        $this->assertPhysicalTermsMutable($invoice);
         // Already captured: invoices.status flips to PAID only through the
         // queued MarkInvoicePaidOnPaymentSucceeded listener, so between a
         // capture and that job (or if the job is delayed) the invoice row
@@ -810,36 +819,51 @@ class PaymentService extends BaseService implements PaymentInitiatorInterface, P
 
         $result = $driver->createIntent($gateway, $payload);
 
-        // Update intent with the provider-side reference.
-        $this->intentRepository->update([
-            'provider_intent_id' => $result['provider_intent_id'],
-            'metadata' => array_merge($intent->metadata ?? [], $merchant ? ['hosted_merchant' => $merchant] : []),
-            'client_secret_reference' => $result['client_secret_reference'],
-            'status' => PaymentIntentStatus::REQUIRES_ACTION,
-        ], $intent->id);
+        try {
+            return DB::transaction(function () use ($invoice, $gateway, $intent, $result, $merchant, $externalPaymentDue): PaymentInitiationResult {
+                $this->assertPhysicalTermsMutable($invoice);
+                // Update intent with the provider-side reference.
+                $this->intentRepository->update([
+                    'provider_intent_id' => $result['provider_intent_id'],
+                    'metadata' => array_merge($intent->metadata ?? [], $merchant ? ['hosted_merchant' => $merchant] : []),
+                    'client_secret_reference' => $result['client_secret_reference'],
+                    'status' => PaymentIntentStatus::REQUIRES_ACTION,
+                ], $intent->id);
 
-        // Create a pending payment row.
-        $payment = $this->paymentRepository->create([
-            'tenant_id' => (int) $invoice->tenant_id,
-            'invoice_id' => $invoice->id,
-            'payment_intent_id' => $intent->id,
-            'provider' => $gateway->provider,
-            'amount' => $externalPaymentDue,
-            'currency_id' => $invoice->currency_id,
-            'status' => PaymentStatus::PENDING,
-            'metadata' => ['is_test' => ($result['is_test'] ?? false) === true, 'redirect_url' => $result['redirect_url']],
-        ]);
+                // Create a pending payment row.
+                $payment = $this->paymentRepository->create([
+                    'tenant_id' => (int) $invoice->tenant_id,
+                    'invoice_id' => $invoice->id,
+                    'payment_intent_id' => $intent->id,
+                    'provider' => $gateway->provider,
+                    'amount' => $externalPaymentDue,
+                    'currency_id' => $invoice->currency_id,
+                    'status' => PaymentStatus::PENDING,
+                    'metadata' => ['is_test' => ($result['is_test'] ?? false) === true, 'redirect_url' => $result['redirect_url']],
+                ]);
 
-        // Every child order mirrors the invoice's pending payment status.
-        $this->mirrorOrderPaymentStatus($payment, OrderPaymentStatus::PENDING);
+                // Every child order mirrors the invoice's pending payment status.
+                $this->mirrorOrderPaymentStatus($payment, OrderPaymentStatus::PENDING);
 
-        return new PaymentInitiationResult(
-            status: 'requires_action',
-            redirectUrl: $result['redirect_url'],
-            gatewayReference: $result['client_secret_reference'],
-            isTest: ($result['is_test'] ?? false) === true,
-            paymentId: (int) $payment->id,
-        );
+                return new PaymentInitiationResult(
+                    status: 'requires_action',
+                    redirectUrl: $result['redirect_url'],
+                    gatewayReference: $result['client_secret_reference'],
+                    isTest: ($result['is_test'] ?? false) === true,
+                    paymentId: (int) $payment->id,
+                );
+            }, 3);
+        } catch (PhysicalPaymentTermsFrozen $error) {
+            // An online intent may exist remotely, but no redirect/payment row is
+            // published. Preserve its reference for reconciliation, never pretend
+            // the provider cancelled it or that a payment was collected.
+            $this->intentRepository->update(['provider_intent_id' => $result['provider_intent_id'],
+                'client_secret_reference' => $result['client_secret_reference'], 'status' => PaymentIntentStatus::PROCESSING,
+                'metadata' => [...($intent->metadata ?? []), 'physical_publication_blocked' => true,
+                    'requires_reconciliation' => true, 'is_test' => ($result['is_test'] ?? false) === true]], $intent->id);
+            throw $error;
+        }
+
     }
 
     /**
@@ -852,43 +876,46 @@ class PaymentService extends BaseService implements PaymentInitiatorInterface, P
         PaymentIntent $intent,
         string $externalPaymentDue,
     ): PaymentInitiationResult {
-        $capabilities = $driver->capabilities();
+        return DB::transaction(function () use ($invoice, $gateway, $driver, $intent, $externalPaymentDue): PaymentInitiationResult {
+            $this->assertPhysicalTermsMutable($invoice);
+            $capabilities = $driver->capabilities();
 
-        // Both manual kinds land on awaiting_confirmation — COD waits on
-        // collection, bank transfer on proof — and the orders mirror it,
-        // which is what orders.payment_status gained the value for.
-        // Nothing is captured until an admin approves (payment.md § Manual
-        // (Offline) Capture Lifecycle).
-        $paymentStatus = PaymentStatus::AWAITING_CONFIRMATION;
-        $orderPaymentStatus = OrderPaymentStatus::AWAITING_CONFIRMATION;
+            // Both manual kinds land on awaiting_confirmation — COD waits on
+            // collection, bank transfer on proof — and the orders mirror it,
+            // which is what orders.payment_status gained the value for.
+            // Nothing is captured until an admin approves (payment.md § Manual
+            // (Offline) Capture Lifecycle).
+            $paymentStatus = PaymentStatus::AWAITING_CONFIRMATION;
+            $orderPaymentStatus = OrderPaymentStatus::AWAITING_CONFIRMATION;
 
-        // Mark intent as succeeded for manual gateways — the provider has
-        // nothing to process, the intent is immediately "complete" from
-        // the provider's perspective.
-        $this->intentRepository->update([
-            'status' => PaymentIntentStatus::SUCCEEDED,
-        ], $intent->id);
+            // Mark intent as succeeded for manual gateways — the provider has
+            // nothing to process, the intent is immediately "complete" from
+            // the provider's perspective.
+            $this->intentRepository->update([
+                'status' => PaymentIntentStatus::SUCCEEDED,
+            ], $intent->id);
 
-        // Create the payment row in awaiting-confirmation state.
-        $payment = $this->paymentRepository->create([
-            'tenant_id' => (int) $invoice->tenant_id,
-            'invoice_id' => $invoice->id,
-            'payment_intent_id' => $intent->id,
-            'provider' => $gateway->provider,
-            'amount' => $externalPaymentDue,
-            'currency_id' => $invoice->currency_id,
-            'status' => $paymentStatus,
-        ]);
+            // Create the payment row in awaiting-confirmation state.
+            $payment = $this->paymentRepository->create([
+                'tenant_id' => (int) $invoice->tenant_id,
+                'invoice_id' => $invoice->id,
+                'payment_intent_id' => $intent->id,
+                'provider' => $gateway->provider,
+                'amount' => $externalPaymentDue,
+                'currency_id' => $invoice->currency_id,
+                'status' => $paymentStatus,
+            ]);
 
-        $this->mirrorOrderPaymentStatus($payment, $orderPaymentStatus);
+            $this->mirrorOrderPaymentStatus($payment, $orderPaymentStatus);
 
-        return new PaymentInitiationResult(
-            status: 'awaiting_confirmation',
-            redirectUrl: null,
-            // A proof-requiring gateway tells the client to collect a receipt;
-            // COD has nothing further for the customer to do.
-            gatewayReference: $capabilities->requiresProof ? 'proof_required' : null,
-        );
+            return new PaymentInitiationResult(
+                status: 'awaiting_confirmation',
+                redirectUrl: null,
+                // A proof-requiring gateway tells the client to collect a receipt;
+                // COD has nothing further for the customer to do.
+                gatewayReference: $capabilities->requiresProof ? 'proof_required' : null,
+            );
+        }, 3);
     }
 
     /**
@@ -900,6 +927,7 @@ class PaymentService extends BaseService implements PaymentInitiatorInterface, P
     protected function initiateZeroTotalForInvoice(Invoice $invoice): PaymentInitiationResult
     {
         DB::transaction(function () use ($invoice): void {
+            $this->assertPhysicalTermsMutable($invoice);
             Invoice::where('id', $invoice->id)->lockForUpdate()->first();
 
             $existing = Payment::where('invoice_id', $invoice->id)

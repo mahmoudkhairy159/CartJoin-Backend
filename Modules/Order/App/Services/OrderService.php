@@ -25,6 +25,7 @@ use Modules\Inventory\App\Models\InventoryReservation;
 use Modules\Loyalty\App\Contracts\LoyaltyCheckoutInterface;
 use Modules\Order\App\Contracts\FulfillmentPaymentPolicyInterface;
 use Modules\Order\App\Contracts\OrderServiceInterface;
+use Modules\Order\App\Contracts\PhysicalHandoffReadInterface;
 use Modules\Order\App\Enums\OrderStatus;
 use Modules\Order\App\Enums\OrderStatusCode;
 use Modules\Order\App\Enums\PaymentStatus;
@@ -41,6 +42,7 @@ use Modules\Order\App\Repositories\OrderItemRepository;
 use Modules\Order\App\Repositories\OrderRepository;
 use Modules\Refund\App\Contracts\RefundServiceInterface;
 use Modules\TenantAdmin\App\Models\TenantAdmin;
+use Modules\User\App\Models\User;
 use Modules\VendorAdmin\App\Models\VendorAdmin;
 use Modules\Wallet\App\Contracts\WalletCheckoutInterface;
 use Modules\Wallet\App\DTOs\Checkout\WalletCaptureData;
@@ -101,7 +103,7 @@ class OrderService extends BaseService implements OrderServiceInterface
             $from = $order->status;
             $this->guardTransition($from, $to);
             $this->guardCancellation($from, $to, $actor);
-            if ($to === OrderStatus::CANCELLED && $this->hasDispatched($order)) {
+            if ($to === OrderStatus::CANCELLED && $this->hasPhysicalObligation($order)) {
                 throw new InvalidOrderStatusTransitionException($from, $to, __('order::app.already-dispatched'));
             }
 
@@ -649,7 +651,7 @@ class OrderService extends BaseService implements OrderServiceInterface
                 return $order->fresh(['items', 'addresses', 'statusHistory']);
             }
 
-            if ($this->hasDispatched($order)) {
+            if ($this->hasPhysicalObligation($order)) {
                 $order->forceFill(['payment_status' => PaymentStatus::FAILED])->save();
                 Log::warning('Payment failed after dispatch.', ['tenant_id' => $order->tenant_id, 'order_id' => $order->id]);
 
@@ -720,6 +722,35 @@ class OrderService extends BaseService implements OrderServiceInterface
         $this->consumeLoyaltyReservation($order);
         $this->confirmCouponRedemptions($order);
         $order->forceFill(['internal_tenders_committed_at' => now()])->save();
+    }
+
+    public function mayCancel(Order $order, mixed $actor): bool
+    {
+        if (! $actor || $actor instanceof Admin || $order->settlement_review_at !== null
+            || ! in_array($order->status, [OrderStatus::PENDING, OrderStatus::CONFIRMED, OrderStatus::PROCESSING], true)) {
+            return false;
+        }
+        $ownsScope = match (true) {
+            $actor instanceof TenantAdmin => (int) $actor->tenant_id === (int) $order->tenant_id,
+            $actor instanceof VendorAdmin => (int) $actor->vendor_id === (int) $order->vendor_id,
+            $actor instanceof User => (int) $actor->id === (int) $order->user_id,
+            default => false,
+        };
+        if (! $ownsScope) {
+            return false;
+        }
+        if ($order->status === OrderStatus::PROCESSING && ! $actor instanceof TenantAdmin) {
+            return false;
+        }
+
+        return ! $this->hasPhysicalObligation($order);
+    }
+
+    private function hasPhysicalObligation(Order $order): bool
+    {
+        return $this->hasDispatched($order)
+            || $this->container->make(PhysicalHandoffReadInterface::class)
+                ->hasForOrder((int) $order->tenant_id, (int) $order->id);
     }
 
     private function hasDispatched(Order $order): bool

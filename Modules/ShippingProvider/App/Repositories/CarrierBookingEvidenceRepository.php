@@ -5,10 +5,11 @@ declare(strict_types=1);
 namespace Modules\ShippingProvider\App\Repositories;
 
 use Modules\Shipping\App\Contracts\CarrierBookingEvidenceInterface;
+use Modules\Shipping\App\Contracts\CarrierBookingProvenanceInterface;
 use Modules\ShippingProvider\App\Models\ShipmentLabel;
 use Prettus\Repository\Eloquent\BaseRepository;
 
-final class CarrierBookingEvidenceRepository extends BaseRepository implements CarrierBookingEvidenceInterface, \Modules\Shipping\App\Contracts\CarrierBookingProvenanceInterface
+final class CarrierBookingEvidenceRepository extends BaseRepository implements CarrierBookingEvidenceInterface, CarrierBookingProvenanceInterface
 {
     public function model(): string
     {
