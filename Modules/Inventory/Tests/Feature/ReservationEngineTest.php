@@ -97,6 +97,20 @@ class ReservationEngineTest extends TestCase
      *   - Request 1: reserve(6) → succeeds, reserved becomes 6
      *   - Request 2: reserve(6) → fails (on_hand - reserved = 10 - 6 = 4 < 6)
      */
+    public function test_a_damaged_balance_does_not_create_a_fictitious_sale_movement(): void
+    {
+        $reservation = $this->service->reserve(1, 4, $this->makeReferenceable(), (int) $this->tenant->id);
+        $this->balance->update(['on_hand' => 2]);
+        try {
+            $this->service->confirmReservation($reservation);
+            $this->fail('The balance cannot cover the hold.');
+        } catch (InsufficientStockException) {
+            $this->assertSame(InventoryReservationStatus::ACTIVE, $reservation->fresh()->status);
+            $this->assertSame(4, $this->balance->fresh()->reserved);
+            $this->assertDatabaseMissing('inventory_movements', ['reference_id' => $reservation->id, 'reason' => 'reservation_confirmed']);
+        }
+    }
+
     public function test_concurrent_reservation_only_one_succeeds_when_stock_insufficient(): void
     {
         $variant = $this->balance->variant_id;

@@ -4,6 +4,23 @@ declare(strict_types=1);
 
 return [
     'fulfillment' => [
+        'result' => 'Packing manifest and recorded decisions.',
+        'voided_label' => 'Unused parcel voided',
+        'permission' => 'Manage packing quantities and confirmation',
+        'errors' => [
+            'scope' => 'Use only the documented packing fields. Store, seller and actor identity come from your authenticated workspace.',
+            'changed' => 'The order, parcels or packing revision changed. Refresh and inspect the current packing before retrying.',
+            'replay' => 'This request key already records different packing content, an action or an explanation.',
+            'order_state' => 'This order cannot be packed in its current state. Resolve any inventory settlement review first. Packing does not advance pending, cancelled, refunded or completed orders.',
+            'sealed' => 'Packing is already confirmed. Reopen it with an explanation before changing quantities, if no parcel has been handed over.',
+            'reopen' => 'Only confirmed packing with no handoff evidence can be reopened. Moving parcels need an explicit fulfillment correction.',
+            'legacy_review' => 'A store operator must review and adopt legacy parcels that already have handoff evidence.',
+            'incomplete' => 'Allocate every purchased unit remaining after settled quantity refunds exactly once, and use or void every parcel before confirming complete packing.',
+            'duplicate' => 'Each purchased item may appear only once in a parcel. Combine its quantity in that row.',
+            'quantity' => 'Allocated quantities must not exceed purchased quantities remaining after settled quantity refunds.',
+            'void' => 'An already voided or handed-over parcel cannot be used or voided again.',
+            'booking' => 'An unused parcel cannot be voided while a carrier label or booking remains, or booking evidence cannot be checked. Removing a file does not cancel a live booking.',
+        ],
         'states' => ['draft' => 'Packing draft', 'sealed' => 'Packing confirmed'],
         'actions' => ['saved' => 'Packing draft saved', 'sealed' => 'Complete packing confirmed',
             'reopened' => 'Packing reopened for correction', 'parcel_voided' => 'Unused parcel voided'],
@@ -51,6 +68,8 @@ return [
             'shipments' => 'Shipments',
             'show' => 'View Shipments',
             'update' => 'Update Shipments',
+            'create' => 'Create Shipments',
+            'created-successfully' => 'Shipment created successfully.',
             'tracking' => 'Manage Shipment Tracking',
             'events' => 'Post Shipment Events',
             'updated-successfully' => 'Shipment updated successfully.',

@@ -4,11 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Coupon\App\Enums;
 
-/**
- * Discount type of a coupon. String-backed to match the `coupons.type`
- * ENUM('percentage','fixed','free_shipping') column created in
- * 2026_06_20_170000_create_coupons_table.php.
- */
+/** Wire and domain names. CouponTypeCode maps these names to numeric storage. */
 enum CouponType: string
 {
     case PERCENTAGE = 'percentage';

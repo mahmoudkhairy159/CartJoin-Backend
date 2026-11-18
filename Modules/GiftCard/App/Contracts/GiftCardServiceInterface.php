@@ -30,7 +30,7 @@ interface GiftCardServiceInterface
 
     public function release(int $tenantId, int $reservationId, string $sourceEventKey): void;
 
-    public function consumeOrder(int $tenantId, int $orderId, string $sourceEventKey): void;
+    public function consumeOrder(int $tenantId, int $orderId, string $sourceEventKey, ?string $expectedAmount = null): void;
 
     public function releaseOrder(int $tenantId, int $orderId, string $sourceEventKey): void;
 

@@ -10164,6 +10164,82 @@
       "description": "Read-only, cross-tenant RMA oversight (Modules/OrderReturn). Guard admin-api + permission\nreturns.show. A return is a tenant commercial decision — the platform observes; every write\npath (approve, reject, receive, restock) lives on the tenant surface. Admin is global —\ntenantId is a filter, not a fixed scope.\n\nFilters (ReturnRequestFilter): search (return_number, reason, notes), status, tenantId, orderId,\nuserId, refundMethod, dateRange (two-element array). per_page read (default 15).\n\nstatus is int-backed (ReturnStatus): 1 = Pending, 2 = Approved, 3 = Rejected, 4 = Received,\n5 = Restocked, 6 = Refunded, 7 = Exchanged. refundMethod (ReturnRefundMethod): 1 = original\npayment, 2 = store credit, 3 = exchange. Show eager-loads items, shipments, statusHistory."
     },
     {
+      "name": "Packing Manifests and Quantity Allocation",
+      "item": [
+        {
+          "name": "Read Packing State",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{adminUrl}}/v1/shipping/orders/:order/packing",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "shipping",
+                "orders",
+                ":order",
+                "packing"
+              ],
+              "variable": [
+                {
+                  "key": "order",
+                  "value": "1"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Read Older Packing Receipts",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{adminUrl}}/v1/shipping/orders/:order/packing/events",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "shipping",
+                "orders",
+                ":order",
+                "packing",
+                "events"
+              ],
+              "query": [
+                {
+                  "key": "before_id",
+                  "value": "100",
+                  "disabled": true
+                }
+              ],
+              "variable": [
+                {
+                  "key": "order",
+                  "value": "1"
+                }
+              ]
+            }
+          }
+        }
+      ],
+      "description": "Read the packing state first. Set packingRevision and packingFingerprint from the current response, and packingRequestKey to a new UUID per decision. Preserve the identical body for an interrupted retry. Different-body replay or stale content returns409. Actor/store/seller fields are not accepted. Read-only access requires shipments.show (vendor.shipments.show for vendors); mutations additionally require shipments.fulfillment or vendor.shipments.fulfillment. Confirmation is not payment, dispatch or delivery."
+    },
+    {
       "name": "Shipments (cross-tenant oversight)",
       "item": [
         {

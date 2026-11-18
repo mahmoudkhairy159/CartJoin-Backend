@@ -111,9 +111,22 @@ final class GiftCardService implements GiftCardCheckoutInterface, GiftCardServic
         $this->reservations->release($tenantId, $reservationId);
     }
 
-    public function consumeOrder(int $tenantId, int $orderId, string $sourceEventKey): void
+    public function consumeOrder(int $tenantId, int $orderId, string $sourceEventKey, ?string $expectedAmount = null): void
     {
-        GiftCardReservation::query()->where('tenant_id', $tenantId)->where('order_id', $orderId)->where('status', GiftCardReservationStatus::ACTIVE->value)->orderBy('id')->get()->each(fn ($reservation) => $this->consume($tenantId, (int) $reservation->id, $sourceEventKey.':'.$reservation->id));
+        \Illuminate\Support\Facades\DB::transaction(function () use ($tenantId, $orderId, $sourceEventKey, $expectedAmount): void {
+            $active = GiftCardReservation::query()->where('tenant_id', $tenantId)->where('order_id', $orderId)
+                ->where('status', GiftCardReservationStatus::ACTIVE->value)->orderBy('id')->get();
+            foreach ($active as $reservation) {
+                $this->consume($tenantId, (int) $reservation->id, $sourceEventKey.':'.$reservation->id);
+            }
+            if ($expectedAmount !== null) {
+                $captured = OrderGiftCardRedemption::query()->where('tenant_id', $tenantId)
+                    ->where('order_id', $orderId)->sum('amount_used');
+                if (bccomp((string) $captured, $expectedAmount, 2) !== 0) {
+                    throw new \DomainException('Gift card redemptions do not cover the order tender.');
+                }
+            }
+        });
     }
 
     public function releaseOrder(int $tenantId, int $orderId, string $sourceEventKey): void

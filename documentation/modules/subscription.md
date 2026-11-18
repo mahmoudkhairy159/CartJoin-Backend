@@ -4,7 +4,7 @@ Implemented in development on 18 November 2026. Payment simulation is explicitly
 
 ## Actors and boundaries
 
-Platform admins use `subscriptions.show/manage` and `merchant-applications.show/manage`. Tenant staff use `subscriptions.show/manage` for their resolved store. Customers and vendors cannot manage platform billing. Tenant IDs come from context; platform admin tenant selection is an authorized URL parameter. Foreign-store invoices and quotes return 404. Public applications return a reference/status, never owner credentials or contact records.
+Platform admins use `subscriptions.show/manage` and `merchant-applications.show/manage`. Tenant staff use `subscriptions.show/manage` for their resolved store. Customers and vendors cannot manage platform billing. Tenant IDs come from context; platform admin tenant selection is an authorized URL parameter. Foreign-store invoices and quotes return 404. Public applications return a reference and status. POST /api/platform/v1/merchant-applications/status accepts the UUID receipt reference and matching normalized application phone in the body. It returns only status, with the same 404 for unknown pairs. Both endpoints are throttled.
 
 ## Packages and quotas
 

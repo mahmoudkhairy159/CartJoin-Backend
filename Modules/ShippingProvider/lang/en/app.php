@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 return [
     'booking-closed' => 'This shipment has already dispatched or its order is cancelled. Reuse an existing label; a new carrier booking is not allowed.',    'vendor-label-policy-updated' => 'Vendor label policy updated. Existing shipment history is preserved.',
     'vendor-label-policy-permission' => 'Manage vendor label creation policy',

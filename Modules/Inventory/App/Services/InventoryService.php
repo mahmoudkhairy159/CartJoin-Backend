@@ -230,14 +230,21 @@ class InventoryService implements InventoryServiceInterface
 
             // Decrement on_hand AND reserved together. available (= on_hand - reserved)
             // stays invariant: on_hand drops by qty, reserved drops by qty.
-            DB::table('inventory_balances')
+            $quantity = (int) $locked->quantity;
+            $updated = DB::table('inventory_balances')
                 ->where('tenant_id', $locked->tenant_id)
                 ->where('variant_id', $locked->variant_id)
                 ->where('location_id', $locked->location_id)
+                ->where('reserved', '>=', $quantity)
+                ->where('on_hand', '>=', $quantity)
                 ->update([
-                    'on_hand' => DB::raw('GREATEST(on_hand - '.(int) $locked->quantity.', 0)'),
-                    'reserved' => DB::raw('GREATEST(reserved - '.(int) $locked->quantity.', 0)'),
+                    'on_hand' => DB::raw('on_hand - '.$quantity),
+                    'reserved' => DB::raw('reserved - '.$quantity),
                 ]);
+
+            if ($updated !== 1) {
+                throw new InsufficientStockException((int) $locked->variant_id, $quantity);
+            }
 
             InventoryMovement::create([
                 'tenant_id' => $locked->tenant_id,

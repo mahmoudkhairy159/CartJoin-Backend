@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 use Astrotomic\Translatable\Validation\RuleFactory;
 
 return [

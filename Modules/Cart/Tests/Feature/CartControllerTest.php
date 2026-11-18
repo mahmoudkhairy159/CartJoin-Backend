@@ -54,6 +54,29 @@ class CartControllerTest extends TestCase
     // 401 — unauthenticated access on all seven routes
     // ---------------------------------------------------------------
 
+    public function test_reorder_sets_desired_quantity_once_and_rolls_back_unavailable_lines(): void
+    {
+        $variant = $this->createActiveVariant((int) $this->tenant->id);
+        $variant->product->forceFill(['published_at' => now()->subMinute()])->save();
+        $stock = app(\Modules\Inventory\App\Contracts\InventoryServiceInterface::class);
+        $location = $stock->getDefaultLocation((int) $this->tenant->id);
+        $stock->getOrCreateBalance($variant->id, $location->id, $this->tenant->id)->update(['on_hand' => 10]);
+        $order = \Illuminate\Support\Facades\DB::table('orders')->insertGetId([
+            'tenant_id' => $this->tenant->id, 'user_id' => $this->user->id, 'currency_id' => Currency::firstOrFail()->id,
+            'order_number' => 'REPEAT-01', 'payable_total' => '39.98',
+        ]);
+        $line = ['order_id' => $order, 'variant_id' => $variant->id, 'tenant_id' => $this->tenant->id, 'product_name' => 'Demo', 'quantity' => 2];
+        \Illuminate\Support\Facades\DB::table('order_items')->insert($line);
+        $path = '/api/user/v1/cart/from-orders/'.$order;
+        $headers = ['X-Tenant-ID' => $this->tenant->id];
+        $this->actingAs($this->user, 'user-api')->putJson($path, [], $headers)->assertOk();
+        $this->putJson($path, [], $headers)->assertOk();
+        $this->assertDatabaseHas('cart_items', ['variant_id' => $variant->id, 'quantity' => 2]);
+        \Illuminate\Support\Facades\DB::table('order_items')->where('order_id', $order)->update(['quantity' => 20]);
+        $this->putJson($path, [], $headers)->assertUnprocessable();
+        $this->assertDatabaseHas('cart_items', ['variant_id' => $variant->id, 'quantity' => 2]);
+    }
+
     public function test_index_requires_authentication(): void
     {
         $this->getJson('/api/user/v1/cart')

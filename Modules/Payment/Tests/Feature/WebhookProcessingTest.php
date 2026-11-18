@@ -117,6 +117,16 @@ class WebhookProcessingTest extends TestCase
         $this->assertNotNull($event);
         $this->assertFalse((bool) $event->processed);
         $this->assertNull($event->tenant_id);
+        $this->assertSame([], $event->payload);
+    }
+
+    public function test_retention_selects_only_old_unmatched_events(): void
+    {
+        $base = ['provider' => 'paymob', 'event_type' => 'payment.succeeded', 'payload' => [], 'processed' => 0];
+        $old = PaymentEvent::create($base + ['idempotency_key' => 'orphan:paymob:1', 'created_at' => now()->subDays(8)]);
+        PaymentEvent::create($base + ['idempotency_key' => 'orphan:paymob:2', 'created_at' => now()]);
+        PaymentEvent::create($base + ['idempotency_key' => '1:paymob:3', 'tenant_id' => 1, 'created_at' => now()->subDays(8)]);
+        $this->assertSame([$old->id], (new PaymentEvent)->prunable()->pluck('id')->all());
     }
 
     public function test_replayed_webhook_event_is_idempotent_noop(): void

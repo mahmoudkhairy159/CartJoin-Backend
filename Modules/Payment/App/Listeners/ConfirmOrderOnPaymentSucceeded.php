@@ -21,7 +21,7 @@ use Modules\Payment\App\Events\PaymentSucceeded;
  * `[order]` for a legacy single-order payment, the invoice's child orders
  * otherwise. Each order is confirmed in its own try/catch so one order's
  * failure never blocks its siblings; confirmOrder() itself is idempotent
- * (an order already past PENDING short-circuits), which keeps this safe to
+ * (the settlement completion marker is checked under lock), which keeps this safe to
  * run before or after Invoice's queued MarkInvoicePaidOnPaymentSucceeded.
  */
 class ConfirmOrderOnPaymentSucceeded
@@ -45,9 +45,6 @@ class ConfirmOrderOnPaymentSucceeded
             try {
                 $orderService->confirmOrder($order);
             } catch (\Throwable $e) {
-                Order::query()->where('tenant_id', $order->tenant_id)->whereKey($order->id)
-                    ->whereNull('settlement_completed_at')
-                    ->update(['settlement_review_at' => now()]);
                 Log::error(
                     'PaymentSucceeded listener: failed to confirm order.',
                     [

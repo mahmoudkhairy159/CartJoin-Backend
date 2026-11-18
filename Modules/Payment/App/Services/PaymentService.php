@@ -34,6 +34,7 @@ use Modules\Payment\App\Events\ManualCaptureRejected;
 use Modules\Payment\App\Events\PaymentFailed;
 use Modules\Payment\App\Events\PaymentSucceeded;
 use Modules\Payment\App\Exceptions\CurrencyMismatchException;
+use Modules\Payment\App\Gateways\PaymobGateway;
 use Modules\Payment\App\Gateways\TestPaymobGateway;
 use Modules\Payment\App\Jobs\ProcessPaymentWebhookJob;
 use Modules\Payment\App\Models\Payment;
@@ -102,11 +103,10 @@ class PaymentService extends BaseService implements PaymentInitiatorInterface, P
         // Serialize concurrent initiation for the same invoice — a double
         // click or retried client must not both reach the "no open attempt
         // yet" check and each create their own provider-side intent
-        // (BUG-005). The lock is released before any provider HTTP call
-        // returns, so it never holds up an unrelated request indefinitely;
+        // (BUG-005). The lease covers the provider calls for this invoice only;
         // a caller that can't acquire it within the wait window fails fast
         // rather than silently duplicating the attempt.
-        return Cache::lock("payment:initiate:invoice:{$invoice->id}", 10)
+        return Cache::lock("payment:initiate:invoice:{$invoice->id}", 120)
             ->block(5, fn () => $this->initiateLocked($invoice, $provider, $externalPaymentDue));
     }
 
@@ -208,7 +208,14 @@ class PaymentService extends BaseService implements PaymentInitiatorInterface, P
     public function getActiveMethods(int $tenantId): Collection
     {
         $gateways = $this->gatewayRepository->getActive($tenantId);
-        $gateways->each(fn (PaymentGateway $gateway) => $gateway->setAttribute('is_test_adapter', $gateway->provider === PaymentGatewayProvider::PAYMOB && TestPaymobGateway::enabled()));
+        $gateways->each(function (PaymentGateway $gateway): void {
+            $isPaymob = $gateway->provider === PaymentGatewayProvider::PAYMOB;
+            $isTest = $isPaymob && TestPaymobGateway::enabled();
+            $gateway->setAttribute('is_test_adapter', $isTest);
+            $gateway->setAttribute('hosted_methods', $isPaymob && ! $isTest
+                ? array_values(PaymobGateway::hostedMethods($gateway->decryptConfig() ?? []))
+                : []);
+        });
         $allowlist = PaymentGatewayProvider::parseAllowlist(
             $this->platformSettings->get('payment_providers_enabled'),
         );
@@ -249,6 +256,11 @@ class PaymentService extends BaseService implements PaymentInitiatorInterface, P
 
         $rawBody = $request->getContent() ?: '';
         $payload = $request->json()->all();
+        // Card tokens are retrieved directly from Paymob for returning customers.
+        // A token notification is never a financial transaction or an audit payload.
+        if ($providerEnum === PaymentGatewayProvider::PAYMOB && ($payload['type'] ?? null) === 'TOKEN') {
+            return true;
+        }
         $driver = $this->resolveDriver($providerEnum);
 
         // Normalize first. This is a pure transformation of the payload — it
@@ -293,7 +305,7 @@ class PaymentService extends BaseService implements PaymentInitiatorInterface, P
                 'provider' => $provider,
                 'event_type' => $normalized['event_type'],
                 'provider_event_id' => $normalized['provider_event_id'],
-                'payload' => $payload,
+                'payload' => [],
                 'processed' => false,
                 'idempotency_key' => $orphanKey,
             ]);
@@ -734,6 +746,9 @@ class PaymentService extends BaseService implements PaymentInitiatorInterface, P
             ->whereIn('id', $orderIds)
             ->where('tenant_id', (int) $payment->tenant_id)
             ->where('status', '!=', OrderStatus::CANCELLED->value)
+            ->whereNotIn('payment_status', [
+                OrderPaymentStatus::PAID->value, OrderPaymentStatus::PARTIAL_REFUND->value, OrderPaymentStatus::REFUNDED->value,
+            ])
             ->update(['payment_status' => $status->value] + $extra);
     }
 
@@ -763,11 +778,24 @@ class PaymentService extends BaseService implements PaymentInitiatorInterface, P
             'billing_data' => $this->extractInvoiceBillingData($invoice),
         ];
 
+        $merchant = null;
+        if ($driver instanceof PaymobGateway && ! ($driver instanceof TestPaymobGateway)
+            && $invoice->user && ! $invoice->user->is_guest) {
+            $config = $gateway->decryptConfig() ?? [];
+            if (! empty($config['public_key']) && ! empty($config['secret_key'])) {
+                $merchant = hash('sha256', $config['public_key']);
+                $payload['previous_provider_order'] = $this->intentRepository->latestPaidHostedOrder(
+                    (int) $invoice->tenant_id, (int) $invoice->user_id, $merchant
+                );
+            }
+        }
+
         $result = $driver->createIntent($gateway, $payload);
 
         // Update intent with the provider-side reference.
         $this->intentRepository->update([
             'provider_intent_id' => $result['provider_intent_id'],
+            'metadata' => array_merge($intent->metadata ?? [], $merchant ? ['hosted_merchant' => $merchant] : []),
             'client_secret_reference' => $result['client_secret_reference'],
             'status' => PaymentIntentStatus::REQUIRES_ACTION,
         ], $intent->id);

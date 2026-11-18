@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 return [
     'flash-sales' => [
         'created-successfully' => 'تم إنشاء العرض الخاطف بنجاح.',

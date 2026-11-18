@@ -55,6 +55,11 @@ final readonly class MerchantOnboardingService implements MerchantOnboardingServ
         });
     }
 
+    public function lookupStatus(string $reference, string $phone): int
+    {
+        return $this->repository->lookupStatus($reference, PhoneNormalizer::normalizePhone($phone) ?? '');
+    }
+
     public function applications(?int $status = null)
     {
         return $this->repository->applications($status);

@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 return [
     'brands' => [
         'name' => 'brand::app.brands.brands',

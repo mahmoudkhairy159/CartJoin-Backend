@@ -1,0 +1,101 @@
+# Packing manifests and parcel quantities
+
+Development implementation: operator APIs and focused tests are in progress.
+This document describes the Shipping-owned packing contract. Whole-order carrier
+evidence integration and dashboard/browser delivery are still separate required
+work under [the fulfillment plan](../planning/24-shipment-order-fulfillment.md).
+
+## Actors and scope
+
+Tenant operators manage their store's orders, including store-owned orders with a
+null seller. Vendors manage only their immutable seller group in an approved
+active store workspace. Platform admins have read-only packing oversight. The
+order's frozen seller and purchased item snapshots are authoritative even when a
+current product is removed or reassigned. No buyer notes, addresses, credentials,
+private files, staff actor IDs or request hashes are returned by packing reads.
+History displays team types and the deliberately shared packing explanation.
+
+Reads require `shipments.show` (`vendor.shipments.show` for vendors). Commands
+also require `shipments.fulfillment` or `vendor.shipments.fulfillment`. Parcel
+creation uses the separate `shipments.create`/`vendor.shipments.create` permission.
+These checks run in the service against current actor/role and workspace records
+as well as at the HTTP edge. Resource scope mismatches return404.
+
+## Operator API
+
+Prefix: `/api/{admin|tenant|vendor}/v1/shipping/orders/{order}/packing`.
+
+| Method | Suffix | Surfaces | Outcome |
+|---|---|---|---|
+| GET | `/` | All three | Current snapshot, revision, fingerprint, readiness, capabilities and last100 receipts |
+| GET | `/events?before_id=...` | All three | Up to100 older receipts, newest first, with cursor |
+| POST | `/save` | Tenant/vendor | Replace a packing draft's quantity allocation; an empty array deliberately clears it |
+| POST | `/seal` | Tenant/vendor | Explicitly confirm complete packing and retain its snapshot |
+| POST | `/reopen` | Tenant/vendor | Reopen before any handoff, preserving the prior seal receipt |
+| POST | `/void-parcel` | Tenant/vendor | Void an unused unbooked parcel with an explanation, without deleting it |
+
+Every command requires `idempotency_key` (UUID), `expected_revision` (positive
+integer), `content_fingerprint` (64 lowercase hex characters) and `message`
+(trimmed10–4000 characters). Save also requires `allocations`, an array of
+`{shipment_id, order_item_id, quantity}`. Void also requires `shipment_id`.
+Unrecognized top-level or nested allocation fields are rejected. Store, seller
+and actor identity come from authenticated context, never the body. Bodies have
+a technical bound of2000 allocation rows; this is not a commercial plan quota.
+
+An identical retry returns its existing receipt with `replayed:true` and the
+current state. Changed-payload replay or stale revision/fingerprint returns409.
+A new parcel, changed tracking reference, order status or settled refunded unit
+count changes the fingerprint and requires fresh inspection. A GET does not
+create a manifest or invent a historical packing decision.
+
+## Quantity and lifecycle rules
+
+Each row identifies one purchased item in one parcel; quantity is a positive
+integer. Duplicate parcel/item rows, foreign references, voided parcels and
+over-allocation are rejected. A partial draft is valid but cannot be confirmed.
+Every non-voided parcel must hold an allocation when complete packing is sealed.
+Unused extra parcels must be resolved rather than silently omitted.
+
+The response preserves original `quantity`, separately reports settled
+`refunded_quantity`, and derives `required_quantity`. Only Refund's settled unit
+cache reduces the physical target; monetary refunds alone do not imply that a
+unit need not be shipped. A quantity refund after inspection invalidates the
+fingerprint. Before handoff, reopen and correct an affected confirmed manifest;
+later changes need deliberate fulfillment/return correction. Zero remaining
+physical units do not become an empty successful shipment.
+
+Pending, cancelled, refunded and delivered orders cannot be advanced by packing.
+An inventory settlement review or failed/refunded payment blocks new packing.
+Unpaid confirmed orders retain their payment status. Legacy already-shipped
+orders may be adopted deliberately by the store operator; vendor handoff claims
+cannot create a new trusted manifest. A seal does not establish dispatch,
+delivery, payment collection, loyalty eligibility or settlement availability.
+
+Both tenant and vendor parcel creation retain the same store/order locks and
+refuse additions behind a confirmed manifest. Tenant creation is now
+`POST /api/tenant/v1/shipments`; the seller comes from the order snapshot. A
+foreign shipping method is not found. Voided parcels reject manual status,
+tracking and event writes. Label purchase cannot lock a voided parcel and its
+provider chooser is empty. Existing rows and receipts remain for investigation.
+
+ShippingProvider supplies `CarrierBookingEvidenceInterface`; an unavailable
+registry or retained label blocks voiding. Removing a private file does not
+constitute cancellation of a live carrier booking. No live carrier integration
+or booking cancellation is claimed by this development boundary.
+
+## Data and concurrency
+
+`shipment_fulfillment_manifests` holds current draft/confirmation state and
+positive revision; `shipment_item_allocations` joins purchased item quantities to
+parcels. Composite foreign keys enforce tenant and order ownership for manifest,
+parcel and item. `shipment_fulfillment_events` stores immutable command snapshots,
+actor attribution, explanations and request/revision uniqueness. Reopening never
+rewrites the old receipt. Parcel voiding is nullable metadata, not a fabricated
+new physical shipment status.
+
+Commands lock store → order → manifest → sorted parcels/items, then recheck
+current state. Parcel creation follows the same order; manual parcel changes and
+label writes lock fresh parcel state so they cannot revive a voided parcel.
+History mutations and allocation updates commit atomically. The additive
+migration has a tested down path retaining orders, items and parcels; it is not
+permission to reset working databases.

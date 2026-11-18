@@ -27,6 +27,8 @@ interface CartServiceInterface extends BaseServiceInterface
      * Add a variant to the cart. Returns a CartItem (kept as mixed for the
      * Wishlist port's source-compat — internal callers cast as needed).
      */
+    public function repeatOrder(Cart $cart, int $orderId): Cart;
+
     public function addItem(Cart $cart, int $variantId, int $qty = 1): mixed;
 
     /**

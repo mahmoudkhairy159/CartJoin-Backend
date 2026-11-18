@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 use Illuminate\Support\Facades\Route;
 use Modules\Core\App\Http\Controllers\Admin\ColorController;
 use Modules\Core\App\Http\Controllers\Admin\CoreConfigController;

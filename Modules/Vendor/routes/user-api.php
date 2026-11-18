@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 use Illuminate\Support\Facades\Route;
 use Modules\Vendor\App\Http\Controllers\User\VendorAddressController;
 use Modules\Vendor\App\Http\Controllers\User\VendorController;

@@ -4,10 +4,11 @@ declare(strict_types=1);
 
 namespace Modules\Pricing\Tests\Feature;
 
-use Modules\FlashSale\App\Enums\FlashSaleStatus;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Modules\Coupon\App\Enums\CouponTypeCode;
+use Modules\FlashSale\App\Enums\FlashSaleStatus;
 use Modules\Pricing\App\Contracts\PriceResolverInterface;
 use Modules\Pricing\App\DTOs\PriceContext;
 use Modules\Pricing\App\Enums\ProductPriceType;
@@ -168,7 +169,7 @@ class PriceResolverFullPipelineTest extends TestCase
         return DB::table('coupons')->insertGetId([
             'tenant_id' => $this->tenantId,
             'code' => $this->couponCode,
-            'type' => 'percentage',
+            'type' => CouponTypeCode::PERCENTAGE->value,
             'value' => 10.00,
             'min_order_amount' => null,
             'max_discount_amount' => null,
@@ -184,12 +185,7 @@ class PriceResolverFullPipelineTest extends TestCase
         ]);
     }
 
-    /**
-     * TaxStage multiplies the gross by `rate` directly, so 0.1000 is 10%.
-     * (The migration's column comment describes rate as a percentage such as
-     * 15.0000 — a separate documented/behaviour mismatch, reported by 036.)
-     */
-    private function seedTax(string $rate = '0.1000'): void
+    private function seedTax(string $rate = '10.0000'): void
     {
         DB::table('taxes')->insert([
             'tenant_id' => $this->tenantId,
@@ -218,6 +214,20 @@ class PriceResolverFullPipelineTest extends TestCase
     }
 
     // ─── Full pipeline ──────────────────────────────────────────────────────
+
+    public function test_legacy_reward_aliases_are_bounded_and_cart_conditions_do_not_discount_lines(): void
+    {
+        $id = $this->seedPromotion();
+        $reward = DB::table('promotion_rewards')->where('promotion_id', $id);
+        $reward->update(['reward_type' => 'percentage_off', 'payload_json' => json_encode(['percent' => 25])]);
+        $this->assertSame('22.50', $this->cartQuote()->source['promotion']['discount_amount']);
+
+        $reward->update(['reward_type' => 'fixed_amount_off', 'payload_json' => json_encode(['value' => '1000.00'])]);
+        $this->assertSame('90.00', $this->cartQuote()->source['promotion']['discount_amount']);
+
+        DB::table('promotion_rules')->where('promotion_id', $id)->update(['condition_type' => 'cart_total_above']);
+        $this->assertFalse($this->cartQuote()->source['promotion']['applied']);
+    }
 
     public function test_all_five_stages_run_and_record_their_source_metadata(): void
     {
@@ -278,7 +288,8 @@ class PriceResolverFullPipelineTest extends TestCase
         $quote = $this->cartQuote(quantity: 5, couponCode: $this->couponCode);
 
         // Highest matching tier for qty 5 is the 80.00 row.
-        $this->assertSame('80.00', $quote->base->amount);
+        $this->assertSame('80.00', $quote->source['base']['unit_price']);
+        $this->assertSame('400.00', $quote->base->amount);
         $this->assertSame(5, $quote->source['base']['quantity']);
 
         // Flash sale: 70.00 per unit × 5 = 350.00, vs a base line of 400.00.
@@ -351,7 +362,7 @@ class PriceResolverFullPipelineTest extends TestCase
         DB::table('coupons')->insert([
             'tenant_id' => 999,
             'code' => 'OTHERTENANT',
-            'type' => 'percentage',
+            'type' => CouponTypeCode::PERCENTAGE->value,
             'value' => 50.00,
             'used_count' => 0,
             'is_active' => 1,

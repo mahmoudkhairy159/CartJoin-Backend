@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Modules\Brand\App\resources\Tenant\Brand;
 
 use Illuminate\Contracts\Support\Arrayable;

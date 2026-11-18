@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Modules\Auth\App\Providers;
 
 use Illuminate\Foundation\Support\Providers\RouteServiceProvider as ServiceProvider;
@@ -35,6 +37,8 @@ class RouteServiceProvider extends ServiceProvider
      */
     public function map(): void
     {
+        Route::prefix('api/platform/v1/customer')->middleware('api')
+            ->name('platform-api.customer.')->group(module_path($this->name, '/routes/platform-api.php'));
         $this->mapWebRoutes();
         $this->mapAdminApiRoutes();
         $this->mapTenantApiRoutes();

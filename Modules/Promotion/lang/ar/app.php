@@ -1,6 +1,10 @@
 <?php
 
+declare(strict_types=1);
+
 return [
+    'invalid-condition-payload' => 'أدخل معرّفات منتجات أو فئات موجبة أو حداً أدنى موجباً للسلة حسب الشرط.',
+    'invalid-reward-payload' => 'أدخل مبلغاً موجباً بمنزلتين عشريتين كحد أقصى. أقصى نسبة مئوية هي 100.',
     'promotions' => [
         'index-success' => 'تم استرجاع العروض بنجاح.',
         'create-success' => 'تم إنشاء العرض بنجاح.',

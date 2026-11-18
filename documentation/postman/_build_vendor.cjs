@@ -3,6 +3,7 @@
 const fs = require('fs');
 const path = require('path');
 const productReview = require('./_product_review.cjs');
+const packing = require('./_packing.cjs');
 
 const JSON_HDR = { key: 'Accept', value: 'application/json' };
 const CT_HDR = { key: 'Content-Type', value: 'application/json' };
@@ -278,6 +279,7 @@ const collection = {
       'active tenant workspace selected by `X-Tenant-ID`. The tenant-vendor relationship must',
       'be approved.'
     ].join('\n')),
+    packing({ folder, item, req }, 'vendor'),
     folder('Shipments', [
       item('List Shipments', req('GET', 'shipments', { tenantHeader: true, query: [['search', '', true], ['status', '', true], ['orderId', '', true], ['dateRange', '', true]] })),
       item('Create Shipment', req('POST', 'shipments', { tenantHeader: true, body: { order_id: '1', shipping_method_id: '1', carrier: 'DHL Express', tracking_number: 'JD0146000038771', tracking_url: 'https://track.dhl.com/JD0146000038771', status: '1' } })),

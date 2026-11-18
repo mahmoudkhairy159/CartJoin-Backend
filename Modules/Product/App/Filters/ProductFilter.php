@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Modules\Product\App\Filters;
 
 use EloquentFilter\ModelFilter;
-use Modules\Product\App\Enums\ProductStatus;
 use Modules\Product\App\Models\ProductVariant;
 
 class ProductFilter extends ModelFilter
@@ -70,10 +69,9 @@ class ProductFilter extends ModelFilter
             return $this;
         }
 
-        return $this->where('status', ProductStatus::ACTIVE->value)
-            ->whereNotNull('published_at')
-            ->where('published_at', '<=', now())
-            ->whereHas('variants', fn ($q) => $q->where('is_active', 1)->where('price', '>', 0));
+        $this->query->published();
+
+        return $this;
     }
 
     /**
@@ -102,8 +100,30 @@ class ProductFilter extends ModelFilter
 
     public function inStock($value = true): static
     {
-        // Inventory module owns stock; until then treat any active variant as in-stock.
-        return $this->whereHas('variants', fn ($q) => $q->where('is_active', 1));
+        if (! filter_var($value, FILTER_VALIDATE_BOOLEAN)) {
+            return $this;
+        }
+
+        return $this->whereHas('variants', fn ($q) => $this->purchasable($q)->whereExists(fn ($stock) => $stock
+            ->selectRaw('1')->from('inventory_balances')
+            ->whereColumn('inventory_balances.tenant_id', 'product_variants.tenant_id')
+            ->whereColumn('inventory_balances.variant_id', 'product_variants.id')
+            ->whereIn('inventory_balances.id', \Modules\Inventory\App\Models\InventoryBalance::query()->atCheckoutLocation()->select('id'))
+            ->whereColumn('inventory_balances.on_hand', '>', 'inventory_balances.reserved')));
+    }
+
+    public function minRating($rating): static
+    {
+        return $this->whereExists(fn ($summary) => $summary->selectRaw('1')->from('product_rating_summaries')
+            ->whereColumn('product_rating_summaries.tenant_id', 'products.tenant_id')
+            ->whereColumn('product_rating_summaries.product_id', 'products.id')
+            ->where('avg_rating', '>=', (int) $rating));
+    }
+
+    public function attributeValueId($value): static
+    {
+        return $this->whereHas('variants', fn ($variant) => $this->purchasable($variant)
+            ->whereHas('attributeValues', fn ($attributes) => $attributes->whereKey((int) $value)));
     }
 
     /**

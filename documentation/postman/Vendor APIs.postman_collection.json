@@ -3368,6 +3368,286 @@
       "description": "READ-ONLY vendor view of per-order-item commission rows (order_item_commissions) and\ntheir adjustments, within the active tenant workspace. There are NO write routes on this\nsurface by construction. Guard vendor-api; permission commission.show (applied in the\ncontroller constructor, not the route file). Show eager-loads adjustments; a cross-vendor\ncommission id → 404, never 403.\n\nstatus ∈ CommissionStatus ints: 1=pending, 2=available (settlement window open),\n3=settled (immutable), 4=reversed. resolutionSource ∈ strings: product_rule |\ncategory_rule | vendor_rule | tenant_rule | vendor_contract | platform_default |\nconfig_default. Adjustments type ∈ CommissionAdjustmentType ints: 1=refund, 2=return\n(both system-only), 3=correction, 4=goodwill, 5=manual. amountRange/dateRange take\n[min,max] pairs. NOTE: the commissions list has NO search key — only the adjustments\nlist does. per_page honored (default 15).\n\nVendor-scoped endpoint. Request is scoped to the authenticated vendor admin and the\nactive tenant workspace selected by `X-Tenant-ID`. The tenant-vendor relationship must\nbe approved."
     },
     {
+      "name": "Packing Manifests and Quantity Allocation",
+      "item": [
+        {
+          "name": "Read Packing State",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Tenant-ID",
+                "value": "{{tenantId}}"
+              }
+            ],
+            "url": {
+              "raw": "{{vendorUrl}}/v1/shipping/orders/:order/packing",
+              "host": [
+                "{{vendorUrl}}"
+              ],
+              "path": [
+                "v1",
+                "shipping",
+                "orders",
+                ":order",
+                "packing"
+              ],
+              "variable": [
+                {
+                  "key": "order",
+                  "value": "1"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Read Older Packing Receipts",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Tenant-ID",
+                "value": "{{tenantId}}"
+              }
+            ],
+            "url": {
+              "raw": "{{vendorUrl}}/v1/shipping/orders/:order/packing/events",
+              "host": [
+                "{{vendorUrl}}"
+              ],
+              "path": [
+                "v1",
+                "shipping",
+                "orders",
+                ":order",
+                "packing",
+                "events"
+              ],
+              "query": [
+                {
+                  "key": "before_id",
+                  "value": "100",
+                  "disabled": true
+                }
+              ],
+              "variable": [
+                {
+                  "key": "order",
+                  "value": "1"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Save Packing Quantities",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Tenant-ID",
+                "value": "{{tenantId}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"idempotency_key\": \"{{packingRequestKey}}\",\n  \"expected_revision\": \"{{packingRevision}}\",\n  \"content_fingerprint\": \"{{packingFingerprint}}\",\n  \"message\": \"I inspected the purchased quantities and explained this packing decision.\",\n  \"allocations\": [\n    {\n      \"shipment_id\": 1,\n      \"order_item_id\": 1,\n      \"quantity\": 1\n    }\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{vendorUrl}}/v1/shipping/orders/:order/packing/save",
+              "host": [
+                "{{vendorUrl}}"
+              ],
+              "path": [
+                "v1",
+                "shipping",
+                "orders",
+                ":order",
+                "packing",
+                "save"
+              ],
+              "variable": [
+                {
+                  "key": "order",
+                  "value": "1"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Confirm Complete Packing",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Tenant-ID",
+                "value": "{{tenantId}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"idempotency_key\": \"{{packingRequestKey}}\",\n  \"expected_revision\": \"{{packingRevision}}\",\n  \"content_fingerprint\": \"{{packingFingerprint}}\",\n  \"message\": \"I inspected the purchased quantities and explained this packing decision.\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{vendorUrl}}/v1/shipping/orders/:order/packing/seal",
+              "host": [
+                "{{vendorUrl}}"
+              ],
+              "path": [
+                "v1",
+                "shipping",
+                "orders",
+                ":order",
+                "packing",
+                "seal"
+              ],
+              "variable": [
+                {
+                  "key": "order",
+                  "value": "1"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Reopen Packing Before Handoff",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Tenant-ID",
+                "value": "{{tenantId}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"idempotency_key\": \"{{packingRequestKey}}\",\n  \"expected_revision\": \"{{packingRevision}}\",\n  \"content_fingerprint\": \"{{packingFingerprint}}\",\n  \"message\": \"I inspected the purchased quantities and explained this packing decision.\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{vendorUrl}}/v1/shipping/orders/:order/packing/reopen",
+              "host": [
+                "{{vendorUrl}}"
+              ],
+              "path": [
+                "v1",
+                "shipping",
+                "orders",
+                ":order",
+                "packing",
+                "reopen"
+              ],
+              "variable": [
+                {
+                  "key": "order",
+                  "value": "1"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Void an Unused Parcel",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Tenant-ID",
+                "value": "{{tenantId}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"idempotency_key\": \"{{packingRequestKey}}\",\n  \"expected_revision\": \"{{packingRevision}}\",\n  \"content_fingerprint\": \"{{packingFingerprint}}\",\n  \"message\": \"I inspected the purchased quantities and explained this packing decision.\",\n  \"shipment_id\": 1\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{vendorUrl}}/v1/shipping/orders/:order/packing/void-parcel",
+              "host": [
+                "{{vendorUrl}}"
+              ],
+              "path": [
+                "v1",
+                "shipping",
+                "orders",
+                ":order",
+                "packing",
+                "void-parcel"
+              ],
+              "variable": [
+                {
+                  "key": "order",
+                  "value": "1"
+                }
+              ]
+            }
+          }
+        }
+      ],
+      "description": "Read the packing state first. Set packingRevision and packingFingerprint from the current response, and packingRequestKey to a new UUID per decision. Preserve the identical body for an interrupted retry. Different-body replay or stale content returns409. Actor/store/seller fields are not accepted. Read-only access requires shipments.show (vendor.shipments.show for vendors); mutations additionally require shipments.fulfillment or vendor.shipments.fulfillment. Confirmation is not payment, dispatch or delivery."
+    },
+    {
       "name": "Shipments",
       "item": [
         {

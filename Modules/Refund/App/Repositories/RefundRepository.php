@@ -317,6 +317,14 @@ class RefundRepository extends CustomBaseRepository
         return $total;
     }
 
+    public function settledTotalForOrder(int $tenantId, int $orderId): string
+    {
+        $amounts = Refund::query()->where('tenant_id', $tenantId)->where('order_id', $orderId)
+            ->where('status', RefundStatus::SUCCEEDED)->pluck('amount');
+
+        return $amounts->reduce(static fn (string $sum, $amount): string => bcadd($sum, (string) $amount, 2), '0.00');
+    }
+
     public function findPendingByPayment(int $paymentId, ?string $providerRefundId = null): ?Refund
     {
         $query = Refund::where('payment_id', $paymentId)

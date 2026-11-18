@@ -12,8 +12,10 @@ class CheckoutRequest extends BaseFormRequest
     public function rules(): array
     {
         return [
+            'notes' => ['nullable', 'string', 'max:1000'],
             'email' => ['nullable', 'email', 'max:255'],
             'shipping_method_id' => ['required', 'integer'],
+            'quoted_shipping_cost' => ['sometimes', 'regex:/^\d{1,10}(?:\.\d{1,2})?$/'],
             'payment_method' => ['nullable', 'string', 'max:50'],
             'shipping_address' => ['required', 'array'],
             'shipping_address.first_name' => ['required', 'string', 'max:100'],

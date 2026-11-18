@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 return [
     'pricing' => [
         'name' => 'pricing::app.product-price.pricing',

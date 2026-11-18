@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 use Modules\Admin\App\Models\Admin;
 use Modules\TenantAdmin\App\Models\TenantAdmin;
 use Modules\User\App\Models\User;

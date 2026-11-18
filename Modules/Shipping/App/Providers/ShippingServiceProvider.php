@@ -2,6 +2,8 @@
 
 declare(strict_types=1);
 
+declare(strict_types=1);
+
 namespace Modules\Shipping\App\Providers;
 
 use Illuminate\Console\Scheduling\Schedule;
@@ -12,11 +14,15 @@ use Modules\Area\App\Models\City;
 use Modules\Area\App\Models\Country;
 use Modules\Area\App\Models\State;
 use Modules\Cart\App\Contracts\ShippingEstimatorInterface;
+use Modules\Shipping\App\Contracts\PackingManifestRepositoryInterface;
+use Modules\Shipping\App\Contracts\PackingManifestServiceInterface;
 use Modules\Shipping\App\Contracts\ShipmentServiceInterface;
 use Modules\Shipping\App\Contracts\ShippingCalculatorServiceInterface;
 use Modules\Shipping\App\Contracts\ShippingMethodServiceInterface;
 use Modules\Shipping\App\Contracts\ShippingRateServiceInterface;
 use Modules\Shipping\App\Contracts\ShippingZoneServiceInterface;
+use Modules\Shipping\App\Repositories\PackingManifestRepository;
+use Modules\Shipping\App\Services\PackingManifestService;
 use Modules\Shipping\App\Services\ShipmentService;
 use Modules\Shipping\App\Services\ShippingCalculatorService;
 use Modules\Shipping\App\Services\ShippingMethodService;
@@ -58,6 +64,10 @@ class ShippingServiceProvider extends ServiceProvider
      */
     protected function registerServices(): void
     {
+        $this->app->bind(PackingManifestRepositoryInterface::class,
+            PackingManifestRepository::class);
+        $this->app->bind(PackingManifestServiceInterface::class,
+            PackingManifestService::class);
         $this->app->bind(ShippingZoneServiceInterface::class, ShippingZoneService::class);
         $this->app->bind(ShippingMethodServiceInterface::class, ShippingMethodService::class);
         $this->app->bind(ShippingRateServiceInterface::class, ShippingRateService::class);

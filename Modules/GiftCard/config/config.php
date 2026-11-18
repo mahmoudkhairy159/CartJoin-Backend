@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 return [
     'name' => 'GiftCard',
     'code_digest_key' => env('GIFT_CARD_CODE_DIGEST_KEY', env('APP_KEY')),

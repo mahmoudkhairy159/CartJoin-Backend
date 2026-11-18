@@ -7,6 +7,7 @@ namespace Modules\Invoice\Tests\Feature;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Collection;
+use Modules\Cart\App\Contracts\ShippingEstimatorInterface;
 use Modules\Cart\App\Models\Cart;
 use Modules\Cart\App\Models\CartItem;
 use Modules\Coupon\App\Contracts\CouponRedemptionServiceInterface;
@@ -83,9 +84,8 @@ class CheckoutServiceTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
-        $this->mock(\Modules\Cart\App\Contracts\ShippingEstimatorInterface::class)
+        $this->mock(ShippingEstimatorInterface::class)
             ->shouldReceive('estimate')->andReturn([['id' => 1, 'cost' => '0.00']]);
-
 
         $this->tenant = Tenant::factory()->create();
         $this->tenantId = (int) $this->tenant->id;
@@ -112,9 +112,18 @@ class CheckoutServiceTest extends TestCase
         $this->assertDatabaseCount('invoices', 0);
     }
 
+    public function test_checkout_rejects_a_changed_quote_for_the_same_method(): void
+    {
+        $variant = $this->createActiveVariant($this->tenantId);
+        $this->createCartWithItem($this->userId, $this->tenantId, $variant, 1, '10.00');
+        $this->expectException(CheckoutValidationException::class);
+        $this->expectExceptionCode(422);
+        app(CheckoutServiceInterface::class)->checkout($this->userId, $this->tenantId, 'quote-changed', $this->validCheckoutData(['quoted_shipping_cost' => '2.00']));
+    }
+
     public function test_quote_outage_is_retryable_and_preserves_cart(): void
     {
-        $this->mock(\Modules\Cart\App\Contracts\ShippingEstimatorInterface::class)
+        $this->mock(ShippingEstimatorInterface::class)
             ->shouldReceive('estimate')->andThrow(new \RuntimeException('Quote service unavailable.'));
         $variant = $this->createActiveVariant($this->tenantId);
         $cart = $this->createCartWithItem($this->userId, $this->tenantId, $variant, 1, '12.00');

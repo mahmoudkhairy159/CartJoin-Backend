@@ -6,6 +6,8 @@ namespace Modules\Core\App\Models;
 
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\MorphTo;
+use Modules\Core\App\Casts\IntegerEnumName;
+use Modules\Core\App\Enums\UploadSessionStatus;
 
 final class UploadSession extends Model
 {
@@ -33,6 +35,8 @@ final class UploadSession extends Model
     ];
 
     protected $casts = [
+        'status' => IntegerEnumName::class.':'.UploadSessionStatus::class,
+
         'tenant_id' => 'integer',
         'actor_id' => 'integer',
         'file_size_bytes' => 'integer',

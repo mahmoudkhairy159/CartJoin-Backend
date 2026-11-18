@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 return [
     'wishlist' => [
         'tenant-missing' => 'سياق المتجر مطلوب. يرجى إرسال ترويسة X-Tenant-Id صحيحة.',

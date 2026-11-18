@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 /**
  * Platform-admin ACL tree (admin-api guard).
  *

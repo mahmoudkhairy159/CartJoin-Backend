@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 return [
     'flash-sales' => [
         'name' => 'flashsale::app.tenant.flash_sales.flash_sales',

@@ -29,6 +29,7 @@ class OrderResource extends JsonResource
             ] : null),
             'order_number' => $this->order_number,
             'status' => $this->status?->value,
+            'settlement_review_at' => $this->settlement_review_at,
             'status_label' => $this->status?->label(),
             'payment_status' => $this->payment_status?->value,
             'payment_status_label' => $this->payment_status?->label(),

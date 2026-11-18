@@ -1,11 +1,13 @@
 # Shipment evidence and whole-order fulfillment
 
 Status: implementation in progress after source audit, 18 November 2026.
-The local schema foundation has tenant/order composite ownership constraints,
-quantity allocation models, immutable command receipts and reversible additive
-migration tests. Eight schema tests and the full Shipping suite45/116 pass.
-APIs, packing rules, trusted evidence, Order integration, dashboards and guides
-are not implemented yet. The migration is not applied to working databases.
+The schema and [packing APIs](../modules/shipping-packing.md) now implement
+quantity allocation, explicit confirmation, reopen/void decisions, scoped
+permissions, replay/fingerprint protection and immutable receipts. Shipping and
+ShippingProvider regression125/412 passes; combined Order/Invoice/FlashSale98/304
+passes. The additive packing migration is applied to local MySQL and preview
+SQLite, preserving existing order/item/parcel counts. Trusted carrier evidence,
+Order integration, dashboard controls and bilingual guides/media remain work.
 Product review is delivered. Existing orders and shipments must be preserved.
 
 ## Verified source gaps
@@ -44,7 +46,9 @@ delivery must never imply that a payment or COD remittance was collected.
 1. An order belongs to one immutable seller group. Match the order, parcels and
    item snapshots by tenant/order/vendor; never use the current product's owner.
 2. A packing draft assigns positive integer purchased quantities to explicit
-   parcels. Reject foreign IDs, duplicated lines, over-allocation, empty parcels
+   parcels. Preserve purchased quantities and report Refund-owned settled unit
+   quantities separately; allocate the remaining physical units. Monetary refund
+   amounts alone do not reduce this target. Reject foreign IDs, duplicated lines, over-allocation, empty parcels
    and quantities above the purchased snapshot. Tenant identity is resolved, and
    vendor identity comes from the authenticated approved workspace.
 3. An authorized operator explicitly seals the manifest after every purchased

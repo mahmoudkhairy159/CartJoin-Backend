@@ -3,6 +3,7 @@
 const fs = require('fs');
 const path = require('path');
 const productReview = require('./_product_review.cjs');
+const packing = require('./_packing.cjs');
 
 const JSON_HDR = { key: 'Accept', value: 'application/json' };
 const CT_HDR = { key: 'Content-Type', value: 'application/json' };
@@ -1181,18 +1182,20 @@ const collection = {
       'the method-nested list returns an unpaginated collection.',
       'Tenant-scoped endpoint. Cross-tenant resource access returns 404, not 403.'
     ].join('\n')),
+    packing({ folder, item, req }, 'tenant'),
     folder('Shipments', [
       item('List Shipments', req('GET', 'shipments', { query: [['search', '', true], ['status', '', true], ['orderId', '', true], ['dateRange', '', true]] })),
+      item('Create Shipment', req('POST', 'shipments', { body: { order_id: '1', status: '1' }, description: 'Requires shipments.create. The server derives the seller from this store-owned order snapshot. Confirmed packing blocks additional parcels; reopen before handoff first.' })),
       item('Show Shipment', req('GET', 'shipments/:shipment', { v: { shipment: '1' } })),
       item('Update Shipment', req('PUT', 'shipments/:shipment', { v: { shipment: '1' }, body: { status: '5', carrier: 'DHL', tracking_number: 'DHL123456789', tracking_url: 'https://tracking.dhl.com/DHL123456789' } })),
       item('Add Tracking', req('POST', 'shipments/:shipment/tracking', { v: { shipment: '1' }, body: { carrier: 'DHL', tracking_number: 'DHL123456789', tracking_url: 'https://tracking.dhl.com/DHL123456789' } })),
       item('Add Event', req('POST', 'shipments/:shipment/events', { v: { shipment: '1' }, body: { status: '6', description: 'Delivered to recipient', location: 'Cairo, EG', occurred_at: '2026-08-14 10:30:00' } }))
     ], [
       'Fulfillment pipeline for tenant orders (Modules/Shipping): browse shipments, correct',
-      'carrier/tracking data, append tracking or manual lifecycle events. Shipments are created by',
-      'the order/vendor surfaces — the tenant surface exposes no create.',
+      'carrier/tracking data, append tracking or manual lifecycle events and create seller-consistent parcels.',
+      'Creation derives seller ownership from the frozen order and refuses additions behind confirmed packing.',
       'Guard: tenant-api. Permissions: shipments.show (index/show), shipments.update,',
-      'shipments.tracking (addTracking), shipments.events (addEvent).',
+      'shipments.tracking (addTracking), shipments.events (addEvent), shipments.create (store).',
       'status in ShipmentStatus int: 1=pending, 2=picked, 3=packed, 4=dispatched, 5=in_transit,',
       '6=delivered, 7=returned.',
       'UpdateShipmentRequest: status / carrier / tracking_number / tracking_url (all sometimes,',

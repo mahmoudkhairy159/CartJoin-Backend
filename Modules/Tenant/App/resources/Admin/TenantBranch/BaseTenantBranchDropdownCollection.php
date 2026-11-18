@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Modules\Tenant\App\resources\Admin\TenantBranch;
 
 use Illuminate\Http\Resources\Json\ResourceCollection;

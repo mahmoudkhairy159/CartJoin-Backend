@@ -6,9 +6,11 @@ namespace Modules\Shipping\App\Repositories;
 
 use App\Contracts\Tenancy\TenantContextInterface;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Collection;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
 use Modules\Shipping\App\Models\Shipment;
+use Modules\Shipping\App\Models\ShippingMethod;
 
 class ShipmentRepository extends CustomBaseRepository
 {
@@ -20,6 +22,19 @@ class ShipmentRepository extends CustomBaseRepository
     protected function fileFields(): array
     {
         return [];
+    }
+
+    public function assertShippingMethod(int $tenantId, mixed $methodId): void
+    {
+        if ($methodId !== null && ! ShippingMethod::query()->where('tenant_id', $tenantId)->whereKey((int) $methodId)->exists()) {
+            throw new ModelNotFoundException;
+        }
+    }
+
+    public function lockExisting(int $tenantId, int $id, ?int $vendorId = null): Shipment
+    {
+        return $this->scopeForTenant($tenantId)->whereKey($id)
+            ->when($vendorId !== null, fn ($q) => $q->where('vendor_id', $vendorId))->lockForUpdate()->firstOrFail();
     }
 
     /**

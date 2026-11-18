@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Modules\Area\App\Filters;
 
 use EloquentFilter\ModelFilter;

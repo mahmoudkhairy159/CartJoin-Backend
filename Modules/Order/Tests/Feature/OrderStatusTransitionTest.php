@@ -6,11 +6,14 @@ namespace Modules\Order\Tests\Feature;
 
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Modules\Admin\App\Models\Admin;
+use Modules\Inventory\App\Contracts\InventoryServiceInterface;
+use Modules\Inventory\App\Exceptions\InsufficientStockException;
 use Modules\Order\App\Contracts\OrderServiceInterface;
 use Modules\Order\App\Enums\OrderStatus;
 use Modules\Order\App\Enums\PaymentStatus;
 use Modules\Order\App\Enums\ShippingStatus;
 use Modules\Order\App\Exceptions\InvalidOrderStatusTransitionException;
+use Modules\Order\App\Jobs\RetryOrderSettlements;
 use Modules\Order\App\Models\Order;
 use Modules\Order\App\Models\OrderItem;
 use Modules\Order\App\Models\OrderStatusHistory;
@@ -73,6 +76,19 @@ class OrderStatusTransitionTest extends TestCase
 
         $this->assertEquals(OrderStatus::CONFIRMED, $result->status);
         $this->assertStatusHistoryWritten(OrderStatus::PENDING, OrderStatus::CONFIRMED);
+    }
+
+    public function test_failed_payment_and_staff_cancellation_preserve_a_dispatched_order(): void
+    {
+        $orders = $this->app->make(OrderServiceInterface::class);
+        $orders->prepareForDispatch($this->tenant->id, $this->order->id);
+        $orders->failOrder($this->order);
+
+        $this->assertSame(ShippingStatus::SHIPPED, $this->order->refresh()->shipping_status);
+        $this->assertSame(OrderStatus::PENDING, $this->order->status);
+        $this->assertSame(PaymentStatus::FAILED, $this->order->payment_status);
+        $this->expectException(InvalidOrderStatusTransitionException::class);
+        $orders->updateStatus($this->order, OrderStatus::CANCELLED, $this->admin);
     }
 
     public function test_pending_to_cancelled(): void
@@ -141,6 +157,10 @@ class OrderStatusTransitionTest extends TestCase
     public function test_refund_requested_to_refunded(): void
     {
         $this->order->forceFill(['status' => OrderStatus::REFUND_REQUESTED, 'payment_status' => PaymentStatus::REFUNDED, 'refunded_total' => '115.00'])->save();
+        \Modules\Refund\App\Models\Refund::factory()->create([
+            'order_id' => $this->order->id, 'tenant_id' => $this->tenant->id, 'amount' => '115.00',
+            'status' => \Modules\Refund\App\Enums\RefundStatus::SUCCEEDED,
+        ]);
         $service = $this->app->make(OrderServiceInterface::class);
         $result = $service->updateStatus($this->order, OrderStatus::REFUNDED, $this->tenantAdmin);
 
@@ -160,6 +180,58 @@ class OrderStatusTransitionTest extends TestCase
     // Disallowed transitions
     // -----------------------------------------------------------------
 
+    public function test_expired_hold_is_replaced_once_on_payment_replay(): void
+    {
+        $tenantId = (int) $this->tenant->id;
+        $inventory = app(InventoryServiceInterface::class);
+        $location = $inventory->getDefaultLocation($tenantId);
+        $balance = $inventory->getOrCreateBalance(17, $location->id, $tenantId);
+        $balance->update(['on_hand' => 5]);
+        $this->order->items()->create(['tenant_id' => $tenantId, 'variant_id' => 17, 'quantity' => 2, 'product_name' => 'Widget']);
+        $hold = $inventory->reserve(17, 2, $this->order, $tenantId);
+        $inventory->releaseReservation($hold);
+        $orders = app(OrderServiceInterface::class);
+        $orders->confirmOrder($this->order);
+        $orders->confirmOrder($this->order);
+        $this->assertSame(3, $balance->fresh()->on_hand);
+        $this->assertSame(0, $balance->fresh()->reserved);
+        $this->assertSame(1, $this->order->statusHistory()->count());
+        $this->assertNotNull($this->order->fresh()->settlement_completed_at);
+    }
+
+    public function test_paid_order_without_stock_is_held_then_recovered_after_restock(): void
+    {
+        $tenantId = (int) $this->tenant->id;
+        $this->order->items()->create(['tenant_id' => $tenantId, 'variant_id' => 29, 'quantity' => 1, 'product_name' => 'Widget']);
+        try {
+            app(OrderServiceInterface::class)->confirmOrder($this->order);
+            $this->fail('Stock is unavailable.');
+        } catch (InsufficientStockException) {
+            $this->assertNotNull($this->order->fresh()->settlement_review_at);
+            $this->assertSame(OrderStatus::PENDING, $this->order->fresh()->status);
+        }
+        $inventory = app(InventoryServiceInterface::class);
+        $balance = $inventory->getOrCreateBalance(29, $inventory->getDefaultLocation($tenantId)->id, $tenantId);
+        $balance->update(['on_hand' => 1]);
+        (new RetryOrderSettlements($tenantId))->handle(app(OrderServiceInterface::class));
+        $this->assertSame(0, $balance->fresh()->on_hand);
+        $this->assertNull($this->order->fresh()->settlement_review_at);
+        $this->assertSame(OrderStatus::CONFIRMED, $this->order->fresh()->status);
+    }
+
+    public function test_missing_gift_card_hold_keeps_paid_order_in_review(): void
+    {
+        $this->order->update(['gift_card_total' => '5.00']);
+        try {
+            app(OrderServiceInterface::class)->confirmOrder($this->order);
+            $this->fail('An uncollected tender must block confirmation.');
+        } catch (\DomainException $error) {
+            $this->assertStringContainsString('Gift card', $error->getMessage());
+            $this->assertNotNull($this->order->fresh()->settlement_review_at);
+            $this->assertSame(OrderStatus::PENDING, $this->order->fresh()->status);
+        }
+    }
+
     public function test_stale_pending_order_cannot_confirm_after_cancellation(): void
     {
         $stale = $this->order->fresh();
@@ -167,6 +239,17 @@ class OrderStatusTransitionTest extends TestCase
         $service->updateStatus($this->order, OrderStatus::CANCELLED, $this->user);
         $this->expectException(InvalidOrderStatusTransitionException::class);
         $service->updateStatus($stale, OrderStatus::CONFIRMED, $this->tenantAdmin);
+    }
+
+    public function test_refund_cache_cannot_close_order_without_settled_ledger_rows(): void
+    {
+        $this->order->forceFill(['status' => OrderStatus::REFUND_REQUESTED, 'payment_status' => PaymentStatus::REFUNDED, 'refunded_total' => '115.00'])->save();
+        \Modules\Refund\App\Models\Refund::factory()->create([
+            'order_id' => $this->order->id, 'tenant_id' => $this->tenant->id, 'amount' => '115.00',
+            'status' => \Modules\Refund\App\Enums\RefundStatus::PENDING,
+        ]);
+        $this->expectException(InvalidOrderStatusTransitionException::class);
+        app(OrderServiceInterface::class)->updateStatus($this->order, OrderStatus::REFUNDED, $this->tenantAdmin);
     }
 
     public function test_partial_refund_cannot_close_an_order(): void

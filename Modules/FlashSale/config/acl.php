@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 return [
     'flash-sales' => [
         'name' => 'flashsale::app.admin.flash_sales.flash_sales',

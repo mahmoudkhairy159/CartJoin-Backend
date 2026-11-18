@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 /**
  * Platform Admin permission catalog for the Pricing module.
  *

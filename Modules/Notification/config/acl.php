@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 return [
     'notifications' => [
         'name' => 'notification::app.notifications.notifications',

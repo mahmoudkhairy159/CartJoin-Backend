@@ -7,6 +7,7 @@ namespace Modules\Promotion\App\Services;
 use Illuminate\Database\Eloquent\Builder;
 use Modules\Promotion\App\Contracts\PromotionPriceResolverInterface;
 use Modules\Promotion\App\DTOs\PromotionAdjustment;
+use Modules\Promotion\App\Enums\PromotionConditionKind;
 use Modules\Promotion\App\Enums\PromotionStatus;
 use Modules\Promotion\App\Models\Promotion;
 
@@ -76,21 +77,16 @@ class PromotionPriceResolver implements PromotionPriceResolverInterface
         );
     }
 
-    /**
-     * Check whether the promotion targets specific products and, when it does,
-     * verify the supplied product is among them. Promotions with no
-     * product-targeting rules are considered eligible for all products.
-     *
-     * Targeting is stored in promotion_rules rows with condition_type = 'product'
-     * and payload_json containing a 'product_id' key (or 'product_ids' array).
-     */
     private function isProductEligible(Promotion $promotion, ?int $productId): bool
     {
-        $productRules = $promotion->rules()
-            ->where('condition_type', 'product')
-            ->get();
+        $productRules = $promotion->rules()->get();
+        foreach ($productRules as $rule) {
+            if (($rule->condition_kind ?? PromotionConditionKind::fromWire($rule->condition_type)) !== PromotionConditionKind::Product) {
+                // A line quote has no basket or category context to prove these conditions.
+                return false;
+            }
+        }
 
-        // No product-targeting rules → promotion applies to all products.
         if ($productRules->isEmpty()) {
             return true;
         }
@@ -102,13 +98,15 @@ class PromotionPriceResolver implements PromotionPriceResolverInterface
         foreach ($productRules as $rule) {
             $payload = is_array($rule->payload_json) ? $rule->payload_json : [];
 
-            // Supports single product_id or an array of product_ids in payload.
-            if (isset($payload['product_id']) && (int) $payload['product_id'] === $productId) {
-                return true;
+            $ids = $payload['product_ids'] ?? [];
+            if (! is_array($ids)) {
+                continue;
             }
-
-            if (isset($payload['product_ids']) && in_array($productId, array_map('intval', (array) $payload['product_ids']), true)) {
-                return true;
+            $ids[] = $payload['product_id'] ?? null;
+            foreach ($ids as $id) {
+                if ((is_int($id) || is_string($id)) && filter_var($id, FILTER_VALIDATE_INT) === $productId) {
+                    return true;
+                }
             }
         }
 

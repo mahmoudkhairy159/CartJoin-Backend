@@ -1,6 +1,9 @@
 <?php
 
+declare(strict_types=1);
+
 use Illuminate\Support\Facades\Route;
+use Modules\Shipping\App\Http\Controllers\Tenant\PackingManifestController;
 use Modules\Shipping\App\Http\Controllers\Tenant\ShipmentController as TenantShipmentController;
 use Modules\Shipping\App\Http\Controllers\Tenant\ShippingMethodController;
 use Modules\Shipping\App\Http\Controllers\Tenant\ShippingRateController;
@@ -16,6 +19,16 @@ use Modules\Shipping\App\Http\Controllers\Tenant\ShippingZoneController;
 */
 
 Route::prefix('v1')->name('tenant-api.')->middleware('auth:tenant-api')->group(function () {
+
+    Route::controller(PackingManifestController::class)
+        ->prefix('shipping/orders/{order}/packing')->name('packing.')->whereNumber('order')->group(function (): void {
+            Route::get('/', 'state')->name('state');
+            Route::get('/events', 'events')->name('events');
+            Route::post('/save', 'save')->name('save');
+            Route::post('/seal', 'seal')->name('seal');
+            Route::post('/reopen', 'reopen')->name('reopen');
+            Route::post('/void-parcel', 'voidParcel')->name('void-parcel');
+        });
 
     // --- Zones ---
     Route::apiResource('shipping/zones', ShippingZoneController::class)
@@ -44,6 +57,7 @@ Route::prefix('v1')->name('tenant-api.')->middleware('auth:tenant-api')->group(f
         ->prefix('shipments')
         ->group(function () {
             Route::get('/', 'index')->name('index');
+            Route::post('/', 'store')->name('store');
             Route::get('/{shipment}', 'show')->name('show')->whereNumber('shipment');
             Route::put('/{shipment}', 'update')->name('update')->whereNumber('shipment');
             Route::post('/{shipment}/tracking', 'addTracking')->name('tracking')->whereNumber('shipment');

@@ -70,6 +70,17 @@ final class SubscriptionApiAndOnboardingTest extends TestCase
         self::assertSame(0, Tenant::count());
     }
 
+    public function test_public_status_requires_reference_and_matching_contact_and_only_returns_state(): void
+    {
+        $payload = $this->application();
+        $reference = $this->postJson('/api/platform/v1/merchant-applications', $payload)->assertCreated()->json('data.reference');
+        $path = '/api/platform/v1/merchant-applications/status';
+        $status = $this->postJson($path, ['reference' => $reference, 'phone' => $payload['phone']])->assertOk();
+        self::assertSame(['status' => 1], $status->json('data'));
+        $this->postJson($path, ['reference' => $reference, 'phone' => '+201011111111'])->assertNotFound();
+        $this->postJson($path, ['reference' => (string) Str::uuid(), 'phone' => $payload['phone']])->assertNotFound();
+    }
+
     public function test_application_cannot_choose_tenant_scope_or_self_approve(): void
     {
         $this->postJson('/api/platform/v1/merchant-applications', [...$this->application(), 'tenant_id' => 99])->assertUnprocessable();

@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 use Illuminate\Support\Facades\Route;
 use Modules\Cart\App\Http\Controllers\User\CartController;
 use Modules\Cart\App\Http\Controllers\User\GuestCartController;
@@ -12,6 +14,8 @@ use Modules\Payment\App\Http\Controllers\User\PaymentController;
 
 // A guest capability authenticates only this allowlist; account routes retain JWT auth.
 Route::prefix('v1/guest')->name('guest-api.')->group(function (): void {
+    Route::post('tracking/request', [\Modules\Cart\App\Http\Controllers\User\GuestTrackingController::class, 'requestCode'])->middleware('throttle:5,1')->name('tracking.request');
+    Route::post('tracking', [\Modules\Cart\App\Http\Controllers\User\GuestTrackingController::class, 'show'])->middleware('throttle:5,1')->name('tracking.show');
     Route::post('session', [GuestSessionController::class, 'store'])->middleware('throttle:10,1')->name('session.store');
     Route::middleware([AuthenticateGuestShopping::class, 'throttle:60,1'])->group(function (): void {
         $cart = GuestCartController::class;
@@ -42,6 +46,7 @@ Route::prefix('v1/guest')->name('guest-api.')->group(function (): void {
 */
 
 Route::prefix('v1')->name('user-api.')->middleware('auth:user-api')->group(function () {
+    Route::put('cart/from-orders/{orderId}', [CartController::class, 'repeatOrder'])->whereNumber('orderId')->name('cart.repeat-order');
     Route::post('cart/merge-guest', [GuestSessionController::class, 'merge'])->middleware('throttle:10,1')->name('cart.merge-guest');
     // Cart root — view + (coupon / shipping helpers)
     Route::get('cart', [CartController::class, 'index'])->name('cart.index');

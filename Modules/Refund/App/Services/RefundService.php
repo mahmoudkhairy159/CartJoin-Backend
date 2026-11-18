@@ -1318,17 +1318,14 @@ class RefundService implements RefundServiceInterface
         }
     }
 
+    public function settledTotalForOrder(Order $order): string
+    {
+        return $this->refundRepository->settledTotalForOrder((int) $order->tenant_id, (int) $order->id);
+    }
+
     private function syncOrderCaches(Order $order): void
     {
-        $succeededAmounts = Refund::where('order_id', $order->id)
-            ->where('status', RefundStatus::SUCCEEDED)
-            ->pluck('amount');
-
-        $refundedTotal = '0.00';
-
-        foreach ($succeededAmounts as $amount) {
-            $refundedTotal = bcadd($refundedTotal, (string) $amount, 2);
-        }
+        $refundedTotal = $this->settledTotalForOrder($order);
 
         $update = ['refunded_total' => $refundedTotal];
 

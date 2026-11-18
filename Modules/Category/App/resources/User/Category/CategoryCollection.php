@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Modules\Category\App\resources\User\Category;
 
 use Illuminate\Http\Resources\Json\ResourceCollection;

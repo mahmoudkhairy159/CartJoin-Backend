@@ -10,6 +10,8 @@ interface MerchantOnboardingServiceInterface
 {
     public function submit(array $data): MerchantApplication;
 
+    public function lookupStatus(string $reference, string $phone): int;
+
     public function applications(?int $status = null);
 
     public function approve(int $id, int $planId, int $reviewerId, string $notes): MerchantApplication;

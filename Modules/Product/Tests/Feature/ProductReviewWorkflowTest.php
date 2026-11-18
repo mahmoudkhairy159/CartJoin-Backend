@@ -17,6 +17,7 @@ use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
+use Modules\Core\App\Enums\ImportJobStatus;
 use Modules\Admin\App\Models\Admin;
 use Modules\Admin\App\Models\Role;
 use Modules\Product\App\Contracts\ProductImportServiceInterface;
@@ -542,12 +543,12 @@ final class ProductReviewWorkflowTest extends TestCase
         $other = Tenant::factory()->create();
         app(TenantContextInterface::class)->end();
         (new ImportProductsJob($journal->id, $other->id))->failed(new \RuntimeException('Synthetic interrupted worker'));
-        self::assertSame('queued', DB::table('import_jobs')->where('id', $journal->id)->value('status'));
+        self::assertSame(ImportJobStatus::QUEUED->value, DB::table('import_jobs')->where('id', $journal->id)->value('status'));
         (new ImportProductsJob($journal->id, $this->tenant->id))->failed(new \RuntimeException('Synthetic interrupted worker'));
-        self::assertSame('failed', DB::table('import_jobs')->where('id', $journal->id)->value('status'));
-        DB::table('import_jobs')->where('id', $journal->id)->update(['status' => 'completed']);
+        self::assertSame(ImportJobStatus::FAILED->value, DB::table('import_jobs')->where('id', $journal->id)->value('status'));
+        DB::table('import_jobs')->where('id', $journal->id)->update(['status' => ImportJobStatus::COMPLETED->value]);
         (new ImportProductsJob($journal->id, $this->tenant->id))->failed(new \RuntimeException('Delayed failure notification'));
-        self::assertSame('completed', DB::table('import_jobs')->where('id', $journal->id)->value('status'));
+        self::assertSame(ImportJobStatus::COMPLETED->value, DB::table('import_jobs')->where('id', $journal->id)->value('status'));
     }
 
     public function test_operational_correction_queue_uses_actual_receipts_and_excludes_inactive_or_unreviewed_drafts(): void
@@ -583,7 +584,7 @@ final class ProductReviewWorkflowTest extends TestCase
         $journal = $repository->open(ProductReviewContext::authenticated(), 'private/synthetic-import.csv');
         $reviews = $this->createMock(ProductReviewServiceInterface::class);
         $reviews->method('withImportContext')->willReturnCallback(function () use ($journal): void {
-            DB::table('import_jobs')->where('id', $journal->id)->update(['status' => 'completed']);
+            DB::table('import_jobs')->where('id', $journal->id)->update(['status' => ImportJobStatus::COMPLETED->value]);
             throw new AuthorizationException;
         });
         try {

@@ -15,6 +15,8 @@ interface AuthServiceInterface
      */
     public function login(array $credentials): array;
 
+    public function loginToPlatform(array $credentials): array;
+
     /**
      * Return the currently authenticated user.
      */

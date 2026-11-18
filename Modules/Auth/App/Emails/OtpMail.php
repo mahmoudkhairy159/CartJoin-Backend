@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Modules\Auth\App\Emails;
 
 use Illuminate\Bus\Queueable;

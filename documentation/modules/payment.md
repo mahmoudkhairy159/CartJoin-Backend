@@ -608,6 +608,14 @@ ProcessPaymentWebhookJob → processWebhookEvent():   (locks event row, then pay
 - `ProcessPaymentWebhookJob` retries 3×; `RetryFailedPaymentWebhooksJob` sweeps
   events stuck at `processed = false` older than 10 minutes, every 5 minutes.
 
+## Egypt hosted checkout
+
+For an EGP Paymob merchant, the encrypted tenant configuration accepts optional `valu_integration_id`, `sympl_integration_id` and `apple_pay_integration_id`. When any of these is configured, provide the merchant's `public_key` and `secret_key` for the Intention API alongside the existing `api_key`, `integration_id` and `hmac_secret`. Use IDs enabled for that merchant and environment. Staff replace write-only configuration as a whole. The customer receives method display names and a hosted checkout URL. Existing card-only records use their original gateway path.
+
+The Intention request carries the invoice reference, amount in cents, billing details and the configured methods. The provider's intention order ID correlates the signed transaction callback to this invoice. Keep the public callback base in the trusted application URL configuration. The development adapter does not advertise hosted methods. Live merchant acceptance is pending. [Paymob Intention API](https://developers.paymob.com/paymob-docs/intention-apis/create-intention)
+
+Unmatched callbacks retain a minimal quarantine event without the incoming JSON. The daily pruner selects unprocessed orphan keys older than seven days with a null tenant. Signed tenant events remain in their own retention domain.
+
 ## Credential Security
 
 `payment_gateways.config` is encrypted JSON, read/write only through the model:
@@ -911,3 +919,7 @@ Set `PAYMENT_TEST_ADAPTER_ENABLED=true` only in local/testing to replace Paymob 
 The customer payments response includes a safe `retry_order_id` for invoice-level attempts, human-readable status/provider labels, currency/invoice number, and `test_actions_available`. The isolated storefront uses these fields for retry, proof state, and local simulation. On retry it sends the documented `payment_gateway` field, not `payment_method`. Numeric legacy frontend statuses remain supported, while current Payment string statuses drive the same buttons and tones.
 
 Customer credit-note listings now include the owning invoice number and currency, with explicit owner and tenant predicates and eager loading. The storefront renders the actual `credit_note_number` and `grand_total` rather than unsupported aliases; these documents indicate issuance, not proof of a cash refund.
+
+### Returning customers on hosted checkout
+
+A tenant can enable card-only Unified Checkout with its public and secret keys, or add eligible hosted methods. On a repeat purchase CartJoin looks up the most recent paid hosted order for the same tenant, customer and Paymob merchant key. It queries Paymob for cards the buyer chose to save on that order. Up to three returned tokens are sent only to the next payment intention. If the inquiry is unavailable the buyer can still enter a card. CartJoin stores neither card numbers nor reusable tokens. A token callback has no financial effect. Merchant enrollment and a provider sandbox transaction still need verification. [Paymob saved-card checkout](https://developers.paymob.com/paymob-docs/developers/pay-with-saved-cards/cit) · [Card token inquiry](https://developers.paymob.com/paymob-docs/developers/transaction-inquiry-apis/card-token-inquiry)

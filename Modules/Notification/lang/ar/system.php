@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 return [
     'customer_created' => [
         'title' => 'تم إنشاء العميل',

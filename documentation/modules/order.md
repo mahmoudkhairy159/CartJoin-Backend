@@ -1,5 +1,10 @@
 # Order Module
 
+## November 2026 operating rules
+
+Payment settlement is serialized per tenant order. A failed child retains a settlement_review_at timestamp. The maintenance queue retries open orders every five minutes. Staff can see the hold in order detail. Vendors cannot decide refunds. Closing a refund requires the Refund module’s cumulative full settlement for that order.
+
+
 > **Project Context Note:** This project is a Laravel Modular Monolith Multitenancy E-commerce Marketplace using a Single Shared Database. Vendor admins have their own guard and can manage only their assigned vendor and tenant data. Vendors and vendor admins can belong to multiple tenants. All architecture, workflows, permissions, and module planning must respect these relationships and enforce strict tenant isolation.
 
 > **Status:** `Implemented` — full `Controller → Service → Repository → Model` stack across
@@ -322,7 +327,7 @@ Bindings (`OrderServiceProvider::registerServices()`):
 | `findOneForVendor(int $tenantId, int $vendorId, int $id): Order` | Vendor-scoped fetch on **`orders.vendor_id`** (2026-09-05 — no longer derived through `order_items.vendor_id` / the live `products` table); same constrained `items` eager-load; `ModelNotFoundException` → **404** when the order is not the vendor's. |
 | `listForUser(int $userId, int $tenantId, filters, perPage)` / `findOneForUser(...)` | User-owned scope (`tenant_id` + `user_id`); 404 on miss. Retained for cross-module callers (Invoice's order-cancel endpoint); **no route on this module** exposes them. |
 | `addNote(Order, body, bool $isInternal, $actor): OrderNote` | Creates note with morph `created_by`. |
-| `confirmOrder(Order): Order` | **Webhook-driven settlement for 051-payment** (idempotent). Captures the wallet tender (per-line allocation, last line absorbs rounding), confirms coupon redemptions, consumes the gift card + loyalty reservation, confirms inventory reservations, then transitions `pending → confirmed` + `payment_status = paid` with a `system`-attributed history row ("Payment confirmed via webhook.") and dispatches `OrderConfirmed`. Past-`pending` orders short-circuit. |
+| `confirmOrder(Order): Order` | **Webhook-driven settlement for 051-payment** (idempotent). Captures the wallet tender (per-line allocation, last line absorbs rounding), confirms coupon redemptions, consumes the gift card + loyalty reservation, confirms inventory reservations, then transitions `pending → confirmed` + `payment_status = paid` with a `system`-attributed history row ("Payment confirmed via webhook.") and dispatches `OrderConfirmed`. A completion marker prevents replay. An order advanced by staff still settles its inventory and tenders. Once dispatch commits stock, a subsequent payment decline records failed collection and keeps the order available for fulfillment or return. |
 | `failOrder(Order, reason): Order` | **Webhook-driven failure for 051-payment.** Releases gift card + loyalty, then `handleCancellation()` (full cancellation side effects, including `OrderCancelled`), and sets `payment_status = failed`. `status` itself is left untouched; the `OrderFailed` event class exists but is **not dispatched** by this module. |
 | `export(array $filters): string` | Returns a job id for the tenant export. **Stub** — generates a UUID and logs the requested filters; no queued job is dispatched and no file is produced yet. Declared on `OrderServiceInterface`. |
 

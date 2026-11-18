@@ -46,6 +46,7 @@ class Shipment extends Model
         'status' => ShipmentStatus::class,
         'shipped_at' => 'datetime',
         'delivered_at' => 'datetime',
+        'voided_at' => 'datetime',
     ];
 
     public function modelFilter(): string

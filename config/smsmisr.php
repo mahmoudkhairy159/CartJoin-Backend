@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 return [
     'base_url' => env('SMSMISR_BASE_URL', 'https://smsmisr.com'),
     'environment' => env('SMSMISR_ENVIRONMENT', 1),

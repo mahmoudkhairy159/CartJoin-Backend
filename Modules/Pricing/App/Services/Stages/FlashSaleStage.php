@@ -41,6 +41,7 @@ class FlashSaleStage implements PriceStage
         )->withSource('flash_sale', [
             'applied' => true,
             'flash_sale_id' => $result->flashSaleId,
+            'flash_sale_product_id' => $result->flashSaleProductId,
             'sale_price' => $result->salePrice,
             'discount_amount' => $flashDiscount->amount,
             'rule' => 'replace_gross',

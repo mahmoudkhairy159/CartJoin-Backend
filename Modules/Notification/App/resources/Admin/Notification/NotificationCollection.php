@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Modules\Notification\App\resources\Admin\Notification;
 
 use Illuminate\Http\Request;

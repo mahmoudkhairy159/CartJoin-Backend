@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 return [
     'shipping-providers' => [
         'name' => 'shippingprovider::app.admin.shipping_providers.shipping_providers',

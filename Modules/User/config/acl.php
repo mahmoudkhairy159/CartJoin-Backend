@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 return [
     'users' => [
         'name' => 'user::app.users.users',

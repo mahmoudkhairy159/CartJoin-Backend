@@ -3,6 +3,8 @@
 declare(strict_types=1);
 
 return [
+    'missing-gateway-config' => 'Required gateway configuration keys are missing: :keys.',
+    'integration-id-invalid' => 'Enter a positive Paymob integration ID.',
     'test' => [
         'unavailable' => 'Payment simulation is unavailable for this payment.',
         'invalid' => 'Choose a valid simulation event and outcome.',

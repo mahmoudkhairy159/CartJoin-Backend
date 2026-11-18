@@ -86,6 +86,7 @@ class PaymentController extends Controller
                 'provider' => $gateway->provider->value,
                 'label' => $gateway->label,
                 'sort_order' => $gateway->sort_order,
+                'hosted_methods' => $gateway->getAttribute('hosted_methods') ?? [],
                 'is_test_adapter' => (bool) $gateway->getAttribute('is_test_adapter'),
             ])->values()
         );

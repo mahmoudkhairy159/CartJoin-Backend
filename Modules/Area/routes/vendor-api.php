@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 use Illuminate\Support\Facades\Route;
 use Modules\Area\App\Http\Controllers\Vendor\CityController;
 use Modules\Area\App\Http\Controllers\Vendor\CountryController;

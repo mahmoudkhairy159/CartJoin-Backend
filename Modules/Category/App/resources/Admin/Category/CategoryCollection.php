@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Modules\Category\App\resources\Admin\Category;
 
 use Illuminate\Contracts\Support\Arrayable;

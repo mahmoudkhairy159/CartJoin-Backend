@@ -107,6 +107,22 @@ class FlashSaleStockCapTest extends TestCase
 
     // ─── REQ-040-001: Atomic increment with stock cap ───────────────────
 
+    public function test_order_confirmation_counts_only_attributed_units_once(): void
+    {
+        $sale = $this->createFlashSale($this->tenant->id);
+        $enrolled = $this->enrollVariant($sale, 700, 42.50);
+        $order = \Modules\Order\App\Models\Order::factory()->create(['tenant_id' => $this->tenant->id]);
+        $fields = ['tenant_id' => $this->tenant->id, 'variant_id' => 700, 'product_name' => 'Example', 'quantity' => 2, 'unit_price' => '42.50'];
+        $order->items()->create($fields);
+        $order->items()->create($fields + ['flash_sale_product_id' => $enrolled->id]);
+        $event = new \Modules\Order\App\Events\OrderConfirmed($order);
+        $listener = app(\Modules\FlashSale\App\Listeners\IncrementFlashSaleSoldCount::class);
+        $listener->handle($event);
+        $listener->handle($event);
+        $this->assertSame(2, (int) $enrolled->fresh()->sold_count);
+        $this->assertSame(1, $order->items()->whereNotNull('flash_sale_counted_at')->count());
+    }
+
     public function test_increment_succeeds_when_under_stock_limit(): void
     {
         $sale = $this->createFlashSale($this->tenant->id);

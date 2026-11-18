@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Payment\App\Gateways;
 
+use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Validation\ValidationException;
@@ -21,6 +22,19 @@ use Modules\Payment\App\Models\PaymentGateway;
  */
 class PaymobGateway implements PaymentGatewayInterface
 {
+    private const HOSTED_ORIGIN = 'https://accept.paymob.com';
+
+    public const HOSTED_METHODS = [
+        'valu_integration_id' => 'valU',
+        'sympl_integration_id' => 'Sympl',
+        'apple_pay_integration_id' => 'Apple Pay',
+    ];
+
+    public static function hostedMethods(array $config): array
+    {
+        return array_filter(self::HOSTED_METHODS, static fn (string $key): bool => ! empty($config[$key]), ARRAY_FILTER_USE_KEY);
+    }
+
     public function capabilities(): GatewayCapabilities
     {
         return new GatewayCapabilities(
@@ -40,6 +54,11 @@ class PaymobGateway implements PaymentGatewayInterface
     public function createIntent(PaymentGateway $gateway, array $payload): array
     {
         $config = $gateway->decryptConfig();
+
+        $methods = self::hostedMethods($config ?? []);
+        if ($methods !== [] || (! empty($config['public_key']) && ! empty($config['secret_key']))) {
+            return $this->createHostedIntent($config, $methods, $payload);
+        }
 
         // Step 1: Authenticate with Paymob to get an auth token.
         $authResponse = Http::asForm()->post('https://egypt.paymob.com/api/auth/tokens', [
@@ -91,6 +110,76 @@ class PaymobGateway implements PaymentGatewayInterface
             'provider_intent_id' => (string) $paymobOrderId,
             'client_secret_reference' => $paymentKeyResponse['token'] ?? null,
         ];
+    }
+
+    private function createHostedIntent(array $config, array $methods, array $payload): array
+    {
+        $methodIds = array_map('intval', array_intersect_key($config, $methods + ['integration_id' => true]));
+        $cents = (int) bcmul((string) $payload['amount'], '100', 0);
+        $cards = $this->savedCardsForPreviousOrder($config, $payload['previous_provider_order'] ?? null);
+        $response = Http::asJson()->withToken($config['secret_key'], 'Token')
+            ->post(self::HOSTED_ORIGIN.'/v1/intention/', [
+                'amount' => $cents,
+                'currency' => $payload['currency'],
+                'payment_methods' => array_values(array_unique($methodIds)),
+                ...($cards ? ['card_tokens' => $cards] : []),
+                'items' => [['name' => $payload['order_reference'], 'amount' => $cents, 'quantity' => 1]],
+                'billing_data' => $payload['billing_data'],
+                'special_reference' => $payload['order_reference'],
+                'notification_url' => rtrim((string) config('app.url'), '/').route('webhooks.payments.store', ['provider' => 'paymob'], false),
+            ]);
+        // Provider errors may echo billing data or tokens. Keep them out of logs.
+        if (! $response->successful() || ! $response->json('intention_order_id') || ! $response->json('client_secret')) {
+            throw new \RuntimeException('Paymob could not create the hosted checkout.');
+        }
+        $query = http_build_query([
+            'publicKey' => $config['public_key'],
+            'clientSecret' => $response->json('client_secret'),
+        ], '', '&', PHP_QUERY_RFC3986);
+
+        return [
+            'redirect_url' => self::HOSTED_ORIGIN.'/unifiedcheckout/?'.$query,
+            'provider_intent_id' => (string) $response->json('intention_order_id'),
+            'client_secret_reference' => null,
+        ];
+    }
+
+    /** Retrieve only cards the customer chose to save in the provider's checkout. */
+    private function savedCardsForPreviousOrder(array $config, ?string $orderId): array
+    {
+        if (! $orderId || ! ctype_digit($orderId)) {
+            return [];
+        }
+
+        try {
+            $auth = Http::asJson()->timeout(3)->post(self::HOSTED_ORIGIN.'/api/auth/tokens', [
+                'api_key' => $config['api_key'],
+            ]);
+            if (! $auth->successful() || ! is_string($auth->json('token'))) {
+                return [];
+            }
+            $result = Http::asJson()->timeout(3)->post(self::HOSTED_ORIGIN.'/api/acceptance/order_card_tokens', [
+                'auth_token' => $auth->json('token'),
+                'order_id' => $orderId,
+            ]);
+            if (! $result->successful()) {
+                return [];
+            }
+
+            $cards = [];
+            $body = $result->json();
+            foreach (is_array($body) ? $body : [] as $entry) {
+                $obj = $entry['obj'] ?? [];
+                if (($entry['type'] ?? null) === 'TOKEN' && (string) ($obj['order_id'] ?? '') === $orderId
+                    && is_string($obj['token'] ?? null) && $obj['token'] !== '') {
+                    $cards[] = $obj['token'];
+                }
+            }
+
+            return array_slice(array_values(array_unique($cards)), 0, 3);
+        } catch (ConnectionException) {
+            return [];
+        }
     }
 
     public function confirmPayment(PaymentGateway $gateway, string $providerIntentId): void

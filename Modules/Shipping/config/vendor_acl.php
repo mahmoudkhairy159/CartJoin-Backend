@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 /**
  * Vendor-portal ACL tree (vendor-api guard).
  *
@@ -16,6 +18,7 @@ return [
             ['key' => 'vendor.shipments.create', 'name' => 'shipping::app.vendor.shipments.create'],
             ['key' => 'vendor.shipments.tracking', 'name' => 'shipping::app.vendor.shipments.tracking'],
             ['key' => 'vendor.shipments.events', 'name' => 'shipping::app.vendor.shipments.events'],
+            ['key' => 'vendor.shipments.fulfillment', 'name' => 'shipping::app.fulfillment.permission'],
         ],
     ],
 ];

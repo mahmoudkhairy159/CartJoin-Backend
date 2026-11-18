@@ -47,6 +47,19 @@ class PaymentIntentRepository extends CustomBaseRepository
         return $this->applyTenantPredicate($this->model->newQuery())->findOrFail($id);
     }
 
+    public function latestPaidHostedOrder(int $tenantId, int $userId, string $merchant): ?string
+    {
+        return PaymentIntent::query()->where('payment_intents.tenant_id', $tenantId)
+            ->join('invoices', 'invoices.id', '=', 'payment_intents.invoice_id')
+            ->join('payments', 'payments.payment_intent_id', '=', 'payment_intents.id')
+            ->where('invoices.tenant_id', $tenantId)->where('invoices.user_id', $userId)
+            ->where('payments.tenant_id', $tenantId)->whereNotNull('payments.paid_at')
+            ->where('payment_intents.provider', 'paymob')
+            ->where('payment_intents.metadata->hosted_merchant', $merchant)
+            ->orderByDesc('payments.paid_at')->orderByDesc('payment_intents.id')
+            ->value('payment_intents.provider_intent_id');
+    }
+
     public function findByProviderIntentId(string $provider, string $providerIntentId): ?PaymentIntent
     {
         return PaymentIntent::where('provider', $provider)

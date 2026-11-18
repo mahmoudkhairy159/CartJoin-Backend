@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 use Modules\Admin\App\Models\Admin;
 use Modules\Notification\App\Services\Drivers\DatabaseDriver;
 use Modules\Notification\App\Services\Drivers\EmailDriver;

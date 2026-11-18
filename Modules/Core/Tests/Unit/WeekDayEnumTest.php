@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Modules\Core\Tests\Unit;
 
 use Modules\Core\App\Enums\WeekDay;

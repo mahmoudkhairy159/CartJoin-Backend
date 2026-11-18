@@ -11,10 +11,13 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Modules\Category\App\Models\Category;
-use Modules\Product\App\Models\Product;
 use Modules\Commission\App\Enums\CommissionRuleStatus;
+use Modules\Commission\App\Enums\CommissionRuleStatusCode;
 use Modules\Commission\App\Enums\CommissionRuleType;
+use Modules\Commission\App\Enums\CommissionRuleTypeCode;
 use Modules\Commission\App\Filters\CommissionRuleFilter;
+use Modules\Core\App\Casts\IntegerEnumName;
+use Modules\Product\App\Models\Product;
 use Modules\Tenant\App\Models\Tenant;
 use Modules\Vendor\App\Models\Vendor;
 
@@ -39,8 +42,8 @@ class CommissionRule extends Model
     ];
 
     protected $casts = [
-        'type' => CommissionRuleType::class,
-        'status' => CommissionRuleStatus::class,
+        'type' => IntegerEnumName::class.':'.CommissionRuleTypeCode::class.','.CommissionRuleType::class,
+        'status' => IntegerEnumName::class.':'.CommissionRuleStatusCode::class.','.CommissionRuleStatus::class,
         'value' => 'decimal:2',
         'priority' => 'integer',
         'vendor_id' => 'integer',

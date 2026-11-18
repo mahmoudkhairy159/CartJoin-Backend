@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Modules\Pricing\App\Providers;
 
 use Modules\Pricing\App\Contracts\PriceResolverInterface;

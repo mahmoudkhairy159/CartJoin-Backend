@@ -148,11 +148,11 @@ class SitemapGeneratorService implements SitemapGeneratorServiceInterface
                 });
             })
             ->when($noindex !== [], fn ($q) => $q->whereNotIn('id', $noindex))
-            ->select(['id', 'slug', 'updated_at'])
+            ->with('translations')->select(['id', 'slug', 'updated_at'])
             ->get();
 
         return $products->map(fn ($p) => [
-            'loc' => rtrim($baseUrl, '/').'/products/'.$p->slug,
+            'loc' => rtrim($baseUrl, '/').'/product/'.rawurlencode((string) $p->slug),
             'lastmod' => $p->updated_at?->toAtomString(),
         ])->all();
     }
@@ -171,7 +171,7 @@ class SitemapGeneratorService implements SitemapGeneratorServiceInterface
             ->get();
 
         return $categories->map(fn ($c) => [
-            'loc' => rtrim($baseUrl, '/').'/categories/'.$c->slug,
+            'loc' => rtrim($baseUrl, '/').'/shop?categoryId='.$c->id,
             'lastmod' => $c->updated_at?->toAtomString(),
         ])->all();
     }
@@ -190,7 +190,7 @@ class SitemapGeneratorService implements SitemapGeneratorServiceInterface
             ->get();
 
         return $pages->map(fn ($p) => [
-            'loc' => rtrim($baseUrl, '/').'/pages/'.$p->slug,
+            'loc' => rtrim($baseUrl, '/').'/page/'.rawurlencode((string) $p->slug),
             'lastmod' => $p->updated_at?->toAtomString(),
         ])->all();
     }
@@ -209,7 +209,7 @@ class SitemapGeneratorService implements SitemapGeneratorServiceInterface
             ->get();
 
         return $brands->map(fn ($b) => [
-            'loc' => rtrim($baseUrl, '/').'/brands/'.$b->slug,
+            'loc' => rtrim($baseUrl, '/').'/shop?brandId='.$b->id,
             'lastmod' => $b->updated_at?->toAtomString(),
         ])->all();
     }

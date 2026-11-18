@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Modules\VendorAdmin\App\resources\Admin\VendorAdminAddress;
 
 use Illuminate\Http\Resources\Json\JsonResource;

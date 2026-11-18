@@ -16416,6 +16416,266 @@
       "description": "Price rules per shipping method (Modules/Shipping): a rate row holds an order-amount / weight\nwindow plus the charged amount. Guard: tenant-api. Permissions: shipping-rates.{show,create,update,destroy}.\nCreate is nested under a method (POST shipping/methods/{method}/rates).\nStoreShippingRateRequest: rate (required, numeric >= 0), min_order_amount / max_order_amount /\nmin_weight / max_weight (nullable numeric >= 0), is_free (bool). Update makes rate optional.\nMoney is DECIMAL(10,2) — send strings, never floats.\nFilters (ShippingRateFilter): shippingMethodId, isFree, amountRange [min, max] on rate,\ndateRange — note there is NO text search on rates. Flat list paginates 15/page;\nthe method-nested list returns an unpaginated collection.\nTenant-scoped endpoint. Cross-tenant resource access returns 404, not 403."
     },
     {
+      "name": "Packing Manifests and Quantity Allocation",
+      "item": [
+        {
+          "name": "Read Packing State",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{tenantUrl}}/v1/shipping/orders/:order/packing",
+              "host": [
+                "{{tenantUrl}}"
+              ],
+              "path": [
+                "v1",
+                "shipping",
+                "orders",
+                ":order",
+                "packing"
+              ],
+              "variable": [
+                {
+                  "key": "order",
+                  "value": "1"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Read Older Packing Receipts",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{tenantUrl}}/v1/shipping/orders/:order/packing/events",
+              "host": [
+                "{{tenantUrl}}"
+              ],
+              "path": [
+                "v1",
+                "shipping",
+                "orders",
+                ":order",
+                "packing",
+                "events"
+              ],
+              "query": [
+                {
+                  "key": "before_id",
+                  "value": "100",
+                  "disabled": true
+                }
+              ],
+              "variable": [
+                {
+                  "key": "order",
+                  "value": "1"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Save Packing Quantities",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"idempotency_key\": \"{{packingRequestKey}}\",\n  \"expected_revision\": \"{{packingRevision}}\",\n  \"content_fingerprint\": \"{{packingFingerprint}}\",\n  \"message\": \"I inspected the purchased quantities and explained this packing decision.\",\n  \"allocations\": [\n    {\n      \"shipment_id\": 1,\n      \"order_item_id\": 1,\n      \"quantity\": 1\n    }\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{tenantUrl}}/v1/shipping/orders/:order/packing/save",
+              "host": [
+                "{{tenantUrl}}"
+              ],
+              "path": [
+                "v1",
+                "shipping",
+                "orders",
+                ":order",
+                "packing",
+                "save"
+              ],
+              "variable": [
+                {
+                  "key": "order",
+                  "value": "1"
+                }
+              ]
+            },
+            "description": "Read the packing state first. Set packingRevision and packingFingerprint from the current response, and packingRequestKey to a new UUID per decision. Preserve the identical body for an interrupted retry. Different-body replay or stale content returns409. Actor/store/seller fields are not accepted. Read-only access requires shipments.show (vendor.shipments.show for vendors); mutations additionally require shipments.fulfillment or vendor.shipments.fulfillment. Confirmation is not payment, dispatch or delivery."
+          }
+        },
+        {
+          "name": "Confirm Complete Packing",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"idempotency_key\": \"{{packingRequestKey}}\",\n  \"expected_revision\": \"{{packingRevision}}\",\n  \"content_fingerprint\": \"{{packingFingerprint}}\",\n  \"message\": \"I inspected the purchased quantities and explained this packing decision.\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{tenantUrl}}/v1/shipping/orders/:order/packing/seal",
+              "host": [
+                "{{tenantUrl}}"
+              ],
+              "path": [
+                "v1",
+                "shipping",
+                "orders",
+                ":order",
+                "packing",
+                "seal"
+              ],
+              "variable": [
+                {
+                  "key": "order",
+                  "value": "1"
+                }
+              ]
+            },
+            "description": "Read the packing state first. Set packingRevision and packingFingerprint from the current response, and packingRequestKey to a new UUID per decision. Preserve the identical body for an interrupted retry. Different-body replay or stale content returns409. Actor/store/seller fields are not accepted. Read-only access requires shipments.show (vendor.shipments.show for vendors); mutations additionally require shipments.fulfillment or vendor.shipments.fulfillment. Confirmation is not payment, dispatch or delivery."
+          }
+        },
+        {
+          "name": "Reopen Packing Before Handoff",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"idempotency_key\": \"{{packingRequestKey}}\",\n  \"expected_revision\": \"{{packingRevision}}\",\n  \"content_fingerprint\": \"{{packingFingerprint}}\",\n  \"message\": \"I inspected the purchased quantities and explained this packing decision.\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{tenantUrl}}/v1/shipping/orders/:order/packing/reopen",
+              "host": [
+                "{{tenantUrl}}"
+              ],
+              "path": [
+                "v1",
+                "shipping",
+                "orders",
+                ":order",
+                "packing",
+                "reopen"
+              ],
+              "variable": [
+                {
+                  "key": "order",
+                  "value": "1"
+                }
+              ]
+            },
+            "description": "Read the packing state first. Set packingRevision and packingFingerprint from the current response, and packingRequestKey to a new UUID per decision. Preserve the identical body for an interrupted retry. Different-body replay or stale content returns409. Actor/store/seller fields are not accepted. Read-only access requires shipments.show (vendor.shipments.show for vendors); mutations additionally require shipments.fulfillment or vendor.shipments.fulfillment. Confirmation is not payment, dispatch or delivery."
+          }
+        },
+        {
+          "name": "Void an Unused Parcel",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"idempotency_key\": \"{{packingRequestKey}}\",\n  \"expected_revision\": \"{{packingRevision}}\",\n  \"content_fingerprint\": \"{{packingFingerprint}}\",\n  \"message\": \"I inspected the purchased quantities and explained this packing decision.\",\n  \"shipment_id\": 1\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{tenantUrl}}/v1/shipping/orders/:order/packing/void-parcel",
+              "host": [
+                "{{tenantUrl}}"
+              ],
+              "path": [
+                "v1",
+                "shipping",
+                "orders",
+                ":order",
+                "packing",
+                "void-parcel"
+              ],
+              "variable": [
+                {
+                  "key": "order",
+                  "value": "1"
+                }
+              ]
+            },
+            "description": "Read the packing state first. Set packingRevision and packingFingerprint from the current response, and packingRequestKey to a new UUID per decision. Preserve the identical body for an interrupted retry. Different-body replay or stale content returns409. Actor/store/seller fields are not accepted. Read-only access requires shipments.show (vendor.shipments.show for vendors); mutations additionally require shipments.fulfillment or vendor.shipments.fulfillment. Confirmation is not payment, dispatch or delivery."
+          }
+        }
+      ],
+      "description": "Read the packing state first. Set packingRevision and packingFingerprint from the current response, and packingRequestKey to a new UUID per decision. Preserve the identical body for an interrupted retry. Different-body replay or stale content returns409. Actor/store/seller fields are not accepted. Read-only access requires shipments.show (vendor.shipments.show for vendors); mutations additionally require shipments.fulfillment or vendor.shipments.fulfillment. Confirmation is not payment, dispatch or delivery."
+    },
+    {
       "name": "Shipments",
       "item": [
         {
@@ -16460,6 +16720,42 @@
                 }
               ]
             }
+          }
+        },
+        {
+          "name": "Create Shipment",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"order_id\": \"1\",\n  \"status\": \"1\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{tenantUrl}}/v1/shipments",
+              "host": [
+                "{{tenantUrl}}"
+              ],
+              "path": [
+                "v1",
+                "shipments"
+              ]
+            },
+            "description": "Requires shipments.create. The server derives the seller from this store-owned order snapshot. Confirmed packing blocks additional parcels; reopen before handoff first."
           }
         },
         {
@@ -16620,7 +16916,7 @@
           }
         }
       ],
-      "description": "Fulfillment pipeline for tenant orders (Modules/Shipping): browse shipments, correct\ncarrier/tracking data, append tracking or manual lifecycle events. Shipments are created by\nthe order/vendor surfaces — the tenant surface exposes no create.\nGuard: tenant-api. Permissions: shipments.show (index/show), shipments.update,\nshipments.tracking (addTracking), shipments.events (addEvent).\nstatus in ShipmentStatus int: 1=pending, 2=picked, 3=packed, 4=dispatched, 5=in_transit,\n6=delivered, 7=returned.\nUpdateShipmentRequest: status / carrier / tracking_number / tracking_url (all sometimes,\nstrings max 255). AddTrackingRequest fills the same three fields and stamps dispatched.\nAddShipmentEventRequest: status (required, ShipmentStatus), description, location (max 255),\noccurred_at (date) — the event also syncs the shipment status and fires ShipmentStatusChanged.\nFilters (ShipmentFilter): search (carrier OR tracking_number LIKE), status, orderId, dateRange.\nPaginated 15/page. Tenant-scoped endpoint. Cross-tenant resource access returns 404, not 403."
+      "description": "Fulfillment pipeline for tenant orders (Modules/Shipping): browse shipments, correct\ncarrier/tracking data, append tracking or manual lifecycle events and create seller-consistent parcels.\nCreation derives seller ownership from the frozen order and refuses additions behind confirmed packing.\nGuard: tenant-api. Permissions: shipments.show (index/show), shipments.update,\nshipments.tracking (addTracking), shipments.events (addEvent), shipments.create (store).\nstatus in ShipmentStatus int: 1=pending, 2=picked, 3=packed, 4=dispatched, 5=in_transit,\n6=delivered, 7=returned.\nUpdateShipmentRequest: status / carrier / tracking_number / tracking_url (all sometimes,\nstrings max 255). AddTrackingRequest fills the same three fields and stamps dispatched.\nAddShipmentEventRequest: status (required, ShipmentStatus), description, location (max 255),\noccurred_at (date) — the event also syncs the shipment status and fires ShipmentStatusChanged.\nFilters (ShipmentFilter): search (carrier OR tracking_number LIKE), status, orderId, dateRange.\nPaginated 15/page. Tenant-scoped endpoint. Cross-tenant resource access returns 404, not 403."
     },
     {
       "name": "Shipment Labels",

@@ -12,6 +12,7 @@ use Illuminate\Support\Facades\Log;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
 use Modules\BaseModule\App\Services\BaseService;
 use Modules\Cart\App\Contracts\CartServiceInterface;
+use Modules\Cart\App\Contracts\ShippingEstimatorInterface;
 use Modules\Cart\App\Models\Cart;
 use Modules\Coupon\App\Contracts\CouponRedemptionServiceInterface;
 use Modules\Coupon\App\DTOs\CouponCartContext;
@@ -38,8 +39,6 @@ use Modules\Order\App\Repositories\OrderItemRepository;
 use Modules\Order\App\Repositories\OrderRepository;
 use Modules\Payment\App\Enums\PaymentStatus as GatewayPaymentStatus;
 use Modules\Payment\App\Models\Payment;
-
-use Modules\Cart\App\Contracts\ShippingEstimatorInterface;
 use Modules\Subscription\App\Contracts\EntitlementServiceInterface;
 use Modules\Tenant\App\Contracts\CommercePolicyInterface;
 use Modules\Wallet\App\Contracts\WalletCheckoutInterface;
@@ -317,9 +316,15 @@ class CheckoutService extends BaseService implements CheckoutServiceInterface
             }
 
             foreach ($options as $option) {
-                if ((int) $option['id'] === (int) $methodId) {
-                    return (string) $option['cost'];
+                if ((int) $option['id'] !== (int) $methodId) {
+                    continue;
                 }
+                if (isset($checkoutData['quoted_shipping_cost'])
+                    && bccomp((string) $option['cost'], (string) $checkoutData['quoted_shipping_cost'], 2) !== 0) {
+                    break;
+                }
+
+                return (string) $option['cost'];
             }
         }
 
@@ -624,6 +629,7 @@ class CheckoutService extends BaseService implements CheckoutServiceInterface
             'user_id' => $userId,
             'vendor_id' => $vendorId,
             'order_number' => $orderNumber,
+            'notes' => $checkoutData['notes'] ?? null,
             'status' => OrderStatus::PENDING,
             'currency_id' => $cart->currency_id,
             'subtotal' => $totals['subtotal'],
@@ -668,6 +674,7 @@ class CheckoutService extends BaseService implements CheckoutServiceInterface
             OrderItem::create([
                 'order_id' => $order->id,
                 'tenant_id' => $tenantId,
+                'flash_sale_product_id' => $item->flash_sale_product_id,
                 'variant_id' => $item->variant_id,
                 'product_id' => $productId,
                 'vendor_id' => $lineVendorId,

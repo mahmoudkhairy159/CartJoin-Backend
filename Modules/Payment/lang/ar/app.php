@@ -3,6 +3,8 @@
 declare(strict_types=1);
 
 return [
+    'missing-gateway-config' => 'مفاتيح إعداد بوابة الدفع المطلوبة غير مكتملة: :keys.',
+    'integration-id-invalid' => 'أدخل رقم تكامل Paymob موجبًا.',
     'test' => [
         'unavailable' => 'محاكاة الدفع غير متاحة لهذه الدفعة.',
         'invalid' => 'اختر حدث محاكاة ونتيجة صالحين.',

@@ -52,8 +52,8 @@ final class SitemapGenerationTest extends TestCase
 
         $productsXml = Storage::disk('local')->get("sitemaps/{$tenant->code}/sitemap-products.xml");
 
-        $this->assertStringContainsString('/products/'.$included->slug, $productsXml);
-        $this->assertStringNotContainsString('/products/'.$excluded->slug, $productsXml);
+        $this->assertStringContainsString('/product/'.$included->slug, $productsXml);
+        $this->assertStringNotContainsString('/product/'.$excluded->slug, $productsXml);
     }
 
     public function test_a_vendor_suspended_on_this_tenant_is_excluded_but_still_appears_where_approved(): void
@@ -82,9 +82,9 @@ final class SitemapGenerationTest extends TestCase
         $xmlB = Storage::disk('local')->get("sitemaps/{$tenantB->code}/sitemap-products.xml");
 
         // The vendor is APPROVED on A → product appears in A's sitemap.
-        $this->assertStringContainsString('/products/'.$productOnA->slug, $xmlA);
+        $this->assertStringContainsString('/product/'.$productOnA->slug, $xmlA);
         // The vendor is SUSPENDED on B → product does NOT appear in B's sitemap.
-        $this->assertStringNotContainsString('/products/'.$productOnB->slug, $xmlB);
+        $this->assertStringNotContainsString('/product/'.$productOnB->slug, $xmlB);
     }
 
     public function test_sitemap_index_and_sub_files_are_written_under_tenant_code_directory(): void

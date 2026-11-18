@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 /**
  * Tenant-surface ACL tree (tenant-api guard) for the Vendor module.
  *

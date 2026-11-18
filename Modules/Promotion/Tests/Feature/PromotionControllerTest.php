@@ -14,6 +14,24 @@ class PromotionControllerTest extends PromotionTestCase
 {
     // ─── Tenant CRUD ─────────────────────────────────────────────────────
 
+    public function test_create_validates_typed_payloads_and_preserves_reward_alias(): void
+    {
+        $this->actingAs($this->tenantAdminA, 'tenant-api');
+        $payload = $this->promotionPayload([
+            'rules' => [['condition_type' => 'product', 'payload_json' => ['product_ids' => [0]]]],
+            'rewards' => [['reward_type' => 'percentage_off', 'payload_json' => ['percent' => '100.10']]],
+        ]);
+        $this->postJson('/api/tenant/v1/promotions', $payload)
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['rules.0.payload_json', 'rewards.0.payload_json']);
+
+        $payload['rules'][0]['payload_json'] = ['product_ids' => [12, 24]];
+        $payload['rewards'][0]['payload_json'] = ['percent' => 15];
+        $this->postJson('/api/tenant/v1/promotions', $payload)->assertCreated();
+        $this->assertDatabaseHas('promotion_rules', ['condition_kind' => 1, 'condition_type' => 'product']);
+        $this->assertDatabaseHas('promotion_rewards', ['reward_kind' => 1, 'reward_type' => 'percentage_off']);
+    }
+
     public function test_tenant_can_create_a_promotion_scoped_to_its_own_tenant(): void
     {
         // Guard the guard: the fixture must keep admin ids and tenant ids apart,

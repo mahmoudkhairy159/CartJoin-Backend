@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 use Illuminate\Support\Facades\Route;
 use Modules\VendorAdmin\App\Http\Controllers\Vendor\PermissionsController;
 use Modules\VendorAdmin\App\Http\Controllers\Vendor\VendorAdminController;

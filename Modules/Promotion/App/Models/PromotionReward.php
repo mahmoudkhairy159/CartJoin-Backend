@@ -9,6 +9,7 @@ use EloquentFilter\Filterable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Modules\Promotion\App\Enums\PromotionRewardKind;
 use Modules\Promotion\App\Filters\PromotionRewardFilter;
 use Modules\Tenant\App\Models\Tenant;
 
@@ -28,8 +29,15 @@ class PromotionReward extends Model
     ];
 
     protected $casts = [
+        'reward_kind' => PromotionRewardKind::class,
         'payload_json' => 'array',
     ];
+
+    public function setRewardTypeAttribute(string $type): void
+    {
+        $this->attributes['reward_type'] = $type;
+        $this->attributes['reward_kind'] = PromotionRewardKind::fromWire($type)->value;
+    }
 
     public function modelFilter(): string
     {

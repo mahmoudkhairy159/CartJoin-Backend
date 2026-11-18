@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 return [
     'wishlist' => [
         'tenant-missing' => 'Tenant context is required. Provide a valid X-Tenant-Id header.',

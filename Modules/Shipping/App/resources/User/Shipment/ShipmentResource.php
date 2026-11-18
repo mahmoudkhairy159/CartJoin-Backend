@@ -17,7 +17,9 @@ class ShipmentResource extends JsonResource
         return [
             'id' => $this->id,
             'status' => $this->status?->value,
-            'status_label' => $this->status?->label(),
+            'status_label' => $this->voided_at ? __('shipping::app.fulfillment.voided_label') : $this->status?->label(),
+            'is_voided' => $this->voided_at ? 1 : 0,
+            'voided_at' => $this->voided_at,
             'carrier' => $this->carrier,
             'tracking_number' => $this->tracking_number,
             'tracking_url' => $this->tracking_url,

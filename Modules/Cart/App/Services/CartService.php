@@ -220,6 +220,7 @@ class CartService extends BaseService implements CartContextInterface, CartServi
                 $unitTax = $this->safeDiv($lineTax, (string) $qty);
 
                 $item->forceFill([
+                    'flash_sale_product_id' => $quote->source['flash_sale']['flash_sale_product_id'] ?? null,
                     'unit_price' => $unitPrice,
                     'unit_discount' => $unitDiscount,
                     'tax_amount' => $unitTax,
@@ -318,6 +319,32 @@ class CartService extends BaseService implements CartContextInterface, CartServi
     // ---------------------------------------------------------------------
     // Items — add / update / remove
     // ---------------------------------------------------------------------
+
+    public function repeatOrder(Cart $cart, int $orderId): Cart
+    {
+        return DB::transaction(function () use ($cart, $orderId) {
+            $locked = Cart::query()->where('tenant_id', $cart->tenant_id)->where('user_id', $cart->user_id)
+                ->lockForUpdate()->findOrFail($cart->id);
+            $items = $this->cartRepository->orderItemsForBuyer((int) $locked->tenant_id, (int) $locked->user_id, $orderId);
+            abort_if($items->isEmpty(), 422);
+            foreach ($items->groupBy('variant_id') as $variantId => $lines) {
+                $visible = ProductVariant::query()->where('tenant_id', $locked->tenant_id)->whereKey($variantId)
+                    ->where('is_active', 1)->where('price', '>', 0)->whereHas('product', fn ($q) => $q->published())->exists();
+                abort_unless($visible, 422);
+                $quantity = (int) $lines->sum('quantity');
+                $existing = (int) $locked->items()->where('variant_id', $variantId)->lockForUpdate()->value('quantity');
+                if ($quantity <= $existing) {
+                    continue;
+                }
+                $stock = $this->inventoryService->getBalance((int) $variantId, (int) $locked->tenant_id, (int) $this->inventoryService->getDefaultLocation((int) $locked->tenant_id)->id);
+                abort_if(! $stock || $stock->available < $quantity, 422);
+                $this->addItem($locked, (int) $variantId, $quantity - $existing);
+                abort_if($this->consumeAddResult()?->adjustment !== null, 422);
+            }
+
+            return $this->list($locked);
+        }, 3);
+    }
 
     public function addItem(Cart $cart, int $variantId, int $qty = 1): mixed
     {

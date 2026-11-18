@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace Modules\Payment\Tests\Feature;
 
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Http;
+use Modules\Payment\App\Gateways\PaymobGateway;
 use Modules\Payment\App\Http\Resources\Admin\Payment\PaymentResource as AdminPaymentResource;
 use Modules\Payment\App\Http\Resources\Api\Payment\PaymentResource as ApiPaymentResource;
 use Modules\Payment\App\Http\Resources\Tenant\PaymentGateway\PaymentGatewayResource;
@@ -16,6 +18,46 @@ use Tests\TestCase;
 class GatewayCredentialSecurityTest extends TestCase
 {
     use RefreshDatabase;
+
+    public function test_hosted_paymob_uses_the_tenant_methods_and_returns_a_correlatable_order(): void
+    {
+        Http::preventStrayRequests();
+        Http::fake(['https://accept.paymob.com/v1/intention/' => Http::response(['intention_order_id' => 81, 'client_secret' => 'fixture-token'], 201)]);
+        $gateway = new PaymentGateway(['config' => [
+            'secret_key' => 'test-secret', 'public_key' => 'test-public', 'integration_id' => '12',
+            'valu_integration_id' => '34', 'sympl_integration_id' => '56',
+        ]]);
+        $result = (new PaymobGateway)->createIntent($gateway, [
+            'amount' => '50.03', 'currency' => 'EGP', 'billing_data' => ['first_name' => 'Example'], 'order_reference' => 'DEMO-1',
+        ]);
+        Http::assertSent(fn ($request) => $request['amount'] === 5003 && $request['payment_methods'] === [12, 34, 56]
+            && $request->hasHeader('Authorization', 'Token test-secret'));
+        $this->assertSame('81', $result['provider_intent_id']);
+        $this->assertNull($result['client_secret_reference']);
+        $this->assertStringStartsWith('https://accept.paymob.com/unifiedcheckout/?', $result['redirect_url']);
+    }
+
+    public function test_saved_card_inquiry_returns_only_cards_matching_the_previous_provider_order(): void
+    {
+        $http = Http::class;
+        $http::preventStrayRequests();
+        $http::fake([
+            '*/api/auth/tokens' => $http::response(['token' => 'auth-fixture']),
+            '*/order_card_tokens' => $http::response([
+                ['type' => 'TOKEN', 'obj' => ['order_id' => '80', 'token' => 'card-fixture']],
+                ['type' => 'TOKEN', 'obj' => ['order_id' => '50', 'token' => 'other-fixture']],
+            ]),
+            '*/v1/intention/' => $http::response(['intention_order_id' => 81, 'client_secret' => 'fixture']),
+        ]);
+        $gateway = new PaymentGateway(['config' => ['api_key' => 'fixture', 'integration_id' => '12',
+            'public_key' => 'fixture-public', 'secret_key' => 'fixture-secret']]);
+        (new PaymobGateway)->createIntent($gateway, [
+            'amount' => '2.00', 'currency' => 'EGP', 'billing_data' => [], 'order_reference' => 'TEST-2',
+            'previous_provider_order' => '80',
+        ]);
+        $http::assertSent(fn ($request) => str_ends_with($request->url(), '/v1/intention/')
+            && $request['card_tokens'] === ['card-fixture']);
+    }
 
     public function test_gateway_config_never_appears_in_tenant_resource(): void
     {

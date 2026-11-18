@@ -13,6 +13,7 @@ use Modules\BaseModule\App\Http\Controllers\BaseController;
 use Modules\Shipping\App\Contracts\ShipmentServiceInterface;
 use Modules\Shipping\App\Http\Requests\Tenant\Shipment\AddShipmentEventRequest;
 use Modules\Shipping\App\Http\Requests\Tenant\Shipment\AddTrackingRequest;
+use Modules\Shipping\App\Http\Requests\Tenant\Shipment\StoreShipmentRequest;
 use Modules\Shipping\App\Http\Requests\Tenant\Shipment\UpdateShipmentRequest;
 use Modules\Shipping\App\resources\Tenant\Shipment\ShipmentCollection;
 use Modules\Shipping\App\resources\Tenant\Shipment\ShipmentResource;
@@ -29,6 +30,7 @@ class ShipmentController extends BaseController
 
         $this->middleware('auth:tenant-api');
         $this->middleware('tenantPermission:shipments.show')->only(['index', 'show']);
+        $this->middleware('tenantPermission:shipments.create')->only(['store']);
         $this->middleware('tenantPermission:shipments.update')->only(['update']);
         $this->middleware('tenantPermission:shipments.tracking')->only(['addTracking']);
         $this->middleware('tenantPermission:shipments.events')->only(['addEvent']);
@@ -78,6 +80,17 @@ class ShipmentController extends BaseController
             return $this->successResponse(new ShipmentResource($data));
         } catch (ModelNotFoundException $e) {
             return $this->handleNotFoundException($e);
+        }
+    }
+
+    public function store(StoreShipmentRequest $request): JsonResponse
+    {
+        try {
+            $shipment = $this->shipmentService->createForTenant((int) $this->resolvedTenantId(), $request->validated());
+
+            return $this->successResponse(new ShipmentResource($shipment), __('shipping::app.tenant.shipments.created-successfully'), 201);
+        } catch (ModelNotFoundException $error) {
+            return $this->handleNotFoundException($error);
         }
     }
 

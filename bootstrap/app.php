@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 use App\Exceptions\Tenancy\TenantContextMissing;
 use App\Exceptions\Tenancy\TenantNotResolvable;
 use App\Http\Middleware\EndTenancyAfterResponse;
@@ -186,6 +188,9 @@ return Application::configure(basePath: dirname(__DIR__))
             ->call(function () {
                 DB::statement('PURGE BINARY LOGS BEFORE DATE_SUB(NOW(), INTERVAL 12 HOUR)');
             })->hourly();
+
+        $schedule->command('model:prune', ['--model' => [\Modules\Payment\App\Models\PaymentEvent::class]])
+            ->daily()->withoutOverlapping();
 
         // Sweep payment webhook events that were recorded but never processed.
         // Without this a captured payment whose transition job exhausted its

@@ -1,6 +1,10 @@
 <?php
 
+declare(strict_types=1);
+
 return [
+    'invalid-condition-payload' => 'Supply positive product or category IDs, or a positive cart threshold for this condition.',
+    'invalid-reward-payload' => 'Enter a positive amount with up to two decimal places. Percentages may be at most 100.',
     'promotions' => [
         'index-success' => 'Promotions retrieved successfully.',
         'create-success' => 'Promotion created successfully.',

@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 return [
     'name' => 'ShippingProvider',
     'test_adapter_enabled' => env('SHIPPING_TEST_ADAPTER_ENABLED', false),

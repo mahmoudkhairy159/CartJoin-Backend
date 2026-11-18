@@ -1,5 +1,8 @@
 ﻿# FlashSale Module
 
+The pricing quote includes the enrolled flash-sale product ID. Cart lines carry it into the immutable order line at placement. Order confirmation counts each attributed line at most once under a row lock. Historical lines without attribution are excluded. Sale prices use decimal strings from the resolver.
+
+
 > **Project Context Note:** This project is a Laravel Modular Monolith Multitenancy E-commerce Marketplace using a Single Shared Database. Vendor admins have their own guard and can manage only their assigned vendor and tenant data. Vendors and vendor admins can belong to multiple tenants. All architecture, workflows, permissions, and module planning must respect these relationships and enforce strict tenant isolation.
 
 > **Status:** Implemented — fully functional across Admin (read/update), Tenant (CRUD + activate/end/cancel + product enrollment), and User (active storefront) surfaces, with scheduled activation/expiration, cache-busting listeners, and a `FlashSalePriceResolverInterface` consumed by Pricing's `FlashSaleStage`. See the [Module Status Matrix](../README.md#module-status-matrix).

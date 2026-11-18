@@ -52,6 +52,17 @@ class StorefrontController extends Controller
         return $this->successResponse($payload);
     }
 
+    public function facets(Request $request): JsonResponse
+    {
+        $tenantId = $this->resolveTenant($request);
+        if ($tenantId instanceof JsonResponse) {
+            return $tenantId;
+        }
+
+        return $this->successResponse($this->compositionService->facets($tenantId,
+            $request->only(['search', 'categoryId', 'brandId', 'vendorId', 'inStock', 'minRating']), $this->currencyId($request)));
+    }
+
     public function products(Request $request): JsonResponse
     {
         $tenantId = $this->resolveTenant($request);
@@ -63,7 +74,7 @@ class StorefrontController extends Controller
         $perPage = max(1, min(48, $perPage));
 
         $payload = $this->compositionService->productListing(
-            $request->only(['search', 'categoryId', 'brandId', 'vendorId', 'minPrice', 'maxPrice', 'sort', 'inStock']),
+            $request->only(['search', 'categoryId', 'brandId', 'minRating', 'attributeValueId', 'vendorId', 'minPrice', 'maxPrice', 'sort', 'inStock']),
             $tenantId,
             $this->locale($request),
             $this->currencyId($request),
@@ -143,6 +154,6 @@ class StorefrontController extends Controller
 
     protected function currencyId(Request $request): int
     {
-        return (int) $request->integer('currency_id', 1);
+        return (int) $request->integer('currency_id', 0);
     }
 }

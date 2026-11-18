@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 return [
     'not-found' => 'سجل التدقيق غير موجود.',
     'export-empty' => 'لا توجد سجلات تدقيق مطابقة للمرشحات الحالية.',

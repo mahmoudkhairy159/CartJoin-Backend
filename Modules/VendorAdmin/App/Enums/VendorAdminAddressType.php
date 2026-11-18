@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Modules\VendorAdmin\App\Enums;
 
 enum VendorAdminAddressType: int

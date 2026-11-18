@@ -20,7 +20,10 @@ use Modules\Storefront\App\Http\Middleware\MaintenanceModeMiddleware;
 
 Route::prefix('v1')->name('user-api.')->group(function () {
     Route::prefix('storefront')->name('storefront.')->middleware(MaintenanceModeMiddleware::class)->group(function () {
+        Route::match(['get', 'put', 'delete'], '/stock-watches/{variant}', [\Modules\Storefront\App\Http\Controllers\User\StockWatchController::class, 'handle'])
+            ->middleware('auth:user-api')->whereNumber('variant')->name('stock-watch');
         Route::get('/home', [StorefrontController::class, 'home'])->name('home');
+        Route::get('/facets', [StorefrontController::class, 'facets'])->name('facets');
         Route::get('/products', [StorefrontController::class, 'products'])->name('products.index');
         Route::get('/products/{slug}', [StorefrontController::class, 'productDetail'])->name('products.show');
         Route::get('/settings', [StorefrontController::class, 'publicSettings'])->name('settings.public');

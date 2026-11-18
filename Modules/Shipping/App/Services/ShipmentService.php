@@ -9,9 +9,13 @@ use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
 use Modules\BaseModule\App\Services\BaseService;
+use Modules\Order\App\Contracts\OrderServiceInterface;
+use Modules\Shipping\App\Contracts\PackingManifestServiceInterface;
 use Modules\Shipping\App\Contracts\ShipmentServiceInterface;
+use Modules\Shipping\App\Enums\FulfillmentActorType;
 use Modules\Shipping\App\Enums\ShipmentStatus;
 use Modules\Shipping\App\Events\ShipmentStatusChanged;
 use Modules\Shipping\App\Models\Shipment;
@@ -25,6 +29,7 @@ class ShipmentService extends BaseService implements ShipmentServiceInterface
     public function __construct(
         private readonly ShipmentRepository $shipmentRepository,
         private readonly ShipmentEventRepository $eventRepository,
+        private readonly PackingManifestServiceInterface $packing,
     ) {}
 
     protected function getRepository(): CustomBaseRepository
@@ -56,11 +61,36 @@ class ShipmentService extends BaseService implements ShipmentServiceInterface
         return $shipment;
     }
 
+    public function createForTenant(int $tenantId, array $data): Shipment
+    {
+        return DB::transaction(function () use ($tenantId, $data): Shipment {
+            $parent = $this->packing->prepareParcelCreation((int) $data['order_id'], FulfillmentActorType::TENANT);
+            if ((int) $parent->tenant_id !== $tenantId) {
+                throw new ModelNotFoundException;
+            }
+            $this->shipmentRepository->assertShippingMethod($tenantId, $data['shipping_method_id'] ?? null);
+            $shipment = $this->shipmentRepository->create(['tenant_id' => $tenantId, 'order_id' => $parent->id,
+                'vendor_id' => $parent->vendor_id, 'status' => $data['status'] ?? ShipmentStatus::PENDING,
+                'carrier' => $data['carrier'] ?? null, 'tracking_number' => $data['tracking_number'] ?? null,
+                'tracking_url' => $data['tracking_url'] ?? null, 'shipping_method_id' => $data['shipping_method_id'] ?? null]);
+            $this->stampDispatched($shipment);
+            $this->stampDelivered($shipment);
+            $shipment->save();
+            if ($shipment->status !== ShipmentStatus::PENDING) {
+                $this->dispatchStatusChanged($shipment, ShipmentStatus::PENDING);
+            }
+
+            return $shipment->fresh(['order', 'shippingMethod', 'vendor', 'events']);
+        });
+    }
+
     public function updateForTenant(int $tenantId, int $id, array $data): Shipment
     {
         $shipment = $this->findOneForTenant($tenantId, $id);
 
         DB::transaction(function () use ($shipment, $data): void {
+            $shipment = $this->shipmentRepository->lockExisting((int) $shipment->tenant_id, (int) $shipment->id);
+            $this->assertNotVoided($shipment);
             $this->applyLifecycleUpdate($shipment, $data);
         });
 
@@ -72,6 +102,8 @@ class ShipmentService extends BaseService implements ShipmentServiceInterface
         $shipment = $this->findOneForTenant($tenantId, $shipmentId);
 
         DB::transaction(function () use ($shipment, $data): void {
+            $shipment = $this->shipmentRepository->lockExisting((int) $shipment->tenant_id, (int) $shipment->id);
+            $this->assertNotVoided($shipment);
             $shipment->fill([
                 'carrier' => $data['carrier'] ?? $shipment->carrier,
                 'tracking_number' => $data['tracking_number'] ?? $shipment->tracking_number,
@@ -89,6 +121,8 @@ class ShipmentService extends BaseService implements ShipmentServiceInterface
         $shipment = $this->findOneForTenant($tenantId, $shipmentId);
 
         return DB::transaction(function () use ($shipment, $data): ShipmentEvent {
+            $shipment = $this->shipmentRepository->lockExisting((int) $shipment->tenant_id, (int) $shipment->id);
+            $this->assertNotVoided($shipment);
             $event = $this->persistEvent($shipment, $data);
 
             // Sync the shipment's status from the event when present.
@@ -144,6 +178,11 @@ class ShipmentService extends BaseService implements ShipmentServiceInterface
         $this->ensureVendorOwnsOrderItems($tenantId, $vendorId, (int) $data['order_id']);
 
         return DB::transaction(function () use ($tenantId, $vendorId, $data): Shipment {
+            $parent = $this->packing->prepareParcelCreation((int) $data['order_id'], FulfillmentActorType::VENDOR);
+            if ((int) $parent->tenant_id !== $tenantId || (int) $parent->vendor_id !== $vendorId) {
+                throw new ModelNotFoundException;
+            }
+            $this->shipmentRepository->assertShippingMethod($tenantId, $data['shipping_method_id'] ?? null);
             $shipment = $this->shipmentRepository->create([
                 'tenant_id' => $tenantId,
                 'order_id' => (int) $data['order_id'],
@@ -175,6 +214,8 @@ class ShipmentService extends BaseService implements ShipmentServiceInterface
         $shipment = $this->findOneForVendor($tenantId, $vendorId, $shipmentId);
 
         DB::transaction(function () use ($shipment, $data): void {
+            $shipment = $this->shipmentRepository->lockExisting((int) $shipment->tenant_id, (int) $shipment->id, (int) $shipment->vendor_id);
+            $this->assertNotVoided($shipment);
             $shipment->fill([
                 'carrier' => $data['carrier'] ?? $shipment->carrier,
                 'tracking_number' => $data['tracking_number'] ?? $shipment->tracking_number,
@@ -194,6 +235,8 @@ class ShipmentService extends BaseService implements ShipmentServiceInterface
         $shipment = $this->findOneForVendor($tenantId, $vendorId, $shipmentId);
 
         return DB::transaction(function () use ($shipment, $data): ShipmentEvent {
+            $shipment = $this->shipmentRepository->lockExisting((int) $shipment->tenant_id, (int) $shipment->id, (int) $shipment->vendor_id);
+            $this->assertNotVoided($shipment);
             $event = $this->persistEvent($shipment, $data);
 
             if (! empty($data['status'])) {
@@ -243,10 +286,14 @@ class ShipmentService extends BaseService implements ShipmentServiceInterface
     // Shared helpers
     // ---------------------------------------------------------------------
 
-    /**
-     * Apply a tenant update payload: status + tracking fields. Stamps
-     * shipped_at / delivered_at on the relevant transitions.
-     */
+    protected function assertNotVoided(Shipment $shipment): void
+    {
+        if ($shipment->voided_at !== null) {
+            throw ValidationException::withMessages(['shipment' => __('shipping::app.fulfillment.errors.void')]);
+        }
+    }
+
+    /** Apply a tenant lifecycle update and stamp its operational timestamps. */
     protected function applyLifecycleUpdate(Shipment $shipment, array $data): void
     {
         $from = $shipment->status;
@@ -269,6 +316,12 @@ class ShipmentService extends BaseService implements ShipmentServiceInterface
         $to = $shipment->status;
         if ($to === $from) {
             return;
+        }
+
+        if ($from->value < ShipmentStatus::DISPATCHED->value
+            && in_array($to, [ShipmentStatus::DISPATCHED, ShipmentStatus::IN_TRANSIT, ShipmentStatus::DELIVERED], true)) {
+            app(OrderServiceInterface::class)
+                ->prepareForDispatch((int) $shipment->tenant_id, (int) $shipment->order_id);
         }
 
         DB::afterCommit(fn () => ShipmentStatusChanged::dispatch($shipment->fresh(), $from, $to));

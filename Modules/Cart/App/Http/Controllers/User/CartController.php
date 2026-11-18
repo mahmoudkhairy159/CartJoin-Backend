@@ -91,6 +91,14 @@ class CartController extends Controller
     /**
      * GET /api/user/v1/cart — view active cart with server-priced totals.
      */
+    public function repeatOrder(Request $request, int $orderId): JsonResponse
+    {
+        abort_if($this->resolveTenantId($request) === null, 404);
+        $cart = $this->cartService->repeatOrder($this->resolveCart($request), $orderId);
+
+        return $this->successResponse(new CartResource($cart));
+    }
+
     public function index(Request $request): JsonResponse
     {
         try {

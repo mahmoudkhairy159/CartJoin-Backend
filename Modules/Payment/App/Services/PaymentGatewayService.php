@@ -5,10 +5,12 @@ declare(strict_types=1);
 namespace Modules\Payment\App\Services;
 
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use Illuminate\Validation\ValidationException;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
 use Modules\BaseModule\App\Services\BaseService;
 use Modules\Payment\App\Contracts\PaymentGatewayServiceInterface;
 use Modules\Payment\App\Enums\PaymentGatewayProvider;
+use Modules\Payment\App\Gateways\PaymobGateway;
 use Modules\Payment\App\Models\Payment;
 use Modules\Payment\App\Models\PaymentGateway;
 use Modules\Payment\App\Repositories\PaymentGatewayRepository;
@@ -88,12 +90,19 @@ class PaymentGatewayService extends BaseService implements PaymentGatewayService
         }
 
         $required = ['api_key', 'integration_id', 'hmac_secret'];
+        $hosted = PaymobGateway::hostedMethods($config ?? []);
+        if ($hosted !== [] || ! empty($config['public_key']) || ! empty($config['secret_key'])) {
+            $required = [...$required, 'public_key', 'secret_key'];
+            foreach (['integration_id', ...array_keys($hosted)] as $key) {
+                if (! filter_var($config[$key] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]])) {
+                    throw ValidationException::withMessages(["config.$key" => __('payment::app.integration-id-invalid')]);
+                }
+            }
+        }
         $missing = array_filter($required, fn (string $key) => empty($config[$key] ?? null));
 
         if ($missing !== []) {
-            throw new \InvalidArgumentException(
-                'An active Paymob gateway requires: '.implode(', ', $required).'.'
-            );
+            throw ValidationException::withMessages(['config' => __('payment::app.missing-gateway-config', ['keys' => implode(', ', $missing)])]);
         }
     }
 

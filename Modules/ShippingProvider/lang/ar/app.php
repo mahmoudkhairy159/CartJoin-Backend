@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 return [
     'booking-closed' => 'غادرت هذه الشحنة أو أُلغي طلبها. استخدم الملصق الموجود؛ لا يسمح بحجز جديد لدى الناقل.',    'vendor-label-policy-updated' => 'تم تحديث سياسة ملصقات البائعين مع الاحتفاظ بتاريخ الشحنات.',
     'vendor-label-policy-permission' => 'إدارة سياسة إنشاء ملصقات البائعين',

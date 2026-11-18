@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 use Illuminate\Support\Facades\Route;
 use Modules\TenantAdmin\App\Http\Controllers\Admin\PermissionsController;
 use Modules\TenantAdmin\App\Http\Controllers\Admin\TenantAdminController;

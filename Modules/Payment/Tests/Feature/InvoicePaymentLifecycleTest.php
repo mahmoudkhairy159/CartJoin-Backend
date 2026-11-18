@@ -6,7 +6,6 @@ namespace Modules\Payment\Tests\Feature;
 
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Tests\Support\Tenancy\ActsWithinTenantContext;
 use Illuminate\Support\Facades\Event;
 use Mockery;
 use Modules\Invoice\App\Enums\InvoiceStatus;
@@ -27,11 +26,14 @@ use Modules\Payment\App\Listeners\ConfirmOrderOnPaymentSucceeded;
 use Modules\Payment\App\Listeners\FailOrderOnPaymentFailed;
 use Modules\Payment\App\Listeners\NotifyBuyerOfManualCaptureRejection;
 use Modules\Payment\App\Models\Payment;
+use Modules\Payment\App\Models\PaymentIntent;
+use Modules\Payment\App\Repositories\PaymentIntentRepository;
 use Modules\Payment\App\Repositories\PaymentRepository;
 use Modules\Tenant\App\Models\Tenant;
 use Modules\TenantAdmin\App\Models\TenantAdmin;
 use Modules\User\App\Models\User;
 use Modules\Webhook\App\Support\WebhookEventSerializer;
+use Tests\Support\Tenancy\ActsWithinTenantContext;
 use Tests\TestCase;
 
 /**
@@ -69,6 +71,23 @@ class InvoicePaymentLifecycleTest extends TestCase
     // ------------------------------------------------------------------
     // Affected-order resolution
     // ------------------------------------------------------------------
+
+    public function test_prior_hosted_checkout_is_scoped_to_the_buyer_tenant_and_gateway_account(): void
+    {
+        [$invoice] = $this->createInvoiceWithOrders(['9.00']);
+        $intent = PaymentIntent::create([
+            'invoice_id' => $invoice->id, 'tenant_id' => $this->tenantId, 'provider' => 'paymob',
+            'provider_intent_id' => '81', 'amount' => '9.00', 'currency_id' => 1, 'status' => 'succeeded',
+            'metadata' => ['hosted_merchant' => 'fixture-merchant'],
+        ]);
+        $payment = $this->createInvoicePayment($invoice, PaymentGatewayProvider::PAYMOB, PaymentStatus::PAID);
+        $payment->update(['payment_intent_id' => $intent->id]);
+        $repository = app(PaymentIntentRepository::class);
+        $this->assertSame('81', $repository->latestPaidHostedOrder($this->tenantId, $this->buyer->id, 'fixture-merchant'));
+        $this->assertNull($repository->latestPaidHostedOrder($this->tenantId, $this->buyer->id + 1, 'fixture-merchant'));
+        $this->assertNull($repository->latestPaidHostedOrder($this->tenantId + 1, $this->buyer->id, 'fixture-merchant'));
+        $this->assertNull($repository->latestPaidHostedOrder($this->tenantId, $this->buyer->id, 'another-merchant'));
+    }
 
     public function test_affected_orders_resolves_the_single_order_for_a_legacy_payment(): void
     {
@@ -124,6 +143,23 @@ class InvoicePaymentLifecycleTest extends TestCase
 
         sort($confirmedIds);
         $this->assertSame(collect($expectedIds)->sort()->values()->all(), $confirmedIds);
+    }
+
+    public function test_short_stock_on_one_child_does_not_roll_back_its_paid_sibling(): void
+    {
+        [$invoice, $orders] = $this->createInvoiceWithOrders(['30.00', '45.00']);
+        $payment = $this->createInvoicePayment($invoice, PaymentGatewayProvider::PAYMOB, PaymentStatus::PAID);
+        $orders[0]->items()->create([
+            'tenant_id' => $invoice->tenant_id, 'variant_id' => 321, 'product_name' => 'Unavailable item', 'quantity' => 1,
+        ]);
+        $listener = app(ConfirmOrderOnPaymentSucceeded::class);
+        $listener->handle(new PaymentSucceeded($payment));
+        $listener->handle(new PaymentSucceeded($payment));
+        $this->assertNotNull($orders[0]->fresh()->settlement_review_at);
+        $this->assertSame(OrderStatus::PENDING, $orders[0]->fresh()->status);
+        $this->assertNotNull($orders[1]->fresh()->settlement_completed_at);
+        $this->assertSame(OrderStatus::CONFIRMED, $orders[1]->fresh()->status);
+        $this->assertSame(1, $orders[1]->statusHistory()->count());
     }
 
     public function test_one_child_order_failing_to_confirm_does_not_block_its_siblings(): void

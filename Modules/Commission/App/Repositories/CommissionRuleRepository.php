@@ -7,7 +7,7 @@ namespace Modules\Commission\App\Repositories;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
-use Modules\Commission\App\Enums\CommissionRuleStatus;
+use Modules\Commission\App\Enums\CommissionRuleStatusCode;
 use Modules\Commission\App\Models\CommissionRule;
 use Modules\Commission\App\Models\OrderItemCommission;
 
@@ -35,7 +35,7 @@ class CommissionRuleRepository extends CustomBaseRepository
     public function activeCandidates(int $tenantId, ?int $vendorId, ?int $productId, ?int $categoryId): Collection
     {
         return CommissionRule::where('tenant_id', $tenantId)
-            ->where('status', CommissionRuleStatus::ACTIVE->value)
+            ->where('status', CommissionRuleStatusCode::ACTIVE->value)
             ->where(function (Builder $q) use ($vendorId, $productId, $categoryId): void {
                 // Tenant-wide rules (no scope columns).
                 $q->whereNull('vendor_id')
@@ -70,7 +70,7 @@ class CommissionRuleRepository extends CustomBaseRepository
         int $priority,
     ): Collection {
         return CommissionRule::where('tenant_id', $tenantId)
-            ->where('status', CommissionRuleStatus::ACTIVE->value)
+            ->where('status', CommissionRuleStatusCode::ACTIVE->value)
             ->where('priority', $priority)
             ->where(function (Builder $q) use ($vendorId, $productId, $categoryId): void {
                 $q->whereNull('vendor_id')->whereNull('category_id')->whereNull('product_id');

@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 return [
     'tenant-roles' => [
         'name' => 'tenantadmin::app.admin.tenant_roles.roles',

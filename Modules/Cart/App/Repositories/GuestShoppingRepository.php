@@ -18,6 +18,22 @@ class GuestShoppingRepository extends CustomBaseRepository
         return GuestShoppingSession::class;
     }
 
+    public function guestOrder(int $tenantId, string $number): ?\Modules\Order\App\Models\Order
+    {
+        return \Modules\Order\App\Models\Order::query()
+            ->where('tenant_id', $tenantId)->where('order_number', $number)->where('is_guest_checkout', 1)
+            ->whereHas('user', fn ($q) => $q->where('is_guest', 1)->where('is_active', 1)->where('blocked', 0))
+            ->with(['user', 'addresses' => fn ($q) => $q->where('tenant_id', $tenantId)->where('type', 'shipping')])->first();
+    }
+
+    public function shipmentStatuses(int $tenantId, int $orderId): array
+    {
+        return \Modules\Shipping\App\Models\Shipment::query()->where('tenant_id', $tenantId)->where('order_id', $orderId)
+            ->orderBy('id')->get(['status', 'updated_at'])->map(fn ($s) => [
+                'status' => $s->status->label(), 'updated_at' => $s->updated_at?->toAtomString(),
+            ])->all();
+    }
+
     public function resolve(string $token, int $tenantId): ?GuestShoppingSession
     {
         return $this->model->newQuery()->where('tenant_id', $tenantId)

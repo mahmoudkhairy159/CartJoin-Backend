@@ -6,6 +6,8 @@ namespace Modules\Payment\App\Models;
 
 use EloquentFilter\Filterable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\MassPrunable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Modules\Payment\App\Filters\PaymentEventFilter;
@@ -14,7 +16,7 @@ use Modules\Tenant\App\Models\Tenant;
 class PaymentEvent extends Model
 {
     use Filterable,
-        HasFactory;
+        HasFactory, MassPrunable;
 
     public const UPDATED_AT = null;
 
@@ -37,6 +39,13 @@ class PaymentEvent extends Model
         'processed_at' => 'datetime',
         'created_at' => 'datetime',
     ];
+
+    public function prunable(): Builder
+    {
+        return self::query()->whereNull('tenant_id')->where('processed', 0)
+            ->where('idempotency_key', 'like', 'orphan:%')
+            ->where('created_at', '<', now()->subDays((int) config('payment.orphan_retention_days', 7)));
+    }
 
     public function modelFilter(): string
     {

@@ -4,10 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Commission\App\Enums;
 
-/**
- * Backs the existing MySQL ENUM commission_rules.type column (no schema
- * change — see research.md R9).
- */
+/** Wire and domain names. CommissionRuleTypeCode maps these names to numeric storage. */
 enum CommissionRuleType: string
 {
     case PERCENTAGE = 'percentage';

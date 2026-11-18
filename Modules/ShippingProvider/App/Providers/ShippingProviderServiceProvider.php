@@ -2,10 +2,13 @@
 
 declare(strict_types=1);
 
+declare(strict_types=1);
+
 namespace Modules\ShippingProvider\App\Providers;
 
 use Illuminate\Support\Facades\Blade;
 use Illuminate\Support\ServiceProvider;
+use Modules\Shipping\App\Contracts\CarrierBookingEvidenceInterface;
 use Modules\ShippingProvider\App\Carriers\ManualCarrier;
 use Modules\ShippingProvider\App\Carriers\TestCarrier;
 use Modules\ShippingProvider\App\Contracts\CarrierInterface;
@@ -14,6 +17,7 @@ use Modules\ShippingProvider\App\Contracts\ShipmentLabelServiceInterface;
 use Modules\ShippingProvider\App\Contracts\ShipmentTrackingServiceInterface;
 use Modules\ShippingProvider\App\Contracts\ShippingProviderServiceInterface;
 use Modules\ShippingProvider\App\Contracts\ShippingWebhookServiceInterface;
+use Modules\ShippingProvider\App\Repositories\CarrierBookingEvidenceRepository;
 use Modules\ShippingProvider\App\Services\ProviderRateQuoteService;
 use Modules\ShippingProvider\App\Services\ShipmentLabelService;
 use Modules\ShippingProvider\App\Services\ShipmentTrackingService;
@@ -56,6 +60,8 @@ class ShippingProviderServiceProvider extends ServiceProvider
      */
     protected function registerServices(): void
     {
+        $this->app->bind(CarrierBookingEvidenceInterface::class,
+            CarrierBookingEvidenceRepository::class);
         $this->app->bind(ShippingProviderServiceInterface::class, ShippingProviderService::class);
         $this->app->bind(ProviderRateQuoteServiceInterface::class, ProviderRateQuoteService::class);
         $this->app->bind(ShipmentLabelServiceInterface::class, ShipmentLabelService::class);

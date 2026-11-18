@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Modules\Reports\App\Providers;
 
 use App\Jobs\Tenancy\FanOutTenantsJob;

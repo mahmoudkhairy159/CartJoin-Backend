@@ -54,6 +54,13 @@ class InventoryBalance extends Model
             && $this->available <= $this->low_stock_threshold;
     }
 
+    public function scopeAtCheckoutLocation(\Illuminate\Database\Eloquent\Builder $query): \Illuminate\Database\Eloquent\Builder
+    {
+        return $query->where('location_id', fn ($locations) => $locations->select('id')->from('inventory_locations')
+            ->whereColumn('inventory_locations.tenant_id', 'inventory_balances.tenant_id')
+            ->where('is_active', 1)->orderBy('id')->limit(1));
+    }
+
     public function modelFilter(): string
     {
         return $this->provideFilter(InventoryBalanceFilter::class);

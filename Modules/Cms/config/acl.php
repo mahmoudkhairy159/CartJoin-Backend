@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 /*
  * Platform Admin permission keys for the Cms module (REQ-043-006).
  *

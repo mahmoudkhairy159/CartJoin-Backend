@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Modules\BaseModule\App\Providers;
 
 use Illuminate\Console\Scheduling\Schedule;

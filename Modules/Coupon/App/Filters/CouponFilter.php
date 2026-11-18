@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Modules\Coupon\App\Filters;
 
 use EloquentFilter\ModelFilter;
+use Modules\Coupon\App\Enums\CouponTypeCode;
 
 class CouponFilter extends ModelFilter
 {
@@ -23,7 +24,7 @@ class CouponFilter extends ModelFilter
 
     public function type($type): static
     {
-        return $this->where('type', $type);
+        return $this->where('type', CouponTypeCode::tryFromWire($type)?->value ?? 0);
     }
 
     public function tenantId($id): static

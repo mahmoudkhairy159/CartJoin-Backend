@@ -89,7 +89,7 @@ class SearchService implements SearchServiceInterface
     {
         $applied = [];
 
-        foreach (['categoryId', 'brandId'] as $key) {
+        foreach (['categoryId', 'brandId', 'vendorId', 'minRating', 'attributeValueId'] as $key) {
             if (isset($filters[$key]) && $filters[$key] !== '') {
                 $applied[$key] = (int) $filters[$key];
             }

@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Modules\Tax\App\Providers;
 
 use Modules\Tax\App\Contracts\TaxResolverInterface;

@@ -292,9 +292,7 @@ Runs the placement atomically, then payment outside the transaction:
    `CheckoutValidationException` with the cart's `issues` if not `ready`.
 3. **Address validation** — `shipping_address` required (with required sub-fields);
    `billing_address` optional, falls back to shipping.
-4. **Shipping cost** — `ShippingCalculatorServiceInterface::getAvailableMethods()`; matches
-   the chosen `shipping_method_id` to its rate. **Degrades to `0.00`** if Shipping is
-   unbound/no match. Computed once, cart-wide (not per vendor group).
+4. **Shipping cost** — the cart shipping estimator recalculates the selected method for the cart's weight, subtotal and destination. An unavailable selection returns 422. A calculator outage returns 503 before placement. A valid zero-priced quote is accepted. Clients may send `quoted_shipping_cost` to reject price changes for the same selected method. The cart-wide cost is allocated across vendor orders.
 5. **Server-side cart-wide totals (bcmath)** — recomputes subtotal/discount/tax/shipping/grand
    from cart items + cart coupon; **discards any client-submitted totals**; per-unit
    cart figures are multiplied by quantity; negatives clamped. Loyalty's active cart
@@ -451,7 +449,7 @@ same as before the move.
 `errors.idempotency_key` if missing). `201` fresh / `200` replay; response
 `data = {invoice: InvoiceResource, payment: {status, redirect_url,
 gateway_reference}|null}`. Request body (`CheckoutRequest`):
-`shipping_method_id` (nullable integer), `payment_method` (nullable string ≤ 50 —
+`shipping_method_id` (required integer), `payment_method` (nullable string ≤ 50 —
 gateway provider key, e.g. `cod`), `shipping_address` (required array:
 `first_name`, `last_name`, `address_line_1`, `city`, `country` required; `phone`,
 `address_line_2`, `state`, `postal_code` optional), `billing_address` (optional,

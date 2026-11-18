@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Modules\Pricing\App\resources\Vendor\ProductPrice;
 
 use Illuminate\Http\Resources\Json\JsonResource;

@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Modules\Product\App\resources\Tenant\AttributeGroup;
 
 use Illuminate\Http\Resources\Json\JsonResource;

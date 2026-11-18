@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 use Illuminate\Support\Facades\Route;
 use Modules\Invoice\App\Http\Controllers\Admin\InvoiceController;
 use Modules\Invoice\App\Http\Controllers\Admin\InvoiceSequenceController;

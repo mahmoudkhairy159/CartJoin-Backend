@@ -59,24 +59,37 @@ class AuthService implements AuthServiceInterface
      */
     public function login(array $credentials): array
     {
+        try {
+            $tenant = $this->tenantResolver->resolveTenant(request());
+        } catch (TenantNotResolvable) {
+            throw new Exception(__('auth::app.user.login.invalid_credentials'), 401);
+        }
+
+        $user = $this->verifyCredentials($credentials);
+        app(TenantContextInterface::class)->run($tenant, Surface::CUSTOMER, Origin::STOREFRONT_ADDRESS,
+            fn () => app(TenantCustomerServiceInterface::class)->ensureRelationship($user));
+        $user->load('tenant');
+
+        return $this->issueSession($user);
+    }
+
+    public function loginToPlatform(array $credentials): array
+    {
+        return $this->issueSession($this->verifyCredentials($credentials));
+    }
+
+    private function verifyCredentials(array $credentials): User
+    {
         $identity = (string) ($credentials['identity'] ?? '');
         $normalizedPhone = PhoneNormalizer::normalizePhone($identity);
         $phoneLoginEnabled = CoreConfigValue::bool('auth_user_phone_login_enabled', (bool) config('user_auth.user.phone_login_enabled', true));
         $dualLoginEnabled = CoreConfigValue::bool('auth_user_dual_login_enabled', (bool) config('user_auth.user.dual_login_enabled', true));
 
-        try {
-            $tenant = $this->tenantResolver->resolveTenant(request());
-            $tenantId = (int) $tenant->getKey();
-        } catch (TenantNotResolvable) {
-            throw new Exception(__('auth::app.user.login.invalid_credentials'), 401);
-        }
-
         $lookupIdentity = $normalizedPhone ?? $identity;
-        $user = $this->userRepository->findByIdentity($lookupIdentity, $tenantId);
+        $user = $this->userRepository->findByIdentity($lookupIdentity);
 
         if ($user) {
             $this->validateUserForLogin($user);
-            $user->load('tenant');
         }
 
         if (! $user || $user->is_guest) {
@@ -97,8 +110,12 @@ class AuthService implements AuthServiceInterface
         if ($user->must_change_password) {
             throw new Exception(__('auth::app.user.login.password_setup_required'), 428);
         }
-        app(TenantContextInterface::class)->run($tenant, Surface::CUSTOMER, Origin::STOREFRONT_ADDRESS,
-            fn () => app(TenantCustomerServiceInterface::class)->ensureRelationship($user));
+
+        return $user;
+    }
+
+    private function issueSession(User $user): array
+    {
         $jwtToken = Auth::guard($this->guard)->login($user);
 
         // Persist success-side counters only after every post-auth gate

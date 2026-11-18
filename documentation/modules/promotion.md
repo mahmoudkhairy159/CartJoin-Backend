@@ -2,7 +2,7 @@
 
 > **Project Context Note:** This project is a Laravel Modular Monolith Multitenancy E-commerce Marketplace using a Single Shared Database. Vendor admins have their own guard and can manage only their assigned vendor and tenant data. Vendors and vendor admins can belong to multiple tenants. All architecture, workflows, permissions, and module planning must respect these relationships and enforce strict tenant isolation.
 
-> **Status:** Scaffolded — module folder exists; routes/controllers are stubs. See the [Module Status Matrix](../README.md#module-status-matrix).
+> **Status:** Implemented tenant CRUD, activation, product targeting and line discounts. See the [Module Status Matrix](../README.md#module-status-matrix).
 
 **Namespace**: `Modules\Promotion`
 **Guards**: `auth:admin-api`, `auth:tenant-api`, public
@@ -32,7 +32,7 @@ Plans automatic promotions beyond coupon codes: buy X get Y, bundle discounts, t
 | `tenant_id` | bigint unsigned | FK → tenants, cascade |
 | `name` | varchar | — |
 | `type` | varchar | — |
-| `status` | enum(draft, active, ended, cancelled) | default `draft` |
+| `status` | unsigned tinyint (1 draft, 2 active, 3 ended, 4 cancelled) | default `draft` |
 | `starts_at` | timestamp | nullable |
 | `ends_at` | timestamp | nullable |
 | `priority` | integer | default `0` |
@@ -52,7 +52,8 @@ Indexes: `INDEX(tenant_id, status)`
 | `id` | bigint unsigned | PK |
 | `tenant_id` | bigint unsigned | FK → tenants, cascade |
 | `promotion_id` | bigint unsigned | FK → promotions, cascade |
-| `condition_type` | varchar | — |
+| `condition_type` | varchar | API spelling |
+| `condition_kind` | unsigned tinyint | Product 1, cart threshold 2, category 3, custom 255 |
 | `payload_json` | json | nullable |
 | `created_at` | timestamp | — |
 | `updated_at` | timestamp | — |
@@ -68,7 +69,8 @@ Indexes: `INDEX(promotion_id)`
 | `id` | bigint unsigned | PK |
 | `tenant_id` | bigint unsigned | FK → tenants, cascade |
 | `promotion_id` | bigint unsigned | FK → promotions, cascade |
-| `reward_type` | varchar | — |
+| `reward_type` | varchar | API spelling |
+| `reward_kind` | unsigned tinyint | Percentage 1, fixed 2, shipping 3, custom 255 |
 | `payload_json` | json | nullable |
 | `created_at` | timestamp | — |
 | `updated_at` | timestamp | — |
@@ -94,47 +96,24 @@ Indexes: `INDEX(tenant_id, promotion_id)`, `INDEX(promotion_id, user_id)`
 
 ---
 
-## Example Promotion Types
+## Rule and reward contracts
 
-| Type | `condition_type` | `reward_type` |
-|---|---|---|
-| Buy X Get Y | `min_quantity_of_product` | `free_item` |
-| Spend & Save | `min_cart_subtotal` | `percentage_off_cart` |
-| Free Gift | `min_cart_subtotal` | `free_gift_item` |
-| Category Discount | `category_in_cart` | `percentage_off_category_items` |
+The tenant API preserves the submitted type strings and payload JSON. The database stores a matching numeric discriminator. Null discriminators from older writers are resolved from the original strings.
 
-## Key Workflows
+| Type | Payload | Effect on a product line |
+| --- | --- | --- |
+| `product` | Positive `product_id` or list `product_ids` | Matches any listed product |
+| `category_in` | Positive IDs in `categories` | Stored, requires category context |
+| `cart_total_above` | Positive `threshold` or `amount` | Stored, requires basket context |
+| `percentage`, `percentage_off` | `value` or `percent`, greater than zero and at most 100 | Reduces running gross |
+| `fixed`, `fixed_amount_off`, `fixed_off` | Positive `amount` or `value`, optionally `currency` | Capped at the available gross in matching currency |
+| `free_shipping` or custom names | Existing payload | No line price adjustment |
 
-1. **Evaluation** — `PromotionEvaluatorService::evaluate(CartContext)` runs
-   after coupon application and before tax in the Pricing resolution order
-   (step 4). It loads all `active` promotions for the tenant ordered by
-   `priority`, tests each `PromotionRule` against the cart, and applies the
-   first (or all, per stacking policy) matching `PromotionReward`.
-2. **Redemption tracking** — on order confirmation, a `PromotionRedemption`
-   row is written per applied promotion so per-user/per-promotion usage
-   limits (if configured) can be enforced on future carts.
-3. **Campaign lifecycle** — tenant admin creates a promotion in `draft`,
-   activates it (validated against overlapping exclusive promotions in the
-   same window), and it auto-transitions to `ended` via a scheduled job when
-   `ends_at` passes.
+Price resolution selects the highest priority active promotion in its time window and breaks ties by newest ID. A line can qualify when there are no rules or its product matches one of the product rules. Cart, category and unknown conditions make the promotion ineligible for a line quote. The first reward by ID controls the adjustment. Values allow up to two decimal places.
 
-## API Endpoints (planned)
+## Tenant endpoints
 
-```
-GET|POST        /api/tenant/v1/promotions              tenantPermission:promotions.manage
-PUT|DELETE      /api/tenant/v1/promotions/{id}
-POST            /api/tenant/v1/promotions/{id}/activate
-GET             /api/tenant/v1/promotions/{id}/preview  ?cart_id= — dry-run against a real cart
-GET             /api/tenant/v1/promotions/{id}/performance  redemption count, discount total
-```
-
-## Rules
-
-- Promotion eligibility is evaluated server-side during cart pricing and checkout.
-- Tenant admins cannot create overlapping exclusive promotions with the same priority window.
-- Vendor-funded promotions include vendor approval and commission impact rules.
-- Coupon, flash sale, loyalty, and promotion stacking is explicit per tenant setting.
-- A promotion evaluated at cart time is re-validated at checkout (same rule as Coupon) — a cart-time-eligible promotion is not guaranteed to still apply if cart contents or dates changed.
+`/api/tenant/v1/promotions` supports listing, detail, creation, update and deletion with tenant permissions. Create a draft, then submit `POST /api/tenant/v1/promotions/{id}/activate` to validate overlap and activate it. The server checks the active window again when quoting.
 
 ## Dependencies
 
@@ -148,7 +127,7 @@ GET             /api/tenant/v1/promotions/{id}/performance  redemption count, di
 
 ---
 
-## Promotion — Business Feature Brief
+## Roadmap business feature brief
 
 ### Problem & outcome
 

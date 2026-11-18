@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace Modules\Commission\App\Filters;
 
 use EloquentFilter\ModelFilter;
+use Modules\Commission\App\Enums\CommissionRuleStatusCode;
+use Modules\Commission\App\Enums\CommissionRuleTypeCode;
 
 class CommissionRuleFilter extends ModelFilter
 {
@@ -13,7 +15,8 @@ class CommissionRuleFilter extends ModelFilter
     public function search($search): static
     {
         return $this->where(function ($q) use ($search) {
-            $q->whereLike('type', "%$search%")
+            $types = array_filter(CommissionRuleTypeCode::cases(), fn ($type) => str_contains($type->wireName(), strtolower((string) $search)));
+            $q->whereIn('type', array_column($types, 'value'))
                 ->orWhereHas('tenant', function ($q) use ($search) {
                     $q->whereTranslationLike('name', "%$search%")
                         ->orWhereLike('code', "%$search%");
@@ -23,7 +26,7 @@ class CommissionRuleFilter extends ModelFilter
 
     public function status($status)
     {
-        return $this->where('status', $status);
+        return $this->where('status', CommissionRuleStatusCode::tryFromWire($status)?->value ?? 0);
     }
 
     public function tenantId($id)
@@ -48,7 +51,7 @@ class CommissionRuleFilter extends ModelFilter
 
     public function type($type)
     {
-        return $this->where('type', $type);
+        return $this->where('type', CommissionRuleTypeCode::tryFromWire($type)?->value ?? 0);
     }
 
     public function priority($priority)

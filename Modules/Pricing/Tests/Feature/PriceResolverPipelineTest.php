@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Modules\Pricing\Tests\Feature;
 
 use Modules\FlashSale\App\Enums\FlashSaleStatus;

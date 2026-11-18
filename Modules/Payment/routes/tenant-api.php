@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 use Illuminate\Support\Facades\Route;
 use Modules\Payment\App\Http\Controllers\Tenant\PaymentController;
 use Modules\Payment\App\Http\Controllers\Tenant\PaymentGatewayController;

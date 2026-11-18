@@ -9,6 +9,11 @@ use RuntimeException;
 
 class InvalidOrderStatusTransitionException extends RuntimeException
 {
+    public function render(): \Illuminate\Http\JsonResponse
+    {
+        return response()->json(['success' => false, 'statusCode' => 422, 'message' => $this->getMessage()], 422);
+    }
+
     public function __construct(
         OrderStatus $from,
         OrderStatus $to,

@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Modules\Category\App\Providers;
 
 use Modules\Category\App\Contracts\CategoryServiceInterface;

@@ -19,6 +19,10 @@
 > FCM token, and soft-delete self-service — see the Feature Parity table below.
 
 
+## Platform customer sessions
+
+The global platform accepts phone, username or email and password through POST /api/platform/v1/customer/login. It uses the customer credential verifier, account lockout, password setup, account status and JWT version controls. Login creates no store relationship. Authenticated GET and DELETE /api/platform/v1/customer/session return the display name and sign out respectively. Storefront requests still resolve and authorize their own tenant. The platform keeps its bearer token in same-origin tab storage.
+
 ## Central customer cutover — 17 November 2026
 
 Customer identity is global: one credential account works across eligible storefronts. `users.tenant_id` is immutable nullable first-registration attribution only; origin deletion sets it null and preserves the account. Never use signup origin for commerce scope. The global customer JWT identifies the person; every private request independently validates its trusted storefront and local relationship. Missing/conflicting context and local denial return 404. Automatic cross-domain browser SSO is not implemented.

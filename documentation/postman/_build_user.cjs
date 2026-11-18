@@ -75,6 +75,15 @@ const collection = {
   },
   auth: { type: 'bearer', bearer: [{ key: 'token', value: '{{userToken}}', type: 'string' }] },
   item: [
+    folder('Storefront discovery and repeat purchases', [
+      item('Facets and display-price limits', req('GET', 'storefront/facets', {query: [['categoryId', '1', true], ['minRating', '4', true], ['currency_id', '1', true]]})),
+      item('Stock watch status', req('GET', 'storefront/stock-watches/:variant', {v: {variant: '1'}})),
+      item('Subscribe to restock inbox alert', req('PUT', 'storefront/stock-watches/:variant', {v: {variant: '1'}})),
+      item('Cancel restock inbox alert', req('DELETE', 'storefront/stock-watches/:variant', {v: {variant: '1'}})),
+      item('Repeat a seller order', req('PUT', 'cart/from-orders/:orderId', {v: {orderId: '1'}})),
+      item('Request guest tracking proof', req('POST', 'guest/tracking/request', {body: {order_number: '{{orderNumber}}', phone: '{{purchasePhone}}'}})),
+      item('Read guest shipment statuses', req('POST', 'guest/tracking', {body: {order_number: '{{orderNumber}}', phone: '{{purchasePhone}}', code: '{{guestTrackingCode}}'}})),
+    ], 'Use the store host or X-Tenant-ID. Stock watch and repeat order require buyer authentication. Enter the one-time tracking code locally.'),
     folder('Auth', [
       item('Login', req('POST', 'auth/login', { body: { identity: '{{userEmail}}', password: '{{userPassword}}' } })),
       item('Refresh Token', req('POST', 'auth/token/refresh')),
@@ -257,7 +266,7 @@ const collection = {
       'On success the cart is emptied; a later cancellation of a PAID child order auto-initiates',
       'a refund (see Refunds folder).',
       '',
-      'CheckoutRequest: shipping_method_id (nullable int), payment_method (nullable string <= 50 —',
+      'CheckoutRequest: shipping_method_id (required, currently available method ID), payment_method (nullable string <= 50 —',
       'gateway provider key: cod | bank_transfer | paymob; omit for the tenant\'s default gateway),',
       'shipping_address (required object: first_name, last_name, phone?, address_line_1,',
       'address_line_2?, city, state?, country (ISO-2), postal_code?), billing_address (optional;',

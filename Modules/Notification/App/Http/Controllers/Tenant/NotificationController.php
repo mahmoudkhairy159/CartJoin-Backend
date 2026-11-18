@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Modules\Notification\App\Http\Controllers\Tenant;
 
 use Modules\Notification\App\Http\Controllers\BaseUserNotificationController;

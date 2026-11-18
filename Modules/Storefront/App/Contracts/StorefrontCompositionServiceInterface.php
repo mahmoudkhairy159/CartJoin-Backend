@@ -36,6 +36,8 @@ interface StorefrontCompositionServiceInterface
      * @param  array<string, mixed>  $filters
      * @return array<string, mixed>
      */
+    public function facets(int $tenantId, array $filters, int $currencyId = 0): array;
+
     public function productListing(array $filters, int $tenantId, string $locale, int $currencyId, int $perPage = 12): array;
 
     /**

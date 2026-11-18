@@ -3,6 +3,7 @@
 const fs = require('fs');
 const path = require('path');
 const productReview = require('./_product_review.cjs');
+const packing = require('./_packing.cjs');
 
 const JSON_HDR = { key: 'Accept', value: 'application/json' };
 const CT_HDR = { key: 'Content-Type', value: 'application/json' };
@@ -749,6 +750,7 @@ const collection = {
       '5 = Restocked, 6 = Refunded, 7 = Exchanged. refundMethod (ReturnRefundMethod): 1 = original',
       'payment, 2 = store credit, 3 = exchange. Show eager-loads items, shipments, statusHistory.'
     ].join('\n')),
+    packing({ folder, item, req }, 'admin'),
     folder('Shipments (cross-tenant oversight)', [
       item('List Shipments', req('GET', 'shipments', { query: [['search', '', true], ['status', '', true], ['tenantId', '', true], ['orderId', '', true], ['vendorId', '', true], ['dateRange', '', true], ['per_page', '15', true]] })),
       item('Show Shipment', req('GET', 'shipments/:shipment', { v: { shipment: '1' } }))

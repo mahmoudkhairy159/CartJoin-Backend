@@ -1,6 +1,6 @@
 // Cross-checks every URL in the 4 Postman collections against the real app routes.
 // Usage:
-//   php artisan route:list --json > _routes_check.json
+//   php artisan route:list --json > documentation/postman/_routes_check.json
 //   node documentation/postman/_verify_routes.cjs
 //   rm documentation/postman/_routes_check.json   (temp file; gitignored)
 const fs = require('fs');
@@ -46,4 +46,5 @@ if (problems === 0) {
 } else {
   console.log(`FAIL: ${problems} URL(s) do not match real routes:`);
   missing.forEach((m) => console.log('  ' + m));
+  process.exitCode = 1;
 }

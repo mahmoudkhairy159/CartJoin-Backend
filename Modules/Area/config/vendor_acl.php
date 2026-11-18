@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 // REQ-023-003: vendor-surface permission catalog for the Area module.
 //
 // Constitution Principle IV (Layered Guards and RBAC) requires every module

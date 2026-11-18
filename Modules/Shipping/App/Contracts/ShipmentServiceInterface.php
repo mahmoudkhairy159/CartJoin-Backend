@@ -17,6 +17,8 @@ interface ShipmentServiceInterface extends BaseServiceInterface
 
     public function findOneForTenant(int $tenantId, int $id): Shipment;
 
+    public function createForTenant(int $tenantId, array $data): Shipment;
+
     public function updateForTenant(int $tenantId, int $id, array $data): Shipment;
 
     public function addTracking(int $tenantId, int $shipmentId, array $data): Shipment;

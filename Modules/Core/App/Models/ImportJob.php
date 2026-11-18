@@ -8,6 +8,8 @@ use App\Models\Concerns\BelongsToCurrentTenant;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\MorphTo;
+use Modules\Core\App\Casts\IntegerEnumName;
+use Modules\Core\App\Enums\ImportJobStatus;
 
 final class ImportJob extends Model
 {
@@ -19,6 +21,8 @@ final class ImportJob extends Model
     ];
 
     protected $casts = [
+        'status' => IntegerEnumName::class.':'.ImportJobStatus::class,
+
         'total_rows' => 'integer',
         'processed_rows' => 'integer',
         'error_count' => 'integer',

@@ -46,8 +46,10 @@ class ShipmentLabelService extends BaseService implements ShipmentLabelServiceIn
         if ($vendorId !== null) {
             $this->ensureVendorApproved($tenantId, $vendorId);
             $this->ensureVendorOwnsShipment($tenantId, $vendorId, $shipmentId);
-        } else {
-            $this->labelRepository->findShipment($tenantId, $shipmentId);
+        }
+        $shipment = $this->labelRepository->findShipment($tenantId, $shipmentId);
+        if ($shipment->voided_at !== null) {
+            return collect();
         }
 
         return $this->labelRepository->availableProviders($tenantId, $vendorId !== null)

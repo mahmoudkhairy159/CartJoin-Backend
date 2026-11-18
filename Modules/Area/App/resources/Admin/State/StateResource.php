@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Modules\Area\App\resources\Admin\State;
 
 use Illuminate\Http\Resources\Json\JsonResource;

@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Modules\Tax\App\resources\User\Tax;
 
 use Illuminate\Contracts\Support\Arrayable;

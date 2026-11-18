@@ -19,6 +19,7 @@ use Modules\Seo\App\Enums\SeoEntityType;
 use Modules\Storefront\App\Contracts\StorefrontCompositionServiceInterface;
 use Modules\Storefront\App\Contracts\StorefrontSettingsServiceInterface;
 use Modules\Storefront\App\Models\StorefrontSettings;
+use Modules\Storefront\App\Support\CatalogCurrency;
 use Modules\Storefront\App\Support\StorefrontCacheKeys;
 use Throwable;
 
@@ -54,7 +55,7 @@ class StorefrontCompositionService implements StorefrontCompositionServiceInterf
         return $this->rememberForTenant(
             $tenantId,
             StorefrontCacheKeys::home($tenantId, $locale, $currencyId),
-            fn () => $this->composeHome($tenantId, $locale),
+            fn () => CatalogCurrency::resolve($currencyId)->present($this->composeHome($tenantId, $locale)),
         );
     }
 
@@ -63,8 +64,26 @@ class StorefrontCompositionService implements StorefrontCompositionServiceInterf
         return $this->rememberForTenant(
             $tenantId,
             StorefrontCacheKeys::product($tenantId, $locale, $currencyId, $slug),
-            fn () => $this->composeProductDetail($slug, $tenantId),
+            fn () => CatalogCurrency::resolve($currencyId)->present($this->composeProductDetail($slug, $tenantId)),
         );
+    }
+
+    public function facets(int $tenantId, array $filters, int $currencyId = 0): array
+    {
+        $products = Product::query()->where('tenant_id', $tenantId)->published()->filter($filters)->select('products.id');
+        $variants = \Modules\Product\App\Models\ProductVariant::query()->where('tenant_id', $tenantId)
+            ->whereIn('product_id', $products)->where('is_active', 1)->where('price', '>', 0);
+        $range = (clone $variants)->selectRaw('MIN(price) AS min_price, MAX(price) AS max_price')->first();
+        $counts = (clone $variants)->join('product_variant_attributes AS pva', 'pva.variant_id', '=', 'product_variants.id')
+            ->groupBy('pva.attribute_value_id')->selectRaw('pva.attribute_value_id, COUNT(DISTINCT product_variants.product_id) AS count')
+            ->pluck('count', 'attribute_value_id');
+        $attributes = \Modules\Product\App\Models\AttributeValue::with(['translations', 'attribute.translations'])
+            ->whereIn('id', $counts->keys())->orderBy('attribute_id')->orderBy('sort_order')->get()->map(fn ($v) => [
+                'id' => $v->id, 'label' => trim($v->attribute?->name.' '.$v->label.' '.$v->value), 'count' => $counts[$v->id],
+            ]);
+
+        $currency = CatalogCurrency::resolve($currencyId);
+        return ['attributes' => $attributes, 'min_price' => $currency->price($range?->min_price), 'max_price' => $currency->price($range?->max_price), 'currency' => $currency->code];
     }
 
     public function productListing(array $filters, int $tenantId, string $locale, int $currencyId, int $perPage = 12): array
@@ -75,12 +94,15 @@ class StorefrontCompositionService implements StorefrontCompositionServiceInterf
             'published' => true,
         ]);
 
-        $key = StorefrontCacheKeys::listing($tenantId, $locale, $currencyId, StorefrontCacheKeys::filterHash($filters));
+        $key = StorefrontCacheKeys::listing($tenantId, $locale, $currencyId, StorefrontCacheKeys::filterHash([...$filters, 'page' => max(1, (int) request()->input('page', 1)), 'per_page' => $perPage]));
 
         return $this->rememberForTenant(
             $tenantId,
             $key,
-            fn () => $this->composeProductListing($filters, $tenantId, $perPage),
+            function () use ($filters, $tenantId, $perPage, $currencyId) {
+                $currency = CatalogCurrency::resolve($currencyId);
+                return $currency->present($this->composeProductListing($currency->bounds($filters), $tenantId, $perPage));
+            },
         );
     }
 
@@ -195,25 +217,13 @@ class StorefrontCompositionService implements StorefrontCompositionServiceInterf
 
         $productId = (int) $product->id;
 
-        // Stock badge per variant — fail-open when no balance row exists.
-        $stockStatus = 'unknown';
-        foreach ($product->variants as $variant) {
-            try {
-                $balance = $this->inventoryService->getBalance((int) $variant->id, $tenantId);
-                if ($balance !== null && ($balance->on_hand - $balance->reserved) > 0) {
-                    $stockStatus = 'in_stock';
-                    break;
-                }
-                if ($balance !== null) {
-                    $stockStatus = 'out_of_stock';
-                }
-            } catch (Throwable) {
-                // Inventory unbound / lookup failure — leave fail-open.
-            }
-        }
+        $balances = \Modules\Inventory\App\Models\InventoryBalance::query()->atCheckoutLocation()
+            ->where('tenant_id', $tenantId)->whereIn('variant_id', $product->variants->modelKeys())->get()->keyBy('variant_id');
+        $available = $balances->map(fn ($balance) => max(0, $balance->available))->all();
+        $stockStatus = ! $available ? 'unknown' : (max($available) > 0 ? 'in_stock' : 'out_of_stock');
 
         return [
-            'product' => $this->serializeProduct($product, $stockStatus),
+            'product' => $this->serializeProduct($product, $stockStatus, $available),
             'rating_summary' => $this->ratingSummary($tenantId, $productId),
             'related_products' => $this->relatedProducts($productId, $tenantId),
             'seo' => $this->productSeo($product, $tenantId),
@@ -368,13 +378,13 @@ class StorefrontCompositionService implements StorefrontCompositionServiceInterf
      *
      * @return array<string, mixed>
      */
-    protected function serializeProduct(Product $product, ?string $stockStatus = null): array
+    protected function serializeProduct(Product $product, ?string $stockStatus = null, array $available = []): array
     {
         $translation = $product->translation?->toArray() ?? $product->translations->first()?->toArray() ?? [];
 
         return [
             'id' => $product->id,
-            'slug' => $product->slug,
+            'slug' => $translation['slug'] ?? $product->slug,
             'sku' => $product->sku,
             'name' => $translation['name'] ?? null,
             'description' => $translation['description'] ?? null,
@@ -392,6 +402,10 @@ class StorefrontCompositionService implements StorefrontCompositionServiceInterf
                 'price' => $v->price,
                 'compare_at_price' => $v->compare_at_price,
                 'is_active' => (bool) $v->is_active,
+                'quantity_available' => $available[$v->id] ?? null,
+                'attribute_values' => $v->relationLoaded('attributeValues') ? $v->attributeValues->map(fn ($attr) => [
+                    'label' => $attr->label, 'value' => $attr->value, 'color_hex' => $attr->color_hex,
+                ])->values() : [],
             ])->values(),
             'stock_status' => $stockStatus,
         ];
@@ -455,7 +469,8 @@ class StorefrontCompositionService implements StorefrontCompositionServiceInterf
             'title' => $meta['title'] ?? null,
             'description' => $meta['description'] ?? null,
             'canonical_url' => $meta['canonical_url'] ?? null,
-            'og_image' => $meta['og_image'] ?? null,
+            'og_image' => $meta['og_image_url'] ?? $meta['og_image'] ?? null,
+            'noindex' => (bool) ($meta['noindex'] ?? false),
             'json_ld' => $jsonLd,
         ];
     }

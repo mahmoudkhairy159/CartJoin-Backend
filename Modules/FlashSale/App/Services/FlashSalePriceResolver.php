@@ -35,7 +35,7 @@ class FlashSalePriceResolver implements FlashSalePriceResolverInterface
         }
 
         return new FlashSalePrice(
-            salePrice: (float) $row->sale_price,
+            salePrice: (string) $row->sale_price,
             flashSaleId: $row->flash_sale_id,
             flashSaleProductId: $row->id,
         );

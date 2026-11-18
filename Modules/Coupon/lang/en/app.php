@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 return [
     'coupons' => [
         'created-successfully' => 'Coupon created successfully.',

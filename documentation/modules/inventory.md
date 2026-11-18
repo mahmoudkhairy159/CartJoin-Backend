@@ -1,5 +1,10 @@
 ﻿# Inventory Module
 
+## November 2026 operating rules
+
+Order settlement counts confirmed units by variant, confirms active holds and reserves missing units after expiry. A replay preserves confirmed movements. Insufficient stock rolls back the child settlement and holds it for review.
+
+
 > **Project Context Note:** This project is a Laravel Modular Monolith Multitenancy E-commerce Marketplace using a Single Shared Database. Vendor admins have their own guard and can manage only their assigned vendor and tenant data. Vendors and vendor admins can belong to multiple tenants. All architecture, workflows, permissions, and module planning must respect these relationships and enforce strict tenant isolation.
 
 > **Status:** Implemented — atomic reservation engine, Admin/Tenant/Vendor surfaces, scheduled expiry sweep, and domain events/listeners are all in place. See the [Module Status Matrix](../README.md#module-status-matrix).

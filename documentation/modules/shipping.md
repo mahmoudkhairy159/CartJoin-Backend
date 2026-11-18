@@ -1,5 +1,10 @@
 ﻿# Shipping Module
 
+## November 2026 operating rules
+
+Checkout requires an available shipping_method_id and validates its cost using the cart shipping estimator. A stale selection returns 422. A quote-service error returns 503 before invoice creation. A valid zero-priced method still succeeds.
+
+
 > **Project Context Note:** This project is a Laravel Modular Monolith Multitenancy E-commerce Marketplace using a Single Shared Database. Vendor admins have their own guard and can manage only their assigned vendor and tenant data. Vendors and vendor admins can belong to multiple tenants. All architecture, workflows, permissions, and module planning must respect these relationships and enforce strict tenant isolation.
 
 > **Status:** Implemented (Feature 021) — zones/methods/rates CRUD, rate calculator bound to Cart's ShippingEstimatorInterface, shipment lifecycle with vendor sub-order fulfillment, polymorphic Area linkage, enum-backed types, translatable names. See the [Module Status Matrix](../README.md#module-status-matrix).

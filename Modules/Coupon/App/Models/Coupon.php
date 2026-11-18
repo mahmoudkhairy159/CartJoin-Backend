@@ -15,7 +15,9 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Modules\Category\App\Models\Category;
+use Modules\Core\App\Casts\IntegerEnumName;
 use Modules\Core\App\Traits\TracksUserActionsTrait;
+use Modules\Coupon\App\Enums\CouponTypeCode;
 use Modules\Coupon\App\Filters\CouponFilter;
 use Modules\Currency\App\Models\Currency;
 use Modules\Product\App\Models\Product;
@@ -63,6 +65,7 @@ class Coupon extends Model implements TranslatableContract
     ];
 
     protected $casts = [
+        'type' => IntegerEnumName::class.':'.CouponTypeCode::class,
         'value' => 'decimal:2',
         'min_order_amount' => 'decimal:2',
         'max_discount_amount' => 'decimal:2',

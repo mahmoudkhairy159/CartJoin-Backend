@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 return [
     'name' => 'Payment',
+    'orphan_retention_days' => 7,
     'test_adapter_enabled' => env('PAYMENT_TEST_ADAPTER_ENABLED', false),
 
     /*

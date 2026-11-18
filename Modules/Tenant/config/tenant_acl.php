@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 return [
     'my-tenant-management' => [
         'name' => 'tenant::app.tenant.my-tenant-management.my-tenant-management',

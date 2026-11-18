@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Modules\RecommendationEngine\App\Providers;
 
 use Modules\Product\App\Events\ProductPublished;

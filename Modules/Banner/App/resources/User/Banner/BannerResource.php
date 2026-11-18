@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Modules\Banner\App\resources\User\Banner;
 
 use Illuminate\Http\Resources\Json\JsonResource;

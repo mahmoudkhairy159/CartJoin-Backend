@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Modules\Notification\App\resources\Shared\Notification;
 
 use Illuminate\Http\Resources\Json\ResourceCollection;

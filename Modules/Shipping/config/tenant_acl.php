@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 /**
  * Tenant-admin ACL tree (tenant-api guard).
  *
@@ -41,9 +43,11 @@ return [
         'sort' => 37,
         'permissions' => [
             ['key' => 'shipments.show', 'name' => 'shipping::app.tenant.shipments.show'],
+            ['key' => 'shipments.create', 'name' => 'shipping::app.tenant.shipments.create'],
             ['key' => 'shipments.update', 'name' => 'shipping::app.tenant.shipments.update'],
             ['key' => 'shipments.tracking', 'name' => 'shipping::app.tenant.shipments.tracking'],
             ['key' => 'shipments.events', 'name' => 'shipping::app.tenant.shipments.events'],
+            ['key' => 'shipments.fulfillment', 'name' => 'shipping::app.fulfillment.permission'],
         ],
     ],
 ];

@@ -9,6 +9,7 @@ use Modules\Pricing\App\DTOs\PriceContext;
 use Modules\Pricing\App\DTOs\PriceQuote;
 use Modules\Product\App\Models\ProductVariant;
 use Modules\Promotion\App\Contracts\PromotionPriceResolverInterface;
+use Modules\Promotion\App\Enums\PromotionRewardKind;
 
 /**
  * Stage 4: apply automatic promotion adjustments.
@@ -113,18 +114,21 @@ class PromotionStage implements PriceStage
      */
     private function computeDiscount(Money $gross, string $type, array $payload, string $currency): Money
     {
-        // Convention: 'percentage' reward carries `value` as a percent (e.g. 10 = 10%).
-        if ($type === 'percentage' && isset($payload['value'])) {
-            $factor = bcdiv((string) $payload['value'], '100', 6);
-
-            return $gross->mul($factor, 2);
+        $kind = PromotionRewardKind::fromWire($type);
+        $value = $kind->discountValue($payload);
+        if ($value === null) {
+            return Money::zero($currency);
         }
 
-        // 'fixed' reward carries `amount` as a flat currency amount.
-        if ($type === 'fixed' && isset($payload['amount'])) {
-            return new Money((string) $payload['amount'], $currency);
+        if ($kind === PromotionRewardKind::Percentage) {
+            return $gross->mul(bcdiv($value, '100', 6), 2);
         }
 
-        return Money::zero($currency);
+        if (($payload['currency'] ?? $currency) !== $currency) {
+            return Money::zero($currency);
+        }
+        $discount = new Money($value, $currency);
+
+        return $discount->cmp($gross) > 0 ? $gross : $discount;
     }
 }

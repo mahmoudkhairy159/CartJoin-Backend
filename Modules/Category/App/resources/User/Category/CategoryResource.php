@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Modules\Category\App\resources\User\Category;
 
 use Modules\Category\App\resources\BaseCategoryResource;

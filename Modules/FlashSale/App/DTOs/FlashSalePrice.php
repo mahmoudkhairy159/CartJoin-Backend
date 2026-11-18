@@ -7,7 +7,7 @@ namespace Modules\FlashSale\App\DTOs;
 readonly class FlashSalePrice
 {
     public function __construct(
-        public float $salePrice,
+        public string $salePrice,
         public int $flashSaleId,
         public int $flashSaleProductId,
     ) {}

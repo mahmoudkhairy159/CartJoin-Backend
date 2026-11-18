@@ -10,6 +10,8 @@ use Modules\Refund\App\Models\Refund;
 
 interface RefundServiceInterface
 {
+    public function settledTotalForOrder(Order $order): string;
+
     /**
      * payment.amount − every headroom-reserving refund (pending,
      * manual_pending, succeeded) on that payment, clamped at zero.

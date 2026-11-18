@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 return [
     'countries' => [
         'name' => 'area::app.countries.countries',

@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Modules\Tax\App\resources\Tenant\Tax;
 
 use Illuminate\Http\Resources\Json\JsonResource;

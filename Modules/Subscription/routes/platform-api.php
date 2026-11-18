@@ -10,3 +10,5 @@ Route::prefix('api/platform/v1')->middleware(['api', 'throttle:60,1'])->name('pl
 });
 
 Route::post('api/platform/v1/merchant-applications', [ApplicationController::class, 'submit'])->middleware(['api', 'throttle:5,1'])->name('platform-api.merchant-applications.submit');
+
+Route::post('api/platform/v1/merchant-applications/status', [ApplicationController::class, 'status'])->middleware(['api', 'throttle:10,1'])->name('platform-api.merchant-applications.status');

@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Modules\Notification\App\Services\Drivers;
 
 use Illuminate\Support\Facades\DB;

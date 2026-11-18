@@ -103,6 +103,31 @@ class GuestShoppingTest extends TestCase
         $this->assertSame(1, User::query()->where('is_guest', 0)->count());
     }
 
+    public function test_tracking_requires_purchase_phone_and_single_use_proof_and_hides_personal_data(): void
+    {
+        [$tenant, $session] = $this->purchaseFixture();
+        $headers = ['X-Tenant-ID' => $tenant->id];
+        $orderId = \Illuminate\Support\Facades\DB::table('orders')->insertGetId([
+            'tenant_id' => $tenant->id, 'user_id' => $session->user_id, 'currency_id' => Currency::firstOrFail()->id,
+            'order_number' => 'TRACK-DEMO', 'is_guest_checkout' => 1, 'payable_total' => '10.00',
+        ]);
+        \Illuminate\Support\Facades\DB::table('order_addresses')->insert([
+            'order_id' => $orderId, 'tenant_id' => $tenant->id, 'type' => 'shipping', 'phone' => '01012345678',
+            'first_name' => 'Private', 'last_name' => 'Contact', 'address_line_1' => 'Private street',
+        ]);
+        $form = ['order_number' => 'TRACK-DEMO', 'phone' => '01012345678'];
+        $this->postJson('/api/user/v1/guest/tracking/request', ['order_number' => 'UNKNOWN', 'phone' => '01012345678'], $headers)->assertStatus(202);
+        $proof = app(OtpServiceInterface::class)->issueOtp((int) $session->user_id, OtpPurpose::GuestOrderTracking->value, '201012345678');
+        $form['code'] = $proof->code;
+        $path = '/api/user/v1/guest/tracking';
+        $this->postJson($path, $form, ['X-Tenant-ID' => Tenant::factory()->create()->id])->assertNotFound();
+        $this->postJson($path, [...$form, 'phone' => '01000000000'], $headers)->assertNotFound();
+        $response = $this->postJson($path, $form, $headers)->assertOk()->assertJsonPath('data.order_number', 'TRACK-DEMO');
+        $this->assertSame(['order_number', 'status', 'shipments'], array_keys($response->json('data')));
+        $this->travel(61)->seconds();
+        $this->postJson($path, $form, $headers)->assertNotFound();
+    }
+
     private function purchaseFixture(): array
     {
         $tenant = Tenant::factory()->create();

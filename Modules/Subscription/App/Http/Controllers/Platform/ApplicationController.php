@@ -7,11 +7,19 @@ namespace Modules\Subscription\App\Http\Controllers\Platform;
 use Illuminate\Http\JsonResponse;
 use Modules\Subscription\App\Contracts\MerchantOnboardingServiceInterface;
 use Modules\Subscription\App\Http\Controllers\BillingController;
+use Modules\Subscription\App\Http\Requests\ApplicationStatusRequest;
 use Modules\Subscription\App\Http\Requests\PublicApplicationRequest;
 
 final class ApplicationController extends BillingController
 {
     public function __construct(private readonly MerchantOnboardingServiceInterface $service) {}
+
+    public function status(ApplicationStatusRequest $request): JsonResponse
+    {
+        return $this->execute(fn () => ['status' => $this->service->lookupStatus(
+            $request->validated('reference'), $request->validated('phone'),
+        )])->header('Cache-Control', 'no-store');
+    }
 
     public function submit(PublicApplicationRequest $request): JsonResponse
     {

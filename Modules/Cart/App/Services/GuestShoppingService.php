@@ -91,6 +91,34 @@ class GuestShoppingService implements GuestShoppingServiceInterface
         ]);
     }
 
+    public function requestTrackingCode(int $tenantId, string $orderNumber, string $phone): void
+    {
+        abort_unless(CoreConfigValue::bool('auth_user_sms_otp_enabled', (bool) config('user_auth.user.sms_otp_enabled', true)), 503);
+        $order = $this->sessions->guestOrder($tenantId, $orderNumber);
+        $target = PhoneNormalizer::normalizePhone($phone);
+        if (! $order || ! $target || PhoneNormalizer::normalizePhone($order->addresses->first()?->phone) !== $target) {
+            return;
+        }
+        $issued = $this->otp->issueOtp((int) $order->user_id, OtpPurpose::GuestOrderTracking->value, $target);
+        if ($issued) {
+            $order->user->notify(new SendUserOtpNotification($issued->code, $target, $issued->validForMinutes));
+        }
+    }
+
+    public function trackOrder(int $tenantId, string $orderNumber, string $phone, string $code): array
+    {
+        $order = $this->sessions->guestOrder($tenantId, $orderNumber);
+        $target = PhoneNormalizer::normalizePhone($phone);
+        abort_unless($order && $target && PhoneNormalizer::normalizePhone($order->addresses->first()?->phone) === $target
+            && $this->otp->verifyOtp((int) $order->user_id, $code, OtpPurpose::GuestOrderTracking->value, $target), 404);
+
+        return [
+            'order_number' => $order->order_number,
+            'status' => $order->status->label(),
+            'shipments' => $this->sessions->shipmentStatuses($tenantId, (int) $order->id),
+        ];
+    }
+
     public function requestClaim(GuestShoppingSession $session): void
     {
         $phone = PhoneNormalizer::normalizePhone($session->user->guest_phone);

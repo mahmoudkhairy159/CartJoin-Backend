@@ -27,6 +27,9 @@ class SearchProductsRequest extends BaseFormRequest
         return [
             'q' => ['required', 'string', 'max:255'],
             'categoryId' => ['sometimes', 'integer'],
+            'minRating' => ['sometimes', 'integer', 'between:1,5'],
+            'attributeValueId' => ['sometimes', 'integer', 'min:1'],
+            'vendorId' => ['sometimes', 'integer', 'min:1'],
             'brandId' => ['sometimes', 'integer'],
             'minPrice' => ['sometimes', 'numeric', 'min:0'],
             'maxPrice' => ['sometimes', 'numeric', 'min:0'],

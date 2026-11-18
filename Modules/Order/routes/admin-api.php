@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 use Illuminate\Support\Facades\Route;
 use Modules\Order\App\Http\Controllers\Admin\OrderController;
 use Modules\Order\App\Http\Controllers\Admin\OrderItemController;

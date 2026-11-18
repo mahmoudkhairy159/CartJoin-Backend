@@ -27,6 +27,12 @@ final class MerchantApplicationRepository extends BaseRepository
         return $this->model->create($data);
     }
 
+    public function lookupStatus(string $reference, string $phone): int
+    {
+        return $this->model->newQuery()->where('reference', $reference)->where('phone', $phone)
+            ->firstOrFail(['status'])->status->value;
+    }
+
     public function applications(?int $status = null)
     {
         return $this->model->newQuery()->when($status, fn ($q) => $q->where('status', $status))->latest('id')->paginate(20);

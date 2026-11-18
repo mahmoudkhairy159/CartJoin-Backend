@@ -46,7 +46,7 @@ class PaymentResource extends JsonResource
             'refunded_amount' => (string) $this->refunded_amount,
             'paid_at' => $this->paid_at?->toIso8601String(),
             'refunded_at' => $this->refunded_at?->toIso8601String(),
-            'metadata' => $this->metadata,
+            'metadata' => $this->metadata === null ? null : \Illuminate\Support\Arr::except($this->metadata, ['redirect_url']),
             // proof_path is hidden on the model and never serialized as a URL.
             'has_proof' => ! empty($this->resource->getRawOriginal('proof_path')),
             // Embedded owner context (list endpoint eager-loads `order`).

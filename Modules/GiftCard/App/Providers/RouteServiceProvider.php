@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Modules\GiftCard\App\Providers;
 
 use Illuminate\Cache\RateLimiting\Limit;

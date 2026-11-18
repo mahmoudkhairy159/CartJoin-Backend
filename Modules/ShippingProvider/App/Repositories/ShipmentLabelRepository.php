@@ -24,7 +24,7 @@ class ShipmentLabelRepository extends CustomBaseRepository
 
     public function lockShipmentForWrite(int $tenantId, int $shipmentId, int $providerId): Shipment
     {
-        $shipment = Shipment::with('order')->where('tenant_id', $tenantId)->whereKey($shipmentId)->lockForUpdate()->firstOrFail();
+        $shipment = Shipment::with('order')->where('tenant_id', $tenantId)->whereKey($shipmentId)->whereNull('voided_at')->lockForUpdate()->firstOrFail();
         $enabled = TenantShippingProvider::query()->where('tenant_id', $tenantId)->where('provider_id', $providerId)->where('is_active', 1)->whereHas('provider', fn ($q) => $q->where('status', 1))->exists();
         if (! $enabled) {
             throw new ModelNotFoundException;

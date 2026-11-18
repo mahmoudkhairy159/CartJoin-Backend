@@ -9,6 +9,7 @@ use EloquentFilter\Filterable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Modules\Promotion\App\Enums\PromotionConditionKind;
 use Modules\Promotion\App\Filters\PromotionRuleFilter;
 use Modules\Tenant\App\Models\Tenant;
 
@@ -28,8 +29,15 @@ class PromotionRule extends Model
     ];
 
     protected $casts = [
+        'condition_kind' => PromotionConditionKind::class,
         'payload_json' => 'array',
     ];
+
+    public function setConditionTypeAttribute(string $type): void
+    {
+        $this->attributes['condition_type'] = $type;
+        $this->attributes['condition_kind'] = PromotionConditionKind::fromWire($type)->value;
+    }
 
     public function modelFilter(): string
     {

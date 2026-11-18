@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Modules\Banner\App\Providers;
 
 use Modules\Banner\App\Contracts\BannerServiceInterface;

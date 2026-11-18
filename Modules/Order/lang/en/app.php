@@ -1,9 +1,13 @@
 <?php
 
+declare(strict_types=1);
+
 return [
+    'already-dispatched' => 'This shipment has already been dispatched. Use the returns workflow.',
     'refund-authority' => 'Only authorized administrators can decide refunds.',
     'refund-incomplete' => 'The full order amount must be refunded before closing this refund.',
     'settlement-review' => 'Payment settlement requires review before fulfillment.',
+    'dispatch-blocked' => 'This order cannot be dispatched in its current state.',
     'stock-unavailable' => 'Insufficient stock to ship this order.',
 
     'vendor-acl' => [

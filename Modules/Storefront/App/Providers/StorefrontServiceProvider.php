@@ -44,6 +44,9 @@ class StorefrontServiceProvider extends ModuleServiceProvider
      */
     public function boot(): void
     {
+        $this->callAfterResolving(\Illuminate\Console\Scheduling\Schedule::class, static function ($schedule): void {
+            $schedule->job(new \App\Jobs\Tenancy\FanOutTenantsJob(\Modules\Storefront\App\Jobs\NotifyRestockedBuyers::class))->everyFiveMinutes();
+        });
         $this->registerTranslations();
         $this->registerConfig();
         $this->registerViews();
@@ -56,6 +59,7 @@ class StorefrontServiceProvider extends ModuleServiceProvider
             $this->app->register($provider);
         }
 
+        $this->app->bind(\Modules\Storefront\App\Contracts\StockWatchServiceInterface::class, \Modules\Storefront\App\Services\StockWatchService::class);
         $this->registerServices();
     }
 

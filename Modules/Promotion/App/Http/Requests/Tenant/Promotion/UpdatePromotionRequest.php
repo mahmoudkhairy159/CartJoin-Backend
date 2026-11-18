@@ -9,6 +9,8 @@ use Modules\Promotion\App\Enums\PromotionStatus;
 
 class UpdatePromotionRequest extends BaseFormRequest
 {
+    use ValidatesPromotionPayloads;
+
     public function authorize(): bool
     {
         return true;

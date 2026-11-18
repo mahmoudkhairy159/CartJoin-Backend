@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 /**
  * Vendor-portal ACL tree (vendor-api guard) for the Vendor module.
  *

@@ -28,6 +28,7 @@ class OrderItem extends Model
         'order_id',
         'tenant_id',
         'variant_id',
+        'flash_sale_product_id',
         'product_id',
         'vendor_id',
         'product_name',

@@ -39,6 +39,8 @@ class CheckoutControllerTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
+        $this->mock(\Modules\Cart\App\Contracts\ShippingEstimatorInterface::class)
+            ->shouldReceive('estimate')->andReturn([['id' => 1, 'cost' => '0.00']]);
 
         // Checkout reads the tenant from TenantContextInterface, which only
         // InitializeCurrentTenant populates — and that middleware is a no-op

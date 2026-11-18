@@ -16,6 +16,245 @@
   },
   "item": [
     {
+      "name": "Storefront discovery and repeat purchases",
+      "item": [
+        {
+          "name": "Facets and display-price limits",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{userUrl}}/v1/storefront/facets?",
+              "host": [
+                "{{userUrl}}"
+              ],
+              "path": [
+                "v1",
+                "storefront",
+                "facets"
+              ],
+              "query": [
+                {
+                  "key": "categoryId",
+                  "value": "1",
+                  "disabled": true
+                },
+                {
+                  "key": "minRating",
+                  "value": "4",
+                  "disabled": true
+                },
+                {
+                  "key": "currency_id",
+                  "value": "1",
+                  "disabled": true
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Stock watch status",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{userUrl}}/v1/storefront/stock-watches/:variant",
+              "host": [
+                "{{userUrl}}"
+              ],
+              "path": [
+                "v1",
+                "storefront",
+                "stock-watches",
+                ":variant"
+              ],
+              "variable": [
+                {
+                  "key": "variant",
+                  "value": "1"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Subscribe to restock inbox alert",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{userUrl}}/v1/storefront/stock-watches/:variant",
+              "host": [
+                "{{userUrl}}"
+              ],
+              "path": [
+                "v1",
+                "storefront",
+                "stock-watches",
+                ":variant"
+              ],
+              "variable": [
+                {
+                  "key": "variant",
+                  "value": "1"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Cancel restock inbox alert",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{userUrl}}/v1/storefront/stock-watches/:variant",
+              "host": [
+                "{{userUrl}}"
+              ],
+              "path": [
+                "v1",
+                "storefront",
+                "stock-watches",
+                ":variant"
+              ],
+              "variable": [
+                {
+                  "key": "variant",
+                  "value": "1"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Repeat a seller order",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{userUrl}}/v1/cart/from-orders/:orderId",
+              "host": [
+                "{{userUrl}}"
+              ],
+              "path": [
+                "v1",
+                "cart",
+                "from-orders",
+                ":orderId"
+              ],
+              "variable": [
+                {
+                  "key": "orderId",
+                  "value": "1"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Request guest tracking proof",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"order_number\": \"{{orderNumber}}\",\n  \"phone\": \"{{purchasePhone}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{userUrl}}/v1/guest/tracking/request",
+              "host": [
+                "{{userUrl}}"
+              ],
+              "path": [
+                "v1",
+                "guest",
+                "tracking",
+                "request"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Read guest shipment statuses",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"order_number\": \"{{orderNumber}}\",\n  \"phone\": \"{{purchasePhone}}\",\n  \"code\": \"{{guestTrackingCode}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{userUrl}}/v1/guest/tracking",
+              "host": [
+                "{{userUrl}}"
+              ],
+              "path": [
+                "v1",
+                "guest",
+                "tracking"
+              ]
+            }
+          }
+        }
+      ],
+      "description": "Use the store host or X-Tenant-ID. Stock watch and repeat order require buyer authentication. Enter the one-time tracking code locally."
+    },
+    {
       "name": "Auth",
       "item": [
         {
@@ -2726,7 +2965,7 @@
           }
         }
       ],
-      "description": "Served by Modules/Invoice (Modules\\Invoice\\App\\Http\\Controllers\\User\\CheckoutController),\nwhich now owns checkout end-to-end — it moved there from Modules/Order because checkout's\nunit of work is the umbrella invoice, not the order. The HTTP contract is UNCHANGED: same\nURI, same route name (user-api.checkout), same body, same responses. No client change needed.\n\nAuthenticated (auth:user-api). Converts the buyer's ACTIVE cart into one Order PER VENDOR\n(079-multi-vendor-checkout, 2026-09-04) — a single-vendor cart still produces exactly one\norder, the N=1 case of the same model — all issued together under ONE umbrella Invoice:\ncart validation -> address validation -> server-side totals (per-unit tax x qty) -> vendor\ngrouping with exact allocation -> per-group order + snapshots + inventory reservations ->\ncoupon redemption (first order) -> invoice issuance -> cart clear, all in ONE transaction —\nthen payment initiation against the invoice, strictly AFTER the commit.\n\nREQUIRES an Idempotency-Key request header — without it the call is rejected 422 before any\nwork happens; replaying the same key (same buyer + tenant) returns the ORIGINAL invoice with\n200 instead of 201 and never re-calls the gateway (pre-filled above).\n\nResponses: 201 (first placement) / 200 (replay) with data = {invoice: <InvoiceResource>,\npayment: {status, redirect_url, gateway_reference} | null}. payment.status:\nrequires_action (navigate to redirect_url — online gateway), awaiting_confirmation +\ngateway_reference \"proof_required\" (bank transfer — upload proof via Payments folder),\npending (cod), paid (zero external due — settled instantly via system_credit).\n422 with errors.* and NOTHING persisted for validation failures (missing key, expired or\nempty cart, address, stock, coupon refused). 422 with errors.payment + errors.invoice_id\nwhen payment initiation failed AFTER the invoice was committed — invoice + orders persist as\nissued/pending; retry via POST orders/{order}/pay (retries the whole umbrella invoice).\n503 with errors.invoice_id when the Payment module is unbound — same persistence rule.\nOn success the cart is emptied; a later cancellation of a PAID child order auto-initiates\na refund (see Refunds folder).\n\nCheckoutRequest: shipping_method_id (nullable int), payment_method (nullable string <= 50 —\ngateway provider key: cod | bank_transfer | paymob; omit for the tenant's default gateway),\nshipping_address (required object: first_name, last_name, phone?, address_line_1,\naddress_line_2?, city, state?, country (ISO-2), postal_code?), billing_address (optional;\nidentical shape, its fields required_with it — omit it to reuse the shipping address).\ntenant/user identity comes from the guard, never the body; totals are never accepted from\nthe client."
+      "description": "Served by Modules/Invoice (Modules\\Invoice\\App\\Http\\Controllers\\User\\CheckoutController),\nwhich now owns checkout end-to-end — it moved there from Modules/Order because checkout's\nunit of work is the umbrella invoice, not the order. The HTTP contract is UNCHANGED: same\nURI, same route name (user-api.checkout), same body, same responses. No client change needed.\n\nAuthenticated (auth:user-api). Converts the buyer's ACTIVE cart into one Order PER VENDOR\n(079-multi-vendor-checkout, 2026-09-04) — a single-vendor cart still produces exactly one\norder, the N=1 case of the same model — all issued together under ONE umbrella Invoice:\ncart validation -> address validation -> server-side totals (per-unit tax x qty) -> vendor\ngrouping with exact allocation -> per-group order + snapshots + inventory reservations ->\ncoupon redemption (first order) -> invoice issuance -> cart clear, all in ONE transaction —\nthen payment initiation against the invoice, strictly AFTER the commit.\n\nREQUIRES an Idempotency-Key request header — without it the call is rejected 422 before any\nwork happens; replaying the same key (same buyer + tenant) returns the ORIGINAL invoice with\n200 instead of 201 and never re-calls the gateway (pre-filled above).\n\nResponses: 201 (first placement) / 200 (replay) with data = {invoice: <InvoiceResource>,\npayment: {status, redirect_url, gateway_reference} | null}. payment.status:\nrequires_action (navigate to redirect_url — online gateway), awaiting_confirmation +\ngateway_reference \"proof_required\" (bank transfer — upload proof via Payments folder),\npending (cod), paid (zero external due — settled instantly via system_credit).\n422 with errors.* and NOTHING persisted for validation failures (missing key, expired or\nempty cart, address, stock, coupon refused). 422 with errors.payment + errors.invoice_id\nwhen payment initiation failed AFTER the invoice was committed — invoice + orders persist as\nissued/pending; retry via POST orders/{order}/pay (retries the whole umbrella invoice).\n503 with errors.invoice_id when the Payment module is unbound — same persistence rule.\nOn success the cart is emptied; a later cancellation of a PAID child order auto-initiates\na refund (see Refunds folder).\n\nCheckoutRequest: shipping_method_id (required, currently available method ID), payment_method (nullable string <= 50 —\ngateway provider key: cod | bank_transfer | paymob; omit for the tenant's default gateway),\nshipping_address (required object: first_name, last_name, phone?, address_line_1,\naddress_line_2?, city, state?, country (ISO-2), postal_code?), billing_address (optional;\nidentical shape, its fields required_with it — omit it to reuse the shipping address).\ntenant/user identity comes from the guard, never the body; totals are never accepted from\nthe client."
     },
     {
       "name": "Payments",

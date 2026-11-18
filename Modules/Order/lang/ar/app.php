@@ -1,9 +1,13 @@
 <?php
 
+declare(strict_types=1);
+
 return [
+    'already-dispatched' => 'تم إرسال الشحنة بالفعل. استخدم إجراءات الإرجاع.',
     'refund-authority' => 'يمكن للمسؤولين المخولين فقط اتخاذ قرارات الاسترداد.',
     'refund-incomplete' => 'يجب استرداد كامل قيمة الطلب قبل إغلاق الاسترداد.',
     'settlement-review' => 'تتطلب تسوية الدفع مراجعة قبل تنفيذ الطلب.',
+    'dispatch-blocked' => 'لا يمكن شحن الطلب في حالته الحالية.',
     'stock-unavailable' => 'المخزون غير كافٍ لشحن الطلب.',
 
     'vendor-acl' => [
