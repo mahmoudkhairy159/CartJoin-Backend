@@ -4,8 +4,6 @@ declare(strict_types=1);
 
 namespace Modules\Refund\App\Services;
 
-use Modules\Payment\App\Enums\PaymentGatewayProviderCode;
-use Modules\Order\App\Enums\PaymentStatusCode;
 use Illuminate\Contracts\Container\BindingResolutionException;
 use Illuminate\Contracts\Container\Container;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
@@ -14,11 +12,12 @@ use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Modules\GiftCard\App\Contracts\GiftCardServiceInterface;
-use Modules\Order\App\Enums\PaymentStatus as OrderPaymentStatus;
+use Modules\Order\App\Contracts\PaidOrderItemBasisInterface;
+use Modules\Order\App\Enums\PaymentStatusCode;
 use Modules\Order\App\Models\Order;
 use Modules\Order\App\Models\OrderItem;
 use Modules\Payment\App\Enums\GatewayKind;
-use Modules\Payment\App\Enums\PaymentStatus;
+use Modules\Payment\App\Enums\PaymentGatewayProviderCode;
 use Modules\Payment\App\Models\Payment;
 use Modules\Payment\App\Models\PaymentGateway;
 use Modules\Refund\App\Contracts\RefundServiceInterface;
@@ -51,13 +50,12 @@ class RefundService implements RefundServiceInterface
      * Step 1 of the allocation pipeline: resolve each requested line to its
      * remaining refundable balance and its own tax ratio.
      *
-     * Tax formula (human-approved hard override — supersedes spec.md):
-     *   - order_items.line_total is the customer-paid, tax-inclusive,
-     *     post-discount amount Cart wrote from PriceQuote.subtotal.
-     *   - refundable balance = line_total − refunded_amount.
-     *   - order_items.tax_amount is PER-UNIT, so the line's total tax is
-     *     tax_amount × quantity, and tax_ratio = line_tax / line_total
-     *     (0 when line_total is 0 — never divide by zero).
+     * Paid money comes from Order's versioned port. Null/1 preserves the
+     * legacy human-approved tax-inclusive line_total contract. Version 2
+     * reconstructs the frozen Checkout price/discount/tax fields, allocating
+     * coupon and loyalty without deducting paid wallet/gift-card tenders.
+     * order_items.tax_amount remains PER-UNIT. Explicit quantity 0 is a
+     * monetary-only adjustment and must never imply a physical return.
      *
      * A requested `quantity` is a real cap, not decoration: refunding N units
      * of a line can never release more than N units' worth of value, and can
@@ -70,6 +68,9 @@ class RefundService implements RefundServiceInterface
     public function refundableBalanceForLines(Order $order, array $lines, bool $lockForUpdate = false): array
     {
         $lines = $this->mergeDuplicateLines($lines);
+        $paidBasis = $this->container->make(PaidOrderItemBasisInterface::class)
+            ->forOrder((int) $order->tenant_id, (int) $order->id);
+        $paidItems = collect($paidBasis->items)->keyBy('orderItemId');
 
         $orderItemIds = array_map(static fn (array $line): int => (int) $line['order_item_id'], $lines);
 
@@ -99,8 +100,10 @@ class RefundService implements RefundServiceInterface
 
         foreach ($lines as $line) {
             $orderItem = $orderItems->get((int) $line['order_item_id']);
-
-            $balance = bcsub((string) $orderItem->line_total, (string) $orderItem->refunded_amount, 2);
+            $itemBasis = $paidItems->get((int) $orderItem->id) ?? throw new InvalidRefundLineException;
+            $paidGross = $itemBasis->paidGross;
+            $monetaryOnly = array_key_exists('quantity', $line) && (int) $line['quantity'] === 0;
+            $balance = bcsub($paidGross, (string) $orderItem->refunded_amount, 2);
 
             if (bccomp($balance, '0', 2) <= 0) {
                 continue;
@@ -111,18 +114,19 @@ class RefundService implements RefundServiceInterface
 
             // The line still owes money but every unit is already accounted
             // for — nothing further can be released against it.
-            if ($lineQuantity <= 0 || $remainingQty <= 0) {
+            if ($lineQuantity <= 0 || (! $monetaryOnly && $remainingQty <= 0)) {
                 continue;
             }
 
-            $unitGross = bcdiv((string) $orderItem->line_total, (string) $lineQuantity, 4);
+            $unitGross = bcdiv($paidGross, (string) $lineQuantity, 4);
 
             $requestedQty = isset($line['quantity']) ? (int) $line['quantity'] : $remainingQty;
-            $requestedQty = max(1, min($requestedQty, $remainingQty));
+            $requestedQty = $monetaryOnly ? 0 : max(1, min($requestedQty, $remainingQty));
 
             // Cap the released value at the requested units' worth. Asking for
             // 1 of 5 units must not unlock the whole line.
-            $quantityCap = bcmul($unitGross, (string) $requestedQty, 2);
+            $quantityCap = $monetaryOnly || ($paidBasis->schemaVersion === 2 && $requestedQty === $remainingQty)
+                ? $balance : bcmul($unitGross, (string) $requestedQty, 2);
 
             if (bccomp($quantityCap, $balance, 2) < 0) {
                 $balance = $quantityCap;
@@ -133,9 +137,12 @@ class RefundService implements RefundServiceInterface
             }
 
             $lineTax = bcmul((string) $orderItem->tax_amount, (string) $lineQuantity, 4);
-            $taxRatio = bccomp((string) $orderItem->line_total, '0', 2) === 0
+            $taxRatio = bccomp($paidGross, '0', 2) === 0
                 ? '0'
-                : bcdiv($lineTax, (string) $orderItem->line_total, 4);
+                : bcdiv($lineTax, $paidGross, 4);
+            if ($paidBasis->schemaVersion === 2 && bccomp($taxRatio, '1', 4) > 0) {
+                $taxRatio = '1.0000';
+            }
 
             $result[] = [
                 'order_item' => $orderItem,
@@ -143,6 +150,9 @@ class RefundService implements RefundServiceInterface
                 'quantity' => $requestedQty,
                 'unit_gross' => $unitGross,
                 'tax_ratio' => $taxRatio,
+                'monetary_only' => $monetaryOnly,
+                'paid_tax_numerator' => $paidBasis->schemaVersion === 2 ? $lineTax : null,
+                'paid_tax_denominator' => $paidBasis->schemaVersion === 2 ? $paidGross : null,
             ];
 
             $totalBalance = bcadd($totalBalance, $balance, 2);
@@ -172,6 +182,9 @@ class RefundService implements RefundServiceInterface
 
         foreach ($lines as $line) {
             $id = (int) $line['order_item_id'];
+            if (isset($line['quantity']) && (int) $line['quantity'] < 0) {
+                throw new InvalidRefundLineException;
+            }
 
             if (! isset($merged[$id])) {
                 $merged[$id] = ['order_item_id' => $id];
@@ -181,6 +194,11 @@ class RefundService implements RefundServiceInterface
                 }
 
                 continue;
+            }
+
+            if ((isset($merged[$id]['quantity']) && (int) $merged[$id]['quantity'] === 0)
+                !== (isset($line['quantity']) && (int) $line['quantity'] === 0)) {
+                throw new InvalidRefundLineException;
             }
 
             // Already unbounded — nothing can widen it further.
@@ -194,6 +212,9 @@ class RefundService implements RefundServiceInterface
                 continue;
             }
 
+            if (((int) $merged[$id]['quantity'] === 0) !== ((int) $line['quantity'] === 0)) {
+                throw new InvalidRefundLineException;
+            }
             $merged[$id]['quantity'] = max($merged[$id]['quantity'], (int) $line['quantity']);
         }
 
@@ -354,7 +375,12 @@ class RefundService implements RefundServiceInterface
             }
 
             $share = bcdiv((string) $shareCents[$index], '100', 2);
-            $tax = bcmul($share, $line['tax_ratio'], 2);
+            $tax = isset($line['paid_tax_numerator'], $line['paid_tax_denominator'])
+                ? bcdiv(bcmul($share, $line['paid_tax_numerator'], 4), $line['paid_tax_denominator'], 2)
+                : bcmul($share, $line['tax_ratio'], 2);
+            if (isset($line['paid_tax_numerator']) && bccomp($tax, $share, 2) > 0) {
+                $tax = $share;
+            }
             $net = bcsub($share, $tax, 2);
 
             $result[] = [

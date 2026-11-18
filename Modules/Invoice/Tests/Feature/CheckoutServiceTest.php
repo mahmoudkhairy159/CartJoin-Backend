@@ -114,6 +114,40 @@ class CheckoutServiceTest extends TestCase
         $this->assertDatabaseCount('invoices', 0);
     }
 
+    public function test_checkout_paid_item_basis_uses_frozen_tax_and_line_discount_not_legacy_line_total(): void
+    {
+        $cart = $this->createEmptyCart();
+        $line = $this->addLine($cart, $this->createActiveVariant($this->tenantId), 2, '50.00', '7.00');
+        $line->update(['unit_discount' => '5.00', 'line_total' => '90.00']);
+        $this->app->instance(InventoryServiceInterface::class, $this->mockInventoryService());
+        $this->bindPaymentInitiator();
+        $result = app(CheckoutServiceInterface::class)->checkout($this->userId, $this->tenantId, 'paid-basis-tax-discount', $this->validCheckoutData());
+        $order = $result->invoice->orders->first();
+        self::assertSame(2, (int) $order->pricing_snapshot_version);
+        self::assertSame('90.00', (string) $order->items->first()->line_total);
+        self::assertSame('104.00', (string) $order->grand_total);
+        $basis = app(\Modules\Order\App\Contracts\PaidOrderItemBasisInterface::class)->forOrder($this->tenantId, (int) $order->id);
+        self::assertSame('104.00', $basis->items[0]->lineGross);
+        self::assertSame('104.00', $basis->items[0]->paidGross);
+        self::assertSame('14.00', $basis->items[0]->taxAmount);
+        self::assertSame('10.00', $basis->items[0]->lineDiscount);
+        \Modules\Payment\App\Models\Payment::factory()->create(['tenant_id' => $this->tenantId,
+            'order_id' => null, 'invoice_id' => $order->invoice_id, 'currency_id' => $order->currency_id,
+            'amount' => '104.00', 'refunded_amount' => '0.00', 'provider' => \Modules\Payment\App\Enums\PaymentGatewayProvider::COD,
+            'status' => \Modules\Payment\App\Enums\PaymentStatus::PAID]);
+        $preview = app(\Modules\Refund\App\Contracts\RefundServiceInterface::class)->preview($order,
+            [['order_item_id' => $basis->items[0]->orderItemId, 'quantity' => 2]], '104.00');
+        self::assertSame('104.00', $preview['total_refundable']);
+        app(\App\Contracts\Tenancy\TenantContextInterface::class)->initialize($this->tenant,
+            \App\Enums\Tenancy\Surface::TENANT_ADMIN, \App\Enums\Tenancy\Origin::UNIT_OF_WORK);
+        $actor = \Modules\TenantAdmin\App\Models\TenantAdmin::factory()->create(['tenant_id' => $this->tenantId]);
+        $refunds = app(\Modules\Refund\App\Contracts\RefundServiceInterface::class)->initiate($order,
+            [['order_item_id' => $basis->items[0]->orderItemId, 'quantity' => 2]], '104.00', $actor);
+        $refundedLine = $refunds[0]->items()->firstOrFail();
+        self::assertSame('14.00', (string) $refundedLine->tax_amount);
+        self::assertSame('104.00', bcadd((string) $refundedLine->amount, (string) $refundedLine->tax_amount, 2));
+    }
+
     public function test_checkout_rejects_a_changed_quote_for_the_same_method(): void
     {
         $variant = $this->createActiveVariant($this->tenantId);

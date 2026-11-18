@@ -13,6 +13,7 @@ use Modules\Order\App\Contracts\FulfillmentPublicationRepositoryInterface;
 use Modules\Order\App\Contracts\OrderFulfillmentInterface;
 use Modules\Order\App\Contracts\OrderFulfillmentRepositoryInterface;
 use Modules\Order\App\Contracts\OrderServiceInterface;
+use Modules\Order\App\Contracts\PaidOrderItemBasisInterface;
 use Modules\Order\App\Jobs\PublishPendingFulfillmentReceipts;
 use Modules\Order\App\Jobs\RetryOrderSettlements;
 use Modules\Order\App\Models\Order;
@@ -21,6 +22,7 @@ use Modules\Order\App\Repositories\OrderFulfillmentRepository;
 use Modules\Order\App\Services\FulfillmentPublicationService;
 use Modules\Order\App\Services\OrderFulfillmentService;
 use Modules\Order\App\Services\OrderService;
+use Modules\Order\App\Services\PaidOrderItemBasisService;
 use Nwidart\Modules\Traits\PathNamespace;
 use RecursiveDirectoryIterator;
 use RecursiveIteratorIterator;
@@ -58,6 +60,7 @@ class OrderServiceProvider extends ServiceProvider
 
     protected function registerServices(): void
     {
+        $this->app->bind(PaidOrderItemBasisInterface::class, PaidOrderItemBasisService::class);
         $this->app->bind(FulfillmentPublicationInterface::class, FulfillmentPublicationService::class);
         $this->app->bind(FulfillmentPublicationRepositoryInterface::class, FulfillmentPublicationRepository::class);
         $this->app->bind(OrderFulfillmentInterface::class, OrderFulfillmentService::class);

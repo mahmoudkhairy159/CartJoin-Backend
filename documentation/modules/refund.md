@@ -1,5 +1,7 @@
 # Refund Module
 
+> **2026-11-18 paid-basis correction:** newly produced checkout orders carry `pricing_snapshot_version=2` and Refund consumes the Order-owned paid-item-basis port. Monetary item ceilings include the frozen tax and subtract allocated coupon/loyalty discounts; wallet/gift-card funding remains money. Explicit `lines.*.quantity=0` is a monetary-only adjustment and never records physical returned units. Positive quantities cap actual paid units; omitted quantities keep the existing default. Null/1 snapshots preserve the declared legacy `line_total` baseline without guessed historical backfill. Inconsistent canonical totals or incompatible loyalty/shipping allocations fail closed for review. See [versioned paid item basis](../planning/27-paid-item-basis.md).
+
 > **Project Context Note:** This project is a Laravel Modular Monolith Multitenancy E-commerce Marketplace using a Single Shared Database. Vendor admins have their own guard and can manage only their assigned vendor and tenant data. Vendors and vendor admins can belong to multiple tenants. All architecture, workflows, permissions, and module planning must respect these relationships and enforce strict tenant isolation.
 
 > **Status:** **Implemented, with an open audit** (spec `052-refund`) — full

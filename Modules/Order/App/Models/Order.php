@@ -37,6 +37,7 @@ class Order extends Model
 
     protected $fillable = [
         'is_guest_checkout',
+        'pricing_snapshot_version',
         'tenant_id',
         'user_id',
         'vendor_id',

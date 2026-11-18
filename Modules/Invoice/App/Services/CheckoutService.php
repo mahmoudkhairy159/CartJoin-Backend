@@ -624,6 +624,7 @@ class CheckoutService extends BaseService implements CheckoutServiceInterface
 
         // Create the Order row first (needed as referenceable for inventory)
         $order = Order::create([
+            'pricing_snapshot_version' => 2,
             'is_guest_checkout' => (int) ($cart->user?->is_guest ?? 0),
             'tenant_id' => $tenantId,
             'user_id' => $userId,
