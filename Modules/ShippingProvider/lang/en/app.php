@@ -1,6 +1,8 @@
 <?php
 
 return [
+    'vendor-label-policy-updated' => 'Vendor label policy updated. Existing shipment history is preserved.',
+    'vendor-label-policy-permission' => 'Manage vendor label creation policy',
     'label-has-evidence' => 'Tracking evidence depends on this label. Keep it in the shipment history.',
     'manual-label-required' => 'Upload a label file for this manual provider.',
     'provider-has-evidence' => 'This provider has tracking evidence. Deactivate it instead of deleting its history.',

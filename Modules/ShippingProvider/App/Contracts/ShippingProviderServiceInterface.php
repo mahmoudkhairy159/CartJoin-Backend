@@ -42,6 +42,8 @@ interface ShippingProviderServiceInterface extends BaseServiceInterface
     /**
      * Toggle the is_active flag on a tenant-provider binding.
      */
+    public function updateVendorLabelPolicy(int $tenantId, int $providerId, bool $enabled): void;
+
     public function toggleActive(int $tenantId, int $providerId, bool $active): bool;
 
     /**

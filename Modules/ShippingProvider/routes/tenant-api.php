@@ -18,6 +18,7 @@ Route::prefix('v1')->name('tenant-api.')->middleware('auth:tenant-api')->group(f
             Route::get('/available', 'available')->name('available');
             Route::post('/{providerId}/enable', 'enable')->name('enable')->whereNumber('providerId');
             Route::put('/{providerId}/credentials', 'credentials')->name('credentials')->whereNumber('providerId');
+            Route::put('/{providerId}/vendor-label-policy', 'vendorLabelPolicy')->name('vendor-label-policy')->whereNumber('providerId');
             Route::post('/{providerId}/activate', 'activate')->name('activate')->whereNumber('providerId');
             Route::post('/{providerId}/deactivate', 'deactivate')->name('deactivate')->whereNumber('providerId');
             Route::delete('/{providerId}', 'destroy')->name('destroy')->whereNumber('providerId');

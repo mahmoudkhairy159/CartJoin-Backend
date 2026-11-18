@@ -1,6 +1,8 @@
 <?php
 
 return [
+    'vendor-label-policy-updated' => 'تم تحديث سياسة ملصقات البائعين مع الاحتفاظ بتاريخ الشحنات.',
+    'vendor-label-policy-permission' => 'إدارة سياسة إنشاء ملصقات البائعين',
     'label-has-evidence' => 'يعتمد سجل التتبع على هذا الملصق. احتفظ به ضمن تاريخ الشحنة.',
     'manual-label-required' => 'ارفع ملف الملصق لهذا المزود اليدوي.',
     'provider-has-evidence' => 'لدى هذا المزود سجل تتبع. عطّله بدلاً من حذف سجله.',

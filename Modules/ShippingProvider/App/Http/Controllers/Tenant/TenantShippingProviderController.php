@@ -12,6 +12,7 @@ use Modules\BaseModule\App\Http\Controllers\BaseController;
 use Modules\ShippingProvider\App\Contracts\ShippingProviderServiceInterface;
 use Modules\ShippingProvider\App\Http\Requests\Tenant\ShippingProvider\EnableShippingProviderRequest;
 use Modules\ShippingProvider\App\Http\Requests\Tenant\ShippingProvider\UpdateCredentialsRequest;
+use Modules\ShippingProvider\App\Http\Requests\Tenant\ShippingProvider\UpdateVendorLabelPolicyRequest;
 use Modules\ShippingProvider\App\resources\Tenant\ShippingProvider\TenantShippingProviderCollection;
 use Modules\ShippingProvider\App\resources\Tenant\ShippingProvider\TenantShippingProviderResource;
 
@@ -28,6 +29,7 @@ class TenantShippingProviderController extends BaseController
         $this->middleware('tenantPermission:shipping-providers.show')->only(['index']);
         $this->middleware('tenantPermission:shipping-providers.enable')->only(['available', 'enable', 'activate', 'deactivate']);
         $this->middleware('tenantPermission:shipping-providers.credentials')->only(['credentials']);
+        $this->middleware('tenantPermission:shipping-providers.vendor-labels')->only(['vendorLabelPolicy']);
         $this->middleware('tenantPermission:shipping-providers.destroy')->only(['destroy']);
     }
 
@@ -130,6 +132,19 @@ class TenantShippingProviderController extends BaseController
             );
         } catch (\Exception $e) {
             return $this->errorResponse([$e->getMessage()], $e->getMessage(), 404);
+        }
+    }
+
+    public function vendorLabelPolicy(
+        UpdateVendorLabelPolicyRequest $request,
+        int $providerId,
+    ): JsonResponse {
+        try {
+            $this->providerService->updateVendorLabelPolicy((int) $this->resolvedTenantId(), $providerId, $request->boolean('enabled'));
+
+            return $this->messageResponse(__('shippingprovider::app.vendor-label-policy-updated'), true, 200);
+        } catch (\Exception $e) {
+            return $this->handleNotFoundException($e);
         }
     }
 

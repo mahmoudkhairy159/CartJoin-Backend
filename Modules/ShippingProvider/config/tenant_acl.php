@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 return [
     'shipping-providers' => [
         'name' => 'shippingprovider::app.tenant.shipping_providers.shipping_providers',
@@ -16,6 +18,10 @@ return [
             [
                 'key' => 'shipping-providers.credentials',
                 'name' => 'shippingprovider::app.tenant.shipping_providers.credentials',
+            ],
+            [
+                'key' => 'shipping-providers.vendor-labels',
+                'name' => 'shippingprovider::app.vendor-label-policy-permission',
             ],
             [
                 'key' => 'shipping-providers.destroy',

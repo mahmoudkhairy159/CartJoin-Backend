@@ -5,8 +5,11 @@ declare(strict_types=1);
 namespace Modules\ShippingProvider\App\Services;
 
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
+use Modules\AuditLog\App\Contracts\AuditLogServiceInterface;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
 use Modules\BaseModule\App\Services\BaseService;
 use Modules\Shipping\App\Enums\ShipmentStatus;
@@ -130,6 +133,23 @@ class ShippingProviderService extends BaseService implements ShippingProviderSer
         });
     }
 
+    public function updateVendorLabelPolicy(int $tenantId, int $providerId, bool $enabled): void
+    {
+        DB::transaction(function () use ($tenantId, $providerId, $enabled): void {
+            $binding = $this->resolveTenantBinding($tenantId, $providerId, true);
+            $old = (int) $binding->vendor_label_purchase_enabled;
+            if ($old === (int) $enabled) {
+                return;
+            }
+            $binding->update(['vendor_label_purchase_enabled' => (int) $enabled]);
+            $actor = Auth::guard('tenant-api')->user();
+            DB::afterCommit(fn () => app(AuditLogServiceInterface::class)->record(
+                'shipping.vendor-label-policy', $binding,
+                ['old' => $old, 'new' => (int) $enabled, 'provider_id' => $providerId], $actor,
+            ));
+        });
+    }
+
     public function toggleActive(int $tenantId, int $providerId, bool $active): bool
     {
         $binding = $this->resolveTenantBinding($tenantId, $providerId);
@@ -153,15 +173,16 @@ class ShippingProviderService extends BaseService implements ShippingProviderSer
      *
      * @throws \Exception when the binding does not exist.
      */
-    protected function resolveTenantBinding(int $tenantId, int $providerId): TenantShippingProvider
+    protected function resolveTenantBinding(int $tenantId, int $providerId, bool $lock = false): TenantShippingProvider
     {
         $binding = TenantShippingProvider::query()
             ->where('tenant_id', $tenantId)
             ->where('provider_id', $providerId)
+            ->when($lock, fn ($query) => $query->lockForUpdate())
             ->first();
 
         if (! $binding) {
-            throw new \Exception(__('shippingprovider::app.tenant.shipping_providers.not-enabled'));
+            throw new ModelNotFoundException(__('shippingprovider::app.tenant.shipping_providers.not-enabled'));
         }
 
         return $binding;

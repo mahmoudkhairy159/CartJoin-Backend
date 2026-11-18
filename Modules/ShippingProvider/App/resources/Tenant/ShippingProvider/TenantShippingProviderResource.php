@@ -15,6 +15,7 @@ class TenantShippingProviderResource extends JsonResource
             'tenant_id' => $this->tenant_id,
             'provider_id' => $this->provider_id,
             'is_active' => $this->is_active ? 1 : 0,
+            'vendor_label_purchase_enabled' => (int) $this->vendor_label_purchase_enabled,
             // Credentials are NEVER serialized — write-only field (R3).
             'has_credentials' => (bool) $this->has_credentials,
             'provider' => $this->whenLoaded('provider', fn () => [
