@@ -7,6 +7,7 @@ namespace Modules\ShippingProvider\App\Providers;
 use Illuminate\Support\Facades\Blade;
 use Illuminate\Support\ServiceProvider;
 use Modules\ShippingProvider\App\Carriers\ManualCarrier;
+use Modules\ShippingProvider\App\Carriers\TestCarrier;
 use Modules\ShippingProvider\App\Contracts\CarrierInterface;
 use Modules\ShippingProvider\App\Contracts\ProviderRateQuoteServiceInterface;
 use Modules\ShippingProvider\App\Contracts\ShipmentLabelServiceInterface;
@@ -63,6 +64,7 @@ class ShippingProviderServiceProvider extends ServiceProvider
 
         $this->app->bind(CarrierInterface::class, ManualCarrier::class);
         $this->app->bind('carrier.manual', ManualCarrier::class);
+        $this->app->bind('carrier.test', TestCarrier::class);
     }
 
     protected function registerCommands(): void {}

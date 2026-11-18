@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Auth\App\Providers;
 
+use App\Services\SmsMisrOtpSender;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Auth;
 use Modules\Auth\App\Contracts\Admin\AuthServiceInterface as AdminAuthServiceInterface;
@@ -15,16 +16,17 @@ use Modules\Auth\App\Contracts\User\OtpServiceInterface as UserOtpServiceInterfa
 use Modules\Auth\App\Contracts\User\PasswordResetServiceInterface as UserPasswordResetServiceInterface;
 use Modules\Auth\App\Contracts\Vendor\AuthServiceInterface as VendorAuthServiceInterface;
 use Modules\Auth\App\Contracts\Vendor\PasswordResetServiceInterface as VendorPasswordResetServiceInterface;
+use Modules\Auth\App\Guards\VersionedJwtGuard;
 use Modules\Auth\App\Services\Admin\AuthService as AdminAuthService;
 use Modules\Auth\App\Services\Admin\PasswordResetService as AdminPasswordResetService;
 use Modules\Auth\App\Services\Tenant\AuthService as TenantAuthService;
 use Modules\Auth\App\Services\Tenant\PasswordResetService as TenantPasswordResetService;
+use Modules\Auth\App\Services\TestOtpSender;
 use Modules\Auth\App\Services\User\AuthService as UserAuthService;
 use Modules\Auth\App\Services\User\OtpService as UserOtpService;
 use Modules\Auth\App\Services\User\PasswordResetService as UserPasswordResetService;
 use Modules\Auth\App\Services\Vendor\AuthService as VendorAuthService;
 use Modules\Auth\App\Services\Vendor\PasswordResetService as VendorPasswordResetService;
-use Modules\Auth\App\Guards\VersionedJwtGuard;
 use Nwidart\Modules\Support\ModuleServiceProvider;
 
 class AuthServiceProvider extends ModuleServiceProvider
@@ -42,6 +44,9 @@ class AuthServiceProvider extends ModuleServiceProvider
     {
         parent::register();
 
+        $this->app->bind(SmsMisrOtpSender::class, fn ($app) => config('notification.test_sms_enabled')
+            ? $app->make(TestOtpSender::class)
+            : new SmsMisrOtpSender);
         $this->bindAdminAuth();
         $this->bindTenantAuth();
         $this->bindUserAuth();

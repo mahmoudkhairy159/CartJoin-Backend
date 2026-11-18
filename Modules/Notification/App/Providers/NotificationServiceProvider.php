@@ -7,9 +7,13 @@ namespace Modules\Notification\App\Providers;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Support\Facades\Blade;
 use Illuminate\Support\ServiceProvider;
+use Modules\Notification\App\Console\ReadTestSmsCommand;
 use Modules\Notification\App\Contracts\NotificationServiceInterface;
+use Modules\Notification\App\Contracts\SmsTransportInterface;
 use Modules\Notification\App\Models\Notification;
 use Modules\Notification\App\Services\NotificationService;
+use Modules\Notification\App\Services\Transports\TestSmsTransport;
+use Modules\Notification\App\Services\Transports\UnavailableSmsTransport;
 use Nwidart\Modules\Traits\PathNamespace;
 use RecursiveDirectoryIterator;
 use RecursiveIteratorIterator;
@@ -43,6 +47,10 @@ class NotificationServiceProvider extends ServiceProvider
         $this->app->register(EventServiceProvider::class);
         $this->app->register(RouteServiceProvider::class);
 
+        $this->app->bind(SmsTransportInterface::class, fn ($app) => config('notification.test_sms_enabled')
+            ? $app->make(TestSmsTransport::class)
+            : $app->make(UnavailableSmsTransport::class));
+
         // Only the Service is contract-bound; NotificationRepository is a
         // concrete CustomBaseRepository resolved directly, matching every
         // other module in the codebase.
@@ -57,7 +65,7 @@ class NotificationServiceProvider extends ServiceProvider
      */
     protected function registerCommands(): void
     {
-        // $this->commands([]);
+        $this->commands([ReadTestSmsCommand::class]);
     }
 
     /**

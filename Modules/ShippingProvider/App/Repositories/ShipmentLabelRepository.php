@@ -5,15 +5,34 @@ declare(strict_types=1);
 namespace Modules\ShippingProvider\App\Repositories;
 
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Collection;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
+use Modules\Shipping\App\Models\Shipment;
 use Modules\ShippingProvider\App\Models\ShipmentLabel;
+use Modules\ShippingProvider\App\Models\TenantShippingProvider;
 
 class ShipmentLabelRepository extends CustomBaseRepository
 {
     public function model(): string
     {
         return ShipmentLabel::class;
+    }
+
+    public function lockShipmentForWrite(int $tenantId, int $shipmentId, int $providerId): void
+    {
+        Shipment::query()->where('tenant_id', $tenantId)->whereKey($shipmentId)->lockForUpdate()->firstOrFail();
+        $enabled = TenantShippingProvider::query()->where('tenant_id', $tenantId)->where('provider_id', $providerId)->where('is_active', 1)->whereHas('provider', fn ($q) => $q->where('status', 1))->exists();
+        if (! $enabled) {
+            throw new ModelNotFoundException;
+        }
+    }
+
+    public function storeCarrierLabel(array $data): ShipmentLabel
+    {
+        return $this->model->newQuery()->firstOrCreate([
+            'tenant_id' => $data['tenant_id'], 'shipment_id' => $data['shipment_id'], 'provider_id' => $data['provider_id'], 'tracking_number' => $data['tracking_number'],
+        ], ['label_path' => $data['label_path']]);
     }
 
     /**

@@ -31,8 +31,8 @@ interface CarrierInterface
     public function purchaseLabel(int $tenantId, int $shipmentId, int $providerId, array $payload): ShipmentLabel;
 
     /**
-     * Verify a carrier webhook signature. The Manual driver always returns
-     * true — real drivers enforce HMAC.
+     * Verify a carrier webhook signature. The Manual driver rejects external callbacks;
+     * named drivers must establish an authenticated signature boundary.
      */
     public function verifyWebhookSignature(Request $request, string $rawBody): bool;
 

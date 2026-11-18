@@ -65,7 +65,7 @@ class ShipmentLabelController extends BaseController
                 201,
             );
         } catch (\Exception $e) {
-            return $this->internalServerErrorResponse($e);
+            return $this->handleNotFoundException($e);
         }
     }
 

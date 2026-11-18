@@ -14,6 +14,7 @@ use Illuminate\Support\Facades\Lang;
 use Illuminate\Support\Facades\Log;
 use Modules\Admin\App\Models\Admin;
 use Modules\Notification\App\Contracts\NotificationServiceInterface;
+use Modules\Notification\App\Contracts\SmsTransportInterface;
 use Modules\Notification\App\Enums\NotificationTarget;
 use Modules\Notification\App\Enums\NotificationTopic;
 use Modules\Notification\App\Enums\NotificationType;
@@ -260,6 +261,10 @@ class NotificationService implements NotificationServiceInterface
                 'title' => $title,
                 'message' => $message,
             ];
+        }
+
+        if ($channel === 'sms' && app(SmsTransportInterface::class)->isTest()) {
+            $data['delivery_mode'] = 'test_local_outbox';
         }
 
         // Set title and message in data

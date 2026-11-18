@@ -13,7 +13,7 @@ use Modules\ShippingProvider\App\Models\ShipmentLabel;
 /**
  * Default carrier driver. Performs no live carrier API calls — rate quotes
  * are read from the tenant's stored provider_rate_quotes, labels are stored
- * from manual uploads, webhooks always pass signature verification, and
+ * from manual uploads, unsigned webhooks are rejected, and
  * tracking events pass through with sensible defaults.
  *
  * Live drivers (DHL, FedEx, Aramex, ...) ship behind the same contract with
@@ -56,9 +56,9 @@ class ManualCarrier implements CarrierInterface
 
     public function verifyWebhookSignature(Request $request, string $rawBody): bool
     {
-        // Manual driver: signature is implicit (no real carrier to validate
-        // against in MVP). Real drivers override with HMAC verification.
-        return true;
+        // Manual progress is updated through authenticated staff actions.
+        // No external sender can authenticate as a manual carrier.
+        return false;
     }
 
     /**

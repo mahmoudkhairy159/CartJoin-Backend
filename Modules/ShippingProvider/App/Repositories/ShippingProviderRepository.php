@@ -6,6 +6,7 @@ namespace Modules\ShippingProvider\App\Repositories;
 
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Facades\DB;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
 use Modules\ShippingProvider\App\Models\ShippingProvider;
 
@@ -21,6 +22,11 @@ class ShippingProviderRepository extends CustomBaseRepository
             ->orderBy('name')
             ->orderBy('id')
             ->paginate($perPage);
+    }
+
+    public function hasWebhookEvidence(int $id): bool
+    {
+        return DB::table('shipping_webhook_receipts')->where('provider_id', $id)->exists();
     }
 
     public function model(): string

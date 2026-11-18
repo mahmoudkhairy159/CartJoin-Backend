@@ -7,8 +7,10 @@ namespace Modules\ShippingProvider\App\Services;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
 use Modules\BaseModule\App\Services\BaseService;
+use Modules\ShippingProvider\App\Carriers\ManualCarrier;
 use Modules\ShippingProvider\App\Contracts\CarrierInterface;
 use Modules\ShippingProvider\App\Contracts\ShipmentLabelServiceInterface;
 use Modules\ShippingProvider\App\Exceptions\VendorLabelPurchaseDisabledException;
@@ -40,26 +42,24 @@ class ShipmentLabelService extends BaseService implements ShipmentLabelServiceIn
     }
 
     /**
-     * Tenant label creation (existing surface). REQ-048-002: attempt the
-     * tenant's enabled carrier adapter first; fall back to the request-supplied
-     * manual upload (label file / tracking_number) when no adapter is available
-     * or it declines. Behavior is unchanged from today when only ManualCarrier
-     * is configured — the manual path runs exactly as before.
+     * Explicit manual providers accept an uploaded label. Named adapters own
+     * their generated label and tracking reference; uncertain bookings require
+     * review rather than silently reporting a manual success.
      */
     public function createForShipment(int $tenantId, int $shipmentId, array $data): ShipmentLabel
     {
-        $data['tenant_id'] = $tenantId;
-        $data['shipment_id'] = $shipmentId;
+        return DB::transaction(function () use ($tenantId, $shipmentId, $data): ShipmentLabel {
+            $this->labelRepository->lockShipmentForWrite($tenantId, $shipmentId, (int) $data['provider_id']);
+            $data['tenant_id'] = $tenantId;
+            $data['shipment_id'] = $shipmentId;
+            $carrierGenerated = $this->applyCarrierLabel($tenantId, $shipmentId, $data);
+            $label = $carrierGenerated ? $this->labelRepository->storeCarrierLabel($data) : $this->labelRepository->createOne($data);
+            if (! $label) {
+                throw new \Exception(__('basemodule::app.create-failed'));
+            }
 
-        $this->applyCarrierLabel($tenantId, $shipmentId, $data);
-
-        $label = $this->labelRepository->createOne($data);
-
-        if (! $label) {
-            throw new \Exception(__('basemodule::app.create-failed'));
-        }
-
-        return $label;
+            return $label;
+        });
     }
 
     /**
@@ -101,18 +101,7 @@ class ShipmentLabelService extends BaseService implements ShipmentLabelServiceIn
         // a not-found case, so it throws a dedicated exception (403-class).
         $this->ensureVendorLabelPurchaseEnabled($tenantId, (int) $data['provider_id']);
 
-        $data['tenant_id'] = $tenantId;
-        $data['shipment_id'] = $shipmentId;
-
-        $this->applyCarrierLabel($tenantId, $shipmentId, $data);
-
-        $label = $this->labelRepository->createOne($data);
-
-        if (! $label) {
-            throw new \Exception(__('basemodule::app.create-failed'));
-        }
-
-        return $label;
+        return $this->createForShipment($tenantId, $shipmentId, $data);
     }
 
     // ---------------------------------------------------------------------
@@ -123,18 +112,18 @@ class ShipmentLabelService extends BaseService implements ShipmentLabelServiceIn
      * Resolve the tenant's enabled carrier for the request's provider and, when
      * a non-manual driver is bound, ask it to purchase the label — overwriting
      * any client-supplied label_path/tracking_number with the adapter's result.
-     * When only the default ManualCarrier is bound (today's only driver) the
+     * When an explicit manual provider is selected the
      * payload is left untouched so the existing manual-upload path runs as-is.
      *
      * Reuses the named-binding resolution pattern already correct in
      * ShippingWebhookService::resolveCarrier() ("carrier.{code}" wins, falls
      * back to the default CarrierInterface binding).
      */
-    protected function applyCarrierLabel(int $tenantId, int $shipmentId, array &$data): void
+    protected function applyCarrierLabel(int $tenantId, int $shipmentId, array &$data): bool
     {
         $providerId = isset($data['provider_id']) ? (int) $data['provider_id'] : null;
         if (! $providerId) {
-            return;
+            return false;
         }
 
         // Only a *named* carrier driver (a real carrier like carrier.dhl) triggers
@@ -155,13 +144,21 @@ class ShipmentLabelService extends BaseService implements ShipmentLabelServiceIn
                 if ($adapterLabel) {
                     $data['label_path'] = $adapterLabel->label_path;
                     $data['tracking_number'] = $adapterLabel->tracking_number ?? ($data['tracking_number'] ?? null);
+
+                    return true;
                 }
             } catch (\Throwable $e) {
-                // Provider outage fallback (doc's own rule): never block label
-                // recording on an adapter failure — degrade to manual entry.
+                if ($e instanceof ValidationException || $e instanceof ModelNotFoundException) {
+                    throw $e;
+                }
                 report($e);
+                // A timeout may follow a successful remote booking. Do not
+                // fabricate a manual success or encourage a duplicate purchase.
+                throw ValidationException::withMessages(['provider_id' => __('shippingprovider::app.carrier-review-required')]);
             }
         }
+
+        return false;
     }
 
     /**
@@ -169,7 +166,7 @@ class ShipmentLabelService extends BaseService implements ShipmentLabelServiceIn
      * Returns null when no named binding exists — i.e. only the default
      * ManualCarrier would apply, in which case the caller skips the adapter
      * path and uses the manual upload. This is the adapter-first /
-     * manual-fallback decision point for REQ-048-002.
+     * manual-provider decision point for REQ-048-002.
      */
     protected function resolveCarrierForProvider(int $providerId): ?CarrierInterface
     {
@@ -180,7 +177,9 @@ class ShipmentLabelService extends BaseService implements ShipmentLabelServiceIn
 
         $namedBinding = "carrier.{$provider->code}";
         if (app()->bound($namedBinding)) {
-            return app($namedBinding);
+            $driver = app($namedBinding);
+
+            return $driver::class === ManualCarrier::class ? null : $driver;
         }
 
         return null;

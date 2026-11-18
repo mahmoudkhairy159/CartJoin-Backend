@@ -10,6 +10,7 @@ use EloquentFilter\Filterable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Support\Facades\Storage;
 use Modules\Shipping\App\Models\Shipment;
 use Modules\ShippingProvider\App\Filters\ShipmentLabelFilter;
 use Modules\Tenant\App\Models\Tenant;
@@ -42,6 +43,10 @@ class ShipmentLabel extends Model
 
     protected function getLabelUrlAttribute()
     {
+        if ($this->label_path && str_starts_with($this->label_path, 'shipping-test-labels/')) {
+            return Storage::disk('local')->temporaryUrl($this->label_path, now()->addMinutes(5));
+        }
+
         return $this->label_path ? $this->getFileUrl($this->label_path) : null;
     }
 

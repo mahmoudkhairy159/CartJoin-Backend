@@ -454,3 +454,9 @@ unchanged.
 ## Dependencies
 
 None — Notification is base infrastructure. All commerce modules depend on it.
+
+## Local SMS adapter — 18 November 2026
+
+`NOTIFICATION_TEST_SMS_ENABLED=true` selects a no-network SMS transport in local/testing. It keeps the latest recipient message encrypted in private cache for ten minutes, indexed by a normalized phone hash. The OTP framework bridge uses the same adapter, and notification metadata records `delivery_mode=test_local_outbox`. This represents simulation acceptance, not provider delivery.
+
+Authorized local developers may use `php artisan notifications:read-test-sms <demo-phone>` to inspect a test message. The command and adapter refuse production access even if flagged on. Never capture OTP output in guides/media. When no generic live SMS transport is selected, the SMS driver returns failure rather than logging a pretend send as success. Existing configured live OTP transport remains separate when test mode is disabled.

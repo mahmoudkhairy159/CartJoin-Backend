@@ -1,6 +1,10 @@
 <?php
 
 return [
+    'provider-has-evidence' => 'This provider has tracking evidence. Deactivate it instead of deleting its history.',
+    'carrier-review-required' => 'The carrier booking outcome needs review. Check existing bookings before retrying; no manual success was recorded.',
+    'test-unavailable' => 'The test carrier is disabled or unavailable in this environment.',
+    'webhook-invalid' => 'Invalid carrier event, timestamp or replay evidence.',
     'admin' => [
         'shipping_providers' => [
             'shipping_providers' => 'Shipping Providers',

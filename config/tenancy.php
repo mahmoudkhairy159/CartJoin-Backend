@@ -42,6 +42,8 @@ return [
     'features' => [],
     'routes' => false,
     'unscoped_route_prefixes' => [
+        // Carrier context is established only after signature verification and label ownership checks.
+        'webhooks.shipping-providers.',
         // Global platform catalog/application endpoints contain no private tenant commerce.
         'platform-api.plans.',
         'platform-api.merchant-applications.',

@@ -4,13 +4,15 @@ declare(strict_types=1);
 
 namespace Modules\ShippingProvider\Tests\Feature;
 
-use Modules\Order\App\Models\Order;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Validation\ValidationException;
+use Modules\Order\App\Models\Order;
 use Modules\Shipping\App\Enums\ShipmentStatus;
 use Modules\Shipping\App\Models\Shipment;
 use Modules\ShippingProvider\App\Contracts\CarrierInterface;
 use Modules\ShippingProvider\App\Models\ShipmentLabel;
 use Modules\ShippingProvider\App\Models\ShippingProvider;
+use Modules\ShippingProvider\App\Models\TenantShippingProvider;
 use Modules\ShippingProvider\App\Services\ShipmentLabelService;
 use Modules\Tenant\App\Models\Tenant;
 use Tests\TestCase;
@@ -54,6 +56,7 @@ class LabelCarrierAdapterTest extends TestCase
             'supports_labels' => 1,
             'supports_tracking' => 1,
         ]);
+        TenantShippingProvider::create(['tenant_id' => $this->tenant->id, 'provider_id' => $this->provider->id, 'is_active' => 1]);
     }
 
     public function test_named_carrier_overrides_request_supplied_fields(): void
@@ -128,7 +131,7 @@ class LabelCarrierAdapterTest extends TestCase
         $this->assertSame('MANUAL-TRK', $label->tracking_number);
     }
 
-    public function test_adapter_failure_falls_back_to_manual_fields(): void
+    public function test_uncertain_adapter_failure_does_not_fabricate_manual_success(): void
     {
         // Named driver that throws — outage fallback must not block recording.
         $this->app->bind('carrier.live-fake', function () {
@@ -165,11 +168,20 @@ class LabelCarrierAdapterTest extends TestCase
         ];
 
         $service = $this->app->make(ShipmentLabelService::class);
-        $label = $service->createForShipment($this->tenant->id, $shipment->id, $data);
+        $this->expectException(ValidationException::class);
+        $service->createForShipment($this->tenant->id, $shipment->id, $data);
 
         // Outage fallback: manual fields used as-is.
-        $this->assertSame('labels/fallback.pdf', $label->label_path);
-        $this->assertSame('FALLBACK-TRK', $label->tracking_number);
+
+    }
+
+    public function test_explicit_manual_provider_records_staff_fields_without_external_booking(): void
+    {
+        $this->provider->update(['code' => 'manual']);
+        $shipment = $this->createShipment((int) $this->tenant->id);
+        $label = app(ShipmentLabelService::class)->createForShipment((int) $this->tenant->id, (int) $shipment->id, ['provider_id' => $this->provider->id, 'label_path' => 'labels/staff-manual.pdf', 'tracking_number' => 'MANUAL-123']);
+        self::assertSame('labels/staff-manual.pdf', $label->label_path);
+        self::assertSame('MANUAL-123', $label->tracking_number);
     }
 
     private function createShipment(int $tenantId): Shipment

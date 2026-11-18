@@ -6,7 +6,7 @@ Authorized 17 November 2026: publish bilingual docs and start implementation of 
 - [x] Publish docs and open EN/AR review pages. Docs main e798aee; EN/AR opened.
 - [ ] Phase 0: source and migration audit, reconcile current behavior and decision gates.
 - [x] Phase 1: central customer identity, signup-origin tenant_id, private tenant relationships, capability enforcement.
-- [ ] Phase 2: versioned plans, billing lifecycle, guided onboarding.
+- [x] Phase 2: versioned plans, billing lifecycle, guided onboarding.
 - [ ] Phase 3: Store journey and pilot readiness.
 - [ ] Phase 4: Marketplace onboarding, servicing and settlement readiness.
 - [ ] Phase 5: consent-aware growth and monitored integrations.
@@ -31,7 +31,7 @@ CustomerIdentityFoundation: 13 passed / 5 failed because newly inserted Eloquent
 - CLI preflight against configured MySQL failed (connection refused); handle as an explicit incomplete audit, exit 2, and verify sanitized output. SQLite test validation remains available.
 
 ### Current delivery boundary
-Central identity and bilingual dashboard/docs cutover is published. Mode enforcement and versioned test billing/onboarding are being implemented and verified. Later roadmap phases are not marked complete. MySQL preflight is now available after six reviewed development migrations; no reset/reseed. All scoped code/docs changes will be published to master.
+Central identity and bilingual dashboard/docs cutover is published. Mode enforcement, versioned test billing/onboarding and separate public package/application frontend are published with focused regression and browser evidence. Later roadmap phases are not marked complete. MySQL preflight is now available after six reviewed development migrations; no reset/reseed. All scoped code/docs changes will be published to master.
 
 ## Centralized login execution — 17 November 2026
 - [x] Global identity schema with immutable nullable signup attribution; relationships backfilled without merging customers.
@@ -42,4 +42,8 @@ Central identity and bilingual dashboard/docs cutover is published. Mode enforce
 
 Owner confirmed: use test adapters for payment/shipping/SMS until provider access; create separate private platform repository; test and push master only, no live deployment. Identity JWT identifies the global customer; each commerce request independently validates its storefront (host/header), never signup origin.
 
-Billing checkpoint a565c369 is committed locally; master push awaits the current reviewed dashboard/docs release. Broad mode/commerce regression: 337 passed, two obsolete role-backfill fixtures corrected for the current development schema and both passed. Subscription/BaseModule 65 passed/897 assertions. Product offer policy 30 passed/73 assertions; mode return-window protection 7 passed/18 assertions. Browser verified EN/AR package comparison, application receipt/admin review, quote confirmation and simulated paid activation, with zero admin/tenant console errors. Added localized screenshot tours and bilingual guides. Remaining roadmap phases remain active work.
+Billing checkpoints a565c369, 5562b3bc and a9236b95 are pushed to backend master. Admin791776c, tenant8df49d6, private platform0ac04ba and docsdd507eb are pushed. Broad mode/commerce regression: 337 passed, two obsolete role-backfill fixtures corrected for the current development schema and both passed. Subscription/BaseModule 65 passed/897 assertions. Product offer policy 30 passed/73 assertions; mode return-window protection 7 passed/18 assertions. Browser verified EN/AR package comparison, application receipt/admin review, quote confirmation and simulated paid activation, with zero admin/tenant console errors. Added localized screenshot tours and bilingual guides. Remaining roadmap phases remain active work.
+
+Phase3 active: manual carrier external callbacks now fail closed; signed test carrier uses tenant credentials, durable scoped event receipts, monotonic tracking and deterministic private PDF labels. Ten callback/label tests passed40 assertions; SMS encrypted ten-minute local test outbox/OTP bridge tests passed5/18. ShippingProvider regression still running; migration not yet applied outside tests. Online customer payment test adapter, seller servicing/SLA, consent growth and opt-in discovery remain implementation work.
+
+ShippingProvider callback/label regression passed37/121; additional manual-label and wrong-tenant checks passed. SMS/Auth/Notification regression passed110/358. Signed receipt migration applied to development MySQL and preview SQLite without reset or reseed. Provider and SMS adapter implementation under final review; online customer payment simulation remains next.

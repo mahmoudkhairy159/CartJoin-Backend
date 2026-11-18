@@ -204,3 +204,7 @@ constant-time OTP comparison).
 
 - [ ] Add `ResolveVendorTenantMiddleware` for per-request vendor-tenant validation.
 - [x] Promote vendor FCM storage from a single column to a `vendor_admin_fcm_tokens` relation table — done, see [vendor-admin.md](vendor-admin.md).
+
+## Local provider testing
+
+OTP delivery can use the Notification module encrypted, ten-minute local SMS test outbox. This never verifies a contact by itself: the normal OTP challenge, expiry, attempt and token-version rules still apply. Production cannot use the test sender or read its outbox. See [Notification](notification.md) for the operator command and configuration.
