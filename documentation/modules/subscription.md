@@ -22,6 +22,16 @@ In the admin dashboard, open **Packages & versions** to select tenant, vendor an
 | Vendor | Respond to reviews in an approved Marketplace workspace |
 | Customer | Add products to a wishlist and subscribe to stock alerts |
 
+The expanded catalog also covers these optional actions:
+
+| Audience | Additional actions |
+|---|---|
+| Tenant | Export the catalog spreadsheet, answer product questions, and create coupons, flash sales and outbound webhook subscriptions |
+| Vendor | Answer product questions in an approved Marketplace workspace |
+| Customer | Submit a new purchase-eligible review, vote on an eligible review and ask a product question |
+
+Package versions published before the expansion inherit the newly registered actions that previously had no package gate. Their original explicit selections, pricing and quotas still apply. New package versions save explicit grants with feature catalog version 2. Removing an inherited grant in a new paid contract uses the existing scheduled-downgrade flow. Previously issued quotes and invoices retain their recorded terms.
+
 The admin tenant subscription overview shows whether the current version grants each feature and the effective store default. The API applies that default and any vendor or customer exception together with existing permissions, approval, ownership and transaction rules. Vendor grants require a Marketplace package. Decisions also check the store's current mode and existing pending Marketplace exit restrictions. See [Package feature controls](settings.md#package-feature-controls).
 
 Historical versions resolve a fixed compatibility grant list, with vendor grants limited to Marketplace packages. Merchants without a subscription use legacy access and their current commerce mode. In the create API, an explicit empty array saves no grants. With the field omitted, a new version inherits the latest same-slug grants, limited by its Marketplace setting. A new slug created by an older client uses the compatibility list.

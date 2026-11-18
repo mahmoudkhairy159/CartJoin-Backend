@@ -81,7 +81,7 @@ final class PackageFeatureCatalog
     }
 
     /** @param list<string> $keys
-     *  @return list<string>
+     * @return list<string>
      */
     public static function effectivePlanKeys(array $keys, int $version, bool $marketplace): array
     {

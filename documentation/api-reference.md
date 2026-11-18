@@ -3158,9 +3158,9 @@ All four routes use the `tenant-api` guard and `storefront.settings.manage` perm
 | POST `/api/tenant/v1/storefront/design/publish` | `{revision}` publishes the saved draft |
 | POST `/api/tenant/v1/storefront/design/reset` | `{revision}` clears the draft overrides |
 
-Editor data contains `draft`, `published`, `revision`, `preview_url` and `preview_tenant_key`. The design object accepts `site_name`, `logo_url`, `hero.en` and `hero.ar` (each with `heading`, `description`, `primary_label` and `secondary_label`), and `colors.noir` and `colors.ivory` (each with `background`, `text`, `accent` and `accent_text` as six-digit hex). Missing and null values inherit. A stale revision returns 409. Invalid values and insufficient publish contrast return 422. Tenant scope comes from the authenticated context.
+Editor data contains `draft`, `published`, `revision`, `preview_url` and `preview_tenant_key`. The design object accepts `site_name`, `logo_url`, `hero.en` and `hero.ar` (each with `heading`, `description`, `primary_label` and `secondary_label`), and `colors.noir` and `colors.ivory` (each with `background`, `text`, `accent` and `accent_text` as six-digit hex). Optional `templates` maps registered template keys to localized heading and description pairs. `sections` maps registered homepage keys to show or hide booleans. `chrome` accepts `favicon_url` and `share_image_url` as HTTPS URLs. Missing and null values inherit. A stale revision returns 409. Invalid values and insufficient publish contrast return 422. Tenant scope comes from the authenticated context.
 
-The public `GET /api/user/v1/storefront/settings` returns the published `design` and an opaque `preview_tenant_key` for browser scope verification. `GET /api/user/v1/storefront/home` also exposes the published design under `settings.design`.
+The public `GET /api/user/v1/storefront/design` returns the published `design` and an opaque `preview_tenant_key` for browser scope verification, including during storefront maintenance. Normal storefront reads also carry published design fields. `GET /api/user/v1/storefront/settings` carries `design` and the preview key, and `GET /api/user/v1/storefront/home` exposes the published design under `settings.design`.
 
 ### Settings (own tenant)
 

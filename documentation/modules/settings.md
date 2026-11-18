@@ -53,7 +53,7 @@ In the tenant dashboard, open **System → Feature controls**. Staff with `featu
 
 The subscription package, service status and applicable Marketplace requirements determine the maximum access. Within those limits, disabling a feature for everyone takes precedence over a subject exception. When the feature is enabled for the store, an individual choice takes precedence over its audience default. Without saved settings, included features inherit the enabled state. The API still checks role permissions, vendor approval, customer membership, resource ownership and the owning action's eligibility.
 
-The first enforced actions are tenant catalog import and review replies, vendor review replies, customer wishlist additions, and stock-alert subscriptions. A queued catalog import checks current policy before processing and before writing rows. Imported rows and result reports remain available. Customers can view and remove existing wishlist items and stock alerts. Orders, invoices, payments, fulfillment, returns and refunds continue through their existing APIs.
+Enforcement covers tenant catalog import and spreadsheet export, review replies and product answers, new coupons, flash sales and outbound webhook subscriptions. Vendor policies cover review replies and product answers. Customer policies cover wishlist additions, stock-alert subscriptions, new review submissions, review votes and product questions. A queued catalog import checks current policy before processing and before writing rows. Imported rows and result reports remain available. Customers can view and remove existing wishlist items and stock alerts, and edit or remove reviews within the existing rules. Existing coupon use, webhook delivery and recovery, orders, invoices, payments, fulfillment, returns and refunds continue through their existing APIs.
 
 ### Tenant API
 
@@ -73,12 +73,12 @@ Foreign subject IDs return 404. Feature denials on authorized action endpoints r
 
 | Method and path | Scope and returned keys |
 |---|---|
-| GET `/api/vendor/v1/feature-access` | Authenticated vendor staff, approved active workspace and the role's reply permission. Returns `vendor.reviews.respond`. |
-| GET `/api/user/v1/feature-access` | Authenticated customer in the resolved storefront. Returns `customer.wishlist.add` and `customer.stock-watch.subscribe`. |
+| GET `/api/vendor/v1/feature-access` | Authenticated vendor staff, approved active workspace and the role's reply permission. Returns `vendor.reviews.respond` and `vendor.questions.answer`. |
+| GET `/api/user/v1/feature-access` | Authenticated customer in the resolved storefront. Returns `customer.wishlist.add`, `customer.stock-watch.subscribe`, `customer.reviews.create`, `customer.reviews.vote` and `customer.questions.ask`. |
 
 The standard response envelope contains `data.tenant_id` and `data.features[]` with `key`, `available` and `reason`. The routes use the vendor workspace or storefront resolver and current actor identity. Responses use `Cache-Control: private, no-store`. Package or tenant settings, other actors' decisions and individual overrides are confined to their management surfaces.
 
-The vendor review detail shows reply availability while retaining the review and existing replies. The customer account shows availability on Wishlist and Notifications, with the same decisions applied to storefront wishlist and stock-alert actions. Saved-item removal and alert unsubscribe remain usable. Order servicing pages and their actions keep their existing permissions. The action API checks the policy again when a change is submitted.
+Vendor review and question details show reply and answer availability while retaining existing responses. Customer account pages and product controls show the availability of saving products, stock alerts, creating reviews, voting and asking questions. Saved-item removal and alert unsubscribe remain usable. Order servicing pages and their actions keep their existing permissions. The action API checks the policy again when a change is submitted.
 
 ## API Endpoints (planned)
 

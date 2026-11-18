@@ -40,6 +40,10 @@ Save creates a private draft. Preview opens the tenant storefront in a separate 
 
 Configure `STOREFRONT_PREVIEW_ORIGINS` as a JSON object mapping each tenant ID to its trusted HTTPS storefront origin. Preview requires the matching tenant-dashboard origin and browser popup support. Local and testing environments can use HTTP loopback and localhost subdomains. Both frontends and the design migration must be deployed together to enable the workflow.
 
+The editor also provides English and Arabic headings and introductions for catalog, product, vendor, editorial, cart, checkout, tracking, account, sign-in and recovery, maintenance and missing-page templates. These fields add tenant copy around the existing route contents. Product names, totals, legal invoice fields and fulfillment details come from their existing records. Homepage controls cover visibility and the fixed editorial copy for chapters, the ribbon, brand wall, quote and story. Choose **Inherit** to use the bundled section behavior. **Hide** removes the section, including its fallback content.
+
+The revision endpoints accept optional `templates` (template key to `en`/`ar` maps of `heading` and `description`), `sections` (homepage section key to boolean), and `chrome` (`favicon_url` and `share_image_url` as HTTPS URLs). Clear a field to inherit it. Preview can open the homepage and approved public routes such as Shop. The storefront exposes published presentation at `GET /api/user/v1/storefront/design`. This read remains available on the maintenance screen so its copy can render, while maintenance still blocks normal browsing and shopping. Homepage share metadata can inherit the published image. Entity pages retain product- or CMS-specific metadata.
+
 ## Maintenance Mode
 
 When `storefront_settings.maintenance_mode = true`:

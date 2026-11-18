@@ -10,6 +10,8 @@ The audience controls phase enforces those five actions. In a local two-tenant f
 
 Vendor and customer interfaces now use the actor's effective access. Playwright verified that the same vendor switched from a store with replies disabled to a store with replies enabled and back, while existing orders opened in both workspaces. The same customer saw different wishlist and stock-alert controls across two stores, retained access to existing saved items and opened an existing invoice from each store's Orders page. API checks confirmed role enforcement, private responses and tenant isolation. See [vendor and customer access](../modules/settings.md#vendor-and-customer-access).
 
+The expansion adds bilingual template introductions and homepage editorial overrides, home section visibility, favicon and share images. Two local stores rendered different catalog and invoice copy and home layouts while serving their existing order and invoice data. A private Shop preview showed new draft copy before publication, then the first store published it while the other retained its own design. The package catalog now controls fourteen actions. HTTP checks covered all nine additions, foreign-resource 404s, existing review edits, order notes, order details and invoice reads. Existing package versions inherit the newly registered actions through the catalog compatibility rules. See [storefront design](../modules/storefront.md#storefront-design) and [versioned package features](../modules/subscription.md#versioned-package-features).
+
 ## Delivery order
 
 | Gate | Owner and deliverable | Evidence required to advance |
