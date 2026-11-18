@@ -15,6 +15,9 @@ use Modules\Area\App\Models\Country;
 use Modules\Area\App\Models\State;
 use Modules\Cart\App\Contracts\ShippingEstimatorInterface;
 use Modules\Shipping\App\Contracts\CarrierObservationInterface;
+use Modules\Shipping\App\Contracts\FulfillmentAssessmentRepositoryInterface;
+use Modules\Shipping\App\Contracts\FulfillmentAssessmentServiceInterface;
+use Modules\Shipping\App\Contracts\FulfillmentEvidenceEvaluatorInterface;
 use Modules\Shipping\App\Contracts\PackingManifestRepositoryInterface;
 use Modules\Shipping\App\Contracts\PackingManifestServiceInterface;
 use Modules\Shipping\App\Contracts\ShipmentEvidenceRepositoryInterface;
@@ -23,8 +26,11 @@ use Modules\Shipping\App\Contracts\ShippingCalculatorServiceInterface;
 use Modules\Shipping\App\Contracts\ShippingMethodServiceInterface;
 use Modules\Shipping\App\Contracts\ShippingRateServiceInterface;
 use Modules\Shipping\App\Contracts\ShippingZoneServiceInterface;
+use Modules\Shipping\App\Repositories\FulfillmentAssessmentRepository;
 use Modules\Shipping\App\Repositories\PackingManifestRepository;
 use Modules\Shipping\App\Repositories\ShipmentEvidenceRepository;
+use Modules\Shipping\App\Services\FulfillmentAssessmentService;
+use Modules\Shipping\App\Services\FulfillmentEvidenceEvaluator;
 use Modules\Shipping\App\Services\PackingManifestService;
 use Modules\Shipping\App\Services\ShipmentEvidenceService;
 use Modules\Shipping\App\Services\ShipmentService;
@@ -68,6 +74,12 @@ class ShippingServiceProvider extends ServiceProvider
      */
     protected function registerServices(): void
     {
+        $this->app->bind(FulfillmentAssessmentServiceInterface::class,
+            FulfillmentAssessmentService::class);
+        $this->app->bind(FulfillmentAssessmentRepositoryInterface::class,
+            FulfillmentAssessmentRepository::class);
+        $this->app->bind(FulfillmentEvidenceEvaluatorInterface::class,
+            FulfillmentEvidenceEvaluator::class);
         $this->app->bind(ShipmentEvidenceRepositoryInterface::class, ShipmentEvidenceRepository::class);
         $this->app->bind(CarrierObservationInterface::class, ShipmentEvidenceService::class);
         $this->app->bind(PackingManifestRepositoryInterface::class,

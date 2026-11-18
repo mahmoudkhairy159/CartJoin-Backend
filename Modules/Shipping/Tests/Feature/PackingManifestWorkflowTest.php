@@ -25,6 +25,7 @@ use Modules\Order\App\Models\Order;
 use Modules\Order\App\Models\OrderItem;
 use Modules\Shipping\App\Contracts\CarrierBookingEvidenceInterface;
 use Modules\Shipping\App\Contracts\CarrierObservationInterface;
+use Modules\Shipping\App\Contracts\FulfillmentAssessmentServiceInterface;
 use Modules\Shipping\App\Contracts\PackingManifestRepositoryInterface;
 use Modules\Shipping\App\Contracts\PackingManifestServiceInterface;
 use Modules\Shipping\App\Contracts\ShipmentServiceInterface;
@@ -278,6 +279,67 @@ final class PackingManifestWorkflowTest extends TestCase
             payloadHash: hash('sha256', 'verified-packing-payload'), status: $status,
             occurredAt: CarbonImmutable::now()->subMinute(), isTest: true,
         ));
+    }
+
+    public function test_physical_assessment_uses_retained_evidence_for_every_sealed_quantity_without_mutating_order(): void
+    {
+        $this->order->forceFill(['placed_at' => now()->subHour()])->save();
+        $assessment = app(FulfillmentAssessmentServiceInterface::class);
+        self::assertSame(['packing_not_sealed'], $assessment->forOrder($this->tenant->id, $this->order->id)->blockers);
+        $this->saved();
+        $this->packing->seal($this->order->id, $this->command());
+        $packingReceipts = ShipmentFulfillmentEvent::count();
+        // Generic editable statuses are intentionally not evidence.
+        $this->first->update(['status' => ShipmentStatus::DELIVERED]);
+        $this->second->update(['status' => ShipmentStatus::DELIVERED]);
+        self::assertFalse($assessment->forOrder($this->tenant->id, $this->order->id)->allDelivered);
+        foreach ([$this->first, $this->second] as $parcel) {
+            app(CarrierObservationInterface::class)->recordCarrier(new VerifiedCarrierObservation(
+                tenantId: (int) $this->tenant->id, shipmentId: (int) $parcel->id,
+                providerId: 10, receiptId: (int) $parcel->id, eventKey: hash('sha256', 'assessment:'.$parcel->id),
+                payloadHash: hash('sha256', 'assessment-payload:'.$parcel->id), status: ShipmentStatus::DELIVERED,
+                occurredAt: CarbonImmutable::now()->subMinute(), isTest: true,
+            ));
+            $result = $assessment->forOrder($this->tenant->id, $this->order->id);
+            self::assertSame($parcel->id === $this->second->id, $result->allDelivered);
+        }
+        self::assertTrue($result->allDispatched);
+        self::assertTrue($result->isTest);
+        self::assertNull($result->dispatchedAt);
+        self::assertSame(OrderStatus::CONFIRMED, $this->order->fresh()->status);
+        self::assertSame(PaymentStatus::PENDING, $this->order->fresh()->payment_status);
+        self::assertSame(0, $this->order->statusHistory()->count());
+        self::assertSame($packingReceipts, ShipmentFulfillmentEvent::count());
+    }
+
+    public function test_physical_assessment_rechecks_changed_refunded_quantities_against_the_seal(): void
+    {
+        $this->saved();
+        $this->packing->seal($this->order->id, $this->command());
+        $this->item->forceFill(['refunded_qty' => 1])->save();
+        $result = app(FulfillmentAssessmentServiceInterface::class)
+            ->forOrder($this->tenant->id, $this->order->id);
+        self::assertFalse($result->packingComplete);
+        self::assertFalse($result->allDelivered);
+        self::assertSame(['allocation_incomplete'], $result->blockers);
+    }
+
+    public function test_internal_physical_assessment_cannot_select_another_tenant_context(): void
+    {
+        $other = Tenant::factory()->create();
+        $this->expectException(ModelNotFoundException::class);
+        app(FulfillmentAssessmentServiceInterface::class)
+            ->forOrder($other->id, $this->order->id);
+    }
+
+    public function test_internal_physical_assessment_cannot_read_an_order_from_another_tenant(): void
+    {
+        $other = Tenant::factory()->create();
+        $foreign = Order::factory()->confirmed()->create(['tenant_id' => $other->id, 'currency_id' => $this->order->currency_id,
+            'vendor_id' => null, 'user_id' => null]);
+        $this->expectException(ModelNotFoundException::class);
+        app(FulfillmentAssessmentServiceInterface::class)
+            ->forOrder($this->tenant->id, $foreign->id);
     }
 
     public function test_immutable_handoff_prevents_reopen_even_when_operational_status_is_pending(): void

@@ -58,6 +58,54 @@ prevents reopening or voiding even if ordinary status says Pending. Credentials,
 producer payload hashes and private labels are not exposed by the packing read.
 Packing and retained observations alone do not advance orders or imply payment.
 
+## Whole-order physical assessment
+
+`FulfillmentAssessmentServiceInterface::forOrder(tenantId, orderId)` is an
+internal, read-only port. It requires the already resolved matching tenant
+context and returns 404 for a different tenant or order. Its repository locks
+store → order → manifest → sorted parcels/items/allocations and reads immutable
+observations in the same transaction. It does not create a manifest, change an
+order, confirm stock, emit delivery, collect COD or award points.
+
+The bound pure `FulfillmentEvidenceEvaluatorInterface` requires the current
+sealed revision and exact remaining physical quantities. It compares current
+item ownership, purchased/refunded/remaining units, active parcel identities and
+allocations against the retained seal; status/tracking evolution alone does not
+invalidate that allocation. Empty parcels, duplicate allocations, foreign owners,
+zero remaining units and quantities changed after sealing cannot prove completion.
+JSON object-key order does not affect identity comparison or the proof hash.
+
+Only authenticated carrier observations and explicitly attributed, reasoned store
+confirmations qualify. Vendor operational claims, legacy statuses and editable
+parcel status do not. Store confirmation requires a positive store actor, a
+10–4,000 character reason and a supported Dispatch/Deliver action. The separate
+permission-controlled confirmation command is not implemented by this read port.
+Carrier attribution cannot masquerade as a human reviewer. Physical timestamps
+must be absolute, valid, no earlier than order placement, and no later than the
+assessment time. Contradictory physical chronology blocks automatic completion.
+
+Each active parcel must cover positive allocated units. Whole-order dispatch
+requires qualifying handoff for every parcel; delivery requires a retained
+Delivered observation for all of them. Delivered-first/InTransit/Returned evidence
+can establish handoff without supplying its exact time. Whole-order dispatch time
+is known only when every included parcel has a coherent explicit Dispatched
+observation; the last parcel's time is used. Whole-order delivery time is the last
+parcel's delivery. A later return does not erase a prior recorded delivery or
+perform any financial reversal.
+
+Test observations remain marked. Once any qualifying live physical evidence
+exists, only live observations contribute: test deliveries cannot fill gaps in
+live quantities. A fully test-only assessment can describe a preview outcome,
+but remains explicitly test mode. Neither mode proves payment.
+
+The assessment includes per-parcel physical progress, used evidence IDs, machine
+blockers and a deterministic internal proof hash. It is not a customer resource;
+do not expose the internal evidence IDs or copy operator notes into buyer views.
+Any future transition coordinator must retain the same outer unit of work while
+rechecking Order eligibility and recording Order-owned receipts. Treating this
+read result as a permanent authorization after its locks are released is invalid.
+Queued reconciliation, Order transitions and customer presentation remain required.
+
 ## Locks and verification
 
 Carrier ingestion, evidence writes, parcel updates and label creation/deletion
@@ -68,3 +116,10 @@ Tests cover signed replay, spoofing, signature/ownership, source isolation,
 immutability, FK ownership, migration reversal, atomic failure, UTC normalization,
 late/contradictory/future times and packing conflict/reopen/void guards. No real
 carrier call or deployment is required.
+
+Physical-assessment checkpoint: Shipping/ShippingProvider regression passed 193
+tests/638 assertions. Final qualification tests passed 39 tests/99 assertions;
+fresh scoped assessment integration passed four tests/16 assertions. Read-only
+probes assessed all 16 local MySQL orders and all 22 isolated preview SQLite
+orders without changing producer counts or order lifecycle fields. One preview
+order had complete packing; no order was automatically advanced by the probe.

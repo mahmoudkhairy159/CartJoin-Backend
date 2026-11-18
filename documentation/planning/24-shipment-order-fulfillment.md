@@ -14,6 +14,13 @@ carrier observations are now retained through the
 verified producer receipts. Packing guards and fingerprints consult retained
 evidence, with explicit test and timing metadata. Store manual confirmation,
 Order integration and customer partial-fulfillment presentation remain required work.
+The Shipping-owned physical-assessment policy and fresh scoped read port now
+qualify sealed quantity coverage, independent provenance, coherent actual times
+and separate test/live coverage. This is not an Order transition or a payment
+decision. The Order-owned durable coordinator and reconciliation are next.
+Validation: Shipping/provider193 tests638 assertions; final physical-policy39
+tests99 assertions and four scoped database tests16 assertions pass. Read-only
+local MySQL16 orders and preview SQLite22 orders retain counts and lifecycle.
 Product review is delivered. Existing orders and shipments must be preserved.
 
 ## Baseline audit and remaining gaps
