@@ -7,6 +7,7 @@ namespace Modules\Loyalty\Tests\Feature;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Modules\Loyalty\App\Contracts\LoyaltyCheckoutInterface;
 use Modules\Loyalty\App\Enums\LoyaltyReservationStatus;
+use Modules\Loyalty\App\Exceptions\LoyaltyStateConflictException;
 use Modules\Loyalty\App\Models\LoyaltyPointLot;
 use Modules\Loyalty\App\Models\LoyaltyRedemptionReservation;
 use Modules\Loyalty\App\Models\LoyaltyReservationAllocation;
@@ -82,13 +83,13 @@ final class LoyaltyAttachOrdersSplitTest extends TestCase
         $preview = $service->preview($tenant->id, $user->id, 9200, 1, 1000, '50.00');
         $service->reserve($tenant->id, $user->id, 9200, 1, 1000, '50.00', 'cart:9200:1', $preview->policyChecksum);
 
-        // Three equal-value orders: 1000 cannot divide evenly. Floors give
-        // 333×3 = 999; the single leftover point goes to the earliest index
-        // (all remainders tie), so the result is 334 / 333 / 333.
+        // Checkout allocates the exact 10.00 discount across three equal
+        // seller groups, including its deterministic one-cent remainder.
+        // Point allocations must preserve that same purchased value.
         $service->attachOrders($tenant->id, 9200, [
-            ['order_id' => 201, 'value' => '1.00'],
-            ['order_id' => 202, 'value' => '1.00'],
-            ['order_id' => 203, 'value' => '1.00'],
+            ['order_id' => 201, 'value' => '3.34'],
+            ['order_id' => 202, 'value' => '3.33'],
+            ['order_id' => 203, 'value' => '3.33'],
         ]);
 
         $points = LoyaltyRedemptionReservation::query()
@@ -184,5 +185,25 @@ final class LoyaltyAttachOrdersSplitTest extends TestCase
             LoyaltyReservationStatus::RELEASED,
             LoyaltyRedemptionReservation::query()->where('order_id', 502)->first()->status,
         );
+    }
+
+    public function test_positive_discount_cannot_disappear_when_its_points_round_to_zero(): void
+    {
+        [$tenant, , , , $user, $account] = $this->loyaltyFixture(accountBalance: 1,
+            versionOverrides: ['value_numerator' => 1, 'value_denominator' => 1]);
+        $service = app(LoyaltyCheckoutInterface::class);
+        $preview = $service->preview($tenant->id, $user->id, 9600, 1, 1, '3.00');
+        $service->reserve($tenant->id, $user->id, 9600, 1, 1, '3.00', 'cart:9600', $preview->policyChecksum);
+        $before = LoyaltyRedemptionReservation::count();
+        try {
+            $service->attachOrders($tenant->id, 9600, [
+                ['order_id' => 601, 'value' => '0.50'], ['order_id' => 602, 'value' => '0.50'],
+            ]);
+            self::fail('Expected a split that cannot fund every purchased discount to be rejected');
+        } catch (LoyaltyStateConflictException $e) {
+            self::assertSame('split_requires_more_points', $e->getTranslationKey());
+        }
+        self::assertSame($before, LoyaltyRedemptionReservation::count());
+        self::assertSame(1, $account->fresh()->reserved_points);
     }
 }

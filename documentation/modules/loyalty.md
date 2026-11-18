@@ -159,3 +159,21 @@ user approval before running tests.
 ## Tenancy Ownership (Feature 077)
 
 Loyalty programs, accounts, ledgers, lots, reservations, adjustments, exports, alerts, and audit records are immutable `T-FIN`; translations are `P→T`. Tier ownership is backfilled from its program before NOT NULL enforcement.
+
+## Dispatch integration checkpoint (18 November 2026)
+
+Order may consume reserved points when an eligible COD purchase is prepared for
+handoff, without recording COD as paid. An ACTIVE reservation past its expiry is
+rejected even if the expiry worker has not run. A new checkout's immutable
+`loyalty_discount_total` must match consumed value; missing reservations cannot
+silently fund a known discount. Captured reservations replay after expiry through
+their existing redemption. Spend allocation and delivery reward seller identity
+use `order_items.vendor_id`, including null store ownership, never the mutable
+product seller. Later-paid COD earning and net-refund reconciliation remain work.
+
+Multi-seller attachment now requires the leg values to equal the reservation's
+value. A positive monetary discount cannot silently lose its reservation when
+its point share rounds to zero. That checkout returns a localized 409 and rolls
+back; the buyer can remove points or purchase seller groups separately. Supporting
+sub-point monetary entitlements across independent refundable orders needs a
+separate rounding/refund allocation policy and remains a tracked improvement.

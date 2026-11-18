@@ -8,8 +8,11 @@ use App\Contracts\Tenancy\TenantContextInterface;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
+use Modules\Order\App\Enums\OrderStatusCode;
+use Modules\Order\App\Enums\ShippingStatusCode;
 use Modules\Order\App\Models\Order;
 use Modules\Payment\App\Models\Payment;
+use Modules\Tenant\App\Models\Tenant;
 
 class PaymentRepository extends CustomBaseRepository
 {
@@ -22,6 +25,45 @@ class PaymentRepository extends CustomBaseRepository
                     $query->orWhere(fn ($invoice) => $invoice->where('invoice_id', $order->invoice_id)->whereNull('order_id'));
                 }
             })->orderByDesc('id')->lockForUpdate()->first();
+    }
+
+    /** Exact remaining external tender basis; Loyalty is already included in grand_total. */
+    public function expectedFulfillmentAmount(Order $order, Payment $payment): string
+    {
+        $orders = Order::query()->where('tenant_id', $order->tenant_id);
+        if ($payment->invoice_id === null) {
+            $orders->whereKey($order->id);
+        } else {
+            $orders->where('invoice_id', $order->invoice_id)
+                ->where('status', '!=', OrderStatusCode::CANCELLED->value);
+        }
+        $totals = $orders->selectRaw('COALESCE(SUM(grand_total), 0) AS gross, COALESCE(SUM(wallet_total), 0) AS wallet, COALESCE(SUM(gift_card_total), 0) AS gift')->first();
+        $due = bcsub((string) $totals->gross, bcadd((string) $totals->wallet, (string) $totals->gift, 2), 2);
+
+        return bccomp($due, '0.00', 2) > 0 ? $due : '0.00';
+    }
+
+    public function invoiceHasPhysicalRelease(int $tenantId, int $invoiceId): bool
+    {
+        return Order::where('tenant_id', $tenantId)->where('invoice_id', $invoiceId)
+            ->where(function ($query): void {
+                $query->whereIn('status', [OrderStatusCode::SHIPPED->value, OrderStatusCode::DELIVERED->value,
+                    OrderStatusCode::REFUND_REQUESTED->value, OrderStatusCode::REFUNDED->value])
+                    ->orWhereIn('shipping_status', [ShippingStatusCode::SHIPPED->value, ShippingStatusCode::DELIVERED->value, ShippingStatusCode::RETURNED->value])
+                    ->orWhereNotNull('internal_tenders_committed_at')
+                    ->orWhereExists(function ($history): void {
+                        $history->selectRaw('1')->from('order_status_history')
+                            ->whereColumn('order_status_history.order_id', 'orders.id')
+                            ->whereColumn('order_status_history.tenant_id', 'orders.tenant_id')
+                            ->whereIn('to_status', ['shipped', 'delivered']);
+                    })
+                    ->orWhereExists(function ($receipt): void {
+                        $receipt->selectRaw('1')->from('order_fulfillment_receipts')
+                            ->whereColumn('order_fulfillment_receipts.order_id', 'orders.id')
+                            ->whereColumn('order_fulfillment_receipts.tenant_id', 'orders.tenant_id')
+                            ->whereIn('target_status', [OrderStatusCode::SHIPPED->value, OrderStatusCode::DELIVERED->value]);
+                    });
+            })->exists();
     }
 
     public function model(): string
@@ -88,7 +130,10 @@ class PaymentRepository extends CustomBaseRepository
 
     public function findByIdGlobalForUpdate(int $id): Payment
     {
-        return Payment::where('id', $id)->lockForUpdate()->firstOrFail();
+        $payment = Payment::whereKey($id)->firstOrFail();
+        Tenant::withoutActiveScope()->whereKey($payment->tenant_id)->lockForUpdate()->firstOrFail();
+
+        return Payment::where('tenant_id', $payment->tenant_id)->whereKey($id)->lockForUpdate()->firstOrFail();
     }
 
     public function listGlobal(array $filters = [], int $perPage = 15): LengthAwarePaginator

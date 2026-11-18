@@ -38,9 +38,29 @@ belong to the parent invoice; legacy payments belong to their order. Contradicto
 mixed associations do not qualify.
 
 The port never collects cash, captures an external payment or rewrites monetary
-snapshots. COD/internal-credit combinations, payment-term changes during
-fulfillment and reward resumption after subsequent COD collection remain required
-integration work before the automated producer is enabled.
+snapshots. Dispatch preparation now commits Wallet/GiftCard/Loyalty authorizations
+atomically with stock preparation, using the same deterministic capture keys as
+later paid settlement. A failure rolls back every credit mutation and the
+`internal_tenders_committed_at` acknowledgement. Repeated handoff/delivery and
+later COD collection reuse the committed tenders instead of spending again.
+
+Wallet capture must equal the purchased Wallet amount, GiftCard consumption must
+cover its purchased amount, and new checkout orders retain a separate
+`loyalty_discount_total` to check the consumed Loyalty value. An unswept expired
+Loyalty reservation is not spendable. Historical combined discounts retain a
+null Loyalty split; the migration does not guess one. Allocation uses immutable
+order-item seller snapshots, including null store ownership, rather than current
+product ownership. Reward resumption after later collection and net-refund earning
+remain separate activation work.
+
+Unpaid COD release also checks the exact positive external remainder and currency.
+For an invoice payment this includes all active seller groups, excluding cancelled
+orders. A mismatched amount needs reconciliation. New payment attempts are refused
+when a child order retains handoff history, a fulfillment receipt, a committed
+internal tender or a current dispatched state, even after an editable status reset.
+English/Arabic payment errors explain that the existing collection needs review.
+Payment writers and Order mutations acquire the same store lock before their
+owned records; controlled two-connection InnoDB tests verify this boundary.
 
 ## Retained facts and timing
 
@@ -69,8 +89,9 @@ already acknowledged status event. Claims have five-minute lease tokens and
 bounded exponential retries; five failed claims require attention. Expired
 worker leases can be reclaimed, while stale tokens cannot acknowledge work.
 Subscribers must tolerate at-least-once delivery within an individual event.
-The existing review-reminder cache/delay path needs a durable duplicate-safe
-replacement before the automated producer is activated.
+Review reminders now use durable due/sent/skipped/retry records. Duplicate events
+cannot bypass their three-day minimum; see [Review](review.md). Generic transport
+recovery and operator attention screens remain work.
 
 Test delivery does not award loyalty or request customer
 reviews; unpaid delivery does not award loyalty. Outbound order events carry an

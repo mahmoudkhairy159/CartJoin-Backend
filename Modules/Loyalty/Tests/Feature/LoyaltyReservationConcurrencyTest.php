@@ -7,6 +7,7 @@ namespace Modules\Loyalty\Tests\Feature;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Modules\Loyalty\App\Contracts\LoyaltyCheckoutInterface;
 use Modules\Loyalty\App\Enums\LoyaltyReservationStatus;
+use Modules\Loyalty\App\Exceptions\LoyaltyStateConflictException;
 use Modules\Loyalty\App\Models\LoyaltyRedemptionReservation;
 use Modules\Loyalty\Tests\CreatesLoyaltyFixtures;
 use Tests\TestCase;
@@ -55,5 +56,23 @@ final class LoyaltyReservationConcurrencyTest extends TestCase
         $result = $service->consume($tenant->id, 9101, 'order:9101');
         // No new debit posted because the reservation was already terminal.
         $this->assertSame(0, $result->points);
+    }
+
+    public function test_an_unswept_expired_order_reservation_cannot_be_consumed(): void
+    {
+        [$tenant, , , , $user, $account] = $this->loyaltyFixture(accountBalance: 500);
+        $service = app(LoyaltyCheckoutInterface::class);
+        $preview = $service->preview($tenant->id, $user->id, 1, 1, 500, '500.00');
+        $service->reserve($tenant->id, $user->id, 9111, 1, 500, '500.00', 'cart:9111:1', $preview->policyChecksum);
+        $service->attachOrder($tenant->id, 9111, 9111);
+        LoyaltyRedemptionReservation::where('tenant_id', $tenant->id)->where('order_id', 9111)
+            ->update(['expires_at' => now()->subSecond()]);
+        try {
+            $service->consume($tenant->id, 9111, 'order:9111');
+            self::fail('Expected expiry conflict');
+        } catch (LoyaltyStateConflictException) {
+        }
+        self::assertSame(500, $account->fresh()->points_balance);
+        self::assertSame(500, $account->fresh()->reserved_points);
     }
 }

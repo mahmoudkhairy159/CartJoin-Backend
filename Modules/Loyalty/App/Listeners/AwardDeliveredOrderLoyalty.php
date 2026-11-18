@@ -51,7 +51,7 @@ final class AwardDeliveredOrderLoyalty implements ShouldQueue
                 ? (int) $item->product->categories->first()->id
                 : null,
             brandId: $item->product?->brand_id !== null ? (int) $item->product->brand_id : null,
-            vendorId: $item->product?->vendor_id !== null ? (int) $item->product->vendor_id : null,
+            vendorId: $item->vendor_id === null ? null : (int) $item->vendor_id,
             quantity: (int) $item->quantity,
             unitPrice: (string) $item->unit_price,
             lineTotal: (string) $item->line_total,

@@ -19,6 +19,7 @@ use Modules\Order\App\Jobs\RetryOrderSettlements;
 use Modules\Order\App\Models\Order;
 use Modules\Order\App\Models\OrderItem;
 use Modules\Order\App\Models\OrderStatusHistory;
+use Modules\Payment\App\Models\Payment;
 use Modules\Refund\App\Contracts\RefundServiceInterface;
 use Modules\Refund\App\Enums\RefundStatus;
 use Modules\Refund\App\Models\Refund;
@@ -84,6 +85,10 @@ class OrderStatusTransitionTest extends TestCase
 
     public function test_failed_payment_and_staff_cancellation_preserve_a_dispatched_order(): void
     {
+        Payment::factory()->cod()->awaitingConfirmation()->create([
+            'tenant_id' => $this->tenant->id, 'order_id' => $this->order->id,
+            'currency_id' => $this->order->currency_id, 'amount' => $this->order->grand_total,
+        ]);
         $orders = $this->app->make(OrderServiceInterface::class);
         $orders->prepareForDispatch($this->tenant->id, $this->order->id);
         $orders->failOrder($this->order);
@@ -124,6 +129,10 @@ class OrderStatusTransitionTest extends TestCase
 
     public function test_processing_to_shipped(): void
     {
+        Payment::factory()->cod()->awaitingConfirmation()->create([
+            'tenant_id' => $this->tenant->id, 'order_id' => $this->order->id,
+            'currency_id' => $this->order->currency_id, 'amount' => $this->order->grand_total,
+        ]);
         $this->order->update(['status' => OrderStatus::PROCESSING]);
         $service = $this->app->make(OrderServiceInterface::class);
         $result = $service->updateStatus($this->order, OrderStatus::SHIPPED, $this->tenantAdmin);
@@ -142,6 +151,10 @@ class OrderStatusTransitionTest extends TestCase
 
     public function test_shipped_to_delivered(): void
     {
+        Payment::factory()->cod()->awaitingConfirmation()->create([
+            'tenant_id' => $this->tenant->id, 'order_id' => $this->order->id,
+            'currency_id' => $this->order->currency_id, 'amount' => $this->order->grand_total,
+        ]);
         $this->order->update(['status' => OrderStatus::SHIPPED]);
         $service = $this->app->make(OrderServiceInterface::class);
         $result = $service->updateStatus($this->order, OrderStatus::DELIVERED, $this->tenantAdmin);

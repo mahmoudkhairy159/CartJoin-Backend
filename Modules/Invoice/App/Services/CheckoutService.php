@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Modules\Invoice\App\Services;
 
-use Modules\Order\App\Enums\PaymentStatusCode;
 use Illuminate\Contracts\Container\BindingResolutionException;
 use Illuminate\Contracts\Container\Container;
 use Illuminate\Support\Collection;
@@ -31,6 +30,7 @@ use Modules\Invoice\App\Models\Invoice;
 use Modules\Loyalty\App\Contracts\LoyaltyCheckoutInterface;
 use Modules\Order\App\Enums\OrderStatus;
 use Modules\Order\App\Enums\PaymentStatus;
+use Modules\Order\App\Enums\PaymentStatusCode;
 use Modules\Order\App\Enums\ShippingStatus;
 use Modules\Order\App\Events\OrderPlaced;
 use Modules\Order\App\Models\Order;
@@ -38,7 +38,6 @@ use Modules\Order\App\Models\OrderAddress;
 use Modules\Order\App\Models\OrderItem;
 use Modules\Order\App\Repositories\OrderItemRepository;
 use Modules\Order\App\Repositories\OrderRepository;
-use Modules\Payment\App\Enums\PaymentStatus as GatewayPaymentStatus;
 use Modules\Payment\App\Models\Payment;
 use Modules\Subscription\App\Contracts\EntitlementServiceInterface;
 use Modules\Tenant\App\Contracts\CommercePolicyInterface;
@@ -635,6 +634,7 @@ class CheckoutService extends BaseService implements CheckoutServiceInterface
             'currency_id' => $cart->currency_id,
             'subtotal' => $totals['subtotal'],
             'discount_total' => $totals['discount_total'],
+            'loyalty_discount_total' => $totals['loyalty_adjustment'],
             'coupon_id' => $couponId,
             'coupon_code' => $couponCode,
             'coupon_discount' => $totals['coupon_discount'],

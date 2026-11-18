@@ -4,8 +4,6 @@ declare(strict_types=1);
 
 namespace Modules\Invoice\Tests\Feature;
 
-use Modules\Order\App\Enums\PaymentStatusCode;
-use Modules\Order\App\Enums\OrderStatusCode;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Collection;
@@ -35,7 +33,9 @@ use Modules\Invoice\App\Exceptions\CheckoutValidationException;
 use Modules\Invoice\App\Models\Invoice;
 use Modules\Loyalty\App\Contracts\LoyaltyCheckoutInterface;
 use Modules\Order\App\Enums\OrderStatus;
+use Modules\Order\App\Enums\OrderStatusCode;
 use Modules\Order\App\Enums\PaymentStatus;
+use Modules\Order\App\Enums\PaymentStatusCode;
 use Modules\Order\App\Enums\ShippingStatus;
 use Modules\Order\App\Models\Order;
 use Modules\Order\App\Models\OrderItem;
@@ -914,6 +914,7 @@ class CheckoutServiceTest extends TestCase
         // The value split matches what the orders actually absorbed.
         $orders = $result->invoice->orders->sortBy('id')->values();
         $this->assertSame(['1.00', '2.00'], $orders->map(fn (Order $o): string => (string) $o->discount_total)->all());
+        $this->assertSame(['1.00', '2.00'], $orders->map(fn (Order $o): string => (string) $o->loyalty_discount_total)->all());
         $this->assertSame(['9.00', '18.00'], $orders->map(fn (Order $o): string => (string) $o->grand_total)->all());
     }
 

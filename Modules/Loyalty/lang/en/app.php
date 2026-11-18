@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 return [
+    'split_requires_more_points' => 'These points cannot be split safely across the selected sellers. Remove points to continue, or check out each seller separately.',
     'validation-error-message' => 'Validation failed.',
 
     'program_not_active' => 'The loyalty program is not active.',

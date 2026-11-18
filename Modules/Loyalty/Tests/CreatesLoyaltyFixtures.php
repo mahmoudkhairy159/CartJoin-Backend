@@ -25,7 +25,7 @@ use Modules\User\App\Models\User;
  */
 trait CreatesLoyaltyFixtures
 {
-    protected function loyaltyFixture(int $accountBalance = 0, array $programOverrides = []): array
+    protected function loyaltyFixture(int $accountBalance = 0, array $programOverrides = [], array $versionOverrides = []): array
     {
         $tenant = Tenant::factory()->create();
         $currency = Currency::query()->create([
@@ -50,7 +50,7 @@ trait CreatesLoyaltyFixtures
             'points_expiry_days' => 365,
         ]);
 
-        $version = LoyaltyProgramVersion::query()->create([
+        $version = LoyaltyProgramVersion::query()->create($versionOverrides + [
             'public_id' => (string) Str::uuid(),
             'tenant_id' => $tenant->id,
             'loyalty_program_id' => $program->id,

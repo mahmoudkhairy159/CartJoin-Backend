@@ -41,8 +41,10 @@ interface LoyaltyCheckoutInterface
      * major-unit loyalty value that order's totals absorbed; reserved points
      * are divided proportionally to those values (largest-remainder, exact
      * sum) and lot allocations are carved FIFO, so every child behaves as a
-     * normal reservation for consume / release / refund-restore. A leg whose
-     * share rounds to zero points gets no child. Idempotent on replay.
+     * normal reservation for consume / release / refund-restore. Leg values
+     * must equal the reserved value. A positive monetary leg that rounds to
+     * zero points is rejected atomically; it must not lose its funding.
+     * Zero-value legs need no child. Idempotent on replay.
      *
      * @param  list<array{order_id: int, value: string}>  $legs
      */

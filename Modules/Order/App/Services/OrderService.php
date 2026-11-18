@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Modules\Order\App\Services;
 
-use Modules\Order\App\Enums\OrderStatusCode;
 use Illuminate\Contracts\Container\BindingResolutionException;
 use Illuminate\Contracts\Container\Container;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
@@ -24,8 +23,10 @@ use Modules\Inventory\App\Contracts\InventoryServiceInterface;
 use Modules\Inventory\App\Exceptions\InsufficientStockException;
 use Modules\Inventory\App\Models\InventoryReservation;
 use Modules\Loyalty\App\Contracts\LoyaltyCheckoutInterface;
+use Modules\Order\App\Contracts\FulfillmentPaymentPolicyInterface;
 use Modules\Order\App\Contracts\OrderServiceInterface;
 use Modules\Order\App\Enums\OrderStatus;
+use Modules\Order\App\Enums\OrderStatusCode;
 use Modules\Order\App\Enums\PaymentStatus;
 use Modules\Order\App\Enums\ShippingStatus;
 use Modules\Order\App\Events\OrderCancelled;
@@ -117,8 +118,9 @@ class OrderService extends BaseService implements OrderServiceInterface
             if ($order->settlement_review_at) {
                 throw new InvalidOrderStatusTransitionException($from, $to, __('order::app.settlement-review'));
             }
-            if ($to === OrderStatus::SHIPPED) {
-                $this->commitDispatchStock($order);
+            if (in_array($to, [OrderStatus::SHIPPED, OrderStatus::DELIVERED], true)) {
+                $this->prepareForDispatch((int) $order->tenant_id, (int) $order->id);
+                $order->refresh();
             }
 
             // Update the order status
@@ -598,12 +600,7 @@ class OrderService extends BaseService implements OrderServiceInterface
             throw new \DomainException('Captured payment with subsequent refund activity requires reconciliation.');
         }
         $this->confirmInventory($order);
-        $this->captureWalletTender($order);
-        $this->confirmCouponRedemptions($order);
-        if (bccomp((string) ($order->gift_card_total ?? '0'), '0', 2) > 0) {
-            $this->container->make(GiftCardServiceInterface::class)->consumeOrder((int) $order->tenant_id, (int) $order->id, 'order-confirmed:'.$order->id, (string) $order->gift_card_total);
-        }
-        $this->consumeLoyaltyReservation($order);
+        $this->commitInternalTenders($order);
         $order->forceFill([
             'settlement_completed_at' => now(),
             'settlement_review_at' => null,
@@ -697,12 +694,31 @@ class OrderService extends BaseService implements OrderServiceInterface
     public function prepareForDispatch(int $tenantId, int $orderId): void
     {
         DB::transaction(function () use ($tenantId, $orderId): void {
-            $order = Order::query()->where('tenant_id', $tenantId)->lockForUpdate()->findOrFail($orderId);
+            $order = $this->orderRepository->lockedForMutation($tenantId, $orderId);
             if ($order->settlement_review_at || in_array($order->status, [OrderStatus::CANCELLED, OrderStatus::REFUNDED], true)) {
                 throw new InvalidOrderStatusTransitionException($order->status, OrderStatus::SHIPPED, __('order::app.dispatch-blocked'));
             }
+            if (! $this->container->make(FulfillmentPaymentPolicyInterface::class)->mayRelease($order)) {
+                throw new InvalidOrderStatusTransitionException($order->status, OrderStatus::SHIPPED, __('order::app.dispatch-blocked'));
+            }
+            $this->commitInternalTenders($order);
             $this->commitDispatchStock($order);
         });
+    }
+
+    private function commitInternalTenders(Order $order): void
+    {
+        if ($order->internal_tenders_committed_at !== null || $order->settlement_completed_at !== null) {
+            return;
+        }
+        $this->captureWalletTender($order);
+        if (bccomp((string) ($order->gift_card_total ?? '0'), '0', 2) > 0) {
+            $this->container->make(GiftCardServiceInterface::class)->consumeOrder((int) $order->tenant_id,
+                (int) $order->id, 'order-confirmed:'.$order->id, (string) $order->gift_card_total);
+        }
+        $this->consumeLoyaltyReservation($order);
+        $this->confirmCouponRedemptions($order);
+        $order->forceFill(['internal_tenders_committed_at' => now()])->save();
     }
 
     private function hasDispatched(Order $order): bool
@@ -725,8 +741,7 @@ class OrderService extends BaseService implements OrderServiceInterface
 
     private function lockOrder(Order $order): Order
     {
-        return Order::query()->where('tenant_id', $order->tenant_id)
-            ->lockForUpdate()->findOrFail($order->getKey());
+        return $this->orderRepository->lockedForMutation((int) $order->tenant_id, (int) $order->getKey());
     }
 
     private function confirmInventory(Order $order): void
@@ -778,29 +793,32 @@ class OrderService extends BaseService implements OrderServiceInterface
             return;
         }
         try {
-            $order->loadMissing('items.product');
+            $order->loadMissing('items');
             $items = $order->items
                 ->sortBy('id')
                 ->values()
                 ->map(fn ($item): array => [
                     'order_item_id' => (int) $item->id,
-                    'vendor_id' => $item->vendor_id !== null
-                        ? (int) $item->vendor_id
-                        : ($item->product?->vendor_id !== null ? (int) $item->product->vendor_id : null),
+                    'vendor_id' => $item->vendor_id === null ? null : (int) $item->vendor_id,
                     'line_total' => (string) $item->line_total,
                     'quantity' => max(1, (int) $item->quantity),
                 ])
                 ->all();
 
-            $this->container->make(LoyaltyCheckoutInterface::class)
+            $result = $this->container->make(LoyaltyCheckoutInterface::class)
                 ->consume(
                     (int) $order->tenant_id,
                     (int) $order->id,
                     'order-confirmed:'.$order->id,
                     $items,
                 );
-        } catch (BindingResolutionException) {
-            // Loyalty module is disabled; confirmation remains available.
+            if ($order->loyalty_discount_total !== null && bccomp($result->value, (string) $order->loyalty_discount_total, 2) !== 0) {
+                throw new \DomainException('Loyalty commitment does not match the purchased discount.');
+            }
+        } catch (BindingResolutionException $error) {
+            if (bccomp((string) ($order->loyalty_discount_total ?? '0'), '0', 2) > 0) {
+                throw $error;
+            }
         }
     }
 
@@ -826,15 +844,13 @@ class OrderService extends BaseService implements OrderServiceInterface
             return;
         }
 
-        $order->loadMissing('items.product');
+        $order->loadMissing('items');
         // order_items.line_total is already the customer-paid,
         // tax-inclusive amount (see Refund\App\Services\RefundService)
         // — do not add tax_amount again here.
         $items = $order->items->sortBy('id')->values()->map(fn ($item): array => [
             'order_item_id' => (int) $item->id,
-            'vendor_id' => $item->vendor_id !== null
-                ? (int) $item->vendor_id
-                : ($item->product?->vendor_id !== null ? (int) $item->product->vendor_id : null),
+            'vendor_id' => $item->vendor_id === null ? null : (int) $item->vendor_id,
             'line_amount' => (string) $item->line_total,
             'quantity' => max(1, (int) $item->quantity),
         ])->all();
@@ -851,7 +867,7 @@ class OrderService extends BaseService implements OrderServiceInterface
             );
         }
 
-        $this->container->make(WalletCheckoutInterface::class)->capture(new WalletCaptureData(
+        $captured = $this->container->make(WalletCheckoutInterface::class)->capture(new WalletCaptureData(
             tenantId: (int) $order->tenant_id,
             orderId: (int) $order->id,
             currencyId: (int) $order->currency_id,
@@ -859,6 +875,9 @@ class OrderService extends BaseService implements OrderServiceInterface
             items: $items,
             correlationId: 'order:'.(int) $order->id,
         ));
+        if (bccomp($captured->capturedAmount, (string) $order->wallet_total, 2) !== 0) {
+            throw new \DomainException('Wallet commitment does not match the purchased tender.');
+        }
 
     }
 

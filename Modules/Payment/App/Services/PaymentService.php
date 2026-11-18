@@ -4,9 +4,6 @@ declare(strict_types=1);
 
 namespace Modules\Payment\App\Services;
 
-use Modules\Order\App\Enums\PaymentStatusCode;
-use Modules\Order\App\Enums\OrderAddressTypeCode;
-use Modules\Order\App\Enums\OrderStatusCode;
 use Illuminate\Contracts\Container\BindingResolutionException;
 use Illuminate\Contracts\Container\Container;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
@@ -24,8 +21,10 @@ use Modules\Invoice\App\Contracts\PaymentInitiatorInterface;
 use Modules\Invoice\App\DTOs\PaymentInitiationResult;
 use Modules\Invoice\App\Enums\InvoiceStatus;
 use Modules\Invoice\App\Models\Invoice;
-use Modules\Order\App\Enums\OrderStatus;
+use Modules\Order\App\Enums\OrderAddressTypeCode;
+use Modules\Order\App\Enums\OrderStatusCode;
 use Modules\Order\App\Enums\PaymentStatus as OrderPaymentStatus;
+use Modules\Order\App\Enums\PaymentStatusCode;
 use Modules\Order\App\Models\Order;
 use Modules\Payment\App\Contracts\PaymentGatewayInterface;
 use Modules\Payment\App\Contracts\PaymentServiceInterface;
@@ -97,6 +96,10 @@ class PaymentService extends BaseService implements PaymentInitiatorInterface, P
             throw new \InvalidArgumentException('This invoice has no open order left to pay for.');
         }
 
+        if ($this->paymentRepository->invoiceHasPhysicalRelease((int) $invoice->tenant_id, (int) $invoice->id)) {
+            throw new \InvalidArgumentException(__('payment::app.payment-terms-frozen'));
+        }
+
         // Zero-total shortcut — settle immediately via system_credit.
         $externalPaymentDue = $this->invoiceExternalPaymentDue($invoice);
         if (bccomp($externalPaymentDue, '0.00', 2) === 0) {
@@ -115,6 +118,9 @@ class PaymentService extends BaseService implements PaymentInitiatorInterface, P
 
     protected function initiateLocked(Invoice $invoice, ?string $provider, string $externalPaymentDue): PaymentInitiationResult
     {
+        if ($this->paymentRepository->invoiceHasPhysicalRelease((int) $invoice->tenant_id, (int) $invoice->id)) {
+            throw new \InvalidArgumentException(__('payment::app.payment-terms-frozen'));
+        }
         // Already captured: invoices.status flips to PAID only through the
         // queued MarkInvoicePaidOnPaymentSucceeded listener, so between a
         // capture and that job (or if the job is delayed) the invoice row

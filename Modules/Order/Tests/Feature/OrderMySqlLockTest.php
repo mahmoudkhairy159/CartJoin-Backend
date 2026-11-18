@@ -32,6 +32,10 @@ final class OrderMySqlLockTest extends TestCase
         $previous = DB::getDefaultConnection();
         $tables = Schema::connection('order_writer');
         $writer = DB::connection('order_writer');
+        $tables->create('tenants', function (Blueprint $table): void {
+            $table->engine = 'InnoDB';
+            $table->id();
+        });
         $tables->create('orders', function (Blueprint $table): void {
             $table->engine = 'InnoDB';
             $table->id();
@@ -42,6 +46,7 @@ final class OrderMySqlLockTest extends TestCase
         try {
             DB::setDefaultConnection('order_reader');
             DB::statement('SET SESSION innodb_lock_wait_timeout = 1');
+            $writer->table('tenants')->insert(['id' => 1]);
             $writer->table('orders')->insert(['id' => 1, 'tenant_id' => 1, 'status' => OrderStatusCode::PENDING->value]);
             $stale = Order::query()->findOrFail(1);
             $writer->beginTransaction();
@@ -62,6 +67,7 @@ final class OrderMySqlLockTest extends TestCase
             $writer->rollBack();
             DB::setDefaultConnection($previous);
             $tables->drop('orders');
+            $tables->drop('tenants');
             DB::purge('order_writer');
             DB::purge('order_reader');
         }

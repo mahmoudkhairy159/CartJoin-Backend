@@ -27,6 +27,8 @@ final class FulfillmentPaymentPolicy implements FulfillmentPaymentPolicyInterfac
 
         return $payment !== null && $payment->provider === PaymentGatewayProvider::COD
             && in_array($payment->status, [PaymentStatus::PENDING, PaymentStatus::AWAITING_CONFIRMATION], true)
-            && (int) $payment->currency_id === (int) $order->currency_id;
+            && (int) $payment->currency_id === (int) $order->currency_id
+            && bccomp((string) $payment->amount, '0.00', 2) > 0
+            && bccomp((string) $payment->amount, $this->payments->expectedFulfillmentAmount($order, $payment), 2) === 0;
     }
 }

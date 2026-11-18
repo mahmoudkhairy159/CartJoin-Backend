@@ -671,3 +671,11 @@ Additional invariants enforced in code (not yet given a dedicated test):
 ## Tenancy Ownership (Feature 077)
 
 Orders, items, addresses, status history, and notes are immutable `T-FIN` records.
+
+## Internal tender commitment at dispatch (18 November 2026)
+
+New checkout orders retain `loyalty_discount_total` separately from combined
+`discount_total`; historical values remain null. `internal_tenders_committed_at`
+acknowledges atomic internal credit commitment. It does not record external cash
+collection or physical delivery. See [Order fulfillment](order-fulfillment.md)
+for exact amount, expiry, replay, stock rollback and frozen-seller rules.

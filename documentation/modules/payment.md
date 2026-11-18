@@ -927,3 +927,16 @@ Customer credit-note listings now include the owning invoice number and currency
 A tenant can enable card-only Unified Checkout with its public and secret keys, or add eligible hosted methods. On a repeat purchase CartJoin looks up the most recent paid hosted order for the same tenant, customer and Paymob merchant key. It queries Paymob for cards the buyer chose to save on that order. Up to three returned tokens are sent only to the next payment intention. If the inquiry is unavailable the buyer can still enter a card. CartJoin stores neither card numbers nor reusable tokens. A token callback has no financial effect. Merchant enrollment and a provider sandbox transaction still need verification. [Paymob saved-card checkout](https://developers.paymob.com/paymob-docs/developers/pay-with-saved-cards/cit) · [Card token inquiry](https://developers.paymob.com/paymob-docs/developers/transaction-inquiry-apis/card-token-inquiry)
 
 An eligible signed-in storefront can send `payment_method=paymob_apple_pay` after selecting a delivery quote. The server checks the tenant’s active Paymob enrollment and sends only its Apple Pay integration ID to Unified Checkout. The buyer confirms the final amount before redirection. The invoice and ledger retain the provider `paymob`.
+
+## COD dispatch credit and payment-term protection (18 November 2026)
+
+The Order-owned dispatch preparation port now requires settled payment or an
+eligible scoped COD attempt with the exact positive external amount and currency.
+Invoice COD covers all active seller orders. Internal credit is committed with
+stock preparation; external COD remains awaiting collection. Later collection
+uses the same internal commitments. A mismatch/expired authorization blocks
+release rather than silently removing a purchased discount. Initiating another
+payment is blocked after retained handoff or internal commitment, including when
+an editable status was reset; preserve the original collection for reconciliation.
+The blocker is localized in English/Arabic. This does not enable automatic
+fulfillment or close later-payment loyalty/net-refund work.

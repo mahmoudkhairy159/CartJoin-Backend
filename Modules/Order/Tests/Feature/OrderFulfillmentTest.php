@@ -142,7 +142,8 @@ final class OrderFulfillmentTest extends TestCase
 
     public function test_cash_on_delivery_can_complete_physically_while_remaining_unpaid(): void
     {
-        $this->order->forceFill(['payment_status' => PaymentStatus::AWAITING_CONFIRMATION, 'settlement_completed_at' => null])->save();
+        $this->order->forceFill(['grand_total' => '100.00', 'payable_total' => '100.00', 'external_payment_due' => '100.00',
+            'payment_status' => PaymentStatus::AWAITING_CONFIRMATION, 'settlement_completed_at' => null])->save();
         Payment::create(['tenant_id' => $this->tenant->id, 'order_id' => $this->order->id,
             'provider' => PaymentGatewayProvider::COD, 'status' => 'awaiting_confirmation',
             'amount' => $this->order->grand_total, 'currency_id' => $this->order->currency_id]);

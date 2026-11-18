@@ -26,6 +26,11 @@ Review reminders now retain due/sent/retry records rather than cache scheduling
 markers; duplicate requests cannot bypass the three-day minimum. Test fulfillment
 receipts are excluded from review eligibility. Notification transport recovery,
 COD/net-refund rewards and the remaining activation gates still require work.
+Dispatch now commits internal credit and stock atomically with exact tender checks,
+unswept Loyalty expiry protection and immutable seller allocation. A later cash
+collection reuses those commitments. COD amount/currency and post-handoff payment
+replacement checks are implemented; they do not imply cash collection or completion
+of the remaining operational and dashboard acceptance gates.
 Validation: Shipping/provider193 tests638 assertions; final physical-policy39
 tests99 assertions and four scoped database tests16 assertions pass. Read-only
 local MySQL16 orders and preview SQLite22 orders retain counts and lifecycle.

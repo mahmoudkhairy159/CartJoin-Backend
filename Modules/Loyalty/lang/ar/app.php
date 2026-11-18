@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 return [
+    'split_requires_more_points' => 'لا يمكن تقسيم هذه النقاط بأمان بين البائعين المحددين. أزل استخدام النقاط للمتابعة أو اشتر من كل بائع على حدة.',
     'validation-error-message' => 'فشل التحقق من البيانات.',
 
     'program_not_active' => 'برنامج الولاء غير مفعّل.',

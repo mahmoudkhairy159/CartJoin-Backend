@@ -4,10 +4,6 @@ declare(strict_types=1);
 
 namespace Modules\Order\App\Models;
 
-use Modules\Core\App\Casts\IntegerEnumName;
-use Modules\Order\App\Enums\OrderStatusCode;
-use Modules\Order\App\Enums\PaymentStatusCode;
-use Modules\Order\App\Enums\ShippingStatusCode;
 use App\Models\Concerns\BelongsToCurrentTenant;
 use App\Models\Concerns\ImmutableTenantAssignment;
 use EloquentFilter\Filterable;
@@ -15,11 +11,15 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Modules\Core\App\Casts\IntegerEnumName;
 use Modules\Currency\App\Models\Currency;
 use Modules\Invoice\App\Models\Invoice;
 use Modules\Order\App\Enums\OrderStatus;
+use Modules\Order\App\Enums\OrderStatusCode;
 use Modules\Order\App\Enums\PaymentStatus;
+use Modules\Order\App\Enums\PaymentStatusCode;
 use Modules\Order\App\Enums\ShippingStatus;
+use Modules\Order\App\Enums\ShippingStatusCode;
 use Modules\Order\App\Filters\OrderFilter;
 use Modules\Payment\App\Models\Payment;
 use Modules\Tenant\App\Models\Tenant;
@@ -55,6 +55,8 @@ class Order extends Model
         'payable_total',
         'gift_card_total',
         'wallet_total',
+        'loyalty_discount_total',
+        'internal_tenders_committed_at',
         'external_payment_due',
         'payment_status',
         'shipping_status',
@@ -76,6 +78,8 @@ class Order extends Model
         'payable_total' => 'decimal:2',
         'gift_card_total' => 'decimal:2',
         'wallet_total' => 'decimal:2',
+        'loyalty_discount_total' => 'decimal:2',
+        'internal_tenders_committed_at' => 'immutable_datetime',
         'external_payment_due' => 'decimal:2',
         'refunded_total' => 'decimal:2',
         'placed_at' => 'datetime',

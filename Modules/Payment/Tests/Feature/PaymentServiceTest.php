@@ -5,11 +5,10 @@ declare(strict_types=1);
 namespace Modules\Payment\Tests\Feature;
 
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Tests\Support\Tenancy\ActsWithinTenantContext;
+use Modules\Currency\App\Models\Currency;
 use Modules\Invoice\App\Contracts\PaymentInitiatorInterface;
 use Modules\Invoice\App\DTOs\PaymentInitiationResult;
 use Modules\Invoice\App\Enums\InvoiceStatus;
-use Modules\Currency\App\Models\Currency;
 use Modules\Invoice\App\Models\Invoice;
 use Modules\Order\App\Enums\PaymentStatus as OrderPaymentStatus;
 use Modules\Order\App\Models\Order;
@@ -20,6 +19,8 @@ use Modules\Payment\App\Exceptions\CurrencyMismatchException;
 use Modules\Payment\App\Models\Payment;
 use Modules\Payment\App\Models\PaymentGateway;
 use Modules\Tenant\App\Models\Tenant;
+use PHPUnit\Framework\Attributes\DataProvider;
+use Tests\Support\Tenancy\ActsWithinTenantContext;
 use Tests\TestCase;
 
 /**
@@ -340,5 +341,28 @@ class PaymentServiceTest extends TestCase
         $order->forceFill(['invoice_id' => $invoice->id])->save();
 
         return $invoice->fresh();
+    }
+
+    public static function paymentLanguages(): array
+    {
+        return [['en'], ['ar']];
+    }
+
+    #[DataProvider('paymentLanguages')]
+    public function test_replacement_attempt_is_blocked_after_recorded_handoff_even_if_display_status_was_reset(string $locale): void
+    {
+        app()->setLocale($locale);
+        $order = Order::factory()->create(['tenant_id' => $this->tenantId, 'currency_id' => 1]);
+        $invoice = $this->createInvoiceForOrder($order);
+        $order->statusHistory()->create(['tenant_id' => $this->tenantId, 'from_status' => 'processing',
+            'to_status' => 'shipped', 'created_at' => now()]);
+        $before = Payment::count();
+        try {
+            $this->paymentService->initiate($invoice, 'cod');
+            self::fail('Expected frozen payment terms');
+        } catch (\InvalidArgumentException $e) {
+            self::assertSame(__('payment::app.payment-terms-frozen'), $e->getMessage());
+        }
+        self::assertSame($before, Payment::count());
     }
 }

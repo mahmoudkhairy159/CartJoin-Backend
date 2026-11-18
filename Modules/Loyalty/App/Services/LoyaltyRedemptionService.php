@@ -231,8 +231,16 @@ final class LoyaltyRedemptionService implements LoyaltyCheckoutInterface
             }
 
             $weights = array_map(static fn (array $leg): int => Money::toMinor($leg['value']), $legs);
+            if (array_sum($weights) !== (int) $reservation->value_minor) {
+                throw LoyaltyStateConflictException::for('reservation_not_active');
+            }
             $pointShares = $this->largestRemainder((int) $reservation->reserved_points, $weights);
             $valueShares = $this->largestRemainder((int) $reservation->value_minor, $weights);
+            foreach ($pointShares as $index => $points) {
+                if ($points === 0 && $valueShares[$index] > 0) {
+                    throw LoyaltyStateConflictException::for('split_requires_more_points');
+                }
+            }
 
             // Parent lot allocations in FIFO (insertion) order; carved greedily
             // so earlier children take earlier lots, exactly as a fresh
@@ -338,6 +346,10 @@ final class LoyaltyRedemptionService implements LoyaltyCheckoutInterface
                 if ($existing !== null) {
                     return $this->toOrderResult($existing, wasReplay: true);
                 }
+                throw new LoyaltyStateConflictException(trans('loyalty::app.reservation_not_active'));
+            }
+
+            if ($reservation->expires_at->isPast()) {
                 throw new LoyaltyStateConflictException(trans('loyalty::app.reservation_not_active'));
             }
 
