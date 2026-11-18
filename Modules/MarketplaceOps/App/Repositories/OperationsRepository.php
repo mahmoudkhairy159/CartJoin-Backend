@@ -223,6 +223,9 @@ class OperationsRepository extends CustomBaseRepository implements OperationsRep
                 $join->on('case_owner.id', '=', 'marketplace_service_cases.owner_id')->on('case_owner.tenant_id', '=', 'marketplace_service_cases.tenant_id');
             })
             ->leftJoin('vendors as case_vendor', 'case_vendor.id', '=', 'marketplace_service_cases.vendor_id')
+            ->leftJoin('tenants as case_store', 'case_store.id', '=', 'marketplace_service_cases.tenant_id')
+            ->leftJoin('tenant_translations as case_store_local', fn ($join) => $join->on('case_store_local.tenant_id', '=', 'case_store.id')->where('case_store_local.locale', app()->getLocale()))
+            ->leftJoin('tenant_translations as case_store_en', fn ($join) => $join->on('case_store_en.tenant_id', '=', 'case_store.id')->where('case_store_en.locale', 'en'))
             ->leftJoin('vendor_translations as case_vendor_local', function ($join): void {
                 $join->on('case_vendor_local.vendor_id', '=', 'case_vendor.id')->where('case_vendor_local.locale', app()->getLocale());
             })
@@ -231,6 +234,7 @@ class OperationsRepository extends CustomBaseRepository implements OperationsRep
             })
             ->select('marketplace_service_cases.*', 'case_owner.name as owner_name', 'case_owner.is_active as owner_active')
             ->selectRaw('COALESCE(case_vendor_local.name, case_vendor_en.name, case_vendor.slug) as vendor_name')
+            ->selectRaw('COALESCE(case_store_local.name, case_store_en.name, case_store.code) as tenant_name')
             ->withMax(['events as latest_warning_id' => fn ($q) => $q->where('event_kind', ServiceCaseEventKind::REVIEW->value)->where('to_status', ServiceCaseStatus::WARNING->value)], 'id')
             ->withMax(['events as latest_appeal_id' => fn ($q) => $q->where('event_kind', ServiceCaseEventKind::APPEAL->value)], 'id');
     }

@@ -36,9 +36,13 @@ final class OperationsQueueRepository extends CustomBaseRepository implements Op
 
         $query = $this->scope($query, $context, $owner)
             ->leftJoin('vendors as queue_vendor', 'queue_vendor.id', '=', $owner.'.vendor_id')
+            ->leftJoin('tenants as queue_store', 'queue_store.id', '=', $owner.'.tenant_id')
+            ->leftJoin('tenant_translations as queue_store_local', fn ($join) => $join->on('queue_store_local.tenant_id', '=', 'queue_store.id')->where('queue_store_local.locale', app()->getLocale()))
+            ->leftJoin('tenant_translations as queue_store_en', fn ($join) => $join->on('queue_store_en.tenant_id', '=', 'queue_store.id')->where('queue_store_en.locale', 'en'))
             ->leftJoin('vendor_translations as queue_vendor_local', fn ($join) => $join->on('queue_vendor_local.vendor_id', '=', 'queue_vendor.id')->where('queue_vendor_local.locale', app()->getLocale()))
             ->leftJoin('vendor_translations as queue_vendor_en', fn ($join) => $join->on('queue_vendor_en.vendor_id', '=', 'queue_vendor.id')->where('queue_vendor_en.locale', 'en'))
             ->selectRaw('COALESCE(queue_vendor_local.name, queue_vendor_en.name, queue_vendor.slug) as vendor_name')
+            ->selectRaw('COALESCE(queue_store_local.name, queue_store_en.name, queue_store.code) as tenant_name')
             ->orderBy($owner.'.tenant_id')->orderBy('queue_id');
         if ($key === 'required-evidence') {
             $query->orderBy('document_type');

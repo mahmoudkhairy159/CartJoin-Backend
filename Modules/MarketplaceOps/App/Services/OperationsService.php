@@ -16,6 +16,7 @@ use Modules\MarketplaceOps\App\DTOs\OperationsContext;
 use Modules\MarketplaceOps\App\Enums\OperationsActorType;
 use Modules\MarketplaceOps\App\Enums\ServiceCaseEventKind;
 use Modules\MarketplaceOps\App\Enums\ServiceCaseKind;
+use Modules\MarketplaceOps\App\Enums\ServiceCaseResponseIntent;
 use Modules\MarketplaceOps\App\Enums\ServiceCaseStatus;
 use Modules\MarketplaceOps\App\Exceptions\OperationsException;
 use Modules\MarketplaceOps\App\Models\PolicyAcceptance;
@@ -179,11 +180,11 @@ final class OperationsService implements OperationsServiceInterface
     public function respond(OperationsContext $context, int $id, array $input): ServiceCase
     {
         $this->requireActorType($context, [OperationsActorType::VENDOR]);
-        $intent = (int) ($input['intent'] ?? 1);
-        if (! in_array($intent, [1, 2], true)) {
+        $intent = ServiceCaseResponseIntent::tryFrom((int) ($input['intent'] ?? ServiceCaseResponseIntent::REPLY->value));
+        if ($intent === null) {
             throw ValidationException::withMessages(['intent' => __('marketplaceops::app.errors.invalid_intent')]);
         }
-        $appeal = $intent === 2;
+        $appeal = $intent === ServiceCaseResponseIntent::APPEAL;
 
         return $this->mutate($context, $id, $input, $appeal ? ServiceCaseEventKind::APPEAL : ServiceCaseEventKind::RESPONSE,
             function (ServiceCase $case) use ($context, $appeal): array {

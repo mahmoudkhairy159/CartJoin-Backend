@@ -22,7 +22,7 @@ final class ServiceCaseResource extends JsonResource
             'due_at' => $this->due_at?->toIso8601String(), 'created_at' => $this->created_at?->toIso8601String(),
             'can_appeal' => in_array($this->status->value, [3, 4], true) && (int) $this->latest_warning_id > (int) $this->latest_appeal_id];
         if ($this->staff) {
-            $data += ['tenant_id' => $this->tenant_id, 'owner_id' => $this->owner_id, 'owner_name' => $this->owner_name, 'owner_active' => (bool) $this->owner_active];
+            $data += ['tenant_id' => $this->tenant_id, 'tenant_name' => $this->tenant_name, 'owner_id' => $this->owner_id, 'owner_name' => $this->owner_name, 'owner_active' => (bool) $this->owner_active];
         }
         if ($this->relationLoaded('events')) {
             $data['events'] = $this->events->map(fn ($event) => (new ServiceCaseEventResource($event, $this->staff))->resolve($request))->all();

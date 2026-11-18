@@ -29,6 +29,7 @@ return [
         'idempotency_conflict' => 'استُخدم معرّف هذا الطلب من قبل مع محتوى مختلف.',
     ],
     'enums' => [
+        'ServiceCaseResponseIntent' => ['reply' => 'رد', 'appeal' => 'اعتراض على تنبيه'],
         'ServiceCaseStatus' => ['open' => 'مفتوحة', 'response_received' => 'تم استلام الرد', 'warning' => 'تنبيه', 'resolved' => 'تم الحل', 'dismissed' => 'مرفوضة'],
         'ServiceCaseKind' => ['late_dispatch' => 'تأخر الإرسال', 'cancellation' => 'إلغاء', 'document' => 'مستند', 'general' => 'عامة'],
         'ServiceCaseEventKind' => ['opened' => 'فتح الحالة', 'response' => 'رد', 'appeal' => 'اعتراض', 'review' => 'مراجعة', 'assignment' => 'إسناد'],

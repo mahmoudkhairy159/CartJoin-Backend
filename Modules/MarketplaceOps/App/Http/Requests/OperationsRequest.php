@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace Modules\MarketplaceOps\App\Http\Requests;
 
 use Illuminate\Contracts\Validation\Validator;
+use Illuminate\Validation\Rule;
 use Modules\BaseModule\App\Http\Requests\BaseFormRequest;
+use Modules\MarketplaceOps\App\Enums\ServiceCaseResponseIntent;
 
 final class OperationsRequest extends BaseFormRequest
 {
@@ -23,7 +25,7 @@ final class OperationsRequest extends BaseFormRequest
             'accept' => ['policy_id' => 'required|integer|min:1', 'policy_hash' => 'required|string|size:64|regex:/^[a-f0-9]{64}$/'],
             'store' => [...$key, 'vendor_id' => 'required|integer|min:1', 'kind' => 'required|integer|between:1,4', 'title' => 'required|string|min:5|max:160',
                 'message' => 'required|string|min:10|max:4000', 'source_id' => 'nullable|integer|min:1', 'owner_id' => 'nullable|integer|min:1', 'due_at' => 'nullable|date'],
-            'respond' => [...$command, 'intent' => 'required|integer|in:1,2'],
+            'respond' => [...$command, 'intent' => ['required', 'integer', Rule::in(ServiceCaseResponseIntent::getValues())]],
             'review' => [...$command, 'outcome' => 'required|integer|in:3,4,5'],
             'assign' => [...$command, 'owner_id' => 'required|integer|min:1', 'due_at' => 'sometimes|nullable|date'],
             default => ['page' => 'sometimes|integer|min:1', 'per_page' => 'sometimes|integer|between:1,100', 'before_id' => 'sometimes|integer|min:1',

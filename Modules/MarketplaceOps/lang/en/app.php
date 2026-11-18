@@ -29,6 +29,7 @@ return [
         'idempotency_conflict' => 'This request identifier was already used for different content.',
     ],
     'enums' => [
+        'ServiceCaseResponseIntent' => ['reply' => 'Reply', 'appeal' => 'Appeal a warning'],
         'ServiceCaseStatus' => ['open' => 'Open', 'response_received' => 'Response received', 'warning' => 'Warning', 'resolved' => 'Resolved', 'dismissed' => 'Dismissed'],
         'ServiceCaseKind' => ['late_dispatch' => 'Late dispatch', 'cancellation' => 'Cancellation', 'document' => 'Document', 'general' => 'General'],
         'ServiceCaseEventKind' => ['opened' => 'Opened', 'response' => 'Response', 'appeal' => 'Appeal', 'review' => 'Review', 'assignment' => 'Assignment'],
