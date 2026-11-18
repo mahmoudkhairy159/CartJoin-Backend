@@ -135,8 +135,8 @@ return [
 
             // ---- Layer 2: depend on Admin/Tenant ----
             'Core',        // tags -> admins; import/export -> tenants
-            'Notification', // admin_fcm_tokens -> admins
             'User',        // users -> admins, tenants
+            'Notification', // admin_fcm_tokens -> admins; marketing consents -> users
 
             // ---- Layer 3: foundation-adjacent (no FK deps beyond Layer 1/2) ----
             'Auth',        // no migrations
