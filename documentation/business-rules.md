@@ -28,7 +28,7 @@
 - A tenant admin controls vendor approval, suspension, and commission per `tenant_vendors` row — independent of the vendor's global active flag.
 - A platform admin can deactivate a vendor globally (`vendors.is_active = 0`), removing visibility from all tenants simultaneously. (Note: `vendors` uses `is_active`, **not** a `status` column — only the `tenant_vendors` pivot carries a status, an int enum: `1=pending, 2=approved, 3=suspended, 4=rejected`.)
 - `tenant_vendors` status transitions are state-machine-guarded (`pending→approved|rejected`, `approved→suspended`, `suspended→approved|pending`); illegal transitions return **422**, never silently no-op.
-- `vendor_documents` status (`pending|approved|rejected`) is admin-only — the vendor portal uploads documents but cannot set their verification status.
+- `vendor_documents` status (`1=pending|2=approved|3=rejected`) is admin-only — the vendor portal uploads documents but cannot set their verification status.
 - Vendor products require tenant admin approval before publication when `tenant_settings.vendor_product_auto_publish = false`.
 - A vendor admin can never approve their own vendor application on any tenant.
 - `vendor_payout_accounts` is scoped per `(vendor_id, tenant_id)` — different payout configs per tenant relationship. The pair is unique; a duplicate (even under a validation/insert race) returns **422**. The settlement reference is masked in list responses and on the tenant read-only surface; `is_verified` is admin-only.
@@ -173,3 +173,5 @@
 ## Store/Marketplace capabilities and platform billing
 
 `tenant_settings.vendor_marketplace_enabled` is the canonical persisted mode switch. Store mode sells tenant-owned offers; Marketplace requires an eligible package and approved active tenant–vendor relationships. Public offers, cart writes, checkout and vendor approvals enforce these rules server-side. Downgrading cannot bypass approved vendors, published vendor catalog or unsettled order, return, refund, commission and payout obligations. See [Subscription](modules/subscription.md) for versioned contracts, quotas, billing exceptions and assisted onboarding.
+
+- Vendor-document expiry is independent of verification. Expired evidence cannot be newly approved. File/type/expiry changes require re-review; generic create/update rights do not grant approve/reject rights, and vendor identity cannot be reassigned on an existing evidence row. No expiry means unknown, never permanent validity.

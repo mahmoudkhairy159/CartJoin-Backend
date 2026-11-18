@@ -28,9 +28,11 @@ class VendorDocument extends Model
         'type',
         'path',
         'status',
+        'expires_on',
     ];
 
     protected $casts = [
+        'expires_on' => 'immutable_date',
         'type' => VendorDocumentType::class,
         'status' => VendorDocumentStatus::class,
     ];
@@ -45,6 +47,17 @@ class VendorDocument extends Model
     protected function getUrlAttribute()
     {
         return $this->path ? $this->getFileUrl($this->path) : null;
+    }
+
+    public function isExpired(): bool
+    {
+        return $this->expires_on !== null && $this->expires_on->toDateString() < now('UTC')->toDateString();
+    }
+
+    public function expiresSoon(): bool
+    {
+        return $this->expires_on !== null && ! $this->isExpired()
+            && $this->expires_on->toDateString() <= now('UTC')->addDays(30)->toDateString();
     }
 
     public function vendor(): BelongsTo

@@ -59,7 +59,7 @@ class VendorDocumentController extends BaseController
 
     protected function indexFilters(Request $request): array
     {
-        return $request->only(['search', 'vendorId', 'type', 'status']);
+        return $request->only(['search', 'vendorId', 'type', 'status', 'expiry']);
     }
 
     protected function indexWith(): array

@@ -35,6 +35,18 @@ class VendorDocumentFilter extends ModelFilter
         return $this->where('status', $status);
     }
 
+    public function expiry($value): static
+    {
+        $today = now('UTC')->toDateString();
+
+        return match ($value) {
+            'expired' => $this->whereDate('expires_on', '<', $today),
+            'expiring' => $this->whereBetween('expires_on', [$today, now('UTC')->addDays(30)->toDateString()]),
+            'undated' => $this->whereNull('expires_on'),
+            default => $this,
+        };
+    }
+
     public function dateRange($dates): static
     {
         if (is_array($dates) && count($dates) === 2) {

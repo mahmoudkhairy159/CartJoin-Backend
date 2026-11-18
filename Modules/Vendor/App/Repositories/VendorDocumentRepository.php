@@ -15,6 +15,11 @@ class VendorDocumentRepository extends CustomBaseRepository
         return VendorDocument::class;
     }
 
+    public function lockForReview(int $id): VendorDocument
+    {
+        return $this->model->newQuery()->whereKey($id)->lockForUpdate()->firstOrFail();
+    }
+
     /**
      * File upload is handled explicitly in the service (the `path` field is
      * resolved there before persistence), so opt out of the base repository's

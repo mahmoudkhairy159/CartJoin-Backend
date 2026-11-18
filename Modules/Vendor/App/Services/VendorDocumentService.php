@@ -8,7 +8,9 @@ use App\Traits\UploadFileTrait;
 use Exception;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
 use Modules\BaseModule\App\Services\BaseService;
 use Modules\Vendor\App\Contracts\VendorDocumentServiceInterface;
@@ -48,6 +50,8 @@ class VendorDocumentService extends BaseService implements VendorDocumentService
 
         try {
             return DB::transaction(function () use (&$data, &$uploadedPath) {
+                $data['status'] = isset($data['status']) ? (int) $data['status'] : VendorDocumentStatus::PENDING->value;
+                $this->validateVerification($data);
                 if (request()->hasFile('path')) {
                     $uploadedPath = $this->uploadFile(
                         request()->file('path'),
@@ -82,6 +86,7 @@ class VendorDocumentService extends BaseService implements VendorDocumentService
     public function createForVendor(array $data, int $vendorId): VendorDocument
     {
         $data['vendor_id'] = $vendorId;
+        $data['status'] = VendorDocumentStatus::PENDING->value;
 
         return $this->createOne($data);
     }
@@ -106,11 +111,22 @@ class VendorDocumentService extends BaseService implements VendorDocumentService
 
         try {
             return DB::transaction(function () use (&$data, $id, &$oldPath, &$newPath) {
-                $document = $this->vendorDocumentRepository->getOneById($id);
+                $document = $this->vendorDocumentRepository->lockForReview($id);
 
                 if (! $document) {
                     throw new Exception(__('basemodule::app.not-found'));
                 }
+
+                if (isset($data['vendor_id']) && (int) $data['vendor_id'] !== (int) $document->vendor_id) {
+                    throw ValidationException::withMessages(['vendor_id' => __('vendor::operations.document-vendor-immutable')]);
+                }
+                $expiryChanged = array_key_exists('expires_on', $data)
+                    && ($data['expires_on'] ?: null) !== $document->expires_on?->toDateString();
+                $typeChanged = isset($data['type']) && (int) $data['type'] !== $document->type->value;
+                if ((request()->hasFile('path') || $expiryChanged || $typeChanged) && ! array_key_exists('status', $data)) {
+                    $data['status'] = VendorDocumentStatus::PENDING->value;
+                }
+                $this->validateVerification($data, $document);
 
                 if (request()->hasFile('path')) {
                     $oldPath = $document->path;
@@ -239,14 +255,23 @@ class VendorDocumentService extends BaseService implements VendorDocumentService
      */
     protected function setStatus(int $id, VendorDocumentStatus $status): VendorDocument
     {
-        $document = $this->vendorDocumentRepository->getOneById($id);
+        return DB::transaction(function () use ($id, $status): VendorDocument {
+            $document = $this->vendorDocumentRepository->lockForReview($id);
+            $this->validateVerification(['status' => $status->value], $document);
+            $document->update(['status' => $status->value]);
 
-        if (! $document) {
-            throw new Exception(__('basemodule::app.not-found'));
+            return $document->fresh();
+        });
+    }
+
+    private function validateVerification(array $data, ?VendorDocument $document = null): void
+    {
+        $status = $data['status'] ?? $document?->status ?? VendorDocumentStatus::PENDING;
+        $status = $status instanceof VendorDocumentStatus ? $status->value : (int) $status;
+        $expiry = array_key_exists('expires_on', $data) ? $data['expires_on'] : $document?->expires_on;
+        if ($status === VendorDocumentStatus::APPROVED->value && $expiry !== null
+            && Carbon::parse($expiry, 'UTC')->toDateString() < now('UTC')->toDateString()) {
+            throw ValidationException::withMessages(['expires_on' => __('vendor::operations.document-expired')]);
         }
-
-        $document->update(['status' => $status->value]);
-
-        return $document->fresh();
     }
 }

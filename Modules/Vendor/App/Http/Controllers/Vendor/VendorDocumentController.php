@@ -77,7 +77,7 @@ class VendorDocumentController extends BaseController
         try {
             $data = $this->vendorDocumentService->listByVendorId(
                 $this->vendorID,
-                $request->only(['search', 'type', 'status']),
+                $request->only(['search', 'type', 'status', 'expiry']),
                 perPage: (int) $request->get('per_page', config('app.pagination.per_page'))
             );
 

@@ -102,8 +102,7 @@ The `vendors` table uses an `is_active` (unsigned tinyint) column, **not** a `st
 enum. The same applies to `vendor_admins`. The `tenant_vendors` pivot **does** use a
 `status` column — an `unsignedTinyInteger` persisted as
 `1=pending, 2=approved, 3=suspended, 4=rejected` (see the `TenantVendorStatus` int-backed
-enum, cast on the `TenantVendor` model). `vendor_documents.status` is the only remaining
-string enum column (`pending|approved|rejected`).
+enum, cast on the `TenantVendor` model). `vendor_documents.status` uses the current integer-backed `VendorDocumentStatus` (1=pending, 2=approved, 3=rejected).
 
 ---
 
@@ -527,3 +526,11 @@ controller force-scopes every lookup to the authenticated tenant (404 on cross-t
 ## Store/Marketplace roadmap integration — 18 November 2026
 
 The canonical commerce policy and versioned subscription entitlements now apply to new sales and capacity writes. Existing servicing and tenant-private records remain available under their existing permissions. See [Subscription and onboarding](subscription.md) for the implemented state machine, quota counts, exception recovery and test-only provider boundary.
+
+## Document expiry and verification (18 November 2026)
+
+Global vendor documents have nullable date-only `expires_on`. The document remains temporally current through the end of that UTC day. No expiry recorded means unknown/not supplied, not a claim of permanent validity. Resources on the existing admin/vendor surfaces expose `expires_on`, `is_expired` and `expires_soon` (next30 calendar days, inclusive); these do not rewrite persisted verification status. Expiry filters `expired`, `expiring`, `undated` are additive on both list surfaces. Tenant dashboards do not receive global compliance files.
+
+Vendor upload always derives its vendor identity and forces Pending, even if an internal caller supplies a status. Only platform reviewers approve/reject. Approval/rejection permissions also apply to `status` supplied through generic create/update routes, preventing a generic-update privilege bypass. Expired evidence cannot be approved through either route. Replacing a file, changing its document type or changing/clearing its expiry resets it to Pending unless the caller explicitly requests a separately authorized reviewed status. An admin cannot move an evidence row to another vendor; create a separate record instead. Review updates lock the document row and validate the combined saved+new state.
+
+Expiry does not automatically suspend vendor organizations or revoke other tenant workspaces. The planned operations queues and review/appeal workflow are described in [marketplace operations decisions](../planning/22-marketplace-operations.md); that later work is not marked delivered by this document change. Focused and full Vendor regression:48 passed127 assertions, including reversible additive migration, UTC boundary, malformed dates, independent verification/expiry, re-review, immutable vendor, pending upload and approval permissions.
