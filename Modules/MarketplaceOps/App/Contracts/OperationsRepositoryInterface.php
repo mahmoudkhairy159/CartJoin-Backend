@@ -34,6 +34,9 @@ interface OperationsRepositoryInterface
 
     public function createAcceptance(array $data): PolicyAcceptance;
 
+    /** @return list<int> */
+    public function missingPublicationEvidence(int $vendorId, array $requiredTypes, array $expiryTypes): array;
+
     public function reviewers(int $tenantId): Collection;
 
     public function participants(int $tenantId, string $search = '', int $perPage = 25): LengthAwarePaginator;

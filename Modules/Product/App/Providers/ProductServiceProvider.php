@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Modules\Product\App\Providers;
 
 use Modules\Product\App\Contracts\AttributeGroupServiceInterface;
@@ -8,11 +10,13 @@ use Modules\Product\App\Contracts\AttributeValueServiceInterface;
 use Modules\Product\App\Contracts\ProductMediaServiceInterface;
 use Modules\Product\App\Contracts\ProductServiceInterface;
 use Modules\Product\App\Contracts\ProductVariantServiceInterface;
+use Modules\Product\App\Contracts\VendorPublicationRequirementsInterface;
 use Modules\Product\App\Models\Product;
 use Modules\Product\App\Observers\ProductObserver;
 use Modules\Product\App\Services\AttributeGroupService;
 use Modules\Product\App\Services\AttributeService;
 use Modules\Product\App\Services\AttributeValueService;
+use Modules\Product\App\Services\NoAdditionalVendorPublicationRequirements;
 use Modules\Product\App\Services\ProductMediaService;
 use Modules\Product\App\Services\ProductService;
 use Modules\Product\App\Services\ProductVariantService;
@@ -65,6 +69,7 @@ class ProductServiceProvider extends ModuleServiceProvider
      */
     protected function registerServices(): void
     {
+        $this->app->bindIf(VendorPublicationRequirementsInterface::class, NoAdditionalVendorPublicationRequirements::class);
         $this->app->bind(ProductServiceInterface::class, ProductService::class);
         $this->app->bind(ProductVariantServiceInterface::class, ProductVariantService::class);
         $this->app->bind(ProductMediaServiceInterface::class, ProductMediaService::class);

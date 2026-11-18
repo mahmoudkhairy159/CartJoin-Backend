@@ -19,14 +19,17 @@ use Modules\MarketplaceOps\App\Repositories\OperationsRepository;
 use Modules\MarketplaceOps\App\Repositories\ServiceTargetRepository;
 use Modules\MarketplaceOps\App\Services\OperationsService;
 use Modules\MarketplaceOps\App\Services\ServiceTargetProjector;
+use Modules\MarketplaceOps\App\Services\VendorPublicationRequirements;
 use Modules\Order\App\Events\OrderCancelled;
 use Modules\Order\App\Events\OrderConfirmed;
 use Modules\Order\App\Events\OrderStatusChanged;
+use Modules\Product\App\Contracts\VendorPublicationRequirementsInterface;
 
 final class MarketplaceOpsServiceProvider extends ServiceProvider
 {
     public function register(): void
     {
+        $this->app->bind(VendorPublicationRequirementsInterface::class, VendorPublicationRequirements::class);
         $this->app->bind(OperationsServiceInterface::class, OperationsService::class);
         $this->app->bind(OperationsRepositoryInterface::class, OperationsRepository::class);
         $this->app->bind(OperationsQueueRepositoryInterface::class, OperationsQueueRepository::class);

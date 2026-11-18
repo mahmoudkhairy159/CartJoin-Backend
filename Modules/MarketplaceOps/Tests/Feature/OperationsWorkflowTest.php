@@ -28,7 +28,12 @@ use Modules\MarketplaceOps\App\Repositories\OperationsQueueRepository;
 use Modules\MarketplaceOps\App\Repositories\ServiceTargetRepository;
 use Modules\MarketplaceOps\App\Services\OperationsService;
 use Modules\MarketplaceOps\App\Services\ServiceTargetProjector;
+use Modules\MarketplaceOps\App\Services\VendorPublicationRequirements;
 use Modules\Order\App\Models\Order;
+use Modules\Product\App\Contracts\VendorPublicationRequirementsInterface;
+use Modules\Product\App\Enums\ProductStatus;
+use Modules\Product\App\Imports\ProductImportSheet;
+use Modules\Product\App\Models\Product;
 use Modules\Tenant\App\Models\Tenant;
 use Modules\TenantAdmin\App\Models\TenantAdmin;
 use Modules\TenantAdmin\App\Models\TenantRole;
@@ -89,6 +94,134 @@ final class OperationsWorkflowTest extends TestCase
         DB::table('order_status_history')->insert(['tenant_id' => $this->tenant->id, 'order_id' => $order->id, 'from_status' => 'pending', 'to_status' => 'confirmed', 'created_at' => $time]);
 
         return $order;
+    }
+
+    private function publicationProduct(?int $vendorId = null): Product
+    {
+        return new Product(['tenant_id' => $this->tenant->id, 'vendor_id' => $vendorId ?? $this->vendor->id, 'type' => 1, 'status' => 2]);
+    }
+
+    private function signInForPublicationRequests(): void
+    {
+        $actor = TenantAdmin::findOrFail($this->staff->actorId);
+        app(TenantContextInterface::class)->end();
+        config(['tenancy.enabled' => true]);
+        $this->actingAs($actor, 'tenant-api');
+        $this->withToken(auth('tenant-api')->login($actor));
+    }
+
+    public function test_product_owned_publication_port_is_registered_and_no_policy_invents_no_extra_requirement(): void
+    {
+        $gate = app(VendorPublicationRequirementsInterface::class);
+        self::assertInstanceOf(VendorPublicationRequirements::class, $gate);
+        $gate->assertEligible($this->publicationProduct());
+        $this->service->publishPolicy($this->staff, $this->policy());
+        $product = $this->publicationProduct();
+        $product->vendor_id = null;
+        $gate->assertEligible($product);
+        self::assertTrue(true);
+    }
+
+    public function test_new_publication_reports_missing_exact_acceptance_and_evidence_without_private_files(): void
+    {
+        $this->service->publishPolicy($this->staff, $this->policy());
+        try {
+            app(VendorPublicationRequirementsInterface::class)->assertEligible($this->publicationProduct());
+            self::fail('An unaccepted policy and missing evidence must block new publication.');
+        } catch (ValidationException $error) {
+            self::assertCount(2, $error->errors()['status']);
+            self::assertStringContainsString('version 1', $error->errors()['status'][0]);
+            self::assertStringNotContainsString('s3', json_encode($error->errors()));
+        }
+    }
+
+    public function test_publication_requires_approved_nonempty_and_policy_dated_current_evidence(): void
+    {
+        $this->travelTo(Carbon::parse('2026-11-18 23:59:59', 'UTC'));
+        $policy = $this->service->publishPolicy($this->staff, $this->policy());
+        $this->service->acceptPolicy($this->seller, $policy->id, $policy->policy_hash);
+        $id = DB::table('vendor_documents')->insertGetId(['vendor_id' => $this->vendor->id, 'type' => 1, 'path' => 'private/synthetic-evidence.pdf', 'status' => 1, 'expires_on' => '2026-11-18', 'created_at' => now(), 'updated_at' => now()]);
+        $gate = app(VendorPublicationRequirementsInterface::class);
+        foreach ([['status' => 1], ['status' => 3], ['status' => 2, 'path' => ''], ['path' => '   '], ['path' => 'private/synthetic-evidence.pdf', 'expires_on' => null], ['expires_on' => '2026-11-17']] as $changes) {
+            DB::table('vendor_documents')->where('id', $id)->update($changes);
+            try {
+                $gate->assertEligible($this->publicationProduct());
+                self::fail('Invalid or unverified evidence must block new publication.');
+            } catch (ValidationException $error) {
+                self::assertCount(1, $error->errors()['status']);
+            }
+        }
+        DB::table('vendor_documents')->where('id', $id)->update(['status' => 2, 'path' => 'private/synthetic-evidence.pdf', 'expires_on' => '2026-11-18']);
+        $gate->assertEligible($this->publicationProduct());
+        $this->travelTo(now()->addSecond());
+        try {
+            $gate->assertEligible($this->publicationProduct());
+            self::fail('The next UTC day must expire the evidence.');
+        } catch (ValidationException $error) {
+            self::assertCount(1, $error->errors()['status']);
+        }
+        $this->travelBack();
+    }
+
+    public function test_new_policy_acceptance_and_another_vendors_evidence_cannot_be_substituted(): void
+    {
+        $first = $this->service->publishPolicy($this->staff, $this->policy(['required_document_types' => [], 'required_expiry_types' => []]));
+        $this->service->acceptPolicy($this->seller, $first->id, $first->policy_hash);
+        $this->service->publishPolicy($this->staff, $this->policy());
+        $otherVendor = Vendor::factory()->create();
+        DB::table('vendor_documents')->insert(['vendor_id' => $otherVendor->id, 'type' => 1, 'path' => 'private/another-vendor.pdf', 'status' => 2, 'expires_on' => '2099-01-01', 'created_at' => now(), 'updated_at' => now()]);
+        app()->setLocale('ar');
+        try {
+            app(VendorPublicationRequirementsInterface::class)->assertEligible($this->publicationProduct());
+            self::fail('Previous acceptance and foreign evidence cannot satisfy current policy.');
+        } catch (ValidationException $error) {
+            self::assertCount(2, $error->errors()['status']);
+            self::assertStringContainsString('قبل النشر', $error->errors()['status'][0]);
+            self::assertStringContainsString('السجل التجاري', $error->errors()['status'][1]);
+            self::assertStringNotContainsString('another-vendor.pdf', json_encode($error->errors()));
+        }
+    }
+
+    public function test_tenant_publish_and_generic_activation_both_require_operational_readiness(): void
+    {
+        DB::table('tenant_settings')->where('tenant_id', $this->tenant->id)->update(['vendor_marketplace_enabled' => 1]);
+        $policy = $this->service->publishPolicy($this->staff, $this->policy());
+        $product = Product::factory()->create(['tenant_id' => $this->tenant->id, 'vendor_id' => $this->vendor->id]);
+        $this->signInForPublicationRequests();
+        $response = $this->postJson('/api/tenant/v1/product/products/'.$product->id.'/publish');
+        self::assertSame(422, $response->status(), $response->getContent());
+        $response->assertJsonValidationErrors('status');
+        self::assertSame(ProductStatus::DRAFT, $product->fresh()->status);
+        $this->putJson('/api/tenant/v1/product/products/'.$product->id, ['status' => 2])->assertUnprocessable()->assertJsonValidationErrors('status');
+        self::assertSame(ProductStatus::DRAFT, $product->fresh()->status);
+        app(TenantContextInterface::class)->run($this->tenant, Surface::VENDOR_ADMIN, Origin::UNIT_OF_WORK, fn () => $this->service->acceptPolicy($this->seller, $policy->id, $policy->policy_hash));
+        DB::table('vendor_documents')->insert(['vendor_id' => $this->vendor->id, 'type' => 1, 'path' => 'private/verified-synthetic.pdf', 'status' => 2, 'expires_on' => '2099-01-01', 'created_at' => now(), 'updated_at' => now()]);
+        $this->postJson('/api/tenant/v1/product/products/'.$product->id.'/publish')->assertOk();
+        self::assertSame(ProductStatus::ACTIVE, $product->fresh()->status);
+        self::assertNotNull($product->fresh()->published_at);
+    }
+
+    public function test_import_cannot_activate_an_existing_vendor_draft_without_required_evidence(): void
+    {
+        DB::table('tenant_settings')->where('tenant_id', $this->tenant->id)->update(['vendor_marketplace_enabled' => 1]);
+        $policy = $this->service->publishPolicy($this->staff, $this->policy());
+        $this->service->acceptPolicy($this->seller, $policy->id, $policy->policy_hash);
+        $product = Product::factory()->create(['tenant_id' => $this->tenant->id, 'vendor_id' => $this->vendor->id]);
+        (new ProductImportSheet($this->tenant->id))->collection(collect([collect(['sku' => $product->sku, 'type' => 1, 'status' => 2])]));
+        self::assertSame(ProductStatus::DRAFT, $product->fresh()->status);
+        self::assertNull($product->fresh()->published_at);
+    }
+
+    public function test_active_offer_corrections_unpublishing_and_drafts_do_not_acquire_retroactive_terms(): void
+    {
+        DB::table('tenant_settings')->where('tenant_id', $this->tenant->id)->update(['vendor_marketplace_enabled' => 1]);
+        $product = Product::factory()->create(['tenant_id' => $this->tenant->id, 'vendor_id' => $this->vendor->id, 'status' => 2, 'published_at' => now()]);
+        $this->service->publishPolicy($this->staff, $this->policy());
+        $this->signInForPublicationRequests();
+        $this->putJson('/api/tenant/v1/product/products/'.$product->id, ['en' => ['name' => 'Existing offer correction']])->assertOk();
+        $this->postJson('/api/tenant/v1/product/products/'.$product->id.'/unpublish')->assertOk();
+        $this->putJson('/api/tenant/v1/product/products/'.$product->id, ['status' => 1])->assertOk();
+        $this->postJson('/api/tenant/v1/product/products/'.$product->id.'/publish')->assertUnprocessable();
     }
 
     public function test_dispatch_target_uses_policy_actually_accepted_before_confirmation(): void

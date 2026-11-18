@@ -37,3 +37,30 @@ Initial case states: Open, Response received, Warning, Resolved, Dismissed (inte
 Fairness refinements: one appeal per recorded warning remains available even if the case was subsequently marked Resolved; a Dismissed warning has already been overturned. Assignment/due-date changes have their own append-only event and review permission. Record no dispatch clock when first-confirmation history is absent. Use the latest actually accepted policy as of that confirmation, preserve an explicit unmonitored snapshot otherwise, and never apply later acceptance to an earlier order. Required document/expiry types are tenant-policy-specific; tenant queues receive allowlisted metadata, never global file URLs.
 
 Queues must distinguish incomplete evidence, expiry, rejected offers, confirmed dispatch targets, open returns and payout exceptions. Cancellation counts distinguish a proven vendor actor from system/customer/unknown actors. Monetary exceptions retain their own currency and producer record; no cross-currency total is fabricated. Tenant/vendor queues retain explicit predicates; platform-wide reads require the platform guard and permission. Opt-in discovery, consent/purpose-aware recovery and public customer-only aggregation remain subsequent phases.
+
+## Producer publication gates — selected implementation sequence
+
+Product owns publication. Introduce a Product-owned vendor-publication contract
+implemented by MarketplaceOps, preserving producer dependency direction. Activation
+checks run through the existing quota/mode entry point shared by create, update,
+publish and import. Tenant-authored products without an external vendor remain
+outside vendor-policy requirements. Vendor drafts remain editable before evidence
+is complete. Existing active offers, stock corrections, unpublishing and historical
+order servicing do not silently acquire retroactive terms.
+
+For a new external activation or republication, read the current store policy
+under the same tenant lock as policy publication, require exact policy/hash
+acceptance, then require each declared document type to be approved, backed by
+a nonempty file reference, unexpired through its UTC calendar date, and dated
+where that policy explicitly requires expiry. Missing/invalid types become
+localized actionable errors, never a compliance URL or bank/buyer disclosure.
+Where no store service policy exists, retain existing mode/entitlement/approved
+participation gates without inventing universal extra requirements.
+
+Next add producer-owned immutable submission/approval/rejection receipts with
+explicit review permission and optimistic revision. Rejection returns a draft
+for correction and records a reason; Inactive must never masquerade as Rejected.
+Close generic activation and import permission bypasses as part of that path,
+and preserve safe servicing/unpublish actions. Material vendor edits must not
+silently replace reviewed public content. Dashboard readiness explanations and
+rejection history must use actual endpoints, with bilingual test/media evidence.

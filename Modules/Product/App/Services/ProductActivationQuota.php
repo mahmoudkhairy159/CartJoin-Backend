@@ -6,6 +6,7 @@ namespace Modules\Product\App\Services;
 
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
+use Modules\Product\App\Contracts\VendorPublicationRequirementsInterface;
 use Modules\Product\App\Enums\ProductStatus;
 use Modules\Product\App\Models\Product;
 use Modules\Settings\App\Contracts\PlatformSettingServiceInterface;
@@ -26,6 +27,9 @@ final class ProductActivationQuota
             if ($mode === CommerceMode::STORE || ! $entitlements->marketplaceAllowed((int) $product->tenant_id) || ! $entitlements->canStartSales((int) $product->tenant_id)
                 || ($product->status === ProductStatus::ACTIVE && ! $policy->canSellVendor((int) $product->tenant_id, (int) $product->vendor_id))) {
                 throw ValidationException::withMessages(['vendor_id' => __('tenant::app.commerce.marketplace-required')]);
+            }
+            if ($product->status === ProductStatus::ACTIVE) {
+                app(VendorPublicationRequirementsInterface::class)->assertEligible($product);
             }
         }
         if ($product->vendor_id === null || $product->status !== ProductStatus::ACTIVE

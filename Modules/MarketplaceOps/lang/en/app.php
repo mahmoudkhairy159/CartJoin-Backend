@@ -3,8 +3,11 @@
 declare(strict_types=1);
 
 return [
+    'document_types' => [1 => 'trade license', 2 => 'tax certificate', 3 => 'bank statement', 4 => 'identity document', 5 => 'other evidence'],
     'acl' => ['group' => 'Marketplace operations', 'show' => 'View marketplace operations', 'publish' => 'Publish store service policies', 'accept' => 'Accept workspace service policies', 'create' => 'Open vendor service cases', 'review' => 'Review and assign service cases', 'respond' => 'Respond to service cases and appeal warnings'],
     'errors' => [
+        'publication_acceptance' => 'Before publishing, the vendor must read and accept store service policy version :version in this workspace.',
+        'publication_document' => 'Before publishing, provide an approved, valid :type document with the expiry required by the store policy.',
         'not_found' => 'This record is unavailable in your workspace.',
         'invalid_kind' => 'Choose a supported case category.',
         'policy_changed' => 'A newer policy was published. Read the current version before accepting.',

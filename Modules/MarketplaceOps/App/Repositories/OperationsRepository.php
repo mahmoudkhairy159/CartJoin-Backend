@@ -101,6 +101,23 @@ class OperationsRepository extends CustomBaseRepository implements OperationsRep
         return PolicyAcceptance::create($data);
     }
 
+    public function missingPublicationEvidence(int $vendorId, array $requiredTypes, array $expiryTypes): array
+    {
+        $missing = [];
+        foreach ($requiredTypes as $type) {
+            $document = DB::table('vendor_documents')->where('vendor_id', $vendorId)->where('type', $type)->where('status', 2)
+                ->whereNotNull('path')->whereRaw("TRIM(path) <> ''")
+                ->where(fn ($validity) => $validity->whereNull('expires_on')->orWhereDate('expires_on', '>=', now('UTC')->toDateString()))
+                ->when(in_array($type, $expiryTypes, true), fn ($expiry) => $expiry->whereNotNull('expires_on'))
+                ->lockForUpdate()->first(['id']);
+            if (! $document) {
+                $missing[] = (int) $type;
+            }
+        }
+
+        return $missing;
+    }
+
     public function reviewers(int $tenantId): Collection
     {
         return TenantAdmin::query()->where('tenant_id', $tenantId)->where('is_active', 1)->where('blocked', 0)->whereNull('deleted_by_user_at')

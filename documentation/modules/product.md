@@ -9,6 +9,31 @@
 **Route files**: `admin-api.php`, `tenant-api.php`, `vendor-api.php`, `user-api.php`
 **Priority**: P1 — core catalog module; depends on Category and Brand
 
+## New vendor-offer publication readiness
+
+`VendorPublicationRequirementsInterface` is a Product-owned optional operations
+port. MarketplaceOps implements it; Product's default binding uses `bindIf` so
+provider registration order cannot replace the real gate. Product imports no
+MarketplaceOps class. Existing `ProductActivationQuota` invokes it for new vendor
+activation, changed vendor/store ownership or republication, alongside canonical
+mode/entitlement/approved-participation and quota checks. Create, generic update,
+publish and existing-vendor import activation share that entry point.
+
+When a store has published a service policy, the vendor must have accepted its
+exact current ID/hash and hold every required approved document with a nonblank
+file reference, current UTC expiry, and a known expiry where required. The gate
+serializes with policy publication on the tenant row and locks qualifying
+document reads. It returns actionable English/Arabic `status` validation errors
+without private file paths. No policy adds no universal document requirement;
+canonical marketplace restrictions still apply. Tenant-owned offers are exempt
+from vendor operational requirements.
+
+Draft creation/editing, unchanged active offer corrections, inventory servicing,
+unpublishing and historical orders do not acquire retroactive policy terms. A
+blocked publication leaves the existing product state unchanged. This gate is
+not a rejection receipt or a substitute for dedicated moderation permissions;
+those producer workflows remain active implementation work.
+
 > The platform product cap counts active products per vendor within each tenant and applies when creating, activating, publishing, or importing products.
 
 ## Responsibility

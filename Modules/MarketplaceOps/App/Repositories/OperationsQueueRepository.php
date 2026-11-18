@@ -91,7 +91,7 @@ final class OperationsQueueRepository extends CustomBaseRepository implements Op
                 })->whereJsonContains('policy.required_document_types', $type)
                 ->whereNotExists(function ($document) use ($type): void {
                     $document->selectRaw('1')->from('vendor_documents as document')->whereColumn('document.vendor_id', 'link.vendor_id')
-                        ->where('document.type', $type)->where('document.status', 2)->whereNotNull('document.path')->where('document.path', '<>', '')
+                        ->where('document.type', $type)->where('document.status', 2)->whereNotNull('document.path')->whereRaw("TRIM(document.path) <> ''")
                         ->where(fn ($validity) => $validity->whereNull('document.expires_on')->orWhereDate('document.expires_on', '>=', now('UTC')->toDateString()))
                         ->where(fn ($expiry) => $expiry->whereJsonDoesntContain('policy.required_expiry_types', $type)->orWhereNotNull('document.expires_on'));
                 })->select(['link.id as queue_id', 'link.tenant_id', 'link.vendor_id', 'link.id as source_id', 'policy.id as policy_id', 'policy.version as policy_version', 'policy.published_at as observed_at'])

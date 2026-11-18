@@ -31,6 +31,16 @@ Queue keys currently implemented: `late-dispatch`, `document-expiry`, `required-
 
 ## Projection and reconciliation
 
+New vendor activation/republication uses the Product-owned
+`VendorPublicationRequirementsInterface`. MarketplaceOps supplies exact current
+policy acceptance and approved, nonblank, unexpired required-document checks.
+Product remains the publication owner; operational validation also applies to
+generic activation and imports through its shared gate. No policy adds no
+invented universal requirement. Existing active corrections, drafts, stock,
+unpublishing and old order servicing remain available. Localized errors disclose
+only the requirement, never private files. Dedicated rejection receipts and
+publisher permission enforcement remain separate implementation work.
+
 After committed OrderConfirmed/OrderStatusChanged/OrderCancelled events, a retryable `maintenance` job projects target evidence under the order's own tenant context. It uses the first durable confirmation-history timestamp and latest policy actually accepted at that time. Missing historical evidence persists an unmonitored reason. A later publication/acceptance never rewrites a target. Whole-order shipped/delivered history is the recorded dispatch observation; one parcel or a label is not sufficient evidence. Missing dispatch time on a legacy fulfilled order is explicit unknown evidence and excluded from late-dispatch accusations. Cancellation attribution verifies both morph type and identity: platform actor exists, tenant staff belongs to the order store, vendor staff belongs to its vendor, or the central customer is the order buyer. Signup origin is irrelevant. Missing/foreign actors become Unknown with no retained actor ID; a vendor-owned order alone never proves vendor fault.
 
 `php artisan marketplace-operations:reconcile` queues only missing targets or new durable dispatch/cancellation evidence, plus legacy fulfillment needing an explicit Unknown timestamp classification. It advances by order ID in batches of at most 200, skips missing vendor organizations and does not repeatedly queue unchanged settled history. Backdated history is discovered by evidence existence rather than a timestamp watermark. It runs hourly under scheduler single-server/overlap protection. Workers must consume the `maintenance` queue. The summary includes the count of vendor orders still missing projections so a failed or delayed queue cannot appear to be a clean dispatch report; invalid historical ownership can require source repair. Projection and case review never move money or change producer lifecycle/approval states. Existing order history has second precision; acceptance must be strictly earlier than that timestamp. Equal-second ordering cannot prove prior acceptance and therefore remains conservatively unmonitored.

@@ -1,5 +1,24 @@
 # Progress
 
+## 18 November — vendor publication readiness
+
+Docs af3a7a1 is pushed and its EN/AR operations guides are open for review.
+The Product-owned publication requirements port now gates new vendor activation
+and republication on exact current policy acceptance and valid approved required
+evidence. Product create/update/publish/import share the canonical activation
+entry point; existing active corrections, stock, drafts, unpublish and order
+servicing remain available. The default binding cannot overwrite MarketplaceOps
+because it uses bindIf. No private file path enters the localized errors.
+
+Nine initial publication checks42 assertions passed, followed by Product+
+MarketplaceOps129 tests434 assertions. Final localized-label/blank-evidence
+checks12 tests63 assertions pass; MySQL locked evidence/queue reads pass.
+Local EN/AR browser attempts on synthetic draft27 were
+blocked with actionable translated messages; reload confirmed Draft/unpublished.
+Two captures and a fourth tenant tour step are being added. No real offer was
+published. Rejection receipts, publisher/import permission hardening, material
+vendor edit review, carrier lifecycle, metrics, growth and discovery remain open.
+
 ## 18 November — operations dashboards and evidence hardening
 
 Admin c90cb93, tenant3c983a6 and vendor86a1063 are pushed to master. Policies,
@@ -10,7 +29,7 @@ assignment and dismissal were recorded without changing real orders/payments.
 Client guide additions include25 screenshots,3 contextual tours,6 localized
 30–40s captioned screenshot videos; all six played to completion with correct
 default captions and no captured console errors. Docs232 pages/28 diagrams/78
-tours and194 frontend route entries validate; final publication is pending.
+tours and194 frontend route entries validate; docs af3a7a1 is published.
 
 Backend follow-up clears dispatched/fulfilled work from the actionable dispatch
 queue while preserving due/dispatch history and open cases. Cancellation actor
