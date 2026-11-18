@@ -83,6 +83,14 @@ class TenantAuthTest extends TestCase
      * Regression guard — a correct login still succeeds with the unchanged
      * envelope, so the enumeration fix did not break the happy path.
      */
+    public function test_unresolved_store_login_is_not_found_instead_of_server_error(): void
+    {
+        $this->withHeader('X-Tenant-ID', '999999')->postJson('/api/tenant/v1/auth/login', [
+            'identity' => $this->tenantAdmin->email,
+            'password' => self::VALID_PASSWORD,
+        ])->assertNotFound();
+    }
+
     public function test_login_with_valid_credentials_succeeds(): void
     {
         $response = $this->postJson('/api/tenant/v1/auth/login', [

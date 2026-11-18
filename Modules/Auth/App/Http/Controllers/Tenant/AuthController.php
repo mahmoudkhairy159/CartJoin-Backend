@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Auth\App\Http\Controllers\Tenant;
 
+use App\Exceptions\Tenancy\TenantNotResolvable;
 use App\Http\Controllers\Controller;
 use App\Traits\ApiResponseTrait;
 use Exception;
@@ -48,6 +49,8 @@ class AuthController extends Controller
                 // session (sign in again).
                 'refresh_expires_in_minutes' => $loginData['refresh_expires_in_minutes'],
             ], __('auth::app.tenant.login.success'), 200);
+        } catch (TenantNotResolvable $e) {
+            throw $e;
         } catch (Exception $e) {
             return match ($e->getCode()) {
                 400 => $this->errorResponse([], __('auth::app.tenant.login.account-blocked'), 400),
