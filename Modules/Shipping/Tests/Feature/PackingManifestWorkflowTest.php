@@ -154,6 +154,22 @@ final class PackingManifestWorkflowTest extends TestCase
         $this->packing->seal($this->order->id, $this->command());
     }
 
+    public function test_explanation_codes_are_stable_across_languages_without_changing_packing(): void
+    {
+        app()->setLocale('ar');
+        $arabic = $this->packing->state($this->order->id);
+        app()->setLocale('en');
+        $english = $this->packing->state($this->order->id);
+        self::assertSame(['incomplete'], $arabic['readiness_error_codes']);
+        self::assertSame($arabic['readiness_error_codes'], $english['readiness_error_codes']);
+        self::assertNotSame($arabic['readiness_errors'], $english['readiness_errors']);
+        self::assertSame($arabic['content_fingerprint'], $english['content_fingerprint']);
+        self::assertNull($english['order_blocked_code']);
+        $this->order->update(['status' => OrderStatus::CANCELLED]);
+        self::assertSame('order_state', $this->packing->state($this->order->id)['order_blocked_code']);
+        self::assertSame(0, ShipmentFulfillmentManifest::count());
+    }
+
     public function test_split_purchased_quantities_can_be_confirmed_without_claiming_dispatch_delivery_or_payment(): void
     {
         $saved = $this->saved();

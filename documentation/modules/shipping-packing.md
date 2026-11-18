@@ -23,6 +23,14 @@ response blocks another creation until refresh and inspection, rather than
 automatically retrying a non-idempotent creation. Server capabilities and all
 command guards remain authoritative. Dates follow the selected EN/AR language.
 
+Packing reads retain localized `readiness_errors` and `order_blocked_reason`
+for existing clients. They additionally return `readiness_error_codes`
+(`incomplete` when allocation is not complete) and nullable `order_blocked_code`
+(`order_state` when the order is ineligible). Staff dashboards translate these
+stable codes in the current language without refreshing or replacing unsaved
+quantities. Unknown codes fall back to the server explanation. These presentation
+fields do not participate in the packing fingerprint or authorize any command.
+
 ## Actors and scope
 
 Tenant operators manage their store's orders, including store-owned orders with a
