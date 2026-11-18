@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Cart\Tests\Feature;
 
+use Modules\Order\App\Enums\OrderAddressTypeCode;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Modules\Auth\App\Contracts\User\OtpServiceInterface;
 use Modules\Auth\App\Enums\OtpPurpose;
@@ -112,13 +113,20 @@ class GuestShoppingTest extends TestCase
             'order_number' => 'TRACK-DEMO', 'is_guest_checkout' => 1, 'payable_total' => '10.00',
         ]);
         \Illuminate\Support\Facades\DB::table('order_addresses')->insert([
-            'order_id' => $orderId, 'tenant_id' => $tenant->id, 'type' => 'shipping', 'phone' => '01012345678',
+            'order_id' => $orderId, 'tenant_id' => $tenant->id, 'type' => \Modules\Order\App\Enums\OrderAddressTypeCode::SHIPPING->value, 'phone' => '01012345678',
             'first_name' => 'Private', 'last_name' => 'Contact', 'address_line_1' => 'Private street',
         ]);
         $form = ['order_number' => 'TRACK-DEMO', 'phone' => '01012345678'];
         $this->postJson('/api/user/v1/guest/tracking/request', ['order_number' => 'UNKNOWN', 'phone' => '01012345678'], $headers)->assertStatus(202);
-        $proof = app(OtpServiceInterface::class)->issueOtp((int) $session->user_id, OtpPurpose::GuestOrderTracking->value, '201012345678');
-        $form['code'] = $proof->code;
+        \Illuminate\Support\Facades\Notification::fake();
+        config(['user_auth.user.sms_otp_enabled' => true]);
+        $this->postJson('/api/user/v1/guest/tracking/request', $form, $headers)->assertStatus(202);
+        $alerts = \Illuminate\Support\Facades\Notification::sent($session->user, \Modules\Auth\App\Notifications\User\SendUserOtpNotification::class);
+        $this->assertCount(1, $alerts);
+        $message = $alerts->first()->toSmsMisr($session->user);
+        $this->assertSame('201012345678', $message->mobile);
+        $form['code'] = $message->otp;
+        $this->travel(61)->seconds();
         $path = '/api/user/v1/guest/tracking';
         $this->postJson($path, $form, ['X-Tenant-ID' => Tenant::factory()->create()->id])->assertNotFound();
         $this->postJson($path, [...$form, 'phone' => '01000000000'], $headers)->assertNotFound();

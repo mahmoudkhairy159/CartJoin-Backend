@@ -9,6 +9,10 @@
 **Route files**: `admin-api.php`, `tenant-api.php`, `user-api.php`, `vendor-api.php` → prefix `/api/{surface}/v1/`
 **Permissions**: `config/acl.php` + `config/tenant_acl.php` + `config/vendor_acl.php`
 
+## Status and type storage
+
+Upload sessions and Core import/export journals persist positive tiny integers. The model and HTTP status fields retain their original strings, including `rolled_back` and `previewing`. Product import claims, retry handling and job failure checks compare stored integer codes atomically. Pause writers during an upgrade or rollback that changes these column types.
+
 ## Responsibility
 
 Provides shared platform services consumed by all other modules. Core does

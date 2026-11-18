@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace Modules\RecommendationEngine\Tests\Feature;
 
+use Modules\Order\App\Enums\ShippingStatusCode;
+use Modules\Order\App\Enums\PaymentStatusCode;
+use Modules\Order\App\Enums\OrderStatusCode;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Modules\Order\App\Enums\OrderStatus;
@@ -105,10 +108,10 @@ final class PersonalizedTest extends TestCase
             'tenant_id' => $tenantId,
             'user_id' => $userId,
             'order_number' => 'ORD-'.$tenantId.'-'.uniqid(),
-            'status' => OrderStatus::DELIVERED->value,
+            'status' => OrderStatusCode::DELIVERED->value,
             'currency_id' => $currencyId,
-            'payment_status' => PaymentStatus::PAID->value,
-            'shipping_status' => 'delivered',
+            'payment_status' => PaymentStatusCode::PAID->value,
+            'shipping_status' => ShippingStatusCode::DELIVERED->value,
             'subtotal' => count($productIds) * 5,
             'grand_total' => count($productIds) * 5,
             // NOT NULL with no default on a raw insert.

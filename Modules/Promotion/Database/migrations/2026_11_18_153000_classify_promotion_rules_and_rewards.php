@@ -26,10 +26,18 @@ return new class extends Migration
         Schema::table($table, function (Blueprint $blueprint) use ($column): void {
             $blueprint->unsignedTinyInteger($column)->nullable();
         });
-        foreach ($types as $name => $kind) {
-            DB::table($table)->where($prefix.'_type', $name)->update([$column => $kind]);
-        }
-        DB::table($table)->whereNull($column)->update([$column => 255]);
+        $typeColumn = $prefix.'_type';
+        DB::table($table)->select(['id', $typeColumn])->chunkById(500, function ($rows) use ($table, $column, $typeColumn, $types): void {
+            // Classify exact wire spellings consistently across database collations.
+            $groups = [];
+            foreach ($rows as $row) {
+                $kind = $types[$row->{$typeColumn}] ?? 255;
+                $groups[$kind][] = $row->id;
+            }
+            foreach ($groups as $kind => $ids) {
+                DB::table($table)->whereIn('id', $ids)->update([$column => $kind]);
+            }
+        });
     }
 
     public function down(): void

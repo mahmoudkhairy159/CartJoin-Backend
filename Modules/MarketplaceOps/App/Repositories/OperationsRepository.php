@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\MarketplaceOps\App\Repositories;
 
+use Modules\Order\App\Enums\OrderStatusCode;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
@@ -200,8 +201,11 @@ class OperationsRepository extends CustomBaseRepository implements OperationsRep
 
     public function sourceOrder(int $tenantId, int $vendorId, int $id): object
     {
-        return DB::table('orders')->where('tenant_id', $tenantId)->where('vendor_id', $vendorId)->where('id', $id)
+        $order = DB::table('orders')->where('tenant_id', $tenantId)->where('vendor_id', $vendorId)->where('id', $id)
             ->first(['id', 'tenant_id', 'vendor_id', 'order_number', 'status']) ?? throw new ModelNotFoundException;
+        $order->status = OrderStatusCode::from((int) $order->status)->wireName();
+
+        return $order;
     }
 
     public function sourceDocument(int $vendorId, int $id): object

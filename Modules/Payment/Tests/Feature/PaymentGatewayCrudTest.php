@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Payment\Tests\Feature;
 
+use Modules\Payment\App\Enums\PaymentGatewayProviderCode;
 use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Modules\Payment\App\Contracts\PaymentServiceInterface;
@@ -126,6 +127,6 @@ class PaymentGatewayCrudTest extends TestCase
             'tenant_id' => $otherTenant->id,
         ]);
 
-        $this->assertEquals(2, PaymentGateway::where('provider', 'cod')->count());
+        $this->assertEquals(2, PaymentGateway::where('provider', PaymentGatewayProviderCode::COD->value)->count());
     }
 }

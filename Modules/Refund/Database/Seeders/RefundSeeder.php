@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Refund\Database\Seeders;
 
+use Modules\Order\App\Enums\PaymentStatusCode;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\DB;
 use Modules\Core\Database\Seeders\Concerns\ReportsSeederStatistics;
@@ -42,8 +43,8 @@ class RefundSeeder extends Seeder
     {
         $orders = Order::withoutGlobalScopes()
             ->whereIn('payment_status', [
-                PaymentStatus::REFUNDED->value,
-                PaymentStatus::PARTIAL_REFUND->value,
+                PaymentStatusCode::REFUNDED->value,
+                PaymentStatusCode::PARTIAL_REFUND->value,
             ])
             ->orderBy('tenant_id')
             ->orderBy('id')
@@ -68,7 +69,7 @@ class RefundSeeder extends Seeder
                         $query->orWhere('invoice_id', $order->invoice_id);
                     }
                 })
-                ->whereIn('status', [PaymentPaymentStatus::REFUNDED, PaymentPaymentStatus::PARTIAL_REFUND])
+                ->whereIn('status', [PaymentStatusCode::REFUNDED->value, PaymentStatusCode::PARTIAL_REFUND->value])
                 ->orderBy('id')
                 ->first();
 
@@ -251,7 +252,7 @@ class RefundSeeder extends Seeder
 
             $payment = Payment::withoutGlobalScopes()
                 ->where('tenant_id', $tenantId)
-                ->where('status', PaymentPaymentStatus::PAID)
+                ->where('status', PaymentStatusCode::PAID->value)
                 ->where('provider', PaymentGatewayProvider::PAYMOB)
                 ->orderByDesc('amount')
                 ->first();

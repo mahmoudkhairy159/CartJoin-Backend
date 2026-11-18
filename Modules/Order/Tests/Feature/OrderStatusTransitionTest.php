@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Modules\Order\Tests\Feature;
 
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Bus;
 use Modules\Admin\App\Models\Admin;
 use Modules\Inventory\App\Contracts\InventoryServiceInterface;
 use Modules\Inventory\App\Exceptions\InsufficientStockException;
@@ -13,11 +14,14 @@ use Modules\Order\App\Enums\OrderStatus;
 use Modules\Order\App\Enums\PaymentStatus;
 use Modules\Order\App\Enums\ShippingStatus;
 use Modules\Order\App\Exceptions\InvalidOrderStatusTransitionException;
+use Modules\Order\App\Jobs\NotifyOrderSettlementReview;
 use Modules\Order\App\Jobs\RetryOrderSettlements;
 use Modules\Order\App\Models\Order;
 use Modules\Order\App\Models\OrderItem;
 use Modules\Order\App\Models\OrderStatusHistory;
 use Modules\Refund\App\Contracts\RefundServiceInterface;
+use Modules\Refund\App\Enums\RefundStatus;
+use Modules\Refund\App\Models\Refund;
 use Modules\Tenant\App\Models\Tenant;
 use Modules\TenantAdmin\App\Models\TenantAdmin;
 use Modules\User\App\Models\User;
@@ -157,9 +161,9 @@ class OrderStatusTransitionTest extends TestCase
     public function test_refund_requested_to_refunded(): void
     {
         $this->order->forceFill(['status' => OrderStatus::REFUND_REQUESTED, 'payment_status' => PaymentStatus::REFUNDED, 'refunded_total' => '115.00'])->save();
-        \Modules\Refund\App\Models\Refund::factory()->create([
+        Refund::factory()->create([
             'order_id' => $this->order->id, 'tenant_id' => $this->tenant->id, 'amount' => '115.00',
-            'status' => \Modules\Refund\App\Enums\RefundStatus::SUCCEEDED,
+            'status' => RefundStatus::SUCCEEDED,
         ]);
         $service = $this->app->make(OrderServiceInterface::class);
         $result = $service->updateStatus($this->order, OrderStatus::REFUNDED, $this->tenantAdmin);
@@ -201,6 +205,7 @@ class OrderStatusTransitionTest extends TestCase
 
     public function test_paid_order_without_stock_is_held_then_recovered_after_restock(): void
     {
+        Bus::fake([NotifyOrderSettlementReview::class]);
         $tenantId = (int) $this->tenant->id;
         $this->order->items()->create(['tenant_id' => $tenantId, 'variant_id' => 29, 'quantity' => 1, 'product_name' => 'Widget']);
         try {
@@ -210,6 +215,7 @@ class OrderStatusTransitionTest extends TestCase
             $this->assertNotNull($this->order->fresh()->settlement_review_at);
             $this->assertSame(OrderStatus::PENDING, $this->order->fresh()->status);
         }
+        Bus::assertDispatchedTimes(NotifyOrderSettlementReview::class, 1);
         $inventory = app(InventoryServiceInterface::class);
         $balance = $inventory->getOrCreateBalance(29, $inventory->getDefaultLocation($tenantId)->id, $tenantId);
         $balance->update(['on_hand' => 1]);
@@ -217,6 +223,16 @@ class OrderStatusTransitionTest extends TestCase
         $this->assertSame(0, $balance->fresh()->on_hand);
         $this->assertNull($this->order->fresh()->settlement_review_at);
         $this->assertSame(OrderStatus::CONFIRMED, $this->order->fresh()->status);
+    }
+
+    public function test_stock_recovery_stops_if_a_refund_arrives_while_the_order_is_on_hold(): void
+    {
+        $this->order->forceFill(['settlement_review_at' => now(), 'payment_status' => PaymentStatus::REFUNDED])->save();
+        (new RetryOrderSettlements($this->tenant->id))->handle(app(OrderServiceInterface::class));
+        $this->assertNull($this->order->fresh()->settlement_completed_at);
+        $this->assertNotNull($this->order->fresh()->settlement_review_at);
+        $this->expectException(\DomainException::class);
+        app(OrderServiceInterface::class)->confirmOrder($this->order);
     }
 
     public function test_missing_gift_card_hold_keeps_paid_order_in_review(): void
@@ -244,9 +260,9 @@ class OrderStatusTransitionTest extends TestCase
     public function test_refund_cache_cannot_close_order_without_settled_ledger_rows(): void
     {
         $this->order->forceFill(['status' => OrderStatus::REFUND_REQUESTED, 'payment_status' => PaymentStatus::REFUNDED, 'refunded_total' => '115.00'])->save();
-        \Modules\Refund\App\Models\Refund::factory()->create([
+        Refund::factory()->create([
             'order_id' => $this->order->id, 'tenant_id' => $this->tenant->id, 'amount' => '115.00',
-            'status' => \Modules\Refund\App\Enums\RefundStatus::PENDING,
+            'status' => RefundStatus::PENDING,
         ]);
         $this->expectException(InvalidOrderStatusTransitionException::class);
         app(OrderServiceInterface::class)->updateStatus($this->order, OrderStatus::REFUNDED, $this->tenantAdmin);

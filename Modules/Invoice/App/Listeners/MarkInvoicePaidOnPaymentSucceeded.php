@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Modules\Invoice\App\Listeners;
 
+use Modules\Order\App\Enums\PaymentStatusCode;
+use Modules\Order\App\Enums\OrderStatusCode;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Support\Facades\DB;
@@ -100,10 +102,10 @@ class MarkInvoicePaidOnPaymentSucceeded implements ShouldQueue
             Order::query()
                 ->where('invoice_id', $invoice->id)
                 ->where('tenant_id', $invoice->tenant_id)
-                ->where('status', '!=', OrderStatus::CANCELLED->value)
-                ->whereNotIn('payment_status', [OrderPaymentStatus::PAID->value, OrderPaymentStatus::PARTIAL_REFUND->value, OrderPaymentStatus::REFUNDED->value])
+                ->where('status', '!=', OrderStatusCode::CANCELLED->value)
+                ->whereNotIn('payment_status', [PaymentStatusCode::PAID->value, PaymentStatusCode::PARTIAL_REFUND->value, PaymentStatusCode::REFUNDED->value])
                 ->update([
-                    'payment_status' => OrderPaymentStatus::PAID->value,
+                    'payment_status' => PaymentStatusCode::PAID->value,
                     'paid_at' => $now,
                 ]);
         });

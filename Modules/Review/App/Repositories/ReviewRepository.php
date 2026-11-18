@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Review\App\Repositories;
 
+use Modules\Order\App\Enums\OrderStatusCode;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
@@ -80,7 +81,7 @@ class ReviewRepository extends CustomBaseRepository
             ->where('order_items.product_id', $productId)
             ->where('orders.user_id', $userId)
             ->where('orders.tenant_id', $tenantId)
-            ->where('orders.status', OrderStatus::DELIVERED->value)
+            ->where('orders.status', OrderStatusCode::DELIVERED->value)
             ->select('order_items.id', 'order_items.order_id', 'order_items.product_id')
             ->first();
     }

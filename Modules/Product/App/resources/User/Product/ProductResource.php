@@ -16,13 +16,19 @@ class ProductResource extends JsonResource
     public function toArray($request): array
     {
         // Min/max regular price across active variants with a price > 0.
-        $priced = $this->whenLoaded('variants', fn () => $this->variants->where('is_active')->where('price', '>', 0));
-        $minPrice = $priced && $priced->isNotEmpty() ? (float) $priced->min('price') : null;
-        $maxPrice = $priced && $priced->isNotEmpty() ? (float) $priced->max('price') : null;
+        $currency = $request->attributes->get('catalog_display_currency');
+        if (! $currency instanceof \Modules\Currency\App\Support\CatalogCurrency) {
+            $currency = \Modules\Currency\App\Support\CatalogCurrency::resolve($request->integer('currency_id'));
+            $request->attributes->set('catalog_display_currency', $currency);
+        }
+        $priced = $this->resource->relationLoaded('variants') ? $this->variants->where('is_active')->where('price', '>', 0) : collect();
+        $minPrice = $priced && $priced->isNotEmpty() ? $currency->price($priced->min('price')) : null;
+        $maxPrice = $priced && $priced->isNotEmpty() ? $currency->price($priced->max('price')) : null;
 
         return [
             'id' => $this->id,
             'sku' => $this->sku,
+            'currency' => $currency->code,
             'slug' => $this->slug,
             'name' => $this->name,
             'description' => $this->description,
@@ -56,8 +62,8 @@ class ProductResource extends JsonResource
                 'id' => $v->id,
                 'sku' => $v->sku,
                 'name' => $v->name,
-                'price' => (float) $v->price,
-                'compare_at_price' => $v->compare_at_price !== null ? (float) $v->compare_at_price : null,
+                'price' => $currency->price($v->price),
+                'compare_at_price' => $currency->price($v->compare_at_price),
                 // `$v` is an Eloquent model, not a JsonResource: `whenLoaded()`
                 // exists only on resources, so calling it here threw
                 // "undefined method ProductVariant::whenLoaded()" and turned

@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace Modules\Order\App\Filters;
 
+use Modules\Order\App\Enums\ShippingStatusCode;
+use Modules\Order\App\Enums\PaymentStatusCode;
+use Modules\Order\App\Enums\OrderStatusCode;
 use EloquentFilter\ModelFilter;
 
 class OrderFilter extends ModelFilter
@@ -27,17 +30,17 @@ class OrderFilter extends ModelFilter
 
     public function status($status)
     {
-        return $this->where('status', $status);
+        return $this->where('status', OrderStatusCode::tryFromWire($status)?->value ?? 0);
     }
 
     public function paymentStatus($status)
     {
-        return $this->where('payment_status', $status);
+        return $this->where('payment_status', PaymentStatusCode::tryFromWire($status)?->value ?? 0);
     }
 
     public function shippingStatus($status)
     {
-        return $this->where('shipping_status', $status);
+        return $this->where('shipping_status', ShippingStatusCode::tryFromWire($status)?->value ?? 0);
     }
 
     public function tenantId($id)

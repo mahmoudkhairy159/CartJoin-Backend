@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Shipping\Database\Seeders;
 
+use Modules\Order\App\Enums\OrderStatusCode;
 use Carbon\Carbon;
 use Illuminate\Database\Seeder;
 use Modules\Core\Database\Seeders\Concerns\ReportsSeederStatistics;
@@ -58,7 +59,7 @@ class ShipmentSeeder extends Seeder
 
             $orders = \Modules\Order\App\Models\Order::query()
                 ->where('tenant_id', $tenant->id)
-                ->whereIn('status', array_keys(self::ORDER_STATUS_MAP))
+                ->whereIn('status', array_map(static fn ($name) => OrderStatusCode::fromWire($name)->value, array_keys(self::ORDER_STATUS_MAP)))
                 ->whereNull('vendor_id')
                 ->orderBy('id')
                 ->get(['id', 'tenant_id', 'status', 'created_at']);

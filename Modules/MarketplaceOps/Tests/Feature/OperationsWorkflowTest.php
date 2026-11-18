@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\MarketplaceOps\Tests\Feature;
 
+use Modules\Order\App\Enums\OrderStatusCode;
 use App\Contracts\Tenancy\TenantContextInterface;
 use App\Enums\Tenancy\Origin;
 use App\Enums\Tenancy\Surface;
@@ -404,7 +405,7 @@ final class OperationsWorkflowTest extends TestCase
         $order = $this->confirmedOrder('2026-11-18 10:00:00');
         $projector = app(ServiceTargetProjector::class);
         $projector->project($this->tenant->id, $order->id);
-        DB::table('orders')->where('id', $order->id)->update(['status' => 'shipped']);
+        DB::table('orders')->where('id', $order->id)->update(['status' => OrderStatusCode::SHIPPED->value]);
         Queue::fake();
         $this->artisan('marketplace-operations:reconcile')->expectsOutput('Queued 1 monitoring projections.')->assertSuccessful();
         Queue::assertPushed(ProjectOrderTarget::class, fn ($job) => $job->orderId === $order->id && $job->tenantId === $this->tenant->id && $job->queue === 'maintenance');

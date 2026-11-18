@@ -9,6 +9,10 @@
 **Route files**: `admin-api.php`, `tenant-api.php`, `vendor-api.php`
 **Priority**: P1 - marketplace revenue accounting
 
+## Status and type storage
+
+Commission rule type stores 1 for percentage and 2 for fixed. Status stores 1 for active and 2 for inactive. APIs and filters accept the same wire names, and immutable commission snapshots retain their prior representation.
+
 ## Responsibility
 
 Calculates marketplace commission owed by vendors based on vendor-tenant contracts, product category, campaign funding, refunds, returns, tax handling, and settlement periods.
@@ -31,10 +35,10 @@ Calculates marketplace commission owed by vendors based on vendor-tenant contrac
 | `tenant_id` | bigint unsigned | FK → tenants, cascade |
 | `vendor_id` | bigint unsigned | nullable |
 | `category_id` | bigint unsigned | nullable |
-| `type` | enum(percentage, fixed) | default `percentage` |
+| `type` | unsigned tinyint | 1 percentage (default), 2 fixed |
 | `value` | decimal(10,2) | — |
 | `priority` | integer | default `0` |
-| `status` | enum(active, inactive) | default `active` |
+| `status` | unsigned tinyint | 1 active (default), 2 inactive |
 | `created_at` | timestamp | — |
 | `updated_at` | timestamp | — |
 

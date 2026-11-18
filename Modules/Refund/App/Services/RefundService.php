@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Modules\Refund\App\Services;
 
+use Modules\Payment\App\Enums\PaymentGatewayProviderCode;
+use Modules\Order\App\Enums\PaymentStatusCode;
 use Illuminate\Contracts\Container\BindingResolutionException;
 use Illuminate\Contracts\Container\Container;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
@@ -492,7 +494,7 @@ class RefundService implements RefundServiceInterface
         }
 
         $paymentsQuery = $this->paymentsForOrderQuery($order)
-            ->whereIn('status', [PaymentStatus::PAID, PaymentStatus::PARTIAL_REFUND])
+            ->whereIn('status', [PaymentStatusCode::PAID->value, PaymentStatusCode::PARTIAL_REFUND->value])
             ->orderBy('id');
 
         if ($lock) {
@@ -894,7 +896,7 @@ class RefundService implements RefundServiceInterface
         // checkout selection must not strand refunds on payments already
         // captured through it (BUG-008 / Payment BUG-008).
         $gateway = PaymentGateway::where('tenant_id', $payment->tenant_id)
-            ->where('provider', $payment->provider)
+            ->where('provider', PaymentGatewayProviderCode::tryFromWire($payment->provider->value)?->value ?? 0)
             ->first();
 
         if (! $gateway) {
@@ -1183,7 +1185,7 @@ class RefundService implements RefundServiceInterface
     private function totalHeadroom(Order $order): string
     {
         $payments = $this->paymentsForOrderQuery($order)
-            ->whereIn('status', [PaymentStatus::PAID, PaymentStatus::PARTIAL_REFUND])
+            ->whereIn('status', [PaymentStatusCode::PAID->value, PaymentStatusCode::PARTIAL_REFUND->value])
             ->get();
 
         $total = '0.00';
@@ -1269,8 +1271,8 @@ class RefundService implements RefundServiceInterface
             if (bccomp($succeeded, '0', 2) > 0) {
                 $update['refunded_at'] = $payment->refunded_at ?? now();
                 $update['status'] = bccomp($succeeded, (string) $payment->amount, 2) >= 0
-                    ? PaymentStatus::REFUNDED
-                    : PaymentStatus::PARTIAL_REFUND;
+                    ? PaymentStatusCode::REFUNDED->value
+                    : PaymentStatusCode::PARTIAL_REFUND->value;
             }
 
             // Query-builder update — bypasses Eloquent mass-assignment
@@ -1331,8 +1333,8 @@ class RefundService implements RefundServiceInterface
 
         if (bccomp($refundedTotal, '0', 2) > 0) {
             $update['payment_status'] = bccomp($refundedTotal, (string) $order->grand_total, 2) >= 0
-                ? OrderPaymentStatus::REFUNDED
-                : OrderPaymentStatus::PARTIAL_REFUND;
+                ? PaymentStatusCode::REFUNDED->value
+                : PaymentStatusCode::PARTIAL_REFUND->value;
         }
 
         // Query-builder update — orders.refunded_total is a Refund-owned

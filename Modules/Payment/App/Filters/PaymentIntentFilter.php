@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Payment\App\Filters;
 
+use Modules\Payment\App\Enums\PaymentIntentStatusCode;
 use EloquentFilter\ModelFilter;
 
 class PaymentIntentFilter extends ModelFilter
@@ -29,7 +30,7 @@ class PaymentIntentFilter extends ModelFilter
 
     public function status($status)
     {
-        return $this->where('status', $status);
+        return $this->where('status', PaymentIntentStatusCode::tryFromWire($status)?->value ?? 0);
     }
 
     public function tenantId($id)

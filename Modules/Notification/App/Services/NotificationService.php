@@ -322,7 +322,7 @@ class NotificationService implements NotificationServiceInterface
                 // Dispatch job to queue - job will resolve title/message from translations based on user's language
                 SendNotificationJob::dispatch($channel, $recipient, $title, $message, array_merge($data, [
                     'translations' => $translations,
-                ]), $notification->id);
+                ]), $notification->id)->afterCommit();
             }
         }
 

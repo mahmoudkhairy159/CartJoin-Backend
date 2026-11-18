@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Payment\Database\Seeders;
 
+use Modules\Payment\App\Enums\PaymentGatewayProviderCode;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\DB;
 use Modules\Core\Database\Seeders\Concerns\ReportsSeederStatistics;
@@ -31,7 +32,7 @@ class PaymentGatewaySeeder extends Seeder
             foreach ($providers as $provider => $definition) {
                 $gateway = PaymentGateway::withoutGlobalScopes()->firstOrNew([
                     'tenant_id' => $tenantId,
-                    'provider' => $provider,
+                    'provider' => PaymentGatewayProviderCode::fromWire($provider),
                 ]);
 
                 if ($gateway->exists) {

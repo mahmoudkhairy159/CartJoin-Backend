@@ -219,3 +219,9 @@ KPIs: p95 latency, cache hit rate, LCP-relevant payload size. Risks: cache stamp
 ## Tenancy Ownership (Feature 077)
 
 Storefront settings are `T` and share the canonical storefront tenant resolver.
+
+### Catalog options, display currency and stock alerts
+
+The public facets endpoint counts distinct matching products for each active attribute option and reports minimum rating counts and price bounds. The buyer can combine a rating, option, category, seller or stock filter. Stock uses on-hand less reserved at the active default checkout location. Display prices use decimal arithmetic and the stored units-per-USD rates relative to the cart base currency. The product response identifies its display currency. Checkout continues to price its own cart.
+
+A signed-in buyer may subscribe to an unavailable variant. Every five minutes the scheduler dispatches a per-tenant job on the maintenance queue. It checks active public variants and current inventory, writes the localized notification to the requesting buyer's inbox and consumes the watch. Repeated subscription and delivery attempts are safe. An inactive buyer or unpublished variant receives no message.

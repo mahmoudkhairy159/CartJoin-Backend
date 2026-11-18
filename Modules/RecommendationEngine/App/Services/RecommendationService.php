@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\RecommendationEngine\App\Services;
 
+use Modules\Order\App\Enums\OrderStatusCode;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Collection;
@@ -605,7 +606,7 @@ class RecommendationService extends BaseService implements RecommendationService
             ->join('orders as o', 'o.id', '=', 'oi.order_id')
             ->where('o.tenant_id', $tenantId)
             ->where('o.user_id', $userId)
-            ->where('o.status', '!=', OrderStatus::CANCELLED->value)
+            ->where('o.status', '!=', OrderStatusCode::CANCELLED->value)
             ->where('o.created_at', '>=', now()->subDays($historyDays))
             ->whereNotNull('oi.product_id')
             ->pluck('oi.product_id')

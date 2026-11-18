@@ -2,7 +2,7 @@
 
 18 November 2026. Counts use tracked PHP files under the listed roots, excluding Blade templates. Untracked work in progress is outside this snapshot.
 
-## Strict typing
+## Strict typing before normalization
 
 | Root | Files | Strict types enabled | Missing |
 | --- | ---: | ---: | ---: |
@@ -15,7 +15,7 @@
 | tests | 35 | 33 | 2 |
 | Total | 4256 | 3490 | 766 |
 
-Add strict typing as each module changes. Test coercion at HTTP, model and queue boundaries before converting callers.
+After the declaration-only changes, 4,308 of 4,308 tracked PHP files at the second snapshot declare strict types. Files without the declaration: 0.
 
 ## Database-native enums
 
@@ -34,4 +34,6 @@ Add strict typing as each module changes. Test coercion at HTTP, model and queue
 | `Modules/Payment/Database/migrations/2026_06_20_210100_create_payment_intents_table.php` | `status` |
 | `Modules/Payment/Database/migrations/2026_06_20_210200_create_payments_table.php` | `status` |
 
-Prioritize payment and order lifecycle columns together because webhook, refund, reporting and dashboard clients read those status strings. Map every observed string to a stable positive integer, keep API strings stable, backfill in batches, test historical rows and run compatibility reads before switching writers. Commission and coupon types can migrate independently. Validate Core export and import job retries before converting their state columns. Review a sample of live schema metadata and rollback behavior before dropping a legacy column.
+All 13 columns now have forward and reverse numeric migrations in Core, Coupon, Commission, Order and Payment. Each migration maps names explicitly. The recorded round-trip test checks all historical values, foreign-key child rows, indexes and the PHP/API representation on SQLite and MySQL. Stop concurrent writers while either migration direction runs.
+
+Order and Payment retain public string values through model casts. Queries in reporting, refunds, checkout, stock settlement, guest tracking and dashboards use storage codes. On 18 November all 11 pending enhancement migrations ran on local MySQL after writers were stopped. Every one of the 13 per-value row-count distributions was identical before and after normalization. Direct reads of existing orders, payments and gateway models confirmed their public statuses and provider remain string-backed.

@@ -1,9 +1,27 @@
 # Packing manifests and parcel quantities
 
-Development implementation: operator APIs and focused tests are in progress.
+Development implementation: operator APIs and focused tests are implemented.
 This document describes the Shipping-owned packing contract. Whole-order carrier
-evidence integration and dashboard/browser delivery are still separate required
+evidence integration is still separate required
 work under [the fulfillment plan](../planning/24-shipment-order-fulfillment.md).
+
+## Dashboard workflow
+
+All staff dashboards expose `/fulfillment/orders/:id`, linked from order and
+shipment detail. The page requires shipment-read authority independently of
+order-read permission. Its store/seller identity and frozen item quantities stay
+visible. Tenant/vendor operators can create an empty unbooked parcel with the
+separate creation capability, assign quantities, explain and save drafts, confirm
+complete packing, reopen before handoff and void unused parcels. Admin has reads
+only, including older receipt pagination.
+
+Local draft rows and explanations survive command errors. An unchanged retry
+retains its UUID/body. Conflict409 disables further writes until an explicit
+refresh; replacing unsaved rows requires confirmation and retains the explanation.
+Navigation and tab close warn about unsaved work. An uncertain parcel-creation
+response blocks another creation until refresh and inspection, rather than
+automatically retrying a non-idempotent creation. Server capabilities and all
+command guards remain authoritative. Dates follow the selected EN/AR language.
 
 ## Actors and scope
 
@@ -24,6 +42,12 @@ as well as at the HTTP edge. Resource scope mismatches return404.
 ## Operator API
 
 Prefix: `/api/{admin|tenant|vendor}/v1/shipping/orders/{order}/packing`.
+
+The current state includes `can_create_parcel`, independently checked against
+the current actor's parcel-creation permission, an open packing manifest and an
+eligible confirmed/processing order. This does not imply packing-write authority.
+Platform oversight never offers creation. The shipment creation command itself
+rechecks these conditions under locks; UI capabilities are advisory.
 
 | Method | Suffix | Surfaces | Outcome |
 |---|---|---|---|

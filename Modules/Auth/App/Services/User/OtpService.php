@@ -102,9 +102,7 @@ class OtpService implements OtpServiceInterface
             return false;
         }
 
-        $this->otpRepository->consume($otp);
-
-        return true;
+        return $this->otpRepository->consume($otp);
     }
 
     public function getLatestActiveOtp(int $userId, int $purpose, ?string $targetPhone = null): ?OTP

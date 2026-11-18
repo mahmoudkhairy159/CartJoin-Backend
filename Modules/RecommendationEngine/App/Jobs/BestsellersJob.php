@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\RecommendationEngine\App\Jobs;
 
+use Modules\Order\App\Enums\OrderStatusCode;
 use App\Jobs\Concerns\TenantAwareJob;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -43,7 +44,7 @@ final class BestsellersJob implements ShouldQueue
             ->join('product_category as pc', 'pc.product_id', '=', 'oi.product_id')
             ->where('o.tenant_id', $this->tenantId)
             ->where('oi.tenant_id', $this->tenantId)
-            ->where('o.status', '!=', OrderStatus::CANCELLED->value)
+            ->where('o.status', '!=', OrderStatusCode::CANCELLED->value)
             ->where('o.created_at', '>=', $since)
             ->whereNotNull('oi.product_id')
             ->select('pc.category_id', 'oi.product_id', DB::raw('SUM(oi.quantity) as qty'))

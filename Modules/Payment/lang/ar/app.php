@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 return [
+    'apple-pay-unavailable' => 'آبل باي غير متاح لهذا المتجر.',
     'missing-gateway-config' => 'مفاتيح إعداد بوابة الدفع المطلوبة غير مكتملة: :keys.',
     'integration-id-invalid' => 'أدخل رقم تكامل Paymob موجبًا.',
     'test' => [

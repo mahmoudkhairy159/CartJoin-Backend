@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Order\App\Services;
 
+use Modules\Order\App\Enums\OrderStatusCode;
 use Illuminate\Contracts\Container\BindingResolutionException;
 use Illuminate\Contracts\Container\Container;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
@@ -32,6 +33,7 @@ use Modules\Order\App\Events\OrderConfirmed;
 use Modules\Order\App\Events\OrderDelivered;
 use Modules\Order\App\Events\OrderStatusChanged;
 use Modules\Order\App\Exceptions\InvalidOrderStatusTransitionException;
+use Modules\Order\App\Jobs\NotifyOrderSettlementReview;
 use Modules\Order\App\Models\Order;
 use Modules\Order\App\Models\OrderNote;
 use Modules\Order\App\Repositories\OrderItemRepository;
@@ -389,7 +391,7 @@ class OrderService extends BaseService implements OrderServiceInterface
             if ($order->invoice_id !== null
                 && Order::where('invoice_id', $order->invoice_id)
                     ->where('id', '!=', $order->id)
-                    ->where('status', '!=', OrderStatus::CANCELLED->value)
+                    ->where('status', '!=', OrderStatusCode::CANCELLED->value)
                     ->exists()) {
                 return;
             }
@@ -570,7 +572,11 @@ class OrderService extends BaseService implements OrderServiceInterface
             } catch (\Throwable $error) {
                 // The savepoint rolls back all tender and inventory work. The
                 // outer order lock keeps fulfillment behind the review marker.
-                $order->refresh()->forceFill(['settlement_review_at' => now()])->save();
+                $order->refresh();
+                if (! $order->settlement_review_at) {
+                    $order->forceFill(['settlement_review_at' => now()])->save();
+                    NotifyOrderSettlementReview::dispatch((int) $order->tenant_id, (int) $order->id)->onQueue('critical')->afterCommit();
+                }
 
                 return $error;
             }
@@ -587,6 +593,9 @@ class OrderService extends BaseService implements OrderServiceInterface
     {
         if ($order->status === OrderStatus::CANCELLED) {
             throw new \DomainException('Captured payment on a cancelled order requires reconciliation.');
+        }
+        if (in_array($order->payment_status, [PaymentStatus::REFUNDED, PaymentStatus::PARTIAL_REFUND], true)) {
+            throw new \DomainException('Captured payment with subsequent refund activity requires reconciliation.');
         }
         $this->confirmInventory($order);
         $this->captureWalletTender($order);

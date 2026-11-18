@@ -5,10 +5,13 @@ declare(strict_types=1);
 namespace Modules\Storefront\Tests\Feature;
 
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Modules\Cart\Tests\Concerns\CreatesActiveVariant;
+use Modules\Currency\App\Models\Currency;
 use Modules\Inventory\App\Contracts\InventoryServiceInterface;
 use Modules\Notification\App\Contracts\NotificationServiceInterface;
 use Modules\Storefront\App\Contracts\StockWatchServiceInterface;
+use Modules\Storefront\App\Contracts\StorefrontCompositionServiceInterface;
 use Modules\Tenant\App\Models\Tenant;
 use Modules\User\App\Models\User;
 use Tests\TestCase;
@@ -16,6 +19,34 @@ use Tests\TestCase;
 final class StockWatchTest extends TestCase
 {
     use CreatesActiveVariant, RefreshDatabase;
+
+    public function test_facets_match_checkout_inventory_and_currency_and_exclude_other_stores(): void
+    {
+        config(['cart.default_currency' => 'USD']);
+        $currency = Currency::class;
+        $currency::create(['code' => 'USD', 'name' => 'Dollar', 'symbol' => '$', 'exchange_rate' => '1.00', 'is_active' => 1]);
+        $egp = $currency::create(['code' => 'EGP', 'name' => 'Pound', 'symbol' => 'EGP', 'exchange_rate' => '50.00', 'is_active' => 1]);
+        $tenant = Tenant::factory()->create();
+        $other = Tenant::factory()->create();
+        $variant = $this->createActiveVariant($tenant->id);
+        $variant->product->forceFill(['published_at' => now()->subMinute()])->save();
+        $foreign = $this->createActiveVariant($other->id);
+        $foreign->product->forceFill(['published_at' => now()->subMinute()])->save();
+        $stock = app(InventoryServiceInterface::class);
+        $stock->getOrCreateBalance($variant->id, $stock->getDefaultLocation($tenant->id)->id, $tenant->id)->update(['on_hand' => 2]);
+        DB::table('product_rating_summaries')->insert([
+            'tenant_id' => $tenant->id, 'product_id' => $variant->product_id, 'avg_rating' => '4.50', 'review_count' => 2,
+        ]);
+        $service = app(StorefrontCompositionServiceInterface::class);
+        $facets = $service->facets($tenant->id, ['inStock' => 1, 'minRating' => 4], $egp->id);
+        $this->assertSame('999.50', $facets['min_price']);
+        $this->assertSame(['score' => 4, 'count' => 1], $facets['ratings'][3]);
+        $this->assertSame(['score' => 5, 'count' => 0], $facets['ratings'][4]);
+        $listing = $this->getJson('/api/user/v1/storefront/products?minPrice=990&maxPrice=1000&currency_id='.$egp->id, ['X-Tenant-ID' => $tenant->id])->assertOk()->json('data');
+        $this->assertSame(1, $listing['pagination']['total']);
+        $this->assertSame('EGP', $listing['data'][0]['currency']);
+        $this->assertSame('999.50', $listing['data'][0]['variants'][0]['price']);
+    }
 
     public function test_only_subscribed_buyer_is_notified_once_after_stock_returns(): void
     {
@@ -26,8 +57,7 @@ final class StockWatchTest extends TestCase
         $stock = app(InventoryServiceInterface::class);
         $balance = $stock->getOrCreateBalance($variant->id, $stock->getDefaultLocation($tenant->id)->id, $tenant->id);
         $balance->update(['on_hand' => 0]);
-        $this->mock(NotificationServiceInterface::class)->shouldReceive('sendToUser')->once()->withArgs(fn ($user, $title, $message, $channels, $data) =>
-            $user->is($buyer) && $channels === ['database'] && $data['_notification_tenant_id'] === $tenant->id);
+        $this->mock(NotificationServiceInterface::class)->shouldReceive('sendToUser')->once()->withArgs(fn ($user, $title, $message, $channels, $data) => $user->is($buyer) && $channels === ['database'] && $data['_notification_tenant_id'] === $tenant->id);
         $service = app(StockWatchServiceInterface::class);
         $service->update($tenant->id, $buyer->id, $variant->id, true);
         $service->update($tenant->id, $buyer->id, $variant->id, true);

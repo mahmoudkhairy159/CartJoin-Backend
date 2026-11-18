@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Coupon\App\Services;
 
+use Modules\Order\App\Enums\OrderStatusCode;
 use Illuminate\Support\Facades\DB;
 use Modules\Coupon\App\Contracts\CouponPriceResolverInterface;
 use Modules\Coupon\App\DTOs\CouponCartContext;
@@ -225,7 +226,7 @@ class CouponPriceResolver implements CouponPriceResolverInterface
         return ! DB::table('orders')
             ->where('tenant_id', $context->tenantId)
             ->where('user_id', $context->userId)
-            ->where('status', '!=', 'cancelled')
+            ->where('status', '!=', OrderStatusCode::CANCELLED->value)
             ->exists();
     }
 

@@ -307,7 +307,7 @@ class SearchControllerTest extends TestCase
 
     // ─── Authenticated user ────────────────────────────────────────────────
 
-    public function test_authenticated_user_searches_via_their_tenant(): void
+    public function test_authenticated_user_searches_the_selected_store(): void
     {
         $user = User::create([
             'name' => 'Search User',
@@ -319,6 +319,7 @@ class SearchControllerTest extends TestCase
         ]);
 
         $response = $this->actingAs($user, 'user-api')
+            ->withHeader('X-Tenant-ID', (string) $this->tenantA->id)
             ->getJson($this->searchEndpoint().'?q=mouse');
 
         $response->assertOk();

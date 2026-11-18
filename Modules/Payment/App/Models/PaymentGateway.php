@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Modules\Payment\App\Models;
 
+use Modules\Core\App\Casts\IntegerEnumName;
+use Modules\Payment\App\Enums\PaymentGatewayProviderCode;
 use App\Models\Concerns\BelongsToCurrentTenant;
 use App\Models\Concerns\ImmutableTenantAssignment;
 use App\Traits\HasActiveScope;
@@ -36,7 +38,7 @@ class PaymentGateway extends Model
     ];
 
     protected $casts = [
-        'provider' => PaymentGatewayProvider::class,
+        'provider' => IntegerEnumName::class.':'.PaymentGatewayProviderCode::class.','.PaymentGatewayProvider::class,
         'sort_order' => 'integer',
     ];
 

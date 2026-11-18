@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Payment\App\Repositories;
 
+use Modules\Payment\App\Enums\PaymentGatewayProviderCode;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Collection;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
@@ -76,7 +77,7 @@ class PaymentGatewayRepository extends CustomBaseRepository
     public function findActiveByProvider(int $tenantId, PaymentGatewayProvider $provider): ?PaymentGateway
     {
         return PaymentGateway::where('tenant_id', $tenantId)
-            ->where('provider', $provider)
+            ->where('provider', PaymentGatewayProviderCode::tryFromWire($provider->value)?->value ?? 0)
             ->where('is_active', true)
             ->first();
     }
@@ -93,7 +94,7 @@ class PaymentGatewayRepository extends CustomBaseRepository
     public function findByProvider(int $tenantId, PaymentGatewayProvider $provider): ?PaymentGateway
     {
         return PaymentGateway::where('tenant_id', $tenantId)
-            ->where('provider', $provider)
+            ->where('provider', PaymentGatewayProviderCode::tryFromWire($provider->value)?->value ?? 0)
             ->first();
     }
 }

@@ -151,7 +151,7 @@ class SitemapGeneratorService implements SitemapGeneratorServiceInterface
             ->with('translations')->select(['id', 'slug', 'updated_at'])
             ->get();
 
-        return $products->map(fn ($p) => [
+        return $products->filter(fn ($p) => filled($p->slug))->map(fn ($p) => [
             'loc' => rtrim($baseUrl, '/').'/product/'.rawurlencode((string) $p->slug),
             'lastmod' => $p->updated_at?->toAtomString(),
         ])->all();
@@ -277,7 +277,10 @@ class SitemapGeneratorService implements SitemapGeneratorServiceInterface
 
         // If the base already looks like a tenant-specific host, use as-is.
         // Otherwise attach the code as a subdomain.
-        if (preg_match('#https?://[^/]*'.preg_quote((string) $tenant->code, '#').'#i', $base)) {
+        $host = strtolower((string) parse_url($base, PHP_URL_HOST));
+        $firstLabel = explode('.', $host)[0];
+        $code = strtolower((string) $tenant->code);
+        if (strtolower((string) config('tenancy.storefront_subdomain_aliases.'.$firstLabel, $firstLabel)) === $code) {
             return rtrim($base, '/');
         }
 

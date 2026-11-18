@@ -224,3 +224,9 @@ Carts and cart items are `T`; expiry runs as platform fan-out plus tenant-scoped
 ## Store/Marketplace roadmap integration — 18 November 2026
 
 The canonical commerce policy and versioned subscription entitlements now apply to new sales and capacity writes. Existing servicing and tenant-private records remain available under their existing permissions. See [Subscription and onboarding](subscription.md) for the implemented state machine, quota counts, exception recovery and test-only provider boundary.
+
+### Repeat purchases and guest shipment tracking
+
+Use `PUT cart/from-orders/{orderId}` to restore the quantities from a seller order to the current buyer's basket in that store. The transaction validates publication, current checkout-location inventory and active variants, applies current prices and rolls back if any requested addition is unavailable. Repeating the request keeps the larger existing line quantity.
+
+Guest tracking uses the order number, original shipping phone, and a short-lived OTP scoped to guest tracking. Requests are rate limited. Customers with claimed purchases use their authenticated orders. See the storefront section of [the API reference](../api-reference.md).

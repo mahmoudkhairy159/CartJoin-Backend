@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\MarketplaceOps\App\Repositories;
 
+use Modules\Order\App\Enums\OrderStatusCode;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
@@ -21,9 +22,14 @@ final class ServiceTargetRepository extends CustomBaseRepository implements Serv
 
     public function lockOrder(int $tenantId, int $orderId): ?object
     {
-        return DB::table('orders')->where('tenant_id', $tenantId)->where('id', $orderId)->whereNotNull('vendor_id')
+        $order = DB::table('orders')->where('tenant_id', $tenantId)->where('id', $orderId)->whereNotNull('vendor_id')
             ->whereExists(fn ($seller) => $seller->selectRaw('1')->from('vendors')->whereColumn('vendors.id', 'orders.vendor_id'))
             ->lockForUpdate()->first(['id', 'tenant_id', 'vendor_id', 'user_id', 'status']);
+        if ($order) {
+            $order->status = OrderStatusCode::from((int) $order->status)->wireName();
+        }
+
+        return $order;
     }
 
     public function actorBelongsToOrder(OperationsActorType $type, int $actorId, object $order): bool
@@ -49,7 +55,7 @@ final class ServiceTargetRepository extends CustomBaseRepository implements Serv
             ->leftJoin('marketplace_order_service_targets as target', function ($join): void {
                 $join->on('target.order_id', '=', 'producer.id')->on('target.tenant_id', '=', 'producer.tenant_id');
             })
-            ->where('producer.id', '>', $afterId)->where('producer.status', '<>', 'pending')
+            ->where('producer.id', '>', $afterId)->where('producer.status', '<>', OrderStatusCode::PENDING->value)
             ->where(function ($candidate): void {
                 $candidate->whereNull('target.id')
                     ->orWhere(function ($dispatch): void {
@@ -64,7 +70,7 @@ final class ServiceTargetRepository extends CustomBaseRepository implements Serv
                         });
                     })->orWhere(function ($unknown): void {
                         $unknown->where('target.dispatch_evidence', DispatchEvidence::AWAITING->value)
-                            ->whereIn('producer.status', ['shipped', 'delivered', 'refund_requested', 'refunded']);
+                            ->whereIn('producer.status', [OrderStatusCode::SHIPPED->value, OrderStatusCode::DELIVERED->value, OrderStatusCode::REFUND_REQUESTED->value, OrderStatusCode::REFUNDED->value]);
                     });
             })->orderBy('producer.id')->limit(min(200, max(1, $limit)))->get(['producer.id', 'producer.tenant_id']);
     }

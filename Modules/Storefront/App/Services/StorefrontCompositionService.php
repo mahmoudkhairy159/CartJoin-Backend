@@ -6,11 +6,16 @@ namespace Modules\Storefront\App\Services;
 
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 use Modules\Banner\App\Contracts\BannerServiceInterface;
 use Modules\Cms\App\Contracts\ContentBlockServiceInterface;
+use Modules\Currency\App\Support\CatalogCurrency;
 use Modules\Inventory\App\Contracts\InventoryServiceInterface;
+use Modules\Inventory\App\Models\InventoryBalance;
 use Modules\Product\App\Contracts\ProductServiceInterface;
+use Modules\Product\App\Models\AttributeValue;
 use Modules\Product\App\Models\Product;
+use Modules\Product\App\Models\ProductVariant;
 use Modules\RecommendationEngine\App\Contracts\RecommendationServiceInterface;
 use Modules\Review\App\Contracts\ReviewServiceInterface;
 use Modules\Seo\App\Contracts\SeoServiceInterface;
@@ -19,7 +24,6 @@ use Modules\Seo\App\Enums\SeoEntityType;
 use Modules\Storefront\App\Contracts\StorefrontCompositionServiceInterface;
 use Modules\Storefront\App\Contracts\StorefrontSettingsServiceInterface;
 use Modules\Storefront\App\Models\StorefrontSettings;
-use Modules\Storefront\App\Support\CatalogCurrency;
 use Modules\Storefront\App\Support\StorefrontCacheKeys;
 use Throwable;
 
@@ -71,19 +75,25 @@ class StorefrontCompositionService implements StorefrontCompositionServiceInterf
     public function facets(int $tenantId, array $filters, int $currencyId = 0): array
     {
         $products = Product::query()->where('tenant_id', $tenantId)->published()->filter($filters)->select('products.id');
-        $variants = \Modules\Product\App\Models\ProductVariant::query()->where('tenant_id', $tenantId)
-            ->whereIn('product_id', $products)->where('is_active', 1)->where('price', '>', 0);
+        $variants = ProductVariant::query()->where('tenant_id', $tenantId)
+            ->whereIn('product_id', $products)->matchingShopOptions($filters);
         $range = (clone $variants)->selectRaw('MIN(price) AS min_price, MAX(price) AS max_price')->first();
         $counts = (clone $variants)->join('product_variant_attributes AS pva', 'pva.variant_id', '=', 'product_variants.id')
             ->groupBy('pva.attribute_value_id')->selectRaw('pva.attribute_value_id, COUNT(DISTINCT product_variants.product_id) AS count')
             ->pluck('count', 'attribute_value_id');
-        $attributes = \Modules\Product\App\Models\AttributeValue::with(['translations', 'attribute.translations'])
+        $attributes = AttributeValue::with(['translations', 'attribute.translations'])
             ->whereIn('id', $counts->keys())->orderBy('attribute_id')->orderBy('sort_order')->get()->map(fn ($v) => [
                 'id' => $v->id, 'label' => trim($v->attribute?->name.' '.$v->label.' '.$v->value), 'count' => $counts[$v->id],
             ]);
 
+        $ratingQuery = DB::table('product_rating_summaries')
+            ->where('tenant_id', $tenantId)->whereIn('product_id', $products);
+        $ratings = $ratingQuery->selectRaw(implode(', ', array_map(
+            fn ($n) => "COUNT(CASE WHEN avg_rating >= {$n} THEN 1 END) AS rating_{$n}", range(1, 5)
+        )))->first();
         $currency = CatalogCurrency::resolve($currencyId);
-        return ['attributes' => $attributes, 'min_price' => $currency->price($range?->min_price), 'max_price' => $currency->price($range?->max_price), 'currency' => $currency->code];
+
+        return ['ratings' => array_map(fn ($score) => ['score' => $score, 'count' => (int) $ratings->{'rating_'.$score}], range(1, 5)), 'attributes' => $attributes, 'min_price' => $currency->price($range?->min_price), 'max_price' => $currency->price($range?->max_price), 'currency' => $currency->code];
     }
 
     public function productListing(array $filters, int $tenantId, string $locale, int $currencyId, int $perPage = 12): array
@@ -101,6 +111,7 @@ class StorefrontCompositionService implements StorefrontCompositionServiceInterf
             $key,
             function () use ($filters, $tenantId, $perPage, $currencyId) {
                 $currency = CatalogCurrency::resolve($currencyId);
+
                 return $currency->present($this->composeProductListing($currency->bounds($filters), $tenantId, $perPage));
             },
         );
@@ -217,8 +228,8 @@ class StorefrontCompositionService implements StorefrontCompositionServiceInterf
 
         $productId = (int) $product->id;
 
-        $balances = \Modules\Inventory\App\Models\InventoryBalance::query()->atCheckoutLocation()
-            ->where('tenant_id', $tenantId)->whereIn('variant_id', $product->variants->modelKeys())->get()->keyBy('variant_id');
+        $balances = InventoryBalance::query()->atCheckoutLocation()
+            ->where('tenant_id', $tenantId)->whereIn('variant_id', $product->variants->filter(fn ($variant) => $variant->is_active && bccomp((string) $variant->price, '0', 2) > 0)->modelKeys())->get()->keyBy('variant_id');
         $available = $balances->map(fn ($balance) => max(0, $balance->available))->all();
         $stockStatus = ! $available ? 'unknown' : (max($available) > 0 ? 'in_stock' : 'out_of_stock');
 
@@ -396,7 +407,7 @@ class StorefrontCompositionService implements StorefrontCompositionServiceInterf
                 'alt_text' => $i->alt_text ?? null,
                 'sort_order' => $i->sort_order ?? 0,
             ])->values(),
-            'variants' => $product->variants->map(fn ($v) => [
+            'variants' => $product->variants->filter(fn ($v) => $v->is_active && bccomp((string) $v->price, '0', 2) > 0)->map(fn ($v) => [
                 'id' => $v->id,
                 'sku' => $v->sku,
                 'price' => $v->price,

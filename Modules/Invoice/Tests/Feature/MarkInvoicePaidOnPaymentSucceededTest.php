@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Invoice\Tests\Feature;
 
+use Modules\Order\App\Enums\PaymentStatusCode;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Modules\Invoice\App\Contracts\InvoiceServiceInterface;
 use Modules\Invoice\App\Enums\InvoiceStatus;
@@ -74,7 +75,7 @@ class MarkInvoicePaidOnPaymentSucceededTest extends TestCase
         $this->assertSame(
             0,
             Order::where('invoice_id', $invoice->id)
-                ->where('payment_status', '!=', OrderPaymentStatus::PAID->value)
+                ->where('payment_status', '!=', PaymentStatusCode::PAID->value)
                 ->count(),
         );
     }
@@ -91,7 +92,7 @@ class MarkInvoicePaidOnPaymentSucceededTest extends TestCase
         [$invoice, $orders] = $this->issuedInvoiceWithOrders(['10.00', '20.00', '30.00', '40.00']);
 
         $paidOrderCount = static fn (int $invoiceId): int => Order::where('invoice_id', $invoiceId)
-            ->where('payment_status', OrderPaymentStatus::PAID->value)
+            ->where('payment_status', PaymentStatusCode::PAID->value)
             ->count();
 
         $this->assertSame(0, $paidOrderCount((int) $invoice->id));

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Payment\App\Filters;
 
+use Modules\Payment\App\Enums\PaymentGatewayProviderCode;
 use EloquentFilter\ModelFilter;
 
 class PaymentGatewayFilter extends ModelFilter
@@ -12,7 +13,10 @@ class PaymentGatewayFilter extends ModelFilter
     {
         return $this->where(function ($q) use ($search) {
             $q->whereLike('label', "%$search%")
-                ->orWhereLike('provider', "%$search%")
+                ->orWhereIn('provider', array_map(
+                    static fn (PaymentGatewayProviderCode $case): int => $case->value,
+                    array_filter(PaymentGatewayProviderCode::cases(), static fn ($case): bool => str_contains($case->wireName(), strtolower($search)))
+                ))
                 ->orWhereHas('tenant', function ($q) use ($search) {
                     $q->whereTranslationLike('name', "%$search%")
                         ->orWhereLike('code', "%$search%");
@@ -27,7 +31,7 @@ class PaymentGatewayFilter extends ModelFilter
 
     public function provider($provider)
     {
-        return $this->where('provider', $provider);
+        return $this->where('provider', PaymentGatewayProviderCode::tryFromWire($provider)?->value ?? 0);
     }
 
     public function isActive($value)

@@ -59,7 +59,7 @@ class SearchController extends Controller
             $paginator = $this->searchService->searchProducts(
                 tenantId: $tenantId,
                 query: (string) $validated['q'],
-                filters: $validated,
+                filters: \Modules\Currency\App\Support\CatalogCurrency::resolve($request->integer('currency_id'))->bounds($validated),
                 perPage: (int) ($validated['per_page'] ?? 12),
             );
 

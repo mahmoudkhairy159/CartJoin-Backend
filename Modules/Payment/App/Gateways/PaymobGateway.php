@@ -114,7 +114,8 @@ class PaymobGateway implements PaymentGatewayInterface
 
     private function createHostedIntent(array $config, array $methods, array $payload): array
     {
-        $methodIds = array_map('intval', array_intersect_key($config, $methods + ['integration_id' => true]));
+        $enabledIds = ! empty($payload['apple_pay']) ? ['apple_pay_integration_id' => true] : $methods + ['integration_id' => true];
+        $methodIds = array_map('intval', array_intersect_key($config, $enabledIds));
         $cents = (int) bcmul((string) $payload['amount'], '100', 0);
         $cards = $this->savedCardsForPreviousOrder($config, $payload['previous_provider_order'] ?? null);
         $response = Http::asJson()->withToken($config['secret_key'], 'Token')

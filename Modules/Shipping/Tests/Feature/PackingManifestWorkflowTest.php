@@ -309,6 +309,30 @@ final class PackingManifestWorkflowTest extends TestCase
         $this->saved();
     }
 
+    public function test_parcel_creation_capability_uses_its_own_permission_and_current_order_state(): void
+    {
+        self::assertTrue($this->packing->state($this->order->id)['can_create_parcel']);
+        $this->operator->role->update(['permission_type' => 2, 'permissions' => ['shipments.show', 'shipments.create']]);
+        $state = $this->packing->state($this->order->id);
+        self::assertTrue($state['can_create_parcel']);
+        self::assertFalse($state['can_save']);
+        $this->operator->role->update(['permissions' => ['shipments.show', 'shipments.fulfillment']]);
+        self::assertFalse($this->packing->state($this->order->id)['can_create_parcel']);
+        $this->operator->role->update(['permission_type' => 1]);
+        $this->order->update(['status' => OrderStatus::SHIPPED]);
+        self::assertFalse($this->packing->state($this->order->id)['can_create_parcel']);
+    }
+
+    public function test_sealed_manifest_and_platform_reader_cannot_offer_parcel_creation(): void
+    {
+        $this->saved();
+        $this->packing->seal($this->order->id, $this->command());
+        self::assertFalse($this->packing->state($this->order->id)['can_create_parcel']);
+        app(TenantContextInterface::class)->end();
+        $this->actingAs(Admin::factory()->create(), 'admin-api');
+        self::assertFalse($this->packing->state($this->order->id)['can_create_parcel']);
+    }
+
     public function test_platform_packing_overview_is_read_only(): void
     {
         $admin = Admin::factory()->create();

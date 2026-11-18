@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Modules\Payment\App\Models;
 
+use Modules\Core\App\Casts\IntegerEnumName;
+use Modules\Payment\App\Enums\PaymentIntentStatusCode;
 use App\Models\Concerns\BelongsToCurrentTenant;
 use App\Models\Concerns\ImmutableTenantAssignment;
 use EloquentFilter\Filterable;
@@ -41,7 +43,7 @@ class PaymentIntent extends Model
 
     protected $casts = [
         'amount' => 'decimal:2',
-        'status' => PaymentIntentStatus::class,
+        'status' => IntegerEnumName::class.':'.PaymentIntentStatusCode::class.','.PaymentIntentStatus::class,
         'metadata' => 'array',
         'expires_at' => 'datetime',
     ];

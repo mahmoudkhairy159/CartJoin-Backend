@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\MarketplaceOps\App\Repositories;
 
+use Modules\Order\App\Enums\OrderStatusCode;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Database\Query\Builder;
@@ -56,7 +57,7 @@ final class OperationsQueueRepository extends CustomBaseRepository implements Op
 
     public function pendingProjectionCount(OperationsContext $context): int
     {
-        return $this->scope(DB::table('orders as producer')->whereNotNull('producer.vendor_id')->where('producer.status', '<>', 'pending'), $context, 'producer')
+        return $this->scope(DB::table('orders as producer')->whereNotNull('producer.vendor_id')->where('producer.status', '<>', OrderStatusCode::PENDING->value), $context, 'producer')
             ->whereNotExists(fn ($q) => $q->selectRaw('1')->from('marketplace_order_service_targets as target')->whereColumn('target.tenant_id', 'producer.tenant_id')->whereColumn('target.order_id', 'producer.id'))->count();
     }
 
@@ -65,7 +66,7 @@ final class OperationsQueueRepository extends CustomBaseRepository implements Op
         return DB::table('marketplace_order_service_targets as target')->join('orders as producer', function ($join): void {
             $join->on('producer.id', '=', 'target.order_id')->on('producer.tenant_id', '=', 'target.tenant_id')->on('producer.vendor_id', '=', 'target.vendor_id');
         })->where('target.monitoring_reason', 1)->where('target.dispatch_evidence', '<>', 3)->whereNull('target.cancelled_at')
-            ->whereNotIn('producer.status', ['cancelled', 'shipped', 'delivered', 'refunded', 'refund_requested'])->where('target.dispatch_due_at', '<', now())
+            ->whereNotIn('producer.status', [OrderStatusCode::CANCELLED->value, OrderStatusCode::SHIPPED->value, OrderStatusCode::DELIVERED->value, OrderStatusCode::REFUNDED->value, OrderStatusCode::REFUND_REQUESTED->value])->where('target.dispatch_due_at', '<', now())
             // This is an actionable work queue; retain late dispatch history on the target, not as unfinished work.
             ->whereNull('target.dispatched_at')
             ->select(['target.id as queue_id', 'target.tenant_id', 'target.vendor_id', 'target.order_id as source_id', 'producer.order_number as reference', 'target.dispatch_due_at as due_at', 'target.dispatched_at', 'target.confirmed_at', 'target.updated_at as observed_at']);

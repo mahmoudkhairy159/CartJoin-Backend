@@ -14,6 +14,29 @@ class PromotionControllerTest extends PromotionTestCase
 {
     // ─── Tenant CRUD ─────────────────────────────────────────────────────
 
+    public function test_kind_migration_round_trips_custom_wire_names_and_nested_payloads(): void
+    {
+        $promotion = $this->makePromotion($this->tenantA->id);
+        $custom = $promotion->rules()->create([
+            'tenant_id' => $this->tenantA->id,
+            'condition_type' => 'Product',
+            'payload_json' => ['legacy' => ['key' => 'preserved']],
+        ]);
+        $known = $promotion->rewards()->create([
+            'tenant_id' => $this->tenantA->id,
+            'reward_type' => 'fixed_off',
+            'payload_json' => ['value' => '2.50'],
+        ]);
+        $migration = require base_path('Modules/Promotion/Database/migrations/2026_11_18_153000_classify_promotion_rules_and_rewards.php');
+        $migration->down();
+        $this->assertSame(['legacy' => ['key' => 'preserved']], $custom->fresh()->payload_json);
+        $migration->up();
+        $this->assertSame(255, $custom->fresh()->condition_kind->value);
+        $this->assertSame('Product', $custom->fresh()->condition_type);
+        $this->assertSame(2, $known->fresh()->reward_kind->value);
+        $this->assertSame(['value' => '2.50'], $known->fresh()->payload_json);
+    }
+
     public function test_create_validates_typed_payloads_and_preserves_reward_alias(): void
     {
         $this->actingAs($this->tenantAdminA, 'tenant-api');

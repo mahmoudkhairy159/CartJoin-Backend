@@ -59,7 +59,26 @@ For a global three-portal comparison, Arcadier documents buyer, operator and mer
 | --- | --- | --- |
 | Publish several reviewed listings | Shopify list selection and bulk actions | Publish only eligible selected rows and report skipped or failed rows. |
 | Start selling | MENA merchant setup and activation checklists | Measure the elapsed time between approval and the first public, purchasable listing. |
-| Follow up on orders | Dokan and WCFM seller workspaces | Retain the operator’s saved filters, selection and keyboard focus across a refetch. |
+| Follow up on orders | Dokan and WCFM seller workspaces | Restore the operator’s saved filters and sort. Keep rows visible during refetch and clear row selections when a new page arrives. |
 | Understand net earnings | CS-Cart vendor accounting | Trace gross sales, adjustments and payout to the same vendor order. |
 | Compare sales by region | Zid reporting filters | Compare city/channel subtotals to order totals for the same date range. |
 | Enable another payment method | Salla’s country-specific eligibility and Paymob merchant enrollment | Offer configured methods only and confirm a signed provider callback for the purchase. |
+
+
+### Staff dashboard measurements
+
+Production Angular builds measured on 18 November 2026. Raw size reflects the CLI initial chunk set. Later route downloads and browser caches have separate costs.
+
+| Dashboard | Initial raw | Estimated transfer | Verified workflows |
+| --- | ---: | ---: | --- |
+| Admin | 657.50 kB | 141.21 kB | Direct dashboard navigation loads shell CSS and renders the revenue chart. Login retains typed input during an English-to-Arabic switch. |
+| Tenant | 1.19 MB | 230.74 kB | Saved product views, selected CSV download, eligible publication, blocked product and settlement hold. |
+| Vendor | 1.19 MB | 233.30 kB | Saved product views, localized refetch and RTL within the selected workspace. |
+
+Admin warns above 680 kB and rejects a production build above 700 kB raw. Its authenticated route loads a separate 130.04 kB chrome stylesheet. The chart loads one browser engine when mounted. The Remixicon generator retained 215 referenced icon rules from 3,229 candidates during the initial audit. That count concerns icons only. The previously suggested 41% dead Tagus CSS estimate has no equivalent selector-coverage measurement.
+
+Across the three repositories, 260 of 518 non-test TypeScript files under `src/app/core` and `src/app/shared` had an identical counterpart at the same relative path after normalizing line endings. Counting one original per identical set yields 161 additional copies. This file-level comparison cannot estimate the proportion of duplicated logic. Version 1.2.0 of the shared dashboard package supplies query parsing, the cancellable list controller, route focus and the saved-view control. Domain permissions, data tables and role-specific API clients remain application-owned. Each app uses the versioned local package artifact and its own dependency lock.
+
+Tenant and Vendor now have ESLint, jscpd, Knip, Playwright and line-ending attributes alongside Admin. Focused Angular verification passed 60 Admin, 40 Tenant and 40 Vendor tests. Chromium also exercised nine Admin cases and one end-to-end scenario on each merchant dashboard. These browser tests use synthetic API fixtures.
+
+ESLint passed all 38 changed Admin, 23 Tenant and 18 Vendor TypeScript or template files checked, including the shared package sources and browser tests. A full source scan still finds existing errors outside those paths, with 1 in Admin, 125 in Tenant and 42 in Vendor.

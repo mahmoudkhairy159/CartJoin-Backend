@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Invoice\App\Listeners;
 
+use Modules\Order\App\Enums\OrderStatusCode;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Support\Facades\Log;
@@ -70,7 +71,7 @@ class CancelInvoiceWhenAllOrdersCancelled implements ShouldQueue
         $liveSiblings = Order::query()
             ->where('invoice_id', $invoice->id)
             ->where('tenant_id', $invoice->tenant_id)
-            ->where('status', '!=', OrderStatus::CANCELLED->value)
+            ->where('status', '!=', OrderStatusCode::CANCELLED->value)
             ->exists();
 
         if ($liveSiblings) {

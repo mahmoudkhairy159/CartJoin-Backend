@@ -135,6 +135,7 @@ class CouponRedemptionLifecycleTest extends CouponTestCase
         $this->makeCoupon($this->tenantA->id, ['code' => 'APPLYOK', 'value' => '10.00']);
 
         $this->actingAs($this->customerA, 'user-api')
+            ->withHeader('X-Tenant-ID', (string) $this->tenantA->id)
             ->postJson('/api/user/v1/coupons/apply', [
                 'code' => 'APPLYOK',
                 'subtotal' => 100,
@@ -152,6 +153,7 @@ class CouponRedemptionLifecycleTest extends CouponTestCase
         ]);
 
         $this->actingAs($this->customerA, 'user-api')
+            ->withHeader('X-Tenant-ID', (string) $this->tenantA->id)
             ->postJson('/api/user/v1/coupons/apply', [
                 'code' => 'APPLYOLD',
                 'subtotal' => 100,
@@ -170,6 +172,7 @@ class CouponRedemptionLifecycleTest extends CouponTestCase
         $this->makeCoupon($this->tenantB->id, ['code' => 'OTHERTENANT']);
 
         $this->actingAs($this->customerA, 'user-api')
+            ->withHeader('X-Tenant-ID', (string) $this->tenantA->id)
             ->postJson('/api/user/v1/coupons/apply', [
                 'code' => 'OTHERTENANT',
                 'subtotal' => 100,

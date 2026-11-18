@@ -18,6 +18,7 @@ final class GuestTrackingController
 
     public function requestCode(GuestTrackingRequest $request): JsonResponse
     {
+        abort_if($this->tenant->id() === null, 404);
         $this->guests->requestTrackingCode((int) $this->tenant->id(), $request->validated('order_number'), $request->validated('phone'));
 
         return $this->successResponse(null, '', 202);
@@ -25,6 +26,7 @@ final class GuestTrackingController
 
     public function show(GuestTrackingRequest $request): JsonResponse
     {
+        abort_if($this->tenant->id() === null, 404);
         $summary = $this->guests->trackOrder((int) $this->tenant->id(), $request->validated('order_number'), $request->validated('phone'), $request->validated('code'));
 
         return $this->successResponse($summary)->header('Cache-Control', 'private, no-store');

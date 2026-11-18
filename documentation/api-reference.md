@@ -4571,3 +4571,31 @@ Two standing notes from those specs:
   Admin section listing) is unauthenticated by design: the driver-verified HMAC signature is the
   trust boundary. Only online gateways (e.g. Paymob) receive webhooks; manual gateways (COD, bank
   transfer) are confirmed via the authenticated tenant `payments/approve|reject` endpoints.
+
+### Storefront discovery, guest tracking and repeat purchases
+
+All paths below use `/api/user/v1` and the resolved store. English and Arabic use the `Accept-Language` header.
+
+| Method and path | Access | Inputs and response |
+|---|---|---|
+| GET `storefront/facets` | Public | Filters include `search`, `categoryId`, `brandId`, `vendorId`, `inStock` and `minRating`. Returns option IDs, product counts, rating counts, currency and price limits. |
+| GET `storefront/products` | Public | Also accepts `attributeValueId`, `minRating`, `minPrice`, `maxPrice` and `currency_id`. |
+| GET / PUT / DELETE `storefront/stock-watches/{variant}` | Customer | Read, subscribe or cancel. Returns `data.watching`. PUT requires a published purchasable variant with a known zero balance, otherwise 404 or 409. |
+| PUT `cart/from-orders/{orderId}` | Customer | Adds the customer's previously ordered quantities at current prices in one transaction. A retry preserves existing quantities. Returns the cart, 404 for an inaccessible order, or 422 for an unavailable line. |
+| POST `guest/tracking/request` | Public | Body contains `order_number` and `phone`. A valid request receives 202. Matching details trigger an SMS to the original delivery phone. |
+| POST `guest/tracking` | Public | Add the six-digit `code` to the same inputs. Returns only `order_number`, localized `status`, and `shipments[].{status,updated_at}`. Failed proof returns 404. |
+
+## Public platform API
+
+Platform requests use `/api/platform/v1`. The plans, merchant application and customer account screens operate without a tenant header.
+
+| Method | Resource | Request and response |
+| --- | --- | --- |
+| GET | `plans` | Published plans and pricing for comparison |
+| POST | `merchant-applications` | Submit business and owner names, phone, requested commerce mode and a UUID idempotency key. Email and plan ID are optional. Keep the returned reference. |
+| POST | `merchant-applications/status` | Supply the receipt reference and the application phone. Success returns only the status. An unknown pair returns 404. |
+| POST | `customer/login` | Supply `identity` and `password`. Success returns a bearer token, expiry in minutes and display name. |
+| GET | `customer/session` | Supply the bearer token to retrieve the signed-in customer's name. |
+| DELETE | `customer/session` | Supply the bearer token to sign out. |
+
+The Platform APIs Postman collection includes these requests. Set the customer password and session token locally.

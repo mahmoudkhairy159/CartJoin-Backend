@@ -74,42 +74,15 @@ class ProductFilter extends ModelFilter
         return $this;
     }
 
-    /**
-     * Price bounds consider purchasable variants only.
-     *
-     * ProductObserver::created() gives every SIMPLE product a placeholder
-     * variant priced 0.00, so an unqualified `price <= X` matched *every*
-     * product through that placeholder and `maxPrice` filtered nothing at
-     * all. The same active-and-priced predicate `published()` uses is
-     * applied here.
-     */
-    public function minPrice($amount): static
+    public function setup(): void
     {
-        return $this->whereHas('variants', fn ($q) => $this->purchasable($q)->where('price', '>=', $amount));
-    }
-
-    public function maxPrice($amount): static
-    {
-        return $this->whereHas('variants', fn ($q) => $this->purchasable($q)->where('price', '<=', $amount));
-    }
-
-    private function purchasable($query)
-    {
-        return $query->where('is_active', 1)->where('price', '>', 0);
-    }
-
-    public function inStock($value = true): static
-    {
-        if (! filter_var($value, FILTER_VALIDATE_BOOLEAN)) {
-            return $this;
+        $options = array_intersect_key($this->input(), array_flip(['minPrice', 'maxPrice', 'attributeValueId', 'inStock']));
+        if (! filter_var($options['inStock'] ?? false, FILTER_VALIDATE_BOOLEAN)) {
+            unset($options['inStock']);
         }
-
-        return $this->whereHas('variants', fn ($q) => $this->purchasable($q)->whereExists(fn ($stock) => $stock
-            ->selectRaw('1')->from('inventory_balances')
-            ->whereColumn('inventory_balances.tenant_id', 'product_variants.tenant_id')
-            ->whereColumn('inventory_balances.variant_id', 'product_variants.id')
-            ->whereIn('inventory_balances.id', \Modules\Inventory\App\Models\InventoryBalance::query()->atCheckoutLocation()->select('id'))
-            ->whereColumn('inventory_balances.on_hand', '>', 'inventory_balances.reserved')));
+        if ($options !== []) {
+            $this->query->whereHas('variants', fn ($variants) => $variants->matchingShopOptions($options));
+        }
     }
 
     public function minRating($rating): static
@@ -118,12 +91,6 @@ class ProductFilter extends ModelFilter
             ->whereColumn('product_rating_summaries.tenant_id', 'products.tenant_id')
             ->whereColumn('product_rating_summaries.product_id', 'products.id')
             ->where('avg_rating', '>=', (int) $rating));
-    }
-
-    public function attributeValueId($value): static
-    {
-        return $this->whereHas('variants', fn ($variant) => $this->purchasable($variant)
-            ->whereHas('attributeValues', fn ($attributes) => $attributes->whereKey((int) $value)));
     }
 
     /**
@@ -169,6 +136,16 @@ class ProductFilter extends ModelFilter
      */
     public function searchContent($search): static
     {
+        if ($this->indexedKeywords()) {
+            $matches = $this->query->getConnection()->table('product_translations')
+                ->select('product_id')->whereFullText(['name', 'slug', 'description'], (string) $search);
+
+            return $this->where(function ($query) use ($matches, $search): void {
+                $query->whereIn('products.id', $matches)
+                    ->orWhere('products.sku', $search)->orWhere('products.slug', $search);
+            });
+        }
+
         return $this->where(function ($q) use ($search) {
             $q->whereLike('sku', "%$search%")
                 ->orWhereLike('slug', "%$search%")
@@ -192,6 +169,15 @@ class ProductFilter extends ModelFilter
      */
     public function relevance($search): static
     {
+        if ($this->indexedKeywords()) {
+            $rank = $this->query->getConnection()->table('product_translations')
+                ->selectRaw('MATCH(name, slug, description) AGAINST (? IN NATURAL LANGUAGE MODE) AS score', [$search])
+                ->whereColumn('product_id', 'products.id')->orderByDesc('score')->limit(1);
+
+            return $this->orderByRaw('CASE WHEN sku = ? OR slug = ? THEN 0 ELSE 1 END', [$search, $search])
+                ->orderByDesc($rank)->orderBy('products.id');
+        }
+
         $term = '%'.strtolower((string) $search).'%';
 
         // selectRaw() appends to an empty column list, which would make the
@@ -222,5 +208,11 @@ class ProductFilter extends ModelFilter
             $term,
             $term,
         ])->orderByDesc('search_relevance');
+    }
+
+    private function indexedKeywords(): bool
+    {
+        return config('search.keyword_driver') === 'mysql_fulltext'
+            && $this->query->getConnection()->getDriverName() === 'mysql';
     }
 }

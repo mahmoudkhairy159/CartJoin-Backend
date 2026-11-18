@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace Modules\Payment\App\Services;
 
+use Modules\Order\App\Enums\PaymentStatusCode;
+use Modules\Order\App\Enums\OrderAddressTypeCode;
+use Modules\Order\App\Enums\OrderStatusCode;
 use Illuminate\Contracts\Container\BindingResolutionException;
 use Illuminate\Contracts\Container\Container;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
@@ -90,7 +93,7 @@ class PaymentService extends BaseService implements PaymentInitiatorInterface, P
 
         // Defence in depth for the same condition when the invoice row
         // itself lags its orders (the cancellation listener is queued).
-        if (! $invoice->orders()->where('status', '!=', OrderStatus::CANCELLED->value)->exists()) {
+        if (! $invoice->orders()->where('status', '!=', OrderStatusCode::CANCELLED->value)->exists()) {
             throw new \InvalidArgumentException('This invoice has no open order left to pay for.');
         }
 
@@ -120,9 +123,9 @@ class PaymentService extends BaseService implements PaymentInitiatorInterface, P
         // again", regardless of what the invoice row says.
         if (Payment::where('invoice_id', $invoice->id)
             ->whereIn('status', [
-                PaymentStatus::PAID,
-                PaymentStatus::PARTIAL_REFUND,
-                PaymentStatus::REFUNDED,
+                PaymentStatusCode::PAID->value,
+                PaymentStatusCode::PARTIAL_REFUND->value,
+                PaymentStatusCode::REFUNDED->value,
             ])
             ->exists()
         ) {
@@ -134,9 +137,9 @@ class PaymentService extends BaseService implements PaymentInitiatorInterface, P
         // spawning a second provider-side intent.
         if (Payment::where('invoice_id', $invoice->id)
             ->whereIn('status', [
-                PaymentStatus::PENDING,
-                PaymentStatus::AWAITING_CONFIRMATION,
-                PaymentStatus::PENDING_APPROVAL,
+                PaymentStatusCode::PENDING->value,
+                PaymentStatusCode::AWAITING_CONFIRMATION->value,
+                PaymentStatusCode::PENDING_APPROVAL->value,
             ])
             ->exists()
         ) {
@@ -154,6 +157,10 @@ class PaymentService extends BaseService implements PaymentInitiatorInterface, P
         // sort_order only when no choice was expressed. An unknown or
         // inactive choice is an error, never a silent fallback to a
         // different payment method than the one the customer picked.
+        $applePay = $provider === 'paymob_apple_pay';
+        if ($applePay) {
+            $provider = PaymentGatewayProvider::PAYMOB->value;
+        }
         if ($provider !== null) {
             $gateway = $gateways->firstWhere('provider.value', $provider);
 
@@ -166,6 +173,9 @@ class PaymentService extends BaseService implements PaymentInitiatorInterface, P
             $gateway = $gateways->first();
         }
 
+        if ($applePay && ! in_array('Apple Pay', $gateway->getAttribute('hosted_methods') ?? [], true)) {
+            throw new \InvalidArgumentException(__('payment::app.apple-pay-unavailable'));
+        }
         $driver = $this->resolveDriver($gateway->provider);
         $capabilities = $driver->capabilities();
 
@@ -198,7 +208,7 @@ class PaymentService extends BaseService implements PaymentInitiatorInterface, P
         // the way down — intent, gateway payload and payment row must agree
         // on one amount, so it is never recomputed per step.
         if ($capabilities->kind === GatewayKind::ONLINE) {
-            return $this->initiateOnline($invoice, $gateway, $driver, $intent, $externalPaymentDue);
+            return $this->initiateOnline($invoice, $gateway, $driver, $intent, $externalPaymentDue, $applePay);
         }
 
         // Manual gateway (COD / Bank Transfer)
@@ -745,11 +755,11 @@ class PaymentService extends BaseService implements PaymentInitiatorInterface, P
         Order::query()
             ->whereIn('id', $orderIds)
             ->where('tenant_id', (int) $payment->tenant_id)
-            ->where('status', '!=', OrderStatus::CANCELLED->value)
+            ->where('status', '!=', OrderStatusCode::CANCELLED->value)
             ->whereNotIn('payment_status', [
-                OrderPaymentStatus::PAID->value, OrderPaymentStatus::PARTIAL_REFUND->value, OrderPaymentStatus::REFUNDED->value,
+                PaymentStatusCode::PAID->value, PaymentStatusCode::PARTIAL_REFUND->value, PaymentStatusCode::REFUNDED->value,
             ])
-            ->update(['payment_status' => $status->value] + $extra);
+            ->update(['payment_status' => PaymentStatusCode::fromWire($status->value)->value] + $extra);
     }
 
     /**
@@ -766,6 +776,7 @@ class PaymentService extends BaseService implements PaymentInitiatorInterface, P
         PaymentGatewayInterface $driver,
         PaymentIntent $intent,
         string $externalPaymentDue,
+        bool $applePay = false,
     ): PaymentInitiationResult {
         // One eager load serves both address extractors and the buyer email.
         $invoice->loadMissing(['orders.addresses', 'user']);
@@ -774,12 +785,13 @@ class PaymentService extends BaseService implements PaymentInitiatorInterface, P
             'amount' => $externalPaymentDue,
             'currency' => $this->resolveInvoiceCurrencyCode($invoice),
             'order_reference' => $invoice->invoice_number,
+            'apple_pay' => $applePay,
             'shipping_data' => $this->extractInvoiceShippingData($invoice),
             'billing_data' => $this->extractInvoiceBillingData($invoice),
         ];
 
         $merchant = null;
-        if ($driver instanceof PaymobGateway && ! ($driver instanceof TestPaymobGateway)
+        if (! $applePay && $driver instanceof PaymobGateway && ! ($driver instanceof TestPaymobGateway)
             && $invoice->user && ! $invoice->user->is_guest) {
             $config = $gateway->decryptConfig() ?? [];
             if (! empty($config['public_key']) && ! empty($config['secret_key'])) {
@@ -1203,7 +1215,7 @@ class PaymentService extends BaseService implements PaymentInitiatorInterface, P
 
     protected function extractShippingData(Order $order): array
     {
-        $shipping = $order->addresses()->where('type', 'shipping')->first();
+        $shipping = $order->addresses()->where('type', OrderAddressTypeCode::SHIPPING->value)->first();
 
         if (! $shipping) {
             return [];
@@ -1227,7 +1239,7 @@ class PaymentService extends BaseService implements PaymentInitiatorInterface, P
 
     protected function extractBillingData(Order $order): array
     {
-        $billing = $order->addresses()->where('type', 'billing')->first();
+        $billing = $order->addresses()->where('type', OrderAddressTypeCode::BILLING->value)->first();
 
         if (! $billing) {
             return [];
@@ -1281,7 +1293,7 @@ class PaymentService extends BaseService implements PaymentInitiatorInterface, P
         $live = Order::query()
             ->where('invoice_id', $invoice->id)
             ->where('tenant_id', $invoice->tenant_id)
-            ->where('status', '!=', OrderStatus::CANCELLED->value)
+            ->where('status', '!=', OrderStatusCode::CANCELLED->value)
             ->selectRaw('COALESCE(SUM(grand_total), 0) AS grand_total, COALESCE(SUM(gift_card_total), 0) AS gift_card_total, COALESCE(SUM(wallet_total), 0) AS wallet_total')
             ->first();
 

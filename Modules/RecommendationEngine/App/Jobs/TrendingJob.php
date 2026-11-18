@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\RecommendationEngine\App\Jobs;
 
+use Modules\Order\App\Enums\OrderStatusCode;
 use App\Jobs\Concerns\TenantAwareJob;
 use Carbon\Carbon;
 use Illuminate\Bus\Queueable;
@@ -44,7 +45,7 @@ final class TrendingJob implements ShouldQueue
         $rows = DB::table('order_items as oi')
             ->join('orders as o', 'o.id', '=', 'oi.order_id')
             ->where('o.tenant_id', $this->tenantId)
-            ->where('o.status', '!=', OrderStatus::CANCELLED->value)
+            ->where('o.status', '!=', OrderStatusCode::CANCELLED->value)
             ->where('o.created_at', '>=', $since)
             ->whereNotNull('oi.product_id')
             ->select(

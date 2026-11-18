@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Invoice\App\Services;
 
+use Modules\Order\App\Enums\PaymentStatusCode;
 use Illuminate\Contracts\Container\BindingResolutionException;
 use Illuminate\Contracts\Container\Container;
 use Illuminate\Support\Collection;
@@ -1177,7 +1178,7 @@ class CheckoutService extends BaseService implements CheckoutServiceInterface
         try {
             $payment = Payment::where('tenant_id', $invoice->tenant_id)
                 ->where('invoice_id', $invoice->id)
-                ->where('status', '!=', GatewayPaymentStatus::FAILED->value)
+                ->where('status', '!=', PaymentStatusCode::FAILED->value)
                 ->orderByDesc('id')
                 ->first();
         } catch (\Throwable) {

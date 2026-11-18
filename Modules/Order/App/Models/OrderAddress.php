@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Modules\Order\App\Models;
 
+use Modules\Core\App\Casts\IntegerEnumName;
+use Modules\Order\App\Enums\OrderAddressTypeCode;
 use App\Models\Concerns\BelongsToCurrentTenant;
 use App\Models\Concerns\ImmutableTenantAssignment;
 use EloquentFilter\Filterable;
@@ -36,6 +38,8 @@ class OrderAddress extends Model
         'country',
         'postal_code',
     ];
+
+    protected $casts = ['type' => IntegerEnumName::class.':'.OrderAddressTypeCode::class];
 
     public function modelFilter(): string
     {

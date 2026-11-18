@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Modules\Payment\App\Models;
 
+use Modules\Core\App\Casts\IntegerEnumName;
+use Modules\Order\App\Enums\PaymentStatusCode;
 use App\Models\Concerns\BelongsToCurrentTenant;
 use App\Models\Concerns\ImmutableTenantAssignment;
 use EloquentFilter\Filterable;
@@ -52,7 +54,7 @@ class Payment extends Model
 
     protected $casts = [
         'provider' => PaymentGatewayProvider::class,
-        'status' => PaymentStatus::class,
+        'status' => IntegerEnumName::class.':'.PaymentStatusCode::class.','.PaymentStatus::class,
         'amount' => 'decimal:2',
         'refunded_amount' => 'decimal:2',
         'paid_at' => 'datetime',

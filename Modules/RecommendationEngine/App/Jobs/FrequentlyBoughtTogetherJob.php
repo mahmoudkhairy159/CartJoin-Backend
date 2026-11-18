@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Modules\RecommendationEngine\App\Jobs;
 
+use Modules\Order\App\Enums\PaymentStatusCode;
+use Modules\Order\App\Enums\OrderStatusCode;
 use App\Jobs\Concerns\TenantAwareJob;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -45,8 +47,8 @@ final class FrequentlyBoughtTogetherJob implements ShouldQueue
         // Order ids that count as confirmed purchases in this tenant.
         $orderIds = DB::table('orders')
             ->where('tenant_id', $this->tenantId)
-            ->whereIn('status', $statuses)
-            ->where('payment_status', $paymentStatus)
+            ->whereIn('status', array_map(static fn ($status) => OrderStatusCode::tryFromWire($status)?->value ?? 0, $statuses))
+            ->where('payment_status', PaymentStatusCode::tryFromWire($paymentStatus)?->value ?? 0)
             ->pluck('id');
 
         if ($orderIds->isEmpty()) {

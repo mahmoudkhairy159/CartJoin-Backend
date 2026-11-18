@@ -89,3 +89,18 @@ Two standing notes from those specs:
   Admin section listing) is unauthenticated by design: the driver-verified HMAC signature is the
   trust boundary. Only online gateways (e.g. Paymob) receive webhooks; manual gateways (COD, bank
   transfer) are confirmed via the authenticated tenant `payments/approve|reject` endpoints.
+
+## Public platform API
+
+Platform requests use `/api/platform/v1`. The plans, merchant application and customer account screens operate without a tenant header.
+
+| Method | Resource | Request and response |
+| --- | --- | --- |
+| GET | `plans` | Published plans and pricing for comparison |
+| POST | `merchant-applications` | Submit business and owner names, phone, requested commerce mode and a UUID idempotency key. Email and plan ID are optional. Keep the returned reference. |
+| POST | `merchant-applications/status` | Supply the receipt reference and the application phone. Success returns only the status. An unknown pair returns 404. |
+| POST | `customer/login` | Supply `identity` and `password`. Success returns a bearer token, expiry in minutes and display name. |
+| GET | `customer/session` | Supply the bearer token to retrieve the signed-in customer's name. |
+| DELETE | `customer/session` | Supply the bearer token to sign out. |
+
+The Platform APIs Postman collection includes these requests. Set the customer password and session token locally.

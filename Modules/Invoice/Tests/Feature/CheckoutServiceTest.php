@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Modules\Invoice\Tests\Feature;
 
+use Modules\Order\App\Enums\PaymentStatusCode;
+use Modules\Order\App\Enums\OrderStatusCode;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Collection;
@@ -551,8 +553,8 @@ class CheckoutServiceTest extends TestCase
         $this->assertDatabaseHas('orders', [
             'tenant_id' => $this->tenantId,
             'user_id' => $this->userId,
-            'status' => OrderStatus::PENDING->value,
-            'payment_status' => PaymentStatus::PENDING->value,
+            'status' => OrderStatusCode::PENDING->value,
+            'payment_status' => PaymentStatusCode::PENDING->value,
         ]);
 
         $order = $result->invoice->orders->first();

@@ -3,6 +3,8 @@
 declare(strict_types=1);
 
 return [
+    'review-notice-title' => 'Order settlement needs review',
+    'review-notice-message' => 'Payment was captured for order :number. Open the order and reconcile stock and tenders before fulfillment.',
     'already-dispatched' => 'This shipment has already been dispatched. Use the returns workflow.',
     'refund-authority' => 'Only authorized administrators can decide refunds.',
     'refund-incomplete' => 'The full order amount must be refunded before closing this refund.',

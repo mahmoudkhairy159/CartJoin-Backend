@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Order\App\Filters;
 
+use Modules\Order\App\Enums\OrderAddressTypeCode;
 use EloquentFilter\ModelFilter;
 
 class OrderAddressFilter extends ModelFilter
@@ -38,7 +39,7 @@ class OrderAddressFilter extends ModelFilter
 
     public function type($type)
     {
-        return $this->where('type', $type);
+        return $this->where('type', OrderAddressTypeCode::tryFromWire($type)?->value ?? 0);
     }
 
     public function dateRange($dates): static

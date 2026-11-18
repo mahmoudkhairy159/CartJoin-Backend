@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Payment\App\Http\Requests\Tenant\PaymentGateway;
 
+use Modules\Payment\App\Enums\PaymentGatewayProviderCode;
 use App\Contracts\Tenancy\TenantContextInterface;
 use Illuminate\Validation\Rule;
 use Modules\BaseModule\App\Http\Requests\BaseFormRequest;
@@ -43,7 +44,7 @@ class StorePaymentGatewayRequest extends BaseFormRequest
             }
 
             $exists = PaymentGateway::where('tenant_id', $tenantId)
-                ->where('provider', $provider)
+                ->where('provider', PaymentGatewayProviderCode::tryFromWire($provider)?->value ?? 0)
                 ->exists();
 
             if ($exists) {

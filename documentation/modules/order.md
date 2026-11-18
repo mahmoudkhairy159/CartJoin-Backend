@@ -1,8 +1,10 @@
 # Order Module
 
+Order status, payment status, shipping status and address type use one-based unsigned tiny integers in storage. Order resources, status-history receipts, filters and API requests retain their existing wire names. Reports and queue queries bind the matching storage codes.
+
 ## November 2026 operating rules
 
-Payment settlement is serialized per tenant order. A failed child retains a settlement_review_at timestamp. The maintenance queue retries open orders every five minutes. Staff can see the hold in order detail. Vendors cannot decide refunds. Closing a refund requires the Refund module’s cumulative full settlement for that order.
+Payment settlement is serialized per tenant order. A failed child retains a settlement_review_at timestamp. The maintenance queue retries open orders every five minutes. A captured order already cancelled or subsequently refunded stays on hold for manual reconciliation. The first hold queues an inbox notice for tenant staff with order-read permission. Staff can see the hold in order detail. Vendors cannot decide refunds. Closing a refund requires the Refund module’s cumulative full settlement for that order.
 
 
 > **Project Context Note:** This project is a Laravel Modular Monolith Multitenancy E-commerce Marketplace using a Single Shared Database. Vendor admins have their own guard and can manage only their assigned vendor and tenant data. Vendors and vendor admins can belong to multiple tenants. All architecture, workflows, permissions, and module planning must respect these relationships and enforce strict tenant isolation.
@@ -179,7 +181,7 @@ translations.
 | `vendor_id` | bigint unsigned | nullable; FK → `vendors`, **nullOnDelete** (added 2026-09-05). Stamped from the checkout vendor group (spec 079). `NULL` = order contains tenant/platform-owned products (`products.vendor_id IS NULL`). Decides vendor-surface scoping and backs the Admin/Tenant `vendor_id` list filter. |
 | `invoice_id` | bigint unsigned | nullable; FK → `invoices` **restrict** (added by Invoice's migration, which runs later); plain index. Parent umbrella invoice of a vendor-split checkout. |
 | `order_number` | varchar | per-tenant unique (see §11 for format) |
-| `status` | enum(pending, confirmed, processing, shipped, delivered, cancelled, refund_requested, refunded) | default `pending`; cast to `OrderStatus` |
+| `status` | unsigned tinyint | default 1 (`pending`); cast to `OrderStatus` |
 | `currency_id` | bigint unsigned | FK → currencies, restrict |
 | `subtotal` | decimal(12,2) | default `0` |
 | `discount_total` | decimal(12,2) | default `0` (includes the allocated loyalty share) |
@@ -194,9 +196,9 @@ translations.
 | `gift_card_total` | decimal(10,2) | default `0`; T022 tender breakdown |
 | `wallet_total` | decimal(10,2) | default `0`; T022 tender breakdown |
 | `external_payment_due` | decimal(10,2) | default `0`; T022 — the slice a gateway/manual payment must collect. Invariant: `gift_card_total + wallet_total + external_payment_due = payable_total` |
-| `payment_status` | enum(pending, awaiting_confirmation, pending_approval, paid, failed, refunded, partial_refund) | default `pending`; cast to `PaymentStatus` |
+| `payment_status` | unsigned tinyint | default 1 (`pending`); cast to `PaymentStatus` |
 | `paid_at` | timestamp | nullable; **written by Modules/Payment / Refund sync** (not on `Order::$fillable`) |
-| `shipping_status` | enum(pending, processing, shipped, delivered, returned) | default `pending`; cast to `ShippingStatus` |
+| `shipping_status` | unsigned tinyint | default 1 (`pending`); cast to `ShippingStatus` |
 | `notes` | text | nullable |
 | `idempotency_key` | varchar(255) | nullable; **not unique** — shared by all vendor-split orders of one checkout; dedup lives on `invoices.idempotency_key` |
 | `placed_at` | timestamp | nullable |
@@ -224,7 +226,7 @@ always populated at checkout and by seeders, falling back to the owning `orders.
 
 ### `order_addresses`
 
-`id`, `order_id` (FK cascade), `tenant_id` (FK cascade), `type` enum(billing, shipping)
+`id`, `order_id` (FK cascade), `tenant_id` (FK cascade), `type` unsigned tinyint (1 for shipping, 2 for billing)
 default `shipping`, `first_name`, `last_name`, `phone` (nullable), `address_line_1`,
 `address_line_2` (nullable), `city`/`state`/`country`/`postal_code` (nullable except where
 checkout validation requires), timestamps. Index: `(order_id, type)`.

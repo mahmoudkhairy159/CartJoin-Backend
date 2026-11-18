@@ -198,3 +198,7 @@ KPIs: indexed-page count, redirect hit rate. Risks: redirect loops (validation),
 ## Tenancy Ownership (Feature 077)
 
 SEO redirects and meta overrides are `T`; the public resolver delegates to the canonical tenant context.
+
+### Public storefront URLs
+
+Sitemaps point to `/product/{slug}`, `/shop?categoryId={id}`, `/shop?brandId={id}` and `/page/{slug}`. Regenerate existing tenant sitemap files after deployment. The storefront's public HTML renderer uses the tenant mapping and published API metadata for canonical links, alternate languages, social metadata and product structured data. Route sitemap XML and robots requests to Laravel.

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Invoice\App\Services;
 
+use Modules\Order\App\Enums\OrderAddressTypeCode;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -203,13 +204,13 @@ class InvoiceService implements InvoiceServiceInterface
     {
         $address = OrderAddress::where('order_id', $order->id)
             ->where('tenant_id', $order->tenant_id)
-            ->where('type', 'billing')
+            ->where('type', OrderAddressTypeCode::BILLING->value)
             ->first();
 
         if ($address === null) {
             $address = OrderAddress::where('order_id', $order->id)
                 ->where('tenant_id', $order->tenant_id)
-                ->where('type', 'shipping')
+                ->where('type', OrderAddressTypeCode::SHIPPING->value)
                 ->first();
         }
 

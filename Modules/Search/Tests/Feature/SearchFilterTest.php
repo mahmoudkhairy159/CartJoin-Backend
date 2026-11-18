@@ -190,18 +190,13 @@ class SearchFilterTest extends TestCase
 
     // ─── In stock ─────────────────────────────────────────────────────────
 
-    /**
-     * ProductFilter::inStock() ignores its argument and narrows to products
-     * with an active variant — which the forced `published` filter already
-     * requires. Until Inventory lands, inStock is therefore a no-op here, and
-     * this test pins that documented behavior rather than an aspiration.
-     */
-    public function test_in_stock_filter_is_currently_a_no_op(): void
+    public function test_in_stock_filter_excludes_variants_without_available_checkout_stock(): void
     {
-        $withFlag = $this->ids($this->search('q=gadget&inStock=1'));
-        $withoutFlag = $this->ids($this->search('q=gadget'));
-
-        $this->assertSame($withoutFlag, $withFlag);
+        $inventory = app(\Modules\Inventory\App\Contracts\InventoryServiceInterface::class);
+        $location = $inventory->getDefaultLocation($this->tenant->id);
+        $variant = $this->cheapProduct->variants()->where('price', '>', 0)->firstOrFail();
+        $inventory->getOrCreateBalance($variant->id, $location->id, $this->tenant->id)->update(['on_hand' => 2]);
+        $this->assertSame([$this->cheapProduct->id], $this->ids($this->search('q=gadget&inStock=1')));
     }
 
     public function test_in_stock_false_does_not_narrow_results(): void

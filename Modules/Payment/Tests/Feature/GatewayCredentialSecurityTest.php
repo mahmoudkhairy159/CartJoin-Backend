@@ -37,17 +37,30 @@ class GatewayCredentialSecurityTest extends TestCase
         $this->assertStringStartsWith('https://accept.paymob.com/unifiedcheckout/?', $result['redirect_url']);
     }
 
+    public function test_express_checkout_restricts_the_hosted_intention_to_the_enrolled_wallet(): void
+    {
+        Http::preventStrayRequests();
+        Http::fake(['*/v1/intention/' => Http::response(['intention_order_id' => 12, 'client_secret' => 'test'])]);
+        $gateway = new PaymentGateway(['config' => [
+            'secret_key' => 'test-secret', 'public_key' => 'test-public', 'integration_id' => '12',
+            'sympl_integration_id' => '56', 'apple_pay_integration_id' => '76',
+        ]]);
+        (new PaymobGateway)->createIntent($gateway, [
+            'amount' => '3.00', 'currency' => 'EGP', 'billing_data' => [], 'order_reference' => 'TEST-1', 'apple_pay' => true,
+        ]);
+        Http::assertSent(fn ($request) => $request['payment_methods'] === [76] && ! isset($request['card_tokens']));
+    }
+
     public function test_saved_card_inquiry_returns_only_cards_matching_the_previous_provider_order(): void
     {
-        $http = Http::class;
-        $http::preventStrayRequests();
-        $http::fake([
-            '*/api/auth/tokens' => $http::response(['token' => 'auth-fixture']),
-            '*/order_card_tokens' => $http::response([
+        Http::preventStrayRequests();
+        Http::fake([
+            '*/api/auth/tokens' => Http::response(['token' => 'auth-fixture']),
+            '*/order_card_tokens' => Http::response([
                 ['type' => 'TOKEN', 'obj' => ['order_id' => '80', 'token' => 'card-fixture']],
                 ['type' => 'TOKEN', 'obj' => ['order_id' => '50', 'token' => 'other-fixture']],
             ]),
-            '*/v1/intention/' => $http::response(['intention_order_id' => 81, 'client_secret' => 'fixture']),
+            '*/v1/intention/' => Http::response(['intention_order_id' => 81, 'client_secret' => 'fixture']),
         ]);
         $gateway = new PaymentGateway(['config' => ['api_key' => 'fixture', 'integration_id' => '12',
             'public_key' => 'fixture-public', 'secret_key' => 'fixture-secret']]);
@@ -55,7 +68,7 @@ class GatewayCredentialSecurityTest extends TestCase
             'amount' => '2.00', 'currency' => 'EGP', 'billing_data' => [], 'order_reference' => 'TEST-2',
             'previous_provider_order' => '80',
         ]);
-        $http::assertSent(fn ($request) => str_ends_with($request->url(), '/v1/intention/')
+        Http::assertSent(fn ($request) => str_ends_with($request->url(), '/v1/intention/')
             && $request['card_tokens'] === ['card-fixture']);
     }
 

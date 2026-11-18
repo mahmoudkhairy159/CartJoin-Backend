@@ -20,7 +20,8 @@ final class ExportJob extends Model
 
     protected $casts = [
         'status' => IntegerEnumName::class.':'.ExportJobStatus::class,
-        'expires_at' => 'datetime'];
+        'expires_at' => 'datetime',
+    ];
 
     public function actor(): MorphTo
     {

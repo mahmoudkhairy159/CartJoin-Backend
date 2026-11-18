@@ -23,7 +23,7 @@ trait ValidatesPromotionPayloads
                     continue;
                 }
                 $valid = match (PromotionConditionKind::fromWire($type)) {
-                    PromotionConditionKind::Product => $this->validIds($payload['product_ids'] ?? [$payload['product_id'] ?? null]),
+                    PromotionConditionKind::Product => $this->validProductTargets($payload),
                     PromotionConditionKind::CategoryIn => $this->validIds($payload['categories'] ?? []),
                     PromotionConditionKind::CartTotalAbove => PromotionRewardKind::Fixed->discountValue(['amount' => $payload['threshold'] ?? $payload['amount'] ?? null]) !== null,
                     default => true,
@@ -44,6 +44,16 @@ trait ValidatesPromotionPayloads
                 }
             }
         }];
+    }
+
+    private function validProductTargets(array $payload): bool
+    {
+        $single = array_key_exists('product_id', $payload);
+        $many = array_key_exists('product_ids', $payload);
+
+        return ($single || $many)
+            && (! $single || $this->validIds([$payload['product_id']]))
+            && (! $many || $this->validIds($payload['product_ids']));
     }
 
     private function validIds(mixed $ids): bool

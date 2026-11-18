@@ -115,9 +115,7 @@ class VendorShipmentControllerTest extends TestCase
 
     // ─── Authentication gate ───────────────────────────────────────────────
 
-    /**
-     * @dataProvider fiveRoutesProvider
-     */
+    #[\PHPUnit\Framework\Attributes\DataProvider('fiveRoutesProvider')]
     public function test_unauthenticated_request_returns_401_on_all_five_routes(string $method, string $uriTemplate): void
     {
         $uri = str_replace('{id}', '1', $uriTemplate);

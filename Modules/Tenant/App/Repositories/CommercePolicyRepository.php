@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Tenant\App\Repositories;
 
+use Modules\Order\App\Enums\OrderStatusCode;
 use App\Exceptions\Tenancy\TenantNotResolvable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
@@ -42,7 +43,7 @@ final class CommercePolicyRepository extends BaseRepository
         return array_filter([
             'approved_vendors' => DB::table('tenant_vendors')->where('tenant_id', $tenantId)->where('status', 2)->count(),
             'active_vendor_products' => DB::table('products')->where('tenant_id', $tenantId)->whereNotNull('vendor_id')->where('status', 2)->count(),
-            'open_vendor_orders' => DB::table('orders')->where('tenant_id', $tenantId)->whereNotNull('vendor_id')->whereNotIn('status', ['delivered', 'cancelled'])->count(),
+            'open_vendor_orders' => DB::table('orders')->where('tenant_id', $tenantId)->whereNotNull('vendor_id')->whereNotIn('status', [OrderStatusCode::DELIVERED->value, OrderStatusCode::CANCELLED->value])->count(),
             'vendor_return_windows' => $this->returnWindowExposure($tenantId),
             'open_vendor_returns' => DB::table('return_requests as rr')->join('orders as o', 'o.id', '=', 'rr.order_id')
                 ->where('rr.tenant_id', $tenantId)->where('o.tenant_id', $tenantId)->whereNotNull('o.vendor_id')->whereIn('rr.status', [1, 2, 4, 5])->count(),
@@ -57,7 +58,7 @@ final class CommercePolicyRepository extends BaseRepository
     private function returnWindowExposure(int $tenantId): int
     {
         $days = (int) ($this->model->newQuery()->where('tenant_id', $tenantId)->value('return_window_days') ?? config('orderreturn.return_window_days', 14));
-        $delivered = DB::table('orders as exposure_order')->where('exposure_order.tenant_id', $tenantId)->whereNotNull('exposure_order.vendor_id')->where('exposure_order.status', 'delivered')
+        $delivered = DB::table('orders as exposure_order')->where('exposure_order.tenant_id', $tenantId)->whereNotNull('exposure_order.vendor_id')->where('exposure_order.status', OrderStatusCode::DELIVERED->value)
             ->select('exposure_order.updated_at')
             ->selectSub(fn ($q) => $q->from('shipments')->selectRaw('MAX(delivered_at)')->whereColumn('order_id', 'exposure_order.id')->where('tenant_id', $tenantId)->where('status', 6), 'shipment_delivery')
             ->selectSub(fn ($q) => $q->from('order_status_history')->selectRaw('MAX(created_at)')->whereColumn('order_id', 'exposure_order.id')->where('tenant_id', $tenantId)->where('to_status', 'delivered'), 'history_delivery');

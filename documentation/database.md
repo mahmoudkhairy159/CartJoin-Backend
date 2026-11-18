@@ -1,5 +1,21 @@
 ﻿# Database
 
+### Order and payment storage codes
+
+The November 2026 migrations convert these columns to unsigned tiny integers. Names below are the public API values, in order from code 1. The original Order status-history rows keep their string receipts. Gateway snapshots on payments and payment intents also keep their provider names.
+
+| Columns | Wire names, starting at code 1 |
+| --- | --- |
+| `orders.status` | pending, confirmed, processing, shipped, delivered, cancelled, refund_requested, refunded |
+| `orders.payment_status`, `payments.status` | pending, awaiting_confirmation, pending_approval, paid, failed, refunded, partial_refund |
+| `orders.shipping_status` | pending, processing, shipped, delivered, returned |
+| `order_addresses.type` | shipping, billing |
+| `payment_gateways.provider` | cod, bank_transfer, paymob |
+| `payment_intents.status` | pending, requires_action, processing, succeeded, failed, cancelled |
+
+Each migration maps named values through text before changing the SQL type. Verify index preservation and parent-child counts when upgrading a populated database. Rollback restores the original wire names and defaults.
+
+
 ## Shared-database tenancy enforcement
 
 `tenants.id` remains the integer tenant key; no package-owned tenant or domain

@@ -9,6 +9,10 @@
 **Route files**: `admin-api.php`, `tenant-api.php`, `user-api.php`
 **Priority**: P1 — needed before Cart and Checkout can apply discounts
 
+## Status and type storage
+
+Coupon type stores 1 for percentage, 2 for fixed and 3 for free shipping. The model, list filters, API resources and pricing service continue to use `percentage`, `fixed` and `free_shipping` as wire names.
+
 ## Responsibility
 
 Manages tenant-scoped coupon codes: creation, eligibility rule definition,
@@ -129,7 +133,7 @@ re-runs the full eligibility check.
 | `id` | bigint unsigned | PK |
 | `tenant_id` | bigint unsigned | FK → tenants, cascade |
 | `code` | varchar | — |
-| `type` | enum(percentage, fixed, free_shipping) | default `percentage` |
+| `type` | unsigned tinyint | 1 percentage (default), 2 fixed, 3 free_shipping |
 | `value` | decimal(10,2) | default `0` |
 | `min_order_amount` | decimal(10,2) | nullable |
 | `max_discount_amount` | decimal(10,2) | nullable |

@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Modules\Reports\App\Services\Generators;
 
+use Modules\Order\App\Enums\PaymentStatusCode;
+use Modules\Order\App\Enums\OrderStatusCode;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
@@ -19,7 +21,7 @@ class DatabaseReportGenerator implements ReportGeneratorInterface
      * reported separately from the refund ledger, so partially/fully refunded
      * orders still count toward gross.
      */
-    private const CAPTURED_PAYMENT_STATUSES = ['paid', 'partial_refund', 'refunded'];
+    private const CAPTURED_PAYMENT_STATUSES = [PaymentStatusCode::PAID->value, PaymentStatusCode::PARTIAL_REFUND->value, PaymentStatusCode::REFUNDED->value];
 
     // A null tenant is intentional only for the permission-gated platform
     // report surface; tenant and vendor callers always supply tenant_id.
@@ -100,7 +102,7 @@ class DatabaseReportGenerator implements ReportGeneratorInterface
         $this->scopeTenant($query, 'o.tenant_id', $tenantId);
         $this->scopeVendorOrders($query, 'o.id', $vendorId);
 
-        $byStatus = $query->select('o.status', DB::raw('COUNT(o.id) AS total'))->groupBy('o.status')->pluck('total', 'o.status')->map(static fn ($total): int => (int) $total)->all();
+        $byStatus = $query->select('o.status', DB::raw('COUNT(o.id) AS total'))->groupBy('o.status')->pluck('total', 'o.status')->mapWithKeys(static fn ($total, $code): array => [OrderStatusCode::from((int) $code)->wireName() => (int) $total])->all();
 
         return ['order_count' => array_sum($byStatus), 'by_status' => $byStatus];
     }
@@ -145,7 +147,7 @@ class DatabaseReportGenerator implements ReportGeneratorInterface
         $this->scopeTenant($query, 'tenant_id', $tenantId);
         $this->scopeVendorPayments($query, $vendorId);
 
-        return ['by_status' => (clone $query)->select('status', DB::raw('COUNT(*) as total'))->groupBy('status')->pluck('total', 'status')->all(), 'by_provider' => (clone $query)->select('provider', DB::raw('COUNT(*) as total'))->groupBy('provider')->pluck('total', 'provider')->all()];
+        return ['by_status' => (clone $query)->select('status', DB::raw('COUNT(*) as total'))->groupBy('status')->pluck('total', 'status')->mapWithKeys(static fn ($total, $code): array => [PaymentStatusCode::from((int) $code)->wireName() => (int) $total])->all(), 'by_provider' => (clone $query)->select('provider', DB::raw('COUNT(*) as total'))->groupBy('provider')->pluck('total', 'provider')->all()];
     }
 
     private function shipping(?int $tenantId, ?int $vendorId, string $start, string $end): array

@@ -91,6 +91,28 @@ class ProductVariant extends Model implements TranslatableContract
         return $this->belongsTo(ProductImage::class, 'image_id');
     }
 
+    /** Require every selected attribute, price bound and stock constraint on the same sellable variant. */
+    public function scopeMatchingShopOptions(\Illuminate\Database\Eloquent\Builder $query, array $filters): \Illuminate\Database\Eloquent\Builder
+    {
+        $query->where('is_active', 1)->where('price', '>', 0);
+        foreach (['minPrice' => '>=', 'maxPrice' => '<='] as $key => $operator) {
+            if (isset($filters[$key]) && is_numeric($filters[$key])) {
+                $query->where('price', $operator, $filters[$key]);
+            }
+        }
+        if (! empty($filters['attributeValueId'])) {
+            $query->whereHas('attributeValues', fn ($attributes) => $attributes->whereKey((int) $filters['attributeValueId']));
+        }
+        if (filter_var($filters['inStock'] ?? false, FILTER_VALIDATE_BOOLEAN)) {
+            $balances = \Modules\Inventory\App\Models\InventoryBalance::query()->atCheckoutLocation()
+                ->whereColumn('inventory_balances.tenant_id', 'product_variants.tenant_id')
+                ->whereColumn('on_hand', '>', 'reserved')->select('variant_id');
+            $query->whereIn('product_variants.id', $balances);
+        }
+
+        return $query;
+    }
+
     /**
      * The attribute values that define this variant
      * (e.g. Size=M, Color=Red) via the product_variant_attributes pivot.

@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Modules\Dashboard\Tests\Feature;
 
+use Modules\Order\App\Enums\PaymentStatusCode;
+use Modules\Order\App\Enums\OrderStatusCode;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Modules\Dashboard\App\Repositories\DashboardRepository;
@@ -180,6 +182,8 @@ final class VendorDashboardCompositeWidgetsTest extends TestCase
             ['id', 'order_number', 'status', 'payment_status', 'grand_total', 'customer', 'created_at'],
             array_keys($items[0]),
         );
+        $this->assertSame('pending', $items[0]['status']);
+        $this->assertSame('paid', $items[0]['payment_status']);
         $this->assertSame($second, $items[0]['id']);
         $this->assertSame($first, $items[1]['id']);
         $this->assertSame('20.00', $items[0]['grand_total']);
@@ -279,9 +283,9 @@ final class VendorDashboardCompositeWidgetsTest extends TestCase
             'vendor_id' => $vendorId,
             'user_id' => null,
             'order_number' => 'ORD-'.uniqid(),
-            'status' => $status,
+            'status' => OrderStatusCode::fromWire($status)->value,
             'currency_id' => $this->currencyId,
-            'payment_status' => 'paid',
+            'payment_status' => PaymentStatusCode::PAID->value,
             'subtotal' => $total,
             'grand_total' => $total,
             'payable_total' => $total,

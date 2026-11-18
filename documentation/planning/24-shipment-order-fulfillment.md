@@ -4,10 +4,13 @@ Status: implementation in progress after source audit, 18 November 2026.
 The schema and [packing APIs](../modules/shipping-packing.md) now implement
 quantity allocation, explicit confirmation, reopen/void decisions, scoped
 permissions, replay/fingerprint protection and immutable receipts. Shipping and
-ShippingProvider regression125/412 passes; combined Order/Invoice/FlashSale98/304
-passes. The additive packing migration is applied to local MySQL and preview
-SQLite, preserving existing order/item/parcel counts. Trusted carrier evidence,
-Order integration, dashboard controls and bilingual guides/media remain work.
+ShippingProvider regression128 tests/426 assertions passes for the current
+checkpoint. The additive packing migration is applied to local MySQL and preview
+SQLite, preserving existing order/item/parcel counts. Tenant/vendor packing
+workspaces and read-only platform oversight are implemented with EN/AR guides,
+an interactive four-step tour and localized32-second screenshot clips. Trusted
+carrier/manual provenance, Order integration and customer partial-fulfillment
+presentation remain required work.
 Product review is delivered. Existing orders and shipments must be preserved.
 
 ## Verified source gaps

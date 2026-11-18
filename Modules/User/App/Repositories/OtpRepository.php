@@ -125,9 +125,11 @@ class OtpRepository extends BaseRepository
         $otp->increment('attempts');
     }
 
-    public function consume(OTP $otp): void
+    public function consume(OTP $otp): bool
     {
-        $otp->update(['consumed_at' => now()]);
+        return $this->model->newQuery()->whereKey($otp->id)->whereNull('consumed_at')
+            ->where('expires_at', '>', now())->whereColumn('attempts', '<', 'max_attempts')
+            ->update(['consumed_at' => now()]) === 1;
     }
 
     public function deleteAllByUserId(int $userId): void

@@ -1,5 +1,7 @@
 # Payment Module
 
+Gateway configuration provider, payment status and payment-intent status use one-based unsigned tiny integers in storage. The provider recorded on a payment or intent remains its historical string identifier. Requests, hosted callbacks, API status fields and reporting groups retain their existing wire names.
+
 > **Project Context Note:** This project is a Laravel Modular Monolith Multitenancy E-commerce Marketplace using a Single Shared Database. Vendor admins have their own guard and can manage only their assigned vendor and tenant data. Vendors and vendor admins can belong to multiple tenants. All architecture, workflows, permissions, and module planning must respect these relationships and enforce strict tenant isolation.
 
 > **Status:** Implemented — gateway configuration (COD, bank transfer, Paymob), invoice-based payment initiation, webhook-driven state transitions, idempotent event processing, manual capture (approve/reject/proof upload), zero-total settlement via `system_credit`, and the four-surface API (admin/tenant/user/webhook) are built. Vendor surface is **not** wired (no vendor routes/controllers). See the [Module Status Matrix](../README.md#module-status-matrix).
@@ -128,7 +130,7 @@ below.
 
 ## 7. Enums & State Machines
 
-All enums are **string-backed** PHP 8.1 enums in `App/Enums/`, each with the
+The public enums are **string-backed** PHP 8.1 enums in `App/Enums/`, each with the
 standard helper set (`getValues`, `getNames`, `toArray`, `isValidValue`,
 `isValidName`, `label()`, plus `values()`/`labels()` aliases).
 
@@ -665,7 +667,7 @@ through `RefundService`).
 |---|---|---|
 | `id` | bigint unsigned | PK |
 | `tenant_id` | bigint unsigned | FK → tenants, cascade |
-| `provider` | enum(`cod`,`bank_transfer`,`paymob`) | default `cod`; mirrors the selectable driver set. `system_credit` is **not** in this enum — it is never stored as a configurable gateway row. |
+| `provider` | unsigned tinyint | default 1 (`cod`). Configurable providers are COD, bank transfer and Paymob. |
 | `label` | varchar | — |
 | `is_active` | tinyint | default `1` |
 | `config` | text | nullable; **encrypted** credentials (Laravel `Crypt::encryptString`) |
@@ -688,7 +690,7 @@ Unique: `(tenant_id, provider)`. Indexes: `INDEX(tenant_id, is_active)`.
 | `provider_intent_id` | varchar | nullable |
 | `amount` | **decimal(12,2)** | — |
 | `currency_id` | bigint unsigned | FK → currencies, restrict |
-| `status` | enum(`pending`,`requires_action`,`processing`,`succeeded`,`failed`,`cancelled`) | default `pending` |
+| `status` | unsigned tinyint | default 1 (`pending`) |
 | `client_secret_reference` | varchar | nullable |
 | `metadata` | json | nullable |
 | `expires_at` | timestamp | nullable |
@@ -712,7 +714,7 @@ Indexes: `INDEX(tenant_id, order_id)`, `INDEX(tenant_id, invoice_id)`,
 | `provider_transaction_id` | varchar | nullable — manual gateways and zero-total settlements have no provider reference |
 | `amount` | **decimal(12,2)** | cast `decimal:2`; the single externally-collected amount (tender slices already removed) |
 | `currency_id` | bigint unsigned | FK → currencies, restrict |
-| `status` | enum(`pending`,`awaiting_confirmation`,`pending_approval`,`paid`,`failed`,`refunded`,`partial_refund`) | default `pending` |
+| `status` | unsigned tinyint | default 1 (`pending`) |
 | `paid_at` | timestamp | nullable |
 | `metadata` | json | nullable (rejection reason/actor, `settled_by`, redirect metadata) |
 | `refunded_amount` | **decimal(12,2)** | default `0`; denormalized cache of succeeded refunds against this payment (across all sibling orders) |
@@ -923,3 +925,5 @@ Customer credit-note listings now include the owning invoice number and currency
 ### Returning customers on hosted checkout
 
 A tenant can enable card-only Unified Checkout with its public and secret keys, or add eligible hosted methods. On a repeat purchase CartJoin looks up the most recent paid hosted order for the same tenant, customer and Paymob merchant key. It queries Paymob for cards the buyer chose to save on that order. Up to three returned tokens are sent only to the next payment intention. If the inquiry is unavailable the buyer can still enter a card. CartJoin stores neither card numbers nor reusable tokens. A token callback has no financial effect. Merchant enrollment and a provider sandbox transaction still need verification. [Paymob saved-card checkout](https://developers.paymob.com/paymob-docs/developers/pay-with-saved-cards/cit) · [Card token inquiry](https://developers.paymob.com/paymob-docs/developers/transaction-inquiry-apis/card-token-inquiry)
+
+An eligible signed-in storefront can send `payment_method=paymob_apple_pay` after selecting a delivery quote. The server checks the tenant’s active Paymob enrollment and sends only its Apple Pay integration ID to Unified Checkout. The buyer confirms the final amount before redirection. The invoice and ledger retain the provider `paymob`.

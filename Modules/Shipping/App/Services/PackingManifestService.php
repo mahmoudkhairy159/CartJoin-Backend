@@ -353,6 +353,13 @@ final class PackingManifestService implements PackingManifestServiceInterface
             'can_seal' => $write && ! $sealed && ! $legacy && $ready === [],
             'can_reopen' => $write && $sealed && ! $this->hasHandoff($parcels),
             'can_void' => $write && ! $sealed && $this->container->bound(CarrierBookingEvidenceInterface::class),
+            'can_create_parcel' => ! $sealed && $this->eligibleOrder($context, $order)
+                && in_array($order->status, [OrderStatus::CONFIRMED, OrderStatus::PROCESSING], true)
+                && match ($context->type) {
+                    FulfillmentActorType::TENANT => $actor->hasPermission('shipments.create'),
+                    FulfillmentActorType::VENDOR => $actor->hasPermission('vendor.shipments.create'),
+                    default => false,
+                },
             'events' => $events->reverse()->values()->map(fn ($event) => $this->event($event))->all(),
             'history_before_id' => $events->count() === 100 ? (int) $events->last()->id : null];
     }

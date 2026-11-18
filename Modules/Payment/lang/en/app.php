@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 return [
+    'apple-pay-unavailable' => 'Apple Pay is unavailable for this store.',
     'missing-gateway-config' => 'Required gateway configuration keys are missing: :keys.',
     'integration-id-invalid' => 'Enter a positive Paymob integration ID.',
     'test' => [

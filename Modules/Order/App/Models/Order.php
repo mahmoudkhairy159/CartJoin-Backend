@@ -4,6 +4,10 @@ declare(strict_types=1);
 
 namespace Modules\Order\App\Models;
 
+use Modules\Core\App\Casts\IntegerEnumName;
+use Modules\Order\App\Enums\OrderStatusCode;
+use Modules\Order\App\Enums\PaymentStatusCode;
+use Modules\Order\App\Enums\ShippingStatusCode;
 use App\Models\Concerns\BelongsToCurrentTenant;
 use App\Models\Concerns\ImmutableTenantAssignment;
 use EloquentFilter\Filterable;
@@ -60,9 +64,9 @@ class Order extends Model
     ];
 
     protected $casts = [
-        'status' => OrderStatus::class,
-        'payment_status' => PaymentStatus::class,
-        'shipping_status' => ShippingStatus::class,
+        'status' => IntegerEnumName::class.':'.OrderStatusCode::class.','.OrderStatus::class,
+        'payment_status' => IntegerEnumName::class.':'.PaymentStatusCode::class.','.PaymentStatus::class,
+        'shipping_status' => IntegerEnumName::class.':'.ShippingStatusCode::class.','.ShippingStatus::class,
         'subtotal' => 'decimal:2',
         'discount_total' => 'decimal:2',
         'coupon_discount' => 'decimal:2',

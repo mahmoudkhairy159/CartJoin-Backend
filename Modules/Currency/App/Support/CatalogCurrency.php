@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Modules\Storefront\App\Support;
+namespace Modules\Currency\App\Support;
 
 use Illuminate\Support\Collection;
 use Modules\Currency\App\Contracts\CurrencyServiceInterface;
@@ -56,6 +56,12 @@ final readonly class CatalogCurrency
         }
         if (isset($bundle['product'])) {
             $bundle['product'] = $this->present($bundle['product']);
+            if (isset($bundle['seo']['json_ld']['offers']['price'])) {
+                $offer = &$bundle['seo']['json_ld']['offers'];
+                $offer['price'] = $this->price($offer['price']);
+                $offer['priceCurrency'] = $this->code;
+                unset($offer);
+            }
         }
         if (isset($bundle['variants'])) {
             $bundle['currency'] = $this->code;

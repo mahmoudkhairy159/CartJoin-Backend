@@ -10,6 +10,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Modules\Order\App\Contracts\OrderServiceInterface;
 use Modules\Order\App\Enums\OrderStatus;
+use Modules\Order\App\Enums\OrderStatusCode;
 use Modules\Order\App\Exceptions\InvalidOrderStatusTransitionException;
 use Modules\Order\App\Models\Order;
 use Modules\TenantAdmin\App\Models\TenantAdmin;
@@ -35,16 +36,16 @@ final class OrderMySqlLockTest extends TestCase
             $table->engine = 'InnoDB';
             $table->id();
             $table->unsignedBigInteger('tenant_id');
-            $table->string('status');
+            $table->unsignedTinyInteger('status');
         });
 
         try {
             DB::setDefaultConnection('order_reader');
             DB::statement('SET SESSION innodb_lock_wait_timeout = 1');
-            $writer->table('orders')->insert(['id' => 1, 'tenant_id' => 1, 'status' => 'pending']);
+            $writer->table('orders')->insert(['id' => 1, 'tenant_id' => 1, 'status' => OrderStatusCode::PENDING->value]);
             $stale = Order::query()->findOrFail(1);
             $writer->beginTransaction();
-            $writer->table('orders')->where('id', 1)->update(['status' => 'cancelled']);
+            $writer->table('orders')->where('id', 1)->update(['status' => OrderStatusCode::CANCELLED->value]);
             $orders = app(OrderServiceInterface::class);
 
             try {

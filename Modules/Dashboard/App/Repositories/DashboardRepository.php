@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Modules\Dashboard\App\Repositories;
 
+use Modules\Order\App\Enums\PaymentStatusCode;
+use Modules\Order\App\Enums\OrderStatusCode;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -29,9 +31,9 @@ class DashboardRepository extends CustomBaseRepository
         $from = $this->periodStart($period);
 
         return [
-            'revenue' => $this->money(DB::table('payments')->where('tenant_id', $tenantId)->where('status', 'paid')->where('paid_at', '>=', $from)->sum('amount')),
+            'revenue' => $this->money(DB::table('payments')->where('tenant_id', $tenantId)->where('status', PaymentStatusCode::PAID->value)->where('paid_at', '>=', $from)->sum('amount')),
             'orders' => DB::table('orders')->where('tenant_id', $tenantId)->where('created_at', '>=', $from)->count(),
-            'open_orders' => DB::table('orders')->where('tenant_id', $tenantId)->whereIn('status', ['pending', 'confirmed', 'processing'])->count(),
+            'open_orders' => DB::table('orders')->where('tenant_id', $tenantId)->whereIn('status', [OrderStatusCode::PENDING->value, OrderStatusCode::CONFIRMED->value, OrderStatusCode::PROCESSING->value])->count(),
             'low_stock' => DB::table('inventory_balances')->where('tenant_id', $tenantId)->whereNotNull('low_stock_threshold')->whereRaw('(on_hand - reserved) <= low_stock_threshold')->count(),
             'products' => DB::table('products')->where('tenant_id', $tenantId)->count(),
             'open_support_tickets' => DB::table('support_tickets')->where('tenant_id', $tenantId)->whereIn('status', [1, 2])->count(),
@@ -74,9 +76,9 @@ class DashboardRepository extends CustomBaseRepository
         $from = $this->periodStart($period);
 
         $paidOrders = DB::table('orders')->where('tenant_id', $tenantId)
-            ->where('payment_status', 'paid')->where('created_at', '>=', $from)->count();
+            ->where('payment_status', PaymentStatusCode::PAID->value)->where('created_at', '>=', $from)->count();
         $paidRevenue = $this->money(DB::table('payments')->where('tenant_id', $tenantId)
-            ->where('status', 'paid')->where('paid_at', '>=', $from)->sum('amount'));
+            ->where('status', PaymentStatusCode::PAID->value)->where('paid_at', '>=', $from)->sum('amount'));
 
         return array_merge($this->tenantMetrics($tenantId, $period), [
             'paid_orders' => $paidOrders,
@@ -88,7 +90,7 @@ class DashboardRepository extends CustomBaseRepository
             'customers' => DB::table('tenant_customers')->where('tenant_id', $tenantId)->count(),
             'first_registration_customers' => DB::table('users')->where('tenant_id', $tenantId)->where('is_guest', 0)->count(),
             'failed_payments' => DB::table('payments')->where('tenant_id', $tenantId)
-                ->where('status', 'failed')->where('created_at', '>=', $from)->count(),
+                ->where('status', PaymentStatusCode::FAILED->value)->where('created_at', '>=', $from)->count(),
             'pending_returns' => DB::table('return_requests')->where('tenant_id', $tenantId)
                 ->where('status', 1)->count(),
         ]);
@@ -110,7 +112,7 @@ class DashboardRepository extends CustomBaseRepository
 
         $revenue = DB::table('payments')
             ->selectRaw($this->bucketExpression('paid_at', $hourly).' as bucket, SUM(amount) as revenue')
-            ->where('tenant_id', $tenantId)->where('status', 'paid')->where('paid_at', '>=', $from)
+            ->where('tenant_id', $tenantId)->where('status', PaymentStatusCode::PAID->value)->where('paid_at', '>=', $from)
             ->groupBy('bucket')->pluck('revenue', 'bucket');
 
         $orders = DB::table('orders')
@@ -147,7 +149,7 @@ class DashboardRepository extends CustomBaseRepository
             ->where('created_at', '>=', $this->periodStart($period))
             ->groupBy('status')->orderByDesc('total')
             ->get()
-            ->map(fn ($row): array => ['status' => (string) $row->status, 'count' => (int) $row->total])
+            ->map(fn ($row): array => ['status' => OrderStatusCode::from((int) $row->status)->wireName(), 'count' => (int) $row->total])
             ->all();
     }
 
@@ -164,7 +166,7 @@ class DashboardRepository extends CustomBaseRepository
             ->selectRaw('oi.product_id, oi.product_name, oi.sku, SUM(oi.quantity) as quantity, SUM(oi.line_total) as revenue')
             ->where('oi.tenant_id', $tenantId)
             ->where('o.created_at', '>=', $this->periodStart($period))
-            ->whereNotIn('o.status', ['cancelled', 'refunded'])
+            ->whereNotIn('o.status', [OrderStatusCode::CANCELLED->value, OrderStatusCode::REFUNDED->value])
             ->groupBy('oi.product_id', 'oi.product_name', 'oi.sku')
             ->orderByDesc('quantity')
             ->limit(5)
@@ -195,8 +197,8 @@ class DashboardRepository extends CustomBaseRepository
             ->map(fn ($row): array => [
                 'id' => (int) $row->id,
                 'order_number' => (string) $row->order_number,
-                'status' => (string) $row->status,
-                'payment_status' => (string) $row->payment_status,
+                'status' => OrderStatusCode::from((int) $row->status)->wireName(),
+                'payment_status' => PaymentStatusCode::from((int) $row->payment_status)->wireName(),
                 'grand_total' => $this->money($row->grand_total),
                 'customer_name' => $row->customer_name === null ? null : (string) $row->customer_name,
                 'created_at' => (string) $row->created_at,
@@ -246,8 +248,8 @@ class DashboardRepository extends CustomBaseRepository
         })->where('oi.tenant_id', $tenantId)->where('p.vendor_id', $vendorId);
 
         return [
-            'sales' => $this->money((clone $lines)->where('o.payment_status', 'paid')->where('o.created_at', '>=', $from)->sum('oi.line_total')),
-            'open_orders' => (clone $lines)->whereIn('o.status', ['pending', 'confirmed', 'processing'])->distinct()->count('o.id'),
+            'sales' => $this->money((clone $lines)->where('o.payment_status', PaymentStatusCode::PAID->value)->where('o.created_at', '>=', $from)->sum('oi.line_total')),
+            'open_orders' => (clone $lines)->whereIn('o.status', [OrderStatusCode::PENDING->value, OrderStatusCode::CONFIRMED->value, OrderStatusCode::PROCESSING->value])->distinct()->count('o.id'),
             'low_stock' => DB::table('inventory_balances as ib')->join('product_variants as pv', 'pv.id', '=', 'ib.variant_id')->join('products as p', 'p.id', '=', 'pv.product_id')->where('ib.tenant_id', $tenantId)->where('p.tenant_id', $tenantId)->where('p.vendor_id', $vendorId)->whereNotNull('ib.low_stock_threshold')->whereRaw('(ib.on_hand - ib.reserved) <= ib.low_stock_threshold')->count(),
             'product_review' => DB::table('products')->where('tenant_id', $tenantId)->where('vendor_id', $vendorId)->where('status', 5)->count(),
         ];
@@ -296,7 +298,7 @@ class DashboardRepository extends CustomBaseRepository
 
         $revenue = $base()
             ->selectRaw($this->bucketExpression('o.created_at', $hourly).' as bucket, SUM(oi.line_total) as revenue')
-            ->where('o.payment_status', 'paid')
+            ->where('o.payment_status', PaymentStatusCode::PAID->value)
             ->groupBy('bucket')
             ->pluck('revenue', 'bucket');
 
@@ -337,7 +339,7 @@ class DashboardRepository extends CustomBaseRepository
             ->get();
 
         return ['items' => $rows->map(fn ($row): array => [
-            'status' => (string) $row->status,
+            'status' => OrderStatusCode::from((int) $row->status)->wireName(),
             'count' => (int) $row->count,
             'amount' => $this->money($row->amount ?? 0),
         ])->values()->all()];
@@ -360,7 +362,7 @@ class DashboardRepository extends CustomBaseRepository
             ->selectRaw('oi.product_id, oi.product_name, oi.sku, SUM(oi.quantity) as quantity, SUM(oi.line_total) as revenue')
             ->where('oi.tenant_id', $tenantId)
             ->where('oi.vendor_id', $vendorId)
-            ->where('o.payment_status', 'paid')
+            ->where('o.payment_status', PaymentStatusCode::PAID->value)
             ->where('o.created_at', '>=', $this->periodStart($period))
             ->groupBy('oi.product_id', 'oi.product_name', 'oi.sku')
             ->orderByDesc('revenue')
@@ -401,8 +403,8 @@ class DashboardRepository extends CustomBaseRepository
         return ['items' => $rows->map(fn ($row): array => [
             'id' => (int) $row->id,
             'order_number' => $row->order_number === null ? null : (string) $row->order_number,
-            'status' => (string) $row->status,
-            'payment_status' => (string) $row->payment_status,
+            'status' => OrderStatusCode::from((int) $row->status)->wireName(),
+            'payment_status' => PaymentStatusCode::from((int) $row->payment_status)->wireName(),
             'grand_total' => $this->money($row->grand_total ?? 0),
             'customer' => $row->customer === null ? null : (string) $row->customer,
             'created_at' => $row->created_at ? Carbon::parse($row->created_at)->toIso8601String() : null,
@@ -468,13 +470,13 @@ class DashboardRepository extends CustomBaseRepository
         $scope = $this->tenantScope($tenantId);
 
         return [
-            'revenue' => $this->money(DB::table('payments')->tap($scope)->where('status', 'paid')->where('paid_at', '>=', $from)->sum('amount')),
+            'revenue' => $this->money(DB::table('payments')->tap($scope)->where('status', PaymentStatusCode::PAID->value)->where('paid_at', '>=', $from)->sum('amount')),
             'orders' => DB::table('orders')->tap($scope)->where('created_at', '>=', $from)->count(),
             'tenants' => DB::table('tenants')->when($tenantId, fn ($q, $id) => $q->where('id', $id))->count(),
             'vendors' => $tenantId === null
                 ? DB::table('vendors')->count()
                 : DB::table('tenant_vendors')->where('tenant_id', $tenantId)->distinct()->count('vendor_id'),
-            'failed_payments' => DB::table('payments')->tap($scope)->where('status', 'failed')->where('created_at', '>=', $from)->count(),
+            'failed_payments' => DB::table('payments')->tap($scope)->where('status', PaymentStatusCode::FAILED->value)->where('created_at', '>=', $from)->count(),
             'pending_vendor_approvals' => DB::table('tenant_vendors')->tap($scope)->where('status', 1)->count(),
             'open_support_tickets' => DB::table('support_tickets')->tap($scope)->whereIn('status', [1, 2])->count(),
         ];
@@ -508,7 +510,7 @@ class DashboardRepository extends CustomBaseRepository
         $revenue = DB::table('payments')
             ->selectRaw($this->bucketExpression('paid_at', $hourly).' as bucket, SUM(amount) as revenue')
             ->tap($this->tenantScope($tenantId))
-            ->where('status', 'paid')
+            ->where('status', PaymentStatusCode::PAID->value)
             ->where('paid_at', '>=', $from)
             ->groupBy('bucket')
             ->pluck('revenue', 'bucket');
@@ -540,7 +542,7 @@ class DashboardRepository extends CustomBaseRepository
             ->orderByDesc('count')
             ->get();
 
-        return ['items' => $rows->map(fn ($row): array => ['status' => (string) $row->status, 'count' => (int) $row->count])->values()->all()];
+        return ['items' => $rows->map(fn ($row): array => ['status' => OrderStatusCode::from((int) $row->status)->wireName(), 'count' => (int) $row->count])->values()->all()];
     }
 
     /** Payments created in the period, grouped by status, with the money per bucket. */
@@ -555,7 +557,7 @@ class DashboardRepository extends CustomBaseRepository
             ->get();
 
         return ['items' => $rows->map(fn ($row): array => [
-            'status' => (string) $row->status,
+            'status' => PaymentStatusCode::from((int) $row->status)->wireName(),
             'count' => (int) $row->count,
             'amount' => $this->money($row->amount ?? 0),
         ])->values()->all()];
@@ -568,7 +570,7 @@ class DashboardRepository extends CustomBaseRepository
         $rows = DB::table('payments')
             ->selectRaw('tenant_id, SUM(amount) as revenue, COUNT(*) as payments')
             ->tap($this->tenantScope($tenantId))
-            ->where('status', 'paid')
+            ->where('status', PaymentStatusCode::PAID->value)
             ->where('paid_at', '>=', $from)
             ->groupBy('tenant_id')
             ->orderByDesc('revenue')
@@ -599,7 +601,7 @@ class DashboardRepository extends CustomBaseRepository
             ->selectRaw('vendor_id, SUM(grand_total) as revenue, COUNT(*) as orders')
             ->tap($this->tenantScope($tenantId))
             ->whereNotNull('vendor_id')
-            ->where('payment_status', 'paid')
+            ->where('payment_status', PaymentStatusCode::PAID->value)
             ->where('created_at', '>=', $this->periodStart($period))
             ->groupBy('vendor_id')
             ->orderByDesc('revenue')
@@ -637,8 +639,8 @@ class DashboardRepository extends CustomBaseRepository
             'tenant' => $names[$row->tenant_id]?->name,
             'vendor_id' => $row->vendor_id === null ? null : (int) $row->vendor_id,
             'customer' => $row->customer,
-            'status' => (string) $row->status,
-            'payment_status' => (string) $row->payment_status,
+            'status' => OrderStatusCode::from((int) $row->status)->wireName(),
+            'payment_status' => PaymentStatusCode::from((int) $row->payment_status)->wireName(),
             'grand_total' => $this->money($row->grand_total ?? 0),
             'created_at' => $row->created_at ? Carbon::parse($row->created_at)->toIso8601String() : null,
         ])->values()->all()];

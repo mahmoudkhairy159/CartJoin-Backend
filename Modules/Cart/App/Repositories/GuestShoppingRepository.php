@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Cart\App\Repositories;
 
+use Modules\Order\App\Enums\OrderAddressTypeCode;
 use Illuminate\Support\Facades\DB;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
 use Modules\Cart\App\Models\Cart;
@@ -23,7 +24,7 @@ class GuestShoppingRepository extends CustomBaseRepository
         return \Modules\Order\App\Models\Order::query()
             ->where('tenant_id', $tenantId)->where('order_number', $number)->where('is_guest_checkout', 1)
             ->whereHas('user', fn ($q) => $q->where('is_guest', 1)->where('is_active', 1)->where('blocked', 0))
-            ->with(['user', 'addresses' => fn ($q) => $q->where('tenant_id', $tenantId)->where('type', 'shipping')])->first();
+            ->with(['user', 'addresses' => fn ($q) => $q->where('tenant_id', $tenantId)->where('type', OrderAddressTypeCode::SHIPPING->value)])->first();
     }
 
     public function shipmentStatuses(int $tenantId, int $orderId): array

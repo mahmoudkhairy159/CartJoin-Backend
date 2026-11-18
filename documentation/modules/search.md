@@ -190,3 +190,12 @@ DB-level `LIKE` search won't scale to very large catalogs — Scout/Meilisearch 
 ## Tenancy Ownership (Feature 077)
 
 Search query logs are `T`; queued logging carries an explicit non-null tenant ID.
+
+### Storefront filters and search provider
+
+The default search provider is the SQL Product filter with translated substring matching and relevance ordering. `minRating`, `attributeValueId`, `vendorId`, category, brand, checkout-location stock and price bounds share the product publication policy. Search analytics continue through the queued query log. A future external index must partition documents and queries by the resolved tenant, remove unpublished and suspended-vendor offers, and recheck visibility in the database before returning results. The running application requires no external search cluster.
+
+
+#### Indexed catalog search on MySQL
+
+After running the Product keyword-index migration, set `SEARCH_KEYWORD_DRIVER=mysql_fulltext` to use InnoDB’s natural-language index over translated names, slugs and descriptions. Exact SKU and product slug matches come first. Subsequent results use the best matching translation, with product ID as a stable tie-breaker. Product visibility, operator approval, tenant and facet filters still apply to the outer product query. Index updates follow translation writes automatically. Short terms and stopwords follow the server's full-text settings. Use the default `like` driver for substring matching or before rolling the migration back. SQLite uses the existing substring filter. The opt-in MySQL fixture exercises the migration, Arabic-capable text schema, rank ordering and tenant/publication constraints. [MySQL natural-language search](https://dev.mysql.com/doc/refman/8.0/en/fulltext-natural-language.html)
