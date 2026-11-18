@@ -74,7 +74,7 @@ final class ProductImportService implements ProductImportServiceInterface
             Excel::import(new ProductImportSheet($tenantId, $override, $context, $job->id), $job->file_path, 's3');
             $this->repository->status($job, 'completed');
         } catch (\Throwable $error) {
-            $this->repository->status($job, 'failed');
+            $this->repository->failed($id, $tenantId);
             throw $error;
         }
         try {

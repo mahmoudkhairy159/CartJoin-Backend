@@ -32,6 +32,7 @@ use Modules\Product\App\Jobs\ImportProductsJob;
 use Modules\Product\App\Models\Product;
 use Modules\Product\App\Models\ProductReviewEvent;
 use Modules\Product\App\Repositories\ProductImportRepository;
+use Modules\Product\App\Services\ProductImportService;
 use Modules\Tenant\App\Models\Tenant;
 use Modules\TenantAdmin\App\Models\TenantAdmin;
 use Modules\TenantAdmin\App\Models\TenantRole;
@@ -551,5 +552,22 @@ final class ProductReviewWorkflowTest extends TestCase
         $byId = collect($items)->keyBy('source_id');
         self::assertSame(ProductReviewAction::SUBMITTED->value, $byId[$this->product->id]['review_action']);
         self::assertNull($byId[$legacy->id]['review_action']);
+    }
+
+    public function test_late_import_authorization_failure_cannot_overwrite_another_delivery_completion(): void
+    {
+        $repository = app(ProductImportRepository::class);
+        $journal = $repository->open(ProductReviewContext::authenticated(), 'private/synthetic-import.csv');
+        $reviews = $this->createMock(ProductReviewServiceInterface::class);
+        $reviews->method('withImportContext')->willReturnCallback(function () use ($journal): void {
+            DB::table('import_jobs')->where('id', $journal->id)->update(['status' => 'completed']);
+            throw new AuthorizationException;
+        });
+        try {
+            (new ProductImportService($repository, $reviews))->run($journal->id, $this->tenant->id);
+            self::fail('The stale worker must stop after authorization fails.');
+        } catch (AuthorizationException) {
+            self::assertSame('completed', $journal->fresh()->status);
+        }
     }
 }
