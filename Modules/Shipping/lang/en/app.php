@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 return [
     'fulfillment' => [
+        'evidence_sources' => ['authenticated_carrier' => 'Authenticated carrier observation', 'store_confirmation' => 'Store confirmation',
+            'vendor_claim' => 'Vendor operational claim', 'legacy' => 'Unknown historical evidence'],
         'result' => 'Packing manifest and recorded decisions.',
         'voided_label' => 'Unused parcel voided',
         'permission' => 'Manage packing quantities and confirmation',

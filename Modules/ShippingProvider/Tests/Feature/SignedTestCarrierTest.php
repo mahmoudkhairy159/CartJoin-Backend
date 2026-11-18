@@ -12,6 +12,9 @@ use Illuminate\Validation\ValidationException;
 use Modules\Order\App\Models\Order;
 use Modules\Shipping\App\Models\Shipment;
 use Modules\Shipping\App\Models\ShipmentEvent;
+use Modules\Shipping\App\Contracts\CarrierObservationInterface;
+use Modules\Shipping\App\Enums\ShipmentEvidenceSource;
+use Modules\Shipping\App\Models\ShipmentFulfillmentEvidence;
 use Modules\ShippingProvider\App\Carriers\TestCarrier;
 use Modules\ShippingProvider\App\Contracts\CarrierInterface;
 use Modules\ShippingProvider\App\Contracts\ShipmentLabelServiceInterface;
@@ -83,6 +86,100 @@ final class SignedTestCarrierTest extends TestCase
         self::assertSame(1, ShippingWebhookReceipt::count());
         self::assertSame(6, $shipment->fresh()->status->value);
         self::assertNotNull($shipment->fresh()->delivered_at);
+        self::assertSame(1, ShipmentFulfillmentEvidence::count());
+        $evidence = ShipmentFulfillmentEvidence::firstOrFail();
+        self::assertSame(ShipmentEvidenceSource::AUTHENTICATED_CARRIER, $evidence->source);
+        self::assertTrue($evidence->is_test);
+        self::assertNull($evidence->actor_id);
+        self::assertNull($shipment->fresh()->shipped_at); // Delivery does not invent an earlier handoff time.
+    }
+
+    public function test_test_provenance_is_derived_from_the_verified_provider_not_the_body(): void
+    {
+        [$tenant, $shipment] = $this->fixture();
+        $this->send([...$this->event($tenant, $shipment), 'is_test' => false, 'actor_id' => 999])->assertStatus(202);
+        $evidence = ShipmentFulfillmentEvidence::firstOrFail();
+        self::assertTrue($evidence->is_test);
+        self::assertNull($evidence->actor_id);
+        self::assertSame((int) $tenant->id, (int) $evidence->tenant_id);
+        self::assertSame((int) $shipment->order_id, (int) $evidence->order_id);
+    }
+
+    public function test_late_exact_dispatch_is_retained_without_regressing_delivered_status(): void
+    {
+        [$tenant, $shipment] = $this->fixture();
+        $delivered = [...$this->event($tenant, $shipment, 6), 'occurred_at' => now()->subMinute()->toDateTimeString()];
+        $dispatched = [...$this->event($tenant, $shipment, 4), 'occurred_at' => now()->subHour()->toDateTimeString()];
+        $this->send($delivered, 'delivery-first')->assertStatus(202);
+        self::assertNull($shipment->fresh()->shipped_at);
+        $this->send($dispatched, 'late-dispatch')->assertStatus(202);
+        self::assertSame(6, $shipment->fresh()->status->value);
+        self::assertSame($dispatched['occurred_at'], $shipment->fresh()->shipped_at->toDateTimeString());
+        self::assertSame($delivered['occurred_at'], $shipment->fresh()->delivered_at->toDateTimeString());
+        self::assertSame(2, ShipmentFulfillmentEvidence::count());
+    }
+
+    public function test_even_near_future_observations_are_rejected_without_a_receipt(): void
+    {
+        [$tenant, $shipment] = $this->fixture();
+        $this->send([...$this->event($tenant, $shipment), 'occurred_at' => now()->addMinute()->toDateTimeString()])->assertStatus(422);
+        self::assertSame(0, ShippingWebhookReceipt::count());
+        self::assertSame(0, ShipmentFulfillmentEvidence::count());
+    }
+
+    public function test_voided_parcel_cannot_receive_authenticated_tracking_evidence(): void
+    {
+        [$tenant, $shipment] = $this->fixture();
+        $shipment->forceFill(['voided_at' => now(), 'voided_reason' => 'Synthetic pre-existing invalid parcel.'])->save();
+        $this->send($this->event($tenant, $shipment))->assertNotFound();
+        self::assertSame(0, ShippingWebhookReceipt::count());
+        self::assertSame(0, ShipmentFulfillmentEvidence::count());
+        self::assertSame(1, $shipment->fresh()->status->value);
+    }
+
+    public function test_frozen_seller_mismatch_is_not_found_before_any_callback_write(): void
+    {
+        [$tenant, $shipment] = $this->fixture();
+        $vendor = \Modules\Vendor\App\Models\Vendor::factory()->create();
+        $shipment->forceFill(['vendor_id' => $vendor->id])->save();
+        $this->send($this->event($tenant, $shipment))->assertNotFound();
+        self::assertSame(0, ShippingWebhookReceipt::count());
+        self::assertSame(0, ShipmentFulfillmentEvidence::count());
+    }
+
+    public function test_evidence_write_failure_rolls_back_legacy_tracking_and_producer_receipt(): void
+    {
+        [$tenant, $shipment] = $this->fixture();
+        $port = \Mockery::mock(CarrierObservationInterface::class);
+        $port->shouldReceive('recordCarrier')->once()->andThrow(new \RuntimeException('Evidence storage unavailable.'));
+        $this->app->instance(CarrierObservationInterface::class, $port);
+        $this->withoutExceptionHandling();
+        try {
+            $this->send($this->event($tenant, $shipment));
+            self::fail('The producer transaction must not succeed without durable evidence.');
+        } catch (\RuntimeException $error) {
+            self::assertSame('Evidence storage unavailable.', $error->getMessage());
+        }
+        self::assertSame(0, ShippingWebhookReceipt::count());
+        self::assertSame(0, ShipmentEvent::count());
+        self::assertSame(0, ShipmentFulfillmentEvidence::count());
+        self::assertSame(1, $shipment->fresh()->status->value);
+        self::assertNull($shipment->fresh()->delivered_at);
+    }
+
+    public function test_carrier_evidence_cannot_be_rewritten_or_deleted(): void
+    {
+        [$tenant, $shipment] = $this->fixture();
+        $this->send($this->event($tenant, $shipment))->assertStatus(202);
+        $evidence = ShipmentFulfillmentEvidence::firstOrFail();
+        try {
+            $evidence->update(['is_test' => false]);
+            self::fail('Cannot relabel a test observation as live.');
+        } catch (\DomainException) {
+            self::assertTrue($evidence->fresh()->is_test);
+        }
+        $this->expectException(\DomainException::class);
+        $evidence->delete();
     }
 
     public function test_provider_with_tracking_evidence_cannot_be_deleted(): void

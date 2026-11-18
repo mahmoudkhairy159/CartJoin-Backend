@@ -24,13 +24,25 @@ class ShipmentLabelRepository extends CustomBaseRepository
 
     public function lockShipmentForWrite(int $tenantId, int $shipmentId, int $providerId): Shipment
     {
-        $shipment = Shipment::with('order')->where('tenant_id', $tenantId)->whereKey($shipmentId)->whereNull('voided_at')->lockForUpdate()->firstOrFail();
+        $shipment = $this->lockParcel($tenantId, $shipmentId, true);
         $enabled = TenantShippingProvider::query()->where('tenant_id', $tenantId)->where('provider_id', $providerId)->where('is_active', 1)->whereHas('provider', fn ($q) => $q->where('status', 1))->exists();
         if (! $enabled) {
             throw new ModelNotFoundException;
         }
 
         return $shipment;
+    }
+
+    private function lockParcel(int $tenantId, int $shipmentId, bool $excludeVoided = false): Shipment
+    {
+        DB::table('tenants')->where('id', $tenantId)->lockForUpdate()->first();
+        $reference = Shipment::query()->where('tenant_id', $tenantId)->whereKey($shipmentId)->firstOrFail();
+        if (! DB::table('orders')->where('tenant_id', $tenantId)->where('id', $reference->order_id)->lockForUpdate()->first()) {
+            throw new ModelNotFoundException;
+        }
+
+        return Shipment::with('order')->where('tenant_id', $tenantId)->where('order_id', $reference->order_id)
+            ->whereKey($shipmentId)->when($excludeVoided, fn ($q) => $q->whereNull('voided_at'))->lockForUpdate()->firstOrFail();
     }
 
     public function findShipment(int $tenantId, int $shipmentId): Shipment
@@ -51,7 +63,7 @@ class ShipmentLabelRepository extends CustomBaseRepository
 
     public function deleteScopedLabel(int $tenantId, int $shipmentId, int $id): void
     {
-        Shipment::query()->where('tenant_id', $tenantId)->whereKey($shipmentId)->lockForUpdate()->firstOrFail();
+        $this->lockParcel($tenantId, $shipmentId);
         $label = $this->model->newQuery()->where('tenant_id', $tenantId)->where('shipment_id', $shipmentId)->whereKey($id)->lockForUpdate()->firstOrFail();
         if (DB::table('shipping_webhook_receipts')->where('tenant_id', $tenantId)->where('shipment_id', $shipmentId)->where('provider_id', $label->provider_id)->exists()) {
             throw ValidationException::withMessages(['label' => __('shippingprovider::app.label-has-evidence')]);

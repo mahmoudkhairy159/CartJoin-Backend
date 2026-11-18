@@ -147,6 +147,9 @@ final class ShipmentManifestSchemaTest extends TestCase
         $this->allocation();
         $this->receipt();
         $migration = require base_path('Modules/Shipping/Database/migrations/2026_11_18_090000_create_shipment_fulfillment_manifests.php');
+        $evidenceMigration = require base_path('Modules/Shipping/Database/migrations/2026_11_18_200000_create_shipment_fulfillment_evidence_table.php');
+        // Reverse consumers before their composite owner indexes, as the migrator does.
+        $evidenceMigration->down();
         $migration->down();
         self::assertFalse(Schema::hasTable('shipment_fulfillment_manifests'));
         self::assertFalse(Schema::hasTable('shipment_item_allocations'));
@@ -156,6 +159,7 @@ final class ShipmentManifestSchemaTest extends TestCase
         $this->assertDatabaseHas('order_items', ['id' => $this->item->id, 'quantity' => 3]);
         $this->assertDatabaseHas('shipments', ['id' => $this->shipment->id]);
         $migration->up();
+        $evidenceMigration->up();
         self::assertTrue(Schema::hasTable('shipment_fulfillment_manifests'));
     }
 }

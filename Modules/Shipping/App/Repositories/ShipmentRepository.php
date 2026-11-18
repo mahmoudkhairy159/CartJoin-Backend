@@ -8,6 +8,7 @@ use App\Contracts\Tenancy\TenantContextInterface;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
 use Modules\Shipping\App\Models\Shipment;
 use Modules\Shipping\App\Models\ShippingMethod;
@@ -33,7 +34,14 @@ class ShipmentRepository extends CustomBaseRepository
 
     public function lockExisting(int $tenantId, int $id, ?int $vendorId = null): Shipment
     {
-        return $this->scopeForTenant($tenantId)->whereKey($id)
+        DB::table('tenants')->where('id', $tenantId)->lockForUpdate()->first();
+        $reference = $this->scopeForTenant($tenantId)->whereKey($id)
+            ->when($vendorId !== null, fn ($q) => $q->where('vendor_id', $vendorId))->firstOrFail();
+        if (! DB::table('orders')->where('tenant_id', $tenantId)->where('id', $reference->order_id)->lockForUpdate()->first()) {
+            throw new ModelNotFoundException;
+        }
+
+        return $this->scopeForTenant($tenantId)->where('order_id', $reference->order_id)->whereKey($id)
             ->when($vendorId !== null, fn ($q) => $q->where('vendor_id', $vendorId))->lockForUpdate()->firstOrFail();
     }
 

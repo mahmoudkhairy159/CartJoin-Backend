@@ -8,13 +8,16 @@ use Carbon\CarbonImmutable;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Modules\Shipping\App\Enums\ShipmentStatus;
+use Modules\Shipping\App\Contracts\CarrierObservationInterface;
+use Modules\Shipping\App\DTOs\VerifiedCarrierObservation;
 use Modules\ShippingProvider\App\Contracts\CarrierInterface;
 use Modules\ShippingProvider\App\Contracts\ShippingWebhookServiceInterface;
 use Modules\ShippingProvider\App\Repositories\ShippingWebhookRepository;
 
 final class ShippingWebhookService implements ShippingWebhookServiceInterface
 {
-    public function __construct(private readonly CarrierInterface $defaultCarrier, private readonly ShippingWebhookRepository $repository) {}
+    public function __construct(private readonly CarrierInterface $defaultCarrier, private readonly ShippingWebhookRepository $repository,
+        private readonly CarrierObservationInterface $observations) {}
 
     public function ingest(string $providerCode, string $rawBody, array $headers): array
     {
@@ -44,7 +47,7 @@ final class ShippingWebhookService implements ShippingWebhookServiceInterface
                 return $this->result(422, 'webhook-invalid');
             }
             $occurred = CarbonImmutable::parse($event['occurred_at']);
-            if ($occurred->greaterThan(now()->addMinutes(5))) {
+            if ($occurred->isFuture()) {
                 return $this->result(422, 'webhook-invalid');
             }
             $event['occurred_at'] = $occurred->utc()->toDateTimeString();
@@ -65,10 +68,16 @@ final class ShippingWebhookService implements ShippingWebhookServiceInterface
             if ($receipt) {
                 return $this->result((int) $receipt->shipment_id === $shipmentId && hash_equals($receipt->payload_hash, $hash) ? 200 : 409, (int) $receipt->shipment_id === $shipmentId && hash_equals($receipt->payload_hash, $hash) ? 'webhook.duplicate' : 'webhook-invalid');
             }
-            $this->repository->record($shipment, (int) $provider->id, $key, $hash, $event);
+            $receipt = $this->repository->record($shipment, (int) $provider->id, $key, $hash, $event);
+            $this->observations->recordCarrier(new VerifiedCarrierObservation(
+                tenantId: $tenantId, shipmentId: $shipmentId, providerId: (int) $provider->id,
+                receiptId: (int) $receipt->id, eventKey: $key, payloadHash: $hash,
+                status: ShipmentStatus::from($event['status']), occurredAt: CarbonImmutable::parse($event['occurred_at'], 'UTC'),
+                isTest: $provider->code === 'test',
+            ));
 
             return $this->result(202, 'webhook.accepted');
-        });
+        }, 3);
     }
 
     private function result(int $status, string $message): array

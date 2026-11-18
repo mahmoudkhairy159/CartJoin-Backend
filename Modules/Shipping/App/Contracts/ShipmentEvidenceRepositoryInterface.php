@@ -1,0 +1,16 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Modules\Shipping\App\Contracts;
+
+use Modules\Shipping\App\Enums\ShipmentEvidenceSource;
+use Modules\Shipping\App\Models\Shipment;
+use Modules\Shipping\App\Models\ShipmentFulfillmentEvidence;
+
+interface ShipmentEvidenceRepositoryInterface
+{
+    public function lockShipment(int $tenantId, int $shipmentId): Shipment;
+    public function findSource(int $tenantId, ShipmentEvidenceSource $source, string $key): ?ShipmentFulfillmentEvidence;
+    public function record(array $attributes): ShipmentFulfillmentEvidence;
+}

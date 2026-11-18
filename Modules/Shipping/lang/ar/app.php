@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 return [
     'fulfillment' => [
+        'evidence_sources' => ['authenticated_carrier' => 'رصد موثّق من شركة الشحن', 'store_confirmation' => 'تأكيد المتجر',
+            'vendor_claim' => 'إفادة تشغيلية من المورد', 'legacy' => 'دليل تاريخي غير معلوم المصدر'],
         'result' => 'بيان التجهيز والقرارات المسجلة.',
         'voided_label' => 'أُلغي طرد غير مستخدم',
         'permission' => 'إدارة كميات التجهيز وتأكيده',
