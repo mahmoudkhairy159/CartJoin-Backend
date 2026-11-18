@@ -16,6 +16,7 @@ use Modules\Storefront\App\Jobs\ReconcileDiscovery;
 use Modules\Storefront\App\Jobs\SweepDiscoveryIndex;
 use Modules\Storefront\App\Models\DiscoveryStore;
 use Modules\Storefront\App\Repositories\DiscoveryRepository;
+use Modules\Storefront\App\Support\DiscoveryOrigin;
 use Modules\Tenant\App\Models\Tenant;
 use Modules\TenantAdmin\App\Models\TenantAdmin;
 use Modules\TenantAdmin\App\Models\TenantRole;
@@ -183,6 +184,48 @@ final class DiscoveryTest extends TestCase
         $this->approve($tenant, $variant->product_id);
         $tenant->run(fn () => $service->reconcile($tenant->id));
         $this->assertSame('A materially different title', $service->browse()['offers'][0]['name']['en']);
+    }
+
+    public function test_native_json_key_reordering_does_not_hide_an_eligible_offer_but_changed_values_do(): void
+    {
+        [$tenant, $variant] = $this->fixture();
+        $this->publish($tenant, $variant->product_id);
+        $row = DB::table('discovery_offers')->where('tenant_id', $tenant->id)->first();
+        $payload = json_decode($row->public_payload, true, 512, JSON_THROW_ON_ERROR);
+        foreach ($payload as $key => $value) {
+            if (is_array($value)) {
+                $payload[$key] = array_reverse($value, true);
+            }
+        }
+        $payload = array_reverse($payload, true);
+        DB::table('discovery_offers')->where('id', $row->id)->update(['public_payload' => json_encode($payload, JSON_THROW_ON_ERROR)]);
+        $this->assertCount(1, app(DiscoveryServiceInterface::class)->browse()['offers']);
+        $payload['shop_url'] = 'https://different.example.test';
+        DB::table('discovery_offers')->where('id', $row->id)->update(['public_payload' => json_encode($payload, JSON_THROW_ON_ERROR)]);
+        $this->assertSame([], app(DiscoveryServiceInterface::class)->browse()['offers']);
+    }
+
+    public function test_http_loopback_demo_origin_is_local_only_and_cannot_be_emitted_after_environment_changes(): void
+    {
+        [$tenant, $variant] = $this->fixture();
+        $staff = $this->staff($tenant);
+        $this->actingAs($staff, 'tenant-api')->putJson('/api/tenant/v1/discovery/store', ['opted_in' => true, 'storefront_url' => 'http://localhost:4300'])->assertOk();
+        $service = app(DiscoveryServiceInterface::class);
+        $tenant->run(fn () => $service->optInOffer($tenant->id, $variant->product_id, true));
+        $this->approve($tenant, $variant->product_id);
+        $tenant->run(fn () => $service->reconcile($tenant->id));
+        $this->assertSame('http://localhost:4300', $service->browse()['offers'][0]['shop_url']);
+        foreach (['http://shop.example.test', 'http://localhost.evil.test', 'http://shop.localhost', 'http://127.0.0.2', 'http://localhost:4300/path', 'http://localhost:4300?token=secret', 'http://user:secret@localhost:4300'] as $origin) {
+            $this->assertFalse(DiscoveryOrigin::allows($origin));
+        }
+        foreach (['https://127.1', 'https://2130706433', 'https://0x7f000001', 'https://127.0.0.2', 'https://10.0.0.1', 'https://[::ffff:127.0.0.1]'] as $origin) {
+            $this->assertFalse(DiscoveryOrigin::allows($origin));
+        }
+        $this->app['env'] = 'production';
+        $this->putJson('/api/tenant/v1/discovery/store', ['opted_in' => true, 'storefront_url' => 'http://localhost:4300'])->assertUnprocessable();
+        $this->assertSame([], $service->browse()['offers']);
+        $this->assertFalse(DiscoveryOrigin::allows('https://localhost:4300'));
+        $this->assertTrue(DiscoveryOrigin::allows('https://shop.example.test'));
     }
 
     private function fixture(): array

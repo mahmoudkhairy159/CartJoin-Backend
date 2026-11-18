@@ -15,6 +15,7 @@ use Modules\Order\App\Enums\ShippingStatusCode;
 use Modules\Storefront\App\Contracts\DiscoveryServiceInterface;
 use Modules\Storefront\App\Jobs\ReconcileDiscovery;
 use Modules\Storefront\App\Repositories\DiscoveryRepository;
+use Modules\Storefront\App\Support\DiscoveryOrigin;
 use Modules\Subscription\App\Contracts\EntitlementServiceInterface;
 use Modules\Tenant\App\Contracts\CommercePolicyInterface;
 use Modules\Tenant\App\Models\Tenant;
@@ -30,7 +31,7 @@ final class DiscoveryService implements DiscoveryServiceInterface
         foreach ($rows->take(24) as $row) {
             $payload = $this->inTenant((int) $row->tenant_id, fn () => $this->publicOffer((int) $row->tenant_id, (int) $row->product_id));
             // No stale price, stock, consent or approval can escape through an old projection.
-            if ($payload !== null && $row->public_payload !== null && $payload === json_decode($row->public_payload, true)) {
+            if ($payload !== null && $row->public_payload !== null && $this->canonicalPayload($payload) === $this->canonicalPayload(json_decode($row->public_payload, true, 512, JSON_THROW_ON_ERROR))) {
                 $offers[] = ['reference' => (string) $row->id, ...$payload];
             }
         }
@@ -185,7 +186,7 @@ final class DiscoveryService implements DiscoveryServiceInterface
     {
         $store = $this->repo->stores($tenantId)->where('opted_in', 1)->where('status', 2)->first();
         $offer = $this->repo->offers($tenantId)->where('product_id', $productId)->where('opted_in', 1)->where('status', 2)->first();
-        if (! $store || ! $offer || ! $store->storefront_url || ! $this->repo->activeTenant($tenantId) || ! $this->entitlements->canStartSales($tenantId)) {
+        if (! $store || ! $offer || ! $store->storefront_url || ! DiscoveryOrigin::allows($store->storefront_url) || ! $this->repo->activeTenant($tenantId) || ! $this->entitlements->canStartSales($tenantId)) {
             return null;
         }
         $product = $this->repo->publishedProduct($tenantId, $productId);
@@ -214,5 +215,18 @@ final class DiscoveryService implements DiscoveryServiceInterface
         }
 
         return $this->context->run($tenant, Surface::CONSOLE, Origin::UNIT_OF_WORK, $callback);
+    }
+
+    /** Native JSON storage may reorder object keys; values and scalar types remain strict. */
+    private function canonicalPayload(array $payload): array
+    {
+        foreach ($payload as $key => $value) {
+            if (is_array($value)) {
+                $payload[$key] = $this->canonicalPayload($value);
+            }
+        }
+        ksort($payload);
+
+        return $payload;
     }
 }
