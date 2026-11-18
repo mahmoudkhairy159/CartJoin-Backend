@@ -173,6 +173,7 @@ final class SignedTestCarrierTest extends TestCase
         $this->actingAs($staff, 'tenant-api');
         $first = $this->postJson('/api/tenant/v1/shipments/'.$shipment->id.'/labels', ['provider_id' => $this->provider->id])->assertCreated();
         $second = $this->postJson('/api/tenant/v1/shipments/'.$shipment->id.'/labels', ['provider_id' => $this->provider->id])->assertCreated();
+        $this->getJson('/api/tenant/v1/shipments/'.$shipment->id.'/labels')->assertOk()->assertJsonCount(1, 'data')->assertJsonPath('data.0.is_test', true)->assertJsonPath('data.0.id', $first->json('data.id'));
         self::assertSame($first->json('data.id'), $second->json('data.id'));
         self::assertStringStartsWith('CJ-TEST-', $first->json('data.tracking_number'));
         self::assertSame($first->json('data.tracking_number'), $shipment->fresh()->tracking_number);

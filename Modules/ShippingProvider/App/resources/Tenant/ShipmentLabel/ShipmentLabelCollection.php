@@ -10,13 +10,9 @@ class ShipmentLabelCollection extends ResourceCollection
 {
     public function toArray($request): array
     {
-        // listForShipment() returns every label for one shipment as a plain
-        // Collection, never a paginator — there is no page to describe, so
-        // (unlike a real index endpoint) this omits the pagination block
-        // rather than calling total()/perPage()/etc., which only exist on
-        // AbstractPaginator and threw on this resource's actual input.
-        return [
-            'data' => ShipmentLabelResource::collection($this->collection),
-        ];
+        // The controller already supplies the response envelope. Keep this
+        // shipment's unpaginated labels as its data array, without a second
+        // data object that dashboard list components cannot render.
+        return ShipmentLabelResource::collection($this->collection)->resolve($request);
     }
 }
