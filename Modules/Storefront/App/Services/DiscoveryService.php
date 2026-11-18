@@ -1,0 +1,253 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Modules\Storefront\App\Services;
+
+use App\Contracts\Tenancy\TenantContextInterface;
+use App\Enums\Tenancy\Origin;
+use App\Enums\Tenancy\Surface;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
+use Modules\Storefront\App\Contracts\DiscoveryServiceInterface;
+use Modules\Storefront\App\Enums\DiscoveryStatus;
+use Modules\Storefront\App\Jobs\ReconcileDiscovery;
+use Modules\Storefront\App\Models\DiscoveryStore;
+use Modules\Storefront\App\Repositories\DiscoveryRepository;
+use Modules\Storefront\App\Support\DiscoveryOrigin;
+use Modules\Subscription\App\Contracts\EntitlementServiceInterface;
+use Modules\Tenant\App\Contracts\CommercePolicyInterface;
+use Modules\Tenant\App\Models\Tenant;
+
+final class DiscoveryService implements DiscoveryServiceInterface
+{
+    public function __construct(private DiscoveryRepository $repo, private TenantContextInterface $context, private EntitlementServiceInterface $entitlements, private CommercePolicyInterface $commerce) {}
+
+    public function browse(int $after = 0): array
+    {
+        $rows = $this->repo->candidates($after);
+        $offers = [];
+        foreach ($rows->take(24) as $row) {
+            $payload = $this->inTenant((int) $row->tenant_id, fn () => $this->publicOffer((int) $row->tenant_id, (int) $row->product_id));
+            // No stale price, stock, consent or approval can escape through an old projection.
+            if ($payload !== null && $row->public_payload !== null && $this->canonicalPayload($payload) === $this->canonicalPayload(json_decode($row->public_payload, true, 512, JSON_THROW_ON_ERROR))) {
+                $offers[] = ['reference' => (string) $row->id, ...$payload];
+            }
+        }
+
+        return ['offers' => $offers, 'next_cursor' => $rows->count() > 24 ? (int) $rows->get(23)->id : null];
+    }
+
+    public function browseStores(int $after = 0): array
+    {
+        $pageSize = 24;
+        $rows = $this->repo->storeCandidates($after, $pageSize + 1);
+        $stores = [];
+        foreach ($rows->take($pageSize) as $row) {
+            $tenantId = (int) $row->tenant_id;
+            $entry = $this->inTenant($tenantId, function () use ($tenantId, $row): ?array {
+                $store = $this->eligibleStore($tenantId);
+                if (! $store || (int) $store->getKey() !== (int) $row->id || strtolower((string) parse_url($store->storefront_url, PHP_URL_SCHEME)) !== 'https') {
+                    return null;
+                }
+                $names = array_filter($this->repo->storeName($tenantId), static fn ($name): bool => is_string($name) && trim($name) !== '');
+                if ($names === []) {
+                    return null;
+                }
+
+                return ['reference' => (string) $store->getKey(), 'name' => $names, 'shop_url' => rtrim($store->storefront_url, '/')];
+            });
+            if ($entry !== null) {
+                $stores[] = $entry;
+            }
+        }
+
+        return ['stores' => $stores, 'next_cursor' => $rows->count() > $pageSize ? (int) $rows->get($pageSize - 1)->id : null];
+    }
+
+    public function workspace(int $tenantId, ?int $vendorId = null, int $page = 1): array
+    {
+        abort_if($vendorId !== null && ! $this->repo->approvedVendor($tenantId, $vendorId), 404);
+        $offers = $this->repo->offers($tenantId)->when($vendorId !== null, fn ($q) => $q->whereIn('product_id', DB::table('products')->where('tenant_id', $tenantId)->where('vendor_id', $vendorId)->select('id')))
+            ->select('product_id', 'opted_in', 'status', 'revision', 'review_notes', 'synced_at', 'sync_error')->orderBy('id')->paginate(20, ['*'], 'page', $page);
+        $data = [];
+        foreach ($offers as $offer) {
+            $product = $this->repo->product($tenantId, (int) $offer->product_id);
+            $data[] = [...$offer->toArray(), 'name' => $product?->translations->whereIn('locale', ['en', 'ar'])->pluck('name', 'locale')->all() ?? []];
+        }
+        $pagination = ['current_page' => $offers->currentPage(), 'last_page' => $offers->lastPage()];
+        if ($vendorId !== null) {
+            return ['opted_in' => (bool) $this->repo->vendorConsents($tenantId)->where('vendor_id', $vendorId)->value('opted_in'), 'offers' => $data, 'pagination' => $pagination];
+        }
+
+        return ['store' => $this->repo->stores($tenantId)->first()?->only(['opted_in', 'status', 'revision', 'storefront_url', 'review_notes']), 'offers' => $data, 'pagination' => $pagination];
+    }
+
+    public function catalog(int $tenantId, string $search, int $page): array
+    {
+        $products = $this->repo->catalog($tenantId, mb_substr($search, 0, 100), $page);
+        $data = [];
+        foreach ($products as $product) {
+            $data[] = ['id' => $product->id, 'name' => $product->translations->whereIn('locale', ['en', 'ar'])->pluck('name', 'locale')->all()];
+        }
+
+        return ['data' => $data, 'pagination' => ['current_page' => $products->currentPage(), 'last_page' => $products->lastPage()]];
+    }
+
+    public function optInStore(int $tenantId, array $input): array
+    {
+        DB::transaction(function () use ($tenantId, $input): void {
+            $row = $this->repo->stores($tenantId)->lockForUpdate()->firstOrCreate(['tenant_id' => $tenantId]);
+            $url = isset($input['storefront_url']) ? rtrim($input['storefront_url'], '/') : $row->storefront_url;
+            if ($input['opted_in'] && ! $url) {
+                throw ValidationException::withMessages(['storefront_url' => __('storefront::app.discovery.invalid-url')]);
+            }
+            $changed = $url !== $row->storefront_url || (! $row->opted_in && $input['opted_in']);
+            $row->forceFill(['opted_in' => (int) $input['opted_in'], 'storefront_url' => $url,
+                'revision' => (int) $row->revision + (($changed || (bool) $row->opted_in !== (bool) $input['opted_in']) ? 1 : 0),
+                ...($changed ? ['status' => 1, 'review_notes' => null, 'reviewed_by' => null, 'reviewed_at' => null] : [])])->save();
+            if ($changed || ! $input['opted_in']) {
+                $this->repo->offers($tenantId)->update(['public_payload' => null]);
+            }
+        });
+
+        return $this->workspace($tenantId);
+    }
+
+    public function optInOffer(int $tenantId, int $productId, bool $optIn): array
+    {
+        abort_unless($this->repo->product($tenantId, $productId), 404);
+        DB::transaction(function () use ($tenantId, $productId, $optIn): void {
+            $row = $this->repo->offers($tenantId)->lockForUpdate()->firstOrCreate(['tenant_id' => $tenantId, 'product_id' => $productId]);
+            $changes = ['opted_in' => (int) $optIn, 'public_payload' => null];
+            $changes['revision'] = (int) $row->revision + ((bool) $row->opted_in !== $optIn ? 1 : 0);
+            if ($optIn && ! $row->opted_in) {
+                $changes += ['status' => 1, 'review_notes' => null, 'reviewed_by' => null, 'reviewed_at' => null];
+            }
+            $row->forceFill($changes)->save();
+        });
+
+        return $this->workspace($tenantId);
+    }
+
+    public function vendorConsent(int $tenantId, int $vendorId, bool $optIn): array
+    {
+        abort_unless($this->repo->approvedVendor($tenantId, $vendorId), 404);
+        $this->repo->vendorConsents($tenantId)->updateOrInsert(['tenant_id' => $tenantId, 'vendor_id' => $vendorId], ['opted_in' => (int) $optIn, 'updated_at' => now(), 'created_at' => now()]);
+        if (! $optIn) {
+            $this->repo->offers($tenantId)->whereIn('product_id', DB::table('products')->where('tenant_id', $tenantId)->where('vendor_id', $vendorId)->select('id'))->update(['public_payload' => null]);
+        }
+
+        return $this->workspace($tenantId, $vendorId);
+    }
+
+    public function review(int $tenantId, ?int $productId, bool $approved, string $notes, int $adminId, int $revision, ?string $sourceHash = null): array
+    {
+        abort_unless(Tenant::withoutGlobalScopes()->whereKey($tenantId)->exists(), 404);
+
+        return $this->inTenant($tenantId, function () use ($tenantId, $productId, $approved, $notes, $adminId, $revision, $sourceHash): array {
+            DB::transaction(function () use ($tenantId, $productId, $approved, $notes, $adminId, $revision, $sourceHash): void {
+                $query = $productId === null ? $this->repo->stores($tenantId) : $this->repo->offers($tenantId)->where('product_id', $productId);
+                $row = $query->lockForUpdate()->first();
+                abort_unless($row && (! $approved || $row->opted_in), 404);
+                abort_unless((int) $row->revision === $revision, 409);
+                if ($productId !== null) {
+                    abort_unless($sourceHash !== null && hash_equals((string) $this->repo->sourceHash($tenantId, $productId, true), $sourceHash), 409);
+                }
+                $row->forceFill(['status' => $approved ? 2 : 3, 'review_notes' => $notes, 'reviewed_by' => $adminId, 'reviewed_at' => now(),
+                    ...($productId !== null ? ['public_payload' => null, 'approved_source_hash' => $approved ? $sourceHash : null] : [])])->save();
+                $this->repo->reviewReceipt($tenantId, $productId, $approved ? 2 : 3, $notes, $adminId, $sourceHash);
+                if ($productId === null && ! $approved) {
+                    $this->repo->offers($tenantId)->update(['public_payload' => null]);
+                }
+            });
+
+            return $this->workspace($tenantId);
+        });
+    }
+
+    public function reviewQueue(int $page = 1): array
+    {
+        return $this->repo->reviewQueue($page);
+    }
+
+    public function queueReconciliation(): void
+    {
+        foreach ($this->repo->reconcileTargets() as $tenantId) {
+            ReconcileDiscovery::dispatch((int) $tenantId);
+        }
+    }
+
+    public function reconcile(int $tenantId): void
+    {
+        $this->repo->offers($tenantId)->orderBy('id')->chunkById(100, function ($rows) use ($tenantId): void {
+            foreach ($rows as $row) {
+                DB::transaction(function () use ($tenantId, $row): void {
+                    $locked = $this->repo->offers($tenantId)->whereKey($row->id)->lockForUpdate()->first();
+                    if ($locked) {
+                        $payload = $this->publicOffer($tenantId, (int) $locked->product_id);
+                        $locked->forceFill(['public_payload' => $payload, 'synced_at' => now(), 'sync_error' => $payload === null ? 'not_eligible' : null])->save();
+                    }
+                }, 3);
+            }
+        });
+    }
+
+    private function eligibleStore(int $tenantId): ?DiscoveryStore
+    {
+        $store = $this->repo->stores($tenantId)->where('opted_in', 1)->where('status', DiscoveryStatus::APPROVED->value)->first();
+        if (! $store || ! $store->storefront_url || ! DiscoveryOrigin::allows($store->storefront_url) || ! $this->repo->activeTenant($tenantId) || ! $this->entitlements->canStartSales($tenantId)) {
+            return null;
+        }
+
+        return $store;
+    }
+
+    private function publicOffer(int $tenantId, int $productId): ?array
+    {
+        $store = $this->eligibleStore($tenantId);
+        $offer = $this->repo->offers($tenantId)->where('product_id', $productId)->where('opted_in', 1)->where('status', 2)->first();
+        if (! $store || ! $offer) {
+            return null;
+        }
+        $product = $this->repo->publishedProduct($tenantId, $productId);
+        $variant = $product ? $this->repo->availableVariant($tenantId, $productId) : null;
+        if (! $product || ! $variant) {
+            return null;
+        }
+        if (! $offer->approved_source_hash || ! hash_equals($offer->approved_source_hash, (string) $this->repo->sourceHash($tenantId, $productId))) {
+            return null;
+        }
+        if ($product->vendor_id && (! $this->commerce->canSellVendor($tenantId, (int) $product->vendor_id) || ! $this->repo->vendorConsents($tenantId)->where('vendor_id', $product->vendor_id)->where('opted_in', 1)->exists())) {
+            return null;
+        }
+        $names = $product->translations->whereIn('locale', ['en', 'ar'])->pluck('name', 'locale')->all();
+
+        return ['name' => $names, 'store' => $this->repo->storeName($tenantId), 'seller' => $product->vendor_id ? $this->repo->vendorName((int) $product->vendor_id) : null,
+            'image' => $product->image_url, 'shop_url' => $store->storefront_url,
+            'product_path' => '/product/'.rawurlencode((string) $product->slug)];
+    }
+
+    private function inTenant(int $tenantId, callable $callback): mixed
+    {
+        $tenant = Tenant::withoutGlobalScopes()->find($tenantId);
+        if (! $tenant) {
+            return null;
+        }
+
+        return $this->context->run($tenant, Surface::CONSOLE, Origin::UNIT_OF_WORK, $callback);
+    }
+
+    /** Native JSON storage may reorder object keys; values and scalar types remain strict. */
+    private function canonicalPayload(array $payload): array
+    {
+        foreach ($payload as $key => $value) {
+            if (is_array($value)) {
+                $payload[$key] = $this->canonicalPayload($value);
+            }
+        }
+        ksort($payload);
+
+        return $payload;
+    }
+}

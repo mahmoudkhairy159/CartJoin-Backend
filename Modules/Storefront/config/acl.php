@@ -23,6 +23,7 @@ return [
         // guessing a position inside the existing grouping.
         'sort' => 300,
         'permissions' => [
+            ['key' => 'discovery.review', 'name' => 'Review global discovery publication'],
             [
                 'key' => 'storefront.settings.show',
                 'name' => 'Show storefront settings',

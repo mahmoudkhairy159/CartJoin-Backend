@@ -3,8 +3,16 @@
 declare(strict_types=1);
 
 use Illuminate\Support\Facades\Route;
+use Modules\Storefront\App\Http\Controllers\DiscoveryController;
 use Modules\Storefront\App\Http\Controllers\Tenant\StorefrontHomeConfigController;
 use Modules\Storefront\App\Http\Controllers\Tenant\StorefrontSettingsController;
+
+Route::prefix('v1/discovery')->name('tenant-api.discovery.')->middleware(['auth:tenant-api', 'tenantPermission:discovery.manage'])->group(function (): void {
+    Route::get('', [DiscoveryController::class, 'workspace'])->name('show');
+    Route::get('catalog', [DiscoveryController::class, 'catalog'])->name('catalog');
+    Route::put('store', [DiscoveryController::class, 'store'])->name('store');
+    Route::put('offers/{product}', [DiscoveryController::class, 'offer'])->whereNumber('product')->name('offers');
+});
 
 /*
     |--------------------------------------------------------------------------

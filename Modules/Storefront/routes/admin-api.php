@@ -4,6 +4,13 @@ declare(strict_types=1);
 
 use Illuminate\Support\Facades\Route;
 use Modules\Storefront\App\Http\Controllers\Admin\StorefrontSettingsController;
+use Modules\Storefront\App\Http\Controllers\DiscoveryController;
+
+Route::prefix('v1/discovery')->name('admin-api.discovery.')->middleware(['auth:admin-api', 'permission:discovery.review'])->group(function (): void {
+    Route::get('', [DiscoveryController::class, 'queue'])->name('index');
+    Route::put('stores/{tenant}', [DiscoveryController::class, 'reviewStore'])->whereNumber('tenant')->name('stores.review');
+    Route::put('stores/{tenant}/offers/{product}', [DiscoveryController::class, 'reviewOffer'])->whereNumber('tenant')->whereNumber('product')->name('offers.review');
+});
 
 /*
     |--------------------------------------------------------------------------

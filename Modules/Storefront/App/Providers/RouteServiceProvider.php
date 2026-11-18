@@ -6,6 +6,7 @@ namespace Modules\Storefront\App\Providers;
 
 use Illuminate\Foundation\Support\Providers\RouteServiceProvider as ServiceProvider;
 use Illuminate\Support\Facades\Route;
+use Modules\Vendor\App\Http\Middleware\ResolveVendorTenantMiddleware;
 
 class RouteServiceProvider extends ServiceProvider
 {
@@ -37,6 +38,7 @@ class RouteServiceProvider extends ServiceProvider
      */
     public function map(): void
     {
+        Route::group([], module_path($this->name, '/routes/platform-api.php'));
         $this->mapWebRoutes();
         $this->mapAdminApiRoutes();
         $this->mapTenantApiRoutes();
@@ -81,7 +83,7 @@ class RouteServiceProvider extends ServiceProvider
     protected function mapVendorApiRoutes(): void
     {
         Route::prefix('api/vendor')
-            ->middleware('api')
+            ->middleware(['api', ResolveVendorTenantMiddleware::class])
             ->group(module_path($this->name, '/routes/vendor-api.php'));
     }
 

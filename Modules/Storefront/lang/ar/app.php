@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 return [
+    'discovery' => ['invalid-url' => 'استخدم نطاق المتجر عبر HTTPS دون مسار أو معاملات أو بيانات دخول.'],
     'maintenance' => [
         'default-message' => 'هذا المتجر غير متاح مؤقتًا. يرجى التحقق مرة أخرى قريبًا.',
     ],

@@ -225,3 +225,53 @@ Storefront settings are `T` and share the canonical storefront tenant resolver.
 The public facets endpoint counts distinct matching products for each active attribute option and reports minimum rating counts and price bounds. The buyer can combine a rating, option, category, seller or stock filter. Stock uses on-hand less reserved at the active default checkout location. Display prices use decimal arithmetic and the stored units-per-USD rates relative to the cart base currency. The product response identifies its display currency. Checkout continues to price its own cart.
 
 A signed-in buyer may subscribe to an unavailable variant. Every five minutes the scheduler dispatches a per-tenant job on the maintenance queue. It checks active public variants and current inventory, writes the localized notification to the requesting buyer's inbox and consumes the watch. Repeated subscription and delivery attempts are safe. An inactive buyer or unpublished variant receives no message.
+
+## Platform storefront directory and reviewed offers (18 November 2026)
+
+These endpoints belong to the separate CartJoin Platform frontend, not a tenant shop. No existing tenant storefront composition endpoint becomes a global catalog.
+
+### Publication decisions
+
+A store starts private. Authorized tenant staff (`discovery.manage`) opt in with an HTTPS storefront origin and separately select each product. Authorized platform reviewers (`discovery.review`) independently approve or reject both the store/domain request and each selected offer. Vendor products additionally require explicit consent from the vendor (`vendor.discovery.manage`) in the same approved workspace. Approval elsewhere never grants publication here. Withdrawing discovery consent changes no orders, vendor participation, wallets or checkout ownership.
+
+Every decision requires a reason and the viewed request revision. Offer decisions additionally require the current source fingerprint supplied by the protected queue. A changed request or source returns409; the reviewer must refresh and inspect the current version. Append-only `discovery_reviews` retains the decision, reason, reviewer and source hash. Changed origin or renewed merchant opt-in returns the store to pending review. Changed product name, image, slug, vendor, product-review revision or variant price/active state invalidates the prior offer fingerprint. A fresh review is required before it can reappear.
+
+### Public allowlist and immediate removal
+
+`GET /api/platform/v1/discovery/stores?after=<cursor>` returns `{stores,next_cursor}`. Each entry has a stable string `reference` identifying the directory publication, available English and Arabic names under `name`, and the approved HTTPS storefront origin under `shop_url`. A store can appear before it features any products. Each request checks current store consent, platform approval, tenant activity, maintenance and sales eligibility. The directory reads up to 24 candidate stores per page and sends `Cache-Control: no-store`. Follow its own `next_cursor` until null, including when an eligibility change leaves a page empty. The offers feed has a separate cursor.
+
+`GET /api/platform/v1/discovery?after=<cursor>` returns `{offers,next_cursor}`. A public offer contains only a public reference, English/Arabic product/store/seller display names, public image, approved shop origin and encoded product path. It deliberately omits all prices/currencies because tenant checkout pricing may include price lists and promotions. The shopper checks the actual price inside the chosen shop. No private stock quantity, cost, user data, vendor document, settlement or operational note is projected.
+
+Each response rechecks opt-in, independent approval, active tenant, maintenance, billing sales entitlement, public catalog publication, approved active vendor/workspace, vendor consent, current source fingerprint and available stock at the checkout location. The stored public projection must exactly match the eligible fresh public data. Stale/revoked records are hidden immediately, even when workers are delayed. Responses use `Cache-Control: no-store`.
+
+### Reconciliation operations
+
+The scheduler enqueues `SweepDiscoveryIndex` every minute on `maintenance`. The explicitly central job clears inactive-store public projections and dispatches `ReconcileDiscovery` for each participating active tenant. Child jobs initialize tenant context, lock each offer, revalidate the current source and replace/remove its public payload idempotently. Retries are bounded to3 with30-second backoff; the next scheduled sweep also reconciles missed/failed work. Consent withdrawal clears affected payloads immediately. This is a nominal one-minute scheduling interval, not a guaranteed latency while a worker is stopped.
+
+Operators inspect queue failures together with `synced_at`/`sync_error` in the review queue. `not_eligible` means recheck consent, source changes, approvals, publication, stock, tenant/maintenance and billing. `tenant_inactive` records a sweep removal. Start the scheduler and `maintenance` worker; inspect failures and refresh after fixing the underlying cause. Never bypass eligibility to make an old projection visible. Public live guards remain in force during any retry or outage.
+
+### API surfaces
+
+| Guard | Method/path | Contract |
+|---|---|---|
+| Public | GET `/api/platform/v1/discovery/stores` | Store directory with its own cursor `after`, checked on each read |
+| Public | GET `/api/platform/v1/discovery` | Cursor `after`, up to24 public candidates, fresh filtering and `next_cursor` |
+| Tenant | GET `/api/tenant/v1/discovery?page=1` | Own store choice and paginated selected offers |
+| Tenant | GET `/api/tenant/v1/discovery/catalog?search=&page=1` | Own product picker only, localized names and server pagination |
+| Tenant | PUT `/api/tenant/v1/discovery/store` | `opted_in`, optional `storefront_url`; HTTPS origin required before opting in |
+| Tenant | PUT `/api/tenant/v1/discovery/offers/{product}` | `opted_in`; cross-tenant product404 |
+| Vendor | GET `/api/vendor/v1/discovery?page=1` | Own approved workspace consent and own selected offers |
+| Vendor | PUT `/api/vendor/v1/discovery/consent` | `opted_in`; authenticated vendor and validated `X-Tenant-ID`, no body scope |
+| Admin | GET `/api/admin/v1/discovery?page=1` | Paginated store/offer review queues, source hashes and sync diagnostics |
+| Admin | PUT `/api/admin/v1/discovery/stores/{tenant}` | `approved`, `revision`, `notes`10–2000 chars |
+| Admin | PUT `/api/admin/v1/discovery/stores/{tenant}/offers/{product}` | Above plus current `source_hash`64hex |
+
+All routes use the standard response envelope. Public discovery routes are explicitly registered central boundaries; ordinary tenant/shop routes retain tenancy resolution. Tenant/vendor request bodies prohibit `tenant_id`. Admin target tenant is an explicitly permissioned route parameter; changing it never changes a tenant actor's context.
+
+### Local handoff acceptance policy
+
+Production publication requires HTTPS public store origins. `DiscoveryOrigin` is used both for submitted choices and every persisted public-read candidate. Exact `localhost`, `127.0.0.1` and IPv6 loopback origins may use HTTP only when the application environment is `local` or `testing`; production rejects them even if an old approved projection exists. User information, non-root paths, queries and fragments are rejected. Localhost lookalikes and noncanonical numeric/private/reserved addresses do not gain the local exception.
+
+The separate platform uses the actual tenant-shop route `/product/{slug}?lang=en|ar` and `/?lang=en|ar`, rather than inventing a locale path prefix. Language selection is a hint to the store, never an identity/token handoff. Local acceptance used the same preview SQLite data and approved loopback shop origin; the separately deployed site's data and live release gates remain separate.
+
+The public JSON projection comparison recursively normalizes object-key order while retaining strict scalar values, so MySQL native JSON key ordering cannot hide a valid offer or excuse changed payload values.

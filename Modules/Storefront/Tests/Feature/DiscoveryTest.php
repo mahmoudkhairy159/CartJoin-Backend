@@ -1,0 +1,292 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Modules\Storefront\Tests\Feature;
+
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
+use Modules\Admin\App\Models\Admin;
+use Modules\Admin\App\Models\Role;
+use Modules\Cart\Tests\Concerns\CreatesActiveVariant;
+use Modules\Inventory\App\Contracts\InventoryServiceInterface;
+use Modules\Storefront\App\Contracts\DiscoveryServiceInterface;
+use Modules\Storefront\App\Jobs\ReconcileDiscovery;
+use Modules\Storefront\App\Jobs\SweepDiscoveryIndex;
+use Modules\Storefront\App\Models\DiscoveryStore;
+use Modules\Storefront\App\Repositories\DiscoveryRepository;
+use Modules\Storefront\App\Support\DiscoveryOrigin;
+use Modules\Tenant\App\Models\Tenant;
+use Modules\TenantAdmin\App\Models\TenantAdmin;
+use Modules\TenantAdmin\App\Models\TenantRole;
+use Modules\Vendor\App\Models\TenantVendor;
+use Modules\Vendor\App\Models\Vendor;
+use Modules\VendorAdmin\App\Models\VendorAdmin;
+use Tests\TestCase;
+
+final class DiscoveryTest extends TestCase
+{
+    use CreatesActiveVariant, RefreshDatabase;
+
+    public function test_a_store_with_no_featured_products_requires_current_consent_and_domain_approval(): void
+    {
+        $tenant = Tenant::factory()->create();
+        DB::table('tenant_translations')->insert([
+            ['tenant_id' => $tenant->id, 'locale' => 'en', 'name' => 'Cedar Studio'],
+            ['tenant_id' => $tenant->id, 'locale' => 'ar', 'name' => 'متجر سدر'],
+        ]);
+        $service = app(DiscoveryServiceInterface::class);
+        $tenant->run(fn () => $service->optInStore($tenant->id, ['opted_in' => true, 'storefront_url' => 'https://cedar.example.test/']));
+        $directory = '/api/platform/v1/discovery/stores';
+        $this->getJson($directory)->assertOk()->assertJsonCount(0, 'data.stores');
+
+        $this->approve($tenant);
+        $reference = (string) DB::table('discovery_stores')->where('tenant_id', $tenant->id)->value('id');
+        $store = $this->getJson($directory)->assertOk()->assertJsonCount(1, 'data.stores')->json('data.stores.0');
+        $this->assertEquals([
+            'reference' => $reference, 'shop_url' => 'https://cedar.example.test',
+            'name' => ['en' => 'Cedar Studio', 'ar' => 'متجر سدر'],
+        ], $store);
+        $this->getJson('/api/platform/v1/discovery')->assertOk()->assertJsonCount(0, 'data.offers');
+
+        $tenant->run(fn () => $service->optInStore($tenant->id, ['opted_in' => true, 'storefront_url' => 'https://new.example.test']));
+        $this->getJson($directory)->assertOk()->assertJsonCount(0, 'data.stores');
+        $this->approve($tenant);
+        $this->getJson($directory)->assertOk()->assertJsonPath('data.stores.0.reference', $reference)->assertJsonPath('data.stores.0.shop_url', 'https://new.example.test');
+        $tenant->run(fn () => $service->optInStore($tenant->id, ['opted_in' => false]));
+        $this->getJson($directory)->assertOk()->assertJsonCount(0, 'data.stores');
+    }
+
+    public function test_store_cursor_progresses_across_unavailable_candidates_independently_of_offers(): void
+    {
+        $references = [];
+        for ($i = 1; $i <= 25; $i++) {
+            $tenant = Tenant::factory()->create(['is_active' => $i === 25 ? 1 : 0]);
+            DB::table('tenant_translations')->insert(['tenant_id' => $tenant->id, 'locale' => 'ar', 'name' => 'متجر '.$i]);
+            $references[] = DB::table('discovery_stores')->insertGetId([
+                'tenant_id' => $tenant->id, 'status' => 2, 'opted_in' => 1, 'reviewed_at' => now(),
+                'storefront_url' => 'https://shop-'.$i.'.example.test',
+            ]);
+        }
+
+        $this->getJson('/api/platform/v1/discovery/stores')->assertOk()
+            ->assertJsonCount(0, 'data.stores')->assertJsonPath('data.next_cursor', $references[23]);
+        $this->getJson('/api/platform/v1/discovery/stores?after='.$references[23])->assertOk()
+            ->assertJsonCount(1, 'data.stores')->assertJsonPath('data.stores.0.reference', (string) $references[24])->assertJsonPath('data.next_cursor', null);
+        $this->getJson('/api/platform/v1/discovery')->assertOk()->assertJsonPath('data.next_cursor', null);
+    }
+
+    public function test_publication_requires_independent_store_and_offer_approval_then_removes_stale_stock_price_and_opt_out_immediately(): void
+    {
+        [$tenant, $variant, $balance] = $this->fixture();
+        $service = app(DiscoveryServiceInterface::class);
+        $tenant->run(function () use ($service, $tenant, $variant): void {
+            $service->optInStore($tenant->id, ['opted_in' => true, 'storefront_url' => 'https://shop.example.test']);
+            $service->optInOffer($tenant->id, $variant->product_id, true);
+            $service->reconcile($tenant->id);
+        });
+        $this->assertSame([], $service->browse()['offers']);
+        $this->approve($tenant, $variant->product_id);
+        $tenant->run(fn () => $service->reconcile($tenant->id));
+        $offer = $this->getJson('/api/platform/v1/discovery')->assertOk()->json('data.offers.0');
+        $this->assertArrayNotHasKey('price', $offer);
+        $this->assertArrayNotHasKey('currency', $offer);
+        $this->assertArrayNotHasKey('tenant_id', $offer);
+        $this->assertArrayNotHasKey('sku', $offer);
+        $variant->update(['price' => '25.00']);
+        $this->assertSame([], $service->browse()['offers']);
+        $tenant->run(fn () => $service->reconcile($tenant->id));
+        $this->assertSame([], $service->browse()['offers']);
+        $this->approve($tenant, $variant->product_id);
+        $tenant->run(fn () => $service->reconcile($tenant->id));
+        $this->assertCount(1, $service->browse()['offers']);
+        $balance->update(['on_hand' => 0]);
+        $this->assertSame([], $service->browse()['offers']);
+        $balance->update(['on_hand' => 2]);
+        $tenant->run(fn () => $service->optInStore($tenant->id, ['opted_in' => false]));
+        $this->assertSame([], $service->browse()['offers']);
+    }
+
+    public function test_suspension_maintenance_rejection_and_new_domain_block_old_index_without_queue(): void
+    {
+        [$tenant, $variant] = $this->fixture();
+        $this->publish($tenant, $variant->product_id);
+        $service = app(DiscoveryServiceInterface::class);
+        $tenant->update(['is_active' => 0]);
+        $this->assertSame([], $service->browse()['offers']);
+        $tenant->update(['is_active' => 1]);
+        DB::table('storefront_settings')->updateOrInsert(['tenant_id' => $tenant->id], ['maintenance_mode' => 1]);
+        $this->assertSame([], $service->browse()['offers']);
+        DB::table('storefront_settings')->where('tenant_id', $tenant->id)->update(['maintenance_mode' => 0]);
+        $tenant->run(fn () => $service->optInStore($tenant->id, ['opted_in' => true, 'storefront_url' => 'https://changed.example.test']));
+        $this->assertSame([], $service->browse()['offers']);
+        $tenant->run(fn () => $this->assertSame(1, DiscoveryStore::query()->first()->status));
+    }
+
+    public function test_tenant_routes_enforce_permissions_validation_and_resource_ownership(): void
+    {
+        [$tenant, $variant] = $this->fixture();
+        [$other, $foreign] = $this->fixture();
+        $this->getJson('/api/tenant/v1/discovery')->assertUnauthorized();
+        $staff = $this->staff($tenant);
+        $this->actingAs($staff, 'tenant-api')->putJson('/api/tenant/v1/discovery/store', ['opted_in' => true, 'tenant_id' => $other->id])->assertUnprocessable();
+        $this->putJson('/api/tenant/v1/discovery/store', ['opted_in' => true, 'storefront_url' => 'https://user:secret@example.test'])->assertUnprocessable();
+        $this->putJson('/api/tenant/v1/discovery/offers/'.$foreign->product_id, ['opted_in' => true])->assertNotFound();
+        $this->putJson('/api/tenant/v1/discovery/offers/'.$variant->product_id, ['opted_in' => true])->assertOk();
+        $staff->role->update(['permission_type' => TenantRole::PERMISSION_TYPE_CUSTOM]);
+        $staff->unsetRelation('role');
+        $this->actingAs($staff, 'tenant-api')->getJson('/api/tenant/v1/discovery')->assertForbidden();
+    }
+
+    public function test_vendor_consent_is_per_approved_workspace_and_does_not_replace_offer_review(): void
+    {
+        [$tenant, $variant] = $this->fixture();
+        $vendor = Vendor::factory()->create();
+        DB::table('products')->where('id', $variant->product_id)->update(['vendor_id' => $vendor->id]);
+        DB::table('tenant_settings')->updateOrInsert(['tenant_id' => $tenant->id], ['vendor_marketplace_enabled' => 1]);
+        TenantVendor::factory()->create(['tenant_id' => $tenant->id, 'vendor_id' => $vendor->id, 'status' => 2]);
+        $this->publish($tenant, $variant->product_id);
+        $service = app(DiscoveryServiceInterface::class);
+        $this->assertSame([], $service->browse()['offers']);
+        $staff = VendorAdmin::factory()->forVendor($vendor->id)->create();
+        $this->actingAs($staff, 'vendor-api')->withHeader('X-Tenant-ID', (string) $tenant->id)->putJson('/api/vendor/v1/discovery/consent', ['opted_in' => true])->assertOk();
+        $tenant->run(fn () => $service->reconcile($tenant->id));
+        $this->assertCount(1, $service->browse()['offers']);
+        DB::table('tenant_vendors')->where('tenant_id', $tenant->id)->where('vendor_id', $vendor->id)->update(['status' => 3]);
+        $this->assertSame([], $service->browse()['offers']);
+        $this->putJson('/api/vendor/v1/discovery/consent', ['opted_in' => true])->assertNotFound();
+    }
+
+    public function test_revision_bound_review_and_immutable_receipts_and_sweep_cannot_republish_withdrawn_offer(): void
+    {
+        [$tenant, $variant] = $this->fixture();
+        $this->publish($tenant, $variant->product_id);
+        $this->assertDatabaseCount('discovery_reviews', 2);
+        $adminId = (int) DB::table('admins')->value('id');
+        $service = app(DiscoveryServiceInterface::class);
+        $revision = (int) DB::table('discovery_stores')->where('tenant_id', $tenant->id)->value('revision');
+        $tenant->run(fn () => $service->optInStore($tenant->id, ['opted_in' => true, 'storefront_url' => 'https://new.example.test']));
+        $this->withToken(auth('admin-api')->login(Admin::find($adminId)))->putJson('/api/admin/v1/discovery/stores/'.$tenant->id, ['approved' => true, 'notes' => 'Reviewed the earlier domain.', 'revision' => $revision])->assertStatus(409);
+        $this->assertDatabaseCount('discovery_reviews', 2);
+        $tenant->run(function () use ($service, $tenant, $variant): void {
+            $service->optInOffer($tenant->id, $variant->product_id, false);
+            (new ReconcileDiscovery($tenant->id))->handle($service);
+            (new ReconcileDiscovery($tenant->id))->handle($service);
+        });
+        $this->assertSame([], $service->browse()['offers']);
+        $tenant->update(['is_active' => 0]);
+        (new SweepDiscoveryIndex)->handle($service);
+        $this->assertNull(DB::table('discovery_offers')->value('public_payload'));
+        $this->assertSame('tenant_inactive', DB::table('discovery_offers')->value('sync_error'));
+    }
+
+    public function test_platform_reviewer_routes_require_explicit_permission_and_review_payload(): void
+    {
+        $this->getJson('/api/admin/v1/discovery')->assertUnauthorized();
+        [$tenant, $variant] = $this->fixture();
+        $this->publish($tenant, $variant->product_id);
+        $admin = Admin::query()->first();
+        $this->withToken(auth('admin-api')->login($admin))->getJson('/api/admin/v1/discovery')->assertOk()->assertJsonCount(1, 'data.stores');
+        $this->putJson('/api/admin/v1/discovery/stores/'.$tenant->id, ['approved' => false])->assertUnprocessable();
+        $admin->role->update(['permission_type' => Role::PERMISSION_TYPE_CUSTOM, 'permissions' => []]);
+        $admin->unsetRelation('role');
+        $this->actingAs($admin, 'admin-api')->getJson('/api/admin/v1/discovery')->assertForbidden();
+    }
+
+    public function test_material_content_changes_require_fresh_review_and_a_stale_review_cannot_approve_changed_source(): void
+    {
+        [$tenant, $variant] = $this->fixture();
+        $this->publish($tenant, $variant->product_id);
+        $service = app(DiscoveryServiceInterface::class);
+        $oldHash = app(DiscoveryRepository::class)->sourceHash($tenant->id, $variant->product_id);
+        DB::table('product_translations')->where('product_id', $variant->product_id)->where('locale', 'en')->update(['name' => 'A materially different title']);
+        $tenant->run(fn () => $service->reconcile($tenant->id));
+        $this->assertSame([], $service->browse()['offers']);
+        $admin = Admin::query()->first();
+        $revision = (int) DB::table('discovery_offers')->where('tenant_id', $tenant->id)->value('revision');
+        $this->withToken(auth('admin-api')->login($admin))->putJson('/api/admin/v1/discovery/stores/'.$tenant->id.'/offers/'.$variant->product_id, ['approved' => true, 'notes' => 'I reviewed the earlier content.', 'revision' => $revision, 'source_hash' => $oldHash])->assertStatus(409);
+        $this->approve($tenant, $variant->product_id);
+        $tenant->run(fn () => $service->reconcile($tenant->id));
+        $this->assertSame('A materially different title', $service->browse()['offers'][0]['name']['en']);
+    }
+
+    public function test_native_json_key_reordering_does_not_hide_an_eligible_offer_but_changed_values_do(): void
+    {
+        [$tenant, $variant] = $this->fixture();
+        $this->publish($tenant, $variant->product_id);
+        $row = DB::table('discovery_offers')->where('tenant_id', $tenant->id)->first();
+        $payload = json_decode($row->public_payload, true, 512, JSON_THROW_ON_ERROR);
+        foreach ($payload as $key => $value) {
+            if (is_array($value)) {
+                $payload[$key] = array_reverse($value, true);
+            }
+        }
+        $payload = array_reverse($payload, true);
+        DB::table('discovery_offers')->where('id', $row->id)->update(['public_payload' => json_encode($payload, JSON_THROW_ON_ERROR)]);
+        $this->assertCount(1, app(DiscoveryServiceInterface::class)->browse()['offers']);
+        $payload['shop_url'] = 'https://different.example.test';
+        DB::table('discovery_offers')->where('id', $row->id)->update(['public_payload' => json_encode($payload, JSON_THROW_ON_ERROR)]);
+        $this->assertSame([], app(DiscoveryServiceInterface::class)->browse()['offers']);
+    }
+
+    public function test_http_loopback_demo_origin_is_local_only_and_cannot_be_emitted_after_environment_changes(): void
+    {
+        [$tenant, $variant] = $this->fixture();
+        $staff = $this->staff($tenant);
+        $this->actingAs($staff, 'tenant-api')->putJson('/api/tenant/v1/discovery/store', ['opted_in' => true, 'storefront_url' => 'http://localhost:4300'])->assertOk();
+        $service = app(DiscoveryServiceInterface::class);
+        $tenant->run(fn () => $service->optInOffer($tenant->id, $variant->product_id, true));
+        $this->approve($tenant, $variant->product_id);
+        $tenant->run(fn () => $service->reconcile($tenant->id));
+        $this->assertSame('http://localhost:4300', $service->browse()['offers'][0]['shop_url']);
+        foreach (['http://shop.example.test', 'http://localhost.evil.test', 'http://shop.localhost', 'http://127.0.0.2', 'http://localhost:4300/path', 'http://localhost:4300?token=secret', 'http://user:secret@localhost:4300'] as $origin) {
+            $this->assertFalse(DiscoveryOrigin::allows($origin));
+        }
+        foreach (['https://127.1', 'https://2130706433', 'https://0x7f000001', 'https://127.0.0.2', 'https://10.0.0.1', 'https://[::ffff:127.0.0.1]'] as $origin) {
+            $this->assertFalse(DiscoveryOrigin::allows($origin));
+        }
+        $this->app['env'] = 'production';
+        $this->putJson('/api/tenant/v1/discovery/store', ['opted_in' => true, 'storefront_url' => 'http://localhost:4300'])->assertUnprocessable();
+        $this->assertSame([], $service->browse()['offers']);
+        $this->assertFalse(DiscoveryOrigin::allows('https://localhost:4300'));
+        $this->assertTrue(DiscoveryOrigin::allows('https://shop.example.test'));
+    }
+
+    private function fixture(): array
+    {
+        $tenant = Tenant::factory()->create();
+        $variant = $this->createActiveVariant($tenant->id);
+        $variant->product->forceFill(['published_at' => now()->subMinute()])->save();
+        $inventory = app(InventoryServiceInterface::class);
+        $balance = $inventory->getOrCreateBalance($variant->id, $inventory->getDefaultLocation($tenant->id)->id, $tenant->id);
+        $balance->update(['on_hand' => 5]);
+
+        return [$tenant, $variant, $balance];
+    }
+
+    private function publish(Tenant $tenant, int $productId): void
+    {
+        $service = app(DiscoveryServiceInterface::class);
+        $tenant->run(function () use ($service, $tenant, $productId): void {
+            $service->optInStore($tenant->id, ['opted_in' => true, 'storefront_url' => 'https://shop.example.test']);
+            $service->optInOffer($tenant->id, $productId, true);
+        });
+        $this->approve($tenant, $productId);
+        $tenant->run(fn () => $service->reconcile($tenant->id));
+    }
+
+    private function approve(Tenant $tenant, ?int $productId = null): void
+    {
+        $admin = Admin::create(['name' => 'Reviewer', 'username' => 'reviewer'.uniqid(), 'email' => uniqid().'@example.test', 'phone' => (string) random_int(10000000, 99999999), 'password' => 'Sup3rSecret!1', 'role_id' => Role::create(['permission_type' => Role::PERMISSION_TYPE_ALL])->id, 'is_active' => 1]);
+        $service = app(DiscoveryServiceInterface::class);
+        $service->review($tenant->id, null, true, 'Verified the store domain and consent.', $admin->id, (int) DB::table('discovery_stores')->where('tenant_id', $tenant->id)->value('revision'));
+        if ($productId !== null) {
+            $service->review($tenant->id, $productId, true, 'Approved the selected public offer.', $admin->id, (int) DB::table('discovery_offers')->where('tenant_id', $tenant->id)->where('product_id', $productId)->value('revision'), app(DiscoveryRepository::class)->sourceHash($tenant->id, $productId));
+        }
+    }
+
+    private function staff(Tenant $tenant): TenantAdmin
+    {
+        return TenantAdmin::create(['tenant_id' => $tenant->id, 'role_id' => TenantRole::create(['tenant_id' => $tenant->id, 'permission_type' => TenantRole::PERMISSION_TYPE_ALL])->id, 'name' => 'Publisher', 'username' => 'publisher'.uniqid(), 'email' => uniqid().'@example.test', 'phone' => (string) random_int(10000000, 99999999), 'password' => 'Sup3rSecret!1', 'is_active' => 1]);
+    }
+}

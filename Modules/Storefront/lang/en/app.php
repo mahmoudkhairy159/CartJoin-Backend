@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 return [
+    'discovery' => ['invalid-url' => 'Use the HTTPS origin of the store, with no path, query or sign-in details.'],
     'maintenance' => [
         'default-message' => 'This store is temporarily unavailable. Please check back soon.',
     ],

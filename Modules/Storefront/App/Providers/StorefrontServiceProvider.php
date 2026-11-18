@@ -4,8 +4,16 @@ declare(strict_types=1);
 
 namespace Modules\Storefront\App\Providers;
 
+use App\Jobs\Tenancy\FanOutTenantsJob;
+use Illuminate\Console\Scheduling\Schedule;
+use Modules\Storefront\App\Contracts\DiscoveryServiceInterface;
+use Modules\Storefront\App\Contracts\StockWatchServiceInterface;
 use Modules\Storefront\App\Contracts\StorefrontCompositionServiceInterface;
 use Modules\Storefront\App\Contracts\StorefrontSettingsServiceInterface;
+use Modules\Storefront\App\Jobs\NotifyRestockedBuyers;
+use Modules\Storefront\App\Jobs\SweepDiscoveryIndex;
+use Modules\Storefront\App\Services\DiscoveryService;
+use Modules\Storefront\App\Services\StockWatchService;
 use Modules\Storefront\App\Services\StorefrontCompositionService;
 use Modules\Storefront\App\Services\StorefrontSettingsService;
 use Nwidart\Modules\Support\ModuleServiceProvider;
@@ -44,8 +52,9 @@ class StorefrontServiceProvider extends ModuleServiceProvider
      */
     public function boot(): void
     {
-        $this->callAfterResolving(\Illuminate\Console\Scheduling\Schedule::class, static function ($schedule): void {
-            $schedule->job(new \App\Jobs\Tenancy\FanOutTenantsJob(\Modules\Storefront\App\Jobs\NotifyRestockedBuyers::class))->everyFiveMinutes();
+        $this->callAfterResolving(Schedule::class, static function ($schedule): void {
+            $schedule->job(new SweepDiscoveryIndex)->everyMinute()->withoutOverlapping();
+            $schedule->job(new FanOutTenantsJob(NotifyRestockedBuyers::class))->everyFiveMinutes();
         });
         $this->registerTranslations();
         $this->registerConfig();
@@ -59,7 +68,7 @@ class StorefrontServiceProvider extends ModuleServiceProvider
             $this->app->register($provider);
         }
 
-        $this->app->bind(\Modules\Storefront\App\Contracts\StockWatchServiceInterface::class, \Modules\Storefront\App\Services\StockWatchService::class);
+        $this->app->bind(StockWatchServiceInterface::class, StockWatchService::class);
         $this->registerServices();
     }
 
@@ -68,6 +77,7 @@ class StorefrontServiceProvider extends ModuleServiceProvider
      */
     protected function registerServices(): void
     {
+        $this->app->bind(DiscoveryServiceInterface::class, DiscoveryService::class);
         $this->app->bind(
             StorefrontSettingsServiceInterface::class,
             StorefrontSettingsService::class,
@@ -101,6 +111,7 @@ class StorefrontServiceProvider extends ModuleServiceProvider
             module_path($this->name, 'config/tenant_acl.php'),
             'tenant_acl'
         );
+        $this->mergeConfigFrom(module_path($this->name, 'config/vendor_acl.php'), 'vendor-acl');
     }
 
     public function registerTranslations(): void

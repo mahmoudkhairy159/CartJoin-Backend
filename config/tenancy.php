@@ -46,6 +46,7 @@ return [
         'webhooks.shipping-providers.',
         // Global platform catalog/application endpoints contain no private tenant commerce.
         'platform-api.plans.',
+        'platform-api.discovery.',
         'platform-api.customer.',
         'platform-api.merchant-applications.',
         'user-api.area.',
