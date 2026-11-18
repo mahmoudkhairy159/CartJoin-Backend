@@ -140,7 +140,7 @@ class OrderStatusTransitionTest extends TestCase
 
     public function test_refund_requested_to_refunded(): void
     {
-        $this->order->update(['status' => OrderStatus::REFUND_REQUESTED]);
+        $this->order->forceFill(['status' => OrderStatus::REFUND_REQUESTED, 'payment_status' => PaymentStatus::REFUNDED, 'refunded_total' => '115.00'])->save();
         $service = $this->app->make(OrderServiceInterface::class);
         $result = $service->updateStatus($this->order, OrderStatus::REFUNDED, $this->tenantAdmin);
 
@@ -159,6 +159,30 @@ class OrderStatusTransitionTest extends TestCase
     // -----------------------------------------------------------------
     // Disallowed transitions
     // -----------------------------------------------------------------
+
+    public function test_stale_pending_order_cannot_confirm_after_cancellation(): void
+    {
+        $stale = $this->order->fresh();
+        $service = app(OrderServiceInterface::class);
+        $service->updateStatus($this->order, OrderStatus::CANCELLED, $this->user);
+        $this->expectException(InvalidOrderStatusTransitionException::class);
+        $service->updateStatus($stale, OrderStatus::CONFIRMED, $this->tenantAdmin);
+    }
+
+    public function test_partial_refund_cannot_close_an_order(): void
+    {
+        $this->order->forceFill(['status' => OrderStatus::REFUND_REQUESTED, 'payment_status' => PaymentStatus::PARTIAL_REFUND, 'refunded_total' => '114.99'])->save();
+        $this->expectException(InvalidOrderStatusTransitionException::class);
+        app(OrderServiceInterface::class)->updateStatus($this->order, OrderStatus::REFUNDED, $this->tenantAdmin);
+    }
+
+    public function test_vendor_cannot_close_a_fully_refunded_order(): void
+    {
+        $this->order->forceFill(['status' => OrderStatus::REFUND_REQUESTED, 'payment_status' => PaymentStatus::REFUNDED, 'refunded_total' => '115.00'])->save();
+        $vendor = VendorAdmin::factory()->create();
+        $this->expectException(InvalidOrderStatusTransitionException::class);
+        app(OrderServiceInterface::class)->updateStatus($this->order, OrderStatus::REFUNDED, $vendor);
+    }
 
     public function test_pending_to_shipped_is_rejected(): void
     {

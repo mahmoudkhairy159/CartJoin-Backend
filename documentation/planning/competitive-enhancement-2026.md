@@ -1,0 +1,11 @@
+# Competitive review and implementation plan, November 2026
+
+1. Serialize status changes, payment confirmation and payment failure on the tenant-owned order. Recover missing inventory by order/variant quantity, preserve confirmed movements across replay, commit stock before shipment for delayed manual payment, and persist failed settlement per child order for retry. Protect gift-card holds when the tender was used.
+2. Enforce vendor fulfillment authority and require Refund's cumulative full settlement on the same order before closing a refund.
+3. Reprice the selected shipping option with the same address, weight and subtotal as the cart estimate. Reject missing or stale selections, distinguish temporary failures and preserve legitimately free quotes. Remove per-line product reads while keeping the checkout snapshot transactional.
+4. Exercise late manual payment, expired stock, duplicate events, stale writes, split invoices, refund headroom, quote errors and exact decimal comparisons. Verify locking with two connections to the deployment engine.
+5. Publish an evidence-linked MENA-first competitive matrix and scorecard. Document source dates, market, plan and first-party capability evidence. Measure dashboard duplication, bundles and selector usage. Treat 48 hours as a proposed target and omit the unverified churn statistic.
+6. Dashboard rollout covers shared infrastructure, list refetch and focus, bulk actions under existing ACLs, saved filters, language switching, build budgets and tooling parity. Track each dashboard independently.
+7. Storefront rollout covers tenant-aware SSR, existing backend sitemap and structured data, express checkout, tokenized cards, BNPL, verified guest tracking, stock notifications, facets, localized prices, reorder and addresses. Platform rollout builds on global customer credentials, plan listing and merchant application APIs.
+8. Review webhook quarantine retention, FlashSale attribution, schema conventions and search. Establish a case-sensitive autoload failure before treating Promotion casing as a defect.
+9. Synchronize API documentation, affected client guides and captured screenshots and walkthrough videos against the running applications. Verify each asset belongs to the current behavior.

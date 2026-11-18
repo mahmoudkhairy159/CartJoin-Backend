@@ -22,6 +22,8 @@ return [
     // Checkout owns the buyer's POST /api/user/v1/checkout surface: one
     // checkout issues one umbrella invoice over N vendor-split orders.
     'checkout' => [
+        'shipping-reselect' => 'اختر طريقة شحن متاحة لهذا العنوان.',
+        'shipping-unavailable' => 'أسعار الشحن غير متاحة مؤقتًا. يرجى إعادة المحاولة.',
         'success' => 'تم إنشاء الطلب بنجاح.',
         'payment-unavailable' => 'تم إنشاء طلبك، ولكن تعذّر بدء عملية الدفع لعدم توفر وسيلة دفع حالياً. يرجى التواصل مع الدعم.',
         'idempotency-key-required' => 'ترويسة Idempotency-Key مطلوبة.',

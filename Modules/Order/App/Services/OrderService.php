@@ -91,15 +91,33 @@ class OrderService extends BaseService implements OrderServiceInterface
 
     public function updateStatus(Order $order, OrderStatus $to, mixed $actor, ?string $comment = null): Order
     {
-        $from = $order->status;
+        return DB::transaction(function () use ($order, $to, $actor, $comment): Order {
+            $order = $this->lockOrder($order);
+            $from = $order->status;
+            $this->guardTransition($from, $to);
+            $this->guardCancellation($from, $to, $actor);
 
-        // Validate the transition is allowed
-        $this->guardTransition($from, $to);
+            if ($from === OrderStatus::REFUND_REQUESTED || ($to === OrderStatus::REFUND_REQUESTED && $actor instanceof \Modules\VendorAdmin\App\Models\VendorAdmin)) {
+                if (! ($actor instanceof TenantAdmin || $actor instanceof Admin)) {
+                    throw new InvalidOrderStatusTransitionException($from, $to, __('order::app.refund-authority'));
+                }
+            }
+            if ($to === OrderStatus::REFUNDED && ($order->payment_status !== PaymentStatus::REFUNDED
+                || bccomp((string) $order->refunded_total, '0', 2) <= 0
+                || bccomp((string) $order->refunded_total, (string) $order->grand_total, 2) < 0)) {
+                throw new InvalidOrderStatusTransitionException($from, $to, __('order::app.refund-incomplete'));
+            }
+            if ($order->settlement_review_at && $to !== OrderStatus::CANCELLED) {
+                throw new InvalidOrderStatusTransitionException($from, $to, __('order::app.settlement-review'));
+            }
+            if ($to === OrderStatus::SHIPPED) {
+                try {
+                    $this->confirmInventory($order);
+                } catch (\Modules\Inventory\App\Exceptions\InsufficientStockException $exception) {
+                    throw new InvalidOrderStatusTransitionException($from, $to, __('order::app.stock-unavailable'));
+                }
+            }
 
-        // Validate actor restriction for cancellation
-        $this->guardCancellation($from, $to, $actor);
-
-        return DB::transaction(function () use ($order, $from, $to, $actor, $comment): Order {
             // Update the order status
             $order->forceFill(['status' => $to])->save();
 
@@ -207,6 +225,9 @@ class OrderService extends BaseService implements OrderServiceInterface
 
         // Give the coupon's usage slot back (idempotent — already-released
         // rows are skipped).
+        if (bccomp((string) ($order->gift_card_total ?? '0'), '0', 2) > 0) {
+            $this->container->make(GiftCardServiceInterface::class)->releaseOrder((int) $order->tenant_id, (int) $order->id, 'order-cancelled:'.$order->id);
+        }
         $this->releaseCouponRedemptions($order);
 
         // Loyalty reservation release: idempotent, so safe even when failOrder
@@ -545,26 +566,26 @@ class OrderService extends BaseService implements OrderServiceInterface
     public function confirmOrder(Order $order): Order
     {
         return DB::transaction(function () use ($order): Order {
+            $order = $this->lockOrder($order);
+            if ($order->settlement_completed_at || $order->status === OrderStatus::REFUNDED) {
+                return $order;
+            }
+            if ($order->status === OrderStatus::CANCELLED) {
+                throw new \DomainException('Captured payment on a cancelled order requires reconciliation.');
+            }
+            $this->confirmInventory($order);
             $this->captureWalletTender($order);
             $this->confirmCouponRedemptions($order);
-            app(GiftCardServiceInterface::class)->consumeOrder((int) $order->tenant_id, (int) $order->id, 'order-confirmed:'.$order->id);
-            $this->consumeLoyaltyReservation($order);
-            try {
-                $inventoryService = $this->resolveInventoryService();
-                $reservations = InventoryReservation::where('referenceable_type', $order->getMorphClass())
-                    ->where('referenceable_id', $order->id)
-                    ->get();
-
-                foreach ($reservations as $reservation) {
-                    try {
-                        $inventoryService->confirmReservation($reservation);
-                    } catch (ReservationNotActiveException) {
-                        // Already confirmed or released — skip.
-                    }
-                }
-            } catch (\Throwable) {
-                // Inventory unbound — degrade.
+            if (bccomp((string) ($order->gift_card_total ?? '0'), '0', 2) > 0) {
+                $this->container->make(GiftCardServiceInterface::class)->consumeOrder((int) $order->tenant_id, (int) $order->id, 'order-confirmed:'.$order->id);
             }
+            $this->consumeLoyaltyReservation($order);
+            $order->forceFill([
+                'settlement_completed_at' => now(),
+                'settlement_review_at' => null,
+                'payment_status' => in_array($order->payment_status, [PaymentStatus::REFUNDED, PaymentStatus::PARTIAL_REFUND], true)
+                    ? $order->payment_status : PaymentStatus::PAID,
+            ])->save();
 
             // Transition to confirmed if still pending
             if ($order->status === OrderStatus::PENDING) {
@@ -598,19 +619,19 @@ class OrderService extends BaseService implements OrderServiceInterface
     public function failOrder(Order $order, string $reason = ''): Order
     {
         return DB::transaction(function () use ($order, $reason): Order {
-            $order->refresh();
+            $order = $this->lockOrder($order);
 
             // Idempotent: an order that is already terminal (cancelled, or
             // paid by a later successful attempt) is left untouched.
             if (in_array($order->status, [OrderStatus::CANCELLED, OrderStatus::REFUNDED], true)
-                || $order->payment_status === PaymentStatus::PAID) {
+                || $order->settlement_review_at || $order->settlement_completed_at
+                || in_array($order->payment_status, [PaymentStatus::PAID, PaymentStatus::PARTIAL_REFUND, PaymentStatus::REFUNDED], true)) {
                 return $order->fresh(['items', 'addresses', 'statusHistory']);
             }
 
             $reason = $reason ?: 'Payment failed via webhook.';
             $from = $order->status;
 
-            app(GiftCardServiceInterface::class)->releaseOrder((int) $order->tenant_id, (int) $order->id, 'order-failed:'.$order->id);
             $this->releaseLoyaltyReservation($order, 'order-failed:'.$order->id);
 
             // A failed payment is a real cancellation: inventory, coupon and
@@ -643,6 +664,42 @@ class OrderService extends BaseService implements OrderServiceInterface
     // ---------------------------------------------------------------------
     // Helpers
     // ---------------------------------------------------------------------
+
+    private function lockOrder(Order $order): Order
+    {
+        return Order::query()->where('tenant_id', $order->tenant_id)
+            ->lockForUpdate()->findOrFail($order->getKey());
+    }
+
+    private function confirmInventory(Order $order): void
+    {
+        $inventory = $this->resolveInventoryService();
+        $lines = $order->items()->orderBy('variant_id')->get()->groupBy('variant_id');
+        $holds = InventoryReservation::query()->where('tenant_id', $order->tenant_id)
+            ->where('referenceable_type', $order->getMorphClass())
+            ->where('referenceable_id', $order->id)
+            ->orderBy('id')->lockForUpdate()->get()->groupBy('variant_id');
+
+        foreach ($lines as $variantId => $items) {
+            $remaining = (int) $items->sum('quantity');
+            $location = null;
+            foreach ($holds->get($variantId, collect()) as $hold) {
+                $location = $hold->location_id;
+                if ($hold->status->isReleased()) {
+                    continue;
+                }
+                $remaining -= $hold->quantity;
+                if ($remaining < 0) {
+                    throw new \DomainException('Inventory reservations exceed the ordered quantity.');
+                }
+                $inventory->confirmReservation($hold);
+            }
+            if ($remaining > 0) {
+                $replacement = $inventory->reserve((int) $variantId, $remaining, $order, (int) $order->tenant_id, $location);
+                $inventory->confirmReservation($replacement);
+            }
+        }
+    }
 
     protected function resolveInventoryService(): InventoryServiceInterface
     {

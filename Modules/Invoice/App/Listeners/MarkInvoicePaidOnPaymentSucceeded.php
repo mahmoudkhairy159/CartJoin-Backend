@@ -101,7 +101,7 @@ class MarkInvoicePaidOnPaymentSucceeded implements ShouldQueue
                 ->where('invoice_id', $invoice->id)
                 ->where('tenant_id', $invoice->tenant_id)
                 ->where('status', '!=', OrderStatus::CANCELLED->value)
-                ->where('payment_status', '!=', OrderPaymentStatus::PAID->value)
+                ->whereNotIn('payment_status', [OrderPaymentStatus::PAID->value, OrderPaymentStatus::PARTIAL_REFUND->value, OrderPaymentStatus::REFUNDED->value])
                 ->update([
                     'payment_status' => OrderPaymentStatus::PAID->value,
                     'paid_at' => $now,

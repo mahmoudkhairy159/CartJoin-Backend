@@ -33,11 +33,11 @@ interface ShippingCalculatorServiceInterface
      *
      * @return array<int, ShippingOption>
      */
-    public function getAvailableMethods(int $tenantId, array $address, float $cartSubtotal, float $cartWeight = 0): array;
+    public function getAvailableMethods(int $tenantId, array $address, string|float $cartSubtotal, float $cartWeight = 0): array;
 
     /**
      * Compute the rate for a single method given the cart context.
      * Returns null when no rate rule matches (method excluded).
      */
-    public function calculateRate(ShippingMethod $method, float $cartSubtotal, float $cartWeight = 0): ?ShippingOption;
+    public function calculateRate(ShippingMethod $method, string|float $cartSubtotal, float $cartWeight = 0): ?ShippingOption;
 }

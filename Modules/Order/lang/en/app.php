@@ -1,6 +1,11 @@
 <?php
 
 return [
+    'refund-authority' => 'Only authorized administrators can decide refunds.',
+    'refund-incomplete' => 'The full order amount must be refunded before closing this refund.',
+    'settlement-review' => 'Payment settlement requires review before fulfillment.',
+    'stock-unavailable' => 'Insufficient stock to ship this order.',
+
     'vendor-acl' => [
         'orders' => [
             'label' => 'Vendor Orders',

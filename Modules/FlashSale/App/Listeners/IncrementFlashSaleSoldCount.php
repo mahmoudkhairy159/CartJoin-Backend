@@ -88,7 +88,7 @@ class IncrementFlashSaleSoldCount
                 // price matches the resolved flash-sale price. Without a
                 // flash_sale_product_id on order_items this is the best we
                 // can do (see class docblock for the limitation).
-                if ((float) $item->unit_price !== $resolved->salePrice) {
+                if (bccomp((string) $item->unit_price, (string) $resolved->salePrice, 2) !== 0) {
                     continue;
                 }
 

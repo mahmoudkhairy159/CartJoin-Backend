@@ -59,6 +59,9 @@ trait BuildsMultiVendorCheckoutFixtures
 
     protected function setUpCheckoutFixtures(): void
     {
+        $this->mock(\Modules\Cart\App\Contracts\ShippingEstimatorInterface::class)
+            ->shouldReceive('estimate')->andReturn([['id' => 1, 'cost' => '0.00']]);
+
         $this->tenant = Tenant::factory()->create();
         $this->tenantId = (int) $this->tenant->id;
 

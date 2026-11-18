@@ -22,6 +22,8 @@ return [
     // Checkout owns the buyer's POST /api/user/v1/checkout surface: one
     // checkout issues one umbrella invoice over N vendor-split orders.
     'checkout' => [
+        'shipping-reselect' => 'Select an available shipping method for this address.',
+        'shipping-unavailable' => 'Shipping quotes are temporarily unavailable. Please retry.',
         'success' => 'Order placed successfully.',
         'payment-unavailable' => 'Your order was created, but payment could not be started because no payment method is available right now. Please contact support.',
         'idempotency-key-required' => 'Idempotency-Key header is required.',

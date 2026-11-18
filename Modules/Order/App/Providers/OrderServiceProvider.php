@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Modules\Order\App\Providers;
 
+use App\Jobs\Tenancy\FanOutTenantsJob;
+use Modules\Order\App\Jobs\RetryOrderSettlements;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Support\ServiceProvider;
@@ -69,7 +71,7 @@ class OrderServiceProvider extends ServiceProvider
     protected function registerCommandSchedules(): void
     {
         $this->app->booted(function () {
-            $schedule = $this->app->make(Schedule::class);
+            $this->app->make(Schedule::class)->job(new FanOutTenantsJob(RetryOrderSettlements::class))->everyFiveMinutes();
         });
     }
 

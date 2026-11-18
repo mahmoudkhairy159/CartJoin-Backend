@@ -83,6 +83,9 @@ class CheckoutServiceTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
+        $this->mock(\Modules\Cart\App\Contracts\ShippingEstimatorInterface::class)
+            ->shouldReceive('estimate')->andReturn([['id' => 1, 'cost' => '0.00']]);
+
 
         $this->tenant = Tenant::factory()->create();
         $this->tenantId = (int) $this->tenant->id;
@@ -93,6 +96,37 @@ class CheckoutServiceTest extends TestCase
     // -----------------------------------------------------------------
     // Happy path: cart converts to invoice + order with correct totals
     // -----------------------------------------------------------------
+
+    public function test_stale_shipping_selection_preserves_cart_and_does_not_issue_invoice(): void
+    {
+        $variant = $this->createActiveVariant($this->tenantId);
+        $cart = $this->createCartWithItem($this->userId, $this->tenantId, $variant, 2, '10.00');
+        try {
+            app(CheckoutServiceInterface::class)->checkout($this->userId, $this->tenantId, 'stale-shipping', $this->validCheckoutData(['shipping_method_id' => 99]));
+            $this->fail('A stale delivery option must fail placement.');
+        } catch (CheckoutValidationException $exception) {
+            $this->assertSame(422, $exception->getCode());
+            $this->assertArrayHasKey('shipping_method_id', $exception->errors);
+        }
+        $this->assertCount(1, $cart->fresh()->items);
+        $this->assertDatabaseCount('invoices', 0);
+    }
+
+    public function test_quote_outage_is_retryable_and_preserves_cart(): void
+    {
+        $this->mock(\Modules\Cart\App\Contracts\ShippingEstimatorInterface::class)
+            ->shouldReceive('estimate')->andThrow(new \RuntimeException('Quote service unavailable.'));
+        $variant = $this->createActiveVariant($this->tenantId);
+        $cart = $this->createCartWithItem($this->userId, $this->tenantId, $variant, 1, '12.00');
+        try {
+            app(CheckoutServiceInterface::class)->checkout($this->userId, $this->tenantId, 'outage', $this->validCheckoutData());
+            $this->fail('Quote failure must abort placement.');
+        } catch (CheckoutValidationException $exception) {
+            $this->assertSame(503, $exception->getCode());
+        }
+        $this->assertCount(1, $cart->fresh()->items);
+        $this->assertDatabaseCount('invoices', 0);
+    }
 
     public function test_happy_path_checkout_creates_invoice_and_order_with_immutable_snapshot(): void
     {

@@ -13,7 +13,7 @@ class CheckoutRequest extends BaseFormRequest
     {
         return [
             'email' => ['nullable', 'email', 'max:255'],
-            'shipping_method_id' => ['nullable', 'integer'],
+            'shipping_method_id' => ['required', 'integer'],
             'payment_method' => ['nullable', 'string', 'max:50'],
             'shipping_address' => ['required', 'array'],
             'shipping_address.first_name' => ['required', 'string', 'max:100'],

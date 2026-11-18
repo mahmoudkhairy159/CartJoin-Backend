@@ -45,6 +45,9 @@ class ConfirmOrderOnPaymentSucceeded
             try {
                 $orderService->confirmOrder($order);
             } catch (\Throwable $e) {
+                Order::query()->where('tenant_id', $order->tenant_id)->whereKey($order->id)
+                    ->whereNull('settlement_completed_at')
+                    ->update(['settlement_review_at' => now()]);
                 Log::error(
                     'PaymentSucceeded listener: failed to confirm order.',
                     [

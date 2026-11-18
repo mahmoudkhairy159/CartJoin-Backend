@@ -11,7 +11,7 @@ class UpdateOrderStatusRequest extends BaseFormRequest
     public function rules(): array
     {
         return [
-            'status' => ['required', 'string', 'in:pending,confirmed,processing,shipped,delivered,cancelled,refund_requested,refunded'],
+            'status' => ['required', 'string', 'in:pending,confirmed,processing,shipped,delivered,cancelled'],
             'comment' => ['nullable', 'string', 'max:500'],
         ];
     }

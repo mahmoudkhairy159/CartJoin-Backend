@@ -77,7 +77,7 @@ class ShippingCalculatorService implements ShippingCalculatorServiceInterface, S
         return null;
     }
 
-    public function getAvailableMethods(int $tenantId, array $address, float $cartSubtotal, float $cartWeight = 0): array
+    public function getAvailableMethods(int $tenantId, array $address, string|float $cartSubtotal, float $cartWeight = 0): array
     {
         // Callers hand us either id keys or name strings (Cart estimate vs
         // checkout billing) — normalize here so resolveZone always sees ids.
@@ -105,14 +105,14 @@ class ShippingCalculatorService implements ShippingCalculatorServiceInterface, S
         return $options;
     }
 
-    public function calculateRate(ShippingMethod $method, float $cartSubtotal, float $cartWeight = 0): ?ShippingOption
+    public function calculateRate(ShippingMethod $method, string|float $cartSubtotal, float $cartWeight = 0): ?ShippingOption
     {
         $method->loadMissing('rates');
 
         // free / pickup: zero rate, optionally gated by min_order_amount.
         if (in_array($method->type, [ShippingMethodType::FREE, ShippingMethodType::PICKUP], true)) {
             $gate = $method->rates->first();
-            if ($gate && $gate->min_order_amount !== null && $cartSubtotal < (float) $gate->min_order_amount) {
+            if ($gate && $gate->min_order_amount !== null && bccomp((string) $cartSubtotal, (string) $gate->min_order_amount, 2) < 0) {
                 return null;
             }
 
@@ -167,7 +167,7 @@ class ShippingCalculatorService implements ShippingCalculatorServiceInterface, S
         $options = $this->getAvailableMethods(
             tenantId: (int) $cart->tenant_id,
             address: $normalized,
-            cartSubtotal: (float) ($cart->subtotal ?? 0),
+            cartSubtotal: (string) ($cart->subtotal ?? 0),
             cartWeight: $this->computeCartWeight($cart),
         );
 
@@ -199,13 +199,13 @@ class ShippingCalculatorService implements ShippingCalculatorServiceInterface, S
      *
      * @param  ShippingMethodType  $methodType  the method's type enum
      */
-    protected function rateMatchesContext($rate, ShippingMethodType $methodType, float $cartSubtotal, float $cartWeight): bool
+    protected function rateMatchesContext($rate, ShippingMethodType $methodType, string|float $cartSubtotal, float $cartWeight): bool
     {
         // Subtotal band (applies to flat_rate + weight_based).
-        if ($rate->min_order_amount !== null && $cartSubtotal < (float) $rate->min_order_amount) {
+        if ($rate->min_order_amount !== null && bccomp((string) $cartSubtotal, (string) $rate->min_order_amount, 2) < 0) {
             return false;
         }
-        if ($rate->max_order_amount !== null && $cartSubtotal > (float) $rate->max_order_amount) {
+        if ($rate->max_order_amount !== null && bccomp((string) $cartSubtotal, (string) $rate->max_order_amount, 2) > 0) {
             return false;
         }
 

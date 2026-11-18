@@ -38,8 +38,8 @@ use Modules\Order\App\Repositories\OrderItemRepository;
 use Modules\Order\App\Repositories\OrderRepository;
 use Modules\Payment\App\Enums\PaymentStatus as GatewayPaymentStatus;
 use Modules\Payment\App\Models\Payment;
-use Modules\Product\App\Models\Product;
-use Modules\Shipping\App\Contracts\ShippingCalculatorServiceInterface;
+
+use Modules\Cart\App\Contracts\ShippingEstimatorInterface;
 use Modules\Subscription\App\Contracts\EntitlementServiceInterface;
 use Modules\Tenant\App\Contracts\CommercePolicyInterface;
 use Modules\Wallet\App\Contracts\WalletCheckoutInterface;
@@ -78,7 +78,7 @@ class CheckoutService extends BaseService implements CheckoutServiceInterface
      * of the same model) under one umbrella `Invoice`. Steps:
      *  1. Validate cart (via CartServiceInterface) — expired carts are rejected
      *  2. Validate addresses
-     *  3. Select shipping method (via ShippingCalculatorServiceInterface)
+     *  3. Select shipping method (via ShippingEstimatorInterface)
      *  4. Calculate cart-wide totals server-side (discard client totals)
      *  5. Group cart items by vendor (OrderGroupingService)
      *  6. Reserve inventory per line and create one immutable Order per
@@ -144,9 +144,6 @@ class CheckoutService extends BaseService implements CheckoutServiceInterface
             // Step 2: Validate addresses
             $this->validateAddresses($checkoutData);
 
-            // Step 3: Select shipping method
-            $shippingCost = $this->resolveShippingCost($tenantId, $cart, $checkoutData);
-
             // Reload cart items with variant + product + image in one graph
             // (the image feeds the OrderItem snapshot's image_url).
             $cartItems = $cart->items()->with(['variant.product', 'variant.image'])->get();
@@ -154,6 +151,9 @@ class CheckoutService extends BaseService implements CheckoutServiceInterface
             if ($cartItems->isEmpty()) {
                 throw new CheckoutValidationException([], 'Cart is empty.');
             }
+
+            $cart->setRelation('items', $cartItems);
+            $shippingCost = $this->resolveShippingCost($tenantId, $cart, $checkoutData);
 
             // Step 4: Calculate cart-wide totals server-side — never trust client
             $cartTotals = $this->calculateTotals($cartItems, $shippingCost, $cart);
@@ -305,35 +305,26 @@ class CheckoutService extends BaseService implements CheckoutServiceInterface
 
     protected function resolveShippingCost(int $tenantId, Cart $cart, array $checkoutData): string
     {
-        $shippingMethodId = $checkoutData['shipping_method_id'] ?? null;
+        $methodId = $checkoutData['shipping_method_id'] ?? null;
+        if ($methodId !== null) {
+            try {
+                $options = $this->container->make(ShippingEstimatorInterface::class)
+                    ->estimate($cart, $checkoutData['shipping_address']);
+            } catch (\Throwable $exception) {
+                report($exception);
+                $message = __('invoice::app.checkout.shipping-unavailable');
+                throw new CheckoutValidationException(['shipping_method_id' => $message], $message, 503, $exception);
+            }
 
-        try {
-            $calculator = $this->container->make(ShippingCalculatorServiceInterface::class);
-
-            if ($shippingMethodId) {
-                $shippingAddress = $checkoutData['shipping_address'] ?? [];
-                $methods = $calculator->getAvailableMethods(
-                    $tenantId,
-                    $shippingAddress,
-                    (float) ($cart->subtotal ?? 0),
-                    0,
-                );
-
-                foreach ($methods as $option) {
-                    // ShippingOption exposes the method id as methodId (int).
-                    if ((int) ($option->methodId ?? 0) === (int) $shippingMethodId) {
-                        return bcmul((string) ($option->rate ?? 0), '1', 2);
-                    }
+            foreach ($options as $option) {
+                if ((int) $option['id'] === (int) $methodId) {
+                    return (string) $option['cost'];
                 }
             }
-        } catch (BindingResolutionException $e) {
-            // Shipping calculator not available — degrade gracefully (zero cost)
-        } catch (\Throwable) {
-            // Shipping module error — degrade gracefully
         }
 
-        // Default: zero shipping when no calculator/method available
-        return '0.00';
+        $message = __('invoice::app.checkout.shipping-reselect');
+        throw new CheckoutValidationException(['shipping_method_id' => $message], $message);
     }
 
     /**
@@ -664,14 +655,13 @@ class CheckoutService extends BaseService implements CheckoutServiceInterface
             // Product row. Lines always agree with the order's vendor; the
             // product lookup is only a fallback for the tenant group.
             $lineVendorId = $vendorId
-                ?? $item->variant?->product?->vendor_id
-                ?? Product::whereKey($productId)->value('vendor_id');
+                ?? $item->variant?->product?->vendor_id;
 
             // Snapshot image chain: variant image → product primary image →
             // the cart line's own image_url. Without the product fallback
             // every seeded order item froze with a null image.
             $imageUrl = $item->variant?->image?->url
-                ?? Product::whereKey($productId)->first()?->image_url
+                ?? $item->variant?->product?->image_url
                 ?? $item->image_url
                 ?? null;
 
