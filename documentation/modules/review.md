@@ -16,6 +16,34 @@ verified-purchase badges, photo uploads, helpful votes, merchant replies,
 Q&A, and review moderation. Maintains a real-time `product_rating_summaries`
 table for fast storefront display.
 
+## Durable post-delivery requests (18 November 2026)
+
+`OrderDelivered` synchronously records one tenant/order request while the Order
+publication can still retry a failed subscriber. Sending remains queued. The
+request stores its due time, retry availability, attempts and sent/skipped
+acknowledgement in `review_delivery_requests`; cache expiry is not delivery
+permission. Duplicate events/jobs cannot move the due date or send early.
+
+The minimum delay is three days. A trusted immutable delivery receipt supplies
+actual delivery time when available; otherwise scheduling starts when the event
+is handled, without inventing historical delivery evidence. Future or
+pre-placement times are rejected. Test delivery events and immutable test
+receipts are excluded, including from verified-purchase lookup.
+
+Before notification creation, the worker locks tenant, fresh order and request,
+then rechecks delivered status, the active global buyer and unreviewed lines.
+Cancelled/refunded orders, missing buyers and fully reviewed purchases are
+marked skipped. Notification email/database records and the request's sent mark
+commit together; a failed write rolls both back. Copy follows the buyer's
+English/Arabic preference and the worker locale is restored afterward. `sent_at`
+means Notification accepted the records, not confirmed external email delivery.
+
+A tenant-aware five-minute maintenance job recovers due requests even if initial
+queue dispatch failed. Failures retain exception class only, bounded backoff and
+an attention condition after five attempts. An operator attention UI and generic
+Notification transport recovery remain separate work; no live delivery claim is
+made. Existing serialized review jobs enter the same durable service.
+
 ## Models
 
 | Model | Table | Key Fields |

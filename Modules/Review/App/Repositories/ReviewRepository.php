@@ -4,12 +4,12 @@ declare(strict_types=1);
 
 namespace Modules\Review\App\Repositories;
 
-use Modules\Order\App\Enums\OrderStatusCode;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
 use Modules\Order\App\Enums\OrderStatus;
+use Modules\Order\App\Enums\OrderStatusCode;
 use Modules\Review\App\Enums\ReviewStatus;
 use Modules\Review\App\Models\Review;
 
@@ -82,6 +82,13 @@ class ReviewRepository extends CustomBaseRepository
             ->where('orders.user_id', $userId)
             ->where('orders.tenant_id', $tenantId)
             ->where('orders.status', OrderStatusCode::DELIVERED->value)
+            ->whereNotExists(function ($query): void {
+                $query->selectRaw('1')->from('order_fulfillment_receipts')
+                    ->whereColumn('order_fulfillment_receipts.order_id', 'orders.id')
+                    ->whereColumn('order_fulfillment_receipts.tenant_id', 'orders.tenant_id')
+                    ->where('order_fulfillment_receipts.target_status', OrderStatusCode::DELIVERED->value)
+                    ->where('order_fulfillment_receipts.is_test', 1);
+            })
             ->select('order_items.id', 'order_items.order_id', 'order_items.product_id')
             ->first();
     }

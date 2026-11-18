@@ -18,10 +18,14 @@ The Shipping-owned physical-assessment policy and fresh scoped read port now
 qualify sealed quantity coverage, independent provenance, coherent actual times
 and separate test/live coverage. This is not an Order transition or a payment
 decision. The Order-owned [receipt port](../modules/order-fulfillment.md) is now
-implemented locally with sequential, scoped, atomic transitions and focused
+implemented with sequential, scoped, atomic transitions and focused
 tests. The [Shipping coordinator and reconciliation](../modules/shipping-fulfillment-projection.md)
 now retain source work and have controlled integration tests; automatic execution
 remains off pending financial, recipient, manual-confirmation and dashboard gates.
+Review reminders now retain due/sent/retry records rather than cache scheduling
+markers; duplicate requests cannot bypass the three-day minimum. Test fulfillment
+receipts are excluded from review eligibility. Notification transport recovery,
+COD/net-refund rewards and the remaining activation gates still require work.
 Validation: Shipping/provider193 tests638 assertions; final physical-policy39
 tests99 assertions and four scoped database tests16 assertions pass. Read-only
 local MySQL16 orders and preview SQLite22 orders retain counts and lifecycle.

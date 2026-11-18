@@ -4,10 +4,17 @@ declare(strict_types=1);
 
 namespace Modules\Review\App\Providers;
 
+use App\Jobs\Tenancy\FanOutTenantsJob;
+use Illuminate\Console\Scheduling\Schedule;
+use Modules\Review\App\Contracts\ReviewDeliveryInterface;
+use Modules\Review\App\Contracts\ReviewDeliveryRepositoryInterface;
 use Modules\Review\App\Contracts\ReviewModerationServiceInterface;
 use Modules\Review\App\Contracts\ReviewServiceInterface;
+use Modules\Review\App\Jobs\ReconcileReviewDeliveryRequests;
 use Modules\Review\App\Models\Review;
 use Modules\Review\App\Observers\ReviewObserver;
+use Modules\Review\App\Repositories\ReviewDeliveryRepository;
+use Modules\Review\App\Services\ReviewDeliveryService;
 use Modules\Review\App\Services\ReviewModerationService;
 use Modules\Review\App\Services\ReviewService;
 use Nwidart\Modules\Support\ModuleServiceProvider;
@@ -54,6 +61,9 @@ class ReviewServiceProvider extends ModuleServiceProvider
     protected function registerServices(): void
     {
         $this->app->bind(ReviewServiceInterface::class, ReviewService::class);
+        $this->app->bind(ReviewDeliveryInterface::class, ReviewDeliveryService::class);
+        $this->app->bind(ReviewDeliveryRepositoryInterface::class,
+            ReviewDeliveryRepository::class);
         $this->app->bind(ReviewModerationServiceInterface::class, ReviewModerationService::class);
     }
 
@@ -63,6 +73,9 @@ class ReviewServiceProvider extends ModuleServiceProvider
         // Registered here (not in register) so the observer's constructor
         // dependencies resolve after the bindings above are in place.
         Review::observe(ReviewObserver::class);
+        $this->app->booted(function (): void {
+            $this->app->make(Schedule::class)->job(new FanOutTenantsJob(ReconcileReviewDeliveryRequests::class))->everyFiveMinutes();
+        });
     }
 
     /**
