@@ -150,6 +150,110 @@ final class PackingManifestWorkflowTest extends TestCase
         return $this->packing->save($this->order->id, $this->command(['allocations' => $this->rows()]));
     }
 
+    public function test_confirmation_http_contract_and_reasoned_retry_preserve_source_and_generation(): void
+    {
+        $this->saved();
+        $this->packing->seal($this->order->id, $this->command());
+        $base = '/api/tenant/v1/shipping/orders/'.$this->order->id.'/packing';
+        $command = $this->command(['shipment_id' => $this->first->id, 'physical_status' => 6,
+            'occurred_at' => now()->toIso8601String(), 'is_test' => true]);
+        $this->postJson($base.'/confirm-physical', [...$command, 'tenant_id' => 999])->assertUnprocessable()->assertJsonValidationErrors('tenant_id');
+        $this->postJson($base.'/confirm-physical', $command)->assertOk()->assertJsonPath('data.physical_progress.delivered_quantity', 1);
+        $this->postJson($base.'/confirm-physical', $command)->assertOk()->assertJsonPath('data.replayed', true);
+        $this->asTenant();
+        $retry = $this->command();
+        $before = FulfillmentProjectionRequest::firstOrFail()->requested_generation;
+        $this->postJson($base.'/retry-fulfillment', $retry)->assertOk()->assertJsonPath('data.replayed', false);
+        $this->postJson($base.'/retry-fulfillment', $retry)->assertOk()->assertJsonPath('data.replayed', true);
+        self::assertSame($before + 1, FulfillmentProjectionRequest::firstOrFail()->requested_generation);
+        self::assertSame(1, ShipmentFulfillmentEvidence::count());
+    }
+
+    public function test_buyer_progress_shows_partial_units_without_internal_reasons_evidence_or_other_buyers(): void
+    {
+        $this->saved();
+        $this->packing->seal($this->order->id, $this->command());
+        $this->packing->confirmPhysical($this->order->id, $this->command(['shipment_id' => $this->first->id, 'physical_status' => 6,
+            'occurred_at' => now()->toIso8601String(), 'is_test' => true]));
+        $buyer = \Modules\User\App\Models\User::factory()->create(['tenant_id' => Tenant::factory()->create()->id]);
+        $this->order->update(['user_id' => $buyer->id]);
+        $this->actingAs($buyer, 'user-api');
+        $url = '/api/user/v1/shipments/orders/'.$this->order->id.'/progress';
+        $response = $this->withHeader('X-Tenant-ID', (string) $this->tenant->id)->getJson($url)->assertOk()
+            ->assertJsonPath('data.delivered_quantity', 1)->assertJsonPath('data.all_delivered', false)
+            ->assertJsonPath('data.dispatched_at', null)->assertJsonPath('data.is_test', true);
+        self::assertStringNotContainsString('evidence_ids', $response->getContent());
+        self::assertStringNotContainsString('Inspected these', $response->getContent());
+        $this->order->update(['user_id' => null]);
+        $this->getJson($url)->assertNotFound();
+    }
+
+    public function test_generic_order_status_cannot_bypass_the_physical_receipt_boundary(): void
+    {
+        $this->order->update(['status' => OrderStatus::PROCESSING]);
+        $this->expectException(\Modules\Order\App\Exceptions\InvalidOrderStatusTransitionException::class);
+        app(\Modules\Order\App\Contracts\OrderServiceInterface::class)->updateStatus($this->order, OrderStatus::SHIPPED, $this->operator, 'Claim without parcel evidence.');
+    }
+
+    public function test_test_booking_cannot_be_laundered_into_live_store_delivery(): void
+    {
+        $this->saved();
+        $this->packing->seal($this->order->id, $this->command());
+        $provider = ShippingProvider::create(['name' => 'Synthetic test label provenance', 'code' => 'synthetic-test-provenance']);
+        ShipmentLabel::create(['tenant_id' => $this->tenant->id, 'shipment_id' => $this->first->id,
+            'provider_id' => $provider->id, 'label_path' => 'shipping-test-labels/preview-only.pdf']);
+        $this->expectException(\Illuminate\Validation\ValidationException::class);
+        $this->packing->confirmPhysical($this->order->id, $this->command(['shipment_id' => $this->first->id,
+            'physical_status' => 6, 'occurred_at' => now()->toIso8601String(), 'is_test' => false]));
+    }
+
+    public function test_store_confirmation_is_reasoned_idempotent_and_cannot_be_replayed_with_changed_content(): void
+    {
+        $this->saved();
+        $this->packing->seal($this->order->id, $this->command());
+        $command = $this->command(['shipment_id' => $this->first->id, 'physical_status' => 6,
+            'occurred_at' => now()->toIso8601String(), 'is_test' => true]);
+        $first = $this->packing->confirmPhysical($this->order->id, $command);
+        self::assertFalse($first['replayed']);
+        self::assertTrue($this->packing->confirmPhysical($this->order->id, $command)['replayed']);
+        self::assertSame(1, ShipmentFulfillmentEvidence::count());
+        $assessment = app(FulfillmentAssessmentServiceInterface::class)->forOrder($this->tenant->id, $this->order->id);
+        self::assertFalse($assessment->allDelivered);
+        self::assertTrue($assessment->isTest);
+        self::assertSame(OrderStatus::CONFIRMED, $this->order->fresh()->status);
+        self::assertSame(PaymentStatus::PENDING, $this->order->fresh()->payment_status);
+        $this->expectException(PackingManifestConflict::class);
+        $this->packing->confirmPhysical($this->order->id, [...$command, 'message' => 'Changed the claim after its first recorded acceptance.']);
+    }
+
+    public function test_vendor_cannot_supply_independent_store_confirmation(): void
+    {
+        $this->saved();
+        $this->packing->seal($this->order->id, $this->command());
+        $command = $this->command(['shipment_id' => $this->first->id, 'physical_status' => 6,
+            'occurred_at' => now()->toIso8601String(), 'is_test' => true]);
+        $this->asVendor();
+        $this->expectException(\Illuminate\Auth\Access\AuthorizationException::class);
+        $this->packing->confirmPhysical($this->order->id, $command);
+    }
+
+    public function test_store_confirmation_requires_current_seal_and_actual_time(): void
+    {
+        $this->saved();
+        $this->packing->seal($this->order->id, $this->command());
+        $command = $this->command(['shipment_id' => $this->first->id, 'physical_status' => 6,
+            'occurred_at' => now()->addDay()->toIso8601String(), 'is_test' => true]);
+        try {
+            $this->packing->confirmPhysical($this->order->id, $command);
+            self::fail('Future physical confirmation must be rejected.');
+        } catch (\Illuminate\Validation\ValidationException $error) {
+            self::assertArrayHasKey('occurred_at', $error->errors());
+        }
+        self::assertSame(0, ShipmentFulfillmentEvidence::count());
+        $this->expectException(PackingManifestConflict::class);
+        $this->packing->confirmPhysical($this->order->id, [...$command, 'expected_revision' => 900]);
+    }
+
     public function test_reading_a_legacy_order_does_not_invent_a_manifest_or_packing_receipt(): void
     {
         $state = $this->packing->state($this->order->id);

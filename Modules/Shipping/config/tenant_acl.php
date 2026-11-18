@@ -47,6 +47,8 @@ return [
             ['key' => 'shipments.update', 'name' => 'shipping::app.tenant.shipments.update'],
             ['key' => 'shipments.tracking', 'name' => 'shipping::app.tenant.shipments.tracking'],
             ['key' => 'shipments.events', 'name' => 'shipping::app.tenant.shipments.events'],
+            ['key' => 'shipments.retry-fulfillment', 'name' => 'shipping::app.fulfillment.retry_permission'],
+            ['key' => 'shipments.confirm-physical', 'name' => 'shipping::app.fulfillment.confirm_physical_permission'],
             ['key' => 'shipments.fulfillment', 'name' => 'shipping::app.fulfillment.permission'],
         ],
     ],

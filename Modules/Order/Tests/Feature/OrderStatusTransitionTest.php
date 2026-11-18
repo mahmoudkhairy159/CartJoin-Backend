@@ -127,7 +127,7 @@ class OrderStatusTransitionTest extends TestCase
         $this->assertEquals(OrderStatus::CANCELLED, $result->status);
     }
 
-    public function test_processing_to_shipped(): void
+    public function test_generic_processing_to_shipped_requires_the_physical_receipt_port(): void
     {
         Payment::factory()->cod()->awaitingConfirmation()->create([
             'tenant_id' => $this->tenant->id, 'order_id' => $this->order->id,
@@ -135,9 +135,8 @@ class OrderStatusTransitionTest extends TestCase
         ]);
         $this->order->update(['status' => OrderStatus::PROCESSING]);
         $service = $this->app->make(OrderServiceInterface::class);
-        $result = $service->updateStatus($this->order, OrderStatus::SHIPPED, $this->tenantAdmin);
-
-        $this->assertEquals(OrderStatus::SHIPPED, $result->status);
+        $this->expectException(\Modules\Order\App\Exceptions\InvalidOrderStatusTransitionException::class);
+        $service->updateStatus($this->order, OrderStatus::SHIPPED, $this->tenantAdmin);
     }
 
     public function test_processing_to_cancelled_by_tenant_admin(): void
@@ -149,7 +148,7 @@ class OrderStatusTransitionTest extends TestCase
         $this->assertEquals(OrderStatus::CANCELLED, $result->status);
     }
 
-    public function test_shipped_to_delivered(): void
+    public function test_generic_shipped_to_delivered_requires_the_physical_receipt_port(): void
     {
         Payment::factory()->cod()->awaitingConfirmation()->create([
             'tenant_id' => $this->tenant->id, 'order_id' => $this->order->id,
@@ -157,9 +156,8 @@ class OrderStatusTransitionTest extends TestCase
         ]);
         $this->order->update(['status' => OrderStatus::SHIPPED]);
         $service = $this->app->make(OrderServiceInterface::class);
-        $result = $service->updateStatus($this->order, OrderStatus::DELIVERED, $this->tenantAdmin);
-
-        $this->assertEquals(OrderStatus::DELIVERED, $result->status);
+        $this->expectException(\Modules\Order\App\Exceptions\InvalidOrderStatusTransitionException::class);
+        $service->updateStatus($this->order, OrderStatus::DELIVERED, $this->tenantAdmin);
     }
 
     public function test_delivered_to_refund_requested(): void

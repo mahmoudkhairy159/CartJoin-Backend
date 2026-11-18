@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 return [
+    'physical-proof-required' => 'Confirm parcel dispatch or delivery in the packing workspace. Whole-order status requires sealed quantities and retained physical evidence.',
     'review-notice-title' => 'Order settlement needs review',
     'review-notice-message' => 'Payment was captured for order :number. Open the order and reconcile stock and tenders before fulfillment.',
     'already-dispatched' => 'This shipment has already been dispatched. Use the returns workflow.',

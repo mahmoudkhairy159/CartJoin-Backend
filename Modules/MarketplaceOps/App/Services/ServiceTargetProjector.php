@@ -50,13 +50,23 @@ final class ServiceTargetProjector implements ServiceTargetProjectorInterface
                     'policy_hash' => $policy?->policy_hash, 'monitoring_reason' => $reason->value,
                     'dispatch_due_at' => $reason === ServiceTargetReason::MONITORED ? $time->addHours((int) $policy->dispatch_hours) : null];
             }
-            // Whole-order history is authoritative. A purchased label or a single parcel does not prove full dispatch.
-            if (! $target?->dispatched_at) {
-                $dispatch = $this->repository->history($tenantId, $orderId, ['shipped', 'delivered']);
-                $attributes['dispatched_at'] = $dispatch?->created_at;
-                $attributes['dispatch_evidence'] = $dispatch ? DispatchEvidence::RECORDED->value
-                    : (in_array($order->status, ['shipped', 'delivered', 'refund_requested', 'refunded'], true) ? DispatchEvidence::TIME_UNKNOWN->value : DispatchEvidence::AWAITING->value);
+            // Recording time is not physical dispatch time. Legacy/manual history and
+            // delivery-first receipts remain unknown; test receipts never score real sellers.
+            $dispatch = $this->repository->physicalDispatch($tenantId, $orderId);
+            $history = $this->repository->history($tenantId, $orderId, ['shipped', 'delivered']);
+            $actual = $dispatch && ! $dispatch->is_test ? $dispatch->occurred_at : null;
+            if ($dispatch && ! $dispatch->is_test && $actual === null) {
+                // Later exact observations may refine this read model. The original
+                // unknown-time Order receipt stays immutable and is never rewritten.
+                $assessment = app(\Modules\Shipping\App\Contracts\FulfillmentAssessmentServiceInterface::class)->forOrder($tenantId, $orderId);
+                if ($assessment->allDispatched && ! $assessment->isTest) {
+                    $actual = $assessment->dispatchedAt?->toDateTimeString();
+                }
             }
+            $attributes['dispatched_at'] = $actual;
+            $attributes['dispatch_evidence'] = $actual !== null ? DispatchEvidence::RECORDED->value
+                : (($dispatch || $history || in_array($order->status, ['shipped', 'delivered', 'refund_requested', 'refunded'], true))
+                    ? DispatchEvidence::TIME_UNKNOWN->value : DispatchEvidence::AWAITING->value);
             if (! $target?->cancelled_at) {
                 $cancel = $this->repository->history($tenantId, $orderId, ['cancelled']);
                 if ($cancel) {

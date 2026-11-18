@@ -60,6 +60,7 @@ class ShippingProviderServiceProvider extends ServiceProvider
      */
     protected function registerServices(): void
     {
+        $this->app->bind(\Modules\Shipping\App\Contracts\CarrierBookingProvenanceInterface::class, CarrierBookingEvidenceRepository::class);
         $this->app->bind(CarrierBookingEvidenceInterface::class,
             CarrierBookingEvidenceRepository::class);
         $this->app->bind(ShippingProviderServiceInterface::class, ShippingProviderService::class);

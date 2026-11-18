@@ -273,6 +273,25 @@ final class OperationsWorkflowTest extends TestCase
         $this->travelBack();
     }
 
+    public function test_dispatch_metric_uses_actual_live_receipt_time_and_never_test_or_recorded_time(): void
+    {
+        foreach ([0, 1] as $isTest) {
+            $order = $this->confirmedOrder('2026-11-18 10:00:00');
+            DB::table('order_fulfillment_receipts')->insert(['tenant_id' => $this->tenant->id, 'order_id' => $order->id,
+                'target_status' => 4, 'manifest_reference' => 123, 'manifest_revision' => 1,
+                'proof_hash' => str_repeat('a', 64), 'items_hash' => str_repeat('b', 64), 'quantity_snapshot' => '[]',
+                'event_snapshot' => '[]', 'is_test' => $isTest, 'occurred_at' => '2026-11-18 11:00:00', 'recorded_at' => '2026-11-18 20:00:00']);
+            $target = app(ServiceTargetProjector::class)->project($this->tenant->id, $order->id);
+            if ($isTest) {
+                self::assertNull($target->dispatched_at);
+                self::assertSame(3, $target->dispatch_evidence->value);
+            } else {
+                self::assertSame('2026-11-18 11:00:00', $target->dispatched_at->format('Y-m-d H:i:s'));
+                self::assertSame(2, $target->dispatch_evidence->value);
+            }
+        }
+    }
+
     public function test_legacy_confirmation_without_history_never_invents_a_clock(): void
     {
         $order = Order::factory()->confirmed()->create(['tenant_id' => $this->tenant->id, 'vendor_id' => $this->vendor->id]);
@@ -291,7 +310,7 @@ final class OperationsWorkflowTest extends TestCase
         self::assertSame(1, $target->dispatch_evidence->value);
     }
 
-    public function test_dispatch_evidence_uses_observed_history_and_cancellation_does_not_imply_vendor_fault(): void
+    public function test_legacy_dispatch_history_has_unknown_actual_time_and_cancellation_does_not_imply_vendor_fault(): void
     {
         $buyer = User::factory()->create(['tenant_id' => $this->tenant->id]);
         $order = $this->confirmedOrder('2026-11-18 10:00:00');
@@ -301,8 +320,8 @@ final class OperationsWorkflowTest extends TestCase
             ['tenant_id' => $this->tenant->id, 'order_id' => $order->id, 'from_status' => 'shipped', 'to_status' => 'cancelled', 'created_at' => '2026-11-18 13:00:00', 'changed_by_type' => User::class, 'changed_by_id' => $buyer->id],
         ]);
         $target = app(ServiceTargetProjector::class)->project($this->tenant->id, $order->id);
-        self::assertSame('2026-11-18 12:00:00', $target->dispatched_at->format('Y-m-d H:i:s'));
-        self::assertSame(2, $target->dispatch_evidence->value);
+        self::assertNull($target->dispatched_at);
+        self::assertSame(3, $target->dispatch_evidence->value);
         self::assertSame(OperationsActorType::CUSTOMER, $target->cancellation_actor_type);
     }
 
@@ -368,7 +387,8 @@ final class OperationsWorkflowTest extends TestCase
         DB::table('order_status_history')->insert(['tenant_id' => $this->tenant->id, 'order_id' => $order->id, 'from_status' => 'confirmed', 'to_status' => 'shipped', 'created_at' => '2026-11-18 11:00:00']);
         $projector->project($this->tenant->id, $order->id);
         self::assertSame(0, $queues->queue($this->staff, 'late-dispatch')->total());
-        self::assertSame('2026-11-18 11:00:00', $target->fresh()->dispatched_at->format('Y-m-d H:i:s'));
+        self::assertNull($target->fresh()->dispatched_at);
+        self::assertSame(3, $target->fresh()->dispatch_evidence->value);
         self::assertSame('2026-11-18 10:00:00', $target->fresh()->dispatch_due_at->format('Y-m-d H:i:s'));
         self::assertSame(ServiceCaseStatus::OPEN, $case->fresh()->status);
         $this->travelBack();

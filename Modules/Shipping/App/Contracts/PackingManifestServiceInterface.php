@@ -13,6 +13,10 @@ interface PackingManifestServiceInterface
 
     public function events(int $orderId, ?int $beforeId = null): array;
 
+    public function retryProjection(int $orderId, array $command): array;
+
+    public function confirmPhysical(int $orderId, array $command): array;
+
     public function save(int $orderId, array $command): array;
 
     public function seal(int $orderId, array $command): array;

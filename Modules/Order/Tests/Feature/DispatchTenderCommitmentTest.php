@@ -279,7 +279,7 @@ final class DispatchTenderCommitmentTest extends TestCase
             app(OrderServiceInterface::class)->updateStatus($this->order, OrderStatus::SHIPPED,
                 new TenantAdmin);
             self::fail('Expected missing credit to block the direct status route');
-        } catch (\DomainException) {
+        } catch (\Modules\Order\App\Exceptions\InvalidOrderStatusTransitionException) {
         }
         self::assertSame(OrderStatus::PROCESSING, $this->order->fresh()->status);
         self::assertSame(0, $this->order->statusHistory()->count());

@@ -41,6 +41,15 @@ class ShipmentController extends Controller
         }
     }
 
+    public function progress(int $order): JsonResponse
+    {
+        try {
+            return $this->successResponse($this->shipmentService->progressForUserOrder((int) Auth::guard('user-api')->id(), $order));
+        } catch (ModelNotFoundException) {
+            return $this->errorResponse([], __('shipping::app.errors.not-found'), 404);
+        }
+    }
+
     public function track(int $shipment): JsonResponse
     {
         try {

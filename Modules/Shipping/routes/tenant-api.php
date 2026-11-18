@@ -24,6 +24,8 @@ Route::prefix('v1')->name('tenant-api.')->middleware('auth:tenant-api')->group(f
         ->prefix('shipping/orders/{order}/packing')->name('packing.')->whereNumber('order')->group(function (): void {
             Route::get('/', 'state')->name('state');
             Route::get('/events', 'events')->name('events');
+            Route::post('/retry-fulfillment', 'retryProjection')->name('retry-fulfillment');
+            Route::post('/confirm-physical', 'confirmPhysical')->name('confirm-physical');
             Route::post('/save', 'save')->name('save');
             Route::post('/seal', 'seal')->name('seal');
             Route::post('/reopen', 'reopen')->name('reopen');

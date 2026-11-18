@@ -14,6 +14,12 @@ use Modules\Shipping\App\Models\ShipmentFulfillmentManifest;
 
 interface PackingManifestRepositoryInterface
 {
+    public function projection(Order $order): ?array;
+
+    public function retryByRequest(Order $order, string $key): ?\Modules\Shipping\App\Models\FulfillmentProjectionRetry;
+
+    public function recordRetry(Order $order, array $data): \Modules\Shipping\App\Models\FulfillmentProjectionRetry;
+
     public function actor(FulfillmentContext $context): Model;
 
     public function order(FulfillmentContext $context, int $id, bool $lock = false): Order;

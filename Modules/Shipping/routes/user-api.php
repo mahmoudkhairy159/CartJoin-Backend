@@ -20,6 +20,7 @@ Route::prefix('v1')->name('user-api.')->middleware('auth:user-api')->group(funct
         ->name('shipments.')
         ->prefix('shipments')
         ->group(function () {
+            Route::get('/orders/{order}/progress', 'progress')->name('progress')->whereNumber('order');
             Route::get('/orders/{order}', 'listForOrder')->name('list-for-order')->whereNumber('order');
             Route::get('/{shipment}/tracking', 'track')->name('tracking')->whereNumber('shipment');
         });

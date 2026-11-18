@@ -44,5 +44,7 @@ interface ShipmentServiceInterface extends BaseServiceInterface
     // ---- User-scoped ----
     public function listForUserOrder(int $userId, int $orderId): Collection;
 
+    public function progressForUserOrder(int $userId, int $orderId): array;
+
     public function findForUser(int $userId, int $shipmentId): Shipment;
 }

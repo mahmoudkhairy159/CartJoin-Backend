@@ -22,6 +22,7 @@ final class ServiceTargetRepository extends CustomBaseRepository implements Serv
 
     public function lockOrder(int $tenantId, int $orderId): ?object
     {
+        DB::table('tenants')->where('id', $tenantId)->lockForUpdate()->first();
         $order = DB::table('orders')->where('tenant_id', $tenantId)->where('id', $orderId)->whereNotNull('vendor_id')
             ->whereExists(fn ($seller) => $seller->selectRaw('1')->from('vendors')->whereColumn('vendors.id', 'orders.vendor_id'))
             ->lockForUpdate()->first(['id', 'tenant_id', 'vendor_id', 'user_id', 'status']);
@@ -59,9 +60,22 @@ final class ServiceTargetRepository extends CustomBaseRepository implements Serv
             ->where(function ($candidate): void {
                 $candidate->whereNull('target.id')
                     ->orWhere(function ($dispatch): void {
-                        $dispatch->whereNull('target.dispatched_at')->whereExists(function ($history): void {
+                        $dispatch->whereNull('target.dispatched_at')->where('target.dispatch_evidence', DispatchEvidence::AWAITING->value)->whereExists(function ($history): void {
                             $history->selectRaw('1')->from('order_status_history as evidence')
                                 ->whereColumn('evidence.tenant_id', 'producer.tenant_id')->whereColumn('evidence.order_id', 'producer.id')->whereIn('evidence.to_status', ['shipped', 'delivered']);
+                        });
+                    })->orWhere(function ($exact): void {
+                        $exact->whereNull('target.dispatched_at')->whereExists(function ($receipt): void {
+                            $receipt->selectRaw('1')->from('order_fulfillment_receipts as physical')
+                                ->whereColumn('physical.tenant_id', 'producer.tenant_id')->whereColumn('physical.order_id', 'producer.id')
+                                ->where('physical.target_status', OrderStatusCode::SHIPPED->value)->where('physical.is_test', 0)
+                                ->where(function ($timing): void {
+                                    $timing->whereNotNull('physical.occurred_at')->orWhereExists(function ($later): void {
+                                        $later->selectRaw('1')->from('shipment_fulfillment_evidence as exact')
+                                            ->whereColumn('exact.tenant_id', 'producer.tenant_id')->whereColumn('exact.order_id', 'producer.id')
+                                            ->where('exact.status', 4)->where('exact.is_test', 0);
+                                    });
+                                });
                         });
                     })->orWhere(function ($cancel): void {
                         $cancel->whereNull('target.cancelled_at')->whereExists(function ($history): void {
@@ -84,6 +98,13 @@ final class ServiceTargetRepository extends CustomBaseRepository implements Serv
     {
         return DB::table('order_status_history')->where('tenant_id', $tenantId)->where('order_id', $orderId)->whereIn('to_status', $statuses)
             ->orderBy('created_at')->orderBy('id')->first(['created_at', 'changed_by_type', 'changed_by_id']);
+    }
+
+    /** Only exact, live SHIPPED receipt time can establish a whole-order dispatch clock. */
+    public function physicalDispatch(int $tenantId, int $orderId): ?object
+    {
+        return DB::table('order_fulfillment_receipts')->where('tenant_id', $tenantId)->where('order_id', $orderId)
+            ->where('target_status', OrderStatusCode::SHIPPED->value)->first(['occurred_at', 'is_test']);
     }
 
     public function acceptedPolicy(int $tenantId, int $vendorId, string $confirmedAt): ?object

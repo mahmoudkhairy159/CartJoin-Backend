@@ -30,6 +30,8 @@ abstract class PackingManifestController extends Controller
             'admin-api' => 'permission:', 'tenant-api' => 'tenantPermission:', default => 'vendorPermission:',
         };
         $key = $this->guard === 'vendor-api' ? 'vendor.shipments.' : 'shipments.';
+        $this->middleware($prefix.$key.'retry-fulfillment')->only(['retryProjection']);
+        $this->middleware($prefix.$key.'confirm-physical')->only(['confirmPhysical']);
         $this->middleware($prefix.$key.'show')->only(['state', 'events']);
         $this->middleware($prefix.$key.'fulfillment')->only(['save', 'seal', 'reopen', 'voidParcel']);
     }
@@ -42,6 +44,16 @@ abstract class PackingManifestController extends Controller
     public function events(PackingManifestRequest $request, int $order): JsonResponse
     {
         return $this->respond(fn () => $this->packing->events($order, (int) ($request->validated()['before_id'] ?? 0) ?: null));
+    }
+
+    public function retryProjection(PackingManifestRequest $request, int $order): JsonResponse
+    {
+        return $this->respond(fn () => $this->packing->retryProjection($order, $request->validated()));
+    }
+
+    public function confirmPhysical(PackingManifestRequest $request, int $order): JsonResponse
+    {
+        return $this->respond(fn () => $this->packing->confirmPhysical($order, $request->validated()));
     }
 
     public function save(PackingManifestRequest $request, int $order): JsonResponse

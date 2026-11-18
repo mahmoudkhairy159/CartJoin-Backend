@@ -4,12 +4,17 @@ declare(strict_types=1);
 
 return [
     'fulfillment' => [
+        'retry_permission' => 'Retry fulfillment reconciliation',
+        'confirm_physical_permission' => 'Confirm physical dispatch or delivery',
         'evidence_sources' => ['authenticated_carrier' => 'Authenticated carrier observation', 'store_confirmation' => 'Store confirmation',
             'vendor_claim' => 'Vendor operational claim', 'legacy' => 'Unknown historical evidence'],
         'result' => 'Packing manifest and recorded decisions.',
         'voided_label' => 'Unused parcel voided',
         'permission' => 'Manage packing quantities and confirmation',
         'errors' => [
+            'physical_time' => 'Use a known actual time between order placement and now.',
+            'test_confirmation' => 'Test parcel evidence must remain a test confirmation.',
+            'physical_conflict' => 'The confirmation conflicts with retained physical evidence.',
             'scope' => 'Use only the documented packing fields. Store, seller and actor identity come from your authenticated workspace.',
             'changed' => 'The order, parcels or packing revision changed. Refresh and inspect the current packing before retrying.',
             'replay' => 'This request key already records different packing content, an action or an explanation.',
@@ -24,7 +29,8 @@ return [
             'booking' => 'An unused parcel cannot be voided while a carrier label or booking remains, or booking evidence cannot be checked. Removing a file does not cancel a live booking.',
         ],
         'states' => ['draft' => 'Packing draft', 'sealed' => 'Packing confirmed'],
-        'actions' => ['saved' => 'Packing draft saved', 'sealed' => 'Complete packing confirmed',
+        'actions' => [
+            'projection_retried' => 'Reconciliation retried','saved' => 'Packing draft saved', 'sealed' => 'Complete packing confirmed',
             'reopened' => 'Packing reopened for correction', 'parcel_voided' => 'Unused parcel voided'],
         'actors' => ['platform' => 'Platform team', 'tenant' => 'Store team', 'vendor' => 'Vendor team',
             'system' => 'System', 'unknown' => 'Unresolved actor'],

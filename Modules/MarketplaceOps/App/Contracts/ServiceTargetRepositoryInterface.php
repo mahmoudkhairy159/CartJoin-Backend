@@ -20,6 +20,8 @@ interface ServiceTargetRepositoryInterface
 
     public function history(int $tenantId, int $orderId, array $statuses): ?object;
 
+    public function physicalDispatch(int $tenantId, int $orderId): ?object;
+
     public function acceptedPolicy(int $tenantId, int $vendorId, string $confirmedAt): ?object;
 
     public function hadPolicy(int $tenantId, string $confirmedAt): bool;

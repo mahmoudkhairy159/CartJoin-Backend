@@ -32,6 +32,26 @@ final class PackingManifestRepository extends BaseRepository implements PackingM
         return ShipmentFulfillmentManifest::class;
     }
 
+    public function projection(Order $order): ?array
+    {
+        $request = \Modules\Shipping\App\Models\FulfillmentProjectionRequest::query()
+            ->where('tenant_id', $order->tenant_id)->where('order_id', $order->id)->first();
+        return $request ? ['state' => $request->state->value, 'attempts' => $request->attempts,
+            'blockers' => $request->blockers, 'available_at' => $request->available_at?->toIso8601String(),
+            'pending_changes' => $request->requested_generation > $request->processed_generation] : null;
+    }
+
+    public function retryByRequest(Order $order, string $key): ?\Modules\Shipping\App\Models\FulfillmentProjectionRetry
+    {
+        return \Modules\Shipping\App\Models\FulfillmentProjectionRetry::query()->where('tenant_id', $order->tenant_id)
+            ->where('order_id', $order->id)->where('idempotency_key', $key)->first();
+    }
+
+    public function recordRetry(Order $order, array $data): \Modules\Shipping\App\Models\FulfillmentProjectionRetry
+    {
+        return \Modules\Shipping\App\Models\FulfillmentProjectionRetry::create(['tenant_id' => $order->tenant_id, 'order_id' => $order->id, ...$data]);
+    }
+
     public function actor(FulfillmentContext $context): Model
     {
         $actor = match ($context->type) {

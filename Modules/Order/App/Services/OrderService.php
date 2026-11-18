@@ -119,8 +119,9 @@ class OrderService extends BaseService implements OrderServiceInterface
                 throw new InvalidOrderStatusTransitionException($from, $to, __('order::app.settlement-review'));
             }
             if (in_array($to, [OrderStatus::SHIPPED, OrderStatus::DELIVERED], true)) {
-                $this->prepareForDispatch((int) $order->tenant_id, (int) $order->id);
-                $order->refresh();
+                // Physical stages belong to the receipt port. Editable statuses cannot
+                // bypass sealed quantities, independent proof or test provenance.
+                throw new InvalidOrderStatusTransitionException($from, $to, __('order::app.physical-proof-required'));
             }
 
             // Update the order status

@@ -73,6 +73,12 @@ class ShipmentRepository extends CustomBaseRepository
      * All shipments for an order (no tenant filter — the caller has already
      * verified the user owns the order via the order_items check).
      */
+    public function requiredQuantity(int $tenantId, int $orderId): int
+    {
+        return (int) DB::table('order_items')->where('tenant_id', $tenantId)->where('order_id', $orderId)
+            ->selectRaw('COALESCE(SUM(CASE WHEN quantity > refunded_qty THEN quantity - refunded_qty ELSE 0 END), 0) AS units')->value('units');
+    }
+
     public function listForOrder(int $orderId): Collection
     {
         return $this->model
