@@ -81,6 +81,9 @@ returns store-scoped progress and the first100 row corrections without staged
 file paths. A failed run is terminal and must be deliberately retried as a new
 import; completed delivery retries do not rerun its rows. Export currently streams
 its workbook synchronously; there is no `ExportProductsJob` in this module.
+SKU identifies the existing store-owned row. Missing or blank type/status/featured
+cells preserve that row's values; new rows default to Simple/Draft/not featured.
+Merchandising-only changes do not create an approval or invalidate review.
 The queue failure hook marks only its captured store's unfinished import as
 failed after middleware unwinds. A delayed failure never overwrites completion.
 

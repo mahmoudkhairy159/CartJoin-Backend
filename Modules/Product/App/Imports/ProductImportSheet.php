@@ -64,16 +64,20 @@ class ProductImportSheet implements ToCollection, WithChunkReading, WithHeadingR
                     if ($existing && ! $this->override) {
                         return [];
                     }
-                    $requested = $this->enumValue(ProductStatus::class, $row->get('status'), ProductStatus::DRAFT);
+                    $requested = $this->enumValue(ProductStatus::class, $row->get('status'), $existing?->status ?? ProductStatus::DRAFT);
                     if (! in_array($row->get('is_featured'), [null, '', 0, 1, '0', '1', false, true], true)) {
                         throw ValidationException::withMessages(['is_featured' => __('product::app.review.errors.import_boolean')]);
+                    }
+                    $featured = $row->get('is_featured');
+                    if ($featured === null || $featured === '') {
+                        $featured = $existing?->is_featured ?? 0;
                     }
                     $payload = [
                         'tenant_id' => $this->tenantId,
                         'sku' => $sku,
-                        'type' => $this->enumValue(ProductType::class, $row->get('type'), ProductType::SIMPLE),
+                        'type' => $this->enumValue(ProductType::class, $row->get('type'), $existing?->type ?? ProductType::SIMPLE),
                         'status' => $requested,
-                        'is_featured' => (int) ($row->get('is_featured') ?? 0),
+                        'is_featured' => (int) $featured,
                         'published_at' => $existing?->published_at,
                     ];
                     $held = false;
@@ -90,7 +94,7 @@ class ProductImportSheet implements ToCollection, WithChunkReading, WithHeadingR
                         return $repository->write($product, $payload);
                     };
                     if ($existing) {
-                        $reviews->edit($existing->id, $write);
+                        $reviews->edit($existing->id, $write, fn (Product $product): bool => $product->type->value !== $payload['type'] || $product->status->value !== $payload['status']);
                     } else {
                         $write();
                     }
@@ -119,17 +123,24 @@ class ProductImportSheet implements ToCollection, WithChunkReading, WithHeadingR
      */
     protected function enumValue(string $enumClass, mixed $value, $default): int
     {
+        if (is_string($value)) {
+            $value = trim($value);
+        }
+        $field = $enumClass === ProductType::class ? 'type' : 'status';
         if ($value === null || $value === '') {
             return $default->value;
         }
 
         if (is_numeric($value)) {
+            if (! preg_match('/^[0-9]+$/D', (string) $value)) {
+                throw ValidationException::withMessages([$field => __('product::app.review.errors.import_enum')]);
+            }
             $case = $enumClass::tryFrom((int) $value);
 
             if ($case) {
                 return $case->value;
             }
-            throw ValidationException::withMessages(['row' => __('product::app.review.errors.import_enum')]);
+            throw ValidationException::withMessages([$field => __('product::app.review.errors.import_enum')]);
         }
 
         foreach ($enumClass::cases() as $case) {
@@ -138,6 +149,6 @@ class ProductImportSheet implements ToCollection, WithChunkReading, WithHeadingR
             }
         }
 
-        throw ValidationException::withMessages(['row' => __('product::app.review.errors.import_enum')]);
+        throw ValidationException::withMessages([$field => __('product::app.review.errors.import_enum')]);
     }
 }

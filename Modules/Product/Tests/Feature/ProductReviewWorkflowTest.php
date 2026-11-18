@@ -10,6 +10,8 @@ use App\Enums\Tenancy\Surface;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
@@ -26,6 +28,7 @@ use Modules\Product\App\Contracts\VendorPublicationRequirementsInterface;
 use Modules\Product\App\DTOs\ProductReviewContext;
 use Modules\Product\App\Enums\ProductReviewAction;
 use Modules\Product\App\Enums\ProductStatus;
+use Modules\Product\App\Enums\ProductType;
 use Modules\Product\App\Exceptions\ProductReviewConflict;
 use Modules\Product\App\Imports\ProductImportSheet;
 use Modules\Product\App\Jobs\ImportProductsJob;
@@ -569,5 +572,50 @@ final class ProductReviewWorkflowTest extends TestCase
         } catch (AuthorizationException) {
             self::assertSame('completed', $journal->fresh()->status);
         }
+    }
+
+    public function test_partial_import_preserves_existing_fields_and_does_not_require_a_new_review_for_merchandising(): void
+    {
+        $this->product->update(['status' => ProductStatus::ACTIVE, 'type' => ProductType::VARIABLE, 'is_featured' => 1]);
+        $role = TenantRole::create(['tenant_id' => $this->tenant->id, 'permission_type' => 2, 'permissions' => ['catalog.products.import']]);
+        $this->asPublisher(TenantAdmin::factory()->create(['tenant_id' => $this->tenant->id, 'role_id' => $role->id]));
+        $sheet = new ProductImportSheet($this->tenant->id);
+        $sheet->collection(collect([collect(['sku' => $this->product->sku])]));
+        self::assertSame([], $sheet->rowErrors);
+        self::assertSame(ProductStatus::ACTIVE, $this->product->fresh()->status);
+        self::assertSame(ProductType::VARIABLE, $this->product->fresh()->type);
+        self::assertTrue($this->product->fresh()->is_featured);
+        $sheet->collection(collect([collect(['sku' => $this->product->sku, 'is_featured' => 0])]));
+        self::assertSame([], $sheet->rowErrors);
+        self::assertFalse($this->product->fresh()->is_featured);
+        self::assertSame(ProductStatus::ACTIVE, $this->product->fresh()->status);
+        self::assertSame(0, ProductReviewEvent::count());
+    }
+
+    public function test_import_does_not_truncate_fractional_types_or_states_to_valid_enum_values(): void
+    {
+        $sheet = new ProductImportSheet($this->tenant->id);
+        $sheet->collection(collect([
+            collect(['sku' => $this->product->sku, 'type' => '1.5', 'status' => 1]),
+            collect(['sku' => $this->product->sku, 'type' => 1, 'status' => '2.7']),
+        ]));
+        self::assertArrayHasKey('type', $sheet->rowErrors[2]);
+        self::assertArrayHasKey('status', $sheet->rowErrors[3]);
+        self::assertSame(ProductStatus::DRAFT, $this->product->fresh()->status);
+        self::assertSame(0, ProductReviewEvent::count());
+    }
+
+    public function test_http_import_captures_staff_identity_and_returns_a_private_safe_progress_reference(): void
+    {
+        Storage::fake('s3');
+        Bus::fake([ImportProductsJob::class]);
+        $this->withToken(auth('tenant-api')->login($this->publisher));
+        $file = UploadedFile::fake()->createWithContent('synthetic.csv', "sku,type,status,is_featured\nSYNTHETIC-HTTP-IMPORT,1,1,0\n");
+        $response = $this->post('/api/tenant/v1/product/products/import', ['file' => $file], ['Accept' => 'application/json'])
+            ->assertOk()->assertJsonMissingPath('data.file')->assertJsonMissingPath('data.file_path');
+        $id = $response->json('data.import_id');
+        self::assertIsInt($id);
+        $this->assertDatabaseHas('import_jobs', ['id' => $id, 'tenant_id' => $this->tenant->id, 'actor_id' => $this->publisher->id, 'actor_type' => TenantAdmin::class]);
+        Bus::assertDispatched(ImportProductsJob::class, fn ($job) => $job->importId === $id && $job->tenantId === $this->tenant->id);
     }
 }
