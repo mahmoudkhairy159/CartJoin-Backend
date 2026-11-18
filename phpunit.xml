@@ -164,6 +164,9 @@
         <testsuite name="Subscription">
             <directory>Modules/Subscription/Tests</directory>
         </testsuite>
+        <testsuite name="MarketplaceOps">
+            <directory>Modules/MarketplaceOps/Tests</directory>
+        </testsuite>
     </testsuites>
     <source>
         <include>

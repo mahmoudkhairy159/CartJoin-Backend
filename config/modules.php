@@ -202,6 +202,7 @@ return [
 
             // ---- Layer 13: platform billing and operational orchestration ----
             'Subscription', // versioned plans, billing, merchant provisioning
+            'MarketplaceOps', // consumes order/vendor evidence without reversing producer dependencies
         ],
 
         /*

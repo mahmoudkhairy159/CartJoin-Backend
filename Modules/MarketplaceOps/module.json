@@ -1,0 +1,9 @@
+{
+    "name": "MarketplaceOps",
+    "alias": "marketplaceops",
+    "description": "Versioned marketplace policies, vendor cases and evidence-based service monitoring",
+    "keywords": [],
+    "priority": 0,
+    "providers": ["Modules\\MarketplaceOps\\App\\Providers\\MarketplaceOpsServiceProvider"],
+    "files": []
+}

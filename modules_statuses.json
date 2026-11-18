@@ -49,5 +49,6 @@
     "TenantAdmin": true,
     "Reports": true,
     "Invoice": true,
-    "Subscription": true
+    "Subscription": true,
+    "MarketplaceOps": true
 }
