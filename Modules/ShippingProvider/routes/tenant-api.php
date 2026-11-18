@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 use Illuminate\Support\Facades\Route;
 use Modules\ShippingProvider\App\Http\Controllers\Tenant\ProviderRateQuoteController;
 use Modules\ShippingProvider\App\Http\Controllers\Tenant\ShipmentLabelController;
@@ -38,6 +40,7 @@ Route::prefix('v1')->name('tenant-api.')->middleware('auth:tenant-api')->group(f
         ->prefix('/shipments/{shipmentId}/labels')
         ->group(function () {
             Route::get('/', 'index')->name('index')->whereNumber('shipmentId');
+            Route::get('/providers', 'providers')->name('providers')->whereNumber('shipmentId');
             Route::post('/', 'store')->name('store')->whereNumber('shipmentId');
             Route::delete('/{id}', 'destroy')->name('destroy')->whereNumber(['shipmentId', 'id']);
         });

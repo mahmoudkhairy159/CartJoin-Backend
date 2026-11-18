@@ -10,6 +10,7 @@ use Illuminate\Support\Facades\Auth;
 use Modules\BaseModule\App\Http\Controllers\BaseController;
 use Modules\ShippingProvider\App\Contracts\ShipmentLabelServiceInterface;
 use Modules\ShippingProvider\App\Http\Requests\Tenant\ShipmentLabel\StoreShipmentLabelRequest;
+use Modules\ShippingProvider\App\resources\Tenant\ShipmentLabel\LabelProviderResource;
 use Modules\ShippingProvider\App\resources\Tenant\ShipmentLabel\ShipmentLabelCollection;
 use Modules\ShippingProvider\App\resources\Tenant\ShipmentLabel\ShipmentLabelResource;
 
@@ -24,7 +25,7 @@ class ShipmentLabelController extends BaseController
 
         $this->middleware('auth:tenant-api');
         $this->middleware('tenantPermission:shipping-labels.show')->only(['index']);
-        $this->middleware('tenantPermission:shipping-labels.create')->only(['store']);
+        $this->middleware('tenantPermission:shipping-labels.create')->only(['store', 'providers']);
         $this->middleware('tenantPermission:shipping-labels.destroy')->only(['destroy']);
     }
 
@@ -50,6 +51,13 @@ class ShipmentLabelController extends BaseController
         return $this->successResponse(new ShipmentLabelCollection($labels));
     }
 
+    public function providers(int $shipmentId): JsonResponse
+    {
+        return $this->successResponse(LabelProviderResource::collection(
+            $this->labelService->availableProvidersForShipment((int) $this->resolvedTenantId(), $shipmentId),
+        ));
+    }
+
     public function store(StoreShipmentLabelRequest $request, int $shipmentId): JsonResponse
     {
         try {
@@ -72,10 +80,7 @@ class ShipmentLabelController extends BaseController
     public function destroy(int $shipmentId, int $id): JsonResponse
     {
         try {
-            // findOneForTenant already enforced tenant scope; delete the
-            // resolved instance directly to avoid a second unscoped lookup.
-            $label = $this->labelService->findOneForTenant((int) $this->resolvedTenantId(), $id);
-            $label->delete();
+            $this->labelService->deleteForShipment((int) $this->resolvedTenantId(), $shipmentId, $id);
 
             return $this->messageResponse(
                 __('shippingprovider::app.tenant.labels.deleted-successfully'),

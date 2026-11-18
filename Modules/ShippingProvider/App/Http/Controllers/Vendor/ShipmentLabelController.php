@@ -14,6 +14,7 @@ use Illuminate\Support\Facades\Auth;
 use Modules\ShippingProvider\App\Contracts\ShipmentLabelServiceInterface;
 use Modules\ShippingProvider\App\Exceptions\VendorLabelPurchaseDisabledException;
 use Modules\ShippingProvider\App\Http\Requests\Vendor\ShipmentLabel\StoreVendorShipmentLabelRequest;
+use Modules\ShippingProvider\App\resources\Vendor\ShipmentLabel\LabelProviderResource;
 use Modules\ShippingProvider\App\resources\Vendor\ShipmentLabel\ShipmentLabelCollection;
 use Modules\ShippingProvider\App\resources\Vendor\ShipmentLabel\ShipmentLabelResource;
 
@@ -39,7 +40,7 @@ class ShipmentLabelController extends Controller
 
         $this->middleware('auth:vendor-api');
         $this->middleware('vendorPermission:vendor.shipping-labels.show')->only(['index']);
-        $this->middleware('vendorPermission:vendor.shipping-labels.create')->only(['store']);
+        $this->middleware('vendorPermission:vendor.shipping-labels.create')->only(['store', 'providers']);
     }
 
     /**
@@ -79,6 +80,15 @@ class ShipmentLabelController extends Controller
         } catch (ModelNotFoundException $e) {
             return $this->errorResponse([], __('shippingprovider::app.vendor.labels.not-found'), 404);
         }
+    }
+
+    public function providers(int $shipmentId): JsonResponse
+    {
+        abort_if($this->tenantId() === null || $this->vendorId() === null, 404);
+
+        return $this->successResponse(LabelProviderResource::collection(
+            $this->labelService->availableProvidersForShipment($this->tenantId(), $shipmentId, $this->vendorId()),
+        ));
     }
 
     public function store(StoreVendorShipmentLabelRequest $request, int $shipmentId): JsonResponse

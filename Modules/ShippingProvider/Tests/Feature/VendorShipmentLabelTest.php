@@ -4,9 +4,8 @@ declare(strict_types=1);
 
 namespace Modules\ShippingProvider\Tests\Feature;
 
-use Modules\Order\App\Models\Order;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Support\Facades\DB;
+use Modules\Order\App\Models\Order;
 use Modules\Shipping\App\Enums\ShipmentStatus;
 use Modules\Shipping\App\Models\Shipment;
 use Modules\ShippingProvider\App\Models\ShipmentLabel;
@@ -239,6 +238,18 @@ class VendorShipmentLabelTest extends TestCase
     }
 
     // ─── Validation ─────────────────────────────────────────────────────────
+
+    public function test_provider_lookup_requires_owned_shipment_and_vendor_purchase_opt_in(): void
+    {
+        $binding = $this->enableProviderForTenant($this->tenant->id, $this->provider->id, true);
+        $shipment = $this->createVendorShipment($this->tenant->id, $this->vendor->id);
+        $this->actingAs($this->vendorAdmin, 'vendor-api')->withHeader('X-Tenant-ID', (string) $this->tenant->id);
+        $url = '/api/vendor/v1/shipments/'.$shipment->id.'/labels/providers';
+        $this->getJson($url)->assertOk()->assertJsonPath('data.0.id', $this->provider->id)->assertJsonPath('data.0.label_mode', 'manual');
+        $binding->update(['vendor_label_purchase_enabled' => 0]);
+        $this->getJson($url)->assertOk()->assertJsonCount(0, 'data');
+        $this->getJson('/api/vendor/v1/shipments/999999/labels/providers')->assertNotFound();
+    }
 
     public function test_store_with_missing_provider_id_returns_422(): void
     {

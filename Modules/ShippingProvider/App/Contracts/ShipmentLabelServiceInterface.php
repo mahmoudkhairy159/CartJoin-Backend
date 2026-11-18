@@ -10,6 +10,10 @@ use Modules\ShippingProvider\App\Models\ShipmentLabel;
 
 interface ShipmentLabelServiceInterface extends BaseServiceInterface
 {
+    public function availableProvidersForShipment(int $tenantId, int $shipmentId, ?int $vendorId = null): Collection;
+
+    public function deleteForShipment(int $tenantId, int $shipmentId, int $id): void;
+
     public function listForShipment(int $tenantId, int $shipmentId): Collection;
 
     public function createForShipment(int $tenantId, int $shipmentId, array $data): ShipmentLabel;

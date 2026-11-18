@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 use Illuminate\Support\Facades\Route;
 use Modules\ShippingProvider\App\Http\Controllers\Vendor\ShipmentLabelController;
 
@@ -24,6 +26,7 @@ Route::prefix('v1')->name('vendor-api.')->middleware('auth:vendor-api')->group(f
         ->prefix('/shipments/{shipmentId}/labels')
         ->group(function () {
             Route::get('/', 'index')->name('index')->whereNumber('shipmentId');
+            Route::get('/providers', 'providers')->name('providers')->whereNumber('shipmentId');
             Route::post('/', 'store')->name('store')->whereNumber('shipmentId');
         });
 

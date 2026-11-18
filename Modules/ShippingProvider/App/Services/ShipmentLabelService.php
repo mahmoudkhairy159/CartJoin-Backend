@@ -11,6 +11,7 @@ use Illuminate\Validation\ValidationException;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
 use Modules\BaseModule\App\Services\BaseService;
 use Modules\ShippingProvider\App\Carriers\ManualCarrier;
+use Modules\ShippingProvider\App\Carriers\TestCarrier;
 use Modules\ShippingProvider\App\Contracts\CarrierInterface;
 use Modules\ShippingProvider\App\Contracts\ShipmentLabelServiceInterface;
 use Modules\ShippingProvider\App\Exceptions\VendorLabelPurchaseDisabledException;
@@ -36,6 +37,31 @@ class ShipmentLabelService extends BaseService implements ShipmentLabelServiceIn
     // Tenant-scoped
     // ---------------------------------------------------------------------
 
+    public function availableProvidersForShipment(int $tenantId, int $shipmentId, ?int $vendorId = null): Collection
+    {
+        if ($vendorId !== null) {
+            $this->ensureVendorApproved($tenantId, $vendorId);
+            $this->ensureVendorOwnsShipment($tenantId, $vendorId, $shipmentId);
+        } else {
+            $this->labelRepository->findShipment($tenantId, $shipmentId);
+        }
+
+        return $this->labelRepository->availableProviders($tenantId, $vendorId !== null)
+            ->filter(fn ($provider) => $provider->code !== 'test' || (app()->environment(['local', 'testing']) && config('shippingprovider.test_adapter_enabled')))
+            ->map(function ($provider): array {
+                $carrier = $this->resolveCarrierForProvider((int) $provider->id, $provider);
+
+                return ['id' => $provider->id, 'name' => $provider->name, 'code' => $provider->code,
+                    'label_mode' => $carrier instanceof TestCarrier ? 'test' : ($carrier ? 'carrier' : 'manual'),
+                    'is_test' => $carrier instanceof TestCarrier];
+            })->values();
+    }
+
+    public function deleteForShipment(int $tenantId, int $shipmentId, int $id): void
+    {
+        DB::transaction(fn () => $this->labelRepository->deleteScopedLabel($tenantId, $shipmentId, $id));
+    }
+
     public function listForShipment(int $tenantId, int $shipmentId): Collection
     {
         return $this->labelRepository->listForShipment($tenantId, $shipmentId);
@@ -53,6 +79,9 @@ class ShipmentLabelService extends BaseService implements ShipmentLabelServiceIn
             $data['tenant_id'] = $tenantId;
             $data['shipment_id'] = $shipmentId;
             $carrierGenerated = $this->applyCarrierLabel($tenantId, $shipmentId, $data);
+            if (! $carrierGenerated && empty($data['label_path']) && ! request()->hasFile('label')) {
+                throw ValidationException::withMessages(['label' => __('shippingprovider::app.manual-label-required')]);
+            }
             $label = $carrierGenerated ? $this->labelRepository->storeCarrierLabel($data) : $this->labelRepository->createOne($data);
             if (! $label) {
                 throw new \Exception(__('basemodule::app.create-failed'));
@@ -168,9 +197,9 @@ class ShipmentLabelService extends BaseService implements ShipmentLabelServiceIn
      * path and uses the manual upload. This is the adapter-first /
      * manual-provider decision point for REQ-048-002.
      */
-    protected function resolveCarrierForProvider(int $providerId): ?CarrierInterface
+    protected function resolveCarrierForProvider(int $providerId, ?ShippingProvider $provider = null): ?CarrierInterface
     {
-        $provider = ShippingProvider::find($providerId);
+        $provider ??= ShippingProvider::find($providerId);
         if (! $provider) {
             return null;
         }

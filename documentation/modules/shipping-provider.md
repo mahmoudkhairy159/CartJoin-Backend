@@ -251,3 +251,9 @@ The manual carrier now rejects every unauthenticated callback. Progress for manu
 Durable `shipping_webhook_receipts` retain tenant/provider-scoped hashed event identity, payload hash, shipment and normalized event data. Cache clearing cannot reactivate a replay. Receipt and tracking write are atomic; shipment row locks serialize concurrent label retries and deterministic carrier labels are reused. Late progress is retained in history without regressing the parent status, and trusted delivery stamps delivered_at.
 
 New label writes require the owning shipment and an enabled active tenant-provider binding. Carrier-produced labels take precedence over uploaded metadata. An uncertain adapter exception requires review instead of fabricating a successful manual booking; an explicitly selected manual provider remains available. Existing label/history reads remain available for servicing.
+
+### Shipment-scoped label choices and retained evidence
+
+`GET /api/{tenant|vendor}/v1/shipments/{shipmentId}/labels/providers` requires the corresponding shipping-labels.create permission. It returns only active enabled tenant providers; vendor choices also require approved workspace ownership and vendor_label_purchase_enabled. Results contain id/name/code/label_mode/is_test, never credentials. Disabled development carriers are omitted. Wrong-scope shipments return404. Manual providers require a real label file in the service after ownership checks; generated labels do not require a placeholder file.
+
+Label resources retain an is_test marker for generated development PDFs. Tenant deletion now delegates through the service, verifies the nested shipment as well as tenant/label identity, and rejects deleting labels underpinning retained signed tracking receipts. Removing an unused manual label row neither cancels a carrier booking nor deletes its private evidence object.

@@ -16,6 +16,7 @@ class ShipmentLabelResource extends JsonResource
             'shipment_id' => $this->shipment_id,
             'provider_id' => $this->provider_id,
             'label_url' => $this->label_url,
+            'is_test' => str_starts_with((string) $this->resource->getRawOriginal('label_path'), 'shipping-test-labels/'),
             'tracking_number' => $this->tracking_number,
             'provider' => $this->whenLoaded('provider', fn () => [
                 'id' => $this->provider->id,

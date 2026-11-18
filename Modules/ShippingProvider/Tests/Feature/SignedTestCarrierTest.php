@@ -179,6 +179,34 @@ final class SignedTestCarrierTest extends TestCase
         self::assertStringContainsString('expiration=', $first->json('data.label_url')); // Storage::fake provides a synthetic temporary URL.
     }
 
+    public function test_label_provider_choices_are_safe_active_store_specific_and_test_guarded(): void
+    {
+        [$tenant, $shipment] = $this->fixture();
+        $role = TenantRole::create(['tenant_id' => $tenant->id, 'permission_type' => 1]);
+        $staff = TenantAdmin::factory()->create(['tenant_id' => $tenant->id, 'role_id' => $role->id]);
+        $this->actingAs($staff, 'tenant-api');
+        $url = '/api/tenant/v1/shipments/'.$shipment->id.'/labels/providers';
+        $this->getJson($url)->assertOk()->assertJsonPath('data.0.label_mode', 'test')->assertJsonPath('data.0.is_test', true)->assertJsonMissingPath('data.0.credentials');
+        config(['shippingprovider.test_adapter_enabled' => false]);
+        $this->getJson($url)->assertOk()->assertJsonCount(0, 'data');
+        [, $foreign] = $this->fixture();
+        $this->getJson('/api/tenant/v1/shipments/'.$foreign->id.'/labels/providers')->assertNotFound();
+    }
+
+    public function test_label_deletion_checks_nested_shipment_and_retains_signed_tracking_evidence(): void
+    {
+        [$tenant, $shipment] = $this->fixture();
+        $role = TenantRole::create(['tenant_id' => $tenant->id, 'permission_type' => 1]);
+        $staff = TenantAdmin::factory()->create(['tenant_id' => $tenant->id, 'role_id' => $role->id]);
+        $label = ShipmentLabel::where('shipment_id', $shipment->id)->firstOrFail();
+        $this->send($this->event($tenant, $shipment))->assertStatus(202);
+        $this->actingAs($staff, 'tenant-api');
+        $this->deleteJson('/api/tenant/v1/shipments/999999/labels/'.$label->id)->assertNotFound();
+        $this->deleteJson('/api/tenant/v1/shipments/'.$shipment->id.'/labels/'.$label->id)->assertUnprocessable();
+        self::assertNotNull($label->fresh());
+        self::assertSame(1, ShippingWebhookReceipt::count());
+    }
+
     public function test_tenant_label_endpoint_cannot_attach_to_a_foreign_shipment(): void
     {
         [$tenant,$own] = $this->fixture();

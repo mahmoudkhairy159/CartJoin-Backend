@@ -1,6 +1,8 @@
 <?php
 
 return [
+    'label-has-evidence' => 'Tracking evidence depends on this label. Keep it in the shipment history.',
+    'manual-label-required' => 'Upload a label file for this manual provider.',
     'provider-has-evidence' => 'This provider has tracking evidence. Deactivate it instead of deleting its history.',
     'carrier-review-required' => 'The carrier booking outcome needs review. Check existing bookings before retrying; no manual success was recorded.',
     'test-unavailable' => 'The test carrier is disabled or unavailable in this environment.',

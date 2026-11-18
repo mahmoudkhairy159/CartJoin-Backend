@@ -7,9 +7,12 @@ namespace Modules\ShippingProvider\App\Repositories;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
 use Modules\Shipping\App\Models\Shipment;
 use Modules\ShippingProvider\App\Models\ShipmentLabel;
+use Modules\ShippingProvider\App\Models\ShippingProvider;
 use Modules\ShippingProvider\App\Models\TenantShippingProvider;
 
 class ShipmentLabelRepository extends CustomBaseRepository
@@ -26,6 +29,33 @@ class ShipmentLabelRepository extends CustomBaseRepository
         if (! $enabled) {
             throw new ModelNotFoundException;
         }
+    }
+
+    public function findShipment(int $tenantId, int $shipmentId): Shipment
+    {
+        return Shipment::query()->where('tenant_id', $tenantId)->whereKey($shipmentId)->firstOrFail();
+    }
+
+    public function availableProviders(int $tenantId, bool $vendorOnly): Collection
+    {
+        return ShippingProvider::query()->where('status', 1)
+            ->whereHas('tenantBindings', function ($query) use ($tenantId, $vendorOnly): void {
+                $query->where('tenant_id', $tenantId)->where('is_active', 1);
+                if ($vendorOnly) {
+                    $query->where('vendor_label_purchase_enabled', 1);
+                }
+            })->orderBy('name')->get(['id', 'name', 'code']);
+    }
+
+    public function deleteScopedLabel(int $tenantId, int $shipmentId, int $id): void
+    {
+        Shipment::query()->where('tenant_id', $tenantId)->whereKey($shipmentId)->lockForUpdate()->firstOrFail();
+        $label = $this->model->newQuery()->where('tenant_id', $tenantId)->where('shipment_id', $shipmentId)->whereKey($id)->lockForUpdate()->firstOrFail();
+        if (DB::table('shipping_webhook_receipts')->where('tenant_id', $tenantId)->where('shipment_id', $shipmentId)->where('provider_id', $label->provider_id)->exists()) {
+            throw ValidationException::withMessages(['label' => __('shippingprovider::app.label-has-evidence')]);
+        }
+        // Retain the private object as evidence; deleting a row is not a remote booking cancellation.
+        $label->delete();
     }
 
     public function storeCarrierLabel(array $data): ShipmentLabel
