@@ -2,17 +2,11 @@
 
 Authorized 17 November 2026: publish bilingual docs and start implementation of the approved Store/Marketplace roadmap. Focused backend tests and relevant regressions explicitly authorized.
 
-## Active checkpoint — 18 November 2026
+## Active checkpoint —19November2026
 
-Current release checkpoint: completed local source/test acceptance for Loyalty settled delivery/net-refund reconciliation, canonical paid-item/refund basis, protected Wallet/GiftCard/stock obligations, partial physical fulfillment, tenant-specific marketing consent, and opt-in/source-bound discovery/private cross-store purchase summaries. The accepted source/docs checkpoint is published through Backend754326db, Docs8a31d7e and the corresponding dashboard commits (remote refs verified). Final local-only discovery fixes87dc6df6/Platformd6d6cd9 and refreshed media/docs5a929d3 are now tested and published with remote refs verified; rebuilt ENAR docs are running on localhost3100. The next signup/recovery lanes have begun.
+Global verified customer signup and tenant-neutral recovery are implemented/tested/published Backendac04bdce and Platform11c8826. Global registration preserves immutable NULLorigin and creates no storemembership before trustedstoreaccess. Cartrecovery backend is published04e44e81, guarded/defaultoff, withCart/privacy/stock23tests81assertions andInventoryreadport6/25. Tenant recovery isolated8tests/types/gencheck/dev+productionbuilds pass; staging/browser/media and working migration stillpending. Signup/recovery ENAR docs/media local7cc64ad+2b5f9eb: finalresource-capped Webpack rebuild/datefooter/runtime/browser/push inprogress. See latestprogress.md entry for exact runtimes/paths.
 
-All three user-authorized parallel agents finished their owned feature slices. Root is sole publisher and is validating isolated committed Platform source so other-chat formatting is not accidentally mixed into the feature. Platform selected tree74f20c8 passed typecheck/tests/build with shared worktree cache disabled for the known Windows compiler-cache path issue. Existing other-chat tour commit39ec66d is preserved. Storefront remote i18n/ticker changes were safely fast-forwarded to3ddaafa and included in final merged build.
-
-Verification: Loyalty101/329; Invoice106/522; Order111/367 (3optional MySQL skips); Refund canonical/quantity/allocation/duplicate29/62 +trueCheckout→Refund1/10; Wallet/GiftCard24/97 plus expired capture4/23; actual InnoDB GiftCard1/3 with application financial fingerprints unchanged; tenant48/vendor40/admin6/storefront3 focused frontend checks and final development builds. All are development evidence, not live provider/pilot acceptance.
-
-Local additive schemas applied without reset/reseed/backfill. Named preview pending existing Coupon/Payment enum normalizations applied with consistent backup, semantic financial hashes and dependency counts unchanged. Automatic fulfillment remainsOFF; live deployment/provider activation stays separate.
-
-Remaining roadmap after this release: global-first customer registration (current Platform sign-in reuses centrally registered tenant-origin accounts), consent-aware recovery campaigns, retained-fact funnels/cohorts, remaining integration workflows and review-reminder transport/operator recovery, then requirement-by-requirement end-to-end acceptance. Acquisition still uses assisted merchant approval/owner handover; do not claim instant live subscriptions or cross-domain silentSSO. Each next completed slice must be tested/documented/pushed before its agent begins another.
+Remaining aftercurrentcheckpoint: retained-factfunnels/cohorts, reminder transport/operator recovery andremainingintegrationworkflows, then fullroadmapcross-dashboard acceptance. Live deployment/provider activation remainseparate; automaticfulfillmentOFF. Each nextcompletedfeature must be tested/documented/pushed before agentstartsnextimplementation. Otherchat activelychanges sharedmaster/worktrees; preserveallunownedwork. Rootsolepublisher forouragents.
 
 ## Phases
 - [x] Publish docs and open EN/AR review pages. Docs main e798aee; EN/AR opened.
