@@ -79,8 +79,14 @@
         footer a { color: var(--muted); text-decoration: none; }
         footer a:hover { color: var(--accent); }
     </style>
+    <link rel="stylesheet" href="{{ asset('page-loaders/loader.css') }}">
+    <script async src="{{ asset('page-loaders/loader.js') }}"></script>
 </head>
 <body>
+    <cj-page-loader></cj-page-loader>
+    <script>
+        window.addEventListener('load', () => document.querySelector('cj-page-loader')?.remove(), { once: true });
+    </script>
     <div class="wrap">
         <div class="logo">🛒</div>
         <h1>CartJoin <span>API</span></h1>
