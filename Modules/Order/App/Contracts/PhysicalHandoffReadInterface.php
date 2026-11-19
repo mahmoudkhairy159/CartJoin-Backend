@@ -7,7 +7,8 @@ namespace Modules\Order\App\Contracts;
 /** Retained partial obligations, independent of whole-order status and payment collection. */
 interface PhysicalHandoffReadInterface
 {
-    public function hasForOrder(int $tenantId, int $orderId): bool;
+    /** Test observations protect existing reservations but cannot qualify live fulfillment. */
+    public function hasForOrder(int $tenantId, int $orderId, bool $includeTest = true): bool;
 
     public function hasForInvoice(int $tenantId, int $invoiceId): bool;
 }

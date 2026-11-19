@@ -32,6 +32,7 @@ use Modules\Order\App\Contracts\OrderServiceInterface;
 use Modules\Order\App\Enums\OrderStatus;
 use Modules\Payment\App\Contracts\PaymentServiceInterface;
 use Modules\Payment\App\Enums\PaymentIntentStatus;
+use Modules\Payment\App\Enums\PaymentStatus;
 use Modules\Payment\App\Models\PaymentIntent;
 use Modules\Payment\Database\Factories\PaymentGatewayFactory;
 use Modules\User\App\Models\User;
@@ -131,13 +132,20 @@ final class FlashSaleCheckoutAllocationTest extends TestCase
         self::assertSame('230.00', (string) $payment->amount);
 
         app(OrderServiceInterface::class)->updateStatus($first, OrderStatus::CANCELLED, $this->user, 'Customer cancelled one order');
-        self::assertSame('150.00', (string) $payment->fresh()->amount);
-        self::assertSame('150.00', (string) $payment->paymentIntent()->sole()->amount);
+        self::assertSame(PaymentStatus::FAILED, $payment->fresh()->status);
+        self::assertSame('230.00', (string) $payment->fresh()->amount);
+        self::assertSame(PaymentIntentStatus::CANCELLED, $payment->paymentIntent()->sole()->status);
         self::assertSame('230.00', $payment->fresh()->metadata['initial_cod_amount']);
+        $replacement = $invoice->payments()->where('id', '!=', $payment->id)->sole();
+        self::assertSame(PaymentStatus::AWAITING_CONFIRMATION, $replacement->status);
+        self::assertSame('150.00', (string) $replacement->amount);
+        $replacementIntent = $replacement->paymentIntent()->sole();
+        self::assertSame('150.00', (string) $replacementIntent->amount);
+        self::assertSame([(int) $survives->id], $replacementIntent->orderAllocations()->pluck('order_id')->all());
         $this->assertDatabaseHas('flash_sale_allocations', ['order_id' => $first->id, 'status' => FlashSaleAllocationStatus::RELEASED->value]);
         $this->assertDatabaseHas('flash_sale_allocations', ['order_id' => $survives->id, 'status' => FlashSaleAllocationStatus::COD_ACCEPTED->value]);
 
-        app(PaymentServiceInterface::class)->approveManualCapture((int) $payment->id, 'admin', 1);
+        app(PaymentServiceInterface::class)->approveManualCapture((int) $replacement->id, 'admin', 1);
         self::assertSame(OrderStatus::CONFIRMED, $survives->fresh()->status);
         self::assertNull($first->fresh()->settlement_review_at);
         self::assertSame(1, (int) $secondOffer->fresh()->sold_count);

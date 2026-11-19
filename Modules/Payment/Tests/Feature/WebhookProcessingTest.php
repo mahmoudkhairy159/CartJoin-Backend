@@ -354,6 +354,8 @@ class WebhookProcessingTest extends TestCase
             'type' => 'TRANSACTION.SUCCESS',
             'obj' => [
                 'id' => 'txn-123',
+                'success' => true,
+                'pending' => false,
                 'order' => [
                     'id' => 1,
                 ],

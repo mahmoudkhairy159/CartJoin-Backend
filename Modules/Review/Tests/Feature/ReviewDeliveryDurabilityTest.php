@@ -192,9 +192,9 @@ final class ReviewDeliveryDurabilityTest extends TestCase
 
     public function test_schema_owner_key_rejects_cross_tenant_order_and_down_preserves_purchases(): void
     {
-        $request = $this->schedule();
-        $migration = require base_path('Modules/Review/Database/migrations/2026_11_18_235100_create_review_delivery_requests_table.php');
-        $operationsMigration = require base_path('Modules/Review/Database/migrations/2026_11_19_050000_create_review_reminder_operations.php');
+        $this->schedule();
+        $migration = require module_path('Order', 'Database/migrations/2026_11_18_235100_create_review_delivery_requests_table.php');
+        $operationsMigration = require module_path('Order', 'Database/migrations/2026_11_19_050000_create_review_reminder_operations.php');
         $operationsMigration->down();
         $migration->down();
         self::assertSame(1, Order::count());

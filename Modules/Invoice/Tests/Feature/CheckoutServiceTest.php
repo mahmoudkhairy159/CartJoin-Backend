@@ -241,6 +241,7 @@ class CheckoutServiceTest extends TestCase
 
         $this->app->instance(InventoryServiceInterface::class, $this->mockInventoryService());
         $this->bindPaymentInitiator();
+        $checkout = app(CheckoutServiceInterface::class);
         $first = $checkout->checkout($this->userId, $this->tenantId, 'review-required', $data + ['quote_revision' => $revision]);
         $replay = $checkout->checkout($this->userId, $this->tenantId, 'review-required', $data);
         self::assertTrue($first->created);
@@ -1390,6 +1391,11 @@ class CheckoutServiceTest extends TestCase
             public function releaseReservation(InventoryReservation|int $reservation): void {}
 
             public function confirmReservation(InventoryReservation $reservation): void {}
+
+            public function compensateConfirmedReservation(InventoryReservation $reservation, string $operationKey, ?int $quantity = null): int
+            {
+                return $quantity ?? $reservation->quantity;
+            }
 
             public function getDefaultLocation(int $tenantId, ?int $locationId = null): InventoryLocation
             {

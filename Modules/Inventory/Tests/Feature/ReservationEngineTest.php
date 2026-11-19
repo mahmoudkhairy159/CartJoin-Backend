@@ -22,6 +22,7 @@ use Modules\Inventory\App\Models\InventoryAdjustmentItem;
 use Modules\Inventory\App\Models\InventoryBalance;
 use Modules\Inventory\App\Models\InventoryLocation;
 use Modules\Inventory\App\Models\InventoryMovement;
+use Modules\Order\App\Contracts\PhysicalHandoffReadInterface;
 use Modules\Order\App\Models\Order;
 use Modules\Shipping\App\Models\Shipment;
 use Modules\Shipping\App\Models\ShipmentFulfillmentEvidence;
@@ -115,6 +116,10 @@ class ReservationEngineTest extends TestCase
         ShipmentFulfillmentEvidence::create(['tenant_id' => $this->tenant->id, 'order_id' => $order->id,
             'shipment_id' => $parcel->id, 'source' => 1, 'source_reference' => 'synthetic-expiry-proof', 'source_key' => str_repeat('a', 64),
             'payload_hash' => str_repeat('b', 64), 'status' => 4, 'is_test' => true, 'occurred_at' => now(), 'recorded_at' => now()]);
+        $handoffs = app(PhysicalHandoffReadInterface::class);
+        self::assertTrue($handoffs->hasForOrder((int) $this->tenant->id, (int) $order->id));
+        self::assertFalse($handoffs->hasForOrder((int) $this->tenant->id, (int) $order->id, includeTest: false));
+
         $this->service->releaseExpiredReservations();
         $this->service->releaseReservation($reservation);
         self::assertSame(InventoryReservationStatus::ACTIVE, $reservation->fresh()->status);

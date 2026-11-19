@@ -343,7 +343,9 @@ class RefundRepository extends CustomBaseRepository
             ->where('status', RefundStatus::PENDING);
 
         if ($providerRefundId !== null) {
-            $query->where('provider_refund_id', $providerRefundId);
+            $matches = $query->where('provider_refund_id', $providerRefundId)->limit(2)->get();
+
+            return $matches->count() === 1 ? $matches->first() : null;
         }
 
         return $query->latest('id')->first();

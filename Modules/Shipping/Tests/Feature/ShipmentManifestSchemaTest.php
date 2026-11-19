@@ -146,8 +146,8 @@ final class ShipmentManifestSchemaTest extends TestCase
     {
         $this->allocation();
         $this->receipt();
-        $migration = require base_path('Modules/Shipping/Database/migrations/2026_11_18_090000_create_shipment_fulfillment_manifests.php');
-        $evidenceMigration = require base_path('Modules/Shipping/Database/migrations/2026_11_18_200000_create_shipment_fulfillment_evidence_table.php');
+        $migration = require base_path('Modules/Order/Database/migrations/2026_11_18_090000_create_shipment_fulfillment_manifests.php');
+        $evidenceMigration = require base_path('Modules/Order/Database/migrations/2026_11_18_200000_create_shipment_fulfillment_evidence_table.php');
         // Reverse consumers before their composite owner indexes, as the migrator does.
         $evidenceMigration->down();
         $migration->down();

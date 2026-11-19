@@ -44,6 +44,9 @@
 
     <table class="totals">
         <tr><td></td><td class="label">Subtotal</td><td>{{ $creditNote->subtotal }}</td></tr>
+        @if (bccomp((string) $creditNote->shipping_total, '0.00', 2) > 0)
+            <tr><td></td><td class="label">{{ __('invoice::app.credit-note.shipping') }}</td><td>{{ $creditNote->shipping_total }}</td></tr>
+        @endif
         <tr><td></td><td class="label">Tax</td><td>{{ $creditNote->tax_total }}</td></tr>
         <tr><td></td><td class="label">Grand Total</td><td>{{ $creditNote->grand_total }}</td></tr>
     </table>

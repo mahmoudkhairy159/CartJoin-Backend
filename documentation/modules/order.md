@@ -1,5 +1,45 @@
 # Order Module
 
+## Private order CSV and selected invoice documents
+
+Tenant `orders.export` authorizes starting, polling, and downloading a private
+export. `POST /api/tenant/v1/orders/exports` accepts order list filters, optional
+`selected_ids`, and an optional UUID `request_key`. It returns 202 with
+`job_id`, `status`, and `expires_at`. The legacy GET export route uses the same
+queue. Read the request at `GET .../orders/exports/{export}` and download
+completed CSVs at `GET .../orders/exports/{export}/download`.
+
+The export stores validated filters and an order ID cutoff when requested.
+Visible fields and status filters are evaluated during generation. CSVs contain
+order references, seller IDs, timestamps, currency, statuses, and order/refund
+totals. Work runs on the exports queue and rechecks the requesting operator.
+Files expire 24 hours after creation. The maintenance schedule retries stalled
+work and clears expired files. The tenant order list can also prepare printable
+invoice documents for selected orders under `invoices.show`, with one result
+per selection and one PDF request per distinct invoice.
+
+## Pre-handoff cancellation and quantity reduction
+
+Tenant status updates that select cancellation require the same cancellation
+permission as the dedicated action. Unresolved invoice attempts, active carrier
+bookings and retained custody protect the order from cancellation. A paid
+pre-handoff cancellation compensates confirmed inventory at its original
+location and records durable refund work, including paid shipping. Resolve
+linked orders and unresolved payment activity before voiding an invoice.
+
+Authorized tenant staff can use
+`GET|POST /api/tenant/v1/orders/{order}/quantity-reductions` with
+`orders.amend`. The request carries the expected revision, stable command UUID,
+reason and requested reductions by order item. A confirmed settlement and
+unsealed, unbooked, pre-handoff order are required. Use cancellation to remove
+every remaining unit. The immutable receipt tracks pending, settled or attention
+state. Shipment and competing order changes remain blocked until the linked
+refund legs all settle and stock is compensated at the original location.
+The reasoned, revision-checked `POST .../{reduction}/abandon` action releases
+the hold when the refund command has no legs or every leg conclusively failed.
+Partially settled or uncertain provider work remains blocked for finance
+reconciliation. The original command key always replays its existing receipt.
+
 ## Recorded operations source (development)
 
 Order now retains forward-only immutable operational placement and lifecycle
@@ -779,3 +819,11 @@ and the in-progress shopping funnel consume this module-owned authority.
 ### Retained merchant commerce source
 
 The internal merchant lifecycle reader uses immutable full-funding and whole-order physical evidence, with explicit rollout/precision coverage. See [merchant lifecycle commerce source](merchant-lifecycle-commerce-source.md) for producer boundaries, tenant/vendor ownership, test exclusions, and the separate funded-activity completeness contract.
+
+## Pre-handoff shipping address correction
+
+An authorized tenant operator uses `GET /orders/{order}/address-corrections` to read the effective address, current revision, editability, and receipt history. To correct it, send `POST` with a UUID `command_id`, `expected_revision`, reason, and the complete corrected shipping address. A repeated identical command returns its receipt. A stale revision or reuse of the command ID with different input yields `409`. Access requires `orders.amend` in the resolved store.
+
+The order lock covers the eligibility check and receipt. An active booking, sealed packing, retained handoff, or unresolved amendment or settlement blocks the correction. Shipping verifies both locations against the original country and shipping zone, and checks the selected service and original charge against the frozen quote inputs. Older orders without trustworthy quote context require store review.
+
+The original order address and invoice remain the purchase record. Consumers use `EffectiveShippingAddressInterface` for current delivery details. Buyer invoice details and tenant and vendor order details expose the effective address to authorized readers, with vendor phone redaction. The history retains the before and after values, reason, actor, and revision under the owning tenant.

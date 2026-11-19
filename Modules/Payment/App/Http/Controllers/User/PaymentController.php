@@ -13,6 +13,7 @@ use Illuminate\Support\Facades\Auth;
 use Modules\Payment\App\Contracts\PaymentServiceInterface;
 use Modules\Payment\App\Contracts\TestPaymentServiceInterface;
 use Modules\Payment\App\Http\Requests\Api\Payment\InitiateOrderPaymentRequest;
+use Modules\Payment\App\Http\Requests\Api\Payment\ResumeInvoicePaymentRequest;
 use Modules\Payment\App\Http\Requests\Api\Payment\SimulatePaymentRequest;
 use Modules\Payment\App\Http\Requests\Api\Payment\UploadPaymentProofRequest;
 use Modules\Payment\App\Http\Resources\Api\Payment\PaymentCollection;
@@ -115,6 +116,25 @@ class PaymentController extends Controller
             'payment_id' => $result->paymentId,
             'proof_expires_at' => $result->proofExpiresAt,
         ], __('payment::app.payment.initiated'));
+    }
+
+    public function paymentAction(Request $request, int $invoice): JsonResponse
+    {
+        return $this->successResponse($this->paymentService->customerInvoicePaymentAction(
+            $invoice,
+            $this->tenantId($request),
+            $this->userId(),
+        ));
+    }
+
+    public function resumeInvoice(ResumeInvoicePaymentRequest $request, int $invoice): JsonResponse
+    {
+        return $this->successResponse($this->paymentService->resumeCustomerInvoicePayment(
+            $invoice,
+            $this->tenantId($request),
+            $this->userId(),
+            $request->validated('provider'),
+        ));
     }
 
     public function simulate(

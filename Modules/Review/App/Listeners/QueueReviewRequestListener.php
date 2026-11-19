@@ -12,7 +12,7 @@ final class QueueReviewRequestListener
 {
     public function handle(OrderDelivered $event): void
     {
-        if ($event->isTest ?? false) {
+        if (($event->isTest ?? false) || $event->order->isReplacement()) {
             return;
         }
         app(ReviewDeliveryInterface::class)->schedule((int) $event->order->tenant_id,

@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 return [
+    'payment-attempt-unresolved' => 'يجب تسوية محاولة الدفع الحالية قبل بدء محاولة أخرى.',
     'payment-terms-frozen' => 'لا يمكن تغيير شروط الدفع بعد الإرسال. تواصل مع المتجر لتسوية التحصيل الحالي.',
     'apple-pay-unavailable' => 'آبل باي غير متاح لهذا المتجر.',
     'missing-gateway-config' => 'مفاتيح إعداد بوابة الدفع المطلوبة غير مكتملة: :keys.',

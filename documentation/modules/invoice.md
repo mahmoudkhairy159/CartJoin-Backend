@@ -1,5 +1,28 @@
 # Invoice Module
 
+## Assisted order drafts
+
+Tenant operators with `order-drafts.manage` can prepare variant quantities for
+an active registered buyer in the store. `GET /api/tenant/v1/order-drafts`
+lists the workspace and reports whether new drafts are available.
+`POST /api/tenant/v1/order-drafts` accepts `user_id`, `request_key`, and
+`items[{variant_id,quantity}]`. Operators can revoke an open draft through
+`POST /api/tenant/v1/order-drafts/{draft}/revoke`.
+
+`INVOICE_ORDER_DRAFT_STOREFRONTS` is a JSON map from explicitly enabled tenant
+IDs to their verified storefront origins. Links expire after 24 hours, are
+bound to the buyer and store, and require sign-in. When new draft creation is
+paused, previously shared open drafts remain serviceable under checkout policy.
+
+The buyer reads `GET /api/user/v1/order-drafts/{draft}`, sends a checkout address
+to `POST .../{draft}/quote`, selects a shipping option and requests its quote,
+then confirms through `POST .../{draft}/confirm` with the quote revision and
+checkout payload. Replays return the existing invoice. A draft uses its own
+items and the standard server pricing, shipping, stock, and placement validation.
+The price follows current catalog and contract rules. Cart-level coupon and
+tender reservations remain with the active buyer basket. Staff share links
+outside CartJoin.
+
 ## Retained checkout group proof for cohorts
 
 Invoice issuance calls Order's `CohortPurchasePlacementInterface::attachInvoice`
@@ -493,8 +516,9 @@ child order without affecting siblings; delegates to
 `OrderServiceInterface::updateStatus()` cross-module. This is the buyer's
 only order-level write now that `Modules/Order`'s buyer routes are gone)*.
 
-PDF endpoints follow one convention on both surfaces: `200` + streamed file
-once `pdf_path` is set, otherwise `202 {status: "pending"}`.
+The buyer invoice list accepts `search` (invoice number, child order number, or seller name), exact `order_reference` or `order_id`, and `order_state` (`open`, `delivered`, `cancelled`, or `returnable`). Buyer and resolved store scope apply before filtering. Results sort by issued time and id. `returnable` narrows the return picker to delivery candidates, then the Return module evaluates eligibility for the chosen order.
+
+PDF endpoints return `200` with the file when it is available. A buyer request for an owned invoice with a missing file queues a tenant-scoped render and returns `202` with `data.status = "pending"`. Retry the download after the queue finishes.
 
 ## 11. Business Rules
 
@@ -568,12 +592,9 @@ once `pdf_path` is set, otherwise `202 {status: "pending"}`.
 PDF rendering uses `barryvdh/laravel-dompdf` with a graceful-degradation guard:
 if the package is absent the jobs log a warning and skip instead of failing.
 
-> **Known gap — invoice PDFs have no automatic trigger.** Nothing dispatches
-> `RenderInvoicePdfJob` on issuance or on the PDF endpoints; the job only runs
-> when `InvoiceService::render()` is invoked programmatically, so `GET
-> …/invoices/{id}/pdf` answers `202 pending` until something calls it.
-> Credit-note PDFs, by contrast, render automatically on issue.
-> <!-- TODO: verify intended trigger (issuance listener vs. on-demand endpoint) -->
+The buyer PDF endpoint dispatches the render on demand. Repeated requests share
+one queued job per tenant and invoice while the job is pending. Credit-note PDFs
+continue to render on issue.
 
 ## 13. Dependencies
 

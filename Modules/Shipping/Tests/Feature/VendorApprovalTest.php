@@ -14,6 +14,7 @@ use Modules\Vendor\App\Models\TenantVendor;
 use Modules\Vendor\App\Models\Vendor;
 use Modules\VendorAdmin\App\Models\VendorAdmin;
 use Modules\VendorAdmin\App\Models\VendorRole;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 
 /**
@@ -34,11 +35,6 @@ use Tests\TestCase;
  * This test pins the contract: PENDING/SUSPENDED/REJECTED all return the
  * same 404 on every action (anti-enumeration), and APPROVED lets the request
  * proceed past the approval gate.
- *
- * Tests are WRITTEN ONLY per the session's hard override; they are not
- * executed. Each assertion was re-read against ensureVendorApproved() (throws
- * ModelNotFoundException before any ownership query) and the controller's
- * ModelNotFoundException → 404 mapping.
  */
 class VendorApprovalTest extends TestCase
 {
@@ -98,10 +94,8 @@ class VendorApprovalTest extends TestCase
 
     // ─── Non-approved statuses → 404 on every action (anti-enumeration) ─────
 
-    /**
-     * @dataProvider nonApprovedStatusesProvider
-     */
-    public function test_pending_status_blocks_index(TenantVendorStatus $status): void
+    #[DataProvider('nonApprovedStatusesProvider')]
+    public function test_non_approved_status_blocks_index(TenantVendorStatus $status): void
     {
         $this->relate($status);
 
@@ -112,9 +106,7 @@ class VendorApprovalTest extends TestCase
         $response->assertNotFound();
     }
 
-    /**
-     * @dataProvider nonApprovedStatusesProvider
-     */
+    #[DataProvider('nonApprovedStatusesProvider')]
     public function test_non_approved_status_blocks_show(TenantVendorStatus $status): void
     {
         $this->relate($status);
@@ -127,13 +119,12 @@ class VendorApprovalTest extends TestCase
     }
 
     /**
-     * @dataProvider nonApprovedStatusesProvider
-     *
      * Note: store() with a valid order_id would normally reach
      * ensureVendorOwnsOrderItems() after the approval gate. ensureVendorApproved()
      * throws first, so the Order/Product fixtures are not needed for this
      * assertion — the approval 404 fires before any ownership query.
      */
+    #[DataProvider('nonApprovedStatusesProvider')]
     public function test_non_approved_status_blocks_store(TenantVendorStatus $status): void
     {
         $this->relate($status);
@@ -148,9 +139,7 @@ class VendorApprovalTest extends TestCase
         $response->assertNotFound();
     }
 
-    /**
-     * @dataProvider nonApprovedStatusesProvider
-     */
+    #[DataProvider('nonApprovedStatusesProvider')]
     public function test_non_approved_status_blocks_add_tracking(TenantVendorStatus $status): void
     {
         $this->relate($status);
@@ -165,9 +154,7 @@ class VendorApprovalTest extends TestCase
         $response->assertNotFound();
     }
 
-    /**
-     * @dataProvider nonApprovedStatusesProvider
-     */
+    #[DataProvider('nonApprovedStatusesProvider')]
     public function test_non_approved_status_blocks_add_event(TenantVendorStatus $status): void
     {
         $this->relate($status);

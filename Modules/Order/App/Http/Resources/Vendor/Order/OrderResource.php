@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 namespace Modules\Order\App\Http\Resources\Vendor\Order;
 
+use App\Contracts\Tenancy\TenantContextInterface;
 use Illuminate\Http\Resources\Json\JsonResource;
 use Illuminate\Support\Facades\Auth;
+use Modules\Order\App\Contracts\EffectiveShippingAddressInterface;
 use Modules\Order\App\Contracts\OrderServiceInterface;
 use Modules\Payment\App\Http\Resources\Vendor\Payment\PaymentResource;
 
@@ -129,11 +131,7 @@ class OrderResource extends JsonResource
             'placed_at' => $this->placed_at,
             // PII-redacted buyer info: only name + shipping address
             'buyer_name' => $this->whenLoaded('user', fn () => $this->user?->name),
-            'shipping_address' => $this->whenLoaded('addresses', fn () => $this->addresses
-                ->where('type', 'shipping')
-                ->first()
-                ? new OrderAddressResource($this->addresses->where('type', 'shipping')->first())
-                : null),
+            'shipping_address' => $this->whenLoaded('addresses', fn () => $this->shippingAddress()),
             // Already vendor-scoped by the loading query — see the class docblock.
             'items' => $this->whenLoaded('items', fn () => OrderItemResource::collection($this->items)),
             // Money trail for this order (one order = one vendor, so these
@@ -150,5 +148,26 @@ class OrderResource extends JsonResource
             'created_at' => $this->created_at,
             'updated_at' => $this->updated_at,
         ];
+    }
+
+    private function shippingAddress(): ?OrderAddressResource
+    {
+        $original = $this->addresses->where('type', 'shipping')->first();
+        if (! $original) {
+            return null;
+        }
+
+        $tenantId = (int) $this->tenant_id;
+        if (app(TenantContextInterface::class)->id() === $tenantId) {
+            $current = app(EffectiveShippingAddressInterface::class)->forOrder($tenantId, (int) $this->id);
+            if ($current !== null) {
+                $effective = clone $original;
+                $effective->forceFill($current);
+
+                return new OrderAddressResource($effective);
+            }
+        }
+
+        return new OrderAddressResource($original);
     }
 }

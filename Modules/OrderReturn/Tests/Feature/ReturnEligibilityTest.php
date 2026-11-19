@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\OrderReturn\Tests\Feature;
 
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Modules\Order\App\Enums\PaymentStatus as OrderPaymentStatus;
 use Modules\OrderReturn\App\Contracts\ReturnServiceInterface;
@@ -13,9 +14,6 @@ use Tests\TestCase;
 
 /**
  * US1 / REQ-053-001, 009, 010, 011.
- *
- * checkEligibility() never throws — the verdict is the return value — so
- * every assertion here reads a structured result rather than catching.
  */
 class ReturnEligibilityTest extends TestCase
 {
@@ -187,14 +185,11 @@ class ReturnEligibilityTest extends TestCase
         $this->assertTrue($verdict['eligible']);
     }
 
-    public function test_order_from_another_tenant_is_not_eligible(): void
+    public function test_order_from_another_tenant_is_not_found(): void
     {
         $order = $this->createDeliveredOrder();
-        $this->createOrderItems($order, [['line_total' => '100.00']]);
 
-        $verdict = $this->returns->checkEligibility($order, [], $this->tenantId + 999);
-
-        $this->assertFalse($verdict['eligible']);
-        $this->assertContains('order_not_in_tenant', $verdict['reasons']);
+        $this->expectException(ModelNotFoundException::class);
+        $this->returns->checkEligibility($order, [], $this->tenantId + 999);
     }
 }

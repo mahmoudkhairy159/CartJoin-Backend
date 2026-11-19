@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Modules\OrderReturn\Tests\Feature;
 
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Modules\OrderReturn\App\Contracts\ReturnServiceInterface;
 use Modules\OrderReturn\App\Enums\ReturnItemCondition;
 use Modules\OrderReturn\App\Enums\ReturnStatus;
@@ -32,11 +33,11 @@ class VendorReturnScopingTest extends TestCase
     }
 
     /**
-     * One return spanning two vendors' lines.
+     * A seller return whose product has since changed catalog ownership.
      *
      * @return array{return: ReturnRequest, vendorA: Vendor, vendorB: Vendor, itemA: int, itemB: int}
      */
-    private function makeMultiVendorReturn(): array
+    private function makeReturnsAfterCatalogOwnershipChange(): array
     {
         $vendorA = $this->createVendor();
         $vendorB = $this->createVendor();
@@ -44,10 +45,16 @@ class VendorReturnScopingTest extends TestCase
         [$productA, $variantA] = $this->createProductWithVariant((int) $vendorA->id);
         [$productB, $variantB] = $this->createProductWithVariant((int) $vendorB->id);
 
-        $order = $this->createDeliveredOrder();
+        foreach ([$vendorA, $vendorB] as $vendor) {
+            DB::table('tenant_vendors')->insert([
+                'tenant_id' => $this->tenantId, 'vendor_id' => $vendor->id,
+                'status' => \Modules\Vendor\App\Enums\TenantVendorStatus::APPROVED->value,
+                'created_at' => now(), 'updated_at' => now(),
+            ]);
+        }
+        $order = $this->createDeliveredOrder(vendorId: (int) $vendorA->id);
         $items = $this->createOrderItems($order, [
             ['line_total' => '50.00', 'product_id' => (int) $productA->id, 'variant_id' => (int) $variantA->id],
-            ['line_total' => '50.00', 'product_id' => (int) $productB->id, 'variant_id' => (int) $variantB->id],
         ]);
 
         $return = $this->returns->create(
@@ -58,19 +65,26 @@ class VendorReturnScopingTest extends TestCase
         );
 
         $lines = $return->items->keyBy('order_item_id');
+        $otherOrder = $this->createDeliveredOrder(vendorId: (int) $vendorB->id);
+        $otherItems = $this->createOrderItems($otherOrder, [
+            ['line_total' => '50.00', 'product_id' => (int) $productB->id, 'variant_id' => (int) $variantB->id],
+        ]);
+        $otherReturn = $this->returns->create($otherOrder, $this->linePayload($otherItems),
+            (int) $otherOrder->user_id, $this->tenantId);
+        DB::table('products')->where('id', $productA->id)->update(['vendor_id' => $vendorB->id]);
 
         return [
             'return' => $return,
             'vendorA' => $vendorA,
             'vendorB' => $vendorB,
             'itemA' => (int) $lines[$items[0]->id]->id,
-            'itemB' => (int) $lines[$items[1]->id]->id,
+            'itemB' => (int) $otherReturn->items->first()->id,
         ];
     }
 
     public function test_a_vendor_with_no_lines_on_the_return_gets_null_not_a_403(): void
     {
-        $ctx = $this->makeMultiVendorReturn();
+        $ctx = $this->makeReturnsAfterCatalogOwnershipChange();
         $stranger = $this->createVendor();
 
         $this->assertNotNull(
@@ -81,20 +95,23 @@ class VendorReturnScopingTest extends TestCase
         $this->assertNull(
             $this->returns->findForVendor((int) $stranger->id, $this->tenantId, (int) $ctx['return']->id)
         );
+        $this->assertNull(
+            $this->returns->findForVendor((int) $ctx['vendorB']->id, $this->tenantId, (int) $ctx['return']->id)
+        );
     }
 
     public function test_the_same_vendor_in_a_different_tenant_workspace_sees_nothing(): void
     {
-        $ctx = $this->makeMultiVendorReturn();
+        $ctx = $this->makeReturnsAfterCatalogOwnershipChange();
 
         $this->assertNull(
             $this->returns->findForVendor((int) $ctx['vendorA']->id, $this->tenantId + 999, (int) $ctx['return']->id)
         );
     }
 
-    public function test_a_vendor_sees_only_its_own_lines_on_a_shared_return(): void
+    public function test_the_original_seller_sees_its_return_line_after_catalog_ownership_changes(): void
     {
-        $ctx = $this->makeMultiVendorReturn();
+        $ctx = $this->makeReturnsAfterCatalogOwnershipChange();
 
         $found = $this->returns->findForVendor((int) $ctx['vendorA']->id, $this->tenantId, (int) $ctx['return']->id);
 
@@ -104,7 +121,7 @@ class VendorReturnScopingTest extends TestCase
 
     public function test_inspection_writes_the_vendors_own_line(): void
     {
-        $ctx = $this->makeMultiVendorReturn();
+        $ctx = $this->makeReturnsAfterCatalogOwnershipChange();
 
         $this->returns->recordVendorInspection(
             $ctx['return'],
@@ -130,7 +147,7 @@ class VendorReturnScopingTest extends TestCase
 
     public function test_a_vendor_cannot_write_a_competitors_line(): void
     {
-        $ctx = $this->makeMultiVendorReturn();
+        $ctx = $this->makeReturnsAfterCatalogOwnershipChange();
 
         $this->returns->recordVendorInspection(
             $ctx['return'],
@@ -148,7 +165,7 @@ class VendorReturnScopingTest extends TestCase
             'id' => $ctx['itemB'],
             'inspection_notes' => 'Should not land.',
         ]);
-        $this->assertNull($ctx['return']->items->firstWhere('id', $ctx['itemB'])->fresh()->inspected_at);
+        $this->assertDatabaseHas('return_items', ['id' => $ctx['itemB'], 'inspected_at' => null]);
     }
 
     /**
@@ -157,7 +174,7 @@ class VendorReturnScopingTest extends TestCase
      */
     public function test_inspection_never_moves_the_request_status(): void
     {
-        $ctx = $this->makeMultiVendorReturn();
+        $ctx = $this->makeReturnsAfterCatalogOwnershipChange();
 
         $this->returns->recordVendorInspection(
             $ctx['return'],
@@ -167,13 +184,12 @@ class VendorReturnScopingTest extends TestCase
         );
 
         $this->assertSame(ReturnStatus::PENDING, $ctx['return']->fresh()->status);
-        // And no history row was written by the vendor path.
-        $this->assertDatabaseCount('return_status_history', 1);
+        $this->assertSame(1, $ctx['return']->statusHistory()->count());
     }
 
     public function test_listing_is_scoped_to_returns_touching_the_vendors_lines(): void
     {
-        $ctx = $this->makeMultiVendorReturn();
+        $ctx = $this->makeReturnsAfterCatalogOwnershipChange();
         $stranger = $this->createVendor();
 
         $this->assertSame(1, $this->returns->listForVendor((int) $ctx['vendorA']->id, $this->tenantId)->total());

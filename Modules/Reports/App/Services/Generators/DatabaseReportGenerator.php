@@ -99,7 +99,7 @@ class DatabaseReportGenerator implements ReportGeneratorInterface
 
     private function orders(?int $tenantId, ?int $vendorId, string $start, string $end): array
     {
-        $query = DB::table('orders as o');
+        $query = DB::table('orders as o')->whereNull('o.replacement_for_return_id');
         $this->inRangeRaw($query, 'COALESCE(o.placed_at, o.created_at)', $start, $end);
         $this->scopeTenant($query, 'o.tenant_id', $tenantId);
         $this->scopeVendorOrders($query, 'o.id', $vendorId);
@@ -172,7 +172,8 @@ class DatabaseReportGenerator implements ReportGeneratorInterface
             // confirm with product before relying on this for anything
             // vendor-facing beyond a rough acquisition signal.
             $query->whereExists(function (Builder $sub) use ($vendorId, $tenantId): void {
-                $sub->selectRaw('1')->from('orders as vo')->whereColumn('vo.user_id', 'users.id')->where('vo.vendor_id', $vendorId)->when($tenantId !== null, fn ($q) => $q->where('vo.tenant_id', $tenantId));
+                $sub->selectRaw('1')->from('orders as vo')->whereColumn('vo.user_id', 'users.id')->where('vo.vendor_id', $vendorId)
+                    ->whereNull('vo.replacement_for_return_id')->when($tenantId !== null, fn ($q) => $q->where('vo.tenant_id', $tenantId));
             });
         }
 
@@ -185,7 +186,8 @@ class DatabaseReportGenerator implements ReportGeneratorInterface
 
     private function products(?int $tenantId, ?int $vendorId, string $start, string $end): array
     {
-        $query = DB::table('order_items as oi')->join('orders as o', 'o.id', '=', 'oi.order_id');
+        $query = DB::table('order_items as oi')->join('orders as o', 'o.id', '=', 'oi.order_id')
+            ->whereNull('o.replacement_for_return_id');
         $this->inRangeRaw($query, 'COALESCE(o.placed_at, o.created_at)', $start, $end);
         $this->scopeTenant($query, 'oi.tenant_id', $tenantId);
         if ($vendorId !== null) {
@@ -374,7 +376,8 @@ class DatabaseReportGenerator implements ReportGeneratorInterface
         // First-party (tenant-owned) catalog: order items with no vendor
         // snapshot on the captured orders, net of their refunded amount.
         $firstParty = DB::table('order_items as oi')->whereNull('oi.vendor_id')->whereExists(function (Builder $sub) use ($tenantId, $start, $end): void {
-            $sub->selectRaw('1')->from('orders as o')->whereColumn('o.id', 'oi.order_id')->whereIn('o.payment_status', self::CAPTURED_PAYMENT_STATUSES);
+            $sub->selectRaw('1')->from('orders as o')->whereColumn('o.id', 'oi.order_id')
+                ->whereNull('o.replacement_for_return_id')->whereIn('o.payment_status', self::CAPTURED_PAYMENT_STATUSES);
             $this->inRange($sub, 'o.paid_at', $start, $end);
             $this->scopeTenant($sub, 'o.tenant_id', $tenantId);
         });
@@ -414,7 +417,8 @@ class DatabaseReportGenerator implements ReportGeneratorInterface
      */
     private function capturedOrdersQuery(?int $tenantId, ?int $vendorId, string $start, string $end): Builder
     {
-        $query = DB::table('orders as o')->whereIn('o.payment_status', self::CAPTURED_PAYMENT_STATUSES);
+        $query = DB::table('orders as o')->whereNull('o.replacement_for_return_id')
+            ->whereIn('o.payment_status', self::CAPTURED_PAYMENT_STATUSES);
         $this->inRange($query, 'o.paid_at', $start, $end);
         $this->scopeTenant($query, 'o.tenant_id', $tenantId);
         $this->scopeVendorOrders($query, 'o.id', $vendorId);

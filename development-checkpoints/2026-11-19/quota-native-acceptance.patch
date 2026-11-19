@@ -1,0 +1,404 @@
+diff --git a/Modules/Subscription/Tests/Feature/SubscriptionQuotaConcurrencyTest.php b/Modules/Subscription/Tests/Feature/SubscriptionQuotaConcurrencyTest.php
+new file mode 100644
+index 00000000..87113b92
+--- /dev/null
++++ b/Modules/Subscription/Tests/Feature/SubscriptionQuotaConcurrencyTest.php
+@@ -0,0 +1,398 @@
++<?php
++
++declare(strict_types=1);
++
++namespace Modules\Subscription\Tests\Feature;
++
++use Illuminate\Contracts\Console\Kernel;
++use Illuminate\Database\Eloquent\Factories\Factory;
++use Illuminate\Support\Facades\Schema;
++use Modules\Product\App\Models\Product;
++use Modules\Settings\App\Contracts\TenantSettingServiceInterface;
++use Modules\Subscription\App\Contracts\BillingNoticeServiceInterface;
++use Modules\Subscription\App\Contracts\EntitlementServiceInterface;
++use Modules\Subscription\App\Contracts\SubscriptionServiceInterface;
++use Modules\Subscription\App\Models\SubscriptionPlan;
++use Modules\Subscription\App\Models\TenantSubscription;
++use Modules\Tenant\App\Models\Tenant;
++use Modules\TenantAdmin\App\Models\TenantAdmin;
++use Modules\TenantAdmin\App\Models\TenantRole;
++use Modules\Vendor\App\Enums\TenantVendorStatus;
++use Modules\Vendor\App\Models\TenantVendor;
++use Modules\Vendor\App\Models\Vendor;
++use PHPUnit\Framework\TestCase;
++
++/**
++ * A14 quota concurrency acceptance (commit 21ee5999, native MySQL 8,
++ * 127.0.0.1:33307, private schema, TWO independent PHP processes per race).
++ *
++ * Each scenario provisions real fixtures through documented services and
++ * factories, then races the REAL service entrypoints (observers included)
++ * from two separate processes against a deterministic barrier:
++ *
++ *   - the parent holds the `tenants` row lock (the same serialization point
++ *     EntitlementService::assertCapacity uses),
++ *   - both children are observed in information_schema.innodb_trx as
++ *     LOCK WAIT *after* they passed their pre-lock consistent reads, so their
++ *     REPEATABLE READ read views were established while waiting — the
++ *     realistic caller shape, not an artificially fresh transaction,
++ *   - the parent releases the lock and both transactions race to commit.
++ *
++ * Correct behavior: exactly one writer succeeds, the loser fails with the
++ * known `capacity_exceeded` code, and final actual usage equals the limit.
++ * A failure of these assertions IS the acceptance result (reproducer), with a
++ * nonsensitive proof JSON under .capture-runtime/quota-acceptance/runs/.
++ *
++ * Imports are covered by racing the queued import's row pipeline
++ * (ProductImportService::run → ProductImportSheet per-row transaction, real
++ * observer chain) against a concurrent product create. Platform-level
++ * `max_vendors_per_tenant` is left at its registry default (0 = disabled) so
++ * the plan quota is the binding constraint.
++ *
++ * Requires `php .capture-runtime/quota-acceptance/setup.php` to have run
++ * (fail-closed otherwise): port/datadir/schema are re-verified here before
++ * any statement.
++ *
++ * This file deliberately extends the raw PHPUnit TestCase and boots the
++ * application itself: the harness remap must run before any project class is
++ * autoloaded (PHPUnit would otherwise compile the parent checkout's
++ * Tests\TestCase first, pinning non-isolated classes).
++ */
++final class SubscriptionQuotaConcurrencyTest extends TestCase
++{
++    private static bool $harnessReady = false;
++
++    private SubscriptionServiceInterface $billing;
++
++    private EntitlementServiceInterface $entitlements;
++
++    private string $schema;
++
++    protected function setUp(): void
++    {
++        if (! self::$harnessReady) {
++            require_once dirname(__DIR__, 4).'/.capture-runtime/quota-acceptance/bootstrap-isolated.php';
++            require_once dirname(__DIR__, 4).'/.capture-runtime/quota-acceptance/orchestrate.php';
++            qa_apply_env();
++            $app = require qa_checkout_root().'/bootstrap/app.php';
++            $app->make(Kernel::class)->bootstrap();
++            // Same modular factory resolver as Tests\CreatesApplication.
++            Factory::guessFactoryNamesUsing(function (string $modelName): string {
++                if (preg_match('#^Modules\\\\([^\\\\]+)\\\\App\\\\Models\\\\(.+)$#', $modelName, $m)) {
++                    return 'Modules\\'.$m[1].'\\Database\\Factories\\'.str_replace('\\', '', $m[2]).'Factory';
++                }
++
++                return 'Database\\Factories\\'.class_basename($modelName).'Factory';
++            });
++            self::$harnessReady = true;
++        }
++        $this->schema = (string) config('database.connections.mysql.database');
++
++        // Fail-closed re-verification: exact private schema, port 33307, canonical datadir.
++        $verified = qa_verify_server($this->schema);
++        self::assertTrue($verified['schema_exists'], 'Run setup first: php .capture-runtime/quota-acceptance/setup.php');
++        self::assertSame('REPEATABLE-READ', $verified['isolation']);
++        self::assertSame('mysql', config('database.default'));
++        self::assertSame($this->schema, (string) config('database.connections.mysql.database'));
++        self::assertTrue(str_starts_with(strtolower(str_replace('\\', '/', base_path())), strtolower(str_replace('\\', '/', qa_checkout_root()))));
++        foreach (['tenants', 'tenant_subscriptions', 'subscription_plans', 'products', 'tenant_admins', 'tenant_vendors', 'import_jobs'] as $requiredTable) {
++            self::assertTrue(Schema::hasTable($requiredTable), 'Missing migrated table: '.$requiredTable);
++        }
++
++        $this->billing = app(SubscriptionServiceInterface::class);
++        $this->entitlements = app(EntitlementServiceInterface::class);
++    }
++
++    // ------------------------------------------------------------------
++    // Fixtures (documented services/factories only, under the private schema)
++    // ------------------------------------------------------------------
++
++    private function plan(array $overrides = []): SubscriptionPlan
++    {
++        return $this->billing->createPlan(array_replace([
++            'slug' => 'quota-race-'.bin2hex(random_bytes(4)),
++            'version' => 1,
++            'billing_cycle' => 1,
++            'currency_code' => 'EGP',
++            'price' => '100.00',
++            'trial_days' => 14,
++            'grace_days' => 7,
++            'max_products' => 1,
++            'max_vendors' => 1,
++            'max_staff' => 2,
++            'marketplace_enabled' => 1,
++            'is_published' => 1,
++            'is_active' => 1,
++            'is_test' => 1,
++            'en' => ['name' => 'Quota race package'],
++            'ar' => ['name' => 'باقة سباق الحصة'],
++        ], $overrides));
++    }
++
++    /** @return array<string, mixed> */
++    private function provision(array $planOverrides = []): array
++    {
++        $tenant = Tenant::factory()->create();
++        $role = TenantRole::query()->create([
++            'tenant_id' => $tenant->id,
++            'permission_type' => TenantRole::PERMISSION_TYPE_ALL,
++            'en' => ['name' => 'Quota race owner role'],
++            'ar' => ['name' => 'دور مالك السباق'],
++        ]);
++        $owner = TenantAdmin::factory()->owner()->forTenant((int) $tenant->id)->create(['role_id' => $role->id]);
++        $plan = $this->plan($planOverrides);
++        $this->billing->enroll((int) $tenant->id, (int) $plan->id);
++
++        return ['tenant' => $tenant, 'owner' => $owner, 'plan' => $plan];
++    }
++
++    private function uniq(): string
++    {
++        return bin2hex(random_bytes(4));
++    }
++
++    private function usage(int $tenantId, string $resource): array
++    {
++        return $this->entitlements->quotaUsage($tenantId)[$resource];
++    }
++
++    /**
++     * Pre-seed the per-plan quota threshold notices (80%/100%) through the
++     * documented notice service. Without this, the KNOWN stale-snapshot
++     * defect manifests indirectly: both racers write the same products and
++     * then collide on the notice dedup unique key (their identical stale read
++     * views make the createOrFirst retry re-insert), rolling one writer back
++     * for an unrelated reason. Pre-seeding isolates the quota assertion.
++     */
++    private function preSeedQuotaNotices(array $fixtures, string $resource): void
++    {
++        $tenantId = (int) $fixtures['tenant']->id;
++        $subscription = TenantSubscription::query()->where('tenant_id', $tenantId)->firstOrFail();
++        $keyBase = 'quota:'.$subscription->id.':'.$subscription->plan_id.':'.$subscription->period_ends_at->timestamp.':'.$resource.':';
++        $notices = app(BillingNoticeServiceInterface::class);
++        foreach ([80, 100] as $threshold) {
++            $notices->enqueue($tenantId, $keyBase.$threshold, 'quota_'.$threshold, [
++                'subscription_id' => (int) $subscription->id,
++                'period_end' => $subscription->period_ends_at->toIso8601String(),
++                'plan_id' => (int) $subscription->plan_id,
++                'resource' => $resource,
++                'threshold' => $threshold,
++            ]);
++        }
++    }
++
++    // ------------------------------------------------------------------
++    // Scenarios
++    // ------------------------------------------------------------------
++
++    public function test_last_product_slot_race_admits_exactly_one_writer(): void
++    {
++        $uniq = $this->uniq();
++        $fixtures = $this->provision();
++        $tenantId = (int) $fixtures['tenant']->id;
++        $runDir = qa_fresh_run_dir('product_create', $uniq);
++        $this->preSeedQuotaNotices($fixtures, 'products');
++
++        $outcome = qa_orchestrate('product_create', [
++            'a' => ['uniq' => $uniq, 'tenant_id' => $tenantId, 'guard' => 'tenant-api', 'owner_admin_id' => (int) $fixtures['owner']->id],
++            'b' => ['uniq' => $uniq, 'tenant_id' => $tenantId, 'guard' => 'tenant-api', 'owner_admin_id' => (int) $fixtures['owner']->id],
++        ], $runDir, 'lock', $tenantId);
++
++        $proofPath = qa_write_proof($runDir, 'product_create', $outcome + ['usage_after' => $this->usage($tenantId, 'products'), 'products' => Product::query()->where('tenant_id', $tenantId)->count()]);
++
++        $this->assertBarrierObserved($outcome);
++        [$winnerCount, $codes] = $this->splitOutcomes($outcome);
++        self::assertSame(1, $winnerCount, "exactly one product create may win the last slot (proof: {$proofPath})");
++        self::assertSame(['capacity_exceeded'], array_unique(array_filter($codes)), "loser must carry the known capacity code (proof: {$proofPath})");
++        $usage = $this->usage($tenantId, 'products');
++        self::assertSame(1, $usage['limit']);
++        self::assertSame(1, (int) $usage['used'], "final usage must equal the limit (proof: {$proofPath})");
++        self::assertSame(1, Product::query()->where('tenant_id', $tenantId)->count());
++    }
++
++    public function test_staff_seat_create_race_admits_exactly_one_writer(): void
++    {
++        $uniq = $this->uniq();
++        $fixtures = $this->provision(['max_staff' => 2]);
++        $tenantId = (int) $fixtures['tenant']->id;
++        $runDir = qa_fresh_run_dir('staff_create', $uniq);
++        $this->preSeedQuotaNotices($fixtures, 'staff');
++
++        $outcome = qa_orchestrate('staff_create', [
++            'a' => ['uniq' => $uniq, 'uniqnum' => (string) random_int(10_000_000, 99_999_999), 'tenant_id' => $tenantId],
++            'b' => ['uniq' => $uniq, 'uniqnum' => (string) random_int(10_000_000, 99_999_999), 'tenant_id' => $tenantId],
++        ], $runDir, 'lock', $tenantId);
++
++        $proofPath = qa_write_proof($runDir, 'staff_create', $outcome + ['usage_after' => $this->usage($tenantId, 'staff'), 'active_staff' => TenantAdmin::query()->where('tenant_id', $tenantId)->where('is_active', 1)->whereNull('deleted_by_user_at')->count()]);
++
++        $this->assertBarrierObserved($outcome);
++        [$winnerCount, $codes] = $this->splitOutcomes($outcome);
++        self::assertSame(1, $winnerCount, "exactly one staff create may take the last seat (proof: {$proofPath})");
++        self::assertSame(['capacity_exceeded'], array_unique(array_filter($codes)), "loser must carry the known capacity code (proof: {$proofPath})");
++        $usage = $this->usage($tenantId, 'staff');
++        self::assertSame(2, $usage['limit']);
++        self::assertSame(2, (int) $usage['used'], "final staff usage must equal the limit, owner included (proof: {$proofPath})");
++    }
++
++    public function test_staff_restoration_race_admits_exactly_one_writer(): void
++    {
++        $uniq = $this->uniq();
++        $fixtures = $this->provision(['max_staff' => 2]);
++        $tenantId = (int) $fixtures['tenant']->id;
++        $first = TenantAdmin::factory()->inactive()->forTenant($tenantId)->create();
++        $second = TenantAdmin::factory()->inactive()->forTenant($tenantId)->create();
++        $runDir = qa_fresh_run_dir('staff_restore', $uniq);
++        $this->preSeedQuotaNotices($fixtures, 'staff');
++
++        $outcome = qa_orchestrate('staff_restore', [
++            'a' => ['uniq' => $uniq, 'tenant_id' => $tenantId, 'admin_id' => (int) $first->id],
++            'b' => ['uniq' => $uniq, 'tenant_id' => $tenantId, 'admin_id' => (int) $second->id],
++        ], $runDir, 'lock', $tenantId);
++
++        $proofPath = qa_write_proof($runDir, 'staff_restore', $outcome + ['usage_after' => $this->usage($tenantId, 'staff'), 'active_staff' => TenantAdmin::query()->where('tenant_id', $tenantId)->where('is_active', 1)->whereNull('deleted_by_user_at')->count()]);
++
++        $this->assertBarrierObserved($outcome);
++        [$winnerCount, $codes] = $this->splitOutcomes($outcome);
++        self::assertSame(1, $winnerCount, "exactly one restoration may claim the last seat (proof: {$proofPath})");
++        self::assertSame(['capacity_exceeded'], array_unique(array_filter($codes)), "loser must carry the known capacity code (proof: {$proofPath})");
++        self::assertSame(2, (int) $this->usage($tenantId, 'staff')['used'], "final staff usage must equal the limit (proof: {$proofPath})");
++    }
++
++    public function test_staff_activation_toggle_race_admits_exactly_one_writer(): void
++    {
++        $uniq = $this->uniq();
++        $fixtures = $this->provision(['max_staff' => 2]);
++        $tenantId = (int) $fixtures['tenant']->id;
++        $first = TenantAdmin::factory()->inactive()->forTenant($tenantId)->create();
++        $second = TenantAdmin::factory()->inactive()->forTenant($tenantId)->create();
++        $runDir = qa_fresh_run_dir('staff_toggle', $uniq);
++        $this->preSeedQuotaNotices($fixtures, 'staff');
++
++        $outcome = qa_orchestrate('staff_toggle', [
++            'a' => ['uniq' => $uniq, 'tenant_id' => $tenantId, 'admin_id' => (int) $first->id],
++            'b' => ['uniq' => $uniq, 'tenant_id' => $tenantId, 'admin_id' => (int) $second->id],
++        ], $runDir, 'lock', $tenantId);
++
++        $proofPath = qa_write_proof($runDir, 'staff_toggle', $outcome + ['usage_after' => $this->usage($tenantId, 'staff'), 'active_staff' => TenantAdmin::query()->where('tenant_id', $tenantId)->where('is_active', 1)->whereNull('deleted_by_user_at')->count()]);
++
++        $this->assertBarrierObserved($outcome);
++        [$winnerCount, $codes] = $this->splitOutcomes($outcome);
++        self::assertSame(1, $winnerCount, "exactly one activation may claim the last seat (proof: {$proofPath})");
++        self::assertSame(['capacity_exceeded'], array_unique(array_filter($codes)), "loser must carry the known capacity code (proof: {$proofPath})");
++        self::assertSame(2, (int) $this->usage($tenantId, 'staff')['used'], "final staff usage must equal the limit (proof: {$proofPath})");
++    }
++
++    public function test_vendor_approval_race_admits_exactly_one_writer(): void
++    {
++        $uniq = $this->uniq();
++        $fixtures = $this->provision(['max_vendors' => 1]);
++        $tenantId = (int) $fixtures['tenant']->id;
++        app(TenantSettingServiceInterface::class)->update($tenantId, ['vendor_marketplace_enabled' => true]);
++        $firstVendor = Vendor::factory()->create(['is_active' => 1]);
++        $secondVendor = Vendor::factory()->create(['is_active' => 1]);
++        $first = TenantVendor::factory()->create(['tenant_id' => $tenantId, 'vendor_id' => $firstVendor->id, 'status' => TenantVendorStatus::PENDING]);
++        $second = TenantVendor::factory()->create(['tenant_id' => $tenantId, 'vendor_id' => $secondVendor->id, 'status' => TenantVendorStatus::PENDING]);
++        $runDir = qa_fresh_run_dir('vendor_approve', $uniq);
++        $this->preSeedQuotaNotices($fixtures, 'vendors');
++
++        $outcome = qa_orchestrate('vendor_approve', [
++            'a' => ['uniq' => $uniq, 'tenant_id' => $tenantId, 'association_id' => (int) $first->id, 'owner_admin_id' => (int) $fixtures['owner']->id, 'guard' => 'tenant-api'],
++            'b' => ['uniq' => $uniq, 'tenant_id' => $tenantId, 'association_id' => (int) $second->id, 'owner_admin_id' => (int) $fixtures['owner']->id, 'guard' => 'tenant-api'],
++        ], $runDir, 'lock', $tenantId);
++
++        $approvedCount = TenantVendor::query()->where('tenant_id', $tenantId)->where('status', TenantVendorStatus::APPROVED->value)->count();
++        $proofPath = qa_write_proof($runDir, 'vendor_approve', $outcome + ['usage_after' => $this->usage($tenantId, 'vendors'), 'approved_count' => $approvedCount]);
++
++        $this->assertBarrierObserved($outcome);
++        [$winnerCount, $codes] = $this->splitOutcomes($outcome);
++        self::assertSame(1, $winnerCount, "exactly one approval may claim the last vendor slot (proof: {$proofPath})");
++        self::assertSame(['capacity_exceeded'], array_unique(array_filter($codes)), "loser must carry the known capacity code (proof: {$proofPath})");
++        self::assertSame(1, $approvedCount, "final approved vendor links must equal the plan limit (proof: {$proofPath})");
++        self::assertSame(1, (int) $this->usage($tenantId, 'vendors')['used']);
++    }
++
++    public function test_import_row_racing_product_create_never_exceeds_quota(): void
++    {
++        $uniq = $this->uniq();
++        $fixtures = $this->provision(['max_products' => 1]);
++        $tenantId = (int) $fixtures['tenant']->id;
++        $runDir = qa_fresh_run_dir('import_vs_create', $uniq);
++        $this->preSeedQuotaNotices($fixtures, 'products');
++        $importSku = 'QR-IMPORT-'.$uniq;
++
++        $outcome = qa_orchestrate('import_run', [
++            'a' => ['uniq' => $uniq, 'tenant_id' => $tenantId, 'guard' => 'tenant-api', 'owner_admin_id' => (int) $fixtures['owner']->id, 'scenario' => 'product_create'],
++            'b' => ['uniq' => $uniq, 'tenant_id' => $tenantId, 'owner_admin_id' => (int) $fixtures['owner']->id, 'import_sku' => $importSku, 'scenario' => 'import_run'],
++        ], $runDir, 'lock', $tenantId);
++
++        $products = Product::query()->where('tenant_id', $tenantId)->count();
++        $proofPath = qa_write_proof($runDir, 'import_vs_create', $outcome + ['products' => $products, 'usage_after' => $this->usage($tenantId, 'products')]);
++
++        $this->assertBarrierObserved($outcome);
++        $createCode = (string) ($outcome['results']['a']['error_code'] ?? '');
++        $importMessages = implode(' | ', $outcome['results']['b']['import']['error_messages'] ?? []);
++        self::assertLessThanOrEqual(1, $products, "quota overflow is forbidden even under import/create racing (proof: {$proofPath})");
++        self::assertTrue(
++            $createCode === 'capacity_exceeded' || str_contains($importMessages, 'capacity_exceeded'),
++            "at least one loser must record the known capacity code (proof: {$proofPath})"
++        );
++        self::assertSame(1, (int) $this->usage($tenantId, 'products')['limit']);
++    }
++
++    public function test_distinct_tenants_do_not_share_or_block_quota(): void
++    {
++        $uniq = $this->uniq();
++        $first = $this->provision();
++        $second = $this->provision();
++        $firstTenantId = (int) $first['tenant']->id;
++        $secondTenantId = (int) $second['tenant']->id;
++        $runDir = qa_fresh_run_dir('distinct_tenants', $uniq);
++
++        $outcome = qa_orchestrate('product_create', [
++            'a' => ['uniq' => $uniq.'-a', 'tenant_id' => $firstTenantId, 'guard' => 'tenant-api', 'owner_admin_id' => (int) $first['owner']->id],
++            'b' => ['uniq' => $uniq.'-b', 'tenant_id' => $secondTenantId, 'guard' => 'tenant-api', 'owner_admin_id' => (int) $second['owner']->id],
++        ], $runDir, 'free', $firstTenantId);
++
++        $proofPath = qa_write_proof($runDir, 'distinct_tenants', [
++            'barrier' => $outcome['barrier'],
++            'results' => $outcome['results'],
++            'first_usage' => $this->usage($firstTenantId, 'products'),
++            'second_usage' => $this->usage($secondTenantId, 'products'),
++        ]);
++
++        foreach ($outcome['results'] as $slot => $result) {
++            self::assertTrue((bool) ($result['ok'] ?? false), "independent tenants must not block each other (slot {$slot}, proof: {$proofPath})");
++        }
++        self::assertSame(1, (int) $this->usage($firstTenantId, 'products')['used'], "tenant A quota must be independent (proof: {$proofPath})");
++        self::assertSame(1, (int) $this->usage($secondTenantId, 'products')['used'], "tenant B quota must be independent (proof: {$proofPath})");
++    }
++
++    // ------------------------------------------------------------------
++    // Helpers
++    // ------------------------------------------------------------------
++
++    private function assertBarrierObserved(array $outcome): void
++    {
++        $waits = $outcome['barrier']['lock_waits_snapshot'] ?? [];
++        self::assertNotEmpty($waits, 'deterministic overlap was not observed: no LOCK WAIT snapshot recorded');
++        self::assertCount(2, array_filter($waits, static fn (array $row): bool => (bool) ($row['waiting_on_tenant_serialization_point'] ?? false)),
++            'both racing children must have been observed waiting on the parent-held tenant row lock');
++    }
++
++    /** @return array{0: int, 1: list<string>} */
++    private function splitOutcomes(array $outcome): array
++    {
++        $winnerCount = 0;
++        $codes = [];
++        foreach ($outcome['results'] as $result) {
++            if (($result['outcome'] ?? '') === 'created' || ($result['outcome'] ?? '') === 'restored' || ($result['outcome'] ?? '') === 'approved' || ($result['outcome'] ?? '') === 'activated') {
++                $winnerCount++;
++
++                continue;
++            }
++            $codes[] = (string) ($result['error_code'] ?? 'unknown');
++        }
++
++        return [$winnerCount, $codes];
++    }
++}

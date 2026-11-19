@@ -1,0 +1,110 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Modules\Order\App\Services;
+
+use App\Contracts\Tenancy\TenantContextInterface;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
+use Illuminate\Support\Facades\DB;
+use Modules\Inventory\App\Contracts\InventoryServiceInterface;
+use Modules\Order\App\Contracts\EffectiveShippingAddressInterface;
+use Modules\Order\App\Contracts\OrderReplacementInterface;
+use Modules\Order\App\Enums\OrderStatus;
+use Modules\Order\App\Enums\PaymentStatus;
+use Modules\Order\App\Enums\ShippingStatus;
+use Modules\Order\App\Exceptions\ReplacementUnavailable;
+use Modules\Order\App\Models\Order;
+use Modules\Order\App\Repositories\OrderReplacementRepository;
+use Modules\Order\App\Repositories\OrderRepository;
+use Modules\Product\App\Contracts\SellableVariantReadInterface;
+use Modules\TenantAdmin\App\Models\TenantAdmin;
+
+final readonly class OrderReplacementService implements OrderReplacementInterface
+{
+    public function __construct(
+        private TenantContextInterface $context,
+        private OrderRepository $orders,
+        private OrderReplacementRepository $replacements,
+        private SellableVariantReadInterface $catalog,
+        private InventoryServiceInterface $inventory,
+        private EffectiveShippingAddressInterface $effectiveAddress,
+    ) {}
+
+    public function place(int $tenantId, int $originalOrderId, int $returnId, array $quantities, TenantAdmin $actor): Order
+    {
+        if ($tenantId !== $this->context->id() || $tenantId !== (int) $actor->tenant_id) {
+            throw new ModelNotFoundException;
+        }
+        if (DB::transactionLevel() < 1 || $returnId < 1 || $quantities === []) {
+            throw new \LogicException('Replacement placement requires a locked, inspected return.');
+        }
+
+        $original = $this->orders->lockedForMutation($tenantId, $originalOrderId);
+        if ($original->isReplacement() || $original->user_id === null || $original->settlement_review_at !== null
+            || in_array($original->status, [OrderStatus::CANCELLED, OrderStatus::REFUNDED, OrderStatus::REFUND_REQUESTED], true)
+            || ! in_array($original->payment_status, [PaymentStatus::PAID, PaymentStatus::PARTIAL_REFUND], true)) {
+            throw new ReplacementUnavailable;
+        }
+        $items = $original->items()->where('tenant_id', $tenantId)->whereIn('id', array_keys($quantities))
+            ->orderBy('id')->lockForUpdate()->get();
+        $addresses = $original->addresses()->where('tenant_id', $tenantId)->get();
+        $shipping = $this->effectiveAddress->forOrder($tenantId, $originalOrderId);
+        if ($items->count() !== count($quantities) || $shipping === null) {
+            throw new ReplacementUnavailable;
+        }
+
+        $vendorId = $original->vendor_id === null ? null : (int) $original->vendor_id;
+        $variants = $items->pluck('variant_id')->filter()->map(fn ($id) => (int) $id)->unique()->sort()->values()->all();
+        $sellers = $this->catalog->sellableVendors($tenantId, $variants, false);
+        foreach ($items as $item) {
+            $quantity = $quantities[(int) $item->id];
+            $variantId = (int) $item->variant_id;
+            if ($quantity < 1 || $quantity > (int) $item->quantity - (int) $item->refunded_qty
+                || ($item->vendor_id === null ? null : (int) $item->vendor_id) !== $vendorId
+                || ! array_key_exists($variantId, $sellers) || $sellers[$variantId] !== $vendorId) {
+                throw new ReplacementUnavailable;
+            }
+        }
+
+        $replacement = $this->replacements->create([
+            'tenant_id' => $tenantId,
+            'order_number' => 'RPL-'.$returnId,
+            'user_id' => $original->user_id,
+            'vendor_id' => $vendorId,
+            'currency_id' => $original->currency_id,
+            'replacement_for_return_id' => $returnId,
+            'status' => OrderStatus::CONFIRMED,
+            'payment_status' => PaymentStatus::PAID,
+            'shipping_status' => ShippingStatus::PENDING,
+            'subtotal' => '0.00', 'tax_total' => '0.00', 'shipping_total' => '0.00', 'grand_total' => '0.00',
+            'payable_total' => '0.00', 'external_payment_due' => '0.00',
+            'shipping_selection' => $original->shipping_selection,
+            'placed_at' => now(),
+            'settlement_completed_at' => now(),
+        ]);
+
+        foreach ($items as $item) {
+            $quantity = $quantities[(int) $item->id];
+            $replacement->items()->create([
+                'tenant_id' => $tenantId, 'vendor_id' => $vendorId, 'product_id' => $item->product_id,
+                'variant_id' => $item->variant_id, 'product_name' => $item->product_name, 'variant_name' => $item->variant_name,
+                'sku' => $item->sku, 'image_url' => $item->image_url, 'quantity' => $quantity, 'unit_price' => '0.00',
+                'unit_discount' => '0.00', 'tax_amount' => '0.00', 'line_total' => '0.00',
+            ]);
+            $reservation = $this->inventory->reserve((int) $item->variant_id, $quantity, $replacement, $tenantId);
+            $this->inventory->confirmReservation($reservation);
+        }
+        $replacement->addresses()->create([...$shipping, 'tenant_id' => $tenantId, 'type' => 'shipping']);
+        foreach ($addresses->where('type', 'billing') as $address) {
+            $replacement->addresses()->save($address->replicate(['order_id']));
+        }
+        $replacement->statusHistory()->create([
+            'tenant_id' => $tenantId, 'from_status' => null, 'to_status' => OrderStatus::CONFIRMED->value,
+            'comment' => null, 'changed_by_id' => $actor->getKey(), 'changed_by_type' => $actor->getMorphClass(),
+            'created_at' => now(),
+        ]);
+
+        return $replacement;
+    }
+}

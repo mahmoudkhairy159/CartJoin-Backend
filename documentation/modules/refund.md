@@ -1,5 +1,23 @@
 # Refund Module
 
+## Captured funding and cancellation refunds
+
+New refund commands reserve merchandise tax and original tender headroom.
+External legs draw against the payment and its original seller-child allocation.
+Wallet and gift-card legs post against captured internal ledgers before settling.
+Explicit store-credit destination credits Wallet once for the authorized amount.
+Historical mixed-tender rows without reliable allocation go to finance review.
+Full pre-handoff cancellations reserve the paid shipping component separately
+and include it on the credit note. Pending and settled legs reserve both paid
+amounts and unit quantities so a second command cannot spend the same value.
+
+Online settlement requires an exact verified provider refund reference, amount
+and currency. Ambiguous events are retained for reconciliation. A durable
+dispatch claim prevents financial re-submission after an uncertain response.
+Settlement queues independent consumer publication for credit notes, commission,
+loyalty and return processing. A bounded worker recovers undispatched legs and
+pending effect publication.
+
 ## Settled original-line read and fee replay (development, 19 November 2026)
 
 `SettledRefundLinesReadInterface` exposes succeeded own-original-line gross to Commission without requiring any fee adjustment to exist. Tenant, frozen vendor, order/item ownership and currency match before rows are returned; current product ownership is never a fallback. Gross is exact `amount + tax_amount`, including monetary-only quantity-zero adjustments. Pending/failed refunds and foreign vendor/currency lines do not become payable debits.

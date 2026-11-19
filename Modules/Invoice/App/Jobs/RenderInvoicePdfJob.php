@@ -4,8 +4,12 @@ declare(strict_types=1);
 
 namespace Modules\Invoice\App\Jobs;
 
+use App\Contracts\Tenancy\TenantContextInterface;
+use App\Enums\Tenancy\Origin;
+use App\Enums\Tenancy\Surface;
 use Barryvdh\DomPDF\PDF;
 use Illuminate\Bus\Queueable;
+use Illuminate\Contracts\Queue\ShouldBeUnique;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\InteractsWithQueue;
@@ -14,6 +18,7 @@ use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 use Modules\Invoice\App\Models\Invoice;
 use Modules\Invoice\App\Notifications\InvoiceAvailableNotification;
+use Modules\Tenant\App\Models\Tenant;
 use Throwable;
 
 /**
@@ -32,22 +37,42 @@ use Throwable;
  * Never re-issues or re-numbers the invoice on retry — this job only ever
  * reads the already-persisted Invoice row and writes `pdf_path`.
  */
-class RenderInvoicePdfJob implements ShouldQueue
+class RenderInvoicePdfJob implements ShouldQueue, ShouldBeUnique
 {
     use Dispatchable, InteractsWithQueue, Queueable, SerializesModels;
 
     public int $tries = 3;
 
+    public int $uniqueFor = 900;
+
     public function __construct(
+        public readonly int $tenantId,
         public readonly int $invoiceId,
         public readonly string $trackingId,
     ) {
         $this->onQueue('default');
     }
 
-    public function handle(): void
+    public function uniqueId(): string
     {
-        $invoice = Invoice::with(['items.translations', 'tenant', 'user', 'currency'])->find($this->invoiceId);
+        return $this->tenantId.':'.$this->invoiceId;
+    }
+
+    public function handle(TenantContextInterface $context): void
+    {
+        $tenant = Tenant::withoutGlobalScopes()->find($this->tenantId);
+        if ($tenant === null) {
+            return;
+        }
+
+        $context->run($tenant, Surface::CONSOLE, Origin::UNIT_OF_WORK, fn () => $this->render());
+    }
+
+    private function render(): void
+    {
+        $invoice = Invoice::where('tenant_id', $this->tenantId)
+            ->with(['items.translations', 'tenant', 'user', 'currency'])
+            ->find($this->invoiceId);
 
         if ($invoice === null) {
             Log::warning('RenderInvoicePdfJob: invoice no longer exists, skipping.', [
@@ -55,6 +80,11 @@ class RenderInvoicePdfJob implements ShouldQueue
                 'tracking_id' => $this->trackingId,
             ]);
 
+            return;
+        }
+
+        $disk = Storage::disk(config('invoice.pdf_disk', 'local'));
+        if ($invoice->pdf_path && $disk->exists($invoice->pdf_path)) {
             return;
         }
 
@@ -78,10 +108,11 @@ class RenderInvoicePdfJob implements ShouldQueue
                 'locale' => $locale,
             ]);
 
-            $disk = config('invoice.pdf_disk', 'local');
             $path = "invoices/{$invoice->tenant_id}/{$invoice->invoice_number}.pdf";
 
-            Storage::disk($disk)->put($path, $pdf->output());
+            if (! $disk->put($path, $pdf->output())) {
+                throw new \RuntimeException('Invoice PDF storage write did not complete.');
+            }
 
             $invoice->forceFill(['pdf_path' => $path])->save();
 

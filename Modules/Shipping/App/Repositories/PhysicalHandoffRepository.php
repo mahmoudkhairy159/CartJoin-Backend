@@ -19,12 +19,15 @@ final class PhysicalHandoffRepository extends BaseRepository implements Physical
         return ShipmentFulfillmentEvidence::class;
     }
 
-    public function hasForOrder(int $tenantId, int $orderId): bool
+    public function hasForOrder(int $tenantId, int $orderId, bool $includeTest = true): bool
     {
         $this->guard($tenantId);
 
-        return DB::table('order_fulfillment_receipts')->where('tenant_id', $tenantId)->where('order_id', $orderId)->whereIn('target_status', [4, 5])->exists()
+        return DB::table('order_fulfillment_receipts')->where('tenant_id', $tenantId)->where('order_id', $orderId)
+            ->when(! $includeTest, fn ($query) => $query->where('is_test', 0))
+            ->whereIn('target_status', [4, 5])->exists()
             || DB::table('shipment_fulfillment_evidence')->where('tenant_id', $tenantId)->where('order_id', $orderId)
+                ->when(! $includeTest, fn ($query) => $query->where('is_test', 0))
                 ->where('status', '>=', ShipmentStatus::DISPATCHED->value)->exists();
     }
 
@@ -37,7 +40,8 @@ final class PhysicalHandoffRepository extends BaseRepository implements Physical
             $orders = DB::table('orders')->where('tenant_id', $tenantId)->where('invoice_id', $invoiceId)
                 ->orderBy('id')->lockForUpdate()->pluck('id');
 
-            return DB::table('order_fulfillment_receipts')->where('tenant_id', $tenantId)->whereIn('order_id', $orders)->whereIn('target_status', [4, 5])->exists()
+            return DB::table('order_fulfillment_receipts')->where('tenant_id', $tenantId)->whereIn('order_id', $orders)
+                ->whereIn('target_status', [4, 5])->exists()
                 || DB::table('shipment_fulfillment_evidence')->where('tenant_id', $tenantId)->whereIn('order_id', $orders)
                     ->where('status', '>=', ShipmentStatus::DISPATCHED->value)->exists();
         }, 3);

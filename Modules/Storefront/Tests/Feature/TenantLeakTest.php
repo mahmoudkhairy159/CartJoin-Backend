@@ -115,11 +115,9 @@ class TenantLeakTest extends TestCase
 
     private function createTenant(string $code): Tenant
     {
-        return Tenant::create([
+        return Tenant::factory()->create([
             'code' => $code,
             'email' => strtolower($code).'@example.test',
-            'phone' => '+966500000000',
-            'is_active' => 1,
         ]);
     }
 

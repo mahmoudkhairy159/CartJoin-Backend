@@ -43,29 +43,24 @@ trait BuildsReturnFixtures
         );
     }
 
-    /**
-     * A paid, delivered order.
-     *
-     * Delivery is expressed through `status = DELIVERED` and a back-dated
-     * `updated_at`, which ReturnPolicyService::resolveDeliveredAt() picks up
-     * via its third branch (no shipment, no status-history row). That keeps
-     * these fixtures independent of Shipping's schema while still exercising
-     * the real resolution path.
-     */
-    protected function createDeliveredOrder(string $grandTotal = '100.00', ?int $userId = null, int $deliveredDaysAgo = 1): Order
+    protected function createDeliveredOrder(string $grandTotal = '100.00', ?int $userId = null, int $deliveredDaysAgo = 1, ?int $vendorId = null): Order
     {
         $order = Order::factory()->create([
             'tenant_id' => $this->tenantId,
             'user_id' => $userId ?? User::factory()->create(['tenant_id' => $this->tenantId])->id,
+            'vendor_id' => $vendorId,
             'currency_id' => 1,
             'grand_total' => $grandTotal,
             'status' => OrderStatus::DELIVERED->value,
             'payment_status' => OrderPaymentStatus::PAID->value,
         ]);
 
-        // updated_at is what resolveDeliveredAt() reads, and Eloquent would
-        // otherwise stamp it to now() — set it without touching timestamps.
-        $order->forceFill(['updated_at' => now()->subDays($deliveredDaysAgo)])->saveQuietly();
+        $order->statusHistory()->create([
+            'tenant_id' => $this->tenantId,
+            'from_status' => OrderStatus::SHIPPED->value,
+            'to_status' => OrderStatus::DELIVERED->value,
+            'created_at' => now()->subDays($deliveredDaysAgo),
+        ]);
 
         return $order->fresh();
     }
@@ -125,6 +120,7 @@ trait BuildsReturnFixtures
                 'tenant_id' => $this->tenantId,
                 'product_id' => $line['product_id'] ?? 1,
                 'variant_id' => $line['variant_id'] ?? null,
+                'vendor_id' => $line['vendor_id'] ?? $order->vendor_id,
                 'quantity' => $line['quantity'] ?? 1,
                 'tax_amount' => $line['tax_amount'] ?? '0.00',
                 'line_total' => $line['line_total'],

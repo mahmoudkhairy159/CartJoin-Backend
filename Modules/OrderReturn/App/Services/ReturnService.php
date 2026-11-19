@@ -5,16 +5,25 @@ declare(strict_types=1);
 namespace Modules\OrderReturn\App\Services;
 
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Modules\Inventory\App\Contracts\InventoryServiceInterface;
+use Modules\Inventory\App\Enums\InventoryReservationStatus;
+use Modules\Inventory\App\Exceptions\InsufficientStockException;
+use Modules\Inventory\App\Models\InventoryReservation;
+use Modules\Order\App\Contracts\OrderReplacementInterface;
 use Modules\Order\App\Enums\PaymentStatus as OrderPaymentStatus;
 use Modules\Order\App\Models\Order;
 use Modules\Order\App\Models\OrderItem;
+use Modules\Order\App\Exceptions\ReplacementUnavailable;
+use Modules\Order\App\Repositories\OrderRepository;
 use Modules\OrderReturn\App\Contracts\ReturnPolicyServiceInterface;
+use Modules\OrderReturn\App\Contracts\ReturnPickupWorkReadInterface;
 use Modules\OrderReturn\App\Contracts\ReturnServiceInterface;
 use Modules\OrderReturn\App\Enums\ReturnItemCondition;
 use Modules\OrderReturn\App\Enums\ReturnRefundMethod;
+use Modules\OrderReturn\App\Enums\ReturnRefundProgress;
 use Modules\OrderReturn\App\Enums\ReturnStatus;
 use Modules\OrderReturn\App\Enums\VendorReturnRecommendation;
 use Modules\OrderReturn\App\Events\ReturnStatusChanged;
@@ -29,6 +38,7 @@ use Modules\OrderReturn\App\Repositories\ReturnRequestRepository;
 use Modules\Refund\App\Contracts\RefundServiceInterface;
 use Modules\Refund\App\Enums\RefundStatus;
 use Modules\Tenant\App\Models\Tenant;
+use Modules\TenantAdmin\App\Models\TenantAdmin;
 use Throwable;
 
 /**
@@ -62,14 +72,16 @@ class ReturnService implements ReturnServiceInterface
 
     public function checkEligibility(Order $order, array $lines, int $tenantId): array
     {
-        $windowDays = $this->policy->getReturnWindowDays($tenantId);
-        $deliveredAt = $this->policy->resolveDeliveredAt($order);
-        $expiresAt = $this->policy->returnWindowExpiresAt($order, $tenantId);
-
-        $reasons = [];
-
         if ((int) $order->tenant_id !== $tenantId) {
-            $reasons[] = 'order_not_in_tenant';
+            throw new ModelNotFoundException;
+        }
+        $deliveries = $this->policy->deliveredLines($order);
+        $windowDays = $this->policy->getReturnWindowDays($tenantId);
+        $deliveredAt = collect($deliveries)->collapse()->max('delivered_at');
+        $expiresAt = $deliveredAt?->copy()->addDays($windowDays)->endOfDay();
+        $reasons = [];
+        if ($order->isReplacement()) {
+            $reasons[] = 'replacement_requires_support';
         }
 
         // An unpaid order has nothing to refund; returning it is a
@@ -117,14 +129,26 @@ class ReturnService implements ReturnServiceInterface
                 continue;
             }
 
+            $delivered = collect($deliveries[$orderItemId] ?? [])->sortBy('delivered_at');
             $alreadyReturned = $this->returnRequestRepository->returnedQuantityForOrderItem($tenantId, $orderItemId);
-            $available = max(0, (int) $orderItem->quantity - $alreadyReturned);
+            $available = 0;
+            foreach ($delivered as $batch) {
+                $claimed = min($alreadyReturned, $batch['quantity']);
+                $alreadyReturned -= $claimed;
+                if (now()->lessThanOrEqualTo($batch['delivered_at']->copy()->addDays($windowDays)->endOfDay())) {
+                    $available += $batch['quantity'] - $claimed;
+                }
+            }
             $requested = isset($line['quantity']) ? (int) $line['quantity'] : $available;
 
             $reason = null;
 
             if ($orderItem->product && $orderItem->product->is_returnable === false) {
                 $reason = 'product_not_returnable';
+            } elseif ($delivered->isEmpty()) {
+                $reason = 'line_not_delivered';
+            } elseif (now()->greaterThan($delivered->max('delivered_at')->copy()->addDays($windowDays)->endOfDay())) {
+                $reason = 'window_expired';
             } elseif ($available <= 0 || $requested > $available || $requested <= 0) {
                 // REQ-053-009: a unit guard, not a money guard. Refund's
                 // headroom check only binds once a refund exists, so it
@@ -187,21 +211,24 @@ class ReturnService implements ReturnServiceInterface
 
     public function create(Order $order, array $lines, int $userId, int $tenantId, ?string $reason = null, ?string $notes = null): ReturnRequest
     {
-        $eligibility = $this->checkEligibility($order, $lines, $tenantId);
+        return DB::transaction(function () use ($order, $lines, $userId, $tenantId, $reason, $notes): ReturnRequest {
+            $order = app(OrderRepository::class)->lockedForMutation($tenantId, (int) $order->id);
+            if ((int) $order->user_id !== $userId) {
+                throw new ModelNotFoundException;
+            }
 
-        if (! $eligibility['eligible']) {
-            throw new ReturnIneligibleException(
-                __('orderreturn::app.errors.ineligible'),
-                $eligibility,
-            );
-        }
+            $lines = $this->mergeDuplicateLines($lines);
+            $eligibility = $this->checkEligibility($order, $lines, $tenantId);
 
-        $orderItems = OrderItem::where('order_id', $order->id)
-            ->where('tenant_id', $tenantId)
-            ->get()
-            ->keyBy('id');
+            if (! $eligibility['eligible']) {
+                throw new ReturnIneligibleException(__('orderreturn::app.errors.ineligible'), $eligibility);
+            }
 
-        return DB::transaction(function () use ($order, $lines, $userId, $tenantId, $reason, $notes, $eligibility, $orderItems): ReturnRequest {
+            $orderItems = OrderItem::where('order_id', $order->id)->where('tenant_id', $tenantId)->get()->keyBy('id');
+            if ($lines === []) {
+                $lines = $this->refundLinePayload($eligibility['lines'], $eligibility);
+            }
+
             $return = $this->returnRequestRepository->create([
                 'tenant_id' => $tenantId,
                 'order_id' => (int) $order->id,
@@ -214,7 +241,7 @@ class ReturnService implements ReturnServiceInterface
 
             $availableByLine = array_column($eligibility['lines'], 'returnable_quantity', 'order_item_id');
 
-            foreach ($this->mergeDuplicateLines($lines) as $line) {
+            foreach ($lines as $line) {
                 $orderItemId = (int) $line['order_item_id'];
                 $orderItem = $orderItems->get($orderItemId);
                 $quantity = isset($line['quantity'])
@@ -235,7 +262,7 @@ class ReturnService implements ReturnServiceInterface
             $this->writeHistory($return, null, ReturnStatus::PENDING, null, 'Return requested.');
 
             return $return->fresh(['items']);
-        });
+        }, 3);
     }
 
     /**
@@ -310,34 +337,42 @@ class ReturnService implements ReturnServiceInterface
 
     public function transition(ReturnRequest $return, ReturnStatus $to, ?object $actor = null, ?string $comment = null): ReturnRequest
     {
-        return DB::transaction(function () use ($return, $to, $actor, $comment): ReturnRequest {
-            /** @var ReturnRequest|null $locked */
-            $locked = ReturnRequest::where('id', $return->id)->lockForUpdate()->first();
+        return DB::transaction(fn () => $this->applyTransition(
+            $this->lockReturn($return),
+            $to,
+            $actor,
+            $comment,
+        ), 3);
+    }
 
-            if (! $locked) {
-                throw new InvalidReturnStatusTransitionException(null, $to);
-            }
+    private function lockReturn(ReturnRequest $return): ReturnRequest
+    {
+        app(OrderRepository::class)->lockedForMutation((int) $return->tenant_id, (int) $return->order_id);
 
-            $from = $locked->status;
+        return ReturnRequest::where('tenant_id', $return->tenant_id)
+            ->where('order_id', $return->order_id)->whereKey($return->id)->lockForUpdate()->firstOrFail();
+    }
 
-            // Re-read inside the lock: two concurrent approvals block here,
-            // and the second sees the status the first committed.
-            if (! $from->canTransitionTo($to)) {
-                throw new InvalidReturnStatusTransitionException($from, $to);
-            }
+    private function assertTransition(ReturnRequest $return, ReturnStatus $to): void
+    {
+        if (! $return->status->canTransitionTo($to)) {
+            throw new InvalidReturnStatusTransitionException($return->status, $to);
+        }
+    }
 
-            $this->writeHistory($locked, $from, $to, $actor, $comment);
+    private function applyTransition(ReturnRequest $locked, ReturnStatus $to, ?object $actor, ?string $comment): ReturnRequest
+    {
+        $from = $locked->status;
+        $this->assertTransition($locked, $to);
+        $this->writeHistory($locked, $from, $to, $actor, $comment);
 
-            $this->returnRequestRepository->update(
-                array_merge(['status' => $to], $this->timestampsFor($to, $actor)),
-                (int) $locked->id,
-            );
+        $updated = $this->returnRequestRepository->update(
+            array_merge(['status' => $to], $this->timestampsFor($to, $actor)),
+            (int) $locked->id,
+        );
+        DB::afterCommit(fn () => ReturnStatusChanged::dispatch($updated, $from, $to));
 
-            $updated = $locked->fresh();
-            DB::afterCommit(fn () => ReturnStatusChanged::dispatch($updated, $from, $to));
-
-            return $updated;
-        });
+        return $updated;
     }
 
     /**
@@ -383,18 +418,21 @@ class ReturnService implements ReturnServiceInterface
 
     public function reject(ReturnRequest $return, object $actor, string $reason): ReturnRequest
     {
-        $rejected = $this->transition($return, ReturnStatus::REJECTED, $actor, $reason);
+        return DB::transaction(function () use ($return, $actor, $reason): ReturnRequest {
+            $rejected = $this->applyTransition($this->lockReturn($return), ReturnStatus::REJECTED, $actor, $reason);
 
-        // Recorded separately from the customer's own `reason` so the two
-        // narratives never overwrite each other.
-        return $this->returnRequestRepository->update(['rejection_reason' => $reason], (int) $rejected->id);
+            return $this->returnRequestRepository->update(['rejection_reason' => $reason], (int) $rejected->id);
+        }, 3);
     }
 
     public function markReceived(ReturnRequest $return, array $inspectedLines, object $actor): ReturnRequest
     {
-        $itemsById = $return->items()->get()->keyBy('id');
+        return DB::transaction(function () use ($return, $inspectedLines, $actor): ReturnRequest {
+            $locked = $this->lockReturn($return);
+            $this->assertTransition($locked, ReturnStatus::RECEIVED);
+            $this->assertPickupResolved($locked);
+            $itemsById = $locked->items()->orderBy('id')->lockForUpdate()->get()->keyBy('id');
 
-        DB::transaction(function () use ($inspectedLines, $itemsById): void {
             foreach ($inspectedLines as $line) {
                 /** @var ReturnItem|null $item */
                 $item = $itemsById->get((int) $line['return_item_id']);
@@ -414,15 +452,11 @@ class ReturnService implements ReturnServiceInterface
                     'inspected_at' => now(),
                 ], (int) $item->id);
             }
-        });
+            $locked->shipments()->whereNull('received_at')->update(['received_at' => now()]);
 
-        $received = $this->transition($return, ReturnStatus::RECEIVED, $actor, 'Return received and inspected.');
-
-        // Close out the reverse-logistics leg too, so the shipment and the
-        // request agree on when the goods landed.
-        $return->shipments()->whereNull('received_at')->update(['received_at' => now()]);
-
-        return $received->fresh(['items']);
+            return $this->applyTransition($locked, ReturnStatus::RECEIVED, $actor, 'Return received and inspected.')
+                ->load('items');
+        }, 3);
     }
 
     // ------------------------------------------------------------------
@@ -431,11 +465,19 @@ class ReturnService implements ReturnServiceInterface
 
     public function recordVendorInspection(ReturnRequest $return, int $vendorId, int $tenantId, array $lines): ReturnRequest
     {
-        $ownLines = $this->returnItemRepository
-            ->ownedByVendor((int) $return->id, $vendorId, $tenantId)
-            ->keyBy('id');
+        return DB::transaction(function () use ($return, $vendorId, $tenantId, $lines): ReturnRequest {
+            $locked = $this->lockReturn($return);
+            if (! $this->returnRequestRepository->findForVendor($vendorId, $tenantId, (int) $locked->id)) {
+                throw new ModelNotFoundException;
+            }
 
-        DB::transaction(function () use ($lines, $ownLines): void {
+            if (! in_array($locked->status, [ReturnStatus::PENDING, ReturnStatus::APPROVED], true)) {
+                throw new InvalidReturnStatusTransitionException($locked->status, ReturnStatus::RECEIVED);
+            }
+
+            $ownLines = $this->returnItemRepository
+                ->ownedByVendor((int) $locked->id, (int) $locked->order_id, $vendorId, $tenantId)
+                ->keyBy('id');
             foreach ($lines as $line) {
                 /** @var ReturnItem|null $item */
                 $item = $ownLines->get((int) $line['return_item_id']);
@@ -467,11 +509,8 @@ class ReturnService implements ReturnServiceInterface
 
                 $this->returnItemRepository->update($update, (int) $item->id);
             }
-        });
-
-        // Deliberately no transition() call: a vendor's verdict is advice for
-        // the tenant admin, never an authority over the request.
-        return $return->fresh(['items']);
+            return $this->returnRequestRepository->loadVendorItems($locked, $vendorId, $tenantId);
+        }, 3);
     }
 
     // ------------------------------------------------------------------
@@ -480,38 +519,41 @@ class ReturnService implements ReturnServiceInterface
 
     public function restock(ReturnRequest $return, object $actor): ReturnRequest
     {
-        $tenantId = (int) $return->tenant_id;
+        return DB::transaction(function () use ($return, $actor): ReturnRequest {
+            $locked = $this->lockReturn($return);
+            if ($locked->status === ReturnStatus::RESTOCKED) {
+                return $locked->load('items');
+            }
+            $this->assertTransition($locked, ReturnStatus::RESTOCKED);
 
-        foreach ($return->items()->get() as $item) {
-            /** @var ReturnItem $item */
-            if (! $item->isRestockable()) {
-                continue;
+            $order = $locked->order;
+            foreach ($locked->items()->orderBy('id')->lockForUpdate()->get() as $item) {
+                if (! $item->isRestockable()) {
+                    continue;
+                }
+
+                $locations = InventoryReservation::where('tenant_id', $locked->tenant_id)
+                    ->where('referenceable_type', $order->getMorphClass())->where('referenceable_id', $order->id)
+                    ->where('variant_id', $item->variant_id)->where('status', InventoryReservationStatus::CONFIRMED)
+                    ->distinct()->pluck('location_id');
+                if ($locations->count() !== 1) {
+                    throw new ReturnIneligibleException(__('orderreturn::app.errors.restock-location-unavailable'));
+                }
+
+                $this->inventory->restock(
+                    (int) $item->variant_id,
+                    (int) $item->quantity_received,
+                    $item,
+                    (int) $locked->tenant_id,
+                    (int) $locations->first(),
+                    'return_restocked',
+                );
+                $this->returnItemRepository->update(['restocked_at' => now()], (int) $item->id);
             }
 
-            // Inventory owns the ledger: it increments on_hand and writes the
-            // `return` movement. This module records only that the line has
-            // been credited, which is what makes a repeat call a no-op.
-            $this->inventory->restock(
-                (int) $item->variant_id,
-                (int) $item->quantity_received,
-                $item,
-                $tenantId,
-                null,
-                'return_restocked',
-            );
-
-            $this->returnItemRepository->update(['restocked_at' => now()], (int) $item->id);
-        }
-
-        // A second call after everything is already restocked would be an
-        // invalid restocked→restocked transition; treat it as the no-op the
-        // caller meant.
-        if ($return->fresh()->status === ReturnStatus::RESTOCKED) {
-            return $return->fresh(['items']);
-        }
-
-        return $this->transition($return, ReturnStatus::RESTOCKED, $actor, 'Qualifying items restocked.')
-            ->fresh(['items']);
+            return $this->applyTransition($locked, ReturnStatus::RESTOCKED, $actor, 'Qualifying items restocked.')
+                ->load('items');
+        }, 3);
     }
 
     // ------------------------------------------------------------------
@@ -520,81 +562,170 @@ class ReturnService implements ReturnServiceInterface
 
     public function issueRefund(ReturnRequest $return, ReturnRefundMethod $method, object $actor): ReturnRequest
     {
-        $order = $return->order;
+        if ($method === ReturnRefundMethod::EXCHANGE) {
+            throw new ReturnIneligibleException(__('orderreturn::app.returns.feature-unavailable'));
+        }
 
+        $accepted = DB::transaction(function () use ($return, $method, $actor): ReturnRequest {
+            $locked = $this->lockReturn($return);
+            if ($locked->refund_progress !== null) {
+                if ($locked->refund_method !== $method) {
+                    throw new ReturnIneligibleException(__('orderreturn::app.errors.refund-method-locked'));
+                }
+
+                if ($locked->refund_progress === ReturnRefundProgress::ATTENTION && ! $locked->refunds()->exists()) {
+                    return $this->returnRequestRepository->update([
+                        'refund_progress' => ReturnRefundProgress::PENDING,
+                        'refund_attempts' => 0,
+                        'refund_next_attempt_at' => now(),
+                    ], (int) $locked->id);
+                }
+
+                return $locked;
+            }
+
+            $this->assertTransition($locked, ReturnStatus::REFUNDED);
+            if (! $locked->items()->where('quantity_received', '>', 0)->exists()) {
+                throw new ReturnIneligibleException(__('orderreturn::app.errors.nothing-to-refund'));
+            }
+            if ($locked->refunds()->exists() && $locked->refund_method !== $method) {
+                throw new ReturnIneligibleException(__('orderreturn::app.errors.refund-method-locked'));
+            }
+
+            return $this->returnRequestRepository->update([
+                'refund_method' => $method,
+                'refund_progress' => ReturnRefundProgress::PENDING,
+                'refund_requested_by_type' => $actor->getMorphClass(),
+                'refund_requested_by_id' => $actor->getKey(),
+                'refund_next_attempt_at' => now(),
+            ], (int) $locked->id);
+        }, 3);
+
+        return $this->reconcileRefund((int) $accepted->tenant_id, (int) $accepted->id)->load('items');
+    }
+
+    public function reconcileRefund(int $tenantId, int $returnId): ReturnRequest
+    {
+        $return = ReturnRequest::where('tenant_id', $tenantId)->findOrFail($returnId);
+        $leased = DB::transaction(function () use ($return): ?ReturnRequest {
+            $locked = $this->lockReturn($return);
+            if ($locked->refund_next_attempt_at?->isFuture()
+                || ($locked->refund_next_attempt_at === null
+                    && ($locked->refund_progress !== null || ! $locked->refunds()->exists()))) {
+                return null;
+            }
+
+            return $this->returnRequestRepository->update(
+                ['refund_next_attempt_at' => now()->addMinutes(5)],
+                (int) $locked->id,
+            );
+        }, 3);
+
+        if (! $leased) {
+            return $return->refresh();
+        }
+
+        try {
+            $this->initiateRefundIfNeeded($leased);
+        } catch (Throwable $e) {
+            Log::warning('Return refund initiation deferred.', [
+                'tenant_id' => $tenantId,
+                'return_request_id' => $return->id,
+                'error_class' => $e::class,
+            ]);
+
+            return DB::transaction(function () use ($return): ReturnRequest {
+                $locked = $this->lockReturn($return);
+                $attempts = $locked->refund_attempts + 1;
+
+                return $this->returnRequestRepository->update([
+                    'refund_attempts' => $attempts,
+                    'refund_progress' => $attempts >= 5 ? ReturnRefundProgress::ATTENTION : ReturnRefundProgress::PENDING,
+                    'refund_next_attempt_at' => $attempts >= 5 ? null : now()->addMinutes(5),
+                ], (int) $locked->id);
+            }, 3);
+        }
+
+        return DB::transaction(function () use ($return): ReturnRequest {
+            $locked = $this->lockReturn($return);
+            $statuses = $locked->refunds()->where('refunds.tenant_id', $locked->tenant_id)
+                ->where('refunds.order_id', $locked->order_id)->get(['refunds.status'])->pluck('status');
+            $settled = $statuses->isNotEmpty() && $statuses->every(fn ($status) => $status === RefundStatus::SUCCEEDED);
+            $progress = match (true) {
+                $settled => ReturnRefundProgress::SETTLED,
+                $statuses->containsStrict(RefundStatus::FAILED) => ReturnRefundProgress::ATTENTION,
+                $statuses->containsStrict(RefundStatus::SUCCEEDED) => ReturnRefundProgress::PARTIAL,
+                default => ReturnRefundProgress::PENDING,
+            };
+            $awaitingSettlement = $statuses->isEmpty() || $statuses->containsStrict(RefundStatus::PENDING)
+                || $statuses->containsStrict(RefundStatus::MANUAL_PENDING);
+            $updated = $this->returnRequestRepository->update([
+                'refund_progress' => $progress,
+                'refund_attempts' => 0,
+                'refund_next_attempt_at' => $awaitingSettlement ? now()->addMinutes(5) : null,
+            ], (int) $locked->id);
+            if ($settled && $updated->status->canTransitionTo(ReturnStatus::REFUNDED)) {
+                return $this->applyTransition($updated, ReturnStatus::REFUNDED, $updated->refundRequestedBy, 'Refund settled.');
+            }
+
+            return $updated;
+        }, 3);
+    }
+
+    private function initiateRefundIfNeeded(ReturnRequest $return): void
+    {
+        if ($return->refunds()->where('refunds.tenant_id', $return->tenant_id)
+            ->where('refunds.order_id', $return->order_id)->exists()) {
+            return;
+        }
+        $order = $return->order;
         if (! $order) {
             throw new ReturnIneligibleException(__('orderreturn::app.errors.order-missing'));
         }
 
-        $lines = [];
-
-        foreach ($return->items()->get() as $item) {
-            /** @var ReturnItem $item */
-            // Inspected quantities only. A customer who asked to return 3 and
-            // sent back 2 is refunded for 2.
-            if ((int) $item->quantity_received <= 0) {
-                continue;
-            }
-
-            $lines[] = [
+        $lines = $return->items()->where('quantity_received', '>', 0)->orderBy('id')->get()
+            ->map(fn (ReturnItem $item) => [
                 'order_item_id' => (int) $item->order_item_id,
                 'quantity' => (int) $item->quantity_received,
-            ];
-        }
-
-        if ($lines === []) {
-            throw new ReturnIneligibleException(__('orderreturn::app.errors.nothing-to-refund'));
-        }
-
-        // The amount is Refund's number, computed by Refund, from these
-        // lines. This module never adds, multiplies or rounds money.
+            ])->all();
         $balances = $this->refunds->refundableBalanceForLines($order, $lines);
+        $this->refunds->initiate($order, $lines, $balances['total_balance'], $return->refundRequestedBy,
+            $return->refund_method->refundMethodKey(), $return->reason, "return-{$return->id}", 'return', (int) $return->id);
+    }
 
-        $this->returnRequestRepository->update(['refund_method' => $method], (int) $return->id);
-
-        // Refund's initiate() closes its own transaction before dispatching
-        // to the gateway (REQ-052-009); nothing here re-wraps it, so a
-        // failure below can never roll back money that already moved.
-        $refunds = $this->refunds->initiate(
-            $order,
-            $lines,
-            $balances['total_balance'],
-            $actor,
-            $method->refundMethodKey(),
-            $return->reason,
-            // One ReturnRequest issues at most one refund allocation group —
-            // a retried issueRefund() call replays the original legs instead
-            // of duplicating them (BUG-004).
-            "return-{$return->id}",
-            'return',
-            (int) $return->id,
-        );
-
+    public function exchange(ReturnRequest $return, TenantAdmin $actor, string $reason): ReturnRequest
+    {
         try {
-            // A manual-gateway leg is committed as owed but not yet settled;
-            // the return stays where it is until a human settles it, and the
-            // pending state is visible on the resource rather than silent.
-            $pending = collect($refunds)->contains(
-                static fn ($refund): bool => $refund->status === RefundStatus::MANUAL_PENDING
-            );
+            return DB::transaction(function () use ($return, $actor, $reason): ReturnRequest {
+                $locked = $this->lockReturn($return);
+                if ((int) $actor->tenant_id !== (int) $locked->tenant_id) {
+                    throw new ModelNotFoundException;
+                }
+                if ($locked->status === ReturnStatus::EXCHANGED && $locked->load('exchangeOrder')->retainedReplacement()) {
+                    return $locked;
+                }
+                if (! $locked->hasExchangeEligibility() || $locked->refunds()->exists()
+                    || $this->returnRequestRepository->orderHasUnsettledRefund($locked)) {
+                    throw new ReplacementUnavailable;
+                }
+                $quantities = $locked->items()->where('quantity_received', '>', 0)
+                    ->orderBy('id')->lockForUpdate()->pluck('quantity_received', 'order_item_id')
+                    ->map(fn ($quantity): int => (int) $quantity)->all();
+                if ($quantities === []) {
+                    throw new ReplacementUnavailable;
+                }
 
-            if ($pending) {
-                return $return->fresh(['items']);
-            }
+                $replacement = app(OrderReplacementInterface::class)->place((int) $locked->tenant_id,
+                    (int) $locked->order_id, (int) $locked->id, $quantities, $actor);
+                $updated = $this->returnRequestRepository->update([
+                    'refund_method' => ReturnRefundMethod::EXCHANGE,
+                    'exchange_order_id' => $replacement->id,
+                ], (int) $locked->id);
 
-            return $this->transition($return, ReturnStatus::REFUNDED, $actor, 'Refund issued.')
-                ->fresh(['items']);
-        } catch (Throwable $e) {
-            // REQ-053-008: the refund exists and the money has moved (or is
-            // committed as owed). Never reverse it, never un-restock — raise
-            // a reconciliation incident a human can act on.
-            Log::critical('Return refund dispatched but the return could not be finalised.', [
-                'return_request_id' => $return->id,
-                'refund_ids' => collect($refunds)->pluck('id')->all(),
-                'error' => $e->getMessage(),
-            ]);
-
-            return $return->fresh(['items']);
+                return $this->applyTransition($updated, ReturnStatus::EXCHANGED, $actor, $reason)->load('exchangeOrder');
+            }, 3);
+        } catch (ReplacementUnavailable|InsufficientStockException) {
+            throw new ReturnIneligibleException(__('orderreturn::app.errors.exchange-unavailable'));
         }
     }
 
@@ -631,21 +762,32 @@ class ReturnService implements ReturnServiceInterface
 
     public function attachShipment(ReturnRequest $return, array $data): ReturnShipment
     {
-        if ($return->status !== ReturnStatus::APPROVED) {
-            throw new InvalidReturnStatusTransitionException(
-                $return->status,
-                ReturnStatus::RECEIVED,
-                __('orderreturn::app.errors.shipment-not-allowed'),
-            );
-        }
+        return DB::transaction(function () use ($return, $data): ReturnShipment {
+            $locked = $this->lockReturn($return);
+            if ($locked->status !== ReturnStatus::APPROVED) {
+                throw new InvalidReturnStatusTransitionException(
+                    $locked->status,
+                    ReturnStatus::RECEIVED,
+                    __('orderreturn::app.errors.shipment-not-allowed'),
+                );
+            }
+            $this->assertPickupResolved($locked);
 
-        return ReturnShipment::create([
-            'return_request_id' => (int) $return->id,
-            'carrier' => $data['carrier'] ?? null,
-            'tracking_number' => $data['tracking_number'] ?? null,
-            'tracking_url' => $data['tracking_url'] ?? null,
-            'shipped_at' => $data['shipped_at'] ?? now(),
-        ]);
+            return $locked->shipments()->create([
+                'carrier' => $data['carrier'] ?? null,
+                'tracking_number' => $data['tracking_number'] ?? null,
+                'tracking_url' => $data['tracking_url'] ?? null,
+                'shipped_at' => $data['shipped_at'] ?? now(),
+            ]);
+        }, 3);
+    }
+
+    private function assertPickupResolved(ReturnRequest $return): void
+    {
+        $port = ReturnPickupWorkReadInterface::class;
+        if (app()->bound($port) && app($port)->hasUnresolvedPickup((int) $return->tenant_id, (int) $return->id)) {
+            throw new ReturnIneligibleException(__('orderreturn::app.errors.pickup-unresolved'));
+        }
     }
 
     // ------------------------------------------------------------------

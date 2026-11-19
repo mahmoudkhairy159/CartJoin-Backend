@@ -17,4 +17,14 @@ use Modules\Wallet\App\DTOs\Refund\WalletRefundResult;
 interface WalletRefundInterface
 {
     public function applySuccessfulRefund(SuccessfulWalletRefundData $data): WalletRefundResult;
+
+    public function settleAllocatedRefund(
+        int $tenantId,
+        int $orderId,
+        int $userId,
+        int $currencyId,
+        int $refundId,
+        string $amount,
+        bool $restoreOriginal,
+    ): void;
 }

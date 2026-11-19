@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Order\App\Services;
 
+use App\Contracts\Tenancy\TenantContextInterface;
 use Illuminate\Contracts\Container\BindingResolutionException;
 use Illuminate\Contracts\Container\Container;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
@@ -11,7 +12,6 @@ use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
-use Illuminate\Support\Str;
 use Modules\Admin\App\Models\Admin;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
 use Modules\BaseModule\App\Services\BaseService;
@@ -24,7 +24,10 @@ use Modules\Inventory\App\Contracts\InventoryServiceInterface;
 use Modules\Inventory\App\Exceptions\InsufficientStockException;
 use Modules\Inventory\App\Models\InventoryReservation;
 use Modules\Loyalty\App\Contracts\LoyaltyCheckoutInterface;
+use Modules\Order\App\Contracts\CarrierBookingHoldInterface;
 use Modules\Order\App\Contracts\FulfillmentPaymentPolicyInterface;
+use Modules\Order\App\Contracts\OrderAmendmentGuardInterface;
+use Modules\Order\App\Contracts\OrderExportServiceInterface;
 use Modules\Order\App\Contracts\OrderServiceInterface;
 use Modules\Order\App\Contracts\PhysicalHandoffReadInterface;
 use Modules\Order\App\Enums\OrderStatus;
@@ -37,6 +40,7 @@ use Modules\Order\App\Events\OrderDelivered;
 use Modules\Order\App\Events\OrderStatusChanged;
 use Modules\Order\App\Exceptions\InvalidOrderStatusTransitionException;
 use Modules\Order\App\Jobs\NotifyOrderSettlementReview;
+use Modules\Order\App\Jobs\RefundCancelledOrders;
 use Modules\Payment\App\Services\FlashSalePaymentState;
 use Modules\Order\App\Models\Order;
 use Modules\Order\App\Models\OrderNote;
@@ -105,11 +109,17 @@ class OrderService extends BaseService implements OrderServiceInterface
             $from = $order->status;
             $this->guardTransition($from, $to);
             $this->guardCancellation($from, $to, $actor);
-            if ($to === OrderStatus::CANCELLED && $this->hasPhysicalObligation($order)) {
+            if ($to === OrderStatus::CANCELLED && $this->hasPendingOrderAmendment($order)) {
+                throw new InvalidOrderStatusTransitionException($from, $to, __('order::amendments.not-editable'));
+            }
+            if ($to === OrderStatus::CANCELLED && ($this->hasPhysicalObligation($order) || $this->hasCarrierBooking($order))) {
                 throw new InvalidOrderStatusTransitionException($from, $to, __('order::app.already-dispatched'));
             }
             if ($to === OrderStatus::CANCELLED && $this->hasUnresolvedFlashPayment($order)) {
                 throw new InvalidOrderStatusTransitionException($from, $to, __('invoice::app.checkout.flash-payment-pending'));
+            }
+            if ($to === OrderStatus::CANCELLED && $this->hasUnresolvedInvoicePayment($order)) {
+                throw new InvalidOrderStatusTransitionException($from, $to, __('payment::app.payment-attempt-unresolved'));
             }
 
             if ($from === OrderStatus::REFUND_REQUESTED || ($to === OrderStatus::REFUND_REQUESTED && $actor instanceof VendorAdmin)) {
@@ -155,7 +165,7 @@ class OrderService extends BaseService implements OrderServiceInterface
 
             match ($to) {
                 OrderStatus::CONFIRMED => OrderConfirmed::dispatch($order),
-                OrderStatus::CANCELLED => $this->handleCancellation($order, $comment ?? '', $actor),
+                OrderStatus::CANCELLED => $this->handleCancellation($order, $comment ?? ''),
                 OrderStatus::DELIVERED => OrderDelivered::dispatch($order),
                 default => null,
             };
@@ -213,17 +223,13 @@ class OrderService extends BaseService implements OrderServiceInterface
      * refund of the unrefunded remainder (business-rules: cancellation of a
      * paid order triggers an automatic refund).
      *
-     * @param  mixed  $actor  Who triggered the cancellation (morphable), or
-     *                        null for system/webhook-driven paths.
      */
-    protected function handleCancellation(Order $order, string $reason = '', mixed $actor = null): void
+    protected function handleCancellation(Order $order, string $reason = ''): void
     {
         // The caller's instance may predate a payment webhook that landed
         // after it was loaded — re-read payment_status/refunded_total so
         // the auto-refund decision below is made on current data.
         $order->refresh();
-        $flashInvoice = $this->hasFlashInvoiceAllocations($order);
-
         if ($this->container->bound(FlashSaleAllocationInterface::class)) {
             $allocations = $this->container->make(FlashSaleAllocationInterface::class);
             if (in_array($order->payment_status, [PaymentStatus::PAID, PaymentStatus::PARTIAL_REFUND, PaymentStatus::REFUNDED], true)) {
@@ -241,6 +247,8 @@ class OrderService extends BaseService implements OrderServiceInterface
         foreach ($reservations as $reservation) {
             if ($reservation->status->isActive()) {
                 $inventory->releaseReservation($reservation);
+            } elseif ($reservation->status->isConfirmed()) {
+                $inventory->compensateConfirmedReservation($reservation, 'order-cancel:'.$order->id);
             }
         }
 
@@ -255,93 +263,58 @@ class OrderService extends BaseService implements OrderServiceInterface
         // already released. Covers explicit status-driven cancellations.
         $this->releaseLoyaltyReservation($order, 'order-cancelled:'.$order->id);
         $this->releaseWalletTender($order, 'order-cancelled');
-        if ($flashInvoice) {
-            $this->container->make(FlashSalePaymentState::class)->reconcileUncollectedCod($order);
+        if ($order->invoice_id !== null) {
+            $state = $this->container->make(FlashSalePaymentState::class);
+            $state->cancelUnfundedBankAttempts((int) $order->tenant_id, (int) $order->invoice_id);
+            $state->reconcileUncollectedCod($order);
         }
 
         // Paid order → automatic refund of whatever has not been refunded
         // yet. Runs after commit (gateway call) and never breaks cancellation.
-        $this->initiateCancellationRefund($order, $actor);
+        $this->recordCancellationRefund($order);
 
         OrderCancelled::dispatch($order, $reason);
     }
 
     /**
-     * Automatic refund on cancellation of a paid order. The refund is
-     * dispatched via DB::afterCommit because RefundService::initiate()
-     * performs the gateway call — it must never run while the cancellation
-     * transaction still holds its locks, and a gateway failure must never
-     * roll the cancellation back. Idempotent through Refund's own
-     * tenant-scoped idempotency key (`order-cancel:{id}`).
+     * Persist work with the cancellation. The immediate queue dispatch is an
+     * optimization and the scheduled sweeper recovers missed dispatches.
      */
-    protected function initiateCancellationRefund(Order $order, mixed $actor): void
+    protected function recordCancellationRefund(Order $order): void
     {
         if (! in_array($order->payment_status, [PaymentStatus::PAID, PaymentStatus::PARTIAL_REFUND], true)) {
             return;
         }
 
-        $remaining = bcsub(
-            (string) ($order->grand_total ?? '0.00'),
-            (string) ($order->refunded_total ?? '0.00'),
-            2,
-        );
-        if (bccomp($remaining, '0.00', 2) <= 0) {
+        if ($order->cancellation_refund_requested_at !== null) {
             return;
         }
 
-        if (! interface_exists(RefundServiceInterface::class)) {
+        $order->forceFill([
+            'cancellation_refund_requested_at' => now(),
+            'cancellation_refund_retry_at' => now(),
+        ])->save();
+        RefundCancelledOrders::dispatch((int) $order->tenant_id, (int) $order->id)->afterCommit();
+    }
+
+    public function recordLateCancellationCapture(Order $order, string $capturedExternalAmount): void
+    {
+        if (bccomp($capturedExternalAmount, '0.00', 2) <= 0) {
             return;
         }
 
-        try {
-            $refundService = $this->container->make(RefundServiceInterface::class);
-        } catch (BindingResolutionException) {
-            // Refund module disabled — cancellation proceeds without auto-refund.
-            return;
-        }
-
-        $lines = $order->items()
-            ->pluck('id')
-            ->map(fn ($id): array => ['order_item_id' => (int) $id])
-            ->values()
-            ->all();
-
-        if ($lines === []) {
-            return;
-        }
-
-        $refundActor = is_object($actor) ? $actor : null;
-
-        DB::afterCommit(function () use ($refundService, $order, $lines, $remaining, $refundActor): void {
-            try {
-                // Refund's ceiling is the unrefunded line balance (line_total
-                // is tax-inclusive but excludes shipping/coupon/loyalty), so
-                // an order with shipping has grand_total > SUM(line_total).
-                // Ask Refund for the real ceiling and never request more.
-                $balance = (string) ($refundService->refundableBalanceForLines($order, $lines)['total_balance'] ?? '0.00');
-                $amount = bccomp($remaining, $balance, 2) < 0 ? $remaining : $balance;
-
-                if (bccomp($amount, '0.00', 2) <= 0) {
-                    return;
-                }
-
-                $refundService->initiate(
-                    $order,
-                    $lines,
-                    $amount,
-                    $refundActor,
-                    'gateway',
-                    'order-cancelled',
-                    'order-cancel:'.$order->id,
-                );
-            } catch (\Throwable $e) {
-                Log::error('Automatic refund on order cancellation failed.', [
-                    'order_id' => $order->id,
-                    'tenant_id' => $order->tenant_id,
-                    'amount' => $remaining,
-                    'exception' => $e->getMessage(),
-                ]);
+        DB::transaction(function () use ($order, $capturedExternalAmount): void {
+            $order = $this->lockOrder($order);
+            if ($order->status !== OrderStatus::CANCELLED || $order->cancellation_refund_requested_at !== null
+                || $this->hasPhysicalObligation($order)) {
+                return;
             }
+            $order->forceFill([
+                'late_cancellation_capture_amount' => $capturedExternalAmount,
+                'cancellation_refund_requested_at' => now(),
+                'cancellation_refund_retry_at' => now(),
+            ])->save();
+            RefundCancelledOrders::dispatch((int) $order->tenant_id, (int) $order->id)->afterCommit();
         });
     }
 
@@ -666,7 +639,8 @@ class OrderService extends BaseService implements OrderServiceInterface
     {
         DB::transaction(function () use ($tenantId, $orderId): void {
             $order = $this->orderRepository->lockedForMutation($tenantId, $orderId);
-            if ($order->settlement_review_at || in_array($order->status, [OrderStatus::CANCELLED, OrderStatus::REFUNDED], true)) {
+            if ($order->settlement_review_at || $this->hasPendingOrderAmendment($order)
+                || in_array($order->status, [OrderStatus::CANCELLED, OrderStatus::REFUNDED], true)) {
                 throw new InvalidOrderStatusTransitionException($order->status, OrderStatus::SHIPPED, __('order::app.dispatch-blocked'));
             }
             if (! $this->container->make(FulfillmentPaymentPolicyInterface::class)->mayRelease($order)) {
@@ -698,7 +672,7 @@ class OrderService extends BaseService implements OrderServiceInterface
             return false;
         }
         $ownsScope = match (true) {
-            $actor instanceof TenantAdmin => (int) $actor->tenant_id === (int) $order->tenant_id,
+            $actor instanceof TenantAdmin => (int) $actor->tenant_id === (int) $order->tenant_id && $actor->hasPermission('orders.cancel'),
             $actor instanceof VendorAdmin => (int) $actor->vendor_id === (int) $order->vendor_id,
             $actor instanceof User => (int) $actor->id === (int) $order->user_id,
             default => false,
@@ -710,7 +684,33 @@ class OrderService extends BaseService implements OrderServiceInterface
             return false;
         }
 
-        return ! $this->hasPhysicalObligation($order) && ! $this->hasUnresolvedFlashPayment($order);
+        return ! $this->hasPendingOrderAmendment($order) && ! $this->hasPhysicalObligation($order)
+            && ! $this->hasCarrierBooking($order) && ! $this->hasUnresolvedFlashPayment($order)
+            && ! $this->hasUnresolvedInvoicePayment($order);
+    }
+
+    private function hasUnresolvedInvoicePayment(Order $order): bool
+    {
+        if ($order->invoice_id === null) {
+            return false;
+        }
+
+        $state = $this->container->make(FlashSalePaymentState::class);
+
+        return $state->isUnresolved((int) $order->tenant_id, (int) $order->invoice_id)
+            || $state->codTermsAreFrozen((int) $order->tenant_id, (int) $order->invoice_id);
+    }
+
+    private function hasPendingOrderAmendment(Order $order): bool
+    {
+        return $this->container->make(OrderAmendmentGuardInterface::class)
+            ->hasPendingQuantityReduction((int) $order->tenant_id, (int) $order->id);
+    }
+
+    private function hasCarrierBooking(Order $order): bool
+    {
+        return $this->container->bound(CarrierBookingHoldInterface::class)
+            && $this->container->make(CarrierBookingHoldInterface::class)->forOrder((int) $order->tenant_id, (int) $order->id);
     }
 
     private function hasUnresolvedFlashPayment(Order $order): bool
@@ -755,9 +755,6 @@ class OrderService extends BaseService implements OrderServiceInterface
     {
         try {
             $this->confirmInventory($order);
-            if (! $this->hasDispatched($order)) {
-                $order->forceFill(['shipping_status' => ShippingStatus::SHIPPED])->save();
-            }
         } catch (InsufficientStockException) {
             throw new InvalidOrderStatusTransitionException($order->status, OrderStatus::SHIPPED, __('order::app.stock-unavailable'));
         }
@@ -919,42 +916,17 @@ class OrderService extends BaseService implements OrderServiceInterface
         }
     }
 
-    // ---------------------------------------------------------------------
-    // Export (stub — queued job will be wired when export infrastructure is built)
-    // ---------------------------------------------------------------------
-
     /**
-     * Export orders matching the given filters.
-     * Dispatches a queued job on the 'exports' queue and returns the job ID.
-     *
-     * For MVP this is a stub — it generates a UUID as a placeholder job ID
-     * and logs the requested filters. Once the export-jobs infrastructure
-     * (Core's export_jobs table + ExportJob model + queued ExportOrdersJob)
-     * is built, this method will dispatch a real queued job.
-     *
-     * `$chunkSize` is required by BaseServiceInterface::export() and must stay
-     * in the signature even though the stub does not act on it — omitting it
-     * makes the whole application fail to boot. It is logged so the requested
-     * value is not silently lost, and will be passed to the queued job once
-     * the real export infrastructure lands.
-     *
-     * @param  array<string, mixed>  $filters
-     * @return string The dispatched job's ID (for polling/tracking).
+     * Keep the base service entry point backed by the same private export queue.
      */
     public function export(array $filters = [], int $chunkSize = 1000): string
     {
-        $jobId = (string) Str::uuid();
+        $job = $this->container->make(OrderExportServiceInterface::class)->request(
+            (int) $this->container->make(TenantContextInterface::class)->id(),
+            (int) auth('tenant-api')->id(),
+            $filters,
+        );
 
-        Log::info('Order export requested (stub).', [
-            'job_id' => $jobId,
-            'filters' => $filters,
-            'chunk_size' => $chunkSize,
-        ]);
-
-        // TODO: Wire to a real queued ExportOrdersJob when export infrastructure is ready.
-        // $job = \Modules\Order\App\Jobs\ExportOrdersJob::dispatch($filters);
-        // return $job->uuid();
-
-        return $jobId;
+        return $job['job_id'];
     }
 }

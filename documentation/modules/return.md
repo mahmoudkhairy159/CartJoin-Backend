@@ -2,7 +2,7 @@
 
 > **Project Context Note:** This project is a Laravel Modular Monolith Multitenancy E-commerce Marketplace using a Single Shared Database. Vendor admins have their own guard and can manage only their assigned vendor and tenant data. Vendors and vendor admins can belong to multiple tenants. All architecture, workflows, permissions, and module planning must respect these relationships and enforce strict tenant isolation.
 
-> **Status:** Scaffolded — module folder exists; routes/controllers are stubs. See the [Module Status Matrix](../README.md#module-status-matrix).
+> **Status:** Implemented for inspected refunds and guarded like-for-like replacements.
 
 **Namespace**: `Modules\OrderReturn`
 **Guards**: `auth:admin-api`, `auth:tenant-api`, `auth:vendor-api`, `auth:user-api`
@@ -95,7 +95,9 @@ Indexes: `INDEX(return_request_id)`, `INDEX(tracking_number)`
 | `ReturnPolicyServiceInterface` | `ReturnPolicyService` |
 
 ### Key Service Methods
-- `checkEligibility(Order $order, User $user): ReturnEligibilityResult`
+- `checkEligibility(Order $order, array $lines, int $tenantId): array` evaluates
+  the return policy for an order in the active tenant. An order outside that
+  tenant returns a 404 at the API boundary.
 - `preview(Order $order, array $items): ReturnPreviewResult` — eligibility + the
   refund that would result, without mutating anything
 - `create(Order $order, array $items, User $user): ReturnRequest`
@@ -128,11 +130,28 @@ Every transition recorded with actor + timestamp.
 
 ## Business Rules
 
-- Return allowed only within `tenant_settings.return_window_days` of `order.delivered_at`
+- Eligibility uses live, retained parcel evidence and allocated quantities for
+  each purchased line. Undelivered units and test observations add no eligible
+  quantity. Historical orders without a manifest or retained parcel evidence
+  may use an explicit Delivered history entry.
+- The vendor scope uses the seller recorded on the original order and each
+  purchased line. Tenant staff review missing or contradictory seller evidence.
 - Non-returnable categories blocked at eligibility check
 - Restocking: only items with `condition IN (new, good)` and `restock = true`
 - Restocking fires `inventory_movements` entry with `type = return`
-- Exchange creates a new order with zero payment (linked via `exchange_order_id`)
+- The refund action accepts original payment and store credit. After
+  inspection, `POST /api/tenant/v1/returns/{id}/exchange` uses `returns.exchange`
+  and an operator reason (10–1000 characters) to place one linked replacement
+  for the same variant, seller and inspected units. The endpoint is gated by
+  `RETURN_EXCHANGES_ENABLED`, default off. An unavailable variant, unfulfillable
+  stock, unresolved original delivery address, or refund already requested
+  leaves the return unchanged. Replays return the same replacement.
+- The replacement order has zero charge and its own fulfillment history.
+  It is linked through `exchange_order_id` and carries the immutable
+  `replacement_for_return_id` source. It leaves the original invoice and
+  payment untouched. It does not count as a sale or create commission,
+  loyalty, or payment records. An authorized buyer tracks the replacement by
+  order number and parcels from the original return.
 - Return number: `{TENANT_CODE}-RTN-{YYYYMM}-{SEQUENCE}`
 - Refund amount comes from **inspected** quantities, never the requested ones —
   a customer who requests 3 back and returns 2 is refunded for 2
@@ -141,6 +160,13 @@ Every transition recorded with actor + timestamp.
   as owed); if the restock or status cascade then fails, raise a
   `Log::critical` reconciliation incident rather than rolling back a refund
   that already exists. Same rule as [refund.md](refund.md) § Rules.
+- Request creation, receipt, and restock take the store and order locks.
+  Inspection releases unused units. Restocking requires an unambiguous
+  original inventory location and commits with the line and status receipt.
+- `refund_progress` on buyer and staff reads reflects the retained refund
+  command. The values are `pending`, `partial`, `attention`, and `settled`.
+  A tenant-scoped maintenance job reconciles every five minutes. A return
+  moves to Refunded when all required legs have settled.
 - No restocking or cancellation fee is applied in the MVP: the refund is the
   full inspected line value including tax (see Open decisions)
 

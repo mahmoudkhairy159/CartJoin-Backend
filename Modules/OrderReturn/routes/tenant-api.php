@@ -58,6 +58,11 @@ Route::prefix('v1')->name('tenant-api.')->middleware('auth:tenant-api')->group(f
         ->name('returns.refund')
         ->middleware('tenantPermission:returns.refund');
 
+    Route::post('returns/{return}/exchange', [OrderReturnController::class, 'exchange'])
+        ->whereNumber('return')
+        ->name('returns.exchange')
+        ->middleware('tenantPermission:returns.exchange');
+
     Route::get('return-policy', [OrderReturnController::class, 'policy'])
         ->name('returns.policy')
         ->middleware('tenantPermission:return_policy.manage');

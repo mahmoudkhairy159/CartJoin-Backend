@@ -16,7 +16,9 @@ use Modules\Order\App\Enums\OrderStatus;
 use Modules\Order\App\Models\Order;
 use Modules\Payment\App\Contracts\PaymentServiceInterface;
 use Modules\Payment\App\Contracts\TestPaymentServiceInterface;
+use Modules\Payment\App\Events\PaymentFailed;
 use Modules\Payment\App\Events\PaymentSucceeded;
+use Modules\Payment\App\Exceptions\InvoicePaymentUnavailable;
 use Modules\Payment\App\Gateways\PaymobGateway;
 use Modules\Payment\App\Gateways\TestPaymobGateway;
 use Modules\Payment\App\Models\Payment;
@@ -92,6 +94,22 @@ final class TestPaymentAdapterTest extends TestCase
         self::assertSame('failed', $payment->fresh()->status->value);
         $this->expectException(\InvalidArgumentException::class);
         app(PaymentServiceInterface::class)->initiateForCustomerOrder($payment->invoice->orders->first()->id, $this->tenant->id, $this->buyer->id, 'paymob');
+    }
+
+    public function test_decline_blocks_a_new_attempt_before_the_order_listener_finishes(): void
+    {
+        Event::fake([PaymentFailed::class]);
+        $payment = $this->initiate();
+        app(TestPaymentServiceInterface::class)->simulate($payment->id, $this->buyer->id, (string) Str::uuid(), 'failed');
+        $invoice = $payment->invoice->fresh();
+        self::assertSame(InvoiceStatus::ISSUED, $invoice->status);
+
+        $payments = app(PaymentServiceInterface::class);
+        $action = $payments->customerInvoicePaymentAction($invoice->id, $this->tenant->id, $this->buyer->id);
+        self::assertSame('closed', $action['state']);
+
+        $this->expectException(InvoicePaymentUnavailable::class);
+        $payments->initiate($invoice, 'paymob');
     }
 
     public function test_finished_attempt_does_not_accept_a_new_conflicting_event(): void

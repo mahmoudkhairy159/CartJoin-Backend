@@ -1,7 +1,9 @@
 # Whole-order fulfillment coordination
 
-Development implementation behind `shipping.auto_fulfillment_enabled`, default
-false. Source work capture and internal coordinator tests are implemented.
+Automatic projection requires both `SHIPPING_AUTO_FULFILLMENT_ENABLED=true` and
+inclusion of the store ID in the comma-separated
+`SHIPPING_AUTO_FULFILLMENT_TENANT_IDS` setting. Both default to disabled.
+Evidence capture remains active independently of execution.
 Reasoned store confirmation, partial quantity dashboards and explicit retry
 are implemented. Do not enable execution until final payment/credit servicing,
 durable notification recipients and cross-module acceptance are complete.
@@ -35,6 +37,12 @@ The physical evaluator must accept exact sealed coverage and source/timing rules
 The coordinator calls the Order-owned receipt port sequentially for Processing,
 Shipped and Delivered only as the evidence permits. A seal needs its actual
 confirmation timestamp; null is never replaced with the current time.
+
+Editable parcel statuses remain operational updates. Only the qualified live
+evidence path can commit stock and tenders. An initial qualified parcel handoff
+protects custody and triggers the same financial checks before whole-order
+coverage is complete. Evidence remains retained during a financial retry.
+Test observations cannot create Order receipts or financial commitments.
 
 Order independently checks scope, seller, quantities, financial release and
 inventory. Only Order writes its lifecycle/history/receipt and durable event

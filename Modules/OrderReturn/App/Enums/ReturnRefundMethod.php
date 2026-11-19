@@ -19,19 +19,12 @@ enum ReturnRefundMethod: int
         };
     }
 
-    /**
-     * The `method` string Refund's own `initiate()` expects.
-     *
-     * Store credit maps to Refund's `wallet` method, which today throws
-     * FeatureUnavailableException — Wallet is unbuilt. That surfaces as a
-     * clean 503 rather than a silent fallback to the customer's card.
-     */
     public function refundMethodKey(): string
     {
         return match ($this) {
             self::ORIGINAL_PAYMENT => 'gateway',
             self::STORE_CREDIT => 'wallet',
-            self::EXCHANGE => 'gateway',
+            self::EXCHANGE => throw new \DomainException('An exchange requires a linked replacement order.'),
         };
     }
 

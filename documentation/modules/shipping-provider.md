@@ -1,5 +1,78 @@
 # Shipping Provider Module
 
+## Bosta outbound pilot
+
+Booking is disabled unless `BOSTA_BOOKINGS_ENABLED` is enabled and the tenant ID
+is present in `BOSTA_BOOKING_TENANTS`. Configure the active Bosta tenant binding
+with encrypted `api_key` and `webhook_secret` credentials. Configure
+`/api/webhooks/shipping-providers/bosta` with the matching
+`X-CartJoin-Bosta-Authorization` header in Bosta. `BOSTA_TEST_MODE` defaults
+to true and is allowed only in local and testing environments. The booking
+retains test provenance and test callbacks cannot authorize cash collection.
+Explicit live mode requires the canonical HTTPS Bosta endpoint.
+
+Tenant staff queue bookings from shipment detail or
+`POST /api/tenant/v1/shipments/{shipment}/bosta-booking` with the carrier district
+ID and package size. The order must be financially eligible and the parcel
+must be allocated in a sealed manifest. Booking uses the effective delivery
+address. The pilot supports prepaid multiple parcels and single-seller,
+single-parcel COD in EGP. GET shows the booking, observation, and collection
+details. Use `/waybill` for the private outbound PDF. `POST /withdraw` releases
+an unsent queued request. For a submission with unknown outcome, look up the
+booking in Bosta and use `POST /recover` with its tracking number. Recovery
+attaches a verified booking with the original business reference.
+
+Authenticated API lookup corroborates shipment events. Older callbacks without
+corroborating event history are retained as observations for review. Only
+corroborated observations advance fulfillment. Collection and remittance are
+separate records. Before live activation, verify the carrier’s account-specific
+responses, missed and out-of-order events, waybill retrieval, and statements.
+An operator can use the existing authorized parcel confirmation flow when a
+missing callback leaves verifiable handoff evidence in the carrier workspace.
+Only a corroborated carrier termination before handoff can close a submitted
+booking and release its hold from a callback.
+Complete two consecutive COD remittance cycles with zero unexplained variance
+before expanding the pilot.
+
+## Bosta COD remittance reconciliation
+
+Tenant finance staff with `shipping-providers.reconcile-cod` can submit up to
+100 normalized EGP statement rows to
+`POST /api/tenant/v1/shipping-providers/bosta/remittances`. The input has a
+tenant Bosta `binding_id` and `rows` with `tracking_number`,
+`transfer_reference`, `collected_amount`, `fee_amount`, `net_amount`, and
+`transferred_at` (Egyptian calendar date, YYYY-MM-DD). Money is provided as
+decimal strings. The collected amount must equal the fees plus net amount.
+The same account, transfer, and tracking number replays the retained row.
+Changing its values returns 409.
+
+A match requires the carrier booking, authenticated delivered collection,
+and the tenant-approved COD payment to agree on currency and exact amount.
+The retained record IDs identify each supporting source. A booking can be
+matched once. Outstanding rows remain visible to finance as `attention`.
+Use the GET listing and POST `/{line}/retry` after resolving the discrepancy.
+Matching records remittance evidence. Payment capture and vendor payout
+remain separate authorized actions.
+
+## Bosta customer return pickup
+
+The Tenant return detail can queue a Bosta customer return pickup for an
+approved return with one verified live outbound Bosta booking and an Egyptian
+delivery address. `POST /api/tenant/v1/returns/{return}/bosta-pickup` requires
+`returns.update` and `shipping-labels.create`. The same route supports scoped
+GET with `returns.show`. Submission uses a retained reference, rechecks the
+original operator and return before carrier I/O, and recovers a missed enqueue
+every five minutes. A booking with an uncertain response waits for a verified
+callback and stays visible as Needs review. The action requires the live pilot
+configuration and defaults off.
+
+Authenticated customer-return-pickup observations are corroborated against the
+registered carrier account, return reference, booking number and carrier
+state. Booking records a ReturnShipment tracking number. Staff still inspect
+actual goods, record physical receipt and decide whether to refund or exchange.
+Bosta customer return pickup does not issue a waybill. Continue using external
+labels for manual reverse shipments.
+
 November 2026: verified callbacks also atomically write the Shipping-owned
 [retained evidence ledger](shipping-evidence.md). The test adapter requires actual
 absolute timestamps; test provenance cannot be supplied by a caller. This does

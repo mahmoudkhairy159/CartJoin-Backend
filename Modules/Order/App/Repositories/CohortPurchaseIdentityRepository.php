@@ -42,6 +42,7 @@ final class CohortPurchaseIdentityRepository extends CustomBaseRepository
             ->leftJoin('cohort_order_invoice_links as link', function ($join): void {
                 $join->on('link.order_id', '=', 'o.id')->on('link.tenant_id', '=', 'o.tenant_id');
             })
+            ->whereNull('o.replacement_for_return_id')
             ->when($tenantId !== null, fn ($q) => $q->where('o.tenant_id', $tenantId))->where('o.id', '>', $afterId)
             ->when($vendorId !== null, fn ($q) => $q->where(function ($q) use ($vendorId): void {
                 $q->whereExists(fn ($s) => $s->selectRaw('1')->from('cohort_order_item_owners as own')->whereColumn('own.order_id', 'o.id')->whereColumn('own.tenant_id', 'o.tenant_id')->where('own.vendor_id', $vendorId))

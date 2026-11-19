@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Modules\Payment\App\Services;
 
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Facades\DB;
 use Modules\Invoice\App\Contracts\PaymentInitiatorInterface;
 use Modules\Order\App\Contracts\PhysicalHandoffReadInterface;
 use Modules\Order\App\Enums\OrderStatusCode;
@@ -56,6 +57,17 @@ final class FlashSalePaymentState
             ->update(['status' => PaymentStatusCode::FAILED->value]);
     }
 
+    public function cancelUnfundedBankAttempts(int $tenantId, int $invoiceId): void
+    {
+        if ($this->hasCapture($tenantId, $invoiceId)) {
+            return;
+        }
+
+        $this->payments($tenantId, $invoiceId)->where('provider', Provider::BANK_TRANSFER->value)
+            ->where('status', PaymentStatusCode::AWAITING_CONFIRMATION->value)
+            ->whereNull('proof_path')->update(['status' => PaymentStatusCode::FAILED->value]);
+    }
+
     public function codTermsAreFrozen(int $tenantId, int $invoiceId): bool
     {
         return $this->uncollectedCod($tenantId, $invoiceId)->exists()
@@ -86,6 +98,27 @@ final class FlashSalePaymentState
         $metadata['initial_cod_amount'] ??= (string) $payment->amount;
         $intent = PaymentIntent::query()->where('tenant_id', $tenantId)->where('invoice_id', $invoiceId)
             ->where('provider', Provider::COD->value)->whereKey($payment->payment_intent_id);
+
+        if (($metadata['has_order_allocations'] ?? false) === true) {
+            $payment->update(['status' => PaymentStatus::FAILED, 'metadata' => $metadata]);
+            $intent->update(['status' => PaymentIntentStatusCode::CANCELLED->value]);
+            DB::afterCommit(function () use ($tenantId, $invoiceId): void {
+                $invoice = \Modules\Invoice\App\Models\Invoice::query()
+                    ->where('tenant_id', $tenantId)->find($invoiceId);
+                if ($invoice === null || ! $invoice->orders()->where('tenant_id', $tenantId)
+                    ->where('status', '!=', OrderStatusCode::CANCELLED->value)->exists()) {
+                    return;
+                }
+
+                try {
+                    app(PaymentInitiatorInterface::class)->initiate($invoice, Provider::COD->value);
+                } catch (\Throwable $error) {
+                    report($error);
+                }
+            });
+
+            return;
+        }
 
         if (bccomp($due, '0.00', 2) > 0) {
             $payment->update(['amount' => $due, 'metadata' => $metadata]);

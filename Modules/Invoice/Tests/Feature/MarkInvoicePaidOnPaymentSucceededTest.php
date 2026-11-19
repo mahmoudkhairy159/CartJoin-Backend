@@ -132,7 +132,7 @@ class MarkInvoicePaidOnPaymentSucceededTest extends TestCase
         // ConfirmOrderOnPaymentSucceeded has nothing left to confirm.
         Order::whereIn('id', array_map(static fn (Order $o): int => (int) $o->id, $orders))
             ->update(['status' => OrderStatusCode::CANCELLED->value]);
-        $this->invoices->cancel($invoice, 'All child orders were cancelled.');
+        $invoice->forceFill(['status' => InvoiceStatus::CANCELLED])->save();
         $this->assertSame(InvoiceStatus::CANCELLED, $invoice->fresh()->status);
 
         PaymentSucceeded::dispatch($payment);

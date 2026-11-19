@@ -2,8 +2,6 @@
 
 declare(strict_types=1);
 
-declare(strict_types=1);
-
 namespace Modules\Shipping\App\Providers;
 
 use App\Jobs\Tenancy\FanOutTenantsJob;
@@ -15,8 +13,11 @@ use Modules\Area\App\Models\City;
 use Modules\Area\App\Models\Country;
 use Modules\Area\App\Models\State;
 use Modules\Cart\App\Contracts\ShippingEstimatorInterface;
+use Modules\Order\App\Contracts\OrderAddressShippingEligibilityInterface;
+use Modules\Order\App\Contracts\OrderAmendmentShippingReadInterface;
 use Modules\Order\App\Contracts\PhysicalHandoffReadInterface;
 use Modules\Shipping\App\Contracts\CarrierObservationInterface;
+use Modules\Shipping\App\Contracts\DeliveredOrderLinesInterface;
 use Modules\Shipping\App\Contracts\FulfillmentAssessmentRepositoryInterface;
 use Modules\Shipping\App\Contracts\FulfillmentAssessmentServiceInterface;
 use Modules\Shipping\App\Contracts\FulfillmentEvidenceEvaluatorInterface;
@@ -43,6 +44,7 @@ use Modules\Shipping\App\Services\FulfillmentAssessmentService;
 use Modules\Shipping\App\Services\FulfillmentEvidenceEvaluator;
 use Modules\Shipping\App\Services\FulfillmentProjectionService;
 use Modules\Shipping\App\Services\HistoricalDispatchReadService;
+use Modules\Shipping\App\Services\OrderAmendmentShippingReadService;
 use Modules\Shipping\App\Services\PackingManifestService;
 use Modules\Shipping\App\Services\ShipmentEvidenceService;
 use Modules\Shipping\App\Services\ShipmentService;
@@ -91,12 +93,14 @@ class ShippingServiceProvider extends ServiceProvider
         $this->app->bind(HistoricalDispatchReadInterface::class,
             HistoricalDispatchReadService::class);
         $this->app->bind(PhysicalHandoffReadInterface::class, PhysicalHandoffRepository::class);
+        $this->app->bind(OrderAmendmentShippingReadInterface::class, OrderAmendmentShippingReadService::class);
         $this->app->bind(FulfillmentProjectionInterface::class,
             FulfillmentProjectionService::class);
         $this->app->bind(FulfillmentProjectionRepositoryInterface::class,
             FulfillmentProjectionRepository::class);
         $this->app->bind(FulfillmentAssessmentServiceInterface::class,
             FulfillmentAssessmentService::class);
+        $this->app->bind(DeliveredOrderLinesInterface::class, FulfillmentAssessmentService::class);
         $this->app->bind(FulfillmentAssessmentRepositoryInterface::class,
             FulfillmentAssessmentRepository::class);
         $this->app->bind(FulfillmentEvidenceEvaluatorInterface::class,
@@ -112,6 +116,7 @@ class ShippingServiceProvider extends ServiceProvider
         $this->app->bind(ShippingRateServiceInterface::class, ShippingRateService::class);
         $this->app->bind(ShipmentServiceInterface::class, ShipmentService::class);
         $this->app->bind(ShippingCalculatorServiceInterface::class, ShippingCalculatorService::class);
+        $this->app->bind(OrderAddressShippingEligibilityInterface::class, ShippingCalculatorService::class);
 
         // Cart estimator binding — closes the cart→shipping loop. Disable
         // via SHIPPING_BIND_CART_ESTIMATOR=false to fall back to Cart's

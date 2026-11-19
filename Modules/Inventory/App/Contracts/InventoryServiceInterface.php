@@ -57,6 +57,13 @@ interface InventoryServiceInterface
     public function confirmReservation(InventoryReservation $reservation): void;
 
     /**
+     * Compensate a confirmed reservation at its original location. The order
+     * owner must hold the order lock and establish that the units did not ship.
+     * Replaying the operation returns the original quantity.
+     */
+    public function compensateConfirmedReservation(InventoryReservation $reservation, string $operationKey, ?int $quantity = null): int;
+
+    /**
      * Put returned goods back on the shelf.
      *
      * Increments on_hand atomically and writes exactly one

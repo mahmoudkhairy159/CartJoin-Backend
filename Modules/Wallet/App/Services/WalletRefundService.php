@@ -38,6 +38,65 @@ final class WalletRefundService implements WalletRefundInterface
         private readonly WalletReconciliationService $reconciliation,
     ) {}
 
+    public function settleAllocatedRefund(
+        int $tenantId,
+        int $orderId,
+        int $userId,
+        int $currencyId,
+        int $refundId,
+        string $amount,
+        bool $restoreOriginal,
+    ): void {
+        DB::transaction(function () use ($tenantId, $orderId, $userId, $currencyId, $refundId, $amount, $restoreOriginal): void {
+            $payment = $restoreOriginal ? $this->payments->findForOrder($tenantId, $orderId, true) : null;
+            if ($restoreOriginal && ($payment === null || $payment->status !== OrderWalletPaymentStatus::CAPTURED
+                || (int) $payment->user_id !== $userId || (int) $payment->currency_id !== $currencyId)) {
+                throw new \DomainException('Captured wallet tender is unavailable for this refund.');
+            }
+
+            $key = $restoreOriginal
+                ? "refund:{$refundId}:allocated-wallet-restoration:{$tenantId}"
+                : SourceEventKeyBuilder::refundDestinationCredit($tenantId, $refundId);
+            $entry = $this->ledger->credit(new CreditWalletData(
+                tenantId: $tenantId,
+                walletAccountId: $payment !== null ? (int) $payment->wallet_account_id : $this->accountService->resolveOrCreate($tenantId, $userId, $currencyId),
+                currencyId: $currencyId,
+                amount: $amount,
+                entryType: $restoreOriginal ? WalletLedgerEntryType::REFUND_RESTORATION_CREDIT : WalletLedgerEntryType::REFUND_CREDIT,
+                idempotencyKey: $key,
+                sourceEventKey: $key,
+                payloadHash: SourceEventKeyBuilder::payloadHash("allocated-refund|{$refundId}|{$orderId}|{$amount}"),
+                sourceType: 'refund',
+                sourceId: $refundId,
+                correlationId: 'refund:'.$refundId,
+            ));
+
+            if (! $entry->wasRecentlyCreated || $payment === null) {
+                return;
+            }
+
+            $remaining = $amount;
+            $allocations = $this->allocations->forPayment($tenantId, (int) $payment->id)
+                ->orderBy('id')->lockForUpdate()->get();
+            foreach ($allocations as $allocation) {
+                $headroom = Money::sub((string) $allocation->allocated_amount, (string) $allocation->restored_amount);
+                $credit = Money::min($remaining, $headroom);
+                if (! Money::gt($credit, Money::zero())) {
+                    continue;
+                }
+
+                $allocation->update(['restored_amount' => Money::add((string) $allocation->restored_amount, $credit)]);
+                $remaining = Money::sub($remaining, $credit);
+            }
+
+            $restored = Money::add((string) $payment->restored_amount, $amount);
+            if (Money::gt($remaining, Money::zero()) || Money::gt($restored, (string) $payment->captured_amount)) {
+                throw new \DomainException('Refund exceeds captured wallet tender.');
+            }
+            $payment->update(['restored_amount' => $restored]);
+        }, 3);
+    }
+
     public function applySuccessfulRefund(SuccessfulWalletRefundData $data): WalletRefundResult
     {
         $restored = Money::zero();

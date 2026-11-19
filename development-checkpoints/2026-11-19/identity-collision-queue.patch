@@ -1,0 +1,1955 @@
+diff --git a/Modules/Auth/App/Providers/AuthServiceProvider.php b/Modules/Auth/App/Providers/AuthServiceProvider.php
+index 88542f47..6269fb2a 100644
+--- a/Modules/Auth/App/Providers/AuthServiceProvider.php
++++ b/Modules/Auth/App/Providers/AuthServiceProvider.php
+@@ -65,6 +65,10 @@ public function register(): void
+         $this->app->bind(GlobalCustomerRecoveryServiceInterface::class, CustomerRegistrationService::class);
+         $this->app->bind(CustomerVerificationDeliveryInterface::class, CustomerVerificationDelivery::class);
+         $this->app->bind(CustomerVerificationChallengeRepositoryInterface::class, CustomerVerificationChallengeRepository::class);
++        // A9 — the User collision queue reads real recovery evidence through
++        // this Auth-owned adapter (Auth already depends on User; never the
++        // reverse), so the queue never queries Auth tables directly.
++        $this->app->bind(RecoveryEvidenceReaderInterface::class, CustomerRecoveryEvidenceRepository::class);
+     }
+ 
+     public function boot(): void
+diff --git a/Modules/Auth/App/Repositories/CustomerRecoveryEvidenceRepository.php b/Modules/Auth/App/Repositories/CustomerRecoveryEvidenceRepository.php
+new file mode 100644
+index 00000000..eb83e9cc
+--- /dev/null
++++ b/Modules/Auth/App/Repositories/CustomerRecoveryEvidenceRepository.php
+@@ -0,0 +1,69 @@
++<?php
++
++declare(strict_types=1);
++
++namespace Modules\Auth\App\Repositories;
++
++use Modules\Auth\App\Enums\OtpPurpose;
++use Modules\Auth\App\Models\CustomerVerificationChallenge;
++use Modules\User\App\Contracts\RecoveryEvidenceReaderInterface;
++use Modules\User\App\DTOs\RecoveryEvidence;
++use Prettus\Repository\Eloquent\BaseRepository;
++
++/**
++ * A9 — Auth-owned evidence adapter for the User module's collision queue.
++ *
++ * Reads only its own consumed PasswordReset challenges and projects them into
++ * the minimal, secret-free `RecoveryEvidence` DTO: never a destination, code,
++ * token or hash. Registration, phone-change and ambiguous (user_id-null)
++ * challenges are structurally excluded; an unconsumed or never-delivered
++ * challenge is not evidence of anything and is excluded as well.
++ */
++final class CustomerRecoveryEvidenceRepository extends BaseRepository implements RecoveryEvidenceReaderInterface
++{
++    public function model(): string
++    {
++        return CustomerVerificationChallenge::class;
++    }
++
++    public function consumedResetProofsForAccount(int $accountId): array
++    {
++        return $this->consumedResetQuery()
++            ->where('user_id', $accountId)
++            ->orderBy('consumed_at')
++            ->orderBy('id')
++            ->get()
++            ->map(fn (CustomerVerificationChallenge $challenge): RecoveryEvidence => $this->toEvidence($challenge))
++            ->all();
++    }
++
++    public function findConsumedResetProof(string $challengePublicId): ?RecoveryEvidence
++    {
++        $challenge = $this->consumedResetQuery()
++            ->where('public_id', $challengePublicId)
++            ->first();
++
++        return $challenge === null ? null : $this->toEvidence($challenge);
++    }
++
++    private function consumedResetQuery()
++    {
++        return $this->model->newQuery()
++            ->where('purpose', OtpPurpose::PasswordReset->value)
++            ->whereNotNull('user_id')
++            ->whereNotNull('user_token_version')
++            ->whereNotNull('delivered_at')
++            ->whereNotNull('consumed_at');
++    }
++
++    private function toEvidence(CustomerVerificationChallenge $challenge): RecoveryEvidence
++    {
++        return new RecoveryEvidence(
++            (int) $challenge->user_id,
++            (string) $challenge->public_id,
++            (int) $challenge->user_token_version,
++            $challenge->issued_at,
++            $challenge->consumed_at,
++        );
++    }
++}
+diff --git a/Modules/User/App/Console/Commands/QueueUserIdentityCollisionScanCommand.php b/Modules/User/App/Console/Commands/QueueUserIdentityCollisionScanCommand.php
+new file mode 100644
+index 00000000..d0f82336
+--- /dev/null
++++ b/Modules/User/App/Console/Commands/QueueUserIdentityCollisionScanCommand.php
+@@ -0,0 +1,34 @@
++<?php
++
++declare(strict_types=1);
++
++namespace Modules\User\App\Console\Commands;
++
++use Illuminate\Console\Command;
++use Modules\User\App\Jobs\ScanUserIdentityCollisionsJob;
++
++/**
++ * Explicit console enqueue control for the queued identity-collision scan.
++ * The command only dispatches the bounded maintenance job; it never performs
++ * the scan inline and never mutates user accounts.
++ */
++final class QueueUserIdentityCollisionScanCommand extends Command
++{
++    protected $signature = 'users:queue-identity-collision-scan
++        {--admin= : Platform admin id recorded as the opening actor in case receipts}';
++
++    protected $description = 'Dispatch the queued identity-collision maintenance scan (detection only; never merges accounts).';
++
++    public function handle(): int
++    {
++        $admin = $this->option('admin');
++        $adminId = is_numeric($admin) ? (int) $admin : null;
++        ScanUserIdentityCollisionsJob::dispatch($adminId);
++        $this->components->info(sprintf(
++            'Identity-collision scan queued on [%s]. Detection only; no accounts are merged.',
++            (string) config('user.identity_collisions.queue', 'maintenance')
++        ));
++
++        return self::SUCCESS;
++    }
++}
+diff --git a/Modules/User/App/Contracts/RecoveryEvidenceReaderInterface.php b/Modules/User/App/Contracts/RecoveryEvidenceReaderInterface.php
+new file mode 100644
+index 00000000..d1b29aaf
+--- /dev/null
++++ b/Modules/User/App/Contracts/RecoveryEvidenceReaderInterface.php
+@@ -0,0 +1,21 @@
++<?php
++
++declare(strict_types=1);
++
++namespace Modules\User\App\Contracts;
++
++use Modules\User\App\DTOs\RecoveryEvidence;
++
++/**
++ * Consumer contract for real recovery evidence. Defined in the User module
++ * and implemented by an Auth-owned repository (bound in the Auth service
++ * provider) so the queue reads its own consumed challenges without the User
++ * module importing Auth models or querying Auth tables.
++ */
++interface RecoveryEvidenceReaderInterface
++{
++    /** @return list<RecoveryEvidence> consumed password-reset proofs pinned to the account */
++    public function consumedResetProofsForAccount(int $accountId): array;
++
++    public function findConsumedResetProof(string $challengePublicId): ?RecoveryEvidence;
++}
+diff --git a/Modules/User/App/Contracts/UserIdentityCollisionServiceInterface.php b/Modules/User/App/Contracts/UserIdentityCollisionServiceInterface.php
+new file mode 100644
+index 00000000..7b187223
+--- /dev/null
++++ b/Modules/User/App/Contracts/UserIdentityCollisionServiceInterface.php
+@@ -0,0 +1,36 @@
++<?php
++
++declare(strict_types=1);
++
++namespace Modules\User\App\Contracts;
++
++use Illuminate\Contracts\Pagination\LengthAwarePaginator;
++
++/**
++ * A9 — platform-admin identity-collision servicing queue.
++ *
++ * The queue detects ambiguous identity groups, records reasoned operator
++ * review and retains a verified resolution receipt. It never mutates user
++ * identities, passwords, token versions, tenant links, orders or funds:
++ * servicing itself happens exclusively through the existing authorized User
++ * update surface and the existing verified per-account recovery flow.
++ */
++interface UserIdentityCollisionServiceInterface
++{
++    /** @param  array{status?: mixed}  $filters @return LengthAwarePaginator<int, \Modules\User\App\Models\UserIdentityCollisionCase> */
++    public function list(array $filters = [], int $perPage = 15): LengthAwarePaginator;
++
++    /** Computed queue detail (masked evidence, participant state, resolution readiness). */
++    public function showDetail(int $caseId): array;
++
++    public function enqueueScan(?int $actorAdminId = null): void;
++
++    /** Bounded keyset/group scan run. @return array<string,int> */
++    public function scan(?int $actorAdminId = null, ?int $groupLimit = null, ?int $batchSize = null): array;
++
++    /** @return array<string,mixed> receipt payload */
++    public function review(int $caseId, int $actorAdminId, string $reason, ?string $evidenceNote, int $expectedRevision): array;
++
++    /** @param  list<array{account_id: int|string, challenge_id: string}>  $proofs @return array<string,mixed> */
++    public function resolve(int $caseId, int $actorAdminId, string $reason, array $proofs, int $expectedRevision): array;
++}
+diff --git a/Modules/User/App/DTOs/RecoveryEvidence.php b/Modules/User/App/DTOs/RecoveryEvidence.php
+new file mode 100644
+index 00000000..8fb8bbf7
+--- /dev/null
++++ b/Modules/User/App/DTOs/RecoveryEvidence.php
+@@ -0,0 +1,37 @@
++<?php
++
++declare(strict_types=1);
++
++namespace Modules\User\App\DTOs;
++
++use Illuminate\Support\Carbon;
++
++/**
++ * Minimal, secret-free view of one consumed password-reset proof. Produced
++ * exclusively by the Auth-owned recovery-evidence reader: it never carries a
++ * destination, code, token or hash, only the pinned account, the challenge
++ * public id, the credential version pinned at issue and the issue/consume
++ * clocks.
++ */
++final readonly class RecoveryEvidence
++{
++    public function __construct(
++        public int $accountId,
++        public string $challengePublicId,
++        public int $issuedCredentialVersion,
++        public Carbon $issuedAt,
++        public Carbon $consumedAt,
++    ) {}
++
++    /** Masked-safe serialization for receipts (no secrets by construction). */
++    public function toArray(): array
++    {
++        return [
++            'account_id' => $this->accountId,
++            'challenge_public_id' => $this->challengePublicId,
++            'issued_credential_version' => $this->issuedCredentialVersion,
++            'issued_at' => $this->issuedAt->toIso8601String(),
++            'consumed_at' => $this->consumedAt->toIso8601String(),
++        ];
++    }
++}
+diff --git a/Modules/User/App/Enums/IdentityCollisionReceiptType.php b/Modules/User/App/Enums/IdentityCollisionReceiptType.php
+new file mode 100644
+index 00000000..f27d64b3
+--- /dev/null
++++ b/Modules/User/App/Enums/IdentityCollisionReceiptType.php
+@@ -0,0 +1,62 @@
++<?php
++
++declare(strict_types=1);
++
++namespace Modules\User\App\Enums;
++
++enum IdentityCollisionReceiptType: int
++{
++    case ScanOpened = 1;
++    case ParticipantsRevised = 2;
++    case ReviewRecorded = 3;
++    case Resolution = 4;
++
++    public function label(): string
++    {
++        return match ($this) {
++            self::ScanOpened => 'scan_opened',
++            self::ParticipantsRevised => 'participants_revised',
++            self::ReviewRecorded => 'review_recorded',
++            self::Resolution => 'resolution',
++        };
++    }
++
++    public static function fromLabel(string $label): ?self
++    {
++        return match ($label) {
++            'scan_opened' => self::ScanOpened,
++            'participants_revised' => self::ParticipantsRevised,
++            'review_recorded' => self::ReviewRecorded,
++            'resolution' => self::Resolution,
++            default => null,
++        };
++    }
++
++    public static function getValues(): array
++    {
++        return array_map(fn ($case) => $case->value, self::cases());
++    }
++
++    public static function getNames(): array
++    {
++        return array_map(fn ($case) => $case->name, self::cases());
++    }
++
++    public static function toArray(): array
++    {
++        return array_combine(
++            array_map(fn ($case) => $case->name, self::cases()),
++            array_map(fn ($case) => $case->value, self::cases())
++        );
++    }
++
++    public static function isValidValue(int $value): bool
++    {
++        return in_array($value, self::getValues(), true);
++    }
++
++    public static function isValidName(string $name): bool
++    {
++        return in_array($name, self::getNames(), true);
++    }
++}
+diff --git a/Modules/User/App/Enums/IdentityCollisionStatus.php b/Modules/User/App/Enums/IdentityCollisionStatus.php
+new file mode 100644
+index 00000000..1406354a
+--- /dev/null
++++ b/Modules/User/App/Enums/IdentityCollisionStatus.php
+@@ -0,0 +1,56 @@
++<?php
++
++declare(strict_types=1);
++
++namespace Modules\User\App\Enums;
++
++enum IdentityCollisionStatus: int
++{
++    case Open = 1;
++    case Resolved = 2;
++
++    public function label(): string
++    {
++        return match ($this) {
++            self::Open => 'open',
++            self::Resolved => 'resolved',
++        };
++    }
++
++    public static function fromLabel(string $label): ?self
++    {
++        return match ($label) {
++            'open' => self::Open,
++            'resolved' => self::Resolved,
++            default => null,
++        };
++    }
++
++    public static function getValues(): array
++    {
++        return array_map(fn ($case) => $case->value, self::cases());
++    }
++
++    public static function getNames(): array
++    {
++        return array_map(fn ($case) => $case->name, self::cases());
++    }
++
++    public static function toArray(): array
++    {
++        return array_combine(
++            array_map(fn ($case) => $case->name, self::cases()),
++            array_map(fn ($case) => $case->value, self::cases())
++        );
++    }
++
++    public static function isValidValue(int $value): bool
++    {
++        return in_array($value, self::getValues(), true);
++    }
++
++    public static function isValidName(string $name): bool
++    {
++        return in_array($name, self::getNames(), true);
++    }
++}
+diff --git a/Modules/User/App/Exceptions/UserIdentityCollisionConflictException.php b/Modules/User/App/Exceptions/UserIdentityCollisionConflictException.php
+new file mode 100644
+index 00000000..cfa55a3d
+--- /dev/null
++++ b/Modules/User/App/Exceptions/UserIdentityCollisionConflictException.php
+@@ -0,0 +1,21 @@
++<?php
++
++declare(strict_types=1);
++
++namespace Modules\User\App\Exceptions;
++
++use RuntimeException;
++
++/**
++ * Fail-closed state-transition rejection for the collision queue. Carries a
++ * stable machine-readable reason code; the queue NEVER resolves a case when
++ * any precondition (revision, second reviewer, participant fingerprint,
++ * remaining ambiguity, recovery evidence) is not genuinely satisfied.
++ */
++final class UserIdentityCollisionConflictException extends RuntimeException
++{
++    public function __construct(public readonly string $reasonCode, string $message)
++    {
++        parent::__construct($message);
++    }
++}
+diff --git a/Modules/User/App/Http/Controllers/Admin/UserIdentityCollisionController.php b/Modules/User/App/Http/Controllers/Admin/UserIdentityCollisionController.php
+new file mode 100644
+index 00000000..d09f7fea
+--- /dev/null
++++ b/Modules/User/App/Http/Controllers/Admin/UserIdentityCollisionController.php
+@@ -0,0 +1,159 @@
++<?php
++
++declare(strict_types=1);
++
++namespace Modules\User\App\Http\Controllers\Admin;
++
++use App\Http\Controllers\Controller;
++use App\Traits\ApiResponseTrait;
++use Illuminate\Auth\Access\AuthorizationException;
++use Illuminate\Database\Eloquent\ModelNotFoundException;
++use Illuminate\Http\Exceptions\HttpResponseException;
++use Illuminate\Http\JsonResponse;
++use Illuminate\Http\Request;
++use Illuminate\Support\Facades\Auth;
++use Illuminate\Validation\ValidationException;
++use Modules\User\App\Contracts\UserIdentityCollisionServiceInterface;
++use Modules\User\App\Exceptions\UserIdentityCollisionConflictException;
++use Modules\User\App\Http\Requests\Admin\UserIdentityCollision\ResolveUserIdentityCollisionRequest;
++use Modules\User\App\Http\Requests\Admin\UserIdentityCollision\ReviewUserIdentityCollisionRequest;
++use Modules\User\App\resources\Admin\UserIdentityCollision\UserIdentityCollisionCollection;
++use Modules\User\App\resources\Admin\UserIdentityCollision\UserIdentityCollisionResource;
++use Symfony\Component\HttpKernel\Exception\HttpException;
++use Throwable;
++
++/**
++ * A9 — platform-admin identity-collision queue surface.
++ *
++ * Guarded by `admin-api` plus distinct queue-specific ACL keys; no tenant,
++ * vendor or customer surface exists for this queue. Respones never contain
++ * a raw colliding identity or any credential material.
++ */
++final class UserIdentityCollisionController extends Controller
++{
++    use ApiResponseTrait;
++
++    private const GUARD = 'admin-api';
++
++    public function __construct(private readonly UserIdentityCollisionServiceInterface $service)
++    {
++        $this->middleware('auth:'.self::GUARD);
++        $this->middleware('permission:identity-collisions.show')->only(['index', 'show']);
++        $this->middleware('permission:identity-collisions.scan')->only('enqueueScan');
++        $this->middleware('permission:identity-collisions.review')->only('review');
++        $this->middleware('permission:identity-collisions.resolve')->only('resolve');
++    }
++
++    /** Bounded, allowlisted queue listing. */
++    public function index(Request $request): JsonResponse
++    {
++        $perPage = (int) $request->query('per_page', '15');
++        $perPage = max(1, min($perPage <= 0 ? 15 : $perPage, 50));
++
++        try {
++            $cases = $this->service->list($request->only(['status']), $perPage);
++
++            return $this->successResponse(new UserIdentityCollisionCollection($cases));
++        } catch (Throwable $exception) {
++            return $this->internalServerError($exception);
++        }
++    }
++
++    /** Masked evidence, original account ids and resolution readiness for one case. */
++    public function show(int $id): JsonResponse
++    {
++        try {
++            return $this->successResponse(new UserIdentityCollisionResource($this->service->showDetail($id)));
++        } catch (ModelNotFoundException) {
++            return $this->errorResponse([], __('user::app.identity-collisions.not_found'), 404);
++        } catch (Throwable $exception) {
++            return $this->internalServerError($exception);
++        }
++    }
++
++    /** Permissioned enqueue control: dispatches the queued maintenance scan (202). */
++    public function enqueueScan(): JsonResponse
++    {
++        try {
++            $this->service->enqueueScan($this->actorId());
++
++            return $this->successResponse(
++                ['queued' => true, 'queue' => (string) config('user.identity_collisions.queue', 'maintenance')],
++                __('user::app.identity-collisions.scan_queued'),
++                202
++            );
++        } catch (Throwable $exception) {
++            return $this->internalServerError($exception);
++        }
++    }
++
++    public function review(ReviewUserIdentityCollisionRequest $request, int $id): JsonResponse
++    {
++        try {
++            $payload = $this->service->review(
++                $id,
++                $this->actorId(),
++                (string) $request->validated('reason'),
++                $request->validated('evidence'),
++                (int) $request->validated('expected_revision'),
++            );
++
++            return $this->successResponse($payload, __('user::app.identity-collisions.review_recorded'));
++        } catch (UserIdentityCollisionConflictException $exception) {
++            return $this->conflictResponse($exception);
++        } catch (ModelNotFoundException) {
++            return $this->errorResponse([], __('user::app.identity-collisions.not_found'), 404);
++        } catch (Throwable $exception) {
++            return $this->internalServerError($exception);
++        }
++    }
++
++    public function resolve(ResolveUserIdentityCollisionRequest $request, int $id): JsonResponse
++    {
++        try {
++            $payload = $this->service->resolve(
++                $id,
++                $this->actorId(),
++                (string) $request->validated('reason'),
++                (array) $request->validated('proofs'),
++                (int) $request->validated('expected_revision'),
++            );
++
++            return $this->successResponse($payload, __('user::app.identity-collisions.resolution_recorded'));
++        } catch (UserIdentityCollisionConflictException $exception) {
++            return $this->conflictResponse($exception);
++        } catch (ModelNotFoundException) {
++            return $this->errorResponse([], __('user::app.identity-collisions.not_found'), 404);
++        } catch (Throwable $exception) {
++            return $this->internalServerError($exception);
++        }
++    }
++
++    private function actorId(): int
++    {
++        return (int) Auth::guard(self::GUARD)->id();
++    }
++
++    private function conflictResponse(UserIdentityCollisionConflictException $exception): JsonResponse
++    {
++        return $this->errorResponse(
++            ['reason_code' => $exception->reasonCode],
++            $exception->getMessage(),
++            409
++        );
++    }
++
++    private function internalServerError(Throwable $exception): JsonResponse
++    {
++        // Validation and HTTP exceptions the caller can act on are rethrown
++        // for the framework renderer (BaseController convention).
++        if ($exception instanceof ValidationException || $exception instanceof HttpResponseException) {
++            throw $exception;
++        }
++        if ($exception instanceof AuthorizationException || $exception instanceof HttpException) {
++            return $this->errorResponse([], __('basemodule::app.unauthorized'), 403);
++        }
++
++        return $this->errorResponse([], __('basemodule::app.something-went-wrong'), 500);
++    }
++}
+diff --git a/Modules/User/App/Http/Requests/Admin/UserIdentityCollision/ResolveUserIdentityCollisionRequest.php b/Modules/User/App/Http/Requests/Admin/UserIdentityCollision/ResolveUserIdentityCollisionRequest.php
+new file mode 100644
+index 00000000..3e3f68ca
+--- /dev/null
++++ b/Modules/User/App/Http/Requests/Admin/UserIdentityCollision/ResolveUserIdentityCollisionRequest.php
+@@ -0,0 +1,34 @@
++<?php
++
++declare(strict_types=1);
++
++namespace Modules\User\App\Http\Requests\Admin\UserIdentityCollision;
++
++use Modules\BaseModule\App\Http\Requests\BaseFormRequest;
++
++/**
++ * Resolution request: references to real consumed password-reset proofs —
++ * one per affected original account. There is no free-text "verified" flag:
++ * every claim is re-checked server-side against the Auth-owned evidence
++ * adapter. Mutation-adjacent fields are rejected outright.
++ */
++final class ResolveUserIdentityCollisionRequest extends BaseFormRequest
++{
++    public function rules(): array
++    {
++        return [
++            'expected_revision' => ['required', 'integer', 'min:1'],
++            'reason' => ['required', 'string', 'min:3', 'max:2000'],
++            'proofs' => ['required', 'array', 'min:1', 'max:50'],
++            'proofs.*.account_id' => ['required', 'integer', 'min:1'],
++            'proofs.*.challenge_id' => ['required', 'string', 'uuid'],
++            // The queue never accepts identity/ownership mutation fields.
++            'tenant_id' => ['prohibited'],
++            'user_id' => ['prohibited'],
++            'status' => ['prohibited'],
++            'revision' => ['prohibited'],
++            'verified' => ['prohibited'],
++            'auto_merged' => ['prohibited'],
++        ];
++    }
++}
+diff --git a/Modules/User/App/Http/Requests/Admin/UserIdentityCollision/ReviewUserIdentityCollisionRequest.php b/Modules/User/App/Http/Requests/Admin/UserIdentityCollision/ReviewUserIdentityCollisionRequest.php
+new file mode 100644
+index 00000000..f8ac7b68
+--- /dev/null
++++ b/Modules/User/App/Http/Requests/Admin/UserIdentityCollision/ReviewUserIdentityCollisionRequest.php
+@@ -0,0 +1,30 @@
++<?php
++
++declare(strict_types=1);
++
++namespace Modules\User\App\Http\Requests\Admin\UserIdentityCollision;
++
++use Modules\BaseModule\App\Http\Requests\BaseFormRequest;
++
++/**
++ * Reasoned review of an open collision case. Records the first authorized
++ * reviewer plus evidence/reason; it never marks ownership as verified by
++ * itself. Mutation-adjacent fields (tenant_id/user_id/status/revision) are
++ * rejected outright.
++ */
++final class ReviewUserIdentityCollisionRequest extends BaseFormRequest
++{
++    public function rules(): array
++    {
++        return [
++            'expected_revision' => ['required', 'integer', 'min:1'],
++            'reason' => ['required', 'string', 'min:3', 'max:2000'],
++            'evidence' => ['nullable', 'string', 'max:2000'],
++            // The queue never accepts identity/ownership mutation fields.
++            'tenant_id' => ['prohibited'],
++            'user_id' => ['prohibited'],
++            'status' => ['prohibited'],
++            'revision' => ['prohibited'],
++        ];
++    }
++}
+diff --git a/Modules/User/App/Jobs/ScanUserIdentityCollisionsJob.php b/Modules/User/App/Jobs/ScanUserIdentityCollisionsJob.php
+new file mode 100644
+index 00000000..9f1a43c1
+--- /dev/null
++++ b/Modules/User/App/Jobs/ScanUserIdentityCollisionsJob.php
+@@ -0,0 +1,37 @@
++<?php
++
++declare(strict_types=1);
++
++namespace Modules\User\App\Jobs;
++
++use App\Contracts\Tenancy\RunsWithoutTenancy;
++use Illuminate\Bus\Queueable;
++use Illuminate\Contracts\Queue\ShouldQueue;
++use Illuminate\Foundation\Bus\Dispatchable;
++use Illuminate\Queue\InteractsWithQueue;
++use Illuminate\Queue\SerializesModels;
++use Modules\User\App\Contracts\UserIdentityCollisionServiceInterface;
++
++/**
++ * A9 — queued maintenance scan of ambiguous customer identity groups
++ * (bounded keyset/group processing; never a full table pluck). Detection
++ * only: the job opens/revises collision cases, it never touches user rows.
++ */
++final class ScanUserIdentityCollisionsJob implements RunsWithoutTenancy, ShouldQueue
++{
++    use Dispatchable, InteractsWithQueue, Queueable, SerializesModels;
++
++    public int $tries = 2;
++
++    public function __construct(
++        public readonly ?int $actorAdminId = null,
++    ) {
++        $this->onQueue((string) config('user.identity_collisions.queue', 'maintenance'));
++    }
++
++    /** @return array<string,int> scan summary */
++    public function handle(UserIdentityCollisionServiceInterface $service): array
++    {
++        return $service->scan($this->actorAdminId);
++    }
++}
+diff --git a/Modules/User/App/Models/UserIdentityCollisionCase.php b/Modules/User/App/Models/UserIdentityCollisionCase.php
+new file mode 100644
+index 00000000..94268c55
+--- /dev/null
++++ b/Modules/User/App/Models/UserIdentityCollisionCase.php
+@@ -0,0 +1,58 @@
++<?php
++
++declare(strict_types=1);
++
++namespace Modules\User\App\Models;
++
++use Illuminate\Database\Eloquent\Model;
++use Illuminate\Database\Eloquent\Relations\HasMany;
++use Modules\User\App\Enums\IdentityCollisionStatus;
++
++/**
++ * Global (non-tenant) servicing case for one ambiguous identity group.
++ * The queue never mutates users; it only records detection, review and
++ * resolution evidence. The raw colliding identity is never stored.
++ */
++final class UserIdentityCollisionCase extends Model
++{
++    protected $fillable = [
++        'cycle',
++        'group_hmac',
++        'identity_reference',
++        'identity_kinds',
++        'fingerprint',
++        'status',
++        'revision',
++        'opened_at',
++        'opened_by_admin_id',
++        'opened_reason',
++        'reviewed_at',
++        'reviewed_by_admin_id',
++        'review_reason',
++        'review_evidence',
++        'resolved_at',
++        'resolved_by_admin_id',
++        'resolution_reason',
++        'last_scanned_at',
++    ];
++
++    protected $casts = [
++        'cycle' => 'integer',
++        'status' => IdentityCollisionStatus::class,
++        'revision' => 'integer',
++        'opened_at' => 'datetime',
++        'reviewed_at' => 'datetime',
++        'resolved_at' => 'datetime',
++        'last_scanned_at' => 'datetime',
++    ];
++
++    public function participants(): HasMany
++    {
++        return $this->hasMany(UserIdentityCollisionParticipant::class, 'user_identity_collision_case_id');
++    }
++
++    public function receipts(): HasMany
++    {
++        return $this->hasMany(UserIdentityCollisionReceipt::class, 'user_identity_collision_case_id')->orderBy('id');
++    }
++}
+diff --git a/Modules/User/App/Models/UserIdentityCollisionParticipant.php b/Modules/User/App/Models/UserIdentityCollisionParticipant.php
+new file mode 100644
+index 00000000..28f2151e
+--- /dev/null
++++ b/Modules/User/App/Models/UserIdentityCollisionParticipant.php
+@@ -0,0 +1,30 @@
++<?php
++
++declare(strict_types=1);
++
++namespace Modules\User\App\Models;
++
++use Illuminate\Database\Eloquent\Model;
++use Illuminate\Database\Eloquent\Relations\BelongsTo;
++
++/**
++ * One original participant account of a collision case. `account_id` is a
++ * plain integer (no FK) so the original id mapping survives user deletion.
++ */
++final class UserIdentityCollisionParticipant extends Model
++{
++    protected $fillable = [
++        'user_identity_collision_case_id',
++        'account_id',
++    ];
++
++    protected $casts = [
++        'user_identity_collision_case_id' => 'integer',
++        'account_id' => 'integer',
++    ];
++
++    public function case(): BelongsTo
++    {
++        return $this->belongsTo(UserIdentityCollisionCase::class, 'user_identity_collision_case_id');
++    }
++}
+diff --git a/Modules/User/App/Models/UserIdentityCollisionReceipt.php b/Modules/User/App/Models/UserIdentityCollisionReceipt.php
+new file mode 100644
+index 00000000..297a697a
+--- /dev/null
++++ b/Modules/User/App/Models/UserIdentityCollisionReceipt.php
+@@ -0,0 +1,35 @@
++<?php
++
++declare(strict_types=1);
++
++namespace Modules\User\App\Models;
++
++use Illuminate\Database\Eloquent\Model;
++use Illuminate\Database\Eloquent\Relations\BelongsTo;
++use Modules\User\App\Enums\IdentityCollisionReceiptType;
++
++/**
++ * Append-only decision/proof receipt. Receipts are never updated or deleted
++ * by application code; a corrected case is a new receipt (or a new cycle).
++ */
++final class UserIdentityCollisionReceipt extends Model
++{
++    protected $fillable = [
++        'user_identity_collision_case_id',
++        'type',
++        'actor_admin_id',
++        'reason',
++        'payload',
++    ];
++
++    protected $casts = [
++        'type' => IdentityCollisionReceiptType::class,
++        'actor_admin_id' => 'integer',
++        'payload' => 'array',
++    ];
++
++    public function case(): BelongsTo
++    {
++        return $this->belongsTo(UserIdentityCollisionCase::class, 'user_identity_collision_case_id');
++    }
++}
+diff --git a/Modules/User/App/Providers/UserServiceProvider.php b/Modules/User/App/Providers/UserServiceProvider.php
+index 827d83be..7f5199fd 100644
+--- a/Modules/User/App/Providers/UserServiceProvider.php
++++ b/Modules/User/App/Providers/UserServiceProvider.php
+@@ -64,6 +64,7 @@ protected function registerServices(): void
+         $this->app->bind(CentralCustomerRegistrationInterface::class, CentralCustomerRegistrationService::class);
+         $this->app->bind(CustomerIdentityAuditServiceInterface::class, CustomerIdentityAuditService::class);
+         $this->app->bind(TenantCustomerServiceInterface::class, TenantCustomerService::class);
++        $this->app->bind(UserIdentityCollisionServiceInterface::class, UserIdentityCollisionService::class);
+         $this->app->bind(
+             UserServiceInterface::class,
+             UserService::class
+@@ -89,6 +90,7 @@ protected function registerCommands(): void
+         $this->commands([
+             PruneUserExportJobsCommand::class,
+             AuditCustomerIdentityCommand::class,
++            QueueUserIdentityCollisionScanCommand::class,
+         ]);
+     }
+ 
+diff --git a/Modules/User/App/Repositories/UserIdentityCollisionRepository.php b/Modules/User/App/Repositories/UserIdentityCollisionRepository.php
+new file mode 100644
+index 00000000..2d1867a3
+--- /dev/null
++++ b/Modules/User/App/Repositories/UserIdentityCollisionRepository.php
+@@ -0,0 +1,206 @@
++<?php
++
++declare(strict_types=1);
++
++namespace Modules\User\App\Repositories;
++
++use Illuminate\Contracts\Pagination\LengthAwarePaginator;
++use Illuminate\Database\Query\Builder;
++use Illuminate\Support\Collection;
++use Modules\BaseModule\App\Repositories\CustomBaseRepository;
++use Modules\User\App\Enums\IdentityCollisionStatus;
++use Modules\User\App\Models\User;
++use Modules\User\App\Models\UserIdentityCollisionCase;
++use stdClass;
++
++/**
++ * A9 — collision queue persistence and bounded identity-group reads.
++ *
++ * Identity scan semantics mirror CustomerIdentityAuditRepository exactly
++ * (email/username/phone/normalized_phone, lower-trim, non-guest accounts
++ * including inactive/self-deleted rows). All group processing is keyset-
++ * paginated in SQL — never a full table pluck into memory.
++ */
++final class UserIdentityCollisionRepository extends CustomBaseRepository
++{
++    private const IDENTITY_COLUMNS = ['email', 'username', 'phone', 'normalized_phone'];
++
++    public function model(): string
++    {
++        return UserIdentityCollisionCase::class;
++    }
++
++    /** @return Collection<int, stdClass> bounded collision groups after the keyset cursor */
++    public function collisionIdentityKeys(string $afterKey, int $limit): Collection
++    {
++        return $this->usersConnection()->query()
++            ->fromSub($this->identityCandidates(), 'identity_candidates')
++            ->select('identity_key')
++            ->selectRaw('COUNT(DISTINCT id) AS accounts')
++            ->groupBy('identity_key')
++            ->havingRaw('COUNT(DISTINCT id) > 1')
++            ->when($afterKey !== '', fn (Builder $query) => $query->where('identity_key', '>', $afterKey))
++            ->orderBy('identity_key')
++            ->limit($limit)
++            ->get();
++    }
++
++    /** @return list<int> stable sorted original account ids matching one identity key */
++    public function accountIdsForIdentityKey(string $identityKey): array
++    {
++        return $this->usersConnection()->query()
++            ->fromSub($this->identityCandidates(), 'identity_candidates')
++            ->where('identity_key', $identityKey)
++            ->distinct()
++            ->orderBy('id')
++            ->pluck('id')
++            ->map(fn ($id) => (int) $id)
++            ->all();
++    }
++
++    /** @return list<string> sorted identity columns where the key currently appears */
++    public function identityKindsFor(string $identityKey): array
++    {
++        $kinds = [];
++        foreach (self::IDENTITY_COLUMNS as $column) {
++            $exists = $this->usersConnection()->table('users')
++                ->where(fn (Builder $query) => $query->whereRaw("LOWER(TRIM({$column})) = ?", [$identityKey]))
++                ->where(fn (Builder $query) => $query->where('is_guest', 0)->orWhereNull('is_guest'))
++                ->exists();
++            if ($exists) {
++                $kinds[] = $column;
++            }
++        }
++
++        return $kinds;
++    }
++
++    /**
++     * Current account state for the given ids, read straight from the users
++     * table so inactive/self-deleted participants stay visible (resolve must
++     * reject them, never silently waive them).
++     *
++     * @param  list<int>  $accountIds
++     * @return array<int, stdClass>
++     */
++    public function participantStates(array $accountIds): array
++    {
++        if ($accountIds === []) {
++            return [];
++        }
++
++        return $this->usersConnection()->table('users')
++            ->whereIn('id', $accountIds)
++            ->get()
++            ->keyBy('id')
++            ->all();
++    }
++
++    /** @param  list<string>  $identityKeys @return array<int, stdClass> all non-guest accounts matching any key, sorted */
++    public function accountIdsMatchingAnyIdentity(array $identityKeys): array
++    {
++        if ($identityKeys === []) {
++            return [];
++        }
++
++        return $this->usersConnection()->table('users')
++            ->where(fn (Builder $query) => $query->where('is_guest', 0)->orWhereNull('is_guest'))
++            ->where(function (Builder $query) use ($identityKeys): void {
++                foreach ($identityKeys as $key) {
++                    $query->orWhere(function (Builder $inner) use ($key): void {
++                        foreach (self::IDENTITY_COLUMNS as $column) {
++                            $inner->orWhereRaw("LOWER(TRIM({$column})) = ?", [$key]);
++                        }
++                    });
++                }
++            })
++            ->orderBy('id')
++            ->pluck('id')
++            ->map(fn ($id) => (int) $id)
++            ->all();
++    }
++
++    /** @param  list<string>  $identityKeys @return array<string, int> per-key count of matching non-guest accounts */
++    public function identityMatchCounts(array $identityKeys): array
++    {
++        $counts = array_fill_keys($identityKeys, 0);
++        if ($identityKeys === []) {
++            return $counts;
++        }
++
++        $rows = $this->usersConnection()->query()
++            ->fromSub($this->identityCandidates(), 'identity_candidates')
++            ->select('identity_key')
++            ->selectRaw('COUNT(DISTINCT id) AS accounts')
++            ->whereIn('identity_key', $identityKeys)
++            ->groupBy('identity_key')
++            ->get();
++
++        foreach ($rows as $row) {
++            $counts[$row->identity_key] = (int) $row->accounts;
++        }
++
++        return $counts;
++    }
++
++    public function lockCaseById(int $caseId): ?UserIdentityCollisionCase
++    {
++        return $this->model->newQuery()
++            ->whereKey($caseId)
++            ->lockForUpdate()
++            ->first();
++    }
++
++    /** Bounded, allowlisted queue listing. The queue is global: no tenant-origin ownership filter ever applies. */
++    public function listCases(?int $status, int $perPage): LengthAwarePaginator
++    {
++        return $this->model->newQuery()
++            ->where('status', $status ?? IdentityCollisionStatus::Open->value)
++            ->withCount('participants')
++            ->orderByDesc('id')
++            ->paginate($perPage <= 0 ? 15 : min($perPage, 50));
++    }
++
++    public function lockOpenCaseByGroup(string $groupHmac): ?UserIdentityCollisionCase
++    {
++        return $this->model->newQuery()
++            ->where('group_hmac', $groupHmac)
++            ->where('status', IdentityCollisionStatus::Open->value)
++            ->orderByDesc('cycle')
++            ->lockForUpdate()
++            ->first();
++    }
++
++    public function nextCycleForGroup(string $groupHmac): int
++    {
++        return ((int) $this->model->newQuery()
++            ->where('group_hmac', $groupHmac)
++            ->max('cycle')) + 1;
++    }
++
++    private function identityCandidates(): Builder
++    {
++        $identities = null;
++        foreach (self::IDENTITY_COLUMNS as $column) {
++            $part = $this->customersBase()
++                ->select(['id'])
++                ->selectRaw("LOWER(TRIM({$column})) AS identity_key")
++                ->whereNotNull($column)
++                ->whereRaw("TRIM({$column}) <> ''");
++            $identities = $identities === null ? $part : $identities->unionAll($part);
++        }
++
++        return $identities;
++    }
++
++    private function customersBase(): Builder
++    {
++        return $this->usersConnection()->table('users')
++            ->where(fn (Builder $query) => $query->where('is_guest', 0)->orWhereNull('is_guest'));
++    }
++
++    private function usersConnection()
++    {
++        return (new User)->getConnection();
++    }
++}
+diff --git a/Modules/User/App/Services/UserIdentityCollisionService.php b/Modules/User/App/Services/UserIdentityCollisionService.php
+new file mode 100644
+index 00000000..b024093b
+--- /dev/null
++++ b/Modules/User/App/Services/UserIdentityCollisionService.php
+@@ -0,0 +1,516 @@
++<?php
++
++declare(strict_types=1);
++
++namespace Modules\User\App\Services;
++
++use Illuminate\Contracts\Pagination\LengthAwarePaginator;
++use Illuminate\Database\Eloquent\ModelNotFoundException;
++use Illuminate\Database\QueryException;
++use Illuminate\Support\Facades\DB;
++use Modules\User\App\Contracts\RecoveryEvidenceReaderInterface;
++use Modules\User\App\Contracts\UserIdentityCollisionServiceInterface;
++use Modules\User\App\DTOs\RecoveryEvidence;
++use Modules\User\App\Enums\IdentityCollisionReceiptType;
++use Modules\User\App\Enums\IdentityCollisionStatus;
++use Modules\User\App\Exceptions\UserIdentityCollisionConflictException;
++use Modules\User\App\Jobs\ScanUserIdentityCollisionsJob;
++use Modules\User\App\Models\UserIdentityCollisionCase;
++use Modules\User\App\Models\UserIdentityCollisionParticipant;
++use Modules\User\App\Models\UserIdentityCollisionReceipt;
++use Modules\User\App\Repositories\UserIdentityCollisionRepository;
++use stdClass;
++
++final readonly class UserIdentityCollisionService implements UserIdentityCollisionServiceInterface
++{
++    private const IDENTITY_COLUMNS = ['email', 'username', 'phone', 'normalized_phone'];
++
++    public function __construct(
++        private UserIdentityCollisionRepository $repository,
++        private RecoveryEvidenceReaderInterface $recoveryEvidence,
++    ) {}
++
++    public function list(array $filters = [], int $perPage = 15): LengthAwarePaginator
++    {
++        $status = $filters['status'] ?? null;
++        $status = is_numeric($status) && IdentityCollisionStatus::isValidValue((int) $status) ? (int) $status : null;
++
++        return $this->repository->listCases($status, $perPage);
++    }
++
++    public function showDetail(int $caseId): array
++    {
++        $case = UserIdentityCollisionCase::query()->with(['participants', 'receipts'])->find($caseId);
++        if ($case === null) {
++            throw (new ModelNotFoundException)->setModel(UserIdentityCollisionCase::class, [$caseId]);
++        }
++
++        $participantIds = $case->participants->map(fn (UserIdentityCollisionParticipant $p): int => $p->account_id)->sort()->values()->all();
++        $states = $this->repository->participantStates($participantIds);
++        $identityKeys = $this->identityKeysOfStates($states);
++        $matchCounts = $this->repository->identityMatchCounts($identityKeys);
++
++        $participants = [];
++        $groupStillAmbiguous = false;
++        $blocked = false;
++        foreach ($participantIds as $accountId) {
++            $state = $states[$accountId] ?? null;
++            $ownKeys = $state === null ? [] : array_values(array_filter(
++                array_map(fn (string $column): ?string => $this->identityValueOf($state, $column), self::IDENTITY_COLUMNS),
++                fn (?string $key): bool => $key !== null
++            ));
++            $recoverable = array_values(array_filter(
++                $ownKeys,
++                fn (string $key): bool => ($matchCounts[$key] ?? 0) === 1
++            ));
++            $proof = $this->qualifyingProof($accountId, $case);
++            foreach ($ownKeys as $key) {
++                if (($matchCounts[$key] ?? 0) > 1) {
++                    $groupStillAmbiguous = true;
++                }
++            }
++            $missingRecoverable = $recoverable === [];
++            $participants[] = [
++                'account_id' => $accountId,
++                'is_active' => $state === null ? null : (int) $state->is_active,
++                'blocked' => $state === null ? null : (int) $state->blocked,
++                'is_guest' => $state === null ? null : (int) $state->is_guest,
++                'deleted_by_user_at' => $state?->deleted_by_user_at,
++                'token_version' => $state === null ? null : (int) ($state->token_version ?? 1),
++                'recoverable_identities' => $recoverable,
++                'has_qualifying_proof' => $proof !== null,
++                'proof' => $proof?->toArray(),
++            ];
++            if ($missingRecoverable || $proof === null) {
++                $blocked = true;
++            }
++        }
++
++        return [
++            'case' => $case,
++            'participants' => $participants,
++            'group_still_ambiguous' => $groupStillAmbiguous,
++            // Blocked = the case cannot proceed through verified recovery right
++            // now and needs human ownership handling; it never auto-merges or
++            // guesses an owner.
++            'blocked' => $case->status === IdentityCollisionStatus::Open && ($groupStillAmbiguous || $blocked),
++            'resolution_ready' => $case->status === IdentityCollisionStatus::Open && ! $groupStillAmbiguous && ! $blocked,
++        ];
++    }
++
++    public function enqueueScan(?int $actorAdminId = null): void
++    {
++        ScanUserIdentityCollisionsJob::dispatch($actorAdminId);
++    }
++
++    public function scan(?int $actorAdminId = null, ?int $groupLimit = null, ?int $batchSize = null): array
++    {
++        $groupLimit = $groupLimit ?? (int) config('user.identity_collisions.scan_group_limit', 200);
++        $batchSize = $batchSize ?? (int) config('user.identity_collisions.scan_batch_size', 50);
++        $summary = ['groups_seen' => 0, 'cases_opened' => 0, 'cases_revised' => 0, 'groups_unchanged' => 0];
++        $afterKey = '';
++
++        while ($summary['groups_seen'] < $groupLimit) {
++            $keys = $this->repository->collisionIdentityKeys($afterKey, $batchSize);
++            if ($keys->isEmpty()) {
++                break;
++            }
++            foreach ($keys as $key) {
++                if ($summary['groups_seen'] >= $groupLimit) {
++                    break;
++                }
++                $afterKey = (string) $key->identity_key;
++                $accountIds = $this->repository->accountIdsForIdentityKey($afterKey);
++                if (count($accountIds) < 2) {
++                    continue;
++                }
++                $summary['groups_seen']++;
++                $this->upsertGroup($afterKey, $accountIds, $actorAdminId, $summary);
++            }
++            if ($keys->count() < $batchSize) {
++                break;
++            }
++        }
++
++        return $summary;
++    }
++
++    public function review(int $caseId, int $actorAdminId, string $reason, ?string $evidenceNote, int $expectedRevision): array
++    {
++        $case = DB::transaction(function () use ($caseId, $actorAdminId, $reason, $evidenceNote, $expectedRevision): UserIdentityCollisionCase {
++            $case = $this->repository->lockCaseById($caseId);
++            if ($case === null) {
++                throw (new ModelNotFoundException)->setModel(UserIdentityCollisionCase::class, [$caseId]);
++            }
++            if ($case->status !== IdentityCollisionStatus::Open) {
++                throw $this->conflict('case_already_resolved', __('user::app.identity-collisions.case_already_resolved'));
++            }
++            if ((int) $case->revision !== $expectedRevision) {
++                throw $this->conflict('revision_conflict', __('user::app.identity-collisions.revision_conflict'));
++            }
++            if ($case->reviewed_at !== null) {
++                throw $this->conflict('case_already_reviewed', __('user::app.identity-collisions.case_already_reviewed'));
++            }
++
++            $case->forceFill([
++                'reviewed_at' => now(),
++                'reviewed_by_admin_id' => $actorAdminId,
++                'review_reason' => $reason,
++                'review_evidence' => $evidenceNote,
++                'revision' => $case->revision + 1,
++            ])->save();
++
++            // A review is a reasoned operator observation only; it never
++            // marks ownership as verified by itself.
++            $this->appendReceipt($case, IdentityCollisionReceiptType::ReviewRecorded, $actorAdminId, $reason, [
++                'identity_reference' => $case->identity_reference,
++                'evidence' => $evidenceNote,
++                'revision' => $case->revision,
++            ]);
++
++            return $case;
++        }, 3);
++
++        return $this->caseReceiptPayload($case);
++    }
++
++    public function resolve(int $caseId, int $actorAdminId, string $reason, array $proofs, int $expectedRevision): array
++    {
++        return DB::transaction(function () use ($caseId, $actorAdminId, $reason, $proofs, $expectedRevision): array {
++            $case = $this->repository->lockCaseById($caseId);
++            if ($case === null) {
++                throw (new ModelNotFoundException)->setModel(UserIdentityCollisionCase::class, [$caseId]);
++            }
++
++            if ($case->status === IdentityCollisionStatus::Resolved) {
++                $receipt = $case->receipts->where('type', IdentityCollisionReceiptType::Resolution->value)->last()
++                    ?? $case->receipts()->where('type', IdentityCollisionReceiptType::Resolution->value)->orderByDesc('id')->first();
++                if ($receipt !== null
++                    && (int) $receipt->actor_admin_id === $actorAdminId
++                    && $this->sameProofMapping($receipt->payload['proofs'] ?? [], $proofs)) {
++                    return $this->caseReceiptPayload($case, $receipt, idempotent: true);
++                }
++                throw $this->conflict('case_already_resolved', __('user::app.identity-collisions.case_already_resolved'));
++            }
++
++            if ((int) $case->revision !== $expectedRevision) {
++                throw $this->conflict('revision_conflict', __('user::app.identity-collisions.revision_conflict'));
++            }
++            if ($case->reviewed_by_admin_id === null) {
++                throw $this->conflict('review_required', __('user::app.identity-collisions.review_required'));
++            }
++            if ((int) $case->reviewed_by_admin_id === $actorAdminId) {
++                throw $this->conflict('second_reviewer_required', __('user::app.identity-collisions.second_reviewer_required'));
++            }
++
++            $participantIds = $case->participants->map(fn (UserIdentityCollisionParticipant $p): int => $p->account_id)->sort()->values()->all();
++            $states = $this->repository->participantStates($participantIds);
++            $identityKeys = $this->identityKeysOfStates($states);
++
++            // Recheck the participant set against the live accounts: the group
++            // composition must still be exactly what the case recorded.
++            $liveIds = $this->repository->accountIdsMatchingAnyIdentity($identityKeys);
++            if (self::participantsHmac($liveIds) !== $case->fingerprint || $liveIds !== $participantIds) {
++                throw $this->conflict('participants_changed', __('user::app.identity-collisions.participants_changed'));
++            }
++
++            // Recheck remaining ambiguity: every identity the participants
++            // currently hold must resolve to exactly one account.
++            foreach ($this->repository->identityMatchCounts($identityKeys) as $count) {
++                if ($count > 1) {
++                    throw $this->conflict('group_still_ambiguous', __('user::app.identity-collisions.group_still_ambiguous'));
++                }
++            }
++
++            $proofByChallenge = [];
++            foreach ($proofs as $entry) {
++                $challengeId = (string) $entry['challenge_id'];
++                if (isset($proofByChallenge[$challengeId])) {
++                    throw $this->conflict('duplicate_recovery_proof', __('user::app.identity-collisions.duplicate_recovery_proof'));
++                }
++                $proofByChallenge[$challengeId] = (int) $entry['account_id'];
++            }
++
++            $proofsByAccount = [];
++            foreach ($proofByChallenge as $challengeId => $claimedAccountId) {
++                if (! in_array($claimedAccountId, $participantIds, true)) {
++                    throw $this->conflict('wrong_account_proof', __('user::app.identity-collisions.wrong_account_proof'));
++                }
++                // Only genuinely consumed, account-pinned password-reset
++                // challenges count. A free-text flag or unknown id stands in
++                // for nothing.
++                $proof = $this->recoveryEvidence->findConsumedResetProof($challengeId);
++                if ($proof === null) {
++                    throw $this->conflict('unverifiable_recovery_proof', __('user::app.identity-collisions.unverifiable_recovery_proof'));
++                }
++                if ($proof->accountId !== $claimedAccountId) {
++                    throw $this->conflict('wrong_account_proof', __('user::app.identity-collisions.wrong_account_proof'));
++                }
++                // Fail safe on timestamp precision: same-second issue/open
++                // collisions are rejected, never accepted.
++                if (! $proof->issuedAt->gt($case->opened_at)) {
++                    throw $this->conflict('stale_recovery_proof', __('user::app.identity-collisions.stale_recovery_proof'));
++                }
++                $proofsByAccount[$claimedAccountId] = $proof;
++            }
++
++            $resolvedProofs = [];
++            foreach ($participantIds as $accountId) {
++                $state = $states[$accountId] ?? null;
++                if ($state === null || (int) $state->is_guest === 1 || (int) $state->blocked === 1
++                    || (int) $state->is_active !== 1 || $state->deleted_by_user_at !== null) {
++                    throw $this->conflict('account_not_serviceable', __('user::app.identity-collisions.account_not_serviceable'));
++                }
++                $proof = $proofsByAccount[$accountId] ?? null;
++                if ($proof === null) {
++                    throw $this->conflict('missing_recovery_proof', __('user::app.identity-collisions.missing_recovery_proof'));
++                }
++                // The successful recovery itself bumps the credential version
++                // exactly once; anything after it (password/identity servicing,
++                // block, deletion) makes the proof stale.
++                if ((int) ($state->token_version ?? 1) !== $proof->issuedCredentialVersion + 1) {
++                    throw $this->conflict('stale_recovery_proof', __('user::app.identity-collisions.stale_recovery_proof'));
++                }
++                $resolvedProofs[] = $proof->toArray();
++            }
++
++            $case->forceFill([
++                'status' => IdentityCollisionStatus::Resolved->value,
++                'resolved_at' => now(),
++                'resolved_by_admin_id' => $actorAdminId,
++                'resolution_reason' => $reason,
++                'revision' => $case->revision + 1,
++            ])->save();
++
++            $receipt = $this->appendReceipt($case, IdentityCollisionReceiptType::Resolution, $actorAdminId, $reason, [
++                'identity_reference' => $case->identity_reference,
++                'fingerprint' => $case->fingerprint,
++                'participants' => $participantIds,
++                'proofs' => $resolvedProofs,
++                'reviewed_by_admin_id' => (int) $case->reviewed_by_admin_id,
++                'revision' => $case->revision,
++            ]);
++
++            return $this->caseReceiptPayload($case, $receipt);
++        }, 3);
++    }
++
++    private function upsertGroup(string $identityKey, array $accountIds, ?int $actorAdminId, array &$summary): void
++    {
++        $groupHmac = self::groupHmac($identityKey);
++        $fingerprint = self::participantsHmac($accountIds);
++
++        DB::transaction(function () use ($identityKey, $accountIds, $groupHmac, $fingerprint, $actorAdminId, &$summary): void {
++            $case = $this->repository->lockOpenCaseByGroup($groupHmac);
++            if ($case === null) {
++                try {
++                    $case = UserIdentityCollisionCase::query()->create([
++                        'cycle' => $this->repository->nextCycleForGroup($groupHmac),
++                        'group_hmac' => $groupHmac,
++                        'identity_reference' => self::identityReference($groupHmac),
++                        'identity_kinds' => implode('+', $this->repository->identityKindsFor($identityKey)),
++                        'fingerprint' => $fingerprint,
++                        'status' => IdentityCollisionStatus::Open->value,
++                        'opened_at' => now(),
++                        'opened_by_admin_id' => $actorAdminId,
++                        'opened_reason' => 'maintenance_scan',
++                        'last_scanned_at' => now(),
++                    ]);
++                } catch (QueryException $exception) {
++                    // Race-safe: a concurrent scan created the open case first;
++                    // merge into the winner instead of duplicating.
++                    if (! in_array((string) $exception->getCode(), ['23000', '23505'], true)) {
++                        throw $exception;
++                    }
++                    $case = $this->repository->lockOpenCaseByGroup($groupHmac);
++                    if ($case === null) {
++                        throw $exception;
++                    }
++                }
++                if ($case->wasRecentlyCreated) {
++                    $this->syncParticipants($case, $accountIds);
++                    $this->appendReceipt($case, IdentityCollisionReceiptType::ScanOpened, $actorAdminId,
++                        __('user::app.identity-collisions.opened_by_scan'), [
++                            'identity_reference' => $case->identity_reference,
++                            'identity_kinds' => $case->identity_kinds,
++                            'fingerprint' => $fingerprint,
++                            'participants' => $accountIds,
++                        ]);
++                    $summary['cases_opened']++;
++
++                    return;
++                }
++            }
++
++            if ($case->fingerprint === $fingerprint) {
++                // Idempotent scan: same group, same participants — no new case,
++                // no revision change, no rewritten history.
++                $case->forceFill(['last_scanned_at' => now()])->save();
++                $summary['groups_unchanged']++;
++
++                return;
++            }
++
++            $previousFingerprint = $case->fingerprint;
++            $this->syncParticipants($case, $accountIds);
++            $case->forceFill([
++                'fingerprint' => $fingerprint,
++                'identity_kinds' => implode('+', $this->repository->identityKindsFor($identityKey)),
++                'revision' => $case->revision + 1,
++                'last_scanned_at' => now(),
++            ])->save();
++            $this->appendReceipt($case, IdentityCollisionReceiptType::ParticipantsRevised, $actorAdminId,
++                __('user::app.identity-collisions.participants_revised'), [
++                    'identity_reference' => $case->identity_reference,
++                    'identity_kinds' => $case->identity_kinds,
++                    'previous_fingerprint' => $previousFingerprint,
++                    'fingerprint' => $fingerprint,
++                    'participants' => $accountIds,
++                ]);
++            $summary['cases_revised']++;
++        }, 3);
++    }
++
++    private function syncParticipants(UserIdentityCollisionCase $case, array $accountIds): void
++    {
++        $existing = UserIdentityCollisionParticipant::query()
++            ->where('user_identity_collision_case_id', $case->id)
++            ->pluck('account_id')
++            ->map(fn ($id): int => (int) $id)
++            ->all();
++
++        $removed = array_diff($existing, $accountIds);
++        if ($removed !== []) {
++            UserIdentityCollisionParticipant::query()
++                ->where('user_identity_collision_case_id', $case->id)
++                ->whereIn('account_id', $removed)
++                ->delete();
++        }
++
++        $rows = [];
++        foreach (array_diff($accountIds, $existing) as $accountId) {
++            $rows[] = [
++                'user_identity_collision_case_id' => $case->id,
++                'account_id' => $accountId,
++                'created_at' => now(),
++                'updated_at' => now(),
++            ];
++        }
++        if ($rows !== []) {
++            UserIdentityCollisionParticipant::query()->insertOrIgnore($rows);
++        }
++    }
++
++    private function appendReceipt(
++        UserIdentityCollisionCase $case,
++        IdentityCollisionReceiptType $type,
++        ?int $actorAdminId,
++        ?string $reason,
++        array $payload,
++    ): UserIdentityCollisionReceipt {
++        return UserIdentityCollisionReceipt::query()->create([
++            'user_identity_collision_case_id' => $case->id,
++            'type' => $type->value,
++            'actor_admin_id' => $actorAdminId,
++            'reason' => $reason,
++            'payload' => $payload,
++        ]);
++    }
++
++    private function qualifyingProof(int $accountId, UserIdentityCollisionCase $case): ?RecoveryEvidence
++    {
++        foreach ($this->recoveryEvidence->consumedResetProofsForAccount($accountId) as $proof) {
++            $fresh = $proof->issuedAt->gt($case->opened_at);
++            if ($fresh && $proof->issuedCredentialVersion + 1 === $this->currentTokenVersion($accountId)) {
++                return $proof;
++            }
++        }
++
++        return null;
++    }
++
++    private function currentTokenVersion(int $accountId): int
++    {
++        $state = $this->repository->participantStates([$accountId])[$accountId] ?? null;
++
++        return $state === null ? -1 : (int) ($state->token_version ?? 1);
++    }
++
++    /** @param  array<int, stdClass>  $states @return list<string> */
++    private function identityKeysOfStates(array $states): array
++    {
++        $keys = [];
++        foreach ($states as $state) {
++            foreach (self::IDENTITY_COLUMNS as $column) {
++                $key = $this->identityValueOf($state, $column);
++                if ($key !== null) {
++                    $keys[$key] = true;
++                }
++            }
++        }
++
++        return array_keys($keys);
++    }
++
++    private function identityValueOf(object $state, string $column): ?string
++    {
++        $value = trim((string) ($state->{$column} ?? ''));
++        if ($value === '') {
++            return null;
++        }
++
++        return mb_strtolower($value);
++    }
++
++    private function sameProofMapping(array $receiptProofs, array $submittedProofs): bool
++    {
++        $receiptMap = [];
++        foreach ($receiptProofs as $proof) {
++            $receiptMap[(int) $proof['account_id']] = (string) $proof['challenge_public_id'];
++        }
++        $submittedMap = [];
++        foreach ($submittedProofs as $proof) {
++            $submittedMap[(int) $proof['account_id']] = (string) $proof['challenge_id'];
++        }
++
++        return $receiptMap === $submittedMap;
++    }
++
++    private function caseReceiptPayload(UserIdentityCollisionCase $case, ?UserIdentityCollisionReceipt $receipt = null, bool $idempotent = false): array
++    {
++        return [
++            'case_id' => $case->id,
++            'status' => $case->status->label(),
++            'revision' => (int) $case->revision,
++            'idempotent' => $idempotent,
++            'receipt' => $receipt === null ? null : [
++                'id' => $receipt->id,
++                'type' => $receipt->type->label(),
++                'actor_admin_id' => $receipt->actor_admin_id,
++                'reason' => $receipt->reason,
++                'payload' => $receipt->payload,
++                'created_at' => $receipt->created_at?->toIso8601String(),
++            ],
++        ];
++    }
++
++    private function conflict(string $reasonCode, string $message): UserIdentityCollisionConflictException
++    {
++        return new UserIdentityCollisionConflictException($reasonCode, $message);
++    }
++
++    public static function groupHmac(string $identityKey): string
++    {
++        return hash_hmac('sha256', 'user-identity-collision:v1:'.$identityKey, (string) config('app.key'));
++    }
++
++    public static function participantsHmac(array $sortedAccountIds): string
++    {
++        return hash_hmac('sha256', 'user-identity-collision-participants:v1:'.implode(',', $sortedAccountIds), (string) config('app.key'));
++    }
++
++    public static function identityReference(string $groupHmac): string
++    {
++        return 'idc_'.substr($groupHmac, 0, 12);
++    }
++}
+diff --git a/Modules/User/App/resources/Admin/UserIdentityCollision/BaseUserIdentityCollisionResource.php b/Modules/User/App/resources/Admin/UserIdentityCollision/BaseUserIdentityCollisionResource.php
+new file mode 100644
+index 00000000..12c22649
+--- /dev/null
++++ b/Modules/User/App/resources/Admin/UserIdentityCollision/BaseUserIdentityCollisionResource.php
+@@ -0,0 +1,35 @@
++<?php
++
++declare(strict_types=1);
++
++namespace Modules\User\App\resources\Admin\UserIdentityCollision;
++
++use Illuminate\Http\Resources\Json\JsonResource;
++use Modules\User\App\Models\UserIdentityCollisionCase;
++
++/**
++ * List view of one collision case: masked reference only — the raw colliding
++ * identity is never serialized on any surface.
++ */
++class BaseUserIdentityCollisionResource extends JsonResource
++{
++    /** @var UserIdentityCollisionCase */
++    public $resource;
++
++    public function toArray($request): array
++    {
++        return [
++            'id' => $this->resource->id,
++            'identity_reference' => $this->resource->identity_reference,
++            'identity_kinds' => $this->resource->identity_kinds,
++            'status' => $this->resource->status->label(),
++            'revision' => (int) $this->resource->revision,
++            'cycle' => (int) $this->resource->cycle,
++            'participant_count' => (int) ($this->resource->participants_count ?? 0),
++            'opened_at' => $this->resource->opened_at?->toIso8601String(),
++            'reviewed_at' => $this->resource->reviewed_at?->toIso8601String(),
++            'resolved_at' => $this->resource->resolved_at?->toIso8601String(),
++            'last_scanned_at' => $this->resource->last_scanned_at?->toIso8601String(),
++        ];
++    }
++}
+diff --git a/Modules/User/App/resources/Admin/UserIdentityCollision/UserIdentityCollisionCollection.php b/Modules/User/App/resources/Admin/UserIdentityCollision/UserIdentityCollisionCollection.php
+new file mode 100644
+index 00000000..adf7a439
+--- /dev/null
++++ b/Modules/User/App/resources/Admin/UserIdentityCollision/UserIdentityCollisionCollection.php
+@@ -0,0 +1,29 @@
++<?php
++
++declare(strict_types=1);
++
++namespace Modules\User\App\resources\Admin\UserIdentityCollision;
++
++use Illuminate\Http\Resources\Json\ResourceCollection;
++
++class UserIdentityCollisionCollection extends ResourceCollection
++{
++    public $collects = BaseUserIdentityCollisionResource::class;
++
++    public function toArray($request): array
++    {
++        $perPage = $this->perPage();
++
++        return [
++            'data' => BaseUserIdentityCollisionResource::collection($this->collection),
++            'pagination' => [
++                'total' => $this->total(),
++                'per_page' => $perPage,
++                'current_page' => $this->currentPage(),
++                'last_page' => $this->lastPage(),
++                'from' => $this->firstItem(),
++                'to' => $this->lastItem(),
++            ],
++        ];
++    }
++}
+diff --git a/Modules/User/App/resources/Admin/UserIdentityCollision/UserIdentityCollisionResource.php b/Modules/User/App/resources/Admin/UserIdentityCollision/UserIdentityCollisionResource.php
+new file mode 100644
+index 00000000..de312b73
+--- /dev/null
++++ b/Modules/User/App/resources/Admin/UserIdentityCollision/UserIdentityCollisionResource.php
+@@ -0,0 +1,58 @@
++<?php
++
++declare(strict_types=1);
++
++namespace Modules\User\App\resources\Admin\UserIdentityCollision;
++
++use Illuminate\Http\Resources\Json\JsonResource;
++use Modules\User\App\Models\UserIdentityCollisionCase;
++
++/**
++ * Detail view of one collision case. Wraps the service-computed payload
++ * array: masked evidence, original account ids (never raw identities),
++ * per-participant current state and resolution readiness.
++ */
++class UserIdentityCollisionResource extends JsonResource
++{
++    /** @var array{case: UserIdentityCollisionCase, participants: list<array<string,mixed>>, group_still_ambiguous: bool, blocked: bool, resolution_ready: bool} */
++    public $resource;
++
++    public function toArray($request): array
++    {
++        /** @var UserIdentityCollisionCase $case */
++        $case = $this->resource['case'];
++
++        return [
++            'id' => $case->id,
++            'identity_reference' => $case->identity_reference,
++            'identity_kinds' => $case->identity_kinds,
++            'status' => $case->status->label(),
++            'revision' => (int) $case->revision,
++            'cycle' => (int) $case->cycle,
++            'fingerprint' => $case->fingerprint,
++            'group_still_ambiguous' => (bool) $this->resource['group_still_ambiguous'],
++            'blocked' => (bool) $this->resource['blocked'],
++            'resolution_ready' => (bool) $this->resource['resolution_ready'],
++            'opened_at' => $case->opened_at?->toIso8601String(),
++            'opened_by_admin_id' => $case->opened_by_admin_id,
++            'opened_reason' => $case->opened_reason,
++            'reviewed_at' => $case->reviewed_at?->toIso8601String(),
++            'reviewed_by_admin_id' => $case->reviewed_by_admin_id,
++            'review_reason' => $case->review_reason,
++            'review_evidence' => $case->review_evidence,
++            'resolved_at' => $case->resolved_at?->toIso8601String(),
++            'resolved_by_admin_id' => $case->resolved_by_admin_id,
++            'resolution_reason' => $case->resolution_reason,
++            'last_scanned_at' => $case->last_scanned_at?->toIso8601String(),
++            'participants' => $this->resource['participants'],
++            'receipts' => $case->receipts->map(fn ($receipt): array => [
++                'id' => $receipt->id,
++                'type' => $receipt->type->label(),
++                'actor_admin_id' => $receipt->actor_admin_id,
++                'reason' => $receipt->reason,
++                'payload' => $receipt->payload,
++                'created_at' => $receipt->created_at?->toIso8601String(),
++            ])->values()->all(),
++        ];
++    }
++}
+diff --git a/Modules/User/Database/migrations/2026_11_19_220000_create_user_identity_collision_queue_tables.php b/Modules/User/Database/migrations/2026_11_19_220000_create_user_identity_collision_queue_tables.php
+new file mode 100644
+index 00000000..283e0a42
+--- /dev/null
++++ b/Modules/User/Database/migrations/2026_11_19_220000_create_user_identity_collision_queue_tables.php
+@@ -0,0 +1,87 @@
++<?php
++
++declare(strict_types=1);
++
++use Illuminate\Database\Migrations\Migration;
++use Illuminate\Database\Schema\Blueprint;
++use Illuminate\Support\Facades\Schema;
++
++/**
++ * A9 — platform-admin identity-collision servicing queue.
++ *
++ * Global User-owned case data (deliberately no tenant_id column): the queue
++ * records ambiguous identity groups and their operator handling only. It never
++ * mutates users. Participant account ids are plain integers without a foreign
++ * key so deleting a user can never erase historical evidence.
++ */
++return new class extends Migration
++{
++    public function up(): void
++    {
++        Schema::create('user_identity_collision_cases', function (Blueprint $table): void {
++            $table->id();
++            // Recurrence cycle for the same group: unique(hmac, cycle) makes
++            // concurrent scan writes race-safe. A resolved group that recurs
++            // opens the next cycle as a fresh case with its prior receipt kept.
++            $table->unsignedInteger('cycle')->default(1);
++            // Keyed HMAC of the colliding identity key. The raw identity is
++            // never stored anywhere in the queue.
++            $table->string('group_hmac', 64);
++            // Masked, non-reversible display label (idc_<hmac-prefix>).
++            $table->string('identity_reference', 64);
++            // Which identity columns participate (e.g. "email+username").
++            $table->string('identity_kinds', 120);
++            // Keyed HMAC of the stable sorted participant account id list.
++            $table->string('fingerprint', 64);
++            $table->unsignedTinyInteger('status')->default(1); // IdentityCollisionStatus Open=1, Resolved=2.
++            $table->unsignedInteger('revision')->default(1);
++            $table->timestamp('opened_at');
++            $table->unsignedBigInteger('opened_by_admin_id')->nullable();
++            $table->string('opened_reason', 60)->default('maintenance_scan');
++            $table->timestamp('reviewed_at')->nullable();
++            $table->unsignedBigInteger('reviewed_by_admin_id')->nullable();
++            $table->text('review_reason')->nullable();
++            $table->text('review_evidence')->nullable();
++            $table->timestamp('resolved_at')->nullable();
++            $table->unsignedBigInteger('resolved_by_admin_id')->nullable();
++            $table->text('resolution_reason')->nullable();
++            $table->timestamp('last_scanned_at')->nullable();
++            $table->timestamps();
++            $table->unique(['group_hmac', 'cycle']);
++            $table->index('status');
++            $table->index('fingerprint');
++        });
++
++        Schema::create('user_identity_collision_participants', function (Blueprint $table): void {
++            $table->id();
++            $table->foreignId('user_identity_collision_case_id')->constrained('user_identity_collision_cases')->cascadeOnDelete();
++            // Original account id retained even after the user row is gone:
++            // deliberately NOT a foreign key, so no user-deletion cascade can
++            // erase the historical mapping.
++            $table->unsignedBigInteger('account_id');
++            $table->timestamps();
++            $table->unique(['user_identity_collision_case_id', 'account_id']);
++            $table->index('account_id');
++        });
++
++        Schema::create('user_identity_collision_receipts', function (Blueprint $table): void {
++            $table->id();
++            $table->foreignId('user_identity_collision_case_id')->constrained('user_identity_collision_cases')->cascadeOnDelete();
++            $table->unsignedTinyInteger('type'); // IdentityCollisionReceiptType.
++            // Actor ids are plain integers (no FK): history survives actor deletion.
++            $table->unsignedBigInteger('actor_admin_id')->nullable();
++            $table->text('reason')->nullable();
++            // Append-only, masked-only evidence payload (ids, HMACs, clocks).
++            $table->json('payload');
++            $table->timestamps();
++            $table->index(['user_identity_collision_case_id', 'type']);
++        });
++    }
++
++    public function down(): void
++    {
++        Schema::dropIfExists('user_identity_collision_receipts');
++        Schema::dropIfExists('user_identity_collision_participants');
++        Schema::dropIfExists('user_identity_collision_cases');
++    }
++};
+diff --git a/Modules/User/config/acl.php b/Modules/User/config/acl.php
+index 87348b73..37d88622 100644
+--- a/Modules/User/config/acl.php
++++ b/Modules/User/config/acl.php
+@@ -34,4 +34,29 @@
+         ],
+     ],
+ 
++    // A9 — identity-collision servicing queue: queue-specific keys, distinct
++    // from the users.* keys (viewing the queue grants no review/resolve rights).
++    'identity-collisions' => [
++        'name' => 'user::app.identity-collisions.name',
++        'sort' => 61,
++        'permissions' => [
++            [
++                'key' => 'identity-collisions.show',
++                'name' => 'user::app.identity-collisions.show',
++            ],
++            [
++                'key' => 'identity-collisions.scan',
++                'name' => 'user::app.identity-collisions.scan',
++            ],
++            [
++                'key' => 'identity-collisions.review',
++                'name' => 'user::app.identity-collisions.review',
++            ],
++            [
++                'key' => 'identity-collisions.resolve',
++                'name' => 'user::app.identity-collisions.resolve',
++            ],
++        ],
++    ],
++
+ ];
+diff --git a/Modules/User/config/config.php b/Modules/User/config/config.php
+index 51f3ecdb..dfd6fe12 100644
+--- a/Modules/User/config/config.php
++++ b/Modules/User/config/config.php
+@@ -11,6 +11,14 @@
+         'imports' => 'imports',
+     ],
+ 
++    // A9 — queued identity-collision maintenance scan (bounded keyset/group
++    // processing on the `maintenance` queue; detection only, never merging).
++    'identity_collisions' => [
++        'queue' => 'maintenance',
++        'scan_group_limit' => 200,
++        'scan_batch_size' => 50,
++    ],
++
+     // Hours a completed export/import-preview job's result stays downloadable.
+     'export_job_expiry_hours' => 24,
+ 
+diff --git a/Modules/User/lang/ar/app.php b/Modules/User/lang/ar/app.php
+index fcde2d32..f98a079b 100644
+--- a/Modules/User/lang/ar/app.php
++++ b/Modules/User/lang/ar/app.php
+@@ -71,4 +71,31 @@
+         'school_tenant_student_only' => 'يمكن إضافة حسابات الطلاب فقط إلى متاجر المدارس.',
+     ],
+ 
++    'identity-collisions' => [
++        'name' => 'تعارضات الهوية',
++        'show' => 'عرض قائمة تعارضات الهوية',
++        'scan' => 'جدولة فحص تعارضات الهوية',
++        'review' => 'مراجعة حالات التعارض',
++        'resolve' => 'حل حالات التعارض',
++        'not_found' => 'حالة التعارض غير موجودة.',
++        'scan_queued' => 'تمت جدولة فحص تعارضات الهوية.',
++        'review_recorded' => 'تم تسجيل مراجعة حالة التعارض.',
++        'resolution_recorded' => 'تم تسجيل حل حالة التعارض.',
++        'opened_by_scan' => 'تم رصد مجموعة التعارض بواسطة الفحص الدوري.',
++        'participants_revised' => 'تغيّرت المشاركون؛ تم تحديث الحالة المفتوحة.',
++        'revision_conflict' => 'تغيّرت الحالة منذ آخر تحميل (إصدار أقدم). أعد التحميل ثم أعد المحاولة.',
++        'case_already_reviewed' => 'تمت مراجعة هذه الحالة مسبقًا.',
++        'case_already_resolved' => 'تم حل هذه الحالة مسبقًا؛ سجل الحل غير قابل للتغيير.',
++        'review_required' => 'مطلوب مراجعة مسجلة قبل الحل.',
++        'second_reviewer_required' => 'يتطلب الحل مسؤولًا مخولًا مختلفًا عن المراجع.',
++        'participants_changed' => 'تغيّرت مجموعة التعارض منذ فتح الحالة؛ أعد الفحص وراجع الحالة المحدثة.',
++        'group_still_ambiguous' => 'المجموعة الأصلية لا تزال غامضة؛ يجب إزالة التعارض أولًا.',
++        'unverifiable_recovery_proof' => 'الإثبات المقدم ليس تحدي استعادة كلمة مرور مستهلكًا ومربوطًا بالحساب.',
++        'wrong_account_proof' => 'الإثبات المقدم يخص حسابًا مختلفًا عن المزعوم.',
++        'stale_recovery_proof' => 'الإثبات المقدم صدر قبل فتح الحالة أو قبل تغيير لاحق لبيانات الاعتماد.',
++        'missing_recovery_proof' => 'مطلوب إثبات استعادة موثّق لكل حساب متأثر.',
++        'duplicate_recovery_proof' => 'تم تقديم نفس الإثبات أكثر من مرة.',
++        'account_not_serviceable' => 'أحد الحسابات المتأثرة محجوب أو غير نشط أو محذوف أو زائر؛ لا يمكن تجاهله بصمت.',
++    ],
++
+ ];
+diff --git a/Modules/User/lang/en/app.php b/Modules/User/lang/en/app.php
+index b5f50056..713a80f7 100644
+--- a/Modules/User/lang/en/app.php
++++ b/Modules/User/lang/en/app.php
+@@ -71,4 +71,31 @@
+         'school_tenant_student_only' => 'School stores can only have student accounts.',
+     ],
+ 
++    'identity-collisions' => [
++        'name' => 'Identity Collisions',
++        'show' => 'View the identity-collision queue',
++        'scan' => 'Enqueue identity-collision scans',
++        'review' => 'Review identity-collision cases',
++        'resolve' => 'Resolve identity-collision cases',
++        'not_found' => 'Collision case not found.',
++        'scan_queued' => 'Identity-collision scan queued.',
++        'review_recorded' => 'Collision case review recorded.',
++        'resolution_recorded' => 'Collision case resolution recorded.',
++        'opened_by_scan' => 'Collision group detected by the maintenance scan.',
++        'participants_revised' => 'Participant set changed; the open case was revised.',
++        'revision_conflict' => 'The case changed since you loaded it (stale revision). Reload and retry.',
++        'case_already_reviewed' => 'This case was already reviewed.',
++        'case_already_resolved' => 'This case is already resolved; resolved history is immutable.',
++        'review_required' => 'A recorded review is required before resolution.',
++        'second_reviewer_required' => 'Resolution requires a different authorized admin than the reviewer.',
++        'participants_changed' => 'The collision group changed since the case was opened; re-run the scan and review the revised case.',
++        'group_still_ambiguous' => 'The original group is still ambiguous; servicing must remove the collision first.',
++        'unverifiable_recovery_proof' => 'The supplied proof is not a consumed, account-pinned password-reset challenge.',
++        'wrong_account_proof' => 'The supplied proof belongs to a different account than claimed.',
++        'stale_recovery_proof' => 'The supplied proof was issued before the case opened or before a later credential change.',
++        'missing_recovery_proof' => 'A verified recovery proof is required for every affected account.',
++        'duplicate_recovery_proof' => 'The same proof was supplied more than once.',
++        'account_not_serviceable' => 'An affected account is blocked, inactive, deleted or a guest; it cannot be waived silently.',
++    ],
++
+ ];
+diff --git a/Modules/User/routes/admin-api.php b/Modules/User/routes/admin-api.php
+index 4bfab000..5cc58ba3 100644
+--- a/Modules/User/routes/admin-api.php
++++ b/Modules/User/routes/admin-api.php
+@@ -42,4 +42,14 @@
+     });
+     // users  routes
+ 
++    // A9 — identity-collision servicing queue (platform-admin only; no
++    // tenant/vendor/customer surface exists for this queue).
++    Route::controller(UserIdentityCollisionController::class)->name('identity-collisions.')->prefix('/identity-collisions')->group(function (): void {
++        Route::post('/scan', 'enqueueScan')->name('scan');
++        Route::get('/', 'index')->name('index');
++        Route::get('/{id}', 'show')->name('show')->whereNumber('id');
++        Route::post('/{id}/review', 'review')->name('review')->whereNumber('id');
++        Route::post('/{id}/resolve', 'resolve')->name('resolve')->whereNumber('id');
++    });
++
+ });

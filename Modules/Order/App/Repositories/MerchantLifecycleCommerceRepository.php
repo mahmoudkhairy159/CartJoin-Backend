@@ -33,7 +33,14 @@ final class MerchantLifecycleCommerceRepository extends CustomBaseRepository imp
             return [];
         }
 
-        return DB::table('order_operations_placements')->where('tenant_id', $tenantId)->when($vendorId !== null, fn ($q) => $q->where('vendor_id', $vendorId))->where('order_id', '>', $after)->where('recorded_at', '<', $this->stamp($asOf))->orderBy('order_id')->limit(200)->get()->all();
+        return DB::table('order_operations_placements')->where('tenant_id', $tenantId)
+            ->whereNotExists(fn ($q) => $q->selectRaw('1')->from('orders as replacement')
+                ->whereColumn('replacement.id', 'order_operations_placements.order_id')
+                ->whereColumn('replacement.tenant_id', 'order_operations_placements.tenant_id')
+                ->whereNotNull('replacement.replacement_for_return_id'))
+            ->when($vendorId !== null, fn ($q) => $q->where('vendor_id', $vendorId))
+            ->where('order_id', '>', $after)->where('recorded_at', '<', $this->stamp($asOf))
+            ->orderBy('order_id')->limit(200)->get()->all();
     }
 
     public function bindings(int $tenantId, array $ids, CarbonImmutable $asOf): array

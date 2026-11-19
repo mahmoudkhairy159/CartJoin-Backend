@@ -3,6 +3,13 @@
 declare(strict_types=1);
 
 return [
+    'order-drafts' => [
+        'name' => 'invoice::drafts.title',
+        'sort' => 154,
+        'permissions' => [
+            ['key' => 'order-drafts.manage', 'name' => 'invoice::drafts.manage'],
+        ],
+    ],
 
     'invoices' => [
         'name' => 'invoice::app.tenant-acl.invoices.invoices',

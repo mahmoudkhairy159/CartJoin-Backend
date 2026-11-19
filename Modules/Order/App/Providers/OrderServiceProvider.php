@@ -17,10 +17,14 @@ use Modules\Order\App\Contracts\CohortPurchaseIdentityReadInterface;
 use Modules\Order\App\Contracts\CohortPurchasePlacementInterface;
 use Modules\Order\App\Contracts\CommissionAdjustmentReferenceReadInterface;
 use Modules\Order\App\Contracts\CommissionAdjustmentReferenceRepositoryInterface;
+use Modules\Order\App\Contracts\EffectiveShippingAddressInterface;
 use Modules\Order\App\Contracts\FulfillmentPublicationInterface;
 use Modules\Order\App\Contracts\FulfillmentPublicationRepositoryInterface;
+use Modules\Order\App\Contracts\OrderExportServiceInterface;
 use Modules\Order\App\Contracts\MerchantLifecycleCommerceReadInterface;
 use Modules\Order\App\Contracts\MerchantLifecycleCommerceRepositoryInterface;
+use Modules\Order\App\Contracts\OrderAddressCorrectionRepositoryInterface;
+use Modules\Order\App\Contracts\OrderAddressCorrectionServiceInterface;
 use Modules\Order\App\Contracts\OrderFulfillmentInterface;
 use Modules\Order\App\Contracts\OrderFulfillmentRepositoryInterface;
 use Modules\Order\App\Contracts\OrderOperationsConfirmationReadInterface;
@@ -29,6 +33,7 @@ use Modules\Order\App\Contracts\OrderOperationsPlacementInterface;
 use Modules\Order\App\Contracts\OrderOperationsReadInterface;
 use Modules\Order\App\Contracts\OrderOperationsReadRepositoryInterface;
 use Modules\Order\App\Contracts\OrderOperationsReceiptRepositoryInterface;
+use Modules\Order\App\Contracts\OrderReplacementInterface;
 use Modules\Order\App\Contracts\OrderServiceInterface;
 use Modules\Order\App\Contracts\PaidOrderItemBasisInterface;
 use Modules\Order\App\Contracts\PhysicalTestProvenanceReadInterface;
@@ -44,6 +49,7 @@ use Modules\Order\App\Repositories\CartRecoveryPurchaseRepository;
 use Modules\Order\App\Repositories\CommissionAdjustmentReferenceRepository;
 use Modules\Order\App\Repositories\FulfillmentPublicationRepository;
 use Modules\Order\App\Repositories\MerchantLifecycleCommerceRepository;
+use Modules\Order\App\Repositories\OrderAddressCorrectionRepository;
 use Modules\Order\App\Repositories\OrderFulfillmentRepository;
 use Modules\Order\App\Repositories\OrderOperationsReadRepository;
 use Modules\Order\App\Repositories\OrderOperationsReceiptRepository;
@@ -52,13 +58,16 @@ use Modules\Order\App\Services\CohortPurchaseIdentityReadService;
 use Modules\Order\App\Services\CohortPurchasePlacementService;
 use Modules\Order\App\Services\CommissionAdjustmentReferenceReadService;
 use Modules\Order\App\Services\FulfillmentPublicationService;
+use Modules\Order\App\Services\OrderExportService;
 use Modules\Order\App\Services\MerchantLifecycleCommerceReadService;
+use Modules\Order\App\Services\OrderAddressCorrectionService;
 use Modules\Order\App\Services\OrderFulfillmentService;
 use Modules\Order\App\Services\OrderOperationsConfirmationReadService;
 use Modules\Order\App\Services\OrderOperationsPhysicalReceiptReadService;
 use Modules\Order\App\Services\OrderOperationsPlacementService;
 use Modules\Order\App\Services\OrderOperationsProducerContext;
 use Modules\Order\App\Services\OrderOperationsReadService;
+use Modules\Order\App\Services\OrderReplacementService;
 use Modules\Order\App\Services\OrderService;
 use Modules\Order\App\Services\PaidOrderItemBasisService;
 use Modules\Order\App\Services\PhysicalTestProvenanceReadService;
@@ -100,6 +109,9 @@ class OrderServiceProvider extends ServiceProvider
 
     public function register(): void
     {
+        $this->app->bind(\Modules\Order\App\Contracts\OrderAmendmentGuardInterface::class, \Modules\Order\App\Services\OrderAmendmentGuard::class);
+        $this->app->bind(\Modules\Order\App\Contracts\OrderQuantityReductionServiceInterface::class, \Modules\Order\App\Services\OrderQuantityReductionService::class);
+        $this->app->bind(OrderExportServiceInterface::class, OrderExportService::class);
         $this->app->bind(MerchantLifecycleCommerceRepositoryInterface::class, MerchantLifecycleCommerceRepository::class);
         $this->app->bind(MerchantLifecycleCommerceReadInterface::class, MerchantLifecycleCommerceReadService::class);
         $this->app->register(EventServiceProvider::class);
@@ -126,8 +138,12 @@ class OrderServiceProvider extends ServiceProvider
         $this->app->bind(PaidOrderItemBasisInterface::class, PaidOrderItemBasisService::class);
         $this->app->bind(FulfillmentPublicationInterface::class, FulfillmentPublicationService::class);
         $this->app->bind(FulfillmentPublicationRepositoryInterface::class, FulfillmentPublicationRepository::class);
+        $this->app->bind(OrderAddressCorrectionRepositoryInterface::class, OrderAddressCorrectionRepository::class);
+        $this->app->bind(OrderAddressCorrectionServiceInterface::class, OrderAddressCorrectionService::class);
+        $this->app->bind(EffectiveShippingAddressInterface::class, OrderAddressCorrectionService::class);
         $this->app->bind(OrderFulfillmentInterface::class, OrderFulfillmentService::class);
         $this->app->bind(OrderFulfillmentRepositoryInterface::class, OrderFulfillmentRepository::class);
+        $this->app->bind(OrderReplacementInterface::class, OrderReplacementService::class);
         $this->app->bind(OrderServiceInterface::class, OrderService::class);
 
         // Checkout orchestration no longer lives here. `CheckoutServiceInterface`
@@ -151,7 +167,11 @@ class OrderServiceProvider extends ServiceProvider
     {
         $this->app->booted(function () {
             $this->app->make(Schedule::class)->job(new FanOutTenantsJob(RetryOrderSettlements::class))->everyFiveMinutes();
+            $this->app->make(Schedule::class)->job(new FanOutTenantsJob(\Modules\Order\App\Jobs\RefundCancelledOrders::class))->everyFiveMinutes();
+            $this->app->make(Schedule::class)->job(new FanOutTenantsJob(\Modules\Order\App\Jobs\ReconcileOrderQuantityReductions::class))->everyFiveMinutes();
             $this->app->make(Schedule::class)->job(new FanOutTenantsJob(PublishPendingFulfillmentReceipts::class))->everyMinute();
+            $this->app->make(Schedule::class)->call(fn () => $this->app->make(OrderExportServiceInterface::class)->reconcile())
+                ->name('order-exports:reconcile')->everyFiveMinutes()->withoutOverlapping();
         });
     }
 

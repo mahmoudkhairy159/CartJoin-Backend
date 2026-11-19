@@ -23,6 +23,7 @@ class RefundResource extends JsonResource
             'order_id' => $this->order_id,
             'payment_id' => $this->payment_id,
             'amount' => (string) $this->amount,
+            'shipping_amount' => (string) ($this->shipping_amount ?? '0.00'),
             'currency_id' => $this->currency_id,
             'status' => $this->status?->value,
             'status_label' => $this->status?->label(),

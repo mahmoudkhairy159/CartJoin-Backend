@@ -8,10 +8,12 @@ use Modules\Invoice\App\Contracts\CheckoutServiceInterface;
 use Modules\Invoice\App\Contracts\CreditNoteServiceInterface;
 use Modules\Invoice\App\Contracts\InvoiceNumberGeneratorInterface;
 use Modules\Invoice\App\Contracts\InvoiceServiceInterface;
+use Modules\Invoice\App\Contracts\OrderDraftServiceInterface;
 use Modules\Invoice\App\Services\CheckoutService;
 use Modules\Invoice\App\Services\CreditNoteService;
 use Modules\Invoice\App\Services\InvoiceNumberGenerator;
 use Modules\Invoice\App\Services\InvoiceService;
+use Modules\Invoice\App\Services\OrderDraftService;
 use Nwidart\Modules\Support\ModuleServiceProvider;
 
 class InvoiceServiceProvider extends ModuleServiceProvider
@@ -60,6 +62,7 @@ class InvoiceServiceProvider extends ModuleServiceProvider
         $this->app->bind(InvoiceServiceInterface::class, InvoiceService::class);
         $this->app->bind(CreditNoteServiceInterface::class, CreditNoteService::class);
         $this->app->bind(CheckoutServiceInterface::class, CheckoutService::class);
+        $this->app->bind(OrderDraftServiceInterface::class, OrderDraftService::class);
 
         // PaymentInitiatorInterface is NOT bound here — this module only
         // *defines* the port (checkout is its consumer); 051-payment binds

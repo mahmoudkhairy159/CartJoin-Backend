@@ -12,7 +12,6 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
 use Modules\BaseModule\App\Services\BaseService;
-use Modules\Order\App\Contracts\OrderServiceInterface;
 use Modules\Shipping\App\Contracts\FulfillmentAssessmentServiceInterface;
 use Modules\Shipping\App\Contracts\PackingManifestServiceInterface;
 use Modules\Shipping\App\Contracts\ShipmentServiceInterface;
@@ -69,11 +68,12 @@ class ShipmentService extends BaseService implements ShipmentServiceInterface
             if ((int) $parent->tenant_id !== $tenantId) {
                 throw new ModelNotFoundException;
             }
-            $this->shipmentRepository->assertShippingMethod($tenantId, $data['shipping_method_id'] ?? null);
+            $method = $data['shipping_method_id'] ?? $parent->shipping_selection['id'] ?? null;
+            $this->shipmentRepository->assertShippingMethod($tenantId, $method);
             $shipment = $this->shipmentRepository->create(['tenant_id' => $tenantId, 'order_id' => $parent->id,
                 'vendor_id' => $parent->vendor_id, 'status' => $data['status'] ?? ShipmentStatus::PENDING,
                 'carrier' => $data['carrier'] ?? null, 'tracking_number' => $data['tracking_number'] ?? null,
-                'tracking_url' => $data['tracking_url'] ?? null, 'shipping_method_id' => $data['shipping_method_id'] ?? null]);
+                'tracking_url' => $data['tracking_url'] ?? null, 'shipping_method_id' => $method]);
             $this->stampDispatched($shipment);
             $this->stampDelivered($shipment);
             $shipment->save();
@@ -183,7 +183,8 @@ class ShipmentService extends BaseService implements ShipmentServiceInterface
             if ((int) $parent->tenant_id !== $tenantId || (int) $parent->vendor_id !== $vendorId) {
                 throw new ModelNotFoundException;
             }
-            $this->shipmentRepository->assertShippingMethod($tenantId, $data['shipping_method_id'] ?? null);
+            $method = $data['shipping_method_id'] ?? $parent->shipping_selection['id'] ?? null;
+            $this->shipmentRepository->assertShippingMethod($tenantId, $method);
             $shipment = $this->shipmentRepository->create([
                 'tenant_id' => $tenantId,
                 'order_id' => (int) $data['order_id'],
@@ -192,7 +193,7 @@ class ShipmentService extends BaseService implements ShipmentServiceInterface
                 'carrier' => $data['carrier'] ?? null,
                 'tracking_number' => $data['tracking_number'] ?? null,
                 'tracking_url' => $data['tracking_url'] ?? null,
-                'shipping_method_id' => $data['shipping_method_id'] ?? null,
+                'shipping_method_id' => $method,
             ]);
 
             // Stamp shipped_at if a tracking number was supplied up-front.
@@ -281,14 +282,20 @@ class ShipmentService extends BaseService implements ShipmentServiceInterface
                 ->forOrder(app(TenantContextInterface::class)->id(), $orderId);
             $parcels = array_map(fn ($p) => ['shipment_id' => $p['shipment_id'], 'quantity' => $p['quantity'],
                 'dispatched' => $p['dispatched'], 'delivered' => $p['delivered'],
-                'dispatched_at' => $p['dispatched_at']?->toIso8601String(), 'delivered_at' => $p['delivered_at']?->toIso8601String()], $assessment->parcels);
+                'dispatched_at' => $p['dispatched_at']?->toIso8601String(), 'delivered_at' => $p['delivered_at']?->toIso8601String()],
+                $assessment->isTest ? [] : $assessment->parcels);
 
-            return ['required_quantity' => $this->shipmentRepository->requiredQuantity(app(TenantContextInterface::class)->id(), $orderId),
-                'packing_complete' => $assessment->packingComplete, 'all_dispatched' => $assessment->allDispatched,
-                'all_delivered' => $assessment->allDelivered, 'is_test' => $assessment->isTest,
+            $required = $assessment->packingComplete && $assessment->parcels !== []
+                ? array_sum(array_column($assessment->parcels, 'quantity'))
+                : $this->shipmentRepository->requiredQuantity(app(TenantContextInterface::class)->id(), $orderId);
+
+            return ['required_quantity' => $required,
+                'packing_complete' => $assessment->packingComplete, 'all_dispatched' => ! $assessment->isTest && $assessment->allDispatched,
+                'all_delivered' => ! $assessment->isTest && $assessment->allDelivered, 'is_test' => $assessment->isTest,
                 'dispatched_quantity' => array_sum(array_column(array_filter($parcels, fn ($p) => $p['dispatched']), 'quantity')),
                 'delivered_quantity' => array_sum(array_column(array_filter($parcels, fn ($p) => $p['delivered']), 'quantity')),
-                'dispatched_at' => $assessment->dispatchedAt?->toIso8601String(), 'delivered_at' => $assessment->deliveredAt?->toIso8601String(),
+                'dispatched_at' => $assessment->isTest ? null : $assessment->dispatchedAt?->toIso8601String(),
+                'delivered_at' => $assessment->isTest ? null : $assessment->deliveredAt?->toIso8601String(),
                 'parcels' => $parcels];
         }, 3);
     }
@@ -338,12 +345,6 @@ class ShipmentService extends BaseService implements ShipmentServiceInterface
         $to = $shipment->status;
         if ($to === $from) {
             return;
-        }
-
-        if ($from->value < ShipmentStatus::DISPATCHED->value
-            && in_array($to, [ShipmentStatus::DISPATCHED, ShipmentStatus::IN_TRANSIT, ShipmentStatus::DELIVERED], true)) {
-            app(OrderServiceInterface::class)
-                ->prepareForDispatch((int) $shipment->tenant_id, (int) $shipment->order_id);
         }
 
         DB::afterCommit(fn () => ShipmentStatusChanged::dispatch($shipment->fresh(), $from, $to));

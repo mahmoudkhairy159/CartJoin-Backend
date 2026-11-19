@@ -6,6 +6,7 @@ use Illuminate\Support\Facades\Route;
 use Modules\Invoice\App\Http\Controllers\Tenant\CreditNoteController;
 use Modules\Invoice\App\Http\Controllers\Tenant\InvoiceController;
 use Modules\Invoice\App\Http\Controllers\Tenant\InvoiceSettingsController;
+use Modules\Invoice\App\Http\Controllers\Tenant\OrderDraftController;
 
 /*
 |--------------------------------------------------------------------------
@@ -20,6 +21,11 @@ use Modules\Invoice\App\Http\Controllers\Tenant\InvoiceSettingsController;
 */
 
 Route::prefix('v1')->name('tenant-api.')->middleware('auth:tenant-api')->group(function () {
+    Route::prefix('order-drafts')->middleware('tenantPermission:order-drafts.manage')->group(function (): void {
+        Route::get('/', [OrderDraftController::class, 'index'])->name('order-drafts.index');
+        Route::post('/', [OrderDraftController::class, 'store'])->name('order-drafts.store');
+        Route::post('/{draft}/revoke', [OrderDraftController::class, 'revoke'])->whereUuid('draft')->name('order-drafts.revoke');
+    });
     // Per-action tenantPermission is also registered in each controller's
     // constructor so checks hold no matter how the route is reached.
     Route::get('invoices/export', [InvoiceController::class, 'export'])->name('invoices.export');

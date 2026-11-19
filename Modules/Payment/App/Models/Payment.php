@@ -156,12 +156,16 @@ class Payment extends Model
         }
 
         if ($this->invoice_id !== null) {
-            return Order::query()
-                ->where('invoice_id', (int) $this->invoice_id)
+            $query = Order::query()
                 ->where('tenant_id', (int) $this->tenant_id)
-                ->orderBy('id')
-                ->get()
-                ->toBase();
+                ->where('invoice_id', (int) $this->invoice_id)
+                ->orderBy('id');
+            $allocations = $this->frozenOrderAllocations();
+            if ($allocations !== null) {
+                $query->whereIn('id', $allocations->pluck('order_id'));
+            }
+
+            return $query->get()->toBase();
         }
 
         return collect();
@@ -181,6 +185,11 @@ class Payment extends Model
         }
 
         if ($this->invoice_id !== null) {
+            $allocations = $this->frozenOrderAllocations();
+            if ($allocations !== null) {
+                return $allocations->pluck('order_id')->map(static fn ($id): int => (int) $id)->all();
+            }
+
             return Order::query()
                 ->where('invoice_id', (int) $this->invoice_id)
                 ->where('tenant_id', (int) $this->tenant_id)
@@ -191,5 +200,20 @@ class Payment extends Model
         }
 
         return [];
+    }
+
+    /** A null result means the payment predates the frozen allocation contract. */
+    public function frozenOrderAllocations(): ?Collection
+    {
+        if (($this->metadata['has_order_allocations'] ?? false) !== true) {
+            return null;
+        }
+
+        return PaymentIntentOrderAllocation::query()
+            ->where('tenant_id', (int) $this->tenant_id)
+            ->where('payment_intent_id', $this->payment_intent_id)
+            ->where('currency_id', (int) $this->currency_id)
+            ->orderBy('order_id')
+            ->get();
     }
 }

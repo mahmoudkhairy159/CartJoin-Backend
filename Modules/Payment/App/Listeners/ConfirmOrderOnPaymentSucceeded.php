@@ -43,7 +43,8 @@ class ConfirmOrderOnPaymentSucceeded
 
         /** @var Order $order */
         foreach ($orders as $order) {
-            if ($order->status === OrderStatus::CANCELLED && isset($event->payment->metadata['initial_cod_amount'])) {
+            if ($order->status === OrderStatus::CANCELLED
+                && (isset($event->payment->metadata['initial_cod_amount']) || $order->cancellation_refund_requested_at !== null)) {
                 continue;
             }
             try {

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Modules\OrderReturn\App\Http\Resources\Admin\OrderReturn;
 
 use Illuminate\Http\Resources\Json\JsonResource;
+use Modules\OrderReturn\App\Http\Resources\ReplacementOrderResource;
 use Illuminate\Support\Str;
 use Modules\OrderReturn\App\Http\Resources\Tenant\OrderReturn\ReturnItemResource;
 use Modules\OrderReturn\App\Http\Resources\Tenant\OrderReturn\ReturnShipmentResource;
@@ -99,6 +100,8 @@ class ReturnRequestResource extends JsonResource
             'reason' => $this->reason,
             'notes' => $this->notes,
             'refund_method' => $this->refund_method?->value,
+            'refund_progress' => $this->refund_progress ? strtolower($this->refund_progress->name) : null,
+            'replacement_order' => ReplacementOrderResource::forReturn($this->resource),
             'refund_method_label' => $this->refund_method?->label(),
             // Raw morph columns stay — the resolved `approved_by` below is
             // additive, not a replacement.

@@ -11,11 +11,14 @@ use Modules\Order\App\Enums\OrderStatus;
 use Modules\Order\App\Models\Order;
 use Modules\OrderReturn\App\Contracts\ReturnPolicyServiceInterface;
 use Modules\Settings\App\Contracts\TenantSettingServiceInterface;
-use Modules\Shipping\App\Enums\ShipmentStatus;
+use Modules\Shipping\App\Contracts\DeliveredOrderLinesInterface;
 
 class ReturnPolicyService implements ReturnPolicyServiceInterface
 {
-    public function __construct(private readonly TenantSettingServiceInterface $tenantSettings) {}
+    public function __construct(
+        private readonly TenantSettingServiceInterface $tenantSettings,
+        private readonly DeliveredOrderLinesInterface $deliveries,
+    ) {}
 
     public function getReturnWindowDays(int $tenantId): int
     {
@@ -23,53 +26,36 @@ class ReturnPolicyService implements ReturnPolicyServiceInterface
             ?? config('orderreturn.return_window_days', 14));
     }
 
-    /**
-     * Delivery date resolution (REQ-053-010), in order:
-     *
-     *   1. the latest `shipments.delivered_at` for the order — Shipping
-     *      stamps it on the `delivered` transition and is the most precise
-     *      signal the platform has;
-     *   2. the `order_status_history` row that moved the order to
-     *      `delivered` — covers digital goods, in-person handover, and
-     *      back-office corrections that never produced a shipment;
-     *   3. null.
-     *
-     * Null is returned rather than falling back to `placed_at`: an order that
-     * was never delivered must be rejected as undelivered, not as
-     * window-expired. Silently starting the clock at purchase would deny
-     * returns on goods still in transit.
-     */
-    public function resolveDeliveredAt(Order $order): ?CarbonInterface
+    public function deliveredLines(Order $order): array
     {
-        $shipped = DB::table('shipments')
-            ->where('order_id', $order->id)
-            ->where('tenant_id', $order->tenant_id)
-            ->where('status', ShipmentStatus::DELIVERED->value)
-            ->whereNotNull('delivered_at')
-            ->max('delivered_at');
-
-        if ($shipped) {
-            return Carbon::parse($shipped);
+        $qualified = $this->deliveries->deliveredLines((int) $order->tenant_id, (int) $order->id);
+        if ($qualified['has_manifest']) {
+            return $qualified['lines'];
         }
 
         $history = DB::table('order_status_history')
             ->where('order_id', $order->id)
             ->where('tenant_id', $order->tenant_id)
             ->where('to_status', OrderStatus::DELIVERED->value)
+            ->where(fn ($query) => $query->whereNull('is_test')->orWhere('is_test', 0))
+            ->where('created_at', '<=', now())
             ->max('created_at');
 
-        if ($history) {
-            return Carbon::parse($history);
+        if (! $history) {
+            return [];
         }
 
-        // Last resort: the order sits in `delivered` but carries neither a
-        // shipment nor a history row (seeded or imported data). Trust the
-        // status and use the row's own last update.
-        if ($order->status === OrderStatus::DELIVERED && $order->updated_at) {
-            return Carbon::parse($order->updated_at);
-        }
+        $deliveredAt = Carbon::parse($history);
 
-        return null;
+        return $order->items()->where('tenant_id', $order->tenant_id)->get(['id', 'quantity'])
+            ->mapWithKeys(fn ($item) => [(int) $item->id => [[
+                'quantity' => (int) $item->quantity, 'delivered_at' => $deliveredAt,
+            ]]])->all();
+    }
+
+    public function resolveDeliveredAt(Order $order): ?CarbonInterface
+    {
+        return collect($this->deliveredLines($order))->collapse()->max('delivered_at');
     }
 
     public function returnWindowExpiresAt(Order $order, int $tenantId): ?CarbonInterface

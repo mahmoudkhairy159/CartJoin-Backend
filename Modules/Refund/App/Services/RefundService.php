@@ -11,28 +11,37 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Collection;
 use Modules\GiftCard\App\Contracts\GiftCardServiceInterface;
+use Modules\GiftCard\App\Models\OrderGiftCardRedemption;
 use Modules\Order\App\Contracts\PaidOrderItemBasisInterface;
+use Modules\Order\App\Contracts\OrderAmendmentGuardInterface;
 use Modules\Order\App\Enums\PaymentStatusCode;
 use Modules\Order\App\Models\Order;
 use Modules\Order\App\Models\OrderItem;
 use Modules\Payment\App\Enums\GatewayKind;
 use Modules\Payment\App\Enums\PaymentGatewayProviderCode;
 use Modules\Payment\App\Models\Payment;
+use Modules\Payment\App\Models\PaymentEvent;
 use Modules\Payment\App\Models\PaymentGateway;
 use Modules\Refund\App\Contracts\RefundServiceInterface;
 use Modules\Refund\App\Enums\RefundDestination;
+use Modules\Refund\App\Enums\RefundFundingRail;
 use Modules\Refund\App\Enums\RefundStatus;
 use Modules\Refund\App\Events\RefundSucceeded;
 use Modules\Refund\App\Exceptions\InvalidRefundLineException;
 use Modules\Refund\App\Exceptions\InvalidRefundTransitionException;
 use Modules\Refund\App\Exceptions\RefundAmountExceededException;
+use Modules\Refund\App\Jobs\ReconcileRefundWork;
 use Modules\Refund\App\Models\Refund;
 use Modules\Refund\App\Models\RefundCommand;
 use Modules\Refund\App\Models\RefundEvent;
 use Modules\Refund\App\Models\RefundItem;
 use Modules\Refund\App\Models\RefundStatusHistory;
 use Modules\Refund\App\Repositories\RefundRepository;
+use Modules\Wallet\App\Contracts\WalletRefundInterface;
+use Modules\Wallet\App\Enums\OrderWalletPaymentStatus;
+use Modules\Wallet\App\Repositories\OrderWalletPaymentRepository;
 use Throwable;
 
 class RefundService implements RefundServiceInterface
@@ -82,6 +91,11 @@ class RefundService implements RefundServiceInterface
         }
 
         $orderItems = $query->get()->keyBy('id');
+        $reservedLines = RefundItem::query()->whereIn('order_item_id', $orderItemIds)
+            ->whereHas('refund', fn (Builder $refund) => $refund->where('tenant_id', $order->tenant_id)
+                ->where('order_id', $order->id)->whereIn('status', self::reservingStatuses()))
+            ->selectRaw('order_item_id, SUM(amount + tax_amount) AS gross, SUM(tax_amount) AS tax, SUM(quantity) AS qty')
+            ->groupBy('order_item_id')->get()->keyBy('order_item_id');
 
         // Every requested line must resolve to this tenant-scoped order, or
         // the whole command fails closed (BUG-005) — a foreign/missing ID
@@ -101,15 +115,18 @@ class RefundService implements RefundServiceInterface
             $orderItem = $orderItems->get((int) $line['order_item_id']);
             $itemBasis = $paidItems->get((int) $orderItem->id) ?? throw new InvalidRefundLineException;
             $paidGross = $itemBasis->paidGross;
+            $reserved = $reservedLines->get($orderItem->id);
+            $priorGross = (string) ($reserved?->gross ?? $orderItem->refunded_amount ?? '0.00');
+            $priorTax = (string) ($reserved?->tax ?? '0.00');
             $monetaryOnly = array_key_exists('quantity', $line) && (int) $line['quantity'] === 0;
-            $balance = bcsub($paidGross, (string) $orderItem->refunded_amount, 2);
+            $balance = bcsub($paidGross, $priorGross, 2);
 
             if (bccomp($balance, '0', 2) <= 0) {
                 continue;
             }
 
             $lineQuantity = (int) $orderItem->quantity;
-            $remainingQty = $lineQuantity - (int) $orderItem->refunded_qty;
+            $remainingQty = $lineQuantity - (int) ($reserved?->qty ?? $orderItem->refunded_qty);
 
             // The line still owes money but every unit is already accounted
             // for — nothing further can be released against it.
@@ -135,13 +152,15 @@ class RefundService implements RefundServiceInterface
                 continue;
             }
 
-            $lineTax = bcmul((string) $orderItem->tax_amount, (string) $lineQuantity, 4);
+            $lineTax = $paidBasis->hasExactPaidAmounts()
+                ? $itemBasis->taxAmount
+                : bcmul((string) $orderItem->tax_amount, (string) $lineQuantity, 4);
+            if ($paidBasis->hasExactPaidAmounts() && bccomp($lineTax, $paidGross, 2) > 0) {
+                $lineTax = $paidGross;
+            }
             $taxRatio = bccomp($paidGross, '0', 2) === 0
                 ? '0'
                 : bcdiv($lineTax, $paidGross, 4);
-            if ($paidBasis->hasExactPaidAmounts() && bccomp($taxRatio, '1', 4) > 0) {
-                $taxRatio = '1.0000';
-            }
 
             $result[] = [
                 'order_item' => $orderItem,
@@ -152,12 +171,59 @@ class RefundService implements RefundServiceInterface
                 'monetary_only' => $monetaryOnly,
                 'paid_tax_numerator' => $paidBasis->hasExactPaidAmounts() ? $lineTax : null,
                 'paid_tax_denominator' => $paidBasis->hasExactPaidAmounts() ? $paidGross : null,
+                'prior_gross' => $priorGross,
+                'prior_tax' => $priorTax,
             ];
 
             $totalBalance = bcadd($totalBalance, $balance, 2);
         }
 
         return ['lines' => $result, 'total_balance' => $totalBalance];
+    }
+
+    private static function reservingStatuses(): array
+    {
+        return [RefundStatus::PENDING->value, RefundStatus::MANUAL_PENDING->value, RefundStatus::SUCCEEDED->value];
+    }
+
+    private function refundableShipping(Order $order): string
+    {
+        $basis = $this->container->make(PaidOrderItemBasisInterface::class)
+            ->forOrder((int) $order->tenant_id, (int) $order->id);
+        $reserved = Refund::query()->where('tenant_id', $order->tenant_id)->where('order_id', $order->id)
+            ->whereIn('status', self::reservingStatuses())->sum('shipping_amount');
+        $remaining = bcsub($basis->paidShipping, (string) $reserved, 2);
+
+        return bccomp($remaining, '0.00', 2) > 0 ? $remaining : '0.00';
+    }
+
+    public function refundForCancellation(Order $order): void
+    {
+        if ($order->status !== \Modules\Order\App\Enums\OrderStatus::CANCELLED) {
+            throw new InvalidRefundTransitionException('Cancellation refund requires a cancelled order.');
+        }
+
+        $key = 'order-cancel:'.$order->id;
+        $existing = $this->findByIdempotencyKey($order, $key, 'order_cancellation', (int) $order->id);
+        if ($existing !== []) {
+            $this->dispatchAllocatedRefunds($existing, false);
+
+            return;
+        }
+
+        $remaining = $this->orderHeadroom($order);
+        if ($order->late_cancellation_capture_amount !== null
+            && bccomp((string) $order->late_cancellation_capture_amount, $remaining, 2) < 0) {
+            $remaining = (string) $order->late_cancellation_capture_amount;
+        }
+        if (bccomp($remaining, '0.00', 2) <= 0) {
+            return;
+        }
+
+        $lines = $order->items()->orderBy('id')->pluck('id')
+            ->map(static fn ($id): array => ['order_item_id' => (int) $id, 'quantity' => 0])->all();
+        $this->initiate($order, $lines, $remaining, reason: 'order-cancelled', idempotencyKey: $key,
+            sourceType: 'order_cancellation', sourceId: (int) $order->id);
     }
 
     /**
@@ -374,9 +440,15 @@ class RefundService implements RefundServiceInterface
             }
 
             $share = bcdiv((string) $shareCents[$index], '100', 2);
-            $tax = isset($line['paid_tax_numerator'], $line['paid_tax_denominator'])
-                ? bcdiv(bcmul($share, $line['paid_tax_numerator'], 4), $line['paid_tax_denominator'], 2)
-                : bcmul($share, $line['tax_ratio'], 2);
+            $tax = bcmul($share, $line['tax_ratio'], 2);
+            if (isset($line['paid_tax_numerator'], $line['paid_tax_denominator'])) {
+                $cumulative = bcadd($share, $line['prior_gross'] ?? '0.00', 2);
+                $targetTax = bcdiv(bcmul($cumulative, $line['paid_tax_numerator'], 4), $line['paid_tax_denominator'], 2);
+                $tax = bcsub($targetTax, $line['prior_tax'] ?? '0.00', 2);
+                if (bccomp($tax, '0.00', 2) < 0) {
+                    $tax = '0.00';
+                }
+            }
             if (isset($line['paid_tax_numerator']) && bccomp($tax, $share, 2) > 0) {
                 $tax = $share;
             }
@@ -402,13 +474,16 @@ class RefundService implements RefundServiceInterface
      * @param  list<array{order_item: OrderItem, balance: string, quantity: int, tax_ratio: string}>  $balancedLines
      * @return list<Refund>
      */
-    public function allocate(Order $order, array $balancedLines, string $amount, ?object $actor = null, ?string $reason = null, bool $isWalletDestination = false, ?RefundCommand $command = null): array
+    public function allocate(Order $order, array $balancedLines, string $amount, ?object $actor = null, ?string $reason = null, bool $isWalletDestination = false, ?RefundCommand $command = null, string $shippingBalance = '0.00'): array
     {
-        return DB::transaction(function () use ($order, $balancedLines, $amount, $actor, $reason, $isWalletDestination, $command): array {
+        return DB::transaction(function () use ($order, $balancedLines, $amount, $actor, $reason, $isWalletDestination, $command, $shippingBalance): array {
             $plan = $this->planAllocation($order, [
                 'lines' => $balancedLines,
-                'total_balance' => $this->sumLineBalances($balancedLines),
+                'total_balance' => bcadd($this->sumLineBalances($balancedLines), $shippingBalance, 2),
             ], $amount, lock: true);
+            if ($command?->source_type === 'order_quantity_reduction') {
+                $plan['legs'] = $this->assignReductionUnitsOnce($plan['legs'], $balancedLines);
+            }
 
             $refunds = [];
 
@@ -423,23 +498,25 @@ class RefundService implements RefundServiceInterface
                 // none). An unresolvable driver falls back to `pending`, the
                 // conservative side: never record money as owed out-of-band
                 // unless the driver actually said so.
-                $initialStatus = $leg['kind'] === GatewayKind::MANUAL
+                $initialStatus = $leg['rail'] === RefundFundingRail::EXTERNAL && $leg['kind'] === GatewayKind::MANUAL
                     ? RefundStatus::MANUAL_PENDING
                     : RefundStatus::PENDING;
 
                 // A Wallet-destination refund is immediately successful via the
                 // internal path (no external gateway); stamp the destination.
                 if ($isWalletDestination) {
-                    $initialStatus = RefundStatus::MANUAL_PENDING;
+                    $initialStatus = RefundStatus::PENDING;
                 }
 
                 $refund = $this->refundRepository->create([
                     'tenant_id' => (int) $order->tenant_id,
-                    'payment_id' => $payment->id,
+                    'payment_id' => $payment?->id,
                     'order_id' => $order->id,
                     'refund_command_id' => $command?->id,
                     'amount' => $leg['amount'],
-                    'currency_id' => $payment->currency_id ?? $order->currency_id,
+                    'shipping_amount' => $leg['shipping_amount'],
+                    'funding_rail' => $leg['rail'],
+                    'currency_id' => $payment?->currency_id ?? $order->currency_id,
                     'reason' => $reason,
                     'status' => $initialStatus,
                     'destination' => $isWalletDestination
@@ -519,42 +596,55 @@ class RefundService implements RefundServiceInterface
         }
 
         $paymentsQuery = $this->paymentsForOrderQuery($order)
-            ->whereIn('status', [PaymentStatusCode::PAID->value, PaymentStatusCode::PARTIAL_REFUND->value])
+            ->whereIn('status', [PaymentStatusCode::PAID->value, PaymentStatusCode::PARTIAL_REFUND->value, PaymentStatusCode::REFUNDED->value])
             ->orderBy('id');
 
         if ($lock) {
             $paymentsQuery->lockForUpdate();
         }
 
-        $payments = $paymentsQuery->get();
+        $funding = $this->fundingRails($order, $paymentsQuery->get());
+        $headroom = array_sum(array_map(fn (array $rail): int => $this->toCents($rail['capacity']), $funding));
+        $requested = $this->toCents($amount);
+        if ($requested > $headroom) {
+            throw new RefundAmountExceededException('Requested refund amount exceeds available payment headroom.',
+                $amount, bcdiv((string) $headroom, '100', 2));
+        }
+
+        // Cumulative division distributes exact minor units across the
+        // remaining original tenders without exceeding any individual cap.
+        $cumulative = 0;
+        $previous = 0;
+        $mixedTender = collect($funding)->contains(fn (array $rail): bool => $rail['rail'] !== RefundFundingRail::EXTERNAL);
 
         $remainingLines = $balances['lines'];
         $remainingAmount = $amount;
         $legs = [];
 
-        foreach ($payments as $payment) {
-            if (bccomp($remainingAmount, '0', 2) <= 0) {
-                break;
+        foreach ($funding as $rail) {
+            if ($mixedTender) {
+                $cumulative += $this->toCents($rail['capacity']);
+                $next = (int) bcdiv(bcmul((string) $requested, (string) $cumulative, 0), (string) $headroom, 0);
+                $legAmount = bcdiv((string) ($next - $previous), '100', 2);
+                $previous = $next;
+            } else {
+                $legAmount = bccomp($rail['capacity'], $remainingAmount, 2) < 0 ? $rail['capacity'] : $remainingAmount;
             }
-
-            $headroom = $this->availableHeadroom($payment);
-
-            if (bccomp($headroom, '0', 2) <= 0) {
-                continue;
-            }
-
-            $legAmount = bccomp($headroom, $remainingAmount, 2) < 0 ? $headroom : $remainingAmount;
 
             if (bccomp($legAmount, '0', 2) <= 0) {
                 continue;
             }
 
-            $items = $this->splitAllocationAcrossLines($remainingLines, $legAmount);
+            $lineBalance = $this->sumLineBalances($remainingLines);
+            $merchandise = bccomp($legAmount, $lineBalance, 2) < 0 ? $legAmount : $lineBalance;
+            $items = bccomp($merchandise, '0.00', 2) > 0 ? $this->splitAllocationAcrossLines($remainingLines, $merchandise) : [];
 
             $legs[] = [
-                'payment' => $payment,
+                'payment' => $rail['payment'],
+                'rail' => $rail['rail'],
                 'amount' => $legAmount,
-                'kind' => $this->gatewayKindFor($payment),
+                'shipping_amount' => bcsub($legAmount, $merchandise, 2),
+                'kind' => $rail['payment'] !== null ? $this->gatewayKindFor($rail['payment']) : null,
                 'items' => $items,
             ];
 
@@ -573,6 +663,78 @@ class RefundService implements RefundServiceInterface
         }
 
         return ['lines' => $remainingLines, 'legs' => $legs];
+    }
+
+    /** @return list<array{payment: ?Payment, rail: RefundFundingRail, capacity: string}> */
+    private function fundingRails(Order $order, Collection $payments): array
+    {
+        $rails = [];
+        $hasTraceableFunding = false;
+        $hasInternal = bccomp((string) ($order->wallet_total ?? '0.00'), '0.00', 2) > 0
+            || bccomp((string) ($order->gift_card_total ?? '0.00'), '0.00', 2) > 0;
+
+        foreach ($payments as $payment) {
+            if ((int) $payment->currency_id !== (int) $order->currency_id) {
+                continue;
+            }
+
+            $allocations = $payment->frozenOrderAllocations();
+            $allocation = $allocations?->firstWhere('order_id', (int) $order->id);
+            if ($allocations !== null && $allocation === null) {
+                continue;
+            }
+            $capacity = $this->availableHeadroom($payment);
+            if ($allocation !== null) {
+                $hasTraceableFunding = true;
+                $reserved = Refund::query()->where('tenant_id', $order->tenant_id)->where('order_id', $order->id)
+                    ->where('payment_id', $payment->id)->whereIn('status', self::reservingStatuses())->sum('amount');
+                $orderCapacity = bcsub($allocation->external_amount, (string) $reserved, 2);
+                if (bccomp($orderCapacity, $capacity, 2) < 0) {
+                    $capacity = $orderCapacity;
+                }
+            } elseif ($hasInternal) {
+                $singleOwner = (int) $payment->order_id === (int) $order->id || ($payment->invoice_id !== null
+                    && $payment->invoice?->orders()->where('tenant_id', $order->tenant_id)->count() === 1);
+                if (! $singleOwner) {
+                    // A legacy shared payment has no retained per-seller
+                    // tender allocation. Its exact amount needs review.
+                    continue;
+                }
+                $hasTraceableFunding = true;
+            }
+
+            if (bccomp($capacity, '0.00', 2) > 0) {
+                $rails[] = ['payment' => $payment, 'rail' => RefundFundingRail::EXTERNAL, 'capacity' => $capacity];
+            }
+        }
+
+        if (! $hasInternal || $payments->isEmpty()) {
+            return $rails;
+        }
+        $legacyRefund = Refund::query()->where('tenant_id', $order->tenant_id)->where('order_id', $order->id)
+            ->whereIn('status', self::reservingStatuses())->whereNull('funding_rail')->exists();
+        if ($legacyRefund || ! $hasTraceableFunding) {
+            throw new InvalidRefundTransitionException('Historical tender allocations require reconciliation.');
+        }
+
+        $wallet = $this->container->make(OrderWalletPaymentRepository::class)
+            ->findForOrder((int) $order->tenant_id, (int) $order->id);
+        $walletCaptured = $wallet !== null && $wallet->status === OrderWalletPaymentStatus::CAPTURED
+            && (int) $wallet->user_id === (int) $order->user_id && (int) $wallet->currency_id === (int) $order->currency_id
+            ? (string) $wallet->captured_amount : '0.00';
+        $giftCardCaptured = (string) OrderGiftCardRedemption::query()->where('tenant_id', $order->tenant_id)
+            ->where('order_id', $order->id)->where('currency_id', $order->currency_id)->sum('amount_used');
+
+        foreach ([RefundFundingRail::WALLET->value => $walletCaptured, RefundFundingRail::GIFT_CARD->value => $giftCardCaptured] as $rail => $captured) {
+            $reserved = Refund::query()->where('tenant_id', $order->tenant_id)->where('order_id', $order->id)
+                ->where('funding_rail', $rail)->whereIn('status', self::reservingStatuses())->sum('amount');
+            $capacity = bcsub($captured, (string) $reserved, 2);
+            if (bccomp($capacity, '0.00', 2) > 0) {
+                $rails[] = ['payment' => null, 'rail' => RefundFundingRail::from($rail), 'capacity' => $capacity];
+            }
+        }
+
+        return $rails;
     }
 
     /**
@@ -613,12 +775,14 @@ class RefundService implements RefundServiceInterface
     {
         $consumedByOrderItem = [];
         $consumedQtyByOrderItem = [];
+        $taxByOrderItem = [];
 
         foreach ($allocatedItems as $item) {
             $share = bcadd($item['amount'], $item['tax_amount'], 2);
             $id = $item['order_item_id'];
             $consumedByOrderItem[$id] = bcadd($consumedByOrderItem[$id] ?? '0.00', $share, 2);
             $consumedQtyByOrderItem[$id] = ($consumedQtyByOrderItem[$id] ?? 0) + $item['quantity'];
+            $taxByOrderItem[$id] = bcadd($taxByOrderItem[$id] ?? '0.00', $item['tax_amount'], 2);
         }
 
         $result = [];
@@ -632,6 +796,8 @@ class RefundService implements RefundServiceInterface
                 // Quantity must shrink with the balance, or a later leg could
                 // re-claim units an earlier leg already recorded.
                 $line['quantity'] = max(0, $line['quantity'] - ($consumedQtyByOrderItem[$id] ?? 0));
+                $line['prior_gross'] = bcadd($line['prior_gross'] ?? '0.00', $consumedByOrderItem[$id] ?? '0.00', 2);
+                $line['prior_tax'] = bcadd($line['prior_tax'] ?? '0.00', $taxByOrderItem[$id] ?? '0.00', 2);
                 $result[] = $line;
             }
         }
@@ -655,8 +821,8 @@ class RefundService implements RefundServiceInterface
                 ->kind;
         } catch (Throwable $e) {
             Log::warning('Refund could not resolve a payment gateway driver.', [
-                'payment_id' => $payment->id,
-                'provider' => $payment->provider->value,
+                'payment_id' => $payment?->id,
+                'provider' => $payment?->provider->value ?? strtolower($leg['rail']->name),
                 'error' => $e->getMessage(),
             ]);
 
@@ -746,19 +912,30 @@ class RefundService implements RefundServiceInterface
         // that committed allocation and then died before process() would
         // return stranded PENDING rows and never call the gateway.
         if ($idempotencyKey !== null) {
-            $existing = $this->findByIdempotencyKey((int) $order->tenant_id, $idempotencyKey);
+            $existing = $this->findByIdempotencyKey($order, $idempotencyKey, $sourceType, $sourceId);
 
             if ($existing !== []) {
                 return $this->dispatchAllocatedRefunds($existing, $isWalletDestination);
             }
         }
 
-        $this->validateAmount($order, $amount);
+        $includeShipping = $sourceType === 'order_cancellation'
+            && $sourceId === (int) $order->id
+            && $order->status === \Modules\Order\App\Enums\OrderStatus::CANCELLED;
 
         // Allocation + persistence happen inside one transaction, which
         // closes before any external gateway call (REQ-052-009).
         try {
-            $refunds = DB::transaction(function () use ($order, $lines, $amount, $actor, $reason, $isWalletDestination, $idempotencyKey, $sourceType, $sourceId): array {
+            $refunds = DB::transaction(function () use ($order, $lines, $amount, $actor, $reason, $isWalletDestination, $idempotencyKey, $sourceType, $sourceId, $includeShipping): array {
+                DB::table('tenants')->where('id', $order->tenant_id)->lockForUpdate()->first();
+                $order = Order::query()->where('tenant_id', $order->tenant_id)->lockForUpdate()->findOrFail($order->id);
+                $guard = $this->container->make(OrderAmendmentGuardInterface::class);
+                $blocked = $sourceType === 'order_quantity_reduction'
+                    ? ! $guard->matchesPendingQuantityReduction((int) $order->tenant_id, (int) $order->id, (int) $sourceId)
+                    : $guard->hasPendingQuantityReduction((int) $order->tenant_id, (int) $order->id);
+                if ($blocked) {
+                    throw new InvalidRefundTransitionException(__('order::amendments.not-editable'));
+                }
                 $command = RefundCommand::create([
                     'tenant_id' => (int) $order->tenant_id,
                     'order_id' => $order->id,
@@ -770,15 +947,18 @@ class RefundService implements RefundServiceInterface
                 ]);
 
                 $balances = $this->refundableBalanceForLines($order, $lines, lockForUpdate: true);
+                $shippingBalance = $includeShipping ? $this->refundableShipping($order) : '0.00';
+                $available = bcadd($balances['total_balance'], $shippingBalance, 2);
 
-                if (bccomp($amount, $balances['total_balance'], 2) > 0) {
+                if (bccomp($amount, $available, 2) > 0) {
                     throw new RefundAmountExceededException(
                         requested: $amount,
-                        available: $balances['total_balance'],
+                        available: $available,
                     );
                 }
 
-                $refunds = $this->allocate($order, $balances['lines'], $amount, $actor, $reason, isWalletDestination: $isWalletDestination, command: $command);
+                $refunds = $this->allocate($order, $balances['lines'], $amount, $actor, $reason,
+                    isWalletDestination: $isWalletDestination, command: $command, shippingBalance: $shippingBalance);
 
                 // A positive, validated amount must always produce at least one
                 // persisted leg — an empty plan can never be reported as a
@@ -798,7 +978,7 @@ class RefundService implements RefundServiceInterface
             // PENDING rows as if the refund were finished while the gateway
             // was never called.
             if ($idempotencyKey !== null && $this->isDuplicateKeyViolation($e)) {
-                $existing = $this->findByIdempotencyKey((int) $order->tenant_id, $idempotencyKey);
+                $existing = $this->findByIdempotencyKey($order, $idempotencyKey, $sourceType, $sourceId);
 
                 if ($existing !== []) {
                     $refunds = $existing;
@@ -811,6 +991,22 @@ class RefundService implements RefundServiceInterface
         }
 
         return $this->dispatchAllocatedRefunds($refunds, $isWalletDestination);
+    }
+
+    private function assignReductionUnitsOnce(array $legs, array $lines): array
+    {
+        $units = array_column(array_map(fn (array $line): array => [
+            'id' => (int) $line['order_item']->id, 'quantity' => $line['quantity'],
+        ], $lines), 'quantity', 'id');
+        for ($index = count($legs) - 1; $index >= 0; --$index) {
+            foreach ($legs[$index]['items'] as &$item) {
+                $item['quantity'] = $units[$item['order_item_id']] ?? 0;
+                unset($units[$item['order_item_id']]);
+            }
+            unset($item);
+        }
+
+        return $legs;
     }
 
     /**
@@ -846,13 +1042,23 @@ class RefundService implements RefundServiceInterface
     /**
      * @return list<Refund>
      */
-    protected function findByIdempotencyKey(int $tenantId, string $idempotencyKey): array
+    protected function findByIdempotencyKey(Order $order, string $idempotencyKey, ?string $sourceType, ?int $sourceId): array
     {
-        $command = RefundCommand::where('tenant_id', $tenantId)
+        $command = RefundCommand::where('tenant_id', $order->tenant_id)
             ->where('idempotency_key', $idempotencyKey)
             ->first();
+        if ($command === null) {
+            return [];
+        }
+        $legacyCancellation = $sourceType === 'order_cancellation' && $command->source_type === null
+            && $idempotencyKey === 'order-cancel:'.$order->id;
+        $storedSourceId = $command->source_id === null ? null : (int) $command->source_id;
+        if ((int) $command->order_id !== (int) $order->id
+            || (! $legacyCancellation && ($command->source_type !== $sourceType || $storedSourceId !== $sourceId))) {
+            throw new InvalidRefundTransitionException('This refund command key is already in use.');
+        }
 
-        return $command === null ? [] : $command->refunds()->get()->all();
+        return $command->refunds()->where('tenant_id', $order->tenant_id)->where('order_id', $order->id)->get()->all();
     }
 
     private function isDuplicateKeyViolation(QueryException $e): bool
@@ -865,6 +1071,11 @@ class RefundService implements RefundServiceInterface
 
     public function process(Refund $refund): Refund
     {
+        if ($refund->funding_rail !== null && ($refund->funding_rail !== RefundFundingRail::EXTERNAL
+            || $refund->destination === RefundDestination::WALLET)) {
+            return $this->settleAllocatedInternalRefund($refund);
+        }
+
         // Manual legs are already committed manual_pending by allocate() and
         // wait on a human settle() — there is nothing to dispatch and nothing
         // that may move their status here.
@@ -938,6 +1149,30 @@ class RefundService implements RefundServiceInterface
             return $refund;
         }
 
+        $claimed = DB::transaction(function () use ($refund, $payment): bool {
+            DB::table('tenants')->where('id', $refund->tenant_id)->lockForUpdate()->first();
+            Payment::query()->where('tenant_id', $refund->tenant_id)->whereKey($payment->id)->lockForUpdate()->firstOrFail();
+            $locked = Refund::query()->where('tenant_id', $refund->tenant_id)->lockForUpdate()->findOrFail($refund->id);
+            if ($locked->status !== RefundStatus::PENDING || $locked->provider_refund_id !== null
+                || $locked->dispatch_started_at !== null) {
+                return false;
+            }
+
+            $unidentified = Refund::query()->where('tenant_id', $refund->tenant_id)->where('payment_id', $payment->id)
+                ->where('id', '!=', $refund->id)->where('status', RefundStatus::PENDING)
+                ->whereNotNull('dispatch_started_at')->whereNull('provider_refund_id')->exists();
+            if ($unidentified) {
+                return false;
+            }
+
+            $locked->update(['dispatch_started_at' => now()]);
+
+            return true;
+        }, 3);
+        if (! $claimed) {
+            return $refund->fresh();
+        }
+
         $idempotencyKey = "refund-{$refund->id}";
 
         try {
@@ -948,10 +1183,17 @@ class RefundService implements RefundServiceInterface
                 $idempotencyKey,
             );
 
-            if ($result->providerRefundReference !== null) {
+            if ($result->providerRefundReference !== null && $result->providerRefundReference !== '') {
                 $this->refundRepository->update([
                     'provider_refund_id' => $result->providerRefundReference,
                 ], $refund->id);
+                // The exact callback can arrive before the provider publishes
+                // the refund reference in its synchronous response.
+                PaymentEvent::query()->where('tenant_id', $payment->tenant_id)->where('provider', $payment->provider->value)
+                    ->where('provider_event_id', $result->providerRefundReference)
+                    ->where('payload->_cartjoin_reconciliation', 'refund_leg_unverified')
+                    ->where('payload->_cartjoin_payment_id', (int) $payment->id)
+                    ->update(['processed' => 0, 'processed_at' => null]);
             }
 
             $this->writeEvent($refund, 'refund.dispatched', [
@@ -959,6 +1201,9 @@ class RefundService implements RefundServiceInterface
                 'provider_refund_reference' => $result->providerRefundReference,
                 'driver_status' => $result->status,
             ]);
+            if (! $result->successful && $result->status === 'failed') {
+                return $this->markFailed($refund, 'The gateway rejected the refund request.');
+            }
         } catch (Throwable $e) {
             // The gateway call may have already moved money before this
             // exception surfaced (timeout, dropped ack, …) — REQ-052-009's
@@ -984,6 +1229,7 @@ class RefundService implements RefundServiceInterface
     public function settle(Refund $refund, object $actor, ?string $comment = null): Refund
     {
         return DB::transaction(function () use ($refund, $actor, $comment): Refund {
+            $this->lockFinanceScope($refund);
             /** @var Refund|null $locked */
             $locked = Refund::where('id', $refund->id)->lockForUpdate()->first();
 
@@ -998,6 +1244,7 @@ class RefundService implements RefundServiceInterface
 
             $this->refundRepository->update([
                 'status' => RefundStatus::SUCCEEDED,
+                'funding_rail' => $locked->funding_rail ?? RefundFundingRail::EXTERNAL,
                 'settled_at' => now(),
                 'settled_by_type' => $actor->getMorphClass(),
                 'settled_by_id' => $actor->getKey(),
@@ -1012,8 +1259,7 @@ class RefundService implements RefundServiceInterface
             ]);
 
             $this->syncCaches($settled->order);
-            $this->attemptCommissionClawback($settled);
-            RefundSucceeded::dispatch($settled);
+            $this->requestSettledEffects($settled);
 
             return $settled;
         });
@@ -1065,6 +1311,7 @@ class RefundService implements RefundServiceInterface
     public function markSucceeded(Refund $refund, ?string $providerRefundId = null, ?object $actor = null): Refund
     {
         return DB::transaction(function () use ($refund, $providerRefundId, $actor): Refund {
+            $this->lockFinanceScope($refund);
             /** @var Refund|null $locked */
             $locked = Refund::where('id', $refund->id)->lockForUpdate()->first();
 
@@ -1074,7 +1321,8 @@ class RefundService implements RefundServiceInterface
 
             $this->writeHistory($locked, RefundStatus::PENDING, RefundStatus::SUCCEEDED, $actor, 'Confirmed by payment webhook.');
 
-            $update = ['status' => RefundStatus::SUCCEEDED, 'settled_at' => now()];
+            $update = ['status' => RefundStatus::SUCCEEDED, 'settled_at' => now(),
+                'funding_rail' => $locked->funding_rail ?? RefundFundingRail::EXTERNAL];
 
             if ($providerRefundId !== null) {
                 $update['provider_refund_id'] = $providerRefundId;
@@ -1089,14 +1337,7 @@ class RefundService implements RefundServiceInterface
             ]);
 
             $this->syncCaches($succeeded->order);
-            $this->attemptCommissionClawback($succeeded);
-            app(GiftCardServiceInterface::class)->restoreRefund((int) $succeeded->tenant_id, (int) $succeeded->order_id, (int) $succeeded->id, (string) $succeeded->amount);
-
-            // Publish a producer-owned integration event after this financial
-            // commit. Loyalty (and future modules) consume it via queued
-            // listeners to restore redemption value + reverse earned points.
-            // dispatch() defers queued listeners until the surrounding commit.
-            RefundSucceeded::dispatch($succeeded);
+            $this->requestSettledEffects($succeeded);
 
             return $succeeded;
         });
@@ -1112,6 +1353,10 @@ class RefundService implements RefundServiceInterface
      */
     public function settleWalletDestination(Refund $refund): Refund
     {
+        if ($refund->funding_rail !== null) {
+            return $this->settleAllocatedInternalRefund($refund);
+        }
+
         return DB::transaction(function () use ($refund): Refund {
             /** @var Refund|null $locked */
             $locked = Refund::where('id', $refund->id)->lockForUpdate()->first();
@@ -1136,8 +1381,7 @@ class RefundService implements RefundServiceInterface
             $this->writeEvent($succeeded, 'refund.succeeded', ['destination' => 'wallet']);
             $this->syncCaches($succeeded->order);
 
-            // dispatch() defers queued listeners until the surrounding commit.
-            RefundSucceeded::dispatch($succeeded);
+            $this->requestSettledEffects($succeeded);
 
             return $succeeded;
         });
@@ -1146,6 +1390,7 @@ class RefundService implements RefundServiceInterface
     public function markFailed(Refund $refund, ?string $failureReason = null, ?object $actor = null): Refund
     {
         return DB::transaction(function () use ($refund, $failureReason, $actor): Refund {
+            $this->lockFinanceScope($refund);
             /** @var Refund|null $locked */
             $locked = Refund::where('id', $refund->id)->lockForUpdate()->first();
 
@@ -1170,6 +1415,95 @@ class RefundService implements RefundServiceInterface
 
             return $failed;
         });
+    }
+
+    private function settleAllocatedInternalRefund(Refund $refund): Refund
+    {
+        return DB::transaction(function () use ($refund): Refund {
+            $this->lockFinanceScope($refund);
+            $locked = Refund::query()->where('tenant_id', $refund->tenant_id)->lockForUpdate()->findOrFail($refund->id);
+            if ($locked->status !== RefundStatus::PENDING) {
+                return $locked;
+            }
+
+            $order = $locked->order;
+            if ($locked->funding_rail === RefundFundingRail::WALLET || $locked->destination === RefundDestination::WALLET) {
+                $this->container->make(WalletRefundInterface::class)->settleAllocatedRefund(
+                    (int) $locked->tenant_id,
+                    (int) $order->id,
+                    (int) $order->user_id,
+                    (int) $locked->currency_id,
+                    (int) $locked->id,
+                    (string) $locked->amount,
+                    $locked->funding_rail === RefundFundingRail::WALLET,
+                );
+            } elseif ($locked->funding_rail === RefundFundingRail::GIFT_CARD) {
+                $cards = OrderGiftCardRedemption::query()->where('tenant_id', $locked->tenant_id)->where('order_id', $order->id)
+                    ->where('currency_id', $locked->currency_id)->orderBy('id')->lockForUpdate()->get();
+                $remaining = (string) $locked->amount;
+                $giftCards = $this->container->make(GiftCardServiceInterface::class);
+                foreach ($cards as $card) {
+                    $headroom = bcsub((string) $card->amount_used, (string) $card->restored_amount, 2);
+                    if (bccomp($headroom, '0.00', 2) <= 0 || bccomp($remaining, '0.00', 2) <= 0) {
+                        continue;
+                    }
+                    $amount = bccomp($headroom, $remaining, 2) < 0 ? $headroom : $remaining;
+                    $giftCards->restore((int) $locked->tenant_id, (int) $card->id, $amount, "refund:{$locked->id}:{$card->id}");
+                    $remaining = bcsub($remaining, $amount, 2);
+                }
+                if (bccomp($remaining, '0.00', 2) !== 0) {
+                    throw new \DomainException('Gift card ledger cannot settle the allocated refund.');
+                }
+            } else {
+                throw new InvalidRefundTransitionException('This refund cannot settle internally.');
+            }
+
+            return $this->markSucceeded($locked);
+        }, 3);
+    }
+
+    private function lockFinanceScope(Refund $refund): void
+    {
+        DB::table('tenants')->where('id', $refund->tenant_id)->lockForUpdate()->first();
+    }
+
+    private function requestSettledEffects(Refund $refund): void
+    {
+        $refund->update(['effects_requested_at' => now()]);
+        ReconcileRefundWork::dispatch((int) $refund->tenant_id, (int) $refund->id)->afterCommit();
+    }
+
+    public function publishSettledEffects(Refund $refund): void
+    {
+        $refund = Refund::query()->where('tenant_id', $refund->tenant_id)->findOrFail($refund->id);
+        if ($refund->status !== RefundStatus::SUCCEEDED || $refund->effects_requested_at === null
+            || $refund->effects_published_at !== null) {
+            return;
+        }
+
+        RefundSucceeded::dispatch($refund);
+        $this->attemptCommissionClawback($refund);
+        $refund->update(['effects_published_at' => now()]);
+    }
+
+    public function permitsSourceAbandonment(int $tenantId, int $orderId, string $sourceType, int $sourceId): bool
+    {
+        $commands = RefundCommand::query()->where('tenant_id', $tenantId)->where('order_id', $orderId)
+            ->where('source_type', $sourceType)->where('source_id', $sourceId)->get()->modelKeys();
+        $refunds = Refund::query()->where('tenant_id', $tenantId)->where('order_id', $orderId)
+            ->whereIn('refund_command_id', $commands)->get();
+
+        foreach ($refunds as $refund) {
+            if ($refund->status !== RefundStatus::FAILED) {
+                return false;
+            }
+            if ($refund->dispatch_started_at !== null && ! RefundEvent::query()->where('tenant_id', $tenantId)
+                ->where('refund_id', $refund->id)->where('event_type', 'refund.failed')->exists()) {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     public function validateAmount(Order $order, string $amount): void
@@ -1210,13 +1544,13 @@ class RefundService implements RefundServiceInterface
     private function totalHeadroom(Order $order): string
     {
         $payments = $this->paymentsForOrderQuery($order)
-            ->whereIn('status', [PaymentStatusCode::PAID->value, PaymentStatusCode::PARTIAL_REFUND->value])
+            ->whereIn('status', [PaymentStatusCode::PAID->value, PaymentStatusCode::PARTIAL_REFUND->value, PaymentStatusCode::REFUNDED->value])
             ->get();
 
         $total = '0.00';
 
-        foreach ($payments as $payment) {
-            $total = bcadd($total, $this->availableHeadroom($payment), 2);
+        foreach ($this->fundingRails($order, $payments) as $rail) {
+            $total = bcadd($total, $rail['capacity'], 2);
         }
 
         return $total;

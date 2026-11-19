@@ -108,6 +108,7 @@ final class DiscoveryRepository extends BaseRepository
     public function purchases(int $userId, int $page): LengthAwarePaginator
     {
         return DB::table('orders as o')->leftJoin('currencies as c', 'c.id', '=', 'o.currency_id')
+            ->whereNull('o.replacement_for_return_id')
             ->where('o.user_id', $userId)->where('o.is_guest_checkout', 0)
             ->select(['o.id', 'o.tenant_id', 'o.order_number', 'o.status', 'o.payment_status', 'o.shipping_status', 'o.payable_total', 'o.placed_at', 'c.code as currency'])
             ->orderByDesc('o.id')->paginate(20, ['*'], 'page', $page);

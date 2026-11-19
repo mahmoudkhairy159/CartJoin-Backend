@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Modules\Order\App\Http\Resources\Tenant\Order;
 
 use Illuminate\Http\Resources\Json\JsonResource;
+use Modules\Order\App\Contracts\EffectiveShippingAddressInterface;
 use Illuminate\Support\Facades\Auth;
 use Modules\Order\App\Contracts\OrderServiceInterface;
 
@@ -52,6 +53,8 @@ class OrderResource extends JsonResource
             ]),
             'items' => $this->whenLoaded('items', fn () => OrderItemResource::collection($this->items)),
             'addresses' => $this->whenLoaded('addresses', fn () => OrderAddressResource::collection($this->addresses)),
+            'effective_shipping_address' => $this->whenLoaded('addresses', fn () => app(EffectiveShippingAddressInterface::class)
+                ->forOrder((int) $this->tenant_id, (int) $this->id)),
             'status_history' => $this->whenLoaded('statusHistory'),
             // The legacy orders.notes column shadows the eager-loaded notes relation.
             'notes' => $this->when(

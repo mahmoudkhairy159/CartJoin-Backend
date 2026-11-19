@@ -312,12 +312,15 @@ class PaymobGateway implements PaymentGatewayInterface
 
         // Paymob's transaction callback carries outcome as boolean flags on
         // `obj`, not a synthetic top-level event-type string (BUG-003).
-        $success = (bool) ($obj['success'] ?? false);
-        $pending = (bool) ($obj['pending'] ?? false);
-        $isRefunded = (bool) ($obj['is_refunded'] ?? false);
-        $isVoided = (bool) ($obj['is_voided'] ?? false);
+        $success = filter_var($obj['success'] ?? false, FILTER_VALIDATE_BOOLEAN);
+        $pending = filter_var($obj['pending'] ?? false, FILTER_VALIDATE_BOOLEAN);
+        $isRefunded = filter_var($obj['is_refunded'] ?? false, FILTER_VALIDATE_BOOLEAN);
+        $isVoided = filter_var($obj['is_voided'] ?? false, FILTER_VALIDATE_BOOLEAN);
+        $hasParent = filter_var($obj['has_parent_transaction'] ?? false, FILTER_VALIDATE_BOOLEAN);
 
         $status = match (true) {
+            $isRefunded && $pending => 'unknown',
+            $isRefunded && ! $success => 'failed',
             $isRefunded => 'refunded',
             $isVoided => 'cancelled',
             $success && ! $pending => 'succeeded',
@@ -327,15 +330,16 @@ class PaymobGateway implements PaymentGatewayInterface
 
         $eventType = match ($status) {
             'succeeded' => 'payment.succeeded',
-            'failed' => 'payment.failed',
+            'failed' => $isRefunded ? 'refund.failed' : 'payment.failed',
             'refunded' => 'payment.refunded',
             'cancelled' => 'payment.cancelled',
-            default => 'payment.unknown',
+            default => $isRefunded ? 'refund.pending' : 'payment.unknown',
         };
 
         // Paymob reports money in integer cents; the platform stores decimals.
-        $refundedAmount = ($status === 'refunded' && isset($obj['amount_cents']))
-            ? bcdiv((string) $obj['amount_cents'], '100', 2)
+        $cents = $obj['amount_cents'] ?? null;
+        $amount = (is_int($cents) || (is_string($cents) && ctype_digit($cents))) && $cents >= 0
+            ? bcdiv((string) $cents, '100', 2)
             : null;
 
         // The callback has no separate envelope/event ID — the transaction
@@ -347,7 +351,13 @@ class PaymobGateway implements PaymentGatewayInterface
             'provider_event_id' => $transactionId,
             'provider_transaction_id' => $transactionId !== '' ? $transactionId : null,
             'provider_intent_id' => isset($obj['order']['id']) ? (string) $obj['order']['id'] : null,
-            'refunded_amount' => $refundedAmount,
+            // The original payment may also be marked refunded. Only a child
+            // transaction can identify a specific refund on that payment.
+            'provider_refund_id' => $isRefunded && $hasParent && $transactionId !== ''
+                ? $transactionId : null,
+            'amount' => $amount,
+            'currency' => is_string($obj['currency'] ?? null) ? strtoupper($obj['currency']) : null,
+            'refunded_amount' => $status === 'refunded' ? $amount : null,
             'status' => $status,
         ];
     }

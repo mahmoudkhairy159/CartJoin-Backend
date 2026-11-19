@@ -9,6 +9,7 @@ use Modules\Invoice\App\Contracts\InvoiceServiceInterface;
 use Modules\Invoice\App\Enums\InvoiceStatus;
 use Modules\Invoice\App\Exceptions\InvalidInvoiceTransitionException;
 use Modules\Invoice\Tests\Feature\Concerns\BuildsInvoiceFixtures;
+use Modules\Order\App\Enums\OrderStatus;
 use Tests\TestCase;
 
 /**
@@ -62,6 +63,7 @@ class InvoiceImmutabilityTest extends TestCase
 
         $this->assertSame(InvoiceStatus::ISSUED, $invoice->status);
         $originalNumber = $invoice->invoice_number;
+        $order->forceFill(['status' => OrderStatus::CANCELLED])->save();
 
         $cancelled = $this->invoices->cancel($invoice->fresh(), 'duplicate order');
 
@@ -76,6 +78,7 @@ class InvoiceImmutabilityTest extends TestCase
         $invoice = $this->invoices->issueForOrders([$order->fresh()], (int) $order->user_id, 'idem-immut-003');
 
         $originalGrandTotal = (string) $invoice->grand_total;
+        $order->forceFill(['status' => OrderStatus::CANCELLED])->save();
 
         $cancelled = $this->invoices->cancel($invoice->fresh(), 'test');
 

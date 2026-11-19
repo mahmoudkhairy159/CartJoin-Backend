@@ -13,10 +13,12 @@ use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\ValidationException;
+use Modules\Order\App\Contracts\OrderAmendmentGuardInterface;
 use Modules\Order\App\Enums\OrderStatus;
 use Modules\Order\App\Enums\PaymentStatus;
 use Modules\Order\App\Models\Order;
 use Modules\Shipping\App\Contracts\CarrierBookingEvidenceInterface;
+use Modules\Shipping\App\Contracts\CarrierLiveBookingReadInterface;
 use Modules\Shipping\App\Contracts\CarrierBookingProvenanceInterface;
 use Modules\Shipping\App\Contracts\FulfillmentAssessmentRepositoryInterface;
 use Modules\Shipping\App\Contracts\FulfillmentAssessmentServiceInterface;
@@ -174,8 +176,10 @@ final class PackingManifestService implements PackingManifestServiceInterface
             if (! $parcel || $parcel->voided_at !== null || $parcel->vendor_id !== $order->vendor_id) {
                 throw new ModelNotFoundException;
             }
+            $physical = $this->container->make(FulfillmentAssessmentServiceInterface::class);
+            $current = $physical->forOrder($context->tenantId, $orderId);
             if (! $this->eligibleOrder($context, $order) || $manifest?->status !== PackingManifestState::SEALED
-                || $manifest->sealed_revision !== $manifest->revision || $this->readiness($order, $items, $parcels, $snapshot['allocations']) !== []) {
+                || $manifest->sealed_revision !== $manifest->revision || ! $current->packingComplete) {
                 $this->invalid('manifest', 'incomplete');
             }
             $orderedAt = $order->placed_at ?? $order->created_at;
@@ -196,7 +200,7 @@ final class PackingManifestService implements PackingManifestServiceInterface
                 'source_key' => $key, 'payload_hash' => $hash, 'status' => $data['physical_status'], 'is_test' => $data['is_test'],
                 'actor_type' => FulfillmentActorType::TENANT, 'actor_id' => $context->actorId,
                 'explanation' => $data['message'], 'occurred_at' => $time, 'recorded_at' => now()]);
-            $assessment = $this->container->make(FulfillmentAssessmentServiceInterface::class)->forOrder($context->tenantId, $orderId);
+            $assessment = $physical->forOrder($context->tenantId, $orderId);
             if ($assessment->blockers !== []) {
                 throw ValidationException::withMessages(['physical_status' => __('shipping::app.fulfillment.errors.physical_conflict')]);
             }
@@ -272,7 +276,7 @@ final class PackingManifestService implements PackingManifestServiceInterface
             }
             $sealed = $manifest?->status === PackingManifestState::SEALED;
             if ($action === PackingManifestAction::REOPENED) {
-                if (! $sealed || $this->hasHandoff($parcels)) {
+                if (! $sealed || $this->hasHandoff($parcels) || $this->hasLiveBooking($parcels)) {
                     $this->invalid('manifest', 'reopen');
                 }
             } elseif ($sealed) {
@@ -384,7 +388,11 @@ final class PackingManifestService implements PackingManifestServiceInterface
 
     private function eligibleOrder(FulfillmentContext $context, Order $order): bool
     {
-        if ($order->settlement_review_at !== null || in_array($order->payment_status, [PaymentStatus::FAILED, PaymentStatus::REFUNDED], true)) {
+        if ($order->settlement_review_at !== null
+            || in_array($order->payment_status, [PaymentStatus::FAILED, PaymentStatus::REFUNDED], true)
+            || $this->container->make(OrderAmendmentGuardInterface::class)->hasPendingQuantityReduction(
+                (int) $order->tenant_id, (int) $order->id,
+            )) {
             return false;
         }
 
@@ -487,7 +495,8 @@ final class PackingManifestService implements PackingManifestServiceInterface
         $parcels = $this->repository->parcels($order);
         $snapshot = $this->snapshot($order, $items, $parcels, $this->repository->allocations($order));
         $ready = $this->readiness($order, $items, $parcels, $snapshot['allocations']);
-        $write = $this->canWrite($context, $actor) && $this->eligibleOrder($context, $order);
+        $eligibleOrder = $this->eligibleOrder($context, $order);
+        $write = $this->canWrite($context, $actor) && $eligibleOrder;
         $sealed = $manifest?->status === PackingManifestState::SEALED;
         $legacy = $context->type === FulfillmentActorType::VENDOR && $this->hasHandoff($parcels);
         $events = $this->repository->events($order);
@@ -500,16 +509,16 @@ final class PackingManifestService implements PackingManifestServiceInterface
             'retry_receipts' => $context->type === FulfillmentActorType::VENDOR ? [] : $this->repository->retryHistory($order),
             'readiness_errors' => $ready, 'complete' => $ready === [],
             'readiness_error_codes' => $ready === [] ? [] : ['incomplete'],
-            'order_ready' => $this->eligibleOrder($context, $order),
-            'order_blocked_code' => $this->eligibleOrder($context, $order) ? null : 'order_state',
-            'order_blocked_reason' => $this->eligibleOrder($context, $order) ? null : __('shipping::app.fulfillment.errors.order_state'),
-            'can_retry_fulfillment' => $context->type === FulfillmentActorType::TENANT && $actor->hasPermission('shipments.retry-fulfillment') && $sealed && $this->eligibleOrder($context, $order),
-            'can_confirm_physical' => $context->type === FulfillmentActorType::TENANT && $actor->hasPermission('shipments.confirm-physical') && $sealed && $this->eligibleOrder($context, $order),
+            'order_ready' => $eligibleOrder,
+            'order_blocked_code' => $eligibleOrder ? null : 'order_state',
+            'order_blocked_reason' => $eligibleOrder ? null : __('shipping::app.fulfillment.errors.order_state'),
+            'can_retry_fulfillment' => $context->type === FulfillmentActorType::TENANT && $actor->hasPermission('shipments.retry-fulfillment') && $sealed && $eligibleOrder,
+            'can_confirm_physical' => $context->type === FulfillmentActorType::TENANT && $actor->hasPermission('shipments.confirm-physical') && $sealed && $eligibleOrder,
             'can_save' => $write && ! $sealed && ! $legacy,
             'can_seal' => $write && ! $sealed && ! $legacy && $ready === [],
-            'can_reopen' => $write && $sealed && ! $this->hasHandoff($parcels),
+            'can_reopen' => $write && $sealed && ! $this->hasHandoff($parcels) && ! $this->hasLiveBooking($parcels),
             'can_void' => $write && ! $sealed && $this->canVoidAny($parcels),
-            'can_create_parcel' => ! $sealed && $this->eligibleOrder($context, $order)
+            'can_create_parcel' => ! $sealed && $eligibleOrder
                 && in_array($order->status, [OrderStatus::CONFIRMED, OrderStatus::PROCESSING], true)
                 && match ($context->type) {
                     FulfillmentActorType::TENANT => $actor->hasPermission('shipments.create'),
@@ -541,7 +550,7 @@ final class PackingManifestService implements PackingManifestServiceInterface
                 'delivered_quantity' => array_sum(array_column(array_filter($parcels, fn ($p) => $p['delivered']), 'quantity')),
                 'dispatched_at' => $assessment->dispatchedAt?->toIso8601String(), 'delivered_at' => $assessment->deliveredAt?->toIso8601String(),
                 'blockers' => $assessment->blockers, 'parcels' => $parcels,
-                'automatic_updates_enabled' => (bool) config('shipping.auto_fulfillment_enabled', false),
+                'automatic_updates_enabled' => FulfillmentRollout::automaticFor((int) $order->tenant_id),
                 'projection' => $this->repository->projection($order)];
         }, 3);
     }
@@ -556,6 +565,13 @@ final class PackingManifestService implements PackingManifestServiceInterface
         return $parcels->contains(fn ($parcel) => $parcel->voided_at === null
             && ! $this->hasHandoff(collect([$parcel]))
             && ! $bookings->hasBooking((int) $parcel->tenant_id, (int) $parcel->id));
+    }
+
+    private function hasLiveBooking(Collection $parcels): bool
+    {
+        return $this->container->bound(CarrierLiveBookingReadInterface::class)
+            && $parcels->contains(fn ($parcel): bool => $this->container->make(CarrierLiveBookingReadInterface::class)
+                ->forShipment((int) $parcel->tenant_id, (int) $parcel->id));
     }
 
     private function event(ShipmentFulfillmentEvent $event): array

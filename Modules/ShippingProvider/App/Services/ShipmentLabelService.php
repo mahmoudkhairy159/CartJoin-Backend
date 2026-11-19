@@ -11,6 +11,7 @@ use Illuminate\Validation\ValidationException;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
 use Modules\BaseModule\App\Services\BaseService;
 use Modules\Order\App\Enums\OrderStatus;
+use Modules\Shipping\App\Contracts\CarrierLiveBookingReadInterface;
 use Modules\Shipping\App\Contracts\ShipmentServiceInterface;
 use Modules\Shipping\App\Enums\ShipmentStatus;
 use Modules\ShippingProvider\App\Carriers\ManualCarrier;
@@ -82,6 +83,7 @@ class ShipmentLabelService extends BaseService implements ShipmentLabelServiceIn
     {
         return DB::transaction(function () use ($tenantId, $shipmentId, $data): ShipmentLabel {
             $shipment = $this->labelRepository->lockShipmentForWrite($tenantId, $shipmentId, (int) $data['provider_id']);
+            abort_if(app(CarrierLiveBookingReadInterface::class)->forShipment($tenantId, $shipmentId), 409);
             if ($this->resolveCarrierForProvider((int) $data['provider_id'])) {
                 $existing = $this->labelRepository->existingProviderLabel($tenantId, $shipmentId, (int) $data['provider_id']);
                 if ($existing) {

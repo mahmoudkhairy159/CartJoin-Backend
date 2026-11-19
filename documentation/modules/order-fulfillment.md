@@ -93,10 +93,12 @@ Review reminders now use durable due/sent/skipped/retry records. Duplicate event
 cannot bypass their three-day minimum; see [Review](review.md). Generic transport
 recovery and operator attention screens remain work.
 
-Test delivery does not award loyalty or request customer
-reviews; unpaid delivery does not award loyalty. Outbound order events carry an
-explicit test flag and nullable physical time. Legacy queued events lacking the
-new optional fields remain readable.
+The fulfillment port excludes test proof from order transitions, event
+publication and financial preparation. Historical test deliveries remain
+readable and ineligible for loyalty rewards and review reminders. Unpaid
+delivery is also ineligible for loyalty rewards. Outbound order events carry
+an explicit test flag and nullable physical time. Legacy queued events lacking
+the new optional fields remain readable.
 
 ## Migration and verification
 
@@ -134,11 +136,13 @@ action that cannot satisfy their evidence requirements.
 
 `PhysicalHandoffReadInterface` is Order-owned and implemented/bound by Shipping.
 `hasForOrder(tenantId,orderId)` is a scoped, context-matched read of immutable
-parcel handoff or immutable Order Shipped/Delivered receipt proof, including test
-proof. Mutation callers retain their canonical store/order locks. `hasForInvoice`
-locks the store and sorted seller orders in a nested transaction; an outer local
-publication transaction retains those locks. Editable statuses, labels or packing
-alone do not count as retained proof.
+parcel handoff or immutable Order Shipped/Delivered receipts. Obligation checks
+include test evidence so existing reservations remain protected until review.
+Live fulfillment checks use `includeTest: false`. Mutation callers retain their
+canonical store/order locks. `hasForInvoice` locks the store and sorted seller
+orders in a nested transaction, and an outer local publication transaction
+retains those locks. Editable statuses, labels and packing alone do not count
+as retained proof.
 
 Order cancellation and failed-payment release use this read even while the
 whole-order state remains Confirmed. Failed collection marks payment failed for

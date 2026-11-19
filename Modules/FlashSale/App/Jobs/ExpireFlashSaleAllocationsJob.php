@@ -16,6 +16,9 @@ use Illuminate\Support\Facades\Log;
 use Modules\FlashSale\App\Contracts\FlashSaleAllocationInterface;
 use Modules\Invoice\App\Contracts\InvoiceServiceInterface;
 use Modules\Invoice\App\Enums\InvoiceStatus;
+use Modules\Invoice\App\Exceptions\InvalidInvoiceTransitionException;
+use Modules\Order\App\Contracts\OrderServiceInterface;
+use Modules\Order\App\Enums\OrderStatus;
 use Modules\Order\App\Models\Order;
 use Modules\Payment\App\Services\FlashSalePaymentState;
 
@@ -27,8 +30,12 @@ final class ExpireFlashSaleAllocationsJob implements ShouldQueue
 
     public function __construct(public readonly int $tenantId) {}
 
-    public function handle(FlashSaleAllocationInterface $allocations, InvoiceServiceInterface $invoices, FlashSalePaymentState $payments): void
-    {
+    public function handle(
+        FlashSaleAllocationInterface $allocations,
+        InvoiceServiceInterface $invoices,
+        FlashSalePaymentState $payments,
+        OrderServiceInterface $orders,
+    ): void {
         $cursor = 0;
         $at = now();
         $seen = [];
@@ -36,34 +43,47 @@ final class ExpireFlashSaleAllocationsJob implements ShouldQueue
             foreach ($orderIds as $orderId) {
                 $cursor = $orderId;
                 try {
-                    DB::transaction(function () use ($allocations, $invoices, $payments, $at, $orderId, &$seen): void {
+                    $processedInvoiceId = DB::transaction(function () use ($allocations, $invoices, $payments, $orders, $at, $orderId, $seen): ?int {
                         DB::table('tenants')->where('id', $this->tenantId)->lockForUpdate()->first();
                         if (! $allocations->hasExpiredHold($this->tenantId, [$orderId], $at)) {
-                            return;
+                            return null;
                         }
                         $order = Order::query()->where('tenant_id', $this->tenantId)->find($orderId);
                         $invoice = $order?->invoice;
                         if ($invoice === null || isset($seen[$invoice->id])) {
-                            return;
+                            return null;
                         }
 
-                        $seen[$invoice->id] = true;
+                        $invoiceId = (int) $invoice->id;
                         if (! in_array($invoice->status->value, InvoiceStatus::cancellableValues(), true)
-                            || $payments->hasCapture($this->tenantId, (int) $invoice->id)) {
-                            return;
+                            || $payments->hasCapture($this->tenantId, $invoiceId)) {
+                            return $invoiceId;
                         }
-                        if ($payments->isUnresolved($this->tenantId, (int) $invoice->id)) {
+                        if ($payments->isUnresolved($this->tenantId, $invoiceId)) {
                             if (Cache::add("flash-sale:expired-payment:{$this->tenantId}:{$invoice->id}", true, now()->addHour())) {
                                 Log::warning('Expired flash sale allocation retained pending payment reconciliation.', [
                                     'tenant_id' => $this->tenantId, 'invoice_id' => $invoice->id,
                                 ]);
                             }
 
-                            return;
+                            return $invoiceId;
                         }
 
-                        $invoices->cancel($invoice, __('invoice::app.checkout.flash-payment-expired'));
+                        $reason = __('invoice::app.checkout.flash-payment-expired');
+                        $payments->cancelUnfundedManualAttempts($this->tenantId, $invoiceId);
+                        $children = $invoice->orders()->where('tenant_id', $this->tenantId)->orderBy('id')->get();
+                        foreach ($children as $child) {
+                            if ($orders->failOrder($child, $reason)->status !== OrderStatus::CANCELLED) {
+                                throw new InvalidInvoiceTransitionException(__('invoice::app.errors.not-cancellable'));
+                            }
+                        }
+                        $invoices->cancel($invoice, $reason);
+
+                        return $invoiceId;
                     }, 3);
+                    if ($processedInvoiceId !== null) {
+                        $seen[$processedInvoiceId] = true;
+                    }
                 } catch (\Throwable $error) {
                     report($error);
                 }

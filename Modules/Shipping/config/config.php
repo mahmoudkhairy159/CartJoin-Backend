@@ -6,6 +6,10 @@ return [
     'name' => 'Shipping',
     // Kept off during integration of payment servicing, durable recipients and dashboard controls.
     'auto_fulfillment_enabled' => env('SHIPPING_AUTO_FULFILLMENT_ENABLED', false),
+    'auto_fulfillment_tenant_ids' => array_values(array_filter(
+        array_map('intval', explode(',', (string) env('SHIPPING_AUTO_FULFILLMENT_TENANT_IDS', ''))),
+        static fn (int $id): bool => $id > 0,
+    )),
 
     /*
     |--------------------------------------------------------------------------

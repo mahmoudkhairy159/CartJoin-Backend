@@ -309,17 +309,67 @@ class InventoryService implements InventoryServiceInterface
         });
     }
 
+    public function compensateConfirmedReservation(InventoryReservation $reservation, string $operationKey, ?int $quantity = null): int
+    {
+        if ($operationKey === '' || strlen($operationKey) > 100 || ($quantity !== null && $quantity <= 0)) {
+            throw new \InvalidArgumentException('A stock compensation needs a stable operation key and a positive quantity.');
+        }
+
+        return DB::transaction(function () use ($reservation, $operationKey, $quantity): int {
+            $locked = InventoryReservation::query()->where('tenant_id', $reservation->tenant_id)
+                ->lockForUpdate()->findOrFail($reservation->id);
+            if (! $locked->status->isConfirmed()) {
+                throw new ReservationNotActiveException($locked, InventoryReservationStatus::CONFIRMED);
+            }
+
+            $compensations = DB::table('inventory_reservation_compensations')
+                ->where('tenant_id', $locked->tenant_id)->where('reservation_id', $locked->id);
+            $applied = (clone $compensations)->where('operation_key', $operationKey)->value('quantity');
+            if ($applied !== null) {
+                return (int) $applied;
+            }
+
+            $remaining = $locked->quantity - (int) $compensations->sum('quantity');
+            $credit = min($remaining, $quantity ?? $remaining);
+            if ($credit <= 0) {
+                return 0;
+            }
+
+            $updated = DB::table('inventory_balances')
+                ->where('tenant_id', $locked->tenant_id)
+                ->where('variant_id', $locked->variant_id)
+                ->where('location_id', $locked->location_id)
+                ->increment('on_hand', $credit);
+            if ($updated !== 1) {
+                throw new \DomainException('The original inventory balance is unavailable for compensation.');
+            }
+
+            DB::table('inventory_reservation_compensations')->insert([
+                'tenant_id' => $locked->tenant_id,
+                'reservation_id' => $locked->id,
+                'operation_key' => $operationKey,
+                'quantity' => $credit,
+                'created_at' => now(),
+                'updated_at' => now(),
+            ]);
+            InventoryMovement::create([
+                'tenant_id' => $locked->tenant_id,
+                'variant_id' => $locked->variant_id,
+                'location_id' => $locked->location_id,
+                'type' => InventoryMovementType::ADJUSTMENT_IN,
+                'quantity' => $credit,
+                'reason' => 'reservation_compensated',
+                'reference_type' => InventoryReservation::class,
+                'reference_id' => $locked->id,
+            ]);
+
+            return $credit;
+        });
+    }
+
     /**
-     * Put returned goods back on the shelf (OrderReturn 053, REQ-053-004).
-     *
-     * on_hand rises; reserved is untouched — returned stock is immediately
-     * available. One RETURN movement is written per call, referencing the
-     * caller's model (a ReturnItem), so the ledger names the business event
-     * rather than an anonymous adjustment.
-     *
-     * Idempotency is the caller's: OrderReturn stamps `return_items.restocked_at`
-     * and skips already-restocked lines. Doing it here would require this
-     * module to know what a "return line" is.
+     * Credit physically returned goods at the supplied location and record a
+     * RETURN movement. The return owner makes its restock command idempotent.
      */
     public function restock(
         int $variantId,

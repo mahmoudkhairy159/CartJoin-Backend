@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Modules\MarketplaceOps\App\Repositories;
 
-use Modules\Order\App\Enums\OrderStatusCode;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Database\Query\Builder;
@@ -13,8 +12,16 @@ use Modules\BaseModule\App\Repositories\CustomBaseRepository;
 use Modules\MarketplaceOps\App\Contracts\OperationsQueueRepositoryInterface;
 use Modules\MarketplaceOps\App\DTOs\OperationsContext;
 use Modules\MarketplaceOps\App\Models\ServiceCase;
+use Modules\Order\App\Enums\OrderStatusCode;
+use Modules\Order\App\Enums\OrderQuantityReductionStatus;
+use Modules\OrderReturn\App\Enums\ReturnRefundProgress;
 use Modules\Product\App\Enums\ProductReviewAction;
 use Modules\Product\App\Enums\ProductStatus;
+use Modules\Payment\App\Enums\PaymentIntentStatusCode;
+use Modules\Refund\App\Enums\RefundStatus;
+use Modules\Shipping\App\Enums\FulfillmentProjectionState;
+use Modules\ShippingProvider\App\Enums\BostaRemittanceStatus;
+use Modules\ShippingProvider\App\Enums\BostaBookingStatus;
 use Modules\Vendor\App\Enums\VendorDocumentType;
 
 final class OperationsQueueRepository extends CustomBaseRepository implements OperationsQueueRepositoryInterface
@@ -26,6 +33,9 @@ final class OperationsQueueRepository extends CustomBaseRepository implements Op
 
     public function queue(OperationsContext $context, string $key, int $perPage = 15): LengthAwarePaginator
     {
+        if ($context->vendorId !== null && in_array($key, ['settlement-review', 'return-refund-attention', 'cod-reconciliation'], true)) {
+            throw new ModelNotFoundException;
+        }
         [$query, $owner] = match ($key) {
             'late-dispatch' => [$this->dispatch(), 'target'],
             'document-expiry' => [$this->documents(), 'link'],
@@ -35,6 +45,11 @@ final class OperationsQueueRepository extends CustomBaseRepository implements Op
             'publication-corrections' => [$this->offers(true), 'product'],
             'open-returns' => [$this->returns(), 'order_record'],
             'payout-exceptions' => [$this->payouts(), 'payout'],
+            'fulfillment-attention' => [$this->fulfillmentAttention(), 'producer'],
+            'delivery-attention' => [$this->deliveryAttention(), 'producer'],
+            'settlement-review' => [$this->settlementReview(), 'producer'],
+            'return-refund-attention' => [$this->returnRefundAttention(), 'producer'],
+            'cod-reconciliation' => [$this->codReconciliation(), 'remittance'],
             default => throw new ModelNotFoundException,
         };
 
@@ -135,6 +150,92 @@ final class OperationsQueueRepository extends CustomBaseRepository implements Op
     {
         return DB::table('payouts as payout')->leftJoin('currencies as payout_currency', 'payout_currency.id', '=', 'payout.currency_id')->whereIn('payout.status', [3, 5])
             ->select(['payout.id as queue_id', 'payout.tenant_id', 'payout.vendor_id', 'payout.id as source_id', 'payout.payout_number as reference', 'payout.status', 'payout.amount', 'payout.currency_id', 'payout_currency.code as currency_code', 'payout.updated_at as observed_at']);
+    }
+
+    private function fulfillmentAttention(): Builder
+    {
+        return DB::table('shipment_fulfillment_projection_requests as projection')
+            ->join('orders as producer', fn ($join) => $join->on('producer.id', '=', 'projection.order_id')
+                ->on('producer.tenant_id', '=', 'projection.tenant_id'))
+            ->whereIn('projection.state', [FulfillmentProjectionState::RETRY->value, FulfillmentProjectionState::ATTENTION->value])
+            ->whereNotIn('producer.status', [OrderStatusCode::CANCELLED->value, OrderStatusCode::DELIVERED->value, OrderStatusCode::REFUNDED->value])
+            ->select(['projection.id as queue_id', 'producer.tenant_id', 'producer.vendor_id', 'producer.id as source_id',
+                'producer.order_number as reference', 'projection.state as status', 'projection.updated_at as observed_at']);
+    }
+
+    private function deliveryAttention(): Builder
+    {
+        return DB::table('bosta_bookings as booking')
+            ->join('shipments as parcel', fn ($join) => $join->on('parcel.id', '=', 'booking.shipment_id')
+                ->on('parcel.tenant_id', '=', 'booking.tenant_id'))
+            ->join('orders as producer', fn ($join) => $join->on('producer.id', '=', 'parcel.order_id')
+                ->on('producer.tenant_id', '=', 'parcel.tenant_id'))
+            ->leftJoin('bosta_booking_observations as latest', function ($join): void {
+                $join->on('latest.bosta_booking_id', '=', 'booking.id')->on('latest.tenant_id', '=', 'booking.tenant_id')
+                    ->where('latest.corroborated', 1)->whereNotExists(function ($newer): void {
+                        $newer->selectRaw('1')->from('bosta_booking_observations as candidate')
+                            ->whereColumn('candidate.bosta_booking_id', 'latest.bosta_booking_id')
+                            ->whereColumn('candidate.tenant_id', 'latest.tenant_id')->where('candidate.corroborated', 1)
+                            ->where(fn ($query) => $query->whereColumn('candidate.occurred_at', '>', 'latest.occurred_at')
+                                ->orWhere(fn ($same) => $same->whereColumn('candidate.occurred_at', 'latest.occurred_at')
+                                    ->whereColumn('candidate.id', '>', 'latest.id')));
+                    });
+            })
+            ->where('booking.is_test', 0)
+            ->whereNotIn('producer.status', [OrderStatusCode::CANCELLED->value, OrderStatusCode::REFUNDED->value])
+            ->where(function (Builder $attention): void {
+                $attention->where('booking.status', BostaBookingStatus::REVIEW->value)
+                    ->orWhereIn('latest.carrier_state', [46, 47, 49, 100, 101, 102, 103]);
+            })
+            ->select(['booking.id as queue_id', 'producer.tenant_id', 'producer.vendor_id', 'producer.id as source_id',
+                'producer.order_number as reference', 'latest.carrier_state as status'])
+            ->selectRaw('COALESCE(latest.occurred_at, booking.updated_at) as observed_at');
+    }
+
+    private function settlementReview(): Builder
+    {
+        return DB::table('orders as producer')->where(function (Builder $attention): void {
+            $attention->whereNotNull('producer.settlement_review_at')
+                ->orWhere(fn (Builder $cancelled) => $cancelled
+                    ->where('producer.cancellation_refund_requested_at', '<', now()->subMinutes(15))
+                    ->whereNull('producer.cancellation_refund_allocated_at'))
+                ->orWhereExists(fn (Builder $reductions) => $reductions->selectRaw('1')
+                    ->from('order_quantity_reductions as reduction')->whereColumn('reduction.order_id', 'producer.id')
+                    ->whereColumn('reduction.tenant_id', 'producer.tenant_id')
+                    ->where('reduction.status', OrderQuantityReductionStatus::ATTENTION->value))
+                ->orWhereExists(fn (Builder $intents) => $intents->selectRaw('1')
+                    ->from('payment_intents as attempt')->whereColumn('attempt.invoice_id', 'producer.invoice_id')
+                    ->whereColumn('attempt.tenant_id', 'producer.tenant_id')
+                    ->where('attempt.status', PaymentIntentStatusCode::PROCESSING->value))
+                ->orWhereExists(fn (Builder $refunds) => $refunds->selectRaw('1')
+                    ->from('refunds as refund')->whereColumn('refund.order_id', 'producer.id')
+                    ->whereColumn('refund.tenant_id', 'producer.tenant_id')
+                    ->where('refund.status', RefundStatus::PENDING->value)
+                    ->where('refund.dispatch_started_at', '<', now()->subMinutes(15))
+                    ->whereNull('refund.provider_refund_id'));
+        })->select(['producer.id as queue_id', 'producer.tenant_id', 'producer.vendor_id', 'producer.id as source_id',
+            'producer.order_number as reference', 'producer.status'])
+            ->selectRaw('COALESCE(producer.settlement_review_at, producer.cancellation_refund_requested_at, producer.updated_at) as observed_at');
+    }
+
+    private function returnRefundAttention(): Builder
+    {
+        return DB::table('return_requests as request')->join('orders as producer',
+            fn ($join) => $join->on('producer.id', '=', 'request.order_id')->on('producer.tenant_id', '=', 'request.tenant_id'))
+            ->where('request.refund_progress', ReturnRefundProgress::ATTENTION->value)
+            ->select(['request.id as queue_id', 'producer.tenant_id', 'producer.vendor_id', 'request.id as source_id',
+                'request.return_number as reference', 'request.refund_progress as status', 'request.updated_at as observed_at']);
+    }
+
+    private function codReconciliation(): Builder
+    {
+        $source = DB::table('bosta_remittance_lines as line')->leftJoin('orders as producer',
+            fn ($join) => $join->on('producer.id', '=', 'line.order_id')->on('producer.tenant_id', '=', 'line.tenant_id'))
+            ->where('line.status', BostaRemittanceStatus::ATTENTION->value)
+            ->select(['line.id as queue_id', 'line.tenant_id', 'producer.vendor_id', 'line.id as source_id',
+                'producer.order_number as reference', 'line.status', 'line.checked_at as observed_at']);
+
+        return DB::query()->fromSub($source, 'remittance')->select('remittance.*');
     }
 
     private function scope(Builder $query, OperationsContext $context, string $owner): Builder

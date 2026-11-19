@@ -116,6 +116,24 @@ class InvoicePaymentLifecycleTest extends TestCase
         $this->assertCount(1, $invoice->fresh()->payments);
     }
 
+    public function test_new_payment_uses_only_its_frozen_seller_allocations(): void
+    {
+        [$invoice, $orders] = $this->createInvoiceWithOrders(['30.00', '45.00']);
+        $intent = PaymentIntent::query()->create([
+            'invoice_id' => $invoice->id, 'tenant_id' => $this->tenantId, 'provider' => 'paymob',
+            'amount' => '45.00', 'currency_id' => $invoice->currency_id, 'status' => 'pending',
+        ]);
+        $intent->orderAllocations()->create([
+            'tenant_id' => $this->tenantId, 'order_id' => $orders[1]->id, 'currency_id' => $invoice->currency_id,
+            'external_amount' => '45.00', 'wallet_amount' => '0.00', 'gift_card_amount' => '0.00',
+        ]);
+        $payment = $this->createInvoicePayment($invoice, PaymentGatewayProvider::PAYMOB, PaymentStatus::PENDING);
+        $payment->update(['payment_intent_id' => $intent->id, 'metadata' => ['has_order_allocations' => true], 'amount' => '45.00']);
+
+        $this->assertSame([(int) $orders[1]->id], $payment->affectedOrderIds());
+        $this->assertSame([(int) $orders[1]->id], $payment->affectedOrders()->pluck('id')->all());
+    }
+
     // ------------------------------------------------------------------
     // (a) PaymentSucceeded → confirmOrder() per child order
     // ------------------------------------------------------------------

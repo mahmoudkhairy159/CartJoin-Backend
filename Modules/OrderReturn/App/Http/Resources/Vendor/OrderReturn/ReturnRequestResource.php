@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Modules\OrderReturn\App\Http\Resources\Vendor\OrderReturn;
 
 use Illuminate\Http\Resources\Json\JsonResource;
+use Modules\OrderReturn\App\Http\Resources\ReplacementOrderResource;
 
 /**
  * Vendor-redacted return.
@@ -38,6 +39,7 @@ class ReturnRequestResource extends JsonResource
             'return_number' => $this->return_number,
             'status' => $this->status?->value,
             'status_label' => $this->status?->label(),
+            'replacement_order' => ReplacementOrderResource::forReturn($this->resource),
             'approved_at' => $this->approved_at,
             'received_at' => $this->received_at,
             'items' => $this->whenLoaded('items', fn () => $this->items->map(static fn ($item): array => [

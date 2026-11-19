@@ -21,7 +21,10 @@ class RefundReturnRequest extends BaseFormRequest
     public function rules(): array
     {
         return [
-            'method' => ['required', 'integer', Rule::in(ReturnRefundMethod::getValues())],
+            'method' => ['required', 'integer', Rule::in([
+                ReturnRefundMethod::ORIGINAL_PAYMENT->value,
+                ReturnRefundMethod::STORE_CREDIT->value,
+            ])],
             'amount' => ['prohibited'],
         ];
     }

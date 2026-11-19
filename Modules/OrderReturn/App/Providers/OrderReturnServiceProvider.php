@@ -4,8 +4,11 @@ declare(strict_types=1);
 
 namespace Modules\OrderReturn\App\Providers;
 
+use App\Jobs\Tenancy\FanOutTenantsJob;
+use Illuminate\Console\Scheduling\Schedule;
 use Modules\OrderReturn\App\Contracts\ReturnPolicyServiceInterface;
 use Modules\OrderReturn\App\Contracts\ReturnServiceInterface;
+use Modules\OrderReturn\App\Jobs\ReconcileReturnRefunds;
 use Modules\OrderReturn\App\Services\ReturnPolicyService;
 use Modules\OrderReturn\App\Services\ReturnService;
 use Nwidart\Modules\Support\ModuleServiceProvider;
@@ -49,6 +52,14 @@ class OrderReturnServiceProvider extends ModuleServiceProvider
     {
         $this->app->bind(ReturnPolicyServiceInterface::class, ReturnPolicyService::class);
         $this->app->bind(ReturnServiceInterface::class, ReturnService::class);
+    }
+
+    public function boot(): void
+    {
+        parent::boot();
+
+        $this->app->booted(fn () => $this->app->make(Schedule::class)
+            ->job(new FanOutTenantsJob(ReconcileReturnRefunds::class))->everyFiveMinutes());
     }
 
     /**

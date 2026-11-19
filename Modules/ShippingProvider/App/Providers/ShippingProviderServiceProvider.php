@@ -2,24 +2,35 @@
 
 declare(strict_types=1);
 
-declare(strict_types=1);
-
 namespace Modules\ShippingProvider\App\Providers;
 
+use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Support\Facades\Blade;
 use Illuminate\Support\ServiceProvider;
+use Modules\OrderReturn\App\Contracts\ReturnPickupWorkReadInterface;
+use Modules\Order\App\Contracts\CarrierBookingHoldInterface;
+use Modules\Payment\App\Contracts\CodCollectionEvidenceInterface;
 use Modules\Shipping\App\Contracts\CarrierBookingEvidenceInterface;
 use Modules\Shipping\App\Contracts\CarrierBookingProvenanceInterface;
+use Modules\Shipping\App\Contracts\CarrierLiveBookingReadInterface;
 use Modules\ShippingProvider\App\Carriers\ManualCarrier;
 use Modules\ShippingProvider\App\Carriers\TestCarrier;
 use Modules\ShippingProvider\App\Contracts\CarrierInterface;
+use Modules\ShippingProvider\App\Contracts\BostaRemittanceServiceInterface;
+use Modules\ShippingProvider\App\Contracts\BostaReturnPickupServiceInterface;
+use Modules\ShippingProvider\App\Contracts\BostaBookingServiceInterface;
 use Modules\ShippingProvider\App\Contracts\ProviderRateQuoteServiceInterface;
 use Modules\ShippingProvider\App\Contracts\ShipmentLabelServiceInterface;
 use Modules\ShippingProvider\App\Contracts\ShipmentTrackingServiceInterface;
 use Modules\ShippingProvider\App\Contracts\ShippingProviderServiceInterface;
 use Modules\ShippingProvider\App\Contracts\ShippingWebhookServiceInterface;
 use Modules\ShippingProvider\App\Repositories\CarrierBookingEvidenceRepository;
+use Modules\ShippingProvider\App\Repositories\BostaReturnPickupRepository;
+use Modules\ShippingProvider\App\Services\BostaRemittanceService;
+use Modules\ShippingProvider\App\Services\BostaReturnPickupService;
 use Modules\ShippingProvider\App\Services\ProviderRateQuoteService;
+use Modules\ShippingProvider\App\Services\BostaBookingService;
+use Modules\ShippingProvider\App\Services\BostaCodCollectionEvidence;
 use Modules\ShippingProvider\App\Services\ShipmentLabelService;
 use Modules\ShippingProvider\App\Services\ShipmentTrackingService;
 use Modules\ShippingProvider\App\Services\ShippingProviderService;
@@ -61,14 +72,21 @@ class ShippingProviderServiceProvider extends ServiceProvider
      */
     protected function registerServices(): void
     {
+        $this->app->bind(BostaRemittanceServiceInterface::class, BostaRemittanceService::class);
+        $this->app->bind(BostaReturnPickupServiceInterface::class, BostaReturnPickupService::class);
+        $this->app->bind(ReturnPickupWorkReadInterface::class, BostaReturnPickupRepository::class);
         $this->app->bind(CarrierBookingProvenanceInterface::class, CarrierBookingEvidenceRepository::class);
         $this->app->bind(CarrierBookingEvidenceInterface::class,
             CarrierBookingEvidenceRepository::class);
+        $this->app->bind(CarrierLiveBookingReadInterface::class, CarrierBookingEvidenceRepository::class);
+        $this->app->bind(CarrierBookingHoldInterface::class, CarrierBookingEvidenceRepository::class);
         $this->app->bind(ShippingProviderServiceInterface::class, ShippingProviderService::class);
         $this->app->bind(ProviderRateQuoteServiceInterface::class, ProviderRateQuoteService::class);
         $this->app->bind(ShipmentLabelServiceInterface::class, ShipmentLabelService::class);
         $this->app->bind(ShipmentTrackingServiceInterface::class, ShipmentTrackingService::class);
         $this->app->bind(ShippingWebhookServiceInterface::class, ShippingWebhookService::class);
+        $this->app->bind(BostaBookingServiceInterface::class, BostaBookingService::class);
+        $this->app->bind(CodCollectionEvidenceInterface::class, BostaCodCollectionEvidence::class);
 
         $this->app->bind(CarrierInterface::class, ManualCarrier::class);
         $this->app->bind('carrier.manual', ManualCarrier::class);
@@ -77,7 +95,15 @@ class ShippingProviderServiceProvider extends ServiceProvider
 
     protected function registerCommands(): void {}
 
-    protected function registerCommandSchedules(): void {}
+    protected function registerCommandSchedules(): void
+    {
+        $this->app->booted(function (): void {
+            $this->app->make(Schedule::class)->call(fn () => $this->app->make(BostaBookingServiceInterface::class)->reconcile())
+                ->name('shipping:bosta-reconcile')->everyFiveMinutes()->withoutOverlapping();
+            $this->app->make(Schedule::class)->call(fn () => $this->app->make(BostaReturnPickupServiceInterface::class)->reconcile())
+                ->name('shipping:bosta-return-reconcile')->everyFiveMinutes()->withoutOverlapping();
+        });
+    }
 
     public function registerTranslations(): void
     {

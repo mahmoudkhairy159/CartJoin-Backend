@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Modules\OrderReturn\Tests\Feature;
 
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Modules\Inventory\App\Contracts\InventoryServiceInterface;
 use Modules\Inventory\App\Enums\InventoryMovementType;
 use Modules\Inventory\App\Models\InventoryMovement;
 use Modules\OrderReturn\App\Contracts\ReturnServiceInterface;
@@ -49,6 +50,9 @@ class ReturnRestockTest extends TestCase
             ['line_total' => '50.00', 'product_id' => (int) $product->id, 'variant_id' => (int) $variant->id],
             ['line_total' => '50.00', 'product_id' => (int) $product->id, 'variant_id' => (int) $variant->id],
         ]);
+        $inventory = app(InventoryServiceInterface::class);
+        $inventory->initBalance($variant)->update(['on_hand' => 2]);
+        $inventory->confirmReservation($inventory->reserve((int) $variant->id, 2, $order, $this->tenantId));
 
         $return = $this->returns->create($order, $this->linePayload($items), (int) $order->user_id, $this->tenantId);
         $admin = $this->makeTenantAdmin();

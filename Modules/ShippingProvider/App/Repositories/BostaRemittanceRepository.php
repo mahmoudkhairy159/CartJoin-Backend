@@ -1,0 +1,83 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Modules\ShippingProvider\App\Repositories;
+
+use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Database\Query\Builder;
+use Illuminate\Support\Facades\DB;
+use Modules\ShippingProvider\App\Enums\BostaBookingStatus;
+use Modules\ShippingProvider\App\Enums\BostaRemittanceStatus;
+use Modules\ShippingProvider\App\Models\BostaBooking;
+use Modules\ShippingProvider\App\Models\BostaRemittanceLine;
+use Prettus\Repository\Eloquent\BaseRepository;
+use stdClass;
+
+final class BostaRemittanceRepository extends BaseRepository
+{
+    public function model(): string
+    {
+        return BostaRemittanceLine::class;
+    }
+
+    public function list(int $tenantId, int $perPage, ?int $lineId = null): LengthAwarePaginator
+    {
+        return BostaRemittanceLine::where('tenant_id', $tenantId)
+            ->when($lineId !== null, fn ($query) => $query->whereKey($lineId))
+            ->latest('id')->paginate(min(100, max(1, $perPage)));
+    }
+
+    public function bindingExists(int $tenantId, int $bindingId): bool
+    {
+        return $this->bindingQuery($tenantId)->where('binding.id', $bindingId)->exists();
+    }
+
+    public function bindings(int $tenantId): array
+    {
+        return $this->bindingQuery($tenantId)->orderBy('binding.id')->get(['binding.id', 'binding.is_active'])
+            ->map(fn (stdClass $binding) => ['id' => (int) $binding->id, 'active' => (bool) $binding->is_active])->all();
+    }
+
+    private function bindingQuery(int $tenantId): Builder
+    {
+        return DB::table('tenant_shipping_providers as binding')
+            ->join('shipping_providers as provider', 'provider.id', '=', 'binding.provider_id')
+            ->where('binding.tenant_id', $tenantId)->where('provider.code', 'bosta');
+    }
+
+    public function lockedLine(int $tenantId, int $id): BostaRemittanceLine
+    {
+        return BostaRemittanceLine::where('tenant_id', $tenantId)->whereKey($id)->lockForUpdate()->firstOrFail();
+    }
+
+    public function bySource(int $tenantId, int $bindingId, array $row): ?BostaRemittanceLine
+    {
+        return BostaRemittanceLine::where('tenant_id', $tenantId)->where('binding_id', $bindingId)
+            ->where('transfer_reference', $row['transfer_reference'])->where('tracking_number', $row['tracking_number'])
+            ->lockForUpdate()->first();
+    }
+
+    /** @return Collection<int, BostaBooking> */
+    public function bookings(BostaRemittanceLine $line): Collection
+    {
+        return BostaBooking::where('tenant_id', $line->tenant_id)->where('binding_id', $line->binding_id)
+            ->where('tracking_number', $line->tracking_number)->where('status', BostaBookingStatus::BOOKED)
+            ->where('is_test', 0)
+            ->whereNotNull('delivery_id')->limit(2)->get();
+    }
+
+    public function latestDelivery(BostaBooking $booking): ?stdClass
+    {
+        return DB::table('bosta_booking_observations')->where('tenant_id', $booking->tenant_id)
+            ->where('bosta_booking_id', $booking->id)->where('carrier_state', 45)
+            ->orderByDesc('occurred_at')->orderByDesc('id')->first();
+    }
+
+    public function existingMatch(int $tenantId, int $bookingId): bool
+    {
+        return BostaRemittanceLine::where('tenant_id', $tenantId)->where('matched_booking_id', $bookingId)
+            ->where('status', BostaRemittanceStatus::MATCHED)->exists();
+    }
+}

@@ -205,13 +205,14 @@ final class OrderOperationsRetainedFactsTest extends TestCase
         }
         // Explicit test-local projection only; the shipped default-OFF flag is restored immediately.
         $oldFlag = config('shipping.auto_fulfillment_enabled', false);
+        $oldTenants = config('shipping.auto_fulfillment_tenant_ids', []);
         try {
-            config(['shipping.auto_fulfillment_enabled' => true]);
+            config(['shipping.auto_fulfillment_enabled' => true, 'shipping.auto_fulfillment_tenant_ids' => [(int) $tenant->id]]);
             $projection = app(FulfillmentProjectionInterface::class);
             $projection->request((int) $tenant->id, (int) $order->id);
             $projection->project((int) $tenant->id, (int) $order->id);
         } finally {
-            config(['shipping.auto_fulfillment_enabled' => $oldFlag]);
+            config(['shipping.auto_fulfillment_enabled' => $oldFlag, 'shipping.auto_fulfillment_tenant_ids' => $oldTenants]);
         }
         $projectionState = FulfillmentProjectionRequest::where('order_id', $order->id)->first();
         self::assertSame(OrderStatus::SHIPPED, $order->fresh()->status, json_encode(['blockers' => $projectionState?->blockers, 'error' => $projectionState?->last_error_class], JSON_THROW_ON_ERROR));

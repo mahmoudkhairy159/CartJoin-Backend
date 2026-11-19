@@ -23,6 +23,11 @@ use Modules\Invoice\App\Http\Controllers\User\InvoiceController;
 
 Route::prefix('v1')->name('user-api.')->middleware('auth:user-api')->group(function () {
     Route::post('checkout', [CheckoutController::class, 'checkout'])->name('checkout');
+    Route::prefix('order-drafts/{draft}')->group(function (): void {
+        Route::get('/', [CheckoutController::class, 'showDraft'])->whereUuid('draft')->name('order-drafts.show');
+        Route::post('/quote', [CheckoutController::class, 'quoteDraft'])->whereUuid('draft')->name('order-drafts.quote');
+        Route::post('/confirm', [CheckoutController::class, 'confirmDraft'])->whereUuid('draft')->name('order-drafts.confirm');
+    });
 
     Route::get('invoices', [InvoiceController::class, 'index'])->name('invoices.index');
     Route::get('invoices/{invoice}', [InvoiceController::class, 'show'])->whereNumber('invoice')->name('invoices.show');

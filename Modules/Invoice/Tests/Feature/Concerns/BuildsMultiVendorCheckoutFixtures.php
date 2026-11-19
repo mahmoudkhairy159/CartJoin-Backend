@@ -228,6 +228,11 @@ trait BuildsMultiVendorCheckoutFixtures
 
             public function confirmReservation(InventoryReservation $reservation): void {}
 
+            public function compensateConfirmedReservation(InventoryReservation $reservation, string $operationKey, ?int $quantity = null): int
+            {
+                return $quantity ?? $reservation->quantity;
+            }
+
             public function getDefaultLocation(int $tenantId, ?int $locationId = null): InventoryLocation
             {
                 return new InventoryLocation;

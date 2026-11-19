@@ -9,7 +9,9 @@ use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use Modules\Order\App\Contracts\OrderAmendmentGuardInterface;
 use Modules\Order\App\Contracts\OrderFulfillmentInterface;
+use Modules\Order\App\Contracts\OrderServiceInterface;
 use Modules\Order\App\DTOs\PhysicalFulfillmentData;
 use Modules\Order\App\Enums\OrderStatusCode;
 use Modules\Shipping\App\Contracts\FulfillmentAssessmentRepositoryInterface;
@@ -27,6 +29,8 @@ final class FulfillmentProjectionService implements FulfillmentProjectionInterfa
         private readonly FulfillmentAssessmentRepositoryInterface $snapshots,
         private readonly FulfillmentEvidenceEvaluatorInterface $evaluator,
         private readonly OrderFulfillmentInterface $orders,
+        private readonly OrderServiceInterface $orderService,
+        private readonly OrderAmendmentGuardInterface $amendments,
     ) {}
 
     public function request(int $tenantId, int $orderId): void
@@ -35,7 +39,7 @@ final class FulfillmentProjectionService implements FulfillmentProjectionInterfa
         DB::transaction(function () use ($tenantId, $orderId): void {
             $this->requests->lockOrder($tenantId, $orderId);
             $this->requests->request($tenantId, $orderId);
-            if (config('shipping.auto_fulfillment_enabled', false)) {
+            if (FulfillmentRollout::automaticFor($tenantId)) {
                 ProjectWholeOrderFulfillment::dispatch($tenantId, $orderId)->afterCommit();
             }
         }, 3);
@@ -44,7 +48,7 @@ final class FulfillmentProjectionService implements FulfillmentProjectionInterfa
     public function project(int $tenantId, int $orderId): void
     {
         $this->guardContext($tenantId, $orderId);
-        if (! config('shipping.auto_fulfillment_enabled', false)) {
+        if (! FulfillmentRollout::automaticFor($tenantId)) {
             return;
         }
         try {
@@ -68,6 +72,12 @@ final class FulfillmentProjectionService implements FulfillmentProjectionInterfa
                 $assessment = $this->evaluator->assess($input['snapshot'], $input['manifest'], $input['evidence'], CarbonImmutable::now('UTC'));
                 $completed = false;
                 $blocked = $assessment->blockers;
+                if ($assessment->isTest) {
+                    $blocked[] = 'test_evidence_only';
+                }
+                if ($this->amendments->hasPendingQuantityReduction($tenantId, $orderId)) {
+                    $blocked[] = 'pending_order_reduction';
+                }
                 if ($assessment->packingComplete && $blocked === []) {
                     if (! is_string($input['manifest']['sealed_at'] ?? null)) {
                         throw new \DomainException('A confirmed packing record requires its actual confirmation time.');
@@ -78,6 +88,9 @@ final class FulfillmentProjectionService implements FulfillmentProjectionInterfa
                     }
                     if ($assessment->allDelivered) {
                         $stages[] = OrderStatusCode::DELIVERED;
+                    }
+                    if (! $assessment->allDispatched && in_array(true, array_column($assessment->parcels, 'dispatched'), true)) {
+                        $this->orderService->prepareForDispatch($tenantId, $orderId);
                     }
                     foreach ($stages as $stage) {
                         $occurredAt = match ($stage) {
@@ -99,9 +112,14 @@ final class FulfillmentProjectionService implements FulfillmentProjectionInterfa
                         $blocked[] = 'awaiting_physical_evidence';
                     }
                 }
+                $state = match (true) {
+                    $completed => FulfillmentProjectionState::COMPLETE,
+                    $assessment->isTest => FulfillmentProjectionState::ATTENTION,
+                    default => FulfillmentProjectionState::BLOCKED,
+                };
                 $this->requests->save($request, ['processed_generation' => $generation,
-                    'state' => $completed ? FulfillmentProjectionState::COMPLETE : FulfillmentProjectionState::BLOCKED,
-                    'attempts' => 0, 'available_at' => $completed ? null : now()->addMinutes(5),
+                    'state' => $state,
+                    'attempts' => 0, 'available_at' => $state === FulfillmentProjectionState::BLOCKED ? now()->addMinutes(5) : null,
                     'last_error_class' => null, 'blockers' => $completed ? [] : array_values(array_unique($blocked))]);
             }, 3);
         } catch (ModelNotFoundException) {

@@ -87,16 +87,20 @@ class InvoiceRepository extends CustomBaseRepository
      * fulfilment status. Those ids are what the order-scoped buyer actions on
      * other modules key off — `POST /invoices/{invoice}/orders/{order}/cancel`,
      * OrderReturn's `orders/{order}/returns`, Shipping's tracking — so
-     * omitting the relation here leaves a list the buyer cannot act on. Loading
-     * it eagerly (rather than per-row) also keeps the page at two queries.
+     * omitting the relation here leaves a list the buyer cannot act on.
      */
     public function listForUser(int $userId, int $tenantId, array $filters = [], int $perPage = 15): LengthAwarePaginator
     {
         return Invoice::where('tenant_id', $tenantId)
             ->where('user_id', $userId)
-            ->with('orders')
+            ->with([
+                'currency:id,code',
+                'orders' => fn ($orders) => $orders->where('orders.tenant_id', $tenantId)
+                    ->with(['items', 'vendor.translations']),
+            ])
             ->filter($filters)
-            ->latest()
+            ->orderByDesc('issued_at')
+            ->orderByDesc('id')
             ->paginate($perPage);
     }
 

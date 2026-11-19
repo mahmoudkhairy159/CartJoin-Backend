@@ -14,12 +14,18 @@ final class CohortOrderFundingObserver
 
     public function created(Order $order): void
     {
+        if ($order->isReplacement()) {
+            return;
+        }
         $this->evidence->observeOrder($order, true);
         $this->merchantFunding->observeOrder($order, true);
     }
 
     public function updated(Order $order): void
     {
+        if ($order->isReplacement()) {
+            return;
+        }
         $this->evidence->observeOrder($order);
         $this->merchantFunding->observeOrder($order);
     }

@@ -18,6 +18,7 @@ use Modules\Invoice\App\Models\Invoice;
 use Modules\Order\App\Models\Order;
 use Modules\Payment\App\Models\Payment;
 use Modules\Refund\App\Enums\RefundDestination;
+use Modules\Refund\App\Enums\RefundFundingRail;
 use Modules\Refund\App\Enums\RefundStatus;
 use Modules\Refund\App\Filters\RefundFilter;
 use Modules\Tenant\App\Models\Tenant;
@@ -36,6 +37,11 @@ class Refund extends Model
         'refund_command_id',
         'provider_refund_id',
         'amount',
+        'shipping_amount',
+        'funding_rail',
+        'dispatch_started_at',
+        'effects_requested_at',
+        'effects_published_at',
         'currency_id',
         'reason',
         'failure_reason',
@@ -53,6 +59,11 @@ class Refund extends Model
 
     protected $casts = [
         'amount' => 'decimal:2',
+        'shipping_amount' => 'decimal:2',
+        'funding_rail' => RefundFundingRail::class,
+        'dispatch_started_at' => 'datetime',
+        'effects_requested_at' => 'datetime',
+        'effects_published_at' => 'datetime',
         'status' => RefundStatus::class,
         'destination' => RefundDestination::class,
         'settled_at' => 'datetime',

@@ -6,9 +6,13 @@ namespace Modules\OrderReturn\App\Repositories;
 
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Query\Builder as QueryBuilder;
+use Illuminate\Support\Facades\DB;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
 use Modules\OrderReturn\App\Enums\ReturnStatus;
 use Modules\OrderReturn\App\Models\ReturnRequest;
+use Modules\Refund\App\Enums\RefundStatus;
+use Modules\Vendor\App\Enums\TenantVendorStatus;
 
 /**
  * Every tenant/vendor/user scoping rule for returns lives here, so adopting a
@@ -67,7 +71,7 @@ class ReturnRequestRepository extends CustomBaseRepository
     {
         return ReturnRequest::where('id', $id)
             ->where('tenant_id', $tenantId)
-            ->with(['order:id,order_number', 'user:id,name'])
+            ->with(['order:id,order_number', 'user:id,name', 'exchangeOrder'])
             ->first();
     }
 
@@ -85,28 +89,38 @@ class ReturnRequestRepository extends CustomBaseRepository
         return ReturnRequest::where('id', $id)
             ->where('tenant_id', $tenantId)
             ->where('user_id', $userId)
+            ->with('exchangeOrder')
             ->first();
     }
 
-    /**
-     * Vendor ownership: return_requests → return_items → order_items →
-     * products, matched on products.vendor_id.
-     *
-     * Expressed as whereIn(subquery) rather than a JOIN for the same reason
-     * RefundRepository does: `return_requests`, `order_items` and `products`
-     * all carry `tenant_id`, so a real join makes that column ambiguous the
-     * moment ReturnRequestFilter's own `tenantId` filter is applied on top.
-     */
     public function whereOwnedByVendor(int $vendorId, int $tenantId): Builder
     {
         return ReturnRequest::where('tenant_id', $tenantId)
-            ->whereIn('id', function ($query) use ($vendorId, $tenantId): void {
-                $query->select('return_items.return_request_id')
-                    ->from('return_items')
+            ->whereExists(fn (QueryBuilder $workspace) => $workspace->selectRaw('1')->from('tenant_vendors')
+                ->where('tenant_id', $tenantId)->where('vendor_id', $vendorId)
+                ->where('status', TenantVendorStatus::APPROVED->value))
+            ->whereExists(function (QueryBuilder $order) use ($vendorId, $tenantId): void {
+                $order->selectRaw('1')->from('orders')
+                    ->whereColumn('orders.id', 'return_requests.order_id')
+                    ->where('orders.tenant_id', $tenantId)
+                    ->where('orders.vendor_id', $vendorId);
+            })
+            ->whereExists(function (QueryBuilder $items) use ($vendorId, $tenantId): void {
+                $items->selectRaw('1')->from('return_items')
                     ->join('order_items', 'order_items.id', '=', 'return_items.order_item_id')
-                    ->join('products', 'products.id', '=', 'order_items.product_id')
-                    ->where('products.vendor_id', $vendorId)
-                    ->where('order_items.tenant_id', $tenantId);
+                    ->whereColumn('return_items.return_request_id', 'return_requests.id')
+                    ->whereColumn('order_items.order_id', 'return_requests.order_id')
+                    ->where('order_items.tenant_id', $tenantId)
+                    ->where('order_items.vendor_id', $vendorId);
+            })
+            ->whereNotExists(function (QueryBuilder $items) use ($vendorId, $tenantId): void {
+                $items->selectRaw('1')->from('return_items')
+                    ->leftJoin('order_items', 'order_items.id', '=', 'return_items.order_item_id')
+                    ->whereColumn('return_items.return_request_id', 'return_requests.id')
+                    ->where(fn (QueryBuilder $line) => $line->whereNull('order_items.id')
+                        ->orWhereColumn('order_items.order_id', '<>', 'return_requests.order_id')
+                        ->orWhere('order_items.tenant_id', '<>', $tenantId)
+                        ->orWhereNull('order_items.vendor_id')->orWhere('order_items.vendor_id', '<>', $vendorId));
             });
     }
 
@@ -125,7 +139,7 @@ class ReturnRequestRepository extends CustomBaseRepository
     public function findForVendor(int $vendorId, int $tenantId, int $id): ?ReturnRequest
     {
         return $this->whereOwnedByVendor($vendorId, $tenantId)
-            ->with('order')
+            ->with(['order', 'exchangeOrder' => fn ($query) => $query->where('tenant_id', $tenantId)->where('vendor_id', $vendorId)])
             ->where('id', $id)
             ->first();
     }
@@ -139,19 +153,10 @@ class ReturnRequestRepository extends CustomBaseRepository
      */
     public function loadVendorItems(ReturnRequest $return, int $vendorId, int $tenantId): ReturnRequest
     {
-        return $return->load(['items' => function ($query) use ($vendorId, $tenantId): void {
-            $query->whereIn('order_item_id', function ($sub) use ($vendorId, $tenantId): void {
-                $sub->select('order_items.id')
-                    ->from('order_items')
-                    ->join('products', 'products.id', '=', 'order_items.product_id')
-                    ->where('products.vendor_id', $vendorId)
-                    ->where('order_items.tenant_id', $tenantId);
-            });
-            // The purchase snapshot behind each line (product_id,
-            // product_name, variant_name, sku). Nested under the CONSTRAINED
-            // `items` above, so it only ever resolves lines this vendor owns —
-            // it widens no scope. One extra query for the whole set.
-        }, 'items.orderItem', 'shipments']);
+        return $return->load(['items' => fn ($query) => $query->whereIn(
+            'order_item_id',
+            ReturnItemRepository::frozenOrderLines((int) $return->order_id, $vendorId, $tenantId),
+        ), 'items.orderItem', 'shipments']);
     }
 
     public function listGlobal(array $filters = [], int $perPage = 15): LengthAwarePaginator
@@ -181,7 +186,7 @@ class ReturnRequestRepository extends CustomBaseRepository
 
     public function findGlobal(int $id): ?ReturnRequest
     {
-        return ReturnRequest::where('id', $id)->first();
+        return ReturnRequest::where('id', $id)->with('exchangeOrder')->first();
     }
 
     /**
@@ -193,6 +198,12 @@ class ReturnRequestRepository extends CustomBaseRepository
         return ReturnRequest::where('tenant_id', $tenantId)
             ->where('return_number', 'like', '%-RTN-'.$yearMonth.'-%')
             ->count();
+    }
+
+    public function orderHasUnsettledRefund(ReturnRequest $return): bool
+    {
+        return DB::table('refunds')->where('tenant_id', $return->tenant_id)->where('order_id', $return->order_id)
+            ->whereIn('status', [RefundStatus::PENDING->value, RefundStatus::MANUAL_PENDING->value])->exists();
     }
 
     /**
@@ -212,6 +223,9 @@ class ReturnRequestRepository extends CustomBaseRepository
             $query->where('return_requests.id', '!=', $excludeReturnId);
         }
 
-        return (int) $query->sum('return_items.quantity_requested');
+        return (int) $query->selectRaw(
+            'COALESCE(SUM(CASE WHEN return_requests.status IN (?, ?) THEN return_items.quantity_requested ELSE return_items.quantity_received END), 0) AS claimed_quantity',
+            [ReturnStatus::PENDING->value, ReturnStatus::APPROVED->value],
+        )->value('claimed_quantity');
     }
 }

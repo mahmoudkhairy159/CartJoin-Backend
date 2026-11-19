@@ -3,11 +3,36 @@
 declare(strict_types=1);
 
 use Illuminate\Support\Facades\Route;
+use Modules\ShippingProvider\App\Http\Controllers\Tenant\BostaRemittanceController;
+use Modules\ShippingProvider\App\Http\Controllers\Tenant\BostaReturnPickupController;
+use Modules\ShippingProvider\App\Http\Controllers\Tenant\BostaBookingController;
 use Modules\ShippingProvider\App\Http\Controllers\Tenant\ProviderRateQuoteController;
 use Modules\ShippingProvider\App\Http\Controllers\Tenant\ShipmentLabelController;
 use Modules\ShippingProvider\App\Http\Controllers\Tenant\TenantShippingProviderController;
 
 Route::prefix('v1')->name('tenant-api.')->middleware('auth:tenant-api')->group(function () {
+    Route::controller(BostaReturnPickupController::class)->name('bosta-return-pickups.')
+        ->prefix('returns/{return}/bosta-pickup')->whereNumber('return')->group(function (): void {
+            Route::get('/', 'show')->middleware('tenantPermission:returns.show')->name('show');
+            Route::post('/', 'queue')->middleware(['tenantPermission:returns.update', 'tenantPermission:shipping-labels.create'])
+                ->name('queue');
+        });
+
+    Route::controller(BostaRemittanceController::class)->name('bosta-remittances.')
+        ->prefix('shipping-providers/bosta/remittances')
+        ->middleware('tenantPermission:shipping-providers.reconcile-cod')->group(function (): void {
+            Route::get('/', 'index')->name('index');
+            Route::post('/', 'import')->name('import');
+            Route::post('/{line}/retry', 'retry')->whereNumber('line')->name('retry');
+        });
+    Route::controller(BostaBookingController::class)->prefix('shipments/{shipment}/bosta-booking')
+        ->name('bosta-bookings.')->group(function (): void {
+            Route::get('/', 'show')->whereNumber('shipment')->middleware('tenantPermission:shipping-labels.show')->name('show');
+            Route::post('/', 'store')->whereNumber('shipment')->middleware('tenantPermission:shipping-labels.create')->name('store');
+            Route::post('/recover', 'recover')->whereNumber('shipment')->middleware('tenantPermission:shipping-labels.create')->name('recover');
+            Route::post('/withdraw', 'withdraw')->whereNumber('shipment')->middleware('tenantPermission:shipping-labels.create')->name('withdraw');
+            Route::get('/waybill', 'waybill')->whereNumber('shipment')->middleware('tenantPermission:shipping-labels.show')->name('waybill');
+        });
 
     // Tenant-enabled providers + credentials
     Route::controller(TenantShippingProviderController::class)

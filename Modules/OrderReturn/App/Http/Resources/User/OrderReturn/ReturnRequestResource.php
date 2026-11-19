@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Modules\OrderReturn\App\Http\Resources\User\OrderReturn;
 
 use Illuminate\Http\Resources\Json\JsonResource;
+use Modules\OrderReturn\App\Http\Resources\ReplacementOrderResource;
 use Modules\OrderReturn\App\Http\Resources\Tenant\OrderReturn\ReturnShipmentResource;
 
 /**
@@ -28,6 +29,8 @@ class ReturnRequestResource extends JsonResource
             'reason' => $this->reason,
             'refund_method' => $this->refund_method?->value,
             'refund_method_label' => $this->refund_method?->label(),
+            'refund_progress' => $this->refund_progress ? strtolower($this->refund_progress->name) : null,
+            'replacement_order' => ReplacementOrderResource::forReturn($this->resource),
             'approved_at' => $this->approved_at,
             'rejected_at' => $this->rejected_at,
             'rejection_reason' => $this->rejection_reason,

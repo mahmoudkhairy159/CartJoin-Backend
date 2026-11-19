@@ -13,6 +13,7 @@ use Modules\Order\App\Contracts\FulfillmentPaymentPolicyInterface;
 use Modules\Order\App\Contracts\OrderFulfillmentInterface;
 use Modules\Order\App\Contracts\OrderFulfillmentRepositoryInterface;
 use Modules\Order\App\Contracts\OrderServiceInterface;
+use Modules\Order\App\Contracts\PhysicalHandoffReadInterface;
 use Modules\Order\App\DTOs\PhysicalFulfillmentData;
 use Modules\Order\App\Enums\OrderStatus;
 use Modules\Order\App\Enums\OrderStatusCode;
@@ -27,6 +28,7 @@ final class OrderFulfillmentService implements OrderFulfillmentInterface
         private readonly OrderFulfillmentRepositoryInterface $repository,
         private readonly OrderServiceInterface $orders,
         private readonly FulfillmentPaymentPolicyInterface $payments,
+        private readonly PhysicalHandoffReadInterface $handoffs,
     ) {}
 
     public function apply(PhysicalFulfillmentData $proof): ?OrderFulfillmentReceipt
@@ -37,6 +39,9 @@ final class OrderFulfillmentService implements OrderFulfillmentInterface
         // A proof detached from its producer locks is not a transition authorization.
         if (DB::transactionLevel() < 1) {
             throw new \LogicException('Retain the producer evidence transaction while applying fulfillment.');
+        }
+        if ($proof->isTest) {
+            return null;
         }
 
         return DB::transaction(function () use ($proof): ?OrderFulfillmentReceipt {
@@ -57,8 +62,21 @@ final class OrderFulfillmentService implements OrderFulfillmentInterface
                 || ! $this->payments->mayRelease($order)) {
                 return null;
             }
-            $actual = PhysicalFulfillmentData::normalizeItems($this->repository->items($order));
-            if ($actual !== $proof->items || array_filter($actual, fn ($item) => $item['vendor_id'] !== $proof->vendorId)) {
+            $actual = $this->repository->items($order);
+            $sealed = array_column($proof->items, null, 'id');
+            $inCustody = $this->handoffs->hasForOrder($proof->tenantId, $proof->orderId, includeTest: false);
+            $matches = count($actual) === count($sealed);
+            foreach ($actual as $item) {
+                $expected = $sealed[$item['id']] ?? null;
+                if ($expected === null || $item['vendor_id'] !== $proof->vendorId
+                    || $expected['vendor_id'] !== $item['vendor_id'] || $expected['quantity'] !== $item['quantity']
+                    || ($inCustody ? $expected['refunded_quantity'] > $item['refunded_quantity']
+                        : $expected['refunded_quantity'] !== $item['refunded_quantity'])) {
+                    $matches = false;
+                    break;
+                }
+            }
+            if (! $matches) {
                 throw new \DomainException('Purchased quantities or seller changed after fulfillment assessment.');
             }
             if ($proof->occurredAt !== null && ($proof->occurredAt->greaterThan(CarbonImmutable::now('UTC'))

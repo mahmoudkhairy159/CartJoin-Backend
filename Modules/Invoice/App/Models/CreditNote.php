@@ -28,6 +28,7 @@ class CreditNote extends Model
         'invoice_id',
         'refund_id',
         'subtotal',
+        'shipping_total',
         'tax_total',
         'grand_total',
         'issued_at',
@@ -36,6 +37,7 @@ class CreditNote extends Model
 
     protected $casts = [
         'subtotal' => 'decimal:2',
+        'shipping_total' => 'decimal:2',
         'tax_total' => 'decimal:2',
         'grand_total' => 'decimal:2',
         'issued_at' => 'datetime',

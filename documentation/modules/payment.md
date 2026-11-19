@@ -1,5 +1,25 @@
 # Payment Module
 
+## Seller allocation and invoice recovery
+
+New invoice payment intents freeze the external amount, wallet amount and gift
+card amount per seller order before provider I/O. Online attempts use a unique
+merchant attempt reference. Capture must agree with the retained provider intent,
+amount, currency and seller allocation. Verified callbacks can restore a missing
+Payment publication when the provider intent was retained. Unknown transport
+outcomes stay open for finance reconciliation until verified, and block another
+attempt. Carrier booking or physical handoff freezes invoice payment terms.
+
+Registered buyers can read `GET /api/user/v1/invoices/{invoice}/payment-action`
+and submit `POST /api/user/v1/invoices/{invoice}/resume-payment` with optional
+`provider`. Both are scoped to the signed-in buyer and storefront and return a
+single recovery state, plus the applicable redirect, proof requirement and
+payment identifier. Buyers can resume an open attempt or continue from an
+invoice whose checkout is still payable. A definitive provider decline closes
+the affected unpaid orders and releases their holds. COD approval retains its
+authorized tenant operator and exact required collection amount. Carrier-backed
+pilot orders also require corroborating collection evidence.
+
 ## Operational order payment provenance (implementation in progress)
 
 `OrderOperationsPaymentProvenanceReadInterface::forOrders(tenantId, targets,

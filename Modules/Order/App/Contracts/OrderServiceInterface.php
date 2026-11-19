@@ -72,6 +72,8 @@ interface OrderServiceInterface extends BaseServiceInterface
      */
     public function confirmOrder(Order $order): Order;
 
+    public function recordLateCancellationCapture(Order $order, string $capturedExternalAmount): void;
+
     /**
      * Webhook-driven stub: fail an order after payment failure.
      * Wires inventory release + status transition.
@@ -83,10 +85,8 @@ interface OrderServiceInterface extends BaseServiceInterface
      * Export orders matching the given filters.
      * Dispatches a queued job on the 'exports' queue and returns the job ID.
      *
-     * `$chunkSize` is required by BaseServiceInterface::export() and must stay
-     * in the signature even though this implementation does not read it yet —
-     * omitting it makes the whole application fail to boot. It will be handed
-     * to the queued job once the real export infrastructure lands.
+     * The worker uses a fixed chunk size. The parameter is retained for
+     * callers of the shared base service contract.
      *
      * @param  array<string, mixed>  $filters
      * @return string The dispatched job's ID (for polling/tracking).

@@ -42,6 +42,9 @@ final class OrderRewardReconciliationService implements OrderRewardReconciliatio
         $this->scoped($tenantId, $orderId, function () use ($tenantId, $orderId, $testDelivery): void {
             DB::transaction(function () use ($tenantId, $orderId, $testDelivery): void {
                 $order = $this->repository->lockOrder($tenantId, $orderId);
+                if ($order->isReplacement()) {
+                    return;
+                }
                 $work = $this->repository->work($tenantId, $orderId);
                 $test = $testDelivery || (bool) $work?->test_delivery_seen;
                 $facts = $this->repository->facts($order, $this->repository->refunds($order), $test);

@@ -5,6 +5,12 @@ declare(strict_types=1);
 return [
     'name' => 'ShippingProvider',
     'test_adapter_enabled' => env('SHIPPING_TEST_ADAPTER_ENABLED', false),
+    'bosta' => [
+        'enabled' => env('BOSTA_BOOKINGS_ENABLED', false),
+        'test_mode' => env('BOSTA_TEST_MODE', true),
+        'tenants' => env('BOSTA_BOOKING_TENANTS', ''),
+        'base_url' => env('BOSTA_API_BASE_URL', 'https://app.bosta.co/api/v2'),
+    ],
 
     /*
     |--------------------------------------------------------------------------

@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 return [
+    'payment-attempt-unresolved' => 'This payment attempt must be resolved before another attempt can start.',
     'payment-terms-frozen' => 'Payment terms cannot be replaced after dispatch. Contact the store to reconcile the existing collection.',
     'apple-pay-unavailable' => 'Apple Pay is unavailable for this store.',
     'missing-gateway-config' => 'Required gateway configuration keys are missing: :keys.',

@@ -17,6 +17,7 @@ use Modules\Coupon\App\Enums\CouponType;
 use Modules\Coupon\App\Models\Coupon;
 use Modules\Invoice\App\Contracts\InvoiceServiceInterface;
 use Modules\Invoice\App\Enums\InvoiceStatus;
+use Modules\Invoice\App\Exceptions\InvalidInvoiceTransitionException;
 use Modules\Invoice\App\Listeners\CancelInvoiceWhenAllOrdersCancelled;
 use Modules\Invoice\App\Listeners\MarkInvoicePaidOnPaymentSucceeded;
 use Modules\Invoice\App\Models\Invoice;
@@ -170,7 +171,7 @@ class CancelInvoiceWhenAllOrdersCancelledTest extends TestCase
         $this->assertSame(0, (int) $coupon->refresh()->used_count);
     }
 
-    public function test_explicit_cancellation_keeps_an_open_payment_reservation_until_failure(): void
+    public function test_explicit_void_rejects_open_child_orders_without_releasing_their_coupon(): void
     {
         [$invoice] = $this->issueTwoOrderInvoice();
         $coupon = $this->createLimitedCoupon();
@@ -189,14 +190,14 @@ class CancelInvoiceWhenAllOrdersCancelledTest extends TestCase
             'status' => PaymentStatus::AWAITING_CONFIRMATION,
         ]);
 
-        $this->invoices->cancel($invoice, 'staff cancelled');
-        $this->assertSame(CouponRedemptionStatus::PENDING->value, $claim->redemption->refresh()->status);
-
-        $payment->update(['status' => PaymentStatus::FAILED]);
-        $service->reconcileForInvoice($this->tenantId, (int) $invoice->id);
-
-        $this->assertSame(CouponRedemptionStatus::RELEASED->value, $claim->redemption->refresh()->status);
-        $this->assertSame(0, (int) $coupon->refresh()->used_count);
+        try {
+            $this->invoices->cancel($invoice, 'staff cancelled');
+            $this->fail('An invoice with open orders cannot be voided.');
+        } catch (InvalidInvoiceTransitionException) {
+            $this->assertSame(InvoiceStatus::ISSUED, $invoice->fresh()->status);
+            $this->assertSame(CouponRedemptionStatus::PENDING->value, $claim->redemption->refresh()->status);
+            $this->assertSame(PaymentStatus::AWAITING_CONFIRMATION, $payment->fresh()->status);
+        }
     }
 
     public function test_first_purchase_reservation_rejects_a_purchase_paid_after_the_quote(): void

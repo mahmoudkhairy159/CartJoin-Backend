@@ -7,4 +7,5 @@ return [
 
     // Fallback for tenants without a configured return window.
     'return_window_days' => env('RETURN_WINDOW_DAYS', 14),
+    'exchanges_enabled' => env('RETURN_EXCHANGES_ENABLED', false),
 ];

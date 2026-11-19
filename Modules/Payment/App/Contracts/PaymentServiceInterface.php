@@ -41,6 +41,10 @@ interface PaymentServiceInterface
      */
     public function initiateForCustomerOrder(int $orderId, int $tenantId, int $userId, ?string $provider = null): PaymentInitiationResult;
 
+    public function customerInvoicePaymentAction(int $invoiceId, int $tenantId, int $userId): array;
+
+    public function resumeCustomerInvoicePayment(int $invoiceId, int $tenantId, int $userId, ?string $provider = null): array;
+
     /**
      * Get active payment methods for a tenant.
      *

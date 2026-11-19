@@ -9,7 +9,6 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 use Modules\Coupon\App\Contracts\CouponRedemptionServiceInterface;
-use Modules\FlashSale\App\Contracts\FlashSaleAllocationInterface;
 use Modules\Invoice\App\Contracts\InvoiceNumberGeneratorInterface;
 use Modules\Invoice\App\Contracts\InvoiceServiceInterface;
 use Modules\Invoice\App\Enums\InvoiceNumberingReset;
@@ -24,9 +23,8 @@ use Modules\Invoice\App\Models\InvoiceSetting;
 use Modules\Invoice\App\Repositories\InvoiceRepository;
 use Modules\Order\App\Contracts\CohortPurchasePlacementInterface;
 use Modules\Order\App\Contracts\OrderOperationsPlacementInterface;
-use Modules\Order\App\Contracts\OrderServiceInterface;
 use Modules\Order\App\Enums\OrderAddressTypeCode;
-use Modules\Order\App\Enums\OrderStatus;
+use Modules\Order\App\Enums\OrderStatusCode;
 use Modules\Order\App\Models\Order;
 use Modules\Order\App\Models\OrderAddress;
 use Modules\Order\App\Models\OrderItem;
@@ -299,7 +297,17 @@ class InvoiceService implements InvoiceServiceInterface
                 throw new InvalidInvoiceTransitionException(__('invoice::app.errors.not-cancellable'));
             }
 
-            $this->cancelOpenFlashOrders($locked, $reason);
+            if ($locked->orders()->where('tenant_id', $locked->tenant_id)
+                ->where('status', '!=', OrderStatusCode::CANCELLED->value)->exists()) {
+                throw new InvalidInvoiceTransitionException(__('invoice::app.errors.resolve-child-orders'));
+            }
+
+            $payments = app(FlashSalePaymentState::class);
+            if ($payments->isUnresolved((int) $locked->tenant_id, (int) $locked->id)
+                || $payments->hasCapture((int) $locked->tenant_id, (int) $locked->id)) {
+                throw new InvalidInvoiceTransitionException(__('invoice::app.errors.not-cancellable'));
+            }
+            $payments->cancelUnfundedManualAttempts((int) $locked->tenant_id, (int) $locked->id);
 
             $locked->update([
                 'status' => InvoiceStatus::CANCELLED,
@@ -319,31 +327,6 @@ class InvoiceService implements InvoiceServiceInterface
         });
     }
 
-    private function cancelOpenFlashOrders(Invoice $invoice, string $reason): void
-    {
-        if (! app()->bound(FlashSaleAllocationInterface::class)) {
-            return;
-        }
-
-        $tenantId = (int) $invoice->tenant_id;
-        $orders = $invoice->orders()->where('tenant_id', $tenantId)->orderBy('id')->get();
-        $ids = $orders->modelKeys();
-        if (! app(FlashSaleAllocationInterface::class)->hasHeldAllocations($tenantId, $ids)) {
-            return;
-        }
-
-        $payments = app(FlashSalePaymentState::class);
-        if ($payments->isUnresolved($tenantId, (int) $invoice->id) || $payments->hasCapture($tenantId, (int) $invoice->id)) {
-            throw new InvalidInvoiceTransitionException(__('invoice::app.checkout.flash-payment-pending'));
-        }
-        $payments->cancelUnfundedManualAttempts($tenantId, (int) $invoice->id);
-        foreach ($orders as $order) {
-            if (app(OrderServiceInterface::class)->failOrder($order, $reason)->status !== OrderStatus::CANCELLED) {
-                throw new InvalidInvoiceTransitionException(__('invoice::app.errors.not-cancellable'));
-            }
-        }
-    }
-
     /**
      * Dispatch async PDF rendering for the invoice (REQ-078-012, REQ-078-
      * 015). Returns the queued job's tracking id — callers use this only for
@@ -353,7 +336,7 @@ class InvoiceService implements InvoiceServiceInterface
     {
         $jobId = (string) Str::uuid();
 
-        RenderInvoicePdfJob::dispatch($invoice->id, $jobId)->onQueue('default');
+        RenderInvoicePdfJob::dispatch((int) $invoice->tenant_id, (int) $invoice->id, $jobId)->afterCommit();
 
         return $jobId;
     }

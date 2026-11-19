@@ -194,12 +194,12 @@ final class OrderFulfillmentTest extends TestCase
         self::assertSame(1, $this->order->statusHistory()->count());
     }
 
-    public function test_test_provenance_is_retained_in_receipts_and_history(): void
+    public function test_test_proof_cannot_change_live_orders(): void
     {
-        $receipt = $this->apply($this->proof(OrderStatusCode::PROCESSING, test: true));
-        self::assertTrue($receipt->is_test);
-        self::assertTrue($this->order->statusHistory()->first()->is_test);
-        self::assertArrayNotHasKey('proof_hash', $receipt->toArray());
+        self::assertNull($this->apply($this->proof(OrderStatusCode::PROCESSING, test: true)));
+        self::assertSame(OrderStatus::CONFIRMED, $this->order->fresh()->status);
+        self::assertSame(0, $this->order->statusHistory()->count());
+        self::assertSame(0, OrderFulfillmentReceipt::count());
     }
 
     public function test_receipt_cannot_be_rewritten(): void

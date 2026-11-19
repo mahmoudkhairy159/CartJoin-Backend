@@ -21,7 +21,7 @@ final class CartRecoveryPurchaseRepository extends CustomBaseRepository implemen
     {
         // Equal-second checkout is suppressed too. A later retained attempt remains
         // a reason to stop reminders even if unpaid, cancelled, refunded or test.
-        return Order::query()->where('tenant_id', $tenantId)->where('user_id', $userId)
+        return Order::query()->where('tenant_id', $tenantId)->where('user_id', $userId)->whereNull('replacement_for_return_id')
             ->where(function (Builder $query) use ($observedActionAt): void {
                 $query->where('placed_at', '>=', $observedActionAt)
                     ->orWhere('created_at', '>=', $observedActionAt)

@@ -20,6 +20,10 @@ return [
                 'name' => 'shippingprovider::app.tenant.shipping_providers.credentials',
             ],
             [
+                'key' => 'shipping-providers.reconcile-cod',
+                'name' => 'shippingprovider::bosta.remittance-permission',
+            ],
+            [
                 'key' => 'shipping-providers.vendor-labels',
                 'name' => 'shippingprovider::app.vendor-label-policy-permission',
             ],

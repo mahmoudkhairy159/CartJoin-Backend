@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Modules\Refund\Tests\Feature;
 
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Modules\Currency\App\Models\Currency;
 use Modules\Payment\App\Contracts\PaymentGatewayInterface;
 use Modules\Payment\App\DTOs\GatewayCapabilities;
 use Modules\Payment\App\DTOs\RefundResult;
@@ -106,6 +107,7 @@ class RefundWebhookTest extends TestCase
 
     public function test_payment_webhook_routes_refunded_status_to_mark_succeeded(): void
     {
+        Currency::factory()->create(['id' => 1, 'code' => 'EGP']);
         $order = $this->createOrder('22.00');
         $items = $this->createOrderItems($order, [['line_total' => '22.00']]);
         $payment = $this->createPaidPayment($order, '22.00', PaymentGatewayProvider::PAYMOB);
@@ -132,9 +134,28 @@ class RefundWebhookTest extends TestCase
         $paymentService = app(PaymentService::class);
         $method = new \ReflectionMethod($paymentService, 'processWebhookStatus');
         $method->setAccessible(true);
+        $review = $method->invoke($paymentService, $payment->fresh(), 'refunded', [
+            'event_type' => 'refund.succeeded',
+            'provider_refund_id' => $refund->provider_refund_id,
+            'amount' => '21.00',
+            'currency' => $payment->currency->code,
+        ]);
+        $this->assertSame('refund_leg_unverified', $review);
+        $this->assertSame(RefundStatus::PENDING, $refund->fresh()->status);
+
+        $review = $method->invoke($paymentService, $payment->fresh(), 'refunded', [
+            'event_type' => 'refund.succeeded',
+            'amount' => '22.00',
+            'currency' => $payment->currency->code,
+        ]);
+        $this->assertSame('refund_leg_unverified', $review);
+        $this->assertSame(RefundStatus::PENDING, $refund->fresh()->status);
+
         $method->invoke($paymentService, $payment->fresh(), 'refunded', [
             'event_type' => 'refund.succeeded',
             'provider_refund_id' => $refund->provider_refund_id,
+            'amount' => '22.00',
+            'currency' => $payment->currency->code,
         ]);
 
         $this->assertSame(RefundStatus::SUCCEEDED, $refund->fresh()->status);

@@ -10,6 +10,7 @@ use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
 use Modules\Shipping\App\Contracts\FulfillmentProjectionInterface;
 use Modules\Shipping\App\Contracts\FulfillmentProjectionRepositoryInterface;
+use Modules\Shipping\App\Services\FulfillmentRollout;
 
 final class ReconcileWholeOrderFulfillment implements ShouldQueue
 {
@@ -23,7 +24,7 @@ final class ReconcileWholeOrderFulfillment implements ShouldQueue
     public function handle(FulfillmentProjectionRepositoryInterface $repository,
         FulfillmentProjectionInterface $projector): void
     {
-        if (! config('shipping.auto_fulfillment_enabled', false)) {
+        if (! FulfillmentRollout::automaticFor($this->tenantId)) {
             return;
         }
         $after = 0;

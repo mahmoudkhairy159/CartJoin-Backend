@@ -183,7 +183,7 @@ final class ReviewReminderSchemaTest extends TestCase
 
     private function migration(): Migration
     {
-        return require module_path('Review', 'Database/migrations/2026_11_19_050000_create_review_reminder_operations.php');
+        return require module_path('Order', 'Database/migrations/2026_11_19_050000_create_review_reminder_operations.php');
     }
 
     private function orderFor(Tenant $tenant): Order

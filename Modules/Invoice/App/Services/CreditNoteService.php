@@ -99,7 +99,8 @@ class CreditNoteService implements CreditNoteServiceInterface
                     $taxTotal = bcadd($taxTotal, (string) $refundItem->tax_amount, 2);
                 }
 
-                $grandTotal = bcadd($subtotal, $taxTotal, 2);
+                $shippingTotal = (string) ($refund->shipping_amount ?? '0.00');
+                $grandTotal = bcadd(bcadd($subtotal, $taxTotal, 2), $shippingTotal, 2);
 
                 $creditNote = $this->creditNoteRepository->create([
                     'tenant_id' => (int) $refund->tenant_id,
@@ -107,6 +108,7 @@ class CreditNoteService implements CreditNoteServiceInterface
                     'invoice_id' => $invoice->id,
                     'refund_id' => $refund->id,
                     'subtotal' => $subtotal,
+                    'shipping_total' => $shippingTotal,
                     'tax_total' => $taxTotal,
                     'grand_total' => $grandTotal,
                     'issued_at' => now(),

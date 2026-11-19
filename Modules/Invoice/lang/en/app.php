@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 return [
+    'credit-note' => ['shipping' => 'Shipping refund'],
 
     'notifications' => [
         'invoice-available' => [
@@ -76,6 +77,7 @@ return [
     ],
 
     'errors' => [
+        'resolve-child-orders' => 'Cancel the linked orders before voiding this invoice.',
         'not-found' => 'Invoice not found.',
         'credit-note-not-found' => 'Credit note not found.',
         'not-cancellable' => 'Only draft or issued invoices can be cancelled.',

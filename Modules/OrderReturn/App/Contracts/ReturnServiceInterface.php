@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Modules\OrderReturn\App\Contracts;
 
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Modules\Order\App\Models\Order;
 use Modules\OrderReturn\App\Enums\ReturnRefundMethod;
 use Modules\OrderReturn\App\Enums\ReturnStatus;
@@ -12,16 +13,19 @@ use Modules\OrderReturn\App\Exceptions\InvalidReturnStatusTransitionException;
 use Modules\OrderReturn\App\Exceptions\ReturnIneligibleException;
 use Modules\OrderReturn\App\Models\ReturnRequest;
 use Modules\OrderReturn\App\Models\ReturnShipment;
+use Modules\TenantAdmin\App\Models\TenantAdmin;
 
 interface ReturnServiceInterface
 {
     /**
      * Evaluate an order + requested lines against the return policy
-     * (REQ-053-001). Never throws — the verdict is the return value, so a
-     * read-only eligibility endpoint and the create path share one code path.
+     * (REQ-053-001). The read-only eligibility endpoint and the create path
+     * share the same verdict for orders within the tenant.
      *
      * @param  list<array{order_item_id:int, quantity?:int}>  $lines  Empty means "every line of the order".
      * @return array{eligible:bool, delivered_at:?string, window_days:int, expires_at:?string, reasons:list<string>, lines:list<array{order_item_id:int, eligible:bool, reason:?string, returnable_quantity:int}>}
+     *
+     * @throws ModelNotFoundException If the order is outside the active tenant.
      */
     public function checkEligibility(Order $order, array $lines, int $tenantId): array;
 
@@ -84,6 +88,10 @@ interface ReturnServiceInterface
      * check. There is no way for a caller to supply one.
      */
     public function issueRefund(ReturnRequest $return, ReturnRefundMethod $method, object $actor): ReturnRequest;
+
+    public function reconcileRefund(int $tenantId, int $returnId): ReturnRequest;
+
+    public function exchange(ReturnRequest $return, TenantAdmin $actor, string $reason): ReturnRequest;
 
     /**
      * @param  array{carrier?:string, tracking_number?:string, tracking_url?:string, shipped_at?:string}  $data

@@ -16,6 +16,7 @@ use Modules\OrderReturn\App\Contracts\ReturnPolicyServiceInterface;
 use Modules\OrderReturn\App\Contracts\ReturnServiceInterface;
 use Modules\OrderReturn\App\Enums\ReturnRefundMethod;
 use Modules\OrderReturn\App\Http\Requests\Tenant\OrderReturn\ApproveReturnRequest;
+use Modules\OrderReturn\App\Http\Requests\Tenant\OrderReturn\ExchangeReturnRequest;
 use Modules\OrderReturn\App\Http\Requests\Tenant\OrderReturn\MarkReceivedRequest;
 use Modules\OrderReturn\App\Http\Requests\Tenant\OrderReturn\RefundReturnRequest;
 use Modules\OrderReturn\App\Http\Requests\Tenant\OrderReturn\RejectReturnRequest;
@@ -52,6 +53,7 @@ class OrderReturnController extends Controller
         $this->middleware('tenantPermission:returns.mark_received')->only(['markReceived']);
         $this->middleware('tenantPermission:returns.restock')->only(['restock']);
         $this->middleware('tenantPermission:returns.refund')->only(['refund']);
+        $this->middleware('tenantPermission:returns.exchange')->only(['exchange']);
         $this->middleware('tenantPermission:return_policy.manage')->only(['policy']);
     }
 
@@ -210,6 +212,20 @@ class OrderReturnController extends Controller
         return $this->successResponse(
             new ReturnRequestResource($refunded->load(['items.orderItem', 'shipments', 'statusHistory'])),
             __('orderreturn::app.returns.refunded'),
+        );
+    }
+
+    public function exchange(ExchangeReturnRequest $request, int $return): JsonResponse
+    {
+        $exchanged = $this->returnService->exchange(
+            $this->findOr404($return),
+            Auth::guard('tenant-api')->user(),
+            (string) $request->validated('reason'),
+        );
+
+        return $this->successResponse(
+            new ReturnRequestResource($exchanged->load(['items.orderItem', 'shipments', 'statusHistory', 'exchangeOrder'])),
+            __('orderreturn::app.returns.exchanged'),
         );
     }
 

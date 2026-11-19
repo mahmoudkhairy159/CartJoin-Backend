@@ -15,6 +15,7 @@ return [
             ['key' => 'returns.mark_received', 'name' => 'orderreturn::app.tenant-acl.returns.mark-received'],
             ['key' => 'returns.restock', 'name' => 'orderreturn::app.tenant-acl.returns.restock'],
             ['key' => 'returns.refund', 'name' => 'orderreturn::app.tenant-acl.returns.refund'],
+            ['key' => 'returns.exchange', 'name' => 'orderreturn::app.tenant-acl.returns.exchange'],
             ['key' => 'return_policy.manage', 'name' => 'orderreturn::app.tenant-acl.returns.policy-manage'],
         ],
     ],

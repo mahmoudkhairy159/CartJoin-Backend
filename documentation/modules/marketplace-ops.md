@@ -48,6 +48,12 @@ Queue keys currently implemented: `late-dispatch`, `document-expiry`, `required-
 
 ## Projection and reconciliation
 
+The `fulfillment-attention` queue links retry and attention rows to the owning
+order on each authorized surface. Staff can also read `settlement-review`,
+`return-refund-attention`, and `cod-reconciliation`. Vendor workspaces receive only their own fulfillment
+queue rows. Queue payloads contain identifiers, operational status and timing,
+with financial processing details kept in the owning modules.
+
 New vendor activation/republication uses the Product-owned
 `VendorPublicationRequirementsInterface`. MarketplaceOps supplies exact current
 policy acceptance and approved, nonblank, unexpired required-document checks.

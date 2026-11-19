@@ -32,6 +32,9 @@ final class ApplySuccessfulWalletRefund implements ShouldQueue
     public function handle(RefundSucceeded $event): void
     {
         $refund = $event->refund;
+        if ($refund->funding_rail !== null) {
+            return;
+        }
         $refund->loadMissing(['items.orderItem', 'order']);
 
         $order = $refund->order;

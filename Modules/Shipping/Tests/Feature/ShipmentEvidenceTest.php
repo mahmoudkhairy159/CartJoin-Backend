@@ -128,7 +128,7 @@ final class ShipmentEvidenceTest extends TestCase
     public function test_evidence_migration_down_keeps_existing_orders_and_parcels(): void
     {
         $this->observations->recordCarrier($this->observation());
-        $migration = require base_path('Modules/Shipping/Database/migrations/2026_11_18_200000_create_shipment_fulfillment_evidence_table.php');
+        $migration = require base_path('Modules/Order/Database/migrations/2026_11_18_200000_create_shipment_fulfillment_evidence_table.php');
         $migration->down();
         self::assertFalse(Schema::hasTable('shipment_fulfillment_evidence'));
         $this->assertDatabaseHas('shipments', ['id' => $this->shipment->id]);

@@ -30,6 +30,12 @@ Route::prefix('v1')->name('user-api.')->middleware('auth:user-api')->group(funct
         ->whereNumber('order')
         ->name('payment.pay');
 
+    Route::get('invoices/{invoice}/payment-action', [PaymentController::class, 'paymentAction'])
+        ->whereNumber('invoice')->name('payment.invoice-action');
+
+    Route::post('invoices/{invoice}/resume-payment', [PaymentController::class, 'resumeInvoice'])
+        ->whereNumber('invoice')->middleware('throttle:15,1')->name('payment.resume-invoice');
+
     Route::get('payments', [PaymentController::class, 'index'])
         ->name('payment.index');
 

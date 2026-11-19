@@ -20,6 +20,7 @@ use Modules\Order\App\Contracts\OrderServiceInterface;
 use Modules\Order\App\DTOs\PhysicalFulfillmentData;
 use Modules\Order\App\Enums\OrderStatusCode;
 use Modules\Order\App\Models\Order;
+use Modules\Order\App\Models\OrderFulfillmentReceipt;
 use Modules\Payment\App\Contracts\PaymentServiceInterface;
 use Modules\Payment\App\Enums\PaymentStatus;
 use Modules\Payment\App\Models\Payment;
@@ -98,11 +99,14 @@ final class MerchantLifecycleCommerceSourceTest extends TestCase
         return app(MerchantLifecycleCommerceReadInterface::class)->forMerchant($this->tenantId, $vendorId, CarbonImmutable::parse($inception), $cutoff === null ? CarbonImmutable::now('UTC')->addSecond() : CarbonImmutable::parse($cutoff));
     }
 
-    private function physical(Order $order, OrderStatusCode $status, ?string $at, bool $test = false): void
+    private function physical(Order $order, OrderStatusCode $status, ?string $at): OrderFulfillmentReceipt
     {
         $items = $order->items->map(fn ($i) => ['id' => (int) $i->id, 'vendor_id' => $i->vendor_id === null ? null : (int) $i->vendor_id, 'quantity' => (int) $i->quantity, 'refunded_quantity' => (int) $i->refunded_qty, 'required_quantity' => (int) $i->quantity - (int) $i->refunded_qty])->all();
-        $proof = new PhysicalFulfillmentData($this->tenantId, (int) $order->id, $order->vendor_id === null ? null : (int) $order->vendor_id, $status, 17, 1, str_repeat('a', 64), $test, $at === null ? null : CarbonImmutable::parse($at), $items);
-        $this->assertNotNull(DB::transaction(fn () => app(OrderFulfillmentInterface::class)->apply($proof)));
+        $proof = new PhysicalFulfillmentData($this->tenantId, (int) $order->id, $order->vendor_id === null ? null : (int) $order->vendor_id, $status, 17, 1, str_repeat('a', 64), false, $at === null ? null : CarbonImmutable::parse($at), $items);
+        $receipt = DB::transaction(fn () => app(OrderFulfillmentInterface::class)->apply($proof));
+        $this->assertNotNull($receipt);
+
+        return $receipt;
     }
 
     public function test_guarded_global_buyer_split_checkout_real_capture_and_settlement_uses_original_child_scope(): void
@@ -160,7 +164,7 @@ final class MerchantLifecycleCommerceSourceTest extends TestCase
         $this->assertSame(['2026-11'], $r['activity_months']);
     }
 
-    public function test_known_later_test_proof_does_not_rewrite_earlier_cutoff(): void
+    public function test_known_later_legacy_test_receipt_does_not_rewrite_earlier_cutoff(): void
     {
         $invoice = $this->split();
         $this->fund($invoice);
@@ -168,8 +172,15 @@ final class MerchantLifecycleCommerceSourceTest extends TestCase
         $vendor = $order->vendor_id === null ? null : (int) $order->vendor_id;
         $before = $this->read($vendor, '2026-11-19T11:30:00Z');
         $this->clock('2026-11-19T12:00:00.100001Z');
-        $this->physical($order, OrderStatusCode::PROCESSING, '2026-11-19T11:59:00Z');
-        $this->physical($order->fresh(), OrderStatusCode::SHIPPED, null, true);
+        $packing = $this->physical($order, OrderStatusCode::PROCESSING, '2026-11-19T11:59:00Z');
+        // A pre-existing test receipt remains readable after the live transition started rejecting test proof.
+        $packing->replicate()->forceFill([
+            'target_status' => OrderStatusCode::SHIPPED,
+            'is_test' => true,
+            'occurred_at' => null,
+            'precise_occurred_at' => null,
+            'event_snapshot' => null,
+        ])->save();
         $this->assertSame($before, $this->read($vendor, '2026-11-19T11:30:00Z'));
         $at = $this->read($vendor, '2026-11-19T12:00:00.100001Z');
         $this->assertSame('observed', $at['milestones']['funded_purchase']['state']);

@@ -121,7 +121,7 @@ final class DispatchTenderCommitmentTest extends TestCase
         self::assertNotNull($first);
         self::assertTrue($first->eq($this->order->fresh()->internal_tenders_committed_at));
         self::assertSame(PaymentStatus::AWAITING_CONFIRMATION, $this->order->fresh()->payment_status);
-        self::assertSame(ShippingStatus::SHIPPED, $this->order->fresh()->shipping_status);
+        self::assertSame(ShippingStatus::PENDING, $this->order->fresh()->shipping_status);
         self::assertNull($this->order->fresh()->settlement_completed_at);
     }
 

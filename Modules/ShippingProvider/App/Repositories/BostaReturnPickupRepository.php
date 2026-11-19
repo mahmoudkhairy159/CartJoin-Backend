@@ -1,0 +1,80 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Modules\ShippingProvider\App\Repositories;
+
+use Carbon\CarbonImmutable;
+use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Support\Facades\DB;
+use Modules\BaseModule\App\Repositories\CustomBaseRepository;
+use Modules\OrderReturn\App\Contracts\ReturnPickupWorkReadInterface;
+use Modules\ShippingProvider\App\Enums\BostaBookingStatus;
+use Modules\ShippingProvider\App\Models\BostaBooking;
+use Modules\ShippingProvider\App\Models\BostaReturnPickup;
+
+final class BostaReturnPickupRepository extends CustomBaseRepository implements ReturnPickupWorkReadInterface
+{
+    public function model(): string
+    {
+        return BostaReturnPickup::class;
+    }
+
+    public function hasUnresolvedPickup(int $tenantId, int $returnId): bool
+    {
+        return BostaReturnPickup::where('tenant_id', $tenantId)->where('return_id', $returnId)
+            ->whereNull('return_shipment_id')
+            ->where(fn ($query) => $query->where('status', BostaBookingStatus::QUEUED)
+                ->orWhereNotNull('submitted_at'))
+            ->exists();
+    }
+
+    public function forReturn(int $tenantId, int $returnId, bool $lock = false): ?BostaReturnPickup
+    {
+        return BostaReturnPickup::where('tenant_id', $tenantId)->where('return_id', $returnId)
+            ->when($lock, fn ($query) => $query->lockForUpdate())->first();
+    }
+
+    public function byReference(string $reference): BostaReturnPickup
+    {
+        return BostaReturnPickup::where('reference', $reference)->firstOrFail();
+    }
+
+    /** @return Collection<int, BostaBooking> */
+    public function outboundBookings(int $tenantId, int $orderId): Collection
+    {
+        $shipmentIds = DB::table('shipments')->where('tenant_id', $tenantId)->where('order_id', $orderId)
+            ->whereNull('voided_at')->select('id');
+
+        return BostaBooking::where('tenant_id', $tenantId)->whereIn('shipment_id', $shipmentIds)
+            ->where('status', BostaBookingStatus::BOOKED)->where('is_test', 0)->limit(2)->get();
+    }
+
+    public function observedOutboundDelivery(BostaBooking $booking): bool
+    {
+        return ! $booking->is_test && DB::table('bosta_booking_observations')->where('tenant_id', $booking->tenant_id)
+            ->where('bosta_booking_id', $booking->id)->where('carrier_state', 45)->where('corroborated', 1)->exists();
+    }
+
+    public function retainObservation(BostaReturnPickup $pickup, string $key, int $state, ?int $exception, CarbonImmutable $occurredAt): void
+    {
+        DB::table('bosta_return_pickup_events')->insertOrIgnore([
+            'tenant_id' => $pickup->tenant_id, 'bosta_return_pickup_id' => $pickup->id, 'event_key' => $key,
+            'carrier_state' => $state, 'exception_code' => $exception, 'recorded_at' => now(),
+            'occurred_at' => $occurredAt->format('Y-m-d H:i:s.v'),
+        ]);
+    }
+
+    public function latestObservation(BostaReturnPickup $pickup): ?object
+    {
+        return DB::table('bosta_return_pickup_events')->where('tenant_id', $pickup->tenant_id)
+            ->where('bosta_return_pickup_id', $pickup->id)->latest('occurred_at')->latest('id')->first();
+    }
+
+    public function work(): Collection
+    {
+        return BostaReturnPickup::where('status', BostaBookingStatus::QUEUED)
+            ->orWhere(fn ($query) => $query->where('status', BostaBookingStatus::SUBMITTING)->where('updated_at', '<', now()->subMinutes(5)))
+            ->oldest('updated_at')->limit(50)->get();
+    }
+}

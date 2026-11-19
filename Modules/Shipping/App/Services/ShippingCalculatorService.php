@@ -10,6 +10,7 @@ use Modules\Area\App\Models\Country;
 use Modules\Area\App\Models\State;
 use Modules\Cart\App\Contracts\ShippingEstimatorInterface;
 use Modules\Cart\App\Models\Cart;
+use Modules\Order\App\Contracts\OrderAddressShippingEligibilityInterface;
 use Modules\Shipping\App\Contracts\ShippingCalculatorServiceInterface;
 use Modules\Shipping\App\DTOs\ShippingOption;
 use Modules\Shipping\App\Enums\ShippingMethodType;
@@ -29,7 +30,7 @@ use Modules\Shipping\App\Repositories\ShippingZoneRepository;
  *
  * Bound in ShippingServiceProvider so cart-time estimates work end-to-end.
  */
-class ShippingCalculatorService implements ShippingCalculatorServiceInterface, ShippingEstimatorInterface
+class ShippingCalculatorService implements ShippingCalculatorServiceInterface, ShippingEstimatorInterface, OrderAddressShippingEligibilityInterface
 {
     public function __construct(
         private readonly ShippingZoneRepository $zoneRepository,
@@ -83,10 +84,11 @@ class ShippingCalculatorService implements ShippingCalculatorServiceInterface, S
         // checkout billing) — normalize here so resolveZone always sees ids.
         $zone = $this->resolveZone($tenantId, $this->normalizeAddress($address));
 
-        if (! $zone) {
-            return [];
-        }
+        return $zone === null ? [] : $this->methodsForZone($zone, $cartSubtotal, $cartWeight);
+    }
 
+    private function methodsForZone(ShippingZone $zone, string|float $cartSubtotal, float $cartWeight): array
+    {
         $options = [];
 
         $zone->methods()
@@ -162,16 +164,58 @@ class ShippingCalculatorService implements ShippingCalculatorServiceInterface, S
         // Normalize Cart's address shape (country/state/city as strings or
         // ids) to the {country_id, state_id, city_id} shape the resolver
         // expects. Accept both id keys and shorthand.
-        $normalized = $this->normalizeAddress($address);
+        $zone = $this->resolveZone((int) $cart->tenant_id, $this->normalizeAddress($address));
+        if ($zone === null) {
+            return [];
+        }
 
-        $options = $this->getAvailableMethods(
-            tenantId: (int) $cart->tenant_id,
-            address: $normalized,
-            cartSubtotal: (string) ($cart->subtotal ?? 0),
-            cartWeight: $this->computeCartWeight($cart),
-        );
+        $subtotal = (string) ($cart->subtotal ?? '0.00');
+        $weight = $this->computeCartWeight($cart);
+        $options = $this->methodsForZone($zone, $subtotal, $weight);
 
-        return array_map(fn (ShippingOption $o) => $o->toEstimatorArray(), $options);
+        return array_map(fn (ShippingOption $option): array => [
+            ...$option->toEstimatorArray(),
+            'rate_context' => ['zone_id' => (int) $zone->id, 'subtotal' => $subtotal, 'weight' => $weight],
+        ], $options);
+    }
+
+    public function assertSameService(int $tenantId, array $original, array $address, array $selection): void
+    {
+        $context = $selection['rate_context'] ?? null;
+        $moneyPattern = '/^\d+(?:\.\d{1,2})?$/';
+        abort_unless(is_array($context) && is_int($context['zone_id'] ?? null) && is_int($selection['id'] ?? null)
+            && preg_match($moneyPattern, (string) ($context['subtotal'] ?? '')) === 1
+            && preg_match($moneyPattern, (string) ($selection['cost'] ?? '')) === 1
+            && (is_float($context['weight'] ?? null) || is_int($context['weight'] ?? null))
+            && is_finite((float) $context['weight']) && $context['weight'] >= 0,
+            409, __('order::amendments.address-quote-unavailable'));
+
+        $originalIds = $this->verifiedAddressIds($original);
+        $correctedIds = $this->verifiedAddressIds($address);
+        $originalZone = $this->resolveZone($tenantId, $originalIds);
+        $correctedZone = $this->resolveZone($tenantId, $correctedIds);
+        abort_unless($originalIds['country_id'] === $correctedIds['country_id']
+            && $originalZone?->id === $context['zone_id'] && $correctedZone?->id === $context['zone_id'],
+            409, __('order::amendments.address-service-changed'));
+
+        $options = $this->methodsForZone($correctedZone, (string) $context['subtotal'], (float) $context['weight']);
+        foreach ($options as $option) {
+            if ($option->methodId === $selection['id'] && bccomp($option->rate, (string) $selection['cost'], 2) === 0) {
+                return;
+            }
+        }
+
+        abort(409, __('order::amendments.address-service-changed'));
+    }
+
+    private function verifiedAddressIds(array $address): array
+    {
+        $country = $this->countryIdFrom((string) ($address['country'] ?? ''));
+        $state = $country ? $this->stateIdFrom($country, (string) ($address['state'] ?? '')) : null;
+        $city = $state ? $this->cityIdFrom($state, (string) ($address['city'] ?? '')) : null;
+        abort_unless($country !== null && $state !== null && $city !== null, 409, __('order::amendments.address-unverified'));
+
+        return ['country_id' => $country, 'state_id' => $state, 'city_id' => $city];
     }
 
     // ---------------------------------------------------------------------

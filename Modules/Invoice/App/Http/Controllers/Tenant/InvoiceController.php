@@ -109,13 +109,18 @@ class InvoiceController extends Controller
             abort(404, __('invoice::app.errors.not-found'));
         }
 
-        if (empty($found->pdf_path)) {
-            return $this->successResponse(['status' => 'pending'], __('invoice::app.invoices.not-ready'), 202);
+        $disk = Storage::disk(config('invoice.pdf_disk', 'local'));
+        if (empty($found->pdf_path) || ! $disk->exists($found->pdf_path)) {
+            $this->invoiceService->render($found);
+
+            return $this->successResponse(['status' => 'pending'], __('invoice::app.invoices.not-ready'), 202)
+                ->header('Cache-Control', 'private, no-store');
         }
 
-        $disk = config('invoice.pdf_disk', 'local');
-
-        return Storage::disk($disk)->download($found->pdf_path, $found->invoice_number.'.pdf');
+        return $disk->download($found->pdf_path, $found->invoice_number.'.pdf', [
+            'Content-Type' => 'application/pdf',
+            'Cache-Control' => 'private, no-store',
+        ]);
     }
 
     public function export(Request $request): JsonResponse

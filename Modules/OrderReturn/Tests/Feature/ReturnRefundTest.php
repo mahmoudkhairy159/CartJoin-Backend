@@ -8,11 +8,13 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Modules\OrderReturn\App\Contracts\ReturnServiceInterface;
 use Modules\OrderReturn\App\Enums\ReturnItemCondition;
 use Modules\OrderReturn\App\Enums\ReturnRefundMethod;
+use Modules\OrderReturn\App\Enums\ReturnRefundProgress;
 use Modules\OrderReturn\App\Enums\ReturnStatus;
 use Modules\OrderReturn\App\Exceptions\ReturnIneligibleException;
 use Modules\OrderReturn\App\Models\ReturnRequest;
 use Modules\OrderReturn\Tests\Feature\Concerns\BuildsReturnFixtures;
 use Modules\Payment\App\Enums\PaymentGatewayProvider;
+use Modules\Refund\App\Contracts\RefundServiceInterface;
 use Modules\Refund\App\Models\Refund;
 use Tests\TestCase;
 
@@ -92,9 +94,15 @@ class ReturnRefundTest extends TestCase
         $this->assertSame(ReturnStatus::RECEIVED, $refunded->status);
         $this->assertNull($refunded->refunded_at);
         $this->assertSame(ReturnRefundMethod::ORIGINAL_PAYMENT, $refunded->refund_method);
+        $this->assertSame(ReturnRefundProgress::PENDING, $refunded->refund_progress);
 
-        // A real Refund row exists — the money side is Refund's, not ours.
-        $this->assertSame(1, Refund::where('order_id', $ctx['return']->order_id)->count());
+        $refund = Refund::where('order_id', $ctx['return']->order_id)->sole();
+        app(RefundServiceInterface::class)->settle($refund, $this->makeTenantAdmin());
+        $this->travel(6)->minutes();
+        $closed = $this->returns->reconcileRefund($this->tenantId, (int) $refunded->id);
+
+        $this->assertSame(ReturnStatus::REFUNDED, $closed->status);
+        $this->assertSame(ReturnRefundProgress::SETTLED, $closed->refund_progress);
     }
 
     /**

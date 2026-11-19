@@ -202,8 +202,15 @@ final class DiscoveryService implements DiscoveryServiceInterface
     {
         $rows = $this->repo->purchases($userId, $page);
         $data = [];
+        $stores = [];
         foreach ($rows as $row) {
-            $data[] = ['reference' => $row->order_number, 'store' => $this->repo->storeName((int) $row->tenant_id),
+            $tenantId = (int) $row->tenant_id;
+            $store = $stores[$tenantId] ??= [
+                'name' => $this->repo->storeName($tenantId),
+                'origin' => $this->approvedPurchaseOrigin($tenantId),
+            ];
+            $data[] = ['reference' => $row->order_number, 'store' => $store['name'],
+                ...($store['origin'] !== null ? ['storefront_origin' => $store['origin']] : []),
                 'status' => OrderStatusCode::tryFrom((int) $row->status)?->name,
                 'payment_status' => PaymentStatusCode::tryFrom((int) $row->payment_status)?->name,
                 'shipping_status' => ShippingStatusCode::tryFrom((int) $row->shipping_status)?->name,
@@ -211,6 +218,23 @@ final class DiscoveryService implements DiscoveryServiceInterface
         }
 
         return ['data' => $data, 'pagination' => ['current_page' => $rows->currentPage(), 'last_page' => $rows->lastPage(), 'total' => $rows->total()]];
+    }
+
+    private function approvedPurchaseOrigin(int $tenantId): ?string
+    {
+        // Purchase servicing can continue when a store pauses new sales. An
+        // owner-controlled URL is eligible only after platform moderation.
+        $origin = $this->repo->stores($tenantId)
+            ->where('status', DiscoveryStatus::APPROVED->value)
+            ->whereNotNull('reviewed_by')
+            ->whereNotNull('reviewed_at')
+            ->value('storefront_url');
+
+        if (! is_string($origin) || ! str_starts_with(strtolower($origin), 'https://') || ! DiscoveryOrigin::allows($origin)) {
+            return null;
+        }
+
+        return rtrim($origin, '/');
     }
 
     private function eligibleStore(int $tenantId): ?DiscoveryStore

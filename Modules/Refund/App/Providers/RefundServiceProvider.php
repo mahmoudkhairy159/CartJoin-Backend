@@ -4,12 +4,15 @@ declare(strict_types=1);
 
 namespace Modules\Refund\App\Providers;
 
+use App\Jobs\Tenancy\FanOutTenantsJob;
+use Illuminate\Console\Scheduling\Schedule;
 use Modules\Refund\App\Contracts\RefundCommissionClawbackReplayInterface;
 use Modules\Refund\App\Contracts\RefundCommissionClawbackReplayRepositoryInterface;
 use Modules\Refund\App\Contracts\RefundServiceInterface;
 use Modules\Refund\App\Contracts\SettledRefundLinesReadInterface;
 use Modules\Refund\App\Contracts\SettledRefundLinesRepositoryInterface;
 use Modules\Refund\App\Contracts\TestRefundConfirmationReadInterface;
+use Modules\Refund\App\Jobs\ReconcileRefundWork;
 use Modules\Refund\App\Repositories\RefundCommissionClawbackReplayRepository;
 use Modules\Refund\App\Repositories\SettledRefundLinesRepository;
 use Modules\Refund\App\Services\RefundCommissionClawbackReplayService;
@@ -51,6 +54,13 @@ class RefundServiceProvider extends ModuleServiceProvider
     {
         parent::register();
         $this->registerServices();
+    }
+
+    public function boot(): void
+    {
+        parent::boot();
+        $this->app->booted(fn () => $this->app->make(Schedule::class)
+            ->job(new FanOutTenantsJob(ReconcileRefundWork::class))->everyFiveMinutes());
     }
 
     protected function registerServices(): void

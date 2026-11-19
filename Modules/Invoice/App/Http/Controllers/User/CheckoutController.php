@@ -9,10 +9,13 @@ use App\Traits\ApiResponseTrait;
 use Illuminate\Http\JsonResponse;
 use Modules\Cart\App\Exceptions\FeatureUnavailableException;
 use Modules\Invoice\App\Contracts\CheckoutServiceInterface;
+use Modules\Invoice\App\Contracts\OrderDraftServiceInterface;
 use Modules\Invoice\App\DTOs\PaymentInitiationResult;
 use Modules\Invoice\App\Exceptions\CheckoutPaymentException;
 use Modules\Invoice\App\Exceptions\CheckoutValidationException;
 use Modules\Invoice\App\Http\Requests\User\Checkout\CheckoutRequest;
+use Modules\Invoice\App\Http\Requests\User\Checkout\ConfirmOrderDraftRequest;
+use Modules\Invoice\App\Http\Requests\User\Checkout\QuoteOrderDraftRequest;
 use Modules\Invoice\App\Http\Resources\User\Invoice\InvoiceResource;
 
 /**
@@ -69,13 +72,32 @@ class CheckoutController
             );
         }
 
+        return $this->checkoutResponse(fn () => $this->checkoutService->checkout($userId, $tenantId, $idempotencyKey, $request->validated()));
+    }
+
+    public function showDraft(string $draft, OrderDraftServiceInterface $drafts, TenantContextInterface $context): JsonResponse
+    {
+        return $this->successResponse($drafts->showForBuyer((int) $context->id(), (int) auth('user-api')->id(), $draft));
+    }
+
+    public function quoteDraft(QuoteOrderDraftRequest $request, string $draft, OrderDraftServiceInterface $drafts, TenantContextInterface $context): JsonResponse
+    {
         try {
-            $result = $this->checkoutService->checkout(
-                $userId,
-                $tenantId,
-                $idempotencyKey,
-                $request->validated(),
-            );
+            return $this->successResponse($drafts->quoteForBuyer((int) $context->id(), (int) auth('user-api')->id(), $draft, $request->validated()));
+        } catch (CheckoutValidationException $error) {
+            return $this->errorResponse($error->errors, $error->getMessage(), $error->getCode());
+        }
+    }
+
+    public function confirmDraft(ConfirmOrderDraftRequest $request, string $draft, OrderDraftServiceInterface $drafts, TenantContextInterface $context): JsonResponse
+    {
+        return $this->checkoutResponse(fn () => $drafts->confirm((int) $context->id(), (int) auth('user-api')->id(), $draft, $request->validated()));
+    }
+
+    private function checkoutResponse(callable $place): JsonResponse
+    {
+        try {
+            $result = $place();
         } catch (CheckoutValidationException $e) {
             $response = $this->errorResponse(
                 $e->errors,

@@ -13,6 +13,8 @@ final readonly class CohortOrderIdentityObserver
 
     public function created(Order $order): void
     {
-        $this->repository->retainOrder($order);
+        if (! $order->isReplacement()) {
+            $this->repository->retainOrder($order);
+        }
     }
 }

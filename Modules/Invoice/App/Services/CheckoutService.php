@@ -32,6 +32,8 @@ use Modules\Invoice\App\DTOs\PaymentInitiationResult;
 use Modules\Invoice\App\Exceptions\CheckoutPaymentException;
 use Modules\Invoice\App\Exceptions\CheckoutValidationException;
 use Modules\Invoice\App\Models\Invoice;
+use Modules\Invoice\App\Models\OrderDraft;
+use Modules\Invoice\App\Repositories\OrderDraftRepository;
 use Modules\Loyalty\App\Contracts\LoyaltyCheckoutInterface;
 use Modules\Order\App\Enums\OrderStatus;
 use Modules\Order\App\Enums\PaymentStatus;
@@ -73,6 +75,7 @@ class CheckoutService extends BaseService implements CheckoutServiceInterface
         protected readonly InventoryServiceInterface $inventoryService,
         protected readonly OrderGroupingService $orderGroupingService,
         protected readonly Container $container,
+        private readonly OrderDraftRepository $drafts,
     ) {}
 
     protected function getRepository(): CustomBaseRepository
@@ -120,14 +123,53 @@ class CheckoutService extends BaseService implements CheckoutServiceInterface
      */
     public function checkout(int $userId, int $tenantId, string $idempotencyKey, array $checkoutData): CheckoutResult
     {
-        $created = false;
-        [$measurement, $submission] = $this->measurementSubmission($userId, $tenantId, $idempotencyKey);
+        if (str_starts_with(strtolower(trim($idempotencyKey)), 'order-draft:')) {
+            throw new CheckoutValidationException(['idempotency_key' => __('invoice::app.checkout.idempotency-key-required')]);
+        }
 
-        $invoice = DB::transaction(function () use ($userId, $tenantId, $idempotencyKey, $checkoutData, $measurement, $submission, &$created): Invoice {
+        return $this->place($userId, $tenantId, $idempotencyKey, $checkoutData);
+    }
+
+    public function checkoutDraft(OrderDraft $draft, array $checkoutData): CheckoutResult
+    {
+        return $this->place((int) $draft->user_id, (int) $draft->tenant_id, 'order-draft:'.$draft->public_id, $checkoutData, $draft);
+    }
+
+    public function quoteDraft(OrderDraft $draft, array $checkoutData): array
+    {
+        $cart = $this->drafts->asCart($draft);
+        $prices = $this->validatedPrices($cart);
+        $this->validateAddresses($checkoutData);
+        $options = $this->shippingOptions($cart, $checkoutData);
+        if (! isset($checkoutData['shipping_method_id'])) {
+            return ['shipping_options' => $options, 'quote' => null];
+        }
+        $selected = $this->selectedShippingOption($options, $checkoutData);
+        $quote = $this->quotes->quote($cart, $prices, (string) $selected['cost']);
+
+        return [
+            'shipping_options' => $options,
+            'quote' => $this->draftQuote($draft, $quote, $checkoutData, $selected),
+        ];
+    }
+
+    private function place(int $userId, int $tenantId, string $idempotencyKey, array $checkoutData, ?OrderDraft $draft = null): CheckoutResult
+    {
+        $created = false;
+        [$measurement, $submission] = $draft ? [null, null] : $this->measurementSubmission($userId, $tenantId, $idempotencyKey);
+
+        $invoice = DB::transaction(function () use ($userId, $tenantId, $idempotencyKey, $checkoutData, $draft, $measurement, $submission, &$created): Invoice {
             // Match financial writers' store-first ordering before locking the
             // cart. A recovery worker holding that cart cannot accept a reminder
             // concurrently with an uncommitted checkout for the same contents.
             DB::table('tenants')->where('id', $tenantId)->lockForUpdate()->first();
+            if ($draft) {
+                $draft = $this->drafts->forBuyer($tenantId, $userId, $draft->public_id, lock: true);
+                if ($draft->invoice_id !== null) {
+                    return Invoice::query()->where('tenant_id', $tenantId)->where('user_id', $userId)->findOrFail($draft->invoice_id);
+                }
+                abort_unless($draft->isOpen(), 409, __('invoice::drafts.closed'));
+            }
             // Idempotency check: lock-for-update lookup (mirrors Cart's
             // getOrCreate pattern). Lives on Invoice â€” one checkout key
             // maps to one invoice, which may have N child orders.
@@ -137,11 +179,11 @@ class CheckoutService extends BaseService implements CheckoutServiceInterface
                 ->lockForUpdate()
                 ->first();
 
-            if ($existingInvoice) {
+            if ($existingInvoice && ! $draft) {
                 return $existingInvoice;
             }
 
-            $cart = $this->getActiveCart($userId, $tenantId);
+            $cart = $draft ? $this->drafts->asCart($draft) : $this->getActiveCart($userId, $tenantId);
             if (app()->bound(EntitlementServiceInterface::class) && ! app(EntitlementServiceInterface::class)->canStartSales($tenantId)) {
                 $message = __('subscription::app.checkout-unavailable');
 
@@ -150,37 +192,13 @@ class CheckoutService extends BaseService implements CheckoutServiceInterface
                     'code' => NewPurchasesUnavailableException::REASON,
                 ], $message);
             }
-            // Step 1: Validate cart
-            $validationResult = $this->cartService->validate($cart);
-            if (! $validationResult->ready) {
-                throw new CheckoutValidationException(
-                    $validationResult->issues,
-                    'Cart validation failed.',
-                );
-            }
-
             // Step 2: Validate addresses
             $this->validateAddresses($checkoutData);
-
-            // Reload cart items with variant + product + image in one graph
-            // (the image feeds the OrderItem snapshot's image_url).
-            $cartItems = $cart->items()->with(['variant.product', 'variant.image'])->orderBy('id')->get();
-
-            if ($cartItems->isEmpty()) {
-                throw new CheckoutValidationException([], 'Cart is empty.');
-            }
-
-            $cart->setRelation('items', $cartItems);
-            $prices = $this->quotes->priceLines($cart, $cartItems);
-            foreach ($prices as $line) {
-                if (($line['quote']->source['resolved'] ?? true) === false) {
-                    throw new CheckoutValidationException(['items' => __('cart::app.cart-item.not-found')], 'A cart item is unavailable.');
-                }
-            }
-            $cart->setAttribute('subtotal', $this->quotes->quote($cart, $prices)->shippingBasis());
-            $shippingCost = $this->resolveShippingCost($tenantId, $cart, $checkoutData);
-
-            $quote = $this->quotes->quote($cart, $prices, $shippingCost);
+            $prices = $this->validatedPrices($cart);
+            $cartItems = $cart->items;
+            $shipping = $this->selectedShippingOption($this->shippingOptions($cart, $checkoutData), $checkoutData);
+            $quote = $this->quotes->quote($cart, $prices, (string) $shipping['cost']);
+            $quotePayload = $draft ? $this->draftQuote($draft, $quote, $checkoutData, $shipping) : $quote->toArray();
             if ($quote->coupon !== null && ! $quote->coupon->eligible) {
                 $this->rejectCoupon($quote->coupon->reason ?? CouponRejectionReason::NOT_FOUND);
             }
@@ -197,24 +215,24 @@ class CheckoutService extends BaseService implements CheckoutServiceInterface
             $submittedRevision = $checkoutData['quote_revision'] ?? null;
             $missingRequiredRevision = false;
             if ($submittedRevision === null) {
-                $missingRequiredRevision = $this->requiresQuoteRevision($tenantId);
+                $missingRequiredRevision = $draft !== null || $this->requiresQuoteRevision($tenantId);
                 Log::info('Checkout submitted without a quote revision.', [
                     'tenant_id' => $tenantId,
                     'revision_required' => $missingRequiredRevision,
                 ]);
             }
 
-            if (($submittedRevision !== null && $submittedRevision !== $quote->revision)
+            if (($submittedRevision !== null && $submittedRevision !== $quotePayload['revision'])
                 || ($submittedRevision === null && ($missingRequiredRevision || $changedFlashLines !== []))) {
                 $message = $missingRequiredRevision
                     ? __('invoice::app.checkout.quote-required')
                     : __('invoice::app.checkout.quote-changed');
                 throw new CheckoutValidationException(
                     array_filter(['quote_revision' => $message, 'flash_sale' => $changedFlashLines]), $message,
-                    quote: $quote->toArray(),
+                    quote: $quotePayload,
                 );
             }
-            $cartTotals = $this->applyLoyaltyAdjustment($tenantId, (int) $cart->id, $quote->totals);
+            $cartTotals = $draft ? $quote->totals : $this->applyLoyaltyAdjustment($tenantId, (int) $cart->id, $quote->totals);
             if ($quote->hasVendorAgreement() && bccomp($cartTotals['loyalty_adjustment'], '0.00', 2) > 0) {
                 $message = __('invoice::app.checkout.contract-loyalty');
                 throw new CheckoutValidationException(['loyalty_adjustment' => $message], $message);
@@ -248,7 +266,7 @@ class CheckoutService extends BaseService implements CheckoutServiceInterface
                     $cart,
                     $groups[$groupKey],
                     $groupTotals,
-                    $checkoutData,
+                    [...$checkoutData, 'shipping_selection' => $shipping],
                     $vendorId,
                     $quote,
                 );
@@ -258,7 +276,9 @@ class CheckoutService extends BaseService implements CheckoutServiceInterface
 
             // Step 6 (cont.): freeze the cart-level Wallet / GiftCard /
             // Loyalty authorisations into per-order legs across ALL orders.
-            $this->attachTenders($tenantId, $userId, $cart, $orders, array_values($groupAllocations), $idempotencyKey);
+            if (! $draft) {
+                $this->attachTenders($tenantId, $userId, $cart, $orders, array_values($groupAllocations), $idempotencyKey);
+            }
 
             $invoiceService = $this->container->make(InvoiceServiceInterface::class);
             $invoice = $invoiceService->issueForOrders($orders, $userId, $idempotencyKey);
@@ -275,7 +295,11 @@ class CheckoutService extends BaseService implements CheckoutServiceInterface
 
             // Step 9: the cart's lines are now immutable order snapshots â€”
             // empty it inside the transaction so a rollback restores it.
-            $this->cartService->clearAfterCheckout($cart);
+            if ($draft) {
+                $draft->update(['invoice_id' => $invoice->id, 'placed_at' => now()]);
+            } else {
+                $this->cartService->clearAfterCheckout($cart);
+            }
 
             $created = true;
 
@@ -296,6 +320,40 @@ class CheckoutService extends BaseService implements CheckoutServiceInterface
         // Step 10: payment runs strictly AFTER the commit â€” the orders and
         // invoice are durable regardless of what the gateway does next.
         return $this->initiatePayment($invoice, $checkoutData['payment_method'] ?? null);
+    }
+
+    private function validatedPrices(Cart $cart): array
+    {
+        $validation = $this->cartService->validate($cart);
+        if (! $validation->ready) {
+            throw new CheckoutValidationException($validation->issues, 'Cart validation failed.');
+        }
+        $items = $cart->exists ? $cart->items()->with(['variant.product', 'variant.image'])->orderBy('id')->get() : $cart->items;
+        if ($items->isEmpty()) {
+            throw new CheckoutValidationException([], 'Cart is empty.');
+        }
+        $cart->setRelation('items', $items);
+        $prices = $this->quotes->priceLines($cart, $items);
+        foreach ($prices as $line) {
+            if (($line['quote']->source['resolved'] ?? true) === false) {
+                throw new CheckoutValidationException(['items' => __('cart::app.cart-item.not-found')], 'A cart item is unavailable.');
+            }
+        }
+        $cart->setAttribute('subtotal', $this->quotes->quote($cart, $prices)->shippingBasis());
+
+        return $prices;
+    }
+
+    private function draftQuote(OrderDraft $draft, CartQuote $quote, array $data, array $shipping): array
+    {
+        $address = $data['shipping_address'];
+        ksort($address);
+        unset($shipping['name']);
+
+        return [
+            ...$quote->toArray(),
+            'revision' => hash('sha256', json_encode([$draft->public_id, $quote->revision, $address, $shipping], JSON_THROW_ON_ERROR)),
+        ];
     }
 
     private function requiresQuoteRevision(int $tenantId): bool
@@ -418,30 +476,37 @@ class CheckoutService extends BaseService implements CheckoutServiceInterface
         }
     }
 
-    protected function resolveShippingCost(int $tenantId, Cart $cart, array $checkoutData): string
+    private function shippingOptions(Cart $cart, array $checkoutData): array
+    {
+        try {
+            return $this->container->make(ShippingEstimatorInterface::class)->estimate($cart, $checkoutData['shipping_address']);
+        } catch (\Throwable $exception) {
+            report($exception);
+            $message = __('invoice::app.checkout.shipping-unavailable');
+            throw new CheckoutValidationException(['shipping_method_id' => $message], $message, 503, $exception);
+        }
+    }
+
+    private function selectedShippingOption(array $options, array $checkoutData): array
     {
         $methodId = $checkoutData['shipping_method_id'] ?? null;
-        if ($methodId !== null) {
-            try {
-                $options = $this->container->make(ShippingEstimatorInterface::class)
-                    ->estimate($cart, $checkoutData['shipping_address']);
-            } catch (\Throwable $exception) {
-                report($exception);
-                $message = __('invoice::app.checkout.shipping-unavailable');
-                throw new CheckoutValidationException(['shipping_method_id' => $message], $message, 503, $exception);
+        foreach ($options as $option) {
+            if ($methodId === null || (int) $option['id'] !== (int) $methodId) {
+                continue;
+            }
+            if (isset($checkoutData['quoted_shipping_cost'])
+                && bccomp((string) $option['cost'], (string) $checkoutData['quoted_shipping_cost'], 2) !== 0) {
+                break;
             }
 
-            foreach ($options as $option) {
-                if ((int) $option['id'] !== (int) $methodId) {
-                    continue;
-                }
-                if (isset($checkoutData['quoted_shipping_cost'])
-                    && bccomp((string) $option['cost'], (string) $checkoutData['quoted_shipping_cost'], 2) !== 0) {
-                    break;
-                }
-
-                return (string) $option['cost'];
-            }
+            return [
+                'id' => (int) $option['id'],
+                'name' => $option['name'] ?? null,
+                'cost' => (string) $option['cost'],
+                'eta_min_days' => $option['eta_min_days'] ?? null,
+                'eta_max_days' => $option['eta_max_days'] ?? null,
+                'rate_context' => $option['rate_context'] ?? null,
+            ];
         }
 
         $message = __('invoice::app.checkout.shipping-reselect');
@@ -632,6 +697,7 @@ class CheckoutService extends BaseService implements CheckoutServiceInterface
             'coupon_shipping_discount' => $totals['coupon_shipping_discount'],
             'tax_total' => $totals['tax_total'],
             'shipping_total' => $totals['shipping_total'],
+            'shipping_selection' => $checkoutData['shipping_selection'],
             'grand_total' => $totals['grand_total'],
             'payable_total' => $totals['grand_total'],
             'gift_card_total' => '0.00',

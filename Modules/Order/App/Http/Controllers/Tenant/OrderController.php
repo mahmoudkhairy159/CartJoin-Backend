@@ -66,6 +66,9 @@ class OrderController
 
         $to = OrderStatus::from($request->input('status'));
         $actor = auth('tenant-api')->user();
+        if ($to === OrderStatus::CANCELLED) {
+            abort_unless($actor?->hasPermission('orders.cancel'), 403);
+        }
 
         $updated = $this->orderService->updateStatus(
             $order,
@@ -125,22 +128,4 @@ class OrderController
         );
     }
 
-    /**
-     * Export orders (queued, returns job id).
-     */
-    public function export(Request $request): JsonResponse
-    {
-        $tenantId = (int) app(TenantContextInterface::class)->id();
-        $filters = $request->query();
-
-        // Export delegates to a queued job (standard export pattern)
-        // For MVP, the export job is a stub — it will be wired to a real
-        // queued job via the established export pattern.
-        $jobId = $this->orderService->export($filters);
-
-        return $this->successResponse(
-            ['job_id' => $jobId],
-            __('order::app.orders.export-started'),
-        );
-    }
 }

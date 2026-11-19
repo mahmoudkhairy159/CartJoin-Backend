@@ -12,6 +12,13 @@ interface RefundServiceInterface
 {
     public function settledTotalForOrder(Order $order): string;
 
+    /** Allocate or replay the durable refund obligation for a pre-handoff cancellation. */
+    public function refundForCancellation(Order $order): void;
+
+    public function publishSettledEffects(Refund $refund): void;
+
+    public function permitsSourceAbandonment(int $tenantId, int $orderId, string $sourceType, int $sourceId): bool;
+
     /**
      * payment.amount − every headroom-reserving refund (pending,
      * manual_pending, succeeded) on that payment, clamped at zero.

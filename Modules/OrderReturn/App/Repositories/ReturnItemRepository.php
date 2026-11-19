@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace Modules\OrderReturn\App\Repositories;
 
 use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Database\Query\Builder;
+use Illuminate\Support\Facades\DB;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
 use Modules\OrderReturn\App\Models\ReturnItem;
 
@@ -42,22 +44,17 @@ class ReturnItemRepository extends CustomBaseRepository
         return ReturnItem::findOrFail((int) $id);
     }
 
-    /**
-     * The lines of a return that belong to one vendor, within one tenant —
-     * the same product_id → vendor_id hop the request-level scope uses.
-     *
-     * @return Collection<int, ReturnItem>
-     */
-    public function ownedByVendor(int $returnRequestId, int $vendorId, int $tenantId): Collection
+    /** @return Collection<int, ReturnItem> */
+    public function ownedByVendor(int $returnRequestId, int $orderId, int $vendorId, int $tenantId): Collection
     {
         return ReturnItem::where('return_request_id', $returnRequestId)
-            ->whereIn('order_item_id', function ($sub) use ($vendorId, $tenantId): void {
-                $sub->select('order_items.id')
-                    ->from('order_items')
-                    ->join('products', 'products.id', '=', 'order_items.product_id')
-                    ->where('products.vendor_id', $vendorId)
-                    ->where('order_items.tenant_id', $tenantId);
-            })
+            ->whereIn('order_item_id', self::frozenOrderLines($orderId, $vendorId, $tenantId))
             ->get();
+    }
+
+    public static function frozenOrderLines(int $orderId, int $vendorId, int $tenantId): Builder
+    {
+        return DB::table('order_items')->select('id')
+            ->where('order_id', $orderId)->where('tenant_id', $tenantId)->where('vendor_id', $vendorId);
     }
 }

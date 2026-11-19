@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Invoice\App\Contracts;
 
+use Modules\Invoice\App\Models\OrderDraft;
 use Modules\Invoice\App\DTOs\CheckoutResult;
 use Modules\Invoice\App\Exceptions\CheckoutPaymentException;
 use Modules\Invoice\App\Exceptions\CheckoutValidationException;
@@ -35,4 +36,8 @@ interface CheckoutServiceInterface
      *                                  the invoice stays issued and the buyer retries via the pay endpoint.
      */
     public function checkout(int $userId, int $tenantId, string $idempotencyKey, array $checkoutData): CheckoutResult;
+
+    public function quoteDraft(OrderDraft $draft, array $checkoutData): array;
+
+    public function checkoutDraft(OrderDraft $draft, array $checkoutData): CheckoutResult;
 }

@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 return [
+    'credit-note' => ['shipping' => 'استرداد تكلفة الشحن'],
 
     'notifications' => [
         'invoice-available' => [
@@ -76,6 +77,7 @@ return [
     ],
 
     'errors' => [
+        'resolve-child-orders' => 'ألغِ الطلبات المرتبطة قبل إلغاء هذه الفاتورة.',
         'not-found' => 'الفاتورة غير موجودة.',
         'credit-note-not-found' => 'إشعار الدائن غير موجود.',
         'not-cancellable' => 'يمكن إلغاء الفواتير في حالة المسودة أو الصادرة فقط.',

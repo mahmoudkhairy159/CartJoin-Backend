@@ -21,6 +21,7 @@ use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Modules\Admin\App\Models\Admin;
 use Modules\Currency\App\Models\Currency;
+use Modules\Order\App\Contracts\OrderAmendmentGuardInterface;
 use Modules\Order\App\Contracts\OrderServiceInterface;
 use Modules\Order\App\Enums\OrderStatus;
 use Modules\Order\App\Enums\PaymentStatus;
@@ -188,7 +189,7 @@ final class PackingManifestWorkflowTest extends TestCase
         $this->actingAs($buyer, 'user-api');
         $url = '/api/user/v1/shipments/orders/'.$this->order->id.'/progress';
         $response = $this->withHeader('X-Tenant-ID', (string) $this->tenant->id)->getJson($url)->assertOk()
-            ->assertJsonPath('data.delivered_quantity', 1)->assertJsonPath('data.all_delivered', false)
+            ->assertJsonPath('data.delivered_quantity', 0)->assertJsonPath('data.all_delivered', false)
             ->assertJsonPath('data.dispatched_at', null)->assertJsonPath('data.is_test', true);
         self::assertStringNotContainsString('evidence_ids', $response->getContent());
         self::assertStringNotContainsString('Inspected these', $response->getContent());
@@ -231,7 +232,7 @@ final class PackingManifestWorkflowTest extends TestCase
         $this->saved();
         $this->packing->seal($this->order->id, $this->command());
         $this->packing->confirmPhysical($this->order->id, $this->command(['shipment_id' => $this->first->id, 'physical_status' => 6,
-            'occurred_at' => now()->toIso8601String(), 'is_test' => true]));
+            'occurred_at' => now()->toIso8601String(), 'is_test' => false]));
         $this->actingAs($buyer, 'user-api');
         $this->getJson($url)->assertOk()->assertJsonPath('data.orders.0.can_cancel', false);
         $this->postJson($url.'/orders/'.$this->order->id.'/cancel')->assertUnprocessable();
@@ -243,7 +244,7 @@ final class PackingManifestWorkflowTest extends TestCase
         $this->saved();
         $this->packing->seal($this->order->id, $this->command());
         $this->packing->confirmPhysical($this->order->id, $this->command(['shipment_id' => $this->first->id, 'physical_status' => 6,
-            'occurred_at' => now()->toIso8601String(), 'is_test' => true]));
+            'occurred_at' => now()->toIso8601String(), 'is_test' => false]));
         $orders = app(OrderServiceInterface::class);
         self::assertFalse($orders->mayCancel($this->order, $this->operator));
         $port = app(\Modules\Order\App\Contracts\PhysicalHandoffReadInterface::class);
@@ -515,7 +516,7 @@ final class PackingManifestWorkflowTest extends TestCase
 
     private function projection(): FulfillmentProjectionInterface
     {
-        config(['shipping.auto_fulfillment_enabled' => true]);
+        config(['shipping.auto_fulfillment_enabled' => true, 'shipping.auto_fulfillment_tenant_ids' => [(int) $this->tenant->id]]);
         $this->app->bind(FulfillmentProjectionRepositoryInterface::class,
             FulfillmentProjectionRepository::class);
         $this->app->bind(FulfillmentProjectionInterface::class,
@@ -534,7 +535,7 @@ final class PackingManifestWorkflowTest extends TestCase
                 tenantId: (int) $this->tenant->id, shipmentId: (int) $parcel->id,
                 providerId: 10, receiptId: (int) $parcel->id, eventKey: hash('sha256', 'projection:'.$parcel->id),
                 payloadHash: hash('sha256', 'projection-payload:'.$parcel->id), status: ShipmentStatus::DELIVERED,
-                occurredAt: CarbonImmutable::now()->subMinute(), isTest: true,
+                occurredAt: CarbonImmutable::now()->subMinute(), isTest: false,
             ));
         }
     }
@@ -572,23 +573,23 @@ final class PackingManifestWorkflowTest extends TestCase
     {
         $this->order->forceFill(['payment_status' => PaymentStatus::PAID, 'settlement_completed_at' => now(), 'placed_at' => now()->subHour()])->save();
         $stock = \Mockery::mock(OrderServiceInterface::class);
-        $stock->shouldReceive('prepareForDispatch')->twice()->andReturnUsing(fn () => $this->order->fresh());
+        $stock->shouldReceive('prepareForDispatch')->times(3)->andReturnUsing(fn () => $this->order->fresh());
         $this->app->instance(OrderServiceInterface::class, $stock);
         $projector = $this->projection();
         $this->saved();
         $this->packing->seal($this->order->id, $this->command());
         $this->packing->confirmPhysical($this->order->id, $this->command(['shipment_id' => $this->first->id,
-            'physical_status' => 6, 'occurred_at' => now()->subMinute()->toIso8601String(), 'is_test' => true]));
+            'physical_status' => 6, 'occurred_at' => now()->subMinute()->toIso8601String(), 'is_test' => false]));
         $projector->project($this->tenant->id, $this->order->id);
         self::assertSame(OrderStatus::PROCESSING, $this->order->fresh()->status);
         $this->packing->confirmPhysical($this->order->id, $this->command(['shipment_id' => $this->second->id,
-            'physical_status' => 6, 'occurred_at' => now()->toIso8601String(), 'is_test' => true]));
+            'physical_status' => 6, 'occurred_at' => now()->toIso8601String(), 'is_test' => false]));
         $projector->project($this->tenant->id, $this->order->id);
         $projector->project($this->tenant->id, $this->order->id);
         self::assertSame(OrderStatus::DELIVERED, $this->order->fresh()->status);
         self::assertSame(3, OrderFulfillmentReceipt::count());
         self::assertNull(OrderFulfillmentReceipt::where('target_status', 4)->firstOrFail()->occurred_at);
-        self::assertTrue(OrderFulfillmentReceipt::where('target_status', 5)->firstOrFail()->is_test);
+        self::assertFalse(OrderFulfillmentReceipt::where('target_status', 5)->firstOrFail()->is_test);
         Event::assertDispatchedTimes(OrderDelivered::class, 1);
     }
 
@@ -715,7 +716,11 @@ final class PackingManifestWorkflowTest extends TestCase
                 return true;
             }
         });
-        foreach ([$this->packing, new PackingManifestService(app(PackingManifestRepositoryInterface::class), new Container)] as $service) {
+        $container = new Container;
+        $container->instance(OrderAmendmentGuardInterface::class, app(OrderAmendmentGuardInterface::class));
+        $withoutBookingRegistry = new PackingManifestService(app(PackingManifestRepositoryInterface::class), $container);
+
+        foreach ([$this->packing, $withoutBookingRegistry] as $service) {
             try {
                 $service->voidParcel($this->order->id, $this->command(['shipment_id' => $this->second->id]));
                 self::fail('Carrier booking evidence must be checked before void.');

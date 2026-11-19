@@ -53,6 +53,7 @@ class Order extends Model
         'coupon_shipping_discount',
         'tax_total',
         'shipping_total',
+        'shipping_selection',
         'grand_total',
         'payable_total',
         'gift_card_total',
@@ -77,6 +78,7 @@ class Order extends Model
         'coupon_shipping_discount' => 'decimal:2',
         'tax_total' => 'decimal:2',
         'shipping_total' => 'decimal:2',
+        'shipping_selection' => 'array',
         'grand_total' => 'decimal:2',
         'payable_total' => 'decimal:2',
         'gift_card_total' => 'decimal:2',
@@ -92,6 +94,11 @@ class Order extends Model
     public function modelFilter(): string
     {
         return $this->provideFilter(OrderFilter::class);
+    }
+
+    public function isReplacement(): bool
+    {
+        return ($this->attributes['replacement_for_return_id'] ?? null) !== null;
     }
 
     public function tenant(): BelongsTo

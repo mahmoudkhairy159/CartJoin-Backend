@@ -16,6 +16,7 @@ use Illuminate\Database\Eloquent\Relations\MorphTo;
 use Modules\Invoice\App\Models\Invoice;
 use Modules\Order\App\Models\Order;
 use Modules\OrderReturn\App\Enums\ReturnRefundMethod;
+use Modules\OrderReturn\App\Enums\ReturnRefundProgress;
 use Modules\OrderReturn\App\Enums\ReturnStatus;
 use Modules\OrderReturn\App\Filters\ReturnRequestFilter;
 use Modules\Refund\App\Models\Refund;
@@ -40,6 +41,11 @@ class ReturnRequest extends Model
         'reason',
         'notes',
         'refund_method',
+        'refund_progress',
+        'refund_requested_by_type',
+        'refund_requested_by_id',
+        'refund_attempts',
+        'refund_next_attempt_at',
         'approved_by_id',
         'approved_by_type',
         'approved_at',
@@ -54,6 +60,9 @@ class ReturnRequest extends Model
     protected $casts = [
         'status' => ReturnStatus::class,
         'refund_method' => ReturnRefundMethod::class,
+        'refund_progress' => ReturnRefundProgress::class,
+        'refund_attempts' => 'integer',
+        'refund_next_attempt_at' => 'datetime',
         'approved_at' => 'datetime',
         'rejected_at' => 'datetime',
         'received_at' => 'datetime',
@@ -92,6 +101,27 @@ class ReturnRequest extends Model
     public function exchangeOrder(): BelongsTo
     {
         return $this->belongsTo(Order::class, 'exchange_order_id');
+    }
+
+    public function hasExchangeEligibility(): bool
+    {
+        return config('orderreturn.exchanges_enabled', false)
+            && $this->status->canTransitionTo(ReturnStatus::EXCHANGED)
+            && $this->refund_method === null
+            && $this->refund_progress === null
+            && $this->exchange_order_id === null;
+    }
+
+    public function retainedReplacement(): ?Order
+    {
+        $replacement = $this->relationLoaded('exchangeOrder') ? $this->exchangeOrder : null;
+        if ($replacement === null || (int) $replacement->tenant_id !== (int) $this->tenant_id
+            || (int) $replacement->user_id !== (int) $this->user_id
+            || (int) $replacement->replacement_for_return_id !== (int) $this->id) {
+            return null;
+        }
+
+        return $replacement;
     }
 
     /**
@@ -159,5 +189,10 @@ class ReturnRequest extends Model
     public function approvedBy(): MorphTo
     {
         return $this->morphTo(__FUNCTION__, 'approved_by_type', 'approved_by_id');
+    }
+
+    public function refundRequestedBy(): MorphTo
+    {
+        return $this->morphTo(__FUNCTION__, 'refund_requested_by_type', 'refund_requested_by_id');
     }
 }

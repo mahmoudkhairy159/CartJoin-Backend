@@ -10,11 +10,13 @@ use Modules\Admin\App\Models\Admin;
 use Modules\Inventory\App\Contracts\InventoryServiceInterface;
 use Modules\Inventory\App\Exceptions\InsufficientStockException;
 use Modules\Order\App\Contracts\OrderServiceInterface;
+use Modules\Order\App\Contracts\PhysicalHandoffReadInterface;
 use Modules\Order\App\Enums\OrderStatus;
 use Modules\Order\App\Enums\PaymentStatus;
 use Modules\Order\App\Enums\ShippingStatus;
 use Modules\Order\App\Exceptions\InvalidOrderStatusTransitionException;
 use Modules\Order\App\Jobs\NotifyOrderSettlementReview;
+use Modules\Order\App\Jobs\RefundCancelledOrders;
 use Modules\Order\App\Jobs\RetryOrderSettlements;
 use Modules\Order\App\Models\Order;
 use Modules\Order\App\Models\OrderItem;
@@ -93,9 +95,12 @@ class OrderStatusTransitionTest extends TestCase
         ]);
         $orders = $this->app->make(OrderServiceInterface::class);
         $orders->prepareForDispatch($this->tenant->id, $this->order->id);
+        $handoff = $this->createMock(PhysicalHandoffReadInterface::class);
+        $handoff->method('hasForOrder')->willReturn(true);
+        $this->app->instance(PhysicalHandoffReadInterface::class, $handoff);
         $orders->failOrder($this->order);
 
-        $this->assertSame(ShippingStatus::SHIPPED, $this->order->refresh()->shipping_status);
+        $this->assertSame(ShippingStatus::PENDING, $this->order->refresh()->shipping_status);
         $this->assertSame(OrderStatus::PENDING, $this->order->status);
         $this->assertSame(PaymentStatus::FAILED, $this->order->payment_status);
         $this->expectException(InvalidOrderStatusTransitionException::class);
@@ -415,12 +420,13 @@ class OrderStatusTransitionTest extends TestCase
 
     public function test_cancelling_a_paid_order_initiates_an_automatic_refund_after_commit(): void
     {
+        Bus::fake([RefundCancelledOrders::class]);
         $this->order->forceFill([
             'status' => OrderStatus::CONFIRMED,
             'payment_status' => PaymentStatus::PAID,
         ])->save();
 
-        $item = OrderItem::create([
+        OrderItem::create([
             'order_id' => $this->order->id,
             'tenant_id' => $this->tenant->id,
             'product_name' => 'Widget',
@@ -430,33 +436,20 @@ class OrderStatusTransitionTest extends TestCase
             'line_total' => '100.00',
         ]);
 
-        $orderId = (int) $this->order->id;
-        $tenantAdmin = $this->tenantAdmin;
-
         $refunds = $this->createMock(RefundServiceInterface::class);
-        // Refund's own ceiling is the unrefunded line balance (100.00 here —
-        // line_total excludes the 15.00 shipping), so the auto-refund asks
-        // for min(grand_total − refunded_total, line balance) = 100.00.
-        $refunds->method('refundableBalanceForLines')
-            ->willReturn(['lines' => [], 'total_balance' => '100.00']);
         $refunds->expects($this->once())
-            ->method('initiate')
-            ->with(
-                $this->callback(fn (Order $order): bool => (int) $order->id === $orderId),
-                [['order_item_id' => (int) $item->id]],
-                '100.00', // min(grand_total − refunded_total = 115.00, line balance = 100.00)
-                $this->callback(fn ($actor): bool => $actor === $tenantAdmin),
-                'gateway',
-                'order-cancelled',
-                'order-cancel:'.$orderId,
-            )
-            ->willReturn([]);
+            ->method('refundForCancellation')
+            ->with($this->callback(fn (Order $order): bool => (int) $order->id === (int) $this->order->id));
         $this->app->instance(RefundServiceInterface::class, $refunds);
 
         $service = $this->app->make(OrderServiceInterface::class);
         $result = $service->updateStatus($this->order, OrderStatus::CANCELLED, $this->tenantAdmin, 'Customer request');
 
         $this->assertEquals(OrderStatus::CANCELLED, $result->status);
+        $this->assertNotNull($result->cancellation_refund_requested_at);
+        $this->assertNull($result->cancellation_refund_allocated_at);
+        (new RefundCancelledOrders((int) $this->tenant->id, (int) $this->order->id))->handle($refunds);
+        $this->assertNotNull($result->fresh()->cancellation_refund_allocated_at);
         $this->assertStatusHistoryWritten(OrderStatus::CONFIRMED, OrderStatus::CANCELLED, 'Customer request');
     }
 
@@ -484,6 +477,7 @@ class OrderStatusTransitionTest extends TestCase
 
     public function test_refund_failure_never_breaks_cancellation(): void
     {
+        Bus::fake([RefundCancelledOrders::class]);
         $this->order->forceFill(['payment_status' => PaymentStatus::PAID])->save();
 
         OrderItem::create([
@@ -497,9 +491,7 @@ class OrderStatusTransitionTest extends TestCase
         ]);
 
         $refunds = $this->createMock(RefundServiceInterface::class);
-        $refunds->method('refundableBalanceForLines')
-            ->willReturn(['lines' => [], 'total_balance' => '100.00']);
-        $refunds->method('initiate')
+        $refunds->expects($this->once())->method('refundForCancellation')
             ->willThrowException(new \RuntimeException('Gateway unreachable.'));
         $this->app->instance(RefundServiceInterface::class, $refunds);
 
@@ -507,6 +499,9 @@ class OrderStatusTransitionTest extends TestCase
         $result = $service->updateStatus($this->order, OrderStatus::CANCELLED, $this->tenantAdmin);
 
         $this->assertEquals(OrderStatus::CANCELLED, $result->status);
+        (new RefundCancelledOrders((int) $this->tenant->id, (int) $this->order->id))->handle($refunds);
+        $this->assertNull($result->fresh()->cancellation_refund_allocated_at);
+        $this->assertNotNull($result->fresh()->cancellation_refund_retry_at);
         $this->assertEquals(OrderStatus::CANCELLED, $this->order->fresh()->status);
     }
 

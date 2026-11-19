@@ -5,6 +5,10 @@ declare(strict_types=1);
 namespace Modules\Invoice\App\Filters;
 
 use EloquentFilter\ModelFilter;
+use Illuminate\Database\Eloquent\Builder;
+use Modules\Invoice\App\Enums\InvoiceStatus;
+use Modules\Order\App\Enums\OrderStatusCode;
+use Modules\Order\App\Enums\ShippingStatusCode;
 
 class InvoiceFilter extends ModelFilter
 {
@@ -27,6 +31,70 @@ class InvoiceFilter extends ModelFilter
                     $q->whereLike('order_number', "%$search%");
                 });
         });
+    }
+
+    public function purchaseSearch(string $search): static
+    {
+        $pattern = '%'.$search.'%';
+
+        return $this->where(function ($query) use ($pattern): void {
+            $query->whereLike('invoice_number', $pattern)
+                ->orWhereHas('orders', function (Builder $orders) use ($pattern): void {
+                    $this->sameTenantOrder($orders)->where(function (Builder $match) use ($pattern): void {
+                        $match->whereLike('order_number', $pattern)
+                            ->orWhereHas('vendor.translations', fn (Builder $names) => $names->whereLike('name', $pattern));
+                    });
+                });
+        });
+    }
+
+    public function orderReference(string $reference): static
+    {
+        return $this->whereHas('orders', fn (Builder $orders) => $this->sameTenantOrder($orders)
+            ->where('order_number', $reference));
+    }
+
+    public function orderId($orderId): static
+    {
+        return $this->whereHas('orders', fn (Builder $orders) => $this->sameTenantOrder($orders)
+            ->where('orders.id', $orderId));
+    }
+
+    public function orderState(string $state): static
+    {
+        return $this->where(function ($query) use ($state): void {
+            $query->whereHas('orders', function (Builder $orders) use ($state): void {
+                $this->sameTenantOrder($orders);
+
+                match ($state) {
+                    'open' => $orders->whereNotIn('status', [
+                        OrderStatusCode::DELIVERED->value,
+                        OrderStatusCode::CANCELLED->value,
+                        OrderStatusCode::REFUNDED->value,
+                    ]),
+                    'delivered' => $orders->where('status', OrderStatusCode::DELIVERED->value),
+                    'cancelled' => $orders->where('status', OrderStatusCode::CANCELLED->value),
+                    'returnable' => $orders
+                        ->whereNotIn('status', [OrderStatusCode::CANCELLED->value, OrderStatusCode::REFUNDED->value])
+                        ->where(fn (Builder $candidates) => $candidates
+                            ->where('status', OrderStatusCode::DELIVERED->value)
+                            ->orWhereIn('shipping_status', [ShippingStatusCode::SHIPPED->value, ShippingStatusCode::DELIVERED->value])),
+                    default => null,
+                };
+            });
+
+            if ($state === 'cancelled') {
+                $query->orWhere('status', InvoiceStatus::CANCELLED->value);
+            } elseif ($state === 'open') {
+                $query->orWhere(fn (Builder $invoiceOnly) => $invoiceOnly->whereDoesntHave('orders')
+                    ->whereIn('status', [InvoiceStatus::ISSUED->value, InvoiceStatus::PARTIALLY_PAID->value]));
+            }
+        });
+    }
+
+    private function sameTenantOrder(Builder $orders): Builder
+    {
+        return $orders->whereColumn('orders.tenant_id', 'invoices.tenant_id');
     }
 
     /**

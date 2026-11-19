@@ -28,6 +28,9 @@ interface ReturnPolicyServiceInterface
      */
     public function resolveDeliveredAt(Order $order): ?CarbonInterface;
 
+    /** @return array<int, list<array{quantity:int, delivered_at: CarbonInterface}>> */
+    public function deliveredLines(Order $order): array;
+
     /**
      * The last moment a return may be requested, or null when the order has
      * not been delivered.

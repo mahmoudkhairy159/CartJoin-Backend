@@ -43,7 +43,7 @@ enum ReturnStatus: int
             self::PENDING->value => [self::APPROVED, self::REJECTED],
             self::APPROVED->value => [self::RECEIVED],
             self::RECEIVED->value => [self::RESTOCKED, self::REFUNDED, self::EXCHANGED],
-            self::RESTOCKED->value => [self::REFUNDED],
+            self::RESTOCKED->value => [self::REFUNDED, self::EXCHANGED],
             self::REJECTED->value => [],
             self::REFUNDED->value => [],
             self::EXCHANGED->value => [],
