@@ -3567,9 +3567,13 @@ GET    /payment/methods
 GET    /payments  ?search=&status=&orderId=&provider=&per_page=
 GET    /payments/{payment}
 POST   /orders/{order}/pay  { payment_gateway }
+POST   /payments/{payment}/simulate  { event_id: UUID, outcome: succeeded|failed }  (local/testing only)
+POST   /payments/{payment}/refunds/{refund}/refund-simulate  { event_id: UUID, outcome: succeeded|failed }  (local/testing only)
 POST   /payments/{payment}/proof  { proof (file) }  (multipart)
 ```
 
+> Simulations require the enabled local test adapter and an owned authentic test attempt; refund confirmation also requires an existing dispatched owned test leg. Same-event replay is idempotent; conflicting outcomes return409. Production, disabled, real or foreign records return404. No provider HTTP or live money is involved.
+>
 > Authenticated (auth:user-api). Customer payments: which methods the storefront accepts,
 > starting (or restarting) payment for one of the caller's own orders, and uploading bank-
 > transfer proof. A checkout-originated payment targets the umbrella invoice (order_id NULL,
@@ -3580,7 +3584,8 @@ POST   /payments/{payment}/proof  { proof (file) }  (multipart)
 > never 403. A customer never creates/edits/deletes payment rows directly (no apiResource).
 > 
 > methods returns the tenant's enabled gateways as {provider, label, sort_order}; the tenant
-> comes from the authenticated claim and an X-Tenant-ID header can never override it.
+> comes from resolved storefront context (trusted domain or validated X-Tenant-ID).
+> Customer users.tenant_id records first registration only and never selects commerce ownership.
 > pay: InitiateOrderPaymentRequest {payment_gateway (nullable; one of cod|bank_transfer|paymob
 > — omit to fall back to the tenant's lowest-sort_order default; system_credit is excluded from
 > selectable values)}; responds {status, redirect_url, gateway_reference}. Retrying one

@@ -3257,6 +3257,98 @@
           }
         },
         {
+          "name": "Simulate Test Payment (local/testing only)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"event_id\": \"{{$guid}}\",\n  \"outcome\": \"succeeded\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{userUrl}}/v1/payments/:payment/simulate",
+              "host": [
+                "{{userUrl}}"
+              ],
+              "path": [
+                "v1",
+                "payments",
+                ":payment",
+                "simulate"
+              ],
+              "variable": [
+                {
+                  "key": "payment",
+                  "value": "1"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Confirm Dispatched Test Refund (local/testing only)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"event_id\": \"{{$guid}}\",\n  \"outcome\": \"succeeded\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{userUrl}}/v1/payments/:payment/refunds/:refund/refund-simulate",
+              "host": [
+                "{{userUrl}}"
+              ],
+              "path": [
+                "v1",
+                "payments",
+                ":payment",
+                "refunds",
+                ":refund",
+                "refund-simulate"
+              ],
+              "variable": [
+                {
+                  "key": "payment",
+                  "value": "1"
+                },
+                {
+                  "key": "refund",
+                  "value": "1"
+                }
+              ]
+            }
+          }
+        },
+        {
           "name": "Upload Payment Proof",
           "request": {
             "method": "POST",

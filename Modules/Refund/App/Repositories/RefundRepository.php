@@ -18,6 +18,18 @@ class RefundRepository extends CustomBaseRepository
         return Refund::class;
     }
 
+    public function findDispatchedTestRefund(int $tenantId, int $paymentId, int $refundId, int $buyerId): ?Refund
+    {
+        return Refund::query()
+            ->where('tenant_id', $tenantId)
+            ->where('payment_id', $paymentId)
+            ->whereKey($refundId)
+            ->whereNotNull('provider_refund_id')
+            ->where('provider_refund_id', 'like', 'CJTEST-REFUND-%')
+            ->whereHas('order', fn ($query) => $query->where('tenant_id', $tenantId)->where('user_id', $buyerId))
+            ->first();
+    }
+
     public function fileFields(): array
     {
         return [];

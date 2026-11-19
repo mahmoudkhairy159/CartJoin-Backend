@@ -975,9 +975,9 @@ class RefundService implements RefundServiceInterface
             $this->writeEvent($refund, 'refund.dispatch_failed', ['error' => $e->getMessage()]);
         }
 
-        // Status intentionally stays PENDING regardless of dispatch outcome
-        // — only a signature-verified webhook (markSucceeded/markFailed)
-        // may move it (Payment contract, payment.md § Resolved decisions).
+        // Dispatch alone does not confirm the refund. The trusted Payment
+        // event pipeline (signed provider webhook or guarded local test
+        // confirmation) owns markSucceeded/markFailed.
         return $refund->fresh();
     }
 

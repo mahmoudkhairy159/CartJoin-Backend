@@ -282,6 +282,8 @@ const collection = {
       item('List My Payments', req('GET', 'payments', { query: [['search', '', true], ['status', 'paid', true], ['orderId', '', true], ['provider', 'paymob', true], ['per_page', '15', false]] })),
       item('Show Payment', req('GET', 'payments/:payment', { v: { payment: '1' } })),
       item('Pay Order', req('POST', 'orders/:order/pay', { v: { order: '1' }, body: { payment_gateway: 'paymob' } })),
+      item('Simulate Test Payment (local/testing only)', req('POST', 'payments/:payment/simulate', { v: { payment: '1' }, body: { event_id: '{{$guid}}', outcome: 'succeeded' } })),
+      item('Confirm Dispatched Test Refund (local/testing only)', req('POST', 'payments/:payment/refunds/:refund/refund-simulate', { v: { payment: '1', refund: '1' }, body: { event_id: '{{$guid}}', outcome: 'succeeded' } })),
       item('Upload Payment Proof', req('POST', 'payments/:payment/proof', { v: { payment: '1' }, formdata: [{ key: 'proof', type: 'file', src: [] }] }))
     ], [
       'Authenticated (auth:user-api). Customer payments: which methods the storefront accepts,',

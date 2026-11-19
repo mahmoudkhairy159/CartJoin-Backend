@@ -12,6 +12,9 @@ return [
         'invalid' => 'Choose a valid simulation event and outcome.',
         'conflict' => 'This simulation event already has a different outcome.',
         'finished' => 'This test payment has already finished. Start a new payment attempt if needed.',
+        'refund-unavailable' => 'No test refund awaiting confirmation was found for this payment.',
+        'refund-finished' => 'This test refund has already finished.',
+        'refund-failure-reason' => 'Test adapter reported the refund as failed.',
     ],
 
     'payment-status' => [

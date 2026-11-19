@@ -1001,6 +1001,14 @@ A tenant can enable card-only Unified Checkout with its public and secret keys, 
 
 An eligible signed-in storefront can send `payment_method=paymob_apple_pay` after selecting a delivery quote. The server checks the tenant’s active Paymob enrollment and sends only its Apple Pay integration ID to Unified Checkout. The buyer confirms the final amount before redirection. The invoice and ledger retain the provider `paymob`.
 
+## Guarded test refund confirmation (19 November 2026)
+
+`POST /api/user/v1/payments/{payment}/refunds/{refund}/refund-simulate` accepts `{event_id: UUID, outcome: succeeded|failed}` under `auth:user-api` and the same 30/minute throttle as capture simulation. It returns404 outside local/testing or when `PAYMENT_TEST_ADAPTER_ENABLED` is false. It confirms an existing test refund; it never creates a refund, entitlement or live money movement.
+
+The payment must belong to the current buyer and resolved storefront, carry test metadata and intent, and retain its recorded `CJTEST-TXN-{paymentId}` capture identity. Refund's owning repository/read port resolves the exact tenant/payment/refund/order-buyer tuple with an already-dispatched `CJTEST-REFUND-` reference. Tenant, buyer, amount, currency and provider reference are never accepted from the body. Real, foreign, manual and undispatched legs return404. New events require a pending leg on a captured or partially-refunded payment. Identical completed event retries are idempotent; a conflicting outcome returns409. Keys include the individual refund leg so partial refunds cannot share event identity.
+
+A durable `payment_events` row enters the existing `processWebhookEvent` → refund routing → Refund ledger pipeline. It does not assign statuses directly or send external HTTP. The response contains `is_test: true`, owned payment/refund/order IDs, integer refund status, localized label and decimal-string amount; provider internals are omitted. Raw test-gateway webhook signature verification remains false. Failure releases only that leg's reservation; pending siblings still reserve money. This endpoint is not signup, cart checkout, shipping or live-provider acceptance.
+
 ## COD dispatch credit and payment-term protection (18 November 2026)
 
 The Order-owned dispatch preparation port now requires settled payment or an

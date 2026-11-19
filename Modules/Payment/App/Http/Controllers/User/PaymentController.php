@@ -128,6 +128,24 @@ class PaymentController extends Controller
     }
 
     /**
+     * Local test adapter only: confirm/decline one already-dispatched
+     * CJTEST-REFUND- leg on this payment through Payment's durable webhook
+     * pipeline. Dev/test environments only — 404 elsewhere.
+     *
+     * POST /api/user/v1/payments/{payment}/refunds/{refund}/refund-simulate
+     */
+    public function refundSimulate(
+        SimulatePaymentRequest $request,
+        int $payment,
+        int $refund,
+        TestPaymentServiceInterface $simulator,
+    ): JsonResponse {
+        return $this->successResponse($simulator->simulateRefund(
+            $payment, $refund, $this->userId(), $request->validated('event_id'), $request->validated('outcome'),
+        ));
+    }
+
+    /**
      * Upload proof of payment (bank transfer only).
      *
      * POST /api/user/v1/payments/{payment}/proof

@@ -40,6 +40,9 @@ Route::prefix('v1')->name('user-api.')->middleware('auth:user-api')->group(funct
     Route::post('payments/{payment}/simulate', [PaymentController::class, 'simulate'])
         ->whereNumber('payment')->middleware('throttle:30,1')->name('payment.simulate');
 
+    Route::post('payments/{payment}/refunds/{refund}/refund-simulate', [PaymentController::class, 'refundSimulate'])
+        ->whereNumber(['payment', 'refund'])->middleware('throttle:30,1')->name('payment.refund-simulate');
+
     Route::post('payments/{payment}/proof', [PaymentController::class, 'proof'])
         ->whereNumber('payment')
         ->name('payment.proof');
