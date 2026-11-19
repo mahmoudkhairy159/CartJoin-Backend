@@ -202,7 +202,7 @@ final class OrderRewardReconciliationService implements OrderRewardReconciliatio
             if ($line === null) {
                 throw new \DomainException('Missing paid purchase line.');
             }
-            $canonical = $basis->schemaVersion === 2;
+            $canonical = $basis->hasExactPaidAmounts();
 
             return new DeliveredOrderItemData((int) $item->id,
                 $item->product_id === null ? null : (int) $item->product_id, $item->product?->categories?->first()?->id,

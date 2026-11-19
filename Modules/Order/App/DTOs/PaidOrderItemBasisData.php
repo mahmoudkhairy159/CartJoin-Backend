@@ -15,5 +15,6 @@ final readonly class PaidOrderItemBasisData
         public string $paidGross,
         public string $taxAmount,
         public string $lineDiscount,
+        public string $tenantCouponFunding = '0.00',
     ) {}
 }

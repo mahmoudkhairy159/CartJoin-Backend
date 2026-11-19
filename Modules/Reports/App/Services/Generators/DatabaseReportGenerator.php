@@ -40,7 +40,7 @@ class DatabaseReportGenerator implements ReportGeneratorInterface
             'revenue' => $this->revenue($tenantId, $vendorId, $periodStart, $periodEnd),
             'orders' => $this->orders($tenantId, $vendorId, $periodStart, $periodEnd),
             'inventory' => $this->inventory($tenantId, $vendorId),
-            'coupons' => $this->coupons($tenantId, $vendorId, $periodStart, $periodEnd),
+            'coupons' => (new CouponCampaignReport)->generate($tenantId, $vendorId, $periodStart, $periodEnd),
             'payments' => $this->payments($tenantId, $vendorId, $periodStart, $periodEnd),
             'shipping' => $this->shipping($tenantId, $vendorId, $periodStart, $periodEnd),
             'products' => $this->products($tenantId, $vendorId, $periodStart, $periodEnd),
@@ -127,20 +127,6 @@ class DatabaseReportGenerator implements ReportGeneratorInterface
     // ---------------------------------------------------------------------
     // Coupons / payments / shipping / users
     // ---------------------------------------------------------------------
-
-    private function coupons(?int $tenantId, ?int $vendorId, string $start, string $end): array
-    {
-        $query = DB::table('coupon_redemptions')->where('status', 'confirmed');
-        $this->inRange($query, 'created_at', $start, $end);
-        $this->scopeTenant($query, 'tenant_id', $tenantId);
-        // coupon_redemptions.order_id is nullable (cart-stage redemptions
-        // never reach checkout) — the vendor EXISTS naturally excludes those,
-        // same as refunds()/scopeVendorOrders().
-        $this->scopeVendorOrders($query, 'order_id', $vendorId);
-        $row = $query->selectRaw('COUNT(*) AS redemption_count, COALESCE(SUM(discount_amount), 0) AS discount_total')->first();
-
-        return ['redemption_count' => (int) ($row?->redemption_count ?? 0), 'discount_total' => $this->money($row?->discount_total)];
-    }
 
     private function payments(?int $tenantId, ?int $vendorId, string $start, string $end): array
     {

@@ -38,7 +38,7 @@ is explicitly out of scope (see Business Rules).
 
 | Layer | Details |
 |---|---|
-| **Contracts** | `CartServiceInterface extends BaseServiceInterface`, `CartContextInterface` (the Wallet-facing checkout snapshot), both bound to `CartService` in `CartServiceProvider::registerServices()`; `CouponEligibilityInterface`, `ShippingEstimatorInterface` (lazy, resolved from the container — missing bindings yield `FeatureUnavailableException` → clean 422) |
+| **Contracts** | `CartServiceInterface`, `CartContextInterface` (Wallet payable snapshot), `CartQuoteInterface` (shared cart and placement quote), and `ShippingEstimatorInterface` (shipping options) |
 | **Service** | `CartService extends BaseService implements CartServiceInterface, CartContextInterface` — injects `CartRepository`, `CartItemRepository`, `PriceResolverInterface`, `InventoryServiceInterface`, `CurrencyServiceInterface`, `Container` |
 | **Repositories** | `CartRepository`, `CartItemRepository` (both extend `CustomBaseRepository`) — injected as concrete classes, not via repository interfaces |
 | **DTOs** | `CartValidationResult` (readonly, `fromIssues()`, issue codes: `variant-deleted`, `variant-inactive`, `product-inactive`, `product-cross-tenant`, `insufficient-stock`), `AddItemResult` (readonly: `item`, `wasCreated`, `adjustment`, `inventoryChecked`), `UpdateItemResult` (readonly: `item`, `adjustment`, `inventoryChecked`) |
@@ -67,15 +67,17 @@ is explicitly out of scope (see Business Rules).
 ## Cart Total Calculation
 
 ```
-subtotal       = Σ (resolve_price(variant) × quantity)
-discount_total = flash_sale_savings + coupon_discount
-tax_total      = (subtotal - discount_total) × tax_rate  (if tax_mode != none)
-shipping_total = selected method rate (0 if not yet chosen)
+subtotal       = sum of line bases before discount, excluding included tax
+discount_total = line discounts + merchandise coupon allocation
+tax_total      = sum of line tax after allocated coupon discounts
+shipping_total = selected method rate - shipping coupon allocation
 grand_total    = subtotal - discount_total + tax_total + shipping_total
 ```
 
-Recalculation runs on every cart mutation and always at checkout.
-Client-submitted totals are ignored.
+Cart mutations and checkout share the same calculator. For each delivery
+option, `POST /cart/shipping-estimate` returns the raw `cost` and its computed
+`quote`, including the two coupon amounts, the payable before tenders and
+`revision`. Clients can echo that revision at checkout to reject price changes.
 
 ## API Endpoints
 
@@ -171,7 +173,7 @@ Unique: `(cart_id, variant_id)`. Indexes: `INDEX(tenant_id, variant_id)`
 ## Dependencies
 
 **Hard:** `Core`, `Tenant`, `User`, `Product`, `Pricing` (`PriceResolverInterface`), `Inventory` (`InventoryServiceInterface`), `Currency` (`CurrencyServiceInterface`)
-**Lazy optional:** `Coupon` (`CouponEligibilityInterface`), `Shipping` (`ShippingEstimatorInterface`), `GiftCard` (`GiftCardCheckoutInterface`), `Loyalty` (`LoyaltyCheckoutInterface`) — a missing binding yields a clean 422 "feature-unavailable" (or a silent skip for tenders), not a crash.
+**Optional contracts:** `CouponPriceResolverInterface`, `ShippingEstimatorInterface`, `GiftCardCheckoutInterface`, and `LoyaltyCheckoutInterface`.
 **Consumers:** Invoice's `CheckoutService` (`validate()`, `clearAfterCheckout()`) and Wallet's checkout service (`CartContextInterface::activePayableContext()`).
 
 ## Cart — Business Feature Brief

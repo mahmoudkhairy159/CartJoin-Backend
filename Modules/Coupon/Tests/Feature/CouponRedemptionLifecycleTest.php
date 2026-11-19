@@ -4,8 +4,12 @@ declare(strict_types=1);
 
 namespace Modules\Coupon\Tests\Feature;
 
+use Modules\Cart\App\Models\Cart;
 use Modules\Coupon\App\Contracts\CouponRedemptionServiceInterface;
 use Modules\Coupon\App\Enums\CouponRedemptionStatus;
+use Modules\Product\App\Enums\ProductStatus;
+use Modules\Product\App\Models\Product;
+use Modules\Product\App\Models\ProductVariant;
 
 /**
  * REQ-042-004 / REQ-042-008 — pending → confirmed → released, and the
@@ -133,16 +137,34 @@ class CouponRedemptionLifecycleTest extends CouponTestCase
     public function test_the_apply_endpoint_returns_an_eligible_verdict(): void
     {
         $this->makeCoupon($this->tenantA->id, ['code' => 'APPLYOK', 'value' => '10.00']);
+        $product = Product::factory()->create(['tenant_id' => $this->tenantA->id, 'status' => ProductStatus::ACTIVE]);
+        $variant = ProductVariant::factory()->create([
+            'product_id' => $product->id, 'tenant_id' => $this->tenantA->id, 'price' => '100.00', 'is_active' => 1,
+        ]);
+        $cart = Cart::create(['tenant_id' => $this->tenantA->id, 'user_id' => $this->customerA->id, 'currency_id' => 1]);
+        $cart->items()->create(['tenant_id' => $cart->tenant_id, 'variant_id' => $variant->id, 'quantity' => 1, 'unit_price' => '100.00', 'line_total' => '100.00']);
 
         $this->actingAs($this->customerA, 'user-api')
             ->withHeader('X-Tenant-ID', (string) $this->tenantA->id)
             ->postJson('/api/user/v1/coupons/apply', [
                 'code' => 'APPLYOK',
-                'subtotal' => 100,
+                'subtotal' => 9999,
             ])
             ->assertOk()
             ->assertJsonPath('data.eligible', true)
             ->assertJsonPath('data.discount_amount', '10.00');
+        $this->assertNull($cart->fresh()->coupon_code);
+
+        $this->postJson('/api/user/v1/cart/coupon', ['code' => 'applyok'])
+            ->assertOk()
+            ->assertJsonPath('data.coupon_discount', '10.00')
+            ->assertJsonPath('data.grand_total', '90.00');
+
+        $this->makeCoupon($this->tenantA->id, ['code' => 'LARGE', 'min_order_amount' => '200.00']);
+        $this->postJson('/api/user/v1/cart/coupon', ['code' => 'LARGE'])
+            ->assertUnprocessable()
+            ->assertJsonPath('errors.reason_code', 'below_minimum_order');
+        $this->assertSame('APPLYOK', $cart->fresh()->coupon_code);
     }
 
     public function test_the_apply_endpoint_returns_the_specific_rejection_reason(): void

@@ -15,7 +15,19 @@
 
 `settlementSources` now separates five signed effects: `sale` credits the frozen paid merchandise gross; `commission` deducts its fee; `refund` deducts actual succeeded original-line gross; `commission_reversal` credits the automatically reversed fee; `manual_adjustment` preserves the existing signed vendor credit/debit. Gross100 minus fee10 is vendor payable90, not10. Zero-fee refunds do not depend on a commission-adjustment record. Source IDs plus kind have stable independent keys; Settlement owns exactly-once line acceptance. Sources retain original order IDs for its independent reconciliation.
 
-New canonical (`pricing_snapshot_version=2`) captures use the Order-owned paid-item-basis port. Paid gross already subtracts allocated coupon and loyalty redemption; wallet and gift-card funding remain money. Original frozen tax is passed once to the fee policy; the exclusive base cannot become negative. Component snapshots retain the original gross/tax and allocated discounts. Null/1 pricing and already-recorded financial snapshots keep their declared legacy baseline; no historical money is silently recalculated. Original item vendor ownership wins over an edited product owner, and canonical first-party items do not acquire a vendor from today's catalog.
+Canonical captures use the Order-owned paid-item-basis port. Version 3 records the exact checkout line amounts and their store-funded coupon share. Paid gross subtracts the customer's allocated coupon and loyalty redemption. Wallet and gift-card funding remain money. Commission uses paid gross plus the frozen store-funded merchandise share, using original frozen tax once. The stored customer gross still governs refund clawbacks. Vendor statements show the coupon funding credit separately and reverse it proportionally as actual merchandise refunds succeed. A full monetary refund reverses the remaining funding to the cent. Shipping discounts affect the customer quote and are outside the merchandise commission basis.
+
+Version 2 retains its original paid-item reconstruction. Null/1 pricing and already-recorded financial snapshots keep their declared legacy baseline. Original item vendor ownership wins over an edited product owner, and canonical first-party items do not acquire a vendor from today's catalog.
+
+Store-sponsored merchandise with zero customer-paid value remains pending
+for finance review. The commission record marks `coupon_funding_review_required`
+and records the verification time if there is trusted payment and settlement
+evidence. For a zero-charge invoice, proof requires a captured `system_credit`
+payment, the confirmed invoice redemption, and the order's frozen settlement
+and store subsidy. It remains outside paid-purchase cohort reporting. A
+zero-money return has physical inspection records but no settled refund to
+establish a funding reversal. The affected commission and subsidy stay out
+of automatic payout, while other items in the same order can settle normally.
 
 Confirmation alone creates a pending fee snapshot, never payable money. Availability requires a retained full-funding decision for that own frozen child and trusted original order provenance. Funding before or after snapshot creation is handled by queued ID-only observation and a rotating, bounded pending scan. Failed test attempts alone are not genuine capture; canonical test/unknown funding cannot promote. Existing restricted stores can still receive finance servicing. Collection is forward-only, without legacy payment backfill or provider calls.
 

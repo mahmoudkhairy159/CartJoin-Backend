@@ -10,6 +10,8 @@ use Modules\Commission\App\Enums\CommissionAdjustmentType;
 use Modules\Commission\App\Enums\CommissionStatus;
 use Modules\Commission\App\Models\CommissionAdjustment;
 use Modules\Commission\App\Models\OrderItemCommission;
+use Modules\Coupon\App\Enums\CouponType;
+use Modules\Coupon\App\Models\Coupon;
 use Modules\Invoice\App\Enums\InvoiceStatus;
 use Modules\Invoice\App\Models\CreditNote;
 use Modules\Invoice\App\Models\Invoice;
@@ -253,6 +255,134 @@ class ProfitAndRefundReportsTest extends TestCase
             $this->assertTrue($read['available'], "{$type} should be readable after generateSnapshot()");
             $this->assertSame($type, $read['report_type']);
         }
+    }
+
+    public function test_shared_coupon_counts_once_and_reports_each_vendors_frozen_amount(): void
+    {
+        $invoice = Invoice::where('tenant_id', $this->tenant->id)->where('invoice_number', 'INV-TEST-0001')->firstOrFail();
+        $coupon = Coupon::create(['tenant_id' => $this->tenant->id, 'code' => 'REPORT17',
+            'type' => CouponType::FIXED, 'value' => '27.00']);
+        Order::where('tenant_id', $this->tenant->id)->where('invoice_id', $invoice->id)
+            ->where('vendor_id', $this->vendorA->id)->update(['coupon_id' => $coupon->id, 'coupon_discount' => '10.00', 'coupon_shipping_discount' => '2.00']);
+        Order::where('tenant_id', $this->tenant->id)->where('invoice_id', $invoice->id)
+            ->where('vendor_id', $this->vendorB->id)->update(['coupon_id' => $coupon->id, 'coupon_discount' => '4.00', 'coupon_shipping_discount' => '1.00']);
+        Order::factory()->create(['tenant_id' => $this->tenant->id, 'invoice_id' => $invoice->id, 'vendor_id' => null,
+            'currency_id' => 1, 'coupon_id' => $coupon->id, 'coupon_discount' => '10.00',
+            'status' => OrderStatus::CANCELLED, 'payment_status' => OrderPaymentStatus::FAILED, 'paid_at' => null]);
+
+        \DB::table('coupon_redemptions')->insert([
+            'coupon_id' => $coupon->id, 'tenant_id' => $this->tenant->id,
+            'invoice_id' => $invoice->id, 'currency_id' => 1, 'coupon_code' => $coupon->code,
+            'discount_amount' => '27.00', 'shipping_discount_amount' => '3.00', 'status' => 'confirmed',
+            'confirmed_at' => $this->at, 'created_at' => $this->at->subDay(),
+        ]);
+
+        $tenant = $this->generate('coupons');
+        $vendorA = $this->generate('coupons', $this->vendorA->id);
+        $vendorB = $this->generate('coupons', $this->vendorB->id);
+        self::assertSame(['17.00', '12.00', '5.00'], [$tenant['discount_total'], $vendorA['discount_total'], $vendorB['discount_total']]);
+        self::assertSame([1, 1, 1], [$tenant['redemption_count'], $vendorA['redemption_count'], $vendorB['redemption_count']]);
+        self::assertSame('2.00', $vendorA['currency_totals'][0]['shipping_discount_total']);
+        self::assertSame('0.00', $this->generate('coupons', $this->vendorB->id, tenantId: Tenant::factory()->create()->id)['discount_total']);
+        self::assertSame([0, 1, 1, '30.00'], array_values(array_intersect_key(
+            $tenant['campaigns'][0],
+            array_flip(['reserved_uses', 'confirmed_uses', 'refund_count', 'refunded_total']),
+        )));
+        $byVendor = collect($tenant['campaign_vendors'])->keyBy('vendor_id');
+        self::assertSame('30.00', $byVendor[$this->vendorA->id]['refunded_total']);
+        self::assertSame('0.00', $byVendor[$this->vendorB->id]['refunded_total']);
+        self::assertArrayNotHasKey('campaign_vendors', $vendorA);
+
+        \DB::table('currencies')->insertOrIgnore(['id' => 1, 'code' => 'USD']);
+        $alternateCurrency = \DB::table('currencies')->insertGetId(['code' => 'XTS']);
+        $pendingInvoice = Invoice::create([
+            'tenant_id' => $this->tenant->id, 'invoice_number' => 'INV-REPORT-HOLD', 'currency_id' => $alternateCurrency,
+            'subtotal' => '10.00', 'grand_total' => '6.00', 'status' => InvoiceStatus::ISSUED->value,
+        ]);
+        foreach ([$this->vendorA, $this->vendorB] as $vendor) {
+            Order::factory()->create([
+                'tenant_id' => $this->tenant->id, 'vendor_id' => $vendor->id, 'invoice_id' => $pendingInvoice->id,
+                'currency_id' => $alternateCurrency, 'coupon_id' => $coupon->id, 'coupon_discount' => '2.00',
+            ]);
+        }
+        \DB::table('coupon_redemptions')->insert([
+            'coupon_id' => $coupon->id, 'tenant_id' => $this->tenant->id,
+            'invoice_id' => $pendingInvoice->id, 'currency_id' => $alternateCurrency, 'coupon_code' => 'REPORT17',
+            'discount_amount' => '4.00', 'status' => 'pending', 'created_at' => $this->at,
+        ]);
+        $coupon->update(['code' => 'RENAMED']);
+
+        $campaigns = collect($this->generate('coupons')['campaigns'])->keyBy('currency_id');
+        self::assertSame('REPORT17', $campaigns[1]['coupon_code']);
+        $hold = $campaigns[$alternateCurrency];
+        self::assertSame('XTS', $hold['currency_code']);
+        self::assertSame(1, $hold['reserved_uses']);
+        self::assertSame(0, $hold['confirmed_uses']);
+        self::assertSame('0.00', $hold['discount_total']);
+        self::assertSame(1, collect($this->generate('coupons', $this->vendorB->id)['campaigns'])->firstWhere('currency_id', $alternateCurrency)['reserved_uses']);
+
+        $nextDay = $this->at->addDay();
+        Refund::where('tenant_id', $this->tenant->id)->where('status', RefundStatus::SUCCEEDED)->update(['settled_at' => $nextDay]);
+        $refundOnly = $this->generate('coupons', start: $nextDay->toDateString(), end: $nextDay->toDateString())['campaigns'];
+        self::assertCount(1, $refundOnly);
+        self::assertSame(0, $refundOnly[0]['confirmed_uses']);
+        self::assertSame('30.00', $refundOnly[0]['refunded_total']);
+
+        Order::where('tenant_id', $this->tenant->id)->where('invoice_id', $pendingInvoice->id)
+            ->update(['payment_status' => OrderPaymentStatus::PAID->value, 'paid_at' => $this->at]);
+        \DB::table('coupon_redemptions')->where('invoice_id', $pendingInvoice->id)
+            ->update(['status' => 'confirmed', 'confirmed_at' => $this->at]);
+        $multipleCurrencies = $this->generate('coupons');
+        self::assertSame(2, $multipleCurrencies['redemption_count']);
+        self::assertNull($multipleCurrencies['discount_total']);
+        self::assertSame(['17.00', '4.00'], array_column($multipleCurrencies['currency_totals'], 'discount_total'));
+    }
+
+    public function test_coupon_batch_report_rolls_up_codes_in_each_seller_scope(): void
+    {
+        $batchId = \DB::table('coupon_batches')->insertGetId([
+            'tenant_id' => $this->tenant->id, 'name' => 'Store welcome', 'quantity' => 3,
+            'request_id' => (string) \Illuminate\Support\Str::uuid(), 'request_hash' => str_repeat('0', 64),
+        ]);
+        $invoice = Invoice::where('tenant_id', $this->tenant->id)->where('invoice_number', 'INV-TEST-0001')->firstOrFail();
+        $coupon = Coupon::create(['tenant_id' => $this->tenant->id, 'coupon_batch_id' => $batchId,
+            'code' => 'BATCH-FIRST', 'type' => CouponType::FIXED, 'value' => '15.00', 'usage_limit_global' => 1]);
+
+        Order::where('invoice_id', $invoice->id)->where('tenant_id', $this->tenant->id)->update([
+            'coupon_id' => $coupon->id, 'coupon_discount' => '5.00',
+        ]);
+        \DB::table('coupon_redemptions')->insert([
+            'coupon_id' => $coupon->id, 'tenant_id' => $this->tenant->id, 'invoice_id' => $invoice->id,
+            'currency_id' => 1, 'coupon_code' => $coupon->code, 'discount_amount' => '10.00',
+            'status' => 'confirmed', 'confirmed_at' => $this->at, 'created_at' => $this->at,
+        ]);
+        $otherCode = Coupon::create(['tenant_id' => $this->tenant->id, 'coupon_batch_id' => $batchId,
+            'code' => 'BATCH-SECOND', 'type' => CouponType::FIXED, 'value' => '4.00', 'usage_limit_global' => 1]);
+        $order = Order::factory()->create(['tenant_id' => $this->tenant->id, 'vendor_id' => $this->vendorB->id,
+            'currency_id' => 1, 'coupon_id' => $otherCode->id, 'coupon_discount' => '4.00']);
+        \DB::table('coupon_redemptions')->insert([
+            'coupon_id' => $otherCode->id, 'tenant_id' => $this->tenant->id, 'order_id' => $order->id,
+            'currency_id' => 1, 'coupon_code' => $otherCode->code, 'discount_amount' => '4.00',
+            'status' => 'pending', 'created_at' => $this->at,
+        ]);
+
+        $snapshot = $this->generate('coupons');
+        self::assertSame([$batchId, $batchId], array_column($snapshot['campaigns'], 'batch_id'));
+        self::assertCount(1, $snapshot['batches']);
+        $summary = $snapshot['batches'][0];
+        self::assertSame('Store welcome', $summary['batch_name']);
+        self::assertSame(1, $summary['reserved_uses']);
+        self::assertSame(1, $summary['confirmed_uses']);
+        self::assertSame('10.00', $summary['discount_total']);
+        self::assertSame('30.00', $summary['refunded_total']);
+        $vendors = collect($snapshot['batch_vendors'])->keyBy('vendor_id');
+        self::assertSame(0, $vendors[$this->vendorA->id]['reserved_uses']);
+        self::assertSame(1, $vendors[$this->vendorB->id]['reserved_uses']);
+        self::assertSame('5.00', $vendors[$this->vendorB->id]['discount_total']);
+        $vendor = $this->generate('coupons', $this->vendorA->id);
+        self::assertSame('5.00', $vendor['batches'][0]['discount_total']);
+        self::assertArrayNotHasKey('batch_vendors', $vendor);
+        self::assertSame([], $this->generate('coupons', tenantId: Tenant::factory()->create()->id)['batches']);
     }
 
     // ---------------------------------------------------------------------

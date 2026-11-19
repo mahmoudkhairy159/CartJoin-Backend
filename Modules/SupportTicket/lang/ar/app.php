@@ -17,7 +17,7 @@ return [
         'status' => [
             'submitted' => 'تم الإرسال',
             'reviewing' => 'قيد المراجعة',
-            'resolved' => 'تم الحل',
+            'resolved' => 'تمت المعالجة',
             'rejected' => 'مرفوضة',
         ],
         'priority' => [

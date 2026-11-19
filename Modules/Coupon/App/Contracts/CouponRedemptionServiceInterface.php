@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Modules\Coupon\App\Contracts;
 
 use Modules\Coupon\App\DTOs\CouponCartContext;
+use Modules\Coupon\App\DTOs\CouponDiscountResult;
 use Modules\Coupon\App\DTOs\CouponRedemptionResult;
 use Modules\Coupon\App\Models\CouponRedemption;
 
@@ -18,16 +19,25 @@ use Modules\Coupon\App\Models\CouponRedemption;
 interface CouponRedemptionServiceInterface
 {
     /**
+     * Reserve one use of the checkout's evaluated quote in the same
+     * transaction that issued the invoice.
+     */
+    public function reserveForInvoice(
+        int $tenantId,
+        int $userId,
+        int $invoiceId,
+        CouponDiscountResult $quote,
+        int $currencyId,
+    ): CouponRedemptionResult;
+
+    /** Reconcile pending usage against the invoice and its benefiting orders. */
+    public function reconcileForInvoice(int $tenantId, int $invoiceId): void;
+
+    /**
      * Redeem a coupon at order placement, RE-VALIDATING eligibility first.
      *
-     * This is the entry point order placement must use. documentation/
-     * modules/coupon.md makes checkout re-validation the module's central
-     * invariant — "Coupon eligibility is always re-validated at checkout,
-     * never trusted from cart state alone... the invariant that kills
-     * stale-coupon exploits". A coupon that expired, was deactivated, or hit
-     * its cap while sitting in the customer's cart must not discount the
-     * order, and the refusal carries the reason so placement can be blocked
-     * with a message rather than silently repriced.
+     * For callers with a standalone order. Invoice checkout evaluates its
+     * authoritative quote and uses reserveForInvoice() instead.
      */
     public function redeem(
         string $code,

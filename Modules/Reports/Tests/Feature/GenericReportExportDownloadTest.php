@@ -10,6 +10,8 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
 use Modules\Admin\App\Models\Admin;
+use Modules\Coupon\App\Enums\CouponType;
+use Modules\Coupon\App\Models\Coupon;
 use Modules\Reports\App\Contracts\ReportServiceInterface;
 use Modules\Reports\App\Enums\CohortWorkStatus;
 use Modules\Reports\App\Exceptions\ProfitDefinitionUnavailableException;
@@ -105,6 +107,29 @@ final class GenericReportExportDownloadTest extends TestCase
         $this->get(self::BASE.'/exports/'.$jobId.'/download')->assertNotFound();
         $this->get(self::BASE.'/exports/foreign/download')->assertNotFound();
         Storage::disk('local')->assertExists('reports/foreign.json');
+    }
+
+    public function test_coupon_export_refreshes_the_report_with_current_campaign_activity(): void
+    {
+        [$tenant] = $this->operator(Tenant::factory()->create());
+        $service = app(ReportServiceInterface::class);
+        $date = '2026-11-18';
+        $service->generateSnapshot('coupons', (int) $tenant->id, null, 'daily', $date, $date);
+        $coupon = Coupon::create(['tenant_id' => $tenant->id, 'code' => 'SAVE10', 'type' => CouponType::FIXED, 'value' => '10.00']);
+        DB::table('coupon_redemptions')->insert([
+            'tenant_id' => $tenant->id, 'coupon_id' => $coupon->id, 'status' => 'pending', 'created_at' => $date.' 12:00:00',
+        ]);
+
+        Queue::fake([ExportTenantReportJob::class]);
+        $jobId = $this->postJson(self::BASE.'/coupons/export', ['period' => 'daily', 'from' => $date, 'to' => $date])
+            ->assertOk()->json('data.job_id');
+        Queue::pushed(ExportTenantReportJob::class)->first()->handle($service);
+
+        $expected = $service->read('coupons', (int) $tenant->id, null, 'daily', $date, $date);
+        self::assertSame('SAVE10', $expected['data']['campaigns'][0]['coupon_code']);
+        self::assertSame(1, $expected['data']['campaigns'][0]['reserved_uses']);
+        $download = $this->get(self::BASE.'/exports/'.$jobId.'/download')->assertOk();
+        self::assertSame($expected, json_decode($download->baseResponse->getFile()->getContent(), true, flags: JSON_THROW_ON_ERROR));
     }
 
     public function test_permission_workspace_and_actor_revocation_fail_closed_after_publication(): void

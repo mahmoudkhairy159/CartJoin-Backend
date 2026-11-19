@@ -61,28 +61,28 @@ return [
     'acl' => [
         'returns' => [
             'returns' => 'Returns',
-            'show' => 'View Returns',
+            'show' => 'View returns',
         ],
     ],
 
     'tenant-acl' => [
         'returns' => [
             'returns' => 'Returns',
-            'show' => 'View Returns',
-            'update' => 'Update Returns',
-            'approve' => 'Approve Returns',
-            'reject' => 'Reject Returns',
+            'show' => 'View returns',
+            'update' => 'Update returns',
+            'approve' => 'Approve returns',
+            'reject' => 'Reject returns',
             'mark-received' => 'Mark Returns Received',
             'restock' => 'Restock Returns',
             'refund' => 'Refund Returns',
-            'policy-manage' => 'Manage Return Policy',
+            'policy-manage' => 'Manage return policy',
         ],
     ],
 
     'vendor-acl' => [
         'returns' => [
             'returns' => 'Returns',
-            'show' => 'View Returns',
+            'show' => 'View returns',
             'inspect' => 'Inspect Returns',
         ],
     ],

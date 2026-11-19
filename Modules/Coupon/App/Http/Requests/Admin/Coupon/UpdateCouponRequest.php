@@ -25,7 +25,7 @@ class UpdateCouponRequest extends BaseFormRequest
         }
 
         return array_merge($rules, [
-            'tenant_id' => ['sometimes', 'required', 'integer', 'exists:tenants,id'],
+            'tenant_id' => ['prohibited'],
             'currency_id' => ['nullable', 'integer', 'exists:currencies,id'],
             'code' => ['sometimes', 'required', 'string', 'max:64', 'regex:/^[A-Za-z0-9_-]+$/'],
             'type' => ['sometimes', 'required', Rule::in(CouponType::getValues())],
@@ -38,7 +38,7 @@ class UpdateCouponRequest extends BaseFormRequest
             'is_stackable' => ['sometimes', 'in:0,1'],
             'first_order_only' => ['sometimes', 'in:0,1'],
             'starts_at' => ['nullable', 'date'],
-            'ends_at' => ['nullable', 'date', 'after:starts_at'],
+            'ends_at' => ['nullable', 'date'],
             // Scoped to the coupon's own tenant (see StoreCouponRequest).
             'product_ids' => ['sometimes', 'array'],
             'product_ids.*' => ['integer', $this->tenantScopedExists('products')],
@@ -48,14 +48,11 @@ class UpdateCouponRequest extends BaseFormRequest
     }
 
     /**
-     * An exists rule constrained to the tenant this coupon belongs to —
-     * the body value when the admin is reassigning it, otherwise the
-     * coupon's current owner.
+     * An exists rule constrained to the coupon's immutable tenant.
      */
     protected function tenantScopedExists(string $table): Exists
     {
-        $tenantId = $this->input('tenant_id')
-            ?? Coupon::withoutActiveScope()->find((int) $this->route('id'))?->tenant_id;
+        $tenantId = Coupon::withoutActiveScope()->find((int) $this->route('id'))?->tenant_id;
 
         return Rule::exists($table, 'id')->where(
             fn ($query) => $query->where('tenant_id', $tenantId)
@@ -69,7 +66,7 @@ class UpdateCouponRequest extends BaseFormRequest
 
             if ($code !== null && $code !== '') {
                 $coupon = Coupon::withoutActiveScope()->find((int) $this->route('id'));
-                $tenantId = $this->input('tenant_id') ?? $coupon?->tenant_id;
+                $tenantId = $coupon?->tenant_id;
 
                 if ($tenantId !== null) {
                     $exists = Coupon::withoutActiveScope()

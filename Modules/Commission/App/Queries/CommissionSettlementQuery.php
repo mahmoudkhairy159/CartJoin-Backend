@@ -105,6 +105,11 @@ final class CommissionSettlementQuery
             $date = ($c->available_at ?? $c->created_at)->copy()->utc()->format('Y-m-d\TH:i:s.uP');
             $sources[] = ['id' => (int) $c->id, 'kind' => 'sale', 'amount' => CommissionMath::normalizeScale((string) $c->gross_amount), 'effective_at' => $date, 'order_id' => (int) $c->order_id];
             $sources[] = ['id' => (int) $c->id, 'kind' => 'commission', 'amount' => bcsub('0', (string) $c->commission_amount, 2), 'effective_at' => $date, 'order_id' => (int) $c->order_id];
+            $funding = (string) ($c->base_components['tenant_coupon_funding'] ?? '0.00');
+            if (bccomp($funding, '0', 2) > 0) {
+                $sources[] = ['id' => (int) $c->id, 'kind' => 'coupon_funding', 'amount' => $funding,
+                    'effective_at' => $date, 'order_id' => (int) $c->order_id];
+            }
         }
         foreach ($adjustments as $a) {
             $reversal = $this->isAutomatic($a);
@@ -130,6 +135,7 @@ final class CommissionSettlementQuery
                 $originals[$row->order_item_id] = $row;
             }
         }
+        $fundingReversals = $this->fundingReversals($tenantId, $vendorId, $currencyId, $originals);
         foreach ($refunds as $refund) {
             $original = $originals[$refund['order_item_id']] ?? null;
             if ($original === null || ! $this->originalRecognized($original)) {
@@ -144,9 +150,46 @@ final class CommissionSettlementQuery
             }
             $sources[] = ['id' => $refund['id'], 'kind' => 'refund', 'amount' => bcsub('0', $refund['gross_amount'], 2),
                 'effective_at' => $effective->format('Y-m-d\TH:i:s.uP'), 'order_id' => $refund['order_id']];
+            $funding = $fundingReversals[$refund['id']] ?? '0.00';
+            if (bccomp($funding, '0', 2) > 0) {
+                $sources[] = ['id' => $refund['id'], 'kind' => 'coupon_funding_reversal', 'amount' => bcsub('0', $funding, 2),
+                    'effective_at' => $effective->format('Y-m-d\TH:i:s.uP'), 'order_id' => $refund['order_id']];
+            }
         }
 
         return $sources;
+    }
+
+    /** @param array<int, OrderItemCommission> $originals */
+    private function fundingReversals(int $tenantId, int $vendorId, int $currencyId, array $originals): array
+    {
+        $fundedItems = array_keys(array_filter($originals, fn (OrderItemCommission $original): bool =>
+            $this->originalRecognized($original)
+            && bccomp((string) ($original->base_components['tenant_coupon_funding'] ?? '0'), '0', 2) > 0));
+        $reversals = [];
+        foreach (array_chunk($fundedItems, 200) as $ids) {
+            // Read prior periods too, so successive partial refunds release
+            // the precise funding balance with stable per-refund rounding.
+            $history = collect($this->refunds->forOrderItems($tenantId, $vendorId, $currencyId, $ids))
+                ->sortBy([['settled_at', 'asc'], ['id', 'asc']])->groupBy('order_item_id');
+            foreach ($history as $itemId => $refunds) {
+                $original = $originals[$itemId];
+                $paid = (string) $original->gross_amount;
+                $funding = (string) $original->base_components['tenant_coupon_funding'];
+                $refundTotal = '0.00';
+                $fundingTotal = '0.00';
+                foreach ($refunds as $refund) {
+                    $refundTotal = bcadd($refundTotal, $refund['gross_amount'], 2);
+                    $next = bccomp($refundTotal, $paid, 2) >= 0
+                        ? $funding
+                        : bcdiv(bcmul($refundTotal, $funding, 4), $paid, 2);
+                    $reversals[$refund['id']] = bcsub($next, $fundingTotal, 2);
+                    $fundingTotal = $next;
+                }
+            }
+        }
+
+        return $reversals;
     }
 
     private function guardUnprovenRefundOwnership(int $tenantId, int $vendorId, int $currencyId, string $from, string $to, array $newlyRecognizedItems): void

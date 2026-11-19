@@ -46,24 +46,24 @@ return [
             'refresh_failed' => 'Unable to refresh the session. Please sign in again.',
         ],
         'otp' => [
-            'already_sent_otp_code' => 'An OTP code has already been sent to your email.',
-            'otp_code_resend_successfully' => 'OTP code resent successfully.',
-            'cant_resend_otp_code' => 'You cannot resend the OTP code until 5 minutes have passed.',
-            'invalid_otp' => 'Invalid OTP code.',
-            'valid_otp' => 'OTP code is valid.',
+            'already_sent_otp_code' => 'A verification code has already been sent to your email.',
+            'otp_code_resend_successfully' => 'Verification code resent successfully.',
+            'cant_resend_otp_code' => 'You cannot resend the verification code until 5 minutes have passed.',
+            'invalid_otp' => 'Invalid verification code.',
+            'valid_otp' => 'Verification code is valid.',
         ],
         'forgotPassword' => [
             'not_found' => 'No admin account found with this email address.',
-            'otp_code_email_sent_successfully' => 'Password reset OTP sent successfully.',
+            'otp_code_email_sent_successfully' => 'Password reset code sent.',
         ],
         'resetPassword' => [
             'reset-successfully' => 'Password reset successfully.',
             'reset-failed' => 'Unable to reset password. Please try again later.',
         ],
         'fcm-token' => [
-            'updated-successfully' => 'FCM token updated successfully.',
-            'updated-failed' => 'Unable to update FCM token. Please try again.',
-            'retrieved-successfully' => 'FCM token retrieved successfully.',
+            'updated-successfully' => 'Push notification token updated successfully.',
+            'updated-failed' => 'Unable to update push notification token. Please try again.',
+            'retrieved-successfully' => 'Push notification token retrieved successfully.',
         ],
     ],
 
@@ -94,8 +94,8 @@ return [
             'test-generated' => 'Test token generated successfully.',
         ],
         'fcm-token' => [
-            'updated-successfully' => 'FCM token updated successfully.',
-            'updated-failed' => 'Unable to update FCM token. Please try again.',
+            'updated-successfully' => 'Push notification token updated successfully.',
+            'updated-failed' => 'Unable to update push notification token. Please try again.',
         ],
         'account' => [
             'delete-successfully' => 'Account deleted successfully.',
@@ -103,10 +103,10 @@ return [
             'delete-message' => 'Your account is marked for deletion. To restore it, please contact support.',
         ],
         'otp' => [
-            'otp_code_resend_successfully' => 'OTP code resent successfully.',
-            'cant_resend_otp_code' => 'You cannot resend the OTP code yet. Please wait a few minutes.',
-            'invalid_otp' => 'Invalid OTP code.',
-            'valid_otp' => 'OTP code is valid.',
+            'otp_code_resend_successfully' => 'Verification code resent successfully.',
+            'cant_resend_otp_code' => 'You cannot resend the verification code yet. Please wait a few minutes.',
+            'invalid_otp' => 'Invalid verification code.',
+            'valid_otp' => 'Verification code is valid.',
             'email' => [
                 'subject' => 'Your verification code',
                 'greeting' => 'Use this code to verify your store account.',
@@ -118,9 +118,9 @@ return [
             ],
         ],
         'forgotPassword' => [
-            'not_found' => 'No tenant admin account found with this email address.',
+            'not_found' => 'No store admin account found with this email address.',
             'admin_not_found' => 'No admin account found with this email address.',
-            'otp_code_email_sent_successfully' => 'Password reset OTP sent successfully.',
+            'otp_code_email_sent_successfully' => 'Password reset code sent.',
         ],
         'resetPassword' => [
             'reset-successfully' => 'Password reset successfully.',
@@ -154,7 +154,7 @@ return [
             'refresh_failed' => 'Unable to refresh token. Please try again.',
         ],
         'fcm-token' => [
-            'updated-successfully' => 'FCM token updated successfully.',
+            'updated-successfully' => 'Push notification token updated successfully.',
         ],
         'account' => [
             'delete-successfully' => 'Account deleted successfully.',
@@ -167,13 +167,13 @@ return [
         ],
         'verification' => [
             'disabled' => 'Email verification is currently disabled.',
-            'invalid_otp' => 'Invalid OTP code.',
+            'invalid_otp' => 'Invalid verification code.',
         ],
         'otp' => [
-            'sent_successfully' => 'OTP code sent successfully.',
-            'cant_send' => 'Unable to send OTP code. Please try again.',
-            'invalid_otp' => 'Invalid OTP code.',
-            'valid_otp' => 'OTP code is valid.',
+            'sent_successfully' => 'Verification code sent successfully.',
+            'cant_send' => 'Unable to send verification code. Please try again.',
+            'invalid_otp' => 'Invalid verification code.',
+            'valid_otp' => 'Verification code is valid.',
             'email' => [
                 'subject' => 'Your verification code',
                 'greeting' => 'Use this code to continue with your account.',
@@ -238,8 +238,8 @@ return [
             'refresh_failed' => 'Unable to refresh the session. Please sign in again.',
         ],
         'fcm-token' => [
-            'updated-successfully' => 'FCM token updated successfully.',
-            'updated-failed' => 'Unable to update FCM token. Please try again.',
+            'updated-successfully' => 'Push notification token updated successfully.',
+            'updated-failed' => 'Unable to update push notification token. Please try again.',
         ],
         'account' => [
             'delete-successfully' => 'Account deleted successfully.',
@@ -247,16 +247,16 @@ return [
             'delete-message' => 'Your account is marked for deletion. To restore it, please contact support.',
         ],
         'otp' => [
-            'already_sent_otp_code' => 'An OTP code has already been sent to your email.',
-            'otp_code_resend_successfully' => 'OTP code resent successfully.',
-            'cant_resend_otp_code' => 'You cannot resend the OTP code yet. Please wait a few minutes.',
-            'invalid_otp' => 'Invalid OTP code.',
-            'valid_otp' => 'OTP code is valid.',
+            'already_sent_otp_code' => 'A verification code has already been sent to your email.',
+            'otp_code_resend_successfully' => 'Verification code resent successfully.',
+            'cant_resend_otp_code' => 'You cannot resend the verification code yet. Please wait a few minutes.',
+            'invalid_otp' => 'Invalid verification code.',
+            'valid_otp' => 'Verification code is valid.',
         ],
         'forgotPassword' => [
             'not_found' => 'No vendor admin account found with this email address.',
             'admin_not_found' => 'No admin account found with this email address.',
-            'otp_code_email_sent_successfully' => 'Password reset OTP sent successfully.',
+            'otp_code_email_sent_successfully' => 'Password reset code sent.',
         ],
         'resetPassword' => [
             'reset-successfully' => 'Password reset successfully.',
@@ -264,6 +264,10 @@ return [
             'email' => [
                 'subject' => 'Reset your password',
             ],
+        ],
+        'auth' => [
+            'logout-success' => 'Logged out successfully.',
+            'token-refreshed' => 'Token refreshed successfully.',
         ],
     ],
     'mail' => [

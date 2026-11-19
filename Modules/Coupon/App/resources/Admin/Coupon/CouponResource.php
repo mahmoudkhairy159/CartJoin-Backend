@@ -12,6 +12,7 @@ class CouponResource extends BaseCouponResource
     {
         return array_merge($this->baseFields(), $this->restrictionFields(), [
             'tenant_id' => $this->tenant_id,
+            'coupon_batch_id' => $this->coupon_batch_id,
             'currency_id' => $this->currency_id,
             'currency' => $this->whenLoaded('currency', fn () => $this->currency ? [
                 'id' => $this->currency->id,

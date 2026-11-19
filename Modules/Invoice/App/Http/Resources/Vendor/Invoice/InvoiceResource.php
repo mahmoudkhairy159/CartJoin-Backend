@@ -40,6 +40,8 @@ class InvoiceResource extends BaseInvoiceResource
                 'unit_price' => (string) $item->unit_price,
                 'line_subtotal' => (string) $item->line_subtotal,
                 'discount_amount' => (string) $item->discount_amount,
+                'coupon_discount' => $item->coupon_discount,
+                'tenant_coupon_funding' => $item->tenant_coupon_funding,
                 'tax_amount' => (string) $item->tax_amount,
                 'line_total' => (string) $item->line_total,
                 'tax_rate' => (string) $item->tax_rate,

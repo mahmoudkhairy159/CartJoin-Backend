@@ -7,11 +7,11 @@ return [
         'catalog' => [
             'import' => [
                 'label' => 'Catalog import',
-                'description' => 'Start a new bulk product import from the tenant dashboard.',
+                'description' => 'Start a new bulk product import from the store dashboard.',
             ],
             'export' => [
                 'label' => 'Catalog spreadsheet export',
-                'description' => 'Download a new spreadsheet export of the tenant catalog.',
+                'description' => 'Download a new spreadsheet export of the store catalog.',
             ],
         ],
         'questions' => [

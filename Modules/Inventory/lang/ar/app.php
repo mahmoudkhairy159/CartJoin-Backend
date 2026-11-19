@@ -3,18 +3,18 @@
 declare(strict_types=1);
 
 return [
-    'release_attention' => ['physical_obligation' => 'تم الاحتفاظ بحجز المخزون: تتطلب أدلة التسليم الفعلي مراجعة المتجر.'],
-    'variants-retrieved' => 'تم جلب متغيرات المنتجات للمخزون بنجاح.',
+    'release_attention' => ['physical_obligation' => 'لم يُلغَ حجز المخزون لأن المتجر يحتاج إلى مراجعة إثبات التسليم للشحن.'],
+    'variants-retrieved' => 'تم جلب خيارات المنتجات المسجلة في المخزون.',
     'not-found' => 'سجل المخزون غير موجود.',
     'create-failed' => 'فشل إنشاء سجل المخزون.',
     'insufficient-stock' => 'المخزون غير كافٍ.',
-    'adjustment-applied' => 'تم تطبيق التسوية بنجاح.',
+    'adjustment-applied' => 'تم تعديل رصيد المخزون.',
 
     'vendor-acl' => [
         'inventory' => [
             'inventory' => 'المخزون',
             'balances-show' => 'عرض أرصدة المخزون',
-            'adjustments-create' => 'إنشاء تسويات المخزون',
+            'adjustments-create' => 'تعديل أرصدة المخزون',
         ],
     ],
 ];

@@ -18,20 +18,13 @@ class ApplyCouponRequest extends BaseFormRequest
     {
         return [
             'code' => ['required', 'string', 'max:64'],
-            'subtotal' => ['required', 'numeric', 'min:0'],
-            'shipping_total' => ['sometimes', 'numeric', 'min:0'],
-            'product_ids' => ['sometimes', 'array'],
-            'product_ids.*' => ['integer'],
-            'category_ids' => ['sometimes', 'array'],
-            'category_ids.*' => ['integer'],
-            'has_existing_discount' => ['sometimes', 'boolean'],
         ];
     }
 
     protected function prepareForValidation(): void
     {
-        if ($this->has('code')) {
-            $this->merge(['code' => strtoupper(trim((string) $this->input('code')))]);
+        if (is_string($this->input('code'))) {
+            $this->merge(['code' => strtoupper(trim($this->input('code')))]);
         }
     }
 }

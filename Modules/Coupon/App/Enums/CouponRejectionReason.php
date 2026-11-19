@@ -24,6 +24,7 @@ enum CouponRejectionReason: string
     case USAGE_LIMIT_REACHED = 'usage_limit_reached';
     case PER_USER_LIMIT_REACHED = 'per_user_limit_reached';
     case BELOW_MINIMUM_ORDER = 'below_minimum_order';
+    case CURRENCY_MISMATCH = 'currency_mismatch';
     case PRODUCT_NOT_ELIGIBLE = 'product_not_eligible';
     case FIRST_ORDER_ONLY = 'first_order_only';
     case NOT_STACKABLE = 'not_stackable';

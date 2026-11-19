@@ -203,6 +203,15 @@ GET    /reports/exports/{jobId}/download      → private JSON attachment (actor
 > Downloads are authenticated API streams served with `Cache-Control: private,
 > no-store` — no unsigned storage URL is published.
 
+Coupon snapshots add `data.campaigns` with reserved and confirmed uses,
+confirmed discount costs and settled refunds by code and currency.
+Store and platform snapshots also include `data.campaign_vendors`.
+Generated codes carry `batch_id` and `batch_name`. `data.batches` groups
+their activity by batch and currency. Store and platform snapshots include
+`data.batch_vendors` for the seller breakdown.
+Coupon exports regenerate the requested snapshot in the queue, with the
+same guard and scope as the export. See the [coupon report definitions](modules/reports.md#registered-report-types).
+
 ---
 
 ## Admin API  `/api/admin/v1/`
@@ -608,10 +617,11 @@ DELETE /product/products/{id}
 ```
 GET    /flash-sales  ?search=&tenantId=&status=&dateRange=
 GET    /flash-sales/{id}
-PUT    /flash-sales/{id}  { status, name{ en, ar }, description{ en }, slug{ en }, starts_at, ends_at }
+PUT    /flash-sales/{id}  { en{ name, slug, description }, ar{…}, starts_at, ends_at }
+POST   /flash-sales/{id}/moderate  { action: end|cancel, reason }
 ```
 
-> Cross-tenant read + status moderation only (no create/destroy on the admin surface). UpdateFlashSaleRequest: status ∈ FlashSaleStatus (1=draft, 2=active, 3=ended, 4=cancelled), starts_at/ends_at nullable dates (ends > starts), name/description/slug are translatable arrays keyed by locale. image is multipart (jpeg/png/webp, max 5MB). Permissions: flash-sales.show, flash-sales.update. Flash sale PRODUCT items have NO admin surface — they are tenant-managed.
+Cross-tenant inspection and metadata edits use `flash-sales.show` and `flash-sales.update`. The audited moderation action uses `flash-sales.moderate` and stops new claims while the existing allocations remain eligible to settle.
 
 ### Banners (cross-tenant moderation)
 
@@ -632,15 +642,14 @@ DELETE /banners/{id}
 GET    /coupons  ?search=&tenantId=&type=&isActive=&active=&firstOrderOnly=&valueRange=&dateRange=&per_page=
 POST   /coupons  { {locale}.name, {locale}.description, tenant_id, code, type, value, min_order_amount, max_discount_amount, usage_limit_global, usage_limit_per_user, is_active, is_stackable, first_order_only, starts_at, ends_at, product_ids[], category_ids[] }
 GET    /coupons/{id}
-PUT    /coupons/{id}  { {locale}.name, tenant_id, code, type, value, is_active, is_stackable, first_order_only, starts_at, ends_at, product_ids[], category_ids[] }
+PUT    /coupons/{id}  { {locale}.name, currency_id, code, type, value, is_active, is_stackable, first_order_only, starts_at, ends_at, product_ids[], category_ids[] }
 DELETE /coupons/{id}
 GET    /coupons/{id}/redemptions  ?search=&userId=&orderId=&status=&amountRange=&dateRange=&per_page=
 GET    /coupons/export  ?search=&tenantId=&type=&isActive=&active=&expired=&firstOrderOnly=&valueRange=&dateRange=
 ```
 
-> Cross-tenant coupon management (REQ-042-001/007). The admin guard is unscoped, so tenant_id IS
-> body-sourced here: required on create, optional on update (reassigns the coupon — product/category
-> restrictions are then validated against that tenant).
+> Platform administrators select the tenant during coupon creation. The coupon
+> retains that tenant for its lifetime, including product and category restrictions.
 > 
 > Guard admin-api. Permissions: coupons.show (index/show), coupons.create, coupons.update,
 > coupons.destroy, coupons.redemptions.show, coupons.export.
@@ -1916,22 +1925,29 @@ DELETE /product/attribute-values/{id}
 
 ```
 GET    /flash-sales  ?search=&status=&dateRange=
+GET    /flash-sales/schedule-options
 GET    /flash-sales/{id}
-POST   /flash-sales  { name{ en, ar }, description{ en }, slug{ en }, starts_at, ends_at }
-PUT    /flash-sales/{id}  { name{ en }, starts_at, ends_at }
+POST   /flash-sales  { en{ name, slug, description }, ar{…}, starts_at, ends_at, publish, allows_stacking, accepts_vendor_proposals }
+PUT    /flash-sales/{id}  { en{ name, slug, description }, ar{…}, starts_at, ends_at, allows_stacking, accepts_vendor_proposals }
 POST   /flash-sales/{id}/activate
 POST   /flash-sales/{id}/end
 POST   /flash-sales/{id}/cancel
 DELETE /flash-sales/{id}
+GET    /flash-sales/{id}/proposals
+POST   /flash-sales/{id}/proposals/{proposalId}/approve  { revision, reason? }
+POST   /flash-sales/{id}/proposals/{proposalId}/reject   { revision, reason }
+GET    /flash-sales/{id}/report
 ```
 
-> Force-scoped to the authenticated tenant (404, never 403 cross-tenant). StoreFlashSaleRequest: name (translatable array, required per locale), description/slug translatable arrays (optional), starts_at/ends_at nullable dates (ends > starts), image multipart (jpeg/png/webp, max 5MB). Status transitions via activate/end/cancel are state-machine-guarded (422 on invalid transition). Permissions: flash-sales.{show,create,update,destroy,activate,end,cancel}.
+Tenant scope comes from the authenticated context. Use `publish: false` to create an explicit draft. Activate publishes a complete schedule and returns the derived campaign phase. Vendor approval uses `flash-sales.approve-proposals`. Reports use `reports.show`.
 
 ### Flash Sale Products
 
 ```
 GET    /flash-sales/{flashSaleId}/products
-POST   /flash-sales/{flashSaleId}/products  { variant_id, sale_price, stock_limit, is_active }
+POST   /flash-sales/{flashSaleId}/products  { variant_id, sale_price, stock_limit, per_buyer_limit, is_active }
+POST   /flash-sales/{flashSaleId}/products/bulk  { products[], preview? }
+PATCH  /flash-sales/{flashSaleId}/products/{variantId}
 DELETE /flash-sales/{flashSaleId}/products/{variantId}
 ```
 
@@ -2325,7 +2341,16 @@ PUT    /coupons/{id}  { {locale}.name, {locale}.description, code, type, value, 
 DELETE /coupons/{id}
 GET    /coupons/{id}/redemptions  ?search=&userId=&orderId=&status=&amountRange[]&amountRange[]&dateRange[]&dateRange[]&per_page=
 GET    /coupons/export  ?search=&type=&isActive=&active=&expired=&firstOrderOnly=&valueRange[]&valueRange[]&dateRange[]&dateRange[]
+GET    /coupons/batches  ?page=&per_page=
+POST   /coupons/batches  { batch_name, quantity, request_id, prefix?, en, ar, type, value, is_active, ...shared_rules }
+GET    /coupons/batches/{id}/export
 ```
+
+Batch create accepts 1–100 codes and the ordinary coupon eligibility fields.
+The server assigns both usage limits to one. Send the same UUID and payload
+to recover a successful request without creating more codes. The create
+response contains `id`, `name`, `quantity`, and `created_at`. The download
+returns a private CSV with one `code` column.
 
 > Discount coupons (Modules/Coupon, REQ-042). Guard auth:tenant-api; permissions coupons.{show,create,update,destroy,redemptions.show,export}. type is a STRING enum: percentage | fixed | free_shipping — value is a percent <= 100 for percentage, a money amount for fixed, ignored for free_shipping. code: max 64, [A-Za-z0-9_-], uppercased before save, unique PER TENANT (422 when taken). {locale}.name required per locale (en, ar). product_ids[]/category_ids[] must belong to the same tenant (cross-tenant linkage rejected at validation). Redemptions status STRING enum: pending (reserved), confirmed (permanent), released (reverted); deleting a coupon that has redemptions is a 422 business-rule refusal. Export is a GET xlsx stream (throttle 10/min) honoring the index filters plus expired. Tenant-scoped endpoint. Cross-tenant resource access returns 404, not 403. Coupon codes are unique per tenant.
 
@@ -3375,9 +3400,14 @@ GET    /products/{variant}/price-quote  ?quantity=&coupon_code=
 
 ```
 GET    /flash-sales/active
+GET    /flash-sales/upcoming
+GET    /flash-sales/{slug}
+GET    /flash-sales/{id}/reminder
+PUT    /flash-sales/{id}/reminder
+DELETE /flash-sales/{id}/reminder
 ```
 
-> Storefront read of the tenant's currently ACTIVE flash sales (with their discounted variants). Scoped to the authenticated user's tenant_id (resolved from auth, never the body). Cross-tenant or inactive access returns 404, never 403.
+Campaign reads use the resolved storefront tenant and return the enrolled variant, pricing currency, available allocation, and campaign phase. Reminder actions require an authenticated customer. See the [FlashSale module guide](modules/flash-sale.md) for payment holds, vendor routes, and counter reconciliation.
 
 ### Banners (storefront)
 
@@ -3444,10 +3474,10 @@ DELETE /cart/loyalty-redemption
 ### Coupons
 
 ```
-POST   /coupons/apply  { code, subtotal, shipping_total, product_ids[], category_ids[], has_existing_discount }
+POST   /coupons/apply  { code }
 ```
 
-> Authenticated (auth:user-api, throttled 20/min — a code check is an oracle for guessing valid codes). Read-only "will this code work on my cart?" evaluation: it validates and quotes, it never redeems; redemption happens at order placement and is ALWAYS re-validated there — a quote is never trusted as authorization to discount. ApplyCouponRequest {code (required, max 64, trimmed + uppercased server-side), subtotal (required, numeric >= 0), shipping_total?, product_ids[]?, category_ids[]?, has_existing_discount?}. tenant/user identity comes from the guard, never the body. An ineligible coupon is a SUCCESSFUL response with eligible=false plus a reason_code the storefront should render — not a 4xx/5xx.
+> Authenticated and throttled to 20 per minute. This read-only endpoint evaluates the code against the signed-in buyer's store cart and returns `eligible` and `reason_code`. Use `POST /cart/coupon` to attach an eligible code. Rejection from that mutation returns 422 with `errors.reason_code` and preserves the existing cart.
 
 ### Orders
 
@@ -3473,20 +3503,17 @@ POST   /coupons/apply  { code, subtotal, shipping_total, product_ids[], category
 ### Checkout
 
 ```
-POST   /checkout  { shipping_method_id?, payment_method?, shipping_address{ first_name, last_name, phone?, address_line_1, address_line_2?, city, state?, country, postal_code? }, billing_address{...optional, same shape} }
+POST   /checkout  { shipping_method_id, quoted_shipping_cost?, quote_revision?, payment_method?, shipping_address{ first_name, last_name, phone, address_line_1, address_line_2?, city, state?, country, postal_code? }, billing_address{...optional, same shape} }
 ```
 
 > Authenticated (auth:user-api). Served by **Modules/Invoice** —
 > `Modules\Invoice\App\Http\Controllers\User\CheckoutController`, registered in
-> `Modules/Invoice/routes/api.php`; the URI, route name (`user-api.checkout`) and the
-> request/response contract are UNCHANGED for clients, only the owning module moved (out
-> of Modules/Order, because one checkout is one umbrella invoice).
+> `Modules/Invoice/routes/api.php` under the route name `user-api.checkout`.
 > Converts the buyer's ACTIVE cart into **one order per
 > vendor group, all under one umbrella invoice** (spec `079-multi-vendor-checkout`): cart
-> validation -> address validation -> server-side totals -> vendor grouping with exact
-> allocation -> per-group order + item/address snapshots + inventory reservations -> coupon
-> redemption (first order) -> invoice issuance -> cart clear, all in ONE transaction —
-> then payment initiation against the invoice, strictly AFTER the commit.
+> validation → address and shipping selection → shared cart quote → exact line totals
+> by seller → order, inventory, and invoice creation → invoice coupon reservation →
+> cart clear, all in one transaction. Checkout initiates payment after commit.
 >
 > REQUIRES an Idempotency-Key request header — without it the call is rejected 422 before
 > any work happens; replaying the same key returns the ORIGINAL invoice with 200 instead of
@@ -3499,12 +3526,14 @@ POST   /checkout  { shipping_method_id?, payment_method?, shipping_address{ firs
 > pending). A zero-due invoice (fully covered by tenders) settles instantly via
 > system_credit and the payment payload reports status "paid".
 >
-> CheckoutRequest: shipping_method_id (nullable int), payment_method (nullable string <= 50
+> CheckoutRequest: shipping_method_id (required int), payment_method (nullable string <= 50
 > — gateway provider key, e.g. cod), shipping_address (required object:
 > first_name, last_name, phone?, address_line_1, address_line_2?, city, state?, country
 > (ISO-2), postal_code?), billing_address (optional; identical shape, its fields
-> required_with it — omit it to reuse the shipping address). tenant/user identity comes from
-> the guard, never the body; totals are never accepted from the client.
+> required_with it — omit it to reuse the shipping address). Shipping estimate methods carry the
+> raw `cost` and a `quote` containing the net shipping total, goods and shipping coupon
+> amounts, pre-tender payable and `revision`. Send that revision as `quote_revision` to
+> receive 422 with `errors.quote_revision` when the quoted amounts change.
 
 ### Invoices (buyer)
 
@@ -4087,6 +4116,18 @@ DELETE /product-prices/{id}
 ```
 
 > Dual-scoped to the authenticated vendor AND its current tenant workspace (404, never 403 cross-vendor/cross-tenant). vendor_id + tenant_id stamped from auth — never the body. StoreProductPriceRequest: variant_id (exists), type ∈ ProductPriceType (1=regular, 2=wholesale, 3=member), price decimal(0,2) >= 0, min_quantity integer >= 1, start_at/end_at nullable dates (end >= start). Permissions: pricing.product-prices.{show,create,update,destroy}.
+
+### Flash Sales (vendor workspace)
+
+```
+GET    /flash-sales
+GET    /flash-sales/{id}/proposals
+POST   /flash-sales/{id}/proposals  { variant_id, sale_price, stock_limit, per_buyer_limit?, max_markdown_per_unit, allow_stacking, replaces_proposal_id? }
+DELETE /flash-sales/{id}/proposals/{proposalId}
+GET    /flash-sales/{id}/report
+```
+
+Set `X-Tenant-ID` to an approved workspace. Proposals and reports are restricted to the authenticated vendor. The submit and withdraw actions require `flash-sales.propose`. Reads use `flash-sales.show`. A tenant approver accepts an exact revision. An approved withdrawal stops new claims and preserves previously placed orders.
 
 ### Inventory Balances (vendor)
 

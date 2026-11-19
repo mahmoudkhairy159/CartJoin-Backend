@@ -5,12 +5,18 @@ declare(strict_types=1);
 namespace Modules\FlashSale\Tests\Feature;
 
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\Event;
+use Illuminate\Validation\ValidationException;
 use Modules\FlashSale\App\Contracts\FlashSaleServiceInterface;
 use Modules\FlashSale\App\Enums\FlashSaleStatus;
 use Modules\FlashSale\App\Events\FlashSaleEnded;
 use Modules\FlashSale\App\Events\FlashSaleStarted;
+use Modules\FlashSale\App\Jobs\ActivateScheduledFlashSalesJob;
+use Modules\FlashSale\App\Jobs\DispatchDueFlashSaleTransitions;
+use Modules\FlashSale\App\Jobs\EndExpiredFlashSalesJob;
 use Modules\FlashSale\App\Models\FlashSale;
+use Modules\FlashSale\App\Models\FlashSaleProduct;
 use Modules\FlashSale\App\Models\FlashSaleTranslation;
 use Modules\Tenant\App\Models\Tenant;
 use Tests\TestCase;
@@ -83,7 +89,7 @@ class FlashSaleTransitionRaceTest extends TestCase
         $sale = $this->createDraftSale();
         $this->service->activate($sale);
 
-        $this->expectException(\Exception::class);
+        $this->expectException(ValidationException::class);
         $this->expectExceptionMessage(__('flashsale::app.flash-sales.invalid-status-transition'));
 
         Event::fake();
@@ -126,7 +132,7 @@ class FlashSaleTransitionRaceTest extends TestCase
     {
         $sale = $this->createDraftSale();
 
-        $this->expectException(\Exception::class);
+        $this->expectException(ValidationException::class);
         $this->expectExceptionMessage(__('flashsale::app.flash-sales.invalid-status-transition'));
 
         $this->service->end($sale);
@@ -163,7 +169,7 @@ class FlashSaleTransitionRaceTest extends TestCase
         $this->service->activate($sale);
         $this->service->end($sale->fresh());
 
-        $this->expectException(\Exception::class);
+        $this->expectException(ValidationException::class);
         $this->expectExceptionMessage(__('flashsale::app.flash-sales.invalid-status-transition'));
 
         $this->service->cancel($sale->fresh());
@@ -187,12 +193,63 @@ class FlashSaleTransitionRaceTest extends TestCase
     public function test_activate_scheduled_activates_due_draft(): void
     {
         $sale = $this->createDraftSale();
+        $sale->update(['published_at' => now()->subHour()]);
         Event::fake();
 
         $this->service->activateScheduled();
 
         Event::assertDispatchedTimes(FlashSaleStarted::class, 1);
         $this->assertEquals(FlashSaleStatus::ACTIVE, $sale->fresh()->status);
+    }
+
+    public function test_elapsed_draft_needs_explicit_publication(): void
+    {
+        $sale = $this->createDraftSale();
+        Event::fake();
+
+        $this->service->activateScheduled();
+
+        $this->assertSame('draft', $sale->fresh()->phase());
+        Event::assertNotDispatched(FlashSaleStarted::class);
+    }
+
+    public function test_scheduler_dispatches_only_due_tenants_once_per_transition(): void
+    {
+        $this->createDraftSale();
+        $this->createDraftSale()->update(['published_at' => now()->subDay()]);
+        $this->createDraftSale()->update(['published_at' => now()->subDay()]);
+        Bus::fake([ActivateScheduledFlashSalesJob::class, EndExpiredFlashSalesJob::class]);
+
+        (new DispatchDueFlashSaleTransitions)->handle();
+
+        Bus::assertDispatchedTimes(ActivateScheduledFlashSalesJob::class, 1);
+        Bus::assertDispatched(ActivateScheduledFlashSalesJob::class, fn ($job) => $job->tenantId === $this->tenant->id);
+        Bus::assertNotDispatched(EndExpiredFlashSalesJob::class);
+    }
+
+    public function test_two_campaigns_with_same_variant_cannot_publish_overlapping_windows(): void
+    {
+        $first = $this->createDraftSale();
+        $second = $this->createDraftSale();
+        $first->update(['starts_at' => now()->addHour()]);
+        $second->update(['starts_at' => now()->addHours(2)]);
+        foreach ([$first, $second] as $sale) {
+            FlashSaleProduct::create([
+                'flash_sale_id' => $sale->id, 'tenant_id' => $sale->tenant_id,
+                'variant_id' => 1234, 'sale_price' => '10.00', 'is_active' => 1,
+            ]);
+        }
+
+        $this->assertSame('scheduled', $this->service->activate($first)->phase());
+        try {
+            $this->service->activate($second);
+            $this->fail('Expected overlapping published window to be rejected.');
+        } catch (ValidationException $exception) {
+            $this->assertArrayHasKey('starts_at', $exception->errors());
+        }
+        $second->update(['starts_at' => $first->ends_at, 'ends_at' => $first->ends_at->copy()->addDay()]);
+
+        $this->assertSame('scheduled', $this->service->activate($second)->phase());
     }
 
     // ─── endExpired() — idempotent ──────────────────────────────────────

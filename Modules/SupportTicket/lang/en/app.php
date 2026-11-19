@@ -6,9 +6,9 @@ return [
     'support-tickets' => [
         'support-tickets' => 'Support Tickets',
         'support-ticket' => 'Support Ticket',
-        'show' => 'Show Support Tickets',
+        'show' => 'View support tickets',
         'update' => 'Update a Support Ticket',
-        'export' => 'Export Support Tickets',
+        'export' => 'Export support tickets',
         'created-successfully' => 'Support ticket created successfully',
         'updated-successfully' => 'Support ticket updated successfully',
         'created-failed' => 'Failed to create support ticket',

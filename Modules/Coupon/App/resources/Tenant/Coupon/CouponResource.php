@@ -12,6 +12,7 @@ class CouponResource extends BaseCouponResource
     {
         return array_merge($this->baseFields(), $this->restrictionFields(), [
             'tenant_id' => $this->tenant_id,
+            'coupon_batch_id' => $this->coupon_batch_id,
             'usage_limit_global' => $this->usage_limit_global,
             'usage_limit_per_user' => $this->usage_limit_per_user,
             'used_count' => $this->used_count,

@@ -5,7 +5,9 @@
     "keywords": [],
     "priority": 0,
     "providers": [
-        "Modules\\FlashSale\\App\\Providers\\FlashSaleServiceProvider"
+        "Modules\\FlashSale\\App\\Providers\\FlashSaleAllocationServiceProvider",
+        "Modules\\FlashSale\\App\\Providers\\FlashSaleServiceProvider",
+        "Modules\\FlashSale\\App\\Providers\\FlashSaleMarketplaceServiceProvider"
     ],
     "files": []
 }

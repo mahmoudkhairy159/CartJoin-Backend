@@ -5,8 +5,8 @@ declare(strict_types=1);
 return [
 
     'reviews' => [
-        'list-retrieved' => 'تم استرجاع التقييمات.',
-        'retrieved' => 'تم استرجاع التقييم.',
+        'list-retrieved' => 'تم جلب التقييمات.',
+        'retrieved' => 'تم جلب التقييم.',
         'submitted' => 'تم إرسال التقييم.',
         'updated' => 'تم تحديث التقييم.',
         'deleted' => 'تم حذف التقييم.',
@@ -16,16 +16,16 @@ return [
         'rejected' => 'تم رفض التقييم.',
         'responded' => 'تم نشر الرد.',
         'taken-down' => 'تمت إزالة التقييم.',
-        'summary-retrieved' => 'تم استرجاع ملخص التقييم.',
-        'settings-retrieved' => 'تم استرجاع إعدادات التقييم.',
+        'summary-retrieved' => 'تم جلب ملخص التقييم.',
+        'settings-retrieved' => 'تم جلب إعدادات التقييم.',
     ],
 
     'questions' => [
-        'list-retrieved' => 'تم استرجاع الأسئلة.',
-        'retrieved' => 'تم استرجاع السؤال.',
+        'list-retrieved' => 'تم جلب الأسئلة.',
+        'retrieved' => 'تم جلب السؤال.',
         'asked' => 'تم طرح السؤال.',
         'published' => 'تم نشر السؤال.',
-        'answered' => 'تم الإجابة على السؤال.',
+        'answered' => 'تمت الإجابة عن السؤال.',
     ],
 
     'review-status' => [
@@ -48,10 +48,10 @@ return [
 
     'errors' => [
         'not-found' => 'التقييم غير موجود.',
-        'verified-purchase-required' => 'يلزم وجود سطر طلب تم تسليمه لتقييم هذا المنتج.',
-        'order-item-not-delivered' => 'سطر الطلب هذا لا ينتمي إلى طلب تم تسليمه تملكه لهذا المنتج.',
-        'already-reviewed' => 'لقد قمت بتقييم هذا المنتج من قبل.',
-        'not-vendor-product' => 'هذا التقييم ليس على أحد منتجاتك.',
+        'verified-purchase-required' => 'يمكنك تقييم هذا المنتج بعد استلامه ضمن أحد طلباتك.',
+        'order-item-not-delivered' => 'المنتج المحدد لا يظهر ضمن الطلبات التي استلمتها.',
+        'already-reviewed' => 'سبق أن قيّمت هذا المنتج.',
+        'not-vendor-product' => 'هذا التقييم يخص منتجًا من بائع آخر.',
         'already-replied' => 'تم بالفعل نشر رد البائع على هذا التقييم.',
         'invalid-image' => 'الملف المرفوع ليس صورة صالحة.',
         'too-many-images' => 'يجب ألا يحتوي التقييم على أكثر من :max صور.',
@@ -59,16 +59,16 @@ return [
 
     'notifications' => [
         'review-request-title' => 'كيف كان طلبك؟',
-        'review-request-message' => 'لديك :count منتج(ات) للتقييم: :products. شاركنا رأيك!',
+        'review-request-message' => 'عدد المنتجات التي يمكنك تقييمها: :count. المنتجات: :products. شاركنا رأيك.',
         'submitted-title' => 'تقييم بانتظار المراجعة',
         'submitted-message' => 'تقييم جديد على المنتج رقم #:product_id يحتاج إلى مراجعة.',
         'approved-title' => 'تمت الموافقة على تقييمك',
-        'approved-message' => 'أصبح تقييمك الآن مرئيًا في المتجر.',
+        'approved-message' => 'يظهر تقييمك الآن على واجهة المتجر.',
         'rejected-title' => 'لم تتم الموافقة على تقييمك',
         'rejected-message' => 'تم رفض تقييمك: :reason',
         'rejected-default-reason' => 'لا يلتزم بإرشادات التقييم لدينا',
-        'reply-title' => 'شخص ما رد على تقييمك',
-        'reply-message' => 'قام التاجر بالرد على تقييمك.',
+        'reply-title' => 'وصلك رد على تقييمك',
+        'reply-message' => 'ردّ التاجر على تقييمك.',
     ],
 
     'acl' => [

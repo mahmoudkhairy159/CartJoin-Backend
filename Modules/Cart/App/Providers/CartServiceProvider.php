@@ -8,6 +8,7 @@ use App\Jobs\Tenancy\FanOutTenantsJob;
 use Illuminate\Console\Scheduling\Schedule;
 use Modules\Cart\App\Contracts\CartContextInterface;
 use Modules\Cart\App\Contracts\CartMeasurementReadInterface;
+use Modules\Cart\App\Contracts\CartQuoteInterface;
 use Modules\Cart\App\Contracts\CartRecoveryInterface;
 use Modules\Cart\App\Contracts\CartServiceInterface;
 use Modules\Cart\App\Contracts\CohortClaimFactsReadInterface;
@@ -16,6 +17,7 @@ use Modules\Cart\App\Contracts\GuestShoppingServiceInterface;
 use Modules\Cart\App\Jobs\ExpireCartsJob;
 use Modules\Cart\App\Jobs\ScanCartRecovery;
 use Modules\Cart\App\Services\CartMeasurementReadService;
+use Modules\Cart\App\Services\CartQuoteService;
 use Modules\Cart\App\Services\CartRecoveryService;
 use Modules\Cart\App\Services\CartService;
 use Modules\Cart\App\Services\CohortClaimFactsReadService;
@@ -63,17 +65,10 @@ class CartServiceProvider extends ModuleServiceProvider
         $this->mergeConfigFrom(module_path($this->name, 'config/tenant_acl.php'), 'tenant-acl');
     }
 
-    /**
-     * Bind the Cart service contract to its concrete implementation.
-     *
-     * NOTE: CouponEligibilityInterface and ShippingEstimatorInterface are
-     * intentionally NOT bound here — their owning modules (Coupon, Shipping)
-     * register the bindings when implemented. Cart resolves them lazily out
-     * of the container and degrades to a 422 "feature-unavailable" until then.
-     */
     protected function registerServices(): void
     {
         $this->app->bind(CartMeasurementReadInterface::class, CartMeasurementReadService::class);
+        $this->app->bind(CartQuoteInterface::class, CartQuoteService::class);
         $this->app->bind(GuestShoppingIdentityReadInterface::class, GuestShoppingIdentityReadService::class);
         $this->app->bind(CohortClaimFactsReadInterface::class, CohortClaimFactsReadService::class);
         $this->app->bind(CartRecoveryInterface::class, CartRecoveryService::class);

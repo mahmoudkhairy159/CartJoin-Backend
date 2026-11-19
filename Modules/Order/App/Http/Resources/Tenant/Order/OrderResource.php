@@ -33,6 +33,7 @@ class OrderResource extends JsonResource
             'subtotal' => $this->subtotal,
             'discount_total' => $this->discount_total,
             'coupon_discount' => $this->coupon_discount,
+            'coupon_shipping_discount' => $this->coupon_shipping_discount,
             'coupon_code' => $this->coupon_code,
             'tax_total' => $this->tax_total,
             'shipping_total' => $this->shipping_total,

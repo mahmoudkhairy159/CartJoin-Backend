@@ -7,12 +7,12 @@ return [
     'admin' => [
         'vendor_admins' => [
             'vendor_admins' => 'Vendor Admins',
-            'show' => 'Show Vendor Admins',
+            'show' => 'View vendor admins',
             'create' => 'Create a Vendor Admin',
             'update' => 'Update a Vendor Admin',
             'destroy' => 'Delete a Vendor Admin',
-            'export' => 'Export Vendor Admins',
-            'import' => 'Import Vendor Admins',
+            'export' => 'Export vendor admins',
+            'import' => 'Import vendor admins',
             'created-successfully' => 'Vendor admin created successfully',
             'updated-successfully' => 'Vendor admin updated successfully',
             'deleted-successfully' => 'Vendor admin deleted successfully',
@@ -27,7 +27,7 @@ return [
 
         'vendor_roles' => [
             'vendor_roles' => 'Vendor Roles',
-            'show' => 'Show Vendor Roles',
+            'show' => 'View vendor roles',
             'create' => 'Create a Vendor Role',
             'update' => 'Update a Vendor Role',
             'destroy' => 'Delete a Vendor Role',
@@ -43,18 +43,18 @@ return [
     'vendor' => [
         'my_vendor' => [
             'my_vendor' => 'My Vendor Profile',
-            'show' => 'View My Vendor Profile',
-            'update' => 'Update My Vendor Profile',
+            'show' => 'View my vendor profile',
+            'update' => 'Update my vendor profile',
         ],
 
         'vendor_staff' => [
             'vendor_staff' => 'Vendor Staff',
-            'show' => 'View Staff',
-            'create' => 'Create Staff Member',
-            'update' => 'Update Staff Member',
-            'destroy' => 'Delete Staff Member',
-            'export' => 'Export Staff',
-            'import' => 'Import Staff',
+            'show' => 'View staff',
+            'create' => 'Create staff member',
+            'update' => 'Update staff member',
+            'destroy' => 'Delete staff member',
+            'export' => 'Export staff',
+            'import' => 'Import staff',
             'created-successfully' => 'Staff member created successfully',
             'updated-successfully' => 'Staff member updated successfully',
             'deleted-successfully' => 'Staff member deleted successfully',
@@ -94,7 +94,7 @@ return [
 
         'vendor_roles' => [
             'vendor_roles' => 'Vendor Roles',
-            'show' => 'View Roles',
+            'show' => 'View roles',
             'create' => 'Create a Role',
             'update' => 'Update a Role',
             'destroy' => 'Delete a Role',

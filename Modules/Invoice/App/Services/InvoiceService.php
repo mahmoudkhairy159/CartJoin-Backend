@@ -8,6 +8,8 @@ use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
+use Modules\Coupon\App\Contracts\CouponRedemptionServiceInterface;
+use Modules\FlashSale\App\Contracts\FlashSaleAllocationInterface;
 use Modules\Invoice\App\Contracts\InvoiceNumberGeneratorInterface;
 use Modules\Invoice\App\Contracts\InvoiceServiceInterface;
 use Modules\Invoice\App\Enums\InvoiceNumberingReset;
@@ -22,10 +24,13 @@ use Modules\Invoice\App\Models\InvoiceSetting;
 use Modules\Invoice\App\Repositories\InvoiceRepository;
 use Modules\Order\App\Contracts\CohortPurchasePlacementInterface;
 use Modules\Order\App\Contracts\OrderOperationsPlacementInterface;
+use Modules\Order\App\Contracts\OrderServiceInterface;
 use Modules\Order\App\Enums\OrderAddressTypeCode;
+use Modules\Order\App\Enums\OrderStatus;
 use Modules\Order\App\Models\Order;
 use Modules\Order\App\Models\OrderAddress;
 use Modules\Order\App\Models\OrderItem;
+use Modules\Payment\App\Services\FlashSalePaymentState;
 use Modules\Tenant\App\Models\Tenant;
 
 class InvoiceService implements InvoiceServiceInterface
@@ -157,9 +162,16 @@ class InvoiceService implements InvoiceServiceInterface
         /** @var OrderItem $orderItem */
         foreach (OrderItem::where('order_id', $order->id)->where('tenant_id', $order->tenant_id)->get() as $orderItem) {
             $quantity = (int) $orderItem->quantity;
-            $discountAmount = bcmul((string) $orderItem->unit_discount, (string) $quantity, 2);
-            $taxAmount = bcmul((string) $orderItem->tax_amount, (string) $quantity, 2);
-            $lineSubtotal = bcmul((string) $orderItem->unit_price, (string) $quantity, 2);
+            $hasExactAllocation = (int) $order->pricing_snapshot_version === 3;
+            if ($hasExactAllocation) {
+                $discountAmount = bcadd((string) $orderItem->checkout_line_discount, (string) $orderItem->coupon_discount, 2);
+                $taxAmount = (string) $orderItem->checkout_tax_total;
+                $lineSubtotal = (string) $orderItem->checkout_base_total;
+            } else {
+                $discountAmount = bcmul((string) $orderItem->unit_discount, (string) $quantity, 2);
+                $taxAmount = bcmul((string) $orderItem->tax_amount, (string) $quantity, 2);
+                $lineSubtotal = bcmul((string) $orderItem->unit_price, (string) $quantity, 2);
+            }
             $lineTotal = (string) $orderItem->line_total;
 
             $taxableBase = bcsub($lineSubtotal, $discountAmount, 2);
@@ -177,6 +189,8 @@ class InvoiceService implements InvoiceServiceInterface
                 'unit_price' => (string) $orderItem->unit_price,
                 'line_subtotal' => $lineSubtotal,
                 'discount_amount' => $discountAmount,
+                'coupon_discount' => $orderItem->coupon_discount,
+                'tenant_coupon_funding' => $orderItem->tenant_coupon_funding,
                 'tax_amount' => $taxAmount,
                 'line_total' => $lineTotal,
                 'tax_rate' => $lineTaxRate,
@@ -270,8 +284,9 @@ class InvoiceService implements InvoiceServiceInterface
     public function cancel(Invoice $invoice, string $reason): Invoice
     {
         return DB::transaction(function () use ($invoice, $reason): Invoice {
+            DB::table('tenants')->where('id', $invoice->tenant_id)->lockForUpdate()->first();
             /** @var Invoice|null $locked */
-            $locked = Invoice::where('id', $invoice->id)->lockForUpdate()->first();
+            $locked = Invoice::where('tenant_id', $invoice->tenant_id)->whereKey($invoice->id)->lockForUpdate()->first();
 
             // `status` is cast to InvoiceStatus — compare its backing value
             // against the int list, never the enum instance itself.
@@ -279,9 +294,15 @@ class InvoiceService implements InvoiceServiceInterface
                 throw new InvalidInvoiceTransitionException(__('invoice::app.errors.not-cancellable'));
             }
 
+            $this->cancelOpenFlashOrders($locked, $reason);
+
             $locked->update([
                 'status' => InvoiceStatus::CANCELLED,
             ]);
+
+            if (app()->bound(CouponRedemptionServiceInterface::class)) {
+                app(CouponRedemptionServiceInterface::class)->reconcileForInvoice((int) $locked->tenant_id, (int) $locked->id);
+            }
 
             Log::info('Invoice cancelled.', [
                 'invoice_id' => $locked->id,
@@ -291,6 +312,31 @@ class InvoiceService implements InvoiceServiceInterface
 
             return $locked->fresh();
         });
+    }
+
+    private function cancelOpenFlashOrders(Invoice $invoice, string $reason): void
+    {
+        if (! app()->bound(FlashSaleAllocationInterface::class)) {
+            return;
+        }
+
+        $tenantId = (int) $invoice->tenant_id;
+        $orders = $invoice->orders()->where('tenant_id', $tenantId)->orderBy('id')->get();
+        $ids = $orders->modelKeys();
+        if (! app(FlashSaleAllocationInterface::class)->hasHeldAllocations($tenantId, $ids)) {
+            return;
+        }
+
+        $payments = app(FlashSalePaymentState::class);
+        if ($payments->isUnresolved($tenantId, (int) $invoice->id) || $payments->hasCapture($tenantId, (int) $invoice->id)) {
+            throw new InvalidInvoiceTransitionException(__('invoice::app.checkout.flash-payment-pending'));
+        }
+        $payments->cancelUnfundedManualAttempts($tenantId, (int) $invoice->id);
+        foreach ($orders as $order) {
+            if (app(OrderServiceInterface::class)->failOrder($order, $reason)->status !== OrderStatus::CANCELLED) {
+                throw new InvalidInvoiceTransitionException(__('invoice::app.errors.not-cancellable'));
+            }
+        }
     }
 
     /**

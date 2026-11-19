@@ -38,7 +38,7 @@ class UpdateCouponRequest extends BaseFormRequest
             'is_stackable' => ['sometimes', 'in:0,1'],
             'first_order_only' => ['sometimes', 'in:0,1'],
             'starts_at' => ['nullable', 'date'],
-            'ends_at' => ['nullable', 'date', 'after:starts_at'],
+            'ends_at' => ['nullable', 'date'],
             // Tenant-scoped: a coupon may only be restricted to products and
             // categories its own tenant owns (see StoreCouponRequest).
             'product_ids' => ['sometimes', 'array'],

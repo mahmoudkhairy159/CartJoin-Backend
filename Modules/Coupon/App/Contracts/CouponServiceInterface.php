@@ -6,9 +6,17 @@ namespace Modules\Coupon\App\Contracts;
 
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Modules\BaseModule\App\Contracts\BaseServiceInterface;
+use Modules\Coupon\App\Models\CouponBatch;
 
 interface CouponServiceInterface extends BaseServiceInterface
 {
+    public function createBatch(array $data): CouponBatch;
+
+    public function listBatches(int $perPage): LengthAwarePaginator;
+
+    /** @return list<string> */
+    public function batchCodes(int $batchId): array;
+
     /**
      * Paginated redemption history for one coupon (REQ-042-001's
      * "view redemption history" capability).

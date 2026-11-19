@@ -59,7 +59,7 @@ return [
 
     'notifications' => [
         'review-request-title' => 'How was your order?',
-        'review-request-message' => 'You have :count product(s) to review: :products. Share your feedback!',
+        'review-request-message' => 'You can review :count of your purchases: :products. Tell us what you think.',
         'submitted-title' => 'A review is awaiting moderation',
         'submitted-message' => 'A new review on product #:product_id needs moderation.',
         'approved-title' => 'Your review was approved',
@@ -74,7 +74,7 @@ return [
     'acl' => [
         'reviews' => [
             'reviews' => 'Reviews',
-            'show' => 'View Reviews',
+            'show' => 'View reviews',
             'takedown' => 'Take Down Reviews',
         ],
     ],
@@ -82,19 +82,19 @@ return [
     'tenant-acl' => [
         'reviews' => [
             'reviews' => 'Reviews',
-            'show' => 'View Reviews',
-            'approve' => 'Approve Reviews',
-            'reject' => 'Reject Reviews',
+            'show' => 'View reviews',
+            'approve' => 'Approve reviews',
+            'reject' => 'Reject reviews',
             'respond' => 'Respond to Reviews',
-            'export' => 'Export Reviews',
-            'settings-manage' => 'Manage Review Settings',
+            'export' => 'Export reviews',
+            'settings-manage' => 'Manage review settings',
         ],
     ],
 
     'vendor-acl' => [
         'reviews' => [
             'reviews' => 'Reviews',
-            'show' => 'View Reviews',
+            'show' => 'View reviews',
             'respond' => 'Respond to Reviews',
         ],
     ],

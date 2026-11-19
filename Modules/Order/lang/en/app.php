@@ -68,7 +68,7 @@ return [
     'errors' => [
         'not-found' => 'Order not found.',
         'invalid-status-transition' => 'Invalid order status transition.',
-        'cancellation-restricted' => 'Only a Tenant Admin may cancel an order in this status.',
+        'cancellation-restricted' => 'Only a store admin can cancel the order in this status.',
     ],
 
     'notes' => [

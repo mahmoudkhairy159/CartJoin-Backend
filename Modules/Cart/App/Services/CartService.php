@@ -13,26 +13,26 @@ use Illuminate\Support\Str;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
 use Modules\BaseModule\App\Services\BaseService;
 use Modules\Cart\App\Contracts\CartContextInterface;
+use Modules\Cart\App\Contracts\CartQuoteInterface;
 use Modules\Cart\App\Contracts\CartRecoveryInterface;
 use Modules\Cart\App\Contracts\CartServiceInterface;
-use Modules\Cart\App\Contracts\CouponEligibilityInterface;
 use Modules\Cart\App\Contracts\ShippingEstimatorInterface;
 use Modules\Cart\App\DTOs\AddItemResult;
+use Modules\Cart\App\DTOs\CartQuote;
 use Modules\Cart\App\DTOs\CartValidationResult;
 use Modules\Cart\App\DTOs\UpdateItemResult;
 use Modules\Cart\App\Exceptions\CartItemNotFoundException;
+use Modules\Cart\App\Exceptions\CouponRejectedException;
 use Modules\Cart\App\Exceptions\FeatureUnavailableException;
 use Modules\Cart\App\Models\Cart;
 use Modules\Cart\App\Models\CartItem;
 use Modules\Cart\App\Repositories\CartItemRepository;
 use Modules\Cart\App\Repositories\CartRepository;
+use Modules\Coupon\App\Enums\CouponRejectionReason;
 use Modules\Currency\App\Contracts\CurrencyServiceInterface;
 use Modules\GiftCard\App\Contracts\GiftCardCheckoutInterface;
 use Modules\Inventory\App\Contracts\InventoryServiceInterface;
 use Modules\Loyalty\App\Contracts\LoyaltyCheckoutInterface;
-use Modules\Pricing\App\Contracts\PriceResolverInterface;
-use Modules\Pricing\App\DTOs\PriceContext;
-use Modules\Pricing\App\DTOs\PriceQuote;
 use Modules\Product\App\Models\ProductVariant;
 use Modules\Storefront\App\Contracts\ShoppingFunnelRecorderInterface;
 use Modules\Storefront\App\Contracts\ShoppingMeasurementRequestContextInterface;
@@ -60,7 +60,7 @@ class CartService extends BaseService implements CartContextInterface, CartServi
     public function __construct(
         protected readonly CartRepository $cartRepository,
         protected readonly CartItemRepository $cartItemRepository,
-        protected readonly PriceResolverInterface $priceResolver,
+        protected readonly CartQuoteInterface $quotes,
         protected readonly InventoryServiceInterface $inventoryService,
         protected readonly CurrencyServiceInterface $currencyService,
         protected readonly Container $container,
@@ -69,13 +69,11 @@ class CartService extends BaseService implements CartContextInterface, CartServi
     /** Serialize actual buyer writes with checkout and recovery; reads never call this hook. */
     private function buyerMutation(Cart $cart, callable $mutation): mixed
     {
-        if (! config('cart.recovery_enabled', false)) {
-            return $mutation();
-        }
         if ($this->observedMutationCart === (int) $cart->id) {
             return $mutation();
         }
-        abort_unless(app(TenantContextInterface::class)->id() === (int) $cart->tenant_id, 404);
+        $resolvedTenant = app(TenantContextInterface::class)->id();
+        abort_if($resolvedTenant !== null && $resolvedTenant !== (int) $cart->tenant_id, 404);
 
         return DB::transaction(function () use ($cart, $mutation) {
             DB::table('tenants')->where('id', $cart->tenant_id)->lockForUpdate()->firstOrFail();
@@ -87,8 +85,10 @@ class CartService extends BaseService implements CartContextInterface, CartServi
             } finally {
                 $this->observedMutationCart = null;
             }
-            $this->container->make(CartRecoveryInterface::class)
-                ->observeAction((int) $cart->tenant_id, (int) $cart->id, (int) $cart->user_id);
+            if (config('cart.recovery_enabled', false) && app(TenantContextInterface::class)->id() === (int) $cart->tenant_id) {
+                $this->container->make(CartRecoveryInterface::class)
+                    ->observeAction((int) $cart->tenant_id, (int) $cart->id, (int) $cart->user_id);
+            }
 
             return $result;
         }, 3);
@@ -315,115 +315,66 @@ class CartService extends BaseService implements CartContextInterface, CartServi
 
     public function list(Cart $cart): Cart
     {
-        // Lazy expiry-reset on read: clear items and refresh expires_at so the
-        // buyer sees an empty cart instead of stale lines.
-        if ($cart->isExpired()) {
-            $this->resetCart($cart);
-        }
+        return DB::transaction(function () use ($cart): Cart {
+            $cart = $this->lockCart($cart);
+            if ($cart->isExpired()) {
+                $this->resetCart($cart);
+            }
 
-        return $this->recalculate($cart)
-            ->load([
-                'currency',
-                'items.variant.product',
-                'items.variant.product.translations',
-                'items.variant.product.vendor',
-                'items.variant.image',
-                'items' => fn ($q) => $q->orderBy('created_at', 'desc'),
-            ])
-            ->loadCount(['items']);
+            return $this->loadCartItems($this->recalculate($cart));
+        });
     }
 
     public function recalculate(Cart $cart): Cart
     {
-        return DB::transaction(function () use ($cart) {
-            $items = $cart->items()
-                ->orderBy('created_at', 'desc')
-                ->get();
+        return DB::transaction(function () use ($cart): Cart {
+            $cart = $this->lockCart($cart);
 
-            $currency = $this->cartCurrencyCode($cart);
-
-            $subtotal = '0.00';
-            $discountLines = '0.00';
-            $taxTotal = '0.00';
-
-            foreach ($items as $item) {
-                $quote = $this->resolveQuote($cart, $item, $currency);
-
-                $qty = max(1, (int) $item->quantity);
-
-                // Per-line snapshot from the quote. The resolver's subtotal
-                // already factors in quantity (via PriceContext). NOTE: in
-                // EXCLUSIVE tax mode the resolver's subtotal is gross + tax
-                // (in INCLUSIVE it is the gross that contains the tax) — the
-                // cart columns are pre-tax + tax, so store
-                // subtotal - tax on the line or `grand = subtotal + tax`
-                // bills the VAT twice (10,146 + 1,246 seen live).
-                $lineSubtotal = bcsub($quote->subtotal->amount, $quote->tax->amount, 2);
-                $lineDiscount = $quote->discount->amount;
-                $lineTax = $quote->tax->amount;
-
-                $unitPrice = $this->safeDiv($quote->base->amount, (string) $qty);
-                $unitDiscount = $this->safeDiv($lineDiscount, (string) $qty);
-                $unitTax = $this->safeDiv($lineTax, (string) $qty);
-
-                $item->forceFill([
-                    'flash_sale_product_id' => $quote->source['flash_sale']['flash_sale_product_id'] ?? null,
-                    'unit_price' => $unitPrice,
-                    'unit_discount' => $unitDiscount,
-                    'tax_amount' => $unitTax,
-                    'line_total' => $lineSubtotal,
-                ])->save();
-
-                $subtotal = bcadd($subtotal, $lineSubtotal, 2);
-                $discountLines = bcadd($discountLines, $lineDiscount, 2);
-                $taxTotal = bcadd($taxTotal, $lineTax, 2);
-            }
-
-            $couponDiscount = (string) ($cart->coupon_discount ?? 0);
-            $discountTotal = bcadd($discountLines, $couponDiscount, 2);
-
-            // grand = subtotal - discount + tax + shipping
-            $afterDiscount = bcsub($subtotal, $discountTotal, 2);
-            $afterDiscount = $this->clampNegative($afterDiscount);
-            $grand = bcadd($afterDiscount, bcadd($taxTotal, (string) ($cart->shipping_total ?? 0), 2), 2);
-
-            $cart->forceFill([
-                'subtotal' => $subtotal,
-                'discount_total' => $discountTotal,
-                'tax_total' => $taxTotal,
-                'grand_total' => $grand,
-                'expires_at' => now()->addDays((int) config('cart.expiry_days', 7)),
-            ])->save();
-
-            return $cart->refresh();
+            return $this->persistQuote($cart, $this->quotes->quote($cart, $this->quotes->priceLines($cart)));
         });
     }
 
-    /**
-     * Run the full Pricing pipeline for a single cart line.
-     */
-    protected function resolveQuote(Cart $cart, CartItem $item, string $currency): PriceQuote
+    private function lockCart(Cart $cart): Cart
     {
-        $ctx = new PriceContext(
-            tenantId: (int) $cart->tenant_id,
-            userId: (int) $cart->user_id,
-            quantity: max(1, (int) $item->quantity),
-            currency: $currency,
-            couponCode: $cart->coupon_code,
-            evaluatedAt: now(),
-            channel: 'web',
-        );
-
-        return $this->priceResolver->forCart($ctx, (int) $item->variant_id);
+        return Cart::query()->where('tenant_id', $cart->tenant_id)
+            ->where('user_id', $cart->user_id)->whereKey($cart->id)->lockForUpdate()->firstOrFail();
     }
 
-    protected function cartCurrencyCode(Cart $cart): string
+    private function persistQuote(Cart $cart, CartQuote $quote): Cart
     {
-        $code = $cart->relationLoaded('currency') && $cart->currency
-            ? $cart->currency->code
-            : null;
+        foreach ($cart->items()->get() as $item) {
+            $line = $quote->lines[$item->id];
+            $item->forceFill([
+                'flash_sale_product_id' => $line['flash_sale_product_id'],
+                'flash_sale_offer' => $line['flash_sale'],
+                'unit_price' => $line['unit_price'],
+                'unit_discount' => $line['unit_discount'],
+                'tax_amount' => $line['unit_tax'],
+                'line_total' => bcsub($line['paid_goods'], $line['tax_total'], 2),
+            ])->save();
+        }
 
-        return $code ?: (string) config('cart.default_currency', 'USD');
+        $cart->forceFill([
+            ...array_intersect_key($quote->totals, array_flip([
+                'subtotal', 'discount_total', 'coupon_discount', 'shipping_total', 'tax_total', 'grand_total',
+            ])),
+            'expires_at' => now()->addDays((int) config('cart.expiry_days', 7)),
+        ])->save();
+
+        return $cart->refresh()->setAttribute('coupon_reason_code', $quote->coupon?->reasonCode())
+            ->setAttribute('coupon_message', $quote->coupon?->reason?->label())
+            ->setAttribute('coupon_pending_shipping', $quote->awaitingShipping());
+    }
+
+    private function loadCartItems(Cart $cart): Cart
+    {
+        return $cart->load([
+            'currency',
+            'items.variant.product.translations',
+            'items.variant.product.vendor',
+            'items.variant.image',
+            'items' => fn ($query) => $query->orderBy('created_at', 'desc'),
+        ])->loadCount('items');
     }
 
     public function validate(Cart $cart): CartValidationResult
@@ -733,40 +684,20 @@ class CartService extends BaseService implements CartContextInterface, CartServi
 
     protected function performApplyCoupon(Cart $cart, string $code): Cart
     {
-        $service = $this->resolveCoupon();
-
-        $coupon = $service->findValidByCode((int) $cart->tenant_id, $code);
-        if (! $coupon) {
-            throw new \RuntimeException(__('cart::app.cart.coupon-unavailable'));
+        $quote = $this->quotes->quote($cart, $this->quotes->priceLines($cart), code: $code);
+        if (! $quote->coupon?->eligible) {
+            throw new CouponRejectedException($quote->coupon?->reason ?? CouponRejectionReason::NOT_FOUND);
         }
+        $cart->forceFill(['coupon_id' => $quote->coupon->couponId, 'coupon_code' => $quote->coupon->code]);
 
-        $cart->forceFill([
-            'coupon_id' => method_exists($coupon, 'getKey') ? $coupon->getKey() : ($coupon->id ?? null),
-            'coupon_code' => $code,
-        ])->save();
-
-        $discount = $service->computeDiscount($cart);
-        $cart->forceFill(['coupon_discount' => $discount])->save();
-
-        return $this->recalculate($cart);
+        return $this->loadCartItems($this->persistQuote($cart, $quote));
     }
 
     protected function performRemoveCoupon(Cart $cart): Cart
     {
-        // If a coupon is already absent, recalculate and return.
-        if ($cart->coupon_id === null && $cart->coupon_code === null) {
-            return $this->recalculate($cart);
-        }
+        $cart->forceFill(['coupon_id' => null, 'coupon_code' => null]);
 
-        // We only need the port to RE-VALIDATE removal semantics later; for
-        // the MVP we clear the fields and recalculate.
-        $cart->forceFill([
-            'coupon_id' => null,
-            'coupon_code' => null,
-            'coupon_discount' => 0,
-        ])->save();
-
-        return $this->recalculate($cart);
+        return $this->loadCartItems($this->persistQuote($cart, $this->quotes->quote($cart, $this->quotes->priceLines($cart))));
     }
 
     protected function performApplyGiftCard(Cart $cart, string $rawCode, string $requestedAmount): array
@@ -814,28 +745,24 @@ class CartService extends BaseService implements CartContextInterface, CartServi
         $this->recalculate($cart);
     }
 
-    protected function resolveCoupon(): CouponEligibilityInterface
-    {
-        try {
-            return $this->container->make(CouponEligibilityInterface::class);
-        } catch (BindingResolutionException $e) {
-            throw new FeatureUnavailableException('coupon', __('cart::app.cart.coupon-unavailable'), 0, $e);
-        }
-    }
-
-    // ---------------------------------------------------------------------
-    // Shipping (lazy port)
-    // ---------------------------------------------------------------------
-
     public function estimateShipping(Cart $cart, array $address): array
     {
-        $estimator = $this->resolveShipping();
+        return DB::transaction(function () use ($cart, $address): array {
+            $cart = $this->lockCart($cart);
+            if ($cart->isExpired()) {
+                return [];
+            }
+            $prices = $this->quotes->priceLines($cart);
+            $cart->setAttribute('subtotal', $this->quotes->quote($cart, $prices)->shippingBasis());
 
-        $cart = $this->recalculate($cart);
+            $methods = $this->resolveShipping()->estimate($cart, $address);
+            foreach ($methods as &$method) {
+                $method['quote'] = $this->quotes->quote($cart, $prices, (string) $method['cost'])->toArray();
+            }
+            unset($method);
 
-        // The estimator self-normalizes: id keys and name strings both resolve
-        // to the area ids its zone matcher needs.
-        return $estimator->estimate($cart, $address);
+            return $methods;
+        });
     }
 
     protected function resolveShipping(): ShippingEstimatorInterface
@@ -888,21 +815,6 @@ class CartService extends BaseService implements CartContextInterface, CartServi
     // Helpers
     // ---------------------------------------------------------------------
 
-    /**
-     * Decimal-safe division by qty at scale 2.
-     */
-    protected function safeDiv(string $amount, string $divisor): string
-    {
-        if (bccomp($divisor, '0', 2) === 0) {
-            return '0.00';
-        }
-
-        return bcdiv($amount, $divisor, 2);
-    }
-
-    /**
-     * Floor a decimal string at zero (negative clamp).
-     */
     protected function clampNegative(string $amount): string
     {
         return bccomp($amount, '0', 2) < 0 ? '0.00' : $amount;

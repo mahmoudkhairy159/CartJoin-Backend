@@ -16,6 +16,12 @@ class CartRepository extends CustomBaseRepository
         return Cart::class;
     }
 
+    public function findActiveForBuyer(int $tenantId, int $userId): ?Cart
+    {
+        return Cart::query()->where('tenant_id', $tenantId)->where('user_id', $userId)
+            ->active()->first();
+    }
+
     public function orderItemsForBuyer(int $tenantId, int $userId, int $orderId): Collection
     {
         $order = Order::query()->where('tenant_id', $tenantId)

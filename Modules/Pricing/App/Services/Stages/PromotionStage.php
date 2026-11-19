@@ -38,6 +38,10 @@ class PromotionStage implements PriceStage
 
     public function __invoke(PriceQuote $quote, PriceContext $ctx): PriceQuote
     {
+        if (($quote->source['flash_sale']['allows_stacking'] ?? true) === false) {
+            return $quote->withSource('promotion', ['applied' => false, 'reason' => 'flash_sale_excludes_stacking']);
+        }
+
         $promotion = $this->promotionResolver->resolve(
             $ctx->tenantId,
             $this->resolveProductId($quote->variantId),

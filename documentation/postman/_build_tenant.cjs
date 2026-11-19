@@ -314,17 +314,25 @@ const collection = {
     ], 'Force-scoped to the authenticated tenant. attribute_id must exist in the current tenant. {locale}.label + {locale}.value required per supported locale (en, ar). color_hex nullable (max 7, for color-type attributes). sort_order nullable integer.'),
     folder('Flash Sales (tenant)', [
       item('List Flash Sales', req('GET', 'flash-sales', { query: [['search', '', true], ['status', '', true], ['dateRange', '', true]] })),
+      item('Get Schedule Options', req('GET', 'flash-sales/schedule-options')),
       item('Get Flash Sale', req('GET', 'flash-sales/:id', { v: { id: '1' } })),
-      item('Create Flash Sale', req('POST', 'flash-sales', { body: { name: { en: '', ar: '' }, description: { en: '' }, slug: { en: '' }, starts_at: '', ends_at: '' } })),
-      item('Update Flash Sale', req('PUT', 'flash-sales/:id', { v: { id: '1' }, body: { name: { en: '' }, starts_at: '', ends_at: '' } })),
-      item('Activate Flash Sale', req('POST', 'flash-sales/:id/activate', { v: { id: '1' } })),
+      item('Create Flash Sale Draft', req('POST', 'flash-sales', { body: { en: { name: 'Weekend flash sale' }, ar: { name: 'عرض نهاية الأسبوع' }, starts_at: '', ends_at: '', publish: false, allows_stacking: false, accepts_vendor_proposals: false } })),
+      item('Update Flash Sale', req('PUT', 'flash-sales/:id', { v: { id: '1' }, body: { en: { name: 'Weekend flash sale' }, starts_at: '', ends_at: '', accepts_vendor_proposals: false } })),
+      item('Publish or Schedule Flash Sale', req('POST', 'flash-sales/:id/activate', { v: { id: '1' } })),
       item('End Flash Sale', req('POST', 'flash-sales/:id/end', { v: { id: '1' } })),
       item('Cancel Flash Sale', req('POST', 'flash-sales/:id/cancel', { v: { id: '1' } })),
-      item('Delete Flash Sale', req('DELETE', 'flash-sales/:id', { v: { id: '1' } }))
-    ], 'Force-scoped to the authenticated tenant (404, never 403 cross-tenant). StoreFlashSaleRequest: name (translatable array, required per locale), description/slug translatable arrays (optional), starts_at/ends_at nullable dates (ends > starts), image multipart (jpeg/png/webp, max 5MB). Status transitions via activate/end/cancel are state-machine-guarded (422 on invalid transition). Permissions: flash-sales.{show,create,update,destroy,activate,end,cancel}.'),
+      item('Delete Draft or Archive Flash Sale', req('DELETE', 'flash-sales/:id', { v: { id: '1' } })),
+      item('View Flash Sale Report', req('GET', 'flash-sales/:id/report', { v: { id: '1' } })),
+      item('List Vendor Proposals', req('GET', 'flash-sales/:id/proposals', { v: { id: '1' } })),
+      item('Approve Vendor Proposal', req('POST', 'flash-sales/:id/proposals/:proposalId/approve', { v: { id: '1', proposalId: '1' }, body: { revision: 1 } })),
+      item('Reject Vendor Proposal', req('POST', 'flash-sales/:id/proposals/:proposalId/reject', { v: { id: '1', proposalId: '1' }, body: { revision: 1, reason: 'Please review the proposed quantity.' } }))
+    ], 'Scoped to the authenticated tenant. Create with publish false for a draft. Activate publishes now or schedules the campaign. Proposal decisions accept a specific revision. The report separates held, paid, released, refunded, and historical units.'),
     folder('Flash Sale Products', [
       item('List Flash Sale Products', req('GET', 'flash-sales/:flashSaleId/products', { query: [['search', '', true]], v: { flashSaleId: '1' } })),
-      item('Add Product to Flash Sale', req('POST', 'flash-sales/:flashSaleId/products', { v: { flashSaleId: '1' }, body: { variant_id: '1', sale_price: '0.00', stock_limit: '', is_active: '1' } })),
+      item('Add Product to Flash Sale', req('POST', 'flash-sales/:flashSaleId/products', { v: { flashSaleId: '1' }, body: { variant_id: 1, sale_price: '80.00', stock_limit: 20, per_buyer_limit: 2, is_active: true } })),
+      item('Preview Bulk Flash Sale Products', req('POST', 'flash-sales/:flashSaleId/products/bulk', { v: { flashSaleId: '1' }, body: { preview: true, products: [{ variant_id: 1, sale_price: '80.00', stock_limit: 20 }] } })),
+      item('Apply Bulk Flash Sale Products', req('POST', 'flash-sales/:flashSaleId/products/bulk', { v: { flashSaleId: '1' }, body: { preview: false, products: [{ variant_id: 1, sale_price: '80.00', stock_limit: 20 }] } })),
+      item('Update Flash Sale Product', req('PATCH', 'flash-sales/:flashSaleId/products/:variantId', { v: { flashSaleId: '1', variantId: '1' }, body: { stock_limit: 25 } })),
       item('Remove Product from Flash Sale', req('DELETE', 'flash-sales/:flashSaleId/products/:variantId', { v: { flashSaleId: '1', variantId: '1' } }))
     ], 'Nested under a tenant-owned flash sale (flashSaleId). StoreFlashSaleProductRequest: variant_id (exists in product_variants), sale_price numeric >= 0, stock_limit nullable integer >= 1, is_active ∈ 0|1. Wrong-tenant flash sale → 404.'),
     folder('Banners (tenant)', [
@@ -633,6 +641,9 @@ const collection = {
       item('List Movements', req('GET', 'inventory/movements', { query: [['type', '', true], ['variantId', '', true], ['locationId', '', true], ['dateRange', '', true], ['search', '', true]] }))
     ], 'Read-only audit trail of every stock movement (in/out/transfer/adjustment/return). Force-scoped to the authenticated tenant. type ∈ InventoryMovementType (1=in, 2=out, 3=transfer, 4=adjustment, 5=return, 6=transfer_in, 7=transfer_out, 8=adjustment_in, 9=adjustment_out). Permission: inventory.movements.show.'),
     folder('Coupons', [
+      item('List Coupon Batches', req('GET', 'coupons/batches', { query: [['page', '1', true], ['per_page', '15', true]] })),
+      item('Create Coupon Batch', req('POST', 'coupons/batches', { body: { batch_name: 'Studio welcome', quantity: 25, prefix: 'WELCOME', request_id: '{{$guid}}', en: { name: 'Studio welcome' }, ar: { name: 'ترحيب المتجر' }, type: 'percentage', value: '15', is_active: '1' } })),
+      item('Download Coupon Batch CSV', req('GET', 'coupons/batches/:id/export', { v: { id: '1' } })),
       item('List Coupons', req('GET', 'coupons', { query: [['search', '', true], ['type', '', true], ['isActive', '', true], ['active', '', true], ['firstOrderOnly', '', true], ['valueRange[]', '10', true], ['valueRange[]', '500', true], ['dateRange[]', '2026-08-01', true], ['dateRange[]', '2026-08-31', true], ['per_page', '15', true]] })),
       item('Create Coupon', req('POST', 'coupons', { body: { 'en.name': 'Summer Sale 10% Off', 'ar.name': 'خصم الصيف 10%', 'en.description': '10% off carts over 100', 'ar.description': '', code: 'SUMMER10', type: 'percentage', value: '10', min_order_amount: '100.00', max_discount_amount: '50.00', usage_limit_global: 1000, usage_limit_per_user: 1, is_active: '1', is_stackable: '0', first_order_only: '0', starts_at: '2026-09-01 00:00:00', ends_at: '2026-09-30 23:59:59', product_ids: [1], category_ids: [1] } })),
       item('Show Coupon', req('GET', 'coupons/:id', { v: { id: '1' } })),

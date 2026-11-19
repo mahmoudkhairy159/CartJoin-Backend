@@ -68,6 +68,12 @@ class BaseInvoiceResource extends JsonResource
                 static fn (string $carry, $item): string => bcadd($carry, (string) $item->discount_amount, 2),
                 '0.00',
             )),
+            'vendor_coupon_discount' => $this->whenLoaded('orders', fn () => $this->orders->first()?->coupon_discount),
+            'vendor_coupon_shipping_discount' => $this->whenLoaded('orders', fn () => $this->orders->first()?->coupon_shipping_discount),
+            'vendor_tenant_coupon_funding' => $this->whenLoaded('items', fn (): string => $this->items->reduce(
+                static fn (string $carry, $item): string => bcadd($carry, (string) ($item->tenant_coupon_funding ?? '0.00'), 2),
+                '0.00',
+            )),
             'vendor_tax_total' => $this->whenLoaded('items', fn (): string => $this->items->reduce(
                 static fn (string $carry, $item): string => bcadd($carry, (string) $item->tax_amount, 2),
                 '0.00',

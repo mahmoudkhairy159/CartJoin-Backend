@@ -28,15 +28,15 @@ return [
     'acl' => [
         'refunds' => [
             'refunds' => 'Refunds',
-            'show' => 'View Refunds',
+            'show' => 'View refunds',
         ],
     ],
 
     'tenant-acl' => [
         'refunds' => [
             'refunds' => 'Refunds',
-            'show' => 'View Refunds',
-            'create' => 'Create Refunds',
+            'show' => 'View refunds',
+            'create' => 'Create refunds',
             'settle' => 'Settle Refunds',
             'withdraw' => 'Withdraw Manual Refunds',
         ],
@@ -45,7 +45,7 @@ return [
     'vendor-acl' => [
         'refunds' => [
             'refunds' => 'Refunds',
-            'show' => 'View Refunds',
+            'show' => 'View refunds',
         ],
     ],
 

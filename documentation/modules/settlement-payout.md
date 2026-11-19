@@ -18,6 +18,16 @@ It does not own payment capture, refund execution, commission calculation, payou
 
 ## Current Implementation
 
+Statements include store-funded merchandise coupons as `coupon_funding`
+sale credits. A succeeded merchandise refund posts the proportional funding
+debit as `coupon_funding_reversal`, separately from the customer refund and
+commission reversal. Each effect has its own source key and participates in
+statement totals and reconciliation.
+
+Zero customer-paid items carrying store coupon funding stay pending in
+Commission for targeted review. Neither the fee nor the funding credit
+enters an automatic statement until review has established the vendor effect.
+
 Present (manual MVP):
 
 - **Schema:** `tenant_vendor_settlement_settings` (new) plus the finalized definitions in the original `settlements`, `settlement_lines`, `payouts`, and `payout_events` create migrations (currency, lifecycle/audit/snapshot/hash columns, deterministic `source_event_key`, destination snapshots, idempotency, period/payout uniqueness). Existing money stays `decimal(12,2)`; all migrations are reversible.

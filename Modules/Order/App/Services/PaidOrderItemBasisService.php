@@ -18,7 +18,8 @@ final class PaidOrderItemBasisService implements PaidOrderItemBasisInterface
     public function forOrder(int $tenantId, int $orderId): PaidOrderBasisData
     {
         $order = $this->purchases->purchase($tenantId, $orderId);
-        if ($order->pricing_snapshot_version === null || (int) $order->pricing_snapshot_version === 1) {
+        $version = (int) ($order->pricing_snapshot_version ?? 1);
+        if ($version === 1) {
             // Explicit compatibility contract: legacy consumers treated line_total
             // as tax-inclusive paid money. Never guess/rewrite old snapshot intent.
             return new PaidOrderBasisData(1, $order->items->map(fn ($item) => new PaidOrderItemBasisData(
@@ -26,35 +27,67 @@ final class PaidOrderItemBasisService implements PaidOrderItemBasisInterface
                 (string) $item->line_total, bcmul((string) $item->tax_amount, (string) $item->quantity, 2),
                 bcmul((string) $item->unit_discount, (string) $item->quantity, 2)))->all(), (string) $order->shipping_total, '0.00');
         }
-        if ((int) $order->pricing_snapshot_version !== 2) {
+        if (! in_array($version, [2, 3], true)) {
             throw new \DomainException('Unsupported order pricing snapshot version.');
         }
+        $hasExactAllocation = $version === 3;
+        if ($hasExactAllocation && $order->coupon_shipping_discount === null) {
+            throw new \DomainException('Frozen checkout shipping allocation is incomplete.');
+        }
         $rows = [];
+        $coupon = [];
         foreach ($order->items as $item) {
             if ((int) $item->quantity < 1) {
                 throw new \DomainException('Invalid purchased quantity.');
             }
-            $base = $this->minor(bcmul((string) $item->unit_price, (string) $item->quantity, 2));
-            $discount = $this->minor(bcmul((string) $item->unit_discount, (string) $item->quantity, 2));
-            $tax = $this->minor(bcmul((string) $item->tax_amount, (string) $item->quantity, 2));
+            if ($hasExactAllocation) {
+                if ($item->checkout_base_total === null || $item->checkout_line_discount === null
+                    || $item->checkout_tax_total === null || $item->coupon_discount === null
+                    || $item->tenant_coupon_funding === null) {
+                    throw new \DomainException('Frozen checkout line allocation is incomplete.');
+                }
+                $base = $this->minor((string) $item->checkout_base_total);
+                $discount = $this->minor((string) $item->checkout_line_discount);
+                $tax = $this->minor((string) $item->checkout_tax_total);
+                $couponShare = $this->minor((string) $item->coupon_discount);
+                $tenantFunding = $this->minor((string) $item->tenant_coupon_funding);
+                if ($couponShare > $base - $discount
+                    || $tenantFunding !== ($item->vendor_id === null ? 0 : $couponShare)
+                    || $this->minor((string) $item->line_total) !== $base - $discount - $couponShare + $tax) {
+                    throw new \DomainException('Frozen coupon line allocation does not reconcile.');
+                }
+                $coupon[] = $couponShare;
+            } else {
+                $base = $this->minor(bcmul((string) $item->unit_price, (string) $item->quantity, 2));
+                $discount = $this->minor(bcmul((string) $item->unit_discount, (string) $item->quantity, 2));
+                $tax = $this->minor(bcmul((string) $item->tax_amount, (string) $item->quantity, 2));
+                $tenantFunding = 0;
+            }
             if ($discount > $base) {
                 throw new \DomainException('Line discount exceeds frozen subtotal.');
             }
             $rows[(int) $item->id] = ['quantity' => (int) $item->quantity, 'base' => $base,
-                'net' => $base - $discount, 'tax' => $tax, 'discount' => $discount, 'gross' => $base - $discount + $tax];
+                'net' => $base - $discount, 'tax' => $tax, 'discount' => $discount, 'gross' => $base - $discount + $tax,
+                'tenant_funding' => $tenantFunding];
         }
         if (array_sum(array_column($rows, 'base')) !== $this->minor((string) $order->subtotal)
             || array_sum(array_column($rows, 'tax')) !== $this->minor((string) $order->tax_total)) {
             throw new \DomainException('Frozen order/item pricing totals do not reconcile.');
         }
-        $coupon = $this->allocate($this->minor((string) $order->coupon_discount), array_column($rows, 'base', null), array_column($rows, 'net', null));
+        $couponTotal = $this->minor((string) $order->coupon_discount);
+        if (! $hasExactAllocation) {
+            $coupon = $this->allocate($couponTotal, array_column($rows, 'base', null), array_column($rows, 'net', null));
+        }
+        if (array_sum($coupon) !== $couponTotal) {
+            throw new \DomainException('Frozen order coupon total does not reconcile.');
+        }
         $ids = array_keys($rows);
         $goods = [];
         foreach (array_values($rows) as $index => $row) {
             $goods[$ids[$index]] = $row['gross'] - $coupon[$index];
         }
         $loyaltyTotal = $this->minor((string) ($order->loyalty_discount_total ?? '0.00'));
-        if (array_sum(array_column($rows, 'discount')) + $this->minor((string) $order->coupon_discount) + $loyaltyTotal
+        if (array_sum(array_column($rows, 'discount')) + $couponTotal + $loyaltyTotal
             !== $this->minor((string) $order->discount_total)) {
             throw new \DomainException('Frozen discount components do not reconcile.');
         }
@@ -91,10 +124,11 @@ final class PaidOrderItemBasisService implements PaidOrderItemBasisInterface
         foreach (array_values($rows) as $index => $row) {
             $items[] = new PaidOrderItemBasisData($ids[$index], $row['quantity'], $this->money($row['gross']),
                 $this->money($coupon[$index]), $this->money($loyaltyShares[$index]),
-                $this->money($goods[$ids[$index]] - $loyaltyShares[$index]), $this->money($row['tax']), $this->money($row['discount']));
+                $this->money($goods[$ids[$index]] - $loyaltyShares[$index]), $this->money($row['tax']), $this->money($row['discount']),
+                $this->money($row['tenant_funding']));
         }
 
-        return new PaidOrderBasisData(2, $items, $this->money($shipping - $shippingLoyalty), $this->money($shippingLoyalty));
+        return new PaidOrderBasisData($version, $items, $this->money($shipping - $shippingLoyalty), $this->money($shippingLoyalty));
     }
 
     /** Exact cent allocation, capped independently of weight, stable line order. */

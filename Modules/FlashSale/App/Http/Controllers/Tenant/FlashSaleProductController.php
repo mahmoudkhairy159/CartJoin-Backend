@@ -13,9 +13,11 @@ use Illuminate\Support\Facades\Auth;
 use Modules\FlashSale\App\Contracts\FlashSaleProductServiceInterface;
 use Modules\FlashSale\App\Contracts\FlashSaleServiceInterface;
 use Modules\FlashSale\App\Http\Requests\Tenant\FlashSaleProduct\StoreFlashSaleProductRequest;
+use Modules\FlashSale\App\Http\Requests\Tenant\FlashSaleProduct\StoreFlashSaleProductsRequest;
+use Modules\FlashSale\App\Http\Requests\Tenant\FlashSaleProduct\UpdateFlashSaleProductRequest;
 use Modules\FlashSale\App\Models\FlashSale;
 use Modules\FlashSale\App\resources\Tenant\FlashSaleProduct\FlashSaleProductCollection;
-use Modules\Settings\App\Exceptions\FeatureUnavailableException;
+use Modules\FlashSale\App\resources\Tenant\FlashSaleProduct\FlashSaleProductResource;
 
 class FlashSaleProductController extends Controller
 {
@@ -29,95 +31,60 @@ class FlashSaleProductController extends Controller
 
         $this->middleware('auth:tenant-api');
         $this->middleware('tenantPermission:flash-sales.show')->only(['index']);
-        $this->middleware('tenantPermission:flash-sales.update')->only(['store', 'destroy']);
+        $this->middleware('tenantPermission:flash-sales.update')->only(['store', 'bulk', 'update', 'destroy']);
     }
 
     public function index(Request $request, int $flashSaleId): JsonResponse
     {
-        try {
-            $this->requireTenantOwnership($flashSaleId);
+        $this->requireTenantOwnership($flashSaleId);
+        $products = $this->flashSaleProductService->getProductsByFlashSale(
+            $flashSaleId,
+            $request->only(['search', 'variantId', 'isActive']),
+            with: ['variant.product.translations'],
+            perPage: max(1, min(100, $request->integer('per_page', 10))),
+        );
 
-            $products = $this->flashSaleProductService->getProductsByFlashSale(
-                $flashSaleId,
-                $request->only(['search', 'variantId', 'isActive']),
-                with: ['variant.product.translations'],
-                perPage: (int) $request->get('per_page', 10),
-            );
-
-            return $this->successResponse(new FlashSaleProductCollection($products));
-        } catch (\Exception $e) {
-            return $this->errorResponse([$e->getMessage()], __('basemodule::app.not-found'), 404);
-        }
+        return $this->successResponse(new FlashSaleProductCollection($products));
     }
 
     public function store(StoreFlashSaleProductRequest $request, int $flashSaleId): JsonResponse
     {
-        try {
-            $flashSale = $this->requireTenantOwnership($flashSaleId);
+        $sale = $this->requireTenantOwnership($flashSaleId);
+        $this->flashSaleProductService->addProduct($sale, $request->validated());
 
-            $this->flashSaleProductService->addProduct($flashSale, $request->validated());
+        return $this->messageResponse(__('flashsale::app.flash-sale-products.created-successfully'), true, 201);
+    }
 
-            return $this->messageResponse(__('flashsale::app.flash-sale-products.created-successfully'), true, 201);
-        } catch (FeatureUnavailableException $e) {
-            throw $e;
-        } catch (\Exception $e) {
-            // Ownership violations throw a generic Exception with the
-            // not-found message — return 404 (anti-enumeration). All
-            // other errors (validation, duplicate, etc.) get 422.
-            $message = $e->getMessage();
-            $isNotFound = $message === __('basemodule::app.not-found')
-                || $message === __('flashsale::app.flash-sale-products.variant-in-active-flash-sale');
+    public function bulk(StoreFlashSaleProductsRequest $request, int $flashSaleId): JsonResponse
+    {
+        $sale = $this->requireTenantOwnership($flashSaleId);
+        $preview = $request->boolean('preview');
+        $rows = $this->flashSaleProductService->addProducts($sale, $request->validated('products'), $preview);
 
-            return $this->errorResponse(
-                [$message],
-                $message,
-                $isNotFound ? 404 : 422,
-            );
-        }
+        return $this->successResponse(FlashSaleProductResource::collection($rows), statusCode: $preview ? 200 : 201);
+    }
+
+    public function update(UpdateFlashSaleProductRequest $request, int $flashSaleId, int $variantId): JsonResponse
+    {
+        $sale = $this->requireTenantOwnership($flashSaleId);
+        $row = $this->flashSaleProductService->updateProduct($sale, $variantId, $request->validated());
+
+        return $this->successResponse(new FlashSaleProductResource($row));
     }
 
     public function destroy(int $flashSaleId, int $variantId): JsonResponse
     {
-        try {
-            $flashSale = $this->requireTenantOwnership($flashSaleId);
+        $sale = $this->requireTenantOwnership($flashSaleId);
+        $this->flashSaleProductService->removeProduct($sale, $variantId);
 
-            $this->flashSaleProductService->removeProduct($flashSale, $variantId);
-
-            return $this->messageResponse(__('flashsale::app.flash-sale-products.deleted-successfully'), true, 200);
-        } catch (\Exception $e) {
-            return $this->errorResponse([$e->getMessage()], __('basemodule::app.not-found'), 404);
-        }
+        return $this->messageResponse(__('flashsale::app.flash-sale-products.deleted-successfully'), true, 200);
     }
 
-    /**
-     * Verify the flash sale belongs to the current tenant. Returns the
-     * flash sale model so callers can pass it to the service without a
-     * second query.
-     *
-     * @throws \Exception Always — on mismatch or not-found.
-     */
     protected function requireTenantOwnership(int $flashSaleId): FlashSale
     {
-        $flashSale = $this->flashSaleService->findOneById($flashSaleId);
+        $sale = $this->flashSaleService->findOneById($flashSaleId);
+        abort_unless((int) $sale->tenant_id === app(TenantContextInterface::class)->id(), 404);
 
-        if ((int) $flashSale->tenant_id !== (int) $this->resolvedTenantId()) {
-            throw new \Exception(__('basemodule::app.not-found'));
-        }
-
-        return $flashSale;
-    }
-
-    /**
-     * Resolve the tenant id lazily inside action methods.
-     *
-     * Laravel builds the controller once (before the middleware pipeline runs)
-     * to gather controller middleware, so the JWT guard may not yet be
-     * resolved during __construct. Reading the tenant_id inside each action
-     * avoids this fragility without changing behavior for a normal
-     * authenticated request.
-     */
-    protected function resolvedTenantId(): ?int
-    {
-        return app(TenantContextInterface::class)->id();
+        return $sale;
     }
 }

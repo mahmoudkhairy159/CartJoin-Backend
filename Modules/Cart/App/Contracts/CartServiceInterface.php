@@ -49,12 +49,12 @@ interface CartServiceInterface extends BaseServiceInterface
     public function removeItem(CartItem $item): bool;
 
     /**
-     * Apply a coupon code to the cart (lazy port; throws when unbound).
+     * Apply an eligible coupon against the buyer's current server quote.
      */
     public function applyCoupon(Cart $cart, string $code): Cart;
 
     /**
-     * Remove the cart's applied coupon (lazy port; throws when unbound).
+     * Remove the applied coupon and recalculate the quote.
      */
     public function removeCoupon(Cart $cart): Cart;
 

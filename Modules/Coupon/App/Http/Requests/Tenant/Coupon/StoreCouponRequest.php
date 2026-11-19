@@ -86,7 +86,7 @@ class StoreCouponRequest extends BaseFormRequest
             $tenantId = app(TenantContextInterface::class)->id();
             $code = $this->input('code');
 
-            if ($tenantId === null || $code === null || $code === '') {
+            if ($tenantId === null || ! is_string($code) || $code === '' || $validator->errors()->has('code')) {
                 return;
             }
 
@@ -119,7 +119,7 @@ class StoreCouponRequest extends BaseFormRequest
      */
     protected function prepareForValidation(): void
     {
-        if ($this->has('code')) {
+        if (is_string($this->input('code'))) {
             $this->merge(['code' => strtoupper(trim((string) $this->input('code')))]);
         }
     }

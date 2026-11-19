@@ -18,6 +18,7 @@ final readonly class CouponCartContext
     /**
      * @param  int[]  $productIds  Distinct product ids present in the cart
      * @param  int[]  $categoryIds  Distinct category ids of those products
+     * @param  array<int, array{product_id: int, category_ids: int[], amount: string, shipping: string, allows_merchandise_discount?: bool}>|null  $lines
      */
     public function __construct(
         public int $tenantId,
@@ -32,6 +33,11 @@ final readonly class CouponCartContext
          */
         public bool $hasExistingDiscount = false,
         public ?\DateTimeInterface $evaluatedAt = null,
+        public ?int $currencyId = null,
+        public ?array $lines = null,
+        public bool $awaitingShipping = false,
+        public bool $promotionSuppressesCoupon = false,
+        public ?string $currencyCode = null,
     ) {}
 
     public function evaluatedAt(): \DateTimeInterface

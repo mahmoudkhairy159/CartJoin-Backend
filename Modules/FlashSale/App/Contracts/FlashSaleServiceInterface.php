@@ -15,6 +15,10 @@ interface FlashSaleServiceInterface extends BaseServiceInterface
 
     public function cancel(FlashSale $flashSale): FlashSale;
 
+    public function moderate(int $id, string $action, string $reason): FlashSale;
+
+    public function scheduleTimezone(): string;
+
     public function activateScheduled(): void;
 
     public function endExpired(): void;

@@ -28,11 +28,11 @@ flowchart TD
   C -->|miss| D{Validate cart readiness}
   D -->|fail: inactive/insufficient stock| ERR1[422 — issues list]
   D -->|pass| E[Validate addresses + resolve shipping cost]
-  E --> F[Calculate server-side totals bcmath + loyalty adjustment]
+  E --> F[Quote current prices and coupon once for the selected rate + check quote revision]
   F --> G[Group items by vendor — allocate discounts/tax/shipping exactly]
   G --> H[Per group: create Order pending with orders.vendor_id = group vendor + snapshot items/addresses + reserve inventory]
-  H --> I[Redeem coupon once — refusal aborts everything]
-  I --> J[Issue umbrella invoice — orders.invoice_id set]
+  H --> I[Issue umbrella invoice — orders.invoice_id set]
+  I --> J[Reserve coupon once against the invoice — refusal rolls back placement]
   J --> K[Clear cart + fire OrderPlaced afterCommit]
   K --> L[COMMIT]
   L --> M[Initiate payment against the invoice]
@@ -104,9 +104,9 @@ runs every minute, finds reservations past `expires_at`, and:
 
 ```
 subtotal        = Σ (resolve_price(variant) × quantity)          — per vendor group, exact sums
-discount_total  = line discounts + coupon share + loyalty share  — allocated by subtotal share
+discount_total  = line discounts + eligible merchandise coupon allocation + loyalty share
 tax_total       = Σ (per-unit tax × quantity)                    — per vendor group
-shipping        = selected shipping method rate                  — split by subtotal share
+shipping        = selected shipping rate share - eligible shipping coupon allocation
 grand_total     = subtotal - discount_total + tax + shipping
 ```
 

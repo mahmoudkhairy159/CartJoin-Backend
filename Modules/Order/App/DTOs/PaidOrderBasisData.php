@@ -13,4 +13,9 @@ final readonly class PaidOrderBasisData
         public string $paidShipping,
         public string $shippingLoyaltyDiscount,
     ) {}
+
+    public function hasExactPaidAmounts(): bool
+    {
+        return $this->schemaVersion >= 2;
+    }
 }

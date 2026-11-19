@@ -323,17 +323,16 @@ Runs the placement atomically, then payment outside the transaction:
 3. **Address validation** — `shipping_address` required (with required sub-fields);
    `billing_address` optional, falls back to shipping.
 4. **Shipping cost** — the cart shipping estimator recalculates the selected method for the cart's weight, subtotal and destination. An unavailable selection returns 422. A calculator outage returns 503 before placement. A valid zero-priced quote is accepted. Clients may send `quoted_shipping_cost` to reject price changes for the same selected method. The cart-wide cost is allocated across vendor orders.
-5. **Server-side cart-wide totals (bcmath)** — recomputes subtotal/discount/tax/shipping/grand
-   from cart items + cart coupon; **discards any client-submitted totals**; per-unit
-   cart figures are multiplied by quantity; negatives clamped. Loyalty's active cart
-   adjustment (if the module is bound) is clamped and kept in its own bucket so
-   `SUM(order.grand_total)` stays exact.
+5. **Server-side cart-wide quote** — Cart and Invoice use the same quote service.
+   Checkout evaluates the coupon against current cart items, currency, promotions, and
+   the selected shipping rate before creating orders. It allocates merchandise savings
+   to eligible lines, calculates tax on the adjusted basis, and keeps shipping savings
+   and loyalty adjustments in separate amounts.
 6. **Group by vendor** — `OrderGroupingService::groupByVendor()` partitions cart items by
    `variant.product.vendor_id` (vendor-less items form a `tenant` group);
-   `allocateGroupTotals()` splits `discount_total`/`coupon_discount`/shipping/loyalty
-   proportionally by group subtotal with the remainder absorbed deterministically —
-   `subtotal`/`tax_total` per group are exact per-item sums (REQ-079-003), and
-   `SUM(order.grand_total) === cart grand_total` always (REQ-079-005).
+   Each seller order carries the exact subtotal, merchandise discounts, and tax of
+   its own items. Checkout allocates shipping and loyalty across groups with
+   deterministic rounding so the child payables sum to the cart payable.
 7. **Order numbers** — `generateOrderNumbers($tenantId, $count)` takes one
    `lockForUpdate()` on the **tenants row** (a serialization point that exists even for the
    first order of a month) plus one sargable `COUNT` on `(tenant_id, created_at)` for the
@@ -377,13 +376,12 @@ Runs the placement atomically, then payment outside the transaction:
    three tenders landed on the first group's order only, so a sibling order's refund could
    never restore store credit, and that first vendor's settlement basis was skewed low.
    (Closes the limitation deferred by spec 079 on 2026-09-04.)
-9. **Redeem the coupon** — `CouponRedemptionServiceInterface::redeem()` exactly once,
-   keyed to the first order, with a scalar `CouponCartContext` (no Cart/Order types cross
-   into Coupon). A refusal aborts the whole checkout so a stale coupon never discounts an
-   order; a discount mismatch vs the cart-stamped amount only logs a warning.
-10. **Issue the umbrella invoice** — `InvoiceServiceInterface::issueForOrders($orders,
+9. **Issue the umbrella invoice** — `InvoiceServiceInterface::issueForOrders($orders,
     $userId, $idempotencyKey)` — one gapless invoice number, totals summed verbatim from
     the N orders, `orders.invoice_id` set on each and mirrored onto the in-memory models.
+10. **Reserve coupon usage** — `CouponRedemptionServiceInterface::reserveForInvoice()`
+    claims one use for the issued invoice and stores the evaluated savings and currency.
+    Any refusal rolls back placement.
 11. **Events + cart clear** — `OrderPlaced` (the event class is owned by
     [order.md](order.md)) is queued per order via `DB::afterCommit` so listeners see
     committed rows with `invoice_id` set; the cart is emptied inside the transaction
@@ -541,6 +539,13 @@ once `pdf_path` is set, otherwise `202 {status: "pending"}`.
 - **Auto-cancellation is sibling-aware.** Cancelling one child order keeps the
   invoice issued while any sibling lives; the invoice is cancelled only when
   the last non-cancelled order goes. Redeliveries are idempotent no-ops.
+- **Coupon usage follows paid beneficiaries.** A new reservation is confirmed once
+  a child with frozen coupon savings is paid. If all beneficiaries cancelled unpaid,
+  an unrelated child's payment on the settled invoice releases the pending use.
+  A cancelled invoice also releases pending usage once unresolved payment attempts
+  clear. A maintenance job reconciles pending claims every five minutes.
+  Older order-anchored claims keep their existing settlement rules. Refunds preserve
+  confirmed usage.
 - **One credit note per settled refund**, carrying that refund's per-line
   `amount` + `tax_amount` split verbatim; the invoice flips to
   `partially_credited`/`credited` accordingly.
@@ -628,7 +633,7 @@ Pinned by `Modules/Invoice/Tests/Feature/`:
   happy path creates N per-vendor orders under one
   invoice with immutable snapshots, consecutive order numbers, and exact
   allocation (`SUM(grand_total)` = cart total); per-unit cart tax × quantity
-  reproduced on the order; proportional coupon split across orders; idempotency
+  reproduced on the order; exact coupon allocation by eligibility; idempotency
   replay returns the same invoice (`created=false`, gateway hit exactly once);
   insufficient stock aborts with zero orders/items/invoices and an untouched
   cart; expired and empty carts reject; totals immutable after creation; cart
@@ -636,7 +641,7 @@ Pinned by `Modules/Invoice/Tests/Feature/`:
   with invoice/orders persisted (and a replay returns the original invoice);
   `payment_method` passed through to `initiate(Invoice, 'cod')`; a gateway throw
   after commit raises `CheckoutPaymentException` carrying the committed invoice;
-  coupon redeemed exactly once against the first order; a refused coupon aborts
+  one coupon reservation per invoice; a refused coupon aborts
   with `reason_code` and full rollback including cart lines.
 - `CheckoutAtomicityTest` / `MultiVendorCheckoutSplitsOrdersTest` — placement is
   all-or-nothing, and a multi-vendor cart splits into one order per vendor group

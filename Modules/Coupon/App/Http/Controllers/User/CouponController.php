@@ -9,8 +9,7 @@ use App\Http\Controllers\Controller;
 use App\Traits\ApiResponseTrait;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\Auth;
-use Modules\Coupon\App\Contracts\CouponPriceResolverInterface;
-use Modules\Coupon\App\DTOs\CouponCartContext;
+use Modules\Cart\App\Contracts\CartQuoteInterface;
 use Modules\Coupon\App\Http\Requests\User\Coupon\ApplyCouponRequest;
 
 /**
@@ -28,7 +27,7 @@ class CouponController extends Controller
     use ApiResponseTrait;
 
     public function __construct(
-        protected CouponPriceResolverInterface $resolver
+        protected CartQuoteInterface $quotes,
     ) {
         Auth::setDefaultDriver('user-api');
 
@@ -45,21 +44,7 @@ class CouponController extends Controller
                 return $this->errorResponse([], __('coupon::app.coupons.not-found'), 404);
             }
 
-            $result = $this->resolver->resolveForCart(
-                strtoupper(trim((string) $request->validated('code'))),
-                new CouponCartContext(
-                    // tenant and user come from the guard, never the body
-                    // (constitution Principle I).
-                    tenantId: (int) $tenantId,
-                    userId: (int) $user->id,
-                    subtotal: bcadd((string) $request->validated('subtotal'), '0', 2),
-                    shippingTotal: bcadd((string) ($request->validated('shipping_total') ?? '0'), '0', 2),
-                    productIds: array_map('intval', (array) ($request->validated('product_ids') ?? [])),
-                    categoryIds: array_map('intval', (array) ($request->validated('category_ids') ?? [])),
-                    hasExistingDiscount: (bool) ($request->validated('has_existing_discount') ?? false),
-                    evaluatedAt: now(),
-                ),
-            );
+            $result = $this->quotes->previewCoupon((int) $tenantId, (int) $user->id, $request->validated('code'));
 
             // An ineligible coupon is a successful evaluation with a negative
             // verdict, not a server error — the storefront renders

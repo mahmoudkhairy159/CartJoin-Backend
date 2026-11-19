@@ -18,16 +18,11 @@ class FlashSaleResource extends JsonResource
             'starts_at' => $this->starts_at,
             'ends_at' => $this->ends_at,
             'image_url' => $this->image_url,
-            'products' => $this->whenLoaded('products', function () {
-                return $this->products->map(fn ($p) => [
-                    'variant_id' => $p->variant_id,
-                    'sale_price' => $p->sale_price,
-                    'stock_limit' => $p->stock_limit,
-                    'remaining_stock' => $p->stock_limit !== null
-                        ? max(0, $p->stock_limit - $p->sold_count)
-                        : null,
-                ]);
-            }),
+            'phase' => $this->public_phase,
+            'currency' => $this->public_currency,
+            'server_time' => $this->public_server_time,
+            'products' => $this->public_products,
+            'products_pagination' => $this->public_products_pagination,
         ];
     }
 }

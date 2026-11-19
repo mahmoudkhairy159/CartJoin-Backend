@@ -4,14 +4,16 @@ declare(strict_types=1);
 
 namespace Modules\Coupon\App\Providers;
 
-use Modules\Cart\App\Contracts\CouponEligibilityInterface;
+use App\Jobs\Tenancy\FanOutTenantsJob;
+use Illuminate\Console\Scheduling\Schedule;
 use Modules\Coupon\App\Contracts\CouponPriceResolverInterface;
 use Modules\Coupon\App\Contracts\CouponRedemptionServiceInterface;
 use Modules\Coupon\App\Contracts\CouponServiceInterface;
-use Modules\Coupon\App\Services\CartCouponEligibilityService;
+use Modules\Coupon\App\Jobs\ReconcileInvoiceCouponRedemptions;
 use Modules\Coupon\App\Services\CouponPriceResolver;
 use Modules\Coupon\App\Services\CouponRedemptionService;
 use Modules\Coupon\App\Services\CouponService;
+use Modules\Invoice\App\Contracts\InvoiceServiceInterface;
 use Nwidart\Modules\Support\ModuleServiceProvider;
 
 class CouponServiceProvider extends ModuleServiceProvider
@@ -43,6 +45,13 @@ class CouponServiceProvider extends ModuleServiceProvider
         $this->registerServices();
     }
 
+    protected function configureSchedules(Schedule $schedule): void
+    {
+        if ($this->app->bound(InvoiceServiceInterface::class)) {
+            $schedule->job(new FanOutTenantsJob(ReconcileInvoiceCouponRedemptions::class))->everyFiveMinutes();
+        }
+    }
+
     /**
      * Bind service contracts to their concrete implementations.
      *
@@ -51,17 +60,12 @@ class CouponServiceProvider extends ModuleServiceProvider
      * importing Coupon's Eloquent models — REQ-042-005, mirroring the
      * FlashSale module's FlashSalePriceResolverInterface.
      *
-     * CouponEligibilityInterface is Cart's port. Cart declares it but
-     * deliberately does not bind it, expecting the Coupon module to supply
-     * the implementation; without this binding every Cart applyCoupon() call
-     * fails with a 422 "coupon-unavailable".
      */
     protected function registerServices(): void
     {
         $this->app->bind(CouponServiceInterface::class, CouponService::class);
         $this->app->bind(CouponRedemptionServiceInterface::class, CouponRedemptionService::class);
         $this->app->bind(CouponPriceResolverInterface::class, CouponPriceResolver::class);
-        $this->app->bind(CouponEligibilityInterface::class, CartCouponEligibilityService::class);
     }
 
     /**

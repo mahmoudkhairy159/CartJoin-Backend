@@ -10,10 +10,16 @@ use App\Enums\Tenancy\Surface;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Modules\Invoice\App\Enums\InvoiceStatus;
 use Modules\Invoice\App\Models\Invoice;
+use Modules\Order\App\Enums\OrderStatus;
 use Modules\Order\App\Enums\PaymentStatus as OrderPaymentStatus;
 use Modules\Order\App\Models\Order;
+use Modules\Payment\App\Contracts\PaymentGatewayInterface;
 use Modules\Payment\App\Contracts\PaymentServiceInterface;
+use Modules\Payment\App\DTOs\GatewayCapabilities;
+use Modules\Payment\App\Enums\GatewayKind;
 use Modules\Payment\App\Enums\PaymentGatewayProvider;
+use Modules\Payment\App\Enums\PaymentIntentStatus;
+use Modules\Payment\App\Exceptions\InvoicePaymentUnavailable;
 use Modules\Payment\App\Models\Payment;
 use Modules\Payment\App\Models\PaymentGateway;
 use Modules\Payment\App\Models\PaymentIntent;
@@ -181,6 +187,39 @@ class InvoiceLevelPaymentTest extends TestCase
             $this->payments->initiate($invoice->fresh());
         } finally {
             $this->assertSame(1, Payment::where('invoice_id', $invoice->id)->count());
+        }
+    }
+
+    public function test_online_payment_with_a_changed_payable_is_kept_for_reconciliation_only(): void
+    {
+        $cancelledOrder = $this->createOrder('30.00');
+        $liveOrder = $this->createOrder('45.00');
+        $invoice = $this->createInvoiceForOrders([$cancelledOrder, $liveOrder]);
+        $driver = $this->createMock(PaymentGatewayInterface::class);
+        $driver->method('capabilities')->willReturn(new GatewayCapabilities(GatewayKind::ONLINE, true, true, false));
+        $driver->method('supportedCurrencies')->willReturn([]);
+        $driver->expects($this->once())->method('createIntent')->willReturnCallback(function ($gateway, array $payload) use ($cancelledOrder): array {
+            $this->assertSame('75.00', $payload['amount']);
+            $cancelledOrder->update(['status' => OrderStatus::CANCELLED]);
+
+            return [
+                'provider_intent_id' => 'remote-before-cancellation',
+                'redirect_url' => 'https://example.test/payment',
+                'client_secret_reference' => 'client-before-cancellation',
+            ];
+        });
+        $this->app->instance('payment-gateway.cod', $driver);
+
+        $this->expectException(InvoicePaymentUnavailable::class);
+        $this->expectExceptionMessage('The amount due changed');
+        try {
+            $this->payments->initiate($invoice, PaymentGatewayProvider::COD->value);
+        } finally {
+            $this->assertSame(0, Payment::where('invoice_id', $invoice->id)->count());
+            $intent = PaymentIntent::where('invoice_id', $invoice->id)->sole();
+            $this->assertSame(PaymentIntentStatus::PROCESSING, $intent->status);
+            $this->assertSame('remote-before-cancellation', $intent->provider_intent_id);
+            $this->assertTrue($intent->metadata['requires_reconciliation']);
         }
     }
 

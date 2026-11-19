@@ -23,6 +23,9 @@ return [
     // checkout issues one umbrella invoice over N vendor-split orders.
     'checkout' => [
         'shipping-reselect' => 'Select an available shipping method for this address.',
+        'quote-changed' => 'Your checkout total changed. Review the updated total before placing your order.',
+        'flash-payment-expired' => 'The flash sale payment window has expired. Start a new checkout to see current prices.',
+        'flash-payment-pending' => 'Payment is still being processed or reviewed. This order cannot be cancelled yet.',
         'shipping-unavailable' => 'Shipping quotes are temporarily unavailable. Please retry.',
         'success' => 'Order placed successfully.',
         'payment-unavailable' => 'Your order was created, but payment could not be started because no payment method is available right now. Please contact support.',
@@ -79,33 +82,33 @@ return [
     'acl' => [
         'invoices' => [
             'invoices' => 'Invoices',
-            'show' => 'View Invoices',
-            'export' => 'Export Invoices',
+            'show' => 'View invoices',
+            'export' => 'Export invoices',
         ],
     ],
 
     'tenant-acl' => [
         'invoices' => [
             'invoices' => 'Invoices',
-            'show' => 'View Invoices',
+            'show' => 'View invoices',
             'issue' => 'Issue Invoices',
-            'cancel' => 'Cancel Invoices',
-            'export' => 'Export Invoices',
+            'cancel' => 'Cancel invoices',
+            'export' => 'Export invoices',
         ],
         'credit-notes' => [
             'credit-notes' => 'Credit Notes',
-            'show' => 'View Credit Notes',
+            'show' => 'View credit notes',
         ],
         'invoice-settings' => [
             'invoice-settings' => 'Invoice Settings',
-            'manage' => 'Manage Invoice Settings',
+            'manage' => 'Manage invoice settings',
         ],
     ],
 
     'vendor-acl' => [
         'invoices' => [
             'invoices' => 'Invoices',
-            'show' => 'View Invoices',
+            'show' => 'View invoices',
         ],
     ],
 

@@ -353,8 +353,8 @@ stateDiagram-v2
 2. Append an `order_status_history` row (`from`, `to`, `comment`, morph `changed_by`).
 3. Dispatch `OrderStatusChanged`.
 4. On `confirmed` → dispatch `OrderConfirmed`. On `delivered` → dispatch `OrderDelivered`.
-   On `cancelled` → `handleCancellation()` (release inventory reservations, release coupon
-   redemptions, release loyalty/wallet tenders, auto-refund a paid order after commit,
+   On `cancelled` → `handleCancellation()` (release inventory reservations, release pending
+   standalone-order coupon usage, release loyalty/wallet tenders, auto-refund a paid order after commit,
    dispatch `OrderCancelled`).
 
 ## 8. Services & Contracts
@@ -386,14 +386,14 @@ Bindings (`OrderServiceProvider::registerServices()`):
 | `findOneForVendor(int $tenantId, int $vendorId, int $id): Order` | Vendor-scoped fetch on **`orders.vendor_id`** (2026-09-05 — no longer derived through `order_items.vendor_id` / the live `products` table); same constrained `items` eager-load; `ModelNotFoundException` → **404** when the order is not the vendor's. |
 | `listForUser(int $userId, int $tenantId, filters, perPage)` / `findOneForUser(...)` | User-owned scope (`tenant_id` + `user_id`); 404 on miss. Retained for cross-module callers (Invoice's order-cancel endpoint); **no route on this module** exposes them. |
 | `addNote(Order, body, bool $isInternal, $actor): OrderNote` | Creates note with morph `created_by`. |
-| `confirmOrder(Order): Order` | **Webhook-driven settlement for 051-payment** (idempotent). Captures the wallet tender (per-line allocation, last line absorbs rounding), confirms coupon redemptions, consumes the gift card + loyalty reservation, confirms inventory reservations, then transitions `pending → confirmed` + `payment_status = paid` with a `system`-attributed history row ("Payment confirmed via webhook.") and dispatches `OrderConfirmed`. A completion marker prevents replay. An order advanced by staff still settles its inventory and tenders. Once dispatch commits stock, a subsequent payment decline records failed collection and keeps the order available for fulfillment or return. |
+| `confirmOrder(Order): Order` | **Webhook-driven settlement for 051-payment** (idempotent). Captures the wallet tender, confirms standalone-order coupon usage, consumes the gift card and loyalty reservation, confirms inventory reservations, then transitions `pending → confirmed` and dispatches `OrderConfirmed`. Invoice payment confirms coupon usage at invoice scope. A completion marker prevents replay. Once dispatch commits stock, a subsequent payment decline records failed collection and keeps the order available for fulfillment or return. |
 | `failOrder(Order, reason): Order` | **Webhook-driven failure for 051-payment.** Releases gift card + loyalty, then `handleCancellation()` (full cancellation side effects, including `OrderCancelled`), and sets `payment_status = failed`. `status` itself is left untouched; the `OrderFailed` event class exists but is **not dispatched** by this module. |
 | `export(array $filters): string` | Returns a job id for the tenant export. **Stub** — generates a UUID and logs the requested filters; no queued job is dispatched and no file is produced yet. Declared on `OrderServiceInterface`. |
 
 **Cancellation side effects** (`handleCancellation`, shared by `updateStatus(cancelled)`
 and `failOrder`): release every inventory reservation referencing the order (swallowing
-`ReservationNotActiveException` and inventory errors), release coupon redemptions
-(idempotent), release the loyalty reservation and wallet tender (idempotent, tolerated
+`ReservationNotActiveException` and inventory errors), release pending standalone
+coupon usage, release the loyalty reservation and wallet tender (idempotent, tolerated
 unbound), and — when `payment_status` is `paid`/`partial_refund` with remaining
 un-refunded value — initiate a refund via `RefundServiceInterface::initiate(...)` with
 idempotency key `order-cancel:{id}`, dispatched `DB::afterCommit` so the gateway call
@@ -503,9 +503,8 @@ tenant/platform-owned orders). The Vendor `OrderResource` exposes `vendor_id` on
 > they are what makes the resulting order rows what they are. Invoice is authoritative on
 > their mechanics; Order is authoritative on what the placed row then guarantees.
 
-- *(checkout-time)* **Server-side totals only.** `CheckoutService::calculateTotals()` recomputes every total
-  with bcmath from cart items + cart coupon; client-submitted totals are ignored. Negatives
-  are clamped to `0.00`.
+- *(checkout-time)* **Server-side totals only.** Checkout uses the shared cart quote
+  to price current items, evaluate coupon eligibility, and calculate tax and shipping.
 - *(checkout-time)* **Allocation invariant.** For a multi-vendor checkout,
   `SUM(orders.grand_total)` equals the cart's grand total **exactly**: proportional
   splits truncate, the last group absorbs the remainder, and overflow/shortfall is
@@ -529,9 +528,10 @@ tenant/platform-owned orders). The Vendor `OrderResource` exposes `vendor_id` on
   numbers.
 - **Billing optional.** If `billing_address` is omitted, the shipping address is snapshotted
   as the billing address too.
-- **Coupon snapshot.** `coupon_id`/`coupon_code`/`coupon_discount` are copied from the cart
-  at placement; the coupon redemption is created against the **first** order and released
-  on cancellation.
+- **Coupon snapshot.** Each benefiting order stores the coupon identity, exact merchandise
+  allocation, and separate shipping savings. The quote freezes each eligible line's savings
+  and tenant funding for seller merchandise. The umbrella invoice holds one coupon usage
+  reservation, which survives cancellation of an individual child while siblings remain.
 - **Tender breakdown (T022).** `gift_card_total + wallet_total + external_payment_due =
   payable_total` holds for **every** vendor order of a checkout. Invoice's
   `CheckoutService::attachTenders()` splits the buyer's cart-level gift-card / wallet /
@@ -735,7 +735,12 @@ for exact amount, expiry, replay, stock rollback and frozen-seller rules.
 
 ## Versioned frozen paid-item basis (18 November 2026)
 
-New Checkout-created orders declare `pricing_snapshot_version=2`. Persisted cart/order `line_total` is post-line-discount/pre-tax; it must not be mistaken for tax-inclusive money paid. Order's `PaidOrderItemBasisInterface` validates frozen header/item totals, allocates coupon/loyalty cents, separates paid shipping and loyalty funding, and reports actual merchandise money/tender-paid basis. Wallet and gift cards are payment tenders, not discounts. Refund and Loyalty consumers use this owned port rather than duplicating price formulas. Null/1 legacy orders keep the explicit legacy compatibility contract; no historical snapshots are fabricated or backfilled. See [paid-item basis and refund rules](../planning/27-paid-item-basis.md).
+New checkout orders declare `pricing_snapshot_version=3` and retain exact coupon, tax,
+and funding allocations per item. Order's `PaidOrderItemBasisInterface` validates frozen
+header and item totals, allocates loyalty cents, and reports the merchandise money paid
+and vendor funding separately. Refund, Loyalty, and Commission use the frozen paid-item
+basis. Version 2 keeps the previous coupon allocation, while null and version 1 keep
+their original paid-item basis. See [paid-item basis and refund rules](../planning/27-paid-item-basis.md).
 
 ## Retained cohort identity — 19 November 2026
 

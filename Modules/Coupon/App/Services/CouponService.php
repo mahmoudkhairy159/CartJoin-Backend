@@ -5,17 +5,23 @@ declare(strict_types=1);
 namespace Modules\Coupon\App\Services;
 
 use App\Contracts\Tenancy\TenantContextInterface;
+use Carbon\CarbonImmutable;
 use Exception;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Http\Exceptions\HttpResponseException;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Maatwebsite\Excel\Facades\Excel;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
 use Modules\BaseModule\App\Services\BaseService;
 use Modules\Coupon\App\Contracts\CouponServiceInterface;
+use Modules\Coupon\App\Enums\CouponType;
 use Modules\Coupon\App\Exports\CouponsExport;
 use Modules\Coupon\App\Models\Coupon;
+use Modules\Coupon\App\Models\CouponBatch;
+use Modules\Coupon\App\Repositories\CouponBatchRepository;
 use Modules\Coupon\App\Repositories\CouponRedemptionRepository;
 use Modules\Coupon\App\Repositories\CouponRepository;
 use Modules\Settings\App\Contracts\FeaturePolicyServiceInterface;
@@ -34,6 +40,7 @@ class CouponService extends BaseService implements CouponServiceInterface
     public function __construct(
         private readonly CouponRepository $couponRepository,
         private readonly CouponRedemptionRepository $redemptionRepository,
+        private readonly CouponBatchRepository $batchRepository,
     ) {}
 
     protected function getRepository(): CustomBaseRepository
@@ -43,6 +50,7 @@ class CouponService extends BaseService implements CouponServiceInterface
 
     public function createOne(array $data): Model
     {
+        unset($data['coupon_batch_id']);
         $data = $this->normalizeCode($data);
         if (! $this->currentGuardIsAdmin()) {
             // Tenant surface: strip any client-supplied tenant_id and stamp
@@ -58,45 +66,132 @@ class CouponService extends BaseService implements CouponServiceInterface
         }
 
         $tenantId = (int) $data['tenant_id'];
-        $this->assertCodeIsAvailable($tenantId, (string) $data['code']);
-
         [$data, $productIds, $categoryIds] = $this->extractRestrictions($data);
 
         return DB::transaction(function () use ($data, $productIds, $categoryIds, $tenantId) {
+            DB::table('tenants')->where('id', $tenantId)->lockForUpdate()->first();
+            $this->assertCodeIsAvailable($tenantId, (string) $data['code']);
+            $this->validateTerms($data);
             app(FeaturePolicyServiceInterface::class)->assertAvailable($tenantId, 'tenant.coupons.create');
 
-            $coupon = parent::createOne($data);
-
-            $this->syncRestrictions((int) $coupon->tenant_id, (int) $coupon->id, $productIds, $categoryIds);
-
-            return $coupon;
+            return $this->createWithRestrictions($data, $productIds, $categoryIds);
         });
+    }
+
+    public function createBatch(array $data): CouponBatch
+    {
+        $tenantId = $this->requireBatchTenant();
+        $quantity = (int) $data['quantity'];
+        if ($quantity < 1 || $quantity > CouponBatch::MAX_QUANTITY) {
+            $this->invalid(['quantity' => __('coupon::app.coupons.batch-count-invalid')]);
+        }
+        $requestId = strtolower($data['request_id']);
+        $requestHash = hash('sha256', json_encode($data, JSON_THROW_ON_ERROR));
+        $prefix = strtoupper($data['prefix'] ?? 'CJ');
+        $terms = Arr::except($data, ['batch_name', 'quantity', 'request_id', 'prefix']);
+        [$terms, $productIds, $categoryIds] = $this->extractRestrictions($terms);
+        $terms['tenant_id'] = $tenantId;
+        $terms['usage_limit_global'] = 1;
+        $terms['usage_limit_per_user'] = 1;
+
+        return DB::transaction(function () use ($tenantId, $requestId, $requestHash, $data, $quantity, $terms, $prefix, $productIds, $categoryIds): CouponBatch {
+            DB::table('tenants')->where('id', $tenantId)->lockForUpdate()->first();
+
+            $batch = $this->batchRepository->tenantQuery($tenantId)->where('request_id', $requestId)->first();
+            if ($batch !== null) {
+                if ($batch->request_hash !== $requestHash) {
+                    throw new HttpResponseException(response()->json([
+                        'success' => false,
+                        'statusCode' => 409,
+                        'message' => __('coupon::app.coupons.batch-request-conflict'),
+                    ], 409));
+                }
+
+                return $batch;
+            }
+
+            $this->validateTerms($terms);
+            app(FeaturePolicyServiceInterface::class)->assertAvailable($tenantId, 'tenant.coupons.create');
+
+            $batch = $this->batchRepository->createOne([
+                'tenant_id' => $tenantId,
+                'name' => $data['batch_name'],
+                'quantity' => $quantity,
+                'request_id' => $requestId,
+                'request_hash' => $requestHash,
+            ]);
+            if (! $batch instanceof CouponBatch) {
+                throw new Exception(__('basemodule::app.create-failed'));
+            }
+
+            $terms['coupon_batch_id'] = $batch->id;
+            for ($index = 0; $index < $quantity; $index++) {
+                do {
+                    $suffix = strtoupper(bin2hex(random_bytes(10)));
+                    $code = $prefix.'-'.$suffix;
+                } while ($this->couponRepository->codeExistsForTenant($tenantId, $code));
+
+                $this->createWithRestrictions([...$terms, 'code' => $code], $productIds, $categoryIds);
+            }
+
+            return $batch;
+        });
+    }
+
+    public function listBatches(int $perPage): LengthAwarePaginator
+    {
+        return $this->batchRepository->tenantQuery($this->requireBatchTenant())
+            ->orderByDesc('id')->paginate($perPage);
+    }
+
+    public function batchCodes(int $batchId): array
+    {
+        $tenantId = $this->requireBatchTenant();
+        $this->batchRepository->tenantQuery($tenantId)->whereKey($batchId)->firstOrFail();
+
+        return $this->couponRepository->codesForBatch($tenantId, $batchId);
+    }
+
+    private function requireBatchTenant(): int
+    {
+        $tenantId = $this->resolvedTenantId();
+        abort_if($tenantId === null, 404);
+
+        return $tenantId;
+    }
+
+    private function createWithRestrictions(array $data, ?array $productIds, ?array $categoryIds): Coupon
+    {
+        $coupon = parent::createOne($data);
+        $this->syncRestrictions((int) $coupon->tenant_id, (int) $coupon->id, $productIds, $categoryIds);
+
+        return $coupon;
     }
 
     public function updateOne(array $data, int $id): bool
     {
         $data = $this->normalizeCode($data);
 
-        // Tenant identity must never change after creation on scoped guards
-        // (anti-takeover). Admin may reassign it for cross-tenant management.
-        if (! $this->currentGuardIsAdmin()) {
-            unset($data['tenant_id']);
-        }
-
         $coupon = $this->findOneById($id);
-        $tenantId = (int) ($data['tenant_id'] ?? $coupon->tenant_id);
-
-        if (isset($data['code'])) {
-            $this->assertCodeIsAvailable($tenantId, (string) $data['code'], $id);
+        $tenantId = (int) $coupon->tenant_id;
+        if ($this->currentGuardIsAdmin() && isset($data['tenant_id'])) {
+            $this->invalid(['tenant_id' => __('coupon::app.coupons.immutable-tenant')]);
         }
+        unset($data['tenant_id']);
 
         [$data, $productIds, $categoryIds] = $this->extractRestrictions($data);
 
-        return DB::transaction(function () use ($data, $id, $productIds, $categoryIds, $tenantId, $coupon) {
-            $originalTenantId = (int) $coupon->tenant_id;
-            DB::table('tenants')->whereIn('id', [$originalTenantId, $tenantId])->orderBy('id')->lockForUpdate()->get();
-            $locked = Coupon::withoutActiveScope()
-                ->where('tenant_id', $originalTenantId)->whereKey($id)->lockForUpdate()->firstOrFail();
+        return DB::transaction(function () use ($data, $id, $productIds, $categoryIds, $tenantId) {
+            DB::table('tenants')->where('id', $tenantId)->lockForUpdate()->first();
+            $locked = $this->couponRepository->tenantQuery($tenantId)->whereKey($id)->lockForUpdate()->firstOrFail();
+            if ($locked->coupon_batch_id !== null
+                && (array_diff_key($data, ['is_active' => true]) !== [] || $productIds !== null || $categoryIds !== null)) {
+                $this->invalid(['coupon' => __('coupon::app.coupons.batch-terms-immutable')]);
+            }
+            if (isset($data['code'])) {
+                $this->assertCodeIsAvailable($tenantId, (string) $data['code'], $id);
+            }
+            $this->validateTerms($data, $locked);
             if ($this->expandsActiveTerms($locked, $data, $productIds, $categoryIds)) {
                 app(FeaturePolicyServiceInterface::class)->assertAvailable($tenantId, 'tenant.coupons.create');
             }
@@ -113,6 +208,48 @@ class CouponService extends BaseService implements CouponServiceInterface
         });
     }
 
+    private function validateTerms(array $data, ?Coupon $current = null): void
+    {
+        $errors = [];
+        $amountFields = ['value', 'min_order_amount', 'max_discount_amount'];
+        foreach ($amountFields as $field) {
+            if (isset($data[$field]) && preg_match('/^\d{1,8}(?:\.\d{1,2})?$/D', (string) $data[$field]) !== 1) {
+                $errors[$field] = __('coupon::app.coupons.invalid-money');
+            }
+        }
+        $type = $data['type'] ?? $current?->type;
+        $value = (string) ($data['value'] ?? $current?->value ?? '0');
+        if (! isset($errors['value']) && ($current === null || isset($data['value']) || isset($data['type']))) {
+            if ($type === CouponType::PERCENTAGE->value && bccomp($value, '100.00', 2) > 0) {
+                $errors['value'] = __('coupon::app.coupons.percentage-out-of-range');
+            } elseif ($type !== CouponType::FREE_SHIPPING->value && bccomp($value, '0.00', 2) <= 0) {
+                $errors['value'] = __('coupon::app.coupons.positive-value');
+            }
+        }
+        if (array_key_exists('starts_at', $data) || array_key_exists('ends_at', $data)) {
+            $start = array_key_exists('starts_at', $data) ? $data['starts_at'] : $current?->starts_at;
+            $end = array_key_exists('ends_at', $data) ? $data['ends_at'] : $current?->ends_at;
+            if ($start !== null && $end !== null && CarbonImmutable::parse($end)->lte(CarbonImmutable::parse($start))) {
+                $errors['ends_at'] = __('validation.after', ['attribute' => 'ends_at', 'date' => 'starts_at']);
+            }
+        }
+
+        if ($errors !== []) {
+            $this->invalid($errors);
+        }
+    }
+
+    /** @param array<string, string> $errors */
+    private function invalid(array $errors): never
+    {
+        throw new HttpResponseException(response()->json([
+            'success' => false,
+            'errors' => array_map(static fn (string $message): array => [$message], $errors),
+            'message' => __('basemodule::app.validation-error-message'),
+            'statusCode' => 422,
+        ], 422));
+    }
+
     private function expandsActiveTerms(Coupon $coupon, array $data, ?array $productIds, ?array $categoryIds): bool
     {
         if (! (bool) ($data['is_active'] ?? $coupon->is_active)) {
@@ -122,12 +259,12 @@ class CouponService extends BaseService implements CouponServiceInterface
             return true;
         }
 
-        $terms = ['tenant_id', 'code', 'currency_id', 'type', 'value', 'min_order_amount',
+        $terms = ['code', 'currency_id', 'type', 'value', 'min_order_amount',
             'max_discount_amount', 'usage_limit_global', 'usage_limit_per_user', 'is_stackable',
             'starts_at', 'ends_at', 'first_order_only'];
         $candidate = clone $coupon;
         $candidate->fill(array_intersect_key($data, array_flip($terms)));
-        if ($candidate->isDirty(['tenant_id', 'code', 'currency_id', 'type'])
+        if ($candidate->isDirty(['code', 'currency_id', 'type'])
             || (! $coupon->is_stackable && $candidate->is_stackable)
             || ($coupon->first_order_only && ! $candidate->first_order_only)
             || ($coupon->starts_at !== null && ($candidate->starts_at === null || $candidate->starts_at->lt($coupon->starts_at)))
@@ -162,11 +299,20 @@ class CouponService extends BaseService implements CouponServiceInterface
     {
         $coupon = $this->findOneById($id);
 
-        if ($coupon->redemptions()->exists()) {
-            throw new Exception(__('coupon::app.coupons.has-redemptions'));
-        }
+        $tenantId = (int) $coupon->tenant_id;
 
-        return parent::deleteOne($id);
+        return DB::transaction(function () use ($id, $tenantId): bool {
+            DB::table('tenants')->where('id', $tenantId)->lockForUpdate()->first();
+            $locked = $this->couponRepository->tenantQuery($tenantId)->whereKey($id)->lockForUpdate()->firstOrFail();
+            if ($locked->coupon_batch_id !== null) {
+                $this->invalid(['coupon' => __('coupon::app.coupons.batch-code-retained')]);
+            }
+            if ($locked->redemptions()->exists()) {
+                $this->invalid(['coupon' => __('coupon::app.coupons.has-redemptions')]);
+            }
+
+            return parent::deleteOne($id);
+        });
     }
 
     /**
@@ -204,7 +350,7 @@ class CouponService extends BaseService implements CouponServiceInterface
     {
         return $this->redemptionRepository
             ->historyQuery($couponId, $filters)
-            ->with(['user', 'order'])
+            ->with(['user', 'order', 'currency:id,code'])
             ->paginate($perPage);
     }
 
@@ -231,7 +377,7 @@ class CouponService extends BaseService implements CouponServiceInterface
     private function assertCodeIsAvailable(int $tenantId, string $code, ?int $exceptId = null): void
     {
         if ($this->couponRepository->codeExistsForTenant($tenantId, $code, $exceptId)) {
-            throw new Exception(__('coupon::app.coupons.code-already-taken', ['code' => $code]));
+            $this->invalid(['code' => __('coupon::app.coupons.code-already-taken', ['code' => $code])]);
         }
     }
 

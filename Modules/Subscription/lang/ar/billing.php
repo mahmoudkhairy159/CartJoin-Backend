@@ -4,12 +4,12 @@ declare(strict_types=1);
 
 return [
     'offer_unavailable' => 'هذا العرض غير متاح. حدّث قائمة الباقات واختر عرضًا متاحًا.',
-    'marketplace_offer_required' => 'اختر عرضًا مؤهلًا من باقة السوق متعدد البائعين.',
+    'marketplace_offer_required' => 'اختر عرضًا مؤهلًا من باقة السوق الإلكتروني متعدد البائعين.',
     'higher_version_required' => 'أنشئ إصدارًا للباقة برقم أعلى.',
-    'supported_phone_required' => 'أدخل رقم هاتف مدعومًا.',
+    'supported_phone_required' => 'أدخل رقم هاتف مقبولًا لهذا الطلب.',
     'application_key_reused' => 'سبق استخدام مفتاح الطلب هذا مع تفاصيل مختلفة.',
     'reviewed_quote_required' => 'راجع عرض تغيير الباقة لتعديل الاشتراك الحالي.',
-    'reconcile_provisioning_first' => 'سوِّ حالة تعذّر تفعيل الباقة المدفوعة أولًا.',
+    'reconcile_provisioning_first' => 'راجع حالة الباقة المدفوعة التي لم تُفعّل وطابق دفعتها أولًا.',
     'revoke_cancellation_first' => 'تراجع عن الإلغاء المجدول قبل طلب تغيير الباقة.',
     'resolve_renewal_first' => 'سوِّ فاتورة التجديد الحالية أولًا.',
     'plan_already_active' => 'هذا الإصدار من الباقة نشط بالفعل.',

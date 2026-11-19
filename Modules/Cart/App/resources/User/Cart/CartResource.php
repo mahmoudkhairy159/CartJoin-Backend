@@ -28,6 +28,11 @@ class CartResource extends JsonResource
             'shipping_total' => (string) $this->shipping_total,
             'grand_total' => (string) $this->grand_total,
             'coupon_code' => $this->coupon_code,
+            'coupon_discount' => (string) $this->coupon_discount,
+            'coupon_shipping_discount' => '0.00',
+            'coupon_reason_code' => $this->coupon_reason_code,
+            'coupon_message' => $this->coupon_message,
+            'coupon_pending_shipping' => (bool) $this->coupon_pending_shipping,
             'items' => CartItemResource::collection($this->whenLoaded('items')),
             // Active cart-level holds so the storefront renders what is
             // actually applied instead of guessing.

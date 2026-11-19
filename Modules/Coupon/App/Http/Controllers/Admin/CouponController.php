@@ -169,7 +169,7 @@ class CouponController extends BaseController
 
             $redemptions = $this->couponService->getRedemptions(
                 $id,
-                $request->only(['search', 'userId', 'orderId', 'status', 'amountRange', 'dateRange']),
+                $request->only(['search', 'userId', 'orderId', 'invoiceId', 'status', 'amountRange', 'dateRange']),
                 (int) $request->get('per_page', 10),
             );
 

@@ -235,6 +235,33 @@ class CouponControllerTest extends CouponTestCase
             ->assertNotFound();
     }
 
+    public function test_admin_cannot_move_a_coupon_to_another_tenant(): void
+    {
+        $coupon = $this->makeCoupon($this->tenantA->id, ['code' => 'OWNED']);
+
+        $this->actingAs($this->platformAdmin, 'admin-api')
+            ->putJson('/api/admin/v1/coupons/'.$coupon->id, ['tenant_id' => $this->tenantB->id])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('tenant_id');
+
+        $this->assertDatabaseHas('coupons', ['id' => $coupon->id, 'tenant_id' => $this->tenantA->id]);
+    }
+
+    public function test_sparse_updates_validate_against_the_coupon_persisted_terms(): void
+    {
+        $fixed = $this->makeCoupon($this->tenantA->id, ['code' => 'FIXED', 'type' => CouponType::FIXED->value, 'value' => '120.00']);
+        $percent = $this->makeCoupon($this->tenantA->id, ['code' => 'PERCENT', 'type' => CouponType::PERCENTAGE->value,
+            'value' => '10.00', 'starts_at' => now()->addDay()]);
+        $this->actingAs($this->platformAdmin, 'admin-api');
+
+        $this->putJson('/api/admin/v1/coupons/'.$fixed->id, ['type' => CouponType::PERCENTAGE->value])
+            ->assertUnprocessable()->assertJsonValidationErrors('value');
+        $this->putJson('/api/admin/v1/coupons/'.$percent->id, ['value' => '120.00'])
+            ->assertUnprocessable()->assertJsonValidationErrors('value');
+        $this->putJson('/api/admin/v1/coupons/'.$percent->id, ['ends_at' => now()->toDateTimeString()])
+            ->assertUnprocessable()->assertJsonValidationErrors('ends_at');
+    }
+
     // ─── Auth ────────────────────────────────────────────────────────────
 
     public function test_tenant_index_requires_authentication(): void

@@ -7,6 +7,7 @@ namespace Modules\Payment\App\Listeners;
 use Illuminate\Contracts\Container\Container;
 use Illuminate\Support\Facades\Log;
 use Modules\Order\App\Contracts\OrderServiceInterface;
+use Modules\Order\App\Enums\OrderStatus;
 use Modules\Order\App\Models\Order;
 use Modules\Payment\App\Events\PaymentSucceeded;
 
@@ -42,6 +43,9 @@ class ConfirmOrderOnPaymentSucceeded
 
         /** @var Order $order */
         foreach ($orders as $order) {
+            if ($order->status === OrderStatus::CANCELLED && isset($event->payment->metadata['initial_cod_amount'])) {
+                continue;
+            }
             try {
                 $orderService->confirmOrder($order);
             } catch (\Throwable $e) {

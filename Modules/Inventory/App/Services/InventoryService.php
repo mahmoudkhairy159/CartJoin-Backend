@@ -9,6 +9,7 @@ use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use Modules\FlashSale\App\Contracts\FlashSaleAllocationInterface;
 use Modules\Inventory\App\Contracts\InventoryServiceInterface;
 use Modules\Inventory\App\Enums\InventoryAdjustmentStatus;
 use Modules\Inventory\App\Enums\InventoryLocationType;
@@ -181,7 +182,12 @@ class InventoryService implements InventoryServiceInterface
 
     public function releaseReservation(InventoryReservation|int $reservation): void
     {
-        DB::transaction(function () use ($reservation) {
+        $this->release($reservation, expiredSweep: false);
+    }
+
+    private function release(InventoryReservation|int $reservation, bool $expiredSweep): void
+    {
+        DB::transaction(function () use ($reservation, $expiredSweep) {
             $id = $reservation instanceof InventoryReservation ? $reservation->id : $reservation;
             $reference = InventoryReservation::findOrFail($id);
             $ownerType = Relation::getMorphedModel($reference->referenceable_type) ?? $reference->referenceable_type;
@@ -207,6 +213,15 @@ class InventoryService implements InventoryServiceInterface
             // reserved and silently corrupt the ledger. Throw so the caller learns.
             if (! $locked->status->isActive()) {
                 throw new ReservationNotActiveException($locked, InventoryReservationStatus::RELEASED);
+            }
+
+            // Flash checkout expiry decides under the same tenant and order
+            // lock whether payment, COD acceptance, or proof still protects stock.
+            if ($expiredSweep && $orderReference && app()->bound(FlashSaleAllocationInterface::class)
+                && app(FlashSaleAllocationInterface::class)->hasHeldAllocations(
+                    (int) $locked->tenant_id, [(int) $locked->referenceable_id],
+                )) {
+                return;
             }
 
             if ($orderReference && app(PhysicalHandoffReadInterface::class)
@@ -489,7 +504,7 @@ class InventoryService implements InventoryServiceInterface
             ->chunkById(200, function ($chunk) {
                 foreach ($chunk as $reservation) {
                     try {
-                        $this->releaseReservation($reservation);
+                        $this->release($reservation, expiredSweep: true);
                     } catch (\Throwable $e) {
                         report($e); // keep the sweep alive; per-row failures are logged.
                     }

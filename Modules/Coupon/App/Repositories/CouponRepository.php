@@ -38,6 +38,12 @@ class CouponRepository extends CustomBaseRepository
         return Coupon::withoutActiveScope()->where('tenant_id', $tenantId);
     }
 
+    /** @return list<string> */
+    public function codesForBatch(int $tenantId, int $batchId): array
+    {
+        return $this->tenantQuery($tenantId)->where('coupon_batch_id', $batchId)->orderBy('id')->pluck('code')->all();
+    }
+
     /**
      * Per-tenant code uniqueness (REQ-042-001). The same code string on a
      * different tenant is a different coupon and must be allowed.

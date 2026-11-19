@@ -29,7 +29,7 @@ return [
     'adjustment_not_pending' => 'Only a pending adjustment can be approved or rejected.',
     'export_not_ready' => 'The export is not ready for download.',
     'export_expired' => 'The export has expired.',
-    'feature_unavailable' => 'Loyalty is not available for this tenant.',
+    'feature_unavailable' => 'Loyalty is not available for this store.',
     'tenant_context_required' => 'A valid X-Tenant-Id storefront context is required.',
 
     'labels' => [

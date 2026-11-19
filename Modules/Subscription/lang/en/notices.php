@@ -9,7 +9,7 @@ return [
     'verification_title' => 'Verify your CartJoin billing email',
     'verification_body' => 'Enter :code in the CartJoin dashboard. This code expires in 10 minutes.',
     'no_retryable_delivery' => 'No pending or failed delivery is eligible to retry yet.',
-    'open_billing' => 'Open Subscription & setup in your CartJoin tenant dashboard to review this update.',
+    'open_billing' => 'Open Subscription & setup in your CartJoin store dashboard to review this update.',
     'review_billing' => 'Review billing in CartJoin',
     'deadline' => 'The deadline is :date.',
     'resources' => [

@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 return [
     'user-groups' => [
-        'created-successfully' => 'User group created successfully.',
-        'updated-successfully' => 'User group updated successfully.',
-        'deleted-successfully' => 'User group deleted successfully.',
+        'created-successfully' => 'Customer group created successfully.',
+        'updated-successfully' => 'Customer group updated successfully.',
+        'deleted-successfully' => 'Customer group deleted successfully.',
         'members-added' => 'Members added to the group successfully.',
         'member-removed' => 'Member removed from the group successfully.',
     ],
@@ -19,30 +19,30 @@ return [
     ],
     'admin' => [
         'user_groups' => [
-            'user_groups' => 'User Groups',
-            'show' => 'View User Groups',
+            'user_groups' => 'Customer groups',
+            'show' => 'View customer groups',
         ],
         'price_lists' => [
             'price_lists' => 'Price Lists',
-            'show' => 'View Price Lists',
+            'show' => 'View price lists',
         ],
     ],
     'tenant' => [
         'user_groups' => [
-            'user_groups' => 'User Groups',
-            'show' => 'View User Groups',
-            'create' => 'Create User Groups',
-            'update' => 'Update User Groups',
-            'destroy' => 'Delete User Groups',
-            'manage_members' => 'Manage Group Members',
+            'user_groups' => 'Customer groups',
+            'show' => 'View customer groups',
+            'create' => 'Create customer groups',
+            'update' => 'Update customer groups',
+            'destroy' => 'Delete customer groups',
+            'manage_members' => 'Manage group members',
         ],
         'price_lists' => [
             'price_lists' => 'Price Lists',
-            'show' => 'View Price Lists',
-            'create' => 'Create Price Lists',
-            'update' => 'Update Price Lists',
-            'destroy' => 'Delete Price Lists',
-            'manage_items' => 'Manage Price List Items',
+            'show' => 'View price lists',
+            'create' => 'Create price lists',
+            'update' => 'Update price lists',
+            'destroy' => 'Delete price lists',
+            'manage_items' => 'Manage price list items',
         ],
     ],
 ];

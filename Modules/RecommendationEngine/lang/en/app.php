@@ -5,8 +5,8 @@ declare(strict_types=1);
 return [
     'recommendations' => [
         'recommendations' => 'Recommendations',
-        'show' => 'View Recommendations',
-        'manage' => 'Manage Recommendations',
+        'show' => 'View recommendations',
+        'manage' => 'Manage recommendations',
     ],
     'rails' => [
         'related' => 'Related Products',
@@ -22,7 +22,7 @@ return [
         'curated' => 'Curated',
     ],
     'exclusion-scopes' => [
-        'all' => 'All Rails',
+        'all' => 'All recommendation sections',
         'similar' => 'Related',
         'fbt' => 'Bought Together',
         'personalized' => 'Personalized',

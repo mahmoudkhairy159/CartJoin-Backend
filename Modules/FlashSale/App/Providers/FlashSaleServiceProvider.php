@@ -4,18 +4,18 @@ declare(strict_types=1);
 
 namespace Modules\FlashSale\App\Providers;
 
-use App\Jobs\Tenancy\FanOutTenantsJob;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Support\Facades\Blade;
 use Illuminate\Support\ServiceProvider;
 use Modules\FlashSale\App\Contracts\FlashSalePriceResolverInterface;
 use Modules\FlashSale\App\Contracts\FlashSaleProductServiceInterface;
 use Modules\FlashSale\App\Contracts\FlashSaleServiceInterface;
-use Modules\FlashSale\App\Jobs\ActivateScheduledFlashSalesJob;
-use Modules\FlashSale\App\Jobs\EndExpiredFlashSalesJob;
+use Modules\FlashSale\App\Contracts\FlashSaleStorefrontInterface;
+use Modules\FlashSale\App\Jobs\DispatchDueFlashSaleTransitions;
 use Modules\FlashSale\App\Services\FlashSalePriceResolver;
 use Modules\FlashSale\App\Services\FlashSaleProductService;
 use Modules\FlashSale\App\Services\FlashSaleService;
+use Modules\FlashSale\App\Services\FlashSaleStorefrontService;
 use Nwidart\Modules\Traits\PathNamespace;
 use RecursiveDirectoryIterator;
 use RecursiveIteratorIterator;
@@ -50,6 +50,7 @@ class FlashSaleServiceProvider extends ServiceProvider
         $this->app->bind(FlashSaleServiceInterface::class, FlashSaleService::class);
         $this->app->bind(FlashSaleProductServiceInterface::class, FlashSaleProductService::class);
         $this->app->bind(FlashSalePriceResolverInterface::class, FlashSalePriceResolver::class);
+        $this->app->bind(FlashSaleStorefrontInterface::class, FlashSaleStorefrontService::class);
     }
 
     protected function registerCommands(): void {}
@@ -58,8 +59,8 @@ class FlashSaleServiceProvider extends ServiceProvider
     {
         $this->app->booted(function () {
             $schedule = $this->app->make(Schedule::class);
-            $schedule->job(new FanOutTenantsJob(ActivateScheduledFlashSalesJob::class))->everyMinute();
-            $schedule->job(new FanOutTenantsJob(EndExpiredFlashSalesJob::class))->everyMinute();
+            $schedule->job(new DispatchDueFlashSaleTransitions)
+                ->name('flash-sales:record-transitions')->everyMinute()->onOneServer()->withoutOverlapping();
         });
     }
 

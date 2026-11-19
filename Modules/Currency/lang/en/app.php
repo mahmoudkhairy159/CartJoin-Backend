@@ -7,7 +7,7 @@ return [
     'admin' => [
         'currencies' => [
             'currencies' => 'Currencies',
-            'show' => 'Show Currencies',
+            'show' => 'View currencies',
             'create' => 'Create a Currency',
             'update' => 'Update a Currency',
             'destroy' => 'Delete a Currency',
@@ -19,7 +19,7 @@ return [
             'created-failed' => 'Failed to create currency',
             'updated-failed' => 'Failed to update currency',
             'deleted-failed' => 'Failed to delete currency',
-            'cannot-delete-in-use' => 'This currency is referenced by :count record(s) (tenant store settings, countries, orders, or other financial data) and cannot be deleted. Deactivate it instead.',
+            'cannot-delete-in-use' => 'This currency cannot be deleted because :count records use it, such as store settings, countries, orders or other financial records. Deactivate it instead.',
             'not-found' => 'Currency not found.',
         ],
     ],
@@ -27,7 +27,7 @@ return [
     'tenant' => [
         'currencies' => [
             'currencies' => 'Currencies',
-            'show' => 'View Currencies',
+            'show' => 'View currencies',
             'not-found' => 'Currency not found.',
         ],
     ],
@@ -35,7 +35,7 @@ return [
     'vendor' => [
         'currencies' => [
             'currencies' => 'Currencies',
-            'show' => 'View Currencies',
+            'show' => 'View currencies',
             'not-found' => 'Currency not found.',
         ],
     ],

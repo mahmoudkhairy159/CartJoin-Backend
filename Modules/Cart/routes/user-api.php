@@ -50,7 +50,7 @@ Route::prefix('v1')->name('user-api.')->middleware('auth:user-api')->group(funct
     Route::post('cart/merge-guest', [GuestSessionController::class, 'merge'])->middleware('throttle:10,1')->name('cart.merge-guest');
     // Cart root — view + (coupon / shipping helpers)
     Route::get('cart', [CartController::class, 'index'])->name('cart.index');
-    Route::post('cart/coupon', [CartController::class, 'applyCoupon'])->name('cart.coupon.apply');
+    Route::post('cart/coupon', [CartController::class, 'applyCoupon'])->middleware('throttle:20,1')->name('cart.coupon.apply');
     Route::delete('cart/coupon', [CartController::class, 'removeCoupon'])->name('cart.coupon.remove');
     Route::post('cart/shipping-estimate', [CartController::class, 'shippingEstimate'])->name('cart.shipping-estimate');
     Route::post('cart/gift-cards', [CartController::class, 'applyGiftCard'])->name('cart.gift-cards.store');

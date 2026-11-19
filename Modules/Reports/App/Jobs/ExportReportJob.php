@@ -48,7 +48,9 @@ class ExportReportJob implements RunsWithoutTenancy, ShouldQueue
 
                 return;
             }
-            $data = $service->read($this->type, null, $this->vendorId, $this->granularity, $this->start, $this->end);
+            $data = $this->type === 'coupons'
+                ? $service->generateSnapshot($this->type, null, $this->vendorId, $this->granularity, $this->start, $this->end)->data
+                : $service->read($this->type, null, $this->vendorId, $this->granularity, $this->start, $this->end);
             if ($this->type === 'profit' && ($data['available'] ?? false) !== true) {
                 throw new ProfitDefinitionUnavailableException(($data['reason'] ?? null) === 'definition_changed' ? 'definition_changed' : 'not_generated');
             }

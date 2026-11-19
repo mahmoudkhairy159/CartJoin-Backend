@@ -5,7 +5,7 @@ declare(strict_types=1);
 return [
     'cms-pages' => [
         'cms-pages' => 'CMS Pages',
-        'show' => 'Show CMS Pages',
+        'show' => 'View CMS pages',
         'create' => 'Create a CMS Page',
         'update' => 'Update a CMS Page',
         'publish' => 'Publish or Archive a CMS Page',
@@ -28,7 +28,7 @@ return [
 
     'content-blocks' => [
         'content-blocks' => 'Content Blocks',
-        'show' => 'Show Content Blocks',
+        'show' => 'View content blocks',
         'create' => 'Create a Content Block',
         'update' => 'Update a Content Block',
         'destroy' => 'Delete a Content Block',
@@ -48,7 +48,7 @@ return [
 
     'navigation-menus' => [
         'navigation-menus' => 'Navigation Menus',
-        'show' => 'Show Navigation Menus',
+        'show' => 'View navigation menus',
         'create' => 'Create a Navigation Menu',
         'update' => 'Update a Navigation Menu',
         'destroy' => 'Delete a Navigation Menu',

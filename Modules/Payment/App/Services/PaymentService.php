@@ -17,6 +17,7 @@ use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
 use Modules\BaseModule\App\Services\BaseService;
+use Modules\FlashSale\App\Contracts\FlashSaleAllocationInterface;
 use Modules\Invoice\App\Contracts\PaymentInitiatorInterface;
 use Modules\Invoice\App\DTOs\PaymentInitiationResult;
 use Modules\Invoice\App\Enums\InvoiceStatus;
@@ -37,6 +38,7 @@ use Modules\Payment\App\Events\ManualCaptureRejected;
 use Modules\Payment\App\Events\PaymentFailed;
 use Modules\Payment\App\Events\PaymentSucceeded;
 use Modules\Payment\App\Exceptions\CurrencyMismatchException;
+use Modules\Payment\App\Exceptions\InvoicePaymentUnavailable;
 use Modules\Payment\App\Exceptions\PhysicalPaymentTermsFrozen;
 use Modules\Payment\App\Gateways\PaymobGateway;
 use Modules\Payment\App\Gateways\TestPaymobGateway;
@@ -208,20 +210,31 @@ class PaymentService extends BaseService implements PaymentInitiatorInterface, P
             }
         }
 
-        // Create the payment intent record.
-        $intent = $this->intentRepository->create([
-            'tenant_id' => $tenantId,
-            'invoice_id' => $invoice->id,
-            'provider' => $gateway->provider,
-            'amount' => $externalPaymentDue,
-            'currency_id' => $invoice->currency_id,
-            'status' => PaymentIntentStatus::PENDING,
-        ]);
+        // Publish the local attempt under the invoice lock so cancellation
+        // can tell whether a provider may still collect the reserved amount.
+        $intent = DB::transaction(function () use ($invoice, $tenantId, $gateway, $externalPaymentDue): PaymentIntent {
+            $this->lockPayableInvoice($invoice, $externalPaymentDue);
+            $this->assertFlashPaymentWindow($invoice);
+            if ($this->container->bound(FlashSaleAllocationInterface::class)
+                && $this->container->make(FlashSaleAllocationInterface::class)->hasHeldAllocations($tenantId, $this->liveInvoiceOrderIds($invoice))
+                && $this->container->make(FlashSalePaymentState::class)->isUnresolved($tenantId, (int) $invoice->id)) {
+                throw new InvoicePaymentUnavailable(__('invoice::app.checkout.flash-payment-pending'));
+            }
+
+            return $this->intentRepository->create([
+                'tenant_id' => $tenantId,
+                'invoice_id' => $invoice->id,
+                'provider' => $gateway->provider,
+                'amount' => $externalPaymentDue,
+                'currency_id' => $invoice->currency_id,
+                'status' => PaymentIntentStatus::PENDING,
+            ]);
+        });
 
         // Branch on capabilities()->kind — never provider-name strings.
         // The single `$externalPaymentDue` computed by initiate() flows all
         // the way down — intent, gateway payload and payment row must agree
-        // on one amount, so it is never recomputed per step.
+        // on one amount. Locked checks reject stale amounts before publication.
         if ($capabilities->kind === GatewayKind::ONLINE) {
             return $this->initiateOnline($invoice, $gateway, $driver, $intent, $externalPaymentDue, $applePay);
         }
@@ -471,14 +484,25 @@ class PaymentService extends BaseService implements PaymentInitiatorInterface, P
         }
 
         $disk = config('payment.proof_disk');
-        $previousPath = $payment->proof_path;
+        $previousPath = null;
         $path = $file->store('payment-proofs', $disk);
 
         try {
-            $this->paymentRepository->update([
-                'proof_path' => $path,
-                'status' => PaymentStatus::PENDING_APPROVAL,
-            ], $paymentId);
+            $previousPath = DB::transaction(function () use ($paymentId, $path): ?string {
+                $locked = $this->paymentRepository->findByIdGlobalForUpdate($paymentId);
+                if ($locked->status !== PaymentStatus::AWAITING_CONFIRMATION) {
+                    throw new \InvalidArgumentException('Proof upload is only allowed for payments awaiting confirmation.');
+                }
+                if ($locked->invoice !== null) {
+                    $this->lockPayableInvoice($locked->invoice, (string) $locked->amount);
+                    $this->assertFlashPaymentWindow($locked->invoice);
+                }
+
+                $previousPath = $locked->proof_path;
+                $this->paymentRepository->update(['proof_path' => $path, 'status' => PaymentStatus::PENDING_APPROVAL], $paymentId);
+
+                return $previousPath;
+            });
         } catch (\Throwable $e) {
             // The DB write failed after the object landed on disk — remove
             // the now-unreferenced upload rather than leaving it orphaned
@@ -546,6 +570,9 @@ class PaymentService extends BaseService implements PaymentInitiatorInterface, P
                 && ($payment->status !== PaymentStatus::PENDING_APPROVAL || empty($payment->proof_path))
             ) {
                 throw new \InvalidArgumentException('This payment requires verified proof before it can be approved.');
+            }
+            if ($payment->invoice !== null) {
+                $this->lockPayableInvoice($payment->invoice, (string) $payment->amount);
             }
 
             $this->paymentRepository->update([
@@ -639,11 +666,12 @@ class PaymentService extends BaseService implements PaymentInitiatorInterface, P
         }
 
         DB::transaction(function () use ($order): void {
+            DB::table('tenants')->where('id', $order->tenant_id)->lockForUpdate()->first();
             // Lock the Order row so concurrent callers for the same order are
             // serialized — the second transaction blocks here until the
             // first commits, at which point its own existence check below
             // observes the already-created settlement (DATA-001).
-            Order::where('id', $order->id)->lockForUpdate()->first();
+            Order::where('tenant_id', $order->tenant_id)->whereKey($order->id)->lockForUpdate()->firstOrFail();
 
             $existing = Payment::where('order_id', $order->id)
                 ->where('provider', PaymentGatewayProvider::SYSTEM_CREDIT)
@@ -821,6 +849,7 @@ class PaymentService extends BaseService implements PaymentInitiatorInterface, P
 
         try {
             return DB::transaction(function () use ($invoice, $gateway, $intent, $result, $merchant, $externalPaymentDue): PaymentInitiationResult {
+                $this->lockPayableInvoice($invoice, $externalPaymentDue);
                 $this->assertPhysicalTermsMutable($invoice);
                 // Update intent with the provider-side reference.
                 $this->intentRepository->update([
@@ -853,13 +882,14 @@ class PaymentService extends BaseService implements PaymentInitiatorInterface, P
                     paymentId: (int) $payment->id,
                 );
             }, 3);
-        } catch (PhysicalPaymentTermsFrozen $error) {
+        } catch (PhysicalPaymentTermsFrozen|InvoicePaymentUnavailable $error) {
             // An online intent may exist remotely, but no redirect/payment row is
             // published. Preserve its reference for reconciliation, never pretend
             // the provider cancelled it or that a payment was collected.
             $this->intentRepository->update(['provider_intent_id' => $result['provider_intent_id'],
                 'client_secret_reference' => $result['client_secret_reference'], 'status' => PaymentIntentStatus::PROCESSING,
-                'metadata' => [...($intent->metadata ?? []), 'physical_publication_blocked' => true,
+                'metadata' => [...($intent->metadata ?? []), 'physical_publication_blocked' => $error instanceof PhysicalPaymentTermsFrozen,
+                    'invoice_publication_blocked' => $error instanceof InvoicePaymentUnavailable,
                     'requires_reconciliation' => true, 'is_test' => ($result['is_test'] ?? false) === true]], $intent->id);
             throw $error;
         }
@@ -876,46 +906,59 @@ class PaymentService extends BaseService implements PaymentInitiatorInterface, P
         PaymentIntent $intent,
         string $externalPaymentDue,
     ): PaymentInitiationResult {
-        return DB::transaction(function () use ($invoice, $gateway, $driver, $intent, $externalPaymentDue): PaymentInitiationResult {
-            $this->assertPhysicalTermsMutable($invoice);
-            $capabilities = $driver->capabilities();
+        try {
+            return DB::transaction(function () use ($invoice, $gateway, $driver, $intent, $externalPaymentDue): PaymentInitiationResult {
+                $this->lockPayableInvoice($invoice, $externalPaymentDue);
+                $this->assertFlashPaymentWindow($invoice);
+                $this->assertPhysicalTermsMutable($invoice);
+                $capabilities = $driver->capabilities();
 
-            // Both manual kinds land on awaiting_confirmation — COD waits on
-            // collection, bank transfer on proof — and the orders mirror it,
-            // which is what orders.payment_status gained the value for.
-            // Nothing is captured until an admin approves (payment.md § Manual
-            // (Offline) Capture Lifecycle).
-            $paymentStatus = PaymentStatus::AWAITING_CONFIRMATION;
-            $orderPaymentStatus = OrderPaymentStatus::AWAITING_CONFIRMATION;
+                // COD awaits collection, and bank transfer awaits proof.
+                $paymentStatus = PaymentStatus::AWAITING_CONFIRMATION;
+                $orderPaymentStatus = OrderPaymentStatus::AWAITING_CONFIRMATION;
+                $proofExpiresAt = null;
 
-            // Mark intent as succeeded for manual gateways — the provider has
-            // nothing to process, the intent is immediately "complete" from
-            // the provider's perspective.
-            $this->intentRepository->update([
-                'status' => PaymentIntentStatus::SUCCEEDED,
-            ], $intent->id);
+                $this->intentRepository->update([
+                    'status' => PaymentIntentStatus::SUCCEEDED,
+                ], $intent->id);
 
-            // Create the payment row in awaiting-confirmation state.
-            $payment = $this->paymentRepository->create([
-                'tenant_id' => (int) $invoice->tenant_id,
-                'invoice_id' => $invoice->id,
-                'payment_intent_id' => $intent->id,
-                'provider' => $gateway->provider,
-                'amount' => $externalPaymentDue,
-                'currency_id' => $invoice->currency_id,
-                'status' => $paymentStatus,
-            ]);
+                $payment = $this->paymentRepository->create([
+                    'tenant_id' => (int) $invoice->tenant_id,
+                    'invoice_id' => $invoice->id,
+                    'payment_intent_id' => $intent->id,
+                    'provider' => $gateway->provider,
+                    'amount' => $externalPaymentDue,
+                    'currency_id' => $invoice->currency_id,
+                    'status' => $paymentStatus,
+                ]);
 
-            $this->mirrorOrderPaymentStatus($payment, $orderPaymentStatus);
+                $this->mirrorOrderPaymentStatus($payment, $orderPaymentStatus);
+                if ($this->container->bound(FlashSaleAllocationInterface::class)) {
+                    $allocations = $this->container->make(FlashSaleAllocationInterface::class);
+                    $orderIds = $this->liveInvoiceOrderIds($invoice);
+                    if ($gateway->provider === PaymentGatewayProvider::COD) {
+                        $allocations->acceptCod((int) $invoice->tenant_id, $orderIds);
+                    } elseif ($gateway->provider === PaymentGatewayProvider::BANK_TRANSFER
+                        && $allocations->hasHeldAllocations((int) $invoice->tenant_id, $orderIds)) {
+                        $proofExpiresAt = now()->addHours(24);
+                        $allocations->extendForBankProof((int) $invoice->tenant_id, $orderIds, $proofExpiresAt);
+                        $payment->update(['metadata' => ['proof_expires_at' => $proofExpiresAt->toISOString()]]);
+                    }
+                }
 
-            return new PaymentInitiationResult(
-                status: 'awaiting_confirmation',
-                redirectUrl: null,
-                // A proof-requiring gateway tells the client to collect a receipt;
-                // COD has nothing further for the customer to do.
-                gatewayReference: $capabilities->requiresProof ? 'proof_required' : null,
-            );
-        }, 3);
+                return new PaymentInitiationResult(
+                    status: 'awaiting_confirmation',
+                    redirectUrl: null,
+                    gatewayReference: $capabilities->requiresProof ? 'proof_required' : null,
+                    paymentId: (int) $payment->id,
+                    proofExpiresAt: $proofExpiresAt?->toISOString(),
+                );
+            }, 3);
+        } catch (InvoicePaymentUnavailable|PhysicalPaymentTermsFrozen $error) {
+            // This manual attempt never reached collection.
+            $this->intentRepository->update(['status' => PaymentIntentStatus::CANCELLED], $intent->id);
+            throw $error;
+        }
     }
 
     /**
@@ -927,8 +970,7 @@ class PaymentService extends BaseService implements PaymentInitiatorInterface, P
     protected function initiateZeroTotalForInvoice(Invoice $invoice): PaymentInitiationResult
     {
         DB::transaction(function () use ($invoice): void {
-            $this->assertPhysicalTermsMutable($invoice);
-            Invoice::where('id', $invoice->id)->lockForUpdate()->first();
+            $locked = $this->lockInvoice($invoice);
 
             $existing = Payment::where('invoice_id', $invoice->id)
                 ->where('provider', PaymentGatewayProvider::SYSTEM_CREDIT)
@@ -937,6 +979,10 @@ class PaymentService extends BaseService implements PaymentInitiatorInterface, P
             if ($existing) {
                 return;
             }
+
+            $this->assertInvoicePayable($locked, '0.00');
+            $this->assertFlashPaymentWindow($locked);
+            $this->assertPhysicalTermsMutable($invoice);
 
             $payment = $this->paymentRepository->create([
                 'tenant_id' => (int) $invoice->tenant_id,
@@ -964,6 +1010,56 @@ class PaymentService extends BaseService implements PaymentInitiatorInterface, P
             redirectUrl: null,
             gatewayReference: null,
         );
+    }
+
+    private function lockPayableInvoice(Invoice $invoice, string $expectedDue): void
+    {
+        $this->assertInvoicePayable($this->lockInvoice($invoice), $expectedDue);
+    }
+
+    private function assertFlashPaymentWindow(Invoice $invoice): void
+    {
+        if ($this->container->bound(FlashSaleAllocationInterface::class)
+            && $this->container->make(FlashSaleAllocationInterface::class)->hasExpiredHold(
+                (int) $invoice->tenant_id, $this->liveInvoiceOrderIds($invoice), now(),
+            )) {
+            throw new InvoicePaymentUnavailable(__('invoice::app.checkout.flash-payment-expired'));
+        }
+    }
+
+    private function liveInvoiceOrderIds(Invoice $invoice): array
+    {
+        return $invoice->orders()->where('tenant_id', $invoice->tenant_id)
+            ->where('status', '!=', OrderStatusCode::CANCELLED->value)->pluck('id')->map(fn ($id): int => (int) $id)->all();
+    }
+
+    private function lockInvoice(Invoice $invoice): Invoice
+    {
+        DB::table('tenants')->where('id', $invoice->tenant_id)->lockForUpdate()->first();
+
+        return Invoice::query()->where('tenant_id', $invoice->tenant_id)->whereKey($invoice->id)->lockForUpdate()->firstOrFail();
+    }
+
+    private function assertInvoicePayable(Invoice $invoice, string $expectedDue): void
+    {
+        if (! in_array($invoice->status->value, InvoiceStatus::payableValues(), true)) {
+            throw new InvoicePaymentUnavailable('This invoice cannot accept a payment attempt.');
+        }
+
+        if (! $invoice->orders()->where('tenant_id', $invoice->tenant_id)
+            ->where('status', '!=', OrderStatusCode::CANCELLED->value)->exists()) {
+            throw new InvoicePaymentUnavailable('This invoice has no open order left to pay for.');
+        }
+
+        if ($invoice->payments()->where('tenant_id', $invoice->tenant_id)->whereIn('status', [
+            PaymentStatusCode::PAID->value, PaymentStatusCode::PARTIAL_REFUND->value, PaymentStatusCode::REFUNDED->value,
+        ])->exists()) {
+            throw new InvoicePaymentUnavailable('This invoice has already been paid and cannot accept a new payment attempt.');
+        }
+
+        if (bccomp($this->invoiceExternalPaymentDue($invoice), $expectedDue, 2) !== 0) {
+            throw new InvoicePaymentUnavailable('The amount due changed. Reload the invoice before trying again.');
+        }
     }
 
     /**
@@ -1313,17 +1409,15 @@ class PaymentService extends BaseService implements PaymentInitiatorInterface, P
 
     /**
      * Gateway-facing amount after all internal tenders have been applied.
-     * Wallet/GiftCard tenders only ever attach to the invoice's first
-     * child order under this feature (see CheckoutService's docblock) —
-     * summing across all orders is still correct since every other order's
-     * gift_card_total/wallet_total is zero.
+     * Each live child contributes its own frozen amount after wallet and
+     * gift card tenders.
      */
     protected function invoiceExternalPaymentDue(Invoice $invoice): string
     {
         // Computed from the LIVE child orders, not invoices.grand_total: a
         // child order cancelled before payment (buyer cancel of one vendor's
-        // order) must not be charged. One aggregate query, computed once
-        // per initiation and reused (never recomputed per step).
+        // order) must not be charged. Publication rechecks the aggregate
+        // under lock before using the previously quoted payable.
         $live = Order::query()
             ->where('invoice_id', $invoice->id)
             ->where('tenant_id', $invoice->tenant_id)

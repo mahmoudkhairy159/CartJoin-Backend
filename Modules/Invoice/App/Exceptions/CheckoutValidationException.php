@@ -16,6 +16,7 @@ class CheckoutValidationException extends RuntimeException
         string $message = 'Checkout validation failed.',
         int $code = 422,
         ?\Throwable $previous = null,
+        public readonly ?array $quote = null,
     ) {
         parent::__construct($message, $code, $previous);
     }

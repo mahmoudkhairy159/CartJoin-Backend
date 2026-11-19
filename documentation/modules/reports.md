@@ -19,6 +19,40 @@ a report read.
 `products`, `users`, `refunds`, and `profit` are backed by the current live
 source tables.
 
+The coupon report counts each confirmed invoice redemption once at store and
+platform scope when at least one benefiting order was paid. It sums the
+frozen merchandise and shipping shares of paid orders, and the vendor view
+uses only that vendor's shares. Legacy order-anchored records keep their
+original order attribution and report date. Currency rows
+identify their currency and show total and shipping-only savings.
+`discount_total` is null when the report spans multiple currencies.
+
+`campaigns` contains one row per store, coupon identity, recorded code and
+currency with activity in the selected period. Store and platform snapshots
+also include `campaign_vendors` with the same metrics for each seller.
+Vendor snapshots show that seller's figures in `campaigns`.
+
+Rows for generated codes include `batch_id` and `batch_name`. The
+`batches` section rolls up activity per batch and currency across its codes.
+Store and platform snapshots also include `batch_vendors`, which breaks the
+same metrics down by seller. Vendor snapshots limit the batch totals to that
+vendor's own order attribution. Batches appear when at least one code has
+activity in the selected window.
+
+| Field | Definition |
+|---|---|
+| `reserved_uses` | Redemptions placed in the period that still hold a usage slot at snapshot generation. |
+| `confirmed_uses` | Paid invoice redemptions confirmed in the period. Legacy order-linked rows retain their original placement-date basis. |
+| `discount_total` | Confirmed merchandise and shipping savings combined. |
+| `shipping_discount_total` | The shipping portion of the confirmed discount total. |
+| `refund_count`, `refunded_total` | Succeeded refunds on coupon-benefiting orders, dated by settlement. They include refunds for purchases confirmed in earlier periods. The amount is the customer refund for the order, independent of coupon savings. |
+
+The store total counts a shared invoice once even when it appears under two
+vendors. A null vendor covers first-party orders and legacy uses without
+proven seller attribution. An ambiguous legacy refund is omitted. Existing
+snapshots retain their summary until regenerated. An authorized coupon export
+builds and saves a fresh snapshot for the requested period in the export queue.
+
 `top-categories`, flash-sale comparison, cross-tenant vendor consolidation, and
 moderation queue remain explicitly unavailable until their source attribution
 is reliable. The API returns `available: false` and

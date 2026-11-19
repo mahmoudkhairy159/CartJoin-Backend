@@ -26,12 +26,14 @@ final class CommissionAvailabilityRepository extends CustomBaseRepository implem
     public function pendingForOrder(int $tenantId, int $orderId): array
     {
         return DB::table('order_item_commissions')->where('tenant_id', $tenantId)->where('order_id', $orderId)
-            ->whereIn('status', [CommissionStatus::PENDING->value, CommissionStatus::REVERSED->value])->whereNull('available_at')->whereNull('settled_at')->get(['id', 'vendor_id', 'order_item_id'])->all();
+            ->whereIn('status', [CommissionStatus::PENDING->value, CommissionStatus::REVERSED->value])->whereNull('available_at')->whereNull('settled_at')
+            ->get(['id', 'vendor_id', 'order_item_id', 'base_components', 'funding_recorded_at'])->all();
     }
 
     public function pendingPage(int $afterId, int $limit): array
     {
         return DB::table('order_item_commissions')->whereIn('status', [CommissionStatus::PENDING->value, CommissionStatus::REVERSED->value])->whereNull('available_at')->whereNull('settled_at')
+            ->where(fn ($query) => $query->whereNull('base_components->coupon_funding_review_required')->orWhereNull('funding_recorded_at'))
             ->where('id', '>', $afterId)->orderBy('id')->limit($limit)->get(['id', 'tenant_id', 'order_id'])->all();
     }
 
@@ -39,7 +41,16 @@ final class CommissionAvailabilityRepository extends CustomBaseRepository implem
     {
         return DB::table('order_item_commissions')->where('tenant_id', $tenantId)->where('order_id', $orderId)->where('vendor_id', $vendorId)
             ->whereIn('status', [CommissionStatus::PENDING->value, CommissionStatus::REVERSED->value])->whereNull('available_at')->whereNull('settled_at')
+            ->whereNull('base_components->coupon_funding_review_required')
             ->where('created_at', '<=', $availableAt)
             ->update(['status' => DB::raw('CASE WHEN status = '.CommissionStatus::REVERSED->value.' THEN '.CommissionStatus::REVERSED->value.' ELSE '.CommissionStatus::AVAILABLE->value.' END'), 'available_at' => $availableAt, 'funding_occurred_at' => $fundedAt, 'funding_recorded_at' => $recordedAt]);
+    }
+
+    public function retainCouponReviewProof(int $tenantId, int $orderId, int $vendorId, string $fundedAt, string $recordedAt): void
+    {
+        DB::table('order_item_commissions')->where('tenant_id', $tenantId)->where('order_id', $orderId)->where('vendor_id', $vendorId)
+            ->where('status', CommissionStatus::PENDING->value)->whereNull('available_at')->whereNull('settled_at')
+            ->where('base_components->coupon_funding_review_required', true)->whereNull('funding_recorded_at')
+            ->update(['funding_occurred_at' => $fundedAt, 'funding_recorded_at' => $recordedAt]);
     }
 }

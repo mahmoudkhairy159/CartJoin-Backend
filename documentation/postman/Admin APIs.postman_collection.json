@@ -6901,7 +6901,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"status\": \"2\",\n  \"name\": {\n    \"en\": \"\",\n    \"ar\": \"\"\n  },\n  \"description\": {\n    \"en\": \"\"\n  },\n  \"slug\": {\n    \"en\": \"\"\n  },\n  \"starts_at\": \"\",\n  \"ends_at\": \"\"\n}",
+              "raw": "{\n  \"en\": {\n    \"name\": \"\",\n    \"description\": \"\",\n    \"slug\": \"\"\n  },\n  \"ar\": {\n    \"name\": \"\"\n  },\n  \"starts_at\": \"\",\n  \"ends_at\": \"\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -6926,9 +6926,52 @@
               ]
             }
           }
+        },
+        {
+          "name": "Moderate Flash Sale",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"action\": \"cancel\",\n  \"reason\": \"Campaign stopped for review\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{adminUrl}}/v1/flash-sales/:id/moderate",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "flash-sales",
+                ":id",
+                "moderate"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "1"
+                }
+              ]
+            }
+          }
         }
       ],
-      "description": "Cross-tenant read + status moderation only (no create/destroy on the admin surface). UpdateFlashSaleRequest: status ∈ FlashSaleStatus (1=draft, 2=active, 3=ended, 4=cancelled), starts_at/ends_at nullable dates (ends > starts), name/description/slug are translatable arrays keyed by locale. image is multipart (jpeg/png/webp, max 5MB). Permissions: flash-sales.show, flash-sales.update. Flash sale PRODUCT items have NO admin surface — they are tenant-managed."
+      "description": "Cross-tenant listing and metadata updates use flash-sales.show and flash-sales.update. Stopping a campaign requires flash-sales.moderate and a reason. Existing allocations remain eligible for settlement."
     },
     {
       "name": "Banners (cross-tenant moderation)",
@@ -7446,7 +7489,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"en.name\": \"\",\n  \"ar.name\": \"\",\n  \"tenant_id\": \"1\",\n  \"code\": \"SUMMER10\",\n  \"type\": \"fixed\",\n  \"value\": \"25.00\",\n  \"is_active\": \"1\",\n  \"is_stackable\": \"0\",\n  \"first_order_only\": \"0\",\n  \"starts_at\": \"\",\n  \"ends_at\": \"\",\n  \"product_ids\": [],\n  \"category_ids\": []\n}",
+              "raw": "{\n  \"en.name\": \"\",\n  \"ar.name\": \"\",\n  \"currency_id\": null,\n  \"code\": \"SUMMER10\",\n  \"type\": \"fixed\",\n  \"value\": \"25.00\",\n  \"is_active\": \"1\",\n  \"is_stackable\": \"0\",\n  \"first_order_only\": \"0\",\n  \"starts_at\": \"\",\n  \"ends_at\": \"\",\n  \"product_ids\": [],\n  \"category_ids\": []\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -7639,7 +7682,7 @@
           }
         }
       ],
-      "description": "Cross-tenant coupon management (REQ-042-001/007). The admin guard is unscoped, so tenant_id IS\nbody-sourced here: required on create, optional on update (reassigns the coupon — product/category\nrestrictions are then validated against that tenant).\n\nGuard admin-api. Permissions: coupons.show (index/show), coupons.create, coupons.update,\ncoupons.destroy, coupons.redemptions.show, coupons.export.\n\ntype is a STRING enum (CouponType): percentage | fixed | free_shipping — documented exception to\nthe int-backed convention, matching the coupons.type column. value: required numeric min 0, and\n<= 100 when type=percentage (422 otherwise). code: max 64, regex ^[A-Za-z0-9_-]+$, uppercased\nserver-side, unique per tenant. {locale}.name required per supported locale (en, ar).\nis_active (required) / is_stackable / first_order_only: in:0,1. starts_at/ends_at nullable dates\n(ends after starts). usage_limit_global/usage_limit_per_user: integer min 1.\nmin_order_amount/max_discount_amount: nullable numeric min 0.\n\nList filters (camelCase, whitelisted in CouponController): search (code/name/slug), tenantId,\ntype, isActive, active (is_active=1 AND window live now), firstOrderOnly, valueRange[min,max],\ndateRange[from,to]; per_page default 10. Export accepts the same set PLUS expired (window closed)\nand streams an xlsx (throttled 10/min), returning a 400 JSON envelope when the set is empty.\n\nDELETE is refused 422 when the coupon has any redemptions (financial history). Redemption status:\npending | confirmed | released (string enum; released does not count against usage caps)."
+      "description": "Cross-tenant coupon management (REQ-042-001/007). The admin guard is unscoped, so tenant_id IS\nbody-sourced on create. An existing coupon keeps its original tenant and restrictions stay store-scoped.\n\nGuard admin-api. Permissions: coupons.show (index/show), coupons.create, coupons.update,\ncoupons.destroy, coupons.redemptions.show, coupons.export.\n\ntype is a STRING enum (CouponType): percentage | fixed | free_shipping — documented exception to\nthe int-backed convention, matching the coupons.type column. value: required numeric min 0, and\n<= 100 when type=percentage (422 otherwise). code: max 64, regex ^[A-Za-z0-9_-]+$, uppercased\nserver-side, unique per tenant. {locale}.name required per supported locale (en, ar).\nis_active (required) / is_stackable / first_order_only: in:0,1. starts_at/ends_at nullable dates\n(ends after starts). usage_limit_global/usage_limit_per_user: integer min 1.\nmin_order_amount/max_discount_amount: nullable numeric min 0.\n\nList filters (camelCase, whitelisted in CouponController): search (code/name/slug), tenantId,\ntype, isActive, active (is_active=1 AND window live now), firstOrderOnly, valueRange[min,max],\ndateRange[from,to]; per_page default 10. Export accepts the same set PLUS expired (window closed)\nand streams an xlsx (throttled 10/min), returning a 400 JSON envelope when the set is empty.\n\nDELETE is refused 422 when the coupon has any redemptions (financial history). Redemption status:\npending | confirmed | released (string enum; released does not count against usage caps)."
     },
     {
       "name": "Reviews (cross-tenant oversight)",

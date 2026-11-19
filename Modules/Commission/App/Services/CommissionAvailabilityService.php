@@ -23,23 +23,39 @@ final readonly class CommissionAvailabilityService implements CommissionAvailabi
     public function refreshOrder(int $tenantId, int $orderId): int
     {
         abort_unless($tenantId > 0 && $orderId > 0 && ($this->context->id() === null || $this->context->id() === $tenantId), 404);
-        if (! $this->repository->available() || $this->repository->pendingForOrder($tenantId, $orderId) === []) {
+        if (! $this->repository->available()) {
+            return 0;
+        }
+        $pending = $this->repository->pendingForOrder($tenantId, $orderId);
+        if ($pending === []) {
             return 0;
         }
         $asOf = CarbonImmutable::now('UTC');
-        $funding = $this->funding->forOrders($tenantId, [$orderId], $asOf)[$orderId] ?? null;
-        if (($funding['state'] ?? null) !== 'observed' || ! isset($funding['occurred_at'], $funding['recorded_at'])) {
-            return 0;
-        }
         $order = $this->orders->forOrders($tenantId, [$orderId], $asOf)[$orderId] ?? null;
         if ($order === null || ($order['is_test'] ?? true) || ($order['provenance_known'] ?? false) !== true
             || ($order['coverage']['owner_proven'] ?? false) !== true || ($order['coverage']['placement_proven'] ?? false) !== true
             || ! is_int($order['vendor_id'] ?? null) || $order['vendor_id'] < 1) {
             return 0;
         }
+        $funding = $this->funding->forOrders($tenantId, [$orderId], $asOf)[$orderId] ?? null;
+        $observed = ($funding['state'] ?? null) === 'observed' && isset($funding['occurred_at'], $funding['recorded_at']);
+        $requiresReview = collect($pending)->contains(fn ($row) => (int) $row->vendor_id === $order['vendor_id']
+            && $row->funding_recorded_at === null && $this->couponFundingNeedsReview($row));
+        if ($requiresReview && ($funding['state'] ?? null) !== 'test') {
+            $proof = $observed ? $funding : $this->funding->zeroChargeCouponProof($tenantId, $orderId, $asOf);
+            if ($proof !== null) {
+                $this->repository->retainCouponReviewProof($tenantId, $orderId, $order['vendor_id'],
+                    CarbonImmutable::parse($proof['occurred_at'], 'UTC')->format('Y-m-d H:i:s.u'),
+                    CarbonImmutable::parse($proof['recorded_at'], 'UTC')->format('Y-m-d H:i:s.u'));
+            }
+        }
+        if (! $observed) {
+            return 0;
+        }
 
         return DB::transaction(function () use ($tenantId, $orderId, $order, $funding): int {
-            $items = array_map(fn ($row) => (int) $row->order_item_id, array_filter($this->repository->pendingForOrder($tenantId, $orderId), fn ($row) => (int) $row->vendor_id === $order['vendor_id']));
+            $items = array_map(fn ($row) => (int) $row->order_item_id, array_filter($this->repository->pendingForOrder($tenantId, $orderId),
+                fn ($row) => (int) $row->vendor_id === $order['vendor_id'] && ! $this->couponFundingNeedsReview($row)));
             foreach (array_chunk(array_values(array_unique($items)), 200) as $chunk) {
                 $this->refunds->replayForOrderItems($tenantId, $chunk);
             }
@@ -47,6 +63,13 @@ final readonly class CommissionAvailabilityService implements CommissionAvailabi
             return $this->repository->promote($tenantId, $orderId, $order['vendor_id'], CarbonImmutable::now('UTC')->format('Y-m-d H:i:s.u'),
                 CarbonImmutable::parse($funding['occurred_at'], 'UTC')->format('Y-m-d H:i:s.u'), CarbonImmutable::parse($funding['recorded_at'], 'UTC')->format('Y-m-d H:i:s.u'));
         });
+    }
+
+    private function couponFundingNeedsReview(object $row): bool
+    {
+        $components = json_decode((string) ($row->base_components ?? '{}'), true, 512, JSON_THROW_ON_ERROR);
+
+        return ($components['coupon_funding_review_required'] ?? false) === true;
     }
 
     public function repair(): int

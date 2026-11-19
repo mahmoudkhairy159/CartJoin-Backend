@@ -110,7 +110,9 @@ class CheckoutControllerTest extends TestCase
     {
         $cart = $this->seedCart();
         $this->bindInventoryMock();
+        $offerPolicy = app(EntitlementServiceInterface::class);
         $entitlements = $this->mock(EntitlementServiceInterface::class);
+        $entitlements->shouldReceive('scopeVendorOffers')->andReturnUsing($offerPolicy->scopeVendorOffers(...));
         $entitlements->shouldReceive('canStartSales')->with((int) $this->tenant->id)->once()->andReturnTrue();
 
         $initiator = $this->createMock(PaymentInitiatorInterface::class);
@@ -276,6 +278,7 @@ class CheckoutControllerTest extends TestCase
             'is_active' => true,
         ]);
 
+        $variant->update(['price' => '10.00']);
         $cart = Cart::create([
             'tenant_id' => $this->tenant->id,
             'user_id' => $this->user->id,

@@ -6,13 +6,19 @@ namespace Modules\FlashSale\Tests\Feature;
 
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
+use Modules\Currency\App\Models\Currency;
 use Modules\FlashSale\App\Contracts\FlashSaleProductServiceInterface;
 use Modules\FlashSale\App\DTOs\FlashSalePrice;
 use Modules\FlashSale\App\Enums\FlashSaleStatus;
+use Modules\FlashSale\App\Listeners\IncrementFlashSaleSoldCount;
 use Modules\FlashSale\App\Models\FlashSale;
 use Modules\FlashSale\App\Models\FlashSaleProduct;
 use Modules\FlashSale\App\Models\FlashSaleTranslation;
 use Modules\FlashSale\App\Services\FlashSalePriceResolver;
+use Modules\Order\App\Events\OrderConfirmed;
+use Modules\Order\App\Models\Order;
+use Modules\Product\App\Enums\ProductStatus;
+use Modules\Product\App\Models\Product;
 use Modules\Tenant\App\Models\Tenant;
 use Tests\TestCase;
 
@@ -60,6 +66,7 @@ class FlashSaleStockCapTest extends TestCase
             'status' => $status,
             'starts_at' => $startsAt,
             'ends_at' => $endsAt,
+            'published_at' => $startsAt,
         ]);
 
         FlashSaleTranslation::create([
@@ -75,11 +82,15 @@ class FlashSaleStockCapTest extends TestCase
 
     private function createProductVariant(int $tenantId, int $variantId): void
     {
-        // Insert a minimal row into product_variants for FK validation.
+        $product = Product::factory()->create([
+            'tenant_id' => $tenantId,
+            'status' => ProductStatus::ACTIVE,
+            'published_at' => now()->subDay(),
+        ]);
         DB::table('product_variants')->insert([
             'id' => $variantId,
             'tenant_id' => $tenantId,
-            'product_id' => 1,
+            'product_id' => $product->id,
             'sku' => "VARIANT-{$variantId}",
             'price' => 100.00,
             'is_active' => 1,
@@ -111,12 +122,16 @@ class FlashSaleStockCapTest extends TestCase
     {
         $sale = $this->createFlashSale($this->tenant->id);
         $enrolled = $this->enrollVariant($sale, 700, 42.50);
-        $order = \Modules\Order\App\Models\Order::factory()->create(['tenant_id' => $this->tenant->id]);
+        $order = Order::factory()->create([
+            'tenant_id' => $this->tenant->id,
+            'user_id' => null,
+            'currency_id' => Currency::factory()->create()->id,
+        ]);
         $fields = ['tenant_id' => $this->tenant->id, 'variant_id' => 700, 'product_name' => 'Example', 'quantity' => 2, 'unit_price' => '42.50'];
         $order->items()->create($fields);
         $order->items()->create($fields + ['flash_sale_product_id' => $enrolled->id]);
-        $event = new \Modules\Order\App\Events\OrderConfirmed($order);
-        $listener = app(\Modules\FlashSale\App\Listeners\IncrementFlashSaleSoldCount::class);
+        $event = new OrderConfirmed($order);
+        $listener = app(IncrementFlashSaleSoldCount::class);
         $listener->handle($event);
         $listener->handle($event);
         $this->assertSame(2, (int) $enrolled->fresh()->sold_count);
@@ -146,6 +161,57 @@ class FlashSaleStockCapTest extends TestCase
         // Second increment fails — cap reached.
         $this->assertFalse($this->productService->incrementSoldCount((int) $this->tenant->id, (int) $product->id, 1));
         $this->assertEquals(1, $product->fresh()->sold_count); // unchanged
+    }
+
+    public function test_increment_cannot_update_another_enrollment_even_when_target_is_ineligible(): void
+    {
+        $otherTenant = Tenant::create([
+            'code' => 'FSCAP_OTHER',
+            'email' => 'fscap-other@example.test',
+            'phone' => '+8000000102',
+            'is_active' => 1,
+        ]);
+        $sale = $this->createFlashSale($this->tenant->id);
+        $target = $this->enrollVariant($sale, 180, 50.00, stockLimit: 1);
+        $sibling = $this->enrollVariant($sale, 181, 50.00, stockLimit: 4);
+        $other = $this->enrollVariant($this->createFlashSale($otherTenant->id), 182, 50.00, stockLimit: 4);
+
+        $this->assertTrue($this->productService->incrementSoldCount($this->tenant->id, $target->id, 1));
+        $this->assertFalse($this->productService->incrementSoldCount($this->tenant->id, $target->id, 1));
+        $this->assertFalse($this->productService->incrementSoldCount($this->tenant->id, $other->id, 1));
+
+        $sibling->update(['is_active' => 0]);
+        $this->assertFalse($this->productService->incrementSoldCount($this->tenant->id, $sibling->id, 1));
+        $this->assertSame(1, (int) $target->fresh()->sold_count);
+        $this->assertSame(0, (int) $sibling->fresh()->sold_count);
+        $this->assertSame(0, (int) $other->fresh()->sold_count);
+    }
+
+    public function test_reconciliation_requires_review_and_does_not_double_count_legacy_lines(): void
+    {
+        $sale = $this->createFlashSale($this->tenant->id);
+        $offer = $this->enrollVariant($sale, 183, 50.00, stockLimit: 8);
+        $offer->update(['sold_count' => 6]);
+        $order = Order::factory()->create([
+            'tenant_id' => $this->tenant->id,
+            'user_id' => null,
+            'currency_id' => Currency::factory()->create()->id,
+        ]);
+        $item = $order->items()->create(['tenant_id' => $this->tenant->id, 'variant_id' => 183, 'product_name' => 'Example',
+            'quantity' => 2, 'unit_price' => '50.00', 'flash_sale_product_id' => $offer->id]);
+        $order->statusHistory()->create(['tenant_id' => $this->tenant->id, 'to_status' => 'confirmed', 'created_at' => now()]);
+        $options = ['tenant' => (string) $this->tenant->id, '--enrollment' => (string) $offer->id];
+
+        $this->artisan('flash-sales:reconcile', $options)->assertSuccessful();
+        $this->assertSame(6, (int) $offer->fresh()->sold_count);
+        $this->assertNull($item->fresh()->flash_sale_counted_at);
+        $this->artisan('flash-sales:reconcile', $options + ['--apply' => true, '--expect' => '5'])->assertFailed();
+        $this->artisan('flash-sales:reconcile', $options + ['--apply' => true, '--expect' => '6'])->assertSuccessful();
+        $this->assertSame(2, (int) $offer->fresh()->sold_count);
+        $this->assertNotNull($item->fresh()->flash_sale_counted_at);
+
+        app(IncrementFlashSaleSoldCount::class)->handle(new OrderConfirmed($order));
+        $this->assertSame(2, (int) $offer->fresh()->sold_count);
     }
 
     public function test_increment_allows_unlimited_when_stock_limit_null(): void

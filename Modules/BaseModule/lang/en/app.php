@@ -9,7 +9,7 @@ return [
     | Validation
     |--------------------------------------------------------------------------
     */
-    'validation-error-message' => 'Validation Error, Please check your input',
+    'validation-error-message' => 'Check the information you entered and try again',
 
     /*
     |--------------------------------------------------------------------------
@@ -57,10 +57,10 @@ return [
     'logout-successfully' => 'Logged out successfully',
     'password-reset-successfully' => 'Password reset successfully',
     'password-changed-successfully' => 'Password changed successfully',
-    'otp-sent-successfully' => 'OTP code sent successfully',
-    'otp-verified-successfully' => 'OTP code verified successfully',
-    'invalid-otp' => 'Invalid OTP code',
-    'expired-otp' => 'OTP code has expired',
+    'otp-sent-successfully' => 'Verification code sent',
+    'otp-verified-successfully' => 'Verification code accepted',
+    'invalid-otp' => 'Invalid verification code',
+    'expired-otp' => 'The verification code expired',
     'token-refreshed-successfully' => 'Token refreshed successfully',
 
     /*
@@ -72,7 +72,7 @@ return [
     'not-found' => 'Not found',
     'route-not-found' => 'Route not found',
     'unauthorized' => 'Unauthorized',
-    'unauthenticated' => 'Unauthenticated',
+    'unauthenticated' => 'Sign in to continue',
     'forbidden' => 'Forbidden',
     'too-many-requests' => 'Too many requests',
 

@@ -110,6 +110,31 @@ final readonly class MerchantFundingService implements MerchantFundingEvidenceIn
         return $result;
     }
 
+    public function zeroChargeCouponProof(int $tenantId, int $orderId, CarbonImmutable $knowledgeAsOf): ?array
+    {
+        $this->scope($tenantId);
+        abort_unless($orderId > 0, 422);
+        $proof = $this->source->zeroChargeCouponProof($tenantId, $orderId);
+        if ($proof === null) {
+            return null;
+        }
+        $paidAt = CarbonImmutable::parse($proof->paid_at, 'UTC');
+        $settledAt = CarbonImmutable::parse($proof->settled_at, 'UTC');
+        $confirmedAt = CarbonImmutable::parse($proof->confirmed_at, 'UTC');
+        $paymentRecordedAt = CarbonImmutable::parse($proof->captured_observed_at, 'UTC');
+        $orderRecordedAt = CarbonImmutable::parse($proof->observed_at, 'UTC');
+        if ($paidAt->gt($paymentRecordedAt) || $settledAt->gt($orderRecordedAt)) {
+            return null;
+        }
+        $occurredAt = max($paidAt, $settledAt, $confirmedAt);
+        $recordedAt = max($paymentRecordedAt, $orderRecordedAt, $confirmedAt);
+        if ($recordedAt->gt($knowledgeAsOf)) {
+            return null;
+        }
+
+        return ['occurred_at' => $occurredAt->format('Y-m-d H:i:s.u'), 'recorded_at' => $recordedAt->format('Y-m-d H:i:s.u')];
+    }
+
     private function scope(int $tenantId): void
     {
         abort_unless($tenantId > 0 && ($this->context->id() === null || $this->context->id() === $tenantId), 404);

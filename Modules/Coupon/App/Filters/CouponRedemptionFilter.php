@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Modules\Coupon\App\Filters;
 
 use EloquentFilter\ModelFilter;
+use Illuminate\Database\Query\Builder;
 
 class CouponRedemptionFilter extends ModelFilter
 {
@@ -35,7 +36,20 @@ class CouponRedemptionFilter extends ModelFilter
 
     public function orderId($id): static
     {
-        return $this->where('order_id', $id);
+        return $this->where(fn ($query) => $query->where('order_id', $id)
+            ->orWhereExists(fn (Builder $orders) => $orders->selectRaw('1')->from('orders')
+                ->where('orders.id', $id)
+                ->whereColumn('orders.tenant_id', 'coupon_redemptions.tenant_id')
+                ->whereColumn('orders.invoice_id', 'coupon_redemptions.invoice_id')));
+    }
+
+    public function invoiceId($id): static
+    {
+        return $this->where(fn ($query) => $query->where('invoice_id', $id)
+            ->orWhereExists(fn (Builder $orders) => $orders->selectRaw('1')->from('orders')
+                ->where('orders.invoice_id', $id)
+                ->whereColumn('orders.tenant_id', 'coupon_redemptions.tenant_id')
+                ->whereColumn('orders.id', 'coupon_redemptions.order_id')));
     }
 
     public function status($status): static

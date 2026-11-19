@@ -9,7 +9,7 @@ return [
         'export' => 'تصدير الضرائب',
         'create' => 'إنشاء ضريبة',
         'update' => 'تحديث ضريبة',
-        'destroy' => 'تدمير ضريبة',
+        'destroy' => 'حذف ضريبة',
         'created-successfully' => 'تم إنشاء الضريبة بنجاح',
         'updated-successfully' => 'تم تحديث الضريبة بنجاح',
         'deleted-successfully' => 'تم حذف الضريبة بنجاح',

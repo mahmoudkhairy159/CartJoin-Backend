@@ -18,6 +18,7 @@ use Modules\BaseModule\App\Services\BaseService;
 use Modules\Coupon\App\Contracts\CouponRedemptionServiceInterface;
 use Modules\Coupon\App\Enums\CouponRedemptionStatus;
 use Modules\Coupon\App\Models\CouponRedemption;
+use Modules\FlashSale\App\Contracts\FlashSaleAllocationInterface;
 use Modules\GiftCard\App\Contracts\GiftCardServiceInterface;
 use Modules\Inventory\App\Contracts\InventoryServiceInterface;
 use Modules\Inventory\App\Exceptions\InsufficientStockException;
@@ -36,6 +37,7 @@ use Modules\Order\App\Events\OrderDelivered;
 use Modules\Order\App\Events\OrderStatusChanged;
 use Modules\Order\App\Exceptions\InvalidOrderStatusTransitionException;
 use Modules\Order\App\Jobs\NotifyOrderSettlementReview;
+use Modules\Payment\App\Services\FlashSalePaymentState;
 use Modules\Order\App\Models\Order;
 use Modules\Order\App\Models\OrderNote;
 use Modules\Order\App\Repositories\OrderItemRepository;
@@ -105,6 +107,9 @@ class OrderService extends BaseService implements OrderServiceInterface
             $this->guardCancellation($from, $to, $actor);
             if ($to === OrderStatus::CANCELLED && $this->hasPhysicalObligation($order)) {
                 throw new InvalidOrderStatusTransitionException($from, $to, __('order::app.already-dispatched'));
+            }
+            if ($to === OrderStatus::CANCELLED && $this->hasUnresolvedFlashPayment($order)) {
+                throw new InvalidOrderStatusTransitionException($from, $to, __('invoice::app.checkout.flash-payment-pending'));
             }
 
             if ($from === OrderStatus::REFUND_REQUESTED || ($to === OrderStatus::REFUND_REQUESTED && $actor instanceof VendorAdmin)) {
@@ -217,6 +222,16 @@ class OrderService extends BaseService implements OrderServiceInterface
         // after it was loaded — re-read payment_status/refunded_total so
         // the auto-refund decision below is made on current data.
         $order->refresh();
+        $flashInvoice = $this->hasFlashInvoiceAllocations($order);
+
+        if ($this->container->bound(FlashSaleAllocationInterface::class)) {
+            $allocations = $this->container->make(FlashSaleAllocationInterface::class);
+            if (in_array($order->payment_status, [PaymentStatus::PAID, PaymentStatus::PARTIAL_REFUND, PaymentStatus::REFUNDED], true)) {
+                $allocations->captureForOrder((int) $order->tenant_id, (int) $order->id);
+            } else {
+                $allocations->releaseForOrder((int) $order->tenant_id, (int) $order->id);
+            }
+        }
 
         $inventory = $this->resolveInventoryService();
         $reservations = InventoryReservation::query()->where('tenant_id', $order->tenant_id)
@@ -240,6 +255,9 @@ class OrderService extends BaseService implements OrderServiceInterface
         // already released. Covers explicit status-driven cancellations.
         $this->releaseLoyaltyReservation($order, 'order-cancelled:'.$order->id);
         $this->releaseWalletTender($order, 'order-cancelled');
+        if ($flashInvoice) {
+            $this->container->make(FlashSalePaymentState::class)->reconcileUncollectedCod($order);
+        }
 
         // Paid order → automatic refund of whatever has not been refunded
         // yet. Runs after commit (gateway call) and never breaks cancellation.
@@ -327,100 +345,41 @@ class OrderService extends BaseService implements OrderServiceInterface
         });
     }
 
-    /**
-     * Coupon redemption rows for this order (the cart-wide coupon is
-     * redeemed once per checkout, keyed to the first vendor order). Read
-     * directly from the Coupon model — a read-only cross-module port; the
-     * lifecycle transitions themselves go through Coupon's service.
-     *
-     * @return Collection<int, CouponRedemption>
-     */
-    protected function couponRedemptionsFor(Order $order): Collection
-    {
-        if (! class_exists(CouponRedemption::class)) {
-            return collect();
-        }
-
-        return CouponRedemption::where('tenant_id', $order->tenant_id)
-            ->where('order_id', $order->id)
-            ->get();
-    }
-
-    /**
-     * Payment succeeded — make the coupon usage permanent. Idempotent: only
-     * `pending` rows transition.
-     */
     protected function confirmCouponRedemptions(Order $order): void
     {
-        if (! interface_exists(CouponRedemptionServiceInterface::class)) {
+        // Invoice payment settles the coupon for the whole checkout.
+        if ($order->invoice_id !== null || ! $this->container->bound(CouponRedemptionServiceInterface::class)) {
             return;
         }
 
-        try {
-            $redemptions = $this->couponRedemptionsFor($order);
-            if ($redemptions->isEmpty()) {
-                return;
-            }
-
-            $service = $this->container->make(CouponRedemptionServiceInterface::class);
-
-            foreach ($redemptions as $redemption) {
-                if ($redemption->status === CouponRedemptionStatus::PENDING->value) {
-                    $service->confirm($redemption);
-                }
-            }
-        } catch (BindingResolutionException) {
-            // Coupon module disabled — confirmation remains available.
-        } catch (\Throwable $e) {
-            Log::error('Coupon redemption confirmation failed.', [
-                'order_id' => $order->id,
-                'exception' => $e->getMessage(),
-            ]);
+        $service = $this->container->make(CouponRedemptionServiceInterface::class);
+        foreach ($this->pendingOrderCouponRedemptions($order) as $redemption) {
+            $service->confirm($redemption);
         }
     }
 
-    /**
-     * Payment failed / order cancelled — give the coupon's usage slot back.
-     * Idempotent: already-released rows are skipped.
-     */
     protected function releaseCouponRedemptions(Order $order): void
     {
-        if (! interface_exists(CouponRedemptionServiceInterface::class)) {
+        // Invoice cancellation evaluates all children after their commits.
+        if ($order->invoice_id !== null
+            || ! $this->container->bound(CouponRedemptionServiceInterface::class)
+            || in_array($order->payment_status, [PaymentStatus::PAID, PaymentStatus::PARTIAL_REFUND, PaymentStatus::REFUNDED], true)) {
             return;
         }
 
-        try {
-            $redemptions = $this->couponRedemptionsFor($order);
-            if ($redemptions->isEmpty()) {
-                return;
-            }
-
-            // The cart-wide coupon is keyed to the first vendor order of the
-            // checkout. Its usage slot is only given back once no sibling
-            // order on the same invoice still benefits from the discount.
-            if ($order->invoice_id !== null
-                && Order::where('invoice_id', $order->invoice_id)
-                    ->where('id', '!=', $order->id)
-                    ->where('status', '!=', OrderStatusCode::CANCELLED->value)
-                    ->exists()) {
-                return;
-            }
-
-            $service = $this->container->make(CouponRedemptionServiceInterface::class);
-
-            foreach ($redemptions as $redemption) {
-                if ($redemption->status !== CouponRedemptionStatus::RELEASED->value) {
-                    $service->release($redemption);
-                }
-            }
-        } catch (BindingResolutionException) {
-            // Coupon module disabled — cancellation remains available.
-        } catch (\Throwable $e) {
-            Log::error('Coupon redemption release failed.', [
-                'order_id' => $order->id,
-                'exception' => $e->getMessage(),
-            ]);
+        $service = $this->container->make(CouponRedemptionServiceInterface::class);
+        foreach ($this->pendingOrderCouponRedemptions($order) as $redemption) {
+            $service->release($redemption);
         }
+    }
+
+    /** @return Collection<int, CouponRedemption> */
+    private function pendingOrderCouponRedemptions(Order $order): Collection
+    {
+        return CouponRedemption::query()->where('tenant_id', $order->tenant_id)
+            ->where('order_id', $order->id)->whereNull('invoice_id')
+            ->where('status', CouponRedemptionStatus::PENDING->value)
+            ->orderBy('coupon_id')->orderBy('id')->get();
     }
 
     // ---------------------------------------------------------------------
@@ -609,6 +568,10 @@ class OrderService extends BaseService implements OrderServiceInterface
         }
         $this->confirmInventory($order);
         $this->commitInternalTenders($order);
+        if ($this->container->bound(FlashSaleAllocationInterface::class)) {
+            $this->container->make(FlashSaleAllocationInterface::class)->captureForOrder((int) $order->tenant_id, (int) $order->id);
+        }
+        $this->confirmCouponRedemptions($order);
         $order->forceFill([
             'settlement_completed_at' => now(),
             'settlement_review_at' => null,
@@ -725,7 +688,6 @@ class OrderService extends BaseService implements OrderServiceInterface
                 (int) $order->id, 'order-confirmed:'.$order->id, (string) $order->gift_card_total);
         }
         $this->consumeLoyaltyReservation($order);
-        $this->confirmCouponRedemptions($order);
         $order->forceFill(['internal_tenders_committed_at' => now()])->save();
     }
 
@@ -748,7 +710,32 @@ class OrderService extends BaseService implements OrderServiceInterface
             return false;
         }
 
-        return ! $this->hasPhysicalObligation($order);
+        return ! $this->hasPhysicalObligation($order) && ! $this->hasUnresolvedFlashPayment($order);
+    }
+
+    private function hasUnresolvedFlashPayment(Order $order): bool
+    {
+        if (! $this->hasFlashInvoiceAllocations($order)) {
+            return false;
+        }
+
+        $state = $this->container->make(FlashSalePaymentState::class);
+
+        return $state->isUnresolved((int) $order->tenant_id, (int) $order->invoice_id)
+            || $state->codTermsAreFrozen((int) $order->tenant_id, (int) $order->invoice_id);
+    }
+
+    private function hasFlashInvoiceAllocations(Order $order): bool
+    {
+        if ($order->invoice_id === null || ! $this->container->bound(FlashSaleAllocationInterface::class)) {
+            return false;
+        }
+
+        $tenantId = (int) $order->tenant_id;
+        $orderIds = Order::query()->where('tenant_id', $tenantId)->where('invoice_id', $order->invoice_id)
+            ->pluck('id')->map(fn ($id): int => (int) $id)->all();
+
+        return $this->container->make(FlashSaleAllocationInterface::class)->hasHeldAllocations($tenantId, $orderIds);
     }
 
     private function hasPhysicalObligation(Order $order): bool

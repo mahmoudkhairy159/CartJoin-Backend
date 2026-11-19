@@ -368,8 +368,9 @@ const collection = {
     folder('Flash Sales (cross-tenant moderation)', [
       item('List Flash Sales', req('GET', 'flash-sales', { query: [['search', '', true], ['tenantId', '', true], ['status', '', true], ['dateRange', '', true]] })),
       item('Get Flash Sale', req('GET', 'flash-sales/:id', { v: { id: '1' } })),
-      item('Update Flash Sale', req('PUT', 'flash-sales/:id', { v: { id: '1' }, body: { status: '2', name: { en: '', ar: '' }, description: { en: '' }, slug: { en: '' }, starts_at: '', ends_at: '' } }))
-    ], 'Cross-tenant read + status moderation only (no create/destroy on the admin surface). UpdateFlashSaleRequest: status ∈ FlashSaleStatus (1=draft, 2=active, 3=ended, 4=cancelled), starts_at/ends_at nullable dates (ends > starts), name/description/slug are translatable arrays keyed by locale. image is multipart (jpeg/png/webp, max 5MB). Permissions: flash-sales.show, flash-sales.update. Flash sale PRODUCT items have NO admin surface — they are tenant-managed.'),
+      item('Update Flash Sale', req('PUT', 'flash-sales/:id', { v: { id: '1' }, body: { en: { name: '', description: '', slug: '' }, ar: { name: '' }, starts_at: '', ends_at: '' } })),
+      item('Moderate Flash Sale', req('POST', 'flash-sales/:id/moderate', { v: { id: '1' }, body: { action: 'cancel', reason: 'Campaign stopped for review' } }))
+    ], 'Cross-tenant listing and metadata updates use flash-sales.show and flash-sales.update. Stopping a campaign requires flash-sales.moderate and a reason. Existing allocations remain eligible for settlement.'),
     folder('Banners (cross-tenant moderation)', [
       item('List Banners', req('GET', 'banners', { query: [['search', '', true], ['isActive', '', true], ['tenantId', '', true], ['placement', '', true], ['dateRange', '', true]] })),
       item('Get Banner', req('GET', 'banners/:id', { v: { id: '1' } })),
@@ -382,14 +383,13 @@ const collection = {
       item('List Coupons', req('GET', 'coupons', { query: [['search', '', true], ['tenantId', '', true], ['type', '', true], ['isActive', '', true], ['active', '', true], ['firstOrderOnly', '', true], ['valueRange', '', true], ['dateRange', '', true], ['per_page', '10', true]] })),
       item('Create Coupon', req('POST', 'coupons', { body: { 'en.name': '', 'en.description': '', 'ar.name': '', 'ar.description': '', tenant_id: '1', code: 'SUMMER10', type: 'percentage', value: '10.00', min_order_amount: '100.00', max_discount_amount: '50.00', usage_limit_global: 1000, usage_limit_per_user: 1, is_active: '1', is_stackable: '0', first_order_only: '0', starts_at: '2026-08-01', ends_at: '2026-08-31', product_ids: [], category_ids: [] } })),
       item('Show Coupon', req('GET', 'coupons/:id', { v: { id: '1' } })),
-      item('Update Coupon', req('PUT', 'coupons/:id', { v: { id: '1' }, body: { 'en.name': '', 'ar.name': '', tenant_id: '1', code: 'SUMMER10', type: 'fixed', value: '25.00', is_active: '1', is_stackable: '0', first_order_only: '0', starts_at: '', ends_at: '', product_ids: [], category_ids: [] } })),
+      item('Update Coupon', req('PUT', 'coupons/:id', { v: { id: '1' }, body: { 'en.name': '', 'ar.name': '', currency_id: null, code: 'SUMMER10', type: 'fixed', value: '25.00', is_active: '1', is_stackable: '0', first_order_only: '0', starts_at: '', ends_at: '', product_ids: [], category_ids: [] } })),
       item('Delete Coupon', req('DELETE', 'coupons/:id', { v: { id: '1' } })),
       item('Coupon Redemptions', req('GET', 'coupons/:id/redemptions', { v: { id: '1' }, query: [['search', '', true], ['userId', '', true], ['orderId', '', true], ['status', '', true], ['amountRange', '', true], ['dateRange', '', true], ['per_page', '10', true]] })),
       item('Export Coupons', req('GET', 'coupons/export', { query: [['search', '', true], ['tenantId', '', true], ['type', '', true], ['isActive', '', true], ['active', '', true], ['expired', '', true], ['firstOrderOnly', '', true], ['valueRange', '', true], ['dateRange', '', true]] }))
     ], [
       'Cross-tenant coupon management (REQ-042-001/007). The admin guard is unscoped, so tenant_id IS',
-      'body-sourced here: required on create, optional on update (reassigns the coupon — product/category',
-      'restrictions are then validated against that tenant).',
+      'body-sourced on create. An existing coupon keeps its original tenant and restrictions stay store-scoped.',
       '',
       'Guard admin-api. Permissions: coupons.show (index/show), coupons.create, coupons.update,',
       'coupons.destroy, coupons.redemptions.show, coupons.export.',

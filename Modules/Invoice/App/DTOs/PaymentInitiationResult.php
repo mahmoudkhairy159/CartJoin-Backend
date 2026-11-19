@@ -12,5 +12,6 @@ final readonly class PaymentInitiationResult
         public ?string $gatewayReference = null,
         public bool $isTest = false,
         public ?int $paymentId = null,
+        public ?string $proofExpiresAt = null,
     ) {}
 }

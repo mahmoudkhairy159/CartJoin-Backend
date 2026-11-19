@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Modules\Coupon\App\Services;
 
-use Modules\Order\App\Enums\OrderStatusCode;
 use Illuminate\Support\Facades\DB;
 use Modules\Coupon\App\Contracts\CouponPriceResolverInterface;
 use Modules\Coupon\App\DTOs\CouponCartContext;
@@ -17,7 +16,7 @@ use Modules\Coupon\App\Repositories\CouponRedemptionRepository;
 /**
  * REQ-042-002 / REQ-042-003 — the whole coupon rulebook, in one call.
  *
- * Consumers (Pricing's CouponStage, Cart's coupon port) run no eligibility
+ * The shared cart quote and Pricing's standalone CouponStage run no eligibility
  * logic of their own; they get an eligible result with a computed discount
  * or a specific CouponRejectionReason.
  *
@@ -41,7 +40,7 @@ class CouponPriceResolver implements CouponPriceResolverInterface
         //    so each can produce its own reason code.
         $coupon = Coupon::withoutActiveScope()
             ->where('tenant_id', $context->tenantId)
-            ->where('code', $code)
+            ->where('code', strtoupper(trim($code)))
             ->first();
 
         if (! $coupon) {
@@ -84,6 +83,7 @@ class CouponPriceResolver implements CouponPriceResolverInterface
             $used = $this->redemptionRepository->countConsumingForUser(
                 (int) $coupon->id,
                 $context->userId,
+                $context->tenantId,
             );
 
             if ($used >= (int) $coupon->usage_limit_per_user) {
@@ -91,15 +91,37 @@ class CouponPriceResolver implements CouponPriceResolverInterface
             }
         }
 
-        // 6. Minimum order value, against the goods subtotal.
-        if ($coupon->min_order_amount !== null
-            && bccomp($context->subtotal, (string) $coupon->min_order_amount, 2) < 0) {
-            return $reject(CouponRejectionReason::BELOW_MINIMUM_ORDER);
+        if ($coupon->currency_id !== null
+            && ($type === CouponType::FIXED || $coupon->min_order_amount !== null || $coupon->max_discount_amount !== null)
+            && ! $this->currencyMatches($coupon, $context)) {
+            return $reject(CouponRejectionReason::CURRENCY_MISMATCH);
         }
 
-        // 7/8. Product & category restrictions (only when rows exist).
-        if (! $this->passesRestrictions($coupon, $context)) {
+        $eligibleLines = $this->eligibleLines($coupon, $context);
+        if ($eligibleLines === []) {
             return $reject(CouponRejectionReason::PRODUCT_NOT_ELIGIBLE);
+        }
+        if ($eligibleLines !== null && $type !== CouponType::FREE_SHIPPING) {
+            $eligibleLines = array_filter($eligibleLines, static fn (array $line): bool => $line['allows_merchandise_discount'] ?? true);
+            if ($eligibleLines === []) {
+                return $reject(CouponRejectionReason::NOT_STACKABLE);
+            }
+        }
+
+        $subtotal = $context->subtotal;
+        $shipping = $context->shippingTotal;
+        if ($eligibleLines !== null) {
+            $subtotal = '0.00';
+            $shipping = '0.00';
+            foreach ($eligibleLines as $line) {
+                $subtotal = bcadd($subtotal, $line['amount'], 2);
+                $shipping = bcadd($shipping, $line['shipping'], 2);
+            }
+        }
+
+        if ($coupon->min_order_amount !== null
+            && bccomp($subtotal, (string) $coupon->min_order_amount, 2) < 0) {
+            return $reject(CouponRejectionReason::BELOW_MINIMUM_ORDER);
         }
 
         // 9. First-order-only coupons.
@@ -110,7 +132,7 @@ class CouponPriceResolver implements CouponPriceResolverInterface
         // 10. Stacking. Per spec 042 Clarifications a stackable coupon SUMS
         //     with other discounts; a non-stackable one is refused outright
         //     once anything else has already discounted the cart.
-        if (! $isStackable && $context->hasExistingDiscount) {
+        if ($context->promotionSuppressesCoupon || (! $isStackable && $context->hasExistingDiscount)) {
             return $reject(CouponRejectionReason::NOT_STACKABLE);
         }
 
@@ -118,9 +140,10 @@ class CouponPriceResolver implements CouponPriceResolverInterface
             return $reject(CouponRejectionReason::ZERO_DISCOUNT);
         }
 
-        [$discount, $shippingDiscount] = $this->computeDiscount($coupon, $type, $context);
+        [$discount, $shippingDiscount] = $this->computeDiscount($coupon, $type, $subtotal, $shipping);
 
-        if (bccomp($discount, '0.00', 2) === 0 && bccomp($shippingDiscount, '0.00', 2) === 0) {
+        if (bccomp($discount, '0.00', 2) === 0 && bccomp($shippingDiscount, '0.00', 2) === 0
+            && ! ($type === CouponType::FREE_SHIPPING && $context->awaitingShipping)) {
             return $reject(CouponRejectionReason::ZERO_DISCOUNT);
         }
 
@@ -131,6 +154,7 @@ class CouponPriceResolver implements CouponPriceResolverInterface
             discountAmount: $discount,
             shippingDiscountAmount: $shippingDiscount,
             isStackable: $isStackable,
+            eligibleLineIds: $eligibleLines === null ? null : array_keys($eligibleLines),
         );
     }
 
@@ -139,10 +163,8 @@ class CouponPriceResolver implements CouponPriceResolverInterface
      *
      * @return array{0: string, 1: string} [goods discount, shipping discount]
      */
-    private function computeDiscount(Coupon $coupon, CouponType $type, CouponCartContext $context): array
+    private function computeDiscount(Coupon $coupon, CouponType $type, string $subtotal, string $shipping): array
     {
-        $subtotal = $context->subtotal;
-
         $discount = match ($type) {
             // Percentage: value is a percent (10 = 10%). Scale 6 on the
             // factor then scale 2 on the product — the same arithmetic
@@ -168,20 +190,17 @@ class CouponPriceResolver implements CouponPriceResolverInterface
         $discount = $this->min($discount, $subtotal);
 
         $shippingDiscount = $type === CouponType::FREE_SHIPPING
-            ? $this->max($context->shippingTotal, '0.00')
+            ? $this->max($shipping, '0.00')
             : '0.00';
 
         return [$this->max($discount, '0.00'), $shippingDiscount];
     }
 
     /**
-     * Checks 7 and 8: the cart must contain at least one product from
-     * `coupon_products` (if any rows exist) and at least one product from
-     * `coupon_categories` (if any rows exist). Each restriction table is read
-     * with one query for the whole cart — no per-line-item lookups (plan.md's
-     * no-N+1 constraint).
+     * Configured restrictions intersect on each line. Scalar pricing callers
+     * retain the legacy verdict when they do not provide a line breakdown.
      */
-    private function passesRestrictions(Coupon $coupon, CouponCartContext $context): bool
+    private function eligibleLines(Coupon $coupon, CouponCartContext $context): ?array
     {
         $restrictedProductIds = DB::table('coupon_products as cp')
             ->join('coupons as c', 'c.id', '=', 'cp.coupon_id')
@@ -191,11 +210,6 @@ class CouponPriceResolver implements CouponPriceResolverInterface
             ->map(fn ($id) => (int) $id)
             ->all();
 
-        if ($restrictedProductIds !== []
-            && array_intersect($restrictedProductIds, $context->productIds) === []) {
-            return false;
-        }
-
         $restrictedCategoryIds = DB::table('coupon_categories as cc')
             ->join('coupons as c', 'c.id', '=', 'cc.coupon_id')
             ->where('c.tenant_id', $context->tenantId)
@@ -204,18 +218,20 @@ class CouponPriceResolver implements CouponPriceResolverInterface
             ->map(fn ($id) => (int) $id)
             ->all();
 
-        if ($restrictedCategoryIds !== []
-            && array_intersect($restrictedCategoryIds, $context->categoryIds) === []) {
-            return false;
+        if ($context->lines !== null) {
+            return array_filter($context->lines, static fn (array $line): bool =>
+                ($restrictedProductIds === [] || in_array($line['product_id'], $restrictedProductIds, true))
+                && ($restrictedCategoryIds === [] || array_intersect($restrictedCategoryIds, $line['category_ids']) !== []));
         }
 
-        return true;
+        return ($restrictedProductIds === [] || array_intersect($restrictedProductIds, $context->productIds) !== [])
+            && ($restrictedCategoryIds === [] || array_intersect($restrictedCategoryIds, $context->categoryIds) !== [])
+                ? null : [];
     }
 
     /**
      * Check 9: a first-order-only coupon requires the customer to have no
-     * prior non-cancelled order in this tenant. A guest (no user id) has no
-     * order history, so they pass.
+     * prior paid purchase or an in-flight first-order redemption in this store.
      */
     private function isFirstOrder(CouponCartContext $context): bool
     {
@@ -223,11 +239,17 @@ class CouponPriceResolver implements CouponPriceResolverInterface
             return true;
         }
 
-        return ! DB::table('orders')
-            ->where('tenant_id', $context->tenantId)
-            ->where('user_id', $context->userId)
-            ->where('status', '!=', OrderStatusCode::CANCELLED->value)
-            ->exists();
+        return ! $this->redemptionRepository->hasPaidPurchase($context->tenantId, $context->userId)
+            && ! $this->redemptionRepository->hasFirstOrderReservation($context->tenantId, $context->userId);
+    }
+
+    private function currencyMatches(Coupon $coupon, CouponCartContext $context): bool
+    {
+        if ($context->currencyId !== null) {
+            return (int) $coupon->currency_id === $context->currencyId;
+        }
+
+        return $context->currencyCode !== null && $coupon->currency?->code === $context->currencyCode;
     }
 
     private function min(string $a, string $b): string

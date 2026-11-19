@@ -4,28 +4,28 @@ declare(strict_types=1);
 
 return [
     'customer_created' => [
-        'title' => 'تم إنشاء العميل',
-        'message' => 'تم إنشاء العميل :customer_name.',
+        'title' => 'تم إنشاء حساب عميل',
+        'message' => 'تم إنشاء حساب العميل :customer_name.',
     ],
     'customer_updated' => [
         'title' => 'تم تحديث العميل',
         'message' => 'تم تحديث العميل :customer_name.',
     ],
     'customer_activated' => [
-        'title' => 'تم تفعيل العميل',
-        'message' => 'تم تفعيل العميل :customer_name.',
+        'title' => 'تم تفعيل حساب العميل',
+        'message' => 'تم تفعيل حساب العميل :customer_name.',
     ],
     'customer_deactivated' => [
-        'title' => 'تم إيقاف العميل',
-        'message' => 'تم إيقاف العميل :customer_name.',
+        'title' => 'تم تعطيل حساب العميل',
+        'message' => 'تم تعطيل حساب العميل :customer_name.',
     ],
     'tenant_created' => [
-        'title' => 'تم إنشاء المستأجر',
-        'message' => 'تم إنشاء المستأجر :tenant_name.',
+        'title' => 'تم إنشاء المتجر',
+        'message' => 'تم إنشاء المتجر :tenant_name.',
     ],
     'tenant_updated' => [
-        'title' => 'تم تحديث المستأجر',
-        'message' => 'تم تحديث المستأجر :tenant_name.',
+        'title' => 'تم تحديث المتجر',
+        'message' => 'تم تحديث المتجر :tenant_name.',
     ],
     'payment_received' => [
         'title' => 'تم استلام الدفع',

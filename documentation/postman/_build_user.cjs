@@ -178,8 +178,13 @@ const collection = {
       item('Get Variant Price Quote', req('GET', 'products/:variant/price-quote', { v: { variant: '1' }, query: [['quantity', '1', false], ['coupon_code', '', true]] }))
     ], 'Public, tenant-scoped display/cart quote preview for a single variant. Tenant resolved via auth guard OR X-Tenant-ID header for guests. Only quantity and coupon_code are trusted client inputs. Guests (or authenticated users without a coupon) get the display quote (base + price-list + flash sale, no tax/coupon). Authenticated users WITH a coupon_code get the full cart quote (6-stage pipeline incl. tax + coupon). Unpublished / wrong-tenant variant → 404.'),
     folder('Flash Sales (storefront)', [
-      item('Active Flash Sales', req('GET', 'flash-sales/active'))
-    ], 'Storefront read of the tenant\'s currently ACTIVE flash sales (with their discounted variants). Scoped to the authenticated user\'s tenant_id (resolved from auth, never the body). Cross-tenant or inactive access returns 404, never 403.'),
+      item('Active Flash Sales', req('GET', 'flash-sales/active')),
+      item('Upcoming Flash Sales', req('GET', 'flash-sales/upcoming')),
+      item('Read Flash Sale', req('GET', 'flash-sales/:slug', { v: { slug: 'weekend-flash-sale' } })),
+      item('Read Launch Reminder', req('GET', 'flash-sales/:id/reminder', { v: { id: '1' } })),
+      item('Subscribe to Launch Reminder', req('PUT', 'flash-sales/:id/reminder', { v: { id: '1' } })),
+      item('Unsubscribe from Launch Reminder', req('DELETE', 'flash-sales/:id/reminder', { v: { id: '1' } }))
+    ], 'Public campaign reads use the resolved storefront tenant and return the exact offer variant. Launch reminders require an authenticated customer account in that tenant.'),
     folder('Banners (storefront)', [
       item('Banners by Placement', req('GET', 'banners/:placement', { v: { placement: 'homepage_hero' } }))
     ], 'Storefront read of active banners for a single placement on the authenticated tenant. placement is the BannerPlacement machine key (homepage_hero, homepage_promo, category_top, product_page_side, popup, sidebar_sticky). Scoped to the authenticated user\'s tenant_id (resolved from auth, never the body). Returns only banners where is_active=1 and (starts_at/ends_at are null or current time falls within the window).'),
@@ -225,8 +230,8 @@ const collection = {
       'loyalty-apply throttles. Rejections surface as 422 with a machine-readable reason.'
     ].join('\n')),
     folder('Coupons', [
-      item('Validate Coupon for Cart', req('POST', 'coupons/apply', { body: { code: 'SUMMER10', subtotal: '250.00', shipping_total: '30.00', product_ids: ['1', '2'], category_ids: ['1'], has_existing_discount: false } }))
-    ], 'Authenticated (auth:user-api, throttled 20/min — a code check is an oracle for guessing valid codes). Read-only "will this code work on my cart?" evaluation: it validates and quotes, it never redeems; redemption happens at order placement and is ALWAYS re-validated there — a quote is never trusted as authorization to discount. ApplyCouponRequest {code (required, max 64, trimmed + uppercased server-side), subtotal (required, numeric >= 0), shipping_total?, product_ids[]?, category_ids[]?, has_existing_discount?}. tenant/user identity comes from the guard, never the body. An ineligible coupon is a SUCCESSFUL response with eligible=false plus a reason_code the storefront should render — not a 4xx/5xx.'),
+      item('Validate Coupon for Cart', req('POST', 'coupons/apply', { body: { code: 'SUMMER10' } }))
+    ], 'Authenticated and throttled to 20 per minute. Returns eligible and reason_code from a read-only evaluation of the signed-in buyer’s cart. Use POST cart/coupon to attach an eligible code. A rejected apply returns 422 with errors.reason_code.'),
     // 079-multi-vendor-checkout (2026-09-04): the former "Orders" folder
     // (GET /orders, GET /orders/{id}, POST /orders/{id}/cancel) is REMOVED
     // — the buyer has no direct Order surface at all. Purchase history and
@@ -237,16 +242,13 @@ const collection = {
       item('Place Order (Checkout)', req('POST', 'checkout', { headers: [{ key: 'Idempotency-Key', value: '{{$guid}}' }], body: { shipping_method_id: '1', payment_method: 'cod', shipping_address: { first_name: 'John', last_name: 'Doe', phone: '+201234567890', address_line_1: '12 Nile Street', address_line_2: 'Apt 4', city: 'Cairo', state: 'Cairo', country: 'EG', postal_code: '11742' }, billing_address: { first_name: 'John', last_name: 'Doe', phone: '+201234567890', address_line_1: '12 Nile Street', city: 'Cairo', state: 'Cairo', country: 'EG', postal_code: '11742' } } }))
     ], [
       'Served by Modules/Invoice (Modules\\Invoice\\App\\Http\\Controllers\\User\\CheckoutController),',
-      'which now owns checkout end-to-end — it moved there from Modules/Order because checkout\'s',
-      'unit of work is the umbrella invoice, not the order. The HTTP contract is UNCHANGED: same',
-      'URI, same route name (user-api.checkout), same body, same responses. No client change needed.',
+      'which creates the umbrella invoice, vendor orders and one coupon reservation.',
       '',
       'Authenticated (auth:user-api). Converts the buyer\'s ACTIVE cart into one Order PER VENDOR',
       '(079-multi-vendor-checkout, 2026-09-04) — a single-vendor cart still produces exactly one',
       'order, the N=1 case of the same model — all issued together under ONE umbrella Invoice:',
-      'cart validation -> address validation -> server-side totals (per-unit tax x qty) -> vendor',
-      'grouping with exact allocation -> per-group order + snapshots + inventory reservations ->',
-      'coupon redemption (first order) -> invoice issuance -> cart clear, all in ONE transaction —',
+      'cart validation -> address and shipping selection -> shared server quote ->',
+      'per-seller exact allocations -> orders and invoice -> invoice-level coupon reservation -> cart clear.',
       'then payment initiation against the invoice, strictly AFTER the commit.',
       '',
       'REQUIRES an Idempotency-Key request header — without it the call is rejected 422 before any',
@@ -268,7 +270,8 @@ const collection = {
       '',
       'CheckoutRequest: shipping_method_id (required, currently available method ID), payment_method (nullable string <= 50 —',
       'gateway provider key: cod | bank_transfer | paymob | paymob_apple_pay (enrolled express method); omit for the tenant\'s default gateway),',
-      'quoted_shipping_cost (optional decimal expected quote), shipping_address (required object: first_name, last_name, phone, address_line_1,',
+      'quoted_shipping_cost (optional raw rate), quote_revision (optional revision from the selected shipping quote),',
+      'shipping_address (required object: first_name, last_name, phone, address_line_1,',
       'address_line_2?, city, state?, country (ISO-2), postal_code?), billing_address (optional;',
       'identical shape, its fields required_with it — omit it to reuse the shipping address).',
       'tenant/user identity comes from the guard, never the body; totals are never accepted from',

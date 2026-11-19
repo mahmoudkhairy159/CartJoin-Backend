@@ -20,6 +20,8 @@ return [
     ],
     'line-type' => [
         'sale' => 'Sale',
+        'coupon-funding' => 'Store-funded coupon',
+        'coupon-funding-reversal' => 'Store-funded coupon reversal',
         'commission' => 'Commission',
         'refund' => 'Refund',
         'return' => 'Return',
@@ -62,9 +64,9 @@ return [
             'update' => 'Update settlement settings',
         ],
         'settlements' => [
-            'lines-retrieved' => 'Settlement lines retrieved successfully.',
+            'lines-retrieved' => 'Settlement items retrieved.',
             'show' => 'View settlements',
-            'show-all' => 'View all tenants settlements',
+            'show-all' => 'View settlements across all stores',
             'create' => 'Generate settlements',
             'approve' => 'Approve settlements',
             'dispute' => 'Dispute settlements',
@@ -74,7 +76,7 @@ return [
         ],
         'payouts' => [
             'show' => 'View payouts',
-            'show-all' => 'View all tenants payouts',
+            'show-all' => 'View payouts across all stores',
             'update' => 'Update payout lifecycle',
             'retry' => 'Retry failed payouts',
             'reconcile' => 'Reconcile payouts',
@@ -115,7 +117,7 @@ return [
         'invalid-month-day' => 'Monthly closing day must be between 1 and 28.',
         'negative-minimum' => 'Minimum payout amount cannot be negative.',
         'negative-delay' => 'Payout delay days cannot be negative.',
-        'unapproved-relationship' => 'The vendor is not approved for this tenant.',
+        'unapproved-relationship' => 'The vendor is not approved for this store.',
         'settlement-not-found' => 'Settlement not found.',
         'payout-not-found' => 'Payout not found.',
         'setting-not-found' => 'Settlement setting not found.',
@@ -129,6 +131,6 @@ return [
         'currency-mismatch' => 'Settlement currency no longer matches the configured payout currency.',
         'checksum-mismatch' => 'Settlement calculation checksum does not match.',
         'account-not-found' => 'Payout account not found.',
-        'account-not-verified' => 'Payout account is not verified for this tenant/vendor.',
+        'account-not-verified' => 'Payout account is not verified for this store/vendor.',
     ],
 ];

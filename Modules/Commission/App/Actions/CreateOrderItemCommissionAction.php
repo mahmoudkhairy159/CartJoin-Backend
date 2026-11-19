@@ -39,7 +39,7 @@ final class CreateOrderItemCommissionAction
     {
         $product = $orderItem->product;
         $order = $orderItem->order;
-        $canonical = (int) ($order?->pricing_snapshot_version ?? 1) === 2;
+        $canonical = (int) ($order?->pricing_snapshot_version ?? 1) >= 2;
         $vendor = $orderItem->vendor_id ?? ($canonical ? null : $product?->vendor_id);
         if ($vendor === null) {
             return null;
@@ -93,18 +93,27 @@ final class CreateOrderItemCommissionAction
             }
 
             $components = null;
+            $paidGross = null;
             if ($canonical) {
                 $basis = $this->paidBasis->forOrder($tenantId, (int) $orderItem->order_id);
                 $paid = collect($basis->items)->first(fn ($row) => $row->orderItemId === (int) $orderItem->id);
-                if ($paid === null || $basis->schemaVersion !== 2) {
+                if ($paid === null || ! $basis->hasExactPaidAmounts()) {
                     throw new \DomainException('Canonical commission paid item basis is unavailable.');
                 }
-                // The port's tax is the frozen original total; gross already subtracts coupon and redemption.
-                // Use quantity one with TOTAL tax to avoid per-unit division losing a cent.
-                $base = $this->baseBuilder->build($paid->paidGross, $paid->taxAmount, 1, tenantId: $tenantId);
-                $components = ['pricing_snapshot_version' => 2, 'original_line_gross' => $paid->lineGross,
+                $paidGross = $paid->paidGross;
+                $fundedGross = bcadd($paidGross, $paid->tenantCouponFunding, 2);
+                // Use the exact line tax once. Refunds retain the customer's
+                // actually paid gross as the denominator for reversing the fee.
+                $base = $this->baseBuilder->build($fundedGross, $paid->taxAmount, 1, tenantId: $tenantId);
+                $components = ['pricing_snapshot_version' => $basis->schemaVersion, 'original_line_gross' => $paid->lineGross,
                     'coupon_discount' => $paid->couponDiscount, 'loyalty_discount' => $paid->loyaltyDiscount,
-                    'paid_gross' => $paid->paidGross, 'original_line_tax' => $paid->taxAmount];
+                    'paid_gross' => $paidGross, 'original_line_tax' => $paid->taxAmount];
+                if ($basis->schemaVersion === 3) {
+                    $components['tenant_coupon_funding'] = $paid->tenantCouponFunding;
+                    if (bccomp($paidGross, '0', 2) === 0 && bccomp($paid->tenantCouponFunding, '0', 2) > 0) {
+                        $components['coupon_funding_review_required'] = true;
+                    }
+                }
             } else {
                 $base = $this->baseBuilder->build((string) $orderItem->line_total, (string) $orderItem->tax_amount, (int) $orderItem->quantity, tenantId: $tenantId);
             }
@@ -117,7 +126,7 @@ final class CreateOrderItemCommissionAction
             $commission->order_id = (int) $orderItem->order_id;
             $commission->order_item_id = $orderItem->id;
             $commission->vendor_id = $vendorId;
-            $commission->gross_amount = $base->lineGross;
+            $commission->gross_amount = $paidGross ?? $base->lineGross;
             $commission->commission_base_amount = $base->base;
             $commission->commission_amount = $calculated->amount;
             $commission->commission_percentage = $rate->type === CommissionRuleType::PERCENTAGE ? $rate->value : null;

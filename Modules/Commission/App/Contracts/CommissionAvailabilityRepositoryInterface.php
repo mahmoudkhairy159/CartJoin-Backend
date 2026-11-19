@@ -13,4 +13,6 @@ interface CommissionAvailabilityRepositoryInterface
     public function pendingPage(int $afterId, int $limit): array;
 
     public function promote(int $tenantId, int $orderId, int $vendorId, string $availableAt, string $fundedAt, string $recordedAt): int;
+
+    public function retainCouponReviewProof(int $tenantId, int $orderId, int $vendorId, string $fundedAt, string $recordedAt): void;
 }

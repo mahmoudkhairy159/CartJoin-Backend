@@ -5,7 +5,7 @@ declare(strict_types=1);
 return [
     'banners' => [
         'banners' => 'Banners',
-        'show' => 'Show Banners',
+        'show' => 'View banners',
         'create' => 'Create a Banner',
         'update' => 'Update a Banner',
         'destroy' => 'Delete a Banner',
@@ -21,7 +21,7 @@ return [
         'placements' => [
             'homepage_hero' => 'Homepage Hero',
             'homepage_promo' => 'Homepage Promo',
-            'category_top' => 'Category Top',
+            'category_top' => 'Top of category page',
             'product_page_side' => 'Product Page Sidebar',
             'popup' => 'Popup',
             'sidebar_sticky' => 'Sidebar Sticky',

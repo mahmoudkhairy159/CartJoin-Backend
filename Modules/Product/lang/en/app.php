@@ -63,7 +63,7 @@ return [
     ],
 
     'products' => [
-        'active-limit-reached' => 'This vendor has reached the limit of :limit active products in this tenant.',
+        'active-limit-reached' => 'This vendor has reached the limit of :limit active products in this store.',
         'created-successfully' => 'Product created successfully.',
         'updated-successfully' => 'Product updated successfully.',
         'deleted-successfully' => 'Product deleted successfully.',
@@ -77,11 +77,11 @@ return [
         'images-reordered' => 'Images reordered successfully.',
         'image-deleted' => 'Image deleted successfully.',
         'image-not-found' => 'Image not found.',
-        'sku-already-taken' => 'This SKU is already used by another product in this tenant.',
+        'sku-already-taken' => 'This SKU is already used by another product in this store.',
 
         'type' => [
-            'simple' => 'Simple',
-            'variable' => 'Variable',
+            'simple' => 'Product without variants',
+            'variable' => 'Product with variants',
         ],
         'status' => [
             'draft' => 'Draft',
@@ -134,7 +134,7 @@ return [
 
     'export' => [
         'id' => 'ID',
-        'tenant_id' => 'Tenant ID',
+        'tenant_id' => 'Store ID',
         'vendor_id' => 'Vendor ID',
         'brand_id' => 'Brand ID',
         'type' => 'Type',

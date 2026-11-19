@@ -50,14 +50,24 @@ final class CommissionPayableSourceTest extends TestCase
         DB::table('tenant_vendors')->insert(['tenant_id' => $this->tenant->id, 'vendor_id' => $this->vendor->id, 'status' => 2, 'commission_percentage' => '10.00', 'created_at' => now(), 'updated_at' => now()]);
     }
 
-    private function capture(bool $canonical = false, bool $catalogOwnerChanged = false): OrderItemCommission
+    private function capture(bool $canonical = false, bool $catalogOwnerChanged = false, bool $storeFunded = false, bool $zeroBuyerPaid = false): OrderItemCommission
     {
+        $tax = $canonical && ! $zeroBuyerPaid ? '20.00' : '0.00';
+        $coupon = $zeroBuyerPaid ? '100.00' : ($canonical ? '10.00' : '0.00');
+        $grand = bcadd(bcsub('100.00', $coupon, 2), $tax, 2);
         $product = Product::factory()->create(['tenant_id' => $this->tenant->id, 'vendor_id' => $this->vendor->id]);
         $order = Order::factory()->create(['tenant_id' => $this->tenant->id, 'vendor_id' => $this->vendor->id, 'currency_id' => 1,
-            'pricing_snapshot_version' => $canonical ? 2 : null, 'subtotal' => '100.00', 'tax_total' => $canonical ? '20.00' : '0.00',
-            'coupon_discount' => $canonical ? '10.00' : '0.00', 'discount_total' => $canonical ? '10.00' : '0.00', 'shipping_total' => '0.00', 'loyalty_discount_total' => '0.00', 'grand_total' => $canonical ? '110.00' : '100.00']);
+            'pricing_snapshot_version' => $storeFunded ? 3 : ($canonical ? 2 : null), 'subtotal' => '100.00', 'tax_total' => $tax,
+            'coupon_shipping_discount' => $storeFunded ? '0.00' : null,
+            'coupon_discount' => $coupon, 'discount_total' => $coupon, 'shipping_total' => '0.00', 'loyalty_discount_total' => '0.00', 'grand_total' => $grand]);
         $item = OrderItem::factory()->create(['tenant_id' => $this->tenant->id, 'order_id' => $order->id, 'product_id' => $product->id,
-            'vendor_id' => $this->vendor->id, 'unit_price' => '100.00', 'unit_discount' => '0.00', 'quantity' => 1, 'line_total' => '100.00', 'tax_amount' => $canonical ? '20.00' : '0.00']);
+            'vendor_id' => $this->vendor->id, 'unit_price' => '100.00', 'unit_discount' => '0.00', 'quantity' => 1,
+            'line_total' => $storeFunded ? $grand : '100.00', 'tax_amount' => $tax,
+            'checkout_base_total' => $storeFunded ? '100.00' : null,
+            'checkout_line_discount' => $storeFunded ? '0.00' : null,
+            'checkout_tax_total' => $storeFunded ? $tax : null,
+            'coupon_discount' => $storeFunded ? $coupon : null,
+            'tenant_coupon_funding' => $storeFunded ? $coupon : null]);
         if ($catalogOwnerChanged) {
             DB::table('products')->where('id', $product->id)->update(['vendor_id' => Vendor::factory()->create()->id]);
             $item->unsetRelation('product');
@@ -102,6 +112,30 @@ final class CommissionPayableSourceTest extends TestCase
         self::assertSame(0, $availability->refreshOrder($this->tenant->id, $record->order_id));
     }
 
+    public function test_store_coupon_funding_and_refunds_are_separate_settlement_effects(): void
+    {
+        $record = $this->capture(canonical: true, storeFunded: true);
+        self::assertSame('110.00', $record->gross_amount);
+        self::assertSame('10.00', $record->commission_amount);
+        self::assertSame('10.00', $record->base_components['tenant_coupon_funding']);
+        $record->update(['status' => CommissionStatus::AVAILABLE, 'available_at' => now()]);
+        $refund = Refund::factory()->create(['tenant_id' => $this->tenant->id, 'order_id' => $record->order_id,
+            'currency_id' => 1, 'amount' => '55.00', 'status' => 3, 'settled_at' => now()]);
+        RefundItem::create(['refund_id' => $refund->id, 'order_item_id' => $record->order_item_id,
+            'quantity' => 0, 'amount' => '45.00', 'tax_amount' => '10.00']);
+        app(CommissionClawbackPortInterface::class)->handle($refund);
+
+        $sources = collect(app(CommissionSettlementQuery::class)->sources(
+            $this->tenant->id, $this->vendor->id, 1, '2026-11-20T00:00:00Z', '2026-11-21T00:00:00Z',
+        ))->keyBy('kind');
+
+        self::assertSame('110.00', $sources['sale']['amount']);
+        self::assertSame('10.00', $sources['coupon_funding']['amount']);
+        self::assertSame('-55.00', $sources['refund']['amount']);
+        self::assertSame('-5.00', $sources['coupon_funding_reversal']['amount']);
+        self::assertSame('5.00', $sources['commission_reversal']['amount']);
+    }
+
     public function test_test_or_unknown_funding_cannot_make_pending_snapshot_payable(): void
     {
         $record = $this->capture();
@@ -109,6 +143,25 @@ final class CommissionPayableSourceTest extends TestCase
         self::assertSame(0, app(CommissionAvailabilityInterface::class)->refreshOrder($this->tenant->id, $record->order_id));
         self::assertSame(CommissionStatus::PENDING, $record->fresh()->status);
         self::assertNull($record->fresh()->available_at);
+    }
+
+    public function test_verified_zero_charge_coupon_funding_stays_on_targeted_review(): void
+    {
+        $record = $this->capture(canonical: true, storeFunded: true, zeroBuyerPaid: true);
+        self::assertSame('100.00', $record->base_components['tenant_coupon_funding']);
+        self::assertTrue($record->base_components['coupon_funding_review_required']);
+        $this->funded('not_observed');
+        app(MerchantFundingReadInterface::class)->shouldReceive('zeroChargeCouponProof')->once()
+            ->andReturn(['occurred_at' => '2026-11-20 10:00:00', 'recorded_at' => '2026-11-20 10:00:01']);
+
+        self::assertSame(0, app(CommissionAvailabilityInterface::class)->refreshOrder($this->tenant->id, $record->order_id));
+        $record->refresh();
+        self::assertSame(CommissionStatus::PENDING, $record->status);
+        self::assertNull($record->available_at);
+        self::assertNotNull($record->funding_recorded_at);
+        self::assertSame([], app(CommissionSettlementQuery::class)->sources(
+            $this->tenant->id, $this->vendor->id, 1, '2026-11-20T00:00:00Z', '2026-11-21T00:00:00Z',
+        ));
     }
 
     public function test_exact_iso_start_end_and_microsecond_edges_are_half_open(): void

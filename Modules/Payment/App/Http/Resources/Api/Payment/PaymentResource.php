@@ -47,6 +47,7 @@ class PaymentResource extends JsonResource
             'paid_at' => $this->paid_at?->toIso8601String(),
             // proof_path is hidden on the model and never serialized as a URL.
             'has_proof' => ! empty($this->resource->getRawOriginal('proof_path')),
+            'proof_expires_at' => $this->metadata['proof_expires_at'] ?? null,
             'created_at' => $this->created_at?->toIso8601String(),
             'updated_at' => $this->updated_at?->toIso8601String(),
         ];

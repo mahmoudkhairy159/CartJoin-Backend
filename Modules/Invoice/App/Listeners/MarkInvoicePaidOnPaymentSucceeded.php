@@ -10,6 +10,7 @@ use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use Modules\Coupon\App\Contracts\CouponRedemptionServiceInterface;
 use Modules\Invoice\App\Enums\InvoiceStatus;
 use Modules\Invoice\App\Models\Invoice;
 use Modules\Order\App\Enums\OrderStatus;
@@ -24,7 +25,7 @@ use Modules\Payment\App\Events\PaymentSucceeded;
  * on payment capture. What payment capture still needs to do is move the
  * umbrella invoice to `paid` (REQ-079-007).
  *
- * This listener owns ONLY the invoice's own state. Child orders are
+ * This listener settles the invoice and reconciles coupon usage. Child orders are
  * confirmed by Payment's synchronous `ConfirmOrderOnPaymentSucceeded`,
  * which drives `OrderService::confirmOrder()` per order (inventory
  * confirmation, wallet/gift-card/loyalty capture, status history and the
@@ -60,8 +61,9 @@ class MarkInvoicePaidOnPaymentSucceeded implements ShouldQueue
         }
 
         DB::transaction(function () use ($invoiceId, $event): void {
+            DB::table('tenants')->where('id', $event->payment->tenant_id)->lockForUpdate()->first();
             /** @var Invoice|null $invoice */
-            $invoice = Invoice::where('id', $invoiceId)->lockForUpdate()->first();
+            $invoice = Invoice::where('tenant_id', $event->payment->tenant_id)->whereKey($invoiceId)->lockForUpdate()->first();
 
             if ($invoice === null) {
                 Log::warning('MarkInvoicePaidOnPaymentSucceeded: invoice no longer exists, skipping.', [
@@ -89,6 +91,8 @@ class MarkInvoicePaidOnPaymentSucceeded implements ShouldQueue
                     'current_status' => $invoice->status->value,
                 ]);
 
+                $this->reconcileCoupon($invoice);
+
                 return;
             }
 
@@ -108,6 +112,16 @@ class MarkInvoicePaidOnPaymentSucceeded implements ShouldQueue
                     'payment_status' => PaymentStatusCode::PAID->value,
                     'paid_at' => $now,
                 ]);
+
+            // Redemption uses the benefiting children's payment evidence.
+            $this->reconcileCoupon($invoice);
         });
+    }
+
+    private function reconcileCoupon(Invoice $invoice): void
+    {
+        if (app()->bound(CouponRedemptionServiceInterface::class)) {
+            app(CouponRedemptionServiceInterface::class)->reconcileForInvoice((int) $invoice->tenant_id, (int) $invoice->id);
+        }
     }
 }

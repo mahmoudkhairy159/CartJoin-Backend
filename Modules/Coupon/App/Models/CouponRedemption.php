@@ -10,6 +10,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Modules\Coupon\App\Filters\CouponRedemptionFilter;
+use Modules\Currency\App\Models\Currency;
 use Modules\Order\App\Models\Order;
 use Modules\Tenant\App\Models\Tenant;
 use Modules\User\App\Models\User;
@@ -29,7 +30,12 @@ class CouponRedemption extends Model
         'tenant_id',
         'user_id',
         'order_id',
+        'invoice_id',
+        'currency_id',
+        'coupon_code',
         'discount_amount',
+        'shipping_discount_amount',
+        'first_order_only',
         'status',
         'confirmed_at',
         'released_at',
@@ -37,6 +43,8 @@ class CouponRedemption extends Model
 
     protected $casts = [
         'discount_amount' => 'decimal:2',
+        'shipping_discount_amount' => 'decimal:2',
+        'first_order_only' => 'boolean',
         'created_at' => 'datetime',
         'confirmed_at' => 'datetime',
         'released_at' => 'datetime',
@@ -65,5 +73,10 @@ class CouponRedemption extends Model
     public function order(): BelongsTo
     {
         return $this->belongsTo(Order::class, 'order_id');
+    }
+
+    public function currency(): BelongsTo
+    {
+        return $this->belongsTo(Currency::class);
     }
 }

@@ -9,7 +9,7 @@ return [
     | Validation
     |--------------------------------------------------------------------------
     */
-    'validation-error-message' => 'خطأ في التحقق من الصحة، يرجى التحقق من المدخلات',
+    'validation-error-message' => 'راجع البيانات التي أدخلتها وحاول مرة أخرى',
 
     /*
     |--------------------------------------------------------------------------
@@ -19,15 +19,15 @@ return [
     'created-successfully' => 'تم الإنشاء بنجاح',
     'updated-successfully' => 'تم التحديث بنجاح',
     'deleted-successfully' => 'تم الحذف بنجاح',
-    'retrieved-successfully' => 'تم الاسترداد بنجاح',
+    'retrieved-successfully' => 'تم جلب البيانات',
     'imported-successfully' => 'تم الاستيراد بنجاح',
     'exported-successfully' => 'تم التصدير بنجاح',
-    'restored-successfully' => 'تم الاستعادة بنجاح',
+    'restored-successfully' => 'تمت الاستعادة بنجاح',
     'force-deleted-successfully' => 'تم الحذف النهائي بنجاح',
-    'reordered-successfully' => 'تم إعادة الترتيب بنجاح',
-    'create-failed' => 'فشل في الإنشاء',
-    'update-failed' => 'فشل في التحديث',
-    'delete-failed' => 'فشل في الحذف',
+    'reordered-successfully' => 'تمت إعادة الترتيب',
+    'create-failed' => 'تعذّر الإنشاء',
+    'update-failed' => 'تعذّر التحديث',
+    'delete-failed' => 'تعذّر الحذف',
 
     /*
     |--------------------------------------------------------------------------
@@ -55,10 +55,10 @@ return [
     */
     'login-successfully' => 'تم تسجيل الدخول بنجاح',
     'logout-successfully' => 'تم تسجيل الخروج بنجاح',
-    'password-reset-successfully' => 'تم إعادة تعيين كلمة المرور بنجاح',
+    'password-reset-successfully' => 'تمت إعادة تعيين كلمة المرور',
     'password-changed-successfully' => 'تم تغيير كلمة المرور بنجاح',
     'otp-sent-successfully' => 'تم إرسال رمز التحقق بنجاح',
-    'otp-verified-successfully' => 'تم التحقق من رمز التحقق بنجاح',
+    'otp-verified-successfully' => 'رمز التحقق صحيح',
     'invalid-otp' => 'رمز التحقق غير صالح',
     'expired-otp' => 'انتهت صلاحية رمز التحقق',
     'token-refreshed-successfully' => 'تم تحديث الرمز بنجاح',
@@ -71,9 +71,9 @@ return [
     'something-went-wrong' => 'حدث خطأ ما',
     'not-found' => 'غير موجود',
     'route-not-found' => 'المسار غير موجود',
-    'unauthorized' => 'غير مصرح لك',
-    'unauthenticated' => 'غير مصرح لك بالدخول',
+    'unauthorized' => 'ليس لديك صلاحية تنفيذ هذا الإجراء',
+    'unauthenticated' => 'سجّل الدخول للمتابعة',
     'forbidden' => 'ممنوع',
-    'too-many-requests' => 'طلبات كثيرة جدا',
+    'too-many-requests' => 'تم إرسال طلبات كثيرة. حاول مرة أخرى بعد قليل',
 
 ];

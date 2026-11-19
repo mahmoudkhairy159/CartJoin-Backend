@@ -17,10 +17,9 @@ Coupon type stores 1 for percentage, 2 for fixed and 3 for free shipping. The mo
 
 Manages tenant-scoped coupon codes: creation, eligibility rule definition,
 validity window control, and redemption tracking. `CouponPriceResolverInterface`
-is called by the Cart module (on application) and by Pricing's `CouponStage`
-(on every quote); `CouponRedemptionServiceInterface::redeem()` is called by the
-Order module at checkout.
-Coupon eligibility is always re-validated at checkout — never trusted from cart state alone.
+evaluates the basket for Cart and Checkout through `CartQuoteInterface`.
+Checkout uses `CouponRedemptionServiceInterface::reserveForInvoice()` to
+reserve one use of the new server quote in the placement transaction.
 
 ## Models
 
@@ -36,9 +35,9 @@ Coupon eligibility is always re-validated at checkout — never trusted from car
 | Interface | Implementation |
 |---|---|
 | `CouponServiceInterface` | `CouponService` — CRUD, per-tenant code uniqueness, restriction sync, redemption history |
-| `CouponPriceResolverInterface` | `CouponPriceResolver` — single-call eligibility + discount computation; consumed by `Pricing\CouponStage` and Cart's port |
+| `CouponPriceResolverInterface` | `CouponPriceResolver` — eligibility and arithmetic for the shared cart quote and standalone pricing |
 | `CouponRedemptionServiceInterface` | `CouponRedemptionService` — pending/confirmed/released lifecycle and usage-count accounting |
-| `Cart\CouponEligibilityInterface` | `CartCouponEligibilityService` — Coupon's implementation of Cart's port (Cart declares the port; Coupon ships the binding) |
+| `Cart\CartQuoteInterface` | Shared server quote for the cart, selected shipping rate and placement |
 
 > The `CouponValidationServiceInterface` named in earlier drafts of this doc was
 > never built. Its responsibilities landed on `CouponPriceResolverInterface`
@@ -56,24 +55,22 @@ Coupon eligibility is always re-validated at checkout — never trusted from car
 - `resolveForCart(string $code, CouponCartContext $ctx): CouponDiscountResult` — runs every eligibility check and computes the discount in one call; returns `eligible` + amounts, or a specific `reason` code
 
 ### Key Service Methods — CouponRedemptionService
-- `redeem(string $code, CouponCartContext $ctx, ?int $orderId): CouponRedemptionResult` — **the entry point order placement must use.** Re-runs full eligibility, then claims a usage slot. Idempotent per `(coupon, order)`
-- `recordPending(...)` — lower-level slot claim for an already-validated coupon; skips re-validation, so prefer `redeem()`
-- `confirmRedemption` → `confirm(CouponRedemption $r): CouponRedemption` — after payment success; stamps `confirmed_at`
-- `releaseRedemption` → `release(CouponRedemption $r): CouponRedemption` — after payment fail / order cancel; stamps `released_at` and reverts `used_count`
+- `reserveForInvoice(...)` claims one use for the frozen checkout quote. Global and customer limits apply while the redemption is pending.
+- `reconcileForInvoice(...)` confirms pending usage once an order receiving the
+  coupon is paid. It releases pending usage if every benefiting order cancelled
+  unpaid and the invoice is settled, or when the unpaid invoice is cancelled
+  and no unresolved attempt remains.
+- `redeem(...)` is the standalone order entry point. Legacy order-linked redemptions can also be reconciled through their parent invoice.
 
-> **Checkout re-validation is enforced in code, not by convention.** `redeem()`
-> re-runs the full rulebook against the *current* cart inside a transaction
-> that locks the coupon row, so a coupon which expired, was deactivated, or
-> hit its cap while sitting in a cart cannot discount an order. See
-> `Modules/Coupon/tests/Feature/CouponCheckoutRevalidationTest.php`.
+The scheduled reconciliation scans pending invoice redemptions every five minutes. Confirmed uses survive refunds. An unresolved payment attempt keeps its reservation until payment reaches a terminal outcome.
 
 ## Discount Calculation Rules
 
 | Type | Formula |
 |---|---|
-| `percentage` | `discount = MIN(subtotal × value/100, max_discount_amount)` |
-| `fixed` | `discount = MIN(value, subtotal)` |
-| `free_shipping` | `discount = shipping_total` (applied to shipping line only) |
+| `percentage` | Eligible merchandise after automatic discounts × percentage, capped once per basket |
+| `fixed` | The lesser of the fixed amount and the eligible merchandise amount after automatic discounts |
+| `free_shipping` | The eligible share of the selected shipping rate. The cart can hold the code before rate selection. |
 
 ## Eligibility Checks (all must pass)
 
@@ -82,10 +79,11 @@ Coupon eligibility is always re-validated at checkout — never trusted from car
 3. `starts_at <= NOW() <= ends_at`
 4. `used_count < usage_limit_global` (if set)
 5. User redemptions < `usage_limit_per_user` (if set)
-6. `cart.subtotal >= min_order_amount` (if set)
-7. Cart contains at least one product from `coupon_products` (if any rows exist)
-8. Cart contains at least one product from `coupon_categories` (if any rows exist)
-9. `first_order_only = false` OR user has 0 prior completed orders
+6. If a currency is configured, fixed amounts, thresholds and caps apply in that currency. Currencyless terms use the checkout currency.
+7. Eligible merchandise after automatic discounts meets `min_order_amount` (if set).
+8. Each discounted line matches the configured products and categories. With both restrictions, the same line must match both.
+9. For `first_order_only`, the buyer has no prior paid order or pending first-order redemption in the store.
+10. The coupon and existing promotions allow the combination.
 
 ## ACL Permission Keys (`config/acl.php`)
 
@@ -114,17 +112,47 @@ GET|POST         /api/tenant/v1/coupons
 GET|PUT|DELETE   /api/tenant/v1/coupons/{id}
 GET              /api/tenant/v1/coupons/{id}/redemptions
 GET              /api/tenant/v1/coupons/export            (throttled 10/min)
+GET|POST         /api/tenant/v1/coupons/batches
+GET              /api/tenant/v1/coupons/batches/{id}/export
 
 // Customer surface — validate a code against a cart, throttled 20/min
 POST             /api/user/v1/coupons/apply
 ```
 
-`POST /coupons/apply` always returns 200 with a verdict body; an ineligible
-coupon is `{"eligible": false, "reason_code": "expired", ...}`, never an error
-status. The endpoint quotes only — redemption happens at order placement and
-re-runs the full eligibility check.
+`POST /coupons/apply` accepts `{code}` and returns a verdict based on the buyer's
+current cart. `POST /cart/coupon` applies an eligible code and returns the
+revised cart. A rejected code returns 422 with `errors.reason_code` and
+preserves the existing code.
+
+### Single-use batches
+
+Tenant admins can generate 1–100 codes at a time with one set of coupon
+terms. Batch creation uses the store's coupon-create policy and the same
+validation for translations, discount type, dates and tenant-owned catalog
+restrictions. Up to 50 products and 50 categories can be selected per batch.
+The optional code prefix is up to 20 ASCII letters, digits and separating
+hyphens, starting with a letter. Codes default to the `CJ` prefix.
+
+Send `batch_name`, `quantity`, a UUID `request_id`, optional `prefix`, and
+the standard coupon fields except `code` and the two usage limits. The server
+generates the codes and saves the entire batch in one transaction. The first
+request returns 201. A retry with the same store, UUID and payload returns the
+original batch with 200. Reusing that UUID with different input returns 409.
+
+List batches with `coupons.show`, generate them with `coupons.create`, and
+download a private CSV with `coupons.export`. The CSV contains the `code`
+column and one row per generated code. A foreign batch ID returns 404.
+Generated coupons remain in the regular coupon list. An update may change
+only `is_active`. Each code can hold one invoice reservation at a time. A
+released hold makes the code available again. A confirmed use remains spent,
+including after refunds. The coupon report groups the activity by individual
+code, batch, currency and seller.
 
 ## Database Tables
+
+`coupon_batches` stores the tenant, batch name, requested quantity, creation
+request UUID and payload hash, and audit timestamps. The nullable
+`coupons.coupon_batch_id` links generated codes to their batch.
 
 ### `coupons`
 
@@ -201,15 +229,20 @@ Primary key: `(coupon_id, category_id)`
 | `coupon_id` | bigint unsigned | FK → coupons, cascade |
 | `tenant_id` | bigint unsigned | FK → tenants, cascade |
 | `user_id` | bigint unsigned | nullable |
-| `order_id` | bigint unsigned | nullable |
-| `discount_amount` | decimal(10,2) | default `0` |
+| `order_id` | bigint unsigned | nullable, legacy standalone order reference |
+| `invoice_id` | bigint unsigned | one reservation per invoice |
+| `currency_id` | bigint unsigned | frozen checkout currency |
+| `coupon_code` | varchar(64) | code at the time of redemption |
+| `discount_amount` | decimal(10,2) | combined merchandise and shipping savings |
+| `shipping_discount_amount` | decimal(10,2) | the shipping portion of total savings |
+| `first_order_only` | unsigned tinyint | first-order flag at the time of redemption |
 | `status` | varchar(20) | default `pending` — `pending` \| `confirmed` \| `released` (added by spec `042-coupon`, REQ-042-004) |
 | `confirmed_at` | timestamp | nullable — when the redemption became permanent |
 | `released_at` | timestamp | nullable — when the slot was given back |
 | `created_at` | timestamp | useCurrent (append-only) |
 
 Indexes: `INDEX(coupon_id, user_id)`, `INDEX(tenant_id, order_id)`, `INDEX(coupon_id, user_id, status)`.
-Unique: `(coupon_id, order_id)` — makes a retried order placement idempotent instead of claiming a second usage slot. NULL `order_id` rows are exempt (SQL treats NULLs as distinct), which cart-stage redemptions rely on.
+New checkout reservations are unique on `invoice_id`. Standalone reservations retain the `(coupon_id, order_id)` unique key.
 
 ## Dependencies
 
@@ -243,7 +276,7 @@ Tenants need promotions they control; buyers need codes that work exactly as adv
 
 ### Marketplace-specific scenarios
 
-- **Multi-vendor tenant** — MVP coupons are tenant-funded and can scope to vendor(s); the discount allocation across vendor sub-orders must be defined for Commission math (proportional by line subtotal — confirm).
+- **Multi-vendor tenant** — eligible discounts are frozen by line and summed per vendor order. The vendor merchandise discount has a matching tenant-funded amount for commission and settlement. The shipping discount reduces the selected rate and is recorded separately.
 - **Vendor on multiple tenants** — Phase 2 vendor coupons exist per workspace; no cross-tenant codes.
 
 ### Notifications & audit

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Modules\Coupon\App\Models;
 
 use App\Models\Concerns\BelongsToCurrentTenant;
+use App\Models\Concerns\ImmutableTenantAssignment;
 use App\Traits\HasActiveScope;
 use Astrotomic\Translatable\Contracts\Translatable as TranslatableContract;
 use Astrotomic\Translatable\Translatable;
@@ -26,6 +27,7 @@ use Modules\Tenant\App\Models\Tenant;
 class Coupon extends Model implements TranslatableContract
 {
     use BelongsToCurrentTenant;
+    use ImmutableTenantAssignment;
     use Filterable,
         HasActiveScope,
         HasFactory,
@@ -44,6 +46,7 @@ class Coupon extends Model implements TranslatableContract
 
     protected $fillable = [
         'tenant_id',
+        'coupon_batch_id',
         'currency_id',
         'code',
         'type',
@@ -90,9 +93,8 @@ class Coupon extends Model implements TranslatableContract
     }
 
     /**
-     * The currency a `fixed` coupon's value is denominated in — nullable so
-     * storefronts that never configured one keep working (money fields are
-     * rendered with the tenant default as fallback).
+     * The denomination of fixed savings, minimum spend and maximum savings.
+     * Without an explicit currency, amounts use the store checkout currency.
      */
     public function currency(): BelongsTo
     {

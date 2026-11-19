@@ -35,6 +35,7 @@ return [
                 'key' => 'flash-sales.cancel',
                 'name' => 'flashsale::app.tenant.flash_sales.cancel',
             ],
+            ['key' => 'flash-sales.approve-proposals', 'name' => 'flashsale::marketplace.approve_proposals'],
         ],
     ],
 ];

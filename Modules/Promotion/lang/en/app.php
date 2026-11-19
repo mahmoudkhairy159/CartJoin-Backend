@@ -16,7 +16,7 @@ return [
         'overlap-conflict' => 'This promotion conflicts with another active promotion.',
         'status-must-be-draft-on-create' => 'A promotion must be created as a draft; activate it with the activate endpoint.',
         'status-activate-via-endpoint' => 'A promotion cannot be set to active directly; use the activate endpoint so overlap validation runs.',
-        'tenant-context-missing' => 'No tenant context could be resolved for the authenticated user.',
+        'tenant-context-missing' => 'No store context could be resolved for the authenticated user.',
         'not-found' => 'Promotion not found.',
     ],
     'status' => [
@@ -28,10 +28,10 @@ return [
     'tenant' => [
         'promotions' => [
             'promotions' => 'Promotions',
-            'show' => 'View Promotions',
-            'create' => 'Create Promotions',
-            'update' => 'Update Promotions',
-            'destroy' => 'Delete Promotions',
+            'show' => 'View promotions',
+            'create' => 'Create promotions',
+            'update' => 'Update promotions',
+            'destroy' => 'Delete promotions',
         ],
     ],
 ];

@@ -52,6 +52,8 @@ class OrderItemCommissionResource extends JsonResource
             'resolution_source' => $this->resolution_source,
             'status' => $this->status?->value,
             'status_label' => $this->status?->label(),
+            'tenant_coupon_funding' => $this->base_components['tenant_coupon_funding'] ?? null,
+            'coupon_funding_review_required' => $this->base_components['coupon_funding_review_required'] ?? false,
             'settled_at' => $this->settled_at,
             'created_at' => $this->created_at,
             // Assessed fee after proven automatic reversals; signed vendor corrections are a separate unit.

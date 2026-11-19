@@ -10,14 +10,18 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Modules\BaseModule\App\Http\Controllers\BaseController;
 use Modules\Coupon\App\Contracts\CouponServiceInterface;
+use Modules\Coupon\App\Http\Requests\Tenant\Coupon\CreateCouponBatchRequest;
 use Modules\Coupon\App\Http\Requests\Tenant\Coupon\StoreCouponRequest;
 use Modules\Coupon\App\Http\Requests\Tenant\Coupon\UpdateCouponRequest;
 use Modules\Coupon\App\Models\Coupon;
+use Modules\Coupon\App\resources\Tenant\Coupon\CouponBatchCollection;
+use Modules\Coupon\App\resources\Tenant\Coupon\CouponBatchResource;
 use Modules\Coupon\App\resources\Tenant\Coupon\CouponCollection;
 use Modules\Coupon\App\resources\Tenant\Coupon\CouponResource;
 use Modules\Coupon\App\resources\Tenant\CouponRedemption\CouponRedemptionCollection;
 use Modules\Settings\App\Exceptions\FeatureUnavailableException;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /**
  * Tenant Admin surface — own-tenant coupon CRUD (REQ-042-001).
@@ -34,12 +38,12 @@ class CouponController extends BaseController
         Auth::setDefaultDriver('tenant-api');
 
         $this->middleware('auth:tenant-api');
-        $this->middleware('tenantPermission:coupons.show')->only(['index', 'show']);
-        $this->middleware('tenantPermission:coupons.create')->only(['store']);
+        $this->middleware('tenantPermission:coupons.show')->only(['index', 'show', 'batches']);
+        $this->middleware('tenantPermission:coupons.create')->only(['store', 'storeBatch']);
         $this->middleware('tenantPermission:coupons.update')->only(['update']);
         $this->middleware('tenantPermission:coupons.destroy')->only(['destroy']);
         $this->middleware('tenantPermission:coupons.redemptions.show')->only(['redemptions']);
-        $this->middleware('tenantPermission:coupons.export')->only(['export']);
+        $this->middleware('tenantPermission:coupons.export')->only(['export', 'exportBatch']);
     }
 
     /**
@@ -176,6 +180,35 @@ class CouponController extends BaseController
         }
     }
 
+    public function batches(Request $request): JsonResponse
+    {
+        $batches = $this->couponService->listBatches(max(1, min(100, $request->integer('per_page', 15))));
+
+        return $this->successResponse(new CouponBatchCollection($batches));
+    }
+
+    public function storeBatch(CreateCouponBatchRequest $request): JsonResponse
+    {
+        $batch = $this->couponService->createBatch($request->validated());
+
+        return $this->successResponse(new CouponBatchResource($batch), '', $batch->wasRecentlyCreated ? 201 : 200);
+    }
+
+    public function exportBatch(int $id): StreamedResponse
+    {
+        $codes = $this->couponService->batchCodes($id);
+
+        // Generation restricts codes to CSV-safe ASCII. A batch has at most
+        // 100 entries, so downloading it only reads and streams a small file.
+        return response()->streamDownload(
+            static function () use ($codes): void {
+                echo implode("\r\n", ['code', ...$codes])."\r\n";
+            },
+            "coupon-batch-{$id}.csv",
+            ['Content-Type' => 'text/csv; charset=UTF-8', 'Cache-Control' => 'private, no-store'],
+        );
+    }
+
     public function show(int $id): JsonResponse
     {
         try {
@@ -230,7 +263,7 @@ class CouponController extends BaseController
 
             $redemptions = $this->couponService->getRedemptions(
                 $id,
-                $request->only(['search', 'userId', 'orderId', 'status', 'amountRange', 'dateRange']),
+                $request->only(['search', 'userId', 'orderId', 'invoiceId', 'status', 'amountRange', 'dateRange']),
                 (int) $request->get('per_page', 10),
             );
 

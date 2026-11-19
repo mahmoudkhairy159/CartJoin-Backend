@@ -45,9 +45,14 @@ class CouponStage implements PriceStage
             return $quote->withSource('coupon', ['applied' => false, 'reason' => 'guest']);
         }
 
+        if (($quote->source['flash_sale']['allows_stacking'] ?? true) === false) {
+            return $quote->withSource('coupon', ['applied' => false, 'reason' => 'flash_sale_excludes_stacking']);
+        }
+
         // Stacking: respect the prior promotion's suppression flag.
         $promotionSource = $quote->source['promotion'] ?? [];
-        if (($promotionSource['suppresses_coupon'] ?? false) === true) {
+        if (($promotionSource['suppresses_coupon'] ?? false) === true
+            || ($quote->source['flash_sale']['allows_stacking'] ?? true) === false) {
             return $quote->withSource('coupon', [
                 'applied' => false,
                 'reason' => 'suppressed_by_non_stackable_promotion',
@@ -94,7 +99,7 @@ class CouponStage implements PriceStage
      * The single-variant quote path carries no line-item catalogue data, so
      * product/category restrictions cannot be evaluated here; a restricted
      * coupon is resolved with an empty cart and refused. Cart's coupon port
-     * (CartCouponEligibilityService) supplies the real line items.
+     * supplies the line items for basket-level checkout pricing.
      */
     private function contextFor(PriceQuote $quote, PriceContext $ctx): CouponCartContext
     {
@@ -107,6 +112,7 @@ class CouponStage implements PriceStage
             categoryIds: [],
             hasExistingDiscount: ! $quote->discount->isZero(),
             evaluatedAt: $ctx->evaluatedAt(),
+            currencyCode: $ctx->currency,
         );
     }
 }

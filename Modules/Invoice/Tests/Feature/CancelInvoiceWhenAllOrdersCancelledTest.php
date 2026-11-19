@@ -4,11 +4,21 @@ declare(strict_types=1);
 
 namespace Modules\Invoice\Tests\Feature;
 
+use App\Contracts\Tenancy\TenantContextInterface;
+use App\Enums\Tenancy\Origin;
+use App\Enums\Tenancy\Surface;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Event;
+use Modules\Coupon\App\Contracts\CouponRedemptionServiceInterface;
+use Modules\Coupon\App\DTOs\CouponDiscountResult;
+use Modules\Coupon\App\Enums\CouponRedemptionStatus;
+use Modules\Coupon\App\Enums\CouponRejectionReason;
+use Modules\Coupon\App\Enums\CouponType;
+use Modules\Coupon\App\Models\Coupon;
 use Modules\Invoice\App\Contracts\InvoiceServiceInterface;
 use Modules\Invoice\App\Enums\InvoiceStatus;
 use Modules\Invoice\App\Listeners\CancelInvoiceWhenAllOrdersCancelled;
+use Modules\Invoice\App\Listeners\MarkInvoicePaidOnPaymentSucceeded;
 use Modules\Invoice\App\Models\Invoice;
 use Modules\Invoice\Tests\Feature\Concerns\BuildsInvoiceFixtures;
 use Modules\Order\App\Enums\OrderStatus;
@@ -16,7 +26,12 @@ use Modules\Order\App\Enums\PaymentStatus as OrderPaymentStatus;
 use Modules\Order\App\Events\OrderCancelled;
 use Modules\Order\App\Models\Order;
 use Modules\Payment\App\Contracts\PaymentServiceInterface;
+use Modules\Payment\App\Enums\PaymentGatewayProvider;
+use Modules\Payment\App\Enums\PaymentStatus;
+use Modules\Payment\App\Events\PaymentSucceeded;
+use Modules\Payment\App\Models\Payment;
 use Modules\Payment\App\Models\PaymentGateway;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 
 /**
@@ -37,6 +52,7 @@ class CancelInvoiceWhenAllOrdersCancelledTest extends TestCase
     {
         parent::setUp();
         $this->setUpInvoiceFixtures();
+        app(TenantContextInterface::class)->initialize($this->tenant, Surface::CUSTOMER, Origin::UNIT_OF_WORK);
         $this->invoices = app(InvoiceServiceInterface::class);
     }
 
@@ -113,6 +129,160 @@ class CancelInvoiceWhenAllOrdersCancelledTest extends TestCase
         app(CancelInvoiceWhenAllOrdersCancelled::class)->handle(new OrderCancelled($orderB->fresh(), 'x'));
 
         $this->assertSame(InvoiceStatus::CANCELLED, $invoice->fresh()->status);
+    }
+
+    public static function couponCancellationOrders(): array
+    {
+        return ['first order first' => [false], 'first order last' => [true]];
+    }
+
+    #[DataProvider('couponCancellationOrders')]
+    public function test_invoice_coupon_reserves_once_and_releases_after_both_orders_cancel(bool $reverse): void
+    {
+        [$invoice, $orderA, $orderB] = $this->issueTwoOrderInvoice();
+        $coupon = $this->createLimitedCoupon();
+        $service = app(CouponRedemptionServiceInterface::class);
+
+        $claim = $service->reserveForInvoice(
+            $this->tenantId, (int) $invoice->user_id, (int) $invoice->id,
+            CouponDiscountResult::eligible((int) $coupon->id, $coupon->code, CouponType::FIXED, '5.00'),
+            (int) $invoice->currency_id,
+        );
+        $replay = $service->reserveForInvoice(
+            $this->tenantId, (int) $invoice->user_id, (int) $invoice->id,
+            CouponDiscountResult::eligible((int) $coupon->id, $coupon->code, CouponType::FIXED, '4.00'),
+            (int) $invoice->currency_id,
+        );
+
+        $this->assertTrue($claim->redeemed);
+        $this->assertNull($claim->redemption->order_id);
+        $this->assertSame($claim->redemption->id, $replay->redemption->id);
+        $this->assertSame('5.00', $replay->discountAmount);
+        $this->assertSame(1, (int) $coupon->refresh()->used_count);
+
+        [$first, $last] = $reverse ? [$orderB, $orderA] : [$orderA, $orderB];
+        $this->cancelOrder($first, 'one cancelled');
+        $this->assertSame(CouponRedemptionStatus::PENDING->value, $claim->redemption->refresh()->status);
+
+        $this->cancelOrder($last, 'all cancelled');
+        $service->reconcileForInvoice($this->tenantId, (int) $invoice->id);
+        $this->assertSame(CouponRedemptionStatus::RELEASED->value, $claim->redemption->refresh()->status);
+        $this->assertSame(0, (int) $coupon->refresh()->used_count);
+    }
+
+    public function test_explicit_cancellation_keeps_an_open_payment_reservation_until_failure(): void
+    {
+        [$invoice] = $this->issueTwoOrderInvoice();
+        $coupon = $this->createLimitedCoupon();
+        $service = app(CouponRedemptionServiceInterface::class);
+        $claim = $service->reserveForInvoice(
+            $this->tenantId, (int) $invoice->user_id, (int) $invoice->id,
+            CouponDiscountResult::eligible((int) $coupon->id, $coupon->code, CouponType::FIXED, '5.00'),
+            (int) $invoice->currency_id,
+        );
+        $payment = Payment::create([
+            'tenant_id' => $this->tenantId,
+            'invoice_id' => $invoice->id,
+            'provider' => PaymentGatewayProvider::COD,
+            'amount' => (string) $invoice->grand_total,
+            'currency_id' => $invoice->currency_id,
+            'status' => PaymentStatus::AWAITING_CONFIRMATION,
+        ]);
+
+        $this->invoices->cancel($invoice, 'staff cancelled');
+        $this->assertSame(CouponRedemptionStatus::PENDING->value, $claim->redemption->refresh()->status);
+
+        $payment->update(['status' => PaymentStatus::FAILED]);
+        $service->reconcileForInvoice($this->tenantId, (int) $invoice->id);
+
+        $this->assertSame(CouponRedemptionStatus::RELEASED->value, $claim->redemption->refresh()->status);
+        $this->assertSame(0, (int) $coupon->refresh()->used_count);
+    }
+
+    public function test_first_purchase_reservation_rejects_a_purchase_paid_after_the_quote(): void
+    {
+        [$invoice] = $this->issueTwoOrderInvoice();
+        $coupon = $this->createLimitedCoupon();
+        $coupon->update(['first_order_only' => 1]);
+        $quote = CouponDiscountResult::eligible((int) $coupon->id, $coupon->code, CouponType::FIXED, '5.00');
+
+        $this->createPaidOrder('12.00', (int) $invoice->user_id);
+
+        $result = app(CouponRedemptionServiceInterface::class)->reserveForInvoice(
+            $this->tenantId, (int) $invoice->user_id, (int) $invoice->id,
+            $quote, (int) $invoice->currency_id,
+        );
+
+        $this->assertFalse($result->redeemed);
+        $this->assertSame(CouponRejectionReason::FIRST_ORDER_ONLY, $result->reason);
+        $this->assertSame(0, (int) $coupon->refresh()->used_count);
+    }
+
+    public static function beneficiaryPaymentCases(): array
+    {
+        return [
+            'merchandise beneficiary cancelled' => [CouponType::FIXED, '5.00', '0.00', true],
+            'shipping beneficiary cancelled' => [CouponType::FREE_SHIPPING, '0.00', '5.00', true],
+            'shipping beneficiary paid' => [CouponType::FREE_SHIPPING, '0.00', '5.00', false],
+        ];
+    }
+
+    #[DataProvider('beneficiaryPaymentCases')]
+    public function test_invoice_payment_only_consumes_coupon_usage_for_paid_beneficiaries(
+        CouponType $type, string $goodsDiscount, string $shippingDiscount, bool $cancelBeneficiary,
+    ): void {
+        $coupon = $this->createLimitedCoupon();
+        $coupon->update(['type' => $type->value]);
+        [$invoice, $beneficiary, $otherOrder] = $this->issueTwoOrderInvoice();
+        $beneficiary->update([
+            'coupon_id' => $coupon->id,
+            'coupon_code' => $coupon->code,
+            'coupon_discount' => $goodsDiscount,
+            'coupon_shipping_discount' => $shippingDiscount,
+        ]);
+        $claim = app(CouponRedemptionServiceInterface::class)->reserveForInvoice(
+            $this->tenantId, (int) $invoice->user_id, (int) $invoice->id,
+            CouponDiscountResult::eligible((int) $coupon->id, $coupon->code, $type, $goodsDiscount, $shippingDiscount),
+            (int) $invoice->currency_id,
+        );
+        $this->assertTrue($claim->redeemed);
+
+        if ($cancelBeneficiary) {
+            $this->cancelOrder($beneficiary, 'buyer cancelled the discounted order');
+        }
+
+        $payment = Payment::create([
+            'tenant_id' => $this->tenantId,
+            'invoice_id' => $invoice->id,
+            'provider' => PaymentGatewayProvider::COD,
+            'amount' => $cancelBeneficiary ? $otherOrder->grand_total : $invoice->grand_total,
+            'currency_id' => $invoice->currency_id,
+            'status' => PaymentStatus::PAID,
+            'paid_at' => now(),
+        ]);
+        $listener = app(MarkInvoicePaidOnPaymentSucceeded::class);
+        $listener->handle(new PaymentSucceeded($payment));
+        $listener->handle(new PaymentSucceeded($payment));
+
+        $this->assertSame(InvoiceStatus::PAID, $invoice->fresh()->status);
+        $this->assertSame(OrderPaymentStatus::PAID, $otherOrder->fresh()->payment_status);
+        $this->assertSame(
+            $cancelBeneficiary ? CouponRedemptionStatus::RELEASED->value : CouponRedemptionStatus::CONFIRMED->value,
+            $claim->redemption->refresh()->status,
+        );
+        $this->assertSame($cancelBeneficiary ? 0 : 1, (int) $coupon->refresh()->used_count);
+    }
+
+    private function createLimitedCoupon(): Coupon
+    {
+        return Coupon::create([
+            'tenant_id' => $this->tenantId,
+            'code' => 'INVOICE5',
+            'type' => CouponType::FIXED->value,
+            'value' => '5.00',
+            'usage_limit_global' => 1,
+            'is_active' => 1,
+        ]);
     }
 
     public function test_a_paid_invoice_is_left_untouched_when_its_orders_are_cancelled(): void

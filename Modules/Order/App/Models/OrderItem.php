@@ -39,6 +39,11 @@ class OrderItem extends Model
         'tax_amount',
         'quantity',
         'line_total',
+        'checkout_base_total',
+        'checkout_line_discount',
+        'checkout_tax_total',
+        'coupon_discount',
+        'tenant_coupon_funding',
         'image_url',
     ];
 
@@ -48,6 +53,11 @@ class OrderItem extends Model
         'tax_amount' => 'decimal:2',
         'quantity' => 'integer',
         'line_total' => 'decimal:2',
+        'checkout_base_total' => 'decimal:2',
+        'checkout_line_discount' => 'decimal:2',
+        'checkout_tax_total' => 'decimal:2',
+        'coupon_discount' => 'decimal:2',
+        'tenant_coupon_funding' => 'decimal:2',
     ];
 
     public function modelFilter(): string

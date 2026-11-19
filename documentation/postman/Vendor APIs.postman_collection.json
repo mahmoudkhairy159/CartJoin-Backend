@@ -5529,6 +5529,192 @@
         }
       ],
       "description": "READ-ONLY commercial terms for the vendor's ACTIVE tenant workspace (Modules/Settings,\nREQ-032-004). Requires the X-Tenant-ID header — the whole vendor-api group runs\nResolveVendorTenantMiddleware, so a missing/non-numeric header, a non-approved relationship\n(pending/suspended/rejected) and no relationship at all are ALL 404 with an identical body\n(anti-enumeration). Never 403.\n\nReturns: commission_percentage / status / status_label / approved_at from tenant_vendors;\npayout_accounts[] (provider, external_account_reference, is_verified) from the vendor's own\nvendor_payout_accounts rows FOR THAT WORKSPACE — an account belonging to another tenant is\ninvisible here; and tenant_terms (currency_id, timezone, marketplace_mode,\nvendor_marketplace_enabled, vendor_product_auto_publish, return_window_days) from the\ntenant's settings row.\n\nNOT returned: the tenant_vendors `notes` column — that is internal admin commentary, not a\nterm disclosed to the vendor.\n\nNote on the docs: there is no payout_schedule and no auto_publish_products column on\ntenant_vendors, despite what documentation/modules/settings.md used to claim. The payout\ndimension comes from vendor_payout_accounts and auto-publish is the tenant-level default.\n\nThe same vendor reads DIFFERENT terms per workspace — switch X-Tenant-ID to switch workspace.\n\nThere is no write endpoint and no settings.manage vendor permission key: vendors read their\nterms, only tenant/platform admins set them.\n\nPermission: vendorPermission:settings.show."
+    },
+    {
+      "name": "Flash Sales (workspace)",
+      "item": [
+        {
+          "name": "List Flash Sales",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Tenant-ID",
+                "value": "{{tenantId}}"
+              }
+            ],
+            "url": {
+              "raw": "{{vendorUrl}}/v1/flash-sales",
+              "host": [
+                "{{vendorUrl}}"
+              ],
+              "path": [
+                "v1",
+                "flash-sales"
+              ]
+            }
+          }
+        },
+        {
+          "name": "List Own Proposals",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Tenant-ID",
+                "value": "{{tenantId}}"
+              }
+            ],
+            "url": {
+              "raw": "{{vendorUrl}}/v1/flash-sales/:id/proposals",
+              "host": [
+                "{{vendorUrl}}"
+              ],
+              "path": [
+                "v1",
+                "flash-sales",
+                ":id",
+                "proposals"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "1"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Submit Vendor-Funded Proposal",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Tenant-ID",
+                "value": "{{tenantId}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"variant_id\": 1,\n  \"sale_price\": \"80.00\",\n  \"stock_limit\": 20,\n  \"per_buyer_limit\": 2,\n  \"max_markdown_per_unit\": \"20.00\",\n  \"allow_stacking\": false\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{vendorUrl}}/v1/flash-sales/:id/proposals",
+              "host": [
+                "{{vendorUrl}}"
+              ],
+              "path": [
+                "v1",
+                "flash-sales",
+                ":id",
+                "proposals"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "1"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Withdraw Proposal",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Tenant-ID",
+                "value": "{{tenantId}}"
+              }
+            ],
+            "url": {
+              "raw": "{{vendorUrl}}/v1/flash-sales/:id/proposals/:proposalId",
+              "host": [
+                "{{vendorUrl}}"
+              ],
+              "path": [
+                "v1",
+                "flash-sales",
+                ":id",
+                "proposals",
+                ":proposalId"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "1"
+                },
+                {
+                  "key": "proposalId",
+                  "value": "1"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "View Own Flash Sale Report",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Tenant-ID",
+                "value": "{{tenantId}}"
+              }
+            ],
+            "url": {
+              "raw": "{{vendorUrl}}/v1/flash-sales/:id/report",
+              "host": [
+                "{{vendorUrl}}"
+              ],
+              "path": [
+                "v1",
+                "flash-sales",
+                ":id",
+                "report"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "1"
+                }
+              ]
+            }
+          }
+        }
+      ],
+      "description": "Requires an approved vendor workspace. The seller owns both the variant and the proposal. Tenant approval accepts the exact proposal revision."
     }
   ]
 }

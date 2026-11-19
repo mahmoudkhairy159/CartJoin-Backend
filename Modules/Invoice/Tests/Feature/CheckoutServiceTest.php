@@ -11,14 +11,12 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use Modules\Cart\App\Contracts\CartServiceInterface;
 use Modules\Cart\App\Contracts\ShippingEstimatorInterface;
 use Modules\Cart\App\Models\Cart;
 use Modules\Cart\App\Models\CartItem;
-use Modules\Coupon\App\Contracts\CouponRedemptionServiceInterface;
-use Modules\Coupon\App\DTOs\CouponCartContext;
-use Modules\Coupon\App\DTOs\CouponRedemptionResult;
 use Modules\Coupon\App\Enums\CouponRejectionReason;
-use Modules\Coupon\App\Models\CouponRedemption;
+use Modules\Coupon\App\Models\Coupon;
 use Modules\GiftCard\App\Contracts\GiftCardCheckoutInterface;
 use Modules\GiftCard\App\DTOs\GiftCardReservationResult;
 use Modules\Inventory\App\Contracts\InventoryServiceInterface;
@@ -49,6 +47,7 @@ use Modules\Payment\App\Models\Payment;
 use Modules\Product\App\Enums\ProductStatus;
 use Modules\Product\App\Models\Product;
 use Modules\Product\App\Models\ProductVariant;
+use Modules\Tax\App\Contracts\TaxResolverInterface;
 use Modules\Refund\App\Contracts\RefundServiceInterface;
 use Modules\Subscription\App\Contracts\EntitlementServiceInterface;
 use Modules\Subscription\App\Contracts\SubscriptionServiceInterface;
@@ -95,13 +94,15 @@ class CheckoutServiceTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
+        config(['pricing.tenant_tax_mode' => 'exclusive']);
         $this->mock(ShippingEstimatorInterface::class)
             ->shouldReceive('estimate')->andReturn([['id' => 1, 'cost' => '0.00']]);
 
         $this->tenant = Tenant::factory()->create();
         $this->tenantId = (int) $this->tenant->id;
-        $this->user = User::factory()->create();
+        $this->user = User::factory()->create(['tenant_id' => $this->tenantId]);
         $this->userId = (int) $this->user->id;
+        app(TenantContextInterface::class)->initialize($this->tenant, Surface::CUSTOMER, Origin::UNIT_OF_WORK);
     }
 
     // -----------------------------------------------------------------
@@ -150,20 +151,21 @@ class CheckoutServiceTest extends TestCase
     public function test_checkout_paid_item_basis_uses_frozen_tax_and_line_discount_not_legacy_line_total(): void
     {
         $cart = $this->createEmptyCart();
-        $line = $this->addLine($cart, $this->createActiveVariant($this->tenantId), 2, '50.00', '7.00');
-        $line->update(['unit_discount' => '5.00', 'line_total' => '90.00']);
+        $this->addLine($cart, $this->createActiveVariant($this->tenantId), 2, '50.00');
+        $this->attachCoupon($cart, 'TAXABLE', '10.00');
+        $this->mock(TaxResolverInterface::class)->shouldReceive('resolveRate')->andReturn('15.56');
         $this->app->instance(InventoryServiceInterface::class, $this->mockInventoryService());
         $this->bindPaymentInitiator();
         $result = app(CheckoutServiceInterface::class)->checkout($this->userId, $this->tenantId, 'paid-basis-tax-discount', $this->validCheckoutData());
         $order = $result->invoice->orders->first();
-        self::assertSame(2, (int) $order->pricing_snapshot_version);
-        self::assertSame('90.00', (string) $order->items->first()->line_total);
+        self::assertSame(3, (int) $order->pricing_snapshot_version);
+        self::assertSame('104.00', (string) $order->items->first()->line_total);
         self::assertSame('104.00', (string) $order->grand_total);
         $basis = app(PaidOrderItemBasisInterface::class)->forOrder($this->tenantId, (int) $order->id);
-        self::assertSame('104.00', $basis->items[0]->lineGross);
+        self::assertSame('114.00', $basis->items[0]->lineGross);
         self::assertSame('104.00', $basis->items[0]->paidGross);
         self::assertSame('14.00', $basis->items[0]->taxAmount);
-        self::assertSame('10.00', $basis->items[0]->lineDiscount);
+        self::assertSame('10.00', $basis->items[0]->couponDiscount);
         Payment::factory()->create(['tenant_id' => $this->tenantId,
             'order_id' => null, 'invoice_id' => $order->invoice_id, 'currency_id' => $order->currency_id,
             'amount' => '104.00', 'refunded_amount' => '0.00', 'provider' => PaymentGatewayProvider::COD,
@@ -188,6 +190,28 @@ class CheckoutServiceTest extends TestCase
         $this->expectException(CheckoutValidationException::class);
         $this->expectExceptionCode(422);
         app(CheckoutServiceInterface::class)->checkout($this->userId, $this->tenantId, 'quote-changed', $this->validCheckoutData(['quoted_shipping_cost' => '2.00']));
+    }
+
+    public function test_checkout_rejects_a_revised_coupon_amount_and_preserves_the_cart(): void
+    {
+        $variant = $this->createActiveVariant($this->tenantId);
+        $cart = $this->createCartWithItem($this->userId, $this->tenantId, $variant, 1, '50.00');
+        $coupon = $this->attachCoupon($cart, 'REVIEW', '10.00');
+        $data = $this->validCheckoutData();
+        $quote = app(CartServiceInterface::class)->estimateShipping($cart, $data['shipping_address'])[0]['quote'];
+        $this->assertSame('40.00', $quote['grand_total']);
+        $coupon->update(['value' => '5.00']);
+
+        try {
+            app(CheckoutServiceInterface::class)->checkout($this->userId, $this->tenantId, 'goods-quote-changed',
+                $data + ['quote_revision' => $quote['revision']]);
+            $this->fail('Checkout must request review of the revised payable total.');
+        } catch (CheckoutValidationException $exception) {
+            $this->assertArrayHasKey('quote_revision', $exception->errors);
+        }
+        $this->assertDatabaseCount('invoices', 0);
+        $this->assertDatabaseCount('coupon_redemptions', 0);
+        $this->assertSame('REVIEW', $cart->fresh()->coupon_code);
     }
 
     public function test_quote_outage_is_retryable_and_preserves_cart(): void
@@ -262,6 +286,7 @@ class CheckoutServiceTest extends TestCase
     {
         $variant = $this->createActiveVariant($this->tenantId);
         $this->createCartWithItem($this->userId, $this->tenantId, $variant, 3, '10.00', '1.50');
+        $this->mock(TaxResolverInterface::class)->shouldReceive('resolveRate')->andReturn('15.00');
 
         $this->app->instance(InventoryServiceInterface::class, $this->mockInventoryService());
         $this->bindPaymentInitiator();
@@ -338,7 +363,7 @@ class CheckoutServiceTest extends TestCase
         }
     }
 
-    public function test_coupon_discount_is_allocated_across_orders_not_hard_coded_to_zero(): void
+    public function test_restricted_coupon_only_reduces_eligible_vendor_order(): void
     {
         $vendorA = Vendor::factory()->create();
         $vendorB = Vendor::factory()->create();
@@ -346,9 +371,11 @@ class CheckoutServiceTest extends TestCase
         $variantA = $this->createActiveVariant($this->tenantId, (int) $vendorA->id);
         $variantB = $this->createActiveVariant($this->tenantId, (int) $vendorB->id);
 
-        $cart = $this->createEmptyCart(['coupon_discount' => '6.00']);
+        $cart = $this->createEmptyCart();
         $this->addLine($cart, $variantA, 1, '10.00');
         $this->addLine($cart, $variantB, 1, '20.00');
+        $coupon = $this->attachCoupon($cart, 'VENDORA', '6.00');
+        $coupon->products()->attach($variantA->product_id);
 
         $this->app->instance(InventoryServiceInterface::class, $this->mockInventoryService());
         $this->bindPaymentInitiator();
@@ -358,10 +385,11 @@ class CheckoutServiceTest extends TestCase
 
         $orders = $result->invoice->orders->sortBy('subtotal')->values();
 
-        $this->assertSame('2.00', (string) $orders[0]->coupon_discount);
-        $this->assertSame('4.00', (string) $orders[1]->coupon_discount);
-        $this->assertSame('8.00', (string) $orders[0]->grand_total);
-        $this->assertSame('16.00', (string) $orders[1]->grand_total);
+        $this->assertSame('6.00', (string) $orders[0]->coupon_discount);
+        $this->assertSame('0.00', (string) $orders[1]->coupon_discount);
+        $this->assertSame('4.00', (string) $orders[0]->grand_total);
+        $this->assertSame('20.00', (string) $orders[1]->grand_total);
+        $this->assertSame('6.00', (string) $orders[0]->items->first()->tenant_coupon_funding);
         $this->assertSame('24.00', (string) $result->invoice->grand_total);
     }
 
@@ -535,21 +563,13 @@ class CheckoutServiceTest extends TestCase
     {
         $variant = $this->createActiveVariant($this->tenantId);
         $cart = $this->createCartWithItem($this->userId, $this->tenantId, $variant, 2, '10.00');
+        $this->attachCoupon($cart, 'SAVE5', '5.00');
         $cart->forceFill([
-            'coupon_code' => 'SAVE5',
-            'coupon_discount' => '5.00',
             'subtotal' => '20.00',
             'discount_total' => '5.00',
             'grand_total' => '15.00',
             'expires_at' => now()->addHour(),
         ])->save();
-
-        // The real Coupon module is bound; stand in for it so the stamped
-        // code is accepted rather than refused as unknown.
-        $redemptions = $this->createMock(CouponRedemptionServiceInterface::class);
-        $redemptions->method('redeem')
-            ->willReturn(CouponRedemptionResult::redeemed(new CouponRedemption, '5.00'));
-        $this->app->instance(CouponRedemptionServiceInterface::class, $redemptions);
 
         $this->app->instance(InventoryServiceInterface::class, $this->mockInventoryService());
         $this->bindPaymentInitiator();
@@ -709,49 +729,69 @@ class CheckoutServiceTest extends TestCase
     // Coupon redemption (once per checkout, re-validated)
     // -----------------------------------------------------------------
 
-    public function test_coupon_is_redeemed_once_against_the_first_order(): void
+    public function test_first_order_coupon_is_applied_once_to_the_cart_and_invoice(): void
     {
         $vendorA = Vendor::factory()->create();
         $vendorB = Vendor::factory()->create();
 
-        $cart = $this->createEmptyCart(['coupon_code' => 'SAVE10', 'coupon_discount' => '3.00']);
-        $this->addLine($cart, $this->createActiveVariant($this->tenantId, (int) $vendorA->id), 1, '10.00');
-        $this->addLine($cart, $this->createActiveVariant($this->tenantId, (int) $vendorB->id), 1, '20.00');
-
-        $redemptions = $this->createMock(CouponRedemptionServiceInterface::class);
-        $redemptions->expects($this->once())
-            ->method('redeem')
-            ->with(
-                'SAVE10',
-                $this->callback(fn (CouponCartContext $ctx): bool => $ctx->tenantId === $this->tenantId
-                    && $ctx->userId === $this->userId
-                    && $ctx->subtotal === '30.00'
-                    && count($ctx->productIds) === 2),
-                $this->callback(fn ($orderId): bool => is_int($orderId) && $orderId > 0),
-            )
-            ->willReturn(CouponRedemptionResult::redeemed(new CouponRedemption, '3.00'));
-        $this->app->instance(CouponRedemptionServiceInterface::class, $redemptions);
+        $cart = $this->createEmptyCart();
+        $this->addLine($cart, $this->createActiveVariant($this->tenantId, (int) $vendorA->id), 1, '50.00');
+        $this->addLine($cart, $this->createActiveVariant($this->tenantId, (int) $vendorB->id), 1, '50.00');
+        $coupon = $this->attachCoupon($cart, 'FIRST10', '10.00', ['first_order_only' => 1, 'usage_limit_global' => 1]);
 
         $this->app->instance(InventoryServiceInterface::class, $this->mockInventoryService());
         $this->bindPaymentInitiator();
+        $applied = app(CartServiceInterface::class)->applyCoupon($cart, 'first10');
+        $this->assertSame('90.00', $applied->grand_total);
 
         $result = $this->app->make(CheckoutServiceInterface::class)
             ->checkout($this->userId, $this->tenantId, 'idem-coupon-redeem', $this->validCheckoutData());
 
         $this->assertCount(2, $result->invoice->orders);
-        $this->assertSame('27.00', (string) $result->invoice->grand_total);
+        $this->assertSame('90.00', (string) $result->invoice->grand_total);
+        $this->assertDatabaseCount('coupon_redemptions', 1);
+        $this->assertDatabaseHas('coupon_redemptions', [
+            'invoice_id' => $result->invoice->id,
+            'order_id' => null,
+            'coupon_id' => $coupon->id,
+            'discount_amount' => '10.00',
+        ]);
+
+        $replay = $this->app->make(CheckoutServiceInterface::class)
+            ->checkout($this->userId, $this->tenantId, 'idem-coupon-redeem', $this->validCheckoutData());
+        $this->assertSame($result->invoice->id, $replay->invoice->id);
+        $this->assertSame(1, (int) $coupon->fresh()->used_count);
+    }
+
+    public function test_shipping_coupon_reduces_the_selected_rate_without_discounting_goods(): void
+    {
+        $cart = $this->createCartWithItem($this->userId, $this->tenantId, $this->createActiveVariant($this->tenantId), 1, '40.00');
+        $coupon = $this->attachCoupon($cart, 'SHIP', '0.00', ['type' => 'free_shipping']);
+        $this->mock(ShippingEstimatorInterface::class)->shouldReceive('estimate')
+            ->andReturn([['id' => 1, 'cost' => '12.00']]);
+        $this->app->instance(InventoryServiceInterface::class, $this->mockInventoryService());
+        $this->bindPaymentInitiator();
+
+        $data = $this->validCheckoutData();
+        $shipping = app(CartServiceInterface::class)->estimateShipping($cart, $data['shipping_address'])[0]['quote'];
+        $this->assertSame('12.00', $shipping['coupon_shipping_discount']);
+        $this->assertSame('40.00', $shipping['grand_total']);
+
+        $invoice = app(CheckoutServiceInterface::class)->checkout($this->userId, $this->tenantId, 'ship',
+            $data + ['quote_revision' => $shipping['revision']])->invoice;
+        $this->assertSame('40.00', (string) $invoice->grand_total);
+        $this->assertSame('0.00', (string) $invoice->shipping_total);
+        $this->assertSame('0.00', (string) $invoice->orders->first()->coupon_discount);
+        $this->assertDatabaseHas('coupon_redemptions', [
+            'invoice_id' => $invoice->id, 'coupon_id' => $coupon->id, 'shipping_discount_amount' => '12.00',
+        ]);
     }
 
     public function test_refused_coupon_aborts_checkout_with_reason(): void
     {
         $variant = $this->createActiveVariant($this->tenantId);
         $cart = $this->createCartWithItem($this->userId, $this->tenantId, $variant, 1, '10.00');
-        $cart->forceFill(['coupon_code' => 'EXPIRED1', 'coupon_discount' => '2.00'])->save();
-
-        $redemptions = $this->createMock(CouponRedemptionServiceInterface::class);
-        $redemptions->method('redeem')
-            ->willReturn(CouponRedemptionResult::refused(CouponRejectionReason::EXPIRED));
-        $this->app->instance(CouponRedemptionServiceInterface::class, $redemptions);
+        $this->attachCoupon($cart, 'EXPIRED1', '2.00', ['ends_at' => now()->subDay()]);
 
         $this->app->instance(InventoryServiceInterface::class, $this->mockInventoryService());
 
@@ -1152,6 +1192,8 @@ class CheckoutServiceTest extends TestCase
 
     protected function addLine(Cart $cart, ProductVariant $variant, int $qty, string $unitPrice, string $unitTax = '0.00'): CartItem
     {
+        $variant->update(['price' => $unitPrice]);
+
         return CartItem::create([
             'cart_id' => $cart->id,
             'tenant_id' => $cart->tenant_id,
@@ -1161,6 +1203,17 @@ class CheckoutServiceTest extends TestCase
             'tax_amount' => $unitTax,
             'line_total' => bcmul($unitPrice, (string) $qty, 2),
         ]);
+    }
+
+    private function attachCoupon(Cart $cart, string $code, string $value, array $overrides = []): Coupon
+    {
+        $coupon = Coupon::query()->create($overrides + [
+            'tenant_id' => $this->tenantId, 'code' => $code, 'type' => 'fixed', 'value' => $value,
+            'is_active' => 1, 'is_stackable' => 1,
+        ]);
+        $cart->update(['coupon_id' => $coupon->id, 'coupon_code' => $code]);
+
+        return $coupon;
     }
 
     protected function createCartWithItem(int $userId, int $tenantId, ProductVariant $variant, int $qty, string $unitPrice, string $unitTax = '0.00'): Cart

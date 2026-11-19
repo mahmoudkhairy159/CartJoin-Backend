@@ -21,9 +21,9 @@ return [
         'placements' => [
             'homepage_hero' => 'البانر الرئيسي',
             'homepage_promo' => 'بانر العروض',
-            'category_top' => 'أعلى القسم',
+            'category_top' => 'أعلى صفحة الفئة',
             'product_page_side' => 'جانب صفحة المنتج',
-            'popup' => 'بانر منبثق',
+            'popup' => 'بانر في نافذة منبثقة',
             'sidebar_sticky' => 'بانر جانبي ثابت',
         ],
     ],

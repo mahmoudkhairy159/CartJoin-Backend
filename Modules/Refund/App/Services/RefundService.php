@@ -51,9 +51,8 @@ class RefundService implements RefundServiceInterface
      * remaining refundable balance and its own tax ratio.
      *
      * Paid money comes from Order's versioned port. Null/1 preserves the
-     * legacy human-approved tax-inclusive line_total contract. Version 2
-     * reconstructs the frozen Checkout price/discount/tax fields, allocating
-     * coupon and loyalty without deducting paid wallet/gift-card tenders.
+     * legacy human-approved tax-inclusive line_total contract. Versions 2 and
+     * 3 use frozen checkout amounts. Wallet and gift cards remain paid tenders.
      * order_items.tax_amount remains PER-UNIT. Explicit quantity 0 is a
      * monetary-only adjustment and must never imply a physical return.
      *
@@ -125,7 +124,7 @@ class RefundService implements RefundServiceInterface
 
             // Cap the released value at the requested units' worth. Asking for
             // 1 of 5 units must not unlock the whole line.
-            $quantityCap = $monetaryOnly || ($paidBasis->schemaVersion === 2 && $requestedQty === $remainingQty)
+            $quantityCap = $monetaryOnly || ($paidBasis->hasExactPaidAmounts() && $requestedQty === $remainingQty)
                 ? $balance : bcmul($unitGross, (string) $requestedQty, 2);
 
             if (bccomp($quantityCap, $balance, 2) < 0) {
@@ -140,7 +139,7 @@ class RefundService implements RefundServiceInterface
             $taxRatio = bccomp($paidGross, '0', 2) === 0
                 ? '0'
                 : bcdiv($lineTax, $paidGross, 4);
-            if ($paidBasis->schemaVersion === 2 && bccomp($taxRatio, '1', 4) > 0) {
+            if ($paidBasis->hasExactPaidAmounts() && bccomp($taxRatio, '1', 4) > 0) {
                 $taxRatio = '1.0000';
             }
 
@@ -151,8 +150,8 @@ class RefundService implements RefundServiceInterface
                 'unit_gross' => $unitGross,
                 'tax_ratio' => $taxRatio,
                 'monetary_only' => $monetaryOnly,
-                'paid_tax_numerator' => $paidBasis->schemaVersion === 2 ? $lineTax : null,
-                'paid_tax_denominator' => $paidBasis->schemaVersion === 2 ? $paidGross : null,
+                'paid_tax_numerator' => $paidBasis->hasExactPaidAmounts() ? $lineTax : null,
+                'paid_tax_denominator' => $paidBasis->hasExactPaidAmounts() ? $paidGross : null,
             ];
 
             $totalBalance = bcadd($totalBalance, $balance, 2);

@@ -27,12 +27,12 @@ return [
             'slogan_ar' => 'الشعار (عربي)',
             'summary_en' => 'النبذة (إنجليزي)',
             'summary_ar' => 'النبذة (عربي)',
-            'auth_user_phone_login_enabled' => 'المصادقة (مستخدم) — تفعيل الدخول بالهاتف',
-            'auth_user_dual_login_enabled' => 'المصادقة (مستخدم) — تفعيل الدخول المزدوج',
-            'auth_user_sms_otp_enabled' => 'المصادقة (مستخدم) — تفعيل رمز التحقق عبر الرسائل',
-            'auth_user_otp_ttl_minutes' => 'المصادقة (مستخدم) — مدة صلاحية رمز التحقق (دقائق)',
-            'auth_user_otp_max_attempts' => 'المصادقة (مستخدم) — الحد الأقصى لمحاولات رمز التحقق',
-            'auth_user_otp_resend_cooldown_seconds' => 'المصادقة (مستخدم) — فترة الانتظار قبل إعادة إرسال الرمز (ثوانٍ)',
+            'auth_user_phone_login_enabled' => 'تسجيل دخول العملاء برقم الهاتف',
+            'auth_user_dual_login_enabled' => 'تسجيل دخول العملاء بالبريد الإلكتروني أو رقم الهاتف',
+            'auth_user_sms_otp_enabled' => 'تفعيل رمز التحقق بالرسائل النصية للعملاء',
+            'auth_user_otp_ttl_minutes' => 'مدة صلاحية رمز التحقق للعملاء (بالدقائق)',
+            'auth_user_otp_max_attempts' => 'الحد الأقصى لمحاولات التحقق للعملاء',
+            'auth_user_otp_resend_cooldown_seconds' => 'مدة الانتظار قبل إعادة إرسال رمز التحقق للعملاء (بالثواني)',
             'mobile_app_client_google_store_link' => 'رابط تطبيق العميل على Google Play',
             'mobile_app_client_apple_store_link' => 'رابط تطبيق العميل على App Store',
             'mobile_app_client_android_version' => 'إصدار أندرويد الحالي لتطبيق العميل',
@@ -51,8 +51,8 @@ return [
             'cancellation_policy_client_ar' => 'سياسة إلغاء العميل (عربي)',
             'terms_of_services_client_en' => 'شروط خدمة العميل (إنجليزي)',
             'terms_of_services_client_ar' => 'شروط خدمة العميل (عربي)',
-            'auto_delete_notifications' => 'إزالة الإشعارات القديمة — تفعيل/تعطيل',
-            'auto_delete_notifications_days' => 'إزالة الإشعارات القديمة — بعد (أيام)',
+            'auto_delete_notifications' => 'الحذف التلقائي للإشعارات القديمة',
+            'auto_delete_notifications_days' => 'حذف الإشعارات القديمة بعد عدد أيام',
         ],
     ],
     'tags' => [
@@ -71,7 +71,7 @@ return [
 
     'weekdays' => [
         'sunday' => 'الأحد',
-        'monday' => 'الإثنين',
+        'monday' => 'الاثنين',
         'tuesday' => 'الثلاثاء',
         'wednesday' => 'الأربعاء',
         'thursday' => 'الخميس',
@@ -84,7 +84,7 @@ return [
         'show' => 'عرض الألوان',
         'create' => 'إنشاء لون جديد',
         'update' => 'تحديث لون',
-        'destroy' => 'حذف لون نهائياً',
+        'destroy' => 'حذف لون نهائيًا',
         'created-successfully' => 'تم إنشاء اللون بنجاح',
         'updated-successfully' => 'تم تحديث اللون بنجاح',
         'deleted-successfully' => 'تم حذف اللون بنجاح',
@@ -94,7 +94,7 @@ return [
     ],
 
     'uploads' => [
-        'uploads' => 'الرفعات',
+        'uploads' => 'رفع الملفات',
         'generate' => 'إنشاء رابط رفع مسبق التوقيع',
     ],
 
@@ -112,7 +112,7 @@ return [
             'show' => 'عرض إعدادات واجهة المتجر',
         ],
         'uploads' => [
-            'label' => 'رفعات البائع',
+            'label' => 'رفع ملفات البائع',
             'generate' => 'إنشاء رابط رفع مسبق التوقيع',
         ],
     ],

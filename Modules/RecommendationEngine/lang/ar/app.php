@@ -10,19 +10,19 @@ return [
     ],
     'rails' => [
         'related' => 'منتجات ذات صلة',
-        'frequently-bought' => 'يُشترى معاً بشكل متكرر',
-        'recently-viewed' => 'تمت مشاهدته مؤخراً',
+        'frequently-bought' => 'منتجات تُشترى معًا',
+        'recently-viewed' => 'منتجات شاهدتها مؤخرًا',
         'personalized' => 'مخصص لك',
-        'trending' => 'الرائج',
+        'trending' => 'المنتجات الرائجة',
         'bestseller' => 'الأكثر مبيعاً',
     ],
     'relation-types' => [
         'similar' => 'مشابه',
-        'frequently-bought' => 'يُشترى معاً',
+        'frequently-bought' => 'تُشترى معًا',
         'curated' => 'مختار',
     ],
     'exclusion-scopes' => [
-        'all' => 'كل الشرائح',
+        'all' => 'كل مجموعات التوصيات',
         'similar' => 'ذات صلة',
         'fbt' => 'يُشترى معاً',
         'personalized' => 'مخصص',
@@ -32,7 +32,7 @@ return [
         'product-page' => 'صفحة المنتج',
         'cart-page' => 'صفحة السلة',
         'homepage' => 'الصفحة الرئيسية',
-        'checkout-page' => 'صفحة الدفع',
+        'checkout-page' => 'صفحة إتمام الطلب',
     ],
     'exclusions' => [
         'created' => 'تم إنشاء الاستثناء.',

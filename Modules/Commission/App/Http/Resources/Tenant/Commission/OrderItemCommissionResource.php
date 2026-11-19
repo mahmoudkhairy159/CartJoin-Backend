@@ -48,6 +48,9 @@ class OrderItemCommissionResource extends JsonResource
             'resolution_source' => $this->resolution_source,
             'resolution_trace' => $this->resolution_trace,
             'base_components' => $this->base_components,
+            'coupon_funding_review_required' => $this->base_components['coupon_funding_review_required'] ?? false,
+            'coupon_funding_verified_at' => ($this->base_components['coupon_funding_review_required'] ?? false)
+                ? $this->funding_recorded_at : null,
             'status' => $this->status?->value,
             'status_label' => $this->status?->label(),
             'settled_at' => $this->settled_at,

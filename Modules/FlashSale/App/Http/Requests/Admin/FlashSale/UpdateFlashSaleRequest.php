@@ -29,7 +29,7 @@ class UpdateFlashSaleRequest extends BaseFormRequest
         }
 
         $rules['starts_at'] = ['sometimes', 'nullable', 'date'];
-        $rules['ends_at'] = ['sometimes', 'nullable', 'date', 'after:starts_at'];
+        $rules['ends_at'] = ['sometimes', 'nullable', 'date'];
         $rules['image'] = ['sometimes', 'image', 'mimes:jpeg,png,jpg,webp', 'max:5000'];
 
         return $rules;
