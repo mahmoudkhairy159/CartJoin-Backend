@@ -19,6 +19,7 @@ use Modules\Product\App\Contracts\ProductReviewRepositoryInterface;
 use Modules\Product\App\Contracts\ProductReviewServiceInterface;
 use Modules\Product\App\Contracts\ProductServiceInterface;
 use Modules\Product\App\Contracts\ProductVariantServiceInterface;
+use Modules\Product\App\Contracts\SellableVariantReadInterface;
 use Modules\Product\App\Contracts\VendorPublicationRequirementsInterface;
 use Modules\Product\App\Models\Product;
 use Modules\Product\App\Models\ProductVariant;
@@ -27,6 +28,7 @@ use Modules\Product\App\Observers\ProductObserver;
 use Modules\Product\App\Repositories\MerchantOfferEvidenceRepository;
 use Modules\Product\App\Repositories\ProductImportRepository;
 use Modules\Product\App\Repositories\ProductReviewRepository;
+use Modules\Product\App\Repositories\SellableVariantReadRepository;
 use Modules\Product\App\Services\AttributeGroupService;
 use Modules\Product\App\Services\AttributeService;
 use Modules\Product\App\Services\AttributeValueService;
@@ -68,6 +70,7 @@ class ProductServiceProvider extends ModuleServiceProvider
     {
         parent::register();
 
+        $this->app->bind(SellableVariantReadInterface::class, SellableVariantReadRepository::class);
         $this->registerServices();
     }
 

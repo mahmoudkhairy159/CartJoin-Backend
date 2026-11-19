@@ -141,6 +141,13 @@ class CouponPriceResolver implements CouponPriceResolverInterface
         }
 
         [$discount, $shippingDiscount] = $this->computeDiscount($coupon, $type, $subtotal, $shipping);
+        if ($eligibleLines !== null && $type !== CouponType::FREE_SHIPPING) {
+            $capacity = '0.00';
+            foreach ($eligibleLines as $line) {
+                $capacity = bcadd($capacity, $line['merchandise_discount_cap'] ?? $line['amount'], 2);
+            }
+            $discount = $this->min($discount, $capacity);
+        }
 
         if (bccomp($discount, '0.00', 2) === 0 && bccomp($shippingDiscount, '0.00', 2) === 0
             && ! ($type === CouponType::FREE_SHIPPING && $context->awaitingShipping)) {

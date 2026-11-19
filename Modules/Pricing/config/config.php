@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 return [
     'name' => 'Pricing',
+    'vendor_tier_tenants' => env('PRICING_VENDOR_TIER_TENANTS', ''),
 
     /*
     |--------------------------------------------------------------------------

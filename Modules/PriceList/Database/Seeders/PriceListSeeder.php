@@ -8,6 +8,7 @@ use Illuminate\Database\Seeder;
 use Modules\Core\Database\Seeders\Concerns\ReportsSeederStatistics;
 use Modules\Core\Database\Seeders\Concerns\SeedsWithUtcTimestamps;
 use Modules\Currency\App\Models\Currency;
+use Modules\PriceList\App\Enums\PriceListAudience;
 use Modules\PriceList\App\Models\PriceList;
 use Modules\PriceList\App\Models\PriceListItem;
 use Modules\PriceList\App\Models\UserGroup;
@@ -55,6 +56,7 @@ class PriceListSeeder extends Seeder
                 ],
                 [
                     'user_group_id' => $group->id,
+                    'audience_type' => PriceListAudience::CUSTOMER_GROUP,
                     'currency_id' => $egpId,
                     'is_active' => 1,
                     'valid_from' => $this->seedToday(),

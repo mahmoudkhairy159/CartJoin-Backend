@@ -43,6 +43,12 @@ Commission rule type stores 1 for percentage and 2 for fixed. Status stores 1 fo
 
 ## Responsibility
 
+Contracted vendor orders capture `tenant_price_list_funding` separately
+from buyer-paid gross and coupon funding. The funded contribution enters
+the existing commission base alongside coupon funding. The customer-paid
+gross remains the denominator for automatic refund clawbacks. A funded line
+with zero customer-paid gross follows the existing funding review hold.
+
 Calculates marketplace commission owed by vendors based on vendor-tenant contracts, product category, campaign funding, refunds, returns, tax handling, and settlement periods.
 
 ## Models

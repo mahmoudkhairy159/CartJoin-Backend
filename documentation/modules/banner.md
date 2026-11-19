@@ -2,7 +2,7 @@
 
 > **Project Context Note:** This project is a Laravel Modular Monolith Multitenancy E-commerce Marketplace using a Single Shared Database. Vendor admins have their own guard and can manage only their assigned vendor and tenant data. Vendors and vendor admins can belong to multiple tenants. All architecture, workflows, permissions, and module planning must respect these relationships and enforce strict tenant isolation.
 
-> **Status:** Implemented — fully functional Controller → ServiceInterface → Service → Repository → Model stack with Admin/Tenant CRUD, User storefront-by-placement, caching, scheduling, and the `BannerPlacement` enum. Audited as `038-banner-audit` (merged).
+> **Status:** Tenant drafts with Storefront Design preview and publication, tenant-scoped destination pickers, schedule states, and scheduled guest delivery for homepage and product-side banners.
 
 **Namespace**: `Modules\Banner`
 **Guards**: `auth:admin-api`, `auth:tenant-api`, `auth:user-api`
@@ -11,10 +11,9 @@
 
 ## Responsibility
 
-Manages tenant-scoped promotional banners displayed on the storefront. Each
-banner belongs to a placement zone (e.g. homepage hero, category top), is
-schedule-bound by `starts_at` / `ends_at`, and can link to a product, category,
-or external URL. Banners are purely content — they carry no discount logic.
+Manages tenant-scoped merchandising content. A banner carries translated copy,
+optional desktop and mobile artwork, a link, a placement, and a publication
+window. Pricing and Checkout determine whether the advertised offer applies.
 
 ## Models
 
@@ -43,8 +42,7 @@ Custom helpers retained: `values()`, `labels()`, `keys()`, `fromKey()`, `key()`.
 - `updateOne(array $data, int $id): bool`
 - `deleteOne(int $id): bool`
 - `toggleIsActive(int $id): bool`
-- `getActiveBanners(string $placement, int $tenantId): Collection` — cache-backed, 10-min TTL.
-- `clearBannerCache(int $tenantId, ?string $placement = null): void`
+- `getActiveBanners(string $placement, int $tenantId): Collection` — evaluates eligibility for the resolved tenant at read time.
 
 ## ACL Permission Keys (`config/acl.php`)
 
@@ -69,14 +67,79 @@ PATCH            /api/admin/v1/banners/{banner}/toggle-is-active
 
 // Tenant admin surface (auth:tenant-api)
 GET|POST         /api/tenant/v1/banners
+GET              /api/tenant/v1/banners/destinations
 GET|PUT|DELETE   /api/tenant/v1/banners/{banner}
 PATCH            /api/tenant/v1/banners/{banner}/toggle-is-active
 
 // User surface — storefront (auth:user-api)
 GET              /api/user/v1/banners/{placement}
+
+// Guest and authenticated storefront composition
+GET              /api/user/v1/storefront/home
+GET              /api/user/v1/storefront/products/{slug}
 ```
 
-> **Note:** The User storefront surface requires `auth:user-api` (authenticated customer). Guest/`X-Tenant-ID` storefront access is a **future** follow-up — Product (`035-product-audit`) and Search (`037-search`) already ship validated public `X-Tenant-ID` headers, and Banner should align with that pattern in a subsequent phase.
+The public Storefront routes resolve the tenant from storefront context and serve
+`data.banners.homepage_hero`, `data.banners.homepage_promo`, and
+`data.banners.product_page_side` on their respective pages. The authenticated
+placement endpoint and the public routes share a banner representation with a
+machine-key `placement`, translated copy, `alt_text`, `image_url`,
+`mobile_image_url`, `link_url`, and `link_target`. The composed payload also
+provides `url` as a compatibility alias for the destination. Alt text uses the
+localized title. Desktop and mobile artwork can share one image, and a banner
+with just a title can render as text.
+
+Both composition responses include `banner_schedule.server_time` and
+`banner_schedule.next_start_at`. The next start is the earliest upcoming
+published start for the page's banner placements, or null. The response does
+not include the future banner's copy, artwork, or destination. An open
+storefront page refreshes published banners at the next reported start and
+removes expired banners locally. Publishing a new schedule after a shopper
+opened the page takes effect on that shopper's next storefront request.
+
+For writes with files, use multipart fields such as `en[title]`, `ar[title]`,
+`image`, and `mobile_image`. Send multipart updates as `POST` with `_method=PUT`,
+or use JSON `PUT` with nested locale objects when changing fields only. The
+tenant create form derives the workspace from authentication. A platform admin
+selects the tenant on create. The banner's tenant stays fixed after creation.
+
+### Draft, preview, and publish
+
+The tenant dashboard saves banner changes with `draft: 1`. A new draft is
+private. An edit to a published banner preserves the published copy, artwork,
+destination, and schedule until publication. Each saved draft advances the
+store's Design revision. In **Storefront Design**, a publisher can preview the
+saved banner draft in a private storefront tab and publish the saved design and
+banner changes together. Resetting appearance leaves banner drafts available.
+A stale Design revision returns 409 and requires reloading the workspace.
+
+Banner CRUD permissions allow staff to prepare drafts. The
+`storefront.settings.manage` permission grants access to Design preview and
+publish, immediate enable and pause, and deletion of published banners.
+Legacy direct writes can still apply immediately when the tenant caller has
+this permission and the record has no pending draft. The Admin surface retains
+its moderation permissions. A draft-only record can be removed by a tenant
+with `banners.destroy`.
+
+Management responses return `schedule_state` and `has_unpublished_changes`.
+`draft` means there is no published version. `scheduled`, `live`, and `ended`
+reflect the published UTC window. `paused` means the published version is
+disabled. A banner can have unpublished edits while it remains live.
+
+### Destination picker
+
+`GET /api/tenant/v1/banners/destinations` requires `banners.show`. Set
+`type` to `product`, `category`, `page`, or `flash_sale`. Use `search` to
+filter up to 25 selectable options, or `id` to resolve a saved option from the
+tenant. Results contain `id`, `label`, and the storefront `url`. A foreign
+or unavailable ID returns 404.
+
+Send `destination_type` and `destination_id` to select a store record. Use
+null for both fields and send `link_url` for a manual destination. Draft saves
+validate changed destinations. An unavailable destination blocks publication of
+an enabled pending banner with a current or future schedule. The storefront
+resolves typed links at read time, so a destination that later becomes
+unavailable leaves the banner without a clickable link.
 
 ### Active Banner Query
 
@@ -85,39 +148,48 @@ The storefront endpoint returns banners matching:
 WHERE tenant_id = ? AND placement = ? AND is_active = 1
   AND (starts_at IS NULL OR starts_at <= NOW())
   AND (ends_at IS NULL OR ends_at >= NOW())
-ORDER BY sort_order ASC
+ORDER BY sort_order ASC, id ASC
 ```
 
 ## Placement Identifiers
 
-| Key | Value | Description |
+| Key | Value | Buyer storefront |
 |---|---|---|
-| `homepage_hero` | 1 | Main hero carousel |
-| `homepage_promo` | 2 | Secondary promotional section |
-| `category_top` | 3 | Above category product listing |
-| `product_page_side` | 4 | Product detail sidebar |
-| `popup` | 5 | Modal overlay |
-| `sidebar_sticky` | 6 | Persistent sidebar banner |
+| `homepage_hero` | 1 | Homepage hero |
+| `homepage_promo` | 2 | Homepage promotional section |
+| `category_top` | 3 | Reserved for category pages |
+| `product_page_side` | 4 | Product details across the tenant storefront |
+| `popup` | 5 | Reserved for popups |
+| `sidebar_sticky` | 6 | Reserved for sticky sidebars |
 
 The valid placements are defined by the `BannerPlacement` int-backed enum (6 cases).
 
-## Caching
+## Scheduling and media
 
-Active banners per placement are cached:
-- Key: `banners:{tenant_id}:{placement}`
-- TTL: 10 minutes
-- Invalidated on any Banner create, update, delete, or `toggleIsActive` for the tenant
+Storefront composition can reuse cached catalog and layout data. Banner
+eligibility is resolved separately for each read, including configured
+banner sections, so changes and schedule boundaries take effect on the next
+storefront fetch. The HTTP responses carrying banners use `Cache-Control: private, no-store`.
+A blank start allows immediate display when active. A blank end
+leaves the banner eligible until it is disabled or removed. The dashboards
+convert their local date/time input to UTC for storage.
+
+When artwork is replaced, the banner keeps its previous file reference until
+the new upload and database write succeed. A staged replacement retains any
+artwork still used by the published version. Displaced files are cleaned up
+after the transaction that removes their last reference commits.
 
 ## Tenant Isolation
 
 - Every `Banner` record belongs to exactly one tenant (`tenant_id` FK → `tenants`, cascade on delete).
-- `tenant_id` is never read from the request body on Tenant/User surfaces — it is stamped from the authenticated guard.
+- Tenant writes use authenticated workspace context. Public reads use the Storefront tenant resolver.
 - **Admin carve-out (Principle I exception):** Platform Admin is the one legitimate cross-tenant writer. On create, Admin supplies a validated `tenant_id` from the request body (`StoreBannerRequest` requires it). This is explicitly documented as a sanctioned exception to the "never from the request body" rule — not a tenant-isolation leak. On update, `tenant_id` is immutable (omitted from `UpdateBannerRequest`).
 - Cross-tenant access on the Tenant/User surface returns **404, not 403** (anti-enumeration).
 
 ## Vendor Surface
 
-`routes/vendor-api.php` is an empty stub (matches `FlashSale`'s pattern). No `vendor_acl.php` exists. Vendor-sponsored banner slots are a **Phase 2** feature — the dead `vendor-api` fallback in `resolvedTenantId()` was removed in the `038-banner-audit` to prevent silent `tenant_id = 0` stamping if vendor routes are added later.
+`routes/vendor-api.php` is an empty stub. Vendor-sponsored banner slots are
+deferred. See the `038-banner-audit` entry below for the tenant-resolution fix.
 
 ## Database Tables
 
@@ -131,9 +203,13 @@ Active banners per placement are cached:
 | `mobile_image` | varchar | nullable |
 | `link_url` | varchar | nullable |
 | `link_target` | varchar | default `_self` |
+| `destination_type` | tinyint unsigned | nullable, typed storefront destination |
+| `destination_id` | bigint unsigned | nullable, ID within the selected type and tenant |
 | `placement` | tinyint unsigned | int-backed `BannerPlacement` enum (1–6), default `1` |
-| `sort_order` | integer | default `0` |
+| `sort_order` | integer | default `1` |
 | `is_active` | tinyint unsigned | default `1` |
+| `is_published` | tinyint unsigned | default `1` for existing rows and immediate writes |
+| `published_snapshot` | json | saved published values while an edit is pending |
 | `starts_at` | timestamp | nullable |
 | `ends_at` | timestamp | nullable |
 | `created_by_id` | bigint unsigned | nullable (nullableMorphs) |
@@ -171,22 +247,64 @@ Unique: `(banner_id, locale)`
 
 ### Problem & outcome
 
-Merchandising real estate (hero, strips, category tiles) manageable without deploys. Outcome: tenant-scoped banners with placements, locales, scheduling, and storefront rendering from cache.
+Store teams can manage scheduled homepage and product-page promotions without a deploy.
 
 | Actor | Guard | Capabilities | Data scope |
 |---|---|---|---|
 | Platform Admin | `auth:admin-api` | Full Banner CRUD across all tenants (body-sourced `tenant_id`) | Cross-tenant (platform-wide) |
 | Tenant Admin | `auth:tenant-api` | Banner CRUD, placement assignment, scheduling, toggle | Own tenant |
-| Customer | `auth:user-api` | Read-only active banners by placement (storefront) | Own tenant (auto-scoped from guard) |
-| Vendor Admin | `vendor-api` | None today (routes stubbed) | N/A (Phase 2) |
+| Shopper | Public Storefront or `auth:user-api` | Read active, schedule-eligible banners | Resolved storefront tenant |
+| Vendor Admin | `vendor-api` | Vendor-sponsored banners are deferred | N/A |
 
-**Implemented (MVP):** schedule a hero banner per locale with start/end — acceptance: appears/disappears on schedule without cache staleness (event-driven invalidation); placement validated against the 6-case `BannerPlacement` enum.
+Homepage and product-side banners show localized copy and responsive artwork
+while eligible. The shopper can open the configured destination when available.
 
-**Not implemented (deferred):** click/impression tracking, guest storefront via `X-Tenant-ID`, vendor-sponsored banner slots, locale-scoped eager-load optimization, centralised tenant filtering.
+### Banner performance
 
-**Marketplace scenarios (Phase 2):** vendor-sponsored banner slots with tenant approval and disclosure label.
+The tenant dashboard links **Banner performance** from **Banners** and
+**Insights** for staff with `reports.show`. Enable optional shopping
+measurement in **Storefront Settings** to offer the choice to shoppers. The
+updated notice covers banner impressions and clicks. Existing enabled stores
+require a fresh shopper choice when the notice version changes.
 
-**KPIs / risks / open decisions:** impression/click CTR per placement (deferred — no tracking column or endpoint exists); broken-image or dead-link banners; ad-disclosure compliance for sponsored slots. Open: is click tracking first-party only? placement registry fixed or tenant-definable?
+The storefront measures published banners in the homepage hero, homepage
+promotions, and product sidebar. A rendered banner contributes one impression
+when it intersects the viewport in a visible tab with an active grant. An
+activation of its destination contributes at most one click per measured
+display. A visible activation arriving before the impression request creates
+both counts for the same display. Private Design previews contribute no data.
+
+The report shows totals by placement and groups each banner by its placement
+at the time of impression. CTR divides clicked impressions by impressions.
+An impression and its later click belong to the impression's UTC day. Rows
+with zero impressions have no CTR. Deleted banners retain their measured
+counts until source expiry and display by ID. Reports exclude test journeys
+and use retained data from shoppers who opted in. Collection starts with new
+observations after rollout.
+
+Vendor-sponsored banner slots and buyer rendering for category-top, popup, and
+sticky placements remain deferred.
+
+## Release browser verification
+
+The following checks ran in Chrome on local builds with isolated test stores
+and real API requests on 19 November 2026.
+
+| Phase | Observed in the browser |
+|---|---|
+| 1 · Scheduled delivery | Tenant staff created a banner with a start, an end, and a `/shop` destination. A signed-out storefront excluded it before the start, showed it during the schedule, opened `/shop` on click, and excluded it after expiry. |
+| 1 · Open-page schedule | With a schedule already published, signed-out Home and Product tabs both loaded before the start, displayed their banners when the window opened, and removed them at expiry. Both tabs kept the same browser document throughout. |
+| 2 · Drafts and destinations | Tenant staff selected a storefront product, saved a private draft, previewed it in Storefront Design, and published it. The guest response and page excluded the draft. After publish, the guest link opened the selected product. |
+| 2 · Announcements | A Home-only announcement appeared on Home, stayed hidden on Shop, and disappeared at expiry while the original Home page stayed open. |
+| 3 · Consent and CTR | Clicking a visible hero before consent sent zero events. After consent, the hero recorded one impression. A promo recorded its impression after being scrolled into view. Two hero clicks opened the destination twice and counted once. The report displayed 100% for the hero and its placement, 0% for the promo and its placement, and 50% overall from two impressions and one click. |
+
+For rollout, apply the Banner and Storefront migrations with the backend.
+Use matching dashboard and storefront builds for the private Design preview.
+Configure the trusted preview origins for each storefront. The measurement
+notice migration requires a fresh shopper opt-in in stores where measurement
+is enabled. Banner reporting starts with newly recorded activity.
+
+Broken images, unavailable destinations, and disclosure for sponsored placements remain operational concerns.
 
 ---
 

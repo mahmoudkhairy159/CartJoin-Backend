@@ -24,6 +24,7 @@ use Modules\User\App\Models\User;
 use Modules\Vendor\App\Models\TenantVendor;
 use Stancl\Tenancy\Contracts\Tenant as TenantContract;
 use Stancl\Tenancy\Database\Concerns\HasScopedValidationRules;
+use Throwable;
 
 class Tenant extends Model implements TenantContract
 {
@@ -77,6 +78,36 @@ class Tenant extends Model implements TenantContract
         static::deleting(function (Tenant $tenant): void {
             $tenant->workingHours()->delete();
         });
+    }
+
+    /** Keep synchronous deletion listeners and database cascades atomic. */
+    public function delete(): ?bool
+    {
+        if (! $this->exists) {
+            return parent::delete();
+        }
+
+        $connection = $this->getConnection();
+        $connection->beginTransaction();
+
+        try {
+            // Hold the tenant before listeners remove its dependents so a new
+            // tenant-owned row cannot appear before the final cascade.
+            $this->newModelQuery()->whereKey($this->getKey())->lockForUpdate()->first();
+            $deleted = parent::delete();
+
+            if ($deleted) {
+                $connection->commit();
+            } else {
+                $connection->rollBack();
+            }
+
+            return $deleted;
+        } catch (Throwable $e) {
+            $connection->rollBack();
+
+            throw $e;
+        }
     }
 
     public function getTenantKeyName(): string

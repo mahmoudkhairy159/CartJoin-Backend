@@ -23,6 +23,8 @@ class StorefrontSettingsResource extends JsonResource
             'announcement_bar_enabled' => (bool) $this->announcement_bar_enabled,
             'announcement_bar_text' => $this->announcement_bar_text,
             'announcement_bar_url' => $this->announcement_bar_url,
+            'announcement_bar_pages' => $this->announcement_bar_pages,
+            'announcement_bar_expires_at' => $this->announcement_bar_expires_at?->toIso8601String(),
             'maintenance_mode' => (bool) $this->maintenance_mode,
             'maintenance_message' => $this->maintenance_message,
             'cookie_consent_enabled' => (bool) $this->cookie_consent_enabled,

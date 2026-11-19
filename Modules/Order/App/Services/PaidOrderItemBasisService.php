@@ -67,9 +67,11 @@ final class PaidOrderItemBasisService implements PaidOrderItemBasisInterface
             if ($discount > $base) {
                 throw new \DomainException('Line discount exceeds frozen subtotal.');
             }
+            $priceListFunding = $this->contractFunding($item);
             $rows[(int) $item->id] = ['quantity' => (int) $item->quantity, 'base' => $base,
                 'net' => $base - $discount, 'tax' => $tax, 'discount' => $discount, 'gross' => $base - $discount + $tax,
                 'tenant_funding' => $tenantFunding,
+                'price_list_funding' => $priceListFunding,
                 'legacy_coupon' => isset($legacyPrice['coupon']) ? $this->minor($legacyPrice['coupon']) : null];
         }
         if (array_sum(array_column($rows, 'base')) !== $this->minor((string) $order->subtotal)
@@ -130,10 +132,29 @@ final class PaidOrderItemBasisService implements PaidOrderItemBasisInterface
             $items[] = new PaidOrderItemBasisData($ids[$index], $row['quantity'], $this->money($row['gross']),
                 $this->money($coupon[$index]), $this->money($loyaltyShares[$index]),
                 $this->money($goods[$ids[$index]] - $loyaltyShares[$index]), $this->money($row['tax']), $this->money($row['discount']),
-                $this->money($row['tenant_funding']));
+                $this->money($row['tenant_funding']), $this->money($row['price_list_funding']));
         }
 
         return new PaidOrderBasisData($version, $items, $this->money($shipping - $shippingLoyalty), $this->money($shippingLoyalty));
+    }
+
+    private function contractFunding(object $item): int
+    {
+        $agreement = $item->price_list_snapshot['vendor_agreement'] ?? null;
+        if ($agreement === null && $item->tenant_price_list_funding === null) {
+            return 0;
+        }
+        if ($agreement === null || $item->tenant_price_list_funding === null || $item->vendor_id === null
+            || (int) $agreement['vendor_id'] !== (int) $item->vendor_id) {
+            throw new \DomainException('Frozen contracted funding evidence is incomplete.');
+        }
+        $amount = $this->minor((string) $item->tenant_price_list_funding);
+        if ($amount !== $this->minor($agreement['tenant_funding_per_unit']) * (int) $item->quantity
+            || ($amount > 0) !== ((int) $agreement['funding_owner'] === 2)) {
+            throw new \DomainException('Frozen contracted funding does not reconcile.');
+        }
+
+        return $amount;
     }
 
     /** Exact cent allocation, capped independently of weight, stable line order. */

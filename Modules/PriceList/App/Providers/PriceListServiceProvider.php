@@ -4,11 +4,26 @@ declare(strict_types=1);
 
 namespace Modules\PriceList\App\Providers;
 
+use Illuminate\Console\Scheduling\Schedule;
+use Modules\PriceList\App\Contracts\ContractCatalogInterface;
+use Modules\PriceList\App\Contracts\ManageContractCatalogInterface;
+use Modules\PriceList\App\Contracts\VendorPriceListAgreementInterface;
+use Modules\PriceList\App\Services\ContractCatalog;
+use Modules\PriceList\App\Services\ManageContractCatalog;
+use Modules\PriceList\App\Services\VendorPriceListAgreementService;
+use Modules\PriceList\App\Console\BackfillPriceListVersions;
+use Modules\PriceList\App\Console\ReconcilePriceListAudiences;
+use Modules\PriceList\App\Contracts\PriceListCsvServiceInterface;
 use Modules\PriceList\App\Contracts\PriceListResolverInterface;
 use Modules\PriceList\App\Contracts\PriceListServiceInterface;
+use Modules\PriceList\App\Contracts\PriceListVersionServiceInterface;
 use Modules\PriceList\App\Contracts\UserGroupServiceInterface;
+use Modules\PriceList\App\Models\PriceListCsvRun;
+use Modules\PriceList\App\Services\PriceListCsvService;
+use Modules\PriceList\App\Services\PriceListPolicy;
 use Modules\PriceList\App\Services\PriceListResolver;
 use Modules\PriceList\App\Services\PriceListService;
+use Modules\PriceList\App\Services\PriceListVersionService;
 use Modules\PriceList\App\Services\UserGroupService;
 use Nwidart\Modules\Support\ModuleServiceProvider;
 use RecursiveDirectoryIterator;
@@ -31,7 +46,7 @@ class PriceListServiceProvider extends ModuleServiceProvider
      *
      * @var string[]
      */
-    // protected array $commands = [];
+    protected array $commands = [BackfillPriceListVersions::class, ReconcilePriceListAudiences::class];
 
     /**
      * Provider classes to register.
@@ -42,6 +57,16 @@ class PriceListServiceProvider extends ModuleServiceProvider
         EventServiceProvider::class,
         RouteServiceProvider::class,
     ];
+
+    public function boot(): void
+    {
+        parent::boot();
+
+        $this->callAfterResolving(Schedule::class, static function (Schedule $schedule): void {
+            $schedule->command('model:prune', ['--model' => [PriceListCsvRun::class]])
+                ->daily()->withoutOverlapping();
+        });
+    }
 
     public function register(): void
     {
@@ -61,9 +86,15 @@ class PriceListServiceProvider extends ModuleServiceProvider
      */
     protected function registerServices(): void
     {
+        $this->app->scoped(PriceListPolicy::class);
+        $this->app->bind(ContractCatalogInterface::class, ContractCatalog::class);
+        $this->app->bind(ManageContractCatalogInterface::class, ManageContractCatalog::class);
+        $this->app->bind(VendorPriceListAgreementInterface::class, VendorPriceListAgreementService::class);
         $this->app->bind(PriceListResolverInterface::class, PriceListResolver::class);
         $this->app->bind(UserGroupServiceInterface::class, UserGroupService::class);
         $this->app->bind(PriceListServiceInterface::class, PriceListService::class);
+        $this->app->bind(PriceListVersionServiceInterface::class, PriceListVersionService::class);
+        $this->app->bind(PriceListCsvServiceInterface::class, PriceListCsvService::class);
     }
 
     /**
@@ -104,6 +135,10 @@ class PriceListServiceProvider extends ModuleServiceProvider
 
                     if ($config === 'tenant_acl.php') {
                         $this->mergeConfigFrom(module_path($this->name, 'config/tenant_acl.php'), 'tenant-acl');
+                    }
+
+                    if ($config === 'vendor_acl.php') {
+                        $this->mergeConfigFrom(module_path($this->name, 'config/vendor_acl.php'), 'vendor-acl');
                     }
                 }
             }

@@ -3,6 +3,10 @@
 declare(strict_types=1);
 
 return [
+    'preview' => [
+        'currency-unavailable' => 'This currency needs an exchange rate before it can be used in a buyer preview.',
+    ],
+
     'product-price' => [
         'pricing' => 'Pricing',
         'show' => 'View product prices',

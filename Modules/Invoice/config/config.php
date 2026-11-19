@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 return [
     'name' => 'Invoice',
+    'require_quote_revision_tenants' => env('CHECKOUT_REQUIRE_QUOTE_REVISION_TENANTS', ''),
 
     /**
      * Disk used to store rendered invoice/credit-note PDFs

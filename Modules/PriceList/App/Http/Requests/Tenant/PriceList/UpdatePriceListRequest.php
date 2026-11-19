@@ -4,17 +4,15 @@ declare(strict_types=1);
 
 namespace Modules\PriceList\App\Http\Requests\Tenant\PriceList;
 
-use App\Contracts\Tenancy\TenantContextInterface;
 use Illuminate\Validation\Rule;
-use Modules\BaseModule\App\Http\Requests\BaseFormRequest;
+use Modules\PriceList\App\Enums\PriceListAudience;
 
-class UpdatePriceListRequest extends BaseFormRequest
+class UpdatePriceListRequest extends PriceListRevisionRequest
 {
     public function rules(): array
     {
-        $tenantId = $this->resolvedTenantId();
-
         return [
+            ...parent::rules(),
             'name' => ['sometimes', 'required', 'string', 'max:255'],
             'currency_id' => [
                 'sometimes',
@@ -22,22 +20,12 @@ class UpdatePriceListRequest extends BaseFormRequest
                 'integer',
                 Rule::exists('currencies', 'id')->where('is_active', 1),
             ],
-            'user_group_id' => [
-                'nullable',
-                'integer',
-                Rule::exists('user_groups', 'id')->when(
-                    $tenantId !== null,
-                    fn ($rule) => $rule->where('tenant_id', $tenantId),
-                ),
-            ],
+            'audience_type' => ['sometimes', 'required', 'integer', Rule::enum(PriceListAudience::class)],
+            'user_group_id' => ['sometimes', 'nullable', 'integer', 'min:1'],
+            'priority' => ['sometimes', 'integer', 'between:-2147483648,2147483647'],
             'is_active' => ['sometimes', 'boolean'],
-            'valid_from' => ['nullable', 'date'],
-            'valid_to' => ['nullable', 'date', 'after_or_equal:valid_from'],
+            'valid_from' => ['sometimes', 'nullable', 'date_format:Y-m-d'],
+            'valid_to' => ['sometimes', 'nullable', 'date_format:Y-m-d'],
         ];
-    }
-
-    protected function resolvedTenantId(): ?int
-    {
-        return app(TenantContextInterface::class)->id();
     }
 }

@@ -16,6 +16,7 @@ use Modules\PriceList\App\Http\Requests\Tenant\UserGroup\UpdateUserGroupRequest;
 use Modules\PriceList\App\Models\UserGroup;
 use Modules\PriceList\App\resources\Tenant\UserGroup\UserGroupCollection;
 use Modules\PriceList\App\resources\Tenant\UserGroup\UserGroupResource;
+use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
 
 class UserGroupController extends BaseController
 {
@@ -157,9 +158,13 @@ class UserGroupController extends BaseController
     public function destroy(int $id): JsonResponse
     {
         try {
-            $this->requireTenantOwnership($id);
+            if (! $this->userGroupService->deleteOne($id)) {
+                return $this->errorResponse([], $this->notFoundMessage(), 404);
+            }
 
-            return $this->handleDestroy($id);
+            return $this->messageResponse($this->deletedMessage(), true, 200);
+        } catch (ConflictHttpException $e) {
+            return $this->errorResponse([], $e->getMessage(), 409);
         } catch (\Exception $e) {
             return $this->handleNotFoundException($e);
         }

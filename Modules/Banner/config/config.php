@@ -8,12 +8,6 @@ return [
     'name' => 'Banner',
 
     /**
-     * Cache TTL (minutes) for active-banner reads per tenant+placement.
-     * Matches banner.md spec.
-     */
-    'cache_ttl_minutes' => 10,
-
-    /**
      * Placement registry — the source of truth for valid placement keys.
      * Mirrors BannerPlacement enum cases; configurable description text.
      */

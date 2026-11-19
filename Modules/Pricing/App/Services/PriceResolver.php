@@ -95,7 +95,7 @@ class PriceResolver implements PriceResolverInterface
             ->where('tenant_id', $ctx->tenantId)
             ->first();
 
-        if (! $variant) {
+        if (! $variant || ! $this->catalogAllows($ctx, (int) $variant->product_id)) {
             // Wrong tenant / unpublished → 404-equivalent at the resolver layer.
             return $this->emptyQuote($variantId, $currency);
         }
@@ -115,6 +115,13 @@ class PriceResolver implements PriceResolverInterface
             subtotal: Money::zero($currency),
             currency: $currency,
         );
+    }
+
+    private function catalogAllows(PriceContext $ctx, int $productId): bool
+    {
+        $catalog = app(\Modules\PriceList\App\Contracts\ContractCatalogInterface::class);
+
+        return $catalog->canSee($ctx->tenantId, $productId, $ctx->contractBuyer ?? $catalog->buyer($ctx->tenantId, $ctx->guestBuyer ? null : $ctx->userId));
     }
 
     protected function tenantExists(int $tenantId): bool

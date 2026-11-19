@@ -22,6 +22,8 @@ return [
         'sale' => 'Sale',
         'coupon-funding' => 'Store-funded coupon',
         'coupon-funding-reversal' => 'Store-funded coupon reversal',
+        'price-list-funding' => 'Store-funded contract price',
+        'price-list-funding-reversal' => 'Contract price funding reversal',
         'commission' => 'Commission',
         'refund' => 'Refund',
         'return' => 'Return',

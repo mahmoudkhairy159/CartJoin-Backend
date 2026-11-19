@@ -18,7 +18,7 @@ final readonly class CouponCartContext
     /**
      * @param  int[]  $productIds  Distinct product ids present in the cart
      * @param  int[]  $categoryIds  Distinct category ids of those products
-     * @param  array<int, array{product_id: int, category_ids: int[], amount: string, shipping: string, allows_merchandise_discount?: bool}>|null  $lines
+     * @param  array<int, array{product_id: int, category_ids: int[], amount: string, shipping: string, allows_merchandise_discount?: bool, merchandise_discount_cap?: ?string}>|null  $lines
      */
     public function __construct(
         public int $tenantId,

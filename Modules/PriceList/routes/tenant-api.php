@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use Illuminate\Support\Facades\Route;
 use Modules\PriceList\App\Http\Controllers\Tenant\PriceListController;
+use Modules\PriceList\App\Http\Controllers\Tenant\PriceListVersionController;
 use Modules\PriceList\App\Http\Controllers\Tenant\UserGroupController;
 
 Route::prefix('v1')->name('tenant-api.')->group(function () {
@@ -32,4 +33,20 @@ Route::prefix('v1')->name('tenant-api.')->group(function () {
         Route::post('/{id}/items', 'syncItems')->name('items.sync');
         Route::delete('/{id}/items/{item}', 'deleteItem')->name('items.destroy');
     });
+
+    Route::controller(PriceListVersionController::class)->name('price-lists.')->prefix('/price-lists')->group(function () {
+        Route::post('/drafts', 'create')->name('drafts.store');
+        Route::get('/{id}/versions', 'index')->whereNumber('id')->name('versions.index');
+        Route::post('/{id}/draft', 'open')->whereNumber('id')->name('draft.open');
+        Route::put('/{id}/draft', 'update')->whereNumber('id')->name('draft.update');
+        Route::get('/{id}/draft/items', 'items')->whereNumber('id')->name('draft.items.index');
+        Route::post('/{id}/draft/items', 'sync')->whereNumber('id')->name('draft.items.sync');
+        Route::delete('/{id}/draft/items/{item}', 'remove')->whereNumber(['id', 'item'])->name('draft.items.destroy');
+        Route::post('/{id}/draft/publish', 'publish')->whereNumber('id')->name('draft.publish');
+        Route::post('/{id}/versions/{version}/rollback', 'rollback')->whereNumber(['id', 'version'])->name('versions.rollback');
+        Route::post('/{id}/versions/{version}/cancel', 'cancel')->whereNumber(['id', 'version'])->name('versions.cancel');
+    });
+
+    require __DIR__.'/tenant-csv.php';
+    require __DIR__.'/tenant-contracts.php';
 });

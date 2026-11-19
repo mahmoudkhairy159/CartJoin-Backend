@@ -190,9 +190,9 @@ class SettlementGenerationService implements SettlementGenerationServiceInterfac
             // effects: gross sales are credits; fees and refunds are debits.
             $amount = SettlementMath::normalizeScale($source['amount']);
             $lineType = match ($source['kind']) {
-                'sale', 'coupon_funding' => SettlementLineType::SALE,
+                'sale', 'coupon_funding', 'price_list_funding' => SettlementLineType::SALE,
                 'commission', 'commission_reversal' => SettlementLineType::COMMISSION,
-                'refund', 'coupon_funding_reversal' => SettlementLineType::REFUND,
+                'refund', 'coupon_funding_reversal', 'price_list_funding_reversal' => SettlementLineType::REFUND,
                 'manual_adjustment' => SettlementLineType::MANUAL_ADJUSTMENT,
                 default => throw new \LogicException('Unsupported vendor settlement source kind.'),
             };
@@ -336,6 +336,8 @@ class SettlementGenerationService implements SettlementGenerationServiceInterfac
             'description' => match ($sourceKind) {
                 'coupon_funding' => __('settlementpayout::app.line-type.coupon-funding'),
                 'coupon_funding_reversal' => __('settlementpayout::app.line-type.coupon-funding-reversal'),
+                'price_list_funding' => __('settlementpayout::app.line-type.price-list-funding'),
+                'price_list_funding_reversal' => __('settlementpayout::app.line-type.price-list-funding-reversal'),
                 default => $lineType->label(),
             },
             'metadata' => null,

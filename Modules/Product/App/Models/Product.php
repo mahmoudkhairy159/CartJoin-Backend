@@ -116,7 +116,8 @@ class Product extends Model implements TranslatableContract
      */
     public function scopePublished(Builder $query): Builder
     {
-        return app(CommercePolicyInterface::class)->scopePublicOffers($query)
+        return app(\Modules\PriceList\App\Contracts\ContractCatalogInterface::class)
+            ->browsing(app(CommercePolicyInterface::class)->scopePublicOffers($query))
             ->where('status', ProductStatus::ACTIVE->value)
             ->whereNotNull('published_at')
             ->where('published_at', '<=', now())

@@ -15,6 +15,7 @@ use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
+use Modules\PriceList\App\Enums\PriceListAudience;
 use Modules\Subscription\App\Contracts\SubscriptionServiceInterface;
 use Modules\Tenant\App\Contracts\MerchantLifecycleReadInterface;
 use Modules\Tenant\App\Models\Tenant;
@@ -99,6 +100,30 @@ final class MerchantLifecycleDeletionEvidenceTest extends TestCase
         $this->assertTrue($workspaceBatch->items[0]['scope_unavailable']);
         $this->assertSame('unknown', $workspaceBatch->items[0]['state_as_of']);
         $this->assertFalse($workspaceBatch->coverage['complete']);
+    }
+
+    public function test_restricted_customer_group_reference_preserves_whole_tenant_deletion(): void
+    {
+        [$tenant] = $this->fixture();
+        $currencyId = DB::table('currencies')->insertGetId(['code' => 'PLX', 'symbol' => '$', 'exchange_rate' => 1]);
+        $groupId = DB::table('user_groups')->insertGetId(['tenant_id' => $tenant->id, 'name' => 'Wholesale']);
+        $listId = DB::table('price_lists')->insertGetId([
+            'tenant_id' => $tenant->id, 'user_group_id' => $groupId, 'currency_id' => $currencyId,
+            'name' => 'Wholesale list', 'audience_type' => PriceListAudience::CUSTOMER_GROUP->value,
+        ]);
+
+        DB::statement('PRAGMA foreign_keys = ON');
+
+        try {
+            DB::table('user_groups')->where('id', $groupId)->delete();
+            $this->fail('The group foreign key must restrict a direct delete.');
+        } catch (QueryException $e) {
+            $this->assertSame('23000', (string) $e->getCode());
+        }
+
+        $this->assertTrue($tenant->delete());
+        $this->assertDatabaseMissing('price_lists', ['id' => $listId]);
+        $this->assertDatabaseMissing('user_groups', ['id' => $groupId]);
     }
 
     public function test_live_and_deleted_inceptions_share_one_original_cursor_without_duplicates(): void

@@ -9,12 +9,30 @@ use Modules\Coupon\App\Enums\CouponType;
 
 final readonly class CartQuote
 {
+    /** @param array<int, array> $priceListSnapshots Internal price-list decisions by cart item ID. */
     public function __construct(
         public array $lines,
         public array $totals,
         public ?CouponDiscountResult $coupon,
         public string $revision,
+        private array $priceListSnapshots = [],
     ) {}
+
+    public function priceListSnapshotForItem(int $itemId): ?array
+    {
+        return $this->priceListSnapshots[$itemId] ?? null;
+    }
+
+    public function hasVendorAgreement(): bool
+    {
+        foreach ($this->priceListSnapshots as $snapshot) {
+            if (isset($snapshot['vendor_agreement'])) {
+                return true;
+            }
+        }
+
+        return false;
+    }
 
     public function shippingBasis(): string
     {

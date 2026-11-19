@@ -5,24 +5,27 @@ declare(strict_types=1);
 namespace Modules\Banner\App\Services;
 
 use App\Contracts\Tenancy\TenantContextInterface;
+use Carbon\CarbonInterface;
 use Exception;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
-use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Date;
+use Illuminate\Validation\ValidationException;
+use Modules\Banner\App\Contracts\BannerDestinationServiceInterface;
 use Modules\Banner\App\Contracts\BannerServiceInterface;
 use Modules\Banner\App\Enums\BannerPlacement;
+use Modules\Banner\App\Models\Banner;
 use Modules\Banner\App\Repositories\BannerRepository;
+use Modules\Banner\App\resources\User\Banner\BannerResource;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
 use Modules\BaseModule\App\Services\BaseService;
 
 class BannerService extends BaseService implements BannerServiceInterface
 {
-    /** Cache TTL in minutes — matches banner.md spec. */
-    public const CACHE_TTL_MINUTES = 10;
-
     public function __construct(
-        protected BannerRepository $bannerRepository
+        protected BannerRepository $bannerRepository,
+        protected BannerDestinationServiceInterface $destinations,
     ) {}
 
     protected function getRepository(): CustomBaseRepository
@@ -42,12 +45,10 @@ class BannerService extends BaseService implements BannerServiceInterface
      */
     public function createOne(array $data): Model
     {
-        if ($this->currentGuardIsAdmin()) {
-            // Admin is global; the request must supply a validated tenant_id.
-            $banner = parent::createOne($data);
-            $this->clearBannerCache((int) $banner->tenant_id);
+        $data = $this->normalizeWriteData($data);
 
-            return $banner;
+        if ($this->currentGuardIsAdmin()) {
+            return parent::createOne($this->destinations->prepareWrite($data, (int) $data['tenant_id']));
         }
 
         // Tenant/User surface: strip any client-supplied tenant_id
@@ -60,111 +61,112 @@ class BannerService extends BaseService implements BannerServiceInterface
         }
 
         $data['tenant_id'] = $tenantId;
+        $data['draft'] = (bool) ($data['draft'] ?? false) || ! $this->canPublish();
 
-        $banner = parent::createOne($data);
-        $this->clearBannerCache((int) $banner->tenant_id);
-
-        return $banner;
+        return parent::createOne($this->destinations->prepareWrite($data, $tenantId));
     }
 
     /**
-     * Update a banner and invalidate its tenant's cached placements.
-     *
-     * The record is resolved through findOneById() first so a missing id
-     * raises the standard "not found" exception (→ 404) rather than falling
-     * through to the repository's generic update failure (→ 500).
+     * Resolve the banner before staging new media so a missing record returns 404.
      */
     public function updateOne(array $data, int $id): bool
     {
-        // Capture tenant before mutation so cache can be cleared afterwards.
-        $tenantId = (int) $this->findOneById($id)->tenant_id;
+        $banner = $this->findOneById($id);
+        $data['draft'] = (bool) ($data['draft'] ?? false) || ! $this->canPublish();
+        $data = $this->normalizeWriteData($data);
 
-        $updated = parent::updateOne($data, $id);
-
-        if ($updated && $tenantId) {
-            $this->clearBannerCache($tenantId);
+        if ($banner->destination_type !== null
+            && ($data['destination_type'] ?? null) === $banner->destination_type->key()
+            && (int) ($data['destination_id'] ?? 0) === $banner->destination_id) {
+            // An unavailable existing destination should not block other edits.
+            // Publication still rechecks that a visible banner can link to it.
+            $data['destination_type'] = $banner->destination_type;
+            $data['destination_id'] = $banner->destination_id;
+            $data['link_url'] = $banner->link_url;
+        } else {
+            $data = $this->destinations->prepareWrite($data, (int) $banner->tenant_id);
         }
 
-        return $updated;
+        return parent::updateOne($data, $id);
     }
 
-    /**
-     * Delete a banner and invalidate its tenant's cached placements.
-     * Missing ids surface as "not found" (→ 404), see updateOne().
-     */
     public function deleteOne(int $id): bool
     {
-        $tenantId = (int) $this->findOneById($id)->tenant_id;
-
-        $deleted = parent::deleteOne($id);
-
-        if ($deleted && $tenantId) {
-            $this->clearBannerCache($tenantId);
+        if (! $this->bannerRepository->deleteOne($id, $this->canPublish())) {
+            throw new Exception(__('banner::app.banners.deleted-failed'));
         }
 
-        return $deleted;
+        return true;
     }
 
-    /**
-     * Flip a banner's is_active flag.
-     *
-     * The record is loaded first so a missing id raises the standard
-     * "not found" exception (→ 404) instead of the repository's
-     * ModelNotFoundException (→ 500), and so the tenant is known without a
-     * second lookup after the write.
-     */
     public function toggleIsActive(int $id): bool
     {
-        $tenantId = (int) $this->findOneById($id)->tenant_id;
-
-        $toggled = $this->bannerRepository->toggleIsActive($id);
-
-        if ($toggled && $tenantId) {
-            $this->clearBannerCache($tenantId);
-        }
-
-        return $toggled;
+        return $this->bannerRepository->toggleIsActive($id, $this->canPublish());
     }
 
     /**
-     * Active banners for a placement on a tenant, served from cache.
+     * Read scheduled visibility at request time, including on warm storefront pages.
      * Throws when the placement key is unknown so callers map it to a 404.
      */
-    public function getActiveBanners(string $placement, int $tenantId): Collection
+    public function getActiveBanners(string $placement, int $tenantId, ?CarbonInterface $at = null): Collection
     {
         $case = BannerPlacement::fromKey($placement)
             ?? throw new Exception(__('banner::app.banners.invalid-placement'));
 
-        $cacheKey = $this->cacheKey($tenantId, $case->key());
-
-        return Cache::remember(
-            $cacheKey,
-            now()->addMinutes(self::CACHE_TTL_MINUTES),
-            fn () => $this->bannerRepository->getActiveForPlacement($tenantId, $case->value),
-        );
+        return $this->bannerRepository->getActiveForPlacement($tenantId, $case->value, at: $at);
     }
 
-    /**
-     * Invalidate cached banners for a tenant. When no placement is given,
-     * every placement key is flushed — required because a write may change
-     * the banner's placement column.
-     */
-    public function clearBannerCache(int $tenantId, ?string $placement = null): void
+    public function nextStartAt(array $placements, int $tenantId, CarbonInterface $at): ?string
     {
-        if ($placement !== null) {
-            Cache::forget($this->cacheKey($tenantId, $placement));
-
-            return;
-        }
-
-        foreach (BannerPlacement::keys() as $key) {
-            Cache::forget($this->cacheKey($tenantId, $key));
-        }
+        return $this->bannerRepository->nextStartAt($tenantId, $placements, $at)?->toISOString();
     }
 
-    protected function cacheKey(int $tenantId, string $placementKey): string
+    public function hasPendingPublication(int $tenantId): bool
     {
-        return "banners:{$tenantId}:{$placementKey}";
+        return $this->bannerRepository->hasPendingPublication($tenantId);
+    }
+
+    public function findActiveBanner(int $bannerId, BannerPlacement $placement, int $tenantId): ?Banner
+    {
+        return $this->bannerRepository->getActiveForPlacement($tenantId, $placement->value, $bannerId)->first();
+    }
+
+    public function previewBanners(int $tenantId): array
+    {
+        return BannerResource::collection($this->bannerRepository->previewBanners($tenantId))->resolve();
+    }
+
+    public function publishPending(int $tenantId): void
+    {
+        $this->bannerRepository->publishPending($tenantId, function (Banner $banner) use ($tenantId): void {
+            if ($banner->destination_type !== null && ! in_array($banner->windowState(now('UTC')), ['paused', 'ended'], true)
+                && $this->destinations->publicUrl($tenantId, $banner->destination_type, $banner->destination_id, null) === null) {
+                throw ValidationException::withMessages(['banners.'.$banner->id.'.destination_id' => __('banner::app.banners.unavailable-destination')]);
+            }
+        });
+    }
+
+    private function normalizeWriteData(array $data): array
+    {
+        foreach (['sort_order' => 1, 'link_target' => '_self'] as $field => $default) {
+            if (array_key_exists($field, $data) && $data[$field] === null) {
+                $data[$field] = $default;
+            }
+        }
+
+        foreach (['starts_at', 'ends_at'] as $field) {
+            if (isset($data[$field])) {
+                $data[$field] = Date::parse($data[$field])->utc();
+            }
+        }
+
+        return $data;
+    }
+
+    private function canPublish(): bool
+    {
+        return $this->currentGuardIsAdmin()
+            || Auth::guard('tenant-api')->user()?->hasPermission('storefront.settings.manage') === true;
     }
 
     /**

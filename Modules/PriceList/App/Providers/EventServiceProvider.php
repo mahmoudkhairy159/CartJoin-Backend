@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace Modules\PriceList\App\Providers;
 
 use Illuminate\Foundation\Support\Providers\EventServiceProvider as ServiceProvider;
+use Modules\PriceList\App\Listeners\DeleteTenantPriceLists;
+use Modules\Tenant\App\Events\MerchantScopeDeleting;
 
 class EventServiceProvider extends ServiceProvider
 {
@@ -13,7 +15,9 @@ class EventServiceProvider extends ServiceProvider
      *
      * @var array<string, array<int, string>>
      */
-    protected $listen = [];
+    protected $listen = [
+        MerchantScopeDeleting::class => [DeleteTenantPriceLists::class],
+    ];
 
     /**
      * Indicates if events should be discovered.

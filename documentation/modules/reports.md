@@ -349,6 +349,15 @@ Original fee recognition uses the recorded availability time where present, othe
 `vendor_earnings` and `vendor_payable` retain their existing commerce subtotal semantics for compatibility. They exclude manual balance adjustments, opening/carry balances and actual transfers and must not be presented as a reconciled cash balance or an instruction to pay. The report reads existing ledgers only and never changes a fee, adjustment, refund, order or payment.
 
 
+## Banner performance
+
+`GET /api/tenant/v1/reports/banner-performance` uses `reports.show` and the
+authenticated tenant workspace. It reads retained, non-test observations from
+the storefront measurement journey. The date range selects impression dates
+in UTC and can include today. Clicks are attributed to the impression even
+when recorded on the following day. The API returns counts, CTR as a ratio,
+placement totals and paginated banner-by-placement rows. [Banner API contract](../api-reference.md#banners-tenant)
+
 ## Profit definition-v2 cache maintenance (development, 19 November 2026)
 
 New profit snapshots retain `definition_version: 2`. Old or unversioned profit snapshots return `available: false` with `reason: definition_changed`; GET reads never regenerate data. Other report definitions and customer cohorts are unchanged. The explicit `php artisan reports:refresh-legacy-profit` maintenance command only queues refresh jobs for existing legacy profit cache identities in bounded ID pages. Workers recheck the original row ID, tenant, storage key and exact historical window, plus tenant existence and current workspace approval. Valid existing global vendor cache identities remain global. Repeated jobs skip already refreshed rows. Refresh replaces derived cache data only; it never changes financial ledgers. Manual vendor balance adjustments remain separate from recognized platform fees.

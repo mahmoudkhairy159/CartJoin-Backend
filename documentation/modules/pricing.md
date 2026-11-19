@@ -140,21 +140,60 @@ Permissions required: `pricing.product-prices.show` / `.create` / `.update` / `.
 ### User API Endpoints (public / `auth:user-api`)
 
 ```
-GET /api/user/v1/products/{variant}/price-quote?quantity=1
+GET  /api/user/v1/products/{variant}/price-quote?mode=display&quantity=1&currency_id=1
+POST /api/user/v1/price-quotes/display
 ```
 
-Returns a resolved `PriceQuote` for the given `ProductVariant` ID (not a
-Product ID). The `{variant}` path parameter is a `ProductVariant` ID.
-Tenant is resolved from the authenticated user's context or the
-`X-Tenant-ID` header for guests.
+The display endpoints use `ProductVariant` IDs. A batch accepts up to 50
+IDs in `variant_ids` and an optional `quantity` and display `currency_id`.
+Both work for guests and signed-in buyers in the resolved tenant. The
+authenticated buyer and group eligibility come from server-side state. A
+single unavailable variant returns `404`. A batch omits unavailable variants.
+
+Display and cart select prices in the active cart’s payable currency. Guests
+and buyers without an active cart use the configured default. When a display
+currency differs, Pricing resolves the payable unit price first and Currency
+converts it once for display. If the conversion is unavailable, the
+storefront can fall back to the payable amount. Display quotes return the unit
+amount after an eligible flash sale. The cart calculates its additional
+discounts, tax, shipping, and tender adjustments separately.
+
+Single-variant display quotes also show upcoming price-list quantity breaks
+that change the unit amount for this buyer. Each quantity uses the same
+evaluation time, currency, and flash-sale rules as the current unit price.
+The storefront limits its quantity-break choices to the available stock.
+
+The single-variant route also supports the original quote mode without the
+`mode` parameter. Its source metadata is restricted to buyer-facing fields.
+See the [API wire contract](../api-reference.md#pricing-price-quote-preview).
 
 ## Rules
 
 - Store money as `DECIMAL`, never float.
 - Keep regular, compare-at, cost, sale, coupon, tax, and total fields separate.
 - Recalculate cart totals immediately before checkout — a stale cart price is never trusted at order placement.
-- Cache public catalog prices with tenant, currency, segment, and promotion keys; invalidate on price-list, flash-sale, or promotion changes.
-- Price resolution never depends on client-supplied amounts — quantity and variant id are the only trusted client inputs.
+- Public composition and SEO use public catalog fields. Buyer quotes send `Cache-Control: private, no-store` and stay out of shared catalog and search caches.
+- Resolve price eligibility on the server. Request data provides variant IDs, quantity, and an optional display currency.
+
+## Phase 2 rollout
+
+Apply the additive order-item snapshot migration before the new backend
+handles checkout traffic. Deploy the quote routes before the storefront
+bundle. Keep the Phase 1 audience rules active. Compare the payable unit
+amount for the same SKU and quantity across
+the product page and the cart. Check guest and member prices, logout and login,
+flash-sale expiry, different display currencies, and existing carts with a
+different payable currency. Because buyers can change quantities in the cart,
+compare amounts at the same quantity and before cart-only adjustments.
+
+`PRICING_VENDOR_TIER_TENANTS` enables vendor Regular tiers for the comma-separated
+tenant IDs listed. The order is eligible store price-list entry, eligible
+vendor Regular tier, store Regular tier, then catalog variant price. Verify
+the approved vendor relationship and test a purchase in that workspace before
+enabling a store. `CHECKOUT_REQUIRE_QUOTE_REVISION_TENANTS` requires the
+checkout revision for supported stores after their storefront sends it.
+Both settings start empty. The existing revision mismatch response remains
+available to clients in all stores.
 
 ## Dependencies
 

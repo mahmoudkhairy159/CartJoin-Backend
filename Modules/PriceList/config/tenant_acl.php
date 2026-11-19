@@ -23,6 +23,8 @@ return [
             ['key' => 'price_lists.update', 'name' => 'pricelist::app.tenant.price_lists.update'],
             ['key' => 'price_lists.destroy', 'name' => 'pricelist::app.tenant.price_lists.destroy'],
             ['key' => 'price_lists.manage_items', 'name' => 'pricelist::app.tenant.price_lists.manage_items'],
+            ['key' => 'price_lists.publish', 'name' => 'pricelist::app.tenant.price_lists.publish'],
+            ['key' => 'price_lists.manage_contracts', 'name' => 'pricelist::contracts.manage'],
         ],
     ],
 ];

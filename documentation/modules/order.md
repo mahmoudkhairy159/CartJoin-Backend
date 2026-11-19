@@ -742,6 +742,20 @@ and vendor funding separately. Refund, Loyalty, and Commission use the frozen pa
 basis. Version 2 keeps the previous coupon allocation, while null and version 1 keep
 their original paid-item basis. See [paid-item basis and refund rules](../planning/27-paid-item-basis.md).
 
+For new placements with a winning list entry, the optional `price_list_snapshot`
+records the list ID, item ID, revision, selection rule, list unit amount,
+payable currency, evaluation time, version ID when available, and the matched
+minimum quantity from the same calculation used for checkout totals. The unit
+amount is the price-list basis before later pricing
+stages. Archived lists do not remove the order’s record. Historical orders can
+have no pricing provenance. Only authorized staff order-detail resources
+include it. It is separate from paid-item accounting and the buyer quote revision.
+
+An order line placed under a vendor agreement also stores the approved
+floor, stacking policy, funding owner, and agreement reference in its private
+price-list snapshot. The separate `tenant_price_list_funding` amount equals
+the frozen contribution per unit multiplied by purchased quantity.
+
 ## Retained cohort identity — 19 November 2026
 
 New placements retain buyer identity/guest state and per-item frozen seller observations for aggregate cohorts. Current user IDs or catalog ownership do not rewrite these facts. The Order-owned cohort read port reports unknown legacy identity/ownership explicitly and includes immutable shipped/delivered test provenance. Payment independently qualifies funding; this read path does not change fulfillment or finance. See [cohort contract](../planning/32-retained-customer-cohorts.md).

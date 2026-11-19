@@ -7073,38 +7073,38 @@
                   "type": "text"
                 },
                 {
-                  "key": "en.title",
+                  "key": "en[title]",
+                  "value": "Shop the collection",
+                  "type": "text"
+                },
+                {
+                  "key": "ar[title]",
+                  "value": "تسوق المجموعة",
+                  "type": "text"
+                },
+                {
+                  "key": "en[subtitle]",
                   "value": "",
                   "type": "text"
                 },
                 {
-                  "key": "ar.title",
+                  "key": "ar[subtitle]",
                   "value": "",
                   "type": "text"
                 },
                 {
-                  "key": "en.subtitle",
+                  "key": "en[description]",
                   "value": "",
                   "type": "text"
                 },
                 {
-                  "key": "ar.subtitle",
-                  "value": "",
-                  "type": "text"
-                },
-                {
-                  "key": "en.description",
-                  "value": "",
-                  "type": "text"
-                },
-                {
-                  "key": "ar.description",
+                  "key": "ar[description]",
                   "value": "",
                   "type": "text"
                 },
                 {
                   "key": "link_url",
-                  "value": "",
+                  "value": "/shop",
                   "type": "text"
                 },
                 {
@@ -7119,7 +7119,7 @@
                 },
                 {
                   "key": "sort_order",
-                  "value": "0",
+                  "value": "1",
                   "type": "text"
                 },
                 {
@@ -7169,92 +7169,20 @@
               {
                 "key": "Accept",
                 "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
               }
             ],
             "body": {
-              "mode": "formdata",
-              "formdata": [
-                {
-                  "key": "tenant_id",
-                  "value": "1",
-                  "type": "text"
-                },
-                {
-                  "key": "en.title",
-                  "value": "",
-                  "type": "text"
-                },
-                {
-                  "key": "ar.title",
-                  "value": "",
-                  "type": "text"
-                },
-                {
-                  "key": "en.subtitle",
-                  "value": "",
-                  "type": "text"
-                },
-                {
-                  "key": "ar.subtitle",
-                  "value": "",
-                  "type": "text"
-                },
-                {
-                  "key": "en.description",
-                  "value": "",
-                  "type": "text"
-                },
-                {
-                  "key": "ar.description",
-                  "value": "",
-                  "type": "text"
-                },
-                {
-                  "key": "link_url",
-                  "value": "",
-                  "type": "text"
-                },
-                {
-                  "key": "link_target",
-                  "value": "_self",
-                  "type": "text"
-                },
-                {
-                  "key": "placement",
-                  "value": "1",
-                  "type": "text"
-                },
-                {
-                  "key": "sort_order",
-                  "value": "0",
-                  "type": "text"
-                },
-                {
-                  "key": "is_active",
-                  "value": "1",
-                  "type": "text"
-                },
-                {
-                  "key": "starts_at",
-                  "value": "",
-                  "type": "text"
-                },
-                {
-                  "key": "ends_at",
-                  "value": "",
-                  "type": "text"
-                },
-                {
-                  "key": "image",
-                  "type": "file",
-                  "src": []
-                },
-                {
-                  "key": "mobile_image",
-                  "type": "file",
-                  "src": []
+              "mode": "raw",
+              "raw": "{\n  \"en\": {\n    \"title\": \"Shop the collection\"\n  },\n  \"ar\": {\n    \"title\": \"تسوق المجموعة\"\n  },\n  \"placement\": 1,\n  \"link_url\": \"/shop\",\n  \"link_target\": \"_self\",\n  \"sort_order\": 1,\n  \"is_active\": 1\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
                 }
-              ]
+              }
             },
             "url": {
               "raw": "{{adminUrl}}/v1/banners/:id",
@@ -7335,7 +7263,7 @@
           }
         }
       ],
-      "description": "Cross-tenant moderation. Admin is global — tenant_id MUST be supplied on create/update (StoreBannerRequest admin variant). Multipart: {locale}.title required per supported locale (en, ar); {locale}.subtitle/description optional. image + mobile_image are multipart files. link_url nullable URL; link_target ∈ _self|_blank|_parent|_top. placement ∈ BannerPlacement (1=homepage_hero, 2=homepage_promo, 3=category_top, 4=product_page_side, 5=popup, 6=sidebar_sticky). is_active tinyInteger (0/1). starts_at/ends_at nullable dates. Permissions: banners.{show,create,update,destroy}."
+      "description": "Platform administrators supply tenant_id on create. The tenant stays fixed on update. Send nested language objects in JSON or bracketed multipart keys such as en[title] and ar[title]. Upload image and mobile_image as multipart files. For file updates, POST the multipart body with _method=PUT. Placement uses BannerPlacement integers 1–6. Start and end are optional UTC dates. Sort order defaults to 1. Permissions: banners.{show,create,update,destroy}."
     },
     {
       "name": "Coupons",
@@ -11005,13 +10933,64 @@
                 "price-lists",
                 ":id"
               ],
+              "query": [
+                {
+                  "key": "include_items",
+                  "value": "0",
+                  "disabled": false
+                }
+              ],
               "variable": [
                 {
                   "key": "id",
                   "value": "1"
                 }
               ]
-            }
+            },
+            "description": "Returns the list summary and item count. Omit include_items to embed all items for compatibility."
+          }
+        },
+        {
+          "name": "List Price List Items",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{adminUrl}}/v1/price-lists/:id/items",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "price-lists",
+                ":id",
+                "items"
+              ],
+              "query": [
+                {
+                  "key": "page",
+                  "value": "1",
+                  "disabled": false
+                },
+                {
+                  "key": "per_page",
+                  "value": "25",
+                  "disabled": false
+                }
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "1"
+                }
+              ]
+            },
+            "description": "Read-only item pagination ordered by item ID. Requires price_lists.show."
           }
         },
         {
@@ -11093,7 +11072,7 @@
           }
         }
       ],
-      "description": "Cross-tenant read-only oversight of tenant pricing structures (Modules/PriceList). All\ncreate/update/delete lives on the tenant surface; the platform admin only inspects. Guard\nadmin-api + permissions price_lists.show / user_groups.show (applied in the controller\nconstructors). Admin is global — tenantId is a filter the admin may pass, not a stamp from auth.\n\nPriceList filters (PriceListFilter): search (list name or tenant name/code), tenantId,\nuserGroupId, currencyId, isActive (0/1), dateRange. List eager-loads tenant + currency with an\nitems count; show adds the full items relation. per_page read (default 10).\n\nUserGroup filters (UserGroupFilter): search (name, description, tenant name/code), tenantId,\nisDefault (0/1), dateRange. List/show eager-load tenant with a users count."
+      "description": "Cross-tenant read-only oversight of tenant pricing structures (Modules/PriceList). All\ncreate/update/delete lives on the tenant surface; the platform admin only inspects. Guard\nadmin-api + permissions price_lists.show / user_groups.show (applied in the controller\nconstructors). Admin is global — tenantId is a filter the admin may pass, not a stamp from auth.\n\nPriceList filters (PriceListFilter): search (list name or tenant name/code), tenantId,\nuserGroupId, currencyId, isActive (0/1), dateRange. List and detail return readable tenant\nand group labels, effective state, and items_count. The nested item route is paginated.\n\nUserGroup filters (UserGroupFilter): search (name, description, tenant name/code), tenantId,\nisDefault (0/1), dateRange. List/show eager-load tenant with a users count."
     },
     {
       "name": "Export/Import Job Polling",

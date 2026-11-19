@@ -6,8 +6,10 @@ namespace Modules\PriceList\Tests\Feature;
 
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
-use Modules\PriceList\App\DTOs\PriceListPrice;
-use Modules\PriceList\App\Services\PriceListResolver;
+use Modules\Cart\Tests\Concerns\CreatesActiveVariant;
+use Modules\Currency\App\Models\Currency;
+use Modules\PriceList\App\Enums\PriceListAudience;
+use Modules\Tenant\App\Models\Tenant;
 use Tests\TestCase;
 
 /**
@@ -22,6 +24,7 @@ use Tests\TestCase;
  */
 class PriceListControllerTest extends TestCase
 {
+    use CreatesActiveVariant;
     use RefreshDatabase;
 
     public function test_unauthenticated_tenant_request_is_401(): void
@@ -36,15 +39,22 @@ class PriceListControllerTest extends TestCase
 
     public function test_resolved_price_payload_has_no_list_or_group_identifier(): void
     {
-        // REQ-074-005 segment-leakage: the Pricing PriceQuote resource exposes
-        // only money fields. This asserts the invariant at the PriceList side —
-        // the resolver's DTO carries priceListId but no Admin/Tenant resource
-        // surfaces it as part of a *resolved price* response.
-        $resolver = new PriceListResolver;
-        $reflection = new \ReflectionClass(PriceListPrice::class);
+        config(['tenancy.enabled' => true, 'cart.default_currency' => 'USD']);
+        $tenant = Tenant::factory()->create();
+        $currency = Currency::factory()->usd()->create(['is_active' => 1]);
+        $variant = $this->createActiveVariant((int) $tenant->id);
+        DB::table('products')->where('id', $variant->product_id)->update(['published_at' => now()->subMinute()]);
+        $listId = DB::table('price_lists')->insertGetId(['tenant_id' => $tenant->id, 'name' => 'Public prices',
+            'currency_id' => $currency->id, 'audience_type' => PriceListAudience::TENANT_WIDE->value, 'is_active' => 1]);
+        DB::table('price_list_items')->insert(['price_list_id' => $listId, 'variant_id' => $variant->id,
+            'price' => '12.00', 'min_quantity' => 1]);
 
-        // The DTO is internal-only; confirm it has only price + priceListId.
-        $properties = array_map(fn ($p) => $p->getName(), $reflection->getProperties());
-        $this->assertEqualsCanonicalizing(['price', 'priceListId'], $properties);
+        $path = '/api/user/v1/products/'.$variant->id.'/price-quote';
+        $headers = ['X-Tenant-ID' => (string) $tenant->id];
+        $this->getJson($path.'?mode=display', $headers)->assertOk()->assertJsonPath('data.payable_unit_amount', '12.00')
+            ->assertJsonMissingPath('data.price_list_id')->assertJsonMissingPath('data.user_group_id')
+            ->assertJsonMissingPath('data.vendor_agreement');
+        $this->getJson($path, $headers)->assertOk()->assertJsonPath('data.gross', '12.00')
+            ->assertJsonMissingPath('data.price_list_snapshot')->assertJsonMissingPath('data.source.base.price_list_id');
     }
 }

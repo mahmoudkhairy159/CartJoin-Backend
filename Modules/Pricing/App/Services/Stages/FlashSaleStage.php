@@ -41,6 +41,10 @@ class FlashSaleStage implements PriceStage
         $newGross = $salePerUnit->mul((string) $ctx->quantity);
         $flashDiscount = $quote->base->sub($newGross)->clampToZero();
         $reason = $result->reason;
+        $contractLimit = $quote->contractedDiscountLimit();
+        if ($reason === null && $contractLimit !== null && bccomp($flashDiscount->amount, $contractLimit, 2) > 0) {
+            $reason = 'campaign_unavailable';
+        }
         if ($ctx->currency !== (string) config('cart.default_currency', 'USD') && $ctx->catalogCurrency === null) {
             $reason = 'campaign_unavailable';
         }

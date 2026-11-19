@@ -3,6 +3,10 @@
 declare(strict_types=1);
 
 return [
+    'preview' => [
+        'currency-unavailable' => 'أضف سعر صرف لهذه العملة حتى تتمكن من استخدامها في معاينة سعر العميل.',
+    ],
+
     'product-price' => [
         'pricing' => 'التسعير',
         'show' => 'عرض أسعار المنتجات',

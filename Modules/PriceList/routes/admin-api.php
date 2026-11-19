@@ -16,5 +16,6 @@ Route::prefix('v1')->name('admin-api.')->group(function () {
     Route::controller(PriceListController::class)->name('price-lists.')->prefix('/price-lists')->group(function () {
         Route::get('/', 'index')->name('index');
         Route::get('/{id}', 'show')->name('show');
+        Route::get('/{id}/items', 'items')->name('items.index');
     });
 });

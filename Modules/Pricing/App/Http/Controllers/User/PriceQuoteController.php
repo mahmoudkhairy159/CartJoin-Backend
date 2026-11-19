@@ -9,102 +9,77 @@ use App\Exceptions\Tenancy\TenantContextMissing;
 use App\Http\Controllers\Controller;
 use App\Traits\ApiResponseTrait;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
-use Illuminate\Support\Facades\Log;
-use Modules\Pricing\App\Contracts\PriceResolverInterface;
-use Modules\Pricing\App\DTOs\PriceContext;
+use Modules\Pricing\App\Contracts\BuyerPriceQuoteServiceInterface;
+use Modules\Pricing\App\Http\Requests\User\PriceQuote\BuyerPriceQuoteRequest;
+use Modules\Pricing\App\resources\User\PriceQuote\BuyerDisplayQuoteResource;
 use Modules\Pricing\App\resources\User\PriceQuote\PriceQuoteResource;
-use Modules\Product\App\Models\ProductVariant;
 
 class PriceQuoteController extends Controller
 {
     use ApiResponseTrait;
 
     public function __construct(
-        protected PriceResolverInterface $priceResolver,
-    ) {
-        // Public endpoint — no auth middleware enforced. Tenant resolution
-        // happens via resolvedTenantId() / X-Tenant-ID header.
-    }
+        private readonly BuyerPriceQuoteServiceInterface $quotes,
+        private readonly TenantContextInterface $tenantContext,
+    ) {}
 
-    /**
-     * GET /api/user/v1/products/{variant}/price-quote?quantity=1&coupon_code=
-     *
-     * Guests receive the display quote (base + price-list + flash sale, no
-     * tax/coupon). Authenticated users with a coupon code receive the full
-     * cart quote (6-stage pipeline). Unpublished variant → 404.
-     */
-    public function show(Request $request, int $variant): JsonResponse
+    public function show(BuyerPriceQuoteRequest $request, int $variant): JsonResponse
     {
-        try {
-            $tenantId = $this->resolvedTenantId();
-            $currency = (string) config('cart.default_currency', 'USD');
+        $tenantId = $this->tenantId();
+        $buyerId = $this->buyerId();
+        $quantity = max(1, $request->integer('quantity', 1));
 
-            // Unpublished / wrong-tenant variant → 404.
-            $exists = ProductVariant::query()
-                ->where('id', $variant)
-                ->where('tenant_id', $tenantId)
-                ->where('is_active', 1)
-                ->whereHas('product', fn ($product) => $product->where('tenant_id', $tenantId)->published())
-                ->exists();
+        if ($request->validated('mode') === 'display') {
+            $quote = $this->quotes->display($tenantId, $buyerId, [$variant], $quantity, $request->displayCurrencyId(), includeBreaks: true)[0] ?? null;
 
-            if (! $exists) {
-                return $this->errorResponse(
-                    [],
-                    __('pricing::app.product-price.not-found'),
-                    404,
-                );
-            }
-
-            $userId = Auth::guard('user-api')->id();
-            $ctx = PriceContext::fromRequest(
-                request: $request,
-                tenantId: $tenantId,
-                vendorId: null,
-                userId: $userId,
-                currency: $currency,
-            );
-
-            // Authenticated users always get the full cart quote (promotion + coupon + tax).
-            // CouponStage handles missing coupon codes gracefully by returning early.
-            // Guests get the display quote only (base + price-list + flash sale, no tax).
-            $quote = $userId
-                ? $this->priceResolver->forCart($ctx, $variant)
-                : $this->priceResolver->forDisplay($ctx, $variant);
-
-            $resource = (new PriceQuoteResource($quote))->additional([
-                'quantity' => $ctx->quantity,
-                'resolved_for' => $userId ? 'cart' : 'display',
-            ]);
-
-            return $this->successResponse($resource);
-        } catch (\Exception $e) {
-            Log::error('PriceQuoteController: failed to resolve price quote', [
-                'error' => $e->getMessage(),
-                'trace' => $e->getTraceAsString(),
-            ]);
-
-            return $this->errorResponse(
-                [$e->getMessage()],
-                __('basemodule::app.something-went-wrong'),
-                500,
-            );
-        }
-    }
-
-    /**
-     * Resolve tenant from any authenticated guard; fall back to the
-     * X-Tenant-ID header for guest access.
-     */
-    protected function resolvedTenantId(): int
-    {
-        $tenantId = app(TenantContextInterface::class)->id();
-
-        if ($tenantId === null) {
-            throw new TenantContextMissing(static::class);
+            return $quote === null ? $this->notFound() : $this->noStore($this->successResponse(new BuyerDisplayQuoteResource($quote)));
         }
 
-        return $tenantId;
+        $quote = $this->quotes->preview(
+            $tenantId,
+            $buyerId,
+            $variant,
+            $quantity,
+            $request->string('coupon_code')->toString() ?: null,
+            $request->string('channel', 'web')->toString(),
+        );
+
+        return $quote === null ? $this->notFound() : $this->noStore($this->successResponse(new PriceQuoteResource($quote)));
+    }
+
+    public function display(BuyerPriceQuoteRequest $request): JsonResponse
+    {
+        $quotes = $this->quotes->display(
+            $this->tenantId(),
+            $this->buyerId(),
+            array_map('intval', $request->validated('variant_ids')),
+            $request->integer('quantity', 1),
+            $request->displayCurrencyId(),
+        );
+
+        return $this->noStore($this->successResponse(['quotes' => BuyerDisplayQuoteResource::collection($quotes)]));
+    }
+
+    private function buyerId(): ?int
+    {
+        $buyer = Auth::guard('user-api')->user();
+
+        return $buyer !== null && ! $buyer->is_guest ? (int) $buyer->getAuthIdentifier() : null;
+    }
+
+    private function tenantId(): int
+    {
+        return $this->tenantContext->id() ?? throw new TenantContextMissing(static::class);
+    }
+
+    private function notFound(): JsonResponse
+    {
+        return $this->noStore($this->errorResponse([], __('pricing::app.product-price.not-found'), 404));
+    }
+
+    private function noStore(JsonResponse $response): JsonResponse
+    {
+        return $response->header('Cache-Control', 'private, no-store');
     }
 }

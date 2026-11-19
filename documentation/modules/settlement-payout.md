@@ -12,6 +12,13 @@
 
 ## Responsibility
 
+Tenant-funded contract prices appear as distinct sale and refund source
+events, `price_list_funding` and `price_list_funding_reversal`. Settlement
+uses the frozen commission components and successful original-line refunds.
+Each source has a stable event key for replay and reconciliation.
+Settlement window boundaries retain their UTC time on MySQL. Existing
+date-only boundaries are preserved at midnight by the schema migration.
+
 Create immutable, currency-specific settlement statements for one tenant-vendor relationship, approve payable statements, and record manual vendor payouts against verified per-relationship payout accounts. The module owns settlement periods, signed statement lines, settlement/payout lifecycle, manual transfer evidence, and finance-facing reconciliation exceptions.
 
 It does not own payment capture, refund execution, commission calculation, payout-account credential management, or automatic provider transfers. Payment/Refund feed Commission; SettlementPayout consumes Commission's public contract. Vendor owns payout accounts.

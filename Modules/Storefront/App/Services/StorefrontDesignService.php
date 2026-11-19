@@ -7,6 +7,7 @@ namespace Modules\Storefront\App\Services;
 use App\Contracts\Tenancy\TenantContextInterface;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
+use Modules\Banner\App\Contracts\BannerServiceInterface;
 use Modules\Storefront\App\Contracts\StorefrontDesignServiceInterface;
 use Modules\Storefront\App\Models\StorefrontDesign;
 use Modules\Storefront\App\Repositories\StorefrontDesignRepository;
@@ -22,6 +23,7 @@ final readonly class StorefrontDesignService implements StorefrontDesignServiceI
     public function __construct(
         private StorefrontDesignRepository $repository,
         private TenantContextInterface $tenantContext,
+        private BannerServiceInterface $banners,
     ) {}
 
     public function editor(int $tenantId): array
@@ -53,6 +55,7 @@ final readonly class StorefrontDesignService implements StorefrontDesignServiceI
     {
         return $this->mutate($tenantId, $revision, function (StorefrontDesign $row): array {
             $this->validateContrast($row->draft);
+            $this->banners->publishPending((int) $row->tenant_id);
 
             return ['published' => $row->draft];
         });
@@ -85,6 +88,8 @@ final readonly class StorefrontDesignService implements StorefrontDesignServiceI
             'revision' => $row?->revision ?? 0,
             'preview_url' => $this->previewUrl($tenantId),
             'preview_tenant_key' => $this->previewTenantKey($tenantId),
+            'has_banner_changes' => $this->banners->hasPendingPublication($tenantId),
+            'preview_banners' => $this->banners->previewBanners($tenantId),
         ];
     }
 

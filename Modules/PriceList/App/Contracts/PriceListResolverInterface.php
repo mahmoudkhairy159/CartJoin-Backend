@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Modules\PriceList\App\Contracts;
 
 use Modules\PriceList\App\DTOs\PriceListPrice;
+use Modules\PriceList\App\DTOs\ContractBuyer;
 
 /**
  * Read contract exposing price-list overrides to price-computing consumers
@@ -31,9 +32,8 @@ interface PriceListResolverInterface
      * override for a variant, or null when no list targets it.
      *
      * The user's group membership is resolved internally from `$userId` (scoped
-     * to `$tenantId`); a null `$userId` resolves no group-scoped list (only a
-     * tenant-wide `NULL user_group_id` list may still match for an
-     * authenticated tenant context).
+     * to `$tenantId`). Only a tenant-wide audience explicitly approved for all
+     * shoppers can match a guest. Unclassified legacy lists are ineligible.
      */
     public function resolve(
         int $variantId,
@@ -42,5 +42,43 @@ interface PriceListResolverInterface
         ?int $userId,
         int $quantity,
         \DateTimeInterface $evaluatedAt,
+        ?ContractBuyer $contractBuyer = null,
     ): ?PriceListPrice;
+
+    /**
+     * @param  int[]  $variantIds
+     * @return array<int, PriceListPrice> Selected overrides keyed by variant ID.
+     */
+    public function resolveMany(
+        array $variantIds,
+        int $tenantId,
+        string $currency,
+        ?int $userId,
+        int $quantity,
+        \DateTimeInterface $evaluatedAt,
+    ): array;
+
+    public function resolveForPreview(
+        int $variantId,
+        int $tenantId,
+        string $currency,
+        int $buyerId,
+        int $quantity,
+        \DateTimeInterface $evaluatedAt,
+        int $listId,
+        int $versionId,
+        ?ContractBuyer $contractBuyer = null,
+    ): ?PriceListPrice;
+
+    /** @return int[] Eligible published thresholds above the current quantity. */
+    public function futureQuantities(
+        int $variantId,
+        int $tenantId,
+        string $currency,
+        ?int $buyerId,
+        int $quantity,
+        \DateTimeInterface $evaluatedAt,
+    ): array;
+
+    public function buyerBelongsToGroup(int $tenantId, int $buyerId, int $groupId): bool;
 }

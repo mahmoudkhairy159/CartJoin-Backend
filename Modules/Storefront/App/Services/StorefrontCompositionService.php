@@ -4,10 +4,13 @@ declare(strict_types=1);
 
 namespace Modules\Storefront\App\Services;
 
+use Carbon\CarbonInterface;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Modules\Banner\App\Contracts\BannerServiceInterface;
+use Modules\Banner\App\Enums\BannerPlacement;
+use Modules\Banner\App\resources\User\Banner\BannerResource;
 use Modules\Cms\App\Contracts\ContentBlockServiceInterface;
 use Modules\Currency\App\Support\CatalogCurrency;
 use Modules\FlashSale\App\Contracts\FlashSaleStorefrontInterface;
@@ -24,6 +27,7 @@ use Modules\Seo\App\Contracts\SeoStructuredDataServiceInterface;
 use Modules\Seo\App\Enums\SeoEntityType;
 use Modules\Storefront\App\Contracts\StorefrontCompositionServiceInterface;
 use Modules\Storefront\App\Contracts\StorefrontSettingsServiceInterface;
+use Modules\Storefront\App\Http\Resources\User\Storefront\AnnouncementBarResource;
 use Modules\Storefront\App\Models\StorefrontSettings;
 use Modules\Storefront\App\Support\StorefrontCacheKeys;
 use Throwable;
@@ -58,11 +62,35 @@ class StorefrontCompositionService implements StorefrontCompositionServiceInterf
 
     public function home(int $tenantId, string $locale, int $currencyId): array
     {
-        return $this->rememberForTenant(
+        $bundle = $this->rememberForTenant(
             $tenantId,
             StorefrontCacheKeys::home($tenantId, $locale, $currencyId),
-            fn () => CatalogCurrency::resolve($currencyId)->present($this->composeHome($tenantId, $locale)),
+            fn () => CatalogCurrency::resolve($currencyId)->present($this->composeHome($tenantId)),
         );
+
+        // Resolve scheduled content after reading the catalog cache, replacing
+        // any banner snapshots written by an older version of the composer.
+        $at = now('UTC');
+        $placements = [BannerPlacement::HOMEPAGE_HERO, BannerPlacement::HOMEPAGE_PROMO];
+        $banners = [
+            'homepage_hero' => $this->banners('homepage_hero', $tenantId, $at),
+            'homepage_promo' => $this->banners('homepage_promo', $tenantId, $at),
+        ];
+        $bundle['banners'] = $banners;
+        $bundle['banner_schedule'] = $this->bannerSchedule($tenantId, $placements, $at);
+
+        foreach ($bundle['sections'] as $index => $section) {
+            if ($section['type'] === 'banner_placement') {
+                $placement = (string) ($section['placement'] ?? '');
+                $bundle['sections'][$index]['banners'] = $banners[$placement] ??= $this->banners($placement, $tenantId, $at);
+            }
+        }
+
+        $bundle['settings']['announcement_bar'] = AnnouncementBarResource::make(
+            $this->settingsService->get($tenantId),
+        )->resolve();
+
+        return $bundle;
     }
 
     public function productDetail(string $slug, int $tenantId, string $locale, int $currencyId): array
@@ -80,6 +108,12 @@ class StorefrontCompositionService implements StorefrontCompositionServiceInterf
                 $variant['flash_sale'] = $offers[$variant['id']] ?? null;
             }
             unset($variant);
+        }
+
+        if (isset($bundle['product'])) {
+            $at = now('UTC');
+            $bundle['banners'] = ['product_page_side' => $this->banners('product_page_side', $tenantId, $at)];
+            $bundle['banner_schedule'] = $this->bannerSchedule($tenantId, [BannerPlacement::PRODUCT_PAGE_SIDE], $at);
         }
 
         return $bundle;
@@ -145,6 +179,10 @@ class StorefrontCompositionService implements StorefrontCompositionServiceInterf
      */
     protected function rememberForTenant(int $tenantId, string $key, \Closure $callback): array
     {
+        if (app(\Modules\PriceList\App\Contracts\ContractCatalogInterface::class)->hasRestrictedProducts($tenantId)) {
+            return $callback();
+        }
+
         $this->registerTenantCacheKey($tenantId, $key);
 
         return Cache::remember($key, StorefrontCacheKeys::TTL_SECONDS, $callback);
@@ -180,12 +218,12 @@ class StorefrontCompositionService implements StorefrontCompositionServiceInterf
     }
 
     /**
-     * Compose the home page from the tenant's home_config + active banners +
-     * CMS content blocks. A tenant with no/empty home_config gets a default.
+     * Compose cacheable home content and banner placement references.
+     * A tenant with no/empty home_config gets a default.
      *
      * @return array<string, mixed>
      */
-    protected function composeHome(int $tenantId, string $locale): array
+    protected function composeHome(int $tenantId): array
     {
         $settings = $this->settingsService->get($tenantId);
         $sections = $settings->home_config['sections'] ?? null;
@@ -203,10 +241,6 @@ class StorefrontCompositionService implements StorefrontCompositionServiceInterf
         }
 
         return [
-            'banners' => [
-                'homepage_hero' => $this->banners('homepage_hero', $tenantId),
-                'homepage_promo' => $this->banners('homepage_promo', $tenantId),
-            ],
             'sections' => $resolvedSections,
             'content_blocks' => $this->contentBlocks($tenantId),
             'settings' => $this->publicSettingsSubset($settings),
@@ -251,9 +285,6 @@ class StorefrontCompositionService implements StorefrontCompositionServiceInterf
             'rating_summary' => $this->ratingSummary($tenantId, $productId),
             'related_products' => $this->relatedProducts($productId, $tenantId),
             'seo' => $this->productSeo($product, $tenantId),
-            'banners' => [
-                'product_page_side' => $this->banners('product_page_side', $tenantId),
-            ],
         ];
     }
 
@@ -313,7 +344,6 @@ class StorefrontCompositionService implements StorefrontCompositionServiceInterf
             'banner_placement' => [
                 'type' => 'banner_placement',
                 'placement' => $section['placement'] ?? null,
-                'banners' => $this->banners((string) ($section['placement'] ?? ''), $tenantId),
             ],
             'featured_category' => $this->featuredCategorySection($section, $tenantId),
             'featured_products' => $this->featuredProductsSection($section, $tenantId),
@@ -502,26 +532,31 @@ class StorefrontCompositionService implements StorefrontCompositionServiceInterf
     /**
      * @return array<int, mixed>
      */
-    protected function banners(string $placement, int $tenantId): array
+    protected function banners(string $placement, int $tenantId, CarbonInterface $at): array
     {
         if ($placement === '') {
             return [];
         }
 
         try {
-            return $this->bannerService->getActiveBanners($placement, $tenantId)
-                ->map(fn ($banner) => [
-                    'id' => $banner->id,
-                    'title' => $banner->title ?? null,
-                    'image_url' => $banner->image_url ?? null,
-                    'url' => $banner->url ?? null,
-                    'placement' => $banner->placement ?? $placement,
-                ])
-                ->values()
-                ->all();
+            $banners = $this->bannerService->getActiveBanners($placement, $tenantId, $at);
+
+            return BannerResource::collection($banners)->resolve();
         } catch (Throwable) {
             return [];
         }
+    }
+
+    /** @param list<BannerPlacement> $placements */
+    private function bannerSchedule(int $tenantId, array $placements, CarbonInterface $at): array
+    {
+        try {
+            $nextStart = $this->bannerService->nextStartAt($placements, $tenantId, $at);
+        } catch (Throwable) {
+            $nextStart = null;
+        }
+
+        return ['server_time' => $at->toISOString(), 'next_start_at' => $nextStart];
     }
 
     /**
@@ -556,8 +591,7 @@ class StorefrontCompositionService implements StorefrontCompositionServiceInterf
 
     /**
      * Public-safe settings subset — never includes maintenance_mode internals
-     * or tenant_id. The guest-facing storefront only needs the announcement bar,
-     * branding, social links, and copyright text.
+     * or tenant_id. Time-sensitive announcement data is added after the cache read.
      *
      * @param  StorefrontSettings  $settings
      * @return array<string, mixed>
@@ -566,11 +600,6 @@ class StorefrontCompositionService implements StorefrontCompositionServiceInterf
     {
         return [
             'guest_checkout_enabled' => (bool) $settings->guest_checkout_enabled,
-            'announcement_bar' => [
-                'enabled' => (bool) $settings->announcement_bar_enabled,
-                'text' => $settings->announcement_bar_text,
-                'url' => $settings->announcement_bar_url,
-            ],
             'branding' => [
                 'logo_url' => $settings->logo_url,
                 'favicon_url' => $settings->favicon_url,

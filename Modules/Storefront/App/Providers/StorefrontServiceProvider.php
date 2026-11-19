@@ -7,18 +7,22 @@ namespace Modules\Storefront\App\Providers;
 use App\Jobs\Tenancy\FanOutTenantsJob;
 use Illuminate\Console\Scheduling\Schedule;
 use Modules\Storefront\App\Contracts\DiscoveryServiceInterface;
+use Modules\Storefront\App\Contracts\BannerMeasurementInterface;
 use Modules\Storefront\App\Contracts\ShoppingFunnelReadInterface;
 use Modules\Storefront\App\Contracts\ShoppingFunnelRecorderInterface;
 use Modules\Storefront\App\Contracts\ShoppingMeasurementRequestContextInterface;
 use Modules\Storefront\App\Contracts\ShoppingMeasurementServiceInterface;
 use Modules\Storefront\App\Contracts\StockWatchServiceInterface;
 use Modules\Storefront\App\Contracts\StorefrontCompositionServiceInterface;
+use Modules\Storefront\App\Contracts\StorefrontDesignRevisionInterface;
 use Modules\Storefront\App\Contracts\StorefrontDesignServiceInterface;
 use Modules\Storefront\App\Contracts\StorefrontSettingsServiceInterface;
 use Modules\Storefront\App\Jobs\CleanShoppingMeasurementFacts;
 use Modules\Storefront\App\Jobs\NotifyRestockedBuyers;
 use Modules\Storefront\App\Jobs\SweepDiscoveryIndex;
+use Modules\Storefront\App\Repositories\StorefrontDesignRepository;
 use Modules\Storefront\App\Services\DiscoveryService;
+use Modules\Storefront\App\Services\BannerMeasurementService;
 use Modules\Storefront\App\Services\ShoppingFunnelReadService;
 use Modules\Storefront\App\Services\ShoppingFunnelRecorder;
 use Modules\Storefront\App\Services\ShoppingMeasurementService;
@@ -88,12 +92,14 @@ class StorefrontServiceProvider extends ModuleServiceProvider
      */
     protected function registerServices(): void
     {
+        $this->app->bind(BannerMeasurementInterface::class, BannerMeasurementService::class);
         $this->app->bind(ShoppingMeasurementServiceInterface::class, ShoppingMeasurementService::class);
         $this->app->bind(ShoppingMeasurementRequestContextInterface::class, ShoppingMeasurementService::class);
         $this->app->bind(ShoppingFunnelRecorderInterface::class, ShoppingFunnelRecorder::class);
         $this->app->bind(ShoppingFunnelReadInterface::class, ShoppingFunnelReadService::class);
         $this->app->bind(DiscoveryServiceInterface::class, DiscoveryService::class);
         $this->app->bind(StorefrontDesignServiceInterface::class, StorefrontDesignService::class);
+        $this->app->bind(StorefrontDesignRevisionInterface::class, StorefrontDesignRepository::class);
         $this->app->bind(
             StorefrontSettingsServiceInterface::class,
             StorefrontSettingsService::class,

@@ -18,8 +18,7 @@ use Tests\TestCase;
  *
  * Tests that the User `showByPlacement` endpoint correctly excludes
  * not-yet-active and expired banners, includes active banners, and
- * orders by sort_order. Uses the array cache driver (configured in
- * phpunit.xml) so prior cache entries cannot leak between tests.
+ * orders by sort_order in the tenant selected for the storefront request.
  */
 class BannerSchedulingTest extends TestCase
 {
@@ -74,7 +73,7 @@ class BannerSchedulingTest extends TestCase
     private function showPlacement(string $placement = 'homepage_hero'): TestResponse
     {
         return $this->actingAs($this->customerUser, 'user-api')
-            ->getJson("/api/user/v1/banners/{$placement}");
+            ->getJson("/api/user/v1/banners/{$placement}", ['X-Tenant-ID' => (string) $this->tenant->id]);
     }
 
     // --- Active window ---

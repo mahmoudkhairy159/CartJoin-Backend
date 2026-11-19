@@ -172,6 +172,11 @@ class CheckoutService extends BaseService implements CheckoutServiceInterface
 
             $cart->setRelation('items', $cartItems);
             $prices = $this->quotes->priceLines($cart, $cartItems);
+            foreach ($prices as $line) {
+                if (($line['quote']->source['resolved'] ?? true) === false) {
+                    throw new CheckoutValidationException(['items' => __('cart::app.cart-item.not-found')], 'A cart item is unavailable.');
+                }
+            }
             $cart->setAttribute('subtotal', $this->quotes->quote($cart, $prices)->shippingBasis());
             $shippingCost = $this->resolveShippingCost($tenantId, $cart, $checkoutData);
 
@@ -189,15 +194,31 @@ class CheckoutService extends BaseService implements CheckoutServiceInterface
                     $changedFlashLines[$item->variant_id] = $line['flash_sale']['reason'] ?? 'campaign_unavailable';
                 }
             }
-            if ((isset($checkoutData['quote_revision']) && $checkoutData['quote_revision'] !== $quote->revision)
-                || (! isset($checkoutData['quote_revision']) && $changedFlashLines !== [])) {
-                $message = __('invoice::app.checkout.quote-changed');
+            $submittedRevision = $checkoutData['quote_revision'] ?? null;
+            $missingRequiredRevision = false;
+            if ($submittedRevision === null) {
+                $missingRequiredRevision = $this->requiresQuoteRevision($tenantId);
+                Log::info('Checkout submitted without a quote revision.', [
+                    'tenant_id' => $tenantId,
+                    'revision_required' => $missingRequiredRevision,
+                ]);
+            }
+
+            if (($submittedRevision !== null && $submittedRevision !== $quote->revision)
+                || ($submittedRevision === null && ($missingRequiredRevision || $changedFlashLines !== []))) {
+                $message = $missingRequiredRevision
+                    ? __('invoice::app.checkout.quote-required')
+                    : __('invoice::app.checkout.quote-changed');
                 throw new CheckoutValidationException(
                     array_filter(['quote_revision' => $message, 'flash_sale' => $changedFlashLines]), $message,
                     quote: $quote->toArray(),
                 );
             }
             $cartTotals = $this->applyLoyaltyAdjustment($tenantId, (int) $cart->id, $quote->totals);
+            if ($quote->hasVendorAgreement() && bccomp($cartTotals['loyalty_adjustment'], '0.00', 2) > 0) {
+                $message = __('invoice::app.checkout.contract-loyalty');
+                throw new CheckoutValidationException(['loyalty_adjustment' => $message], $message);
+            }
 
             // Step 5: Group cart items by vendor (REQ-079-001)
             $groups = $this->orderGroupingService->groupByVendor($cartItems);
@@ -275,6 +296,13 @@ class CheckoutService extends BaseService implements CheckoutServiceInterface
         // Step 10: payment runs strictly AFTER the commit â€” the orders and
         // invoice are durable regardless of what the gateway does next.
         return $this->initiatePayment($invoice, $checkoutData['payment_method'] ?? null);
+    }
+
+    private function requiresQuoteRevision(int $tenantId): bool
+    {
+        $tenants = array_map('trim', explode(',', (string) config('invoice.require_quote_revision_tenants', '')));
+
+        return in_array('*', $tenants, true) || in_array((string) $tenantId, $tenants, true);
     }
 
     /** A validated request is an attempt, separate from the later placement transaction and gateway result. */
@@ -635,6 +663,11 @@ class CheckoutService extends BaseService implements CheckoutServiceInterface
                 ?? $item->image_url
                 ?? null;
 
+            $priceList = $quote->priceListSnapshotForItem((int) $item->id);
+            $agreement = $priceList['vendor_agreement'] ?? null;
+            if ($agreement !== null && (int) $lineVendorId !== (int) $agreement['vendor_id']) {
+                throw new CheckoutValidationException(['items' => __('cart::app.cart-item.not-found')], 'A cart item is unavailable.');
+            }
             $orderItem = OrderItem::create([
                 'order_id' => $order->id,
                 'tenant_id' => $tenantId,
@@ -651,8 +684,11 @@ class CheckoutService extends BaseService implements CheckoutServiceInterface
                 'checkout_base_total' => $line['subtotal'],
                 'checkout_line_discount' => $line['line_discount_total'],
                 'checkout_tax_total' => $line['tax_total'],
+                'price_list_snapshot' => $priceList,
                 'coupon_discount' => $line['coupon_discount'],
                 'tenant_coupon_funding' => $lineVendorId === null ? '0.00' : $line['coupon_discount'],
+                'tenant_price_list_funding' => $agreement === null ? null
+                    : bcmul($agreement['tenant_funding_per_unit'], (string) $line['quantity'], 2),
                 'quantity' => (int) ($item->quantity ?? 1),
                 'line_total' => $line['paid_goods'],
                 'image_url' => $imageUrl,

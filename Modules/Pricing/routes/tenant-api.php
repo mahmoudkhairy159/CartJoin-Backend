@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use Illuminate\Support\Facades\Route;
 use Modules\Pricing\App\Http\Controllers\Tenant\ProductPriceController;
+use Modules\Pricing\App\Http\Controllers\Tenant\StaffPriceListPreviewController;
 
 /*
     |--------------------------------------------------------------------------
@@ -16,6 +17,10 @@ use Modules\Pricing\App\Http\Controllers\Tenant\ProductPriceController;
 */
 
 Route::prefix('v1')->name('tenant-api.')->group(function () {
+
+    Route::post('price-lists/{id}/preview', [StaffPriceListPreviewController::class, 'show'])
+        ->whereNumber('id')->middleware(['auth:tenant-api', 'tenantPermission:price_lists.show'])
+        ->name('price-lists.preview');
 
     Route::apiResource('product-prices', ProductPriceController::class)->names([
         'index' => 'pricing.product-prices.index',

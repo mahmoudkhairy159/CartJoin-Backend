@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use Illuminate\Support\Facades\Route;
 use Modules\Banner\App\Http\Controllers\Tenant\BannerController;
+use Modules\Banner\App\Http\Controllers\Tenant\BannerDestinationController;
 
 /*
     |--------------------------------------------------------------------------
@@ -14,6 +15,10 @@ use Modules\Banner\App\Http\Controllers\Tenant\BannerController;
 Route::prefix('v1')->name('tenant-api.')->group(function () {
 
     // Banners routes
+    Route::get('banners/destinations', [BannerDestinationController::class, 'index'])
+        ->middleware(['auth:tenant-api', 'tenantPermission:banners.show'])
+        ->name('banners.destinations');
+
     Route::controller(BannerController::class)->prefix('banners')->name('banners.')->group(function () {
         Route::patch('/{id}/toggle-is-active', 'toggleIsActive')->name('toggleIsActive');
     });

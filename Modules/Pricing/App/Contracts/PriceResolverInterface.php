@@ -17,7 +17,7 @@ interface PriceResolverInterface
     /**
      * Catalog display quote: pipeline stages 1-3 only
      * (tenant/vendor validation → base + price-list → flash sale).
-     * Cacheable per tenant/currency/segment/quantity.
+     * Recalculated from current eligibility and never cached publicly.
      */
     public function forDisplay(PriceContext $ctx, int $variantId): PriceQuote;
 

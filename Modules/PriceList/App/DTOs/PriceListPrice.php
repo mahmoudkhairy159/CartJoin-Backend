@@ -13,8 +13,25 @@ namespace Modules\PriceList\App\DTOs;
  */
 readonly class PriceListPrice
 {
+    public const LATEST_LIST = 'latest_list';
+
+    public const ELIGIBLE_ITEM_PRIORITY = 'eligible_item_priority';
+
     public function __construct(
-        public string $price,
+        public ?string $price,
         public int $priceListId,
+        public ?int $priceListItemId = null,
+        public ?int $priceListRevision = null,
+        public ?string $selectionRule = null,
+        public ?int $versionId = null,
+        public ?int $minimumQuantity = null,
+        public ?string $percentageAdjustment = null,
+        public ?array $vendorAgreement = null,
     ) {}
+
+    public function withVendorAgreement(array $agreement): self
+    {
+        return new self($this->price, $this->priceListId, $this->priceListItemId, $this->priceListRevision,
+            $this->selectionRule, $this->versionId, $this->minimumQuantity, $this->percentageAdjustment, $agreement);
+    }
 }

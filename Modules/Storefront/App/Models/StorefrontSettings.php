@@ -11,6 +11,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Modules\Storefront\App\Filters\StorefrontSettingsFilter;
+use Modules\Storefront\App\Support\AnnouncementPages;
 use Modules\Tenant\App\Models\Tenant;
 
 class StorefrontSettings extends Model
@@ -32,6 +33,8 @@ class StorefrontSettings extends Model
         'announcement_bar_enabled',
         'announcement_bar_text',
         'announcement_bar_url',
+        'announcement_bar_page_mask',
+        'announcement_bar_expires_at',
         'maintenance_mode',
         'maintenance_message',
         'cookie_consent_enabled',
@@ -45,6 +48,8 @@ class StorefrontSettings extends Model
     ];
 
     protected $casts = [
+        'announcement_bar_page_mask' => 'integer',
+        'announcement_bar_expires_at' => 'immutable_datetime',
         'social_links' => 'array',
         'home_config' => 'array',
     ];
@@ -58,6 +63,11 @@ class StorefrontSettings extends Model
     public function modelFilter(): string
     {
         return $this->provideFilter(StorefrontSettingsFilter::class);
+    }
+
+    protected function getAnnouncementBarPagesAttribute(): array
+    {
+        return AnnouncementPages::fromMask((int) $this->announcement_bar_page_mask);
     }
 
     protected function getFaviconUrlAttribute()

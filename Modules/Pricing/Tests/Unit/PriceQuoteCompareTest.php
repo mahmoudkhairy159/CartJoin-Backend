@@ -97,4 +97,16 @@ class PriceQuoteCompareTest extends TestCase
 
         $this->assertSame([], $a->compare($b));
     }
+
+    public function test_vendor_floor_caps_remaining_stacked_discount_at_line_quantity(): void
+    {
+        $quote = $this->quote('20.00')->withSource('base', ['quantity' => 2]);
+        $stackable = $quote->withPriceListSnapshot(['vendor_agreement' => ['unit_floor' => '8.00', 'allow_stacking' => true]]);
+        $exclusive = $quote->withPriceListSnapshot(['vendor_agreement' => ['unit_floor' => '8.00', 'allow_stacking' => false]]);
+
+        $this->assertNull($quote->contractedDiscountLimit());
+        $this->assertSame('4.00', $stackable->contractedDiscountLimit());
+        $this->assertSame('1.00', $stackable->withAmounts(gross: new Money('17.00', 'USD'))->contractedDiscountLimit());
+        $this->assertSame('0.00', $exclusive->contractedDiscountLimit());
+    }
 }

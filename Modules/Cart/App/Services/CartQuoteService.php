@@ -49,9 +49,11 @@ final class CartQuoteService implements CartQuoteInterface
         $now = now();
         $prices = [];
         foreach ($items as $item) {
+            $vendorId = $item->variant?->product?->vendor_id;
             $context = new PriceContext(
                 tenantId: (int) $cart->tenant_id,
                 userId: $guestBuyer ? null : (int) $cart->user_id,
+                vendorId: $vendorId === null ? null : (int) $vendorId,
                 quantity: max(1, (int) $item->quantity),
                 currency: $currency,
                 evaluatedAt: $now,
@@ -62,7 +64,7 @@ final class CartQuoteService implements CartQuoteInterface
             $prices[(int) $item->id] = [
                 'variant_id' => (int) $item->variant_id,
                 'product_id' => (int) ($item->variant?->product_id ?? 0),
-                'vendor_id' => $item->variant?->product?->vendor_id,
+                'vendor_id' => $vendorId,
                 'context' => $context,
                 'quote' => $this->pricing->forCart($context, (int) $item->variant_id),
             ];
@@ -86,7 +88,8 @@ final class CartQuoteService implements CartQuoteInterface
         $eligibleIds = array_fill_keys($eligible, true);
         $eligibleAmounts = [];
         foreach ($eligible as $id) {
-            $eligibleAmounts[$id] = $prices[$id]['quote']->gross->amount;
+            $lineQuote = $prices[$id]['quote'];
+            $eligibleAmounts[$id] = $lineQuote->contractedDiscountLimit() ?? $lineQuote->gross->amount;
         }
         $couponShares = $this->allocate($coupon?->discountAmount ?? '0.00', $eligibleAmounts);
         $discountsShipping = bccomp($coupon?->shippingDiscountAmount ?? '0.00', '0.00', 2) > 0;
@@ -96,8 +99,12 @@ final class CartQuoteService implements CartQuoteInterface
             'discount_total', 'tax_total', 'shipping_total', 'grand_total', 'loyalty_adjustment',
         ], '0.00');
         $lines = [];
+        $priceListSnapshots = [];
         foreach ($prices as $id => $price) {
             $lineQuote = $price['quote'];
+            if (($snapshot = $lineQuote->priceListSnapshot()) !== null) {
+                $priceListSnapshots[$id] = $snapshot;
+            }
             $couponShare = $couponShares[$id] ?? '0.00';
             if (bccomp($couponShare, '0.00', 2) > 0) {
                 $lineQuote = ($this->tax)($lineQuote->withAmounts(
@@ -141,12 +148,14 @@ final class CartQuoteService implements CartQuoteInterface
             ];
         }
 
+        $agreements = array_filter($priceListSnapshots, static fn (array $snapshot): bool => isset($snapshot['vendor_agreement']));
         $revision = hash('sha256', json_encode([
             $cart->id, $cart->currency_id, $shipping, $code, $coupon?->couponId, $coupon?->reasonCode(),
             array_map(static fn (array $line): array => array_diff_key($line, ['flash_sale' => true]), $lines),
+            ...($agreements === [] ? [] : [array_map(static fn (array $snapshot): int => (int) $snapshot['vendor_agreement']['proposal_id'], $agreements)]),
         ], JSON_THROW_ON_ERROR));
 
-        return new CartQuote($lines, $totals, $coupon, $revision);
+        return new CartQuote($lines, $totals, $coupon, $revision, $priceListSnapshots);
     }
 
     private function coupon(Cart $cart, string $code, array $prices, array $shippingShares, bool $awaitingShipping): CouponDiscountResult
@@ -178,7 +187,9 @@ final class CartQuoteService implements CartQuoteInterface
                 'category_ids' => $categories->get($line['product_id'], collect())->pluck('category_id')->map(fn ($id) => (int) $id)->all(),
                 'amount' => $quote->gross->amount,
                 'shipping' => $shippingShares[$id] ?? '0.00',
-                'allows_merchandise_discount' => $quote->source['flash_sale']['allows_stacking'] ?? true,
+                'allows_merchandise_discount' => ($quote->source['flash_sale']['allows_stacking'] ?? true)
+                    && $quote->contractedDiscountLimit() !== '0.00',
+                'merchandise_discount_cap' => $quote->contractedDiscountLimit(),
             ];
         }
 

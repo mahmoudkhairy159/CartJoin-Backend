@@ -53,6 +53,7 @@ class OrderItemCommissionResource extends JsonResource
             'status' => $this->status?->value,
             'status_label' => $this->status?->label(),
             'tenant_coupon_funding' => $this->base_components['tenant_coupon_funding'] ?? null,
+            'tenant_price_list_funding' => $this->base_components['tenant_price_list_funding'] ?? null,
             'coupon_funding_review_required' => $this->base_components['coupon_funding_review_required'] ?? false,
             'settled_at' => $this->settled_at,
             'created_at' => $this->created_at,

@@ -20,7 +20,7 @@ final class SourceEventKeyBuilder
         return match ($kind) {
             'commission' => self::forCommission($tenantId, $sourceId),
             'manual_adjustment' => self::forAdjustment($tenantId, $sourceId),
-            'sale', 'refund', 'commission_reversal', 'coupon_funding', 'coupon_funding_reversal' => sprintf('tenant:%d:%s:%d', $tenantId, $kind, $sourceId),
+            'sale', 'refund', 'commission_reversal', 'coupon_funding', 'coupon_funding_reversal', 'price_list_funding', 'price_list_funding_reversal' => sprintf('tenant:%d:%s:%d', $tenantId, $kind, $sourceId),
             default => throw new \InvalidArgumentException('Unsupported financial source kind.'),
         };
     }

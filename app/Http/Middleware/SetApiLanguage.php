@@ -23,6 +23,12 @@ class SetApiLanguage
         // Define the supported languages
         $supportedLanguages = ['en', 'ar'];
 
+        if ($request->routeIs('user-api.storefront.*', 'user-api.banners.*')) {
+            $acceptLanguage = $acceptLanguage !== null
+                ? $request->getPreferredLanguage($supportedLanguages)
+                : $request->query('locale');
+        }
+
         // Default to 'en' if Accept-Language header is missing or not supported
         $lang = in_array($acceptLanguage, $supportedLanguages, true) ? $acceptLanguage : 'en';
 

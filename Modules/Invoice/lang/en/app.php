@@ -24,6 +24,8 @@ return [
     'checkout' => [
         'shipping-reselect' => 'Select an available shipping method for this address.',
         'quote-changed' => 'Your checkout total changed. Review the updated total before placing your order.',
+        'contract-loyalty' => 'Remove the loyalty redemption to check out with your contracted price.',
+        'quote-required' => 'Review the current total before placing your order.',
         'flash-payment-expired' => 'The flash sale payment window has expired. Start a new checkout to see current prices.',
         'flash-payment-pending' => 'Payment is still being processed or reviewed. This order cannot be cancelled yet.',
         'shipping-unavailable' => 'Shipping quotes are temporarily unavailable. Please retry.',

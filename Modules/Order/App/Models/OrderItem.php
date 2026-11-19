@@ -40,11 +40,13 @@ class OrderItem extends Model
         'quantity',
         'line_total',
         'checkout_price_snapshot',
+        'price_list_snapshot',
         'checkout_base_total',
         'checkout_line_discount',
         'checkout_tax_total',
         'coupon_discount',
         'tenant_coupon_funding',
+        'tenant_price_list_funding',
         'image_url',
     ];
 
@@ -55,12 +57,16 @@ class OrderItem extends Model
         'quantity' => 'integer',
         'line_total' => 'decimal:2',
         'checkout_price_snapshot' => 'array',
+        'price_list_snapshot' => 'array',
         'checkout_base_total' => 'decimal:2',
         'checkout_line_discount' => 'decimal:2',
         'checkout_tax_total' => 'decimal:2',
         'coupon_discount' => 'decimal:2',
         'tenant_coupon_funding' => 'decimal:2',
+        'tenant_price_list_funding' => 'decimal:2',
     ];
+
+    protected $hidden = ['price_list_snapshot', 'tenant_price_list_funding'];
 
     public function modelFilter(): string
     {

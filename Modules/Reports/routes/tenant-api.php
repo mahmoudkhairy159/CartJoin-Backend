@@ -4,12 +4,15 @@ declare(strict_types=1);
 
 use Illuminate\Support\Facades\Route;
 use Modules\Reports\App\Http\Controllers\CustomerCohortController;
+use Modules\Reports\App\Http\Controllers\Tenant\BannerPerformanceController;
 use Modules\Reports\App\Http\Controllers\Tenant\ReportController;
 
 Route::prefix('v1')->name('tenant-api.')->group(function (): void {
     $funnelGuard = 'tenant-api';
     $funnelPermission = 'tenantPermission';
     require __DIR__.'/shopping-funnel.php';
+    Route::get('reports/banner-performance', BannerPerformanceController::class)
+        ->middleware(['auth:tenant-api', 'tenantPermission:reports.show'])->name('reports.banner-performance.show');
     $operationsGuard = 'tenant-api';
     $operationsPermission = 'tenantPermission';
     require __DIR__.'/order-operations.php';

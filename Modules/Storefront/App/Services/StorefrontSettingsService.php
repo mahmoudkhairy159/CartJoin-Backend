@@ -4,11 +4,13 @@ declare(strict_types=1);
 
 namespace Modules\Storefront\App\Services;
 
+use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\DB;
 use Modules\Storefront\App\Contracts\StorefrontCompositionServiceInterface;
 use Modules\Storefront\App\Contracts\StorefrontSettingsServiceInterface;
 use Modules\Storefront\App\Models\StorefrontSettings;
 use Modules\Storefront\App\Repositories\StorefrontSettingsRepository;
+use Modules\Storefront\App\Support\AnnouncementPages;
 
 /**
  * Storefront-wide configuration for one tenant (REQ-073-001 / 002).
@@ -47,6 +49,14 @@ class StorefrontSettingsService implements StorefrontSettingsServiceInterface
             if (array_key_exists($bool, $data)) {
                 $data[$bool] = $data[$bool] ? 1 : 0;
             }
+        }
+
+        if (array_key_exists('announcement_bar_pages', $data)) {
+            $data['announcement_bar_page_mask'] = AnnouncementPages::toMask($data['announcement_bar_pages'] ?? []);
+            unset($data['announcement_bar_pages']);
+        }
+        if (isset($data['announcement_bar_expires_at'])) {
+            $data['announcement_bar_expires_at'] = Date::parse($data['announcement_bar_expires_at'], 'UTC')->utc();
         }
 
         return DB::transaction(function () use ($data, $tenantId): StorefrontSettings {

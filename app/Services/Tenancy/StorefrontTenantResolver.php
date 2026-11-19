@@ -54,6 +54,16 @@ final readonly class StorefrontTenantResolver
 
         $routeName = $request->route()?->getName();
         $headerTenantId = $this->strictHeaderTenantId($request);
+        $channelHosts = (array) config('tenancy.storefront_channel_hosts', []);
+        $channelTenantId = $channelHosts[mb_strtolower($request->getHost())] ?? null;
+        if (is_int($channelTenantId) && $channelTenantId > 0) {
+            if ($headerTenantId !== null && $headerTenantId !== $channelTenantId) {
+                throw new TenantNotResolvable;
+            }
+
+            return $this->context->resolve($channelTenantId,
+                Auth::guard('user-api')->check() ? Surface::CUSTOMER : Surface::STOREFRONT_PUBLIC, $routeName);
+        }
         $subdomain = $this->subdomain($request);
         if (in_array($subdomain, (array) config('tenancy.storefront_api_subdomains', ['api', 'app-cart-join']), true)) {
             $subdomain = null;

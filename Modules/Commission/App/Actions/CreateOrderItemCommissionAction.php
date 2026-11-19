@@ -101,7 +101,7 @@ final class CreateOrderItemCommissionAction
                     throw new \DomainException('Canonical commission paid item basis is unavailable.');
                 }
                 $paidGross = $paid->paidGross;
-                $fundedGross = bcadd($paidGross, $paid->tenantCouponFunding, 2);
+                $fundedGross = bcadd(bcadd($paidGross, $paid->tenantCouponFunding, 2), $paid->tenantPriceListFunding, 2);
                 // Use the exact line tax once. Refunds retain the customer's
                 // actually paid gross as the denominator for reversing the fee.
                 $base = $this->baseBuilder->build($fundedGross, $paid->taxAmount, 1, tenantId: $tenantId);
@@ -110,7 +110,10 @@ final class CreateOrderItemCommissionAction
                     'paid_gross' => $paidGross, 'original_line_tax' => $paid->taxAmount];
                 if ($basis->schemaVersion === 3) {
                     $components['tenant_coupon_funding'] = $paid->tenantCouponFunding;
-                    if (bccomp($paidGross, '0', 2) === 0 && bccomp($paid->tenantCouponFunding, '0', 2) > 0) {
+                    if (bccomp($paid->tenantPriceListFunding, '0', 2) > 0) {
+                        $components['tenant_price_list_funding'] = $paid->tenantPriceListFunding;
+                    }
+                    if (bccomp($paidGross, '0', 2) === 0 && bccomp(bcadd($paid->tenantCouponFunding, $paid->tenantPriceListFunding, 2), '0', 2) > 0) {
                         $components['coupon_funding_review_required'] = true;
                     }
                 }

@@ -4,11 +4,12 @@ declare(strict_types=1);
 
 namespace Modules\Storefront\App\Repositories;
 
+use Modules\Storefront\App\Contracts\StorefrontDesignRevisionInterface;
 use Modules\Storefront\App\Models\StorefrontDesign;
 use Prettus\Repository\Eloquent\BaseRepository;
 
 /** @property StorefrontDesign $model */
-class StorefrontDesignRepository extends BaseRepository
+class StorefrontDesignRepository extends BaseRepository implements StorefrontDesignRevisionInterface
 {
     public function model(): string
     {
@@ -18,6 +19,11 @@ class StorefrontDesignRepository extends BaseRepository
     public function findForTenant(int $tenantId): ?StorefrontDesign
     {
         return $this->model->newQuery()->where('tenant_id', $tenantId)->first();
+    }
+
+    public function advanceRevision(int $tenantId): void
+    {
+        $this->lockForTenant($tenantId)->increment('revision');
     }
 
     public function lockForTenant(int $tenantId): StorefrontDesign

@@ -175,8 +175,10 @@ const collection = {
       item('Get Product by Slug', req('GET', 'product/products/:slug', { v: { slug: 'product-slug' } }))
     ], 'Storefront read-only product browsing scoped to the authenticated user\'s tenant_id and PUBLISHED products only (active + published + has active priced variant). Cross-tenant, inactive, or unpublished access returns 404, never 403. show resolves by slug (not id). Loaded relations: translations, brand, categories, images, variants (with attributeValues.attribute). sort ∈ relevance|price_asc|price_desc|newest|popular.'),
     folder('Pricing (price-quote preview)', [
-      item('Get Variant Price Quote', req('GET', 'products/:variant/price-quote', { v: { variant: '1' }, query: [['quantity', '1', false], ['coupon_code', '', true]] }))
-    ], 'Public, tenant-scoped display/cart quote preview for a single variant. Tenant resolved via auth guard OR X-Tenant-ID header for guests. Only quantity and coupon_code are trusted client inputs. Guests (or authenticated users without a coupon) get the display quote (base + price-list + flash sale, no tax/coupon). Authenticated users WITH a coupon_code get the full cart quote (6-stage pipeline incl. tax + coupon). Unpublished / wrong-tenant variant → 404.'),
+      item('Get Variant Display Price', req('GET', 'products/:variant/price-quote', { v: { variant: '1' }, query: [['mode', 'display', false], ['quantity', '6', false], ['currency_id', '1', true]], description: 'Returns the eligible payable unit amount for the selected quantity and an optional display conversion.' })),
+      item('Get Display Prices for Variants', req('POST', 'price-quotes/display', { body: { variant_ids: [1, 2], quantity: 1 }, description: 'Returns data.quotes for up to 50 variant IDs. Unavailable variants are omitted.' })),
+      item('Get Variant Price Quote', req('GET', 'products/:variant/price-quote', { v: { variant: '1' }, query: [['quantity', '1', false], ['coupon_code', '', true]], description: 'Legacy display or cart quote shape.' }))
+    ], 'Tenant-scoped quotes for guests and signed-in buyers. The server determines buyer eligibility and payable currency. Display conversions are estimates. Quote responses are private and no-store.'),
     folder('Flash Sales (storefront)', [
       item('Active Flash Sales', req('GET', 'flash-sales/active')),
       item('Upcoming Flash Sales', req('GET', 'flash-sales/upcoming')),
@@ -186,8 +188,20 @@ const collection = {
       item('Unsubscribe from Launch Reminder', req('DELETE', 'flash-sales/:id/reminder', { v: { id: '1' } }))
     ], 'Public campaign reads use the resolved storefront tenant and return the exact offer variant. Launch reminders require an authenticated customer account in that tenant.'),
     folder('Banners (storefront)', [
-      item('Banners by Placement', req('GET', 'banners/:placement', { v: { placement: 'homepage_hero' } }))
-    ], 'Storefront read of active banners for a single placement on the authenticated tenant. placement is the BannerPlacement machine key (homepage_hero, homepage_promo, category_top, product_page_side, popup, sidebar_sticky). Scoped to the authenticated user\'s tenant_id (resolved from auth, never the body). Returns only banners where is_active=1 and (starts_at/ends_at are null or current time falls within the window).'),
+      item('Banners by Placement', req('GET', 'banners/:placement', { v: { placement: 'homepage_hero' } })),
+      item('Record Banner Impression or Click', {
+        ...req('POST', 'storefront/measurement/banner-events/:banner', {
+          v: { banner: '1' },
+          headers: [
+            { key: 'X-Tenant-ID', value: '{{tenantId}}' },
+            { key: 'X-Shopping-Journey', value: '{{shoppingJourney}}' },
+          ],
+          body: { view_id: '{{$guid}}', placement: 'homepage_hero', event: 'impression' },
+        }),
+        auth: { type: 'noauth' },
+        description: 'Guest measurement example. Use a current shopper-admitted X-Shopping-Journey for this tenant. To pair a click with an impression, use the same explicit view_id UUID in both requests. The event is optional and may be accepted without being recorded.',
+      }),
+    ], 'The signed-in placement lookup returns active tenant banners. Guests receive published banners from the public Storefront responses and can submit banner observations after granting optional measurement consent.'),
     folder('Wishlist (buyer)', [
       item('List Wishlist', req('GET', 'wishlist', { query: [['search', '', true], ['tenant_id', '', true]] })),
       item('Add Item to Wishlist', req('POST', 'wishlist/items', { body: { variant_id: '1' } })),
@@ -403,7 +417,10 @@ const collection = {
       'the controller. products lists PUBLISHED products only (active + published + active priced',
       'variant), per_page clamped 1..48 (default 12), sort ∈ relevance|price_asc|price_desc|newest|popular.',
       '{slug} resolves by slug; unpublished, suspended-vendor, or wrong-tenant products return 404.',
-      'home composes the tenant-configured home sections (banners, CMS blocks, rails); settings',
+      'Home returns data.banners.homepage_hero and data.banners.homepage_promo. Product detail',
+      'returns data.banners.product_page_side. Public banners include localized copy and alt text,',
+      'desktop and mobile artwork, link_url and link_target. Eligibility is evaluated on each read.',
+      'Home also composes tenant-configured sections (banners, CMS blocks, rails). Settings',
       'returns the public-safe subset only (announcement bar, branding, social links, cookie',
       'consent) — never tenant_id or maintenance internals. locale via Accept-Language header or',
       '?locale (default en) and currency_id (default 1) shape translations/prices.',

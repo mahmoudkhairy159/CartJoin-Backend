@@ -6673,6 +6673,46 @@
           }
         },
         {
+          "name": "Find Banner Destinations",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{tenantUrl}}/v1/banners/destinations",
+              "host": [
+                "{{tenantUrl}}"
+              ],
+              "path": [
+                "v1",
+                "banners",
+                "destinations"
+              ],
+              "query": [
+                {
+                  "key": "type",
+                  "value": "product",
+                  "disabled": false
+                },
+                {
+                  "key": "search",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "id",
+                  "value": "",
+                  "disabled": true
+                }
+              ]
+            }
+          }
+        },
+        {
           "name": "Get Banner",
           "request": {
             "method": "GET",
@@ -6702,7 +6742,7 @@
           }
         },
         {
-          "name": "Create Banner",
+          "name": "Create Banner Draft",
           "request": {
             "method": "POST",
             "header": [
@@ -6715,38 +6755,43 @@
               "mode": "formdata",
               "formdata": [
                 {
-                  "key": "en.title",
+                  "key": "draft",
+                  "value": "1",
+                  "type": "text"
+                },
+                {
+                  "key": "en[title]",
+                  "value": "Shop the collection",
+                  "type": "text"
+                },
+                {
+                  "key": "ar[title]",
+                  "value": "تسوق المجموعة",
+                  "type": "text"
+                },
+                {
+                  "key": "en[subtitle]",
                   "value": "",
                   "type": "text"
                 },
                 {
-                  "key": "ar.title",
+                  "key": "ar[subtitle]",
                   "value": "",
                   "type": "text"
                 },
                 {
-                  "key": "en.subtitle",
+                  "key": "en[description]",
                   "value": "",
                   "type": "text"
                 },
                 {
-                  "key": "ar.subtitle",
-                  "value": "",
-                  "type": "text"
-                },
-                {
-                  "key": "en.description",
-                  "value": "",
-                  "type": "text"
-                },
-                {
-                  "key": "ar.description",
+                  "key": "ar[description]",
                   "value": "",
                   "type": "text"
                 },
                 {
                   "key": "link_url",
-                  "value": "",
+                  "value": "/shop",
                   "type": "text"
                 },
                 {
@@ -6761,7 +6806,7 @@
                 },
                 {
                   "key": "sort_order",
-                  "value": "0",
+                  "value": "1",
                   "type": "text"
                 },
                 {
@@ -6804,94 +6849,27 @@
           }
         },
         {
-          "name": "Update Banner",
+          "name": "Update Banner Draft",
           "request": {
             "method": "PUT",
             "header": [
               {
                 "key": "Accept",
                 "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
               }
             ],
             "body": {
-              "mode": "formdata",
-              "formdata": [
-                {
-                  "key": "en.title",
-                  "value": "",
-                  "type": "text"
-                },
-                {
-                  "key": "ar.title",
-                  "value": "",
-                  "type": "text"
-                },
-                {
-                  "key": "en.subtitle",
-                  "value": "",
-                  "type": "text"
-                },
-                {
-                  "key": "ar.subtitle",
-                  "value": "",
-                  "type": "text"
-                },
-                {
-                  "key": "en.description",
-                  "value": "",
-                  "type": "text"
-                },
-                {
-                  "key": "ar.description",
-                  "value": "",
-                  "type": "text"
-                },
-                {
-                  "key": "link_url",
-                  "value": "",
-                  "type": "text"
-                },
-                {
-                  "key": "link_target",
-                  "value": "_self",
-                  "type": "text"
-                },
-                {
-                  "key": "placement",
-                  "value": "1",
-                  "type": "text"
-                },
-                {
-                  "key": "sort_order",
-                  "value": "0",
-                  "type": "text"
-                },
-                {
-                  "key": "is_active",
-                  "value": "1",
-                  "type": "text"
-                },
-                {
-                  "key": "starts_at",
-                  "value": "",
-                  "type": "text"
-                },
-                {
-                  "key": "ends_at",
-                  "value": "",
-                  "type": "text"
-                },
-                {
-                  "key": "image",
-                  "type": "file",
-                  "src": []
-                },
-                {
-                  "key": "mobile_image",
-                  "type": "file",
-                  "src": []
+              "mode": "raw",
+              "raw": "{\n  \"draft\": 1,\n  \"en\": {\n    \"title\": \"Shop the collection\"\n  },\n  \"ar\": {\n    \"title\": \"تسوق المجموعة\"\n  },\n  \"placement\": 1,\n  \"link_url\": \"/shop\",\n  \"link_target\": \"_self\",\n  \"sort_order\": 1,\n  \"is_active\": 1\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
                 }
-              ]
+              }
             },
             "url": {
               "raw": "{{tenantUrl}}/v1/banners/:id",
@@ -6972,7 +6950,7 @@
           }
         }
       ],
-      "description": "Force-scoped to the authenticated tenant (404, never 403 cross-tenant). tenant_id auto-merged from auth — do NOT send it. Multipart: {locale}.title required per supported locale (en, ar); {locale}.subtitle/description optional. image + mobile_image are multipart files. link_url nullable URL; link_target ∈ _self|_blank|_parent|_top. placement ∈ BannerPlacement (1=homepage_hero, 2=homepage_promo, 3=category_top, 4=product_page_side, 5=popup, 6=sidebar_sticky). is_active tinyInteger (0/1). starts_at/ends_at nullable dates. Permissions: banners.{show,create,update,destroy}."
+      "description": "The authenticated workspace supplies the tenant. Foreign banner IDs return 404. Save with draft=1, then publish through Storefront Design. For typed links send destination_type and destination_id from the destination picker. Send nested language objects in JSON or bracketed multipart keys such as en[title] and ar[title]. Upload image and mobile_image as multipart files. For file updates, POST the multipart body with _method=PUT. Placement uses BannerPlacement integers 1–6. Start and end are optional UTC dates. Sort order defaults to 1. Permissions: banners.{show,create,update,destroy}."
     },
     {
       "name": "CMS Pages (tenant)",
@@ -10618,7 +10596,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"name\": \"Wholesale Tier A\",\n  \"currency_id\": 1,\n  \"user_group_id\": 1,\n  \"is_active\": true,\n  \"valid_from\": \"2026-09-01\",\n  \"valid_to\": \"2026-12-31\"\n}",
+              "raw": "{\n  \"name\": \"Wholesale Tier A\",\n  \"currency_id\": 1,\n  \"audience_type\": 2,\n  \"user_group_id\": 1,\n  \"priority\": 10,\n  \"is_active\": true,\n  \"valid_from\": \"2026-09-01\",\n  \"valid_to\": \"2026-12-31\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -10634,7 +10612,8 @@
                 "v1",
                 "price-lists"
               ]
-            }
+            },
+            "description": "Audience type is 1 for everyone in the store or 2 for a same-tenant customer group. Dates are inclusive in the store timezone."
           }
         },
         {
@@ -10656,6 +10635,13 @@
                 "v1",
                 "price-lists",
                 ":id"
+              ],
+              "query": [
+                {
+                  "key": "include_items",
+                  "value": "0",
+                  "disabled": false
+                }
               ],
               "variable": [
                 {
@@ -10682,7 +10668,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"name\": \"Wholesale Tier A\",\n  \"currency_id\": 1,\n  \"user_group_id\": 1,\n  \"is_active\": true,\n  \"valid_from\": \"2026-09-01\",\n  \"valid_to\": \"2026-12-31\"\n}",
+              "raw": "{\n  \"expected_revision\": 1,\n  \"name\": \"Wholesale Tier A\",\n  \"priority\": 10\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -10705,7 +10691,8 @@
                   "value": "1"
                 }
               ]
-            }
+            },
+            "description": "Set expected_revision to the current list revision. A stale write returns 409 with data.current_revision."
           }
         },
         {
@@ -10727,6 +10714,13 @@
                 "v1",
                 "price-lists",
                 ":id"
+              ],
+              "query": [
+                {
+                  "key": "expected_revision",
+                  "value": "1",
+                  "disabled": false
+                }
               ],
               "variable": [
                 {
@@ -10760,14 +10754,19 @@
               ],
               "query": [
                 {
-                  "key": "search",
-                  "value": "",
-                  "disabled": true
+                  "key": "page",
+                  "value": "1",
+                  "disabled": false
                 },
                 {
                   "key": "per_page",
-                  "value": "15",
-                  "disabled": true
+                  "value": "25",
+                  "disabled": false
+                },
+                {
+                  "key": "include_revision",
+                  "value": "1",
+                  "disabled": false
                 }
               ],
               "variable": [
@@ -10776,11 +10775,12 @@
                   "value": "1"
                 }
               ]
-            }
+            },
+            "description": "include_revision=1 returns the item page and its list revision together."
           }
         },
         {
-          "name": "Sync Price List Items",
+          "name": "Upsert Price List Items",
           "request": {
             "method": "POST",
             "header": [
@@ -10795,7 +10795,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"items\": [\n    {\n      \"variant_id\": 1,\n      \"price\": \"199.99\",\n      \"min_quantity\": 2\n    }\n  ]\n}",
+              "raw": "{\n  \"expected_revision\": 1,\n  \"items\": [\n    {\n      \"variant_id\": 1,\n      \"price\": \"199.99\",\n      \"min_quantity\": 2,\n      \"create_only\": true\n    }\n  ]\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -10819,7 +10819,8 @@
                   "value": "1"
                 }
               ]
-            }
+            },
+            "description": "Upsert up to 200 rows using the current expected_revision. Omitted rows stay in the list. Use create_only when adding a variant."
           }
         },
         {
@@ -10844,6 +10845,302 @@
                 "items",
                 ":item"
               ],
+              "query": [
+                {
+                  "key": "expected_revision",
+                  "value": "1",
+                  "disabled": false
+                }
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "1"
+                },
+                {
+                  "key": "item",
+                  "value": "1"
+                }
+              ]
+            },
+            "description": "Use the current list revision. A missing row returns 404."
+          }
+        }
+      ],
+      "description": "Tenant price lists. Audience is explicit and dates are inclusive in the store timezone. Item writes upsert and remove individual rows. Send the current expected_revision for each mutation. Missing cross-tenant resources return 404. Requires the corresponding price_lists permission."
+    },
+    {
+      "name": "Price List Drafts",
+      "item": [
+        {
+          "name": "Create Draft Price List",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Wholesale Tier A\",\n  \"currency_id\": 1,\n  \"audience_type\": 2,\n  \"user_group_id\": 1,\n  \"priority\": 10,\n  \"is_active\": true\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{tenantUrl}}/v1/price-lists/drafts",
+              "host": [
+                "{{tenantUrl}}"
+              ],
+              "path": [
+                "v1",
+                "price-lists",
+                "drafts"
+              ]
+            }
+          }
+        },
+        {
+          "name": "List Versions",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{tenantUrl}}/v1/price-lists/:id/versions",
+              "host": [
+                "{{tenantUrl}}"
+              ],
+              "path": [
+                "v1",
+                "price-lists",
+                ":id",
+                "versions"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "1"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Open Draft",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"expected_revision\": 1\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{tenantUrl}}/v1/price-lists/:id/draft",
+              "host": [
+                "{{tenantUrl}}"
+              ],
+              "path": [
+                "v1",
+                "price-lists",
+                ":id",
+                "draft"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "1"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Update Draft",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"expected_revision\": 2,\n  \"name\": \"Wholesale Tier A\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{tenantUrl}}/v1/price-lists/:id/draft",
+              "host": [
+                "{{tenantUrl}}"
+              ],
+              "path": [
+                "v1",
+                "price-lists",
+                ":id",
+                "draft"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "1"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "List Draft Quantity Breaks",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{tenantUrl}}/v1/price-lists/:id/draft/items",
+              "host": [
+                "{{tenantUrl}}"
+              ],
+              "path": [
+                "v1",
+                "price-lists",
+                ":id",
+                "draft",
+                "items"
+              ],
+              "query": [
+                {
+                  "key": "page",
+                  "value": "1",
+                  "disabled": false
+                },
+                {
+                  "key": "per_page",
+                  "value": "25",
+                  "disabled": false
+                }
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "1"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Upsert Draft Quantity Breaks",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"expected_revision\": 2,\n  \"items\": [\n    {\n      \"variant_id\": 1,\n      \"min_quantity\": 6,\n      \"price\": \"20.00\"\n    },\n    {\n      \"variant_id\": 1,\n      \"min_quantity\": 12,\n      \"price\": \"18.00\"\n    }\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{tenantUrl}}/v1/price-lists/:id/draft/items",
+              "host": [
+                "{{tenantUrl}}"
+              ],
+              "path": [
+                "v1",
+                "price-lists",
+                ":id",
+                "draft",
+                "items"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "1"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Remove Draft Quantity Break",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{tenantUrl}}/v1/price-lists/:id/draft/items/:item",
+              "host": [
+                "{{tenantUrl}}"
+              ],
+              "path": [
+                "v1",
+                "price-lists",
+                ":id",
+                "draft",
+                "items",
+                ":item"
+              ],
+              "query": [
+                {
+                  "key": "expected_revision",
+                  "value": "2",
+                  "disabled": false
+                }
+              ],
               "variable": [
                 {
                   "key": "id",
@@ -10856,9 +11153,445 @@
               ]
             }
           }
+        },
+        {
+          "name": "Preview Buyer Price",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"version_id\": 2,\n  \"customer_id\": 1,\n  \"variant_id\": 1,\n  \"currency_id\": 1,\n  \"quantity\": 12\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{tenantUrl}}/v1/price-lists/:id/preview",
+              "host": [
+                "{{tenantUrl}}"
+              ],
+              "path": [
+                "v1",
+                "price-lists",
+                ":id",
+                "preview"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "1"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Publish or Schedule Draft",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"expected_revision\": 2\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{tenantUrl}}/v1/price-lists/:id/draft/publish",
+              "host": [
+                "{{tenantUrl}}"
+              ],
+              "path": [
+                "v1",
+                "price-lists",
+                ":id",
+                "draft",
+                "publish"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "1"
+                }
+              ]
+            },
+            "description": "For a scheduled release, add activates_at as a future ISO 8601 date and time with an offset."
+          }
+        },
+        {
+          "name": "Roll Back to Earlier Version",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"expected_revision\": 3\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{tenantUrl}}/v1/price-lists/:id/versions/:version/rollback",
+              "host": [
+                "{{tenantUrl}}"
+              ],
+              "path": [
+                "v1",
+                "price-lists",
+                ":id",
+                "versions",
+                ":version",
+                "rollback"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "1"
+                },
+                {
+                  "key": "version",
+                  "value": "1"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Cancel Scheduled Version",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"expected_revision\": 3\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{tenantUrl}}/v1/price-lists/:id/versions/:version/cancel",
+              "host": [
+                "{{tenantUrl}}"
+              ],
+              "path": [
+                "v1",
+                "price-lists",
+                ":id",
+                "versions",
+                ":version",
+                "cancel"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "1"
+                },
+                {
+                  "key": "version",
+                  "value": "2"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Start CSV Dry Run",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "file",
+                  "type": "file",
+                  "src": []
+                },
+                {
+                  "key": "expected_revision",
+                  "type": "text",
+                  "value": "2"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{tenantUrl}}/v1/price-lists/:id/draft/imports",
+              "host": [
+                "{{tenantUrl}}"
+              ],
+              "path": [
+                "v1",
+                "price-lists",
+                ":id",
+                "draft",
+                "imports"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "1"
+                }
+              ]
+            },
+            "description": "Upload a UTF-8 CSV with columns sku,min_quantity,price. Poll the returned run ID for validation results."
+          }
+        },
+        {
+          "name": "Get Import Status",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{tenantUrl}}/v1/price-lists/:id/draft/imports/:import",
+              "host": [
+                "{{tenantUrl}}"
+              ],
+              "path": [
+                "v1",
+                "price-lists",
+                ":id",
+                "draft",
+                "imports",
+                ":import"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "1"
+                },
+                {
+                  "key": "import",
+                  "value": "00000000-0000-4000-8000-000000000001"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Apply Validated Import",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"expected_revision\": 2\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{tenantUrl}}/v1/price-lists/:id/draft/imports/:import/apply",
+              "host": [
+                "{{tenantUrl}}"
+              ],
+              "path": [
+                "v1",
+                "price-lists",
+                ":id",
+                "draft",
+                "imports",
+                ":import",
+                "apply"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "1"
+                },
+                {
+                  "key": "import",
+                  "value": "00000000-0000-4000-8000-000000000001"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Queue CSV Export",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"expected_revision\": 2\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{tenantUrl}}/v1/price-lists/:id/draft/exports",
+              "host": [
+                "{{tenantUrl}}"
+              ],
+              "path": [
+                "v1",
+                "price-lists",
+                ":id",
+                "draft",
+                "exports"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "1"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Get Export Status",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{tenantUrl}}/v1/price-lists/:id/draft/exports/:export",
+              "host": [
+                "{{tenantUrl}}"
+              ],
+              "path": [
+                "v1",
+                "price-lists",
+                ":id",
+                "draft",
+                "exports",
+                ":export"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "1"
+                },
+                {
+                  "key": "export",
+                  "value": "00000000-0000-4000-8000-000000000002"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Download CSV Export",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{tenantUrl}}/v1/price-lists/:id/draft/exports/:export/download",
+              "host": [
+                "{{tenantUrl}}"
+              ],
+              "path": [
+                "v1",
+                "price-lists",
+                ":id",
+                "draft",
+                "exports",
+                ":export",
+                "download"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "1"
+                },
+                {
+                  "key": "export",
+                  "value": "00000000-0000-4000-8000-000000000002"
+                }
+              ]
+            }
+          }
         }
       ],
-      "description": "Customer-group price lists (Modules/PriceList). Guard auth:tenant-api; permissions price_lists.{show,create,update,destroy,manage_items}. This module has NO enum: the currency context is currency_id (must reference an ACTIVE currencies row) and the audience is user_group_id (nullable = tenant-wide; when set it must belong to the same tenant). name is a plain string, not translatable; is_active is a boolean; valid_to must be >= valid_from. POST /items is a full SYNC of the item set, not an append: items[] each carry variant_id + price (numeric >= 0) + optional min_quantity tier (>= 1). Items listing supports only per_page. Tenant-scoped endpoint. Cross-tenant resource access returns 404, not 403."
+      "description": "Versioned price list management. Send the current draft revision for draft writes and the list revision for history actions. Publish, rollback, and cancel require price_lists.publish. The issuing staff member can access CSV runs for 24 hours."
     },
     {
       "name": "User Groups",
@@ -10928,7 +11661,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"name\": \"VIP Customers\",\n  \"description\": \"High-value repeat buyers\",\n  \"is_default\": false\n}",
+              "raw": "{\n  \"name\": \"VIP Customers\",\n  \"description\": \"High-value repeat buyers\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -10992,7 +11725,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"name\": \"VIP Customers\",\n  \"description\": \"High-value repeat buyers\",\n  \"is_default\": false\n}",
+              "raw": "{\n  \"name\": \"VIP Customers\",\n  \"description\": \"High-value repeat buyers\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -11044,7 +11777,8 @@
                   "value": "1"
                 }
               ]
-            }
+            },
+            "description": "Returns 409 while a price list references this group."
           }
         },
         {
@@ -11168,7 +11902,7 @@
           }
         }
       ],
-      "description": "Customer segmentation groups used to target price lists (Modules/PriceList). Guard auth:tenant-api; permissions user_groups.{show,create,update,destroy,manage_members}. name/description are plain strings; is_default is a boolean. addMembers takes user_ids[] and every referenced user must belong to the same tenant as the group (cross-tenant user linkage rejected at validation with 422). The members listing has no filter params wired — only per_page (default 15). Tenant-scoped endpoint. Cross-tenant resource access returns 404, not 403."
+      "description": "Tenant customer groups. Membership is manual and restricted to customers of the tenant. Deletion is blocked while any price list references the group. Requires the corresponding user_groups permission."
     },
     {
       "name": "Product Prices",
@@ -15950,6 +16684,47 @@
             },
             "description": "Authenticated private JSON attachment. Uses the same guard and vendor workspace as export creation; unavailable after 24 hours. Never follow a storage URL."
           }
+        },
+        {
+          "name": "Get Banner Performance",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{tenantUrl}}/v1/reports/banner-performance",
+              "host": [
+                "{{tenantUrl}}"
+              ],
+              "path": [
+                "v1",
+                "reports",
+                "banner-performance"
+              ],
+              "query": [
+                {
+                  "key": "from",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "to",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "page",
+                  "value": "1",
+                  "disabled": false
+                }
+              ]
+            },
+            "description": "Requires reports.show. Dates are inclusive UTC impression dates. Omit both dates to use the last 30 calendar days including today. Returns counts and CTR by placement and banner with the signed-in tenant scope."
+          }
         }
       ],
       "description": "Snapshot-based commerce reporting for the authenticated tenant (Modules/Reports).\nGuard tenant-api. Permissions: reports.show (run), reports.export (export). The status\nendpoint needs only auth:tenant-api — no permission key.\n\n{type} path segment is one of: revenue, orders, inventory, coupons, payments, shipping,\nproducts, users, refunds, profit.\n\nAdded 2026-09-04: refunds + profit; revenue now nets refunds. Payload shapes (money = bcmath\nstrings; full definitions in documentation/modules/reports.md):\n- revenue: {paid_total, refunded_total, net_revenue, payment_count} — paid_total is\n  SUM(payments.amount) captured in range, refunded_total is succeeded refunds SETTLED in\n  range, net_revenue = paid_total - refunded_total. products rows also gain `refunded`.\n- refunds: {refund_count, by_status{pending|manual_pending|succeeded|failed},\n  by_destination{original_payment|wallet}, refunded_total, pending_total,\n  credit_note_count, credit_note_total} — population is refunds CREATED in range;\n  refunded_total is measured on settlement so it reconciles with revenue/profit.\n- profit: {gross_sales, refunds, net_sales, discounts, tax_collected, shipping_collected,\n  commission_earned, commission_reversed, commission_adjustments, net_commission,\n  vendor_payable, platform_profit, first_party_sales, tenant_profit, order_count,\n  refund_count} — gross_sales keys on orders.paid_at with payment_status in\n  paid|partial_refund|refunded; net_commission = commission_earned + commission_adjustments;\n  vendor_payable = net_sales - net_commission; tenant_profit = net_commission +\n  first_party_sales (vendor-less catalog lines).\n\nPeriod params (read on both run and export): period daily|weekly|monthly (default daily),\nfrom / to as YYYY-MM-DD (to defaults to from; from must be <= to, else 422).\n\nGET /{type} serves PRE-COMPUTED snapshots (commerce_report_snapshots), not live queries:\nwhen no snapshot exists for the exact window the response is still 200 with\navailable:false, reason:not_yet_available. POST /{type}/export queues ExportTenantReportJob\n(queue: exports) and returns {job_id} (uuid). Poll GET /reports/exports/{jobId}: status\nqueued -> processing -> ready (with download_url + expires_at) or failed. Status is cached\nfor 24h and bound to the requesting actor — another admin's job id returns 404.\n\nTenant-scoped endpoint: the tenant id is taken from the authenticated context for every\nread/export. Cross-tenant resource access returns 404, not 403."
@@ -18664,7 +19439,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"announcement_bar_enabled\": true,\n  \"announcement_bar_text\": \"Summer sale is live!\",\n  \"announcement_bar_url\": \"/shop\",\n  \"maintenance_mode\": false,\n  \"maintenance_message\": \"\",\n  \"cookie_consent_enabled\": true,\n  \"footer_copyright_text\": \"© 2026 Acme Store\",\n  \"social_links\": {\n    \"facebook\": \"https://facebook.com/acme\",\n    \"instagram\": \"https://instagram.com/acme\"\n  },\n  \"favicon\": null,\n  \"logo\": null\n}",
+              "raw": "{\n  \"announcement_bar_enabled\": true,\n  \"announcement_bar_text\": \"Summer sale is live!\",\n  \"announcement_bar_url\": \"/shop\",\n  \"announcement_bar_pages\": [\n    \"home\",\n    \"shop\"\n  ],\n  \"announcement_bar_expires_at\": null,\n  \"maintenance_mode\": false,\n  \"maintenance_message\": \"\",\n  \"cookie_consent_enabled\": true,\n  \"footer_copyright_text\": \"© 2026 Acme Store\",\n  \"social_links\": {\n    \"facebook\": \"https://facebook.com/acme\",\n    \"instagram\": \"https://instagram.com/acme\"\n  },\n  \"favicon\": null,\n  \"logo\": null\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -18682,6 +19457,67 @@
                 "settings"
               ]
             }
+          }
+        },
+        {
+          "name": "Get Storefront Design Workspace",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{tenantUrl}}/v1/storefront/design",
+              "host": [
+                "{{tenantUrl}}"
+              ],
+              "path": [
+                "v1",
+                "storefront",
+                "design"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Publish Design and Banner Drafts",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"revision\": 0\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{tenantUrl}}/v1/storefront/design/publish",
+              "host": [
+                "{{tenantUrl}}"
+              ],
+              "path": [
+                "v1",
+                "storefront",
+                "design",
+                "publish"
+              ]
+            },
+            "description": "Replace revision with the current workspace revision from Get Storefront Design Workspace."
           }
         },
         {
@@ -18744,7 +19580,7 @@
           }
         }
       ],
-      "description": "The acting tenant's storefront presentation settings and home-page layout (Modules/Storefront,\nREQ-073). Guard tenant-api; permissions storefront.settings.manage (settings) and\nstorefront.home.manage (home-config) — the tenant is the JWT one, no id segment.\n\nUpdateStorefrontSettingsRequest (all sometimes): announcement_bar_enabled/text/url,\nmaintenance_mode + maintenance_message (max 1000 — flipping maintenance ON immediately 503s\nthe public storefront group), cookie_consent_enabled, footer_copyright_text (max 255),\nsocial_links (map of platform names to HTTP or HTTPS URLs), favicon/logo (HTTPS URLs, max 255),\nand home_config (same shape as the dedicated endpoint). Announcement URLs accept storefront paths\nsuch as /shop and HTTP or HTTPS URLs.\n\nUpdateHomeConfigRequest: home_config.sections[] where type ∈ banner_placement |\nfeatured_category | featured_products, with placement (max 100) for banner_placement,\ncategory_id for featured_category, optional label (max 100) and limit (1..48) for all.\nTenant-scoped endpoint. Cross-tenant resource access returns 404, not 403."
+      "description": "The acting tenant's storefront presentation settings and home-page layout (Modules/Storefront,\nREQ-073). Guard tenant-api; permissions storefront.settings.manage (settings) and\nstorefront.home.manage (home-config) — the tenant is the JWT one, no id segment.\n\nUpdateStorefrontSettingsRequest (all sometimes): announcement_bar_enabled/text/url,\nmaintenance_mode + maintenance_message (max 1000 — flipping maintenance ON immediately 503s\nthe public storefront group), cookie_consent_enabled, footer_copyright_text (max 255),\nsocial_links (map of platform names to HTTP or HTTPS URLs), favicon/logo (HTTPS URLs, max 255),\nand home_config (same shape as the dedicated endpoint). Announcement URLs accept storefront paths\nsuch as /shop and HTTP or HTTPS URLs. announcement_bar_pages is empty for all pages.\nannouncement_bar_expires_at is an optional ISO 8601 instant.\n\nUpdateHomeConfigRequest: home_config.sections[] where type ∈ banner_placement |\nfeatured_category | featured_products, with placement (max 100) for banner_placement,\ncategory_id for featured_category, optional label (max 100) and limit (1..48) for all.\nTenant-scoped endpoint. Cross-tenant resource access returns 404, not 403."
     },
     {
       "name": "Settings (own tenant)",

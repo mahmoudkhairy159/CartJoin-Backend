@@ -33,8 +33,8 @@ final class ShoppingMeasurementService implements ShoppingMeasurementRequestCont
         }
 
         return ['scope_key' => hash_hmac('sha256', 'shopping-scope:v1:'.$tenantId, (string) config('app.key')), 'enabled' => (bool) ($p?->enabled ?? false), 'notice_version' => (int) ($p?->notice_version ?? 1),
-            'notice' => ['en' => 'Allow optional shopping measurement for this store? Recorded product views and shopping steps help this store understand its shopping flow. This is separate from marketing permission. You can turn it off at any time.',
-                'ar' => 'هل تسمح بقياس اختياري للتسوق في هذا المتجر؟ تساعد مشاهدات المنتجات وخطوات التسوق المسجلة المتجر على فهم مسار التسوق. هذا الإذن منفصل عن التسويق، ويمكنك إيقافه في أي وقت.'], 'journey_seconds' => 86400];
+            'notice' => ['en' => 'Allow optional shopping measurement for this store? The store records product views, shopping steps, and visible banner impressions and clicks to understand how shoppers use the store. This is separate from marketing permission. You can turn it off at any time.',
+                'ar' => 'هل تسمح بقياس اختياري للتسوق في هذا المتجر؟ يسجل المتجر مشاهدات المنتجات وخطوات التسوق ومرات ظهور اللافتات والنقر عليها لفهم كيفية استخدام المتسوقين للمتجر. هذا الإذن منفصل عن التسويق، ويمكنك إيقافه في أي وقت.'], 'journey_seconds' => 86400];
     }
 
     public function updatePolicy(int $tenantId, bool $enabled, int $expectedVersion): array
@@ -78,7 +78,7 @@ final class ShoppingMeasurementService implements ShoppingMeasurementRequestCont
             $token = bin2hex(random_bytes(32));
             $now = now()->utc();
             $test = (bool) config('storefront.measurement_source_is_test', false);
-            $j = $this->repo->createJourney(['tenant_id' => $tenantId, 'token_hash' => hash('sha256', $token), 'policy_version' => $noticeVersion, 'actor_kind' => $principal['kind']->value, 'actor_hash' => $principal['hash'] ?: null,
+            $j = $this->repo->createJourney(['tenant_id' => $tenantId, 'token_hash' => hash('sha256', $token), 'policy_version' => $noticeVersion, 'banner_measurement_allowed' => 1, 'actor_kind' => $principal['kind']->value, 'actor_hash' => $principal['hash'] ?: null,
                 'is_test' => (int) $test, 'test_marked_at' => $test ? $now : null, 'admitted_at' => $now, 'expires_at' => $now->copy()->addHours(24), 'observed_at' => $now]);
 
             return ['token' => $token, 'admitted_at' => $j->admitted_at->toIso8601String(), 'expires_at' => $j->expires_at->toIso8601String(), 'policy' => $dto, 'choice' => 'allowed', 'reused' => false];

@@ -91,6 +91,48 @@ The home layout editor searches active categories at
 `storefront.home.manage` permission and returns paginated ID and name options
 from the acting tenant. The layout saves the selected category ID.
 
+### Buyer prices
+
+Public storefront composition, price filters, sorting, and structured data
+use catalog prices. The browser requests a private display quote for the
+selected option and quantity on product pages and uses a batch at quantity
+one on listing pages. The buyer session and payable currency determine which
+price applies. An alternate display currency is an estimate. The cart
+continues to show the amount payable in its currency.
+
+See the [display quote contract](../api-reference.md#pricing-price-quote-preview).
+
+### Storefront banners
+
+Guests and signed-in shoppers receive scheduled banners for the resolved tenant.
+`GET /api/user/v1/storefront/home` includes `data.banners.homepage_hero` and
+`data.banners.homepage_promo`. `GET /api/user/v1/storefront/products/{slug}`
+includes `data.banners.product_page_side`. Home `banner_placement` sections and
+the top-level banner slots use the same public fields and eligibility rules.
+The homepage uses its editorial hero as a fallback when the hero slot is empty.
+See [Banner scheduling and placement](banner.md#scheduling-and-media).
+
+The Design editor includes saved banner drafts in the private preview and
+publishes them with the saved appearance under the same revision. Merchants
+can preview a product-side banner by selecting **Product** and entering a
+published product's slug. Draft banner data travels through the authenticated
+editor and the existing preview-tab handshake.
+
+### Announcement targeting and expiry
+
+In **Storefront Settings**, choose the pages for the announcement strip and
+optionally set when it ends. The tenant settings API accepts
+`announcement_bar_pages` with page keys `home`, `shop`, `product`, `flash`,
+`content`, `cart`, and `checkout`. An empty selection shows the strip
+wherever the storefront normally mounts it. Set `announcement_bar_expires_at`
+to an ISO 8601 instant or null to leave it running.
+
+The guest `announcement_bar` payload includes `pages` and `expires_at`.
+The storefront updates visibility on navigation and hides the strip when it
+expires on an open page. Public reads suppress expired copy and links even
+when the rest of the homepage is cached. Existing announcements keep their
+all-pages, open-ended behavior.
+
 ## Database Tables
 
 ### `storefront_pages`
@@ -169,6 +211,8 @@ Indexes: `INDEX(storefront_menu_id)`, `INDEX(parent_id)`
 | `announcement_bar_enabled` | tinyint unsigned | default `0` |
 | `announcement_bar_text` | varchar | nullable |
 | `announcement_bar_url` | varchar | nullable |
+| `announcement_bar_page_mask` | tinyint unsigned | page-group flags, `0` means all pages |
+| `announcement_bar_expires_at` | datetime | nullable UTC expiry |
 | `maintenance_mode` | tinyint unsigned | default `0` |
 | `maintenance_message` | text | nullable |
 | `cookie_consent_enabled` | tinyint unsigned | default `0` |
@@ -212,7 +256,9 @@ Tenant admin fills in the content.
 
 ### Problem & outcome
 
-All public buyer traffic needs one coherent, tenant-resolved read surface: home, product listing/detail, category browse, CMS pages — fast and cacheable. Outcome: the public-in-user-api composition layer that resolves the tenant (domain/subdomain/header), assembles catalog + CMS + banner + SEO data, and caches aggressively per tenant/locale/currency.
+The public Storefront API resolves the tenant and assembles catalog, CMS,
+banner, and SEO data. Catalog and layout fragments are cacheable per tenant,
+locale, and currency. Scheduled banners are resolved separately on each read.
 
 ### Primary actors & permissions
 
@@ -316,6 +362,7 @@ Public `/api/user/v1/storefront/measurement` routes are tenant-context resolved 
 - `GET journeys/current`: choice/status and original times, never the token. Wrong-store or unknown tokens are generic missing.
 - `DELETE journeys/current`: immediately revokes a matching store capability; missing tokens remain generic off. Withdrawal remains available during maintenance.
 - `POST product-views/{product}` with a UUID `event_id`: requires the admitted capability and rechecks current published product/store/seller eligibility. It records a browser-reported observation, not verified human attention. Duplicate events are immutable; a conflicting reused key is refused.
+- `POST banner-events/{banner}` with a UUID `view_id`, a machine-key `placement`, and `event` set to `impression` or `click`: uses the same capability and rechecks current published banner eligibility in the resolved store. Banner collection requires a grant issued under the updated notice, which rotates enabled stores' policy versions. The storefront measures viewport intersections in a visible tab and destination activations outside Design previews. Each display has one impression and at most one click, with a separate limit of 100 impressions per journey. The server retains the hashed display ID, banner ID, placement and UTC times. [Banner reporting](banner.md#banner-performance)
 
 A journey lasts 24 hours from server admission, with at most 200 retained events. Facts retain server sequence and microsecond observation times. Test markers are monotonic and timestamped so a later marker cannot rewrite a previous observation cutoff. An unmarked browser observation is not proof of genuine purchasing. No raw bearer, IP address, user agent, full URL, contact or browser fingerprint is retained in this feature.
 
@@ -325,4 +372,4 @@ Anonymous journeys bind to a principal only through a real owner operation. Gues
 
 `ShoppingFunnelReadInterface` exposes bounded admitted journeys and immutable observations to queued Reports work. Vendor projection filters frozen seller participation before pagination and returns only that seller's facts and child-order links. Historical reads preserve pre-withdrawal observations; `collection_ends_at` uses the original expiry, withdrawal, policy supersession or account invalidation known at the cutoff. Future changes are not applied retroactively. Event-budget clipping, rollout and source retention boundaries remain explicit coverage. No customer identifiers or raw capabilities are returned to the report consumer.
 
-`CleanShoppingMeasurementFacts` runs on the maintenance queue every five minutes, deleting at most 200 expired admissions and their owned events/bindings per run. The read boundary excludes sources older than 180 UTC calendar days even before cleanup catches up. Policy rollout/version metadata remains available for coverage. Reports snapshots/export use their own authorization, history and retention rules. This implementation checkpoint is not evidence of production activation or live measurements.
+`CleanShoppingMeasurementFacts` runs on the maintenance queue every five minutes, deleting at most 200 expired admissions and their owned funnel events, banner impressions and bindings per run. The read boundary excludes sources older than 180 UTC calendar days even before cleanup catches up. Policy rollout/version metadata remains available for coverage. Reports snapshots/export use their own authorization, history and retention rules.

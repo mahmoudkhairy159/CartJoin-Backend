@@ -23,6 +23,7 @@ class OrderItemResource extends JsonResource
             'tax_amount' => $this->tax_amount,
             'quantity' => $this->quantity,
             'line_total' => $this->line_total,
+            'price_list_snapshot' => $this->when($this->price_list_snapshot !== null, $this->price_list_snapshot),
             'image_url' => $this->image_url,
         ];
     }

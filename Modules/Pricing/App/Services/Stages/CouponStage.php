@@ -72,6 +72,10 @@ class CouponStage implements PriceStage
         // The resolver computed the discount against the running gross, so it
         // is already capped at that gross — clampToZero stays as belt-and-braces.
         $discount = new Money($result->discountAmount, $ctx->currency);
+        $contractLimit = $quote->contractedDiscountLimit();
+        if ($contractLimit !== null && bccomp($discount->amount, $contractLimit, 2) > 0) {
+            return $quote->withSource('coupon', ['applied' => false, 'reason' => 'not_stackable']);
+        }
 
         $newGross = $quote->gross->sub($discount)->clampToZero();
         $cumulativeDiscount = $quote->discount->add($discount);

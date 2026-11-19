@@ -17,8 +17,25 @@ final readonly class CatalogCurrency
     {
         $base = app(CurrencyServiceInterface::class)->findDefault((string) config('cart.default_currency', 'USD'));
         $target = $currencyId > 0 ? Currency::query()->where('is_active', 1)->find($currencyId) : null;
-        if (! $base || ! $target || bccomp((string) $base->exchange_rate, '0', 6) <= 0 || bccomp((string) $target->exchange_rate, '0', 6) <= 0) {
-            return new self((string) ($base?->code ?? config('cart.default_currency', 'USD')), '1', '1');
+
+        return self::fromRates($base, $target)
+            ?? new self((string) ($base?->code ?? config('cart.default_currency', 'USD')), '1', '1');
+    }
+
+    public static function between(string $payableCurrency, int $displayCurrencyId): ?self
+    {
+        $base = Currency::query()->where('code', $payableCurrency)->first();
+        $target = Currency::query()->where('is_active', 1)->find($displayCurrencyId);
+
+        return self::fromRates($base, $target);
+    }
+
+    private static function fromRates(?Currency $base, ?Currency $target): ?self
+    {
+        if ($base?->exchange_rate === null || $target?->exchange_rate === null
+            || bccomp((string) $base->exchange_rate, '0', 6) <= 0
+            || bccomp((string) $target->exchange_rate, '0', 6) <= 0) {
+            return null;
         }
 
         return new self($target->code, (string) $base->exchange_rate, (string) $target->exchange_rate);

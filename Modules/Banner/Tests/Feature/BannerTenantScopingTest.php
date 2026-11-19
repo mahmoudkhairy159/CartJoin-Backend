@@ -147,7 +147,7 @@ class BannerTenantScopingTest extends TestCase
         $this->createBanner($this->tenantB->id);
 
         $response = $this->actingAs($this->customerA, 'user-api')
-            ->getJson('/api/user/v1/banners/homepage_hero');
+            ->getJson('/api/user/v1/banners/homepage_hero', ['X-Tenant-ID' => (string) $this->tenantA->id]);
 
         $response->assertOk();
 
@@ -161,7 +161,7 @@ class BannerTenantScopingTest extends TestCase
         $this->createBanner($this->tenantB->id);
 
         $response = $this->actingAs($this->customerA, 'user-api')
-            ->getJson('/api/user/v1/banners/homepage_hero');
+            ->getJson('/api/user/v1/banners/homepage_hero', ['X-Tenant-ID' => (string) $this->tenantA->id]);
 
         $response->assertOk();
 

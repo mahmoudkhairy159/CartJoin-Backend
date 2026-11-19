@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Cart\App\Services;
 
+use Modules\PriceList\App\Contracts\ContractCatalogInterface;
 use App\Contracts\Tenancy\TenantContextInterface;
 use Illuminate\Contracts\Container\BindingResolutionException;
 use Illuminate\Contracts\Container\Container;
@@ -390,6 +391,9 @@ class CartService extends BaseService implements CartContextInterface, CartServi
             foreach ($item->issues() as $code) {
                 $issues[] = ['item_id' => (int) $item->id, 'code' => $code];
             }
+            if ($item->variant?->product_id !== null && ! $this->contractProductVisible($cart, (int) $item->variant->product_id)) {
+                $issues[] = ['item_id' => (int) $item->id, 'code' => 'product-unavailable'];
+            }
 
             // Per-line inventory check (fail open — no issue if Inventory
             // is unresolvable or has no balance row).
@@ -455,6 +459,7 @@ class CartService extends BaseService implements CartContextInterface, CartServi
             || ! $variant->product
             || (int) $variant->tenant_id !== (int) $cart->tenant_id
             || (int) $variant->product->tenant_id !== (int) $cart->tenant_id
+            || ! $this->contractProductVisible($cart, (int) $variant->product_id)
         ) {
             throw new CartItemNotFoundException;
         }
@@ -572,13 +577,16 @@ class CartService extends BaseService implements CartContextInterface, CartServi
             return null;
         }
 
+        $cart = $item->cart()->firstOrFail();
+        $productId = $item->variant?->product_id;
+        if ($productId !== null && ! $this->contractProductVisible($cart, (int) $productId)) {
+            throw new CartItemNotFoundException;
+        }
         [$appliedQty, $adjusted, $checked] = $this->clampQuantity(
             (int) $item->tenant_id,
             (int) $item->variant_id,
             $qty,
         );
-
-        $cart = $item->cart()->first();
 
         DB::transaction(function () use ($item, $appliedQty, $cart) {
             $item->forceFill(['quantity' => $appliedQty])->save();
@@ -598,6 +606,14 @@ class CartService extends BaseService implements CartContextInterface, CartServi
         );
 
         return $item->fresh(['variant.product', 'variant.image']);
+    }
+
+    private function contractProductVisible(Cart $cart, int $productId): bool
+    {
+        $catalog = $this->container->make(ContractCatalogInterface::class);
+        $tenantId = (int) $cart->tenant_id;
+
+        return $catalog->canSee($tenantId, $productId, $catalog->buyer($tenantId, (int) $cart->user_id));
     }
 
     protected function performRemoveItem(CartItem $item): bool

@@ -79,6 +79,12 @@ option, `POST /cart/shipping-estimate` returns the raw `cost` and its computed
 `quote`, including the two coupon amounts, the payable before tenders and
 `revision`. Clients can echo that revision at checkout to reject price changes.
 
+The storefront’s display quote resolves the same merchandise unit price for
+the same variant, buyer, quantity, and currency. The Pricing-facing currency
+adapter reads an existing cart without creating or recalculating it. Display
+currency conversion leaves the cart payment currency in place. Only the cart
+and checkout calculate cart promotions, coupons, taxes, shipping, and tenders.
+
 ## API Endpoints
 
 When the store pauses new purchases, attempts to add items or increase

@@ -7,8 +7,10 @@ namespace Modules\Pricing\Tests\Feature;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Modules\PriceList\App\Enums\PriceListAudience;
 use Modules\Pricing\App\Contracts\PriceResolverInterface;
 use Modules\Pricing\App\DTOs\PriceContext;
+use Modules\Product\App\Enums\ProductStatus;
 use Tests\TestCase;
 
 /**
@@ -110,17 +112,24 @@ class PriceListResolutionWiringTest extends TestCase
         DB::table('user_groups')->insert([
             'id' => $this->groupId, 'tenant_id' => $this->tenantId, 'name' => 'W', 'is_default' => 0,
         ]);
+        DB::table('users')->insert(['id' => $this->memberUserId, 'tenant_id' => $this->tenantId, 'username' => 'wiring-buyer']);
+        DB::table('tenant_customers')->insert(['tenant_id' => $this->tenantId, 'user_id' => $this->memberUserId]);
         DB::table('user_group_members')->insert([
             'user_group_id' => $this->groupId, 'user_id' => $this->memberUserId,
         ]);
         DB::table('price_lists')->insert([
             'id' => 940, 'tenant_id' => $this->tenantId, 'user_group_id' => $this->groupId,
+            'audience_type' => PriceListAudience::CUSTOMER_GROUP->value,
             'name' => 'PL', 'currency_id' => $this->currencyId, 'is_active' => 1,
             'valid_from' => now()->subDay()->toDateString(), 'valid_to' => now()->addWeek()->toDateString(),
         ]);
         DB::table('price_list_items')->insert([
             'id' => 940, 'price_list_id' => 940, 'variant_id' => $this->variantId,
             'price' => $overridePrice, 'min_quantity' => $minQuantity,
+        ]);
+        DB::table('products')->insert([
+            'id' => $this->tenantId, 'tenant_id' => $this->tenantId,
+            'status' => ProductStatus::ACTIVE->value, 'published_at' => now()->subDay(),
         ]);
         DB::table('product_variants')->insert([
             'id' => $this->variantId, 'product_id' => $this->tenantId, 'tenant_id' => $this->tenantId,

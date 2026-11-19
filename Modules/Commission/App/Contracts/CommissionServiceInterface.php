@@ -49,7 +49,8 @@ interface CommissionServiceInterface
     /**
      * Vendor-payable effects: sale(+gross), commission(-fee), refund(-gross),
      * commission_reversal(+reversed fee), coupon_funding(+store subsidy),
-     * coupon_funding_reversal(-reversed subsidy), manual_adjustment(existing signed value).
+     * coupon_funding_reversal(-reversed subsidy), price_list_funding(+contract subsidy),
+     * price_list_funding_reversal(-reversed contract subsidy), manual_adjustment(existing signed value).
      * Distinct stable keys are defined by kind+id; every source retains its original order reference.
      * Pending/unfunded snapshots are excluded. Caller owns exactly-once statement line acceptance.
      *

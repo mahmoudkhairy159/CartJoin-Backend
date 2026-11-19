@@ -6,6 +6,8 @@ namespace Modules\Banner\App\Http\Controllers\Tenant;
 
 use App\Contracts\Tenancy\TenantContextInterface;
 use App\Exceptions\Tenancy\TenantContextMissing;
+use Exception;
+use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -137,7 +139,7 @@ class BannerController extends BaseController
     {
         try {
             $banner = $this->bannerService->findOneById($id);
-        } catch (\Exception) {
+        } catch (Exception) {
             return $this->notFoundResponse();
         }
 
@@ -149,6 +151,15 @@ class BannerController extends BaseController
     protected function notFoundResponse(): JsonResponse
     {
         return $this->errorResponse([], $this->notFoundMessage(), 404);
+    }
+
+    protected function internalServerErrorResponse(Exception $exception): JsonResponse
+    {
+        if ($exception instanceof AuthorizationException) {
+            return $this->errorResponse([], $exception->getMessage(), 403);
+        }
+
+        return parent::internalServerErrorResponse($exception);
     }
 
     public function index(Request $request): JsonResponse
@@ -190,7 +201,7 @@ class BannerController extends BaseController
                 true,
                 200
             );
-        } catch (\Exception $e) {
+        } catch (Exception $e) {
             return $this->handleNotFoundException($e);
         }
     }

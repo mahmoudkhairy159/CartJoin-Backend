@@ -8,10 +8,13 @@ use App\Contracts\Tenancy\TenantContextInterface;
 use App\Traits\ApiResponseTrait;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controller;
+use Modules\Banner\App\Enums\BannerPlacement;
+use Modules\Storefront\App\Contracts\BannerMeasurementInterface;
 use Modules\Storefront\App\Contracts\ShoppingFunnelRecorderInterface;
 use Modules\Storefront\App\Contracts\ShoppingMeasurementRequestContextInterface;
 use Modules\Storefront\App\Contracts\ShoppingMeasurementServiceInterface;
 use Modules\Storefront\App\Http\Requests\Measurement\AdmitShoppingJourneyRequest;
+use Modules\Storefront\App\Http\Requests\Measurement\RecordBannerEventRequest;
 use Modules\Storefront\App\Http\Requests\Measurement\RecordProductViewRequest;
 use Modules\Storefront\App\Http\Requests\Measurement\UpdateMeasurementPolicyRequest;
 use Symfony\Component\HttpKernel\Exception\HttpException;
@@ -84,6 +87,23 @@ final class ShoppingMeasurementController extends Controller
     {
         $journey = $context->forRequest($request);
         $data = $journey ? $recorder->productViewed($journey, $product, (string) $request->validated('event_id')) : ['recorded' => false, 'duplicate' => false];
+
+        return $this->eventResponse($data);
+    }
+
+    public function bannerEvent(RecordBannerEventRequest $request, int $banner, ShoppingMeasurementRequestContextInterface $context, BannerMeasurementInterface $recorder)
+    {
+        $journey = $context->forRequest($request);
+        $placement = BannerPlacement::fromKey($request->validated('placement'));
+        $data = $journey && $placement
+            ? $recorder->record($journey, $banner, $placement, $request->validated('view_id'), $request->validated('event') === 'click')
+            : ['recorded' => false, 'duplicate' => false];
+
+        return $this->eventResponse($data);
+    }
+
+    private function eventResponse(array $data)
+    {
         if (isset($data['error'])) {
             $data['code'] = $data['error'];
             unset($data['error']);

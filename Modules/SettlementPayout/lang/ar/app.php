@@ -22,6 +22,8 @@ return [
         'sale' => 'بيع',
         'coupon-funding' => 'تمويل كوبون الخصم من المتجر',
         'coupon-funding-reversal' => 'عكس تمويل كوبون الخصم من المتجر',
+        'price-list-funding' => 'تمويل السعر التعاقدي من المتجر',
+        'price-list-funding-reversal' => 'عكس تمويل السعر التعاقدي',
         'commission' => 'عمولة',
         'refund' => 'استرداد',
         'return' => 'مرتجع',

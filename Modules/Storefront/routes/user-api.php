@@ -28,6 +28,7 @@ Route::prefix('v1')->name('user-api.')->group(function () {
         Route::get('journeys/current', [$controller, 'current'])->name('current');
         Route::delete('journeys/current', [$controller, 'withdraw'])->middleware('throttle:30,1')->name('withdraw');
         Route::post('product-views/{product}', [$controller, 'productView'])->whereNumber('product')->middleware([MaintenanceModeMiddleware::class, 'throttle:120,1'])->name('product-view');
+        Route::post('banner-events/{banner}', [$controller, 'bannerEvent'])->whereNumber('banner')->middleware([MaintenanceModeMiddleware::class, 'throttle:120,1'])->name('banner-event');
     });
     // The maintenance page needs the published appearance while commerce is paused.
     Route::get('/storefront/design', [StorefrontController::class, 'publicDesign'])->name('storefront.design.public');

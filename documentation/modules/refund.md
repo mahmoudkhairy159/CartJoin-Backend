@@ -87,6 +87,12 @@ Future online confirmations record `settled_at`. Older actual online successes w
 
 ## 2. Responsibility
 
+Customer refunds use the frozen customer-paid amount. Commission settlement
+also reverses the associated tenant-funded contract contribution. It
+allocates cumulative refunded cents against the original paid amount and
+subtracts reversals already attributed to earlier successful refunds. A
+full refund reverses the exact original contribution.
+
 Controls refund requests against a paid order: line-level amount validation,
 allocation across the order's payments — including a checkout's **shared
 invoice-level payment** — execution via `Payment`'s gateway drivers, manual

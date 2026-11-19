@@ -2128,6 +2128,89 @@
       "name": "Pricing (price-quote preview)",
       "item": [
         {
+          "name": "Get Variant Display Price",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{userUrl}}/v1/products/:variant/price-quote?mode=display&quantity=6",
+              "host": [
+                "{{userUrl}}"
+              ],
+              "path": [
+                "v1",
+                "products",
+                ":variant",
+                "price-quote"
+              ],
+              "query": [
+                {
+                  "key": "mode",
+                  "value": "display",
+                  "disabled": false
+                },
+                {
+                  "key": "quantity",
+                  "value": "6",
+                  "disabled": false
+                },
+                {
+                  "key": "currency_id",
+                  "value": "1",
+                  "disabled": true
+                }
+              ],
+              "variable": [
+                {
+                  "key": "variant",
+                  "value": "1"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Get Display Prices for Variants",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"variant_ids\": [\n    1,\n    2\n  ],\n  \"quantity\": 1\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{userUrl}}/v1/price-quotes/display",
+              "host": [
+                "{{userUrl}}"
+              ],
+              "path": [
+                "v1",
+                "price-quotes",
+                "display"
+              ]
+            }
+          }
+        },
+        {
           "name": "Get Variant Price Quote",
           "request": {
             "method": "GET",
@@ -2170,7 +2253,7 @@
           }
         }
       ],
-      "description": "Public, tenant-scoped display/cart quote preview for a single variant. Tenant resolved via auth guard OR X-Tenant-ID header for guests. Only quantity and coupon_code are trusted client inputs. Guests (or authenticated users without a coupon) get the display quote (base + price-list + flash sale, no tax/coupon). Authenticated users WITH a coupon_code get the full cart quote (6-stage pipeline incl. tax + coupon). Unpublished / wrong-tenant variant → 404."
+      "description": "Tenant-scoped quotes for guests and signed-in buyers. The server determines buyer eligibility and payable currency. Display conversions are estimates. Quote responses are private and no-store."
     },
     {
       "name": "Flash Sales (storefront)",
@@ -2374,9 +2457,65 @@
               ]
             }
           }
+        },
+        {
+          "name": "Record Banner Impression or Click",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Tenant-ID",
+                "value": "{{tenantId}}"
+              },
+              {
+                "key": "X-Shopping-Journey",
+                "value": "{{shoppingJourney}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"view_id\": \"{{$guid}}\",\n  \"placement\": \"homepage_hero\",\n  \"event\": \"impression\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{userUrl}}/v1/storefront/measurement/banner-events/:banner",
+              "host": [
+                "{{userUrl}}"
+              ],
+              "path": [
+                "v1",
+                "storefront",
+                "measurement",
+                "banner-events",
+                ":banner"
+              ],
+              "variable": [
+                {
+                  "key": "banner",
+                  "value": "1"
+                }
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "description": "Guest measurement example. Use a current shopper-admitted X-Shopping-Journey for this tenant. To pair a click with an impression, use the same explicit view_id UUID in both requests. The event is optional and may be accepted without being recorded."
+          }
         }
       ],
-      "description": "Storefront read of active banners for a single placement on the authenticated tenant. placement is the BannerPlacement machine key (homepage_hero, homepage_promo, category_top, product_page_side, popup, sidebar_sticky). Scoped to the authenticated user's tenant_id (resolved from auth, never the body). Returns only banners where is_active=1 and (starts_at/ends_at are null or current time falls within the window)."
+      "description": "The signed-in placement lookup returns active tenant banners. Guests receive published banners from the public Storefront responses and can submit banner observations after granting optional measurement consent."
     },
     {
       "name": "Wishlist (buyer)",
@@ -4218,7 +4357,7 @@
           }
         }
       ],
-      "description": "PUBLIC guest-accessible storefront BFF — no token needed. The tenant is resolved via\nStorefrontTenantResolver (auth claim when a token is present, else host subdomain or a\nvalidated X-Tenant-ID header); an unresolvable/invalid tenant returns 404, never 403.\nWhen the resolved tenant is in maintenance mode the whole group short-circuits 503 before\nthe controller. products lists PUBLISHED products only (active + published + active priced\nvariant), per_page clamped 1..48 (default 12), sort ∈ relevance|price_asc|price_desc|newest|popular.\n{slug} resolves by slug; unpublished, suspended-vendor, or wrong-tenant products return 404.\nhome composes the tenant-configured home sections (banners, CMS blocks, rails); settings\nreturns the public-safe subset only (announcement bar, branding, social links, cookie\nconsent) — never tenant_id or maintenance internals. locale via Accept-Language header or\n?locale (default en) and currency_id (default 1) shape translations/prices.\nTenant-scoped storefront data; cross-tenant access returns 404, never 403."
+      "description": "PUBLIC guest-accessible storefront BFF — no token needed. The tenant is resolved via\nStorefrontTenantResolver (auth claim when a token is present, else host subdomain or a\nvalidated X-Tenant-ID header); an unresolvable/invalid tenant returns 404, never 403.\nWhen the resolved tenant is in maintenance mode the whole group short-circuits 503 before\nthe controller. products lists PUBLISHED products only (active + published + active priced\nvariant), per_page clamped 1..48 (default 12), sort ∈ relevance|price_asc|price_desc|newest|popular.\n{slug} resolves by slug; unpublished, suspended-vendor, or wrong-tenant products return 404.\nHome returns data.banners.homepage_hero and data.banners.homepage_promo. Product detail\nreturns data.banners.product_page_side. Public banners include localized copy and alt text,\ndesktop and mobile artwork, link_url and link_target. Eligibility is evaluated on each read.\nHome also composes tenant-configured sections (banners, CMS blocks, rails). Settings\nreturns the public-safe subset only (announcement bar, branding, social links, cookie\nconsent) — never tenant_id or maintenance internals. locale via Accept-Language header or\n?locale (default en) and currency_id (default 1) shape translations/prices.\nTenant-scoped storefront data; cross-tenant access returns 404, never 403."
     },
     {
       "name": "Product / Related & Recommendations",

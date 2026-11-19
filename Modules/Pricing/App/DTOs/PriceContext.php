@@ -6,6 +6,8 @@ namespace Modules\Pricing\App\DTOs;
 
 use Illuminate\Http\Request;
 use Modules\Currency\App\Support\CatalogCurrency;
+use Modules\PriceList\App\DTOs\PriceListPrice;
+use Modules\PriceList\App\DTOs\ContractBuyer;
 
 /**
  * Immutable input to the PriceResolver pipeline. Carries the resolved tenant
@@ -14,6 +16,7 @@ use Modules\Currency\App\Support\CatalogCurrency;
  */
 final readonly class PriceContext
 {
+    /** @param  array<int, PriceListPrice>|null  $preloadedPriceListPrices Internal batch selections. */
     public function __construct(
         public int $tenantId,
         public ?int $userId = null,
@@ -26,6 +29,8 @@ final readonly class PriceContext
         public string $channel = 'web',
         public bool $guestBuyer = false,
         public ?CatalogCurrency $catalogCurrency = null,
+        public ?array $preloadedPriceListPrices = null,
+        public ?ContractBuyer $contractBuyer = null,
     ) {}
 
     /**

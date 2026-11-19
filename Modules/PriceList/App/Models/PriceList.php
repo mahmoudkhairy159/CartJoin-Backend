@@ -11,9 +11,12 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Modules\Currency\App\Models\Currency;
+use Modules\PriceList\App\Enums\PriceListAudience;
 use Modules\PriceList\App\Filters\PriceListFilter;
 use Modules\Tenant\App\Models\Tenant;
+use Modules\Tenant\App\Models\TenantSetting;
 
 class PriceList extends Model
 {
@@ -27,6 +30,8 @@ class PriceList extends Model
     protected $fillable = [
         'tenant_id',
         'user_group_id',
+        'audience_type',
+        'priority',
         'name',
         'currency_id',
         'is_active',
@@ -35,7 +40,10 @@ class PriceList extends Model
     ];
 
     protected $casts = [
-
+        'audience_type' => PriceListAudience::class,
+        'priority' => 'integer',
+        'revision' => 'integer',
+        'is_active' => 'boolean',
         'valid_from' => 'date',
         'valid_to' => 'date',
     ];
@@ -48,6 +56,11 @@ class PriceList extends Model
     public function tenant(): BelongsTo
     {
         return $this->belongsTo(Tenant::class);
+    }
+
+    public function tenantSettings(): BelongsTo
+    {
+        return $this->belongsTo(TenantSetting::class, 'tenant_id', 'tenant_id');
     }
 
     public function currency(): BelongsTo
@@ -63,5 +76,20 @@ class PriceList extends Model
     public function items(): HasMany
     {
         return $this->hasMany(PriceListItem::class, 'price_list_id');
+    }
+
+    public function versions(): HasMany
+    {
+        return $this->hasMany(PriceListVersion::class);
+    }
+
+    public function effectiveVersion(): HasOne
+    {
+        $cutoff = PriceListVersion::utcTimestamp(now());
+
+        return $this->hasOne(PriceListVersion::class)->ofMany(
+            ['activates_at' => 'max', 'id' => 'max'],
+            fn ($query) => $query->whereNotNull('published_at')->whereNull('cancelled_at')->where('activates_at', '<=', $cutoff),
+        );
     }
 }

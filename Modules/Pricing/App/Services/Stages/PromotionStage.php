@@ -77,7 +77,8 @@ class PromotionStage implements PriceStage
             $ctx->currency,
         );
 
-        if ($discount->isZero()) {
+        $contractLimit = $quote->contractedDiscountLimit();
+        if ($discount->isZero() || ($contractLimit !== null && bccomp($discount->amount, $contractLimit, 2) > 0)) {
             return $quote->withSource('promotion', [
                 'applied' => false,
                 'promotion_id' => $promotion->promotionId,

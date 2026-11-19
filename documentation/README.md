@@ -132,7 +132,7 @@ should always agree with it.
 | Tax | **Active** | [modules/tax.md](modules/tax.md) |
 | Product | **Active** (audited `035`) | [modules/product.md](modules/product.md) |
 | Pricing | Scaffolded — P1 (thin: 0/1/1/1 routes, no admin surface) | [modules/pricing.md](modules/pricing.md) |
-| Price List | **Routed** — P2 (4/16/0/0) | [modules/price-list.md](modules/price-list.md) |
+| Price List | **Routed** — P2 (5/16/0/0) | [modules/price-list.md](modules/price-list.md) |
 | Search | **Implemented** (Phase-1 MVP, `037-search`) | [modules/search.md](modules/search.md) |
 | Recommendation Engine | Deferred — P3, but **routed** (0/6/0/7) | [modules/recommendation-engine.md](modules/recommendation-engine.md) |
 

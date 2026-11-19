@@ -5,18 +5,22 @@ declare(strict_types=1);
 namespace Modules\PriceList\App\Http\Controllers\Tenant;
 
 use App\Contracts\Tenancy\TenantContextInterface;
+use Exception;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Validation\ValidationException;
 use Modules\BaseModule\App\Http\Controllers\BaseController;
 use Modules\PriceList\App\Contracts\PriceListServiceInterface;
+use Modules\PriceList\App\Exceptions\PriceListRevisionConflict;
+use Modules\PriceList\App\Http\Requests\Tenant\PriceList\PriceListRevisionRequest;
 use Modules\PriceList\App\Http\Requests\Tenant\PriceList\StorePriceListRequest;
 use Modules\PriceList\App\Http\Requests\Tenant\PriceList\SyncItemsRequest;
 use Modules\PriceList\App\Http\Requests\Tenant\PriceList\UpdatePriceListRequest;
-use Modules\PriceList\App\Models\PriceList;
 use Modules\PriceList\App\resources\Tenant\PriceList\PriceListCollection;
 use Modules\PriceList\App\resources\Tenant\PriceList\PriceListResource;
 use Modules\PriceList\App\resources\Tenant\PriceListItem\PriceListItemCollection;
+use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
 
 class PriceListController extends BaseController
 {
@@ -70,17 +74,25 @@ class PriceListController extends BaseController
 
     protected function indexWith(): array
     {
-        return ['currency', 'userGroup'];
+        return [
+            'currency', 'userGroup:id,tenant_id,name', 'tenantSettings:id,tenant_id,timezone',
+            'effectiveVersion' => fn ($query) => $query->with(['currency:id,code', 'userGroup:id,tenant_id,name', 'tenantSettings:id,tenant_id,timezone'])->withCount('items'),
+        ];
     }
 
     protected function indexWithCount(): array
     {
-        return ['items'];
+        return ['items', 'versions'];
     }
 
     protected function showWith(): array
     {
-        return ['currency', 'userGroup', 'items'];
+        return [...$this->indexWith(), 'items'];
+    }
+
+    protected function showWithCount(): array
+    {
+        return ['items', 'versions'];
     }
 
     protected function createdMessage(): string
@@ -98,21 +110,6 @@ class PriceListController extends BaseController
         return __('pricelist::app.price-lists.deleted-successfully');
     }
 
-    /**
-     * Resolve the list, enforcing tenant ownership (cross-tenant → 404,
-     * never 403 — anti-enumeration, constitution Principle I).
-     */
-    protected function requireTenantOwnership(int $id): PriceList
-    {
-        $list = $this->priceListService->findOneById($id);
-
-        if ((int) $list->tenant_id !== (int) $this->resolvedTenantId()) {
-            throw new \Exception(__('basemodule::app.not-found'));
-        }
-
-        return $list;
-    }
-
     protected function resolvedTenantId(): ?int
     {
         return app(TenantContextInterface::class)->id();
@@ -126,28 +123,34 @@ class PriceListController extends BaseController
     public function store(StorePriceListRequest $request): JsonResponse
     {
         try {
-            $this->priceListService->createOne($request->validated());
+            $list = $this->priceListService->createOne($request->validated());
 
-            return $this->messageResponse($this->createdMessage(), true, 201);
-        } catch (\Exception $e) {
-            return $this->internalServerErrorResponse($e);
+            return $this->successResponse([
+                'id' => $list->id,
+                'revision' => $list->revision,
+            ], $this->createdMessage(), 201);
+        } catch (Exception $e) {
+            return $this->mutationFailure($e);
         }
     }
 
-    public function show(int $id): JsonResponse
+    public function show(Request $request, int $id): JsonResponse
     {
         try {
-            $this->requireTenantOwnership($id);
+            $relations = $this->showWith();
+            if (! $request->boolean('include_items', true)) {
+                $relations = array_filter($relations, static fn ($relation): bool => $relation !== 'items');
+            }
 
             $priceList = $this->priceListService->findWithVariantLabels(
                 $id,
-                $this->showWith(),
+                $relations,
                 $this->showSelected(),
                 $this->showWithCount(),
             );
 
             return $this->successResponse(new PriceListResource($priceList));
-        } catch (\Exception $e) {
+        } catch (Exception $e) {
             return $this->handleNotFoundException($e);
         }
     }
@@ -155,33 +158,35 @@ class PriceListController extends BaseController
     public function update(UpdatePriceListRequest $request, int $id): JsonResponse
     {
         try {
-            $this->requireTenantOwnership($id);
+            $revision = $this->priceListService->updateHeader($id, $request->validated(), $request->expectedRevision());
 
-            return $this->handleUpdate($request, $id);
-        } catch (\Exception $e) {
-            return $this->handleNotFoundException($e);
+            return $this->successResponse(['revision' => $revision], $this->updatedMessage());
+        } catch (Exception $e) {
+            return $this->mutationFailure($e);
         }
     }
 
-    public function destroy(int $id): JsonResponse
+    public function destroy(PriceListRevisionRequest $request, int $id): JsonResponse
     {
         try {
-            $this->requireTenantOwnership($id);
+            $this->priceListService->deleteOne($id, $request->expectedRevision());
 
-            return $this->handleDestroy($id);
-        } catch (\Exception $e) {
-            return $this->handleNotFoundException($e);
+            return $this->messageResponse($this->deletedMessage());
+        } catch (Exception $e) {
+            return $this->mutationFailure($e);
         }
     }
 
-    public function items(int $id): JsonResponse
+    public function items(Request $request, int $id): JsonResponse
     {
         try {
-            $this->requireTenantOwnership($id);
-            $items = $this->priceListService->getItems($id, [], (int) request()->integer('per_page', 15));
+            $page = $this->priceListService->getItems($id, $request->integer('per_page', 15));
+            $items = new PriceListItemCollection($page->items);
 
-            return $this->successResponse(new PriceListItemCollection($items));
-        } catch (\Exception $e) {
+            return $this->successResponse($request->boolean('include_revision')
+                ? ['revision' => $page->revision, 'page' => $items]
+                : $items);
+        } catch (Exception $e) {
             return $this->handleNotFoundException($e);
         }
     }
@@ -189,24 +194,43 @@ class PriceListController extends BaseController
     public function syncItems(SyncItemsRequest $request, int $id): JsonResponse
     {
         try {
-            $this->requireTenantOwnership($id);
-            $this->priceListService->syncItems($id, $request->validated('items'));
+            $revision = $this->priceListService->syncItems($id, $request->validated('items'), $request->expectedRevision());
 
-            return $this->messageResponse(__('pricelist::app.price-lists.items-synced'), true, 200);
-        } catch (\Exception $e) {
-            return $this->handleNotFoundException($e);
+            return $this->successResponse(['revision' => $revision], __('pricelist::app.price-lists.items-synced'));
+        } catch (Exception $e) {
+            return $this->mutationFailure($e);
         }
     }
 
-    public function deleteItem(int $id, int $item): JsonResponse
+    public function deleteItem(PriceListRevisionRequest $request, int $id, int $item): JsonResponse
     {
         try {
-            $this->requireTenantOwnership($id);
-            $this->priceListService->deleteItem($id, $item);
+            $revision = $this->priceListService->deleteItem($id, $item, $request->expectedRevision());
 
-            return $this->messageResponse(__('pricelist::app.price-lists.item-deleted'), true, 200);
-        } catch (\Exception $e) {
-            return $this->handleNotFoundException($e);
+            return $this->successResponse(['revision' => $revision], __('pricelist::app.price-lists.item-deleted'));
+        } catch (Exception $e) {
+            return $this->mutationFailure($e);
         }
+    }
+
+    private function mutationFailure(Exception $exception): JsonResponse
+    {
+        if ($exception instanceof ConflictHttpException) {
+            return $this->errorResponse([], $exception->getMessage(), 409);
+        }
+        if ($exception instanceof PriceListRevisionConflict) {
+            return response()->json([
+                'data' => ['current_revision' => $exception->currentRevision],
+                'message' => $exception->getMessage(),
+                'success' => false,
+                'statusCode' => 409,
+            ], 409);
+        }
+
+        if ($exception instanceof ValidationException) {
+            return $this->errorResponse($exception->errors(), __('basemodule::app.validation-error-message'), 422);
+        }
+
+        return $this->handleNotFoundException($exception);
     }
 }

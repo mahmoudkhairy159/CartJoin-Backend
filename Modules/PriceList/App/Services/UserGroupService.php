@@ -8,6 +8,7 @@ use App\Contracts\Tenancy\TenantContextInterface;
 use Exception;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
@@ -15,6 +16,7 @@ use Modules\BaseModule\App\Services\BaseService;
 use Modules\PriceList\App\Contracts\UserGroupServiceInterface;
 use Modules\PriceList\App\Models\UserGroup;
 use Modules\PriceList\App\Repositories\UserGroupRepository;
+use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
 
 class UserGroupService extends BaseService implements UserGroupServiceInterface
 {
@@ -61,6 +63,22 @@ class UserGroupService extends BaseService implements UserGroupServiceInterface
         }
 
         return parent::updateOne($data, $id);
+    }
+
+    public function deleteOne(int $id): bool
+    {
+        return DB::transaction(function () use ($id): bool {
+            $group = $this->findOrFailTenantOwned($id, lock: true);
+
+            // A locking read sees references created while this transaction
+            // was waiting for the group under MySQL's repeatable-read isolation.
+            if (DB::table('price_lists')->where('user_group_id', $group->id)->sharedLock()->first(['id'])
+                || DB::table('price_list_versions')->where('user_group_id', $group->id)->sharedLock()->first(['id'])) {
+                throw new ConflictHttpException(__('pricelist::app.user-groups.price-lists-reference-group'));
+            }
+
+            return (bool) $group->delete();
+        }, 3);
     }
 
     /**
@@ -139,25 +157,28 @@ class UserGroupService extends BaseService implements UserGroupServiceInterface
      * Resolve the group, enforcing tenant ownership for scoped guards.
      * Admin surface skips ownership (cross-tenant oversight).
      */
-    protected function findOrFailTenantOwned(int $groupId): UserGroup
+    protected function findOrFailTenantOwned(int $groupId, bool $lock = false): UserGroup
     {
-        /** @var UserGroup $group */
-        $group = UserGroup::query()->findOrFail($groupId);
+        $query = UserGroup::withoutActiveScope();
 
         if (! $this->currentGuardIsAdmin()) {
             $tenantId = $this->resolvedTenantId();
-            if ($tenantId === null || (int) $group->tenant_id !== $tenantId) {
-                // 404, never 403 — anti-enumeration (constitution Principle I).
-                abort(404, __('basemodule::app.not-found'));
+            if ($tenantId === null) {
+                throw (new ModelNotFoundException)->setModel(UserGroup::class, [$groupId]);
             }
+            $query->where('tenant_id', $tenantId);
         }
 
-        return $group;
+        if ($lock) {
+            $query->lockForUpdate();
+        }
+
+        return $query->findOrFail($groupId);
     }
 
     protected function currentGuardIsAdmin(): bool
     {
-        return Auth::getDefaultDriver() === 'admin-api' || Auth::guard('admin-api')->check();
+        return Auth::guard('admin-api')->check();
     }
 
     protected function resolvedTenantId(): ?int

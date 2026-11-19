@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Modules\Pricing\App\Services\Stages;
 
+use DateTimeInterface;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Log;
 use Modules\PriceList\App\Contracts\PriceListResolverInterface;
 use Modules\Pricing\App\DTOs\Money;
@@ -17,8 +19,8 @@ use Modules\Product\App\Models\ProductVariant;
  * Stage 2: resolve the base unit price.
  *
  * Order: active price-list override (matching the context's user group /
- * currency) → tiered product_prices row (REGULAR type, current window) →
- * variant.price fallback. Records the winning source in `source.base`.
+ * currency) → eligible vendor tier in pilot stores → regular tenant tier →
+ * variant.price fallback.
  *
  * Delegates to PriceListResolverInterface (owned by the PriceList module) so
  * this stage carries no direct dependency on PriceList Eloquent models. The
@@ -42,9 +44,39 @@ class BasePriceStage implements PriceStage
         }
 
         $currency = $ctx->currency;
-        [$unit, $rule] = $this->resolveUnit($ctx, $quote->variantId);
-        if ($rule !== 'price_list' && $ctx->catalogCurrency !== null) {
-            $unit = $ctx->catalogCurrency->price($unit);
+        $variantId = $quote->variantId;
+        $evaluatedAt = $ctx->evaluatedAt();
+        $listPrice = $ctx->preloadedPriceListPrices !== null
+            ? ($ctx->preloadedPriceListPrices[$variantId] ?? null)
+            : $this->priceListResolver->resolve($variantId, $ctx->tenantId, $currency, $ctx->userId, $ctx->quantity, $evaluatedAt, $ctx->contractBuyer);
+
+        if ($listPrice?->price !== null) {
+            [$unit, $rule] = [$listPrice->price, 'price_list'];
+        } else {
+            [$regularUnit, $rule] = $this->resolveRegularUnit($ctx, $variantId, $evaluatedAt);
+            $adjustment = $listPrice?->percentageAdjustment;
+            if ($adjustment !== null) {
+                $rule = 'price_list';
+                $factor = bcdiv(bcadd('100', $adjustment, 4), '100', 6);
+                $regularUnit = bcmul($regularUnit, $factor, 8);
+            }
+            $unit = $ctx->catalogCurrency?->price($regularUnit)
+                ?? ($adjustment === null ? $regularUnit : bcadd($regularUnit, '0.005', 2));
+        }
+
+        if ($listPrice?->priceListItemId !== null && $listPrice->priceListRevision !== null && $listPrice->selectionRule !== null) {
+            $quote = $quote->withPriceListSnapshot([
+                'price_list_id' => $listPrice->priceListId,
+                'price_list_item_id' => $listPrice->priceListItemId,
+                'price_list_revision' => $listPrice->priceListRevision,
+                'price_list_version_id' => $listPrice->versionId,
+                'minimum_quantity' => $listPrice->minimumQuantity,
+                'selection_rule' => $listPrice->selectionRule,
+                'unit_amount' => $unit,
+                'currency' => $currency,
+                'evaluated_at' => $evaluatedAt->format(DateTimeInterface::RFC3339_EXTENDED),
+                ...($listPrice->vendorAgreement === null ? [] : ['vendor_agreement' => $listPrice->vendorAgreement]),
+            ]);
         }
 
         // base/gross are LINE amounts (unit × quantity). Every downstream
@@ -74,44 +106,30 @@ class BasePriceStage implements PriceStage
      *
      * @return array{0:string,1:string}
      */
-    private function resolveUnit(PriceContext $ctx, int $variantId): array
+    private function resolveRegularUnit(PriceContext $ctx, int $variantId, DateTimeInterface $evaluatedAt): array
     {
-        // 1. Active price-list override for the context's user group.
-        // Feature 074: the resolver resolves the user's group membership
-        // internally from $userId (was always-null $userGroupId) and enforces
-        // min_quantity against $quantity.
-        $listPrice = $this->priceListResolver->resolve(
-            $variantId,
-            $ctx->tenantId,
-            $ctx->currency,
-            $ctx->userId,
-            $ctx->quantity,
-            $ctx->evaluatedAt(),
-        );
-
-        if ($listPrice !== null) {
-            return [$listPrice->price, 'price_list'];
-        }
-
-        // 2. Tiered product_prices REGULAR row, current validity window.
-        $tier = ProductPrice::query()
+        $tiers = ProductPrice::query()
             ->where('variant_id', $variantId)
             ->where('tenant_id', $ctx->tenantId)
-            ->when(
-                $ctx->vendorId !== null,
-                fn ($q) => $q->where('vendor_id', $ctx->vendorId),
-                fn ($q) => $q->whereNull('vendor_id')
-            )
             ->where('type', ProductPriceType::REGULAR)
             ->where('min_quantity', '<=', $ctx->quantity)
-            ->where(function ($q) use ($ctx) {
-                $q->whereNull('start_at')->orWhere('start_at', '<=', $ctx->evaluatedAt());
-            })
-            ->where(function ($q) use ($ctx) {
-                $q->whereNull('end_at')->orWhere('end_at', '>=', $ctx->evaluatedAt());
-            })
-            ->orderByDesc('min_quantity')
-            ->value('price');
+            ->where(fn (Builder $query) => $query->whereNull('start_at')->orWhere('start_at', '<=', $evaluatedAt))
+            ->where(fn (Builder $query) => $query->whereNull('end_at')->orWhere('end_at', '>=', $evaluatedAt));
+
+        if ($ctx->vendorId !== null && $this->vendorTiersEnabled($ctx->tenantId)) {
+            $tiers->where(fn (Builder $query) => $query->whereNull('vendor_id')->orWhere(
+                fn (Builder $vendor) => $vendor->where('vendor_id', $ctx->vendorId)->whereHas('variant',
+                    fn (Builder $variant) => $variant->where('product_variants.tenant_id', $ctx->tenantId)
+                        ->matchingShopOptions([])
+                        ->whereHas('product', fn (Builder $product) => $product->where('products.tenant_id', $ctx->tenantId)
+                            ->where('products.vendor_id', $ctx->vendorId)->published())),
+            ));
+            $tiers->orderByRaw('CASE WHEN vendor_id IS NULL THEN 0 ELSE 1 END DESC');
+        } else {
+            $tiers->whereNull('vendor_id');
+        }
+
+        $tier = $tiers->orderByDesc('min_quantity')->value('price');
 
         if ($tier !== null) {
             return [(string) $tier, 'product_price.tier'];
@@ -120,6 +138,7 @@ class BasePriceStage implements PriceStage
         // 3. Fallback: variant.price.
         $variantPrice = ProductVariant::query()
             ->where('id', $variantId)
+            ->where('tenant_id', $ctx->tenantId)
             ->value('price');
 
         if ($variantPrice === null) {
@@ -129,5 +148,12 @@ class BasePriceStage implements PriceStage
         }
 
         return [(string) $variantPrice, 'variant.price'];
+    }
+
+    private function vendorTiersEnabled(int $tenantId): bool
+    {
+        $tenants = array_map('trim', explode(',', (string) config('pricing.vendor_tier_tenants', '')));
+
+        return in_array('*', $tenants, true) || in_array((string) $tenantId, $tenants, true);
     }
 }

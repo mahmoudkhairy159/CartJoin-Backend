@@ -50,7 +50,7 @@ final class CommissionPayableSourceTest extends TestCase
         DB::table('tenant_vendors')->insert(['tenant_id' => $this->tenant->id, 'vendor_id' => $this->vendor->id, 'status' => 2, 'commission_percentage' => '10.00', 'created_at' => now(), 'updated_at' => now()]);
     }
 
-    private function capture(bool $canonical = false, bool $catalogOwnerChanged = false, bool $storeFunded = false, bool $zeroBuyerPaid = false): OrderItemCommission
+    private function capture(bool $canonical = false, bool $catalogOwnerChanged = false, bool $storeFunded = false, bool $zeroBuyerPaid = false, ?string $contractFunding = null): OrderItemCommission
     {
         $tax = $canonical && ! $zeroBuyerPaid ? '20.00' : '0.00';
         $coupon = $zeroBuyerPaid ? '100.00' : ($canonical ? '10.00' : '0.00');
@@ -67,7 +67,11 @@ final class CommissionPayableSourceTest extends TestCase
             'checkout_line_discount' => $storeFunded ? '0.00' : null,
             'checkout_tax_total' => $storeFunded ? $tax : null,
             'coupon_discount' => $storeFunded ? $coupon : null,
-            'tenant_coupon_funding' => $storeFunded ? $coupon : null]);
+            'tenant_coupon_funding' => $storeFunded ? $coupon : null,
+            'tenant_price_list_funding' => $contractFunding,
+            'price_list_snapshot' => $contractFunding === null ? null : ['vendor_agreement' => [
+                'vendor_id' => $this->vendor->id, 'tenant_funding_per_unit' => $contractFunding, 'funding_owner' => 2,
+            ]]]);
         if ($catalogOwnerChanged) {
             DB::table('products')->where('id', $product->id)->update(['vendor_id' => Vendor::factory()->create()->id]);
             $item->unsetRelation('product');
@@ -143,6 +147,30 @@ final class CommissionPayableSourceTest extends TestCase
         self::assertSame(0, app(CommissionAvailabilityInterface::class)->refreshOrder($this->tenant->id, $record->order_id));
         self::assertSame(CommissionStatus::PENDING, $record->fresh()->status);
         self::assertNull($record->fresh()->available_at);
+    }
+
+    public function test_contract_funding_is_separate_and_partial_refunds_return_all_funding_cents(): void
+    {
+        $record = $this->capture(canonical: true, catalogOwnerChanged: true, storeFunded: true, contractFunding: '7.01');
+        self::assertSame('110.00', $record->gross_amount);
+        self::assertSame('107.01', $record->commission_base_amount);
+        self::assertSame('7.01', $record->base_components['tenant_price_list_funding']);
+        $record->update(['status' => CommissionStatus::AVAILABLE, 'available_at' => now()]);
+
+        foreach (['36.66', '73.34'] as $paid) {
+            $refund = Refund::factory()->create(['tenant_id' => $this->tenant->id, 'order_id' => $record->order_id,
+                'currency_id' => 1, 'amount' => $paid, 'status' => 3, 'settled_at' => now()]);
+            RefundItem::create(['refund_id' => $refund->id, 'order_item_id' => $record->order_item_id,
+                'quantity' => 0, 'amount' => $paid, 'tax_amount' => '0.00']);
+            app(CommissionClawbackPortInterface::class)->handle($refund);
+        }
+
+        $sources = collect(app(CommissionSettlementQuery::class)->sources(
+            $this->tenant->id, $this->vendor->id, 1, '2026-11-20T00:00:00Z', '2026-11-21T00:00:00Z',
+        ))->groupBy('kind');
+        self::assertSame(['7.01'], $sources['price_list_funding']->pluck('amount')->all());
+        self::assertSame(['-2.33', '-4.68'], $sources['price_list_funding_reversal']->pluck('amount')->all());
+        self::assertSame(['10.00'], $sources['coupon_funding']->pluck('amount')->all());
     }
 
     public function test_verified_zero_charge_coupon_funding_stays_on_targeted_review(): void

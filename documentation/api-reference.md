@@ -628,13 +628,17 @@ Cross-tenant inspection and metadata edits use `flash-sales.show` and `flash-sal
 ```
 GET    /banners  ?search=&isActive=&tenantId=&placement=&dateRange=
 GET    /banners/{id}
-POST   /banners  { tenant_id, en.title, ar.title, en.subtitle, ar.subtitle, en.description, ar.description, link_url, link_target, placement, sort_order, is_active, starts_at, ends_at, image (file), mobile_image (file) }  (multipart)
-PUT    /banners/{id}  { tenant_id, en.title, ar.title, en.subtitle, ar.subtitle, en.description, ar.description, link_url, link_target, placement, sort_order, is_active, starts_at, ends_at, image (file), mobile_image (file) }  (multipart)
+POST   /banners  (include tenant_id)
+PUT    /banners/{id}  (JSON)
+POST   /banners/{id}  (multipart with _method=PUT)
 PATCH  /banners/{id}/toggle-is-active
 DELETE /banners/{id}
 ```
 
-> Cross-tenant moderation. Admin is global — tenant_id MUST be supplied on create/update (StoreBannerRequest admin variant). Multipart: {locale}.title required per supported locale (en, ar); {locale}.subtitle/description optional. image + mobile_image are multipart files. link_url nullable URL; link_target ∈ _self|_blank|_parent|_top. placement ∈ BannerPlacement (1=homepage_hero, 2=homepage_promo, 3=category_top, 4=product_page_side, 5=popup, 6=sidebar_sticky). is_active tinyInteger (0/1). starts_at/ends_at nullable dates. Permissions: banners.{show,create,update,destroy}.
+Platform admins supply a validated `tenant_id` on create. The tenant stays fixed
+on update. Content, placement, schedule, and file fields follow the [Tenant Banner
+contract](#banners-tenant). Permissions are `banners.show`, `banners.create`,
+`banners.update`, and `banners.destroy`.
 
 ### Coupons
 
@@ -1185,7 +1189,8 @@ An empty statement returns `data: []`, total 0, and null `from`/`to`.
 
 ```
 GET    /price-lists  ?search=&tenantId=&userGroupId=&currencyId=&isActive=&dateRange=&per_page=
-GET    /price-lists/{id}
+GET    /price-lists/{id}  ?include_items=0
+GET    /price-lists/{id}/items  ?page=&per_page=
 GET    /user-groups  ?search=&tenantId=&isDefault=&dateRange=&per_page=
 GET    /user-groups/{id}
 ```
@@ -1196,8 +1201,10 @@ GET    /user-groups/{id}
 > constructors). Admin is global — tenantId is a filter the admin may pass, not a stamp from auth.
 > 
 > PriceList filters (PriceListFilter): search (list name or tenant name/code), tenantId,
-> userGroupId, currencyId, isActive (0/1), dateRange. List eager-loads tenant + currency with an
-> items count; show adds the full items relation. per_page read (default 10).
+> userGroupId, currencyId, isActive (0/1), dateRange. List and detail include readable tenant, currency,
+> and group labels, `effective_state`, `priority`, `priority_selection_enabled`, `revision`, and `items_count`. Detail embeds the complete
+> items relation by default for existing clients. Pass `include_items=0` and use the read-only items endpoint
+> for server pagination. Items are ordered by ID and `per_page` is capped at 100.
 > 
 > UserGroup filters (UserGroupFilter): search (name, description, tenant name/code), tenantId,
 > isDefault (0/1), dateRange. List/show eager-load tenant with a users count.
@@ -1957,14 +1964,59 @@ DELETE /flash-sales/{flashSaleId}/products/{variantId}
 
 ```
 GET    /banners  ?search=&isActive=&placement=&dateRange=
+GET    /banners/destinations  ?type=&search=&id=
 GET    /banners/{id}
-POST   /banners  { en.title, ar.title, en.subtitle, ar.subtitle, en.description, ar.description, link_url, link_target, placement, sort_order, is_active, starts_at, ends_at, image (file), mobile_image (file) }  (multipart)
-PUT    /banners/{id}  { en.title, ar.title, en.subtitle, ar.subtitle, en.description, ar.description, link_url, link_target, placement, sort_order, is_active, starts_at, ends_at, image (file), mobile_image (file) }  (multipart)
+POST   /banners  (JSON or multipart)
+PUT    /banners/{id}  (JSON)
+POST   /banners/{id}  (multipart with _method=PUT)
 PATCH  /banners/{id}/toggle-is-active
 DELETE /banners/{id}
 ```
 
-> Force-scoped to the authenticated tenant (404, never 403 cross-tenant). tenant_id auto-merged from auth — do NOT send it. Multipart: {locale}.title required per supported locale (en, ar); {locale}.subtitle/description optional. image + mobile_image are multipart files. link_url nullable URL; link_target ∈ _self|_blank|_parent|_top. placement ∈ BannerPlacement (1=homepage_hero, 2=homepage_promo, 3=category_top, 4=product_page_side, 5=popup, 6=sidebar_sticky). is_active tinyInteger (0/1). starts_at/ends_at nullable dates. Permissions: banners.{show,create,update,destroy}.
+Tenant writes use the authenticated workspace, and requests for a foreign
+banner return 404. The titles are required in `en` and `ar`. `subtitle` and
+`description` are optional. Send nested language objects in JSON, or bracketed
+keys such as `en[title]` in multipart. Upload artwork using `image` and
+`mobile_image`. `placement` takes an integer from the [Banner placement
+table](modules/banner.md#placement-identifiers). A blank `sort_order` uses `1`.
+`link_url` accepts an HTTP(S) URL or a store-relative path such as `/shop`.
+Use `_self` for the current tab and `_blank` for a new tab. `is_active`
+accepts `0` or `1`. `starts_at` and `ends_at` are optional and stored in
+UTC. Permissions are `banners.show`, `banners.create`,
+`banners.update`, and `banners.destroy`.
+
+The tenant dashboard sends `draft: 1` on save. Staff with Banner CRUD
+permissions and without `storefront.settings.manage` always save drafts.
+Publish through the tenant [Storefront Design](#storefront-design-tenant)
+revision endpoint. Removing or toggling a **published** banner immediately
+requires `storefront.settings.manage` in addition to the Banner action
+permission. Management records include `schedule_state` and
+`has_unpublished_changes`. `published_is_active` is null for a draft-only
+record and otherwise reports the published activation flag.
+
+Use `destination_type` and `destination_id` for a typed link. Use null for
+both and supply `link_url` for a manual link. Picker types are `product`,
+`category`, `page`, and `flash_sale`. The picker requires `banners.show` and
+returns up to 25 `{id, label, url}` entries from the current tenant. An
+unavailable selected `id` returns 404.
+Changing a typed destination requires a selectable ID. Publishing an enabled
+draft that still points to an unavailable destination returns 422.
+
+**Banner performance** requires `reports.show`.
+
+```
+GET /reports/banner-performance?from=YYYY-MM-DD&to=YYYY-MM-DD&page=1
+```
+
+`from` and `to` are inclusive UTC impression dates, supplied together for
+up to 180 calendar days through today. The default is the last 30 calendar
+days including today. The response includes `from`, `to`, `retained_from`,
+`collection_enabled`, `totals`, `placements`, and `banners`. Totals and
+rows contain `impressions`, `clicks`, and a `ctr` ratio between 0 and 1
+(`null` when impressions are zero). Placement rows include the placement
+key. `banners` contains `items`, `page`, and `has_more`, with up to 25
+rows per page. Each item adds `banner_id` and its latest published `title`
+when available. The authenticated workspace supplies tenant scope.
 
 ### CMS Pages (tenant)
 
@@ -2371,16 +2423,122 @@ POST   /promotions/{id}/activate
 
 ```
 GET    /price-lists  ?search=&userGroupId=&currencyId=&isActive=&dateRange[]&dateRange[]&per_page=
-POST   /price-lists  { name, currency_id, user_group_id, is_active, valid_from, valid_to }
-GET    /price-lists/{id}
-PUT    /price-lists/{id}  { name, currency_id, user_group_id, is_active, valid_from, valid_to }
-DELETE /price-lists/{id}
-GET    /price-lists/{id}/items  ?per_page=
-POST   /price-lists/{id}/items  { items[{ variant_id, price, min_quantity }] }
-DELETE /price-lists/{id}/items/{item}
+POST   /price-lists  { name, currency_id, audience_type, user_group_id?, priority?, is_active?, valid_from?, valid_to? }
+GET    /price-lists/{id}  ?include_items=0
+PUT    /price-lists/{id}  { expected_revision?, name?, currency_id?, audience_type?, user_group_id?, priority?, is_active?, valid_from?, valid_to? }
+DELETE /price-lists/{id}  ?expected_revision=
+GET    /price-lists/{id}/items  ?page=&per_page=&include_revision=1
+POST   /price-lists/{id}/items  { expected_revision?, items[{ variant_id, price, min_quantity?, create_only? }] }
+DELETE /price-lists/{id}/items/{item}  ?expected_revision=
 ```
 
-> Customer-group price lists (Modules/PriceList). Guard auth:tenant-api; permissions price_lists.{show,create,update,destroy,manage_items}. This module has NO enum: the currency context is currency_id (must reference an ACTIVE currencies row) and the audience is user_group_id (nullable = tenant-wide; when set it must belong to the same tenant). name is a plain string, not translatable; is_active is a boolean; valid_to must be >= valid_from. POST /items is a full SYNC of the item set, not an append: items[] each carry variant_id + price (numeric >= 0) + optional min_quantity tier (>= 1). Items listing supports only per_page. Tenant-scoped endpoint. Cross-tenant resource access returns 404, not 403.
+> Guard `auth:tenant-api` with `price_lists.{show,create,update,destroy,manage_items}`. Tenant context determines ownership. Cross-tenant resources return `404`.
+>
+> `audience_type` is `1` for store-wide pricing and `2` for a specific store customer group. Group pricing requires a same-tenant `user_group_id`. Legacy unclassified lists have `effective_state: review_required` and cannot affect buyer prices. Other effective states are `disabled`, `scheduled`, `live`, and `expired`. Date boundaries are inclusive in the store timezone. A populated list keeps its currency. The `priority_selection_enabled` response reports whether the tenant uses the new list precedence.
+>
+> Item POST **upserts** up to 200 rows. Omitted variants remain in the list. Changing a price can preserve the existing minimum quantity by omitting `min_quantity`. Send `create_only: true` for a new row to catch an existing variant on another page. Invalid rows return indexed `422` errors and the whole batch is rejected. Remove a saved row through DELETE. Item GET is ordered by ID and `per_page` is capped at 100. The optional `include_revision=1` wraps the paginator as `data.page` with `data.revision` alongside it.
+>
+> Use the most recently loaded revision as `expected_revision` when changing or deleting the header or its items. Successful updates and item mutations return `data.revision`. A stale mutation returns `409` with `data.current_revision`. Older clients may omit the revision during rollout.
+
+### Price List Drafts and Publishing
+
+```
+POST   /price-lists/drafts  { name, currency_id, audience_type, user_group_id?, priority?, is_active?, valid_from?, valid_to?, percentage_adjustment? }
+GET    /price-lists/{id}/versions
+POST   /price-lists/{id}/draft  { expected_revision? }
+PUT    /price-lists/{id}/draft  { expected_revision, ...changed_fields }
+GET    /price-lists/{id}/draft/items  ?page=&per_page=
+POST   /price-lists/{id}/draft/items  { expected_revision, items[{ variant_id, min_quantity, price }] }
+DELETE /price-lists/{id}/draft/items/{item}  ?expected_revision=
+POST   /price-lists/{id}/draft/publish  { expected_revision, activates_at? }
+POST   /price-lists/{id}/versions/{version}/rollback  { expected_revision }
+POST   /price-lists/{id}/versions/{version}/cancel  { expected_revision }
+POST   /price-lists/{id}/preview  { customer_id, variant_id, currency_id, quantity, evaluated_at?, version_id? }
+```
+
+All routes use `auth:tenant-api`. History, tier reads, and buyer preview
+require `price_lists.show`. Creation requires `price_lists.create`.
+Opening and editing a draft header require `price_lists.update`. Tier
+writes require `price_lists.manage_items`. Publish, cancel, and rollback
+require `price_lists.publish`. Cross-tenant records return `404`.
+
+History returns `list_revision`, `tenant_timezone`, `active_version_id`,
+`draft` and `versions`. For draft mutations and publishing, send the
+draft’s `revision`. Use `list_revision` to open a draft or to cancel or
+roll back a version. A stale revision returns `409` with
+`data.current_revision`. Allowable tier thresholds are 1 to 1,000. Upsert
+tiers by variant and threshold and send a decimal-string amount or a null
+price for a quantity-one percentage inclusion row.
+
+Omit `activates_at` to publish now, or send a future ISO 8601 timestamp with
+an explicit offset. A version replaces the previously effective version
+from that instant. Use cancellation to withdraw a scheduled version before
+its activation time.
+
+Preview returns `live_unit_amount`, `preview_unit_amount`, `currency`,
+`quantity`, `evaluated_at`, `eligible`, `reason`, `matched_min_quantity`,
+`price_list_id` and `version_id`. Select a draft or published version through
+`version_id`. Omit it to evaluate the list effective at the requested time.
+Send an ISO 8601 evaluation timestamp with an offset to control the simulated
+time. A preview can show that the customer is outside the audience, the
+currency differs, a quantity threshold has yet to be met, or another price
+wins through normal pricing precedence.
+
+### Price List Draft CSV
+
+```
+POST   /price-lists/{id}/draft/imports  multipart(file, expected_revision)
+GET    /price-lists/{id}/draft/imports/{import}
+POST   /price-lists/{id}/draft/imports/{import}/apply  { expected_revision }
+POST   /price-lists/{id}/draft/exports  { expected_revision }
+GET    /price-lists/{id}/draft/exports/{export}
+GET    /price-lists/{id}/draft/exports/{export}/download
+```
+
+Import uses `price_lists.manage_items`. Export uses `price_lists.show`.
+The issuing staff member can poll each run in the same tenant. The queued
+start routes return `202` with the run ID and status. Status responses
+include `draft_id`, `draft_revision`, `row_count`, `error_count`,
+`errors`, `applied_revision`, and `expires_at`. Apply only a `ready`
+import against its reviewed draft revision. A repeated successful apply
+returns the original result. Download a `ready` export within 24 hours.
+See [CSV file format and limits](modules/price-list.md#csv-import-and-export).
+
+### Pricing Contracts and Vendor Approvals
+
+```
+GET    /pricing-contracts
+POST   /pricing-contracts/companies  { name }
+POST   /pricing-contracts/locations  { company_id, name }
+POST   /pricing-contracts/channels  { name, host }
+POST   /pricing-contracts/memberships  { user_id, location_id }
+DELETE /pricing-contracts/memberships/{user}
+POST   /pricing-contracts/assortment  { product_id, company_id?, location_id?, channel_id? }
+DELETE /pricing-contracts/assortment/{product}
+GET    /price-lists/{id}/vendor-agreements
+POST   /price-lists/{id}/vendor-agreements  { expected_revision, variant_id, unit_floor, allow_stacking, funding_owner?, tenant_funding_per_unit? }
+```
+
+Tenant reads require `price_lists.show`. Tenant configuration and approval
+requests require `price_lists.manage_contracts`. Draft creation and updates
+can set nullable `company_id`, `location_id`, and `channel_id` with the
+contract permission. The preview route accepts `channel_id` and returns the
+resolved buyer company and location. Stock outside the buyer's assortment
+returns null quote amounts in staff preview.
+
+The vendor routes below require `X-Tenant-ID` for the approved workspace and
+are scoped to the authenticated vendor.
+
+```
+GET  /api/vendor/v1/price-list-agreements
+POST /api/vendor/v1/price-list-agreements/{id}/approve
+POST /api/vendor/v1/price-list-agreements/{id}/decline
+```
+
+Read requires `price-list-agreements.show`. Approve and decline require
+`price-list-agreements.decide`. An agreement whose terms changed returns
+`409`. Funding owner `1` is vendor funding. Owner `2` requires a positive
+tenant contribution per unit. See [contract pricing and rollout](modules/price-list.md#contract-pricing-and-assortment).
 
 ### User Groups
 
@@ -2395,7 +2553,7 @@ POST   /user-groups/{id}/members  { user_ids[] }
 DELETE /user-groups/{id}/members/{user}
 ```
 
-> Customer segmentation groups used to target price lists (Modules/PriceList). Guard auth:tenant-api; permissions user_groups.{show,create,update,destroy,manage_members}. name/description are plain strings; is_default is a boolean. addMembers takes user_ids[] and every referenced user must belong to the same tenant as the group (cross-tenant user linkage rejected at validation with 422). The members listing has no filter params wired — only per_page (default 15). Tenant-scoped endpoint. Cross-tenant resource access returns 404, not 403.
+> Guard `auth:tenant-api` with `user_groups.{show,create,update,destroy,manage_members}`. Membership is explicit. The legacy `is_default` flag does not add buyers to a group. Each member must belong to the same tenant. Deleting a group referenced by a price list or retained version returns `409`. Cross-tenant resources return `404`.
 
 ### Product Prices
 
@@ -3181,6 +3339,10 @@ GET    /storefront/home-config/categories  ?search=&per_page=
 > dedicated endpoint). Announcement URLs accept storefront paths or HTTP(S)
 > URLs. Responses include the saved branding values and their resolved
 > `favicon_url` and `logo_url` previews.
+> `announcement_bar_pages` accepts `home`, `shop`, `product`, `flash`,
+> `content`, `cart`, and `checkout` in an array. Empty or null targets all
+> storefront pages with an announcement strip. Set optional
+> `announcement_bar_expires_at` to an ISO 8601 instant or null.
 >
 > The home-config category dropdown returns active tenant categories and uses
 > `storefront.home.manage`.
@@ -3198,12 +3360,17 @@ All four routes use the `tenant-api` guard and `storefront.settings.manage` perm
 |---|---|
 | GET `/api/tenant/v1/storefront/design` | — |
 | PUT `/api/tenant/v1/storefront/design` | `{revision, design}` replaces the draft overrides |
-| POST `/api/tenant/v1/storefront/design/publish` | `{revision}` publishes the saved draft |
-| POST `/api/tenant/v1/storefront/design/reset` | `{revision}` clears the draft overrides |
+| POST `/api/tenant/v1/storefront/design/publish` | `{revision}` publishes the saved appearance and pending banner changes |
+| POST `/api/tenant/v1/storefront/design/reset` | `{revision}` clears appearance overrides in the draft |
 
 Editor data contains `draft`, `published`, `revision`, `preview_url` and `preview_tenant_key`. The design object accepts `site_name`, `logo_url`, `hero.en` and `hero.ar` (each with `heading`, `description`, `primary_label` and `secondary_label`), and `colors.noir` and `colors.ivory` (each with `background`, `text`, `accent` and `accent_text` as six-digit hex). Optional `templates` maps registered template keys to localized heading and description pairs. `sections` maps registered homepage keys to show or hide booleans. `chrome` accepts `favicon_url` and `share_image_url` as HTTPS URLs. Missing and null values inherit. A stale revision returns 409. Invalid values and insufficient publish contrast return 422. Tenant scope comes from the authenticated context.
 
 The public `GET /api/user/v1/storefront/design` returns the published `design` and an opaque `preview_tenant_key` for browser scope verification, including during storefront maintenance. Normal storefront reads also carry published design fields. `GET /api/user/v1/storefront/settings` carries `design` and the preview key, and `GET /api/user/v1/storefront/home` exposes the published design under `settings.design`.
+
+The authenticated editor response includes `has_banner_changes` and
+`preview_banners`. A saved banner draft increments the Design revision.
+The editor sends the preview banner projection through the same private
+preview-tab handshake as the appearance draft.
 
 ### Settings (own tenant)
 
@@ -3391,10 +3558,21 @@ GET    /product/products/{slug}
 ### Pricing (price-quote preview)
 
 ```
-GET    /products/{variant}/price-quote  ?quantity=&coupon_code=
+GET    /products/{variant}/price-quote  ?mode=display&quantity=&currency_id=
+POST   /price-quotes/display  { variant_ids[], quantity?, currency_id? }
+GET    /products/{variant}/price-quote  ?quantity=&coupon_code=  (legacy mode)
 ```
 
-> Public, tenant-scoped display/cart quote preview for a single variant. Tenant resolved via auth guard OR X-Tenant-ID header for guests. Only quantity and coupon_code are trusted client inputs. Guests (or authenticated users without a coupon) get the display quote (base + price-list + flash sale, no tax/coupon). Authenticated users WITH a coupon_code get the full cart quote (6-stage pipeline incl. tax + coupon). Unpublished / wrong-tenant variant → 404.
+Tenant and buyer come from the resolved storefront and optional buyer session. Display mode uses the same merchandise price selection as the cart for the same buyer, variant, and quantity, including an eligible lower flash-sale price. The active cart determines payable currency. Otherwise the store uses the configured cart default. `currency_id` requests a display conversion and leaves the payable amount in cart currency.
+
+Each display quote returns `variant_id`, `quantity`, `payable_unit_amount`, `payable_currency`, `display_unit_amount`, `display_currency`, `evaluated_at`, `flash_applied`, and `flash_ends_at`. Amounts are decimal strings and timestamps use ISO 8601. Optional conversion fields are null when no estimate is available. The batch accepts up to 50 variant IDs, defaults to quantity one, and returns `data.quotes`. Unavailable variants are omitted from batches and return `404` from the single-variant endpoint. Display responses send `Cache-Control: private, no-store`. Cart-only discounts, tax, and shipping are calculated by cart and checkout.
+
+Single-variant display quotes include up to eight upcoming `quantity_breaks`
+from eligible published versions. Each has `min_quantity`,
+`payable_unit_amount`, and optional `display_unit_amount`. The batch
+returns an empty array for this field.
+
+Omitting `mode=display` preserves the original quote shape. The legacy route returns a display calculation for guests and a full pricing calculation for authenticated buyers. Source metadata in that response is limited to public fields.
 
 ### Flash Sales (storefront)
 
@@ -3413,9 +3591,23 @@ Campaign reads use the resolved storefront tenant and return the enrolled varian
 
 ```
 GET    /banners/{placement}
+POST   /storefront/measurement/banner-events/{banner}
 ```
 
-> Storefront read of active banners for a single placement on the authenticated tenant. placement is the BannerPlacement machine key (homepage_hero, homepage_promo, category_top, product_page_side, popup, sidebar_sticky). Scoped to the authenticated user's tenant_id (resolved from auth, never the body). Returns only banners where is_active=1 and (starts_at/ends_at are null or current time falls within the window).
+`GET /banners/{placement}` requires a signed-in shopper and accepts any [Banner placement
+key](modules/banner.md#placement-identifiers). It returns active banners in the
+current schedule window for the resolved tenant. Guests receive the supported
+placements on the [Storefront endpoints](#storefront).
+
+Guests and signed-in shoppers use the optional shopping measurement grant for
+`POST /storefront/measurement/banner-events/{banner}`. Supply
+`X-Shopping-Journey` and JSON with `view_id` (UUID), `placement` (machine key),
+and `event` (`impression` or `click`). Use the same `view_id` for both events
+from one rendered display. A valid event returns 202 with `recorded` and
+`duplicate`. Missing consent, an ineligible banner, or an exhausted journey
+budget returns 202 with `recorded: false`. Reusing a view ID for another
+banner or placement returns 409 `event_conflict`. Responses are private and
+non-cacheable. [Measurement policy and lifecycle](modules/storefront.md#optional-retained-shopping-measurement--19-november-2026)
 
 ### Wishlist (buyer)
 
@@ -3537,6 +3729,8 @@ POST   /checkout  { shipping_method_id, quoted_shipping_cost?, quote_revision?, 
 
 Each delivery option from `POST /cart/shipping-estimate` provides a server quote. Send its revision as `quote_revision` after the buyer reviews the total.
 If the promotional allocation or price changes before placement, checkout returns `422` with `errors.quote_revision`, affected flash-sale variants when available, and the refreshed quote when computed. Refresh the basket and delivery quote before the buyer confirms again.
+
+Tenants enabled in `CHECKOUT_REQUIRE_QUOTE_REVISION_TENANTS` also receive `422` with `errors.quote_revision` when the revision is missing. Newly placed items can record the list decision for authorized tenant and platform staff. Buyer and vendor order payloads exclude that internal record.
 
 ### Invoices (buyer)
 
@@ -3681,6 +3875,22 @@ GET    /storefront/purchase-availability
 > consent) — never tenant_id or maintenance internals. locale via Accept-Language header or
 > ?locale (default en) and currency_id (default 1) shape translations/prices.
 > Tenant-scoped storefront data; cross-tenant access returns 404, never 403.
+
+Home returns `data.banners.homepage_hero` and `data.banners.homepage_promo`.
+Product detail returns `data.banners.product_page_side`. Each banner includes a
+machine-key `placement`, localized `title`, `subtitle`, `description`, and
+`alt_text`, both image URLs, and `link_url` and `link_target`. `url` is an alias
+for `link_url`. Banner eligibility is evaluated on each read, including when
+the catalog or home layout is served from cache.
+
+Both routes return `data.banner_schedule` with `server_time` and
+`next_start_at` as UTC ISO 8601 timestamps. `next_start_at` is null when the
+page has no upcoming published banner. The storefront uses it to refresh
+at the next start and uses each live banner's `ends_at` to remove it at expiry.
+
+`announcement_bar` includes `pages` and `expires_at` alongside its enabled
+flag, text, and link. Public settings and composed home responses suppress
+copy and links once the UTC expiry is reached.
 
 `purchase-availability` returns `data: {new_purchases_available: boolean}` with
 `Cache-Control: private, no-store`. A paused store rejects new cart additions,

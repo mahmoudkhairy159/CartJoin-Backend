@@ -17,6 +17,7 @@ use Modules\Cart\App\Models\Cart;
 use Modules\Cart\App\Models\CartItem;
 use Modules\Coupon\App\Enums\CouponRejectionReason;
 use Modules\Coupon\App\Models\Coupon;
+use Modules\Currency\App\Models\Currency;
 use Modules\GiftCard\App\Contracts\GiftCardCheckoutInterface;
 use Modules\GiftCard\App\DTOs\GiftCardReservationResult;
 use Modules\Inventory\App\Contracts\InventoryServiceInterface;
@@ -44,6 +45,8 @@ use Modules\Order\App\Models\Order;
 use Modules\Order\App\Models\OrderItem;
 use Modules\Payment\App\Enums\PaymentGatewayProvider;
 use Modules\Payment\App\Models\Payment;
+use Modules\PriceList\App\DTOs\PriceListPrice;
+use Modules\PriceList\App\Enums\PriceListAudience;
 use Modules\Product\App\Enums\ProductStatus;
 use Modules\Product\App\Models\Product;
 use Modules\Product\App\Models\ProductVariant;
@@ -212,6 +215,87 @@ class CheckoutServiceTest extends TestCase
         $this->assertDatabaseCount('invoices', 0);
         $this->assertDatabaseCount('coupon_redemptions', 0);
         $this->assertSame('REVIEW', $cart->fresh()->coupon_code);
+    }
+
+    public function test_pilot_checkout_requires_confirmation_before_placing_an_order(): void
+    {
+        config(['invoice.require_quote_revision_tenants' => (string) $this->tenantId]);
+        $variant = $this->createActiveVariant($this->tenantId);
+        $cart = $this->createCartWithItem($this->userId, $this->tenantId, $variant, 1, '10.00');
+        $data = $this->validCheckoutData();
+        $checkout = app(CheckoutServiceInterface::class);
+
+        try {
+            $checkout->checkout($this->userId, $this->tenantId, 'review-required', $data);
+            self::fail('Checkout requires a confirmed revision for this tenant.');
+        } catch (CheckoutValidationException $error) {
+            self::assertSame(422, $error->getCode());
+            self::assertArrayHasKey('quote_revision', $error->errors);
+            self::assertSame('10.00', $error->quote['grand_total']);
+            $revision = $error->quote['revision'];
+        }
+
+        $this->assertDatabaseCount('orders', 0);
+        $this->assertDatabaseCount('invoices', 0);
+        self::assertCount(1, $cart->fresh()->items);
+
+        $this->app->instance(InventoryServiceInterface::class, $this->mockInventoryService());
+        $this->bindPaymentInitiator();
+        $first = $checkout->checkout($this->userId, $this->tenantId, 'review-required', $data + ['quote_revision' => $revision]);
+        $replay = $checkout->checkout($this->userId, $this->tenantId, 'review-required', $data);
+        self::assertTrue($first->created);
+        self::assertFalse($replay->created);
+        self::assertSame($first->invoice->id, $replay->invoice->id);
+    }
+
+    public function test_checkout_freezes_price_list_provenance_without_hashing_it(): void
+    {
+        config(['pricelist.priority_tenants' => '']);
+        $currencyCode = (string) config('cart.default_currency', 'USD');
+        $currency = Currency::query()->firstOrCreate(['code' => $currencyCode], [
+            'symbol' => '$', 'exchange_rate' => '1.00', 'is_active' => 1,
+        ]);
+        $variant = $this->createActiveVariant($this->tenantId);
+        $variant->product()->update(['published_at' => now()->subMinute()]);
+        $cart = $this->createEmptyCart(['currency_id' => $currency->id]);
+        $this->addLine($cart, $variant, 2, '10.00');
+        $listId = DB::table('price_lists')->insertGetId([
+            'tenant_id' => $this->tenantId,
+            'audience_type' => PriceListAudience::TENANT_WIDE->value,
+            'name' => 'Staff auditable price',
+            'currency_id' => $currency->id,
+            'is_active' => 1,
+            'revision' => 1,
+        ]);
+        $entryId = DB::table('price_list_items')->insertGetId([
+            'price_list_id' => $listId, 'variant_id' => $variant->id, 'price' => '8.00', 'min_quantity' => 2,
+        ]);
+        $data = $this->validCheckoutData();
+        $quote = app(CartServiceInterface::class)->estimateShipping($cart, $data['shipping_address'])[0]['quote'];
+        self::assertSame('16.00', $quote['grand_total']);
+        self::assertArrayNotHasKey('price_list_snapshot', $quote);
+
+        // The list changed but the buyer still confirms the same price.
+        DB::table('price_lists')->where('id', $listId)->update(['revision' => 2]);
+        $this->app->instance(InventoryServiceInterface::class, $this->mockInventoryService());
+        $this->bindPaymentInitiator();
+        $invoice = app(CheckoutServiceInterface::class)->checkout($this->userId, $this->tenantId, 'list-audit',
+            $data + ['quote_revision' => $quote['revision']])->invoice;
+
+        $line = $invoice->orders->first()->items->first();
+        $snapshot = $line->price_list_snapshot;
+        self::assertSame('8.00', $line->unit_price);
+        self::assertSame($listId, $snapshot['price_list_id']);
+        self::assertSame($entryId, $snapshot['price_list_item_id']);
+        self::assertSame(2, $snapshot['price_list_revision']);
+        self::assertSame(PriceListPrice::LATEST_LIST, $snapshot['selection_rule']);
+        self::assertSame('8.00', $snapshot['unit_amount']);
+        self::assertSame($currencyCode, $snapshot['currency']);
+        self::assertNotEmpty($snapshot['evaluated_at']);
+        self::assertArrayNotHasKey('price_list_snapshot', $line->toArray());
+
+        DB::table('price_lists')->where('id', $listId)->delete();
+        self::assertSame($snapshot, $line->fresh()->price_list_snapshot);
     }
 
     public function test_quote_outage_is_retryable_and_preserves_cart(): void

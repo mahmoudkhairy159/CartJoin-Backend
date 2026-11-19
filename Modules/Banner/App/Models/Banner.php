@@ -15,6 +15,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\MorphTo;
+use Modules\Banner\App\Enums\BannerDestinationType;
 use Modules\Banner\App\Enums\BannerPlacement;
 use Modules\Banner\App\Filters\BannerFilter;
 use Modules\Tenant\App\Models\Tenant;
@@ -29,6 +30,11 @@ class Banner extends Model implements TranslatableContract
         UploadFileTrait;
 
     public const FILES_DIRECTORY = 'banners';
+
+    private const PUBLICATION_FIELDS = [
+        'image', 'mobile_image', 'link_url', 'link_target', 'destination_type', 'destination_id',
+        'placement', 'sort_order', 'is_active', 'starts_at', 'ends_at',
+    ];
 
     public $translatedAttributes = [
         'title',
@@ -50,6 +56,8 @@ class Banner extends Model implements TranslatableContract
         'mobile_image',
         'link_url',
         'link_target',
+        'destination_type',
+        'destination_id',
         'placement',
         'sort_order',
         'is_active',
@@ -62,11 +70,70 @@ class Banner extends Model implements TranslatableContract
     ];
 
     protected $casts = [
+        'destination_type' => BannerDestinationType::class,
+        'destination_id' => 'integer',
+        'is_published' => 'boolean',
+        'published_snapshot' => 'array',
         'sort_order' => 'integer',
         'placement' => BannerPlacement::class,
         'starts_at' => 'datetime',
         'ends_at' => 'datetime',
     ];
+
+    public function hasUnpublishedChanges(): bool
+    {
+        return $this->is_published === false || $this->published_snapshot !== null;
+    }
+
+    public function publishedIsActive(): ?bool
+    {
+        return $this->is_published === false ? null : (bool) ($this->published_snapshot['is_active'] ?? $this->is_active);
+    }
+
+    public function publicationSnapshot(): array
+    {
+        return array_intersect_key($this->getAttributes(), array_flip(self::PUBLICATION_FIELDS))
+            + ['translations' => $this->getTranslationsArray()];
+    }
+
+    public function publishedVersion(): self
+    {
+        if ($this->published_snapshot === null) {
+            return $this;
+        }
+
+        $snapshot = $this->published_snapshot;
+        $translations = $snapshot['translations'];
+        unset($snapshot['translations']);
+        $version = $this->newInstance();
+        $version->setRawAttributes(['id' => $this->id, 'tenant_id' => $this->tenant_id] + $snapshot, true);
+        $version->setRelation('translations', $this->newCollection(array_map(
+            fn (string $locale, array $fields): BannerTranslation => new BannerTranslation(['locale' => $locale] + $fields),
+            array_keys($translations),
+            array_values($translations),
+        )));
+
+        return $version;
+    }
+
+    public function scheduleState(): string
+    {
+        if ($this->is_published === false) {
+            return 'draft';
+        }
+
+        return $this->publishedVersion()->windowState(now('UTC'));
+    }
+
+    public function windowState(\DateTimeInterface $now): string
+    {
+        return match (true) {
+            ! $this->is_active => 'paused',
+            $this->ends_at?->lt($now) => 'ended',
+            $this->starts_at?->gt($now) => 'scheduled',
+            default => 'live',
+        };
+    }
 
     public function modelFilter(): string
     {

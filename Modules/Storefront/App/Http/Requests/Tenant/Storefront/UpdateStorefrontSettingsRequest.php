@@ -6,6 +6,7 @@ namespace Modules\Storefront\App\Http\Requests\Tenant\Storefront;
 
 use Illuminate\Validation\Rule;
 use Modules\BaseModule\App\Http\Requests\BaseFormRequest;
+use Modules\Storefront\App\Support\AnnouncementPages;
 
 /**
  * REQ-073-001 / 002 — a Tenant Admin writes their OWN storefront settings.
@@ -29,6 +30,9 @@ class UpdateStorefrontSettingsRequest extends BaseFormRequest
                 'sometimes', 'nullable', 'string', 'max:255',
                 Rule::anyOf(['url:http,https', 'regex:~^/(?!/)[^\x00-\x20\x5c\x7f]*\z~']),
             ],
+            'announcement_bar_pages' => ['sometimes', 'nullable', 'array', 'list', 'max:'.count(AnnouncementPages::keys())],
+            'announcement_bar_pages.*' => ['required', 'string', 'distinct:strict', Rule::in(AnnouncementPages::keys())],
+            'announcement_bar_expires_at' => ['sometimes', 'nullable', 'date'],
             'maintenance_mode' => ['sometimes', 'boolean'],
             'maintenance_message' => ['sometimes', 'nullable', 'string', 'max:1000'],
             'cookie_consent_enabled' => ['sometimes', 'boolean'],

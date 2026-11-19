@@ -83,6 +83,8 @@ return [
      * tenant-guard ResolvesTenantAuthContext trait) map these labels
      * through this table; values are lowercase tenant codes.
      */
+    'storefront_channel_hosts' => json_decode((string) env('TENANCY_STOREFRONT_CHANNEL_HOSTS', '{}'), true) ?: [],
+
     'storefront_subdomain_aliases' => [
         'cart-join' => 'ten001',
         'tenant-cart-join' => 'ten001',

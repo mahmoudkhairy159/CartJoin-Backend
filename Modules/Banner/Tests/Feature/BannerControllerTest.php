@@ -5,6 +5,9 @@ declare(strict_types=1);
 namespace Modules\Banner\Tests\Feature;
 
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Storage;
 use Modules\Admin\App\Models\Admin;
 use Modules\Admin\App\Models\Role;
 use Modules\Banner\App\Enums\BannerPlacement;
@@ -214,6 +217,102 @@ class BannerControllerTest extends TestCase
         $this->assertDatabaseMissing('banners', ['id' => $banner->id]);
     }
 
+    public function test_update_stores_utc_schedule_and_accepts_relative_url_and_cleared_defaults(): void
+    {
+        $banner = $this->createBanner($this->tenantA->id, ['sort_order' => 5, 'link_target' => '_blank']);
+        $payload = array_replace($this->validTenantPayload(), [
+            'sort_order' => null,
+            'link_target' => null,
+            'link_url' => '/shop?search=linen',
+            'starts_at' => '2026-11-20T16:00:00+02:00',
+            'ends_at' => '2026-11-20T17:00:00+02:00',
+        ]);
+
+        $this->actingAs($this->tenantAdminA, 'tenant-api')
+            ->putJson("/api/tenant/v1/banners/{$banner->id}", $payload)
+            ->assertOk();
+
+        $this->assertDatabaseHas('banners', [
+            'id' => $banner->id,
+            'sort_order' => 1,
+            'link_target' => '_self',
+            'link_url' => '/shop?search=linen',
+            'starts_at' => '2026-11-20 14:00:00',
+            'ends_at' => '2026-11-20 15:00:00',
+        ]);
+    }
+
+    public function test_update_validates_each_new_bound_against_the_saved_schedule(): void
+    {
+        $banner = $this->createBanner($this->tenantA->id, [
+            'starts_at' => '2026-11-20 14:00:00',
+            'ends_at' => '2026-11-20 15:00:00',
+        ]);
+        $path = "/api/tenant/v1/banners/{$banner->id}";
+
+        $this->actingAs($this->tenantAdminA, 'tenant-api')
+            ->putJson($path, $this->validTenantPayload() + ['ends_at' => '2026-11-20T13:59:00Z'])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('ends_at');
+        $this->putJson($path, $this->validTenantPayload() + ['starts_at' => '2026-11-20T15:01:00Z'])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('ends_at');
+
+        $this->assertDatabaseHas('banners', [
+            'id' => $banner->id,
+            'starts_at' => '2026-11-20 14:00:00',
+            'ends_at' => '2026-11-20 15:00:00',
+        ]);
+    }
+
+    public function test_failed_banner_update_preserves_previous_image_and_removes_staged_image(): void
+    {
+        Storage::fake('s3');
+        $oldImage = 'banners/original.png';
+        Storage::disk('s3')->put($oldImage, 'original');
+        $banner = $this->createBanner($this->tenantA->id, ['image' => $oldImage]);
+        $replacement = UploadedFile::fake()->create('replacement.png', 1, 'image/png');
+
+        $stagedImage = null;
+        Event::listen('eloquent.updating: '.Banner::class, static function (Banner $banner) use (&$stagedImage): bool {
+            $stagedImage = $banner->image;
+
+            return false;
+        });
+
+        $this->actingAs($this->tenantAdminA, 'tenant-api')
+            ->put(
+                "/api/tenant/v1/banners/{$banner->id}",
+                $this->validTenantPayload() + ['image' => $replacement],
+                ['Accept' => 'application/json'],
+            )
+            ->assertStatus(500);
+
+        $this->assertNotNull($stagedImage);
+        $this->assertNotSame($oldImage, $stagedImage);
+        $this->assertDatabaseHas('banners', ['id' => $banner->id, 'image' => $oldImage]);
+        $this->assertSame([$oldImage], Storage::disk('s3')->allFiles('banners'));
+    }
+
+    public function test_failed_banner_deletion_preserves_its_images(): void
+    {
+        Storage::fake('s3');
+        $desktopImage = 'banners/desktop.png';
+        $mobileImage = 'banners/mobile.png';
+        Storage::disk('s3')->put($desktopImage, 'desktop');
+        Storage::disk('s3')->put($mobileImage, 'mobile');
+        $banner = $this->createBanner($this->tenantA->id, ['image' => $desktopImage, 'mobile_image' => $mobileImage]);
+
+        Event::listen('eloquent.deleting: '.Banner::class, static fn () => false);
+
+        $this->actingAs($this->tenantAdminA, 'tenant-api')
+            ->deleteJson("/api/tenant/v1/banners/{$banner->id}")
+            ->assertStatus(500);
+
+        $this->assertDatabaseHas('banners', ['id' => $banner->id, 'image' => $desktopImage, 'mobile_image' => $mobileImage]);
+        Storage::disk('s3')->assertExists([$desktopImage, $mobileImage]);
+    }
+
     public function test_admin_index_lists_banners(): void
     {
         $this->createBanner($this->tenantA->id);
@@ -338,25 +437,21 @@ class BannerControllerTest extends TestCase
             ->assertJsonStructure(['data' => ['data', 'pagination']]);
     }
 
-    // --- Cache invalidation ---
-    //
-    // The storefront endpoint caches per tenant+placement for 10 minutes, so
-    // every write must flush that key. These tests prime the cache through the
-    // real endpoint, perform a write, then re-read to prove the flush happened.
+    // --- Placement visibility after writes ---
 
     private function storefrontBanners(): array
     {
         return $this->actingAs($this->customerUser, 'user-api')
-            ->getJson('/api/user/v1/banners/homepage_hero')
+            ->getJson('/api/user/v1/banners/homepage_hero', ['X-Tenant-ID' => (string) $this->tenantA->id])
             ->assertOk()
             ->json('data.data');
     }
 
-    public function test_toggle_is_active_invalidates_storefront_cache(): void
+    public function test_toggle_is_active_updates_storefront_visibility(): void
     {
         $banner = $this->createBanner($this->tenantA->id, ['is_active' => 1]);
 
-        $this->assertCount(1, $this->storefrontBanners(), 'Cache primed with the active banner.');
+        $this->assertCount(1, $this->storefrontBanners());
 
         $this->actingAs($this->tenantAdminA, 'tenant-api')
             ->patchJson("/api/tenant/v1/banners/{$banner->id}/toggle-is-active")
@@ -365,7 +460,7 @@ class BannerControllerTest extends TestCase
         $this->assertEmpty($this->storefrontBanners(), 'Deactivated banner must not be served from a stale cache.');
     }
 
-    public function test_destroy_invalidates_storefront_cache(): void
+    public function test_destroy_updates_storefront_visibility(): void
     {
         $banner = $this->createBanner($this->tenantA->id, ['is_active' => 1]);
 
@@ -378,9 +473,8 @@ class BannerControllerTest extends TestCase
         $this->assertEmpty($this->storefrontBanners());
     }
 
-    public function test_store_invalidates_storefront_cache(): void
+    public function test_store_updates_storefront_visibility(): void
     {
-        // Prime the cache while the placement is empty.
         $this->assertEmpty($this->storefrontBanners());
 
         $this->actingAs($this->tenantAdminA, 'tenant-api')

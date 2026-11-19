@@ -6,8 +6,15 @@ namespace Modules\Pricing\Tests\Feature;
 
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
+use Modules\Cart\App\Models\Cart;
+use Modules\Cart\App\Models\CartItem;
+use Modules\Currency\App\Models\Currency;
 use Modules\Pricing\App\Enums\ProductPriceType;
+use Modules\Product\App\Enums\ProductStatus;
+use Modules\Product\App\Models\Product;
 use Modules\Tenant\App\Models\Tenant;
+use Modules\User\App\Models\TenantCustomer;
+use Modules\User\App\Models\User;
 use Modules\Vendor\App\Enums\TenantVendorStatus;
 use Modules\Vendor\App\Models\TenantVendor;
 use Modules\Vendor\App\Models\Vendor;
@@ -243,6 +250,56 @@ class ProductPriceVendorDualScopingTest extends TestCase
             'price' => 12.34,
         ]);
         $this->assertDatabaseMissing('product_prices', ['tenant_id' => $this->tenantB->id]);
+    }
+
+    public function test_vendor_tiers_are_opt_in_and_use_the_same_amount_in_display_and_cart(): void
+    {
+        $tenantId = (int) $this->tenantA->id;
+        $this->approve($tenantId);
+        DB::table('tenant_settings')->where('tenant_id', $tenantId)->update(['vendor_marketplace_enabled' => 1]);
+        $product = Product::factory()->create([
+            'tenant_id' => $tenantId,
+            'vendor_id' => $this->vendor->id,
+            'status' => ProductStatus::ACTIVE,
+            'published_at' => now()->subMinute(),
+        ]);
+        DB::table('product_variants')->where('id', $this->variantId)->update(['product_id' => $product->id]);
+        $this->insertPrice($tenantId, null);
+
+        $this->actingAs($this->vendorAdmin, 'vendor-api')
+            ->withHeader('X-Tenant-ID', (string) $tenantId)
+            ->postJson('/api/vendor/v1/product-prices', [
+                'variant_id' => $this->variantId,
+                'type' => ProductPriceType::REGULAR->value,
+                'price' => '12.34',
+                'min_quantity' => 2,
+            ])->assertCreated();
+
+        $buyer = User::factory()->create(['tenant_id' => $tenantId]);
+        TenantCustomer::query()->firstOrCreate(['tenant_id' => $tenantId, 'user_id' => $buyer->id]);
+        $currency = Currency::query()->firstOrCreate(['code' => config('cart.default_currency', 'USD')], [
+            'symbol' => '$', 'exchange_rate' => '1.00', 'is_active' => 1,
+        ]);
+        $cart = Cart::create([
+            'tenant_id' => $tenantId, 'user_id' => $buyer->id, 'currency_id' => $currency->id,
+            'expires_at' => now()->addDay(),
+        ]);
+        CartItem::create([
+            'cart_id' => $cart->id, 'tenant_id' => $tenantId, 'variant_id' => $this->variantId,
+            'quantity' => 2, 'unit_price' => '50.00', 'line_total' => '100.00',
+        ]);
+
+        $this->actingAs($buyer, 'user-api');
+        $display = '/api/user/v1/products/'.$this->variantId.'/price-quote?mode=display&quantity=';
+
+        config(['pricing.vendor_tier_tenants' => '']);
+        $this->getJson($display.'2')->assertOk()->assertJsonPath('data.payable_unit_amount', '19.99');
+        $this->getJson('/api/user/v1/cart')->assertOk()->assertJsonPath('data.items.0.unit_price', '19.99');
+
+        config(['pricing.vendor_tier_tenants' => (string) $tenantId]);
+        $this->getJson($display.'2')->assertOk()->assertJsonPath('data.payable_unit_amount', '12.34');
+        $this->getJson('/api/user/v1/cart')->assertOk()->assertJsonPath('data.items.0.unit_price', '12.34');
+        $this->getJson($display.'1')->assertOk()->assertJsonPath('data.payable_unit_amount', '19.99');
     }
 
     // ─── Rejection paths (all 404, never 403) ───────────────────────────────

@@ -337,12 +337,13 @@ const collection = {
     ], 'Nested under a tenant-owned flash sale (flashSaleId). StoreFlashSaleProductRequest: variant_id (exists in product_variants), sale_price numeric >= 0, stock_limit nullable integer >= 1, is_active ∈ 0|1. Wrong-tenant flash sale → 404.'),
     folder('Banners (tenant)', [
       item('List Banners', req('GET', 'banners', { query: [['search', '', true], ['isActive', '', true], ['placement', '', true], ['dateRange', '', true]] })),
+      item('Find Banner Destinations', req('GET', 'banners/destinations', { query: [['type', 'product', false], ['search', '', true], ['id', '', true]] })),
       item('Get Banner', req('GET', 'banners/:id', { v: { id: '1' } })),
-      item('Create Banner', req('POST', 'banners', { formdata: [{ key: 'en.title', value: '', type: 'text' }, { key: 'ar.title', value: '', type: 'text' }, { key: 'en.subtitle', value: '', type: 'text' }, { key: 'ar.subtitle', value: '', type: 'text' }, { key: 'en.description', value: '', type: 'text' }, { key: 'ar.description', value: '', type: 'text' }, { key: 'link_url', value: '', type: 'text' }, { key: 'link_target', value: '_self', type: 'text' }, { key: 'placement', value: '1', type: 'text' }, { key: 'sort_order', value: '0', type: 'text' }, { key: 'is_active', value: '1', type: 'text' }, { key: 'starts_at', value: '', type: 'text' }, { key: 'ends_at', value: '', type: 'text' }, { key: 'image', type: 'file', src: [] }, { key: 'mobile_image', type: 'file', src: [] }] })),
-      item('Update Banner', req('PUT', 'banners/:id', { v: { id: '1' }, formdata: [{ key: 'en.title', value: '', type: 'text' }, { key: 'ar.title', value: '', type: 'text' }, { key: 'en.subtitle', value: '', type: 'text' }, { key: 'ar.subtitle', value: '', type: 'text' }, { key: 'en.description', value: '', type: 'text' }, { key: 'ar.description', value: '', type: 'text' }, { key: 'link_url', value: '', type: 'text' }, { key: 'link_target', value: '_self', type: 'text' }, { key: 'placement', value: '1', type: 'text' }, { key: 'sort_order', value: '0', type: 'text' }, { key: 'is_active', value: '1', type: 'text' }, { key: 'starts_at', value: '', type: 'text' }, { key: 'ends_at', value: '', type: 'text' }, { key: 'image', type: 'file', src: [] }, { key: 'mobile_image', type: 'file', src: [] }] })),
+      item('Create Banner Draft', req('POST', 'banners', { formdata: [{ key: 'draft', value: '1', type: 'text' }, { key: 'en[title]', value: 'Shop the collection', type: 'text' }, { key: 'ar[title]', value: 'تسوق المجموعة', type: 'text' }, { key: 'en[subtitle]', value: '', type: 'text' }, { key: 'ar[subtitle]', value: '', type: 'text' }, { key: 'en[description]', value: '', type: 'text' }, { key: 'ar[description]', value: '', type: 'text' }, { key: 'link_url', value: '/shop', type: 'text' }, { key: 'link_target', value: '_self', type: 'text' }, { key: 'placement', value: '1', type: 'text' }, { key: 'sort_order', value: '1', type: 'text' }, { key: 'is_active', value: '1', type: 'text' }, { key: 'starts_at', value: '', type: 'text' }, { key: 'ends_at', value: '', type: 'text' }, { key: 'image', type: 'file', src: [] }, { key: 'mobile_image', type: 'file', src: [] }] })),
+      item('Update Banner Draft', req('PUT', 'banners/:id', { v: { id: '1' }, body: { draft: 1, en: { title: 'Shop the collection' }, ar: { title: 'تسوق المجموعة' }, placement: 1, link_url: '/shop', link_target: '_self', sort_order: 1, is_active: 1 } })),
       item('Toggle Banner Active', req('PATCH', 'banners/:id/toggle-is-active', { v: { id: '1' } })),
       item('Delete Banner', req('DELETE', 'banners/:id', { v: { id: '1' } }))
-    ], 'Force-scoped to the authenticated tenant (404, never 403 cross-tenant). tenant_id auto-merged from auth — do NOT send it. Multipart: {locale}.title required per supported locale (en, ar); {locale}.subtitle/description optional. image + mobile_image are multipart files. link_url nullable URL; link_target ∈ _self|_blank|_parent|_top. placement ∈ BannerPlacement (1=homepage_hero, 2=homepage_promo, 3=category_top, 4=product_page_side, 5=popup, 6=sidebar_sticky). is_active tinyInteger (0/1). starts_at/ends_at nullable dates. Permissions: banners.{show,create,update,destroy}.'),
+    ], 'The authenticated workspace supplies the tenant. Foreign banner IDs return 404. Save with draft=1, then publish through Storefront Design. For typed links send destination_type and destination_id from the destination picker. Send nested language objects in JSON or bracketed multipart keys such as en[title] and ar[title]. Upload image and mobile_image as multipart files. For file updates, POST the multipart body with _method=PUT. Placement uses BannerPlacement integers 1–6. Start and end are optional UTC dates. Sort order defaults to 1. Permissions: banners.{show,create,update,destroy}.'),
     folder('CMS Pages (tenant)', [
       item('List Pages', req('GET', 'cms/pages', { query: [['search', '', true], ['status', '', true], ['dateRange', '', true], ['per_page', '15', true]] })),
       item('Get Page', req('GET', 'cms/pages/:id', { v: { id: '1' } })),
@@ -662,24 +663,43 @@ const collection = {
     ], 'Rule/reward cart promotions (Modules/Promotion, REQ-046). Guard auth:tenant-api; permissions promotions.{show,create,update,destroy} — activate rides promotions.update. status int enum: 1=draft, 2=active, 3=ended, 4=cancelled. type is a free-form string (max 100), NOT an enum. A promotion is born a draft: create accepts status 1 only, and going live MUST run POST /promotions/{id}/activate, which rejects overlaps with non-stackable active promotions at the same priority (422 with a conflicting_promotion field); update accepts status 1/3/4 only. rules[].condition_type and rewards[].reward_type are strings (max 100) each with a payload_json object. Filters: search (matches name, type, tenant), status, type, dateRange[2] on created_at, per_page. Tenant-scoped endpoint. Cross-tenant resource access returns 404, not 403.'),
     folder('Price Lists', [
       item('List Price Lists', req('GET', 'price-lists', { query: [['search', '', true], ['userGroupId', '', true], ['currencyId', '', true], ['isActive', '', true], ['dateRange[]', '2026-08-01', true], ['dateRange[]', '2026-08-31', true], ['per_page', '15', true]] })),
-      item('Create Price List', req('POST', 'price-lists', { body: { name: 'Wholesale Tier A', currency_id: 1, user_group_id: 1, is_active: true, valid_from: '2026-09-01', valid_to: '2026-12-31' } })),
-      item('Show Price List', req('GET', 'price-lists/:id', { v: { id: '1' } })),
-      item('Update Price List', req('PUT', 'price-lists/:id', { v: { id: '1' }, body: { name: 'Wholesale Tier A', currency_id: 1, user_group_id: 1, is_active: true, valid_from: '2026-09-01', valid_to: '2026-12-31' } })),
-      item('Delete Price List', req('DELETE', 'price-lists/:id', { v: { id: '1' } })),
-      item('List Price List Items', req('GET', 'price-lists/:id/items', { v: { id: '1' }, query: [['search', '', true], ['per_page', '15', true]] })),
-      item('Sync Price List Items', req('POST', 'price-lists/:id/items', { v: { id: '1' }, body: { items: [{ variant_id: 1, price: '199.99', min_quantity: 2 }] } })),
-      item('Remove Price List Item', req('DELETE', 'price-lists/:id/items/:item', { v: { id: '1', item: '1' } }))
-    ], 'Customer-group price lists (Modules/PriceList). Guard auth:tenant-api; permissions price_lists.{show,create,update,destroy,manage_items}. This module has NO enum: the currency context is currency_id (must reference an ACTIVE currencies row) and the audience is user_group_id (nullable = tenant-wide; when set it must belong to the same tenant). name is a plain string, not translatable; is_active is a boolean; valid_to must be >= valid_from. POST /items is a full SYNC of the item set, not an append: items[] each carry variant_id + price (numeric >= 0) + optional min_quantity tier (>= 1). Items listing supports only per_page. Tenant-scoped endpoint. Cross-tenant resource access returns 404, not 403.'),
+      item('Create Price List', req('POST', 'price-lists', { body: { name: 'Wholesale Tier A', currency_id: 1, audience_type: 2, user_group_id: 1, priority: 10, is_active: true, valid_from: '2026-09-01', valid_to: '2026-12-31' }, description: 'Audience type is 1 for everyone in the store or 2 for a same-tenant customer group. Dates are inclusive in the store timezone.' })),
+      item('Show Price List', req('GET', 'price-lists/:id', { v: { id: '1' }, query: [['include_items', '0']] })),
+      item('Update Price List', req('PUT', 'price-lists/:id', { v: { id: '1' }, body: { expected_revision: 1, name: 'Wholesale Tier A', priority: 10 }, description: 'Set expected_revision to the current list revision. A stale write returns 409 with data.current_revision.' })),
+      item('Delete Price List', req('DELETE', 'price-lists/:id', { v: { id: '1' }, query: [['expected_revision', '1']] })),
+      item('List Price List Items', req('GET', 'price-lists/:id/items', { v: { id: '1' }, query: [['page', '1'], ['per_page', '25'], ['include_revision', '1']], description: 'include_revision=1 returns the item page and its list revision together.' })),
+      item('Upsert Price List Items', req('POST', 'price-lists/:id/items', { v: { id: '1' }, body: { expected_revision: 1, items: [{ variant_id: 1, price: '199.99', min_quantity: 2, create_only: true }] }, description: 'Upsert up to 200 rows using the current expected_revision. Omitted rows stay in the list. Use create_only when adding a variant.' })),
+      item('Remove Price List Item', req('DELETE', 'price-lists/:id/items/:item', { v: { id: '1', item: '1' }, query: [['expected_revision', '1']], description: 'Use the current list revision. A missing row returns 404.' }))
+    ], 'Tenant price lists. Audience is explicit and dates are inclusive in the store timezone. Item writes upsert and remove individual rows. Send the current expected_revision for each mutation. Missing cross-tenant resources return 404. Requires the corresponding price_lists permission.'),
+    folder('Price List Drafts', [
+      item('Create Draft Price List', req('POST', 'price-lists/drafts', { body: { name: 'Wholesale Tier A', currency_id: 1, audience_type: 2, user_group_id: 1, priority: 10, is_active: true } })),
+      item('List Versions', req('GET', 'price-lists/:id/versions', { v: { id: '1' } })),
+      item('Open Draft', req('POST', 'price-lists/:id/draft', { v: { id: '1' }, body: { expected_revision: 1 } })),
+      item('Update Draft', req('PUT', 'price-lists/:id/draft', { v: { id: '1' }, body: { expected_revision: 2, name: 'Wholesale Tier A' } })),
+      item('List Draft Quantity Breaks', req('GET', 'price-lists/:id/draft/items', { v: { id: '1' }, query: [['page', '1'], ['per_page', '25']] })),
+      item('Upsert Draft Quantity Breaks', req('POST', 'price-lists/:id/draft/items', { v: { id: '1' }, body: { expected_revision: 2, items: [{ variant_id: 1, min_quantity: 6, price: '20.00' }, { variant_id: 1, min_quantity: 12, price: '18.00' }] } })),
+      item('Remove Draft Quantity Break', req('DELETE', 'price-lists/:id/draft/items/:item', { v: { id: '1', item: '1' }, query: [['expected_revision', '2']] })),
+      item('Preview Buyer Price', req('POST', 'price-lists/:id/preview', { v: { id: '1' }, body: { version_id: 2, customer_id: 1, variant_id: 1, currency_id: 1, quantity: 12 } })),
+      item('Publish or Schedule Draft', req('POST', 'price-lists/:id/draft/publish', { v: { id: '1' }, body: { expected_revision: 2 }, description: 'For a scheduled release, add activates_at as a future ISO 8601 date and time with an offset.' })),
+      item('Roll Back to Earlier Version', req('POST', 'price-lists/:id/versions/:version/rollback', { v: { id: '1', version: '1' }, body: { expected_revision: 3 } })),
+      item('Cancel Scheduled Version', req('POST', 'price-lists/:id/versions/:version/cancel', { v: { id: '1', version: '2' }, body: { expected_revision: 3 } })),
+      item('Start CSV Dry Run', req('POST', 'price-lists/:id/draft/imports', { v: { id: '1' }, formdata: [{ key: 'file', type: 'file', src: [] }, { key: 'expected_revision', type: 'text', value: '2' }], description: 'Upload a UTF-8 CSV with columns sku,min_quantity,price. Poll the returned run ID for validation results.' })),
+      item('Get Import Status', req('GET', 'price-lists/:id/draft/imports/:import', { v: { id: '1', import: '00000000-0000-4000-8000-000000000001' } })),
+      item('Apply Validated Import', req('POST', 'price-lists/:id/draft/imports/:import/apply', { v: { id: '1', import: '00000000-0000-4000-8000-000000000001' }, body: { expected_revision: 2 } })),
+      item('Queue CSV Export', req('POST', 'price-lists/:id/draft/exports', { v: { id: '1' }, body: { expected_revision: 2 } })),
+      item('Get Export Status', req('GET', 'price-lists/:id/draft/exports/:export', { v: { id: '1', export: '00000000-0000-4000-8000-000000000002' } })),
+      item('Download CSV Export', req('GET', 'price-lists/:id/draft/exports/:export/download', { v: { id: '1', export: '00000000-0000-4000-8000-000000000002' } }))
+    ], 'Versioned price list management. Send the current draft revision for draft writes and the list revision for history actions. Publish, rollback, and cancel require price_lists.publish. The issuing staff member can access CSV runs for 24 hours.'),
     folder('User Groups', [
       item('List User Groups', req('GET', 'user-groups', { query: [['search', '', true], ['isDefault', '', true], ['dateRange[]', '2026-08-01', true], ['dateRange[]', '2026-08-31', true], ['per_page', '15', true]] })),
-      item('Create User Group', req('POST', 'user-groups', { body: { name: 'VIP Customers', description: 'High-value repeat buyers', is_default: false } })),
+      item('Create User Group', req('POST', 'user-groups', { body: { name: 'VIP Customers', description: 'High-value repeat buyers' } })),
       item('Show User Group', req('GET', 'user-groups/:id', { v: { id: '1' } })),
-      item('Update User Group', req('PUT', 'user-groups/:id', { v: { id: '1' }, body: { name: 'VIP Customers', description: 'High-value repeat buyers', is_default: false } })),
-      item('Delete User Group', req('DELETE', 'user-groups/:id', { v: { id: '1' } })),
+      item('Update User Group', req('PUT', 'user-groups/:id', { v: { id: '1' }, body: { name: 'VIP Customers', description: 'High-value repeat buyers' } })),
+      item('Delete User Group', req('DELETE', 'user-groups/:id', { v: { id: '1' }, description: 'Returns 409 while a price list references this group.' })),
       item('List Group Members', req('GET', 'user-groups/:id/members', { v: { id: '1' }, query: [['search', '', true], ['per_page', '15', true]] })),
       item('Add Group Members', req('POST', 'user-groups/:id/members', { v: { id: '1' }, body: { user_ids: [1, 2] } })),
       item('Remove Group Member', req('DELETE', 'user-groups/:id/members/:user', { v: { id: '1', user: '1' } }))
-    ], 'Customer segmentation groups used to target price lists (Modules/PriceList). Guard auth:tenant-api; permissions user_groups.{show,create,update,destroy,manage_members}. name/description are plain strings; is_default is a boolean. addMembers takes user_ids[] and every referenced user must belong to the same tenant as the group (cross-tenant user linkage rejected at validation with 422). The members listing has no filter params wired — only per_page (default 15). Tenant-scoped endpoint. Cross-tenant resource access returns 404, not 403.'),
+    ], 'Tenant customer groups. Membership is manual and restricted to customers of the tenant. Deletion is blocked while any price list references the group. Requires the corresponding user_groups permission.'),
     folder('Product Prices', [
       item('List Product Prices', req('GET', 'product-prices', { query: [['search', '', true], ['variantId', '', true], ['type', '', true], ['minQty', '', true], ['active', '', true], ['priceRange[]', '100', true], ['priceRange[]', '500', true], ['dateRange[]', '2026-08-01', true], ['dateRange[]', '2026-08-31', true], ['per_page', '15', true]] })),
       item('Create Product Price', req('POST', 'product-prices', { body: { variant_id: 1, type: '2', price: '199.99', min_quantity: 1, start_at: '2026-09-01 00:00:00', end_at: '' } })),
@@ -1049,6 +1069,10 @@ const collection = {
       'from the authenticated tenant context — never send it in the body.'
     ].join('\n')),
     folder('Reports (tenant)', [
+      item('Get Banner Performance', req('GET', 'reports/banner-performance', {
+        query: [['from', '', true], ['to', '', true], ['page', '1', false]],
+        description: 'Requires reports.show. Dates are inclusive UTC impression dates. Omit both dates to use the last 30 calendar days including today. Returns counts and CTR by placement and banner with the signed-in tenant scope.',
+      })),
       item('Run Report', req('GET', 'reports/:type', { v: { type: 'revenue' }, query: [['period', 'monthly', true], ['from', '2026-07-01', true], ['to', '2026-07-31', true]] })),
       item('Run Profit Report', req('GET', 'reports/:type', { v: { type: 'profit' }, query: [['period', 'monthly', true], ['from', '2026-07-01', true], ['to', '2026-07-31', true]] })),
       item('Run Refunds Report', req('GET', 'reports/:type', { v: { type: 'refunds' }, query: [['period', 'monthly', true], ['from', '2026-07-01', true], ['to', '2026-07-31', true]] })),
@@ -1333,7 +1357,9 @@ const collection = {
     ].join('\n')),
     folder('Storefront Settings (tenant)', [
       item('Get Storefront Settings', req('GET', 'storefront/settings')),
-      item('Update Storefront Settings', req('PUT', 'storefront/settings', { body: { announcement_bar_enabled: true, announcement_bar_text: 'Summer sale is live!', announcement_bar_url: '/shop', maintenance_mode: false, maintenance_message: '', cookie_consent_enabled: true, footer_copyright_text: '© 2026 Acme Store', social_links: { facebook: 'https://facebook.com/acme', instagram: 'https://instagram.com/acme' }, favicon: null, logo: null } })),
+      item('Update Storefront Settings', req('PUT', 'storefront/settings', { body: { announcement_bar_enabled: true, announcement_bar_text: 'Summer sale is live!', announcement_bar_url: '/shop', announcement_bar_pages: ['home', 'shop'], announcement_bar_expires_at: null, maintenance_mode: false, maintenance_message: '', cookie_consent_enabled: true, footer_copyright_text: '© 2026 Acme Store', social_links: { facebook: 'https://facebook.com/acme', instagram: 'https://instagram.com/acme' }, favicon: null, logo: null } })),
+      item('Get Storefront Design Workspace', req('GET', 'storefront/design')),
+      item('Publish Design and Banner Drafts', req('POST', 'storefront/design/publish', { body: { revision: 0 }, description: 'Replace revision with the current workspace revision from Get Storefront Design Workspace.' })),
       item('Get Home Config', req('GET', 'storefront/home-config')),
       item('Update Home Config', req('PUT', 'storefront/home-config', { body: { home_config: { sections: [{ type: 'banner_placement', placement: 'homepage_hero', label: 'Hero', limit: '5' }, { type: 'featured_category', category_id: '1', label: 'Electronics', limit: '8' }, { type: 'featured_products', label: 'Best Sellers', limit: '12' }] } } }))
     ], [
@@ -1346,7 +1372,8 @@ const collection = {
       'the public storefront group), cookie_consent_enabled, footer_copyright_text (max 255),',
       'social_links (map of platform names to HTTP or HTTPS URLs), favicon/logo (HTTPS URLs, max 255),',
       'and home_config (same shape as the dedicated endpoint). Announcement URLs accept storefront paths',
-      'such as /shop and HTTP or HTTPS URLs.',
+      'such as /shop and HTTP or HTTPS URLs. announcement_bar_pages is empty for all pages.',
+      'announcement_bar_expires_at is an optional ISO 8601 instant.',
       '',
       'UpdateHomeConfigRequest: home_config.sections[] where type ∈ banner_placement |',
       'featured_category | featured_products, with placement (max 100) for banner_placement,',

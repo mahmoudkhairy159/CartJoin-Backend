@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Modules\Banner\App\resources\User\Banner;
 
 use Illuminate\Http\Resources\Json\JsonResource;
+use Modules\Banner\App\Contracts\BannerDestinationServiceInterface;
 
 /**
  * Public storefront resource. Deliberately omits admin-only fields like
@@ -15,11 +16,20 @@ class BannerResource extends JsonResource
 {
     public function toArray($request): array
     {
+        $title = $this->title;
+        $link = $this->destination_type === null ? $this->link_url : app(BannerDestinationServiceInterface::class)->publicUrl(
+            (int) $this->tenant_id,
+            $this->destination_type,
+            $this->destination_id,
+            null,
+        );
+
         return [
             'id' => $this->id,
             'image_url' => $this->image_url,
             'mobile_image_url' => $this->mobile_image_url,
-            'link_url' => $this->link_url,
+            'link_url' => $link,
+            'url' => $link,
             'link_target' => $this->link_target,
             'placement' => $this->placement?->key(),
             'placement_label' => $this->placement?->label(),
@@ -28,7 +38,8 @@ class BannerResource extends JsonResource
             'ends_at' => $this->ends_at?->toISO8601String(),
 
             // Fallback-locale scalars (Astrotomic locale fallback).
-            'title' => $this->title,
+            'title' => $title,
+            'alt_text' => $title ?? '',
             'subtitle' => $this->subtitle,
             'slug' => $this->slug,
             'description' => $this->description,

@@ -4,22 +4,35 @@ declare(strict_types=1);
 
 namespace Modules\PriceList\App\Services;
 
+use Modules\PriceList\App\Contracts\ContractCatalogInterface;
 use App\Contracts\Tenancy\TenantContextInterface;
-use Exception;
-use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use Illuminate\Auth\AuthenticationException;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Validator;
+use Illuminate\Validation\ValidationException;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
 use Modules\BaseModule\App\Services\BaseService;
 use Modules\PriceList\App\Contracts\PriceListServiceInterface;
+use Modules\PriceList\App\DTOs\PriceListItemPage;
+use Modules\PriceList\App\Exceptions\PriceListRevisionConflict;
 use Modules\PriceList\App\Models\PriceList;
 use Modules\PriceList\App\Repositories\PriceListRepository;
+use Modules\PriceList\App\Support\PriceListItemWriteRules;
+use Modules\Tenant\App\Contracts\CommercePolicyInterface;
+use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
 
 class PriceListService extends BaseService implements PriceListServiceInterface
 {
+    private const MAX_ITEMS_PER_PAGE = 100;
+
     public function __construct(
         private readonly PriceListRepository $priceListRepository,
+        private readonly PriceListPolicy $priceListPolicy,
+        private readonly TenantContextInterface $tenantContext,
+        private readonly CommercePolicyInterface $commercePolicy,
+        private readonly ContractCatalogInterface $contracts,
     ) {}
 
     protected function getRepository(): CustomBaseRepository
@@ -27,157 +40,180 @@ class PriceListService extends BaseService implements PriceListServiceInterface
         return $this->priceListRepository;
     }
 
-    /**
-     * Create a price list. Tenant identity is never trusted from the request
-     * body for scoped guards — it is stamped from the authenticated user
-     * (FlashSale/Brand pattern; constitution Principle I).
-     */
     public function createOne(array $data): Model
     {
-        if ($this->currentGuardIsAdmin()) {
-            return parent::createOne($data);
+        $tenantId = $this->tenantContext->id();
+        if ($tenantId === null && Auth::guard('admin-api')->check()) {
+            $tenantId = isset($data['tenant_id']) ? (int) $data['tenant_id'] : null;
         }
-
-        unset($data['tenant_id']);
-
-        $tenantId = $this->resolvedTenantId();
         if ($tenantId === null) {
-            throw new Exception(__('basemodule::app.unauthenticated'));
+            throw new AuthenticationException;
+        }
+        if ($this->contracts->enabled($tenantId)) {
+            throw new ConflictHttpException(__('pricelist::contracts.draft_required'));
         }
 
-        $data['tenant_id'] = $tenantId;
+        return DB::transaction(function () use ($data, $tenantId): Model {
+            $data = $this->priceListPolicy->normalizeHeader($data, $tenantId);
+            $data['tenant_id'] = $tenantId;
 
-        return parent::createOne($data);
+            $list = parent::createOne($data);
+
+            return $list->refresh();
+        }, 3);
     }
 
-    /**
-     * Tenant identity must never change after creation for scoped guards
-     * (anti-takeover). Admin is allowed to reassign.
-     */
     public function updateOne(array $data, int $id): bool
     {
-        if (! $this->currentGuardIsAdmin()) {
-            unset($data['tenant_id']);
-        }
+        $this->updateHeader($id, $data, isset($data['expected_revision']) ? (int) $data['expected_revision'] : null);
 
-        return parent::updateOne($data, $id);
+        return true;
     }
 
-    /**
-     * Bulk upsert price-list items against the `(price_list_id, variant_id)`
-     * unique key. Existing rows update in place; new rows insert. Rows for
-     * variants not present in `$items` are left untouched.
-     *
-     * @param  array<int, array{variant_id: int, price: numeric-string|float, min_quantity?: int}>  $items
-     */
-    public function syncItems(int $priceListId, array $items): void
+    public function updateHeader(int $id, array $data, ?int $expectedRevision = null): int
     {
-        $list = $this->findOrFailTenantOwned($priceListId);
+        unset($data['tenant_id'], $data['expected_revision'], $data['revision']);
 
-        if (empty($items)) {
-            return;
-        }
+        return DB::transaction(function () use ($id, $data, $expectedRevision): int {
+            $list = $this->priceListRepository->lockForWrite($id);
+            $this->assertLegacyWritable($list);
+            $this->assertRevision($list, $expectedRevision);
 
-        $requestedVariantIds = collect($items)
-            ->pluck('variant_id')
-            ->map(fn ($id): int => (int) $id)
-            ->filter(fn (int $id): bool => $id > 0)
-            ->unique();
-        $ownedVariantIds = DB::table('product_variants')
-            ->where('tenant_id', $list->tenant_id)
-            ->whereIn('id', $requestedVariantIds)
-            ->pluck('id')
-            ->mapWithKeys(fn ($id): array => [(int) $id => true]);
-
-        DB::transaction(function () use ($list, $items, $ownedVariantIds): void {
-            $now = now();
-            foreach ($items as $item) {
-                $variantId = (int) ($item['variant_id'] ?? 0);
-                if ($variantId <= 0 || ! $ownedVariantIds->has($variantId)) {
-                    continue;
-                }
-
-                $price = (string) ($item['price'] ?? '0.00');
-                $minQuantity = isset($item['min_quantity']) ? (int) $item['min_quantity'] : 1;
-
-                DB::table('price_list_items')->upsert([
-                    [
-                        'price_list_id' => $list->id,
-                        'variant_id' => $variantId,
-                        'price' => $price,
-                        'min_quantity' => $minQuantity,
-                        'created_at' => $now,
-                        'updated_at' => $now,
-                    ],
-                ], ['price_list_id', 'variant_id'], ['price', 'min_quantity', 'updated_at']);
+            if (isset($data['currency_id']) && (int) $data['currency_id'] !== (int) $list->currency_id
+                && $list->items()->exists()) {
+                throw ValidationException::withMessages([
+                    'currency_id' => __('pricelist::app.price-lists.currency-locked'),
+                ]);
             }
-        });
+
+            $list->fill($this->priceListPolicy->normalizeHeader($data, (int) $list->tenant_id, $list));
+
+            return $this->saveNextRevision($list);
+        }, 3);
+    }
+
+    public function deleteOne(int $id, ?int $expectedRevision = null): bool
+    {
+        return DB::transaction(function () use ($id, $expectedRevision): bool {
+            $list = $this->priceListRepository->lockForWrite($id);
+            $this->assertLegacyWritable($list);
+            $this->assertRevision($list, $expectedRevision);
+
+            return $list->deleteOrFail() === true;
+        }, 3);
+    }
+
+    public function syncItems(int $priceListId, array $items, ?int $expectedRevision = null): int
+    {
+        return DB::transaction(function () use ($priceListId, $items, $expectedRevision): int {
+            $list = $this->priceListRepository->lockForWrite($priceListId);
+            $this->assertLegacyWritable($list);
+            $this->assertRevision($list, $expectedRevision);
+            if ($items === []) {
+                return (int) $list->revision;
+            }
+
+            Validator::make(['items' => $items], PriceListItemWriteRules::rules())->validate();
+            $variantIds = array_map('intval', array_column($items, 'variant_id'));
+            $existingThresholds = $list->items()->whereIn('variant_id', $variantIds)->pluck('min_quantity', 'variant_id');
+            $this->assertValidVariants($list, $items, $existingThresholds->all());
+            $timestamp = now();
+            $rows = [];
+            foreach ($items as $item) {
+                $variantId = (int) $item['variant_id'];
+                $rows[] = [
+                    'price_list_id' => $list->id,
+                    'variant_id' => $variantId,
+                    'price' => (string) $item['price'],
+                    'min_quantity' => (int) ($item['min_quantity'] ?? $existingThresholds->get($variantId) ?? 1),
+                    'created_at' => $timestamp,
+                    'updated_at' => $timestamp,
+                ];
+            }
+
+            $this->priceListRepository->upsertItems($rows);
+
+            return $this->saveNextRevision($list);
+        }, 3);
     }
 
     public function findWithVariantLabels(int $id, array $with = [], array $selected = [], array $withCount = []): PriceList
     {
         /** @var PriceList $list */
         $list = $this->findOneById($id, $with, $selected, $withCount);
-        $this->priceListRepository->attachVariantLabels($list->items, (int) $list->tenant_id);
-
-        return $list;
-    }
-
-    /**
-     * Paginated list of a price list's items.
-     */
-    public function getItems(int $priceListId, array $filters = [], int $perPage = 15): LengthAwarePaginator
-    {
-        $list = $this->findOrFailTenantOwned($priceListId);
-
-        $page = $list->items()
-            ->select('id', 'price_list_id', 'variant_id', 'price', 'min_quantity')
-            ->paginate($perPage);
-        $this->priceListRepository->attachVariantLabels($page->getCollection(), (int) $list->tenant_id);
-
-        return $page;
-    }
-
-    /**
-     * Delete a single item from a price list.
-     */
-    public function deleteItem(int $priceListId, int $itemId): bool
-    {
-        $list = $this->findOrFailTenantOwned($priceListId);
-
-        return DB::table('price_list_items')
-            ->where('price_list_id', $list->id)
-            ->where('id', $itemId)
-            ->delete() > 0;
-    }
-
-    /**
-     * Resolve the list, enforcing tenant ownership for scoped guards.
-     * Admin surface skips ownership (cross-tenant oversight).
-     */
-    protected function findOrFailTenantOwned(int $priceListId): PriceList
-    {
-        /** @var PriceList $list */
-        $list = PriceList::query()->findOrFail($priceListId);
-
-        if (! $this->currentGuardIsAdmin()) {
-            $tenantId = $this->resolvedTenantId();
-            if ($tenantId === null || (int) $list->tenant_id !== $tenantId) {
-                // 404, never 403 — anti-enumeration (constitution Principle I).
-                abort(404, __('basemodule::app.not-found'));
+        if ($list->relationLoaded('items')) {
+            if ($list->effectiveVersion !== null) {
+                $list->setRelation('items', $this->priceListRepository->versionItemsForLegacyRead($list->effectiveVersion)->get());
             }
+            $this->priceListRepository->attachVariantLabels($list->items, (int) $list->tenant_id);
         }
 
         return $list;
     }
 
-    protected function currentGuardIsAdmin(): bool
+    public function getItems(int $priceListId, int $perPage = 15): PriceListItemPage
     {
-        return Auth::getDefaultDriver() === 'admin-api' || Auth::guard('admin-api')->check();
+        return $this->priceListRepository->itemPage($priceListId, min(self::MAX_ITEMS_PER_PAGE, max(1, $perPage)));
     }
 
-    protected function resolvedTenantId(): ?int
+    public function deleteItem(int $priceListId, int $itemId, ?int $expectedRevision = null): int
     {
-        return app(TenantContextInterface::class)->id();
+        return DB::transaction(function () use ($priceListId, $itemId, $expectedRevision): int {
+            $list = $this->priceListRepository->lockForWrite($priceListId);
+            $this->assertLegacyWritable($list);
+            $this->assertRevision($list, $expectedRevision);
+            $item = $list->items()->findOrFail($itemId);
+            $item->deleteOrFail();
+
+            return $this->saveNextRevision($list);
+        }, 3);
+    }
+
+    private function assertRevision(PriceList $list, ?int $expectedRevision): void
+    {
+        if ($expectedRevision !== null && $expectedRevision !== (int) $list->revision) {
+            throw new PriceListRevisionConflict((int) $list->revision);
+        }
+    }
+
+    private function assertLegacyWritable(PriceList $list): void
+    {
+        if ($list->versions()->exists() || $this->contracts->enabled((int) $list->tenant_id)) {
+            throw new ConflictHttpException(__('pricelist::app.versions.legacy-writer'));
+        }
+    }
+
+    private function saveNextRevision(PriceList $list): int
+    {
+        $revision = (int) $list->revision + 1;
+        $list->revision = $revision;
+        $list->saveOrFail();
+
+        return $revision;
+    }
+
+    private function assertValidVariants(PriceList $list, array $items, array $existingThresholds): void
+    {
+        $tenantId = (int) $list->tenant_id;
+        $variants = $this->priceListRepository->variantOwners($tenantId, array_column($items, 'variant_id'));
+        $vendorEligibility = [];
+        $errors = [];
+        foreach ($items as $index => $item) {
+            $variantId = (int) $item['variant_id'];
+            $variant = $variants->get($variantId);
+            $vendorId = $variant?->vendor_id;
+            $eligible = $variant !== null && ($vendorId === null
+                || ($vendorEligibility[$vendorId] ??= $this->commercePolicy->canSellVendor($tenantId, (int) $vendorId)));
+            $key = "items.{$index}.variant_id";
+            if (! $eligible) {
+                $errors[$key] = __('pricelist::app.price-lists.invalid-variant');
+            } elseif ((bool) ($item['create_only'] ?? false) && array_key_exists($variantId, $existingThresholds)) {
+                $errors[$key] = __('pricelist::app.price-lists.duplicate-variant');
+            }
+        }
+
+        if ($errors !== []) {
+            throw ValidationException::withMessages($errors);
+        }
     }
 }

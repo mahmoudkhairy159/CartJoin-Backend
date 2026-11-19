@@ -12,6 +12,7 @@ use Modules\Cms\App\Support\StorefrontTenantResolver;
 use Modules\Storefront\App\Contracts\StorefrontCompositionServiceInterface;
 use Modules\Storefront\App\Contracts\StorefrontDesignServiceInterface;
 use Modules\Storefront\App\Contracts\StorefrontSettingsServiceInterface;
+use Modules\Storefront\App\Http\Resources\User\Storefront\AnnouncementBarResource;
 use Modules\Subscription\App\Contracts\EntitlementServiceInterface;
 
 /**
@@ -48,13 +49,13 @@ class StorefrontController extends Controller
 
         $payload = $this->compositionService->home(
             $tenantId,
-            $this->locale($request),
+            app()->getLocale(),
             $this->currencyId($request),
         );
         // Read publication separately from the cached catalog composition.
         $payload['settings']['design'] = $this->designService->published($tenantId);
 
-        return $this->successResponse($payload);
+        return $this->successResponse($payload)->header('Cache-Control', 'no-store, private');
     }
 
     public function facets(Request $request): JsonResponse
@@ -65,7 +66,8 @@ class StorefrontController extends Controller
         }
 
         return $this->successResponse($this->compositionService->facets($tenantId,
-            $request->only(['search', 'categoryId', 'brandId', 'vendorId', 'inStock', 'minRating']), $this->currencyId($request)));
+            $request->only(['search', 'categoryId', 'brandId', 'vendorId', 'inStock', 'minRating']), $this->currencyId($request)))
+            ->header('Cache-Control', 'private, no-store');
     }
 
     public function products(Request $request): JsonResponse
@@ -81,12 +83,12 @@ class StorefrontController extends Controller
         $payload = $this->compositionService->productListing(
             $request->only(['search', 'categoryId', 'brandId', 'minRating', 'attributeValueId', 'vendorId', 'minPrice', 'maxPrice', 'sort', 'inStock']),
             $tenantId,
-            $this->locale($request),
+            app()->getLocale(),
             $this->currencyId($request),
             $perPage,
         );
 
-        return $this->successResponse($payload);
+        return $this->successResponse($payload)->header('Cache-Control', 'private, no-store');
     }
 
     public function productDetail(Request $request, string $slug): JsonResponse
@@ -99,7 +101,7 @@ class StorefrontController extends Controller
         $payload = $this->compositionService->productDetail(
             $slug,
             $tenantId,
-            $this->locale($request),
+            app()->getLocale(),
             $this->currencyId($request),
         );
 
@@ -108,7 +110,7 @@ class StorefrontController extends Controller
             return $this->errorResponse([], __('storefront::app.product.not-found'), 404);
         }
 
-        return $this->successResponse($payload);
+        return $this->successResponse($payload)->header('Cache-Control', 'no-store, private');
     }
 
     public function publicSettings(Request $request): JsonResponse
@@ -123,11 +125,7 @@ class StorefrontController extends Controller
         // Public-safe subset only — never maintenance_mode internals or tenant_id.
         return $this->successResponse([
             'guest_checkout_enabled' => (bool) $settings->guest_checkout_enabled,
-            'announcement_bar' => [
-                'enabled' => (bool) $settings->announcement_bar_enabled,
-                'text' => $settings->announcement_bar_text,
-                'url' => $settings->announcement_bar_url,
-            ],
+            'announcement_bar' => AnnouncementBarResource::make($settings)->resolve($request),
             'branding' => [
                 'logo_url' => $settings->logo_url,
                 'favicon_url' => $settings->favicon_url,
@@ -182,11 +180,6 @@ class StorefrontController extends Controller
         }
 
         return $tenantId;
-    }
-
-    protected function locale(Request $request): string
-    {
-        return (string) ($request->header('Accept-Language') ?? $request->query('locale', 'en'));
     }
 
     protected function currencyId(Request $request): int

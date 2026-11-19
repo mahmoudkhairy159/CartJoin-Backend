@@ -14,15 +14,6 @@ use Modules\Banner\App\Contracts\BannerServiceInterface;
 use Modules\Banner\App\Enums\BannerPlacement;
 use Modules\Banner\App\resources\User\Banner\BannerCollection;
 
-/**
- * Storefront banner endpoint.
- *
- * NOTE on tenant resolution: this codebase does not yet have a guest/subdomain
- * tenant resolver — every storefront endpoint (Product, Category, Banner)
- * derives the tenant from the authenticated `user-api` user. When guest
- * storefront access lands, a request-level tenant resolver (e.g. subdomain
- * middleware) should replace `resolvedTenantId()` here.
- */
 class BannerController extends Controller
 {
     use ApiResponseTrait;
@@ -54,7 +45,7 @@ class BannerController extends Controller
      * GET /api/user/v1/banners/{placement}
      *
      * Returns the active, schedule-valid banners for the placement on the
-     * authenticated tenant's storefront. Served from cache.
+     * authenticated tenant's storefront.
      *
      * An unknown placement key returns 404; the tenant is always taken from
      * the resolved guard, never from the request.
@@ -75,7 +66,8 @@ class BannerController extends Controller
         try {
             $banners = $this->bannerService->getActiveBanners($placement, $tenantId);
 
-            return $this->successResponse(new BannerCollection($banners));
+            return $this->successResponse(new BannerCollection($banners))
+                ->header('Cache-Control', 'no-store, private');
         } catch (\Exception $e) {
             return $this->errorResponse(
                 [$e->getMessage()],

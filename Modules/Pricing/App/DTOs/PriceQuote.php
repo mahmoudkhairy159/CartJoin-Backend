@@ -7,8 +7,7 @@ namespace Modules\Pricing\App\DTOs;
 /**
  * Immutable output of the PriceResolver pipeline. Each stage returns a new
  * instance via withAmounts()/withSource() — the prior instance is never
- * mutated (research.md R7). snapshot() is the array shape Cart/Order copy
- * at placement time.
+ * mutated. Private price-list decisions are carried separately from quoted amounts.
  */
 final readonly class PriceQuote
 {
@@ -25,6 +24,7 @@ final readonly class PriceQuote
         public string $currency,
         public array $source = [],
         public ?string $taxMode = null,
+        private ?array $priceListSnapshot = null,
     ) {}
 
     /**
@@ -47,6 +47,7 @@ final readonly class PriceQuote
             currency: $this->currency,
             source: $this->source,
             taxMode: $this->taxMode,
+            priceListSnapshot: $this->priceListSnapshot,
         );
     }
 
@@ -65,6 +66,7 @@ final readonly class PriceQuote
             currency: $this->currency,
             source: array_merge($this->source, [$stage => $meta]),
             taxMode: $this->taxMode,
+            priceListSnapshot: $this->priceListSnapshot,
         );
     }
 
@@ -80,13 +82,50 @@ final readonly class PriceQuote
             currency: $this->currency,
             source: $this->source,
             taxMode: $taxMode,
+            priceListSnapshot: $this->priceListSnapshot,
         );
     }
 
+    /** @param array{price_list_id:int,price_list_item_id:int,price_list_revision:int,price_list_version_id?:?int,minimum_quantity?:?int,selection_rule:string,unit_amount:string,currency:string,evaluated_at:string} $snapshot */
+    public function withPriceListSnapshot(array $snapshot): self
+    {
+        return new self(
+            variantId: $this->variantId,
+            base: $this->base,
+            gross: $this->gross,
+            discount: $this->discount,
+            tax: $this->tax,
+            subtotal: $this->subtotal,
+            currency: $this->currency,
+            source: $this->source,
+            taxMode: $this->taxMode,
+            priceListSnapshot: $snapshot,
+        );
+    }
+
+    public function priceListSnapshot(): ?array
+    {
+        return $this->priceListSnapshot;
+    }
+
+    public function contractedDiscountLimit(): ?string
+    {
+        $agreement = $this->priceListSnapshot['vendor_agreement'] ?? null;
+        if ($agreement === null) {
+            return null;
+        }
+        if (! $agreement['allow_stacking']) {
+            return '0.00';
+        }
+        $floor = bcmul($agreement['unit_floor'], (string) ($this->source['base']['quantity'] ?? 1), 2);
+        $headroom = bcsub($this->gross->amount, $floor, 2);
+
+        return bccomp($headroom, '0.00', 2) > 0 ? $headroom : '0.00';
+    }
+
     /**
-     * Immutable snapshot persisted into order_items at checkout freeze.
-     * base/gross/discount/tax/subtotal are LINE amounts (unit × quantity);
-     * unit_price is the per-unit figure derived back from the line base.
+     * Legacy quote projection. The monetary amounts describe the whole line.
+     * The unit price is derived from the line base, and the private decision is omitted.
      *
      * @return array<string,mixed>
      */

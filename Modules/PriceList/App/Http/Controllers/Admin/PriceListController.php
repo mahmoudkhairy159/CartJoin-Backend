@@ -12,6 +12,7 @@ use Modules\BaseModule\App\Http\Controllers\BaseController;
 use Modules\PriceList\App\Contracts\PriceListServiceInterface;
 use Modules\PriceList\App\resources\Tenant\PriceList\PriceListCollection;
 use Modules\PriceList\App\resources\Tenant\PriceList\PriceListResource;
+use Modules\PriceList\App\resources\Tenant\PriceListItem\PriceListItemCollection;
 
 /**
  * Admin (platform) surface for price lists — read-only cross-tenant oversight.
@@ -26,7 +27,7 @@ class PriceListController extends BaseController
         Auth::setDefaultDriver('admin-api');
 
         $this->middleware('auth:admin-api');
-        $this->middleware('permission:price_lists.show')->only(['index', 'show']);
+        $this->middleware('permission:price_lists.show')->only(['index', 'show', 'items']);
     }
 
     protected function getService(): PriceListServiceInterface
@@ -51,20 +52,25 @@ class PriceListController extends BaseController
 
     protected function indexWith(): array
     {
-        // `userGroup` feeds the readable user-group name on list rows
-        // (display-only, whenLoaded on the shared resource); `name` is a
-        // plain column on user_groups, so the whole-relation load is safe.
-        return ['tenant', 'currency', 'userGroup'];
+        return [
+            'tenant.translations', 'currency', 'userGroup:id,tenant_id,name', 'tenantSettings:id,tenant_id,timezone',
+            'effectiveVersion' => fn ($query) => $query->with(['currency:id,code', 'userGroup:id,tenant_id,name', 'tenantSettings:id,tenant_id,timezone'])->withCount('items'),
+        ];
     }
 
     protected function indexWithCount(): array
     {
-        return ['items'];
+        return ['items', 'versions'];
     }
 
     protected function showWith(): array
     {
-        return ['tenant', 'currency', 'items'];
+        return [...$this->indexWith(), 'items'];
+    }
+
+    protected function showWithCount(): array
+    {
+        return ['items', 'versions'];
     }
 
     public function index(Request $request): JsonResponse
@@ -76,17 +82,33 @@ class PriceListController extends BaseController
      * Enriched show: the priced lines carry a readable variant label instead
      * of a bare `variant_id`.
      */
-    public function show(int $id): JsonResponse
+    public function show(Request $request, int $id): JsonResponse
     {
         try {
+            $relations = $this->showWith();
+            if (! $request->boolean('include_items', true)) {
+                $relations = array_filter($relations, static fn ($relation): bool => $relation !== 'items');
+            }
+
             $priceList = $this->priceListService->findWithVariantLabels(
                 $id,
-                $this->showWith(),
+                $relations,
                 $this->showSelected(),
                 $this->showWithCount(),
             );
 
             return $this->successResponse(new PriceListResource($priceList));
+        } catch (Exception $e) {
+            return $this->handleNotFoundException($e);
+        }
+    }
+
+    public function items(Request $request, int $id): JsonResponse
+    {
+        try {
+            $page = $this->priceListService->getItems($id, $request->integer('per_page', 15));
+
+            return $this->successResponse(new PriceListItemCollection($page->items));
         } catch (Exception $e) {
             return $this->handleNotFoundException($e);
         }

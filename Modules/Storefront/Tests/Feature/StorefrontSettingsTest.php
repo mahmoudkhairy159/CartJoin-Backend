@@ -98,6 +98,52 @@ class StorefrontSettingsTest extends TestCase
         $this->assertSame('B maintenance', $this->service->get($tenantB->id)->maintenance_message);
     }
 
+    public function test_announcement_targets_round_trip_and_expiry_is_applied_to_a_warm_home_page(): void
+    {
+        $tenant = $this->createTenant('ANNOUNCEMENTS');
+        $headers = ['X-Tenant-ID' => (string) $tenant->id];
+        $start = now()->startOfSecond();
+        $this->travelTo($start);
+        $expiry = $start->copy()->addMinute();
+
+        $this->getJson('/api/user/v1/storefront/settings', $headers)
+            ->assertOk()
+            ->assertJsonPath('data.announcement_bar.pages', [])
+            ->assertJsonPath('data.announcement_bar.expires_at', null);
+
+        $this->service->update([
+            'announcement_bar_enabled' => true,
+            'announcement_bar_text' => 'Shop this week',
+            'announcement_bar_url' => '/shop',
+            'announcement_bar_pages' => ['home', 'product'],
+            'announcement_bar_expires_at' => $expiry->copy()->setTimezone('+02:00')->toIso8601String(),
+        ], $tenant->id);
+
+        $settings = $this->service->get($tenant->id);
+        $this->assertSame(['home', 'product'], $settings->announcement_bar_pages);
+        $this->assertSame($expiry->toIso8601String(), $settings->announcement_bar_expires_at->toIso8601String());
+
+        $this->getJson('/api/user/v1/storefront/home', $headers)
+            ->assertOk()
+            ->assertJsonPath('data.settings.announcement_bar.enabled', true)
+            ->assertJsonPath('data.settings.announcement_bar.pages', ['home', 'product']);
+
+        $this->travelTo($expiry);
+
+        $this->getJson('/api/user/v1/storefront/home', $headers)
+            ->assertOk()
+            ->assertJsonPath('data.settings.announcement_bar.enabled', false)
+            ->assertJsonPath('data.settings.announcement_bar.text', null);
+
+        $this->getJson('/api/user/v1/storefront/settings', $headers)
+            ->assertOk()
+            ->assertJsonPath('data.announcement_bar.enabled', false)
+            ->assertJsonPath('data.announcement_bar.url', null)
+            ->assertJsonPath('data.announcement_bar.expires_at', $expiry->toIso8601String());
+
+        $this->travelBack();
+    }
+
     public function test_public_branding_uses_the_saved_urls_and_can_be_cleared(): void
     {
         $tenant = $this->createTenant('BRANDING');
