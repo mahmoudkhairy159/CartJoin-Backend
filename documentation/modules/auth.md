@@ -33,6 +33,12 @@ Customer identity is global: one credential account works across eligible storef
 
 Identity uniqueness and lookup are global. Ambiguity fails closed, provider sign-in requires an already-linked identity, and email matches never silently link credentials. Migration preflight rejects collisions without automatic merges. Verified guest claims reuse existing central accounts without changing credentials or origin.
 
+Recovery regression coverage includes an actual platform HTTP request for a retained
+cross-field legacy collision (one customer's email equals another's username).
+Its response matches an unknown identity; explicit challenge delivery produces no
+usable code, password reset is rejected, and both account rows remain unchanged.
+This verifies fail-closed recovery, not an operator collision-resolution queue.
+
 Commerce, addresses, wallet, rewards and groups remain tenant-owned. Notifications carry private tenant scope or explicitly global null scope; deleting a store deletes its private notifications. Lists, exports and acquisition metrics use store relationships; signup-origin metrics are separately named. This section supersedes older tenant-owned customer identity descriptions below. Staff and vendor guards are unchanged.
 
 ## Responsibility

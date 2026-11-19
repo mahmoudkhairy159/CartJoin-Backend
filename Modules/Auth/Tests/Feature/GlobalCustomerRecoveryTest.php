@@ -7,6 +7,7 @@ namespace Modules\Auth\Tests\Feature;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
@@ -65,6 +66,33 @@ final class GlobalCustomerRecoveryTest extends TestCase
         config(['notification.test_sms_enabled' => false]);
         $disabled = $this->postJson(self::BASE.'/forgot-password', ['identity' => $this->customer->phone])->assertOk();
         self::assertSame($known->json(), $disabled->json());
+        Http::assertNothingSent();
+    }
+
+    public function test_ambiguous_legacy_email_cannot_issue_a_recovery_proof_or_change_either_account(): void
+    {
+        config(['auth.test_customer_email_enabled' => true]);
+        $other = User::factory()->create(['tenant_id' => null, 'email' => 'other-legacy@example.test']);
+        // A retained legacy cross-field collision is legal under per-column
+        // indexes; ordinary model writes correctly reject introducing it.
+        DB::table('users')->where('id', $this->customer->id)->update(['email' => 'shared-legacy@example.test']);
+        DB::table('users')->where('id', $other->id)->update(['username' => 'shared-legacy@example.test']);
+        $before = DB::table('users')->orderBy('id')->get()->toJson();
+        $ambiguous = $this->postJson(self::BASE.'/forgot-password', ['identity' => 'shared-legacy@example.test'])->assertOk();
+        $unknown = $this->postJson(self::BASE.'/forgot-password', ['identity' => 'unknown-legacy@example.test'])->assertOk();
+        self::assertSame($unknown->json(), $ambiguous->json());
+        $challenge = CustomerVerificationChallenge::all()->sole(fn (CustomerVerificationChallenge $candidate): bool => $candidate->destination === 'shared-legacy@example.test');
+        self::assertNull($challenge->user_id);
+        app(CustomerRegistrationServiceInterface::class)->deliver((int) $challenge->id);
+        self::assertNull($challenge->fresh()->code_hash);
+        self::assertNull($challenge->fresh()->delivered_at);
+        self::assertNull(app(CustomerVerificationEmailOutbox::class)->read('shared-legacy@example.test'));
+        $this->postJson(self::BASE.'/reset-password', [
+            'identity' => 'shared-legacy@example.test', 'code' => '123456',
+            'password' => 'Replacement@123', 'password_confirmation' => 'Replacement@123',
+        ])->assertUnprocessable();
+        self::assertSame($before, DB::table('users')->orderBy('id')->get()->toJson());
+        self::assertDatabaseCount('tenant_customers', 0);
         Http::assertNothingSent();
     }
 
