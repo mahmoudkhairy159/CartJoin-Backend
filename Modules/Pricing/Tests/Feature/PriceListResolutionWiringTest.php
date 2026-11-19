@@ -40,7 +40,7 @@ class PriceListResolutionWiringTest extends TestCase
 
     public function test_member_resolves_price_list_override_through_pipeline(): void
     {
-        $this->seedFixtures($overridePrice = '8.00', $minQuantity = 10);
+        $this->seedFixtures('8.00', 10);
 
         $ctx = new PriceContext(
             tenantId: $this->tenantId,
@@ -52,9 +52,9 @@ class PriceListResolutionWiringTest extends TestCase
 
         $quote = $this->app->make(PriceResolverInterface::class)->forDisplay($ctx, $this->variantId);
 
-        // Base price should be the override, not the variant fallback.
-        $this->assertSame('8.00', $quote->base->amount);
-        $this->assertSame('8.00', $quote->gross->amount);
+        $this->assertSame('8.00', $quote->snapshot()['unit_price']);
+        $this->assertSame('80.00', $quote->base->amount);
+        $this->assertSame('80.00', $quote->gross->amount);
         $this->assertSame('price_list', $quote->source['base']['rule'] ?? null);
     }
 
@@ -72,8 +72,9 @@ class PriceListResolutionWiringTest extends TestCase
 
         $quote = $this->app->make(PriceResolverInterface::class)->forDisplay($ctx, $this->variantId);
 
-        $this->assertSame('100.00', $quote->base->amount);
-        $this->assertNotSame('price_list', $quote->source['base']['rule'] ?? null);
+        $this->assertSame('100.00', $quote->snapshot()['unit_price']);
+        $this->assertSame('1000.00', $quote->base->amount);
+        $this->assertSame('variant.price', $quote->source['base']['rule'] ?? null);
     }
 
     public function test_below_min_quantity_falls_through_to_variant_price(): void
@@ -90,7 +91,9 @@ class PriceListResolutionWiringTest extends TestCase
 
         $quote = $this->app->make(PriceResolverInterface::class)->forDisplay($ctx, $this->variantId);
 
-        $this->assertSame('100.00', $quote->base->amount);
+        $this->assertSame('100.00', $quote->snapshot()['unit_price']);
+        $this->assertSame('500.00', $quote->base->amount);
+        $this->assertSame('variant.price', $quote->source['base']['rule'] ?? null);
     }
 
     private function seedFixtures(string $overridePrice, int $minQuantity): void
