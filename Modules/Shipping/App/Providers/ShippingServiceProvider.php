@@ -22,6 +22,8 @@ use Modules\Shipping\App\Contracts\FulfillmentAssessmentServiceInterface;
 use Modules\Shipping\App\Contracts\FulfillmentEvidenceEvaluatorInterface;
 use Modules\Shipping\App\Contracts\FulfillmentProjectionInterface;
 use Modules\Shipping\App\Contracts\FulfillmentProjectionRepositoryInterface;
+use Modules\Shipping\App\Contracts\HistoricalDispatchReadInterface;
+use Modules\Shipping\App\Contracts\HistoricalDispatchRepositoryInterface;
 use Modules\Shipping\App\Contracts\PackingManifestRepositoryInterface;
 use Modules\Shipping\App\Contracts\PackingManifestServiceInterface;
 use Modules\Shipping\App\Contracts\ShipmentEvidenceRepositoryInterface;
@@ -33,12 +35,14 @@ use Modules\Shipping\App\Contracts\ShippingZoneServiceInterface;
 use Modules\Shipping\App\Jobs\ReconcileWholeOrderFulfillment;
 use Modules\Shipping\App\Repositories\FulfillmentAssessmentRepository;
 use Modules\Shipping\App\Repositories\FulfillmentProjectionRepository;
+use Modules\Shipping\App\Repositories\HistoricalDispatchRepository;
 use Modules\Shipping\App\Repositories\PackingManifestRepository;
 use Modules\Shipping\App\Repositories\PhysicalHandoffRepository;
 use Modules\Shipping\App\Repositories\ShipmentEvidenceRepository;
 use Modules\Shipping\App\Services\FulfillmentAssessmentService;
 use Modules\Shipping\App\Services\FulfillmentEvidenceEvaluator;
 use Modules\Shipping\App\Services\FulfillmentProjectionService;
+use Modules\Shipping\App\Services\HistoricalDispatchReadService;
 use Modules\Shipping\App\Services\PackingManifestService;
 use Modules\Shipping\App\Services\ShipmentEvidenceService;
 use Modules\Shipping\App\Services\ShipmentService;
@@ -82,6 +86,10 @@ class ShippingServiceProvider extends ServiceProvider
      */
     protected function registerServices(): void
     {
+        $this->app->bind(HistoricalDispatchRepositoryInterface::class,
+            HistoricalDispatchRepository::class);
+        $this->app->bind(HistoricalDispatchReadInterface::class,
+            HistoricalDispatchReadService::class);
         $this->app->bind(PhysicalHandoffReadInterface::class, PhysicalHandoffRepository::class);
         $this->app->bind(FulfillmentProjectionInterface::class,
             FulfillmentProjectionService::class);

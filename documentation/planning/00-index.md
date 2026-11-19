@@ -112,3 +112,5 @@ Phase 14: Hardening & Scale                              (ongoing)
 - Module dependencies → [`dependency-map.md`](../dependency-map.md)
 
 - [Tenant storefront customization and package-controlled features](29-tenant-storefront-feature-controls.md) covers defaults, audience controls, subscription rules and release gates.
+
+- [Recorded order operations: dispatch and cancellations](34-order-operations-performance.md) defines the next reporting implementation, historical evidence rules and release gates. This is planning, not shipped functionality.

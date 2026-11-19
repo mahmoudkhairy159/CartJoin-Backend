@@ -63,3 +63,55 @@ hold repaired without another callback, atomic stock-failure rollback and bounde
 retry/attention. Signed producer tests cover atomic durable-request failure,
 replay generation and context restoration. These do not yet claim real provider,
 mixed-tender COD, customer-dashboard or commercial-pilot acceptance.
+
+
+## Historical dispatch reader for operational reports (in development)
+
+`HistoricalDispatchReadInterface::forOrders(tenantId, orderIds, knowledgeAsOf)`
+accepts at most 200 distinct positive Order-owned IDs. A conflicting resolved
+store returns 404; a central report worker may call with explicit tenant scope.
+The reader returns only operational evidence fields, never tracking identifiers,
+actor identity, private explanations or item/customer details. It changes no
+fulfillment, policy, financial or report state.
+
+Order supplies its immutable forward placement/lifecycle and physical receipt
+port. The result distinguishes recorded whole dispatch, known incomplete recorded
+whole dispatch and unknown source state. A whole SHIPPED receipt with no physical
+occurrence stays a whole-dispatch fact with an unknown clock. Delivery, label
+creation, a single parcel and current mutable status cannot supply that clock.
+Known receipt occurrence remains the original authoritative fact; later conflicting
+observations make coverage uncertain rather than overwriting it.
+
+For an unknown receipt clock, Shipping resolves exactly one immutable SEALED event
+matching original manifest ID/revision, tenant, order, seller and canonical frozen
+item quantities. Its snapshot binds the original parcel/allocation set. Today's
+manifest, refunded quantities, allocations and parcel statuses are never read.
+The existing physical evaluator rechecks original exact coverage, trusted producer
+attribution, chronology and test/live selection using retained evidence observed
+strictly before the exclusive knowledge cutoff. Every physical observation must
+also be no later than its own recording time. Each original required parcel needs
+an explicit DISPATCHED instant, no earlier than placement and no later than the
+original whole-order decision. Later-retained backdated proof may refine a later
+snapshot; later delivery is allowed but cannot manufacture dispatch time.
+
+Packing events' `occurred_at` is stamped by the server producer with `now()` and
+serves as the retained command recording boundary. Carrier/store evidence has a
+separate immutable `recorded_at` boundary. Second-precision SQL timestamps at an
+exact UTC cutoff are excluded, including on SQLite. Reads are bounded to 200
+packing events and 2,000 evidence observations per order; overflow is incomplete
+coverage, never a silently truncated complete result.
+
+`handoff_state` is `present`, `none` or `unknown`. Missing receipts alone do not
+establish absence. `none` requires an explicit retained cancellation check from
+the locked producer that actually checked for physical obligations, with no
+contradicting known evidence. Unsupported source attribution or contradictory
+parcel chronology keeps coverage uncertain. An exact `first_handoff_at` requires
+original bound parcel coverage and explicit dispatch time for every required
+parcel; it is not the whole-order maximum or the earliest available partial clock.
+
+Focused pure-policy and database tests cover frozen-seal reconstruction after
+reopening/refund changes, missing/ambiguous seals, wrong ownership, delivery-only
+and mixed test/live evidence, late backdated observations and exclusive cutoffs,
+post-decision dispatch assertions, invalid attribution/chronology, partial handoff,
+verified cancellation absence, scope, bounded reads and read-only behavior. This
+source implementation is not a live provider or full report release claim.

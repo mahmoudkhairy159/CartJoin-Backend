@@ -7,6 +7,9 @@ namespace Modules\Order\App\Providers;
 use App\Jobs\Tenancy\FanOutTenantsJob;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Database\Eloquent\Relations\Relation;
+use Illuminate\Database\Events\TransactionCommitted;
+use Illuminate\Database\Events\TransactionRolledBack;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\ServiceProvider;
 use Modules\Order\App\Contracts\CartRecoveryPurchaseReadInterface;
 use Modules\Order\App\Contracts\CartRecoveryPurchaseRepositoryInterface;
@@ -16,6 +19,12 @@ use Modules\Order\App\Contracts\FulfillmentPublicationInterface;
 use Modules\Order\App\Contracts\FulfillmentPublicationRepositoryInterface;
 use Modules\Order\App\Contracts\OrderFulfillmentInterface;
 use Modules\Order\App\Contracts\OrderFulfillmentRepositoryInterface;
+use Modules\Order\App\Contracts\OrderOperationsConfirmationReadInterface;
+use Modules\Order\App\Contracts\OrderOperationsPhysicalReceiptReadInterface;
+use Modules\Order\App\Contracts\OrderOperationsPlacementInterface;
+use Modules\Order\App\Contracts\OrderOperationsReadInterface;
+use Modules\Order\App\Contracts\OrderOperationsReadRepositoryInterface;
+use Modules\Order\App\Contracts\OrderOperationsReceiptRepositoryInterface;
 use Modules\Order\App\Contracts\OrderServiceInterface;
 use Modules\Order\App\Contracts\PaidOrderItemBasisInterface;
 use Modules\Order\App\Contracts\PhysicalTestProvenanceReadInterface;
@@ -23,16 +32,25 @@ use Modules\Order\App\Jobs\PublishPendingFulfillmentReceipts;
 use Modules\Order\App\Jobs\RetryOrderSettlements;
 use Modules\Order\App\Models\Order;
 use Modules\Order\App\Models\OrderItem;
+use Modules\Order\App\Models\OrderStatusHistory;
 use Modules\Order\App\Observers\CohortItemOwnerObserver;
 use Modules\Order\App\Observers\CohortOrderIdentityObserver;
+use Modules\Order\App\Observers\OrderOperationsObserver;
 use Modules\Order\App\Repositories\CartRecoveryPurchaseRepository;
 use Modules\Order\App\Repositories\FulfillmentPublicationRepository;
 use Modules\Order\App\Repositories\OrderFulfillmentRepository;
+use Modules\Order\App\Repositories\OrderOperationsReadRepository;
+use Modules\Order\App\Repositories\OrderOperationsReceiptRepository;
 use Modules\Order\App\Services\CartRecoveryPurchaseReadService;
 use Modules\Order\App\Services\CohortPurchaseIdentityReadService;
 use Modules\Order\App\Services\CohortPurchasePlacementService;
 use Modules\Order\App\Services\FulfillmentPublicationService;
 use Modules\Order\App\Services\OrderFulfillmentService;
+use Modules\Order\App\Services\OrderOperationsConfirmationReadService;
+use Modules\Order\App\Services\OrderOperationsPhysicalReceiptReadService;
+use Modules\Order\App\Services\OrderOperationsPlacementService;
+use Modules\Order\App\Services\OrderOperationsProducerContext;
+use Modules\Order\App\Services\OrderOperationsReadService;
 use Modules\Order\App\Services\OrderService;
 use Modules\Order\App\Services\PaidOrderItemBasisService;
 use Modules\Order\App\Services\PhysicalTestProvenanceReadService;
@@ -55,6 +73,12 @@ class OrderServiceProvider extends ServiceProvider
 
     public function boot(): void
     {
+        Order::observe(OrderOperationsObserver::class);
+        OrderStatusHistory::observe(OrderOperationsObserver::class);
+        foreach ([TransactionRolledBack::class, TransactionCommitted::class] as $transactionEvent) {
+            Event::listen($transactionEvent,
+                fn ($event) => app(OrderOperationsProducerContext::class)->leaveTransaction($event->connection->transactionLevel()));
+        }
         Order::observe(CohortOrderIdentityObserver::class);
         OrderItem::observe(CohortItemOwnerObserver::class);
         $this->registerMorphMap();
@@ -75,6 +99,13 @@ class OrderServiceProvider extends ServiceProvider
 
     protected function registerServices(): void
     {
+        $this->app->bind(OrderOperationsReceiptRepositoryInterface::class, OrderOperationsReceiptRepository::class);
+        $this->app->bind(OrderOperationsReadRepositoryInterface::class, OrderOperationsReadRepository::class);
+        $this->app->scoped(OrderOperationsProducerContext::class);
+        $this->app->bind(OrderOperationsPlacementInterface::class, OrderOperationsPlacementService::class);
+        $this->app->bind(OrderOperationsReadInterface::class, OrderOperationsReadService::class);
+        $this->app->bind(OrderOperationsPhysicalReceiptReadInterface::class, OrderOperationsPhysicalReceiptReadService::class);
+        $this->app->bind(OrderOperationsConfirmationReadInterface::class, OrderOperationsConfirmationReadService::class);
         $this->app->bind(CohortPurchasePlacementInterface::class, CohortPurchasePlacementService::class);
         $this->app->bind(CohortPurchaseIdentityReadInterface::class, CohortPurchaseIdentityReadService::class);
         $this->app->bind(PhysicalTestProvenanceReadInterface::class, PhysicalTestProvenanceReadService::class);

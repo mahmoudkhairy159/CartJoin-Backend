@@ -130,7 +130,7 @@ class OrderService extends BaseService implements OrderServiceInterface
             $order->forceFill(['status' => $to])->save();
 
             // Write status history row
-            $order->statusHistory()->create([
+            $historyProducer = fn () => $order->statusHistory()->create([
                 'tenant_id' => $order->tenant_id,
                 'from_status' => $from->value,
                 'to_status' => $to->value,
@@ -139,6 +139,11 @@ class OrderService extends BaseService implements OrderServiceInterface
                 'changed_by_type' => $actor->getMorphClass() ?? get_class($actor),
                 'created_at' => now(),
             ]);
+            if ($to === OrderStatus::CANCELLED) {
+                app(OrderOperationsProducerContext::class)->noHandoff($historyProducer);
+            } else {
+                $historyProducer();
+            }
 
             // Dispatch domain events
             OrderStatusChanged::dispatch($order, $from, $to, $actor, $comment);
@@ -617,7 +622,7 @@ class OrderService extends BaseService implements OrderServiceInterface
                 'status' => OrderStatus::CONFIRMED,
             ])->save();
 
-            $order->statusHistory()->create([
+            app(OrderOperationsProducerContext::class)->system(fn () => $order->statusHistory()->create([
                 'tenant_id' => $order->tenant_id,
                 'from_status' => OrderStatus::PENDING->value,
                 'to_status' => OrderStatus::CONFIRMED->value,
@@ -625,7 +630,7 @@ class OrderService extends BaseService implements OrderServiceInterface
                 'changed_by_id' => null,
                 'changed_by_type' => 'system',
                 'created_at' => now(),
-            ]);
+            ]));
 
             OrderConfirmed::dispatch($order);
         }
@@ -674,7 +679,7 @@ class OrderService extends BaseService implements OrderServiceInterface
                 'payment_status' => PaymentStatus::FAILED,
             ])->save();
 
-            $order->statusHistory()->create([
+            app(OrderOperationsProducerContext::class)->noHandoff(fn () => app(OrderOperationsProducerContext::class)->system(fn () => $order->statusHistory()->create([
                 'tenant_id' => $order->tenant_id,
                 'from_status' => $from->value,
                 'to_status' => OrderStatus::CANCELLED->value,
@@ -682,7 +687,7 @@ class OrderService extends BaseService implements OrderServiceInterface
                 'changed_by_id' => null,
                 'changed_by_type' => 'system',
                 'created_at' => now(),
-            ]);
+            ])));
 
             $this->handleCancellation($order, $reason);
 

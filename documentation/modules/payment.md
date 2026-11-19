@@ -1,5 +1,37 @@
 # Payment Module
 
+## Operational order payment provenance (implementation in progress)
+
+`OrderOperationsPaymentProvenanceReadInterface::forOrders(tenantId, targets,
+knowledgeAsOf)` is a separate internal read port for up to 200 Order-owned frozen
+`{order_id, invoice_id, placement_recorded_at}` targets. It returns `no_capture`, `live`, `test` or
+`unknown`, plus `is_test` and `provenance_known`. It does not require full funding:
+unpaid/COD orders and positive partial captures still belong to operational
+populations. The Order source owns forward placement coverage and vendor scope.
+
+The additive `2026_11_19_070300` migration creates collection-start metadata and
+retains append-only payment observations with independent microsecond recording
+timestamps. Recording time must be strictly before the exclusive knowledge
+cutoff. An
+observed positive capture is sufficient provenance even when its exact financial
+time is missing; no financial latency is inferred. When supplied, its capture
+time must precede the cutoff and must not contradict its recording time.
+Original invoice/order/intent/currency ownership and capture test provenance are
+retained; later group changes make the affected history uncertain only after they
+are observed. Pending or failed test attempts alone do not exclude an order.
+A previously real capture whose test marker is later changed becomes uncertain;
+a retained original test capture remains test evidence after marker removal,
+refund or payment deletion. Legacy refund touches cannot manufacture a capture.
+
+This port never calls the full-settlement cohort reader, mutates payments or
+publishes source IDs to dashboard users. Payment/intent observers journal within
+the producer transaction. Missing schema, unsupported source evidence or bounded
+read overflow is explicitly uncertain. Non-test provenance requires a placement
+recording strictly after Payment collection started. Missing or same-precision ordering remains unknown; later live evidence
+cannot rule out a missing earlier test capture. A retained trusted test capture
+can still establish exclusion. There is no historical backfill and no
+working-database migration implied by this documentation.
+
 ## Retained funding evidence for customer cohorts
 
 `CohortFundingReadInterface::forPurchase(tenantId, invoiceId, orderId, asOf)`

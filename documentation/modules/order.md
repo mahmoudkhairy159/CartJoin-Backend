@@ -1,5 +1,45 @@
 # Order Module
 
+## Recorded operations source (development)
+
+Order now retains forward-only immutable operational placement and lifecycle
+receipts independently of editable status history. Frozen child-order ownership
+includes first-party `vendor_id = NULL`; central customer signup attribution is
+never a commerce scope. Private buyer/group references support source validation
+but are not returned by report ports. Original invoice grouping is acknowledged
+inside issuance using a separate append-only binding; late or legacy bindings
+remain explicitly unproven rather than inventing placement history.
+
+`OrderOperationsReadInterface` exposes bounded placed and first-cancellation
+event cohorts with distinct cursors, a maximum 200 orders per page and vendor
+predicates before limits. Occurrence and independent recording boundaries remain
+separate; knowledge cutoffs are exclusive. Cancellation has no arbitrary 30-day
+expiry. Frozen actor categories require verified ownership; the actual payment
+failure producer alone can establish system initiation. A successful guarded
+cancellation retains its no-handoff check, without exporting actor IDs or private
+comments. Guest-to-customer attribution requires Cart's actual retained claim.
+
+Rollout metadata identifies pre-source windows and legacy scope uncertainty.
+Missing placement, lifecycle, projection or provenance never becomes a zero
+rate. Placement coverage can be complete for a fully retained post-rollout
+window; deadline coverage additionally needs every relevant vendor confirmation
+projected. Optional browsing consent and browsing retention do not govern these
+essential operational receipts.
+
+`OrderOperationsPhysicalReceiptReadInterface` returns only frozen placement,
+known lifecycle, guarded cancellation checks and immutable physical receipts to
+Shipping's historical reader. Unknown physical occurrence stays unknown. Exact
+timestamps are never replaced by recording, delivery or label creation times.
+Payment-owned captured provenance and Order-owned physical test proof are read
+at the same cutoff; an unsuccessful test attempt cannot taint genuine capture.
+Missing feature schema skips source collection during staged development schema
+application; it does not bypass financial issuance. Reports must show unavailable
+coverage until schema and forward evidence exist.
+
+The staff report, media and full release gates remain tracked in
+[planning34](../planning/34-order-operations-performance.md); source interfaces
+alone do not establish a shipped report or live deployment.
+
 ## Cart recovery purchase suppression
 
 `CartRecoveryPurchaseReadInterface::hasAfter(tenantId, userId, observedActionAt)`

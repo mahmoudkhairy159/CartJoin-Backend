@@ -9,6 +9,9 @@ use Modules\Order\App\Contracts\FulfillmentPaymentPolicyInterface;
 use Modules\Order\App\Models\Order;
 use Modules\Payment\App\Contracts\CohortFundingEvidenceInterface;
 use Modules\Payment\App\Contracts\CohortFundingReadInterface;
+use Modules\Payment\App\Contracts\OrderOperationsPaymentEvidenceInterface;
+use Modules\Payment\App\Contracts\OrderOperationsPaymentProvenanceReadInterface;
+use Modules\Payment\App\Contracts\OrderOperationsPaymentRepositoryInterface;
 use Modules\Payment\App\Contracts\PaymentGatewayServiceInterface;
 use Modules\Payment\App\Contracts\PaymentServiceInterface;
 use Modules\Payment\App\Contracts\TestPaymentServiceInterface;
@@ -22,9 +25,13 @@ use Modules\Payment\App\Models\PaymentIntent;
 use Modules\Payment\App\Observers\CohortOrderFundingObserver;
 use Modules\Payment\App\Observers\CohortPaymentIntentObserver;
 use Modules\Payment\App\Observers\CohortPaymentObserver;
+use Modules\Payment\App\Observers\OrderOperationsPaymentIntentObserver;
+use Modules\Payment\App\Observers\OrderOperationsPaymentObserver;
+use Modules\Payment\App\Repositories\OrderOperationsPaymentRepository;
 use Modules\Payment\App\Services\CohortFundingEvidenceService;
 use Modules\Payment\App\Services\CohortFundingReadService;
 use Modules\Payment\App\Services\FulfillmentPaymentPolicy;
+use Modules\Payment\App\Services\OrderOperationsPaymentProvenanceService;
 use Modules\Payment\App\Services\PaymentGatewayService;
 use Modules\Payment\App\Services\PaymentService;
 use Modules\Payment\App\Services\TestPaymentService;
@@ -36,7 +43,9 @@ class PaymentServiceProvider extends ModuleServiceProvider
     {
         parent::boot();
         Payment::observe(CohortPaymentObserver::class);
+        Payment::observe(OrderOperationsPaymentObserver::class);
         PaymentIntent::observe(CohortPaymentIntentObserver::class);
+        PaymentIntent::observe(OrderOperationsPaymentIntentObserver::class);
         Order::observe(CohortOrderFundingObserver::class);
     }
 
@@ -92,6 +101,12 @@ class PaymentServiceProvider extends ModuleServiceProvider
 
     protected function registerServices(): void
     {
+        $this->app->bind(OrderOperationsPaymentRepositoryInterface::class,
+            OrderOperationsPaymentRepository::class);
+        $this->app->bind(OrderOperationsPaymentEvidenceInterface::class,
+            OrderOperationsPaymentProvenanceService::class);
+        $this->app->bind(OrderOperationsPaymentProvenanceReadInterface::class,
+            OrderOperationsPaymentProvenanceService::class);
         $this->app->bind(CohortFundingReadInterface::class, CohortFundingReadService::class);
         $this->app->bind(CohortFundingEvidenceInterface::class, CohortFundingEvidenceService::class);
         // Repositories are concrete classes — Payment follows the rest of

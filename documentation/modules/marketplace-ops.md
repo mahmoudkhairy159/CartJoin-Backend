@@ -1,5 +1,22 @@
 # Marketplace operations
 
+## Immutable period-report commitment source (development)
+
+`OrderOperationsCommitmentReadInterface` supplies bounded accepted-deadline
+cohorts and per-order unmonitored reasons. New service-target creation retains an
+independent immutable commitment observation. Its clock is reconstructed from
+Order's actual retained confirmation and this module's original accepted policy;
+later mutable target edits never rewrite the saved clock. A legacy confirmation
+without the forward receipt remains `no_confirmation_evidence`, not a fabricated
+deadline. First-party orders have no configured vendor dispatch commitment.
+
+Due-date populations are independent of placement dates. Every observation uses
+an exclusive knowledge cutoff, and missing forward projections or unresolved
+legacy ownership make deadline coverage incomplete. A clean list of emitted
+deadlines alone does not prove complete coverage. Fresh fully retained and
+projected source can be complete. Read the operational source and business
+acceptance rules in [planning34](../planning/34-order-operations-performance.md).
+
 **Status: development implementation and focused verification across server, admin, tenant and vendor dashboards. Bilingual client guides/media and producer-owned Product publication review are delivered. Whole-order physical lifecycle is implemented behind its default-off activation gate. Dispatch metrics distinguish actual, unknown and test evidence; wider roadmap gates remain. No live deployment.**
 
 MarketplaceOps owns tenant service-policy versions, vendor acceptance evidence, immutable order-service target snapshots, manual review cases and operational queue projections. Producer modules retain ownership of orders, shipments, compliance files, offers, returns, commissions and payouts. Dependency decisions are in [planning22](../planning/22-marketplace-operations.md).

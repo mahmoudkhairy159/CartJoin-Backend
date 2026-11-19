@@ -21,6 +21,7 @@ use Modules\Invoice\App\Models\InvoiceItem;
 use Modules\Invoice\App\Models\InvoiceSetting;
 use Modules\Invoice\App\Repositories\InvoiceRepository;
 use Modules\Order\App\Contracts\CohortPurchasePlacementInterface;
+use Modules\Order\App\Contracts\OrderOperationsPlacementInterface;
 use Modules\Order\App\Enums\OrderAddressTypeCode;
 use Modules\Order\App\Models\Order;
 use Modules\Order\App\Models\OrderAddress;
@@ -33,6 +34,7 @@ class InvoiceService implements InvoiceServiceInterface
         protected readonly InvoiceRepository $invoiceRepository,
         protected readonly InvoiceNumberGeneratorInterface $numberGenerator,
         protected readonly CohortPurchasePlacementInterface $cohortPlacement,
+        protected readonly OrderOperationsPlacementInterface $operationsPlacement,
     ) {}
 
     /**
@@ -132,6 +134,11 @@ class InvoiceService implements InvoiceServiceInterface
                 $this->transcribeItems($invoice, $order);
                 Order::where('tenant_id', $tenantId)->where('id', $order->id)->update(['invoice_id' => $invoice->id]);
                 $this->cohortPlacement->attachInvoice($tenantId, (int) $order->id, (int) $invoice->id);
+            }
+
+            // Freeze the checkout's original group in the same transaction; bulk linking bypasses Order observers.
+            foreach (array_chunk($orders, 200) as $placementBatch) {
+                $this->operationsPlacement->bindInvoice($tenantId, array_map(fn (Order $order): int => (int) $order->id, $placementBatch), (int) $invoice->id);
             }
 
             InvoiceIssued::dispatch($invoice->fresh(['items', 'orders']));

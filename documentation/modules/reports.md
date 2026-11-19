@@ -219,3 +219,16 @@ The `customer-cohorts` report is a dedicated monthly retained-fact report, separ
 ## Retained shopping funnel — development checkpoint, 19 November 2026
 
 `shopping-funnel` measures new, optionally admitted 24-hour journeys with five ordered stages. It does not repurpose old recommendation counters, infer historical abandonment or count verified humans. Its daily-entry window, queues and dedicated private exports are separate from the monthly cohort definition. See [the report contract, coverage and recovery rules](reports-shopping-funnel.md). Source collection is off by default and requires its own versioned browser choice; this implementation record does not imply live deployment.
+
+
+## Recorded order operations (development checkpoint)
+
+The dedicated `reports/order-operations` snapshot/generation/private-export API separates three populations: all first-party and vendor child orders placed in the selected days; cancellation events occurring in those days; and accepted vendor commitments due in those days. The primary cancellation share is observed at a frozen exclusive UTC cutoff with no30-day truncation. Known open orders stay in the placement denominator. Unknown history suppresses overall rates rather than becoming zero or seller fault.
+
+First-party orders retain dispatch progress, supported latency and cancellation coverage even without a vendor SLA. No first-party clock is invented from shipping ETA. Exact whole-order evidence and source-owned historical refinements remain distinct from labels, partial parcels and mutable current status. Nearest-rank latency summaries declare sample counts; integer microsecond subtraction precedes whole-second flooring. A supported original whole-order receipt is not erased when later refinement coverage is incomplete; overall SLA rates still require complete relevant proof.
+
+See [the complete operational wire and invariants](order-operations-report-wire.md) and [planning34](../planning/34-order-operations-performance.md). Reports consumes bounded Order, Shipping and MarketplaceOps interfaces, never foreign transactional models. Source-only legacy diagnostics are separate for placement, event and due populations. Vendor scope contains only frozen own participation; current workspace approval is checked again for queued work and private downloads. Customer signup origin is never a commerce/report scope.
+
+Generation and export reuse Reports' durable actor/work enums with independent storage and definitions. Work has three attempts, broker-loss repair, fencing and monotonic publication. Duplicate export requests share one actor/scope/snapshot/request-day budget. Exact owned private files expire after24hours, while central cleanup metadata survives owner deletion. `reports.operations_source_is_test` is a trusted server-only default-false producer flag, never a request option. Test failure alone is not captured test provenance. Essential COD operations do not require cash collection.
+
+Focused API/work/schema and real retained-source integration have development tests. Final combined regressions, dashboard/browser/media acceptance, reviewed development schema application and master publication are tracked separately; no live deployment or automatic seller action is implied. Automatic fulfillment remains defaultOFF outside explicitly scoped tests.

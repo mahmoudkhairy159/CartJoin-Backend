@@ -7,6 +7,9 @@ namespace Modules\Reports\App\Providers;
 use App\Jobs\Tenancy\FanOutTenantsJob;
 use Illuminate\Console\Scheduling\Schedule;
 use Modules\Reports\App\Contracts\CohortReportServiceInterface;
+use Modules\Reports\App\Contracts\OrderOperationsAggregateInterface;
+use Modules\Reports\App\Contracts\OrderOperationsReportRepositoryInterface;
+use Modules\Reports\App\Contracts\OrderOperationsReportServiceInterface;
 use Modules\Reports\App\Contracts\ReportServiceInterface;
 use Modules\Reports\App\Contracts\ShoppingFunnelAggregateInterface;
 use Modules\Reports\App\Contracts\ShoppingFunnelReportRepositoryInterface;
@@ -14,13 +17,17 @@ use Modules\Reports\App\Contracts\ShoppingFunnelReportServiceInterface;
 use Modules\Reports\App\Jobs\CleanOldReportSnapshotsJob;
 use Modules\Reports\App\Jobs\GenerateReportsSnapshotsJob;
 use Modules\Reports\App\Jobs\ReconcileCustomerCohortGenerations;
+use Modules\Reports\App\Jobs\ReconcileOrderOperationsWork;
 use Modules\Reports\App\Jobs\ReconcileShoppingFunnelWork;
 use Modules\Reports\App\Repositories\CommerceReportSnapshotRepository;
+use Modules\Reports\App\Repositories\OrderOperationsReportRepository;
 use Modules\Reports\App\Repositories\ShoppingFunnelReportRepository;
 use Modules\Reports\App\Services\CohortReportService;
 use Modules\Reports\App\Services\Generators\CustomerCohortGenerator;
 use Modules\Reports\App\Services\Generators\DatabaseReportGenerator;
+use Modules\Reports\App\Services\Generators\OrderOperationsGenerator;
 use Modules\Reports\App\Services\Generators\ShoppingFunnelGenerator;
+use Modules\Reports\App\Services\OrderOperationsReportService;
 use Modules\Reports\App\Services\ReportService;
 use Modules\Reports\App\Services\ShoppingFunnelReportService;
 use Nwidart\Modules\Support\ModuleServiceProvider;
@@ -62,6 +69,9 @@ class ReportsServiceProvider extends ModuleServiceProvider
         $this->app->bind(ShoppingFunnelAggregateInterface::class, ShoppingFunnelGenerator::class);
         $this->app->bind(ShoppingFunnelReportRepositoryInterface::class, ShoppingFunnelReportRepository::class);
         $this->app->bind(ShoppingFunnelReportServiceInterface::class, ShoppingFunnelReportService::class);
+        $this->app->bind(OrderOperationsReportRepositoryInterface::class, OrderOperationsReportRepository::class);
+        $this->app->bind(OrderOperationsReportServiceInterface::class, OrderOperationsReportService::class);
+        $this->app->bind(OrderOperationsAggregateInterface::class, OrderOperationsGenerator::class);
         $this->app->bind(ReportServiceInterface::class, function ($app): ReportServiceInterface {
             $generators = [];
             foreach (['revenue', 'orders', 'inventory', 'coupons', 'payments', 'shipping', 'products', 'users', 'refunds', 'profit'] as $key) {
@@ -91,5 +101,6 @@ class ReportsServiceProvider extends ModuleServiceProvider
         $schedule->job(new FanOutTenantsJob(CleanOldReportSnapshotsJob::class))->weekly();
         $schedule->job(new ReconcileCustomerCohortGenerations)->everyFiveMinutes();
         $schedule->job(new ReconcileShoppingFunnelWork)->everyFiveMinutes();
+        $schedule->job(new ReconcileOrderOperationsWork)->everyFiveMinutes();
     }
 }

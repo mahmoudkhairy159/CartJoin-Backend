@@ -11,13 +11,19 @@ use Modules\MarketplaceOps\App\Console\ReconcileServiceTargets;
 use Modules\MarketplaceOps\App\Contracts\OperationsQueueRepositoryInterface;
 use Modules\MarketplaceOps\App\Contracts\OperationsRepositoryInterface;
 use Modules\MarketplaceOps\App\Contracts\OperationsServiceInterface;
+use Modules\MarketplaceOps\App\Contracts\OrderOperationsCommitmentReadInterface;
+use Modules\MarketplaceOps\App\Contracts\OrderOperationsCommitmentRepositoryInterface;
 use Modules\MarketplaceOps\App\Contracts\ServiceTargetProjectorInterface;
 use Modules\MarketplaceOps\App\Contracts\ServiceTargetRepositoryInterface;
 use Modules\MarketplaceOps\App\Listeners\QueueOrderTarget;
+use Modules\MarketplaceOps\App\Models\OrderServiceTarget;
+use Modules\MarketplaceOps\App\Observers\OrderOperationsCommitmentObserver;
 use Modules\MarketplaceOps\App\Repositories\OperationsQueueRepository;
 use Modules\MarketplaceOps\App\Repositories\OperationsRepository;
+use Modules\MarketplaceOps\App\Repositories\OrderOperationsCommitmentRepository;
 use Modules\MarketplaceOps\App\Repositories\ServiceTargetRepository;
 use Modules\MarketplaceOps\App\Services\OperationsService;
+use Modules\MarketplaceOps\App\Services\OrderOperationsCommitmentService;
 use Modules\MarketplaceOps\App\Services\ServiceTargetProjector;
 use Modules\MarketplaceOps\App\Services\VendorPublicationRequirements;
 use Modules\Order\App\Events\OrderCancelled;
@@ -29,6 +35,8 @@ final class MarketplaceOpsServiceProvider extends ServiceProvider
 {
     public function register(): void
     {
+        $this->app->bind(OrderOperationsCommitmentRepositoryInterface::class, OrderOperationsCommitmentRepository::class);
+        $this->app->bind(OrderOperationsCommitmentReadInterface::class, OrderOperationsCommitmentService::class);
         $this->app->bind(VendorPublicationRequirementsInterface::class, VendorPublicationRequirements::class);
         $this->app->bind(OperationsServiceInterface::class, OperationsService::class);
         $this->app->bind(OperationsRepositoryInterface::class, OperationsRepository::class);
@@ -42,6 +50,7 @@ final class MarketplaceOpsServiceProvider extends ServiceProvider
 
     public function boot(): void
     {
+        OrderServiceTarget::observe(OrderOperationsCommitmentObserver::class);
         $this->loadMigrationsFrom(module_path('MarketplaceOps', 'Database/migrations'));
         $this->loadTranslationsFrom(module_path('MarketplaceOps', 'lang'), 'marketplaceops');
         foreach (['admin-api', 'tenant-api', 'vendor-api'] as $surface) {
