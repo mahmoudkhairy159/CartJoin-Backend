@@ -19,15 +19,11 @@ use Tests\TestCase;
  *     file-read assertion — the producer-owns-the-interface rule).
  *  2. TaxStage sources its rate through TaxResolverInterface (constructor
  *     injection, mirroring CouponStage's CouponPriceResolverInterface).
- *  3. The exclusive/inclusive tax-mode math is byte-identical to before for
- *     the general-rate path, AND a product with a non-null tax_class_id no
- *     longer throws (the dormant-column defect is closed — the stage never
- *     reads that column).
+ *  3. Exclusive and inclusive tax use the tenant's general rate without
+ *     looking up a product tax class.
  *
- * The resolver is stubbed so the rate that *would* have been found by the
- * old inline query is what the stage receives — isolating the math from the
- * (now-removed) DB query. No DB rows are required; this is a pure stage
- * regression test.
+ * The resolver stub returns the stored percentage as a decimal string.
+ * TaxStage converts it to a fraction before calculating the tax.
  */
 class TaxStageRegressionTest extends TestCase
 {
@@ -83,17 +79,15 @@ class TaxStageRegressionTest extends TestCase
         $this->assertInstanceOf(TaxStage::class, $stage);
     }
 
-    public function test_exclusive_mode_math_is_byte_identical_to_previous_behaviour(): void
+    public function test_exclusive_tax_converts_the_stored_percentage_to_a_fraction(): void
     {
         config(['pricing.tenant_tax_mode' => 'exclusive']);
 
-        // Stub the resolver to return the same rate the old inline query
-        // would have found for the tenant's active row.
         $stub = new class implements TaxResolverInterface
         {
             public function resolveRate(int $tenantId): ?string
             {
-                return '0.1500'; // 15%
+                return '15.0000';
             }
         };
         $stage = new TaxStage($stub);
@@ -103,11 +97,11 @@ class TaxStageRegressionTest extends TestCase
         // exclusive: tax = gross × rate = 100 × 0.15 = 15.00; subtotal = 115.00
         $this->assertSame('15.00', $out->tax->amount);
         $this->assertSame('115.00', $out->subtotal->amount);
-        $this->assertSame('0.1500', $out->source['tax']['rate']);
+        $this->assertSame('0.150000', $out->source['tax']['rate']);
         $this->assertTrue($out->source['tax']['applied']);
     }
 
-    public function test_inclusive_mode_math_is_byte_identical_to_previous_behaviour(): void
+    public function test_inclusive_tax_extracts_tax_using_the_stored_percentage(): void
     {
         config(['pricing.tenant_tax_mode' => 'inclusive']);
 
@@ -115,7 +109,7 @@ class TaxStageRegressionTest extends TestCase
         {
             public function resolveRate(int $tenantId): ?string
             {
-                return '0.1500';
+                return '15.0000';
             }
         };
         $stage = new TaxStage($stub);
@@ -148,28 +142,19 @@ class TaxStageRegressionTest extends TestCase
         $this->assertFalse($out->source['tax']['applied']);
     }
 
-    public function test_non_null_product_tax_class_id_no_longer_throws(): void
+    public function test_general_tax_does_not_read_product_tax_class(): void
     {
-        // The dormant-column defect: previously, any product with a
-        // non-null tax_class_id sent TaxStage down a path that queried a
-        // nonexistent taxes.tax_class_id column and threw a QueryException.
-        // The resolver contract has no class parameter, so the stage cannot
-        // and does not read that column — tax resolution succeeds.
         config(['pricing.tenant_tax_mode' => 'exclusive']);
 
         $stub = new class implements TaxResolverInterface
         {
             public function resolveRate(int $tenantId): ?string
             {
-                return '0.2000';
+                return '20.0000';
             }
         };
         $stage = new TaxStage($stub);
 
-        // The stage is invoked with a quote whose variantId maps to a
-        // product that — in the old code — would have had tax_class_id = 999.
-        // The stage no longer looks up the product at all, so no DB query,
-        // no column read, no error.
         $out = $stage($this->quote('50.00'), $this->context());
 
         $this->assertSame('10.00', $out->tax->amount); // 50 × 0.20
