@@ -31,9 +31,23 @@ isolated production builds pass. Actual browser withdrawal, controlled stop-outa
 reload/retry, private downloads and390px layouts were checked. See [the full
 measurement boundary and acceptance contract](33-retained-shopping-funnel.md).
 
+Recorded order operations are now published at backend `e79f526f` (source
+`f8946a00`), Admin `d2f1780`, Tenant `98ea02d`, Vendor `03441e6` and client docs
+`06c66dc`. Placement cohorts, cancellation-event days and original accepted
+vendor commitments keep separate populations and a fixed knowledge cutoff.
+First-party dispatch is visible without an invented vendor SLA. Unknown timing,
+legacy gaps and test exclusions remain explicit. The wire-boundary regression
+passed 25 tests / 273 assertions; the three production dashboards passed120
+focused tests, types and generated-contract checks. Actual bilingual browser
+acceptance covered private exports, workspace clearing, empty days, cancellations
+more than30days after placement and390px keyboard-scrollable timing tables.
+The guides contain24 actual synthetic-preview screenshots and six captioned
+24-second guided screenshot clips, all played to completion in the browser.
+See [the operational reporting contract and validation](34-order-operations-performance.md).
+
 Client guide media and its rendered playback are tracked separately in
-CartJoin-Client-Docs. The roadmap remains open for period dispatch/cancellation
-KPIs; merchant activation, onboarding drop-off and lifecycle measures; integrated
+CartJoin-Client-Docs. The roadmap remains open for merchant activation,
+onboarding drop-off and lifecycle measures; integrated
 payment/shipping/tracking/refund and HTTP webhook acceptance; owner-deletion export
 cleanup; explicit discovery freshness/opt-out/suspension acceptance; and the final
 cross-dashboard/mobile/accessibility/operational audit. Existing readiness checklists
