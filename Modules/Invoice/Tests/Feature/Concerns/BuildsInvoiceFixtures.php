@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace Modules\Invoice\Tests\Feature\Concerns;
 
+use App\Contracts\Tenancy\TenantContextInterface;
+use App\Enums\Tenancy\Origin;
+use App\Enums\Tenancy\Surface;
 use Modules\Invoice\App\Enums\InvoiceStatus;
 use Modules\Invoice\App\Models\Invoice;
 use Modules\Order\App\Enums\PaymentStatus as OrderPaymentStatus;
@@ -25,13 +28,18 @@ trait BuildsInvoiceFixtures
     {
         $this->tenant = Tenant::factory()->create();
         $this->tenantId = (int) $this->tenant->id;
+        app(TenantContextInterface::class)->initialize(
+            $this->tenant,
+            Surface::CUSTOMER,
+            Origin::UNIT_OF_WORK,
+        );
     }
 
     protected function createPaidOrder(string $grandTotal, ?int $userId = null, ?int $vendorId = null): Order
     {
         return Order::factory()->create([
             'tenant_id' => $this->tenantId,
-            'user_id' => $userId ?? User::factory()->create()->id,
+            'user_id' => $userId ?? User::factory()->create(['tenant_id' => $this->tenantId])->id,
             'vendor_id' => $vendorId,
             'currency_id' => 1,
             'subtotal' => $grandTotal,
