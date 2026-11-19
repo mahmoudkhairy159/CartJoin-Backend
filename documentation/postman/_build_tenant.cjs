@@ -314,17 +314,25 @@ const collection = {
     ], 'Force-scoped to the authenticated tenant. attribute_id must exist in the current tenant. {locale}.label + {locale}.value required per supported locale (en, ar). color_hex nullable (max 7, for color-type attributes). sort_order nullable integer.'),
     folder('Flash Sales (tenant)', [
       item('List Flash Sales', req('GET', 'flash-sales', { query: [['search', '', true], ['status', '', true], ['dateRange', '', true]] })),
+      item('Get Schedule Options', req('GET', 'flash-sales/schedule-options')),
       item('Get Flash Sale', req('GET', 'flash-sales/:id', { v: { id: '1' } })),
-      item('Create Flash Sale', req('POST', 'flash-sales', { body: { name: { en: '', ar: '' }, description: { en: '' }, slug: { en: '' }, starts_at: '', ends_at: '' } })),
-      item('Update Flash Sale', req('PUT', 'flash-sales/:id', { v: { id: '1' }, body: { name: { en: '' }, starts_at: '', ends_at: '' } })),
-      item('Activate Flash Sale', req('POST', 'flash-sales/:id/activate', { v: { id: '1' } })),
+      item('Create Flash Sale Draft', req('POST', 'flash-sales', { body: { en: { name: 'Weekend flash sale' }, ar: { name: 'عرض نهاية الأسبوع' }, starts_at: '', ends_at: '', publish: false, allows_stacking: false, accepts_vendor_proposals: false } })),
+      item('Update Flash Sale', req('PUT', 'flash-sales/:id', { v: { id: '1' }, body: { en: { name: 'Weekend flash sale' }, starts_at: '', ends_at: '', accepts_vendor_proposals: false } })),
+      item('Publish or Schedule Flash Sale', req('POST', 'flash-sales/:id/activate', { v: { id: '1' } })),
       item('End Flash Sale', req('POST', 'flash-sales/:id/end', { v: { id: '1' } })),
       item('Cancel Flash Sale', req('POST', 'flash-sales/:id/cancel', { v: { id: '1' } })),
-      item('Delete Flash Sale', req('DELETE', 'flash-sales/:id', { v: { id: '1' } }))
-    ], 'Force-scoped to the authenticated tenant (404, never 403 cross-tenant). StoreFlashSaleRequest: name (translatable array, required per locale), description/slug translatable arrays (optional), starts_at/ends_at nullable dates (ends > starts), image multipart (jpeg/png/webp, max 5MB). Status transitions via activate/end/cancel are state-machine-guarded (422 on invalid transition). Permissions: flash-sales.{show,create,update,destroy,activate,end,cancel}.'),
+      item('Delete Draft or Archive Flash Sale', req('DELETE', 'flash-sales/:id', { v: { id: '1' } })),
+      item('View Flash Sale Report', req('GET', 'flash-sales/:id/report', { v: { id: '1' } })),
+      item('List Vendor Proposals', req('GET', 'flash-sales/:id/proposals', { v: { id: '1' } })),
+      item('Approve Vendor Proposal', req('POST', 'flash-sales/:id/proposals/:proposalId/approve', { v: { id: '1', proposalId: '1' }, body: { revision: 1 } })),
+      item('Reject Vendor Proposal', req('POST', 'flash-sales/:id/proposals/:proposalId/reject', { v: { id: '1', proposalId: '1' }, body: { revision: 1, reason: 'Please review the proposed quantity.' } }))
+    ], 'Scoped to the authenticated tenant. Create with publish false for a draft. Activate publishes now or schedules the campaign. Proposal decisions accept a specific revision. The report separates held, paid, released, refunded, and historical units.'),
     folder('Flash Sale Products', [
       item('List Flash Sale Products', req('GET', 'flash-sales/:flashSaleId/products', { query: [['search', '', true]], v: { flashSaleId: '1' } })),
-      item('Add Product to Flash Sale', req('POST', 'flash-sales/:flashSaleId/products', { v: { flashSaleId: '1' }, body: { variant_id: '1', sale_price: '0.00', stock_limit: '', is_active: '1' } })),
+      item('Add Product to Flash Sale', req('POST', 'flash-sales/:flashSaleId/products', { v: { flashSaleId: '1' }, body: { variant_id: 1, sale_price: '80.00', stock_limit: 20, per_buyer_limit: 2, is_active: true } })),
+      item('Preview Bulk Flash Sale Products', req('POST', 'flash-sales/:flashSaleId/products/bulk', { v: { flashSaleId: '1' }, body: { preview: true, products: [{ variant_id: 1, sale_price: '80.00', stock_limit: 20 }] } })),
+      item('Apply Bulk Flash Sale Products', req('POST', 'flash-sales/:flashSaleId/products/bulk', { v: { flashSaleId: '1' }, body: { preview: false, products: [{ variant_id: 1, sale_price: '80.00', stock_limit: 20 }] } })),
+      item('Update Flash Sale Product', req('PATCH', 'flash-sales/:flashSaleId/products/:variantId', { v: { flashSaleId: '1', variantId: '1' }, body: { stock_limit: 25 } })),
       item('Remove Product from Flash Sale', req('DELETE', 'flash-sales/:flashSaleId/products/:variantId', { v: { flashSaleId: '1', variantId: '1' } }))
     ], 'Nested under a tenant-owned flash sale (flashSaleId). StoreFlashSaleProductRequest: variant_id (exists in product_variants), sale_price numeric >= 0, stock_limit nullable integer >= 1, is_active ∈ 0|1. Wrong-tenant flash sale → 404.'),
     folder('Banners (tenant)', [

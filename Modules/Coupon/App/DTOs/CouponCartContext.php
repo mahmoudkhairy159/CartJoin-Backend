@@ -32,7 +32,22 @@ final readonly class CouponCartContext
          */
         public bool $hasExistingDiscount = false,
         public ?\DateTimeInterface $evaluatedAt = null,
+        /** @var array<int, array{product_id: int, category_ids: int[], amount: string, shipping: string, allows_merchandise_discount: bool}>|null */
+        public ?array $lines = null,
+        public bool $awaitingShipping = false,
+        public bool $promotionSuppressesCoupon = false,
+        public array $placedOrderIds = [],
     ) {}
+
+    /** @param int[] $orderIds IDs written by the current checkout transaction. */
+    public function withPlacedOrders(array $orderIds): self
+    {
+        return new self(
+            $this->tenantId, $this->userId, $this->subtotal, $this->shippingTotal,
+            $this->productIds, $this->categoryIds, $this->hasExistingDiscount, $this->evaluatedAt,
+            $this->lines, $this->awaitingShipping, $this->promotionSuppressesCoupon, $orderIds,
+        );
+    }
 
     public function evaluatedAt(): \DateTimeInterface
     {

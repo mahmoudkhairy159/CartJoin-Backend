@@ -7,7 +7,14 @@ namespace Modules\FlashSale\Tests\Feature;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Modules\FlashSale\App\Enums\FlashSaleStatus;
 use Modules\FlashSale\App\Models\FlashSale;
+use Modules\FlashSale\App\Models\FlashSaleProduct;
 use Modules\FlashSale\App\Models\FlashSaleTranslation;
+use Modules\Inventory\App\Enums\InventoryLocationType;
+use Modules\Inventory\App\Models\InventoryBalance;
+use Modules\Inventory\App\Models\InventoryLocation;
+use Modules\Product\App\Enums\ProductStatus;
+use Modules\Product\App\Models\Product;
+use Modules\Product\App\Models\ProductVariant;
 use Modules\Tenant\App\Models\Tenant;
 use Tests\TestCase;
 
@@ -54,6 +61,7 @@ class FlashSaleStorefrontTest extends TestCase
             'status' => FlashSaleStatus::ACTIVE->value,
             'starts_at' => now()->subHour()->toDateTimeString(),
             'ends_at' => now()->addHour()->toDateTimeString(),
+            'published_at' => now()->subDay(),
         ]);
 
         FlashSaleTranslation::create([
@@ -105,6 +113,66 @@ class FlashSaleStorefrontTest extends TestCase
         $this->assertFalse($ids->contains(
             FlashSale::where('tenant_id', $this->tenantB->id)->first()->id
         ));
+    }
+
+    public function test_published_window_resolves_before_scheduler_and_hides_exactly_at_end(): void
+    {
+        $this->freezeTime();
+        $sale = $this->createActiveFlashSale($this->tenantA->id);
+        $sale->update(['status' => FlashSaleStatus::DRAFT, 'starts_at' => now()->addHour(), 'ends_at' => now()->addHours(2)]);
+        $headers = ['X-Tenant-ID' => (string) $this->tenantA->id];
+
+        $this->getJson('/api/user/v1/flash-sales/upcoming', $headers)
+            ->assertOk()->assertJsonPath('data.data.0.phase', 'scheduled');
+        $this->travelTo($sale->starts_at);
+        $this->getJson('/api/user/v1/flash-sales/active', $headers)
+            ->assertOk()->assertJsonPath('data.data.0.phase', 'active');
+        $this->getJson('/api/user/v1/flash-sales/'.$sale->id, $headers)
+            ->assertOk()->assertJsonPath('data.id', $sale->id);
+        $this->getJson('/api/user/v1/flash-sales/'.$sale->id, ['X-Tenant-ID' => (string) $this->tenantB->id])
+            ->assertNotFound();
+        $this->travelTo($sale->ends_at);
+        $this->getJson('/api/user/v1/flash-sales/'.$sale->slug, $headers)->assertNotFound();
+    }
+
+    public function test_public_capped_offer_is_discoverable_without_auth_and_stops_when_exhausted(): void
+    {
+        $tenantId = (int) $this->tenantA->id;
+        $product = Product::factory()->create([
+            'tenant_id' => $tenantId, 'status' => ProductStatus::ACTIVE, 'published_at' => now()->subHour(),
+        ]);
+        $variant = ProductVariant::create([
+            'tenant_id' => $tenantId, 'product_id' => $product->id, 'sku' => 'FLASH-AVAILABLE', 'price' => '100.00', 'is_active' => 1,
+        ]);
+        $location = InventoryLocation::create([
+            'tenant_id' => $tenantId, 'code' => 'FLASH-LOCATION', 'type' => InventoryLocationType::WAREHOUSE, 'is_active' => 1,
+        ]);
+        InventoryBalance::create([
+            'tenant_id' => $tenantId, 'variant_id' => $variant->id, 'location_id' => $location->id, 'on_hand' => 5, 'reserved' => 0,
+        ]);
+
+        $sale = $this->createActiveFlashSale($tenantId);
+        $enrollment = FlashSaleProduct::create([
+            'flash_sale_id' => $sale->id, 'tenant_id' => $tenantId, 'variant_id' => $variant->id,
+            'sale_price' => '50.00', 'stock_limit' => 2, 'per_buyer_limit' => 1,
+        ]);
+        $headers = ['X-Tenant-ID' => (string) $tenantId];
+        $path = '/api/user/v1/flash-sales/'.$sale->slug;
+        $pdp = '/api/user/v1/storefront/products/'.$product->slug;
+        $this->getJson($path, $headers)->assertOk()
+            ->assertJsonPath('data.products.0.product_id', $product->id)
+            ->assertJsonPath('data.products.0.sale_price', '50.00')
+            ->assertJsonPath('data.products.0.availability', 'available');
+        $this->getJson($pdp, $headers)->assertOk()
+            ->assertJsonPath('data.product.variants.0.flash_sale.sale_price', '50.00');
+
+        $enrollment->update(['sold_count' => 2]);
+        $this->getJson($path, $headers)->assertOk()
+            ->assertJsonPath('data.products.0.sale_price', null)
+            ->assertJsonPath('data.products.0.remaining_stock', 0)
+            ->assertJsonPath('data.products.0.availability', 'sold_out');
+        $this->getJson($pdp, $headers)->assertOk()
+            ->assertJsonPath('data.product.variants.0.flash_sale', null);
     }
 
     // ─── Invalid X-Tenant-ID → 404 ─────────────────────────────────────

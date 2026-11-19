@@ -5960,6 +5960,29 @@
           }
         },
         {
+          "name": "Get Schedule Options",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{tenantUrl}}/v1/flash-sales/schedule-options",
+              "host": [
+                "{{tenantUrl}}"
+              ],
+              "path": [
+                "v1",
+                "flash-sales",
+                "schedule-options"
+              ]
+            }
+          }
+        },
+        {
           "name": "Get Flash Sale",
           "request": {
             "method": "GET",
@@ -5989,7 +6012,7 @@
           }
         },
         {
-          "name": "Create Flash Sale",
+          "name": "Create Flash Sale Draft",
           "request": {
             "method": "POST",
             "header": [
@@ -6004,7 +6027,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"name\": {\n    \"en\": \"\",\n    \"ar\": \"\"\n  },\n  \"description\": {\n    \"en\": \"\"\n  },\n  \"slug\": {\n    \"en\": \"\"\n  },\n  \"starts_at\": \"\",\n  \"ends_at\": \"\"\n}",
+              "raw": "{\n  \"en\": {\n    \"name\": \"Weekend flash sale\"\n  },\n  \"ar\": {\n    \"name\": \"عرض نهاية الأسبوع\"\n  },\n  \"starts_at\": \"\",\n  \"ends_at\": \"\",\n  \"publish\": false,\n  \"allows_stacking\": false,\n  \"accepts_vendor_proposals\": false\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -6039,7 +6062,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"name\": {\n    \"en\": \"\"\n  },\n  \"starts_at\": \"\",\n  \"ends_at\": \"\"\n}",
+              "raw": "{\n  \"en\": {\n    \"name\": \"Weekend flash sale\"\n  },\n  \"starts_at\": \"\",\n  \"ends_at\": \"\",\n  \"accepts_vendor_proposals\": false\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -6066,7 +6089,7 @@
           }
         },
         {
-          "name": "Activate Flash Sale",
+          "name": "Publish or Schedule Flash Sale",
           "request": {
             "method": "POST",
             "header": [
@@ -6156,7 +6179,7 @@
           }
         },
         {
-          "name": "Delete Flash Sale",
+          "name": "Delete Draft or Archive Flash Sale",
           "request": {
             "method": "DELETE",
             "header": [
@@ -6183,9 +6206,167 @@
               ]
             }
           }
+        },
+        {
+          "name": "View Flash Sale Report",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{tenantUrl}}/v1/flash-sales/:id/report",
+              "host": [
+                "{{tenantUrl}}"
+              ],
+              "path": [
+                "v1",
+                "flash-sales",
+                ":id",
+                "report"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "1"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "List Vendor Proposals",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{tenantUrl}}/v1/flash-sales/:id/proposals",
+              "host": [
+                "{{tenantUrl}}"
+              ],
+              "path": [
+                "v1",
+                "flash-sales",
+                ":id",
+                "proposals"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "1"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Approve Vendor Proposal",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"revision\": 1\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{tenantUrl}}/v1/flash-sales/:id/proposals/:proposalId/approve",
+              "host": [
+                "{{tenantUrl}}"
+              ],
+              "path": [
+                "v1",
+                "flash-sales",
+                ":id",
+                "proposals",
+                ":proposalId",
+                "approve"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "1"
+                },
+                {
+                  "key": "proposalId",
+                  "value": "1"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Reject Vendor Proposal",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"revision\": 1,\n  \"reason\": \"Please review the proposed quantity.\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{tenantUrl}}/v1/flash-sales/:id/proposals/:proposalId/reject",
+              "host": [
+                "{{tenantUrl}}"
+              ],
+              "path": [
+                "v1",
+                "flash-sales",
+                ":id",
+                "proposals",
+                ":proposalId",
+                "reject"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "1"
+                },
+                {
+                  "key": "proposalId",
+                  "value": "1"
+                }
+              ]
+            }
+          }
         }
       ],
-      "description": "Force-scoped to the authenticated tenant (404, never 403 cross-tenant). StoreFlashSaleRequest: name (translatable array, required per locale), description/slug translatable arrays (optional), starts_at/ends_at nullable dates (ends > starts), image multipart (jpeg/png/webp, max 5MB). Status transitions via activate/end/cancel are state-machine-guarded (422 on invalid transition). Permissions: flash-sales.{show,create,update,destroy,activate,end,cancel}."
+      "description": "Scoped to the authenticated tenant. Create with publish false for a draft. Activate publishes now or schedules the campaign. Proposal decisions accept a specific revision. The report separates held, paid, released, refunded, and historical units."
     },
     {
       "name": "Flash Sale Products",
@@ -6243,7 +6424,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"variant_id\": \"1\",\n  \"sale_price\": \"0.00\",\n  \"stock_limit\": \"\",\n  \"is_active\": \"1\"\n}",
+              "raw": "{\n  \"variant_id\": 1,\n  \"sale_price\": \"80.00\",\n  \"stock_limit\": 20,\n  \"per_buyer_limit\": 2,\n  \"is_active\": true\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -6264,6 +6445,142 @@
               "variable": [
                 {
                   "key": "flashSaleId",
+                  "value": "1"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Preview Bulk Flash Sale Products",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"preview\": true,\n  \"products\": [\n    {\n      \"variant_id\": 1,\n      \"sale_price\": \"80.00\",\n      \"stock_limit\": 20\n    }\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{tenantUrl}}/v1/flash-sales/:flashSaleId/products/bulk",
+              "host": [
+                "{{tenantUrl}}"
+              ],
+              "path": [
+                "v1",
+                "flash-sales",
+                ":flashSaleId",
+                "products",
+                "bulk"
+              ],
+              "variable": [
+                {
+                  "key": "flashSaleId",
+                  "value": "1"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Apply Bulk Flash Sale Products",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"preview\": false,\n  \"products\": [\n    {\n      \"variant_id\": 1,\n      \"sale_price\": \"80.00\",\n      \"stock_limit\": 20\n    }\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{tenantUrl}}/v1/flash-sales/:flashSaleId/products/bulk",
+              "host": [
+                "{{tenantUrl}}"
+              ],
+              "path": [
+                "v1",
+                "flash-sales",
+                ":flashSaleId",
+                "products",
+                "bulk"
+              ],
+              "variable": [
+                {
+                  "key": "flashSaleId",
+                  "value": "1"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Update Flash Sale Product",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"stock_limit\": 25\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{tenantUrl}}/v1/flash-sales/:flashSaleId/products/:variantId",
+              "host": [
+                "{{tenantUrl}}"
+              ],
+              "path": [
+                "v1",
+                "flash-sales",
+                ":flashSaleId",
+                "products",
+                ":variantId"
+              ],
+              "variable": [
+                {
+                  "key": "flashSaleId",
+                  "value": "1"
+                },
+                {
+                  "key": "variantId",
                   "value": "1"
                 }
               ]

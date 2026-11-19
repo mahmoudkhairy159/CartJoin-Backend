@@ -163,6 +163,22 @@ class NotificationService implements NotificationServiceInterface
         ]);
     }
 
+    public function storeFlashSaleInbox(int $tenantId, Model $recipient, int $campaignId, array $translations, string $url): void
+    {
+        $this->repository->create([
+            'tenant_id' => $tenantId,
+            'user_id' => $recipient->getKey(),
+            'user_type' => $recipient::class,
+            'channel' => 'database',
+            'status' => 'sent',
+            'sent_at' => now(),
+            'type' => 'custom',
+            'data' => ['type' => 'flash_sale', 'flash_sale_id' => $campaignId, 'url' => $url],
+            'translations' => $translations,
+            'preferred_locale' => $recipient->preferable_language ?? 'en',
+        ]);
+    }
+
     /**
      * Recipient-scoped inbox listing.
      */

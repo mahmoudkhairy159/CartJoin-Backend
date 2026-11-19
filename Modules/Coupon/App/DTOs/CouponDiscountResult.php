@@ -28,6 +28,7 @@ final readonly class CouponDiscountResult
         public ?string $code,
         public ?CouponType $type,
         public bool $isStackable,
+        public ?array $eligibleLineIds = null,
     ) {}
 
     public static function eligible(
@@ -37,6 +38,7 @@ final readonly class CouponDiscountResult
         string $discountAmount,
         string $shippingDiscountAmount = '0.00',
         bool $isStackable = true,
+        ?array $eligibleLineIds = null,
     ): self {
         return new self(
             eligible: true,
@@ -47,6 +49,7 @@ final readonly class CouponDiscountResult
             code: $code,
             type: $type,
             isStackable: $isStackable,
+            eligibleLineIds: $eligibleLineIds,
         );
     }
 

@@ -77,11 +77,16 @@ class CheckoutController
                 $request->validated(),
             );
         } catch (CheckoutValidationException $e) {
-            return $this->errorResponse(
+            $response = $this->errorResponse(
                 $e->errors,
                 $e->getMessage(),
                 $e->getCode(),
             );
+            if ($e->quote !== null) {
+                $response->setData([...$response->getData(true), 'quote' => $e->quote]);
+            }
+
+            return $response;
         } catch (CheckoutPaymentException $e) {
             // The invoice + orders are committed; only the gateway step
             // failed (no gateway configured, unknown provider, ...). The
@@ -138,6 +143,7 @@ class CheckoutController
             'gateway_reference' => $payment->gatewayReference,
             'is_test' => $payment->isTest,
             'payment_id' => $payment->paymentId,
+            'proof_expires_at' => $payment->proofExpiresAt,
         ];
     }
 }

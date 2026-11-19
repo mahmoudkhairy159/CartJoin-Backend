@@ -178,8 +178,13 @@ const collection = {
       item('Get Variant Price Quote', req('GET', 'products/:variant/price-quote', { v: { variant: '1' }, query: [['quantity', '1', false], ['coupon_code', '', true]] }))
     ], 'Public, tenant-scoped display/cart quote preview for a single variant. Tenant resolved via auth guard OR X-Tenant-ID header for guests. Only quantity and coupon_code are trusted client inputs. Guests (or authenticated users without a coupon) get the display quote (base + price-list + flash sale, no tax/coupon). Authenticated users WITH a coupon_code get the full cart quote (6-stage pipeline incl. tax + coupon). Unpublished / wrong-tenant variant → 404.'),
     folder('Flash Sales (storefront)', [
-      item('Active Flash Sales', req('GET', 'flash-sales/active'))
-    ], 'Storefront read of the tenant\'s currently ACTIVE flash sales (with their discounted variants). Scoped to the authenticated user\'s tenant_id (resolved from auth, never the body). Cross-tenant or inactive access returns 404, never 403.'),
+      item('Active Flash Sales', req('GET', 'flash-sales/active')),
+      item('Upcoming Flash Sales', req('GET', 'flash-sales/upcoming')),
+      item('Read Flash Sale', req('GET', 'flash-sales/:slug', { v: { slug: 'weekend-flash-sale' } })),
+      item('Read Launch Reminder', req('GET', 'flash-sales/:id/reminder', { v: { id: '1' } })),
+      item('Subscribe to Launch Reminder', req('PUT', 'flash-sales/:id/reminder', { v: { id: '1' } })),
+      item('Unsubscribe from Launch Reminder', req('DELETE', 'flash-sales/:id/reminder', { v: { id: '1' } }))
+    ], 'Public campaign reads use the resolved storefront tenant and return the exact offer variant. Launch reminders require an authenticated customer account in that tenant.'),
     folder('Banners (storefront)', [
       item('Banners by Placement', req('GET', 'banners/:placement', { v: { placement: 'homepage_hero' } }))
     ], 'Storefront read of active banners for a single placement on the authenticated tenant. placement is the BannerPlacement machine key (homepage_hero, homepage_promo, category_top, product_page_side, popup, sidebar_sticky). Scoped to the authenticated user\'s tenant_id (resolved from auth, never the body). Returns only banners where is_active=1 and (starts_at/ends_at are null or current time falls within the window).'),

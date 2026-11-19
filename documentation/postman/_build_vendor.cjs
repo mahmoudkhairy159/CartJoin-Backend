@@ -84,6 +84,13 @@ const collection = {
   },
   auth: { type: 'bearer', bearer: [{ key: 'token', value: '{{vendorToken}}', type: 'string' }] },
   item: [
+    folder('Flash Sales (workspace)', [
+      item('List Flash Sales', req('GET', 'flash-sales', { tenantHeader: true })),
+      item('List Own Proposals', req('GET', 'flash-sales/:id/proposals', { tenantHeader: true, v: { id: '1' } })),
+      item('Submit Vendor-Funded Proposal', req('POST', 'flash-sales/:id/proposals', { tenantHeader: true, v: { id: '1' }, body: { variant_id: 1, sale_price: '80.00', stock_limit: 20, per_buyer_limit: 2, max_markdown_per_unit: '20.00', allow_stacking: false } })),
+      item('Withdraw Proposal', req('DELETE', 'flash-sales/:id/proposals/:proposalId', { tenantHeader: true, v: { id: '1', proposalId: '1' } })),
+      item('View Own Flash Sale Report', req('GET', 'flash-sales/:id/report', { tenantHeader: true, v: { id: '1' } }))
+    ], 'Requires an approved vendor workspace. The seller owns both the variant and the proposal. Tenant approval accepts the exact proposal revision.'),
     folder('Auth', [
       item('Login', req('POST', 'auth/login', { body: { identity: '{{vendorEmail}}', password: '{{vendorPassword}}' } })),
       item('Logout', req('POST', 'auth/logout')),

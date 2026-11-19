@@ -25,7 +25,7 @@ class FlashSaleController extends BaseController
         Auth::setDefaultDriver('tenant-api');
 
         $this->middleware('auth:tenant-api');
-        $this->middleware('tenantPermission:flash-sales.show')->only(['index', 'show']);
+        $this->middleware('tenantPermission:flash-sales.show')->only(['index', 'show', 'scheduleOptions']);
         $this->middleware('tenantPermission:flash-sales.create')->only(['store']);
         $this->middleware('tenantPermission:flash-sales.update')->only(['update']);
         $this->middleware('tenantPermission:flash-sales.destroy')->only(['destroy']);
@@ -125,12 +125,17 @@ class FlashSaleController extends BaseController
         return $this->handleIndex($request);
     }
 
+    public function scheduleOptions(): JsonResponse
+    {
+        return $this->successResponse(['timezone' => $this->flashSaleService->scheduleTimezone()]);
+    }
+
     public function store(StoreFlashSaleRequest $request): JsonResponse
     {
         try {
-            $this->flashSaleService->createOne($request->validated());
+            $sale = $this->flashSaleService->createOne($request->validated());
 
-            return $this->messageResponse($this->createdMessage(), true, 201);
+            return $this->successResponse(['id' => (int) $sale->getKey()], $this->createdMessage(), 201);
         } catch (FeatureUnavailableException $e) {
             throw $e;
         } catch (\Exception $e) {
@@ -175,9 +180,10 @@ class FlashSaleController extends BaseController
     {
         try {
             $flashSale = $this->requireTenantOwnership($id);
-            $this->flashSaleService->activate($flashSale);
+            $published = $this->flashSaleService->activate($flashSale);
+            $message = $published->phase() === 'scheduled' ? 'scheduled-successfully' : 'activated-successfully';
 
-            return $this->messageResponse(__('flashsale::app.flash-sales.activated-successfully'), true, 200);
+            return $this->messageResponse(__('flashsale::app.flash-sales.'.$message), true, 200);
         } catch (\Exception $e) {
             return $this->handleNotFoundException($e);
         }

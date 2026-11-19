@@ -368,8 +368,9 @@ const collection = {
     folder('Flash Sales (cross-tenant moderation)', [
       item('List Flash Sales', req('GET', 'flash-sales', { query: [['search', '', true], ['tenantId', '', true], ['status', '', true], ['dateRange', '', true]] })),
       item('Get Flash Sale', req('GET', 'flash-sales/:id', { v: { id: '1' } })),
-      item('Update Flash Sale', req('PUT', 'flash-sales/:id', { v: { id: '1' }, body: { status: '2', name: { en: '', ar: '' }, description: { en: '' }, slug: { en: '' }, starts_at: '', ends_at: '' } }))
-    ], 'Cross-tenant read + status moderation only (no create/destroy on the admin surface). UpdateFlashSaleRequest: status ∈ FlashSaleStatus (1=draft, 2=active, 3=ended, 4=cancelled), starts_at/ends_at nullable dates (ends > starts), name/description/slug are translatable arrays keyed by locale. image is multipart (jpeg/png/webp, max 5MB). Permissions: flash-sales.show, flash-sales.update. Flash sale PRODUCT items have NO admin surface — they are tenant-managed.'),
+      item('Update Flash Sale', req('PUT', 'flash-sales/:id', { v: { id: '1' }, body: { en: { name: '', description: '', slug: '' }, ar: { name: '' }, starts_at: '', ends_at: '' } })),
+      item('Moderate Flash Sale', req('POST', 'flash-sales/:id/moderate', { v: { id: '1' }, body: { action: 'cancel', reason: 'Campaign stopped for review' } }))
+    ], 'Cross-tenant listing and metadata updates use flash-sales.show and flash-sales.update. Stopping a campaign requires flash-sales.moderate and a reason. Existing allocations remain eligible for settlement.'),
     folder('Banners (cross-tenant moderation)', [
       item('List Banners', req('GET', 'banners', { query: [['search', '', true], ['isActive', '', true], ['tenantId', '', true], ['placement', '', true], ['dateRange', '', true]] })),
       item('Get Banner', req('GET', 'banners/:id', { v: { id: '1' } })),

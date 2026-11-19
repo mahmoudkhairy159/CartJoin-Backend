@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Modules\Pricing\App\DTOs;
 
 use Illuminate\Http\Request;
+use Modules\Currency\App\Support\CatalogCurrency;
 
 /**
  * Immutable input to the PriceResolver pipeline. Carries the resolved tenant
@@ -23,6 +24,8 @@ final readonly class PriceContext
         public int $quantity = 1,
         public ?\DateTimeInterface $evaluatedAt = null,
         public string $channel = 'web',
+        public bool $guestBuyer = false,
+        public ?CatalogCurrency $catalogCurrency = null,
     ) {}
 
     /**

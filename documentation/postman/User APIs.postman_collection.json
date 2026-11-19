@@ -2197,9 +2197,151 @@
               ]
             }
           }
+        },
+        {
+          "name": "Upcoming Flash Sales",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{userUrl}}/v1/flash-sales/upcoming",
+              "host": [
+                "{{userUrl}}"
+              ],
+              "path": [
+                "v1",
+                "flash-sales",
+                "upcoming"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Read Flash Sale",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{userUrl}}/v1/flash-sales/:slug",
+              "host": [
+                "{{userUrl}}"
+              ],
+              "path": [
+                "v1",
+                "flash-sales",
+                ":slug"
+              ],
+              "variable": [
+                {
+                  "key": "slug",
+                  "value": "weekend-flash-sale"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Read Launch Reminder",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{userUrl}}/v1/flash-sales/:id/reminder",
+              "host": [
+                "{{userUrl}}"
+              ],
+              "path": [
+                "v1",
+                "flash-sales",
+                ":id",
+                "reminder"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "1"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Subscribe to Launch Reminder",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{userUrl}}/v1/flash-sales/:id/reminder",
+              "host": [
+                "{{userUrl}}"
+              ],
+              "path": [
+                "v1",
+                "flash-sales",
+                ":id",
+                "reminder"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "1"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Unsubscribe from Launch Reminder",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{userUrl}}/v1/flash-sales/:id/reminder",
+              "host": [
+                "{{userUrl}}"
+              ],
+              "path": [
+                "v1",
+                "flash-sales",
+                ":id",
+                "reminder"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "1"
+                }
+              ]
+            }
+          }
         }
       ],
-      "description": "Storefront read of the tenant's currently ACTIVE flash sales (with their discounted variants). Scoped to the authenticated user's tenant_id (resolved from auth, never the body). Cross-tenant or inactive access returns 404, never 403."
+      "description": "Public campaign reads use the resolved storefront tenant and return the exact offer variant. Launch reminders require an authenticated customer account in that tenant."
     },
     {
       "name": "Banners (storefront)",

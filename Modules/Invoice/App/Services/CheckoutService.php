@@ -12,11 +12,15 @@ use Illuminate\Support\Facades\Log;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
 use Modules\BaseModule\App\Services\BaseService;
 use Modules\Cart\App\Contracts\CartMeasurementReadInterface;
+use Modules\Cart\App\Contracts\CartQuoteInterface;
 use Modules\Cart\App\Contracts\CartServiceInterface;
 use Modules\Cart\App\Contracts\ShippingEstimatorInterface;
+use Modules\Cart\App\DTOs\CartQuote;
 use Modules\Cart\App\Models\Cart;
 use Modules\Coupon\App\Contracts\CouponRedemptionServiceInterface;
-use Modules\Coupon\App\DTOs\CouponCartContext;
+use Modules\Coupon\App\Enums\CouponRejectionReason;
+use Modules\FlashSale\App\Contracts\FlashSaleAllocationInterface;
+use Modules\FlashSale\App\Exceptions\FlashSaleCapacityUnavailable;
 use Modules\GiftCard\App\Contracts\GiftCardCheckoutInterface;
 use Modules\GiftCard\App\DTOs\GiftCardApplicationData;
 use Modules\Inventory\App\Contracts\InventoryServiceInterface;
@@ -56,7 +60,7 @@ use Modules\Wallet\App\Support\SourceEventKeyBuilder;
 class CheckoutService extends BaseService implements CheckoutServiceInterface
 {
     /**
-     * Relation graph every returned invoice carries — loaded exactly once
+     * Relation graph every returned invoice carries â€” loaded exactly once
      * per checkout call (no load()+fresh() double round-trip).
      */
     private const INVOICE_GRAPH = ['items', 'orders.items', 'orders.addresses', 'currency'];
@@ -65,6 +69,7 @@ class CheckoutService extends BaseService implements CheckoutServiceInterface
         protected readonly OrderRepository $orderRepository,
         protected readonly OrderItemRepository $orderItemRepository,
         protected readonly CartServiceInterface $cartService,
+        protected readonly CartQuoteInterface $quotes,
         protected readonly InventoryServiceInterface $inventoryService,
         protected readonly OrderGroupingService $orderGroupingService,
         protected readonly Container $container,
@@ -79,9 +84,9 @@ class CheckoutService extends BaseService implements CheckoutServiceInterface
      * Execute the full checkout orchestration.
      *
      * 079-multi-vendor-checkout: checkout produces N `Order` rows (one per
-     * vendor group — a single-vendor cart produces exactly 1, the N=1 case
+     * vendor group â€” a single-vendor cart produces exactly 1, the N=1 case
      * of the same model) under one umbrella `Invoice`. Steps:
-     *  1. Validate cart (via CartServiceInterface) — expired carts are rejected
+     *  1. Validate cart (via CartServiceInterface) â€” expired carts are rejected
      *  2. Validate addresses
      *  3. Select shipping method (via ShippingEstimatorInterface)
      *  4. Calculate cart-wide totals server-side (discard client totals)
@@ -89,10 +94,10 @@ class CheckoutService extends BaseService implements CheckoutServiceInterface
      *  6. Reserve inventory per line and create one immutable Order per
      *     group, with per-group totals allocated so they sum exactly to
      *     the cart-wide totals from step 4 (REQ-079-003/005)
-     *  7. Redeem the cart's coupon once (re-validated; refusal aborts)
-     *  8. Issue the umbrella Invoice for all N orders
-     *  9. Clear the cart (lines, coupon, totals) — still inside the transaction
-     * 10. COMMIT, then initiate payment against the invoice (lazy resolve —
+     *  7. Issue the umbrella Invoice for all N orders
+     *  8. Reserve the quoted coupon against the first child order; refusal aborts
+     *  9. Clear the cart (lines, coupon, totals) â€” still inside the transaction
+     * 10. COMMIT, then initiate payment against the invoice (lazy resolve â€”
      *     the gateway HTTP call never runs while row locks are held)
      * 11. Return a CheckoutResult (invoice + created flag + payment result)
      *
@@ -104,9 +109,9 @@ class CheckoutService extends BaseService implements CheckoutServiceInterface
      * Wallet / GiftCard / Loyalty tenders are cart-level authorisations that
      * checkout freezes into **per-order legs** (see attachTenders()): each
      * order receives a share proportional to its own payable remainder, with
-     * an exact-sum guarantee, so that every downstream per-order path —
+     * an exact-sum guarantee, so that every downstream per-order path â€”
      * capture/consume on confirmation, release on cancel/fail, refund
-     * restoration, commission and settlement off `external_payment_due` —
+     * restoration, commission and settlement off `external_payment_due` â€”
      * is correct for every vendor's order, not just the first one. The
      * loyalty *discount* is likewise allocated per group inside
      * allocateGroupTotals(). A single-vendor checkout (N = 1) attaches each
@@ -124,7 +129,7 @@ class CheckoutService extends BaseService implements CheckoutServiceInterface
             // concurrently with an uncommitted checkout for the same contents.
             DB::table('tenants')->where('id', $tenantId)->lockForUpdate()->first();
             // Idempotency check: lock-for-update lookup (mirrors Cart's
-            // getOrCreate pattern). Lives on Invoice — one checkout key
+            // getOrCreate pattern). Lives on Invoice â€” one checkout key
             // maps to one invoice, which may have N child orders.
             $existingInvoice = Invoice::where('tenant_id', $tenantId)
                 ->where('user_id', $userId)
@@ -159,27 +164,45 @@ class CheckoutService extends BaseService implements CheckoutServiceInterface
 
             // Reload cart items with variant + product + image in one graph
             // (the image feeds the OrderItem snapshot's image_url).
-            $cartItems = $cart->items()->with(['variant.product', 'variant.image'])->get();
+            $cartItems = $cart->items()->with(['variant.product', 'variant.image'])->orderBy('id')->get();
 
             if ($cartItems->isEmpty()) {
                 throw new CheckoutValidationException([], 'Cart is empty.');
             }
 
             $cart->setRelation('items', $cartItems);
+            $prices = $this->quotes->priceLines($cart, $cartItems);
+            $cart->setAttribute('subtotal', $this->quotes->quote($cart, $prices)->shippingBasis());
             $shippingCost = $this->resolveShippingCost($tenantId, $cart, $checkoutData);
 
-            // Step 4: Calculate cart-wide totals server-side — never trust client
-            $cartTotals = $this->calculateTotals($cartItems, $shippingCost, $cart);
-            $cartTotals = $this->applyLoyaltyAdjustment($tenantId, (int) $cart->id, $cartTotals);
+            $quote = $this->quotes->quote($cart, $prices, $shippingCost);
+            if ($quote->coupon !== null && ! $quote->coupon->eligible) {
+                $this->rejectCoupon($quote->coupon->reason ?? CouponRejectionReason::NOT_FOUND);
+            }
+            $changedFlashLines = [];
+            foreach ($cartItems as $item) {
+                $line = $quote->lines[$item->id];
+                $old = $item->flash_sale_product_id === null ? null : (int) $item->flash_sale_product_id;
+                $new = $line['flash_sale_product_id'];
+                if ($old !== $new || ($old !== null && $item->flash_sale_offer !== null
+                    && $item->flash_sale_offer['sale_price'] !== $line['flash_sale']['sale_price'])) {
+                    $changedFlashLines[$item->variant_id] = $line['flash_sale']['reason'] ?? 'campaign_unavailable';
+                }
+            }
+            if ((isset($checkoutData['quote_revision']) && $checkoutData['quote_revision'] !== $quote->revision)
+                || (! isset($checkoutData['quote_revision']) && $changedFlashLines !== [])) {
+                $message = __('invoice::app.checkout.quote-changed');
+                throw new CheckoutValidationException(
+                    array_filter(['quote_revision' => $message, 'flash_sale' => $changedFlashLines]), $message,
+                    quote: $quote->toArray(),
+                );
+            }
+            $cartTotals = $this->applyLoyaltyAdjustment($tenantId, (int) $cart->id, $quote->totals);
 
             // Step 5: Group cart items by vendor (REQ-079-001)
             $groups = $this->orderGroupingService->groupByVendor($cartItems);
 
-            // Step 6: Allocate the cart-wide discount / coupon / shipping /
-            // loyalty buckets across groups so SUM(group totals) === cart
-            // totals exactly (REQ-079-005), while subtotal/tax stay genuinely
-            // independent per-group sums (REQ-079-003).
-            $groupAllocations = $this->allocateGroupTotals($groups, $cartTotals);
+            $groupAllocations = $this->allocateGroupTotals($groups, $quote, $cartTotals['loyalty_adjustment']);
 
             // One tenant lock + one COUNT for all N order numbers.
             $orderNumbers = $this->generateOrderNumbers($tenantId, count($groupAllocations));
@@ -206,6 +229,7 @@ class CheckoutService extends BaseService implements CheckoutServiceInterface
                     $groupTotals,
                     $checkoutData,
                     $vendorId,
+                    $quote,
                 );
                 $measurementChildren[] = ['order_id' => (int) $orders[array_key_last($orders)]->id, 'vendor_id' => $vendorId];
                 $index++;
@@ -215,14 +239,9 @@ class CheckoutService extends BaseService implements CheckoutServiceInterface
             // Loyalty authorisations into per-order legs across ALL orders.
             $this->attachTenders($tenantId, $userId, $cart, $orders, array_values($groupAllocations), $idempotencyKey);
 
-            // Step 7: redeem the (cart-wide) coupon exactly once, keyed to the
-            // first order. Re-validates eligibility; a refusal aborts the
-            // whole checkout so a stale coupon never discounts an order.
-            $this->redeemCoupon($cart, $cartItems, $cartTotals, $orders[0]);
-
-            // Step 8: issue the umbrella invoice for all N orders together
             $invoiceService = $this->container->make(InvoiceServiceInterface::class);
             $invoice = $invoiceService->issueForOrders($orders, $userId, $idempotencyKey);
+            $this->reserveCoupon($cart, $orders, $quote);
             $this->measurePlacement($measurement, $submission, (int) $invoice->id, $measurementChildren);
 
             // issueForOrders() links orders via a bulk UPDATE; mirror that on
@@ -233,7 +252,7 @@ class CheckoutService extends BaseService implements CheckoutServiceInterface
                 DB::afterCommit(fn () => OrderPlaced::dispatch($order));
             }
 
-            // Step 9: the cart's lines are now immutable order snapshots —
+            // Step 9: the cart's lines are now immutable order snapshots â€”
             // empty it inside the transaction so a rollback restores it.
             $this->cartService->clearAfterCheckout($cart);
 
@@ -253,7 +272,7 @@ class CheckoutService extends BaseService implements CheckoutServiceInterface
             );
         }
 
-        // Step 10: payment runs strictly AFTER the commit — the orders and
+        // Step 10: payment runs strictly AFTER the commit â€” the orders and
         // invoice are durable regardless of what the gateway does next.
         return $this->initiatePayment($invoice, $checkoutData['payment_method'] ?? null);
     }
@@ -358,7 +377,7 @@ class CheckoutService extends BaseService implements CheckoutServiceInterface
             }
         }
 
-        // Billing address is optional — fall back to shipping
+        // Billing address is optional â€” fall back to shipping
         if (! empty($checkoutData['billing_address']) && is_array($checkoutData['billing_address'])) {
             foreach ($required as $field) {
                 if (empty($checkoutData['billing_address'][$field])) {
@@ -402,159 +421,33 @@ class CheckoutService extends BaseService implements CheckoutServiceInterface
     }
 
     /**
-     * Calculate cart-wide totals server-side using bcmath. Never trusts
-     * client-submitted totals.
-     *
-     * `cart_items.tax_amount` and `unit_discount` are PER-UNIT values (see
-     * CartService::recalculate(), which divides the line quote by qty), so
-     * every per-line figure here is multiplied by quantity.
-     *
-     * Two discount buckets are carried separately because they apply at
-     * different points of the formula:
-     *  - `discount_total` (line discounts + coupon) is pre-tax and clamped
-     *    at `subtotal`;
-     *  - `loyalty_adjustment` (filled by applyLoyaltyAdjustment()) is taken
-     *    off the post-tax, post-shipping grand total.
-     *
-     * @return array{subtotal: string, discount_total: string, line_discount_total: string, coupon_discount: string, loyalty_adjustment: string, tax_total: string, shipping_total: string, grand_total: string}
+     * Sum the exact line allocations within each vendor order. Loyalty is a
+     * cart-level adjustment and follows each order's post-coupon payable.
      */
-    protected function calculateTotals($cartItems, string $shippingCost, Cart $cart): array
+    protected function allocateGroupTotals(array $groups, CartQuote $quote, string $loyaltyAdjustment): array
     {
-        $subtotal = '0.00';
-        $lineDiscountTotal = '0.00';
-        $taxTotal = '0.00';
-
-        foreach ($cartItems as $item) {
-            $unitPrice = (string) ($item->unit_price ?? '0.00');
-            $unitDiscount = (string) ($item->unit_discount ?? '0.00');
-            $unitTax = (string) ($item->tax_amount ?? '0.00');
-            $qty = (string) max(1, (int) ($item->quantity ?? 1));
-
-            $subtotal = bcadd($subtotal, bcmul($unitPrice, $qty, 2), 2);
-            $lineDiscountTotal = bcadd($lineDiscountTotal, bcmul($unitDiscount, $qty, 2), 2);
-            $taxTotal = bcadd($taxTotal, bcmul($unitTax, $qty, 2), 2);
-        }
-
-        $subtotal = $this->clampNegative($subtotal);
-        $lineDiscountTotal = $this->clampNegative($lineDiscountTotal);
-
-        // Include coupon discount if present on cart
-        $couponDiscount = $this->clampNegative((string) ($cart->coupon_discount ?? 0));
-        $discountTotal = bcadd($lineDiscountTotal, $couponDiscount, 2);
-
-        // Pre-tax discounts can never exceed the goods subtotal.
-        if (bccomp($discountTotal, $subtotal, 2) > 0) {
-            $discountTotal = $subtotal;
-        }
-        if (bccomp($couponDiscount, $discountTotal, 2) > 0) {
-            $couponDiscount = $discountTotal;
-        }
-
-        $afterDiscount = bcsub($subtotal, $discountTotal, 2);
-        $grandTotal = bcadd($afterDiscount, bcadd($taxTotal, $shippingCost, 2), 2);
-
-        return [
-            'subtotal' => $subtotal,
-            'discount_total' => $discountTotal,
-            'line_discount_total' => $lineDiscountTotal,
-            'coupon_discount' => $couponDiscount,
-            'loyalty_adjustment' => '0.00',
-            'tax_total' => $taxTotal,
-            'shipping_total' => $shippingCost,
-            'grand_total' => $grandTotal,
-        ];
-    }
-
-    /**
-     * 079-multi-vendor-checkout: splits cart-wide totals across N vendor
-     * groups so `SUM(group totals) === cart-wide totals` to the cent
-     * (REQ-079-005), while keeping subtotal/tax genuinely independent per
-     * group (REQ-079-003 — plain per-item sums × quantity, never a
-     * proportional split).
-     *
-     * Allocation order matters:
-     *  1. `discount_total` (line + coupon, pre-tax) proportionally by group
-     *     subtotal, capped at each group's subtotal;
-     *  2. `coupon_discount` proportionally by subtotal, capped at that
-     *     group's discount share (it is a subset of it);
-     *  3. `shipping_total` proportionally by subtotal;
-     *  4. each group's pre-loyalty grand = (subtotal − discount) + tax + shipping;
-     *  5. `loyalty_adjustment` proportionally by pre-loyalty grand, capped
-     *     at that grand so no group ever goes negative;
-     *  6. group grand = pre-loyalty grand − loyalty share, and group
-     *     discount_total = discount share + loyalty share.
-     *
-     * The last group absorbs every rounding remainder; caps redistribute
-     * any overflow to groups with headroom, so the sums are exact.
-     *
-     * @param  array<int|string, Collection>  $groups
-     * @param  array{subtotal: string, discount_total: string, line_discount_total: string, coupon_discount: string, loyalty_adjustment: string, tax_total: string, shipping_total: string, grand_total: string}  $cartTotals
-     *                                                                                                                                                                                                                         `loyalty_adjustment` is the group's share of the cart-wide loyalty
-     *                                                                                                                                                                                                                         value (already folded into `discount_total`); attachTenders() uses it
-     *                                                                                                                                                                                                                         to weight the split of the loyalty *points* reservation so points and
-     *                                                                                                                                                                                                                         value land on the same orders.
-     * @return array<int|string, array{subtotal: string, discount_total: string, coupon_discount: string, tax_total: string, shipping_total: string, grand_total: string, loyalty_adjustment: string}>
-     */
-    protected function allocateGroupTotals(array $groups, array $cartTotals): array
-    {
-        $groupSubtotals = [];
-        $groupTaxes = [];
-        $groupLineDiscounts = [];
-
-        foreach ($groups as $key => $items) {
-            $subtotal = '0.00';
-            $tax = '0.00';
-            $lineDiscount = '0.00';
-
-            foreach ($items as $item) {
-                $qty = (string) max(1, (int) ($item->quantity ?? 1));
-                $subtotal = bcadd($subtotal, bcmul((string) ($item->unit_price ?? '0.00'), $qty, 2), 2);
-                $tax = bcadd($tax, bcmul((string) ($item->tax_amount ?? '0.00'), $qty, 2), 2);
-                $lineDiscount = bcadd($lineDiscount, bcmul((string) ($item->unit_discount ?? '0.00'), $qty, 2), 2);
-            }
-
-            $groupSubtotals[$key] = $subtotal;
-            $groupTaxes[$key] = $tax;
-            // Line-level (flash sale / price list) discounts belong to the
-            // vendor whose lines carry them — never split proportionally,
-            // or vendor A's promotion would land on vendor B's order.
-            $groupLineDiscounts[$key] = bccomp($lineDiscount, $subtotal, 2) > 0 ? $subtotal : $lineDiscount;
-        }
-
-        // Only the cart-wide coupon is proportional (by subtotal), capped at
-        // each group's remaining discountable subtotal.
-        $couponCaps = [];
-        foreach ($groupSubtotals as $key => $subtotal) {
-            $couponCaps[$key] = $this->clampNegative(bcsub($subtotal, $groupLineDiscounts[$key], 2));
-        }
-        $couponShares = $this->allocateProportionally($groupSubtotals, $cartTotals['coupon_discount'], $couponCaps);
-
-        $discountShares = [];
-        foreach ($groupSubtotals as $key => $subtotal) {
-            $discountShares[$key] = bcadd($groupLineDiscounts[$key], $couponShares[$key], 2);
-        }
-
-        $shippingShares = $this->allocateProportionally($groupSubtotals, $cartTotals['shipping_total']);
-
+        $result = [];
         $preLoyaltyGrands = [];
         foreach ($groups as $key => $items) {
-            $afterDiscount = $this->clampNegative(bcsub($groupSubtotals[$key], $discountShares[$key], 2));
-            $preLoyaltyGrands[$key] = bcadd($afterDiscount, bcadd($groupTaxes[$key], $shippingShares[$key], 2), 2);
+            $totals = array_fill_keys([
+                'subtotal', 'discount_total', 'coupon_discount', 'coupon_shipping_discount',
+                'tax_total', 'shipping_total', 'grand_total',
+            ], '0.00');
+            foreach ($items as $item) {
+                $line = $quote->lines[$item->id];
+                foreach ($totals as $field => $amount) {
+                    $totals[$field] = bcadd($amount, $line[$field], 2);
+                }
+            }
+
+            $result[$key] = $totals;
+            $preLoyaltyGrands[$key] = $totals['grand_total'];
         }
 
-        $loyaltyShares = $this->allocateProportionally($preLoyaltyGrands, $cartTotals['loyalty_adjustment'], $preLoyaltyGrands);
-
-        $result = [];
-        foreach ($groups as $key => $items) {
-            $result[$key] = [
-                'subtotal' => $groupSubtotals[$key],
-                'discount_total' => bcadd($discountShares[$key], $loyaltyShares[$key], 2),
-                'coupon_discount' => $couponShares[$key],
-                'tax_total' => $groupTaxes[$key],
-                'shipping_total' => $shippingShares[$key],
-                'grand_total' => $this->clampNegative(bcsub($preLoyaltyGrands[$key], $loyaltyShares[$key], 2)),
-                'loyalty_adjustment' => $loyaltyShares[$key],
-            ];
+        foreach ($this->allocateProportionally($preLoyaltyGrands, $loyaltyAdjustment, $preLoyaltyGrands) as $key => $loyalty) {
+            $result[$key]['loyalty_adjustment'] = $loyalty;
+            $result[$key]['discount_total'] = bcadd($result[$key]['discount_total'], $loyalty, 2);
+            $result[$key]['grand_total'] = bcsub($result[$key]['grand_total'], $loyalty, 2);
         }
 
         return $result;
@@ -589,10 +482,10 @@ class CheckoutService extends BaseService implements CheckoutServiceInterface
             if ($isLast) {
                 $share = $this->clampNegative(bcsub($total, $runningTotal, 2));
             } elseif (bccomp($weightSum, '0.00', 2) === 0) {
-                // No weight anywhere (e.g. every line is free) — split evenly.
+                // No weight anywhere (e.g. every line is free) â€” split evenly.
                 $share = bcdiv($total, (string) count($keys), 2);
             } else {
-                // (total × weight) / sum, truncated at 2dp — never over-allocates.
+                // (total Ã— weight) / sum, truncated at 2dp â€” never over-allocates.
                 $share = bcdiv(bcmul($total, $weights[$key], 4), $weightSum, 2);
             }
 
@@ -605,7 +498,7 @@ class CheckoutService extends BaseService implements CheckoutServiceInterface
         }
 
         // Caps may have left a shortfall (a capped key could not take its
-        // full share) — spread it across keys that still have headroom.
+        // full share) â€” spread it across keys that still have headroom.
         if ($caps !== null) {
             $shortfall = bcsub($total, $runningTotal, 2);
 
@@ -633,7 +526,7 @@ class CheckoutService extends BaseService implements CheckoutServiceInterface
      * order, tax, or gateway totals. The adjustment is capped at the cart's
      * (post-tax, post-shipping) grand total and carried in its own
      * `loyalty_adjustment` bucket so allocateGroupTotals() can split it
-     * across groups by grand total — folding it into the pre-tax
+     * across groups by grand total â€” folding it into the pre-tax
      * `discount_total` would truncate any adjustment larger than a group's
      * subtotal and break SUM(order.grand_total) === cart grand_total.
      */
@@ -670,12 +563,12 @@ class CheckoutService extends BaseService implements CheckoutServiceInterface
      * not the whole cart, and `$totals` is that group's own allocated share
      * (see `allocateGroupTotals()`). `$orderNumber` comes from the batch
      * handed out by `generateOrderNumbers()`. Tender attachment is NOT done
-     * here — the order is created with its full grand total as the payable
+     * here â€” the order is created with its full grand total as the payable
      * and external amounts, and attachTenders() lowers `external_payment_due`
      * once every order exists and the cart-level tenders can be split.
      *
      * `$vendorId` is the group's vendor (NULL for the 'tenant' group) and is
-     * written to `orders.vendor_id` — the order-level ownership snapshot.
+     * written to `orders.vendor_id` â€” the order-level ownership snapshot.
      */
     protected function createOrderWithReservations(
         int $userId,
@@ -686,10 +579,10 @@ class CheckoutService extends BaseService implements CheckoutServiceInterface
         $cartItems,
         array $totals,
         array $checkoutData,
-        ?int $vendorId = null,
+        ?int $vendorId,
+        CartQuote $quote,
     ): Order {
-        $couponId = $cart->coupon_id;
-        $couponCode = $cart->coupon_code;
+        $benefitsFromCoupon = bccomp(bcadd($totals['coupon_discount'], $totals['coupon_shipping_discount'], 2), '0.00', 2) > 0;
 
         // Create the Order row first (needed as referenceable for inventory)
         $order = Order::create([
@@ -705,8 +598,8 @@ class CheckoutService extends BaseService implements CheckoutServiceInterface
             'subtotal' => $totals['subtotal'],
             'discount_total' => $totals['discount_total'],
             'loyalty_discount_total' => $totals['loyalty_adjustment'],
-            'coupon_id' => $couponId,
-            'coupon_code' => $couponCode,
+            'coupon_id' => $benefitsFromCoupon ? $quote->coupon?->couponId : null,
+            'coupon_code' => $benefitsFromCoupon ? $quote->coupon?->code : null,
             'coupon_discount' => $totals['coupon_discount'],
             'tax_total' => $totals['tax_total'],
             'shipping_total' => $totals['shipping_total'],
@@ -721,9 +614,8 @@ class CheckoutService extends BaseService implements CheckoutServiceInterface
             'placed_at' => now(),
         ]);
 
-        // Create OrderItem snapshots. tax_amount / unit_discount stay
-        // PER-UNIT here — Invoice and Refund multiply by quantity themselves.
         foreach ($cartItems as $item) {
+            $line = $quote->lines[$item->id];
             $productId = $item->variant?->product_id ?? $item->product_id;
 
             // Immutable vendor-ownership snapshot (AUTH-001): Refund and
@@ -734,7 +626,7 @@ class CheckoutService extends BaseService implements CheckoutServiceInterface
             $lineVendorId = $vendorId
                 ?? $item->variant?->product?->vendor_id;
 
-            // Snapshot image chain: variant image → product primary image →
+            // Snapshot image chain: variant image â†’ product primary image â†’
             // the cart line's own image_url. Without the product fallback
             // every seeded order item froze with a null image.
             $imageUrl = $item->variant?->image?->url
@@ -742,23 +634,41 @@ class CheckoutService extends BaseService implements CheckoutServiceInterface
                 ?? $item->image_url
                 ?? null;
 
-            OrderItem::create([
+            $orderItem = OrderItem::create([
                 'order_id' => $order->id,
                 'tenant_id' => $tenantId,
-                'flash_sale_product_id' => $item->flash_sale_product_id,
+                'flash_sale_product_id' => $line['flash_sale_product_id'],
                 'variant_id' => $item->variant_id,
                 'product_id' => $productId,
                 'vendor_id' => $lineVendorId,
                 'product_name' => $item->variant?->product?->name ?? $item->product_name ?? '',
                 'variant_name' => $item->variant?->name ?? '',
                 'sku' => $item->variant?->sku ?? $item->sku ?? '',
-                'unit_price' => (string) ($item->unit_price ?? '0.00'),
-                'unit_discount' => (string) ($item->unit_discount ?? '0.00'),
-                'tax_amount' => (string) ($item->tax_amount ?? '0.00'),
+                'unit_price' => $line['unit_price'],
+                'unit_discount' => $line['unit_discount'],
+                'tax_amount' => $line['unit_tax'],
+                'checkout_price_snapshot' => [
+                    'base' => $line['subtotal'],
+                    'discount' => $line['line_discount_total'],
+                    'tax' => $line['tax_total'],
+                    'coupon' => $line['coupon_discount'],
+                ],
                 'quantity' => (int) ($item->quantity ?? 1),
-                'line_total' => (string) ($item->line_total ?? '0.00'),
+                'line_total' => $line['paid_goods'],
                 'image_url' => $imageUrl,
             ]);
+            if ($line['flash_sale_product_id'] !== null) {
+                try {
+                    $this->container->make(FlashSaleAllocationInterface::class)->reserve(
+                        $tenantId, (int) $order->id, (int) $orderItem->id, $line['flash_sale_product_id'],
+                        (int) $item->variant_id, $userId, $line['quantity'], (int) $order->currency_id,
+                        $line['flash_sale_base_price'], $line['flash_discount'], now(),
+                    );
+                } catch (FlashSaleCapacityUnavailable $error) {
+                    $message = __('invoice::app.checkout.quote-changed');
+                    throw new CheckoutValidationException(['quote_revision' => $message, 'flash_sale' => [$error->variantId => $error->reason]], $message, 422, $error);
+                }
+            }
         }
 
         // Create OrderAddress snapshots
@@ -769,12 +679,12 @@ class CheckoutService extends BaseService implements CheckoutServiceInterface
         $this->createAddressSnapshot($order, $tenantId, 'billing', $billingAddress);
 
         // Reserve inventory per line (inside same transaction).
-        // reserve() is idempotent on the referenceable — safe for retries.
+        // reserve() is idempotent on the referenceable â€” safe for retries.
         foreach ($cartItems as $item) {
             $this->inventoryService->reserve(
                 (int) $item->variant_id,
                 (int) ($item->quantity ?? 1),
-                $order, // Order is the referenceable — links reservation to this order
+                $order, // Order is the referenceable â€” links reservation to this order
                 $tenantId,
             );
         }
@@ -783,7 +693,7 @@ class CheckoutService extends BaseService implements CheckoutServiceInterface
     }
 
     // ---------------------------------------------------------------------
-    // Tender attachment: cart-level authorisations → per-order legs
+    // Tender attachment: cart-level authorisations â†’ per-order legs
     // ---------------------------------------------------------------------
 
     /**
@@ -792,15 +702,15 @@ class CheckoutService extends BaseService implements CheckoutServiceInterface
      *
      * Waterfall per order (identical to the single-order semantics each
      * producer was built for): `payable_total = grand_total` (the loyalty
-     * *discount* is already inside it) → gift cards reduce it → Wallet
-     * reduces what is left → `external_payment_due` is what the gateway
+     * *discount* is already inside it) â†’ gift cards reduce it â†’ Wallet
+     * reduces what is left â†’ `external_payment_due` is what the gateway
      * charges. Each tender is split across orders proportionally to that
      * order's remaining payable at its step, capped at it, with the exact-sum
      * guarantee of allocateProportionally(), so:
      *
      *  - SUM(order.gift_card_total) == what GiftCard actually reserved,
      *  - SUM(order.wallet_total)   == the cart's Wallet hold (else Wallet
-     *    refuses the split — the same tender-mismatch conflict the single-
+     *    refuses the split â€” the same tender-mismatch conflict the single-
      *    order path raises when a hold has gone stale),
      *  - every order's `external_payment_due` is its true gateway share, so
      *    a vendor's commission/settlement basis is no longer skewed by a
@@ -825,10 +735,10 @@ class CheckoutService extends BaseService implements CheckoutServiceInterface
 
     /**
      * Gift cards: the cart's applications carry one `requested_amount` per
-     * card. Capacity G = min(Σ requested, Σ payable) is allocated across
+     * card. Capacity G = min(Î£ requested, Î£ payable) is allocated across
      * orders by payable share (capped at each order's payable); each order
      * then reserves its share against the cards' *remaining* requested
-     * amounts, in card order, through GiftCard's own per-order reserve() —
+     * amounts, in card order, through GiftCard's own per-order reserve() â€”
      * the producer needs no change. What a card actually yields can be less
      * than planned (stale application, card partly drained elsewhere); the
      * order records what was really reserved, and the shortfall simply
@@ -953,7 +863,7 @@ class CheckoutService extends BaseService implements CheckoutServiceInterface
     /**
      * Wallet: the cart hold is split across orders proportionally to each
      * order's post-gift-card `external_payment_due`, capped at it. If the
-     * hold exceeds what the orders can absorb (it went stale — e.g. a gift
+     * hold exceeds what the orders can absorb (it went stale â€” e.g. a gift
      * card was applied after Wallet was reserved) the legs cannot sum to
      * the hold and Wallet raises the same tender-mismatch conflict the
      * single-order path does; the buyer re-applies Wallet. N = 1 uses the
@@ -1018,99 +928,32 @@ class CheckoutService extends BaseService implements CheckoutServiceInterface
         }
     }
 
-    /**
-     * Redeem the cart's coupon once per checkout (the coupon is cart-wide,
-     * so exactly one `coupon_redemptions` row, keyed to the first order).
-     *
-     * Coupon re-validates the full rulebook against the CURRENT cart before
-     * claiming a usage slot; a refusal (expired, cap hit, no longer
-     * eligible) aborts checkout with the reason so a stale coupon never
-     * silently discounts an order. Degrades to a no-op when the Coupon port
-     * is unbound. Confirmation/release of the pending row is driven by
-     * OrderService::confirmOrder() / handleCancellation().
-     *
-     * @param  Collection  $cartItems
-     */
-    protected function redeemCoupon(Cart $cart, $cartItems, array $cartTotals, Order $firstOrder): void
+    private function reserveCoupon(Cart $cart, array $orders, CartQuote $quote): void
     {
-        $code = trim((string) ($cart->coupon_code ?? ''));
-        if ($code === '' || ! interface_exists(CouponRedemptionServiceInterface::class)) {
+        if ($quote->coupon === null || $quote->couponContext === null) {
             return;
         }
 
-        try {
-            $redemptions = $this->container->make(CouponRedemptionServiceInterface::class);
-        } catch (BindingResolutionException) {
-            // Coupon module disabled — the cart-stamped discount stands.
-            return;
-        }
-
+        $redemptions = $this->container->make(CouponRedemptionServiceInterface::class);
         $result = $redemptions->redeem(
-            $code,
-            $this->buildCouponContext($cart, $cartItems, $cartTotals),
-            (int) $firstOrder->id,
+            (string) $cart->coupon_code,
+            $quote->couponContext->withPlacedOrders(array_map(static fn (Order $order): int => (int) $order->id, $orders)),
+            (int) $orders[0]->id,
         );
-
         if (! $result->redeemed) {
-            $reason = $result->reason?->label() ?? 'Coupon is no longer valid.';
-
-            throw new CheckoutValidationException(
-                ['coupon_code' => $reason, 'reason_code' => $result->reasonCode()],
-                'Coupon "'.$code.'" could not be redeemed: '.$reason,
-            );
+            $this->rejectCoupon($result->reason ?? CouponRejectionReason::NOT_FOUND);
         }
-
-        if (bccomp($result->discountAmount, $cartTotals['coupon_discount'], 2) !== 0) {
-            Log::warning('Coupon discount at redemption differs from the cart-stamped amount.', [
-                'coupon_code' => $code,
-                'cart_id' => $cart->id,
-                'order_id' => $firstOrder->id,
-                'cart_coupon_discount' => $cartTotals['coupon_discount'],
-                'redeemed_discount' => $result->discountAmount,
-            ]);
+        if ((int) $result->redemption?->coupon_id !== $quote->coupon->couponId
+            || bccomp($result->discountAmount, $quote->coupon->totalDiscountAmount(), 2) !== 0) {
+            $message = __('invoice::app.checkout.quote-changed');
+            throw new CheckoutValidationException(['quote_revision' => $message], $message);
         }
     }
 
-    /**
-     * Translate the cart into Coupon's scalar context (constitution
-     * Principle II — no Cart/Order types cross into Coupon).
-     *
-     * @param  Collection  $cartItems
-     */
-    protected function buildCouponContext(Cart $cart, $cartItems, array $cartTotals): CouponCartContext
+    private function rejectCoupon(CouponRejectionReason $reason): never
     {
-        $productIds = $cartItems
-            ->map(fn ($item) => $item->variant?->product_id ?? $item->product_id ?? null)
-            ->filter()
-            ->map(fn ($id) => (int) $id)
-            ->unique()
-            ->values()
-            ->all();
-
-        $categoryIds = [];
-        if ($productIds !== []) {
-            $categoryIds = DB::table('product_category')
-                ->whereIn('product_id', $productIds)
-                ->pluck('category_id')
-                ->map(fn ($id) => (int) $id)
-                ->unique()
-                ->values()
-                ->all();
-        }
-
-        return new CouponCartContext(
-            tenantId: (int) $cart->tenant_id,
-            userId: (int) $cart->user_id,
-            subtotal: $cartTotals['subtotal'],
-            shippingTotal: $cartTotals['shipping_total'],
-            productIds: $productIds,
-            categoryIds: $categoryIds,
-            // Line-level discounts already applied by Pricing (flash sale,
-            // promotion) — excluding the coupon itself, otherwise a
-            // non-stackable coupon would refuse on its own discount.
-            hasExistingDiscount: bccomp($cartTotals['line_discount_total'], '0.00', 2) > 0,
-            evaluatedAt: now(),
-        );
+        $message = $reason->label();
+        throw new CheckoutValidationException(['coupon_code' => $message, 'reason_code' => $reason->value], $message);
     }
 
     /**
@@ -1149,7 +992,7 @@ class CheckoutService extends BaseService implements CheckoutServiceInterface
             // wallet-tender-mismatch after silently changing the amount. A hold
             // larger than the remaining payable means the reservation went stale
             // (e.g. a gift card was applied after Wallet was reserved) and the
-            // customer must re-apply Wallet — surfaced as an honest 409.
+            // customer must re-apply Wallet â€” surfaced as an honest 409.
             $externalAmount = bcsub($eligibleRemainder, $walletAmount, 2);
             $sourceKey = 'order-wallet-attach:'.(int) $order->tenant_id.':'.(int) $order->id;
             $payloadHash = SourceEventKeyBuilder::payloadHash(
@@ -1182,17 +1025,17 @@ class CheckoutService extends BaseService implements CheckoutServiceInterface
     }
 
     /**
-     * Step 10: initiate payment against the umbrella invoice — strictly
+     * Step 10: initiate payment against the umbrella invoice â€” strictly
      * AFTER the checkout transaction committed, so the gateway HTTP call
      * never runs while the tenant / invoice row locks are held and a
      * gateway failure can never roll the orders/invoice back.
      *
-     *  - Port unbound (051 not shipped): degrade — the invoice and its
+     *  - Port unbound (051 not shipped): degrade â€” the invoice and its
      *    orders stay pending and the result flags `paymentUnavailable`
-     *    (controller → 503).
+     *    (controller â†’ 503).
      *  - Port throws (no gateway configured, unknown provider, ...): wrapped
      *    in CheckoutPaymentException carrying the committed invoice
-     *    (controller → 422); the buyer retries via the user pay endpoint.
+     *    (controller â†’ 422); the buyer retries via the user pay endpoint.
      */
     protected function initiatePayment(Invoice $invoice, ?string $paymentMethod): CheckoutResult
     {
@@ -1267,6 +1110,7 @@ class CheckoutService extends BaseService implements CheckoutServiceInterface
             gatewayReference: $payment->provider_transaction_id !== null ? (string) $payment->provider_transaction_id : null,
             isTest: ($metadata['is_test'] ?? false) === true,
             paymentId: (int) $payment->id,
+            proofExpiresAt: $metadata['proof_expires_at'] ?? null,
         );
     }
 
@@ -1300,7 +1144,7 @@ class CheckoutService extends BaseService implements CheckoutServiceInterface
      * The sequence is per-tenant per-month, derived from a COUNT, so the read
      * and the subsequent inserts must be serialized per tenant or two
      * concurrent checkouts both observe the same count and generate the same
-     * number — which the `unique(tenant_id, order_number)` constraint then
+     * number â€” which the `unique(tenant_id, order_number)` constraint then
      * rejects, failing one customer's checkout outright.
      *
      * The lock is taken ONCE per checkout on the **tenant row**, not on the
@@ -1311,7 +1155,7 @@ class CheckoutService extends BaseService implements CheckoutServiceInterface
      * surrounding DB::transaction() releases it on commit/rollback.
      *
      * One sargable COUNT (created_at range, backed by the
-     * (tenant_id, created_at) index — not whereYear/whereMonth, which wrap
+     * (tenant_id, created_at) index â€” not whereYear/whereMonth, which wrap
      * the column in functions and defeat the index) then hands out
      * sequence+1 .. sequence+N to the N vendor groups.
      *

@@ -23,6 +23,9 @@ return [
     // checkout issues one umbrella invoice over N vendor-split orders.
     'checkout' => [
         'shipping-reselect' => 'Select an available shipping method for this address.',
+        'quote-changed' => 'Your checkout total changed. Review the updated total before placing your order.',
+        'flash-payment-expired' => 'The flash sale payment window has expired. Start a new checkout to see current prices.',
+        'flash-payment-pending' => 'Payment is still being processed or reviewed. This order cannot be cancelled yet.',
         'shipping-unavailable' => 'Shipping quotes are temporarily unavailable. Please retry.',
         'success' => 'Order placed successfully.',
         'payment-unavailable' => 'Your order was created, but payment could not be started because no payment method is available right now. Please contact support.',

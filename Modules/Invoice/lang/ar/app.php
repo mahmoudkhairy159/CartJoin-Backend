@@ -23,6 +23,9 @@ return [
     // checkout issues one umbrella invoice over N vendor-split orders.
     'checkout' => [
         'shipping-reselect' => 'اختر طريقة شحن متاحة لهذا العنوان.',
+        'quote-changed' => 'تغيّر إجمالي طلبك. راجع الإجمالي المحدّث قبل إتمام الطلب.',
+        'flash-payment-expired' => 'انتهت مهلة الدفع للاستفادة من العرض لفترة محدودة. ابدأ طلبًا جديدًا للاطلاع على الأسعار الحالية.',
+        'flash-payment-pending' => 'الدفع قيد المعالجة أو المراجعة. لا يمكن إلغاء الطلب الآن.',
         'shipping-unavailable' => 'أسعار الشحن غير متاحة مؤقتًا. يرجى إعادة المحاولة.',
         'success' => 'تم تسجيل طلبك.',
         'payment-unavailable' => 'تم تسجيل طلبك، لكن لا توجد طريقة دفع متاحة حاليًا. تواصل مع الدعم للمساعدة.',

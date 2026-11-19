@@ -19,6 +19,7 @@ class CartItemResource extends JsonResource
             'unit_discount' => (string) $this->unit_discount,
             'tax_amount' => (string) $this->tax_amount,
             'line_total' => (string) $this->line_total,
+            'flash_sale' => $this->flash_sale_offer,
             'is_available' => $this->isAvailable(),
             'issues' => $this->issues(),
             'sku' => $this->whenLoaded('variant', fn () => $this->variant->sku),

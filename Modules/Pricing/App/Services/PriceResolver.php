@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Modules\Pricing\App\Services;
 
-use App\Traits\CacheTrait;
 use Illuminate\Support\Facades\Log;
 use Modules\Pricing\App\Contracts\PriceResolverInterface;
 use Modules\Pricing\App\DTOs\Money;
@@ -24,13 +23,11 @@ use Modules\Tenant\App\Models\Tenant;
  *   forDisplay: stages 1-3 (tenant/vendor validation → base → flash sale)
  *   forCart:    full 6-stage pipeline (adds promotion → coupon → tax)
  *
- * forDisplay is cacheable per tenant/currency/segment/qty; forCart is NEVER
- * cached and never trusts client totals (spec REQ-017-001, research.md R5).
+ * Both paths compute eligibility from current server state. Flash sale time
+ * boundaries and reservations can change between two reads.
  */
 class PriceResolver implements PriceResolverInterface
 {
-    use CacheTrait;
-
     public function __construct(
         protected BasePriceStage $basePriceStage,
         protected FlashSaleStage $flashSaleStage,
@@ -41,18 +38,7 @@ class PriceResolver implements PriceResolverInterface
 
     public function forDisplay(PriceContext $ctx, int $variantId): PriceQuote
     {
-        $key = $this->displayCacheKey($ctx, $variantId);
-        $cached = $this->getCache($key);
-
-        if ($cached !== null) {
-            return $cached;
-        }
-
-        $quote = $this->runDisplay($ctx, $variantId);
-        $ttl = now()->addSeconds((int) config('pricing.display_cache_ttl', 300));
-        $this->setCache($key, $quote, $ttl);
-
-        return $quote;
+        return $this->runDisplay($ctx, $variantId);
     }
 
     public function forCart(PriceContext $ctx, int $variantId): PriceQuote
@@ -152,13 +138,4 @@ class PriceResolver implements PriceResolverInterface
         );
     }
 
-    protected function displayCacheKey(PriceContext $ctx, int $variantId): string
-    {
-        // Feature 074: segment by userId (was always-null userGroupId, which
-        // made every user share the 'guest' cache slot — a cross-segment leak
-        // risk once price-list overrides actually apply).
-        $segment = $ctx->userId ?? 'guest';
-
-        return "price:display:{$ctx->tenantId}:{$variantId}:{$ctx->currency}:{$segment}:{$ctx->quantity}";
-    }
 }

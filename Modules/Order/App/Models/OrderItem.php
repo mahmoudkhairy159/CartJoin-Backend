@@ -39,6 +39,7 @@ class OrderItem extends Model
         'tax_amount',
         'quantity',
         'line_total',
+        'checkout_price_snapshot',
         'image_url',
     ];
 
@@ -48,6 +49,7 @@ class OrderItem extends Model
         'tax_amount' => 'decimal:2',
         'quantity' => 'integer',
         'line_total' => 'decimal:2',
+        'checkout_price_snapshot' => 'array',
     ];
 
     public function modelFilter(): string

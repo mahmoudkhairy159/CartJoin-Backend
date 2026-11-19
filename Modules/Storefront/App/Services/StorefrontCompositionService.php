@@ -10,6 +10,7 @@ use Illuminate\Support\Facades\DB;
 use Modules\Banner\App\Contracts\BannerServiceInterface;
 use Modules\Cms\App\Contracts\ContentBlockServiceInterface;
 use Modules\Currency\App\Support\CatalogCurrency;
+use Modules\FlashSale\App\Contracts\FlashSaleStorefrontInterface;
 use Modules\Inventory\App\Contracts\InventoryServiceInterface;
 use Modules\Inventory\App\Models\InventoryBalance;
 use Modules\Product\App\Contracts\ProductServiceInterface;
@@ -52,6 +53,7 @@ class StorefrontCompositionService implements StorefrontCompositionServiceInterf
         protected SeoStructuredDataServiceInterface $seoStructuredDataService,
         protected ContentBlockServiceInterface $contentBlockService,
         protected InventoryServiceInterface $inventoryService,
+        protected FlashSaleStorefrontInterface $flashSales,
     ) {}
 
     public function home(int $tenantId, string $locale, int $currencyId): array
@@ -65,11 +67,22 @@ class StorefrontCompositionService implements StorefrontCompositionServiceInterf
 
     public function productDetail(string $slug, int $tenantId, string $locale, int $currencyId): array
     {
-        return $this->rememberForTenant(
+        $bundle = $this->rememberForTenant(
             $tenantId,
             StorefrontCacheKeys::product($tenantId, $locale, $currencyId, $slug),
             fn () => CatalogCurrency::resolve($currencyId)->present($this->composeProductDetail($slug, $tenantId)),
         );
+
+        if (isset($bundle['product']['variants'])) {
+            $variantIds = array_column($bundle['product']['variants'], 'id');
+            $offers = $this->flashSales->forVariants($tenantId, $currencyId, $variantIds);
+            foreach ($bundle['product']['variants'] as &$variant) {
+                $variant['flash_sale'] = $offers[$variant['id']] ?? null;
+            }
+            unset($variant);
+        }
+
+        return $bundle;
     }
 
     public function facets(int $tenantId, array $filters, int $currencyId = 0): array

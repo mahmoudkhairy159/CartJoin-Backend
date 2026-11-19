@@ -5,10 +5,15 @@ declare(strict_types=1);
 namespace Modules\FlashSale\App\Services;
 
 use App\Contracts\Tenancy\TenantContextInterface;
-use Exception;
+use Carbon\CarbonImmutable;
+use DateTimeZone;
+use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
+use Modules\AuditLog\App\Contracts\AuditLogServiceInterface;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
 use Modules\BaseModule\App\Services\BaseService;
 use Modules\FlashSale\App\Contracts\FlashSaleServiceInterface;
@@ -16,246 +21,311 @@ use Modules\FlashSale\App\Enums\FlashSaleStatus;
 use Modules\FlashSale\App\Events\FlashSaleEnded;
 use Modules\FlashSale\App\Events\FlashSaleStarted;
 use Modules\FlashSale\App\Models\FlashSale;
+use Modules\FlashSale\App\Models\FlashSaleProposal;
 use Modules\FlashSale\App\Repositories\FlashSaleRepository;
 use Modules\Settings\App\Contracts\FeaturePolicyServiceInterface;
+use Modules\Settings\App\Contracts\TenantSettingServiceInterface;
 
 class FlashSaleService extends BaseService implements FlashSaleServiceInterface
 {
-    public function __construct(
-        private readonly FlashSaleRepository $flashSaleRepository,
-    ) {}
+    public function __construct(private readonly FlashSaleRepository $flashSaleRepository) {}
 
     protected function getRepository(): CustomBaseRepository
     {
         return $this->flashSaleRepository;
     }
 
-    /**
-     * Create a flash sale. Tenant identity is never trusted from the
-     * request body for scoped guards — it is stamped from the
-     * authenticated user (defense-in-depth, matching Brand/Banner pattern).
-     */
     public function createOne(array $data): Model
     {
-        if (! $this->currentGuardIsAdmin()) {
-            $data['tenant_id'] = $this->resolvedTenantId();
+        $tenantId = app(TenantContextInterface::class)->id();
+        abort_if($tenantId === null, 404);
+        $data = $this->scheduleInput($data);
+        $hasWindow = isset($data['starts_at'], $data['ends_at']);
+        $publish = (bool) ($data['publish'] ?? $hasWindow);
+        unset($data['publish'], $data['tenant_id'], $data['status'], $data['published_at'], $data['archived_at']);
+        if ($publish && ! Auth::guard('tenant-api')->user()?->hasPermission('flash-sales.activate')) {
+            throw new AuthorizationException;
         }
-        $tenantId = (int) ($data['tenant_id'] ?? 0);
-        if ($tenantId < 1) {
-            throw new Exception(__('basemodule::app.unauthenticated'));
-        }
+        $this->validateWindow($data['starts_at'] ?? null, $data['ends_at'] ?? null, $publish);
 
-        return DB::transaction(function () use ($data, $tenantId): Model {
+        return DB::transaction(function () use ($data, $tenantId, $publish): Model {
+            $this->lockTenant($tenantId);
             app(FeaturePolicyServiceInterface::class)->assertAvailable($tenantId, 'tenant.flash-sales.create');
+            $data = $this->withSlugs($tenantId, $data);
 
-            return parent::createOne($data);
-        });
+            return parent::createOne($data + [
+                'tenant_id' => $tenantId,
+                'published_at' => $publish ? now() : null,
+            ]);
+        }, 3);
     }
 
-    /**
-     * Update a flash sale. Tenant identity must never change after
-     * creation for scoped guards (anti-takeover). Admin is allowed
-     * to reassign tenant_id (cross-tenant management).
-     */
     public function updateOne(array $data, int $id): bool
     {
-        if (! $this->currentGuardIsAdmin()) {
-            unset($data['tenant_id']);
-        }
-
+        $data = $this->scheduleInput($data);
+        unset($data['tenant_id'], $data['status'], $data['published_at'], $data['archived_at']);
         $sale = $this->findOneById($id);
-        $originalTenantId = (int) $sale->tenant_id;
-        $tenantId = (int) ($data['tenant_id'] ?? $originalTenantId);
 
-        return DB::transaction(function () use ($data, $id, $originalTenantId, $tenantId): bool {
-            DB::table('tenants')->whereIn('id', [$originalTenantId, $tenantId])->orderBy('id')->lockForUpdate()->get();
-            $sale = FlashSale::where('tenant_id', $originalTenantId)->whereKey($id)->lockForUpdate()->firstOrFail();
-            $schedule = ['tenant_id', 'status', 'starts_at', 'ends_at'];
-            $candidate = clone $sale;
-            $candidate->fill(array_intersect_key($data, array_flip($schedule)));
-            if ($this->expandsSchedule($sale, $candidate)) {
-                app(FeaturePolicyServiceInterface::class)->assertAvailable($tenantId, 'tenant.flash-sales.create');
+        return DB::transaction(function () use ($data, $sale, $id): bool {
+            $locked = $this->lockSale($sale);
+            if ($locked->archived_at !== null) {
+                $this->invalidTransition();
             }
 
-            return parent::updateOne($data, $id);
-        });
+            $candidate = clone $locked;
+            $candidate->fill(array_intersect_key($data, array_flip(['starts_at', 'ends_at', 'allows_stacking', 'accepts_vendor_proposals'])));
+            if ($candidate->isDirty(['starts_at', 'ends_at'])) {
+                $this->validateWindow($candidate->starts_at, $candidate->ends_at, $locked->published_at !== null);
+                if (in_array($locked->phase(), ['ended', 'cancelled'], true)) {
+                    $this->invalidTransition();
+                }
+                if ($locked->published_at !== null) {
+                    if ($candidate->starts_at < $locked->starts_at || $candidate->ends_at > $locked->ends_at) {
+                        app(FeaturePolicyServiceInterface::class)->assertAvailable((int) $locked->tenant_id, 'tenant.flash-sales.create');
+                    }
+                    $this->assertNoOverlap($candidate);
+                }
+            }
+
+            if ($candidate->isDirty(['allows_stacking']) && $locked->products()->whereNotNull('vendor_proposal_id')->whereNull('archived_at')->exists()) {
+                throw ValidationException::withMessages(['allows_stacking' => __('flashsale::app.flash-sales.vendor-terms-locked')]);
+            }
+
+            return parent::updateOne($this->withSlugs((int) $locked->tenant_id, $data, $locked), $id);
+        }, 3);
     }
 
-    private function expandsSchedule(FlashSale $sale, FlashSale $candidate): bool
+    public function deleteOne(int $id): bool
     {
-        if (! $candidate->isActive() && (! $candidate->isDraft() || $candidate->starts_at === null)) {
-            return false;
-        }
+        $sale = $this->findOneById($id);
 
-        return $candidate->isDirty(['tenant_id', 'status'])
-            || ($sale->isDraft() && $sale->starts_at === null)
-            || ($sale->starts_at !== null && ($candidate->starts_at === null || $candidate->starts_at->lt($sale->starts_at)))
-            || ($sale->ends_at !== null && ($candidate->ends_at === null || $candidate->ends_at->gt($sale->ends_at)));
+        return DB::transaction(function () use ($sale): bool {
+            $locked = $this->lockSale($sale);
+            if ($locked->isDraft() && $locked->published_at === null
+                && ! $locked->products()->where('sold_count', '>', 0)->exists()
+                && ! FlashSaleProposal::query()->where('tenant_id', $locked->tenant_id)->where('flash_sale_id', $locked->id)->exists()) {
+                return parent::deleteOne((int) $locked->id);
+            }
+            if ($locked->archived_at !== null) {
+                return true;
+            }
+
+            $wasLive = $locked->phase() === 'active';
+            $locked->update(['archived_at' => now()]);
+            if ($wasLive) {
+                $this->eventAfterCommit(new FlashSaleEnded($locked));
+            }
+
+            return true;
+        }, 3);
     }
 
-    /**
-     * Determine whether the active guard is the platform admin (global, unscoped).
-     */
-    protected function currentGuardIsAdmin(): bool
-    {
-        return Auth::getDefaultDriver() === 'admin-api' || Auth::guard('admin-api')->check();
-    }
-
-    /**
-     * Resolve the tenant_id from the authenticated user on a scoped guard.
-     */
-    protected function resolvedTenantId(): ?int
-    {
-        return app(TenantContextInterface::class)->id();
-    }
-
-    /** @throws Exception */
     public function activate(FlashSale $flashSale): FlashSale
     {
-        $events = [];
-
-        $flashSale = DB::transaction(function () use ($flashSale, &$events) {
-            $tenantId = (int) $flashSale->tenant_id;
-            DB::table('tenants')->where('id', $tenantId)->lockForUpdate()->first();
-            $row = FlashSale::where('tenant_id', $tenantId)->whereKey($flashSale->id)->lockForUpdate()->firstOrFail();
-
-            if (! $row->isDraft() || ($row->ends_at !== null && ! $row->ends_at->isFuture())) {
-                throw new Exception(__('flashsale::app.flash-sales.invalid-status-transition'));
+        return DB::transaction(function () use ($flashSale): FlashSale {
+            $row = $this->lockSale($flashSale);
+            if (! $row->isDraft() || $row->archived_at !== null || $row->published_at !== null) {
+                $this->invalidTransition();
             }
 
-            app(FeaturePolicyServiceInterface::class)->assertAvailable($tenantId, 'tenant.flash-sales.create');
-            $row->update(['status' => FlashSaleStatus::ACTIVE]);
-            $events[] = new FlashSaleStarted($row->fresh());
+            $this->validateWindow($row->starts_at, $row->ends_at, true);
+            $this->assertNoOverlap($row);
+            app(FeaturePolicyServiceInterface::class)->assertAvailable((int) $row->tenant_id, 'tenant.flash-sales.create');
+            $at = now();
+            $row->update([
+                'published_at' => $at,
+                'status' => $row->starts_at <= $at ? FlashSaleStatus::ACTIVE : FlashSaleStatus::DRAFT,
+            ]);
+            if ($row->isActive()) {
+                $this->eventAfterCommit(new FlashSaleStarted($row));
+            }
 
-            return $row->fresh();
-        });
-
-        // Dispatch lifecycle events only after commit
-        foreach ($events as $event) {
-            event($event);
-        }
-
-        return $flashSale;
+            return $row;
+        }, 3);
     }
 
-    /** @throws Exception */
     public function end(FlashSale $flashSale): FlashSale
     {
-        $events = [];
-
-        $flashSale = DB::transaction(function () use ($flashSale, &$events) {
-            $row = FlashSale::where('id', $flashSale->id)->lockForUpdate()->first();
-
-            if (! $row->isActive()) {
-                throw new Exception(__('flashsale::app.flash-sales.invalid-status-transition'));
-            }
-
-            $row->update(['status' => FlashSaleStatus::ENDED]);
-            $events[] = new FlashSaleEnded($row->fresh());
-
-            return $row->fresh();
-        });
-
-        foreach ($events as $event) {
-            event($event);
-        }
-
-        return $flashSale;
+        return $this->finish($flashSale, FlashSaleStatus::ENDED);
     }
 
-    /** @throws Exception */
     public function cancel(FlashSale $flashSale): FlashSale
     {
-        $events = [];
+        return $this->finish($flashSale, FlashSaleStatus::CANCELLED);
+    }
 
-        $flashSale = DB::transaction(function () use ($flashSale, &$events) {
-            $row = FlashSale::where('id', $flashSale->id)->lockForUpdate()->first();
+    public function moderate(int $id, string $action, string $reason): FlashSale
+    {
+        $sale = $this->findOneById($id);
 
-            if (! $row->isDraft() && ! $row->isActive()) {
-                throw new Exception(__('flashsale::app.flash-sales.invalid-status-transition'));
-            }
+        return $this->finish(
+            $sale,
+            $action === 'end' ? FlashSaleStatus::ENDED : FlashSaleStatus::CANCELLED,
+            $reason,
+        );
+    }
 
-            $wasActive = $row->isActive();
-            $row->update(['status' => FlashSaleStatus::CANCELLED]);
+    public function scheduleTimezone(): string
+    {
+        $tenantId = app(TenantContextInterface::class)->id();
+        abort_if($tenantId === null, 404);
+        $timezone = app(TenantSettingServiceInterface::class)->findByTenantId($tenantId)?->timezone;
 
-            if ($wasActive) {
-                $events[] = new FlashSaleEnded($row->fresh());
-            }
-
-            return $row->fresh();
-        });
-
-        foreach ($events as $event) {
-            event($event);
-        }
-
-        return $flashSale;
+        return in_array($timezone, DateTimeZone::listIdentifiers(DateTimeZone::ALL_WITH_BC), true) ? $timezone : 'UTC';
     }
 
     public function activateScheduled(): void
     {
-        FlashSale::where('status', FlashSaleStatus::DRAFT)
-            ->whereNotNull('starts_at')
+        FlashSale::query()->published()
+            ->where('status', FlashSaleStatus::DRAFT)
             ->where('starts_at', '<=', now())
-            ->each(function (FlashSale $flashSale) {
-                // Each row gets its own transaction so one contended row
-                // cannot stall the batch. A row already transitioned by a
-                // concurrent manual action is skipped (re-check under lock).
-                try {
-                    $events = [];
-
-                    DB::transaction(function () use ($flashSale, &$events) {
-                        $row = FlashSale::where('tenant_id', $flashSale->tenant_id)->whereKey($flashSale->id)->lockForUpdate()->first();
-                        if ($row === null || ! $row->isDraft() || $row->starts_at === null || $row->starts_at->isFuture()) {
-                            return;
-                        }
-                        if ($row->ends_at !== null && ! $row->ends_at->isFuture()) {
-                            $row->update(['status' => FlashSaleStatus::ENDED]);
-
-                            return;
-                        }
-
-                        $row->update(['status' => FlashSaleStatus::ACTIVE]);
-                        $events[] = new FlashSaleStarted($row->fresh());
-                    });
-
-                    // Dispatch lifecycle events only after commit
-                    foreach ($events as $event) {
-                        event($event);
-                    }
-                } catch (\Throwable $e) {
-                    // Log but continue processing remaining sales.
-                    report($e);
-                }
-            });
+            ->where('ends_at', '>', now())
+            ->eachById(fn (FlashSale $sale) => $this->recordScheduledPhase($sale, FlashSaleStatus::ACTIVE));
     }
 
     public function endExpired(): void
     {
-        FlashSale::where('status', FlashSaleStatus::ACTIVE)
-            ->whereNotNull('ends_at')
+        FlashSale::query()->published()
             ->where('ends_at', '<=', now())
-            ->each(function (FlashSale $flashSale) {
-                try {
-                    $events = [];
+            ->eachById(fn (FlashSale $sale) => $this->recordScheduledPhase($sale, FlashSaleStatus::ENDED));
+    }
 
-                    DB::transaction(function () use ($flashSale, &$events) {
-                        $row = FlashSale::where('id', $flashSale->id)->lockForUpdate()->first();
-
-                        if (! $row->isActive()) {
-                            return; // Already ended/cancelled — skip
-                        }
-
-                        $row->update(['status' => FlashSaleStatus::ENDED]);
-                        $events[] = new FlashSaleEnded($row->fresh());
-                    });
-
-                    foreach ($events as $event) {
-                        event($event);
+    private function recordScheduledPhase(FlashSale $sale, FlashSaleStatus $target): void
+    {
+        try {
+            DB::transaction(function () use ($sale, $target): void {
+                $row = $this->lockSale($sale);
+                $phase = $row->phase();
+                if ($target === FlashSaleStatus::ACTIVE && $row->isDraft() && $phase === 'active') {
+                    $row->update(['status' => $target]);
+                    $this->eventAfterCommit(new FlashSaleStarted($row));
+                } elseif ($target === FlashSaleStatus::ENDED && ($row->isActive() || $row->isDraft()) && $phase === 'ended') {
+                    $wasActive = $row->isActive();
+                    $row->update(['status' => $target]);
+                    if ($wasActive) {
+                        $this->eventAfterCommit(new FlashSaleEnded($row));
                     }
-                } catch (\Throwable $e) {
-                    report($e);
                 }
-            });
+            }, 3);
+        } catch (\Throwable $exception) {
+            report($exception);
+        }
+    }
+
+    private function finish(FlashSale $sale, FlashSaleStatus $target, ?string $reason = null): FlashSale
+    {
+        return DB::transaction(function () use ($sale, $target, $reason): FlashSale {
+            $row = $this->lockSale($sale);
+            $before = $row->phase();
+            $endable = $reason !== null
+                ? in_array($before, ['active', 'scheduled'], true)
+                : $before === 'active';
+            if ($target === FlashSaleStatus::ENDED ? ! $endable : ! in_array($before, ['draft', 'scheduled', 'active'], true)) {
+                $this->invalidTransition();
+            }
+
+            $row->update(['status' => $target]);
+            if ($before === 'active') {
+                $this->eventAfterCommit(new FlashSaleEnded($row));
+            }
+            if ($reason !== null) {
+                $actor = Auth::guard('admin-api')->user();
+                $details = [
+                    'tenant_id' => $row->tenant_id,
+                    'from' => $before,
+                    'to' => $row->phase(),
+                    'reason' => $reason,
+                ];
+                DB::afterCommit(static fn () => app(AuditLogServiceInterface::class)->record('flash_sale.moderated', $row, $details, $actor));
+            }
+
+            return $row;
+        }, 3);
+    }
+
+    private function validateWindow(?\DateTimeInterface $start, ?\DateTimeInterface $end, bool $publish): void
+    {
+        if ($start !== null && $end !== null && $end <= $start) {
+            throw ValidationException::withMessages(['ends_at' => __('validation.after', ['attribute' => 'ends_at', 'date' => 'starts_at'])]);
+        }
+        if ($publish && ($start === null || $end === null || $end <= now())) {
+            throw ValidationException::withMessages(['ends_at' => __('flashsale::app.flash-sales.invalid-window')]);
+        }
+    }
+
+    private function assertNoOverlap(FlashSale $sale): void
+    {
+        $variants = $sale->products()->where('tenant_id', $sale->tenant_id)->where('is_active', 1)
+            ->whereNull('archived_at')->pluck('variant_id')->all();
+        $variant = $this->flashSaleRepository->overlappingVariant($sale, $variants);
+        if ($variant !== null) {
+            throw ValidationException::withMessages(['starts_at' => __('flashsale::app.flash-sales.overlap', ['variant' => $variant])]);
+        }
+    }
+
+    private function scheduleInput(array $data): array
+    {
+        foreach (['starts_at', 'ends_at'] as $field) {
+            if (isset($data[$field])) {
+                $data[$field] = CarbonImmutable::parse($data[$field], 'UTC')->utc();
+            }
+        }
+
+        return $data;
+    }
+
+    private function withSlugs(int $tenantId, array $data, ?FlashSale $sale = null): array
+    {
+        foreach (core()->getSupportedLanguagesKeys() as $locale) {
+            if (! isset($data[$locale])) {
+                continue;
+            }
+            if (filled($data[$locale]['slug'] ?? null)) {
+                $slug = Str::slug($data[$locale]['slug']);
+                if ($slug === '' || in_array($slug, ['active', 'upcoming'], true) || $this->flashSaleRepository->slugExists($tenantId, $locale, $slug, $sale?->id)) {
+                    throw ValidationException::withMessages([$locale.'.slug' => __('validation.unique', ['attribute' => 'slug'])]);
+                }
+                $data[$locale]['slug'] = $slug;
+
+                continue;
+            }
+            unset($data[$locale]['slug']);
+            if ($sale?->translate($locale) || ! isset($data[$locale]['name'])) {
+                continue;
+            }
+            $base = Str::limit(Str::slug($data[$locale]['name']) ?: 'flash-sale', 220, '');
+            if (in_array($base, ['active', 'upcoming'], true)) {
+                $base = 'flash-sale-'.$base;
+            }
+            $slug = $base;
+            for ($suffix = 2; $this->flashSaleRepository->slugExists($tenantId, $locale, $slug, null); $suffix++) {
+                $slug = $base.'-'.$suffix;
+            }
+            $data[$locale]['slug'] = $slug;
+        }
+
+        return $data;
+    }
+
+    private function lockSale(FlashSale $sale): FlashSale
+    {
+        $this->lockTenant((int) $sale->tenant_id);
+
+        return FlashSale::query()->where('tenant_id', $sale->tenant_id)->whereKey($sale->id)->lockForUpdate()->firstOrFail();
+    }
+
+    private function lockTenant(int $tenantId): void
+    {
+        DB::table('tenants')->where('id', $tenantId)->lockForUpdate()->first();
+    }
+
+    private function invalidTransition(): never
+    {
+        throw ValidationException::withMessages(['status' => __('flashsale::app.flash-sales.invalid-status-transition')]);
+    }
+
+    private function eventAfterCommit(FlashSaleStarted|FlashSaleEnded $event): void
+    {
+        DB::afterCommit(static fn () => event($event));
     }
 }

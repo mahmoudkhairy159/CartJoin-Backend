@@ -15,6 +15,10 @@ return [
                 'key' => 'flash-sales.update',
                 'name' => 'flashsale::app.admin.flash_sales.update',
             ],
+            [
+                'key' => 'flash-sales.moderate',
+                'name' => 'flashsale::app.admin.flash_sales.moderate',
+            ],
         ],
     ],
 ];

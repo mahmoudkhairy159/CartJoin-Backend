@@ -20,9 +20,13 @@ class FlashSaleProductResource extends JsonResource
             'product_name' => $this->whenLoaded('variant', fn () => $this->variant?->product?->name),
             'sale_price' => $this->sale_price,
             'stock_limit' => $this->stock_limit,
+            'per_buyer_limit' => $this->per_buyer_limit,
+            'archived_at' => $this->archived_at,
+            'vendor_proposal_id' => $this->vendor_proposal_id,
             'sold_count' => $this->sold_count,
+            'held_count' => (int) $this->held_count,
             'remaining_stock' => $this->stock_limit !== null
-                ? max(0, $this->stock_limit - $this->sold_count)
+                ? max(0, $this->stock_limit - $this->sold_count - (int) $this->held_count)
                 : null,
             'is_active' => (bool) $this->is_active,
         ];

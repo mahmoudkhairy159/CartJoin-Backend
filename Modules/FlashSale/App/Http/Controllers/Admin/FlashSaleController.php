@@ -9,6 +9,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Modules\BaseModule\App\Http\Controllers\BaseController;
 use Modules\FlashSale\App\Contracts\FlashSaleServiceInterface;
+use Modules\FlashSale\App\Http\Requests\Admin\FlashSale\ModerateFlashSaleRequest;
 use Modules\FlashSale\App\Http\Requests\Admin\FlashSale\UpdateFlashSaleRequest;
 use Modules\FlashSale\App\resources\Admin\FlashSale\FlashSaleCollection;
 use Modules\FlashSale\App\resources\Admin\FlashSale\FlashSaleResource;
@@ -23,6 +24,7 @@ class FlashSaleController extends BaseController
         $this->middleware('auth:admin-api');
         $this->middleware('permission:flash-sales.show')->only(['index', 'show']);
         $this->middleware('permission:flash-sales.update')->only(['update']);
+        $this->middleware('permission:flash-sales.moderate')->only(['moderate']);
     }
 
     protected function getService(): FlashSaleServiceInterface
@@ -73,5 +75,16 @@ class FlashSaleController extends BaseController
     public function update(UpdateFlashSaleRequest $request, int $id): JsonResponse
     {
         return $this->handleUpdate($request, $id);
+    }
+
+    public function moderate(ModerateFlashSaleRequest $request, int $id): JsonResponse
+    {
+        try {
+            $row = $this->flashSaleService->moderate($id, $request->validated('action'), $request->validated('reason'));
+
+            return $this->successResponse(new FlashSaleResource($row));
+        } catch (\Exception $exception) {
+            return $this->handleNotFoundException($exception);
+        }
     }
 }

@@ -61,6 +61,10 @@ class PriceResolverFullPipelineTest extends TestCase
             'phone' => '+10000000600',
         ]);
 
+        DB::table('products')->insert([
+            'id' => $this->tenantId, 'tenant_id' => $this->tenantId, 'sku' => 'FULLPIPE-PRODUCT', 'slug' => 'fullpipe-product',
+            'status' => \Modules\Product\App\Enums\ProductStatus::ACTIVE->value, 'published_at' => now()->subDay(),
+        ]);
         DB::table('product_variants')->insert([
             'id' => $this->variantId,
             'product_id' => $this->tenantId,
@@ -107,6 +111,8 @@ class PriceResolverFullPipelineTest extends TestCase
             // `flash_sales` has no `name` column (it is translated) and
             // `status` is the int-backed FlashSaleStatus.
             'status' => FlashSaleStatus::ACTIVE->value,
+            'published_at' => now()->subDay(),
+            'allows_stacking' => 1,
             'starts_at' => now()->subHour(),
             'ends_at' => now()->addHour(),
             'image' => null,

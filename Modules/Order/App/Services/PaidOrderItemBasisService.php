@@ -34,20 +34,30 @@ final class PaidOrderItemBasisService implements PaidOrderItemBasisInterface
             if ((int) $item->quantity < 1) {
                 throw new \DomainException('Invalid purchased quantity.');
             }
-            $base = $this->minor(bcmul((string) $item->unit_price, (string) $item->quantity, 2));
-            $discount = $this->minor(bcmul((string) $item->unit_discount, (string) $item->quantity, 2));
-            $tax = $this->minor(bcmul((string) $item->tax_amount, (string) $item->quantity, 2));
+            $price = $item->checkout_price_snapshot;
+            $base = $this->minor($price['base'] ?? bcmul((string) $item->unit_price, (string) $item->quantity, 2));
+            $discount = $this->minor($price['discount'] ?? bcmul((string) $item->unit_discount, (string) $item->quantity, 2));
+            $tax = $this->minor($price['tax'] ?? bcmul((string) $item->tax_amount, (string) $item->quantity, 2));
             if ($discount > $base) {
                 throw new \DomainException('Line discount exceeds frozen subtotal.');
             }
             $rows[(int) $item->id] = ['quantity' => (int) $item->quantity, 'base' => $base,
-                'net' => $base - $discount, 'tax' => $tax, 'discount' => $discount, 'gross' => $base - $discount + $tax];
+                'net' => $base - $discount, 'tax' => $tax, 'discount' => $discount, 'gross' => $base - $discount + $tax,
+                'coupon' => isset($price['coupon']) ? $this->minor($price['coupon']) : null];
         }
         if (array_sum(array_column($rows, 'base')) !== $this->minor((string) $order->subtotal)
             || array_sum(array_column($rows, 'tax')) !== $this->minor((string) $order->tax_total)) {
             throw new \DomainException('Frozen order/item pricing totals do not reconcile.');
         }
-        $coupon = $this->allocate($this->minor((string) $order->coupon_discount), array_column($rows, 'base', null), array_column($rows, 'net', null));
+        $couponTotal = $this->minor((string) $order->coupon_discount);
+        if (count(array_filter($rows, static fn (array $row): bool => $row['coupon'] !== null)) === count($rows)) {
+            $coupon = array_column($rows, 'coupon');
+            if (array_sum($coupon) !== $couponTotal) {
+                throw new \DomainException('Frozen coupon allocations do not reconcile.');
+            }
+        } else {
+            $coupon = $this->allocate($couponTotal, array_column($rows, 'base', null), array_column($rows, 'net', null));
+        }
         $ids = array_keys($rows);
         $goods = [];
         foreach (array_values($rows) as $index => $row) {

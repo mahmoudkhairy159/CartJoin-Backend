@@ -45,6 +45,10 @@ class CouponStage implements PriceStage
             return $quote->withSource('coupon', ['applied' => false, 'reason' => 'guest']);
         }
 
+        if (($quote->source['flash_sale']['allows_stacking'] ?? true) === false) {
+            return $quote->withSource('coupon', ['applied' => false, 'reason' => 'flash_sale_excludes_stacking']);
+        }
+
         // Stacking: respect the prior promotion's suppression flag.
         $promotionSource = $quote->source['promotion'] ?? [];
         if (($promotionSource['suppresses_coupon'] ?? false) === true) {

@@ -119,6 +119,8 @@ trait BuildsMultiVendorCheckoutFixtures
 
     protected function addCartItem(Cart $cart, ProductVariant $variant, int $qty, string $unitPrice): CartItem
     {
+        $variant->update(['price' => $unitPrice]);
+
         return CartItem::create([
             'cart_id' => $cart->id,
             'tenant_id' => $this->tenantId,

@@ -6901,7 +6901,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"status\": \"2\",\n  \"name\": {\n    \"en\": \"\",\n    \"ar\": \"\"\n  },\n  \"description\": {\n    \"en\": \"\"\n  },\n  \"slug\": {\n    \"en\": \"\"\n  },\n  \"starts_at\": \"\",\n  \"ends_at\": \"\"\n}",
+              "raw": "{\n  \"en\": {\n    \"name\": \"\",\n    \"description\": \"\",\n    \"slug\": \"\"\n  },\n  \"ar\": {\n    \"name\": \"\"\n  },\n  \"starts_at\": \"\",\n  \"ends_at\": \"\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -6926,9 +6926,52 @@
               ]
             }
           }
+        },
+        {
+          "name": "Moderate Flash Sale",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"action\": \"cancel\",\n  \"reason\": \"Campaign stopped for review\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{adminUrl}}/v1/flash-sales/:id/moderate",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "flash-sales",
+                ":id",
+                "moderate"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "1"
+                }
+              ]
+            }
+          }
         }
       ],
-      "description": "Cross-tenant read + status moderation only (no create/destroy on the admin surface). UpdateFlashSaleRequest: status ∈ FlashSaleStatus (1=draft, 2=active, 3=ended, 4=cancelled), starts_at/ends_at nullable dates (ends > starts), name/description/slug are translatable arrays keyed by locale. image is multipart (jpeg/png/webp, max 5MB). Permissions: flash-sales.show, flash-sales.update. Flash sale PRODUCT items have NO admin surface — they are tenant-managed."
+      "description": "Cross-tenant listing and metadata updates use flash-sales.show and flash-sales.update. Stopping a campaign requires flash-sales.moderate and a reason. Existing allocations remain eligible for settlement."
     },
     {
       "name": "Banners (cross-tenant moderation)",

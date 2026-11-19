@@ -19,6 +19,15 @@ interface FlashSaleProductServiceInterface
 
     public function addProduct(FlashSale $flashSale, array $data): FlashSaleProduct;
 
+    /** @return list<FlashSaleProduct> */
+    public function addProducts(FlashSale $flashSale, array $rows, bool $preview = false): array;
+
+    public function updateProduct(FlashSale $flashSale, int $variantId, array $data): FlashSaleProduct;
+
+    public function addApprovedVendorProduct(FlashSale $flashSale, array $data, int $vendorId): FlashSaleProduct;
+
+    public function withdrawApprovedVendorProduct(FlashSale $flashSale, int $variantId, int $vendorId): bool;
+
     public function removeProduct(FlashSale $flashSale, int $variantId): bool;
 
     /**

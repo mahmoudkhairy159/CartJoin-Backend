@@ -113,6 +113,7 @@ class PaymentController extends Controller
             'gateway_reference' => $result->gatewayReference,
             'is_test' => $result->isTest,
             'payment_id' => $result->paymentId,
+            'proof_expires_at' => $result->proofExpiresAt,
         ], __('payment::app.payment.initiated'));
     }
 

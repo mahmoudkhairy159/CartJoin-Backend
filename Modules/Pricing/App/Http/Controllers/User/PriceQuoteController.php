@@ -39,12 +39,14 @@ class PriceQuoteController extends Controller
     {
         try {
             $tenantId = $this->resolvedTenantId();
-            $currency = (string) config('app.currency', 'USD');
+            $currency = (string) config('cart.default_currency', 'USD');
 
             // Unpublished / wrong-tenant variant → 404.
             $exists = ProductVariant::query()
                 ->where('id', $variant)
                 ->where('tenant_id', $tenantId)
+                ->where('is_active', 1)
+                ->whereHas('product', fn ($product) => $product->where('tenant_id', $tenantId)->published())
                 ->exists();
 
             if (! $exists) {
@@ -56,8 +58,6 @@ class PriceQuoteController extends Controller
             }
 
             $userId = Auth::guard('user-api')->id();
-            $couponCode = $request->string('coupon_code')->toString() ?: null;
-
             $ctx = PriceContext::fromRequest(
                 request: $request,
                 tenantId: $tenantId,

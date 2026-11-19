@@ -140,6 +140,30 @@ class FlashSaleTenantScopingTest extends TestCase
         $response->assertStatus(422);
     }
 
+    public function test_bulk_enrollment_is_atomic_and_retains_explicit_disabled_state(): void
+    {
+        $sale = $this->createFlashSale($this->tenantA->id);
+        $this->createProductVariant($this->tenantA->id, 1003);
+        $this->createProductVariant($this->tenantA->id, 1004);
+        $route = '/api/tenant/v1/flash-sales/'.$sale->id.'/products/bulk';
+        $first = ['variant_id' => 1003, 'sale_price' => '50.00', 'is_active' => false, 'per_buyer_limit' => 2];
+        $second = ['variant_id' => 1004, 'sale_price' => '110.00'];
+
+        $this->actingAs($this->tenantAdminA, 'tenant-api')->postJson($route, ['products' => [$first, $second]])
+            ->assertUnprocessable();
+        $this->assertDatabaseMissing('flash_sale_products', ['flash_sale_id' => $sale->id]);
+
+        $valid = ['products' => [$first, array_replace($second, ['sale_price' => '90.00'])]];
+        $this->postJson($route, $valid + ['preview' => true])->assertOk()->assertJsonPath('data.0.variant_id', 1003);
+        $this->assertDatabaseMissing('flash_sale_products', ['flash_sale_id' => $sale->id]);
+
+        $this->postJson($route, $valid)
+            ->assertCreated()->assertJsonPath('data.0.is_active', false);
+        $this->assertDatabaseHas('flash_sale_products', [
+            'flash_sale_id' => $sale->id, 'variant_id' => 1003, 'is_active' => 0, 'per_buyer_limit' => 2,
+        ]);
+    }
+
     // ─── Cross-tenant isolation on show/update/destroy/activate ──────────
 
     public function test_show_cross_tenant_flash_sale_returns_404(): void

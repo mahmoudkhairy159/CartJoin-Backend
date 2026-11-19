@@ -28,6 +28,9 @@ class StoreFlashSaleRequest extends BaseFormRequest
 
         $rules['starts_at'] = ['nullable', 'date'];
         $rules['ends_at'] = ['nullable', 'date', 'after:starts_at'];
+        $rules['publish'] = ['sometimes', 'boolean'];
+        $rules['allows_stacking'] = ['sometimes', 'boolean'];
+        $rules['accepts_vendor_proposals'] = ['sometimes', 'boolean'];
         $rules['image'] = ['sometimes', 'image', 'mimes:jpeg,png,jpg,webp', 'max:5000'];
 
         return $rules;

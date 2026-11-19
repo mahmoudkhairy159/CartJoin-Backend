@@ -13,6 +13,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Modules\Cart\App\Contracts\CartServiceInterface;
 use Modules\Cart\App\Exceptions\CartItemNotFoundException;
+use Modules\Cart\App\Exceptions\CouponRejectedException;
 use Modules\Cart\App\Exceptions\FeatureUnavailableException;
 use Modules\Cart\App\Http\Requests\User\Cart\ApplyCouponRequest;
 use Modules\Cart\App\Http\Requests\User\Cart\ApplyGiftCardRequest;
@@ -246,7 +247,7 @@ class CartController extends Controller
     }
 
     /**
-     * POST /api/user/v1/cart/coupon — apply a coupon (lazy port).
+     * POST /api/user/v1/cart/coupon — apply a coupon to the buyer's cart.
      */
     public function applyCoupon(ApplyCouponRequest $request): JsonResponse
     {
@@ -260,6 +261,8 @@ class CartController extends Controller
             $cart = $this->cartService->applyCoupon($cart, (string) $request->validated('code'));
 
             return $this->successResponse(new CartResource($cart));
+        } catch (CouponRejectedException $e) {
+            return $this->errorResponse(['reason_code' => $e->reason->value], $e->getMessage(), 422);
         } catch (FeatureUnavailableException $e) {
             return $this->errorResponse([], __('cart::app.cart.coupon-unavailable'), 422);
         } catch (Exception $e) {
@@ -268,7 +271,7 @@ class CartController extends Controller
     }
 
     /**
-     * DELETE /api/user/v1/cart/coupon — remove the applied coupon (lazy port).
+     * DELETE /api/user/v1/cart/coupon — remove the applied coupon.
      */
     public function removeCoupon(Request $request): JsonResponse
     {

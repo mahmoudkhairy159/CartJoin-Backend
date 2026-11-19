@@ -54,8 +54,10 @@ class PriceResolverPipelineTest extends TestCase
             'phone' => '+10000000001',
         ]);
 
-        // Minimal fixture: a variant (with base price), plus a REGULAR tier.
-        // FK disabled in test env so product_id can point at a non-existent row.
+        DB::table('products')->insert([
+            'id' => 1, 'tenant_id' => $this->tenantId, 'sku' => 'PIPE-PRODUCT', 'slug' => 'pipe-product',
+            'status' => \Modules\Product\App\Enums\ProductStatus::ACTIVE->value, 'published_at' => now()->subDay(),
+        ]);
         DB::table('product_variants')->insert([
             'id' => $this->variantId,
             'product_id' => 1,
@@ -102,6 +104,7 @@ class PriceResolverPipelineTest extends TestCase
             // `flash_sales` has no `name` column (it is translated) and
             // `status` is the int-backed FlashSaleStatus.
             'status' => FlashSaleStatus::ACTIVE->value,
+            'published_at' => now()->subDay(),
             'starts_at' => now()->subHour(),
             'ends_at' => now()->addHour(),
             'image' => null,

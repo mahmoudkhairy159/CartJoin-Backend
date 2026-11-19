@@ -39,6 +39,7 @@ class CartItem extends Model
         'unit_discount' => 'decimal:2',
         'tax_amount' => 'decimal:2',
         'line_total' => 'decimal:2',
+        'flash_sale_offer' => 'array',
     ];
 
     public function modelFilter(): string

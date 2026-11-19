@@ -43,6 +43,9 @@ class BasePriceStage implements PriceStage
 
         $currency = $ctx->currency;
         [$unit, $rule] = $this->resolveUnit($ctx, $quote->variantId);
+        if ($rule !== 'price_list' && $ctx->catalogCurrency !== null) {
+            $unit = $ctx->catalogCurrency->price($unit);
+        }
 
         // base/gross are LINE amounts (unit × quantity). Every downstream
         // stage (flash-sale replace, promotion/coupon compounding, tax) and
