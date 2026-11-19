@@ -2,7 +2,30 @@
 
 Date: 17 November 2026. Product roadmap: CartJoin-Client-Docs `/docs/en/roadmap` and `/docs/ar/roadmap`.
 
-## Current checkpoint — 18 November 2026
+## Current checkpoint — 19 November 2026
+
+Customer acquisition and monthly paid-purchase cohorts are published in Backend
+`6d889fab`, Admin `67803f5`, Tenant `9638afe` and Vendor `06c737a`. Retained
+registration attribution, store relationships and funded purchases are distinct.
+Queued snapshots retain an exclusive UTC cutoff, uncertain legacy coverage and
+canonical test exclusions; vendor results require the seller's own settled child.
+Protected exports recheck actor ownership, permissions and active workspace approval.
+
+Clean-source focused acceptance passed 43 tests / 205 assertions, alongside
+checkout, identity and financial regressions. Dashboard tests passed 56 focused
+checks under the Cairo timezone; all three app typechecks and production builds
+passed. Actual English/Arabic browser generation and protected JSON downloads
+matched controlled synthetic populations across global, tenant and vendor scope.
+A date-only timezone rendering issue found in browser acceptance was corrected
+and verified in both languages. Existing MySQL and named SQLite preview data
+were preserved during reviewed schema application; no reset or reseed occurred.
+
+Client guide media publication is tracked separately in CartJoin-Client-Docs.
+Recorded shopping funnels, period dispatch/cancellation metrics, integrated
+connector refund/webhook acceptance and the final cross-dashboard roadmap audit
+remain active work. Live provider activation and deployment remain separate.
+
+## Historical checkpoint — 18 November 2026
 
 The historical sections below describe earlier checkpoints. Central identity,
 canonical mode/entitlement checks, versioned test billing and assisted merchant
