@@ -58,7 +58,7 @@ final class OrderRewardSchemaTest extends TestCase
         $order = $this->order();
         DB::table('loyalty_order_reconciliations')->insert($this->work($order));
         $before = DB::table('loyalty_transactions')->count();
-        $migration = require module_path('Loyalty', 'Database/migrations/2026_11_18_235300_create_loyalty_order_reconciliations_table.php');
+        $migration = require module_path('Order', 'Database/migrations/2026_11_18_235300_create_loyalty_order_reconciliations_table.php');
         $migration->down();
         self::assertSame(1, Order::whereKey($order->id)->count());
         self::assertSame($before, DB::table('loyalty_transactions')->count());
