@@ -123,16 +123,16 @@ final class SubscriptionRepository extends BaseRepository
         SubscriptionAuditEntry::create(['tenant_id' => $tenantId, 'action' => $action, 'actor_guard' => auth()->getDefaultDriver(), 'actor_id' => auth()->id(), 'data' => $data]);
     }
 
-    public function usage(int $tenantId): array
+    public function usage(int $tenantId, bool $lock = false): array
     {
         return [
-            'products' => $this->resourceUsage($tenantId, 'products'),
-            'vendors' => $this->resourceUsage($tenantId, 'vendors'),
-            'staff' => $this->resourceUsage($tenantId, 'staff'),
+            'products' => $this->resourceUsage($tenantId, 'products', $lock),
+            'vendors' => $this->resourceUsage($tenantId, 'vendors', $lock),
+            'staff' => $this->resourceUsage($tenantId, 'staff', $lock),
         ];
     }
 
-    public function resourceUsage(int $tenantId, string $resource): int
+    public function resourceUsage(int $tenantId, string $resource, bool $lock = false): int
     {
         $query = match ($resource) {
             'products' => DB::table('products'),
@@ -141,7 +141,9 @@ final class SubscriptionRepository extends BaseRepository
             default => throw new \InvalidArgumentException('Unknown quota.'),
         };
 
-        return $query->where('tenant_id', $tenantId)->count();
+        // A locking aggregate is a current read under MySQL Repeatable Read;
+        // an earlier consistent read in the caller must not freeze capacity.
+        return $query->where('tenant_id', $tenantId)->when($lock, fn ($current) => $current->lockForUpdate())->count();
     }
 
     public function subscriptionsDue(): array

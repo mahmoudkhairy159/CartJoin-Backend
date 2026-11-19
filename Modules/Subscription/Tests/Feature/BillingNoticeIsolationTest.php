@@ -101,6 +101,9 @@ final class BillingNoticeIsolationTest extends TestCase
 
     public function test_email_delivery_requires_the_exact_verified_address_and_a_current_delegate(): void
     {
+        // Hold the job until revocation; sync delivery would legitimately
+        // send before the delegate changes.
+        Queue::fake([DeliverBillingNoticeJob::class]);
         config(['subscription.mail_enabled' => true, 'mail.default' => 'array']);
         $store = Tenant::factory()->create();
         $owner = $this->billingStaff($store, true);
@@ -123,6 +126,8 @@ final class BillingNoticeIsolationTest extends TestCase
         $notices = app(BillingNoticeServiceInterface::class);
         $notices->enqueue($tenantId, 'paid-1', 'test_payment_paid', []);
         $first = (int) SubscriptionNotice::where('source_key', 'paid-1')->value('id');
+        self::assertNull(SubscriptionNotice::findOrFail($first)->sent_at);
+        Queue::assertPushed(DeliverBillingNoticeJob::class, 1);
         $settings->update($tenantId, (int) $owner->id, BillingNoticeMode::IN_APP_AND_EMAIL, []);
         $notices->deliver($tenantId, $first);
         $notices->deliver($tenantId, $first);

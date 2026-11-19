@@ -105,7 +105,7 @@ final readonly class BillingNoticeService implements BillingNoticeServiceInterfa
             return;
         }
 
-        $used = $this->subscriptions->resourceUsage($tenantId, $resource);
+        $used = $this->subscriptions->resourceUsage($tenantId, $resource, true);
         $period = $this->period($subscription);
         foreach ([80, 100] as $threshold) {
             if ($used * 100 >= $limit * $threshold) {

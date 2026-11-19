@@ -90,6 +90,21 @@ Billing events enqueue private notices for the owner and eligible delegates. The
 
 The outbox tracks each event, recipient, and channel separately. Trial reminders are due seven days and one day before expiry, and a paid grace reminder is due one day before its deadline. Notices also cover trial expiry, renewal, changes, billing exceptions, access restoration, and finite quota thresholds. Writes check the changed resource for quota warnings. Product imports evaluate warnings once per chunk that adds products while enforcing capacity on each row. Delivery rechecks current quota usage and unresolved billing blockers. Each quota threshold has one notice per accepted plan and period, including notices skipped when usage fell before delivery.
 
+Capacity checks and plan-fit revalidation use locking current counts under the
+tenant serialization lock. An earlier MySQL Repeatable Read snapshot must not
+hide another writer's committed usage. Quota-warning counts also read current
+usage; the notice-key lookup locks the current row so repeated warnings do not
+fail an otherwise permitted write against a stale snapshot.
+
+Development verification includes four native MySQL two-process cases: the last
+product slot, staff seat and approved-vendor slot each accept one write and reject
+the other with `capacity_exceeded`; two permitted product writes crossing 80%
+both succeed and retain one warning. Both children were observed waiting on the
+tenant lock. These cases do not by themselves close import/job concurrency or
+cross-tenant independence acceptance. The focused lifecycle/notice suite passes
+36 tests and 180 assertions. The revoked-delegate email test explicitly holds the
+delivery job pending until revocation rather than sending synchronously first.
+
 The scheduler recovers queued deliveries in bounded batches, including pending deliveries older than 24 hours. Automatic retries for known failures have an attempt limit and a 24-hour window. Platform finance can inspect delivery status and retry known failures beyond that window. Uncertain email outcomes remain available for operator review only. Run workers for `default` and `maintenance` with the subscription scheduler.
 
 ## Assisted merchant activation

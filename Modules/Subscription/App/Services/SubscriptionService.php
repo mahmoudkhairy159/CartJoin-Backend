@@ -711,7 +711,7 @@ final readonly class SubscriptionService implements SubscriptionServiceInterface
 
     private function assertFits(int $tenantId, SubscriptionPlan $plan): void
     {
-        foreach ($this->repository->usage($tenantId) as $resource => $count) {
+        foreach ($this->repository->usage($tenantId, true) as $resource => $count) {
             $limit = $plan->getAttribute('max_'.$resource);
             if ($limit !== null && $count > (int) $limit) {
                 $this->invalid('max_'.$resource, __('subscription::app.quota-exceeded', ['resource' => $resource, 'limit' => $limit]), 'capacity_exceeded');

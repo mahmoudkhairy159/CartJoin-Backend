@@ -31,7 +31,7 @@ final class BillingNoticeRepository extends BaseRepository
 
     public function enqueue(int $tenantId, string $key, string $action, array $data, bool $email): SubscriptionNotice
     {
-        return $this->model->newQuery()->firstOrCreate(
+        return $this->model->newQuery()->lockForUpdate()->firstOrCreate(
             ['tenant_id' => $tenantId, 'source_key' => $key],
             ['action' => $action, 'data' => $data, 'email_requested' => $email],
         );

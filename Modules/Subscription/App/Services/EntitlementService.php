@@ -91,7 +91,7 @@ final readonly class EntitlementService implements EntitlementServiceInterface
                 throw new SubscriptionRuleViolation('marketplace_required', 'subscription', __('tenant::app.commerce.marketplace-required'));
             }
             $limit = $subscription->plan->getAttribute('max_'.$resource);
-            if ($limit !== null && $this->repository->resourceUsage($tenantId, $resource) + $additional > (int) $limit) {
+            if ($limit !== null && $this->repository->resourceUsage($tenantId, $resource, true) + $additional > (int) $limit) {
                 throw new SubscriptionRuleViolation('capacity_exceeded', 'max_'.$resource, __('subscription::app.quota-exceeded', ['resource' => $resource, 'limit' => $limit]));
             }
         }, 3);
