@@ -1,109 +1,123 @@
-{
-  "backend": [
-    "Modules/Cart/App/Contracts/CohortClaimFactsReadInterface.php",
-    "Modules/Cart/App/Providers/CartServiceProvider.php",
-    "Modules/Cart/App/Repositories/CohortClaimFactsRepository.php",
-    "Modules/Cart/App/Services/CohortClaimFactsReadService.php",
-    "Modules/Cart/App/Services/GuestShoppingService.php",
-    "Modules/Cart/Database/migrations/2026_11_19_060200_create_cohort_guest_claim_facts.php",
-    "Modules/Order/App/Contracts/CohortPurchaseIdentityReadInterface.php",
-    "Modules/Order/App/Contracts/CohortPurchasePlacementInterface.php",
-    "Modules/Order/App/Observers/CohortItemOwnerObserver.php",
-    "Modules/Order/App/Observers/CohortOrderIdentityObserver.php",
-    "Modules/Order/App/Providers/OrderServiceProvider.php",
-    "Modules/Order/App/Repositories/CohortPurchaseIdentityRepository.php",
-    "Modules/Order/App/Services/CohortPurchaseIdentityReadService.php",
-    "Modules/Order/App/Services/CohortPurchasePlacementService.php",
-    "Modules/Order/Database/migrations/2026_11_19_060100_create_cohort_purchase_identities.php",
-    "Modules/Reports/App/Contracts/CohortReportServiceInterface.php",
-    "Modules/Reports/App/Http/Controllers/CustomerCohortController.php",
-    "Modules/Reports/App/Http/Requests/CustomerCohortRequest.php",
-    "Modules/Reports/App/Jobs/ExportCustomerCohortSnapshot.php",
-    "Modules/Reports/App/Jobs/GenerateCustomerCohortSnapshot.php",
-    "Modules/Reports/App/Jobs/ReconcileCustomerCohortGenerations.php",
-    "Modules/Reports/App/Models/CohortReportExport.php",
-    "Modules/Reports/App/Models/CohortReportGeneration.php",
-    "Modules/Reports/App/Providers/ReportsServiceProvider.php",
-    "Modules/Reports/App/Repositories/CohortReportRepository.php",
-    "Modules/Reports/App/Services/CohortReportService.php",
-    "Modules/Reports/App/Services/Generators/CustomerCohortGenerator.php",
-    "Modules/Reports/App/Services/ReportService.php",
-    "Modules/Reports/App/Support/CohortPeriod.php",
-    "Modules/Reports/Database/migrations/2026_11_19_060300_create_cohort_report_generations.php",
-    "Modules/Reports/Tests/Feature/CustomerCohortIsolationAndObservationTest.php",
-    "Modules/Reports/Tests/Feature/CustomerCohortPipelineTest.php",
-    "Modules/Reports/config/acl.php",
-    "Modules/Reports/config/tenant_acl.php",
-    "Modules/Reports/config/vendor_acl.php",
-    "Modules/Reports/lang/ar/app.php",
-    "Modules/Reports/lang/en/app.php",
-    "Modules/Reports/routes/admin-api.php",
-    "Modules/Reports/routes/tenant-api.php",
-    "Modules/Reports/routes/vendor-api.php",
-    "Modules/User/App/Contracts/CohortAcquisitionReadInterface.php",
-    "Modules/User/App/Observers/CohortRelationshipObserver.php",
-    "Modules/User/App/Observers/UserObserver.php",
-    "Modules/User/App/Providers/UserServiceProvider.php",
-    "Modules/User/App/Repositories/CohortAcquisitionRepository.php",
-    "Modules/User/App/Services/CohortAcquisitionReadService.php",
-    "documentation/modules/cart.md",
-    "documentation/modules/order.md",
-    "documentation/modules/reports.md",
-    "documentation/modules/user.md",
-    "documentation/planning/32-retained-customer-cohorts.md"
-  ],
-  "notes": "Payment/Invoice producer implementation is root-owned. Independent acceptance test owned growth_analytics included for feature readiness only.",
-  "sha256": {
-    "Modules/Cart/App/Contracts/CohortClaimFactsReadInterface.php": "9739526a12c7a1fe6f80d00f618be49c5b8c5880547f483c3572451beb328a47",
-    "Modules/Cart/App/Providers/CartServiceProvider.php": "5a3cb01715d0b4adc437693fdeab216ec30b179fd4681758f8e65dcfb9c6b7aa",
-    "Modules/Cart/App/Repositories/CohortClaimFactsRepository.php": "b18be19159b9d6038492a8f359b95d3713cb8053acae95e6c6154a513cd5f966",
-    "Modules/Cart/App/Services/CohortClaimFactsReadService.php": "7db9d2e76387ef4871bf58dcd186791314cccb8ec2069c259afaa45a176172bf",
-    "Modules/Cart/App/Services/GuestShoppingService.php": "04dddfc5196aee9eb38916c9d15e3f8a8b5b0a0c92bda8b5335a2eca97f21027",
-    "Modules/Cart/Database/migrations/2026_11_19_060200_create_cohort_guest_claim_facts.php": "627357862e389a6605ea0a72d239460e6d6405fa9f5647af016c237097b341b1",
-    "Modules/Order/App/Contracts/CohortPurchaseIdentityReadInterface.php": "757e8dae33c7973b3ccd1ddaa832c0b50ad2e84dd226e968498a767ae356f089",
-    "Modules/Order/App/Contracts/CohortPurchasePlacementInterface.php": "d4e8f0776123ed7528ac3cf5a1375a5ff094ef5e563f57241f3c0cf66109b937",
-    "Modules/Order/App/Observers/CohortItemOwnerObserver.php": "33372eaa63874900ba1de1addb77a0419f3b31e9df0e165c2fbdabf682fa723a",
-    "Modules/Order/App/Observers/CohortOrderIdentityObserver.php": "1e1f7ca693a380d7b774375c46917c9422d330c29189347271a26464cac881d1",
-    "Modules/Order/App/Providers/OrderServiceProvider.php": "186177d3eaa63cfc95d9a782cb8d9cd3d4b99caadf1b056f9d1b3cab6f473d10",
-    "Modules/Order/App/Repositories/CohortPurchaseIdentityRepository.php": "2e3dfe46f13e6d67297eada11f24a3e38ada24973dbda67e4195d0401392397e",
-    "Modules/Order/App/Services/CohortPurchaseIdentityReadService.php": "a525348e168210e5b097623975c11a980cfd6bcb9fcdd4031d08f7ea0f860717",
-    "Modules/Order/App/Services/CohortPurchasePlacementService.php": "1e0287e49d47cb99c4378159028d96877d82f7e1025fa58b90e7e7c8e2472719",
-    "Modules/Order/Database/migrations/2026_11_19_060100_create_cohort_purchase_identities.php": "62bcee8ae9716d323a822fb5365fd1fa3c20bbc59d1a92e2996fed7962976770",
-    "Modules/Reports/App/Contracts/CohortReportServiceInterface.php": "0f58f2f75d0a824f260e82bd6f161b68ddd7054b9e8c416433ea2244ee0b2bdb",
-    "Modules/Reports/App/Http/Controllers/CustomerCohortController.php": "63ede14e41ffcf525501f2e8e8ad94c6d75c3658a623ae38cf16a29b71502845",
-    "Modules/Reports/App/Http/Requests/CustomerCohortRequest.php": "f7bbfd7a0a2374aad084adbb59de46232e0dee7ad4ddf4003af82a666d476b20",
-    "Modules/Reports/App/Jobs/ExportCustomerCohortSnapshot.php": "820285ba0531ec686445fe8c0bf07c0689c8c38edb06569e6de77138a46934bf",
-    "Modules/Reports/App/Jobs/GenerateCustomerCohortSnapshot.php": "4174494fbb3dbbc9e6d63e70d817b756acebdbb90c39f2a9944e4965ef681a9b",
-    "Modules/Reports/App/Jobs/ReconcileCustomerCohortGenerations.php": "f2bac51afd3d4f961b7efbdd9091605e9820f29d596aa095722b9859226c2b33",
-    "Modules/Reports/App/Models/CohortReportExport.php": "f9cfccae5a29e791801eddecc353eac0c33646f744fea532d9ac3d751b1ca718",
-    "Modules/Reports/App/Models/CohortReportGeneration.php": "9db29081266f1ea36ace1dd3d5eb2953da06c7d94c99330cdda54b10e25a9b50",
-    "Modules/Reports/App/Providers/ReportsServiceProvider.php": "f90b3e74d7133381af7687115a63c02e717c407406a6b222e885a17e8c8a9357",
-    "Modules/Reports/App/Repositories/CohortReportRepository.php": "a8bd3212b21cb56dda1226dece8899838aa9a5d9a1a46185aa01bf4ac137c1ce",
-    "Modules/Reports/App/Services/CohortReportService.php": "4aa3f8aff339f9f777d9bb3b48fdc4f1b706382e5887412a2e9beccc464b6abf",
-    "Modules/Reports/App/Services/Generators/CustomerCohortGenerator.php": "a95726de74fd978de634482b9209fae59b6484bc60da145500117c95f64d723d",
-    "Modules/Reports/App/Services/ReportService.php": "1901f0a81cc743e9ea6f47e25c0ef920d108554c45733954d231dc7e88fe1a41",
-    "Modules/Reports/App/Support/CohortPeriod.php": "c62a220d51badc60fec422e5ccf018fa417bd20167583324c13d318f588cf508",
-    "Modules/Reports/Database/migrations/2026_11_19_060300_create_cohort_report_generations.php": "70d2b1bcd19fd6d4b6b17588ffdc39b20ebf45f4da9423123c4d0e5c82acb07e",
-    "Modules/Reports/Tests/Feature/CustomerCohortIsolationAndObservationTest.php": "07d4f4156c91debfc54556b71885f2c0bc94cf62a76ce4654c28925c91405ec4",
-    "Modules/Reports/Tests/Feature/CustomerCohortPipelineTest.php": "17db235af1ea1426fdb4ab756ad0ade5cb97ebf9f6d53a455e568a808db0c862",
-    "Modules/Reports/config/acl.php": "28fdbbd199f4ee92aa00ab872327c1dff462c73ec4012495d3208f83b6906920",
-    "Modules/Reports/config/tenant_acl.php": "28fdbbd199f4ee92aa00ab872327c1dff462c73ec4012495d3208f83b6906920",
-    "Modules/Reports/config/vendor_acl.php": "28fdbbd199f4ee92aa00ab872327c1dff462c73ec4012495d3208f83b6906920",
-    "Modules/Reports/lang/ar/app.php": "78fcb395b815c6d90b6c9ea1dbcbda25a9497e546787377136ada1c68bfbfcaf",
-    "Modules/Reports/lang/en/app.php": "cff86e5901427b021b884d3bb65af5296a25ff7a6bcc340965e4aa4033b161a4",
-    "Modules/Reports/routes/admin-api.php": "e35f3cf7a97a170cae5449dc3c340717ff8aeede196060e49cecb3e7054828e2",
-    "Modules/Reports/routes/tenant-api.php": "ed0151086546bb186e7abebb95228eae938f4710b8db873e81bd12a9ecbc92a2",
-    "Modules/Reports/routes/vendor-api.php": "a69e321ce4a3c4c13a21cb63f61fae89fd90dfce197e9d368f56b949feedd075",
-    "Modules/User/App/Contracts/CohortAcquisitionReadInterface.php": "18b620f7ce212b2f454344f1fa4d41514de7d64b1e4a60694c1179dd81db851d",
-    "Modules/User/App/Observers/CohortRelationshipObserver.php": "25dd7a645f307a5116e3edf93e9ca11b8386aa39a043b6bb0be80ae381f6b479",
-    "Modules/User/App/Observers/UserObserver.php": "d836def6e8b65b07afa7b32e07d685df88975258281e2248a4418d6352041057",
-    "Modules/User/App/Providers/UserServiceProvider.php": "febf8525002b415c853327297c707612622d399c2ef8f3d3f5c9d4a05b74f95c",
-    "Modules/User/App/Repositories/CohortAcquisitionRepository.php": "20406aa4c8a724f321e779742a31327cf2c562bbe637ac55dd2820e76072b52c",
-    "Modules/User/App/Services/CohortAcquisitionReadService.php": "40ee663fcf80d4ade9dcdf6cedf4fe056a8be02cb022eb61352eb061c5a93203",
-    "documentation/modules/cart.md": "79e0b3a47d6b22ce68e5f9e6c16612c41e9f85edce99128f3405f853b7b13bc2",
-    "documentation/modules/order.md": "e2cb01ee92390ec17d09f91a57780fc6e465d014639345d35c0f394c99b0397f",
-    "documentation/modules/reports.md": "14d9ee081bff684085697e494088a9cbc1d6cbbb2e0b7fc175b6fe2146266edc",
-    "documentation/modules/user.md": "985ecd0dee89c0ce6cde6e42a3a239336470a7630f5c283cb51b8e931411498e",
-    "documentation/planning/32-retained-customer-cohorts.md": "1ed5bc5d38401aa41d598eef06d59c93f03e45c520ca3ba87fa3347455137184"
-  }
-}
+# Retained customer acquisition and purchase cohorts
+
+Development release: 19 November 2026. This page describes the implemented cohort
+contract, not a historical browsing funnel or a live-provider launch.
+
+## Business definitions
+
+Account registration, first retained store relationship and first known qualifying
+funded purchase are distinct events. `users.tenant_id` remains immutable first-signup
+attribution only; it never determines login eligibility, report purchase ownership
+or the active storefront. A global account can shop across stores without registering
+again. Null signup origin is classified as global only when retained origin evidence
+supports it; otherwise it remains unknown.
+
+A purchase cohort groups distinct buyers by the month of their earliest retained
+qualifying funded purchase in the selected scope. It does not establish a customer's
+first-ever purchase when older evidence is incomplete. Each later observation month
+counts a returning buyer once. The cohort population is separate from registration
+and relationship counts; adding those counts cannot produce unique customers.
+
+An invoice counts once across its child orders. A legacy invoice-less order has its
+own purchase group. Only retained completed genuine funding qualifies. Free orders,
+unpaid COD and canonical test purchases do not qualify. Valid committed internal
+tenders can qualify; a zero-value system acknowledgement cannot move the paid clock.
+A later full refund preserves the historical purchase event, so this is not net revenue.
+A failed test attempt does not taint a separately genuine funded purchase.
+
+## Scope and privacy
+
+- Admin can read a global aggregate or select a tenant through the validated
+  `tenantId` query parameter. A request body or header cannot select this report scope.
+- Tenant operators see their resolved store's acquisition and purchase facts.
+- Vendors require an approved active workspace and see their frozen seller lines
+  only. Their own child needs retained completed-settlement proof; another seller's
+  paid child cannot qualify their canceled unpaid child. Registration and relationship
+  counts are unavailable, not zero, on the vendor surface.
+- Reports and exports contain aggregate counts, not customer identities or contacts.
+  Store totals cannot be added to derive global distinct buyers.
+
+Wrong-scope resource reads return 404. Origin attribution never replaces commerce
+ownership. Verified guest-claim receipts are interpreted at the report cutoff; mutable
+current order ownership or matching contact details cannot reconstruct historical identity.
+
+## Observation and coverage
+
+Requests use full calendar months, at most twelve cohort months. The current cohort
+month has provisional membership. M1 through M12 are subsequent calendar months.
+A fully observed month may show a rate, including a valid zero; a partial month shows
+buyers so far and no final rate. Future months are unobserved, not zero retention.
+An empty cohort has no meaningful percentage denominator.
+
+The exclusive observation cutoff is 00:00 UTC at the start of the request's UTC day.
+Queued work keeps that original cutoff even when executed later. Retained source
+observation times prevent a late backdated record from appearing in an earlier snapshot.
+The generator withholds a buyer's classification when known older purchase evidence
+has uncertain provenance. Unknown registration, relationship, purchase identity,
+paid time and funding provenance remain explicit coverage counts. Test and unclaimed
+guest purchase groups are described separately. No legacy backfill is invented.
+
+## Producer ownership and data flow
+
+User owns retained registration and relationship facts. Order owns append-only
+placement identity, frozen seller lines and invoice links. Cart owns verified guest
+claim receipts. Payment owns capture and completed order-funding evidence. Invoice
+attaches placement invoice links inside its issuance transaction. Reports consumes
+these module-owned read interfaces; it does not mutate commerce or identity.
+
+Funding evidence preserves original purchase group, intent, currency and first capture
+provenance. Source drift cannot redirect a capture to another purchase. Original
+placement facts are not rewritten when an invoice is attached or a buyer later claims
+an eligible guest purchase. Legacy updates cannot manufacture previously missing proof.
+
+## API and permissions
+
+For each staff surface `admin`, `tenant` and `vendor`:
+
+```text
+GET  /api/{surface}/v1/reports/customer-cohorts
+POST /api/{surface}/v1/reports/customer-cohorts/generate
+GET  /api/{surface}/v1/reports/customer-cohorts/generations/{generationId}
+POST /api/{surface}/v1/reports/customer-cohorts/export
+```
+
+Reads require `reports.show`, generation requires `reports.generate` and exports
+require `reports.export`. The generation command returns 202 with a public UUID and
+status. GET reads an exact retained snapshot and never performs a heavy generation.
+Responses expose availability, definition version, generated time, cutoff, freshness,
+coverage and reloadable work status. A missing or failed new generation is not proof
+of no buyers; an older snapshot retains its original cutoff.
+
+Private export status/download uses the existing report-export surface. Files belong
+to the requesting staff actor, expire 24 hours after request, and recheck current
+permission, scope and vendor approval. Arbitrary public download URLs are not accepted.
+
+## Durable work and recovery
+
+Generation is idempotent for scope, exact window, cutoff and definition version.
+Durable work has three bounded attempts with at least five minutes after failure;
+pressing Generate cannot reset an exhausted same-cutoff budget. A new observation
+day permits new work. Scheduler reconciliation repairs dispatch loss. Lease fencing
+prevents stale workers from publishing, and snapshot replacement is monotonic.
+Exports use attempt-specific private files; stale cleanup preserves an accepted path.
+
+## Development acceptance
+
+Clean-source focused tests passed 43 tests / 205 assertions, alongside identity,
+checkout, existing financial-report and payment regressions. Three dashboard suites
+passed 56 focused checks under Cairo timezone, and typechecks/production builds passed.
+Actual English/Arabic browser generation, scope changes and protected JSON downloads
+matched controlled synthetic populations. Date-only UTC rendering was corrected after
+browser discovery. Existing MySQL and the named SQLite preview were migrated without
+reset or reseed. Client guides include reviewed screenshots and captioned screenshot
+walkthroughs; these do not demonstrate real payments, deliveries or live deployment.
+
+Source checkpoint: Backend `6d889fab`, Admin `67803f5`, Tenant `9638afe`, Vendor
+`06c737a`; bilingual client guide publication `cc657ca`.
+
+## Remaining adjacent work
+
+Forward-only shopping funnels require new retained observation and journey linkage.
+Existing Redis recently-viewed lists and mutable carts cannot reconstruct browsing,
+checkout starts or historical abandonment. Period dispatch/cancellation metrics,
+connector end-to-end acceptance and full operational acceptance remain separate gates.
