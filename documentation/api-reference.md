@@ -3535,6 +3535,9 @@ POST   /checkout  { shipping_method_id, quoted_shipping_cost?, quote_revision?, 
 > amounts, pre-tender payable and `revision`. Send that revision as `quote_revision` to
 > receive 422 with `errors.quote_revision` when the quoted amounts change.
 
+Each delivery option from `POST /cart/shipping-estimate` provides a server quote. Send its revision as `quote_revision` after the buyer reviews the total.
+If the promotional allocation or price changes before placement, checkout returns `422` with `errors.quote_revision`, affected flash-sale variants when available, and the refreshed quote when computed. Refresh the basket and delivery quote before the buyer confirms again.
+
 ### Invoices (buyer)
 
 ```

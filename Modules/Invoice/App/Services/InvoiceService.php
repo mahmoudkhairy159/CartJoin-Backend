@@ -167,6 +167,11 @@ class InvoiceService implements InvoiceServiceInterface
                 $discountAmount = bcadd((string) $orderItem->checkout_line_discount, (string) $orderItem->coupon_discount, 2);
                 $taxAmount = (string) $orderItem->checkout_tax_total;
                 $lineSubtotal = (string) $orderItem->checkout_base_total;
+            } elseif ($orderItem->checkout_price_snapshot !== null) {
+                $price = $orderItem->checkout_price_snapshot;
+                $discountAmount = bcadd($price['discount'], $price['coupon'], 2);
+                $taxAmount = $price['tax'];
+                $lineSubtotal = $price['base'];
             } else {
                 $discountAmount = bcmul((string) $orderItem->unit_discount, (string) $quantity, 2);
                 $taxAmount = bcmul((string) $orderItem->tax_amount, (string) $quantity, 2);

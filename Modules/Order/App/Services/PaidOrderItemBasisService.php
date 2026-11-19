@@ -40,6 +40,7 @@ final class PaidOrderItemBasisService implements PaidOrderItemBasisInterface
             if ((int) $item->quantity < 1) {
                 throw new \DomainException('Invalid purchased quantity.');
             }
+            $legacyPrice = $hasExactAllocation ? null : $item->checkout_price_snapshot;
             if ($hasExactAllocation) {
                 if ($item->checkout_base_total === null || $item->checkout_line_discount === null
                     || $item->checkout_tax_total === null || $item->coupon_discount === null
@@ -58,9 +59,9 @@ final class PaidOrderItemBasisService implements PaidOrderItemBasisInterface
                 }
                 $coupon[] = $couponShare;
             } else {
-                $base = $this->minor(bcmul((string) $item->unit_price, (string) $item->quantity, 2));
-                $discount = $this->minor(bcmul((string) $item->unit_discount, (string) $item->quantity, 2));
-                $tax = $this->minor(bcmul((string) $item->tax_amount, (string) $item->quantity, 2));
+                $base = $this->minor($legacyPrice['base'] ?? bcmul((string) $item->unit_price, (string) $item->quantity, 2));
+                $discount = $this->minor($legacyPrice['discount'] ?? bcmul((string) $item->unit_discount, (string) $item->quantity, 2));
+                $tax = $this->minor($legacyPrice['tax'] ?? bcmul((string) $item->tax_amount, (string) $item->quantity, 2));
                 $tenantFunding = 0;
             }
             if ($discount > $base) {
@@ -68,7 +69,8 @@ final class PaidOrderItemBasisService implements PaidOrderItemBasisInterface
             }
             $rows[(int) $item->id] = ['quantity' => (int) $item->quantity, 'base' => $base,
                 'net' => $base - $discount, 'tax' => $tax, 'discount' => $discount, 'gross' => $base - $discount + $tax,
-                'tenant_funding' => $tenantFunding];
+                'tenant_funding' => $tenantFunding,
+                'legacy_coupon' => isset($legacyPrice['coupon']) ? $this->minor($legacyPrice['coupon']) : null];
         }
         if (array_sum(array_column($rows, 'base')) !== $this->minor((string) $order->subtotal)
             || array_sum(array_column($rows, 'tax')) !== $this->minor((string) $order->tax_total)) {
@@ -76,7 +78,10 @@ final class PaidOrderItemBasisService implements PaidOrderItemBasisInterface
         }
         $couponTotal = $this->minor((string) $order->coupon_discount);
         if (! $hasExactAllocation) {
-            $coupon = $this->allocate($couponTotal, array_column($rows, 'base', null), array_column($rows, 'net', null));
+            $legacyCoupon = array_column($rows, 'legacy_coupon');
+            $coupon = ! in_array(null, $legacyCoupon, true)
+                ? $legacyCoupon
+                : $this->allocate($couponTotal, array_column($rows, 'base', null), array_column($rows, 'net', null));
         }
         if (array_sum($coupon) !== $couponTotal) {
             throw new \DomainException('Frozen order coupon total does not reconcile.');

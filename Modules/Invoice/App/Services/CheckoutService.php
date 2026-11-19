@@ -60,7 +60,7 @@ use Modules\Wallet\App\Support\SourceEventKeyBuilder;
 class CheckoutService extends BaseService implements CheckoutServiceInterface
 {
     /**
-     * Relation graph every returned invoice carries — loaded exactly once
+     * Relation graph every returned invoice carries â€” loaded exactly once
      * per checkout call (no load()+fresh() double round-trip).
      */
     private const INVOICE_GRAPH = ['items', 'orders.items', 'orders.addresses', 'currency'];
@@ -84,9 +84,9 @@ class CheckoutService extends BaseService implements CheckoutServiceInterface
      * Execute the full checkout orchestration.
      *
      * 079-multi-vendor-checkout: checkout produces N `Order` rows (one per
-     * vendor group — a single-vendor cart produces exactly 1, the N=1 case
+     * vendor group â€” a single-vendor cart produces exactly 1, the N=1 case
      * of the same model) under one umbrella `Invoice`. Steps:
-     *  1. Validate cart (via CartServiceInterface) — expired carts are rejected
+     *  1. Validate cart (via CartServiceInterface) â€” expired carts are rejected
      *  2. Validate addresses
      *  3. Select shipping method (via ShippingEstimatorInterface)
      *  4. Calculate cart-wide totals server-side (discard client totals)
@@ -109,9 +109,9 @@ class CheckoutService extends BaseService implements CheckoutServiceInterface
      * Wallet / GiftCard / Loyalty tenders are cart-level authorisations that
      * checkout freezes into **per-order legs** (see attachTenders()): each
      * order receives a share proportional to its own payable remainder, with
-     * an exact-sum guarantee, so that every downstream per-order path —
+     * an exact-sum guarantee, so that every downstream per-order path â€”
      * capture/consume on confirmation, release on cancel/fail, refund
-     * restoration, commission and settlement off `external_payment_due` —
+     * restoration, commission and settlement off `external_payment_due` â€”
      * is correct for every vendor's order, not just the first one. The
      * loyalty *discount* is likewise allocated per group inside
      * allocateGroupTotals(). A single-vendor checkout (N = 1) attaches each
@@ -129,7 +129,7 @@ class CheckoutService extends BaseService implements CheckoutServiceInterface
             // concurrently with an uncommitted checkout for the same contents.
             DB::table('tenants')->where('id', $tenantId)->lockForUpdate()->first();
             // Idempotency check: lock-for-update lookup (mirrors Cart's
-            // getOrCreate pattern). Lives on Invoice — one checkout key
+            // getOrCreate pattern). Lives on Invoice â€” one checkout key
             // maps to one invoice, which may have N child orders.
             $existingInvoice = Invoice::where('tenant_id', $tenantId)
                 ->where('user_id', $userId)
@@ -252,7 +252,7 @@ class CheckoutService extends BaseService implements CheckoutServiceInterface
                 DB::afterCommit(fn () => OrderPlaced::dispatch($order));
             }
 
-            // Step 9: the cart's lines are now immutable order snapshots —
+            // Step 9: the cart's lines are now immutable order snapshots â€”
             // empty it inside the transaction so a rollback restores it.
             $this->cartService->clearAfterCheckout($cart);
 
@@ -272,7 +272,7 @@ class CheckoutService extends BaseService implements CheckoutServiceInterface
             );
         }
 
-        // Step 10: payment runs strictly AFTER the commit — the orders and
+        // Step 10: payment runs strictly AFTER the commit â€” the orders and
         // invoice are durable regardless of what the gateway does next.
         return $this->initiatePayment($invoice, $checkoutData['payment_method'] ?? null);
     }
@@ -377,7 +377,7 @@ class CheckoutService extends BaseService implements CheckoutServiceInterface
             }
         }
 
-        // Billing address is optional — fall back to shipping
+        // Billing address is optional â€” fall back to shipping
         if (! empty($checkoutData['billing_address']) && is_array($checkoutData['billing_address'])) {
             foreach ($required as $field) {
                 if (empty($checkoutData['billing_address'][$field])) {
@@ -482,10 +482,10 @@ class CheckoutService extends BaseService implements CheckoutServiceInterface
             if ($isLast) {
                 $share = $this->clampNegative(bcsub($total, $runningTotal, 2));
             } elseif (bccomp($weightSum, '0.00', 2) === 0) {
-                // No weight anywhere (e.g. every line is free) — split evenly.
+                // No weight anywhere (e.g. every line is free) â€” split evenly.
                 $share = bcdiv($total, (string) count($keys), 2);
             } else {
-                // (total × weight) / sum, truncated at 2dp — never over-allocates.
+                // (total Ã— weight) / sum, truncated at 2dp â€” never over-allocates.
                 $share = bcdiv(bcmul($total, $weights[$key], 4), $weightSum, 2);
             }
 
@@ -498,7 +498,7 @@ class CheckoutService extends BaseService implements CheckoutServiceInterface
         }
 
         // Caps may have left a shortfall (a capped key could not take its
-        // full share) — spread it across keys that still have headroom.
+        // full share) â€” spread it across keys that still have headroom.
         if ($caps !== null) {
             $shortfall = bcsub($total, $runningTotal, 2);
 
@@ -526,7 +526,7 @@ class CheckoutService extends BaseService implements CheckoutServiceInterface
      * order, tax, or gateway totals. The adjustment is capped at the cart's
      * (post-tax, post-shipping) grand total and carried in its own
      * `loyalty_adjustment` bucket so allocateGroupTotals() can split it
-     * across groups by grand total — folding it into the pre-tax
+     * across groups by grand total â€” folding it into the pre-tax
      * `discount_total` would truncate any adjustment larger than a group's
      * subtotal and break SUM(order.grand_total) === cart grand_total.
      */
@@ -563,12 +563,12 @@ class CheckoutService extends BaseService implements CheckoutServiceInterface
      * not the whole cart, and `$totals` is that group's own allocated share
      * (see `allocateGroupTotals()`). `$orderNumber` comes from the batch
      * handed out by `generateOrderNumbers()`. Tender attachment is NOT done
-     * here — the order is created with its full grand total as the payable
+     * here â€” the order is created with its full grand total as the payable
      * and external amounts, and attachTenders() lowers `external_payment_due`
      * once every order exists and the cart-level tenders can be split.
      *
      * `$vendorId` is the group's vendor (NULL for the 'tenant' group) and is
-     * written to `orders.vendor_id` — the order-level ownership snapshot.
+     * written to `orders.vendor_id` â€” the order-level ownership snapshot.
      */
     protected function createOrderWithReservations(
         int $userId,
@@ -627,7 +627,7 @@ class CheckoutService extends BaseService implements CheckoutServiceInterface
             $lineVendorId = $vendorId
                 ?? $item->variant?->product?->vendor_id;
 
-            // Snapshot image chain: variant image → product primary image →
+            // Snapshot image chain: variant image â†’ product primary image â†’
             // the cart line's own image_url. Without the product fallback
             // every seeded order item froze with a null image.
             $imageUrl = $item->variant?->image?->url
@@ -679,12 +679,12 @@ class CheckoutService extends BaseService implements CheckoutServiceInterface
         $this->createAddressSnapshot($order, $tenantId, 'billing', $billingAddress);
 
         // Reserve inventory per line (inside same transaction).
-        // reserve() is idempotent on the referenceable — safe for retries.
+        // reserve() is idempotent on the referenceable â€” safe for retries.
         foreach ($cartItems as $item) {
             $this->inventoryService->reserve(
                 (int) $item->variant_id,
                 (int) ($item->quantity ?? 1),
-                $order, // Order is the referenceable — links reservation to this order
+                $order, // Order is the referenceable â€” links reservation to this order
                 $tenantId,
             );
         }
@@ -693,7 +693,7 @@ class CheckoutService extends BaseService implements CheckoutServiceInterface
     }
 
     // ---------------------------------------------------------------------
-    // Tender attachment: cart-level authorisations → per-order legs
+    // Tender attachment: cart-level authorisations â†’ per-order legs
     // ---------------------------------------------------------------------
 
     /**
@@ -702,15 +702,15 @@ class CheckoutService extends BaseService implements CheckoutServiceInterface
      *
      * Waterfall per order (identical to the single-order semantics each
      * producer was built for): `payable_total = grand_total` (the loyalty
-     * *discount* is already inside it) → gift cards reduce it → Wallet
-     * reduces what is left → `external_payment_due` is what the gateway
+     * *discount* is already inside it) â†’ gift cards reduce it â†’ Wallet
+     * reduces what is left â†’ `external_payment_due` is what the gateway
      * charges. Each tender is split across orders proportionally to that
      * order's remaining payable at its step, capped at it, with the exact-sum
      * guarantee of allocateProportionally(), so:
      *
      *  - SUM(order.gift_card_total) == what GiftCard actually reserved,
      *  - SUM(order.wallet_total)   == the cart's Wallet hold (else Wallet
-     *    refuses the split — the same tender-mismatch conflict the single-
+     *    refuses the split â€” the same tender-mismatch conflict the single-
      *    order path raises when a hold has gone stale),
      *  - every order's `external_payment_due` is its true gateway share, so
      *    a vendor's commission/settlement basis is no longer skewed by a
@@ -735,10 +735,10 @@ class CheckoutService extends BaseService implements CheckoutServiceInterface
 
     /**
      * Gift cards: the cart's applications carry one `requested_amount` per
-     * card. Capacity G = min(Σ requested, Σ payable) is allocated across
+     * card. Capacity G = min(Î£ requested, Î£ payable) is allocated across
      * orders by payable share (capped at each order's payable); each order
      * then reserves its share against the cards' *remaining* requested
-     * amounts, in card order, through GiftCard's own per-order reserve() —
+     * amounts, in card order, through GiftCard's own per-order reserve() â€”
      * the producer needs no change. What a card actually yields can be less
      * than planned (stale application, card partly drained elsewhere); the
      * order records what was really reserved, and the shortfall simply
@@ -863,7 +863,7 @@ class CheckoutService extends BaseService implements CheckoutServiceInterface
     /**
      * Wallet: the cart hold is split across orders proportionally to each
      * order's post-gift-card `external_payment_due`, capped at it. If the
-     * hold exceeds what the orders can absorb (it went stale — e.g. a gift
+     * hold exceeds what the orders can absorb (it went stale â€” e.g. a gift
      * card was applied after Wallet was reserved) the legs cannot sum to
      * the hold and Wallet raises the same tender-mismatch conflict the
      * single-order path does; the buyer re-applies Wallet. N = 1 uses the
@@ -947,7 +947,6 @@ class CheckoutService extends BaseService implements CheckoutServiceInterface
             $quote->coupon,
             (int) $cart->currency_id,
         );
-
         if (! $result->redeemed) {
             $this->rejectCoupon($result->reason ?? CouponRejectionReason::NOT_FOUND);
         }
@@ -995,7 +994,7 @@ class CheckoutService extends BaseService implements CheckoutServiceInterface
             // wallet-tender-mismatch after silently changing the amount. A hold
             // larger than the remaining payable means the reservation went stale
             // (e.g. a gift card was applied after Wallet was reserved) and the
-            // customer must re-apply Wallet — surfaced as an honest 409.
+            // customer must re-apply Wallet â€” surfaced as an honest 409.
             $externalAmount = bcsub($eligibleRemainder, $walletAmount, 2);
             $sourceKey = 'order-wallet-attach:'.(int) $order->tenant_id.':'.(int) $order->id;
             $payloadHash = SourceEventKeyBuilder::payloadHash(
@@ -1028,17 +1027,17 @@ class CheckoutService extends BaseService implements CheckoutServiceInterface
     }
 
     /**
-     * Step 10: initiate payment against the umbrella invoice — strictly
+     * Step 10: initiate payment against the umbrella invoice â€” strictly
      * AFTER the checkout transaction committed, so the gateway HTTP call
      * never runs while the tenant / invoice row locks are held and a
      * gateway failure can never roll the orders/invoice back.
      *
-     *  - Port unbound (051 not shipped): degrade — the invoice and its
+     *  - Port unbound (051 not shipped): degrade â€” the invoice and its
      *    orders stay pending and the result flags `paymentUnavailable`
-     *    (controller → 503).
+     *    (controller â†’ 503).
      *  - Port throws (no gateway configured, unknown provider, ...): wrapped
      *    in CheckoutPaymentException carrying the committed invoice
-     *    (controller → 422); the buyer retries via the user pay endpoint.
+     *    (controller â†’ 422); the buyer retries via the user pay endpoint.
      */
     protected function initiatePayment(Invoice $invoice, ?string $paymentMethod): CheckoutResult
     {
@@ -1147,7 +1146,7 @@ class CheckoutService extends BaseService implements CheckoutServiceInterface
      * The sequence is per-tenant per-month, derived from a COUNT, so the read
      * and the subsequent inserts must be serialized per tenant or two
      * concurrent checkouts both observe the same count and generate the same
-     * number — which the `unique(tenant_id, order_number)` constraint then
+     * number â€” which the `unique(tenant_id, order_number)` constraint then
      * rejects, failing one customer's checkout outright.
      *
      * The lock is taken ONCE per checkout on the **tenant row**, not on the
@@ -1158,7 +1157,7 @@ class CheckoutService extends BaseService implements CheckoutServiceInterface
      * surrounding DB::transaction() releases it on commit/rollback.
      *
      * One sargable COUNT (created_at range, backed by the
-     * (tenant_id, created_at) index — not whereYear/whereMonth, which wrap
+     * (tenant_id, created_at) index â€” not whereYear/whereMonth, which wrap
      * the column in functions and defeat the index) then hands out
      * sequence+1 .. sequence+N to the N vendor groups.
      *

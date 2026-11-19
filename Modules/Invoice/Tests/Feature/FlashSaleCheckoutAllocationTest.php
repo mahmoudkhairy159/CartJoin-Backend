@@ -10,6 +10,7 @@ use Illuminate\Support\Facades\Storage;
 use Modules\Cart\App\Contracts\CartQuoteInterface;
 use Modules\Cart\App\Contracts\CartServiceInterface;
 use Modules\Cart\App\Models\Cart;
+use Modules\Coupon\App\Models\Coupon;
 use Modules\Currency\App\Models\Currency;
 use Modules\FlashSale\App\Contracts\FlashSaleAllocationInterface;
 use Modules\FlashSale\App\Enums\FlashSaleAllocationStatus;
@@ -261,6 +262,26 @@ final class FlashSaleCheckoutAllocationTest extends TestCase
 
         $this->assertDatabaseCount('invoices', 1);
         $this->assertDatabaseCount('flash_sale_allocations', 1);
+    }
+
+    public function test_non_stackable_flash_line_keeps_coupon_on_other_merchandise_and_first_order_redeems(): void
+    {
+        [$cart, $offer] = $this->campaignCart();
+        $regular = $this->createActiveVariant();
+        $this->addCartItem($cart, $regular, 1, '100.00');
+        $coupon = Coupon::create([
+            'tenant_id' => $this->tenantId, 'code' => 'FIRST10', 'type' => 'percentage',
+            'value' => '10.00', 'is_active' => 1, 'is_stackable' => true, 'first_order_only' => true,
+        ]);
+        app(CartServiceInterface::class)->applyCoupon($cart, 'FIRST10');
+        $invoice = $this->checkoutInvoice('flash-first-order');
+        $order = $invoice->orders()->sole();
+        $lines = $order->items()->get()->keyBy('variant_id');
+
+        self::assertSame('170.00', (string) $invoice->grand_total);
+        self::assertSame('0.00', $lines[$offer->variant_id]->coupon_discount);
+        self::assertSame('10.00', $lines[$regular->id]->coupon_discount);
+        $this->assertDatabaseHas('coupon_redemptions', ['coupon_id' => $coupon->id, 'invoice_id' => $invoice->id]);
     }
 
     public function test_alternate_billing_currency_converts_both_flash_price_and_vendor_markdown_cap(): void
