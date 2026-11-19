@@ -36,7 +36,14 @@ final class OrderOperationsPaymentProvenanceTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
-        $this->travelTo(CarbonImmutable::parse('2026-11-19 10:00:00', 'UTC'));
+        $placementTime = CarbonImmutable::parse('2026-11-19 10:00:00', 'UTC');
+        $this->travelTo($placementTime);
+
+        // RefreshDatabase runs migrations before the fixture freezes the clock.
+        DB::table('order_operations_payment_rollout')->where('id', 1)->update([
+            'recorded_at' => $placementTime->subSecond()->format('Y-m-d H:i:s.u'),
+        ]);
+
         $this->tenant = $this->tenantInContext();
         $this->buyer = User::factory()->create(['tenant_id' => $this->tenant->id]);
         $this->currency = Currency::factory()->create();
