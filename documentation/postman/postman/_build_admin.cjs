@@ -570,7 +570,7 @@ const collection = {
       item('Get Commission', req('GET', 'commissions/:commission', { v: { commission: '1' } })),
       item('Commission Reports', req('GET', 'commissions/reports', { query: [['tenant_id', '1', false], ['from', '', true], ['to', '', true]] })),
       item('List Commission Adjustments', req('GET', 'commission-adjustments', { query: [['search', '', true], ['tenantId', '', true], ['vendorId', '', true], ['orderId', '', true], ['orderItemId', '', true], ['refundId', '', true], ['orderItemCommissionId', '', true], ['currencyId', '', true], ['type', '', true], ['actorType', '', true], ['actorId', '', true], ['amountRange', '', true], ['dateRange', '', true], ['per_page', '15', true]] })),
-      item('Create Commission Adjustment', req('POST', 'commission-adjustments', { body: { tenant_id: '1', vendor_id: '1', currency_id: '1', amount: '25.50', type: '3', reason: 'Corrected commission after invoice dispute', order_id: null, order_item_id: null, order_item_commission_id: null, metadata: {} } }))
+      item('Create Commission Adjustment', req('POST', 'commission-adjustments', { body: { idempotency_key: 'admin-correction-001', tenant_id: '1', vendor_id: '1', currency_id: '1', amount: '25.50', type: '3', reason: 'Corrected commission after invoice dispute', order_id: null, order_item_id: null, order_item_commission_id: null, metadata: {} } }))
     ], [
       'Platform view over per-order-item commission records plus permissioned cross-tenant adjustments',
       '(Modules/Commission). Every adjustment is audit-logged via the actor morph (actor stamped from',

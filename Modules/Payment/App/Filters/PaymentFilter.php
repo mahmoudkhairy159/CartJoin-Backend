@@ -4,8 +4,9 @@ declare(strict_types=1);
 
 namespace Modules\Payment\App\Filters;
 
-use Modules\Order\App\Enums\PaymentStatusCode;
 use EloquentFilter\ModelFilter;
+use Modules\Order\App\Enums\PaymentStatusCode;
+use Modules\Payment\App\Repositories\Queries\OrderPaymentQuery;
 
 class PaymentFilter extends ModelFilter
 {
@@ -38,14 +39,26 @@ class PaymentFilter extends ModelFilter
         return $this->where('tenant_id', $id);
     }
 
-    public function orderId($id)
+    public function orderId($id): static
     {
-        return $this->where('order_id', $id);
+        $orderId = filter_var($id, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+        if ($orderId === false) {
+            return $this->whereRaw('1 = 0');
+        }
+
+        OrderPaymentQuery::restrict($this->query, $orderId);
+
+        return $this;
     }
 
     public function invoiceId($id)
     {
         return $this->where('invoice_id', $id);
+    }
+
+    public function paymentId($id)
+    {
+        return $this->where('payments.id', filter_var($id, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]) ?: 0);
     }
 
     /**

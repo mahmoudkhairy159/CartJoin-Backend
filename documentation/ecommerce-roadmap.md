@@ -148,7 +148,7 @@ bypass tenant isolation or vendor-admin dual scoping.
 - Platform admins can view cross-tenant payment health
 - Tax classes and zones applied to order totals at checkout
 - Commission calculated per vendor-order-item according to tenant-vendor rate
-- Settlement periods aggregate vendor earnings; payouts created and tracked per vendor
+- Settlement periods aggregate vendor earnings. Tenant-aware discovery runs every 15 minutes and catches up eligible settlement windows with a durable cursor. Manual payouts honor the statement's frozen delay and retain linked attempts after confirmed unpaid cancellation.
 
 **Key technical work**:
 - `PaymentGatewayInterface` with a `capabilities()` contract (online vs. manual) so the service never branches on provider names

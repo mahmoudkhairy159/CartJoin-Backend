@@ -10,14 +10,12 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controller;
 use Illuminate\Support\Facades\Auth;
+use Modules\Commission\App\Contracts\CommissionFinanceReportInterface;
+use Modules\Commission\App\Http\Requests\Admin\Commission\CommissionReportRequest;
 use Modules\Commission\App\Http\Resources\Admin\Commission\OrderItemCommissionDropdownCollection;
 use Modules\Commission\App\Http\Resources\Tenant\Commission\OrderItemCommissionCollection;
 use Modules\Commission\App\Http\Resources\Tenant\Commission\OrderItemCommissionResource;
 use Modules\Commission\App\Models\OrderItemCommission;
-use Modules\Commission\App\Queries\ClawbackRatioQuery;
-use Modules\Commission\App\Queries\CommissionByCategoryQuery;
-use Modules\Commission\App\Queries\CommissionByVendorQuery;
-use Modules\Commission\App\Queries\MarketplaceTakeRateQuery;
 
 class CommissionController extends Controller
 {
@@ -112,36 +110,13 @@ class CommissionController extends Controller
         );
     }
 
-    public function reports(
-        Request $request,
-        CommissionByVendorQuery $byVendor,
-        CommissionByCategoryQuery $byCategory,
-        MarketplaceTakeRateQuery $takeRate,
-        ClawbackRatioQuery $clawback,
-    ): JsonResponse {
-        $validated = $request->validate([
-            'tenant_id' => ['nullable', 'integer', 'min:1'],
-            'from' => ['nullable', 'date'],
-            'to' => ['nullable', 'date'],
-        ]);
-
-        $tenantId = isset($validated['tenant_id']) ? (int) $validated['tenant_id'] : 0;
-        $from = $validated['from'] ?? null;
-        $to = $validated['to'] ?? null;
-
-        // When no tenant is specified, reports aggregate across all tenants
-        // — only a platform admin with the report permission reaches here.
-        if ($tenantId === 0) {
-            return $this->successResponse([
-                'message' => 'Specify a tenant_id for per-tenant reports (cross-tenant aggregation not supported in v1).',
-            ]);
-        }
-
-        return $this->successResponse([
-            'by_vendor' => $byVendor->execute($tenantId, $from, $to),
-            'by_category' => $byCategory->execute($tenantId, $from, $to),
-            'take_rate' => $takeRate->execute($tenantId, $from, $to),
-            'clawback_ratio' => $clawback->execute($tenantId, $from, $to),
-        ]);
+    public function reports(CommissionReportRequest $request, CommissionFinanceReportInterface $reports): JsonResponse
+    {
+        $validated = $request->validated();
+        return $this->successResponse($reports->forAdmin(
+            (int) $validated['tenant_id'],
+            $validated['from'] ?? null,
+            $validated['to'] ?? null,
+        ));
     }
 }

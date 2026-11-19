@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use Illuminate\Support\Facades\Route;
 use Modules\ShippingProvider\App\Http\Controllers\Tenant\BostaRemittanceController;
+use Modules\ShippingProvider\App\Http\Controllers\Tenant\BostaStatementController;
 use Modules\ShippingProvider\App\Http\Controllers\Tenant\BostaReturnPickupController;
 use Modules\ShippingProvider\App\Http\Controllers\Tenant\BostaBookingController;
 use Modules\ShippingProvider\App\Http\Controllers\Tenant\ProviderRateQuoteController;
@@ -16,6 +17,8 @@ Route::prefix('v1')->name('tenant-api.')->middleware('auth:tenant-api')->group(f
             Route::get('/', 'show')->middleware('tenantPermission:returns.show')->name('show');
             Route::post('/', 'queue')->middleware(['tenantPermission:returns.update', 'tenantPermission:shipping-labels.create'])
                 ->name('queue');
+            Route::post('/recover', 'recover')->middleware(['tenantPermission:returns.update', 'tenantPermission:shipping-labels.create'])
+                ->name('recover');
         });
 
     Route::controller(BostaRemittanceController::class)->name('bosta-remittances.')
@@ -24,6 +27,13 @@ Route::prefix('v1')->name('tenant-api.')->middleware('auth:tenant-api')->group(f
             Route::get('/', 'index')->name('index');
             Route::post('/', 'import')->name('import');
             Route::post('/{line}/retry', 'retry')->whereNumber('line')->name('retry');
+        });
+    Route::controller(BostaStatementController::class)->name('bosta-statements.')
+        ->prefix('shipping-providers/bosta/statements')
+        ->middleware('tenantPermission:shipping-providers.reconcile-cod')->group(function (): void {
+            Route::post('/preview', 'preview')->name('preview');
+            Route::post('/', 'import')->name('import');
+            Route::post('/{batch}/recheck', 'recheck')->whereNumber('batch')->name('recheck');
         });
     Route::controller(BostaBookingController::class)->prefix('shipments/{shipment}/bosta-booking')
         ->name('bosta-bookings.')->group(function (): void {

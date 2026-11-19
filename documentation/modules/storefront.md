@@ -333,6 +333,8 @@ Operators inspect queue failures together with `synced_at`/`sync_error` in the r
 | Admin | PUT `/api/admin/v1/discovery/stores/{tenant}/offers/{product}` | Above plus current `source_hash`64hex |
 | Customer | GET `/api/platform/v1/customer/purchases?page=1` | Authenticated owner-only order summaries across shops |
 
+For an approved HTTPS store, the private purchase summary includes `invoice_id` when the invoice belongs to the same buyer and store. A null value marks a purchase without an accessible invoice. Platform links open the owned store invoice with the selected language. The storefront checks access again on arrival.
+
 All routes use the standard response envelope. Public discovery and customer platform routes are explicitly registered central boundaries; ordinary tenant/shop routes retain tenancy resolution. Tenant/vendor request bodies prohibit `tenant_id`. Admin target tenant is an explicitly permissioned route parameter; changing it never changes a tenant actor's context.
 
 ### Customer-only purchase overview

@@ -19,11 +19,16 @@ use Modules\SettlementPayout\App\Http\Controllers\Vendor\SettlementController as
 */
 
 Route::prefix('v1')->name('vendor-api.')->middleware('auth:vendor-api')->group(function () {
+    $statementGuard = 'vendor-api';
+    $statementPermission = 'vendorPermission';
+    require __DIR__.'/statement-exports.php';
+
     Route::get('settlements', [VendorSettlementController::class, 'index'])->name('settlements.index');
-    Route::post('settlements/export', [VendorSettlementController::class, 'export'])->name('settlements.export');
     Route::get('settlements/{settlement}', [VendorSettlementController::class, 'show'])
         ->whereNumber('settlement')
         ->name('settlements.show');
+    Route::get('settlements/{settlement}/lines', [VendorSettlementController::class, 'lines'])
+        ->whereNumber('settlement')->name('settlements.lines.index');
 
     Route::get('payouts', [VendorPayoutController::class, 'index'])->name('payouts.index');
     Route::get('payouts/{payout}', [VendorPayoutController::class, 'show'])

@@ -1,0 +1,5 @@
+version,binding_id,statement_reference,line_reference,tracking_number,occurred_at,currency,type,amount
+2,1,SYNTHETIC-COD,01-COLLECTION,TRACK-FIXTURE,2025-02-10,EGP,collection,50.50
+2,1,SYNTHETIC-COD,02-TRANSFER,TRACK-FIXTURE,2025-02-11,EGP,transfer,40.20
+2,1,SYNTHETIC-COD,03-FEE,TRACK-FIXTURE,2025-02-11,EGP,fee,2.30
+2,1,SYNTHETIC-COD,04-ADJUSTMENT,TRACK-FIXTURE,2025-02-11,EGP,adjustment,-1.70

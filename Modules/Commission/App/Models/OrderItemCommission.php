@@ -188,6 +188,18 @@ class OrderItemCommission extends Model
         return $this->status === CommissionStatus::SETTLED;
     }
 
+    /** @return array<string, mixed>|null */
+    public function rateSnapshot(): ?array
+    {
+        foreach ($this->resolution_trace ?? [] as $entry) {
+            if (($entry['tier'] ?? null) === 'rate_snapshot' && is_array($entry['snapshot'] ?? null)) {
+                return $entry['snapshot'];
+            }
+        }
+
+        return null;
+    }
+
     /**
      * Guard: settled rows are immutable by construction. Any attempt to
      * mutate the money columns on a settled commission must throw rather

@@ -91,6 +91,10 @@ interface ReturnServiceInterface
 
     public function reconcileRefund(int $tenantId, int $returnId): ReturnRequest;
 
+    public function canRecoverRefund(int $tenantId, int $orderId, int $returnId): bool;
+
+    public function requestRefundRecheck(int $tenantId, int $orderId, int $returnId): void;
+
     public function exchange(ReturnRequest $return, TenantAdmin $actor, string $reason): ReturnRequest;
 
     /**

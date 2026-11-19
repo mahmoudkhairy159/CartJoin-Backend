@@ -28,6 +28,7 @@ class BaseInvoiceResource extends JsonResource
             'grand_total' => (string) $this->grand_total,
             'tax_rate' => (string) $this->tax_rate,
             'status' => $this->status?->value,
+            'document_status' => $this->resource->documentStatus()?->value,
             'status_label' => $this->status?->label(),
             'issued_at' => $this->issued_at,
             'due_at' => $this->due_at,

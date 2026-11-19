@@ -29,6 +29,16 @@ class ShippingProviderRepository extends CustomBaseRepository
         return DB::table('shipping_webhook_receipts')->where('provider_id', $id)->exists();
     }
 
+    public function lockProvider(int $id): ShippingProvider
+    {
+        return ShippingProvider::query()->whereKey($id)->lockForUpdate()->firstOrFail();
+    }
+
+    public function hasBostaBookingEvidence(int $id): bool
+    {
+        return DB::table('bosta_bookings')->where('provider_id', $id)->exists();
+    }
+
     public function model(): string
     {
         return ShippingProvider::class;

@@ -12,6 +12,7 @@ use Modules\Invoice\App\Contracts\OrderDraftServiceInterface;
 use Modules\Invoice\App\DTOs\CheckoutResult;
 use Modules\Invoice\App\Models\OrderDraft;
 use Modules\Invoice\App\Repositories\OrderDraftRepository;
+use Modules\Notification\App\Contracts\NotificationServiceInterface;
 use Modules\Storefront\App\Support\DiscoveryOrigin;
 use Modules\Subscription\App\Contracts\EntitlementServiceInterface;
 
@@ -22,12 +23,15 @@ final readonly class OrderDraftService implements OrderDraftServiceInterface
         private CheckoutServiceInterface $checkout,
         private CurrencyServiceInterface $currencies,
         private EntitlementServiceInterface $entitlements,
+        private NotificationServiceInterface $notifications,
     ) {}
 
     public function list(int $tenantId): array
     {
         $origin = $this->origin($tenantId);
-        $drafts = $this->drafts->scoped($tenantId)->with('currency')->latest('id')->paginate(15);
+        $drafts = $this->drafts->scoped($tenantId)
+            ->with(['currency', 'reminder' => fn ($query) => $query->where('tenant_id', $tenantId)])
+            ->latest('id')->paginate(15);
         $conversion = $this->drafts->recentConversion($tenantId);
 
         return [
@@ -46,15 +50,18 @@ final readonly class OrderDraftService implements OrderDraftServiceInterface
             'variant_id' => (int) $line['variant_id'], 'quantity' => (int) $line['quantity'],
         ])->sortBy('variant_id')->values()->all();
         $buyerId = (int) $input['user_id'];
-        $draft = DB::transaction(function () use ($tenantId, $actorId, $input, $lines, $buyerId): OrderDraft {
+        $remindBuyer = (bool) ($input['remind_buyer'] ?? false);
+        $draft = DB::transaction(function () use ($tenantId, $actorId, $input, $lines, $buyerId, $remindBuyer): OrderDraft {
             DB::table('tenants')->where('id', $tenantId)->lockForUpdate()->first();
             $existing = $this->drafts->scoped($tenantId)->where('tenant_admin_id', $actorId)
-                ->where('request_key', $input['request_key'])->first();
+                ->where('request_key', $input['request_key'])
+                ->with(['reminder' => fn ($query) => $query->where('tenant_id', $tenantId)])->first();
             if ($existing) {
                 $existingLines = array_map(fn (array $line): array => [
                     'variant_id' => (int) $line['variant_id'], 'quantity' => (int) $line['quantity'],
                 ], $existing->lines);
-                abort_unless((int) $existing->user_id === $buyerId && $existingLines === $lines, 409, __('invoice::drafts.request-changed'));
+                abort_unless((int) $existing->user_id === $buyerId && $existingLines === $lines
+                    && ($existing->reminder !== null) === $remindBuyer, 409, __('invoice::drafts.request-changed'));
 
                 return $existing;
             }
@@ -63,7 +70,7 @@ final readonly class OrderDraftService implements OrderDraftServiceInterface
             $draft = new OrderDraft([
                 'tenant_id' => $tenantId, 'user_id' => $buyerId, 'tenant_admin_id' => $actorId,
                 'currency_id' => $currency->id, 'public_id' => (string) Str::uuid(), 'request_key' => $input['request_key'],
-                'lines' => $lines, 'expires_at' => now()->addDay(),
+                'lines' => $lines, 'expires_at' => now()->addHours(24),
             ]);
             $cart = $this->drafts->asCart($draft);
             $draft->lines = $cart->items->map(fn ($item): array => [
@@ -72,6 +79,7 @@ final readonly class OrderDraftService implements OrderDraftServiceInterface
                 'variant_name' => $item->variant->sku,
             ])->all();
             $draft->save();
+            $draft->setRelation('reminder', $remindBuyer ? $this->drafts->scheduleReminder($draft) : null);
 
             return $draft;
         }, 3);
@@ -88,11 +96,53 @@ final readonly class OrderDraftService implements OrderDraftServiceInterface
             if ($draft->isOpen()) {
                 $draft->update(['revoked_at' => now()]);
             }
+            $this->drafts->suppressReminder($draft, now());
 
-            return $draft;
+            return $draft->load(['reminder' => fn ($query) => $query->where('tenant_id', $tenantId)]);
         }, 3);
 
         return $this->tenantPayload($draft, $this->origin($tenantId));
+    }
+
+    public function deliverReminder(int $tenantId, int $reminderId): void
+    {
+        DB::transaction(function () use ($tenantId, $reminderId): void {
+            if (DB::table('tenants')->where('id', $tenantId)->lockForUpdate()->first(['id']) === null) {
+                return;
+            }
+            $reminder = $this->drafts->pendingReminders($tenantId)->whereKey($reminderId)
+                ->where('scheduled_for', '<=', now())->lockForUpdate()->first();
+            if ($reminder === null) {
+                return;
+            }
+            $draft = $this->drafts->scoped($tenantId)->whereKey($reminder->order_draft_id)->lockForUpdate()->first();
+            $origin = $this->origin($tenantId);
+            $buyer = $draft?->isOpen() && $origin !== null && $this->entitlements->canStartSales($tenantId)
+                ? $this->drafts->buyerForReminder($tenantId, (int) $draft->user_id)
+                : null;
+            if ($buyer === null || ! $draft->isOpen()) {
+                $reminder->update(['suppressed_at' => now()]);
+
+                return;
+            }
+            if ($draft->expires_at->subHours(6)->isFuture()) {
+                return;
+            }
+
+            $locale = $buyer->preferable_language === 'ar' ? 'ar' : 'en';
+            $translations = [];
+            foreach (['en', 'ar'] as $language) {
+                $translations[$language] = [
+                    'title' => __('invoice::drafts.reminder-title', [], $language),
+                    'message' => __('invoice::drafts.reminder-message', [], $language),
+                ];
+            }
+
+            // The database inbox and receipt commit together. A retry cannot repeat the notice.
+            $this->notifications->storeOrderDraftInbox($tenantId, $buyer, $translations, $locale,
+                $origin.'/order-drafts/'.$draft->public_id.'?lang='.$locale);
+            $reminder->update(['sent_at' => now()]);
+        }, 3);
     }
 
     public function showForBuyer(int $tenantId, int $buyerId, string $id): array
@@ -122,10 +172,22 @@ final readonly class OrderDraftService implements OrderDraftServiceInterface
 
     private function tenantPayload(OrderDraft $draft, ?string $origin): array
     {
+        $reminder = $draft->reminder;
+
         return [
             ...$this->payload($draft),
             'user_id' => (int) $draft->user_id,
             'share_url' => $origin && $draft->isOpen() ? $origin.'/order-drafts/'.$draft->public_id : null,
+            'reminder' => $reminder === null ? null : [
+                'status' => match (true) {
+                    $reminder->sent_at !== null => 'sent',
+                    $reminder->suppressed_at !== null => 'suppressed',
+                    default => 'scheduled',
+                },
+                'scheduled_for' => $reminder->scheduled_for->toIso8601String(),
+                'sent_at' => $reminder->sent_at?->toIso8601String(),
+                'suppressed_at' => $reminder->suppressed_at?->toIso8601String(),
+            ],
         ];
     }
 

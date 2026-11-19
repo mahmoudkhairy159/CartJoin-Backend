@@ -3,6 +3,8 @@
 declare(strict_types=1);
 
 use Illuminate\Support\Facades\Route;
+use Modules\Order\App\Http\Controllers\OrderConfirmationController;
+use Modules\Order\App\Http\Controllers\Tenant\BuyerOrderChangeRequestController;
 use Modules\Order\App\Http\Controllers\Tenant\OrderAddressCorrectionController;
 use Modules\Order\App\Http\Controllers\Tenant\OrderController;
 use Modules\Order\App\Http\Controllers\Tenant\OrderExportController;
@@ -27,6 +29,9 @@ Route::prefix('v1')->name('tenant-api.')->middleware('auth:tenant-api')->group(f
         ->name('orders.show')
         ->middleware('tenantPermission:orders.show');
 
+    Route::get('orders/{id}/confirmation', [OrderConfirmationController::class, 'tenant'])
+        ->whereNumber('id')->name('orders.confirmation')->middleware('tenantPermission:orders.show');
+
     Route::put('orders/{id}/status', [OrderController::class, 'updateStatus'])
         ->name('orders.update-status')
         ->middleware('tenantPermission:orders.update_status');
@@ -43,6 +48,12 @@ Route::prefix('v1')->name('tenant-api.')->middleware('auth:tenant-api')->group(f
 
     Route::post('orders/{order}/quantity-reductions/{reduction}/abandon', [OrderQuantityReductionController::class, 'abandon'])
         ->whereNumber(['order', 'reduction'])->name('orders.quantity-reductions.abandon')->middleware('tenantPermission:orders.amend');
+
+    Route::get('orders/{order}/buyer-change-requests', [BuyerOrderChangeRequestController::class, 'index'])
+        ->whereNumber('order')->name('orders.buyer-change-requests.index')->middleware('tenantPermission:orders.amend');
+
+    Route::post('orders/{order}/buyer-change-requests/{changeRequest}/review', [BuyerOrderChangeRequestController::class, 'review'])
+        ->whereNumber(['order', 'changeRequest'])->name('orders.buyer-change-requests.review')->middleware('tenantPermission:orders.amend');
 
     Route::get('orders/{order}/address-corrections', [OrderAddressCorrectionController::class, 'index'])
         ->whereNumber('order')->name('orders.address-corrections.index')->middleware('tenantPermission:orders.amend');

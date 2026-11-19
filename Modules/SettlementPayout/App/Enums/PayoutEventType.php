@@ -17,6 +17,7 @@ enum PayoutEventType: int
     case FAILED = 6;
     case RETRIED = 7;
     case CANCELLED = 8;
+    case RECOVERED = 9;
 
     public function label(): string
     {
@@ -29,6 +30,7 @@ enum PayoutEventType: int
             self::FAILED => __('settlementpayout::app.payout-event-type.failed'),
             self::RETRIED => __('settlementpayout::app.payout-event-type.retried'),
             self::CANCELLED => __('settlementpayout::app.payout-event-type.cancelled'),
+            self::RECOVERED => __('settlementpayout::app.payout-event-type.recovered'),
         };
     }
 

@@ -50,6 +50,12 @@ abstract class OperationsController extends Controller
     public function queue(OperationsRequest $request, string $key): JsonResponse
     {
         return $this->execute(function () use ($request, $key): array {
+            if (in_array($key, ['payment-reconciliation', 'refund-reconciliation'], true)) {
+                if (! $this->staff()) {
+                    throw new ModelNotFoundException;
+                }
+                abort_unless($request->user(static::GUARD)?->hasPermission($key.'.show'), 403);
+            }
             $page = $this->service->queue($this->readContext($request), $key, (int) $request->validated('per_page', 15));
 
             return ['items' => OperationsQueueResource::collection($page->items()), 'pagination' => ['current_page' => $page->currentPage(), 'last_page' => $page->lastPage(), 'per_page' => $page->perPage(), 'total' => $page->total()],

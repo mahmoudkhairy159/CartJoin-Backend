@@ -47,6 +47,7 @@ class OrderItemCommissionResource extends JsonResource
             'commission_rule_label' => $this->whenLoaded('rule', fn () => $this->rule?->type?->label()),
             'resolution_source' => $this->resolution_source,
             'resolution_trace' => $this->resolution_trace,
+            'rate_snapshot' => $this->resource->rateSnapshot(),
             'base_components' => $this->base_components,
             'coupon_funding_review_required' => $this->base_components['coupon_funding_review_required'] ?? false,
             'coupon_funding_verified_at' => ($this->base_components['coupon_funding_review_required'] ?? false)

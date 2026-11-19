@@ -1,8 +1,9 @@
 <!doctype html>
+@php($documentLabel = __('invoice::documents.'.strtolower($invoice->documentStatus()?->name ?? 'invoice'), locale: $locale))
 <html lang="{{ $locale }}" dir="{{ in_array($locale, ['ar', 'he', 'fa', 'ur'], true) ? 'rtl' : 'ltr' }}">
 <head>
     <meta charset="utf-8">
-    <title>{{ $invoice->invoice_number }}</title>
+    <title>{{ $documentLabel }} {{ $invoice->invoice_number }}</title>
     <style>
         body { font-family: DejaVu Sans, sans-serif; font-size: 12px; color: #222; }
         h1 { font-size: 18px; margin-bottom: 4px; }
@@ -23,7 +24,8 @@
             <div class="muted">{{ $invoice->issuer_snapshot['tax_registration_number'] ?? '' }}</div>
         </div>
         <div>
-            <h1>{{ $invoice->invoice_number }}</h1>
+            <h1>{{ $documentLabel }}</h1>
+            <div><bdi>{{ $invoice->invoice_number }}</bdi></div>
             <div class="muted">{{ $invoice->issued_at }}</div>
         </div>
     </div>

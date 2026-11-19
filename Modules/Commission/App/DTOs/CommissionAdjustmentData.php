@@ -7,7 +7,7 @@ namespace Modules\Commission\App\DTOs;
 use Modules\Commission\App\Enums\CommissionAdjustmentType;
 
 /**
- * Input for a manual/system commission adjustment.
+ * Input for a manual commission adjustment.
  */
 final readonly class CommissionAdjustmentData
 {
@@ -20,13 +20,14 @@ final readonly class CommissionAdjustmentData
         public int $currencyId,
         public string $amount,
         public CommissionAdjustmentType $type,
+        public string $idempotencyKey,
         public ?string $reason = null,
         public ?int $orderId = null,
         public ?int $orderItemId = null,
-        public ?int $refundId = null,
         public ?int $orderItemCommissionId = null,
         public ?array $metadata = null,
         public ?int $actorId = null,
         public ?string $actorType = null,
+        public ?int $sourceSettlementId = null,
     ) {}
 }

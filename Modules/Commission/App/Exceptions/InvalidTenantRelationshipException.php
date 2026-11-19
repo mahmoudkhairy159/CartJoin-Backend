@@ -13,4 +13,9 @@ class InvalidTenantRelationshipException extends CommissionConfigurationExceptio
             .' ['.$model.'='.$id.']'
         );
     }
+
+    public static function ruleOverlap(int $ruleId): self
+    {
+        return new self(__('commission::app.errors.rule-window-overlap', ['id' => $ruleId]));
+    }
 }

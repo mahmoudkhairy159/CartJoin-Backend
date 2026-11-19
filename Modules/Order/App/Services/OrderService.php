@@ -378,6 +378,11 @@ class OrderService extends BaseService implements OrderServiceInterface
         return $order->load(['user', 'vendor', 'items', 'addresses', 'statusHistory', 'notes']);
     }
 
+    public function findForConfirmation(int $id, ?int $tenantId): Order
+    {
+        return $this->orderRepository->findForConfirmation($id, $tenantId);
+    }
+
     /**
      * Vendor-scoped list for the `vendor-api` surface.
      *

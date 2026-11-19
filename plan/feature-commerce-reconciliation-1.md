@@ -2,7 +2,7 @@
 goal: Commerce reconciliation and order servicing across CartJoin
 version: "1.0"
 date_created: 2026-11-19
-last_updated: 2026-11-19
+last_updated: 2026-11-20
 owner: CartJoin engineering
 status: Planned
 tags: [orders, payments, refunds, shipments, returns, invoicing, reconciliation]
@@ -71,6 +71,8 @@ Use a five-minute tenant sweep, batches of 50 ordered by due timestamp and ID, a
 
 **Phase 1 exit gate.** A lost response creates one review case across replay and worker restart. A verified result applies once. A failed leg’s verified replacement preserves settled siblings and produces exactly one applicable credit note and accounting effect. A crash after a decline still completes the eligible child cancellations, and the invoice offers no new charge during cleanup. Unauthorized actors cannot see or act on cases. Run with a failing network fake so an unexpected external request fails the suite.
 
+Phase 1 is implemented in the working copies. Local verification uses signed callback fixtures, a read-only provider fake, disposable SQLite, and isolated MySQL. The installed Paymob adapter reports authoritative lookup as unsupported. Bosta stays disabled and deployment is outside this phase.
+
 ### Implementation Phase 2
 
 **GOAL-002 — Trace the same purchase across staff, sellers and buyers.** Depends on Phase 1’s evidence and safe state contract.
@@ -84,6 +86,8 @@ Use a five-minute tenant sweep, batches of 50 ordered by due timestamp and ID, a
 
 **Phase 2 exit gate.** A two-seller paid checkout appears once in the Tenant order context with a clear invoice total and the correct seller amount. Buying more than 25 times still permits proof on an older payable transfer. A refund from a cancellation appears before any credit note exists. Switching buyer, vendor or workspace invalidates prior scoped data. Platform handoff preserves locale and opens the owning store.
 
+Phase 2 is implemented in the working copies. The staff payment projection gives the invoice total, payment amount and frozen order allocation separately. Buyer history and Platform use exact owned references on the owning storefront. This phase adds API reads and navigation without a schema change. Local verification keeps Bosta disabled.
+
 ### Implementation Phase 3
 
 **GOAL-003 — Make invoice numbering diagnostics complete and document labels honest.** Schema and audit work can run in parallel with Phase 2. Buyer-facing document work builds on the Phase 2 navigation.
@@ -95,6 +99,8 @@ Use a five-minute tenant sweep, batches of 50 ordered by due timestamp and ID, a
 | TASK-015 | **Document semantics and UI**, depends on Phase 2 and 014. Keep the numbered checkout invoice and credit note rules. Label the unpaid document by actual payment state. Add a printable order confirmation from current order data for operations. Deprecate the misleading Tenant `is_enabled` display control while accepting existing clients’ setting payloads for compatibility. Keep future fiscal issuance policy as a separate explicit product decision with its own issuer, jurisdiction, lifecycle and numbering rules. Add the exception range and source document drill-down to both authorized dashboards. Record the audit timestamp and issuer policy in bilingual docs. | | |
 
 **Phase 3 exit gate.** Missing ordinal 2 plus stray ordinal 3 reports both facts. A missing counter is discoverable. A cancelled numbered invoice stays in the issued series. A failed issuance rolls back its allocation. Tenant A cannot read Tenant B’s cohorts. Historical PDFs, credit notes and numbers are byte-for-byte unchanged by the audit. Run TEST-007.
+
+Phase 3 is implemented in the working copies. Numbering and document insertion share the owning transaction. The daily tenant audit reports exact exceptions in UTC. The staff order confirmation is a printable HTML attachment alongside the original numbered purchase document. The second concurrent MySQL transaction waited for the first to release the tenant lock. Both issued distinct consecutive numbers. Bosta stays disabled.
 
 ### Implementation Phase 4
 
@@ -109,6 +115,8 @@ Use a five-minute tenant sweep, batches of 50 ordered by due timestamp and ID, a
 
 **Phase 4 exit gate.** Queueing, replaying a retained callback and running workers in the disabled configuration sends zero Bosta requests. An uncertain fake pickup cannot double-book or close a return. Statement import can explain variance with immutable rows and produces no capture or payout side effect.
 
+Phase 4 is implemented in the working copies. Authorized staff can inspect retained carrier evidence while transport is disabled. Reverse pickup recovery verifies the saved identity before attaching a pickup. The current HTTP lookup leaves ambiguous cancellation or absence in review. Tenant finance can preview, import and recheck synthetic COD statements. Platform finance can inspect the latest exceptions for a selected store. The new migrations round-tripped on a disposable SQLite copy, and focused carrier and COD tests passed on isolated MySQL. Bosta stayed disabled and no deployment took place.
+
 ### Implementation Phase 5
 
 **GOAL-005 — Reduce support work with buyer requests and staff draft follow-up.** Depends on Phase 1 financial recovery and Phase 2 buyer visibility. The draft work can proceed independently of carrier recovery.
@@ -120,6 +128,18 @@ Use a five-minute tenant sweep, batches of 50 ordered by due timestamp and ID, a
 | TASK-022 | **Buyer and merchant UX**, depends on 020–021. Add the owned request and its actual state to Storefront invoice detail and buyer account history. In Tenant show requested units, review decision, amendment and money outcome as distinct states. Extend existing 30-day draft metrics with requested, sent and suppressed reminders, and retain separate created, placed and paid counts using the draft creation cohort. Include denominator zero and outcome-after-window semantics. Update Client Docs with the scope and built-in recovery path. Run TEST-009 through TEST-011. | | |
 
 **Phase 5 exit gate.** An unauthorized or cross-tenant requester cannot infer a purchase. Two approvals cannot remove the same quantity twice. A handoff between request and approval leaves the order unchanged and gives staff a reason. A draft reminder sends only once through a local fake and preserves locale, tenant, buyer and purchase integrity.
+
+Phase 5 is implemented in the working copies. Buyers can submit eligible line reductions and track the store decision, amendment, and refund separately. Tenant staff approve through the existing amendment workflow. Draft reminder opt-in schedules one private inbox notice and adds requested, sent, and suppressed counts to the original draft creation cohort. Both new migrations round-tripped on disposable SQLite and isolated MySQL. Bosta stayed disabled and no deployment took place.
+
+### Combined release verification on 20 November 2026
+
+All 11 phase migrations round-tripped on a disposable SQLite copy and isolated MySQL. The SQLite check preserved the original migration ledger and retained records. The MySQL check also exercised InnoDB locks and concurrent invoice issuance. The local Laravel route cache compiled and the phase schedules were registered. Client builds passed for the Admin, Tenant, Vendor, Storefront, and Platform apps and for Client Docs in an isolated build directory.
+
+The production Storefront build passed a browser smoke test against authenticated local Laravel routes on a fully migrated disposable database. The test covered buyer submission, repeated staff approval, visible refund progress, cross-buyer and cross-store denials, a private Arabic draft reminder link, order confirmation, and invoice diagnostics. Tenant API checks also passed for the two reconciliation desks and the exact payment linked to a legacy order. Buyer eligibility now starts its own order mutation transaction, which the browser check showed was required outside PHPUnit's surrounding transaction.
+
+The older preview database lacks the existing FlashSale allocation table. Invoice reads require the prerequisite [FlashSale allocation migration](../Modules/FlashSale/Database/migrations/2026_11_19_130100_create_flash_sale_allocations_table.php) alongside the phase changes. Confirm the complete dependency schema and migration ledger on the intended rollout database before deploying. The Tenant full suite retains two pre-existing failures in the Insights navigation limit and settlement-link test heuristic. The phase ACL keys match the backend. The dashboard generators report broader generated-file drift.
+
+Prepare staging with Bosta disabled and existing provider boundaries in place. Activate carrier or authoritative provider lookup only after their separate live evidence and permission checks. Production-volume timing for the tenant-wide invoice audit remains unmeasured.
 
 ## 3. Alternatives
 

@@ -6,6 +6,7 @@ namespace Modules\Commission\App\Models;
 
 use App\Models\Concerns\BelongsToCurrentTenant;
 use App\Models\Concerns\ImmutableTenantAssignment;
+use Carbon\CarbonImmutable;
 use EloquentFilter\Filterable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -35,22 +36,48 @@ class CommissionRule extends Model
         'vendor_id',
         'product_id',
         'category_id',
+        'currency_id',
         'type',
         'value',
+        'fixed_amount',
+        'minimum_amount',
         'priority',
         'status',
+        'effective_from',
+        'effective_until',
+        'replaces_rule_id',
     ];
 
     protected $casts = [
         'type' => IntegerEnumName::class.':'.CommissionRuleTypeCode::class.','.CommissionRuleType::class,
         'status' => IntegerEnumName::class.':'.CommissionRuleStatusCode::class.','.CommissionRuleStatus::class,
         'value' => 'decimal:2',
+        'fixed_amount' => 'decimal:2',
+        'minimum_amount' => 'decimal:2',
         'priority' => 'integer',
+        'currency_id' => 'integer',
+        'effective_from' => 'immutable_datetime',
+        'effective_until' => 'immutable_datetime',
+        'replaces_rule_id' => 'integer',
         'vendor_id' => 'integer',
         'product_id' => 'integer',
         'category_id' => 'integer',
         'tenant_id' => 'integer',
     ];
+
+    public function windowStatus(): string
+    {
+        if ($this->status !== CommissionRuleStatus::ACTIVE) {
+            return 'inactive';
+        }
+
+        $now = CarbonImmutable::now();
+        if ($this->effective_from?->gt($now)) {
+            return 'scheduled';
+        }
+
+        return $this->effective_until?->lte($now) ? 'ended' : 'effective';
+    }
 
     public function modelFilter(): string
     {

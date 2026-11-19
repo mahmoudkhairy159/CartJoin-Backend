@@ -87,5 +87,8 @@ interface InvoiceServiceInterface
     /**
      * @param  array<string, mixed>  $data
      */
-    public function updateSettings(int $tenantId, array $data): InvoiceSetting;
+    public function updateSettings(int $tenantId, array $data, ?int $actorId = null): InvoiceSetting;
+
+    /** @return array{numbering_reset:int, active_numbering_reset:int, active_numbering_policy_version:int, numbering_reset_effective_on:?string} */
+    public function numberingSettings(InvoiceSetting $settings): array;
 }

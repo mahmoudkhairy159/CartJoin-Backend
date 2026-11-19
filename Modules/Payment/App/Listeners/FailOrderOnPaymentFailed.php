@@ -6,19 +6,11 @@ namespace Modules\Payment\App\Listeners;
 
 use Illuminate\Contracts\Container\Container;
 use Illuminate\Support\Facades\Log;
-use Modules\Order\App\Contracts\OrderServiceInterface;
-use Modules\Order\App\Models\Order;
 use Modules\Payment\App\Events\PaymentFailed;
+use Modules\Payment\App\Services\PaymentDeclineRecovery;
 
 /**
- * Fail every order a failed/cancelled payment covers (releasing inventory,
- * gift-card and loyalty reservations) via OrderServiceInterface::failOrder().
- *
- * 079-multi-vendor-checkout: an invoice-level payment has no `order_id`;
- * the affected set comes from `Payment::affectedOrders()`. Orders are
- * failed one at a time in their own try/catch so a single order's failure
- * never blocks its siblings. failOrder() is idempotent and degrades
- * gracefully when Inventory is unbound.
+ * Fast attempt for the durable child-order and invoice work retained at decline.
  */
 class FailOrderOnPaymentFailed
 {
@@ -28,29 +20,18 @@ class FailOrderOnPaymentFailed
 
     public function handle(PaymentFailed $event): void
     {
-        $orders = $event->payment->affectedOrders();
-
-        if ($orders->isEmpty()) {
-            return;
-        }
-
-        $orderService = $this->container->make(OrderServiceInterface::class);
-
-        /** @var Order $order */
-        foreach ($orders as $order) {
-            try {
-                $orderService->failOrder($order, $event->reason);
-            } catch (\Throwable $e) {
-                Log::error(
-                    'PaymentFailed listener: failed to fail order.',
-                    [
-                        'payment_id' => $event->payment->id,
-                        'invoice_id' => $event->payment->invoice_id,
-                        'order_id' => $order->id,
-                        'error' => $e->getMessage(),
-                    ]
-                );
+        $recovery = $this->container->make(PaymentDeclineRecovery::class);
+        try {
+            if (($event->payment->metadata['checkout_closed_by_provider'] ?? false) !== true) {
+                $recovery->retainLegacyFailure($event->payment);
             }
+            $recovery->runForPayment($event->payment, $event->reason);
+        } catch (\Throwable $error) {
+            Log::warning('Payment decline cleanup will resume in the background.', [
+                'tenant_id' => (int) $event->payment->tenant_id,
+                'payment_id' => (int) $event->payment->id,
+                'error_type' => $error::class,
+            ]);
         }
     }
 }

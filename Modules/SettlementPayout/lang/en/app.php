@@ -49,6 +49,7 @@ return [
         'failed' => 'Failed',
         'retried' => 'Retried',
         'cancelled' => 'Cancelled',
+        'recovered' => 'Recovered as a replacement payout',
     ],
     'payout-event-processing-status' => [
         'processed' => 'Processed',
@@ -57,9 +58,14 @@ return [
     ],
     'acl' => [
         'groups' => [
+            'settlement-exceptions' => 'Settlement Finance Exceptions',
             'settlement-settings' => 'Settlement Settings',
             'settlements' => 'Settlements',
             'payouts' => 'Payouts',
+        ],
+        'settlement-exceptions' => [
+            'show' => 'View settlement finance exceptions',
+            'review' => 'Review settlement finance exceptions',
         ],
         'settlement-settings' => [
             'show' => 'View settlement settings',
@@ -111,8 +117,29 @@ return [
         'held' => 'Payout held.',
         'released' => 'Payout released.',
         'cancelled' => 'Payout cancelled.',
+        'recovered' => 'Replacement payout created.',
+    ],
+    'exceptions' => [
+        'reason' => [
+            'funded-capture' => 'Funded order item missing a commission snapshot',
+            'zero-buyer-paid-subsidy' => 'Subsidy on a line with zero buyer-paid gross',
+            'unproven-refund-ownership' => 'Refund missing frozen vendor ownership',
+            'unproven-refund-timing' => 'Refund missing a proven settlement time',
+            'invalid-refund-line' => 'Settled refund line with invalid gross',
+            'unproven-fee-reversal' => 'Fee reversal missing succeeded refund evidence',
+        ],
+        'status' => [
+            'open' => 'Open',
+            'acknowledged' => 'Acknowledged',
+            'resolved' => 'Resolved',
+        ],
+        'action' => [
+            'acknowledge' => 'Acknowledge',
+            'recheck' => 'Recheck evidence',
+        ],
     ],
     'errors' => [
+        'finance-exception' => 'Resolve the settlement finance exception before closing this statement.',
         'invalid-timezone' => 'The timezone :timezone is not a valid IANA identifier.',
         'closing-day-required' => 'A closing day is required for scheduled cadences.',
         'invalid-weekday' => 'Weekly/biweekly closing day must be a weekday between 1 and 7.',
@@ -127,10 +154,16 @@ return [
         'minimum-not-met' => 'Settlement does not meet the configured minimum payout amount.',
         'balance-carried' => 'This balance was carried to a later statement. Approve the later statement instead.',
         'financial-review-required' => 'Statement and payout amounts or signs need financial review before money can be approved or recorded as paid.',
+        'unresolved-commission-capture' => 'Some funded order items are missing commission records. Resolve the capture failures before closing the statement.',
         'immutable-statement' => 'Closed settlement amounts, source identity and closing evidence are immutable.',
         'invalid-closed-period' => 'Use times without fractional seconds. The end must be after the start and no later than the current time.',
         'overlapping-period' => 'This period overlaps an existing statement. Choose a period that does not overlap it.',
         'currency-mismatch' => 'Settlement currency no longer matches the configured payout currency.',
+        'recovery-evidence-required' => 'A cancelled payout can be replaced only after confirming it was never transferred and recording the reason.',
+        'recovery-already-recorded' => 'A replacement payout or recovery request has already been recorded.',
+        'not-current-payout' => 'The settlement has no outstanding balance for this payout attempt.',
+        'payout-not-available' => 'This payout becomes available at :available_at.',
+        'transfer-in-future' => 'The transfer time must have elapsed.',
         'checksum-mismatch' => 'Settlement calculation checksum does not match.',
         'account-not-found' => 'Payout account not found.',
         'account-not-verified' => 'Payout account is not verified for this store/vendor.',

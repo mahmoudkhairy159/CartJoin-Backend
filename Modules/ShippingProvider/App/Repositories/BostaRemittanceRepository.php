@@ -12,6 +12,7 @@ use Modules\ShippingProvider\App\Enums\BostaBookingStatus;
 use Modules\ShippingProvider\App\Enums\BostaRemittanceStatus;
 use Modules\ShippingProvider\App\Models\BostaBooking;
 use Modules\ShippingProvider\App\Models\BostaRemittanceLine;
+use Modules\ShippingProvider\App\Models\BostaStatementAllocation;
 use Prettus\Repository\Eloquent\BaseRepository;
 use stdClass;
 
@@ -29,9 +30,11 @@ final class BostaRemittanceRepository extends BaseRepository
             ->latest('id')->paginate(min(100, max(1, $perPage)));
     }
 
-    public function bindingExists(int $tenantId, int $bindingId): bool
+    public function bindingExists(int $tenantId, int $bindingId, bool $lock = false): bool
     {
-        return $this->bindingQuery($tenantId)->where('binding.id', $bindingId)->exists();
+        return DB::table('tenant_shipping_providers')->where('tenant_id', $tenantId)->where('id', $bindingId)
+            ->whereIn('provider_id', DB::table('shipping_providers')->select('id')->where('code', 'bosta'))
+            ->when($lock, fn (Builder $query) => $query->lockForUpdate())->first(['id']) !== null;
     }
 
     public function bindings(int $tenantId): array
@@ -62,8 +65,14 @@ final class BostaRemittanceRepository extends BaseRepository
     /** @return Collection<int, BostaBooking> */
     public function bookings(BostaRemittanceLine $line): Collection
     {
-        return BostaBooking::where('tenant_id', $line->tenant_id)->where('binding_id', $line->binding_id)
-            ->where('tracking_number', $line->tracking_number)->where('status', BostaBookingStatus::BOOKED)
+        return $this->bookingsForTracking((int) $line->tenant_id, (int) $line->binding_id, $line->tracking_number);
+    }
+
+    /** @return Collection<int, BostaBooking> */
+    public function bookingsForTracking(int $tenantId, int $bindingId, string $tracking): Collection
+    {
+        return BostaBooking::where('tenant_id', $tenantId)->where('binding_id', $bindingId)
+            ->where('tracking_number', $tracking)->where('status', BostaBookingStatus::BOOKED)
             ->where('is_test', 0)
             ->whereNotNull('delivery_id')->limit(2)->get();
     }
@@ -79,5 +88,11 @@ final class BostaRemittanceRepository extends BaseRepository
     {
         return BostaRemittanceLine::where('tenant_id', $tenantId)->where('matched_booking_id', $bookingId)
             ->where('status', BostaRemittanceStatus::MATCHED)->exists();
+    }
+
+    public function existingStatementAllocation(int $tenantId, int $bindingId, int $bookingId): bool
+    {
+        return BostaStatementAllocation::where('tenant_id', $tenantId)->where('binding_id', $bindingId)
+            ->where('booking_id', $bookingId)->exists();
     }
 }

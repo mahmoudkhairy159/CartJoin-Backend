@@ -56,10 +56,16 @@ abstract class ReportController extends Controller
     {
         $granularity = (string) $request->input('period', 'daily');
         abort_unless(in_array($granularity, ['daily', 'weekly', 'monthly'], true), 422);
-        $start = (string) $request->input('from', now()->startOfDay()->toDateString());
+        $start = (string) $request->input('from', now('UTC')->toDateString());
         $end = (string) $request->input('to', $start);
-        abort_unless(preg_match('/^\d{4}-\d{2}-\d{2}$/', $start) && preg_match('/^\d{4}-\d{2}-\d{2}$/', $end) && $start <= $end, 422);
+        abort_unless($this->isDate($start) && $this->isDate($end) && $start <= $end, 422);
 
         return [$granularity, $start, $end];
+    }
+
+    private function isDate(string $value): bool
+    {
+        return preg_match('/^(\d{4})-(\d{2})-(\d{2})$/D', $value, $parts) === 1
+            && checkdate((int) $parts[2], (int) $parts[3], (int) $parts[1]);
     }
 }

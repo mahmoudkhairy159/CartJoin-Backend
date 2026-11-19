@@ -7,12 +7,12 @@ namespace Modules\Reports\App\Services;
 use App\Contracts\Tenancy\TenantContextInterface;
 use App\Enums\Tenancy\Origin;
 use App\Enums\Tenancy\Surface;
-use Illuminate\Support\Facades\DB;
 use Modules\Reports\App\Contracts\ProfitSnapshotRefreshInterface;
 use Modules\Reports\App\Contracts\ProfitSnapshotRefreshRepositoryInterface;
 use Modules\Reports\App\Contracts\ReportServiceInterface;
 use Modules\Reports\App\DTOs\ProfitSnapshotIdentity;
 use Modules\Reports\App\Jobs\RefreshLegacyProfitSnapshot;
+use Modules\Reports\App\Services\Generators\ProfitReport;
 
 final readonly class ProfitSnapshotRefreshService implements ProfitSnapshotRefreshInterface
 {
@@ -28,7 +28,7 @@ final readonly class ProfitSnapshotRefreshService implements ProfitSnapshotRefre
             $page = $this->repository->page($afterId);
             foreach ($page as $identity) {
                 $afterId = $identity->id;
-                if ($identity->definitionVersion === 2 || $this->vendor($identity->reportType) === false) {
+                if ($identity->definitionVersion === ProfitReport::DEFINITION_VERSION || $this->vendor($identity->reportType) === false) {
                     continue;
                 }
                 RefreshLegacyProfitSnapshot::dispatch($identity);
@@ -43,26 +43,25 @@ final readonly class ProfitSnapshotRefreshService implements ProfitSnapshotRefre
     {
         // A central worker must never inherit another request's private scope.
         abort_unless($this->context->id() === null, 404);
-        DB::transaction(function () use ($identity): void {
-            $row = $this->repository->matching($identity);
-            if ($row === null || $row->definitionVersion === 2) {
-                return;
-            }
-            $vendorId = $this->vendor($row->reportType);
-            if ($vendorId === false || ! $this->repository->validScope($row->tenantId, $vendorId)) {
-                return;
-            }
-            $generate = fn () => $this->reports->generateSnapshot('profit', $row->tenantId, $vendorId, $row->granularity, $row->start, $row->end);
-            if ($row->tenantId === null) {
-                $generated = $this->context->central($generate);
-            } else {
-                $tenant = $this->context->resolve($row->tenantId, Surface::BACKGROUND_WORK);
-                $generated = $this->context->run($tenant, Surface::BACKGROUND_WORK, Origin::UNIT_OF_WORK, $generate);
-            }
-            // The legacy table has no unique identity constraint. Refresh the
-            // retained original row even if normal replacement chose a duplicate.
-            $this->repository->replaceOriginalData($identity, $generated->data);
-        });
+        $row = $this->repository->matching($identity);
+        if ($row === null || $row->definitionVersion === ProfitReport::DEFINITION_VERSION) {
+            return;
+        }
+        $vendorId = $this->vendor($row->reportType);
+        if ($vendorId === false || ! $this->repository->validScope($row->tenantId, $vendorId)) {
+            return;
+        }
+
+        // Acquire the generation lock before any snapshot row lock.
+        $generate = fn () => $this->reports->generateSnapshot('profit', $row->tenantId, $vendorId, $row->granularity, $row->start, $row->end);
+        if ($row->tenantId === null) {
+            $generated = $this->context->central($generate);
+        } else {
+            $tenant = $this->context->resolve($row->tenantId, Surface::BACKGROUND_WORK);
+            $generated = $this->context->run($tenant, Surface::BACKGROUND_WORK, Origin::UNIT_OF_WORK, $generate);
+        }
+        // Refresh the original row if normal replacement selected a duplicate.
+        $this->repository->replaceOriginalData($identity, $generated->data);
     }
 
     private function vendor(string $type): int|null|false

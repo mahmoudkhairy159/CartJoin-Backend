@@ -20,22 +20,58 @@ use Modules\SettlementPayout\App\Models\TenantVendorSettlementSetting;
  */
 class SettlementPeriodResolver
 {
+    // A fixed ISO Monday keeps every other week stable across settings edits and year boundaries.
+    private const BIWEEKLY_ANCHOR = '1970-01-05';
+
     /**
      * Resolve the period that most recently closed (i.e. the one currently
      * due for generation), or null for manual cadence / no closing day.
      */
-    public function duePeriod(TenantVendorSettlementSetting $setting): ?SettlementPeriod
+    public function duePeriod(TenantVendorSettlementSetting $setting, ?CarbonImmutable $at = null): ?SettlementPeriod
     {
         if ($setting->cadence === SettlementCadence::MANUAL || $setting->closing_day === null) {
             return null;
         }
 
-        return match ($setting->cadence) {
-            SettlementCadence::WEEKLY => $this->dueWeekly($setting, 1),
-            SettlementCadence::BIWEEKLY => $this->dueWeekly($setting, 2),
-            SettlementCadence::MONTHLY => $this->dueMonthly($setting),
-            default => null,
-        };
+        $end = $this->boundaryAtOrBefore($setting, $at ?? CarbonImmutable::now('UTC'));
+        $start = $this->boundaryAtOrBefore($setting, $end->setTimezone('UTC')->subSecond());
+
+        return $this->window($setting->timezone, $start->toIso8601String(), $end->toIso8601String());
+    }
+
+    public function boundaryAtOrBefore(TenantVendorSettlementSetting $setting, CarbonImmutable $at): CarbonImmutable
+    {
+        $local = $at->setTimezone($setting->timezone);
+        $closingDay = (int) $setting->closing_day;
+        if ($setting->cadence === SettlementCadence::MONTHLY) {
+            $boundary = $local->startOfMonth()->setDay($closingDay)->startOfDay();
+
+            return $boundary->gt($local) ? $boundary->subMonthNoOverflow()->startOfDay() : $boundary;
+        }
+
+        $daysSinceClose = ((int) $local->format('N') - $closingDay + 7) % 7;
+        $boundary = $local->subDays($daysSinceClose)->startOfDay();
+        if ($setting->cadence === SettlementCadence::BIWEEKLY) {
+            $anchor = CarbonImmutable::parse(self::BIWEEKLY_ANCHOR, 'UTC')->addDays($closingDay - 1);
+            $date = CarbonImmutable::parse($boundary->toDateString(), 'UTC');
+            if ((int) $anchor->diffInWeeks($date) % 2 !== 0) {
+                $boundary = $boundary->subWeek()->startOfDay();
+            }
+        }
+
+        return $boundary;
+    }
+
+    public function nextBoundary(TenantVendorSettlementSetting $setting, CarbonImmutable $after): CarbonImmutable
+    {
+        $boundary = $this->boundaryAtOrBefore($setting, $after);
+
+        return (match ($setting->cadence) {
+            SettlementCadence::WEEKLY => $boundary->addWeek(),
+            SettlementCadence::BIWEEKLY => $boundary->addWeeks(2),
+            SettlementCadence::MONTHLY => $boundary->addMonthNoOverflow(),
+            SettlementCadence::MANUAL => throw new \LogicException('Manual schedules have no next boundary.'),
+        })->startOfDay()->utc();
     }
 
     /**
@@ -100,61 +136,5 @@ class SettlementPeriodResolver
                 );
             }
         }
-    }
-
-    /**
-     * Weekly / biweekly due period. Find the most recent closing boundary at
-     * or before now and return the [boundary - cadenceLength, boundary) window.
-     */
-    private function dueWeekly(TenantVendorSettlementSetting $setting, int $weeksPerPeriod): SettlementPeriod
-    {
-        $tz = new DateTimeZone($setting->timezone);
-        $now = CarbonImmutable::now($tz);
-        $closingDay = (int) $setting->closing_day; // 1 (Mon) .. 7 (Sun)
-
-        // Most recent closing boundary <= now (Carbon: 1=Mon..7=Sun; ISO-8601).
-        $currentWeekday = (int) $now->format('N');
-        $daysSinceClose = ($currentWeekday - $closingDay + 7) % 7;
-        $boundary = $now->startOfDay()->subDays($daysSinceClose);
-
-        // Step back to the previous boundary if today is the closing day but
-        // we haven't reached the close-of-day yet — the current period is not
-        // due until the boundary passes.
-        if ($daysSinceClose === 0 && $now->lessThan($boundary)) {
-            $boundary = $boundary->subWeeks($weeksPerPeriod);
-        }
-
-        $start = $boundary->subWeeks($weeksPerPeriod);
-
-        return new SettlementPeriod(
-            start: $start->setTimezone('UTC')->toIso8601String(),
-            end: $boundary->setTimezone('UTC')->toIso8601String(),
-            timezone: $setting->timezone,
-        );
-    }
-
-    /**
-     * Monthly due period: most recent month-day boundary (1..28).
-     */
-    private function dueMonthly(TenantVendorSettlementSetting $setting): SettlementPeriod
-    {
-        $tz = new DateTimeZone($setting->timezone);
-        $now = CarbonImmutable::now($tz);
-        $closingDay = (int) $setting->closing_day;
-
-        // Build this month's boundary; if it is in the future, step back a month.
-        $boundary = $now->setDay(min($closingDay, (int) $now->daysInMonth))->startOfDay();
-        if ($boundary->greaterThan($now)) {
-            $boundary = $boundary->subMonth();
-            $boundary = $boundary->setDay(min($closingDay, (int) $boundary->daysInMonth));
-        }
-
-        $start = $boundary->copy()->subMonth();
-
-        return new SettlementPeriod(
-            start: $start->setTimezone('UTC')->toIso8601String(),
-            end: $boundary->setTimezone('UTC')->toIso8601String(),
-            timezone: $setting->timezone,
-        );
     }
 }

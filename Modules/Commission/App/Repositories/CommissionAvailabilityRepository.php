@@ -23,6 +23,11 @@ final class CommissionAvailabilityRepository extends CustomBaseRepository implem
         return Schema::hasColumn('order_item_commissions', 'available_at') && Schema::hasColumn('order_item_commissions', 'funding_occurred_at') && Schema::hasColumn('order_item_commissions', 'funding_recorded_at');
     }
 
+    public function lockTenantForPosting(int $tenantId): void
+    {
+        abort_if(DB::table('tenants')->where('id', $tenantId)->lockForUpdate()->first() === null, 404);
+    }
+
     public function pendingForOrder(int $tenantId, int $orderId): array
     {
         return DB::table('order_item_commissions')->where('tenant_id', $tenantId)->where('order_id', $orderId)
@@ -37,9 +42,10 @@ final class CommissionAvailabilityRepository extends CustomBaseRepository implem
             ->where('id', '>', $afterId)->orderBy('id')->limit($limit)->get(['id', 'tenant_id', 'order_id'])->all();
     }
 
-    public function promote(int $tenantId, int $orderId, int $vendorId, string $availableAt, string $fundedAt, string $recordedAt): int
+    public function promote(int $tenantId, int $orderId, int $vendorId, array $commissionIds, string $availableAt, string $fundedAt, string $recordedAt): int
     {
         return DB::table('order_item_commissions')->where('tenant_id', $tenantId)->where('order_id', $orderId)->where('vendor_id', $vendorId)
+            ->whereIntegerInRaw('id', $commissionIds)
             ->whereIn('status', [CommissionStatus::PENDING->value, CommissionStatus::REVERSED->value])->whereNull('available_at')->whereNull('settled_at')
             ->whereNull('base_components->coupon_funding_review_required')
             ->where('created_at', '<=', $availableAt)

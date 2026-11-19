@@ -28,4 +28,6 @@ interface CreditNoteServiceInterface
      * @param  array<string, mixed>  $filters
      */
     public function listForUser(int $userId, int $tenantId, array $filters = [], int $perPage = 15): LengthAwarePaginator;
+
+    public function findForUser(int $userId, int $tenantId, int $creditNoteId): CreditNote;
 }

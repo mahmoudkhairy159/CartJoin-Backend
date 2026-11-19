@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Modules\SettlementPayout\App\Repositories;
 
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Facades\DB;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
 use Modules\SettlementPayout\App\Models\Payout;
 use Modules\Vendor\App\Models\TenantVendor;
@@ -45,11 +46,17 @@ class PayoutRepository extends CustomBaseRepository
             ->limit(1);
     }
 
+    private function payoutWithReplacement(): Builder
+    {
+        return Payout::query()->select('payouts.*')->addSelect(['replacement_payout_id' => DB::table('payouts as replacement')
+            ->select('replacement.id')->whereColumn('replacement.tenant_id', 'payouts.tenant_id')
+            ->whereColumn('replacement.replaces_payout_id', 'payouts.id')->limit(1)]);
+    }
+
     public function findScoped(int $tenantId, int $id, array $with = []): ?Payout
     {
-        return Payout::where('tenant_id', $tenantId)
+        return $this->payoutWithReplacement()->where('tenant_id', $tenantId)
             ->where('id', $id)
-            ->select('payouts.*')
             ->addSelect(['tenant_vendor_id' => self::tenantVendorIdSubquery($tenantId)])
             ->with($with)
             ->first();
@@ -90,7 +97,13 @@ class PayoutRepository extends CustomBaseRepository
     {
         return Payout::where('tenant_id', $tenantId)
             ->where('settlement_id', $settlementId)
+            ->orderByDesc('attempt_number')
             ->first();
+    }
+
+    public function findReplacement(int $tenantId, int $payoutId): ?Payout
+    {
+        return Payout::query()->where('tenant_id', $tenantId)->where('replaces_payout_id', $payoutId)->first();
     }
 
     public function findByIdempotencyKey(int $tenantId, string $key): ?Payout
@@ -119,8 +132,7 @@ class PayoutRepository extends CustomBaseRepository
 
     public function listScoped(int $tenantId, array $filters = [], int $perPage = 15, array $with = [])
     {
-        return Payout::where('tenant_id', $tenantId)
-            ->select('payouts.*')
+        return $this->payoutWithReplacement()->where('tenant_id', $tenantId)
             ->addSelect(['tenant_vendor_id' => self::tenantVendorIdSubquery($tenantId)])
             ->filter($filters)
             ->with($with)

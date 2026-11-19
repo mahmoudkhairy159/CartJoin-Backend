@@ -12900,7 +12900,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"vendor_id\": \"1\",\n  \"currency_id\": \"1\",\n  \"amount\": \"-25.00\",\n  \"type\": \"3\",\n  \"reason\": \"Pricing error correction for August statement\",\n  \"order_id\": null,\n  \"order_item_id\": null,\n  \"order_item_commission_id\": null,\n  \"metadata\": {}\n}",
+              "raw": "{\n  \"idempotency_key\": \"tenant-correction-001\",\n  \"vendor_id\": \"1\",\n  \"currency_id\": \"1\",\n  \"amount\": \"-25.00\",\n  \"type\": \"3\",\n  \"reason\": \"Pricing error correction for August statement\",\n  \"order_id\": null,\n  \"order_item_id\": null,\n  \"order_item_commission_id\": null,\n  \"metadata\": {}\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -14280,7 +14280,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"vendor_id\": \"1\",\n  \"currency_id\": \"1\",\n  \"amount\": \"-25.50\",\n  \"reason\": \"Correction for returned order #1042\"\n}",
+              "raw": "{\n  \"idempotency_key\": \"settlement-correction-001\",\n  \"amount\": \"-25.50\",\n  \"reason\": \"Correction for returned order #1042\"\n}",
               "options": {
                 "raw": {
                   "language": "json"

@@ -33,7 +33,7 @@ class CommerceReportSnapshotRepository extends CustomBaseRepository
                 ? $query->whereNull('tenant_id')
                 : $query->where('tenant_id', $attributes['tenant_id']);
 
-            $existing = $query->first();
+            $existing = $query->latest('generated_at')->latest('id')->first();
             if ($existing) {
                 $existing->update($attributes);
 
@@ -52,6 +52,7 @@ class CommerceReportSnapshotRepository extends CustomBaseRepository
             ->whereDate('period_start', $start)
             ->whereDate('period_end', $end);
 
-        return ($tenantId === null ? $query->whereNull('tenant_id') : $query->where('tenant_id', $tenantId))->latest('generated_at')->first();
+        return ($tenantId === null ? $query->whereNull('tenant_id') : $query->where('tenant_id', $tenantId))
+            ->latest('generated_at')->latest('id')->first();
     }
 }

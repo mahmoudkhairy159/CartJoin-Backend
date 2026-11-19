@@ -6,6 +6,6 @@ namespace Modules\Refund\App\Contracts;
 
 interface RefundCommissionClawbackReplayInterface
 {
-    /** Replay successful original-item refunds; no provider or refund-state changes. */
-    public function replayForOrderItems(int $tenantId, array $originalItemIds): void;
+    /** Replay successful original-item refunds, optionally restricted to a finite list of refund IDs. */
+    public function replayForOrderItems(int $tenantId, array $originalItemIds, ?array $refundIds = null): void;
 }

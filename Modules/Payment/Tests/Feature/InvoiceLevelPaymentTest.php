@@ -8,21 +8,37 @@ use App\Contracts\Tenancy\TenantContextInterface;
 use App\Enums\Tenancy\Origin;
 use App\Enums\Tenancy\Surface;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Str;
+use Modules\Currency\App\Models\Currency;
 use Modules\Invoice\App\Enums\InvoiceStatus;
 use Modules\Invoice\App\Models\Invoice;
+use Modules\Order\App\Contracts\OrderServiceInterface;
 use Modules\Order\App\Enums\OrderStatus;
 use Modules\Order\App\Enums\PaymentStatus as OrderPaymentStatus;
+use Modules\Order\App\Events\OrderCancelled;
 use Modules\Order\App\Models\Order;
 use Modules\Payment\App\Contracts\PaymentGatewayInterface;
 use Modules\Payment\App\Contracts\PaymentServiceInterface;
+use Modules\Payment\App\Contracts\TestPaymentServiceInterface;
 use Modules\Payment\App\DTOs\GatewayCapabilities;
 use Modules\Payment\App\Enums\GatewayKind;
 use Modules\Payment\App\Enums\PaymentGatewayProvider;
 use Modules\Payment\App\Enums\PaymentIntentStatus;
+use Modules\Payment\App\Enums\PaymentStatus;
+use Modules\Payment\App\Events\PaymentFailed;
 use Modules\Payment\App\Exceptions\InvoicePaymentUnavailable;
+use Modules\Payment\App\Jobs\ReconcilePaymentWork;
 use Modules\Payment\App\Models\Payment;
 use Modules\Payment\App\Models\PaymentGateway;
 use Modules\Payment\App\Models\PaymentIntent;
+use Modules\Payment\App\Models\PaymentReconciliationCase;
+use Modules\Payment\App\Reconciliation\CaseLedger;
+use Modules\Payment\App\Reconciliation\ProviderObservation;
+use Modules\Payment\App\Reconciliation\ProviderReconciliationEvidenceInterface;
+use Modules\Payment\App\Reconciliation\ReconciliationKind;
+use Modules\Payment\App\Services\PaymentReconciliationCheck;
 use Modules\Tenant\App\Models\Tenant;
 use Modules\User\App\Models\User;
 use Tests\TestCase;
@@ -220,7 +236,100 @@ class InvoiceLevelPaymentTest extends TestCase
             $this->assertSame(PaymentIntentStatus::PROCESSING, $intent->status);
             $this->assertSame('remote-before-cancellation', $intent->provider_intent_id);
             $this->assertTrue($intent->metadata['requires_reconciliation']);
+            $case = PaymentReconciliationCase::where('tenant_id', $this->tenantId)
+                ->where('payment_intent_id', $intent->id)->sole();
+            $this->assertSame('hosted_publication_incomplete', $case->reason);
         }
+    }
+
+    public function test_ambiguous_hosted_submission_stays_blocked_and_only_exact_evidence_can_recover_it(): void
+    {
+        Http::preventStrayRequests();
+        $currency = Currency::factory()->create(['code' => 'EGP']);
+        $order = $this->createOrder('50.00');
+        $order->update(['currency_id' => $currency->id]);
+        $invoice = $this->createInvoiceForOrders([$order]);
+        PaymentGateway::factory()->paymob()->create(['tenant_id' => $this->tenantId, 'is_active' => true]);
+        $driver = $this->createMock(PaymentGatewayInterface::class);
+        $driver->method('capabilities')->willReturn(new GatewayCapabilities(GatewayKind::ONLINE, true, true, false));
+        $driver->method('supportedCurrencies')->willReturn([]);
+        $driver->expects($this->once())->method('createIntent')->willThrowException(new \RuntimeException('Connection interrupted'));
+        $this->app->instance('payment-gateway.paymob', $driver);
+
+        $this->assertThrows(fn () => $this->payments->initiate($invoice, 'paymob'), \RuntimeException::class);
+        $intent = PaymentIntent::where('tenant_id', $this->tenantId)->sole();
+        $case = PaymentReconciliationCase::where('tenant_id', $this->tenantId)->sole();
+        $this->assertSame('reconciling', $this->payments->customerInvoicePaymentAction($invoice->id, $this->tenantId, $this->buyer->id)['state']);
+        $this->assertSame('hosted_submission_unknown', $case->reason);
+        $this->assertSame('authoritative_provider_evidence_unavailable', app(PaymentReconciliationCheck::class)->check($case, null, 'operator-hint')->reason);
+        $this->assertSame(0, Payment::where('tenant_id', $this->tenantId)->count());
+
+        $retainedBinding = $intent->metadata['provider_binding_fingerprint'];
+        foreach ([['verified-payment-1', 'wrong-binding'], [' ', $retainedBinding], ['verified-payment-1', $retainedBinding]] as [$identity, $binding]) {
+            $evidence = $this->createMock(ProviderReconciliationEvidenceInterface::class);
+            $evidence->method('lookup')->willReturn(new ProviderObservation(
+                evidenceId: $identity, tenantId: $this->tenantId, provider: 'paymob', bindingFingerprint: $binding,
+                isTest: false, status: 'captured', amount: '50.00', currency: 'EGP', providerIntentId: 'restored-intent',
+                providerTransactionId: 'restored-txn', merchantAttemptReference: $intent->metadata['merchant_attempt_reference'],
+            ));
+            $this->app->instance(ProviderReconciliationEvidenceInterface::class, $evidence);
+            $result = app(PaymentReconciliationCheck::class)->check($case, null, 'operator-hint');
+            if ($binding === 'wrong-binding' || trim($identity) === '') {
+                $this->assertSame('needs_review', $result->state);
+                $this->assertSame(0, Payment::where('tenant_id', $this->tenantId)->count());
+            }
+        }
+
+        $this->assertSame('resolved', $result->state);
+        $this->assertSame(PaymentStatus::PAID, Payment::where('tenant_id', $this->tenantId)->sole()->status);
+        $this->assertSame('restored-intent', $intent->fresh()->provider_intent_id);
+        $this->assertSame('resolved', app(PaymentReconciliationCheck::class)->check($case, null, 'operator-hint')->state);
+        $this->assertSame(1, Payment::where('tenant_id', $this->tenantId)->count());
+        Http::assertNothingSent();
+    }
+
+    public function test_definitive_decline_has_durable_child_cleanup_and_invoice_finalization(): void
+    {
+        Http::preventStrayRequests();
+        config(['payment.test_adapter_enabled' => true]);
+        Event::fake([PaymentFailed::class, OrderCancelled::class]);
+        $first = $this->createOrder('25.00');
+        $second = $this->createOrder('75.00');
+        $invoice = $this->createInvoiceForOrders([$first, $second]);
+        PaymentGateway::factory()->paymob()->create(['tenant_id' => $this->tenantId, 'is_active' => true]);
+
+        $attempt = $this->payments->initiate($invoice, 'paymob');
+        app(TestPaymentServiceInterface::class)->simulate($attempt->paymentId, $this->buyer->id, (string) Str::uuid(), 'failed');
+        $this->assertSame(2, PaymentReconciliationCase::where('kind', ReconciliationKind::DECLINE_CLEANUP->value)->count());
+        $this->assertSame(OrderStatus::PENDING, $second->fresh()->status);
+        $this->assertSame('closed', $this->payments->customerInvoicePaymentAction($invoice->id, $this->tenantId, $this->buyer->id)['state']);
+
+        // This stands in for the last child committing before the ordinary invoice listener can run.
+        app(OrderServiceInterface::class)->failOrder($first, 'Verified provider decline.');
+        app(OrderServiceInterface::class)->failOrder($second, 'Verified provider decline.');
+        $this->assertSame(InvoiceStatus::ISSUED, $invoice->fresh()->status);
+        app()->call([new ReconcilePaymentWork($this->tenantId), 'handle']);
+        app()->call([new ReconcilePaymentWork($this->tenantId), 'handle']);
+
+        $this->assertSame(InvoiceStatus::CANCELLED, $invoice->fresh()->status);
+        $this->assertSame(['resolved', 'resolved', 'resolved'], PaymentReconciliationCase::orderBy('id')->get()->pluck('state')->all());
+        Http::assertNothingSent();
+    }
+
+    public function test_sweeper_discovers_an_aged_undispatched_intent_once(): void
+    {
+        $intent = PaymentIntent::create([
+            'tenant_id' => $this->tenantId, 'provider' => 'paymob', 'status' => PaymentIntentStatus::PENDING,
+            'currency_id' => 1, 'amount' => '10.00',
+        ]);
+        $intent->forceFill(['created_at' => now()->subMinutes(11)])->saveQuietly();
+        app()->call([new ReconcilePaymentWork($this->tenantId), 'handle']);
+        app()->call([new ReconcilePaymentWork($this->tenantId), 'handle']);
+        $case = app(CaseLedger::class)->query('payment')->where('tenant_id', $this->tenantId)->sole();
+        $this->assertSame('hosted_attempt_unknown', $case->kind);
+        $this->assertSame($intent->id, $case->payment_intent_id);
+        $this->assertSame('needs_review', $case->state);
+        $this->assertSame(0, Payment::where('tenant_id', $this->tenantId)->count());
     }
 
     // -----------------------------------------------------------------

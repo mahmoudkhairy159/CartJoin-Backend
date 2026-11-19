@@ -4,7 +4,7 @@
 **Category:** api
 **Severity:** medium
 **Priority:** P2
-**Status:** open
+**Status:** resolved in the commission P1 implementation
 **Confidence:** high
 
 **Location(s):**
@@ -33,6 +33,13 @@ An accepted export request leads to a retrievable tenant-scoped artifact with st
 ## Actual behavior
 
 Clients receive success but can never obtain the export.
+
+## Resolution
+
+The Commission CSV uses a durable queued job with a private download, current
+permission and workspace checks, expiry, and maintenance recovery. The current
+contract covers the Admin, Tenant and Vendor APIs.
+[Finance statement API contract](../../modules/settlement-payout.md#private-finance-statement-downloads)
 
 ## Why it matters
 

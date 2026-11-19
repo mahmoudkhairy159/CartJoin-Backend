@@ -8,6 +8,7 @@ use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
+use Modules\Admin\App\Models\Admin;
 use Modules\Commission\App\Actions\CreateOrderItemCommissionAction;
 use Modules\Commission\App\Contracts\CommissionAvailabilityInterface;
 use Modules\Commission\App\Contracts\CommissionClawbackPortInterface;
@@ -40,6 +41,8 @@ final class CommissionPayableSourceTest extends TestCase
 
     private Vendor $vendor;
 
+    private Currency $currency;
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -47,6 +50,7 @@ final class CommissionPayableSourceTest extends TestCase
         Queue::fake();
         $this->tenant = Tenant::factory()->create();
         $this->vendor = Vendor::factory()->create();
+        $this->currency = Currency::factory()->create();
         DB::table('tenant_vendors')->insert(['tenant_id' => $this->tenant->id, 'vendor_id' => $this->vendor->id, 'status' => 2, 'commission_percentage' => '10.00', 'created_at' => now(), 'updated_at' => now()]);
     }
 
@@ -56,7 +60,7 @@ final class CommissionPayableSourceTest extends TestCase
         $coupon = $zeroBuyerPaid ? '100.00' : ($canonical ? '10.00' : '0.00');
         $grand = bcadd(bcsub('100.00', $coupon, 2), $tax, 2);
         $product = Product::factory()->create(['tenant_id' => $this->tenant->id, 'vendor_id' => $this->vendor->id]);
-        $order = Order::factory()->create(['tenant_id' => $this->tenant->id, 'vendor_id' => $this->vendor->id, 'currency_id' => 1,
+        $order = Order::factory()->create(['user_id' => null, 'tenant_id' => $this->tenant->id, 'vendor_id' => $this->vendor->id, 'currency_id' => $this->currency->id,
             'pricing_snapshot_version' => $storeFunded ? 3 : ($canonical ? 2 : null), 'subtotal' => '100.00', 'tax_total' => $tax,
             'coupon_shipping_discount' => $storeFunded ? '0.00' : null,
             'coupon_discount' => $coupon, 'discount_total' => $coupon, 'shipping_total' => '0.00', 'loyalty_discount_total' => '0.00', 'grand_total' => $grand]);
@@ -109,8 +113,8 @@ final class CommissionPayableSourceTest extends TestCase
         self::assertSame('2026-11-20T12:00:00.123456+00:00', $fresh->available_at->format('Y-m-d\TH:i:s.uP'));
         self::assertSame('2026-11-05T10:00:00.000000+00:00', $fresh->funding_occurred_at->format('Y-m-d\TH:i:s.uP'));
         $query = app(CommissionSettlementQuery::class);
-        self::assertSame([], $query->sources($this->tenant->id, $this->vendor->id, 1, '2026-11-01T00:00:00Z', '2026-11-10T00:00:00Z'));
-        $sources = $query->sources($this->tenant->id, $this->vendor->id, 1, '2026-11-20T00:00:00Z', '2026-11-21T00:00:00Z');
+        self::assertSame([], $query->sources($this->tenant->id, $this->vendor->id, $this->currency->id, '2026-11-01T00:00:00Z', '2026-11-10T00:00:00Z'));
+        $sources = $query->sources($this->tenant->id, $this->vendor->id, $this->currency->id, '2026-11-20T00:00:00Z', '2026-11-21T00:00:00Z');
         self::assertSame(['sale', 'commission'], array_column($sources, 'kind'));
         self::assertSame('90.00', bcadd($sources[0]['amount'], $sources[1]['amount'], 2));
         self::assertSame(0, $availability->refreshOrder($this->tenant->id, $record->order_id));
@@ -124,13 +128,13 @@ final class CommissionPayableSourceTest extends TestCase
         self::assertSame('10.00', $record->base_components['tenant_coupon_funding']);
         $record->update(['status' => CommissionStatus::AVAILABLE, 'available_at' => now()]);
         $refund = Refund::factory()->create(['tenant_id' => $this->tenant->id, 'order_id' => $record->order_id,
-            'currency_id' => 1, 'amount' => '55.00', 'status' => 3, 'settled_at' => now()]);
+            'currency_id' => $this->currency->id, 'amount' => '55.00', 'status' => 3, 'settled_at' => now()]);
         RefundItem::create(['refund_id' => $refund->id, 'order_item_id' => $record->order_item_id,
             'quantity' => 0, 'amount' => '45.00', 'tax_amount' => '10.00']);
         app(CommissionClawbackPortInterface::class)->handle($refund);
 
         $sources = collect(app(CommissionSettlementQuery::class)->sources(
-            $this->tenant->id, $this->vendor->id, 1, '2026-11-20T00:00:00Z', '2026-11-21T00:00:00Z',
+            $this->tenant->id, $this->vendor->id, $this->currency->id, '2026-11-20T00:00:00Z', '2026-11-21T00:00:00Z',
         ))->keyBy('kind');
 
         self::assertSame('110.00', $sources['sale']['amount']);
@@ -159,14 +163,14 @@ final class CommissionPayableSourceTest extends TestCase
 
         foreach (['36.66', '73.34'] as $paid) {
             $refund = Refund::factory()->create(['tenant_id' => $this->tenant->id, 'order_id' => $record->order_id,
-                'currency_id' => 1, 'amount' => $paid, 'status' => 3, 'settled_at' => now()]);
+                'currency_id' => $this->currency->id, 'amount' => $paid, 'status' => 3, 'settled_at' => now()]);
             RefundItem::create(['refund_id' => $refund->id, 'order_item_id' => $record->order_item_id,
                 'quantity' => 0, 'amount' => $paid, 'tax_amount' => '0.00']);
             app(CommissionClawbackPortInterface::class)->handle($refund);
         }
 
         $sources = collect(app(CommissionSettlementQuery::class)->sources(
-            $this->tenant->id, $this->vendor->id, 1, '2026-11-20T00:00:00Z', '2026-11-21T00:00:00Z',
+            $this->tenant->id, $this->vendor->id, $this->currency->id, '2026-11-20T00:00:00Z', '2026-11-21T00:00:00Z',
         ))->groupBy('kind');
         self::assertSame(['7.01'], $sources['price_list_funding']->pluck('amount')->all());
         self::assertSame(['-2.33', '-4.68'], $sources['price_list_funding_reversal']->pluck('amount')->all());
@@ -188,7 +192,7 @@ final class CommissionPayableSourceTest extends TestCase
         self::assertNull($record->available_at);
         self::assertNotNull($record->funding_recorded_at);
         self::assertSame([], app(CommissionSettlementQuery::class)->sources(
-            $this->tenant->id, $this->vendor->id, 1, '2026-11-20T00:00:00Z', '2026-11-21T00:00:00Z',
+            $this->tenant->id, $this->vendor->id, $this->currency->id, '2026-11-20T00:00:00Z', '2026-11-21T00:00:00Z',
         ));
     }
 
@@ -197,9 +201,9 @@ final class CommissionPayableSourceTest extends TestCase
         $record = $this->capture();
         $record->update(['status' => CommissionStatus::AVAILABLE, 'available_at' => '2026-11-20 00:00:00.000000']);
         $query = app(CommissionSettlementQuery::class);
-        self::assertCount(2, $query->sources($this->tenant->id, $this->vendor->id, 1, '2026-11-20T00:00:00Z', '2026-11-21T00:00:00Z'));
-        self::assertSame([], $query->sources($this->tenant->id, $this->vendor->id, 1, '2026-11-19T00:00:00Z', '2026-11-20T00:00:00Z'));
-        self::assertSame([], $query->sources($this->tenant->id, $this->vendor->id, 1, '2026-11-20T00:00:00.000001Z', '2026-11-21T00:00:00Z'));
+        self::assertCount(2, $query->sources($this->tenant->id, $this->vendor->id, $this->currency->id, '2026-11-20T00:00:00Z', '2026-11-21T00:00:00Z'));
+        self::assertSame([], $query->sources($this->tenant->id, $this->vendor->id, $this->currency->id, '2026-11-19T00:00:00Z', '2026-11-20T00:00:00Z'));
+        self::assertSame([], $query->sources($this->tenant->id, $this->vendor->id, $this->currency->id, '2026-11-20T00:00:00.000001Z', '2026-11-21T00:00:00Z'));
     }
 
     public function test_public_manual_api_cannot_forge_system_refund_or_return_adjustment_types(): void
@@ -208,7 +212,7 @@ final class CommissionPayableSourceTest extends TestCase
         $actor = TenantAdmin::factory()->create(['tenant_id' => $this->tenant->id, 'role_id' => $role->id]);
         $this->actingAs($actor, 'tenant-api')->withHeader('X-Tenant-ID', (string) $this->tenant->id);
         foreach ([1, 2] as $type) {
-            $this->postJson('/api/tenant/v1/commission-adjustments', ['vendor_id' => $this->vendor->id, 'currency_id' => 1, 'amount' => '-10.00', 'type' => $type, 'reason' => 'Forged system reversal'])->assertUnprocessable();
+            $this->postJson('/api/tenant/v1/commission-adjustments', ['vendor_id' => $this->vendor->id, 'currency_id' => $this->currency->id, 'amount' => '-10.00', 'type' => $type, 'reason' => 'Forged system reversal', 'idempotency_key' => 'system-type-'.$type])->assertUnprocessable()->assertJsonValidationErrors('type');
         }
         self::assertSame(0, DB::table('commission_adjustments')->count());
     }
@@ -217,7 +221,7 @@ final class CommissionPayableSourceTest extends TestCase
     {
         $record = $this->capture();
         $refund = Refund::factory()->create(['tenant_id' => $this->tenant->id, 'order_id' => $record->order_id,
-            'currency_id' => 1, 'amount' => '100.00', 'status' => 3, 'settled_at' => now()]);
+            'currency_id' => $this->currency->id, 'amount' => '100.00', 'status' => 3, 'settled_at' => now()]);
         RefundItem::create(['refund_id' => $refund->id, 'order_item_id' => $record->order_item_id, 'quantity' => 0, 'amount' => '100.00', 'tax_amount' => '0.00']);
         app(CommissionClawbackPortInterface::class)->handle($refund);
         self::assertSame(CommissionStatus::REVERSED, $record->fresh()->status);
@@ -226,8 +230,8 @@ final class CommissionPayableSourceTest extends TestCase
         self::assertSame(1, app(CommissionAvailabilityInterface::class)->refreshOrder($this->tenant->id, $record->order_id));
         self::assertSame(CommissionStatus::REVERSED, $record->fresh()->status);
         $query = app(CommissionSettlementQuery::class);
-        self::assertSame([], $query->sources($this->tenant->id, $this->vendor->id, 1, '2026-11-20T00:00:00Z', '2026-11-21T00:00:00Z'));
-        $sources = $query->sources($this->tenant->id, $this->vendor->id, 1, '2026-11-21T00:00:00Z', '2026-11-22T00:00:00Z');
+        self::assertSame([], $query->sources($this->tenant->id, $this->vendor->id, $this->currency->id, '2026-11-20T00:00:00Z', '2026-11-21T00:00:00Z'));
+        $sources = $query->sources($this->tenant->id, $this->vendor->id, $this->currency->id, '2026-11-21T00:00:00Z', '2026-11-22T00:00:00Z');
         $total = '0.00';
         foreach ($sources as $row) {
             $total = bcadd($total, $row['amount'], 2);
@@ -241,8 +245,9 @@ final class CommissionPayableSourceTest extends TestCase
     {
         $record = $this->capture();
         app(CommissionServiceInterface::class)->recordAdjustment(new CommissionAdjustmentData(
-            tenantId: $this->tenant->id, vendorId: $this->vendor->id, currencyId: 1, amount: '20.00',
-            type: CommissionAdjustmentType::MANUAL, reason: 'Explicit vendor credit', orderItemCommissionId: $record->id));
+            tenantId: $this->tenant->id, vendorId: $this->vendor->id, currencyId: $this->currency->id, amount: '20.00',
+            type: CommissionAdjustmentType::MANUAL, idempotencyKey: 'vendor-credit',
+            reason: 'Explicit vendor credit', orderItemCommissionId: $record->id));
         $operator = VendorAdmin::factory()->forVendor($this->vendor->id)->create();
         $this->actingAs($operator, 'vendor-api')->withHeader('X-Tenant-ID', (string) $this->tenant->id)
             ->getJson('/api/vendor/v1/commissions/'.$record->id)->assertOk()
@@ -258,7 +263,7 @@ final class CommissionPayableSourceTest extends TestCase
             DB::table('order_items')->where('id', $record->order_item_id)->update(['vendor_id' => null]);
         }
         $refund = Refund::factory()->create(['tenant_id' => $this->tenant->id, 'order_id' => $record->order_id,
-            'currency_id' => 1, 'amount' => $gross, 'status' => 3, 'settled_at' => now()]);
+            'currency_id' => $this->currency->id, 'amount' => $gross, 'status' => 3, 'settled_at' => now()]);
         RefundItem::create(['refund_id' => $refund->id, 'order_item_id' => $record->order_item_id, 'quantity' => 0, 'amount' => $gross, 'tax_amount' => '0.00']);
         app(CommissionClawbackPortInterface::class)->handle($refund);
 
@@ -270,7 +275,7 @@ final class CommissionPayableSourceTest extends TestCase
         foreach (['40.00', '100.00'] as $gross) {
             $record = $this->zeroFeeRefund(false, $gross);
             try {
-                app(CommissionSettlementQuery::class)->sources($this->tenant->id, $this->vendor->id, 1, '2026-11-20', '2026-11-21');
+                app(CommissionSettlementQuery::class)->sources($this->tenant->id, $this->vendor->id, $this->currency->id, '2026-11-20', '2026-11-21');
                 self::fail('A matched succeeded refund with unknown frozen owner must not yield full sale credit.');
             } catch (\DomainException $e) {
                 self::assertStringContainsString('frozen vendor ownership', $e->getMessage());
@@ -283,7 +288,7 @@ final class CommissionPayableSourceTest extends TestCase
     public function test_proven_frozen_owner_zero_fee_refund_is_still_a_real_vendor_debit(): void
     {
         $record = $this->zeroFeeRefund(true);
-        $sources = app(CommissionSettlementQuery::class)->sources($this->tenant->id, $this->vendor->id, 1, '2026-11-20', '2026-11-21');
+        $sources = app(CommissionSettlementQuery::class)->sources($this->tenant->id, $this->vendor->id, $this->currency->id, '2026-11-20', '2026-11-21');
         self::assertSame(['sale', 'commission', 'refund'], array_column($sources, 'kind'));
         self::assertSame('-40.00', $sources[2]['amount']);
         self::assertSame('60.00', array_reduce($sources, fn ($sum, $row) => bcadd($sum, $row['amount'], 2), '0.00'));
@@ -296,7 +301,7 @@ final class CommissionPayableSourceTest extends TestCase
         $unrelated->update(['vendor_id' => Vendor::factory()->create()->id]);
         $selected = $this->capture();
         $selected->update(['status' => CommissionStatus::AVAILABLE]);
-        $sources = app(CommissionSettlementQuery::class)->sources($this->tenant->id, $this->vendor->id, 1, '2026-11-20', '2026-11-21');
+        $sources = app(CommissionSettlementQuery::class)->sources($this->tenant->id, $this->vendor->id, $this->currency->id, '2026-11-20', '2026-11-21');
         self::assertSame(['sale', 'commission'], array_column($sources, 'kind'));
         self::assertSame('90.00', array_reduce($sources, fn ($sum, $row) => bcadd($sum, $row['amount'], 2), '0.00'));
     }
@@ -306,7 +311,7 @@ final class CommissionPayableSourceTest extends TestCase
         $record = $this->zeroFeeRefund(false);
         DB::table('order_items')->where('id', $record->order_item_id)->update(['vendor_id' => Vendor::factory()->create()->id]);
         $this->expectException(\DomainException::class);
-        app(CommissionSettlementQuery::class)->sources($this->tenant->id, $this->vendor->id, 1, '2026-11-20', '2026-11-21');
+        app(CommissionSettlementQuery::class)->sources($this->tenant->id, $this->vendor->id, $this->currency->id, '2026-11-20', '2026-11-21');
     }
 
     public function test_unselected_different_owner_original_does_not_block_other_vendor(): void
@@ -317,7 +322,7 @@ final class CommissionPayableSourceTest extends TestCase
         $unrelated->update(['vendor_id' => $other->id]);
         $selected = $this->capture();
         $selected->update(['status' => CommissionStatus::AVAILABLE]);
-        $sources = app(CommissionSettlementQuery::class)->sources($this->tenant->id, $this->vendor->id, 1, '2026-11-20', '2026-11-21');
+        $sources = app(CommissionSettlementQuery::class)->sources($this->tenant->id, $this->vendor->id, $this->currency->id, '2026-11-20', '2026-11-21');
         self::assertSame(['sale', 'commission'], array_column($sources, 'kind'));
     }
 
@@ -328,31 +333,98 @@ final class CommissionPayableSourceTest extends TestCase
         $own = $this->capture();
         $ownTwo = $this->capture();
         $foreignTenant = Tenant::factory()->create();
-        $foreignOrder = Order::factory()->create(['tenant_id' => $foreignTenant->id, 'vendor_id' => $this->vendor->id, 'currency_id' => 1]);
+        $foreignOrder = Order::factory()->create(['user_id' => null, 'tenant_id' => $foreignTenant->id, 'vendor_id' => $this->vendor->id, 'currency_id' => $this->currency->id]);
         $foreignItem = OrderItem::factory()->create(['tenant_id' => $foreignTenant->id, 'order_id' => $foreignOrder->id, 'vendor_id' => $this->vendor->id]);
         DB::table('tenant_vendors')->insert(['tenant_id' => $foreignTenant->id, 'vendor_id' => $this->vendor->id, 'status' => 2, 'commission_percentage' => '10.00', 'created_at' => now(), 'updated_at' => now()]);
         $foreignCommission = app(CreateOrderItemCommissionAction::class)->execute($foreignItem);
         self::assertNotNull($foreignCommission);
         $otherVendor = Vendor::factory()->create();
-        $differentVendorOrder = Order::factory()->create(['tenant_id' => $this->tenant->id, 'vendor_id' => $otherVendor->id, 'currency_id' => 1]);
+        $differentVendorOrder = Order::factory()->create(['user_id' => null, 'tenant_id' => $this->tenant->id, 'vendor_id' => $otherVendor->id, 'currency_id' => $this->currency->id]);
         $differentVendorItem = OrderItem::factory()->create(['tenant_id' => $this->tenant->id, 'order_id' => $differentVendorOrder->id, 'vendor_id' => $otherVendor->id]);
-        $differentCurrency = Currency::factory()->create(['id' => 2]);
-        $differentCurrencyOrder = Order::factory()->create(['tenant_id' => $this->tenant->id, 'vendor_id' => $this->vendor->id, 'currency_id' => $differentCurrency->id]);
+        $differentCurrency = Currency::factory()->create();
+        $differentCurrencyOrder = Order::factory()->create(['user_id' => null, 'tenant_id' => $this->tenant->id, 'vendor_id' => $this->vendor->id, 'currency_id' => $differentCurrency->id]);
         $differentCurrencyItem = OrderItem::factory()->create(['tenant_id' => $this->tenant->id, 'order_id' => $differentCurrencyOrder->id, 'vendor_id' => $this->vendor->id]);
         $this->actingAs($actor, 'tenant-api')->withHeader('X-Tenant-ID', (string) $this->tenant->id);
-        $base = ['vendor_id' => $this->vendor->id, 'currency_id' => 1, 'amount' => '5.00', 'type' => CommissionAdjustmentType::MANUAL->value, 'reason' => 'Scoped manual vendor effect'];
+        $base = ['vendor_id' => $this->vendor->id, 'currency_id' => $this->currency->id, 'amount' => '5.00', 'type' => CommissionAdjustmentType::MANUAL->value, 'reason' => 'Scoped manual vendor effect'];
         foreach ([['order_id' => $foreignOrder->id], ['order_item_id' => $foreignItem->id],
             ['order_id' => $differentVendorOrder->id], ['order_item_id' => $differentVendorItem->id],
             ['order_id' => $differentCurrencyOrder->id], ['order_item_id' => $differentCurrencyItem->id],
             ['order_id' => $own->order_id, 'order_item_id' => $ownTwo->order_item_id],
             ['order_item_commission_id' => $foreignCommission->id]] as $invalid) {
-            $this->postJson('/api/tenant/v1/commission-adjustments', $base + $invalid)->assertNotFound();
+            $this->postJson('/api/tenant/v1/commission-adjustments', $base + $invalid + ['idempotency_key' => 'invalid-link'])->assertNotFound();
         }
         self::assertSame(0, DB::table('commission_adjustments')->count());
         foreach ([[], ['order_id' => $own->order_id], ['order_item_id' => $own->order_item_id],
-            ['order_id' => $own->order_id, 'order_item_id' => $own->order_item_id], ['order_item_commission_id' => $own->id]] as $valid) {
-            $this->postJson('/api/tenant/v1/commission-adjustments', $base + $valid)->assertCreated();
+            ['order_id' => $own->order_id, 'order_item_id' => $own->order_item_id], ['order_item_commission_id' => $own->id]] as $index => $valid) {
+            $this->postJson('/api/tenant/v1/commission-adjustments', $base + $valid + ['idempotency_key' => 'valid-link-'.$index])->assertCreated();
         }
         self::assertSame(5, DB::table('commission_adjustments')->count());
+    }
+
+    public function test_tenant_adjustment_replays_the_same_command_and_rejects_key_reuse_for_a_changed_amount(): void
+    {
+        $role = TenantRole::create(['tenant_id' => $this->tenant->id, 'permission_type' => 1]);
+        $actor = TenantAdmin::factory()->create(['tenant_id' => $this->tenant->id, 'role_id' => $role->id]);
+        $this->actingAs($actor, 'tenant-api')->withHeader('X-Tenant-ID', (string) $this->tenant->id);
+        $url = '/api/tenant/v1/commission-adjustments';
+        $payload = ['vendor_id' => $this->vendor->id, 'currency_id' => $this->currency->id, 'amount' => '5.00',
+            'type' => CommissionAdjustmentType::MANUAL->value, 'reason' => 'Vendor correction'];
+
+        $this->postJson($url, $payload)->assertUnprocessable()->assertJsonValidationErrors('idempotency_key');
+        $payload['idempotency_key'] = 'vendor-correction';
+        $payload['metadata'] = ['details' => ['credit' => true, 'tags' => ['a', 'b']]];
+        $created = $this->postJson($url, $payload)->assertCreated()->json('data.id');
+        $payload['amount'] = '5.0';
+        $payload['metadata']['details'] = ['tags' => ['a', 'b'], 'credit' => true];
+        $this->postJson($url, $payload)->assertOk()->assertJsonPath('data.id', $created);
+        $this->postJson($url, array_replace($payload, ['amount' => '6.00']))->assertConflict();
+        $this->assertDatabaseCount('commission_adjustments', 1);
+    }
+
+    public function test_manual_adjustment_endpoints_reject_unknown_currency_ids(): void
+    {
+        $missingCurrency = (int) Currency::query()->max('id') + 1;
+        $payload = [
+            'vendor_id' => $this->vendor->id,
+            'currency_id' => $missingCurrency,
+            'amount' => '5.00',
+            'type' => CommissionAdjustmentType::MANUAL->value,
+            'reason' => 'Manual seller correction',
+            'idempotency_key' => 'missing-currency',
+        ];
+
+        $role = TenantRole::create(['tenant_id' => $this->tenant->id, 'permission_type' => TenantRole::PERMISSION_TYPE_ALL]);
+        $tenantActor = TenantAdmin::factory()->forTenant($this->tenant->id)->create(['role_id' => $role->id]);
+        $this->actingAs($tenantActor, 'tenant-api')
+            ->postJson('/api/tenant/v1/commission-adjustments', $payload)
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('currency_id');
+
+        $this->actingAs(Admin::factory()->withPermissions(['commission.adjust'])->create(), 'admin-api')
+            ->postJson('/api/admin/v1/commission-adjustments', $payload + ['tenant_id' => $this->tenant->id])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('currency_id');
+
+        $this->assertDatabaseCount('commission_adjustments', 0);
+    }
+
+    public function test_admin_can_replay_a_legacy_metadata_key_without_creating_another_adjustment(): void
+    {
+        $actor = Admin::factory()->withPermissions(['commission.adjust'])->create();
+        $this->actingAs($actor, 'admin-api');
+        $id = DB::table('commission_adjustments')->insertGetId([
+            'tenant_id' => $this->tenant->id, 'vendor_id' => $this->vendor->id, 'currency_id' => $this->currency->id,
+            'amount' => '5.00', 'type' => CommissionAdjustmentType::MANUAL->value, 'reason' => 'Legacy correction',
+            'actor_id' => $actor->id, 'actor_type' => $actor::class,
+            'metadata' => json_encode(['idempotency_key' => 'legacy-key'], JSON_THROW_ON_ERROR),
+        ]);
+        $payload = ['tenant_id' => $this->tenant->id, 'vendor_id' => $this->vendor->id, 'currency_id' => $this->currency->id,
+            'amount' => '5.00', 'type' => CommissionAdjustmentType::MANUAL->value, 'reason' => 'Legacy correction',
+            'metadata' => ['idempotency_key' => 'legacy-key']];
+        $url = '/api/admin/v1/commission-adjustments';
+
+        $this->postJson($url, $payload)->assertOk()->assertJsonPath('data.id', $id);
+        $this->postJson($url, array_replace($payload, ['reason' => 'Different correction']))->assertConflict();
+        $this->assertDatabaseCount('commission_adjustments', 1);
     }
 }

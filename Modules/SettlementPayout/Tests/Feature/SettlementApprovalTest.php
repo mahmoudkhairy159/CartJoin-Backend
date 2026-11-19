@@ -134,6 +134,20 @@ class SettlementApprovalTest extends TestCase
         $this->service->approve($this->approvalData($statement->id));
     }
 
+    public function test_approval_rejects_a_source_reference_that_differs_from_the_retained_manifest(): void
+    {
+        $this->seedCommission('100.00');
+        $statement = $this->generateClosed();
+        $sale = $statement->lines()->where('source_type', 'sale')->firstOrFail();
+        // Source identity is independently verified even though the legacy
+        // calculation hash only covers key, line type and amount.
+        \DB::table('settlement_lines')->where('id', $sale->id)->update(['source_id' => $sale->source_id + 1]);
+
+        $this->expectException(IneligibleApprovalException::class);
+        $this->expectExceptionMessage('need financial review');
+        $this->service->approve($this->approvalData($statement->id));
+    }
+
     // --- Helpers -------------------------------------------------------
 
     private function seedRelationship(): array

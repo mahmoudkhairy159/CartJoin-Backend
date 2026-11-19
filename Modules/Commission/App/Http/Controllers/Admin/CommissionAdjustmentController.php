@@ -51,44 +51,26 @@ class CommissionAdjustmentController extends Controller
         $user = Auth::guard('admin-api')->user();
         $validated = $request->validated();
 
-        // Idempotency: `unique(refund_id, order_item_id)` does not bind for a
-        // manual adjustment (`refund_id` null), so a retried POST would create a
-        // second ledger row. Replaying a known key returns the original row.
-        $idempotencyKey = $validated['metadata']['idempotency_key'] ?? null;
-        if (is_string($idempotencyKey) && $idempotencyKey !== '') {
-            $existing = CommissionAdjustment::query()
-                ->where('tenant_id', (int) $validated['tenant_id'])
-                ->where('metadata->idempotency_key', $idempotencyKey)
-                ->first();
-
-            if ($existing !== null) {
-                return $this->successResponse(
-                    new CommissionAdjustmentResource($existing),
-                    __('commission::app.adjustments.already-recorded'),
-                    200,
-                );
-            }
-        }
-
         $adjustment = $this->commissionService->recordAdjustment(new CommissionAdjustmentData(
             tenantId: (int) $validated['tenant_id'],
             vendorId: (int) $validated['vendor_id'],
             currencyId: (int) $validated['currency_id'],
             amount: $validated['amount'],
             type: CommissionAdjustmentType::from((int) $validated['type']),
+            idempotencyKey: $validated['idempotency_key'] ?? $validated['metadata']['idempotency_key'],
             reason: $validated['reason'] ?? null,
             orderId: isset($validated['order_id']) ? (int) $validated['order_id'] : null,
             orderItemId: isset($validated['order_item_id']) ? (int) $validated['order_item_id'] : null,
             orderItemCommissionId: isset($validated['order_item_commission_id']) ? (int) $validated['order_item_commission_id'] : null,
-            metadata: $validated['metadata'] ?? null,
+            metadata: $request->input('metadata'),
             actorId: $user?->id,
             actorType: $user ? get_class($user) : null,
         ));
 
         return $this->successResponse(
             new CommissionAdjustmentResource($adjustment),
-            __('commission::app.adjustments.created'),
-            201,
+            __($adjustment->wasRecentlyCreated ? 'commission::app.adjustments.created' : 'commission::app.adjustments.already-recorded'),
+            $adjustment->wasRecentlyCreated ? 201 : 200,
         );
     }
 }

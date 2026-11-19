@@ -111,6 +111,8 @@ class OrderServiceProvider extends ServiceProvider
     {
         $this->app->bind(\Modules\Order\App\Contracts\OrderAmendmentGuardInterface::class, \Modules\Order\App\Services\OrderAmendmentGuard::class);
         $this->app->bind(\Modules\Order\App\Contracts\OrderQuantityReductionServiceInterface::class, \Modules\Order\App\Services\OrderQuantityReductionService::class);
+        $this->app->bind(\Modules\Order\App\Contracts\BuyerOrderChangeRequestRepositoryInterface::class, \Modules\Order\App\Repositories\BuyerOrderChangeRequestRepository::class);
+        $this->app->bind(\Modules\Order\App\Contracts\BuyerOrderChangeRequestServiceInterface::class, \Modules\Order\App\Services\BuyerOrderChangeRequestService::class);
         $this->app->bind(OrderExportServiceInterface::class, OrderExportService::class);
         $this->app->bind(MerchantLifecycleCommerceRepositoryInterface::class, MerchantLifecycleCommerceRepository::class);
         $this->app->bind(MerchantLifecycleCommerceReadInterface::class, MerchantLifecycleCommerceReadService::class);

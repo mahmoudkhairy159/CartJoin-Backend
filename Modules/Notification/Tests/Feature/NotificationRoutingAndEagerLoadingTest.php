@@ -9,6 +9,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 use Modules\Admin\App\Models\Admin;
 use Modules\Admin\App\Models\Role;
+use Modules\Notification\App\Models\Notification;
 use Modules\Notification\App\Models\NotificationTopic;
 use Modules\Notification\App\Repositories\NotificationRepository;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -90,6 +91,20 @@ class NotificationRoutingAndEagerLoadingTest extends TestCase
         $this->actingAs($this->admin, 'admin-api')
             ->getJson('/api/admin/v1/notifications/999999')
             ->assertNotFound();
+    }
+
+    public function test_generic_notification_edits_cannot_create_a_private_draft_inbox_link(): void
+    {
+        $notification = $this->app->make(NotificationRepository::class)->create([
+            'channel' => 'database', 'type' => 'custom', 'status' => 'sent',
+            'translations' => ['en' => ['title' => 'Update', 'message' => 'A generic notice.']],
+        ]);
+
+        $this->actingAs($this->admin, 'admin-api')->putJson('/api/admin/v1/notifications/'.$notification->id, [
+            'type' => Notification::PRIVATE_ORDER_DRAFT_TYPE,
+            'data' => ['url' => 'https://unapproved.example.test/order-drafts'],
+        ])->assertUnprocessable()->assertJsonValidationErrors('type');
+        $this->assertDatabaseHas('system_notifications', ['id' => $notification->id, 'type' => 'custom']);
     }
 
     #[DataProvider('staticSegmentRoutes')]

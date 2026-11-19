@@ -18,6 +18,7 @@ use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
 use Modules\BaseModule\App\Services\BaseService;
+use Modules\Currency\App\Models\Currency;
 use Modules\FlashSale\App\Contracts\FlashSaleAllocationInterface;
 use Modules\Invoice\App\Contracts\PaymentInitiatorInterface;
 use Modules\Invoice\App\DTOs\PaymentInitiationResult;
@@ -53,6 +54,11 @@ use Modules\Payment\App\Models\PaymentEvent;
 use Modules\Payment\App\Models\PaymentGateway;
 use Modules\Payment\App\Models\PaymentIntent;
 use Modules\Payment\App\Models\PaymentIntentOrderAllocation;
+use Modules\Payment\App\Reconciliation\CaseCheckResult;
+use Modules\Payment\App\Reconciliation\CaseLedger;
+use Modules\Payment\App\Reconciliation\ProviderBinding;
+use Modules\Payment\App\Reconciliation\ProviderObservation;
+use Modules\Payment\App\Reconciliation\ReconciliationCase;
 use Modules\Payment\App\Repositories\PaymentEventRepository;
 use Modules\Payment\App\Repositories\PaymentGatewayRepository;
 use Modules\Payment\App\Repositories\PaymentIntentRepository;
@@ -62,6 +68,8 @@ use Modules\Settings\App\Contracts\PlatformSettingServiceInterface;
 
 class PaymentService extends BaseService implements PaymentInitiatorInterface, PaymentServiceInterface
 {
+    private const VERIFIED_OBSERVATION = '_cartjoin_verified_observation';
+
     public function __construct(
         protected readonly PaymentRepository $paymentRepository,
         protected readonly PaymentGatewayRepository $gatewayRepository,
@@ -235,13 +243,17 @@ class PaymentService extends BaseService implements PaymentInitiatorInterface, P
 
         // Publish the local attempt under the invoice lock so cancellation
         // can tell whether a provider may still collect the reserved amount.
-        $intent = DB::transaction(function () use ($invoice, $tenantId, $gateway, $externalPaymentDue, $applePay): PaymentIntent {
+        $onlineMetadata = $capabilities->kind === GatewayKind::ONLINE ? [
+            'provider_binding_fingerprint' => ProviderBinding::fingerprint($gateway),
+            'is_test' => $driver instanceof TestPaymobGateway,
+        ] : [];
+        $intent = DB::transaction(function () use ($invoice, $gateway, $externalPaymentDue, $applePay, $onlineMetadata): PaymentIntent {
             $this->lockPayableInvoice($invoice, $externalPaymentDue);
             $this->assertPhysicalTermsMutable($invoice);
             $this->assertFlashPaymentWindow($invoice);
             $this->assertNoUnresolvedHostedAttempt($invoice);
 
-            return $this->createAllocatedIntent($invoice, $gateway->provider, $externalPaymentDue, $applePay);
+            return $this->createAllocatedIntent($invoice, $gateway->provider, $externalPaymentDue, $applePay, $onlineMetadata);
         });
 
         // Branch on capabilities()->kind — never provider-name strings.
@@ -395,6 +407,7 @@ class PaymentService extends BaseService implements PaymentInitiatorInterface, P
         PaymentGatewayProvider $provider,
         string $externalDue,
         bool $applePay = false,
+        array $providerMetadata = [],
     ): PaymentIntent {
         $intent = $this->intentRepository->create([
             'tenant_id' => $invoice->tenant_id,
@@ -406,6 +419,7 @@ class PaymentService extends BaseService implements PaymentInitiatorInterface, P
             'metadata' => [
                 'merchant_attempt_reference' => (string) Str::uuid(),
                 'requested_provider' => $applePay ? 'paymob_apple_pay' : $provider->value,
+                ...$providerMetadata,
             ],
         ]);
         $allocations = [];
@@ -447,6 +461,7 @@ class PaymentService extends BaseService implements PaymentInitiatorInterface, P
 
         $rawBody = $request->getContent() ?: '';
         $payload = $request->json()->all();
+        unset($payload[self::VERIFIED_OBSERVATION], $payload['_cartjoin_reconciliation'], $payload['_cartjoin_payment_id']);
         // Card tokens are retrieved directly from Paymob for returning customers.
         // A token notification is never a financial transaction or an audit payload.
         if ($providerEnum === PaymentGatewayProvider::PAYMOB && ($payload['type'] ?? null) === 'TOKEN') {
@@ -459,7 +474,7 @@ class PaymentService extends BaseService implements PaymentInitiatorInterface, P
         // event refers to, which in turn tells us which tenant's credentials
         // the signature must be checked against. Gateway accounts are per
         // tenant, so there is no single secret we could verify against first.
-        $normalized = $driver->handleWebhook($payload);
+        $normalized = $this->normalizeProviderEvent($providerEnum, $driver, $payload);
 
         if (empty($normalized['event_type']) || empty($normalized['provider_event_id'])) {
             Log::warning('Payment webhook returned empty normalized data.', [
@@ -528,6 +543,14 @@ class PaymentService extends BaseService implements PaymentInitiatorInterface, P
             return false;
         }
 
+        $binding = ProviderBinding::fingerprint($gateway);
+        $fingerprint = $this->observationFingerprint($normalized);
+        $payload[self::VERIFIED_OBSERVATION] = [
+            'payment_id' => (int) $payment->id,
+            'binding_fingerprint' => $binding,
+            'normalized_fingerprint' => $fingerprint,
+            'proof' => $this->observationProof($payment, $binding, $fingerprint),
+        ];
         // Authoritative idempotency key is scoped to the verified tenant, so
         // two tenants' merchant accounts can never collide even if a
         // provider ever reused an event ID across accounts.
@@ -538,14 +561,19 @@ class PaymentService extends BaseService implements PaymentInitiatorInterface, P
             $idempotencyKey .= ':'.$normalized['status'];
         }
 
-        if ($this->eventRepository->findByIdempotencyKey($idempotencyKey)) {
-            Log::info('Payment webhook already processed (idempotent).', [
-                'idempotency_key' => $idempotencyKey,
-            ]);
+        if ($existing = $this->eventRepository->findByIdempotencyKey($idempotencyKey)) {
+            $previous = $existing->payload[self::VERIFIED_OBSERVATION] ?? null;
+            if (! isset($existing->payload['_cartjoin_reconciliation'])
+                || $previous === $payload[self::VERIFIED_OBSERVATION]) {
+                return true;
+            }
 
-            // A replay is a successful no-op, not a rejection — returning an
-            // error would make the provider retry a already-handled event.
-            return true;
+            // A reviewed event can acquire corrected signed evidence while
+            // preserving the original processing receipt.
+            $idempotencyKey = 'verified:'.hash('sha256', $idempotencyKey.':'.$binding.':'.$fingerprint);
+            if ($this->eventRepository->findByIdempotencyKey($idempotencyKey)) {
+                return true;
+            }
         }
 
         // Record the event (before processing — on failure it stays processed=false).
@@ -600,8 +628,9 @@ class PaymentService extends BaseService implements PaymentInitiatorInterface, P
         if ($gateway === null || ! $driver->verifyWebhookSignature($gateway, $request, $rawBody)) {
             return null;
         }
+        $binding = ProviderBinding::fingerprint($gateway);
 
-        return DB::transaction(function () use ($intent, $provider, $normalized): ?Payment {
+        return DB::transaction(function () use ($intent, $provider, $normalized, $binding, $reference): ?Payment {
             DB::table('tenants')->where('id', $intent->tenant_id)->lockForUpdate()->first();
             $intent = PaymentIntent::query()->where('tenant_id', $intent->tenant_id)->lockForUpdate()->findOrFail($intent->id);
             $payment = Payment::query()->where('tenant_id', $intent->tenant_id)->where('payment_intent_id', $intent->id)->first();
@@ -610,7 +639,10 @@ class PaymentService extends BaseService implements PaymentInitiatorInterface, P
             }
 
             $candidate = new Payment(['tenant_id' => $intent->tenant_id, 'currency_id' => $intent->currency_id]);
+            $retainedBinding = $intent->metadata['provider_binding_fingerprint'] ?? null;
             if ($intent->status !== PaymentIntentStatus::PROCESSING
+                || $intent->provider_intent_id !== $reference
+                || ! is_string($retainedBinding) || ! hash_equals($retainedBinding, $binding)
                 || ! $intent->orderAllocations()->where('tenant_id', $intent->tenant_id)->exists()
                 || ! $this->matchesObservedAmount($candidate, (string) $intent->amount, $normalized)) {
                 return null;
@@ -664,24 +696,22 @@ class PaymentService extends BaseService implements PaymentInitiatorInterface, P
     protected function resolvePaymentFromWebhook(string $provider, array $normalized): ?Payment
     {
         if (! empty($normalized['provider_transaction_id'])) {
-            $payment = $this->paymentRepository->findByProviderTransactionId(
-                $provider,
-                $normalized['provider_transaction_id'],
-            );
-
-            if ($payment) {
-                return $payment;
+            $matches = Payment::query()->where('provider', $provider)
+                ->where('provider_transaction_id', $normalized['provider_transaction_id'])->limit(2)->get();
+            if ($matches->isNotEmpty()) {
+                return $matches->count() === 1 ? $matches->first() : null;
             }
         }
 
         if (! empty($normalized['provider_intent_id'])) {
-            $intent = $this->intentRepository->findByProviderIntentId(
-                $provider,
-                $normalized['provider_intent_id'],
-            );
+            $matches = PaymentIntent::query()->where('provider', $provider)
+                ->where('provider_intent_id', $normalized['provider_intent_id'])->limit(2)->get();
+            if ($matches->count() === 1) {
+                $intent = $matches->first();
+                $payments = Payment::query()->where('tenant_id', $intent->tenant_id)
+                    ->where('provider', $provider)->where('payment_intent_id', $intent->id)->limit(2)->get();
 
-            if ($intent) {
-                return Payment::where('payment_intent_id', $intent->id)->first();
+                return $payments->count() === 1 ? $payments->first() : null;
             }
         }
 
@@ -979,37 +1009,339 @@ class PaymentService extends BaseService implements PaymentInitiatorInterface, P
     public function processWebhookEvent(int $eventId, int $paymentId, array $normalized): void
     {
         DB::transaction(function () use ($eventId, $paymentId, $normalized): void {
-            // Lock the event row first so two concurrent workers processing
-            // the same event (original dispatch racing a sweeper redispatch)
-            // serialize here instead of both mutating Payment/Order (BUG-004).
-            $event = $this->eventRepository->findByIdForUpdate($eventId);
-
+            $tenantId = PaymentEvent::query()->whereKey($eventId)->value('tenant_id');
+            if ($tenantId === null) {
+                return;
+            }
+            DB::table('tenants')->where('id', $tenantId)->lockForUpdate()->first();
+            $event = PaymentEvent::query()->where('tenant_id', $tenantId)->lockForUpdate()->find($eventId);
             if (! $event || $event->processed) {
-                // Already processed (or gone) — nothing left to do. This is
-                // the guard that makes retries/redispatch safe.
                 return;
             }
 
-            // Lock the payment row for the same reason, and so a manual
-            // capture racing this webhook cannot read a stale status either.
-            DB::table('tenants')->where('id', $event->tenant_id)->lockForUpdate()->first();
-            $payment = $this->paymentRepository->findByIdGlobalForUpdate($paymentId);
-            if ((int) $event->tenant_id !== (int) $payment->tenant_id || $event->provider !== $payment->provider->value) {
+            $payment = Payment::query()->where('tenant_id', $tenantId)->lockForUpdate()->findOrFail($paymentId);
+            if ($event->provider !== $payment->provider->value) {
                 throw new \LogicException('Payment event does not belong to this payment scope.');
             }
 
-            $review = $this->processWebhookStatus($payment, $normalized['status'], $normalized);
             $payload = $event->payload ?? [];
+            $retained = isset($payload[self::VERIFIED_OBSERVATION]);
+            $trusted = $normalized;
+            if ($retained) {
+                $trusted = $this->retainedObservation($event, $payment);
+            } elseif (is_array($payload['obj'] ?? null)) {
+                $trusted = $this->normalizeProviderEvent($payment->provider, $this->resolveDriver($payment->provider), $payload);
+            }
+            if (! $retained && str_starts_with($event->event_type, 'test.') && ($normalized['is_test'] ?? false) === true) {
+                $gateway = $this->gatewayRepository->findByProvider((int) $tenantId, $payment->provider);
+                if ($gateway !== null) {
+                    $trusted['_binding_fingerprint'] = ProviderBinding::fingerprint($gateway);
+                }
+            }
+            $review = $trusted === null ? 'provider_observation_unverified'
+                : $this->processWebhookStatus($payment, $trusted['status'], $trusted);
+            $refundEvent = $this->isRefundWebhookEvent(['event_type' => $event->event_type], 'unknown')
+                || ($trusted !== null && $this->isRefundWebhookEvent($trusted, $trusted['status']));
+            $area = $refundEvent && $this->container->bound(RefundServiceInterface::class) ? 'refund' : 'payment';
             if ($review !== null) {
+                $this->container->make(CaseLedger::class)->open(
+                    $area, (int) $tenantId, $area.'_event_review', 'event:'.$event->id,
+                    [...$this->reconciliationPaymentSources($payment), 'payment_event_id' => (int) $event->id],
+                    $review,
+                );
                 $event->update(['payload' => [...$payload,
                     '_cartjoin_reconciliation' => $review, '_cartjoin_payment_id' => (int) $payment->id]]);
-            } elseif (isset($payload['_cartjoin_reconciliation'])) {
-                unset($payload['_cartjoin_reconciliation'], $payload['_cartjoin_payment_id']);
-                $event->update(['payload' => $payload]);
+            } else {
+                $this->resolveHostedIntentCase($payment, $trusted);
+                if ($retained) {
+                    $this->container->make(CaseLedger::class)->resolve(
+                        $area, (int) $tenantId, $area.'_event_review', 'event:'.$event->id, 'provider_outcome_verified',
+                    );
+                }
             }
 
             $this->eventRepository->markProcessed($eventId);
         });
+    }
+
+    private function normalizeProviderEvent(PaymentGatewayProvider $provider, PaymentGatewayInterface $driver, array $payload): array
+    {
+        $normalized = $driver->handleWebhook($payload);
+        if ($provider === PaymentGatewayProvider::PAYMOB && ($normalized['status'] ?? null) === 'succeeded'
+            && filter_var(data_get($payload, 'obj.is_auth'), FILTER_VALIDATE_BOOLEAN)
+            && ! filter_var(data_get($payload, 'obj.is_capture'), FILTER_VALIDATE_BOOLEAN)) {
+            $normalized['status'] = 'unknown';
+            $normalized['event_type'] = 'payment.authorized';
+        }
+
+        return $normalized;
+    }
+
+    private function observationFingerprint(array $normalized): string
+    {
+        ksort($normalized);
+
+        return hash('sha256', json_encode($normalized, JSON_THROW_ON_ERROR));
+    }
+
+    private function observationProof(Payment $payment, string $binding, string $fingerprint): string
+    {
+        $key = config('app.key');
+        if (! is_string($key) || $key === '') {
+            throw new \LogicException('Payment event attestation requires the application key.');
+        }
+
+        return hash_hmac('sha256', json_encode([
+            'payment-provider-observation-v1', (int) $payment->tenant_id, (int) $payment->id,
+            $payment->provider->value, $binding, $fingerprint,
+        ], JSON_THROW_ON_ERROR), $key);
+    }
+
+    private function retainedObservation(PaymentEvent $event, Payment $payment): ?array
+    {
+        $verified = $event->payload[self::VERIFIED_OBSERVATION] ?? null;
+        if ((int) $event->tenant_id !== (int) $payment->tenant_id || $event->provider !== $payment->provider->value
+            || ! is_array($verified) || ($verified['payment_id'] ?? null) !== (int) $payment->id
+            || ! is_string($verified['binding_fingerprint'] ?? null) || ! is_string($verified['normalized_fingerprint'] ?? null)
+            || ! is_string($verified['proof'] ?? null)
+            || ! hash_equals($this->observationProof($payment, $verified['binding_fingerprint'], $verified['normalized_fingerprint']), $verified['proof'])
+            || ($payment->metadata['is_test'] ?? false) === true) {
+            return null;
+        }
+
+        $normalized = $this->normalizeProviderEvent($payment->provider, $this->resolveDriver($payment->provider), $event->payload);
+        if (! hash_equals($verified['normalized_fingerprint'], $this->observationFingerprint($normalized))
+            || (string) ($normalized['provider_event_id'] ?? '') !== (string) $event->provider_event_id) {
+            return null;
+        }
+
+        $originalBinding = $payment->paymentIntent?->metadata['provider_binding_fingerprint'] ?? null;
+        if ($originalBinding !== null && (! is_string($originalBinding) || ! hash_equals($originalBinding, $verified['binding_fingerprint']))) {
+            return null;
+        }
+
+        return [...$normalized, '_binding_fingerprint' => $verified['binding_fingerprint']];
+    }
+
+    private function reconciliationPaymentSources(Payment $payment): array
+    {
+        return [
+            'payment_id' => $payment->id,
+            'payment_intent_id' => $payment->payment_intent_id,
+            'invoice_id' => $payment->invoice_id,
+            'order_id' => $payment->order_id,
+            'provider' => $payment->provider->value,
+            'amount' => $payment->amount,
+            'currency_id' => $payment->currency_id,
+        ];
+    }
+
+    private function resolveHostedIntentCase(Payment $payment, array $normalized): void
+    {
+        $status = $normalized['status'];
+        if ($payment->payment_intent_id !== null && in_array($status, ['succeeded', 'failed', 'cancelled'], true)
+            && ! $this->isRefundWebhookEvent($normalized, $status)) {
+            $this->container->make(CaseLedger::class)->resolve(
+                'payment', (int) $payment->tenant_id, 'hosted_attempt_unknown', 'intent:'.$payment->payment_intent_id,
+                'provider_outcome_verified',
+            );
+        }
+    }
+
+    /** Re-adjudicate a trusted observation while preserving its original receipt. */
+    public function reconcileRetainedObservation(ReconciliationCase $case, int $eventId): CaseCheckResult
+    {
+        $isRefund = str_starts_with($case->kind, 'refund_');
+        $scope = ['tenant_id' => $case->tenant_id];
+        $event = PaymentEvent::query()->where($scope)->find($eventId);
+        $attestedPaymentId = $event?->payload[self::VERIFIED_OBSERVATION]['payment_id'] ?? null;
+        if (! is_int($attestedPaymentId)
+            || ($case->payment_id !== null && (int) $case->payment_id !== $attestedPaymentId)) {
+            return new CaseCheckResult('needs_review', 'trusted_observation_required');
+        }
+
+        if ($case->payment_event_id !== null && (int) $case->payment_event_id !== $eventId) {
+            $original = PaymentEvent::query()->where($scope)->find($case->payment_event_id);
+            if ($original === null || $original->provider !== $event->provider
+                || (string) $original->provider_event_id !== (string) $event->provider_event_id) {
+                return new CaseCheckResult('needs_review', 'provider_observation_scope_mismatch');
+            }
+        }
+
+        return $this->container->make(CaseLedger::class)->applyEvidence(
+            $case,
+            'payment-event:'.$eventId,
+            function () use ($case, $scope, $eventId, $isRefund, $attestedPaymentId): CaseCheckResult {
+                $event = PaymentEvent::query()->where($scope)->lockForUpdate()->findOrFail($eventId);
+                $payment = Payment::query()->where($scope)->lockForUpdate()->find($attestedPaymentId);
+                if ($payment === null || ! $this->matchesCasePayment($case, $payment)) {
+                    return new CaseCheckResult('needs_review', 'provider_observation_scope_mismatch');
+                }
+                $normalized = $this->retainedObservation($event, $payment);
+                if ($normalized === null || $isRefund !== $this->isRefundWebhookEvent($normalized, $normalized['status'])) {
+                    return new CaseCheckResult('needs_review', 'provider_observation_scope_mismatch');
+                }
+
+                if ($isRefund) {
+                    $review = $this->routeRefundWebhook($payment, $normalized['status'], $normalized,
+                        requireDispatchBinding: true,
+                        expectedRefundId: $case->refund_id === null ? null : (int) $case->refund_id,
+                    ) ? null : 'refund_leg_unverified';
+                } else {
+                    $originalBinding = $payment->paymentIntent?->metadata['provider_binding_fingerprint'] ?? null;
+                    if (! is_string($originalBinding) || $originalBinding === '') {
+                        return new CaseCheckResult('needs_review', 'original_provider_binding_unavailable');
+                    }
+                    if (! in_array($normalized['status'], ['succeeded', 'failed', 'cancelled'], true)
+                        || ! $this->matchesObservedAmount($payment, (string) $payment->amount, $normalized)) {
+                        return new CaseCheckResult('needs_review', 'capture_terms_unverified');
+                    }
+                    $review = $this->processWebhookStatus($payment, $normalized['status'], $normalized);
+                }
+
+                if ($review !== null) {
+                    return new CaseCheckResult('needs_review', $review);
+                }
+                $this->resolveHostedIntentCase($payment, $normalized);
+
+                return new CaseCheckResult('resolved', 'provider_outcome_verified');
+            },
+            ['payment_event_id' => $eventId],
+        );
+    }
+
+    public function reconcileProviderObservation(ReconciliationCase $case, ProviderObservation $observation): CaseCheckResult
+    {
+        if (trim($observation->evidenceId) === '' || $case->payment_intent_id === null || $observation->tenantId !== (int) $case->tenant_id
+            || $observation->provider !== $case->provider
+            || ! in_array($observation->status, ['captured', 'declined', 'cancelled'], true)
+            || ($observation->status === 'captured' && ! $observation->providerTransactionId)) {
+            return new CaseCheckResult('needs_review', 'provider_observation_scope_mismatch');
+        }
+
+        return $this->container->make(CaseLedger::class)->applyEvidence(
+            $case,
+            'provider:'.hash('sha256', $observation->bindingFingerprint.':'.$observation->evidenceId),
+            function () use ($case, $observation): CaseCheckResult {
+                $tenantId = (int) $case->tenant_id;
+                $intent = PaymentIntent::query()->where('tenant_id', $tenantId)->lockForUpdate()->find($case->payment_intent_id);
+                if ($intent === null || ! $this->matchesProviderIntent($intent, $observation)
+                    || ($case->invoice_id !== null && (int) $case->invoice_id !== (int) $intent->invoice_id)
+                    || ($case->order_id !== null && (int) $case->order_id !== (int) $intent->order_id)) {
+                    return new CaseCheckResult('needs_review', 'provider_observation_scope_mismatch');
+                }
+
+                $payments = Payment::query()->where('tenant_id', $tenantId)->where('payment_intent_id', $intent->id)
+                    ->limit(2)->lockForUpdate()->get();
+                if ($payments->count() > 1) {
+                    return new CaseCheckResult('needs_review', 'provider_observation_scope_mismatch');
+                }
+
+                $provider = PaymentGatewayProvider::from($intent->provider);
+                $payment = $payments->first();
+                if ($payment === null && $case->kind === 'hosted_attempt_unknown' && $case->payment_id === null) {
+                    $payment = $this->publishVerifiedIntent($intent, $provider, $observation);
+                }
+                if ($payment === null || ! $this->matchesCasePayment($case, $payment) || $payment->provider !== $provider
+                    || ($payment->metadata['is_test'] ?? false) !== $observation->isTest) {
+                    return new CaseCheckResult('needs_review', 'provider_observation_scope_mismatch');
+                }
+
+                if ($case->payment_event_id !== null) {
+                    $event = PaymentEvent::query()->where('tenant_id', $tenantId)->find($case->payment_event_id);
+                    if ($event === null || (string) $event->provider_event_id !== $observation->providerTransactionId) {
+                        return new CaseCheckResult('needs_review', 'provider_observation_scope_mismatch');
+                    }
+                }
+                $status = match ($observation->status) {
+                    'captured' => 'succeeded',
+                    'declined' => 'failed',
+                    'cancelled' => 'cancelled',
+                };
+                $normalized = [
+                    'status' => $status,
+                    'event_type' => 'payment.'.$status,
+                    'amount' => $observation->amount,
+                    'currency' => $observation->currency,
+                    'provider_intent_id' => $observation->providerIntentId,
+                    'provider_transaction_id' => $observation->providerTransactionId,
+                    'is_test' => $observation->isTest,
+                    'currency_id' => (int) $payment->currency_id,
+                ];
+                $review = $this->processWebhookStatus($payment, $status, $normalized);
+                if ($review !== null) {
+                    return new CaseCheckResult('needs_review', $review);
+                }
+                $this->resolveHostedIntentCase($payment, $normalized);
+
+                return new CaseCheckResult('resolved', 'provider_outcome_verified');
+            },
+            $observation->receipt(),
+        );
+    }
+
+    private function matchesCasePayment(ReconciliationCase $case, Payment $payment): bool
+    {
+        return (int) $case->tenant_id === (int) $payment->tenant_id
+            && $case->provider === $payment->provider->value
+            && ($case->payment_id === null || (int) $case->payment_id === (int) $payment->id)
+            && ($case->payment_intent_id === null || (int) $case->payment_intent_id === (int) $payment->payment_intent_id)
+            && ($case->invoice_id === null || (int) $case->invoice_id === (int) $payment->invoice_id)
+            && ($case->currency_id === null || (int) $case->currency_id === (int) $payment->currency_id);
+    }
+
+    private function matchesProviderIntent(PaymentIntent $intent, ProviderObservation $observation): bool
+    {
+        $binding = $intent->metadata['provider_binding_fingerprint'] ?? null;
+        if ($intent->provider !== $observation->provider || ! is_string($binding)
+            || ! hash_equals($binding, $observation->bindingFingerprint)
+            || ($intent->metadata['is_test'] ?? false) !== $observation->isTest
+            || ! preg_match('/^\d+(?:\.\d{1,2})?$/D', $observation->amount)
+            || bccomp((string) $intent->amount, $observation->amount, 2) !== 0
+            || Currency::query()->whereKey($intent->currency_id)->value('code') !== $observation->currency
+            || ! $observation->providerIntentId) {
+            return false;
+        }
+
+        if ($intent->provider_intent_id !== null) {
+            return $intent->provider_intent_id === $observation->providerIntentId;
+        }
+
+        $merchantReference = $intent->metadata['merchant_attempt_reference'] ?? null;
+
+        return is_string($merchantReference) && $merchantReference !== '' && $merchantReference === $observation->merchantAttemptReference;
+    }
+
+    private function publishVerifiedIntent(PaymentIntent $intent, PaymentGatewayProvider $provider, ProviderObservation $observation): ?Payment
+    {
+        if (! in_array($intent->status, [PaymentIntentStatus::PENDING, PaymentIntentStatus::PROCESSING], true)
+            || $intent->invoice_id === null
+            || ! Invoice::query()->where('tenant_id', $intent->tenant_id)->whereKey($intent->invoice_id)->exists()) {
+            return null;
+        }
+
+        $allocations = $intent->orderAllocations()->where('tenant_id', $intent->tenant_id)->get();
+        $allocated = $allocations->reduce(fn (string $sum, PaymentIntentOrderAllocation $allocation): string => bcadd($sum, $allocation->external_amount, 2), '0.00');
+        if ($allocations->isEmpty() || bccomp($allocated, (string) $intent->amount, 2) !== 0
+            || PaymentIntent::query()->where('tenant_id', $intent->tenant_id)->where('provider', $provider->value)
+                ->where('provider_intent_id', $observation->providerIntentId)->where('id', '!=', $intent->id)->exists()) {
+            return null;
+        }
+
+        if ($intent->provider_intent_id === null) {
+            $intent->update(['provider_intent_id' => $observation->providerIntentId]);
+        }
+
+        return Payment::query()->create([
+            'tenant_id' => $intent->tenant_id,
+            'invoice_id' => $intent->invoice_id,
+            'payment_intent_id' => $intent->id,
+            'provider' => $provider,
+            'amount' => $intent->amount,
+            'currency_id' => $intent->currency_id,
+            'status' => PaymentStatus::PENDING,
+            'metadata' => ['has_order_allocations' => true, 'recovered_publication' => true, 'is_test' => $observation->isTest],
+        ]);
     }
 
     // ------------------------------------------------------------------
@@ -1097,10 +1429,7 @@ class PaymentService extends BaseService implements PaymentInitiatorInterface, P
         try {
             $result = $driver->createIntent($gateway, $payload);
         } catch (\Throwable $error) {
-            $this->intentRepository->update([
-                'status' => PaymentIntentStatus::PROCESSING,
-                'metadata' => [...$intent->metadata, 'requires_reconciliation' => true],
-            ], $intent->id);
+            $this->retainUnpublishedIntent($intent, null);
 
             throw $error;
         }
@@ -1112,7 +1441,10 @@ class PaymentService extends BaseService implements PaymentInitiatorInterface, P
                 // Update intent with the provider-side reference.
                 $this->intentRepository->update([
                     'provider_intent_id' => $result['provider_intent_id'],
-                    'metadata' => array_merge($intent->metadata ?? [], $merchant ? ['hosted_merchant' => $merchant] : []),
+                    'metadata' => [
+                        ...($intent->metadata ?? []), ...($merchant ? ['hosted_merchant' => $merchant] : []),
+                        'is_test' => ($result['is_test'] ?? false) === true,
+                    ],
                     'client_secret_reference' => $result['client_secret_reference'],
                     'status' => PaymentIntentStatus::REQUIRES_ACTION,
                 ], $intent->id);
@@ -1148,18 +1480,36 @@ class PaymentService extends BaseService implements PaymentInitiatorInterface, P
             // An online intent may exist remotely, but no redirect/payment row is
             // published. Preserve its reference for reconciliation, never pretend
             // the provider cancelled it or that a payment was collected.
-            $intent->refresh();
-            if ($intent->status === PaymentIntentStatus::PENDING) {
-                $this->intentRepository->update([
-                    'provider_intent_id' => $result['provider_intent_id'],
-                    'client_secret_reference' => $result['client_secret_reference'],
-                    'status' => PaymentIntentStatus::PROCESSING,
-                    'metadata' => [...$intent->metadata, 'requires_reconciliation' => true, 'is_test' => ($result['is_test'] ?? false) === true],
-                ], $intent->id);
-            }
+            $this->retainUnpublishedIntent($intent, $result);
             throw $error;
         }
 
+    }
+
+    private function retainUnpublishedIntent(PaymentIntent $intent, ?array $result): void
+    {
+        DB::transaction(function () use ($intent, $result): void {
+            DB::table('tenants')->where('id', $intent->tenant_id)->lockForUpdate()->first();
+            $locked = PaymentIntent::query()->where('tenant_id', $intent->tenant_id)->lockForUpdate()->findOrFail($intent->id);
+            if (! in_array($locked->status, [PaymentIntentStatus::PENDING, PaymentIntentStatus::PROCESSING], true)
+                || Payment::query()->where('tenant_id', $intent->tenant_id)->where('payment_intent_id', $intent->id)->exists()) {
+                return;
+            }
+            $locked->update([
+                'provider_intent_id' => $result['provider_intent_id'] ?? $locked->provider_intent_id,
+                'client_secret_reference' => $result['client_secret_reference'] ?? $locked->client_secret_reference,
+                'status' => PaymentIntentStatus::PROCESSING,
+                'metadata' => [
+                    ...($locked->metadata ?? []),
+                    'requires_reconciliation' => true,
+                    'is_test' => ($result['is_test'] ?? $locked->metadata['is_test'] ?? false) === true,
+                ],
+            ]);
+            $this->container->make(PaymentReconciliationCheck::class)->recordUnpublishedIntent(
+                $locked,
+                $result === null ? 'hosted_submission_unknown' : 'hosted_publication_incomplete',
+            );
+        }, 3);
     }
 
     /**
@@ -1341,8 +1691,18 @@ class PaymentService extends BaseService implements PaymentInitiatorInterface, P
             return $this->routeRefundWebhook($payment, $status, $normalized) ? null : 'refund_leg_unverified';
         }
 
-        if ($status === 'succeeded' && ($payment->metadata['has_order_allocations'] ?? false) === true) {
-            $allocations = $payment->frozenOrderAllocations();
+        if (($normalized['event_type'] ?? null) === 'payment.authorized') {
+            return 'provider_authorization_only';
+        }
+
+        if ($status === 'succeeded' && $this->isTerminal($payment->status) && $payment->provider_transaction_id !== null
+            && ! empty($normalized['provider_transaction_id'])
+            && (string) $normalized['provider_transaction_id'] !== (string) $payment->provider_transaction_id) {
+            return 'duplicate_payment_capture';
+        }
+
+        if (in_array($status, ['succeeded', 'failed', 'cancelled'], true) && ($payment->metadata['has_order_allocations'] ?? false) === true) {
+            $allocations = $payment->frozenOrderAllocations() ?? collect();
             $due = $allocations->reduce(
                 fn (string $total, PaymentIntentOrderAllocation $allocation): string => bcadd($total, $allocation->external_amount, 2),
                 '0.00',
@@ -1355,9 +1715,9 @@ class PaymentService extends BaseService implements PaymentInitiatorInterface, P
                     $intent->update(['status' => PaymentIntentStatus::PROCESSING]);
                 }
 
-                return 'capture_terms_unverified';
+                return $status === 'succeeded' ? 'capture_terms_unverified' : 'decline_terms_unverified';
             }
-            if ($payment->invoice_id !== null && Payment::query()->where('tenant_id', $payment->tenant_id)
+            if ($status === 'succeeded' && $payment->invoice_id !== null && Payment::query()->where('tenant_id', $payment->tenant_id)
                 ->where('invoice_id', $payment->invoice_id)->where('id', '!=', $payment->id)
                 ->whereIn('status', [PaymentStatusCode::PAID->value, PaymentStatusCode::PARTIAL_REFUND->value, PaymentStatusCode::REFUNDED->value])
                 ->exists()) {
@@ -1416,8 +1776,13 @@ class PaymentService extends BaseService implements PaymentInitiatorInterface, P
      *
      * @param  array<string, mixed>  $normalized
      */
-    protected function routeRefundWebhook(Payment $payment, string $status, array $normalized): bool
-    {
+    protected function routeRefundWebhook(
+        Payment $payment,
+        string $status,
+        array $normalized,
+        bool $requireDispatchBinding = false,
+        ?int $expectedRefundId = null,
+    ): bool {
         if (! in_array($status, ['refunded', 'succeeded', 'failed'], true)) {
             return false;
         }
@@ -1439,8 +1804,15 @@ class PaymentService extends BaseService implements PaymentInitiatorInterface, P
             return false;
         }
 
-        $refund = $refundService->findPendingByPayment((int) $payment->id, $providerRefundId);
+        $refund = $refundService->findPendingByPayment((int) $payment->tenant_id, (int) $payment->id, $providerRefundId);
+        $originalIntentId = $payment->paymentIntent?->provider_intent_id;
         if ($refund === null || (int) $refund->tenant_id !== (int) $payment->tenant_id
+            || ($expectedRefundId !== null && (int) $refund->id !== $expectedRefundId)
+            || ($requireDispatchBinding && ($refund->dispatch_started_at === null || $refund->dispatch_binding_fingerprint === null))
+            || ($refund->dispatch_binding_fingerprint !== null
+                && (! is_string($normalized['_binding_fingerprint'] ?? null)
+                    || ! hash_equals($refund->dispatch_binding_fingerprint, $normalized['_binding_fingerprint'])
+                    || ($originalIntentId !== null && ($normalized['provider_intent_id'] ?? null) !== $originalIntentId)))
             || (int) $refund->currency_id !== (int) $payment->currency_id
             || ! $this->matchesObservedAmount($payment, (string) $refund->amount, $normalized)) {
             return false;
@@ -1452,9 +1824,10 @@ class PaymentService extends BaseService implements PaymentInitiatorInterface, P
             || str_ends_with($eventType, '.failed');
 
         if ($failed) {
+            $test = ($payment->metadata['is_test'] ?? false) === true && ($normalized['is_test'] ?? false) === true;
             $refundService->markFailed(
                 $refund,
-                isset($normalized['failure_reason']) ? (string) $normalized['failure_reason'] : 'Gateway reported refund failure.',
+                $test ? __('payment::app.test.refund-failure-reason') : 'Gateway reported refund failure.',
             );
         } else {
             $refundService->markSucceeded($refund, $providerRefundId);
@@ -1545,6 +1918,7 @@ class PaymentService extends BaseService implements PaymentInitiatorInterface, P
             ], $payment->payment_intent_id);
         }
 
+        $this->container->make(PaymentDeclineRecovery::class)->record($payment);
         DB::afterCommit(fn () => PaymentFailed::dispatch($payment->fresh(), 'Webhook reported payment failed.'));
     }
 
@@ -1572,6 +1946,7 @@ class PaymentService extends BaseService implements PaymentInitiatorInterface, P
             ], $payment->payment_intent_id);
         }
 
+        $this->container->make(PaymentDeclineRecovery::class)->record($payment);
         DB::afterCommit(fn () => PaymentFailed::dispatch($payment->fresh(), 'Payment cancelled by provider.'));
     }
 

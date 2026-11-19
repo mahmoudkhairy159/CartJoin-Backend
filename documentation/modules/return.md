@@ -16,6 +16,18 @@ user return request, tenant admin approval, physical return tracking,
 inventory restocking, and refund or exchange processing. Connects directly
 to the Order, Inventory, and Payment modules.
 
+### Recovering a carrier pickup
+
+On tenant return detail, use the retained Bosta pickup card for an uncertain
+submission. While the carrier is enabled for the store, a staff member with
+`returns.update` and `shipping-labels.create` can ask to recover an existing
+pickup using its carrier tracking number. The system verifies the original
+account and reference before it attaches the pickup. If it cannot verify that
+the pickup exists or definitively ended before collection, the review hold
+stays in place. When the carrier is disabled, authorized staff can still inspect
+saved pickup evidence. Physical receipt, inspection, refunds and exchanges use
+the return workflow. See the [pickup API and eligibility](shipping-provider.md#bosta-customer-return-pickup).
+
 ## Models
 
 | Model | Table | Key Fields |

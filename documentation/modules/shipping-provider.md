@@ -31,8 +31,18 @@ An operator can use the existing authorized parcel confirmation flow when a
 missing callback leaves verifiable handoff evidence in the carrier workspace.
 Only a corroborated carrier termination before handoff can close a submitted
 booking and release its hold from a callback.
+Callbacks preserve observations for a closed booking without advancing its
+shipment.
 Complete two consecutive COD remittance cycles with zero unexplained variance
 before expanding the pilot.
+
+The enable flag and tenant allowlist also govern carrier requests for retained
+outbound and reverse bookings. While disabled, workers and callbacks leave the
+retained work available for authorized inspection. They make no lookup,
+submission, or document download request to Bosta.
+Deactivate a carrier account with retained Bosta evidence to pause new work
+and preserve its booking, pickup, and reconciliation history. The API rejects
+account deletion and changes to the provider code while that evidence exists.
 
 ## Bosta COD remittance reconciliation
 
@@ -54,6 +64,51 @@ Use the GET listing and POST `/{line}/retry` after resolving the discrepancy.
 Matching records remittance evidence. Payment capture and vendor payout
 remain separate authorized actions.
 
+### Version 2 synthetic COD statements
+
+Tenant finance can preview or import a versioned fixture with the same
+`shipping-providers.reconcile-cod` permission. For the dashboard CSV, use these
+columns in order and repeat the version, account binding and statement reference
+on each row.
+
+```csv
+version,binding_id,statement_reference,line_reference,tracking_number,occurred_at,currency,type,amount
+2,17,STAT-2026-11,A-001,ABC123,2026-11-19,EGP,collection,500.00
+2,17,STAT-2026-11,A-002,ABC123,2026-11-19,EGP,fee,10.00
+2,17,STAT-2026-11,A-003,ABC123,2026-11-19,EGP,adjustment,-5.00
+2,17,STAT-2026-11,A-004,ABC123,2026-11-19,EGP,transfer,480.00
+```
+
+The API accepts `{version, binding_id, statement_reference, rows}` at
+`POST /api/tenant/v1/shipping-providers/bosta/statements/preview` and
+`POST /api/tenant/v1/shipping-providers/bosta/statements`. Each `rows` entry
+uses the remaining six CSV columns. Dates use `YYYY-MM-DD`. Amounts are exact
+two-decimal strings. Adjustments can be signed. Preview saves nothing. Import
+retains immutable batch receipts, entries, allocations, and review evidence.
+The account binding and external statement or line identity scope replay.
+Changing previously imported evidence under the same identity returns 409.
+When the imported lines are waiting for matching source evidence, use
+`POST /api/tenant/v1/shipping-providers/bosta/statements/{batch}/recheck` with
+the same finance permission. The recheck evaluates the saved entries and adds
+allocations or review results. It preserves the original receipt and input.
+
+For eligible single-seller, single-parcel EGP COD orders, verified collection
+less fees plus adjustments is the expected transfer. Compare that with the
+sum of recorded transfers for the parcel. In the sample, EGP 480.00 against
+an expected EGP 485.00 leaves a short transfer of EGP 5.00. The difference
+stays visible until additional verified statement evidence accounts for it.
+COD payment approval, fulfillment, and vendor payout stay with their owning
+workflows.
+
+Platform finance can read statement exceptions at
+`GET /api/admin/v1/shipping-providers/bosta/statement-exceptions?tenant_id={id}`
+with `shipping-providers.show-cod-statements`. The store filter is required.
+Review rows include the statement identity, comparison amounts, and any scoped
+links to source records. The list shows the latest unresolved evidence.
+The legacy remittance endpoints and attention queue
+remain available. Version 2 uses synthetic fixtures pending a separately
+authorized pilot and verified carrier statement contract.
+
 ## Bosta customer return pickup
 
 The Tenant return detail can queue a Bosta customer return pickup for an
@@ -62,9 +117,19 @@ delivery address. `POST /api/tenant/v1/returns/{return}/bosta-pickup` requires
 `returns.update` and `shipping-labels.create`. The same route supports scoped
 GET with `returns.show`. Submission uses a retained reference, rechecks the
 original operator and return before carrier I/O, and recovers a missed enqueue
-every five minutes. A booking with an uncertain response waits for a verified
-callback and stays visible as Needs review. The action requires the live pilot
-configuration and defaults off.
+every five minutes. A booking with an uncertain response stays in Needs review.
+The worker checks the retained carrier account, reference and reverse service
+type before attaching a newly created pickup.
+When available, `POST /api/tenant/v1/returns/{return}/bosta-pickup/recover`
+accepts `tracking_number` and the current `revision` from the pickup GET.
+The action checks both queue permissions and verifies the carrier account,
+retained reference, tracking number, provider delivery ID, and reverse service
+type. It attaches an existing pickup. Definitive authenticated evidence that
+the pickup ended before collection can release manual scheduling. The current
+HTTP lookup cannot establish that timing. A missing booking response or a
+standalone cancellation status leaves the pickup in review. Local tests use a
+fake transport to verify the definitive evidence path. Both actions require the
+enabled pilot configuration.
 
 Authenticated customer-return-pickup observations are corroborated against the
 registered carrier account, return reference, booking number and carrier

@@ -4,7 +4,10 @@ declare(strict_types=1);
 
 namespace Modules\SettlementPayout\Tests\Feature;
 
+use Carbon\CarbonImmutable;
+use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Modules\Commission\App\Enums\CommissionRuleType;
 use Modules\Commission\App\Enums\CommissionStatus;
 use Modules\Commission\App\Models\OrderItemCommission;
@@ -20,8 +23,11 @@ use Modules\SettlementPayout\App\Enums\SettlementStatus;
 use Modules\SettlementPayout\App\Exceptions\DuplicatePayoutReferenceException;
 use Modules\SettlementPayout\App\Exceptions\IneligibleApprovalException;
 use Modules\SettlementPayout\App\Exceptions\InvalidPayoutTransitionException;
+use Modules\SettlementPayout\App\Exceptions\PayoutNotAvailableException;
 use Modules\SettlementPayout\App\Models\Payout;
 use Modules\Tenant\App\Models\Tenant;
+use Modules\TenantAdmin\App\Models\TenantAdmin;
+use Modules\TenantAdmin\App\Models\TenantRole;
 use Modules\Vendor\App\Models\Vendor;
 use Modules\Vendor\App\Models\VendorPayoutAccount;
 use Tests\TestCase;
@@ -137,6 +143,90 @@ class PayoutLifecycleTest extends TestCase
         $this->assertSame(PayoutStatus::PENDING, $released->status);
     }
 
+    public function test_transfer_is_gated_by_frozen_local_calendar_delay(): void
+    {
+        $this->travelTo(CarbonImmutable::parse('2026-03-03T00:00:00Z'));
+        DB::table('tenant_vendor_settlement_settings')->where('tenant_id', $this->tenant->id)->update([
+            'payout_delay_days' => 10, 'timezone' => 'America/New_York',
+        ]);
+        $payout = $this->createApprovedPayout();
+        // The March 1 UTC period end is February 28 19:00 local, ten calendar days
+        // later crosses spring DST and is March 10 23:00 UTC.
+        $available = CarbonImmutable::parse('2026-03-10T23:00:00Z');
+        $this->assertTrue($available->equalTo($payout->available_at));
+        DB::table('tenant_vendor_settlement_settings')->where('tenant_id', $this->tenant->id)->update(['payout_delay_days' => 0]);
+
+        try {
+            $this->service->markProcessing($this->tenant->id, $payout->id, 'too-soon', 1, 'TenantAdmin');
+            $this->fail('The payout must remain pending until its frozen availability.');
+        } catch (PayoutNotAvailableException) {
+            $this->assertSame(PayoutStatus::PENDING, $payout->refresh()->status);
+        }
+
+        $this->travelTo($available);
+        $this->service->markProcessing($this->tenant->id, $payout->id, 'on-time', 1, 'TenantAdmin');
+        try {
+            $this->service->recordPaid($this->paidData('REFERENCE', $payout->id, $available->subSecond()->toIso8601String()));
+            $this->fail('A backdated transfer must be rejected.');
+        } catch (PayoutNotAvailableException) {
+            $this->assertSame(PayoutStatus::PROCESSING, $payout->refresh()->status);
+        }
+        $this->assertSame(PayoutStatus::PAID, $this->service->recordPaid($this->paidData('REFERENCE', $payout->id))->status);
+    }
+
+    public function test_cancelled_payout_is_recovered_once_with_append_only_evidence(): void
+    {
+        $this->service->cancel($this->tenant->id, $this->payout->id, 'cancel-first', 'Cancelled', 1, 'TenantAdmin');
+        $url = '/api/tenant/v1/payouts/'.$this->payout->id.'/recover';
+        $body = ['vendor_payout_account_id' => $this->payout->vendor_payout_account_id,
+            'reason' => 'Bank confirmed no transfer', 'idempotency_key' => 'recover-first'];
+        $this->postJson($url, $body)->assertUnauthorized();
+        $otherTenant = Tenant::factory()->create(['is_active' => 1]);
+        $this->actingAs($this->createFinanceAdmin($otherTenant), 'tenant-api')->withHeader('X-Tenant-ID', (string) $otherTenant->id);
+        $this->postJson($url, $body + ['transfer_confirmed_absent' => true])->assertNotFound();
+        $this->actingAs($this->createFinanceAdmin($this->tenant, 'custom'), 'tenant-api')->withHeader('X-Tenant-ID', (string) $this->tenant->id);
+        $this->postJson($url, $body + ['transfer_confirmed_absent' => true])->assertForbidden();
+        $this->actingAs($this->createFinanceAdmin($this->tenant), 'tenant-api')->withHeader('X-Tenant-ID', (string) $this->tenant->id);
+        $this->postJson($url, $body + ['transfer_confirmed_absent' => false])->assertUnprocessable();
+
+        $body['transfer_confirmed_absent'] = true;
+        $replacementId = $this->postJson($url, $body)->assertOk()
+            ->assertJsonPath('data.replaces_payout_id', $this->payout->id)->json('data.id');
+        $this->postJson($url, $body)->assertOk()->assertJsonPath('data.id', $replacementId);
+        $this->postJson($url, array_replace($body, ['idempotency_key' => 'another-recovery']))->assertConflict();
+        $this->postJson($url, array_replace($body, ['reason' => 'Different reason']))->assertConflict();
+        $this->getJson('/api/tenant/v1/payouts/'.$this->payout->id)->assertOk()
+            ->assertJsonPath('data.replacement_payout_id', $replacementId);
+
+        $this->assertDatabaseCount('payouts', 2);
+        $this->assertDatabaseHas('payout_events', ['payout_id' => $replacementId, 'event_type' => 9]);
+        $this->assertSame(PayoutStatus::CANCELLED, $this->payout->refresh()->status);
+        $this->service->markProcessing($this->tenant->id, $replacementId, 'send-replacement', 1, 'TenantAdmin');
+        $this->service->recordPaid($this->paidData('RECOVERED-TRANSFER', $replacementId));
+        $this->assertSame(SettlementStatus::PAID, $this->payout->settlement()->first()->status);
+        $this->assertSame(PayoutStatus::CANCELLED, $this->payout->refresh()->status);
+    }
+
+    public function test_database_allows_only_one_live_payout_for_a_settlement(): void
+    {
+        $this->expectException(QueryException::class);
+        Payout::create([
+            'tenant_id' => $this->tenant->id,
+            'vendor_id' => $this->vendor->id,
+            'settlement_id' => $this->payout->settlement_id,
+            'attempt_number' => 2,
+            'currency_id' => $this->currency->id,
+            'status' => PayoutStatus::PENDING,
+        ]);
+    }
+
+    private function createFinanceAdmin(Tenant $tenant, string $permissionType = 'all'): TenantAdmin
+    {
+        $role = TenantRole::create(['tenant_id' => $tenant->id, 'permission_type' => $permissionType]);
+
+        return TenantAdmin::factory()->create(['tenant_id' => $tenant->id, 'role_id' => $role->id, 'is_active' => 1]);
+    }
+
     // --- Helpers -------------------------------------------------------
 
     private function seedRelationship(): array
@@ -248,14 +338,14 @@ class PayoutLifecycleTest extends TestCase
         ));
     }
 
-    private function paidData(string $reference, ?int $payoutId = null): ManualPayoutData
+    private function paidData(string $reference, ?int $payoutId = null, ?string $transferredAt = null): ManualPayoutData
     {
         return new ManualPayoutData(
             tenantId: $this->tenant->id,
             payoutId: $payoutId ?? $this->payout->id,
             provider: 'bank',
             transferReference: $reference,
-            transferredAt: now()->toIso8601String(),
+            transferredAt: $transferredAt ?? now()->toIso8601String(),
             proofReference: null,
             note: null,
             actorId: 1,

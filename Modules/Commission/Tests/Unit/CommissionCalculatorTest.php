@@ -10,6 +10,7 @@ use Modules\Commission\App\DTOs\ResolvedRate;
 use Modules\Commission\App\Enums\CommissionResolutionSource;
 use Modules\Commission\App\Enums\CommissionRuleType;
 use Modules\Commission\App\Enums\TaxTreatment;
+use Modules\Commission\App\Exceptions\InvalidTenantRelationshipException;
 use Modules\Commission\App\Support\CommissionPolicy;
 use Tests\TestCase;
 
@@ -21,8 +22,13 @@ use Tests\TestCase;
  */
 class CommissionCalculatorTest extends TestCase
 {
-    private function rate(CommissionRuleType $type, string $value): ResolvedRate
-    {
+    private function rate(
+        CommissionRuleType $type,
+        string $value,
+        ?int $currencyId = null,
+        ?string $fixedAmount = null,
+        ?string $minimumAmount = null,
+    ): ResolvedRate {
         return new ResolvedRate(
             type: $type,
             value: $value,
@@ -31,6 +37,9 @@ class CommissionCalculatorTest extends TestCase
             priority: 0,
             specificity: 1,
             trace: [],
+            currencyId: $currencyId,
+            fixedAmount: $fixedAmount,
+            minimumAmount: $minimumAmount,
         );
     }
 
@@ -119,5 +128,37 @@ class CommissionCalculatorTest extends TestCase
         $result = $calc->calculate($this->rate(CommissionRuleType::PERCENTAGE, '12.50'), $this->base('0.30'), 1);
 
         $this->assertSame('0.04', $result->amount);
+    }
+
+    public function test_flat_and_percentage_uses_exact_rounding_then_minimum(): void
+    {
+        $calc = new CommissionCalculator(new CommissionPolicy);
+        $rate = $this->rate(CommissionRuleType::PERCENTAGE, '12.50', 2, '0.05', '0.08');
+
+        $this->assertSame('0.09', $calc->calculate($rate, $this->base('0.30'), 2)->amount);
+        $this->assertSame('0.08', $calc->calculate($rate, $this->base('0.16'), 2)->amount);
+        $this->assertSame('0.07', $calc->calculate($rate, $this->base('0.07'), 2)->amount);
+        $this->assertSame('0.00', $calc->calculate($rate, $this->base('0.00'), 2)->amount);
+    }
+
+    public function test_currency_scoped_fixed_fees_stay_capped_even_with_legacy_cap_disabled(): void
+    {
+        config()->set('commission.fixed_cap_at_base', false);
+        $calc = new CommissionCalculator(new CommissionPolicy);
+        $legacy = $this->rate(CommissionRuleType::FIXED, '50.00');
+        $currencyBound = $this->rate(CommissionRuleType::FIXED, '50.00', 2);
+
+        $this->assertSame('50.00', $calc->calculate($legacy, $this->base('20.00'), 2)->amount);
+        $this->assertSame('20.00', $calc->calculate($currencyBound, $this->base('20.00'), 2)->amount);
+    }
+
+    public function test_mismatched_currency_is_never_converted(): void
+    {
+        $calc = new CommissionCalculator(new CommissionPolicy);
+        $rate = $this->rate(CommissionRuleType::PERCENTAGE, '12.50', 2, '0.05');
+
+        $this->expectException(InvalidTenantRelationshipException::class);
+
+        $calc->calculate($rate, $this->base('10.00'), 3);
     }
 }

@@ -4,10 +4,12 @@ declare(strict_types=1);
 
 namespace Modules\Refund\App\Repositories;
 
+use DateTimeInterface;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
+use Modules\Payment\App\Reconciliation\ReconciliationKind;
 use Modules\Refund\App\Enums\RefundStatus;
 use Modules\Refund\App\Models\Refund;
 
@@ -265,21 +267,32 @@ class RefundRepository extends CustomBaseRepository
 
     public function listForUser(int $userId, int $tenantId, array $filters = [], int $perPage = 15): LengthAwarePaginator
     {
-        // Ownership is derived through the order — a refund row has no
-        // user_id of its own.
-        return Refund::where('tenant_id', $tenantId)
-            ->whereHas('order', fn (Builder $q) => $q->where('user_id', $userId))
+        return $this->forUser($userId, $tenantId)
             ->filter($filters)
-            ->latest()
+            ->latest()->orderByDesc('id')
             ->paginate($perPage);
     }
 
     public function findForUser(int $userId, int $tenantId, int $refundId): ?Refund
     {
-        return Refund::where('id', $refundId)
-            ->where('tenant_id', $tenantId)
-            ->whereHas('order', fn (Builder $q) => $q->where('user_id', $userId))
-            ->first();
+        return $this->forUser($userId, $tenantId)->find($refundId);
+    }
+
+    private function forUser(int $userId, int $tenantId): Builder
+    {
+        return Refund::where('tenant_id', $tenantId)
+            ->whereHas('order', fn (Builder $order) => $order->where('tenant_id', $tenantId)->where('user_id', $userId))
+            ->with([
+                'order' => fn ($order) => $order->where('tenant_id', $tenantId)->where('user_id', $userId)
+                    ->select('id', 'invoice_id', 'order_number'),
+                'order.invoice' => fn ($invoice) => $invoice->where('tenant_id', $tenantId)->where('user_id', $userId)
+                    ->select('id', 'invoice_number'),
+                'command' => fn ($command) => $command->where('tenant_id', $tenantId)->select('id', 'order_id', 'source_type'),
+                'creditNote' => fn ($note) => $note->where('tenant_id', $tenantId)->select('id', 'refund_id', 'invoice_id', 'credit_note_number'),
+                'predecessor' => fn ($refund) => $refund->where('tenant_id', $tenantId)->select('id', 'order_id'),
+                'replacement' => fn ($refund) => $refund->where('tenant_id', $tenantId)->select('id', 'order_id', 'retry_of_refund_id'),
+                'currency:id,code',
+            ]);
     }
 
     /**
@@ -337,17 +350,24 @@ class RefundRepository extends CustomBaseRepository
         return $amounts->reduce(static fn (string $sum, $amount): string => bcadd($sum, (string) $amount, 2), '0.00');
     }
 
-    public function findPendingByPayment(int $paymentId, ?string $providerRefundId = null): ?Refund
+    public function agedDispatchesNeedingReview(int $tenantId, DateTimeInterface $cutoff): EloquentCollection
     {
-        $query = Refund::where('payment_id', $paymentId)
-            ->where('status', RefundStatus::PENDING);
+        return Refund::query()->where('tenant_id', $tenantId)->where('status', RefundStatus::PENDING)
+            ->where(fn (Builder $query) => $query->where('dispatch_started_at', '<=', $cutoff)
+                ->orWhere(fn (Builder $legacy) => $legacy->whereNull('dispatch_started_at')
+                    ->whereNotNull('provider_refund_id')->where('created_at', '<=', $cutoff)))
+            ->whereNotExists(fn ($case) => $case->selectRaw('1')->from('refund_reconciliation_cases')
+                ->whereColumn('refund_reconciliation_cases.refund_id', 'refunds.id')
+                ->whereColumn('refund_reconciliation_cases.tenant_id', 'refunds.tenant_id')
+                ->where('refund_reconciliation_cases.kind', ReconciliationKind::REFUND_DISPATCH_UNKNOWN->value))
+            ->orderByRaw('COALESCE(dispatch_started_at, created_at)')->orderBy('id')->limit(50)->get();
+    }
 
-        if ($providerRefundId !== null) {
-            $matches = $query->where('provider_refund_id', $providerRefundId)->limit(2)->get();
+    public function findPendingByPayment(int $tenantId, int $paymentId, string $providerRefundId): ?Refund
+    {
+        $matches = Refund::query()->where('tenant_id', $tenantId)->where('payment_id', $paymentId)
+            ->where('status', RefundStatus::PENDING)->where('provider_refund_id', $providerRefundId)->limit(2)->get();
 
-            return $matches->count() === 1 ? $matches->first() : null;
-        }
-
-        return $query->latest('id')->first();
+        return $matches->count() === 1 ? $matches->first() : null;
     }
 }

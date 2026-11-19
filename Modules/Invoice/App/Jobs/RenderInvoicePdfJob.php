@@ -4,9 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Invoice\App\Jobs;
 
-use App\Contracts\Tenancy\TenantContextInterface;
-use App\Enums\Tenancy\Origin;
-use App\Enums\Tenancy\Surface;
+use App\Jobs\Concerns\TenantAwareJob;
 use Barryvdh\DomPDF\PDF;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldBeUnique;
@@ -18,7 +16,6 @@ use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 use Modules\Invoice\App\Models\Invoice;
 use Modules\Invoice\App\Notifications\InvoiceAvailableNotification;
-use Modules\Tenant\App\Models\Tenant;
 use Throwable;
 
 /**
@@ -37,9 +34,9 @@ use Throwable;
  * Never re-issues or re-numbers the invoice on retry — this job only ever
  * reads the already-persisted Invoice row and writes `pdf_path`.
  */
-class RenderInvoicePdfJob implements ShouldQueue, ShouldBeUnique
+class RenderInvoicePdfJob implements ShouldBeUnique, ShouldQueue
 {
-    use Dispatchable, InteractsWithQueue, Queueable, SerializesModels;
+    use Dispatchable, InteractsWithQueue, Queueable, SerializesModels, TenantAwareJob;
 
     public int $tries = 3;
 
@@ -58,19 +55,9 @@ class RenderInvoicePdfJob implements ShouldQueue, ShouldBeUnique
         return $this->tenantId.':'.$this->invoiceId;
     }
 
-    public function handle(TenantContextInterface $context): void
+    public function handle(): void
     {
-        $tenant = Tenant::withoutGlobalScopes()->find($this->tenantId);
-        if ($tenant === null) {
-            return;
-        }
-
-        $context->run($tenant, Surface::CONSOLE, Origin::UNIT_OF_WORK, fn () => $this->render());
-    }
-
-    private function render(): void
-    {
-        $invoice = Invoice::where('tenant_id', $this->tenantId)
+        $invoice = Invoice::withDocumentStatus()->where('tenant_id', $this->tenantId)
             ->with(['items.translations', 'tenant', 'user', 'currency'])
             ->find($this->invoiceId);
 

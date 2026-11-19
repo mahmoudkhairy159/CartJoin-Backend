@@ -139,7 +139,8 @@ class CommissionDropdownTest extends TestCase
     public function test_search_matches_the_commission_id_exactly(): void
     {
         $wanted = $this->makeCommission($this->tenantA->id, 7, orderNumber: '001-202601-00001');
-        $other = $this->makeCommission($this->tenantA->id, 7, orderNumber: '001-202601-00002');
+        $otherSuffix = str_pad($wanted->id.'2', 5, '0', STR_PAD_LEFT);
+        $other = $this->makeCommission($this->tenantA->id, 7, orderNumber: '001-202601-'.$otherSuffix);
 
         $ids = $this->actingAs($this->platformAdmin, 'admin-api')
             ->getJson('/api/admin/v1/commissions/list-dropdown?search='.$wanted->id)
@@ -147,8 +148,7 @@ class CommissionDropdownTest extends TestCase
             ->json('data.data.*.id');
 
         $this->assertContains($wanted->id, $ids);
-        // `$other`'s order number contains the digit searched for — matching it
-        // would be the unanchored-LIKE bug returning.
+        // The other order number contains the searched id inside its suffix.
         $this->assertNotContains($other->id, $ids);
     }
 
@@ -274,6 +274,7 @@ class CommissionDropdownTest extends TestCase
 
         $order = Order::factory()->create([
             'tenant_id' => $tenantId,
+            'user_id' => null,
             'currency_id' => $currencyId ?? $this->currency->id,
             'order_number' => $orderNumber ?? '001-202601-'.str_pad((string) $this->sequence, 5, '0', STR_PAD_LEFT),
         ]);

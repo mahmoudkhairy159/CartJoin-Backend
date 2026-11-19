@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Invoice\App\Services;
 
+use Carbon\CarbonImmutable;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -20,6 +21,7 @@ use Modules\Invoice\App\Jobs\RenderInvoicePdfJob;
 use Modules\Invoice\App\Models\Invoice;
 use Modules\Invoice\App\Models\InvoiceItem;
 use Modules\Invoice\App\Models\InvoiceSetting;
+use Modules\Invoice\App\Repositories\InvoiceNumberingPolicyRepository;
 use Modules\Invoice\App\Repositories\InvoiceRepository;
 use Modules\Order\App\Contracts\CohortPurchasePlacementInterface;
 use Modules\Order\App\Contracts\OrderOperationsPlacementInterface;
@@ -38,6 +40,7 @@ class InvoiceService implements InvoiceServiceInterface
         protected readonly InvoiceNumberGeneratorInterface $numberGenerator,
         protected readonly CohortPurchasePlacementInterface $cohortPlacement,
         protected readonly OrderOperationsPlacementInterface $operationsPlacement,
+        protected readonly InvoiceNumberingPolicyRepository $numberingPolicies,
     ) {}
 
     /**
@@ -62,7 +65,7 @@ class InvoiceService implements InvoiceServiceInterface
      * a lookup on (tenant, key) alone would hand buyer B the invoice buyer
      * A issued under the same key. The DB-level unique constraint
      * `invoices_tenant_user_idempotency_unique` is the actual race guard;
-     * the lookup here is a fast-path, not the sole protection.
+     * the tenant lock makes the lookup and issuance atomic.
      *
      * @param  list<Order>  $orders  Must be non-empty and share one tenant_id.
      */
@@ -81,18 +84,14 @@ class InvoiceService implements InvoiceServiceInterface
             }
         }
 
-        $existing = Invoice::where('tenant_id', $tenantId)
-            ->where('user_id', $userId)
-            ->where('idempotency_key', $idempotencyKey)
-            ->first();
+        return DB::transaction(function () use ($orders, $tenantId, $userId, $idempotencyKey): Invoice {
+            DB::table('tenants')->where('id', $tenantId)->lockForUpdate()->first();
+            $existing = $this->invoiceRepository->findIssuedCheckout($tenantId, $userId, $idempotencyKey);
+            if ($existing !== null) {
+                return $existing;
+            }
 
-        if ($existing !== null) {
-            return $existing;
-        }
-
-        $invoiceNumber = $this->numberGenerator->next($tenantId, InvoiceSeries::STANDARD->value);
-
-        return DB::transaction(function () use ($orders, $tenantId, $userId, $idempotencyKey, $invoiceNumber): Invoice {
+            $orders = $this->lockUnassignedOrders($orders, $tenantId, $userId);
             $firstOrder = $orders[0];
 
             $subtotal = '0.00';
@@ -111,11 +110,13 @@ class InvoiceService implements InvoiceServiceInterface
 
             $billingSnapshot = $this->buildBillingSnapshot($firstOrder);
             $issuerSnapshot = $this->buildIssuerSnapshot($tenantId);
+            $sequence = $this->numberGenerator->allocate($tenantId, InvoiceSeries::STANDARD);
 
             $invoice = $this->invoiceRepository->create([
                 'tenant_id' => $tenantId,
-                'invoice_number' => $invoiceNumber,
+                'invoice_number' => $sequence->number,
                 'series' => InvoiceSeries::STANDARD->value,
+                ...$sequence->attributes(),
                 'invoiceable_type' => null,
                 'invoiceable_id' => null,
                 'user_id' => $userId,
@@ -130,12 +131,16 @@ class InvoiceService implements InvoiceServiceInterface
                 'billing_snapshot' => $billingSnapshot,
                 'issuer_snapshot' => $issuerSnapshot,
                 'status' => InvoiceStatus::ISSUED,
-                'issued_at' => now(),
+                'issued_at' => $sequence->issuedAt,
             ]);
 
             foreach ($orders as $order) {
                 $this->transcribeItems($invoice, $order);
-                Order::where('tenant_id', $tenantId)->where('id', $order->id)->update(['invoice_id' => $invoice->id]);
+                $attached = Order::where('tenant_id', $tenantId)->whereKey($order->id)
+                    ->whereNull('invoice_id')->update(['invoice_id' => $invoice->id]);
+                if ($attached !== 1) {
+                    throw new InvalidInvoiceTransitionException('The order could not be attached to its invoice.');
+                }
                 $this->cohortPlacement->attachInvoice($tenantId, (int) $order->id, (int) $invoice->id);
             }
 
@@ -147,7 +152,29 @@ class InvoiceService implements InvoiceServiceInterface
             InvoiceIssued::dispatch($invoice->fresh(['items', 'orders']));
 
             return $invoice->fresh(['items', 'orders']);
-        });
+        }, 3);
+    }
+
+    /**
+     * @param  list<Order>  $requested
+     * @return list<Order>
+     */
+    private function lockUnassignedOrders(array $requested, int $tenantId, int $userId): array
+    {
+        $ids = array_map(static fn (Order $order): int => (int) $order->getKey(), $requested);
+        if (count(array_unique($ids)) !== count($ids)) {
+            throw new \InvalidArgumentException('Each invoice order must appear only once.');
+        }
+
+        $locked = Order::where('tenant_id', $tenantId)->where('user_id', $userId)
+            ->where('currency_id', $requested[0]->currency_id)->whereKey($ids)->whereNull('invoice_id')
+            ->orderBy('id')->lockForUpdate()->get()->keyBy('id');
+        if ($locked->count() !== count($ids)) {
+            throw new \InvalidArgumentException('Invoice orders must exist in the same scope and be unassigned.');
+        }
+
+        // The caller's first order still determines the billing snapshot.
+        return array_map(static fn (int $id): Order => $locked->get($id), $ids);
     }
 
     /**
@@ -389,11 +416,70 @@ class InvoiceService implements InvoiceServiceInterface
         );
     }
 
-    public function updateSettings(int $tenantId, array $data): InvoiceSetting
+    public function updateSettings(int $tenantId, array $data, ?int $actorId = null): InvoiceSetting
     {
-        $settings = $this->getOrCreateSettings($tenantId);
-        $settings->update($data);
+        return DB::transaction(function () use ($tenantId, $data, $actorId): InvoiceSetting {
+            DB::table('tenants')->where('id', $tenantId)->lockForUpdate()->first();
+            $settings = $this->getOrCreateSettings($tenantId);
+            if (array_key_exists('numbering_reset', $data)) {
+                $value = $data['numbering_reset'];
+                $this->scheduleNumberingPolicy(
+                    $tenantId,
+                    $settings->numbering_reset,
+                    $value instanceof InvoiceNumberingReset ? $value : InvoiceNumberingReset::from((int) $value),
+                    $actorId,
+                );
+                unset($data['numbering_reset']);
+            }
 
-        return $settings->fresh();
+            $settings->update($data);
+
+            return $settings->fresh();
+        }, 3);
+    }
+
+    private function scheduleNumberingPolicy(
+        int $tenantId,
+        InvoiceNumberingReset $baseline,
+        InvoiceNumberingReset $requested,
+        ?int $actorId,
+    ): void {
+        $latest = $this->numberingPolicies->latest($tenantId, lock: true);
+        $previous = $latest?->numbering_reset ?? $baseline;
+        if ($previous === $requested) {
+            return;
+        }
+
+        $requestedAt = CarbonImmutable::now('UTC');
+        $active = $this->numberingPolicies->active($tenantId, $requestedAt, lock: true)?->numbering_reset ?? $baseline;
+        $effectiveOn = $active === InvoiceNumberingReset::YEARLY
+            ? $requestedAt->startOfYear()->addYear()
+            : $requestedAt->startOfMonth()->addMonth();
+
+        $this->numberingPolicies->append([
+            'tenant_id' => $tenantId,
+            'version' => ($latest?->version ?? 1) + 1,
+            'numbering_reset' => $requested,
+            'previous_numbering_reset' => $previous,
+            'effective_on' => $effectiveOn->toDateString(),
+            'requested_at' => $requestedAt,
+            'requested_by' => $actorId,
+        ]);
+    }
+
+    public function numberingSettings(InvoiceSetting $settings): array
+    {
+        $tenantId = (int) $settings->tenant_id;
+        $now = CarbonImmutable::now('UTC');
+        $requested = $this->numberingPolicies->latest($tenantId);
+        $scheduled = $requested !== null && $requested->effective_on > $now->toDateString();
+        $active = $scheduled ? $this->numberingPolicies->active($tenantId, $now) : $requested;
+
+        return [
+            'numbering_reset' => ($requested?->numbering_reset ?? $settings->numbering_reset)->value,
+            'active_numbering_reset' => ($active?->numbering_reset ?? $settings->numbering_reset)->value,
+            'active_numbering_policy_version' => $active?->version ?? 1,
+            'numbering_reset_effective_on' => $scheduled ? $requested->effective_on : null,
+        ];
     }
 }

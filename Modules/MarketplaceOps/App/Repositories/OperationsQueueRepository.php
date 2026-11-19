@@ -18,6 +18,7 @@ use Modules\OrderReturn\App\Enums\ReturnRefundProgress;
 use Modules\Product\App\Enums\ProductReviewAction;
 use Modules\Product\App\Enums\ProductStatus;
 use Modules\Payment\App\Enums\PaymentIntentStatusCode;
+use Modules\Payment\App\Reconciliation\ReconciliationState;
 use Modules\Refund\App\Enums\RefundStatus;
 use Modules\Shipping\App\Enums\FulfillmentProjectionState;
 use Modules\ShippingProvider\App\Enums\BostaRemittanceStatus;
@@ -33,7 +34,8 @@ final class OperationsQueueRepository extends CustomBaseRepository implements Op
 
     public function queue(OperationsContext $context, string $key, int $perPage = 15): LengthAwarePaginator
     {
-        if ($context->vendorId !== null && in_array($key, ['settlement-review', 'return-refund-attention', 'cod-reconciliation'], true)) {
+        if ($context->vendorId !== null && in_array($key, ['settlement-review', 'return-refund-attention', 'cod-reconciliation',
+            'payment-reconciliation', 'refund-reconciliation'], true)) {
             throw new ModelNotFoundException;
         }
         [$query, $owner] = match ($key) {
@@ -50,6 +52,8 @@ final class OperationsQueueRepository extends CustomBaseRepository implements Op
             'settlement-review' => [$this->settlementReview(), 'producer'],
             'return-refund-attention' => [$this->returnRefundAttention(), 'producer'],
             'cod-reconciliation' => [$this->codReconciliation(), 'remittance'],
+            'payment-reconciliation' => [$this->financeReconciliation('payment_reconciliation_cases'), 'finance'],
+            'refund-reconciliation' => [$this->financeReconciliation('refund_reconciliation_cases'), 'finance'],
             default => throw new ModelNotFoundException,
         };
 
@@ -242,5 +246,24 @@ final class OperationsQueueRepository extends CustomBaseRepository implements Op
     {
         return $query->when($context->tenantId !== null, fn ($q) => $q->where($owner.'.tenant_id', $context->tenantId))
             ->when($context->vendorId !== null, fn ($q) => $q->where($owner.'.vendor_id', $context->vendorId));
+    }
+
+    private function financeReconciliation(string $table): Builder
+    {
+        $cases = DB::table($table.' as ledger')
+            ->leftJoin('currencies as currency', 'currency.id', '=', 'ledger.currency_id')
+            ->leftJoin('orders as source_order', function ($join): void {
+                $join->on('source_order.id', '=', 'ledger.order_id')->on('source_order.tenant_id', '=', 'ledger.tenant_id');
+            })
+            ->where('ledger.state', '!=', ReconciliationState::RESOLVED->value)
+            ->select([
+                'ledger.id as queue_id', 'ledger.tenant_id', 'ledger.id as source_id', 'ledger.public_id as case_id',
+                'ledger.state as status', 'ledger.kind', 'ledger.reason', 'ledger.payment_id', 'ledger.refund_id',
+                'ledger.order_id', 'ledger.invoice_id', 'ledger.amount', 'ledger.currency_id', 'currency.code as currency_code',
+                'ledger.opened_at as observed_at', 'ledger.due_at',
+            ])
+            ->selectRaw('NULL as vendor_id, COALESCE(source_order.order_number, ledger.public_id) as reference');
+
+        return DB::query()->fromSub($cases, 'finance')->select('finance.*');
     }
 }

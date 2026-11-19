@@ -6,7 +6,8 @@ Tenant operators with `order-drafts.manage` can prepare variant quantities for
 an active registered buyer in the store. `GET /api/tenant/v1/order-drafts`
 lists the workspace and reports whether new drafts are available.
 `POST /api/tenant/v1/order-drafts` accepts `user_id`, `request_key`, and
-`items[{variant_id,quantity}]`. Operators can revoke an open draft through
+`items[{variant_id,quantity}]`, plus the optional `remind_buyer` opt-in.
+Operators can revoke an open draft through
 `POST /api/tenant/v1/order-drafts/{draft}/revoke`.
 
 `INVOICE_ORDER_DRAFT_STOREFRONTS` is a JSON map from explicitly enabled tenant
@@ -20,8 +21,27 @@ then confirms through `POST .../{draft}/confirm` with the quote revision and
 checkout payload. Replays return the existing invoice. A draft uses its own
 items and the standard server pricing, shipping, stock, and placement validation.
 The price follows current catalog and contract rules. Cart-level coupon and
-tender reservations remain with the active buyer basket. Staff share links
-outside CartJoin.
+tender reservations remain with the active buyer basket. Merchants can share
+the private draft link with the selected buyer.
+
+Draft reminders are optional. If requested when the draft is prepared, the
+buyer can receive one private store-account inbox reminder in the final six
+hours of the original 24-hour window. Delivery verifies the draft, recipient,
+and current approved store origin. Expired, revoked and placed drafts suppress
+unsent reminders. The reminder opens the owning storefront and uses the buyer's
+saved locale. Checkout continues to reprice and confirm with the buyer.
+
+The `invoice:draft-reminders` schedule checks due work every five minutes.
+Delivery uses the maintenance queue and commits the inbox entry with the
+reminder receipt.
+The `invoice:draft-reminders` schedule scans every five minutes on the
+`maintenance` queue. The receipt and inbox write commit in the same transaction.
+
+The 30-day summary measures created, placed and paid drafts and requested,
+sent and suppressed reminders using the draft creation cohort. A later outcome
+updates its original cohort while the draft remains in the rolling window.
+An empty cohort displays zero counts. Inbox reminders use the store account.
+Email and SMS delivery require separate authorization and consent.
 
 ## Retained checkout group proof for cohorts
 
@@ -223,6 +243,8 @@ Follows [base-module.md](base-module.md).
 | `CreditNoteItem` | `credit_note_items` | — (scoped via parent) | mirrors `refund_items`, incl. the tax split |
 | `InvoiceNumberSequence` | `invoice_number_sequences` | ✅ | `(tenant_id, series, period)` → `last_number`; row-locked on issue |
 | `InvoiceSetting` | `invoice_settings` | ✅ FK → `tenants`, cascade, unique | one row per tenant; `is_enabled`, `numbering_reset`, issuer branding fields feeding `issuer_snapshot` |
+| `InvoiceNumberingPolicy` | `invoice_numbering_policies` | ✅ FK → `tenants`, cascade | versioned reset requests with UTC effective date and requesting actor |
+| `InvoiceSequenceAudit` | `invoice_sequence_audits` | ✅ FK → `tenants`, cascade | saved snapshot time and numbering policy, with scoped cohort and exception rows |
 
 ### `invoices`
 
@@ -232,6 +254,7 @@ Follows [base-module.md](base-module.md).
 | `tenant_id` | bigint unsigned | FK → tenants, cascade |
 | `invoice_number` | varchar(100) | **unique per tenant**, gapless within `(tenant_id, series, period)` |
 | `series` | varchar(20) | default `standard`; `standard` / `credit_note` / `proforma` |
+| `sequence_series` / `sequence_period` / `sequence_ordinal` / `sequence_policy_version` | tiny integer / char(6) / unsigned integer / unsigned integer | nullable on historical rows. New invoices and credit notes record the exact allocation and policy. |
 | `invoiceable_type` / `invoiceable_id` | varchar / bigint unsigned | **nullable** — legacy polymorphic pair, unused for orders (they link via `orders.invoice_id`); reserved for a future non-Order invoiceable |
 | `user_id` | bigint unsigned | nullable; the billed party; FK → users, null on delete |
 | `idempotency_key` | varchar(255) | nullable; **unique per `(tenant_id, user_id)`** — the once-per-checkout identity |
@@ -264,7 +287,7 @@ columns already exist.
 | `id` | bigint unsigned | PK |
 | `tenant_id` | bigint unsigned | FK → tenants, cascade |
 | `series` | varchar(20) | `standard`, `credit_note`, … |
-| `period` | char(6) | `YYYYMM`, `Y?00` for yearly, or `000000` for never-reset |
+| `period` | char(6) | `YYYYMM`, `YYYY00` for yearly, or `000000` for never-reset |
 | `last_number` | unsigned integer | default `0` |
 | `created_at` / `updated_at` | timestamp | — |
 
@@ -276,7 +299,7 @@ Unique: `(tenant_id, series, period)`.
 |---|---|---|
 | `InvoiceStatus` | **int** | `1` draft, `2` issued, `3` paid, `4` partially_paid, `5` cancelled, `6` credited, `7` partially_credited. Exposes three guard sets: `cancellableValues(): [1, 2]`, `payableValues(): [1, 2, 4]` (draft / issued / partially_paid — the only statuses a payment may move to `paid`), `creditableValues(): [3, 4, 7]` (paid / partially_paid / partially_credited — the only statuses a credit note may credit from). |
 | `InvoiceSeries` | string | `standard` (`INV`), `credit_note` (`CN`), `proforma` (`PF`, reserved — no endpoint) |
-| `InvoiceNumberingReset` | int | `1` never (period `000000`), `2` yearly (`Y?00`), `3` monthly (`YYYYMM`, the default) |
+| `InvoiceNumberingReset` | int | `1` never (period `000000`), `2` yearly (`YYYY00`), `3` monthly (`YYYYMM`, the default) |
 
 ```
 checkout ──issueForOrders()──▶ issued ──PaymentSucceeded──▶ paid
@@ -448,27 +471,20 @@ lock**:
 2. Increment `last_number` and read it back.
 3. Format `"{PREFIX}-{period}-{6-digit number}"`, e.g. `INV-202609-000001`.
 
-Two adaptations for this platform:
+Issuance locks the tenant before reserving a number. The counter and document insert share the transaction for both checkout and direct issuance. A failed transaction rolls back the number and the document together. New invoices and credit notes carry the exact series, period, ordinal and numbering policy version used at issue.
 
-- **Lock per tenant, not globally** — a global lock would serialize issuance
-  across every tenant on the platform.
-- **The sequence transaction is short and self-contained** (`next()` commits
-  its own increment) even though issuance itself now runs inside checkout's
-  placement transaction — so the lock is never held across inventory work.
-  A gapless sequence means a failed issue must **not** silently skip a number,
-  which is why issuance is synchronous in checkout rather than fire-and-forget
-  in a retrying job.
+Reset requests record a version and prospective UTC effective date. The invoice settings response distinguishes the requested reset and the active policy. Issued numbers, legal issuer snapshots, tax allocations and stored files retain their original records.
 
-`Admin\InvoiceSequenceController@integrity` exposes a gap report per
-`(tenant_id, series, period)`: expected `LIKE '{PREFIX}-{period}-%'` document
-count vs. the sequence's `last_number`.
+The tenant audit runs daily at 02:30 UTC on the maintenance queue. It records a snapshot time and reports missing ordinals and counters, orphaned counters, duplicates, out-of-range ordinals and unclassifiable documents. It includes cancelled numbered invoices. It uses structured metadata where available and parses historical numbers only when the series, period and ordinal are unambiguous. Each scan keeps a consistent view using the same tenant lock as issuance and reads the sources in bounded batches. The audit leaves document fields and stored PDF bytes intact.
+
+The live buyer view and newly generated invoice PDFs show the recorded state, such as **Unpaid invoice**, **Partially paid invoice** or **Paid invoice**. The display can recognize a recorded invoice payment while the queued invoice update is pending. The title and original number identify the same document. The numbering policy determines the sequence and the issuer snapshot identifies the issuer recorded at issuance.
 
 ## 9. ACL Permissions
 
 | File | Keys |
 |---|---|
 | `Modules/Invoice/config/acl.php` | `invoices.show`, `invoices.export` |
-| `Modules/Invoice/config/tenant_acl.php` | `invoices.show`, `invoices.issue` *(defined, no endpoint yet)*, `invoices.cancel`, `invoices.export`, `credit-notes.show`, `invoice-settings.manage` |
+| `Modules/Invoice/config/tenant_acl.php` | `invoices.show`, `invoices.issue` *(defined, no endpoint yet)*, `invoices.cancel`, `invoices.export`, `credit-notes.show`, `invoice-settings.manage`, `invoice-sequences.show` |
 | `Modules/Invoice/config/vendor_acl.php` | `invoices.show` (own lines only) |
 
 The user surface — including `POST /checkout` — carries **no permission keys**:
@@ -482,13 +498,13 @@ same as before the move.
 
 ### Admin — `/api/admin/v1/` (guard `admin-api`)
 `GET /invoices`, `GET /invoices/{invoice}` (cross-tenant, read-only),
-`GET /invoice-sequences/integrity` (gap report, optional `?tenant_id=`).
+`GET /invoice-sequences/integrity`, `GET /invoice-sequences/exceptions`, and `GET /invoice-sequences/documents/{documentType}/{document}` read the saved audit under `invoices.export`. Admin lists accept the optional `tenant_id` filter.
 
 ### Tenant — `/api/tenant/v1/` (guard `tenant-api`)
 `GET /invoices`, `GET /invoices/{invoice}`, `POST /invoices/{invoice}/cancel`,
 `GET /invoices/{invoice}/pdf`, `GET /invoices/export`,
 `GET /credit-notes`, `GET /credit-notes/{creditNote}`, `GET /credit-notes/{creditNote}/pdf`,
-`GET|PUT /invoice-settings`.
+`GET|PUT /invoice-settings`. The Tenant audit uses the same three invoice-sequence paths under `invoice-sequences.show` and resolves the workspace from the session.
 
 ### Vendor — `/api/vendor/v1/` (guard `vendor-api`)
 `GET /invoices` — own lines only (dual-scoped by denormalized `invoice_items.vendor_id`
@@ -594,7 +610,8 @@ if the package is absent the jobs log a warning and skip instead of failing.
 
 The buyer PDF endpoint dispatches the render on demand. Repeated requests share
 one queued job per tenant and invoice while the job is pending. Credit-note PDFs
-continue to render on issue.
+are queued after issuance commits. Both rendering jobs initialize the owning
+tenant before accessing the document, and they reuse its issued number on retry.
 
 ## 13. Dependencies
 

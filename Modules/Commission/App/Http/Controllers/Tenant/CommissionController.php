@@ -13,11 +13,10 @@ use Illuminate\Http\Request;
 use Illuminate\Routing\Controller;
 use Illuminate\Support\Facades\Auth;
 use Modules\Commission\App\Contracts\CommissionServiceInterface;
+use Modules\Commission\App\Http\Requests\Tenant\Commission\PreviewCommissionRequest;
 use Modules\Commission\App\Http\Resources\Tenant\Commission\OrderItemCommissionCollection;
 use Modules\Commission\App\Http\Resources\Tenant\Commission\OrderItemCommissionResource;
-use Modules\Commission\App\Jobs\ExportVendorStatementJob;
 use Modules\Commission\App\Models\OrderItemCommission;
-use Modules\Order\App\Models\Order;
 use Modules\Vendor\App\Models\TenantVendor;
 
 class CommissionController extends Controller
@@ -29,7 +28,7 @@ class CommissionController extends Controller
     ) {
         Auth::setDefaultDriver('tenant-api');
         $this->middleware('auth:tenant-api');
-        $this->middleware('tenantPermission:commission.show')->only(['index', 'show', 'preview', 'export']);
+        $this->middleware('tenantPermission:commission.show')->only(['index', 'show', 'preview']);
         $this->middleware('tenantPermission:commission.manage')->only(['capture']);
     }
 
@@ -114,18 +113,9 @@ class CommissionController extends Controller
         );
     }
 
-    public function preview(Request $request): JsonResponse
+    public function preview(PreviewCommissionRequest $request): JsonResponse
     {
-        $validated = $request->validate([
-            'vendor_id' => ['required', 'integer', 'min:1'],
-            'product_id' => ['nullable', 'integer', 'min:1'],
-            'category_id' => ['nullable', 'integer', 'min:1'],
-            'amount' => ['required', 'string', 'regex:/^\d+(\.\d{1,2})?$/'],
-            'tax_amount' => ['nullable', 'string', 'regex:/^\d+(\.\d{1,2})?$/'],
-            'quantity' => ['nullable', 'integer', 'min:1'],
-            'currency_id' => ['nullable', 'integer', 'min:1'],
-            'shipping_share' => ['nullable', 'string', 'regex:/^\d+(\.\d{1,2})?$/'],
-        ]);
+        $validated = $request->validated();
 
         $result = $this->commissionService->preview(
             $this->resolvedTenantId(),
@@ -142,50 +132,12 @@ class CommissionController extends Controller
             'order_id' => ['required', 'integer', 'min:1'],
         ]);
 
-        $orderId = (int) $validated['order_id'];
-        $tenantId = $this->resolvedTenantId();
-
-        // captureForOrder() has no tenant filter of its own — verify the
-        // order belongs to the calling tenant here, otherwise a tenant
-        // admin could trigger capture against another tenant's order (the
-        // written rows would still land under the order's real tenant_id,
-        // but the trigger itself must not cross tenants).
-        $ownedByTenant = Order::where('id', $orderId)
-            ->where('tenant_id', $tenantId)
-            ->exists();
-
-        if (! $ownedByTenant) {
-            abort(404, __('commission::app.commissions.not-found'));
-        }
-
-        $captured = $this->commissionService->captureForOrder($orderId);
+        $this->resolvedTenantId();
+        $captured = $this->commissionService->captureForOrder((int) $validated['order_id']);
 
         return $this->successResponse(
             ['captured_count' => count($captured)],
             __('commission::app.commissions.capture-started'),
         );
-    }
-
-    public function export(Request $request): JsonResponse
-    {
-        $validated = $request->validate([
-            'vendor_id' => ['required', 'integer', 'min:1'],
-            'currency_id' => ['required', 'integer', 'min:1'],
-            'from' => ['required', 'date'],
-            'to' => ['required', 'date'],
-        ]);
-
-        $user = Auth::guard('tenant-api')->user();
-        ExportVendorStatementJob::dispatch(
-            $this->resolvedTenantId(),
-            (int) $validated['vendor_id'],
-            (int) $validated['currency_id'],
-            $validated['from'],
-            $validated['to'],
-            $user?->id,
-            $user ? get_class($user) : null,
-        );
-
-        return $this->messageResponse(__('commission::app.commissions.export-queued'), true, 202);
     }
 }

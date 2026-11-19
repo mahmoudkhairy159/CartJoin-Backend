@@ -296,7 +296,9 @@ class CheckoutService extends BaseService implements CheckoutServiceInterface
             // Step 9: the cart's lines are now immutable order snapshots â€”
             // empty it inside the transaction so a rollback restores it.
             if ($draft) {
-                $draft->update(['invoice_id' => $invoice->id, 'placed_at' => now()]);
+                $placedAt = now();
+                $draft->update(['invoice_id' => $invoice->id, 'placed_at' => $placedAt]);
+                $this->drafts->suppressReminder($draft, $placedAt);
             } else {
                 $this->cartService->clearAfterCheckout($cart);
             }

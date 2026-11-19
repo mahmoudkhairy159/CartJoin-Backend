@@ -7,13 +7,16 @@ namespace Modules\Refund\App\Models;
 use App\Models\Concerns\BelongsToCurrentTenant;
 use App\Models\Concerns\ImmutableTenantAssignment;
 use EloquentFilter\Filterable;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\Relations\HasOneThrough;
 use Illuminate\Database\Eloquent\Relations\MorphTo;
 use Modules\Currency\App\Models\Currency;
+use Modules\Invoice\App\Models\CreditNote;
 use Modules\Invoice\App\Models\Invoice;
 use Modules\Order\App\Models\Order;
 use Modules\Payment\App\Models\Payment;
@@ -40,6 +43,9 @@ class Refund extends Model
         'shipping_amount',
         'funding_rail',
         'dispatch_started_at',
+        'dispatch_binding_fingerprint',
+        'verified_non_execution_at',
+        'retry_of_refund_id',
         'effects_requested_at',
         'effects_published_at',
         'currency_id',
@@ -62,6 +68,7 @@ class Refund extends Model
         'shipping_amount' => 'decimal:2',
         'funding_rail' => RefundFundingRail::class,
         'dispatch_started_at' => 'datetime',
+        'verified_non_execution_at' => 'datetime',
         'effects_requested_at' => 'datetime',
         'effects_published_at' => 'datetime',
         'status' => RefundStatus::class,
@@ -69,6 +76,18 @@ class Refund extends Model
         'settled_at' => 'datetime',
         'withdrawn_at' => 'datetime',
     ];
+
+    protected $hidden = ['dispatch_binding_fingerprint'];
+
+    public function scopeEffectiveLegs(Builder $query): Builder
+    {
+        return $query->whereNotExists(fn ($replacement) => $replacement
+            ->selectRaw('1')
+            ->from('refunds as replacement')
+            ->whereColumn('replacement.tenant_id', 'refunds.tenant_id')
+            ->whereColumn('replacement.order_id', 'refunds.order_id')
+            ->whereColumn('replacement.retry_of_refund_id', 'refunds.id'));
+    }
 
     public function modelFilter(): ?string
     {
@@ -119,6 +138,21 @@ class Refund extends Model
     public function command(): BelongsTo
     {
         return $this->belongsTo(RefundCommand::class, 'refund_command_id');
+    }
+
+    public function creditNote(): HasOne
+    {
+        return $this->hasOne(CreditNote::class);
+    }
+
+    public function predecessor(): BelongsTo
+    {
+        return $this->belongsTo(self::class, 'retry_of_refund_id');
+    }
+
+    public function replacement(): HasOne
+    {
+        return $this->hasOne(self::class, 'retry_of_refund_id');
     }
 
     public function currency(): BelongsTo

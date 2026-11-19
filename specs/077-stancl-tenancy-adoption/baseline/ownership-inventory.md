@@ -5,6 +5,10 @@
 
 This is the complete live model inventory used for Feature 077 classification. `T?` entries require explicit access handling; `P→T / PIVOT` entries inherit ownership from a parent or relationship and intentionally do not receive the automatic trait. Repository predicate detection is static evidence and is retained as defence in depth.
 
+The later `commission_capture_failures` table is tenant-owned finance repair work (`T-FIN`) with a required tenant foreign key and no Eloquent model. Commission performs scoped item reads and writes through `OrderItemCommissionRepository`. The existing central repair job selects a bounded batch across tenants and uses each row's retained tenant and order identity for further reads and writes.
+
+Payment and Refund reconciliation case event tables are tenant-owned finance history (`T-FIN`). `CaseRepository` writes and reads each history using both the tenant ID and case ID.
+
 | Model | Table | Class | Nullable | Scope | Repository predicate |
 |---|---|---:|---:|---:|---:|
 | `Modules/Admin/App/Models/Admin` | `admins` | G / P→T | no | no | no |
@@ -108,6 +112,7 @@ This is the complete live model inventory used for Feature 077 classification. `
 | `Modules/Payment/App/Models/PaymentEvent` | `payment_events` | T? | yes | no | no |
 | `Modules/Payment/App/Models/PaymentGateway` | `payment_gateways` | T-FIN | no | yes | yes |
 | `Modules/Payment/App/Models/PaymentIntent` | `payment_intents` | T-FIN | no | yes | no |
+| `Modules/Payment/App/Models/PaymentReconciliationCase` | `payment_reconciliation_cases` | T-FIN | no | yes | yes |
 | `Modules/PriceList/App/Models/PriceList` | `price_lists` | T | no | yes | no |
 | `Modules/PriceList/App/Models/PriceListItem` | `price_list_items` | P→T / PIVOT | no | no | no |
 | `Modules/PriceList/App/Models/UserGroup` | `user_groups` | T | no | yes | no |
@@ -133,6 +138,7 @@ This is the complete live model inventory used for Feature 077 classification. `
 | `Modules/RecommendationEngine/App/Models/RecommendationRanking` | `recommendation_rankings` | T | no | yes | no |
 | `Modules/Refund/App/Models/Refund` | `refunds` | T-FIN | no | yes | yes |
 | `Modules/Refund/App/Models/RefundEvent` | `refund_events` | T-FIN | no | yes | no |
+| `Modules/Refund/App/Models/RefundReconciliationCase` | `refund_reconciliation_cases` | T-FIN | no | yes | yes |
 | `Modules/Refund/App/Models/RefundItem` | `refund_items` | P→T / PIVOT | no | no | no |
 | `Modules/Refund/App/Models/RefundStatusHistory` | `refund_status_history` | T-FIN | no | yes | no |
 | `Modules/Reports/App/Models/CommerceReportSnapshot` | `commerce_report_snapshots` | T? | yes | no | yes |

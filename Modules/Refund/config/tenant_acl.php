@@ -4,6 +4,16 @@ declare(strict_types=1);
 
 return [
 
+    'refund-reconciliation' => [
+        'name' => 'payment::reconciliation.refund',
+        'sort' => 146,
+        'permissions' => [
+            ['key' => 'refund-reconciliation.show', 'name' => 'payment::reconciliation.show'],
+            ['key' => 'refund-reconciliation.review', 'name' => 'payment::reconciliation.review'],
+            ['key' => 'refund-reconciliation.retry', 'name' => 'payment::reconciliation.retry'],
+        ],
+    ],
+
     'refunds' => [
         'name' => 'refund::app.tenant-acl.refunds.refunds',
         'sort' => 145,

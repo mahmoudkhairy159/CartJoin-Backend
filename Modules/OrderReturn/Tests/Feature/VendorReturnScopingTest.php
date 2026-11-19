@@ -6,12 +6,15 @@ namespace Modules\OrderReturn\Tests\Feature;
 
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
+use Modules\Order\App\Models\Order;
 use Modules\OrderReturn\App\Contracts\ReturnServiceInterface;
 use Modules\OrderReturn\App\Enums\ReturnItemCondition;
 use Modules\OrderReturn\App\Enums\ReturnStatus;
 use Modules\OrderReturn\App\Enums\VendorReturnRecommendation;
+use Modules\OrderReturn\App\Http\Resources\Vendor\OrderReturn\ReturnRequestResource;
 use Modules\OrderReturn\App\Models\ReturnRequest;
 use Modules\OrderReturn\Tests\Feature\Concerns\BuildsReturnFixtures;
+use Modules\Vendor\App\Enums\TenantVendorStatus;
 use Modules\Vendor\App\Models\Vendor;
 use Tests\TestCase;
 
@@ -48,7 +51,7 @@ class VendorReturnScopingTest extends TestCase
         foreach ([$vendorA, $vendorB] as $vendor) {
             DB::table('tenant_vendors')->insert([
                 'tenant_id' => $this->tenantId, 'vendor_id' => $vendor->id,
-                'status' => \Modules\Vendor\App\Enums\TenantVendorStatus::APPROVED->value,
+                'status' => TenantVendorStatus::APPROVED->value,
                 'created_at' => now(), 'updated_at' => now(),
             ]);
         }
@@ -117,6 +120,30 @@ class VendorReturnScopingTest extends TestCase
 
         $this->assertCount(1, $found->items);
         $this->assertSame($ctx['itemA'], (int) $found->items->first()->id);
+    }
+
+    public function test_replacement_reference_must_belong_to_the_same_frozen_seller(): void
+    {
+        $ctx = $this->makeReturnsAfterCatalogOwnershipChange();
+        $return = $ctx['return'];
+        $replacement = Order::factory()->create([
+            'tenant_id' => $this->tenantId,
+            'vendor_id' => $ctx['vendorB']->id,
+            'user_id' => $return->user_id,
+            'replacement_for_return_id' => $return->id,
+        ]);
+        $return->forceFill(['exchange_order_id' => $replacement->id])->save();
+        $get = fn () => $this->returns->findForVendor((int) $ctx['vendorA']->id, $this->tenantId, (int) $return->id);
+
+        $foreign = ReturnRequestResource::make($get())->resolve();
+        $this->assertNull($foreign['replacement_order']);
+
+        DB::table('orders')->where('id', $replacement->id)->update(['vendor_id' => $ctx['vendorA']->id]);
+        $visible = ReturnRequestResource::make($get())->resolve()['replacement_order']->resolve();
+        $this->assertSame($replacement->id, $visible['id']);
+        $this->assertSame($replacement->order_number, $visible['order_number']);
+        $this->assertArrayNotHasKey('invoice_id', $visible);
+        $this->assertArrayNotHasKey('user_id', $visible);
     }
 
     public function test_inspection_writes_the_vendors_own_line(): void

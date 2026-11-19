@@ -8916,6 +8916,7 @@
         {
           "name": "Commission Reports",
           "request": {
+            "description": "Requires tenant_id. Send both inclusive UTC dates or neither. Returns recognized commissions, proven fee reversals and signed manual vendor effects grouped in currency_rows. Flat sections are emitted only for one currency.",
             "method": "GET",
             "header": [
               {
@@ -9063,7 +9064,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"tenant_id\": \"1\",\n  \"vendor_id\": \"1\",\n  \"currency_id\": \"1\",\n  \"amount\": \"25.50\",\n  \"type\": \"3\",\n  \"reason\": \"Corrected commission after invoice dispute\",\n  \"order_id\": null,\n  \"order_item_id\": null,\n  \"order_item_commission_id\": null,\n  \"metadata\": {}\n}",
+              "raw": "{\n  \"idempotency_key\": \"admin-correction-001\",\n  \"tenant_id\": \"1\",\n  \"vendor_id\": \"1\",\n  \"currency_id\": \"1\",\n  \"amount\": \"25.50\",\n  \"type\": \"3\",\n  \"reason\": \"Corrected commission after invoice dispute\",\n  \"order_id\": null,\n  \"order_item_id\": null,\n  \"order_item_commission_id\": null,\n  \"metadata\": {}\n}",
               "options": {
                 "raw": {
                   "language": "json"

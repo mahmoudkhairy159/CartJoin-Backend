@@ -67,7 +67,7 @@ final class RefundCommissionClawbackReplayTest extends TestCase
     private function refund(int $status = 3, ?OrderItem $item = null, array $overrides = []): Refund
     {
         $refund = Refund::factory()->create(['tenant_id' => $this->tenant->id, 'order_id' => $this->order->id,
-            'currency_id' => 1, 'status' => $status, 'amount' => '50.00', ...$overrides]);
+            'currency_id' => 1, 'status' => $status, 'amount' => '50.00', 'settled_at' => $status === 3 ? now() : null, ...$overrides]);
         RefundItem::factory()->create(['refund_id' => $refund->id, 'order_item_id' => ($item ?? $this->item)->id,
             'quantity' => 1, 'amount' => '50.00', 'tax_amount' => '0.00']);
 

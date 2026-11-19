@@ -12,7 +12,9 @@ use Modules\Commission\App\DTOs\CommissionAdjustmentData;
 use Modules\Commission\App\Enums\CommissionAdjustmentType;
 use Modules\Commission\App\Enums\CommissionStatus;
 use Modules\Commission\App\Models\CommissionAdjustment;
+use Modules\Commission\App\Models\CommissionRule;
 use Modules\Commission\App\Ports\RefundClawbackHandler;
+use Modules\Currency\App\Models\Currency;
 use Modules\Order\App\Models\Order;
 use Modules\Order\App\Models\OrderItem;
 use Modules\Refund\App\Models\Refund;
@@ -37,11 +39,14 @@ class CommissionReversalTest extends TestCase
 
     private Vendor $vendor;
 
+    private Currency $currency;
+
     protected function setUp(): void
     {
         parent::setUp();
         $this->tenant = Tenant::factory()->create();
         $this->vendor = Vendor::factory()->create();
+        $this->currency = Currency::factory()->create();
 
         \DB::table('tenant_vendors')->insert([
             'tenant_id' => $this->tenant->id,
@@ -71,7 +76,8 @@ class CommissionReversalTest extends TestCase
 
         $order = Order::factory()->create([
             'tenant_id' => $this->tenant->id,
-            'currency_id' => 1,
+            'user_id' => null,
+            'currency_id' => $this->currency->id,
             'grand_total' => $lineTotal,
         ]);
         $item = OrderItem::factory()->create([
@@ -94,8 +100,9 @@ class CommissionReversalTest extends TestCase
             'tenant_id' => $this->tenant->id,
             'order_id' => $order->id,
             'amount' => $amount,
-            'currency_id' => 1,
+            'currency_id' => $order->currency_id,
             'status' => 3, // SUCCEEDED
+            'settled_at' => now(),
         ]);
         RefundItem::factory()->create([
             'refund_id' => $refund->id,
@@ -137,6 +144,29 @@ class CommissionReversalTest extends TestCase
         $this->assertSame('-5.00', (string) $adjustment->amount);
     }
 
+    public function test_refunds_reverse_the_frozen_combined_fee_including_the_final_cent(): void
+    {
+        $rule = CommissionRule::create([
+            'tenant_id' => $this->tenant->id, 'currency_id' => $this->currency->id, 'type' => 'percentage',
+            'value' => '4.01', 'fixed_amount' => '2.00', 'priority' => 80, 'status' => 'active',
+        ]);
+        [$order, $item, $commission] = $this->captureCommission('100.00');
+        $this->assertSame('6.01', $commission->commission_amount);
+        $rule->update(['value' => '15.00']);
+
+        $first = $this->makeRefund($order, $item, '50.00');
+        $second = $this->makeRefund($order, $item, '50.00');
+        $this->reverseAction->execute($second);
+        $this->reverseAction->execute($first);
+        $this->reverseAction->execute($second);
+
+        $this->assertSame('-3.01', CommissionAdjustment::where('refund_id', $first->id)->firstOrFail()->amount);
+        $this->assertSame('-3.00', CommissionAdjustment::where('refund_id', $second->id)->firstOrFail()->amount);
+        $this->assertSame('6.01', $commission->fresh()->commission_amount);
+        $this->assertSame('4.01', $commission->fresh()->rateSnapshot()['value']);
+        $this->assertDatabaseCount('commission_adjustments', 2);
+    }
+
     public function test_multiple_partial_refunds_accumulate_to_at_most_original(): void
     {
         [$order, $item, $commission] = $this->captureCommission('100.00');
@@ -159,10 +189,11 @@ class CommissionReversalTest extends TestCase
         $this->app->make(CreateCommissionAdjustmentAction::class)->execute(new CommissionAdjustmentData(
             tenantId: $this->tenant->id,
             vendorId: $this->vendor->id,
-            currencyId: 1,
+            currencyId: $this->currency->id,
             amount: '5.00',
             type: CommissionAdjustmentType::MANUAL,
             reason: 'Authorized commercial correction',
+            idempotencyKey: 'commercial-correction',
             orderItemCommissionId: $commission->id,
         ));
 
@@ -241,6 +272,27 @@ class CommissionReversalTest extends TestCase
         $sum = bcadd((string) CommissionAdjustment::where('order_item_commission_id', $commission->id)->sum('amount'), '0', 2);
         $this->assertSame('-10.00', $sum);
         $this->assertSame(CommissionStatus::REVERSED, $commission->fresh()->status);
-        $this->assertSame('3.34', bcsub('0', (string) CommissionAdjustment::where('order_item_commission_id', $commission->id)->orderByDesc('id')->value('amount'), 2));
+        $this->assertSame(['-3.33', '-3.34', '-3.33'], CommissionAdjustment::query()
+            ->where('order_item_commission_id', $commission->id)->orderBy('id')->pluck('amount')->all());
+    }
+
+    public function test_later_refund_is_attributed_correctly_before_earlier_refund_publication(): void
+    {
+        [$order, $item, $commission] = $this->captureCommission();
+        $this->freezeTime();
+        // Create in reverse request order to prove that settlement time, not
+        // refund ID or job delivery order, determines the prorating sequence.
+        $later = $this->makeRefund($order, $item, '60.00');
+        $this->travel(-1)->minutes();
+        $earlier = $this->makeRefund($order, $item, '40.00');
+
+        $this->reverseAction->execute($later);
+        $this->reverseAction->execute($earlier);
+        $this->reverseAction->execute($later);
+
+        $amounts = CommissionAdjustment::query()->where('order_item_commission_id', $commission->id)->pluck('amount', 'refund_id');
+        $this->assertSame('-4.00', $amounts[$earlier->id]);
+        $this->assertSame('-6.00', $amounts[$later->id]);
+        $this->assertCount(2, $amounts);
     }
 }

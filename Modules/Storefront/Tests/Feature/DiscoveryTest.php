@@ -181,6 +181,43 @@ final class DiscoveryTest extends TestCase
         $this->putJson('/api/vendor/v1/discovery/consent', ['opted_in' => true])->assertNotFound();
     }
 
+    public function test_purchase_handoff_requires_a_reviewed_store_origin_and_an_invoice_owned_by_that_buyer_and_store(): void
+    {
+        config(['tenancy.enabled' => true]);
+        $buyer = User::factory()->create();
+        $stranger = User::factory()->create();
+        $store = Tenant::factory()->create();
+        $otherStore = Tenant::factory()->create();
+        $currency = Currency::factory()->create();
+        $invoice = static fn (Tenant $tenant, User $user, string $number): int => DB::table('invoices')->insertGetId([
+            'tenant_id' => $tenant->id, 'user_id' => $user->id, 'currency_id' => $currency->id,
+            'invoice_number' => $number, 'subtotal' => '10.00', 'grand_total' => '10.00',
+        ]);
+        $ownId = $invoice($store, $buyer, 'INV-OWN');
+        $wrongOwner = $invoice($store, $stranger, 'INV-WRONG-OWNER');
+        $wrongStore = $invoice($otherStore, $buyer, 'INV-WRONG-STORE');
+        foreach ([['OWN', $store, $ownId], ['WRONG-OWNER', $store, $wrongOwner], ['WRONG-STORE', $store, $wrongStore], ['UNAPPROVED', $otherStore, $wrongStore]] as [$ref, $tenant, $invoiceId]) {
+            DB::table('orders')->insert([
+                'tenant_id' => $tenant->id, 'user_id' => $buyer->id, 'currency_id' => $currency->id, 'invoice_id' => $invoiceId,
+                'order_number' => $ref, 'status' => 1, 'payment_status' => 1, 'shipping_status' => 1, 'payable_total' => '10.00',
+            ]);
+        }
+        $origin = 'https://approved-store.example.test';
+        $service = app(DiscoveryServiceInterface::class);
+        $store->run(fn () => $service->optInStore($store->id, ['opted_in' => true, 'storefront_url' => $origin]));
+        $this->approve($store);
+        $otherStore->run(fn () => $service->optInStore($otherStore->id, ['opted_in' => true, 'storefront_url' => 'https://pending.example.test']));
+
+        $rows = collect($this->actingAs($buyer, 'user-api')->getJson('/api/platform/v1/customer/purchases')
+            ->assertOk()->assertHeader('Cache-Control', 'no-store, private')->json('data.data'))->keyBy('reference');
+        $this->assertSame($origin, $rows['OWN']['storefront_origin']);
+        $this->assertSame($ownId, $rows['OWN']['invoice_id']);
+        $this->assertNull($rows['WRONG-OWNER']['invoice_id']);
+        $this->assertNull($rows['WRONG-STORE']['invoice_id']);
+        $this->assertArrayNotHasKey('invoice_id', $rows['UNAPPROVED']);
+        $this->assertArrayNotHasKey('storefront_origin', $rows['UNAPPROVED']);
+    }
+
     public function test_revision_bound_review_and_immutable_receipts_and_sweep_cannot_republish_withdrawn_offer(): void
     {
         [$tenant, $variant] = $this->fixture();

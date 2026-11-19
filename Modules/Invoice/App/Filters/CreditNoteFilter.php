@@ -31,6 +31,20 @@ class CreditNoteFilter extends ModelFilter
         return $this->where('invoice_id', (int) $invoiceId);
     }
 
+    public function refundId($refundId): static
+    {
+        return $this->where('credit_notes.refund_id', filter_var($refundId, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]) ?: 0);
+    }
+
+    public function orderId($orderId): static
+    {
+        $id = filter_var($orderId, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]) ?: 0;
+
+        return $this->whereExists(fn ($query) => $query->selectRaw('1')->from('refunds')
+            ->whereColumn('refunds.id', 'credit_notes.refund_id')
+            ->whereColumn('refunds.tenant_id', 'credit_notes.tenant_id')->where('refunds.order_id', $id));
+    }
+
     public function issuedAtFrom($date)
     {
         return $this->where('issued_at', '>=', $date);

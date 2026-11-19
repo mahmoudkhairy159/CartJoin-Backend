@@ -101,7 +101,7 @@ class NotificationService implements NotificationServiceInterface
      */
     public function updateNotification(int $id, array $attributes, array $translations = [], array $with = []): ?Notification
     {
-        if ($this->repository->isPrivateBillingNotice($id)) {
+        if ($this->repository->isPrivateNotice($id)) {
             return null;
         }
         $updated = DB::transaction(function () use ($id, $attributes, $translations) {
@@ -121,7 +121,7 @@ class NotificationService implements NotificationServiceInterface
 
     public function deleteNotification(int $id): bool
     {
-        return ! $this->repository->isPrivateBillingNotice($id) && (bool) $this->repository->deleteOne($id);
+        return ! $this->repository->isPrivateNotice($id) && (bool) $this->repository->deleteOne($id);
     }
 
     /**
@@ -176,6 +176,22 @@ class NotificationService implements NotificationServiceInterface
             'data' => ['type' => 'flash_sale', 'flash_sale_id' => $campaignId, 'url' => $url],
             'translations' => $translations,
             'preferred_locale' => $recipient->preferable_language ?? 'en',
+        ]);
+    }
+
+    public function storeOrderDraftInbox(int $tenantId, User $recipient, array $translations, string $locale, string $url): void
+    {
+        $this->repository->create([
+            'tenant_id' => $tenantId,
+            'user_id' => $recipient->getKey(),
+            'user_type' => User::class,
+            'channel' => 'database',
+            'status' => 'sent',
+            'sent_at' => now(),
+            'type' => Notification::PRIVATE_ORDER_DRAFT_TYPE,
+            'data' => ['type' => Notification::PRIVATE_ORDER_DRAFT_TYPE, 'url' => $url],
+            'translations' => $translations,
+            'preferred_locale' => $locale,
         ]);
     }
 

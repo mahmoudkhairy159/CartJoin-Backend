@@ -33,15 +33,51 @@ class ShippingProviderService extends BaseService implements ShippingProviderSer
         return $this->providerRepository;
     }
 
-    public function deleteOne(int $id): bool
+    public function updateOne(array $data, int $id): bool
     {
-        if ($this->providerRepository->hasWebhookEvidence($id)) {
-            throw ValidationException::withMessages([
-                'provider' => __('shippingprovider::app.provider-has-evidence'),
-            ]);
+        if (! array_key_exists('code', $data)) {
+            return parent::updateOne($data, $id);
         }
 
-        return parent::deleteOne($id);
+        return DB::transaction(function () use ($data, $id): bool {
+            $provider = $this->providerRepository->lockProvider($id);
+            if ($data['code'] !== $provider->code) {
+                $this->tenantProviderRepository->lockProviderBindings($id);
+                if ($this->hasRetainedBostaEvidence($id)) {
+                    throw ValidationException::withMessages([
+                        'code' => __('shippingprovider::app.provider-code-has-bosta-evidence'),
+                    ]);
+                }
+            }
+
+            return parent::updateOne($data, $id);
+        }, 3);
+    }
+
+    public function deleteOne(int $id): bool
+    {
+        return DB::transaction(function () use ($id): bool {
+            $this->providerRepository->lockProvider($id);
+            $this->tenantProviderRepository->lockProviderBindings($id);
+            if ($this->providerRepository->hasWebhookEvidence($id)) {
+                throw ValidationException::withMessages([
+                    'provider' => __('shippingprovider::app.provider-has-evidence'),
+                ]);
+            }
+            if ($this->hasRetainedBostaEvidence($id)) {
+                throw ValidationException::withMessages([
+                    'provider' => __('shippingprovider::app.provider-has-bosta-evidence'),
+                ]);
+            }
+
+            return parent::deleteOne($id);
+        }, 3);
+    }
+
+    private function hasRetainedBostaEvidence(int $providerId): bool
+    {
+        return $this->providerRepository->hasBostaBookingEvidence($providerId)
+            || $this->tenantProviderRepository->hasBostaEvidenceForProvider($providerId);
     }
 
     public function availableForTenant(int $tenantId, string $search, int $perPage): LengthAwarePaginator
@@ -161,9 +197,17 @@ class ShippingProviderService extends BaseService implements ShippingProviderSer
 
     public function detachFromTenant(int $tenantId, int $providerId): bool
     {
-        $binding = $this->resolveTenantBinding($tenantId, $providerId);
+        return DB::transaction(function () use ($tenantId, $providerId): bool {
+            $this->tenantProviderRepository->lockTenant($tenantId);
+            $binding = $this->resolveTenantBinding($tenantId, $providerId, lock: true);
+            if ($this->tenantProviderRepository->hasBostaEvidenceForBinding($binding)) {
+                throw ValidationException::withMessages([
+                    'provider' => __('shippingprovider::app.account-has-bosta-evidence'),
+                ]);
+            }
 
-        return DB::transaction(fn () => (bool) $binding->delete());
+            return (bool) $binding->delete();
+        }, 3);
     }
 
     /**

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Commission\Tests\Unit;
 
+use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Modules\Commission\App\Enums\CommissionResolutionSource;
 use Modules\Commission\App\Exceptions\AmbiguousCommissionRuleException;
@@ -11,6 +12,7 @@ use Modules\Commission\App\Exceptions\CommissionConfigurationMissingException;
 use Modules\Commission\App\Models\CommissionRule;
 use Modules\Commission\App\Resolvers\CommissionRuleResolver;
 use Modules\Commission\Database\Factories\CommissionRuleFactory;
+use Modules\Currency\App\Models\Currency;
 use Modules\Settings\App\Contracts\PlatformSettingServiceInterface;
 use Modules\Tenant\App\Models\Tenant;
 use Modules\Vendor\App\Enums\TenantVendorStatus;
@@ -105,6 +107,31 @@ class RuleResolutionPrecedenceTest extends TestCase
 
         $this->assertSame(CommissionResolutionSource::TENANT_RULE, $rate->source);
         $this->assertSame('11.00', $rate->value);
+    }
+
+    public function test_scheduled_currency_override_is_half_open_and_currency_specific(): void
+    {
+        $this->travelTo(CarbonImmutable::parse('2026-12-10T00:00:00Z'));
+        $currency = Currency::factory()->create(['code' => 'EGP']);
+        $other = Currency::factory()->create(['code' => 'EUR']);
+        $base = $this->rule(['type' => 'percentage', 'value' => '3.00', 'priority' => 10, 'created_at' => '2026-10-01 00:00:00']);
+        $override = $this->rule([
+            'type' => 'percentage', 'value' => '5.00', 'priority' => 10, 'currency_id' => $currency->id,
+            'fixed_amount' => '2.00', 'minimum_amount' => '10.00',
+            'effective_from' => '2026-12-01 00:00:00', 'effective_until' => '2026-12-05 00:00:00',
+        ]);
+        $at = fn (string $time, ?int $currencyId) => $this->resolver->resolve(
+            $this->tenant->id, $this->vendor->id, currencyId: $currencyId, asOf: CarbonImmutable::parse($time),
+        );
+
+        $this->assertSame($base->id, $at('2026-11-30T23:59:59Z', $currency->id)->ruleId);
+        $winner = $at('2026-12-01T02:00:00+02:00', $currency->id);
+        $this->assertSame($override->id, $winner->ruleId);
+        $this->assertSame('2.00', $winner->fixedAmount);
+        $this->assertSame('10.00', $winner->minimumAmount);
+        $this->assertSame($base->id, $at('2026-12-01T00:00:00Z', $other->id)->ruleId);
+        $this->assertSame($base->id, $at('2026-12-01T00:00:00Z', null)->ruleId);
+        $this->assertSame($base->id, $at('2026-12-05T00:00:00Z', $currency->id)->ruleId);
     }
 
     public function test_inactive_rules_are_ignored(): void

@@ -25,6 +25,10 @@ class CreditNote extends Model
     protected $fillable = [
         'tenant_id',
         'credit_note_number',
+        'sequence_series',
+        'sequence_period',
+        'sequence_ordinal',
+        'sequence_policy_version',
         'invoice_id',
         'refund_id',
         'subtotal',
@@ -36,6 +40,9 @@ class CreditNote extends Model
     ];
 
     protected $casts = [
+        'sequence_series' => 'integer',
+        'sequence_ordinal' => 'integer',
+        'sequence_policy_version' => 'integer',
         'subtotal' => 'decimal:2',
         'shipping_total' => 'decimal:2',
         'tax_total' => 'decimal:2',

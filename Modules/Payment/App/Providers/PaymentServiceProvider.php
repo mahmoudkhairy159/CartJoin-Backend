@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Modules\Payment\App\Providers;
 
+use App\Jobs\Tenancy\FanOutTenantsJob;
+use Illuminate\Console\Scheduling\Schedule;
 use Modules\Invoice\App\Contracts\PaymentInitiatorInterface;
 use Modules\Order\App\Contracts\FulfillmentPaymentPolicyInterface;
 use Modules\Order\App\Models\Order;
@@ -23,6 +25,7 @@ use Modules\Payment\App\Gateways\CodGateway;
 use Modules\Payment\App\Gateways\PaymobGateway;
 use Modules\Payment\App\Gateways\SystemCreditGateway;
 use Modules\Payment\App\Gateways\TestPaymobGateway;
+use Modules\Payment\App\Jobs\ReconcilePaymentWork;
 use Modules\Payment\App\Models\Payment;
 use Modules\Payment\App\Models\PaymentIntent;
 use Modules\Payment\App\Observers\CohortOrderFundingObserver;
@@ -30,6 +33,10 @@ use Modules\Payment\App\Observers\CohortPaymentIntentObserver;
 use Modules\Payment\App\Observers\CohortPaymentObserver;
 use Modules\Payment\App\Observers\OrderOperationsPaymentIntentObserver;
 use Modules\Payment\App\Observers\OrderOperationsPaymentObserver;
+use Modules\Payment\App\Reconciliation\ProviderReconciliationEvidenceInterface;
+use Modules\Payment\App\Reconciliation\ReconciliationDesk;
+use Modules\Payment\App\Reconciliation\ReconciliationDeskInterface;
+use Modules\Payment\App\Reconciliation\UnsupportedProviderReconciliationEvidence;
 use Modules\Payment\App\Repositories\MerchantFundingRepository;
 use Modules\Payment\App\Repositories\OrderOperationsPaymentRepository;
 use Modules\Payment\App\Services\CohortFundingEvidenceService;
@@ -52,6 +59,9 @@ class PaymentServiceProvider extends ModuleServiceProvider
         PaymentIntent::observe(CohortPaymentIntentObserver::class);
         PaymentIntent::observe(OrderOperationsPaymentIntentObserver::class);
         Order::observe(CohortOrderFundingObserver::class);
+        $this->app->booted(fn () => $this->app->make(Schedule::class)
+            ->job(new FanOutTenantsJob(ReconcilePaymentWork::class))
+            ->name('payment-reconciliation-work')->everyFiveMinutes()->withoutOverlapping(5)->onOneServer());
     }
 
     /**
@@ -106,6 +116,10 @@ class PaymentServiceProvider extends ModuleServiceProvider
 
     protected function registerServices(): void
     {
+        $this->app->bind(ReconciliationDeskInterface::class,
+            ReconciliationDesk::class);
+        $this->app->bind(ProviderReconciliationEvidenceInterface::class,
+            UnsupportedProviderReconciliationEvidence::class);
         $this->app->bind(OrderOperationsPaymentRepositoryInterface::class,
             OrderOperationsPaymentRepository::class);
         $this->app->bind(OrderOperationsPaymentEvidenceInterface::class,

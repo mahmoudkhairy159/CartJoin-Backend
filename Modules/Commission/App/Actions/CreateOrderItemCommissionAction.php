@@ -4,17 +4,26 @@ declare(strict_types=1);
 
 namespace Modules\Commission\App\Actions;
 
+use Carbon\CarbonImmutable;
+use DateTimeInterface;
+use DomainException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Modules\Commission\App\Builders\CommissionBaseBuilder;
 use Modules\Commission\App\Calculators\CommissionCalculator;
+use Modules\Commission\App\DTOs\ResolvedRate;
 use Modules\Commission\App\Enums\CommissionRuleType;
 use Modules\Commission\App\Enums\CommissionStatus;
 use Modules\Commission\App\Events\OrderItemCommissionCreated;
+use Modules\Commission\App\Exceptions\CommissionConfigurationException;
 use Modules\Commission\App\Jobs\RefreshCommissionAvailability;
 use Modules\Commission\App\Models\OrderItemCommission;
+use Modules\Commission\App\Repositories\OrderItemCommissionRepository;
 use Modules\Commission\App\Resolvers\CommissionRuleResolver;
 use Modules\Order\App\Contracts\PaidOrderItemBasisInterface;
+use Modules\Order\App\DTOs\PaidOrderBasisData;
+use Modules\Order\App\Enums\OrderStatus;
+use Modules\Order\App\Models\Order;
 use Modules\Order\App\Models\OrderItem;
 use Throwable;
 
@@ -22,9 +31,8 @@ use Throwable;
  * Captures a single order-item commission. Idempotent at the database level
  * (UNIQUE tenant_id + order_item_id); a replay returns the existing row.
  *
- * Reverses the failure swallowing that CustomBaseRepository does — this is
- * financial write code, so a thrown exception MUST propagate to roll the
- * caller's transaction back.
+ * Recoverable financial data problems leave a per-item retry record. A
+ * database error propagates so confirmation cannot commit without evidence.
  */
 final class CreateOrderItemCommissionAction
 {
@@ -33,95 +41,120 @@ final class CreateOrderItemCommissionAction
         private readonly CommissionBaseBuilder $baseBuilder,
         private readonly CommissionCalculator $calculator,
         private readonly PaidOrderItemBasisInterface $paidBasis,
+        private readonly OrderItemCommissionRepository $commissions,
     ) {}
 
     public function execute(OrderItem $orderItem): ?OrderItemCommission
     {
-        $product = $orderItem->product;
+        return $this->capture(
+            $orderItem,
+            fn () => $this->paidBasis->forOrder((int) $orderItem->tenant_id, (int) $orderItem->order_id),
+            fn () => $this->confirmedAt($orderItem->order),
+        );
+    }
+
+    /** @return list<OrderItemCommission> */
+    public function executeForOrder(Order $order): array
+    {
+        $order->loadMissing('items.product');
+        $basis = null;
+        $loadPaidBasis = function () use ($order, &$basis): PaidOrderBasisData {
+            return $basis ??= $this->paidBasis->forOrder((int) $order->tenant_id, (int) $order->id);
+        };
+        $confirmedAt = false;
+        $loadConfirmedAt = function () use ($order, &$confirmedAt): ?DateTimeInterface {
+            if ($confirmedAt === false) {
+                $confirmedAt = $this->confirmedAt($order);
+            }
+
+            return $confirmedAt;
+        };
+        $captured = [];
+        foreach ($order->items as $item) {
+            $item->setRelation('order', $order);
+            $commission = $this->capture($item, $loadPaidBasis, $loadConfirmedAt);
+            if ($commission !== null) {
+                $captured[] = $commission;
+            }
+        }
+
+        return $captured;
+    }
+
+    /**
+     * @param  callable(): PaidOrderBasisData  $loadPaidBasis
+     * @param  callable(): ?DateTimeInterface  $loadConfirmedAt
+     */
+    private function capture(
+        OrderItem $orderItem,
+        callable $loadPaidBasis,
+        callable $loadConfirmedAt,
+    ): ?OrderItemCommission {
         $order = $orderItem->order;
-        $canonical = (int) ($order?->pricing_snapshot_version ?? 1) >= 2;
-        $vendor = $orderItem->vendor_id ?? ($canonical ? null : $product?->vendor_id);
-        if ($vendor === null) {
-            return null;
-        }
-        $vendorId = (int) $vendor;
         $tenantId = (int) $orderItem->tenant_id;
-        $categoryId = $this->categoryIdOf($product);
-        $productId = $orderItem->product_id !== null ? (int) $orderItem->product_id : null;
-
-        if ($order === null) {
-            Log::warning('Commission capture skipped — missing order.', [
-                'order_item_id' => $orderItem->id,
-            ]);
-
+        if ($order === null || (int) $order->tenant_id !== $tenantId || $order->isReplacement()) {
+            return null;
+        }
+        $canonical = (int) ($order->pricing_snapshot_version ?? 1) >= 2;
+        if ($canonical && $orderItem->vendor_id === null) {
             return null;
         }
 
-        // Verify item↔order↔tenant and vendor↔tenant consistency.
-        if ((int) $order->tenant_id !== $tenantId) {
-            Log::warning('Commission capture rejected — order/item tenant mismatch.', [
-                'order_item_id' => $orderItem->id,
-                'item_tenant' => $tenantId,
-                'order_tenant' => $order->tenant_id,
-            ]);
-
-            return null;
-        }
-
-        $currencyId = (int) $order->currency_id;
-
-        return DB::transaction(function () use ($orderItem, $vendorId, $tenantId, $currencyId, $productId, $categoryId, $canonical): ?OrderItemCommission {
-            // Double-check under the write lock — concurrent replay safety.
-            $existing = OrderItemCommission::where('tenant_id', $tenantId)
-                ->where('order_item_id', $orderItem->id)
-                ->lockForUpdate()
-                ->first();
-
+        return DB::transaction(function () use ($orderItem, $order, $tenantId, $canonical, $loadPaidBasis, $loadConfirmedAt): ?OrderItemCommission {
+            // Lock an existing row even when the commission has never been written.
+            if (! $this->commissions->lockItemForCapture($orderItem)) {
+                return null;
+            }
+            $failure = $this->commissions->captureFailure($orderItem);
+            $existing = OrderItemCommission::where('tenant_id', $tenantId)->where('order_item_id', $orderItem->id)->lockForUpdate()->first();
             if ($existing !== null) {
+                if ($failure !== null) {
+                    $this->commissions->clearCaptureFailure($orderItem);
+                }
+
                 return $existing;
             }
 
+            $product = $orderItem->product;
+            if ($product !== null && (int) $product->tenant_id !== $tenantId) {
+                $product = null;
+            }
+            $vendor = $failure->vendor_id ?? $orderItem->vendor_id ?? $product?->vendor_id;
+            if ($vendor === null) {
+                return null;
+            }
+            $vendorId = (int) $vendor;
+            $category = $failure === null ? $this->categoryIdOf($product) : $failure->category_id;
+            $categoryId = $category === null ? null : (int) $category;
+            $productId = $orderItem->product_id === null ? null : (int) $orderItem->product_id;
+            $currencyId = (int) $order->currency_id;
+            $rate = null;
+
             try {
-                $rate = $this->resolver->resolve($tenantId, $vendorId, $productId, $categoryId);
-            } catch (Throwable $e) {
-                Log::warning('Commission capture skipped — rate resolution failed.', [
-                    'order_item_id' => $orderItem->id,
-                    'reason' => $e->getMessage(),
-                ]);
+                if (($failure->resolved_rate ?? null) !== null) {
+                    $rate = ResolvedRate::fromArray(json_decode($failure->resolved_rate, true, 512, JSON_THROW_ON_ERROR));
+                } else {
+                    $asOf = $loadConfirmedAt();
+                    if ($asOf === null && isset($failure->created_at)) {
+                        $asOf = CarbonImmutable::parse($failure->created_at, 'UTC');
+                    }
+                    $rate = $this->resolver->resolve($tenantId, $vendorId, $productId, $categoryId, $currencyId, $asOf);
+                }
+                [$base, $paidGross, $components] = $this->buildBase($orderItem, $canonical, $loadPaidBasis);
+                $calculated = $this->calculator->calculate($rate, $base, $currencyId);
+            } catch (DomainException|CommissionConfigurationException $error) {
+                $this->commissions->recordCaptureFailure($orderItem, $vendorId, $categoryId, $rate, $error);
+                if ($failure === null || $failure->failure_class !== $error::class) {
+                    Log::warning('Commission capture awaits repair.', [
+                        'tenant_id' => $tenantId,
+                        'order_id' => $orderItem->order_id,
+                        'order_item_id' => $orderItem->id,
+                        'failure_class' => $error::class,
+                    ]);
+                }
 
                 return null;
             }
-
-            $components = null;
-            $paidGross = null;
-            if ($canonical) {
-                $basis = $this->paidBasis->forOrder($tenantId, (int) $orderItem->order_id);
-                $paid = collect($basis->items)->first(fn ($row) => $row->orderItemId === (int) $orderItem->id);
-                if ($paid === null || ! $basis->hasExactPaidAmounts()) {
-                    throw new \DomainException('Canonical commission paid item basis is unavailable.');
-                }
-                $paidGross = $paid->paidGross;
-                $fundedGross = bcadd(bcadd($paidGross, $paid->tenantCouponFunding, 2), $paid->tenantPriceListFunding, 2);
-                // Use the exact line tax once. Refunds retain the customer's
-                // actually paid gross as the denominator for reversing the fee.
-                $base = $this->baseBuilder->build($fundedGross, $paid->taxAmount, 1, tenantId: $tenantId);
-                $components = ['pricing_snapshot_version' => $basis->schemaVersion, 'original_line_gross' => $paid->lineGross,
-                    'coupon_discount' => $paid->couponDiscount, 'loyalty_discount' => $paid->loyaltyDiscount,
-                    'paid_gross' => $paidGross, 'original_line_tax' => $paid->taxAmount];
-                if ($basis->schemaVersion === 3) {
-                    $components['tenant_coupon_funding'] = $paid->tenantCouponFunding;
-                    if (bccomp($paid->tenantPriceListFunding, '0', 2) > 0) {
-                        $components['tenant_price_list_funding'] = $paid->tenantPriceListFunding;
-                    }
-                    if (bccomp($paidGross, '0', 2) === 0 && bccomp(bcadd($paid->tenantCouponFunding, $paid->tenantPriceListFunding, 2), '0', 2) > 0) {
-                        $components['coupon_funding_review_required'] = true;
-                    }
-                }
-            } else {
-                $base = $this->baseBuilder->build((string) $orderItem->line_total, (string) $orderItem->tax_amount, (int) $orderItem->quantity, tenantId: $tenantId);
-            }
-
-            $calculated = $this->calculator->calculate($rate, $base, $currencyId);
 
             // Persist the immutable snapshot.
             $commission = new OrderItemCommission;
@@ -137,12 +170,15 @@ final class CreateOrderItemCommissionAction
             $commission->commission_value = $rate->value;
             $commission->commission_rule_id = $rate->ruleId;
             $commission->resolution_source = $rate->source->value;
-            $commission->resolution_trace = $rate->trace;
-            $commission->base_components = $base->toArray() + ($components ?? []);
+            $commission->resolution_trace = [...$rate->trace, ['tier' => 'rate_snapshot', 'snapshot' => $rate->terms()]];
+            $commission->base_components = $base->toArray() + $components + ['category_id' => $categoryId];
             $commission->currency_id = $currencyId;
             $commission->status = CommissionStatus::PENDING->value;
             $commission->settled_at = null;
             $commission->save();
+            if ($failure !== null) {
+                $this->commissions->clearCaptureFailure($orderItem);
+            }
 
             OrderItemCommissionCreated::dispatch(
                 $commission->id,
@@ -154,38 +190,62 @@ final class CreateOrderItemCommissionAction
 
             // Funding may already have been observed before this snapshot was captured.
             // Broker loss is repaired by the bounded pending scan; it never fabricates funding.
-            try {
-                RefreshCommissionAvailability::dispatch($tenantId, (int) $orderItem->order_id);
-            } catch (Throwable $e) {
-                Log::warning('Deferred captured commission availability.', ['commission_id' => $commission->id, 'error_class' => $e::class]);
-            }
+            DB::afterCommit(static function () use ($tenantId, $orderItem, $commission): void {
+                try {
+                    RefreshCommissionAvailability::dispatch($tenantId, (int) $orderItem->order_id);
+                } catch (Throwable $e) {
+                    Log::warning('Deferred captured commission availability.', ['commission_id' => $commission->id, 'error_class' => $e::class]);
+                }
+            });
 
             return $commission;
         });
     }
 
-    /**
-     * Resolve the product's category for category-scoped rules.
-     *
-     * This previously read `$product->category_id`, a column that does not
-     * exist — products associate to categories through the many-to-many
-     * `product_category` pivot. Because the read was null-coalesced it failed
-     * silently rather than erroring, so `$categoryId` was **always null** and
-     * every category-scoped commission rule silently fell through to the
-     * vendor/tenant/default rate instead of matching.
-     *
-     * `CommissionRuleResolver` takes a single category, so we pick one
-     * deterministically: the pivot row flagged `is_primary` (which
-     * `ProductService::syncCategories()` sets on the first category of the
-     * submitted list), falling back to the lowest `category_id` for products
-     * imported or seeded without the flag. Same precedence as
-     * `CommissionByCategoryQuery`, so the rate a line was charged and the
-     * bucket it reports under always agree.
-     *
-     * Read straight off the pivot rather than through `$product->categories`:
-     * one indexed lookup, and it does not depend on the relation having been
-     * eager-loaded by the caller.
-     */
+    private function confirmedAt(Order $order): ?DateTimeInterface
+    {
+        return $order->statusHistory()
+            ->where('tenant_id', $order->tenant_id)
+            ->where('to_status', OrderStatus::CONFIRMED->value)
+            ->oldest('id')
+            ->value('created_at');
+    }
+
+    /** @param callable(): PaidOrderBasisData $loadPaidBasis */
+    private function buildBase(OrderItem $orderItem, bool $canonical, callable $loadPaidBasis): array
+    {
+        $tenantId = (int) $orderItem->tenant_id;
+        if (! $canonical) {
+            return [$this->baseBuilder->build((string) $orderItem->line_total, (string) $orderItem->tax_amount, (int) $orderItem->quantity, tenantId: $tenantId), null, []];
+        }
+
+        $basis = $loadPaidBasis();
+        $paid = collect($basis->items)->first(fn ($row) => $row->orderItemId === (int) $orderItem->id);
+        if ($paid === null || ! $basis->hasExactPaidAmounts()) {
+            throw new DomainException('Canonical commission paid item basis is unavailable.');
+        }
+        $paidGross = $paid->paidGross;
+        $tenantFunding = bcadd($paid->tenantCouponFunding, $paid->tenantPriceListFunding, 2);
+        $fundedGross = bcadd($paidGross, $tenantFunding, 2);
+        // Use the exact line tax once. Refunds use the buyer-paid gross.
+        $base = $this->baseBuilder->build($fundedGross, $paid->taxAmount, 1, tenantId: $tenantId);
+        $components = ['pricing_snapshot_version' => $basis->schemaVersion, 'original_line_gross' => $paid->lineGross,
+            'coupon_discount' => $paid->couponDiscount, 'loyalty_discount' => $paid->loyaltyDiscount,
+            'paid_gross' => $paidGross, 'original_line_tax' => $paid->taxAmount];
+        if ($basis->schemaVersion === 3) {
+            $components['tenant_coupon_funding'] = $paid->tenantCouponFunding;
+            if (bccomp($paid->tenantPriceListFunding, '0', 2) > 0) {
+                $components['tenant_price_list_funding'] = $paid->tenantPriceListFunding;
+            }
+            if (bccomp($paidGross, '0', 2) === 0 && bccomp($tenantFunding, '0', 2) > 0) {
+                $components['coupon_funding_review_required'] = true;
+            }
+        }
+
+        return [$base, $paidGross, $components];
+    }
+
+    /** Prefer the primary category, then the lowest ID for imported products without one. */
     private function categoryIdOf($product): ?int
     {
         if ($product === null) {

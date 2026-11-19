@@ -12,6 +12,10 @@ return [
                 'name' => 'shippingprovider::app.admin.shipping_providers.show',
             ],
             [
+                'key' => 'shipping-providers.show-cod-statements',
+                'name' => 'shippingprovider::statement-exceptions.permission',
+            ],
+            [
                 'key' => 'shipping-providers.create',
                 'name' => 'shippingprovider::app.admin.shipping_providers.create',
             ],

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Commission\App\Contracts;
 
+use DateTimeInterface;
 use Modules\Commission\App\DTOs\CommissionAdjustmentData;
 use Modules\Commission\App\DTOs\ResolvedRate;
 use Modules\Commission\App\Models\CommissionAdjustment;
@@ -16,7 +17,14 @@ use Modules\Refund\App\Models\Refund;
  */
 interface CommissionServiceInterface
 {
-    public function resolveRate(int $tenantId, int $vendorId, ?int $productId = null, ?int $categoryId = null): ResolvedRate;
+    public function resolveRate(
+        int $tenantId,
+        int $vendorId,
+        ?int $productId = null,
+        ?int $categoryId = null,
+        ?int $currencyId = null,
+        ?DateTimeInterface $asOf = null,
+    ): ResolvedRate;
 
     /**
      * @return array<string, mixed>
@@ -44,7 +52,9 @@ interface CommissionServiceInterface
      */
     public function settlementTotals(int $tenantId, int $vendorId, int $currencyId, string $from, string $to): array;
 
-    public function markSettled(int $tenantId, int $vendorId, int $currencyId, string $from, string $to): int;
+    public function markSettled(int $tenantId, int $vendorId, int $currencyId, array $commissionIds): int;
+
+    public function hasFundedCaptureFailures(int $tenantId, int $vendorId, int $currencyId, string $from, string $to): bool;
 
     /**
      * Vendor-payable effects: sale(+gross), commission(-fee), refund(-gross),
@@ -54,7 +64,9 @@ interface CommissionServiceInterface
      * Distinct stable keys are defined by kind+id; every source retains its original order reference.
      * Pending/unfunded snapshots are excluded. Caller owns exactly-once statement line acceptance.
      *
-     * @return list<array{id:int,kind:string,amount:string,effective_at:string,order_id:?int}>
+     * Only statement generation should request replay, while holding the tenant posting lock.
+     *
+     * @return list<array{id:int,kind:string,amount:string,effective_at:string,order_id:?int,order_item_id?:?int,refund_id?:?int,commission_id?:?int,source_settlement_id?:?int}>
      */
-    public function settlementSources(int $tenantId, int $vendorId, int $currencyId, string $from, string $to): array;
+    public function settlementSources(int $tenantId, int $vendorId, int $currencyId, string $from, string $to, bool $replayMissingReversals = false): array;
 }

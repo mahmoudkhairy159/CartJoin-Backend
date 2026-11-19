@@ -63,7 +63,7 @@ final readonly class BostaRemittanceService implements BostaRemittanceServiceInt
 
         return DB::transaction(function () use ($tenantId, $bindingId, $normalized, $actor): array {
             $this->lockTenant($tenantId);
-            if (! $this->statements->bindingExists($tenantId, $bindingId)) {
+            if (! $this->statements->bindingExists($tenantId, $bindingId, lock: true)) {
                 throw new ModelNotFoundException;
             }
             $results = [];
@@ -117,7 +117,8 @@ final readonly class BostaRemittanceService implements BostaRemittanceServiceInt
         }
         $order = $this->orders->lockedForMutation($tenantId, (int) $orderId);
         $line->order_id = $order->id;
-        if ($this->statements->existingMatch($tenantId, (int) $booking->id)) {
+        if ($this->statements->existingMatch($tenantId, (int) $booking->id)
+            || $this->statements->existingStatementAllocation($tenantId, (int) $line->binding_id, (int) $booking->id)) {
             return $this->attention($line, BostaRemittanceReason::ALREADY_REMITTED);
         }
         $currency = DB::table('currencies')->where('id', $order->currency_id)->value('code');

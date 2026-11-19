@@ -6,6 +6,7 @@ namespace Modules\MarketplaceOps\Tests\Feature;
 
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
 use Modules\Admin\App\Models\Admin;
 use Modules\Admin\App\Models\Role;
@@ -67,6 +68,46 @@ final class OperationsApiTest extends TestCase
         foreach ([self::TENANT, self::VENDOR, self::ADMIN] as $prefix) {
             $this->getJson($prefix.'/summary')->assertUnauthorized();
         }
+    }
+
+    public function test_vendor_finance_reconciliation_queues_are_unavailable_even_with_full_vendor_access(): void
+    {
+        $this->actingAs($this->seller, 'vendor-api')->withHeader('X-Tenant-ID', (string) $this->tenant->id);
+        foreach (['cod-reconciliation', 'payment-reconciliation', 'refund-reconciliation'] as $queue) {
+            $this->getJson(self::VENDOR.'/queues/'.$queue)->assertNotFound();
+            $this->getJson('/api/vendor/v1/'.$queue)->assertNotFound();
+        }
+    }
+
+    public function test_legacy_cod_attention_remains_store_scoped_and_readable_with_bosta_disabled(): void
+    {
+        config(['shippingprovider.bosta.enabled' => false]);
+        Http::preventStrayRequests();
+        $other = Tenant::factory()->create();
+        $lineIds = [];
+        foreach ([$this->tenant, $other] as $tenant) {
+            $lineIds[$tenant->id] = DB::table('bosta_remittance_lines')->insertGetId([
+                'tenant_id' => $tenant->id,
+                'binding_id' => 1,
+                'tracking_number' => 'SYNTHETIC-LEGACY-'.$tenant->id,
+                'transfer_reference' => 'LEGACY-TRANSFER',
+                'source_hash' => str_repeat('a', 64),
+                'collected_amount' => '50.00',
+                'fee_amount' => '2.00',
+                'net_amount' => '48.00',
+                'transferred_at' => '2026-11-19',
+                'status' => 1,
+                'submitted_by_id' => $this->staff->id,
+                'checked_by_id' => $this->staff->id,
+                'checked_at' => now(),
+            ]);
+        }
+
+        $this->actingAs($this->staff, 'tenant-api')->getJson(self::TENANT.'/queues/cod-reconciliation')->assertOk()
+            ->assertJsonPath('data.pagination.total', 1)
+            ->assertJsonPath('data.items.0.source_id', $lineIds[$this->tenant->id])
+            ->assertJsonMissingPath('data.items.0.tracking_number');
+        Http::assertNothingSent();
     }
 
     public function test_view_permission_never_grants_case_review(): void

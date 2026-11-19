@@ -52,6 +52,7 @@ final class StockWatchTest extends TestCase
     {
         $tenant = Tenant::factory()->create();
         $buyer = User::factory()->create();
+        DB::table('tenant_customers')->insert(['tenant_id' => $tenant->id, 'user_id' => $buyer->id]);
         $variant = $this->createActiveVariant($tenant->id);
         $variant->product->forceFill(['published_at' => now()->subMinute()])->save();
         $stock = app(InventoryServiceInterface::class);

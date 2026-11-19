@@ -8,6 +8,7 @@ use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Model;
 use Modules\Notification\App\Enums\NotificationType;
 use Modules\Notification\App\Models\Notification;
+use Modules\User\App\Models\User;
 
 interface NotificationServiceInterface
 {
@@ -65,6 +66,8 @@ interface NotificationServiceInterface
     public function markInboxAsRead(int|string $userId, ?string $userType = null): int;
 
     public function storeBillingInbox(int $tenantId, int $recipientId, array $translations, string $locale): void;
+
+    public function storeOrderDraftInbox(int $tenantId, User $recipient, array $translations, string $locale, string $url): void;
 
     public function storeFlashSaleInbox(int $tenantId, Model $recipient, int $campaignId, array $translations, string $url): void;
 

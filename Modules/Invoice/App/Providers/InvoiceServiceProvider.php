@@ -4,14 +4,21 @@ declare(strict_types=1);
 
 namespace Modules\Invoice\App\Providers;
 
+use App\Jobs\Tenancy\FanOutTenantsJob;
+use Illuminate\Console\Scheduling\Schedule;
+use Modules\Invoice\App\Console\QueueInvoiceSequenceAudit;
 use Modules\Invoice\App\Contracts\CheckoutServiceInterface;
 use Modules\Invoice\App\Contracts\CreditNoteServiceInterface;
 use Modules\Invoice\App\Contracts\InvoiceNumberGeneratorInterface;
+use Modules\Invoice\App\Contracts\InvoiceSequenceAuditInterface;
 use Modules\Invoice\App\Contracts\InvoiceServiceInterface;
 use Modules\Invoice\App\Contracts\OrderDraftServiceInterface;
+use Modules\Invoice\App\Jobs\QueueDueOrderDraftReminders;
+use Modules\Invoice\App\Jobs\RefreshInvoiceSequenceAuditJob;
 use Modules\Invoice\App\Services\CheckoutService;
 use Modules\Invoice\App\Services\CreditNoteService;
 use Modules\Invoice\App\Services\InvoiceNumberGenerator;
+use Modules\Invoice\App\Services\InvoiceSequenceAudit;
 use Modules\Invoice\App\Services\InvoiceService;
 use Modules\Invoice\App\Services\OrderDraftService;
 use Nwidart\Modules\Support\ModuleServiceProvider;
@@ -56,9 +63,22 @@ class InvoiceServiceProvider extends ModuleServiceProvider
         $this->registerServices();
     }
 
+    public function boot(): void
+    {
+        parent::boot();
+        $this->commands([QueueInvoiceSequenceAudit::class]);
+        $this->app->afterResolving(Schedule::class, static function (Schedule $schedule): void {
+            $schedule->job(new FanOutTenantsJob(RefreshInvoiceSequenceAuditJob::class), 'maintenance')
+                ->name('invoice:sequence-audits')->dailyAt('02:30')->timezone('UTC')->withoutOverlapping()->onOneServer();
+            $schedule->job(new QueueDueOrderDraftReminders, 'maintenance')
+                ->name('invoice:draft-reminders')->everyFiveMinutes()->withoutOverlapping()->onOneServer();
+        });
+    }
+
     protected function registerServices(): void
     {
         $this->app->bind(InvoiceNumberGeneratorInterface::class, InvoiceNumberGenerator::class);
+        $this->app->bind(InvoiceSequenceAuditInterface::class, InvoiceSequenceAudit::class);
         $this->app->bind(InvoiceServiceInterface::class, InvoiceService::class);
         $this->app->bind(CreditNoteServiceInterface::class, CreditNoteService::class);
         $this->app->bind(CheckoutServiceInterface::class, CheckoutService::class);

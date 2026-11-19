@@ -9,9 +9,13 @@ use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 use Modules\Refund\App\Contracts\RefundServiceInterface;
 use Modules\Refund\App\Enums\RefundStatus;
 use Modules\Refund\App\Models\Refund;
+use Modules\Refund\App\Repositories\RefundRepository;
+use Modules\Refund\App\Services\RefundReconciliationCheck;
+use Modules\Refund\App\Services\RefundService;
 
 final class ReconcileRefundWork implements ShouldQueue
 {
@@ -25,6 +29,8 @@ final class ReconcileRefundWork implements ShouldQueue
     public function handle(RefundServiceInterface $refunds): void
     {
         if ($this->refundId === null) {
+            $this->discoverAgedDispatches();
+            app(RefundReconciliationCheck::class)->reconcileRetainedEvents($this->tenantId);
             Refund::query()->where('tenant_id', $this->tenantId)->where('status', RefundStatus::PENDING)
                 ->whereNull('dispatch_started_at')->whereNull('provider_refund_id')->orderBy('updated_at')->orderBy('id')
                 ->limit(50)->get()->each(function (Refund $refund) use ($refunds): void {
@@ -38,6 +44,11 @@ final class ReconcileRefundWork implements ShouldQueue
                         $refund->touch();
                     }
                 });
+        } else {
+            $refund = Refund::query()->where('tenant_id', $this->tenantId)->find($this->refundId);
+            if ($refund?->status === RefundStatus::PENDING && $refund->provider_refund_id !== null) {
+                app(RefundReconciliationCheck::class)->reconcileAcknowledgedEvents($refund);
+            }
         }
 
         Refund::query()->where('tenant_id', $this->tenantId)->where('status', RefundStatus::SUCCEEDED)
@@ -51,6 +62,22 @@ final class ReconcileRefundWork implements ShouldQueue
                     $refund->touch();
                     report($error);
                 }
+            });
+    }
+
+    private function discoverAgedDispatches(): void
+    {
+        $cutoff = now()->subMinutes(10);
+        app(RefundRepository::class)->agedDispatchesNeedingReview($this->tenantId, $cutoff)
+            ->each(function (Refund $refund): void {
+                DB::transaction(function () use ($refund): void {
+                    DB::table('tenants')->where('id', $this->tenantId)->lockForUpdate()->firstOrFail();
+                    $locked = Refund::query()->where('tenant_id', $this->tenantId)->lockForUpdate()->find($refund->id);
+                    if ($locked?->status === RefundStatus::PENDING) {
+                        app(RefundService::class)->openReconciliation($locked, $locked->payment,
+                            'refund_dispatch_unknown', 'provider_refund_overdue');
+                    }
+                }, 3);
             });
     }
 }

@@ -1,5 +1,7 @@
 # Order Module
 
+Staff with `orders.show` can download a printable order confirmation at `GET /api/{admin,tenant}/v1/orders/{id}/confirmation`. It uses the current order number, order and payment states, saved item references and quantities, refunded quantities and monetary summary. The time on the document is UTC. The download is a private HTML attachment and leaves the invoice, any credit notes and their sequences untouched.
+
 ## Private order CSV and selected invoice documents
 
 Tenant `orders.export` authorizes starting, polling, and downloading a private
@@ -39,6 +41,26 @@ The reasoned, revision-checked `POST .../{reduction}/abandon` action releases
 the hold when the refund command has no legs or every leg conclusively failed.
 Partially settled or uncertain provider work remains blocked for finance
 reconciliation. The original command key always replays its existing receipt.
+
+### Buyer line change requests
+
+A registered buyer can use
+`/api/user/v1/invoices/{invoice}/orders/{order}/change-requests` in the owning
+storefront. `GET` lists saved requests and the current maximum eligible
+reduction for each line. To submit with `POST`, send `version: 1`, a stable UUID `request_key`, the
+`order_item_id`, a positive `quantity` to remove, and the `reason`. The same
+input and key replay the receipt. A different payload with the same key returns
+409. `GET /api/user/v1/order-change-requests` provides paginated store account
+history. Foreign purchases and mismatched parent records return 404.
+
+Staff with `orders.amend` read `GET /api/tenant/v1/orders/{order}/buyer-change-requests`
+and review with `POST .../{request}/review` using `decision`, the current
+`revision`, and an optional buyer-visible reason. The service checks amendment
+eligibility, settlement and the remaining line quantity under the order lock.
+Approved reductions use the existing quantity-reduction and original-payment
+workflow. The request records the buyer's intent and the staff decision. Read
+the linked amendment and refund progress for the outcome. Use the existing
+cancellation action for an eligible whole order, or returns for fulfilled items.
 
 ## Recorded operations source (development)
 

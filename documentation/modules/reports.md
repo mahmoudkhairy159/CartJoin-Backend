@@ -8,8 +8,7 @@
 
 ## Responsibility
 
-Reports reads finalized transactional data during scheduled generation and
-serves exact-period snapshots. It never mutates orders, payments, inventory,
+Reports serves exact-period snapshots built by scheduled and on-demand workers. It never mutates orders, payments, inventory,
 coupons, products, users, or shipments and never runs a heavy aggregate during
 a report read.
 
@@ -68,8 +67,7 @@ sargable half-open timestamp range (`col >= from 00:00:00 AND col < to+1day
   `payments.paid_at` with payment status in `paid | partial_refund | refunded`.
 - Refunded money is keyed on settlement: `refunds.status = succeeded` and
   `COALESCE(refunds.settled_at, refunds.updated_at)` in range.
-- Commission ledger rows (`order_item_commissions`, `commission_adjustments`)
-  are keyed on `created_at`, mirroring `CommissionSettlementQuery`.
+- Profit commission recognition uses availability and proven refund-line effective dates. Closed statement movement and recorded transfers have separate period clocks.
 
 ### Vendor attribution (AUTH-001)
 
@@ -153,70 +151,27 @@ through `credit_notes.refund_id → refunds.order_id`) whose order has
 
 ### `profit`
 
-The period P&L computed from the ledgers. All money fields are bcmath
-strings (`DECIMAL(12,2)` semantics).
-
-Tenant / admin scope:
-
-```json
-{
-  "gross_sales": "350.00",
-  "refunds": "30.00",
-  "net_sales": "320.00",
-  "discounts": "10.00",
-  "tax_collected": "20.00",
-  "shipping_collected": "5.00",
-  "commission_earned": "28.50",
-  "commission_reversed": "3.00",
-  "commission_adjustments": "-3.00",
-  "net_commission": "25.50",
-  "vendor_payable": "294.50",
-  "platform_profit": "25.50",
-  "first_party_sales": "50.00",
-  "tenant_profit": "75.50",
-  "order_count": 3,
-  "refund_count": 1
-}
-```
+The same version 3 shape is returned for Admin, Tenant and Vendor. Each
+`data.currency_rows` entry has a currency ID and code. Platform-wide results
+group matching currencies across tenants. Vendor results always use the active
+tenant workspace and the vendor identity. Money uses two-decimal strings.
+An empty range returns an empty list.
 
 | Field | Definition |
 |---|---|
-| `gross_sales` | `SUM(orders.grand_total)` for orders with `payment_status IN (paid, partial_refund, refunded)` and `paid_at` in range. |
-| `refunds` | `SUM(refunds.amount)` succeeded and settled in range. |
-| `net_sales` | `gross_sales − refunds`. |
-| `discounts` / `tax_collected` / `shipping_collected` | `SUM(orders.discount_total / tax_total / shipping_total)` over the same orders. |
-| `commission_earned` | `SUM(order_item_commissions.commission_amount)` with status `available` or `settled`, created in range. |
-| `commission_reversed` | `SUM(commission_amount)` with status `reversed`, created in range. Reported only; never part of `earned`. |
-| `commission_adjustments` | `SUM(commission_adjustments.amount)` created in range (signed; refund clawbacks are negative). |
-| `net_commission` | `commission_earned + commission_adjustments` — same semantics as `CommissionSettlementQuery`. |
-| `vendor_payable` | `net_sales − net_commission`: owed to vendors before payouts. |
-| `platform_profit` | `net_commission` — the marketplace's own earnings. |
-| `first_party_sales` | `SUM(line_total − refunded_amount)` of order items with `vendor_id IS NULL` on the captured orders (tenant-owned catalog). |
-| `tenant_profit` | `net_commission + first_party_sales`. |
-| `order_count` / `refund_count` | Captured orders / succeeded refunds in range. |
+| `gross_sales`, `discounts`, `tax_collected`, `shipping_collected` | Recorded amounts on captured orders dated by `orders.paid_at`. Orders after the Payment funding-evidence rollout require retained genuine funding proof. Pre-rollout recorded orders are identified by `recorded_legacy_order_count`. |
+| `refunds` | Succeeded customer refunds with original order and currency evidence, dated by the recorded settlement or succeeded transition. Uses the same original funding scope as sales. |
+| `net_sales` | Supported gross sales less supported refunds. Null if a captured order or refund counted under `unproven_captured_order_count` or `unproven_refund_count` lacks its original funding proof. |
+| `commission_earned` | Recognized original fees in the window, dated by availability or the retained legacy creation date. A reversed original requires prior availability or settlement proof. |
+| `commission_adjustments` | Negative automatic fee reversals with an exact succeeded original refund line in the same tenant, vendor and currency. Recognition follows the refund-line effective time and does not precede original fee availability. |
+| `net_commission` | Earned fee plus proven automatic reversals. Null when `fee_summary_complete` is false. Unproven reversals and succeeded refunds awaiting fee publication have separate counts. |
+| `manual_vendor_adjustments` | Signed corrections, goodwill and manual vendor effects. Positive credits the vendor. These entries stay separate from fees. |
+| `closed_statement_movement` | Signed settlement effects, grouped by statement close date. Opening carry is excluded so a prior balance does not count again. |
+| `vendor_paid` | Amount of completed recorded transfers by actual transfer date. |
+| `order_count`, `refund_count`, `manual_vendor_adjustment_count` | Counts of supported facts in the currency and window. |
 
-Vendor scope (every aggregate restricted to that vendor's orders, commissions,
-and adjustments):
-
-```json
-{
-  "gross_sales": "200.00",
-  "refunds": "30.00",
-  "net_sales": "170.00",
-  "commission_charged": "16.00",
-  "vendor_earnings": "154.00",
-  "order_count": 1,
-  "refund_count": 1
-}
-```
-
-| Field | Definition |
-|---|---|
-| `commission_charged` | The vendor's `net_commission` (`earned + adjustments`). |
-| `vendor_earnings` | `net_sales − commission_charged`. |
-
-Admin (platform) snapshots pass `tenant_id = NULL` and aggregate across all
-tenants, exactly like the other generators.
+The route retains its name. Product costs and operating costs are outside
+this report, and each total describes its own financial event and clock.
 
 ## API
 
@@ -257,7 +212,7 @@ now publishes durable, actor-bound private downloads; the useless unsigned
   without the published file, and failed I/O never advertises readiness. A
   late, stale or superseded attempt cannot resurrect status, displace a
   newer artifact, or delete another attempt's staging file (it removes only
-  its own). Profit definition-v2 gating is unchanged. Any execution failure
+  its own). Profit exports generate the requested period using the current definition. Any execution failure
   is recorded durably inside `handle()` under the still-known fenced claim
   and rethrown; the framework `failed()` callback resolves from the original
   queued payload without runtime claim state and can therefore never demote
@@ -266,8 +221,8 @@ now publishes durable, actor-bound private downloads; the useless unsigned
   the durable row, then the legacy cache entry (binding-only, transitional).
   Durable payloads: `queued|processing` →
   `{status, actor_type, actor_id, report_type, definition_version: null}`;
-  `ready` → adds `expires_at` (+ `definition_version: 2` for profit; a
-  non-v2 profit row reports `failed` / `definition_changed` and the
+  `ready` → adds `expires_at` (+ `definition_version: 3` for profit; a
+  prior-definition profit row reports `failed` / `definition_changed` and the
   historical file is preserved but withheld); `failed` → adds `reason`
   (`definition_changed`, `not_generated`, `access_revoked`).
   No unsigned `download_url` is ever emitted.
@@ -276,7 +231,7 @@ now publishes durable, actor-bound private downloads; the useless unsigned
   unchanged dedicated contract first; every other id resolves the durable
   row independently bound to public id, enqueuing actor and original
   tenant/vendor scope, re-checks current identity/permission/workspace,
-  exact expiry, profit-v2, the pinned derived path
+  exact expiry, current Profit definition, the pinned derived path
   (`reports/{publicId}.json`, symlink and canonical-containment checks), and
   streams a private `Cache-Control: private, no-store` JSON attachment named
   `{report_type}.json`. Wrong resource, tenant, actor, permission or
@@ -338,17 +293,6 @@ Generation and export reuse Reports' durable actor/work enums with independent s
 Focused API/work/schema and real retained-source integration have development tests. Final combined regressions, dashboard/browser/media acceptance, reviewed development schema application and master publication are tracked separately; no live deployment or automatic seller action is implied. Automatic fulfillment remains defaultOFF outside explicitly scoped tests.
 
 
-## Profit fee and manual balance attribution
-
-The profit summary keeps platform fees separate from signed vendor balance adjustments. `commission_adjustments` contains only negative automatic REFUND/RETURN fee reversals bound to the original commission tenant, vendor, currency, order and item, and a succeeded matching refund. MANUAL, CORRECTION and GOODWILL amounts are exposed separately as `manual_vendor_adjustments` and `manual_vendor_adjustment_count`; positive values are vendor credits and negative values are vendor debits. They do not change `net_commission`, `platform_profit`, or `tenant_profit`.
-
-Original AVAILABLE/SETTLED fee snapshots remain compatible. A fully REVERSED fee enters the earned original only if it has a recorded availability or prior settlement marker; PENDING and unfunded reversed snapshots cannot imply earned commission merely from confirmation. The eligible original fee is included once and its automatic negative reversal is applied once. A full same-period reversal therefore nets to zero instead of subtracting a fee whose original was discarded.
-
-Original fee recognition uses the recorded availability time where present, otherwise its legacy creation time. A reversal is recognized at the later of its own creation and the original availability time. This prevents an early reversal from appearing in a closed period before its fee was first eligible. A later-period fee reversal may legitimately produce negative net commission for that period.
-
-`vendor_earnings` and `vendor_payable` retain their existing commerce subtotal semantics for compatibility. They exclude manual balance adjustments, opening/carry balances and actual transfers and must not be presented as a reconciled cash balance or an instruction to pay. The report reads existing ledgers only and never changes a fee, adjustment, refund, order or payment.
-
-
 ## Banner performance
 
 `GET /api/tenant/v1/reports/banner-performance` uses `reports.show` and the
@@ -358,10 +302,18 @@ in UTC and can include today. Clicks are attributed to the impression even
 when recorded on the following day. The API returns counts, CTR as a ratio,
 placement totals and paginated banner-by-placement rows. [Banner API contract](../api-reference.md#banners-tenant)
 
-## Profit definition-v2 cache maintenance (development, 19 November 2026)
+## Profit snapshot freshness and older definitions
 
-New profit snapshots retain `definition_version: 2`. Old or unversioned profit snapshots return `available: false` with `reason: definition_changed`; GET reads never regenerate data. Other report definitions and customer cohorts are unchanged. The explicit `php artisan reports:refresh-legacy-profit` maintenance command only queues refresh jobs for existing legacy profit cache identities in bounded ID pages. Workers recheck the original row ID, tenant, storage key and exact historical window, plus tenant existence and current workspace approval. Valid existing global vendor cache identities remain global. Repeated jobs skip already refreshed rows. Refresh replaces derived cache data only; it never changes financial ledgers. Manual vendor balance adjustments remain separate from recognized platform fees.
+A GET serves an exact version 3 snapshot with `generated_at`. A missing or
+earlier definition queues a unique build and returns `available: false` and
+`reason: refresh_queued`. A snapshot older than 15 minutes remains readable
+with its original generation timestamp while a replacement is queued.
+An authorized export regenerates the requested range using definition 3.
+The report views expose a refresh action while the first build is pending.
 
-Profit exports fail with `definition_changed` or `not_generated` instead of publishing an unavailable report. New export statuses retain their report type and verified definition version. After checking actor ownership, legacy ready statuses inspect a safe local artifact path (at most 16 MiB): a known old profit payload has its current download status withheld while the historical file is preserved. Missing-type, malformed, absent or oversized artifacts remain unclassified and retain existing generic export behavior; no report type is guessed.
+After ownership checks, prior-definition Profit files stay private and
+unavailable. The retained `reports:refresh-legacy-profit` maintenance command
+can queue valid older snapshot identities in bounded pages. Refresh replaces
+derived snapshot data only and leaves financial records intact.
 
 Separate existing export delivery limitation — resolved 19 November 2026: the local disk uses `storage/app/private`, `serve: true` and private visibility. The legacy unsigned `Storage::disk('local')->url(...)` download links are no longer produced; generic exports are delivered through the authenticated, actor-bound download contract documented above, with durable `report_export_files` ownership/cleanup metadata. Cache-only legacy entries retain binding-only status semantics and admin-only provable downloads; scoped legacy entries stay closed until their owners re-request.

@@ -4,12 +4,14 @@ declare(strict_types=1);
 
 namespace Modules\Invoice\App\Jobs;
 
+use App\Jobs\Middleware\InitializeTenancyForJob;
 use Barryvdh\DomPDF\PDF;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Queue\SerializesModels;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 use Modules\Invoice\App\Models\CreditNote;
@@ -27,15 +29,35 @@ class RenderCreditNotePdfJob implements ShouldQueue
     public int $tries = 3;
 
     public function __construct(
+        public readonly int $tenantId,
         public readonly int $creditNoteId,
         public readonly string $trackingId,
     ) {
         $this->onQueue('default');
     }
 
+    /** @return list<InitializeTenancyForJob> */
+    public function middleware(): array
+    {
+        if (! isset($this->tenantId)) {
+            // Older queue payloads identify the note by its global primary key.
+            $legacyTenantId = DB::table('credit_notes')->where('id', $this->creditNoteId)->value('tenant_id');
+            if ($legacyTenantId === null) {
+                return [];
+            }
+            $this->tenantId = (int) $legacyTenantId;
+        }
+
+        return [new InitializeTenancyForJob($this->tenantId)];
+    }
+
     public function handle(): void
     {
-        $creditNote = CreditNote::with(['items', 'invoice'])->find($this->creditNoteId);
+        $creditNote = isset($this->tenantId)
+            ? CreditNote::where('tenant_id', $this->tenantId)
+                ->with(['items', 'invoice' => fn ($invoice) => $invoice->where('tenant_id', $this->tenantId)])
+                ->find($this->creditNoteId)
+            : null;
 
         if ($creditNote === null) {
             Log::warning('RenderCreditNotePdfJob: credit note no longer exists, skipping.', [

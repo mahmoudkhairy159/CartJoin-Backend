@@ -50,6 +50,7 @@ class OrderItemCommissionResource extends JsonResource
             'commission_type' => $this->commission_type?->value,
             'commission_value' => (string) $this->commission_value,
             'resolution_source' => $this->resolution_source,
+            'rate_snapshot' => $this->resource->rateSnapshot(),
             'status' => $this->status?->value,
             'status_label' => $this->status?->label(),
             'tenant_coupon_funding' => $this->base_components['tenant_coupon_funding'] ?? null,

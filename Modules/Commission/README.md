@@ -91,15 +91,20 @@ commission_base = line_net (+ shipping_share, + tax under inclusive policy)
 PaymentService → PaymentSucceeded
   → ConfirmOrderOnPaymentSucceeded → OrderService::confirmOrder()
     → OrderConfirmed (dispatched INSIDE the transaction)
-      → OnOrderConfirmedListener (queued, $afterCommit = true)
+      → OnOrderConfirmedListener (synchronous in the confirmation transaction)
         → CreateOrderItemCommissionAction (per vendor-owned item)
           → resolve → build base → calculate → persist snapshot
           → OrderItemCommissionCreated (after commit)
 ```
 
-**Idempotency** is backed by a database `UNIQUE (tenant_id, order_item_id)`
-constraint — not only an application check. A replayed event returns the
-existing row.
+The selected rate and category are fixed in a pending snapshot when the order
+is confirmed. Funding promotion is separate and happens after commit. The
+`UNIQUE (tenant_id, order_item_id)` constraint makes replay return the original
+snapshot. A rule or pricing evidence failure leaves a scoped retry record with
+the original vendor, category, and any successfully resolved rate. The
+commission repair job processes a bounded batch alongside availability repair.
+Manual capture requires a confirmed original order and can replay an existing
+snapshot.
 
 ### Refund / return reversal
 
@@ -175,6 +180,7 @@ compensating adjustments.
 | GET | `/api/tenant/v1/commissions/preview` | `commission.manage` |
 | POST | `/api/tenant/v1/commissions/capture` | `commission.manage` |
 | POST | `/api/tenant/v1/commissions/export` | `commission.show` |
+| GET | `/api/tenant/v1/commissions/exports/{id}` and `/{id}/download` under `/commissions/exports` | `commission.show` |
 | GET | `/api/tenant/v1/commission-adjustments` | `commission.show` |
 | POST | `/api/tenant/v1/commission-adjustments` | `commission.adjust` |
 
@@ -185,9 +191,11 @@ compensating adjustments.
 | GET | `/api/vendor/v1/commissions` | `commission.show` |
 | GET | `/api/vendor/v1/commissions/{id}` | `commission.show` |
 | GET | `/api/vendor/v1/commission-adjustments` | `commission.show` |
+| POST | `/api/vendor/v1/commissions/export` | `commission.show` |
+| GET | `/api/vendor/v1/commissions/exports/{id}` and `/{id}/download` under `/commissions/exports` | `commission.show` |
 
 `X-Tenant-ID` selects the active tenant workspace (resolved by
-`ResolveVendorTenantMiddleware`). There are **no write routes** on this surface.
+`ResolveVendorTenantMiddleware`). Requesting an export leaves the finance ledger intact.
 `resolution_trace` is withheld from vendor payloads; `resolution_source` is present.
 
 ### Admin API (`auth:admin-api`)
@@ -197,8 +205,13 @@ compensating adjustments.
 | GET | `/api/admin/v1/commissions` | `commission.show` |
 | GET | `/api/admin/v1/commissions/{id}` | `commission.show` |
 | GET | `/api/admin/v1/commissions/reports` | `commission.report` |
+| POST | `/api/admin/v1/commissions/export` | `commission.report` |
+| GET | `/api/admin/v1/commissions/exports/{id}` and `/{id}/download` under `/commissions/exports` | `commission.report` |
 | GET | `/api/admin/v1/commission-adjustments` | `commission.show` |
 | POST | `/api/admin/v1/commission-adjustments` | `commission.adjust` |
+
+The [finance statement contract](../../documentation/modules/settlement-payout.md#private-finance-statement-downloads)
+defines the dates, filters, status and authenticated download.
 
 ---
 
@@ -226,8 +239,8 @@ Defined in `config/{acl,tenant_acl,vendor_acl}.php`, merged into the global
 
 **Consumed**:
 
-- `Modules\Order\App\Events\OrderConfirmed` — triggers capture via
-  `OnOrderConfirmedListener` (queued, `$afterCommit = true`).
+- `Modules\Order\App\Events\OrderConfirmed` triggers pending capture before
+  the order confirmation commits.
 
 **Ports filled**:
 

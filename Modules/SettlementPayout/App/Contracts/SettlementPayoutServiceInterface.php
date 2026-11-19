@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace Modules\SettlementPayout\App\Contracts;
 
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use Modules\Commission\App\Models\CommissionAdjustment;
 use Modules\SettlementPayout\App\DTOs\ManualPayoutData;
+use Modules\SettlementPayout\App\DTOs\PayoutRecoveryData;
 use Modules\SettlementPayout\App\DTOs\SettlementApprovalData;
 use Modules\SettlementPayout\App\Exceptions\DuplicatePayoutReferenceException;
 use Modules\SettlementPayout\App\Exceptions\IneligibleApprovalException;
@@ -52,13 +54,15 @@ interface SettlementPayoutServiceInterface
      */
     public function adjust(
         int $tenantId,
-        int $vendorId,
-        int $currencyId,
+        int $settlementId,
         string $amount,
         string $reason,
+        string $idempotencyKey,
         ?int $actorId,
         ?string $actorType,
-    ): mixed;
+        ?int $vendorId = null,
+        ?int $currencyId = null,
+    ): CommissionAdjustment;
 
     // --- Manual payout lifecycle ---------------------------------------
 
@@ -83,6 +87,8 @@ interface SettlementPayoutServiceInterface
 
     public function cancel(int $tenantId, int $payoutId, string $idempotencyKey, ?string $reason, ?int $actorId, ?string $actorType): Payout;
 
+    public function recover(PayoutRecoveryData $data): Payout;
+
     public function holdForAdmin(int $payoutId, string $reason, string $idempotencyKey, ?int $actorId, ?string $actorType): Payout;
 
     public function releaseForAdmin(int $payoutId, string $idempotencyKey, ?int $actorId, ?string $actorType): Payout;
@@ -93,6 +99,8 @@ interface SettlementPayoutServiceInterface
 
     public function listSettlementLinesForAdmin(int $settlementId, array $filters = [], int $perPage = 15): LengthAwarePaginator;
 
+    public function listSettlementLines(int $tenantId, int $settlementId, array $filters = [], int $perPage = 15): LengthAwarePaginator;
+
     public function listAllSettlements(array $filters = [], int $perPage = 15, array $with = []);
 
     public function listAllPayouts(array $filters = [], int $perPage = 15, array $with = []);
@@ -102,6 +110,8 @@ interface SettlementPayoutServiceInterface
     public function listSettlementsForVendor(int $tenantId, int $vendorId, array $filters = [], int $perPage = 15, array $with = []);
 
     public function findSettlementForVendor(int $tenantId, int $vendorId, int $settlementId, array $with = []): ?Settlement;
+
+    public function listSettlementLinesForVendor(int $tenantId, int $vendorId, int $settlementId, array $filters = [], int $perPage = 15): LengthAwarePaginator;
 
     public function listPayoutsForVendor(int $tenantId, int $vendorId, array $filters = [], int $perPage = 15, array $with = []);
 

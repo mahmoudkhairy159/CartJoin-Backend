@@ -21,6 +21,15 @@ class SettlementRepository extends CustomBaseRepository implements SettlementRep
         abort_unless(DB::table('tenants')->where('id', $tenantId)->lockForUpdate()->first(), 404);
     }
 
+    public function earlierClosedPeriods(int $tenantId, int $vendorId, int $currencyId, string $before): LazyCollection
+    {
+        return Settlement::query()->where('tenant_id', $tenantId)->where('vendor_id', $vendorId)->where('currency_id', $currencyId)
+            ->whereNotNull('closed_at')->whereIn('status', [...SettlementStatus::immutable(), SettlementStatus::DISPUTED->value])
+            ->where('period_end', '<=', CarbonImmutable::parse($before, 'UTC')->utc()->format('Y-m-d H:i:s'))
+            ->whereColumn('period_start', '<', 'period_end')
+            ->orderBy('period_start')->orderBy('id')->select(['period_start', 'period_end'])->lazy(100);
+    }
+
     public function pendingCarries(int $tenantId, int $vendorId, int $currencyId, string $before): LazyCollection
     {
         return Settlement::query()->where('tenant_id', $tenantId)->where('vendor_id', $vendorId)
@@ -124,7 +133,7 @@ class SettlementRepository extends CustomBaseRepository implements SettlementRep
             $query->where('id', '!=', $excludeId);
         }
 
-        return $query->first();
+        return $query->orderBy('period_start')->orderBy('id')->first();
     }
 
     public function findLastClosed(int $tenantId, int $vendorId, int $currencyId): ?Settlement

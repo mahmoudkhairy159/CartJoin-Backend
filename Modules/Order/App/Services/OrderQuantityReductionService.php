@@ -54,7 +54,7 @@ final readonly class OrderQuantityReductionService implements OrderQuantityReduc
             $query = $this->reductions->forOrder($tenantId, $orderId);
 
             return [
-                'revision' => $this->currentRevision($query),
+                'revision' => $this->reductions->currentRevision($query),
                 'editable' => $editable,
                 'lines' => $order->items()->orderBy('id')->get()->map(fn ($item): array => [
                     'order_item_id' => (int) $item->id,
@@ -87,9 +87,8 @@ final readonly class OrderQuantityReductionService implements OrderQuantityReduc
                 return $existing;
             }
 
-            abort_unless($this->currentRevision($history) === $revision, 409, __('order::amendments.revision-conflict'));
-            $this->guard->assertEditable($order);
-            abort_unless($this->hasSettledPayment($order), 409, __('order::amendments.payment-not-settled'));
+            abort_unless($this->reductions->currentRevision($history) === $revision, 409, __('order::amendments.revision-conflict'));
+            $this->assertEligible($order);
 
             $paid = $this->refunds->refundableBalanceForLines($order, $lines, lockForUpdate: true);
             $byItem = collect($paid['lines'])->keyBy(fn (array $line): int => (int) $line['order_item']->id);
@@ -129,6 +128,12 @@ final readonly class OrderQuantityReductionService implements OrderQuantityReduc
             && in_array($order->payment_status, [PaymentStatus::PAID, PaymentStatus::PARTIAL_REFUND], true);
     }
 
+    public function assertEligible(Order $order): void
+    {
+        $this->guard->assertEditable($order);
+        abort_unless($this->hasSettledPayment($order), 409, __('order::amendments.payment-not-settled'));
+    }
+
     public function abandon(int $tenantId, int $orderId, int $receiptId, int $actorId, array $command): OrderQuantityReduction
     {
         $reason = trim($command['reason']);
@@ -147,7 +152,7 @@ final readonly class OrderQuantityReductionService implements OrderQuantityReduc
                 return $receipt;
             }
 
-            abort_unless($this->currentRevision($history) === $revision, 409, __('order::amendments.revision-conflict'));
+            abort_unless($this->reductions->currentRevision($history) === $revision, 409, __('order::amendments.revision-conflict'));
             abort_if((clone $history)->where('abandon_command_id', $command['command_id'])->exists(), 409, __('order::amendments.command-conflict'));
             abort_unless($this->canAbandon($receipt), 409, __('order::amendments.reduction-financial-attention'));
 
@@ -159,11 +164,6 @@ final readonly class OrderQuantityReductionService implements OrderQuantityReduc
 
             return $receipt;
         }, 3);
-    }
-
-    private function currentRevision(Builder $history): int
-    {
-        return max((int) (clone $history)->max('revision'), (int) (clone $history)->max('abandoned_revision'));
     }
 
     private function canAbandon(OrderQuantityReduction $receipt): bool
@@ -185,6 +185,27 @@ final readonly class OrderQuantityReductionService implements OrderQuantityReduc
                     report($error);
                 }
             });
+    }
+
+    public function canRecoverRefund(int $tenantId, int $orderId, int $reductionId): bool
+    {
+        return $this->recoverableRefundSource($tenantId, $orderId, $reductionId)->exists();
+    }
+
+    public function requestRefundRecheck(int $tenantId, int $orderId, int $reductionId): void
+    {
+        $this->recoverableRefundSource($tenantId, $orderId, $reductionId)->update([
+            'status' => OrderQuantityReductionStatus::PENDING->value,
+            'retry_at' => now(),
+        ]);
+    }
+
+    private function recoverableRefundSource(int $tenantId, int $orderId, int $reductionId): Builder
+    {
+        return $this->reductions->forOrder($tenantId, $orderId)->whereKey($reductionId)->whereIn('status', [
+            OrderQuantityReductionStatus::PENDING->value,
+            OrderQuantityReductionStatus::ATTENTION->value,
+        ]);
     }
 
     private function reconcileOne(OrderQuantityReduction $receipt): void

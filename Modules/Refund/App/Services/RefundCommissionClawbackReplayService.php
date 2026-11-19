@@ -15,18 +15,20 @@ final readonly class RefundCommissionClawbackReplayService implements RefundComm
     public function __construct(private RefundCommissionClawbackReplayRepositoryInterface $repository,
         private CommissionClawbackPortInterface $clawback, private TenantContextInterface $context) {}
 
-    public function replayForOrderItems(int $tenantId, array $originalItemIds): void
+    public function replayForOrderItems(int $tenantId, array $originalItemIds, ?array $refundIds = null): void
     {
         abort_unless($tenantId > 0 && ($this->context->id() === null || $this->context->id() === $tenantId), 404);
         abort_unless(count($originalItemIds) <= 200 && array_filter($originalItemIds, fn ($id) => ! is_int($id) || $id < 1) === [], 422);
+        abort_if($refundIds !== null && (count($refundIds) > 200 || array_filter($refundIds, fn ($id) => ! is_int($id) || $id < 1) !== []), 422);
         $originalItemIds = array_values(array_unique($originalItemIds));
-        if ($originalItemIds === []) {
+        if ($originalItemIds === [] || $refundIds === []) {
             return;
         }
-        DB::transaction(function () use ($tenantId, $originalItemIds): void {
+        DB::transaction(function () use ($tenantId, $originalItemIds, $refundIds): void {
+            abort_if(DB::table('tenants')->where('id', $tenantId)->lockForUpdate()->first() === null, 404);
             $afterId = 0;
             do {
-                $page = $this->repository->page($tenantId, $originalItemIds, $afterId);
+                $page = $this->repository->page($tenantId, $originalItemIds, $afterId, $refundIds);
                 foreach ($page as $refund) {
                     // Missing bindings and real failures propagate, preventing
                     // an upstream availability promotion from hiding lost debt.

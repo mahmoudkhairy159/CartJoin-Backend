@@ -149,7 +149,7 @@ class ProfitAndRefundReportsTest extends TestCase
 
     public function test_profit_report_tenant_scope(): void
     {
-        $data = $this->generate('profit');
+        $data = $this->generate('profit')['currency_rows'][0];
 
         $this->assertSame('350.00', $data['gross_sales']);
         $this->assertSame('30.00', $data['refunds']);
@@ -158,38 +158,31 @@ class ProfitAndRefundReportsTest extends TestCase
         $this->assertSame('20.00', $data['tax_collected']);
         $this->assertSame('5.00', $data['shipping_collected']);
         $this->assertSame('28.50', $data['commission_earned']);
-        $this->assertSame('0.00', $data['commission_reversed']);
         $this->assertSame('-3.00', $data['commission_adjustments']);
         $this->assertSame('25.50', $data['net_commission']);
-        $this->assertSame('294.50', $data['vendor_payable']);
-        $this->assertSame('25.50', $data['platform_profit']);
-        $this->assertSame('50.00', $data['first_party_sales']);
-        $this->assertSame('75.50', $data['tenant_profit']);
+        $this->assertSame('0.00', $data['closed_statement_movement']);
+        $this->assertSame('0.00', $data['vendor_paid']);
+        $this->assertArrayNotHasKey('vendor_payable', $data);
         $this->assertSame(3, $data['order_count']);
         $this->assertSame(1, $data['refund_count']);
     }
 
     public function test_profit_report_vendor_scope(): void
     {
-        $vendorA = $this->generate('profit', $this->vendorA->id);
+        $vendorA = $this->generate('profit', $this->vendorA->id)['currency_rows'][0];
 
-        $this->assertSame([
-            'gross_sales' => '200.00',
-            'refunds' => '30.00',
-            'net_sales' => '170.00',
-            'commission_charged' => '16.00',
-            'vendor_earnings' => '154.00',
-            'manual_vendor_adjustments' => '0.00',
-            'manual_vendor_adjustment_count' => 0,
-            'order_count' => 1,
-            'refund_count' => 1,
-        ], $vendorA);
+        $this->assertSame('200.00', $vendorA['gross_sales']);
+        $this->assertSame('30.00', $vendorA['refunds']);
+        $this->assertSame('170.00', $vendorA['net_sales']);
+        $this->assertSame('16.00', $vendorA['net_commission']);
+        $this->assertSame('0.00', $vendorA['vendor_paid']);
+        $this->assertSame(1, $vendorA['order_count']);
+        $this->assertSame(1, $vendorA['refund_count']);
 
-        $vendorB = $this->generate('profit', $this->vendorB->id);
+        $vendorB = $this->generate('profit', $this->vendorB->id)['currency_rows'][0];
         $this->assertSame('100.00', $vendorB['gross_sales']);
         $this->assertSame('0.00', $vendorB['refunds']);
-        $this->assertSame('9.50', $vendorB['commission_charged']);
-        $this->assertSame('90.50', $vendorB['vendor_earnings']);
+        $this->assertSame('9.50', $vendorB['net_commission']);
         $this->assertSame(1, $vendorB['order_count']);
     }
 
@@ -199,9 +192,7 @@ class ProfitAndRefundReportsTest extends TestCase
 
         $data = $this->generate('profit', null, self::PERIOD, self::PERIOD, $otherTenant->id);
 
-        $this->assertSame('0.00', $data['gross_sales']);
-        $this->assertSame('0.00', $data['net_commission']);
-        $this->assertSame(0, $data['order_count']);
+        $this->assertSame([], $data['currency_rows']);
     }
 
     public function test_products_report_is_net_of_refunds_and_vendor_scoped_by_order_item_snapshot(): void

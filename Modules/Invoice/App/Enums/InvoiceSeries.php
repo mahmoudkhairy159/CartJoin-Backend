@@ -70,4 +70,13 @@ enum InvoiceSeries: string
             self::PROFORMA => 'PF',
         };
     }
+
+    public function sequenceCode(): int
+    {
+        return match ($this) {
+            self::STANDARD => 1,
+            self::CREDIT_NOTE => 2,
+            self::PROFORMA => 3,
+        };
+    }
 }

@@ -7,6 +7,14 @@ declare(strict_types=1);
  * lifecycle. Merged into the global 'tenant-acl' key.
  */
 return [
+    'settlement-exceptions' => [
+        'name' => 'settlementpayout::app.acl.groups.settlement-exceptions',
+        'sort' => 173,
+        'permissions' => [
+            ['key' => 'settlement-exceptions.show', 'name' => 'settlementpayout::app.acl.settlement-exceptions.show'],
+            ['key' => 'settlement-exceptions.review', 'name' => 'settlementpayout::app.acl.settlement-exceptions.review'],
+        ],
+    ],
     'settlement-settings' => [
         'name' => 'settlementpayout::app.acl.groups.settlement-settings',
         'sort' => 170,

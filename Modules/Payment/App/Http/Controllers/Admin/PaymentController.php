@@ -6,10 +6,10 @@ namespace Modules\Payment\App\Http\Controllers\Admin;
 
 use App\Traits\ApiResponseTrait;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Http\Request;
 use Illuminate\Routing\Controller;
 use Illuminate\Support\Facades\Auth;
 use Modules\Payment\App\Contracts\PaymentServiceInterface;
+use Modules\Payment\App\Http\Requests\PaymentIndexRequest;
 use Modules\Payment\App\Http\Resources\Admin\Payment\PaymentCollection;
 use Modules\Payment\App\Http\Resources\Admin\Payment\PaymentDetailResource;
 
@@ -36,7 +36,7 @@ class PaymentController extends Controller
      * `order` and `currency` are eager-loaded so every row can name its order
      * and currency without N+1 lookups.
      */
-    public function index(Request $request): JsonResponse
+    public function index(PaymentIndexRequest $request): JsonResponse
     {
         $paginator = $this->paymentService->listPaymentsGlobal(
             $request->query(),

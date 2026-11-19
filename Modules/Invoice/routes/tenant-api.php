@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use Illuminate\Support\Facades\Route;
+use Modules\Invoice\App\Http\Controllers\InvoiceSequenceController;
 use Modules\Invoice\App\Http\Controllers\Tenant\CreditNoteController;
 use Modules\Invoice\App\Http\Controllers\Tenant\InvoiceController;
 use Modules\Invoice\App\Http\Controllers\Tenant\InvoiceSettingsController;
@@ -41,4 +42,11 @@ Route::prefix('v1')->name('tenant-api.')->middleware('auth:tenant-api')->group(f
 
     Route::get('invoice-settings', [InvoiceSettingsController::class, 'show'])->name('invoice-settings.show');
     Route::put('invoice-settings', [InvoiceSettingsController::class, 'update'])->name('invoice-settings.update');
+
+    Route::prefix('invoice-sequences')->name('invoice-sequences.')->middleware('tenantPermission:invoice-sequences.show')->group(function (): void {
+        Route::get('integrity', [InvoiceSequenceController::class, 'integrity'])->name('integrity');
+        Route::get('exceptions', [InvoiceSequenceController::class, 'exceptions'])->name('exceptions');
+        Route::get('documents/{documentType}/{document}', [InvoiceSequenceController::class, 'document'])
+            ->whereIn('documentType', ['invoice', 'credit_note'])->whereNumber('document')->name('documents.show');
+    });
 });

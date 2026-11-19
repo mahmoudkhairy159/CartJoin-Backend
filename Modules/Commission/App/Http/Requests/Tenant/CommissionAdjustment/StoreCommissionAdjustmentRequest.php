@@ -19,13 +19,14 @@ class StoreCommissionAdjustmentRequest extends BaseFormRequest
 
         return [
             'vendor_id' => ['required', 'integer', 'min:1'],
-            'currency_id' => ['required', 'integer', 'min:1'],
+            'currency_id' => ['required', 'integer', 'min:1', Rule::exists('currencies', 'id')],
             'amount' => ['required', 'string', 'regex:'.$moneyRegex, 'not_in:0,0.00,-0.00'],
             'type' => ['required', 'integer', Rule::in($allowedTypes)],
             'reason' => ['nullable', 'string', 'max:2000'],
             'order_id' => ['nullable', 'integer', 'min:1'],
             'order_item_id' => ['nullable', 'integer', 'min:1'],
             'order_item_commission_id' => ['nullable', 'integer', 'min:1'],
+            'idempotency_key' => ['required', 'string', 'max:64'],
             'metadata' => ['nullable', 'array'],
         ];
     }
@@ -33,6 +34,10 @@ class StoreCommissionAdjustmentRequest extends BaseFormRequest
     public function withValidator($validator): void
     {
         $validator->after(function ($validator): void {
+            if ($this->has('metadata.idempotency_key')) {
+                $validator->errors()->add('metadata.idempotency_key', __('validation.prohibited', ['attribute' => 'metadata.idempotency_key']));
+            }
+
             $type = (int) $this->input('type');
             $requiresReason = in_array($type, [
                 CommissionAdjustmentType::CORRECTION->value,

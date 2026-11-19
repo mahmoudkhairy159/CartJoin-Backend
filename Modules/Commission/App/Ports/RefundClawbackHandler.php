@@ -12,14 +12,10 @@ use Modules\Refund\App\Models\Refund;
  * Bound to the container key 'commission.refund-clawback' — the exact key
  * RefundService::attemptCommissionClawback() resolves (research.md R3).
  *
- * RefundService calls handle(Refund) inside the refund's own DB transaction
- * (markSucceeded/settle), so we open NO outer transaction here. Each line
- * reversal runs in its own nested transaction (DB::transaction supports
- * savepoints).
- *
- * Events are dispatched via ::dispatch(), which (because the listener is
- * ShouldQueue with $afterCommit) are deferred until the outer refund
- * transaction commits.
+ * Refund's durable consumer can publish after settlement commits. Availability
+ * and statement close can also replay proved succeeded lines. The action owns
+ * the tenant posting lock, commits the fee changes together and dispatches
+ * their events after commit.
  */
 final class RefundClawbackHandler implements CommissionClawbackPortInterface
 {

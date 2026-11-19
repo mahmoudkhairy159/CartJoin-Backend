@@ -8,7 +8,6 @@ use App\Contracts\Tenancy\TenantContextInterface;
 use App\Exceptions\Tenancy\TenantContextMissing;
 use App\Traits\ApiResponseTrait;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Http\Request;
 use Illuminate\Routing\Controller;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Log;
@@ -16,6 +15,7 @@ use Illuminate\Support\Facades\Storage;
 use League\Flysystem\UnableToReadFile;
 use League\Flysystem\UnableToRetrieveMetadata;
 use Modules\Payment\App\Contracts\PaymentServiceInterface;
+use Modules\Payment\App\Http\Requests\PaymentIndexRequest;
 use Modules\Payment\App\Http\Requests\Tenant\Payment\ApproveManualCaptureRequest;
 use Modules\Payment\App\Http\Requests\Tenant\Payment\RejectManualCaptureRequest;
 use Modules\Payment\App\Http\Resources\Admin\Payment\PaymentCollection;
@@ -58,7 +58,7 @@ class PaymentController extends Controller
     /**
      * Display a listing of the tenant's payments.
      */
-    public function index(Request $request): JsonResponse
+    public function index(PaymentIndexRequest $request): JsonResponse
     {
         $paginator = $this->paymentService->listPayments(
             $this->resolvedTenantId(),

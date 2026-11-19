@@ -649,7 +649,7 @@ class ReturnService implements ReturnServiceInterface
         return DB::transaction(function () use ($return): ReturnRequest {
             $locked = $this->lockReturn($return);
             $statuses = $locked->refunds()->where('refunds.tenant_id', $locked->tenant_id)
-                ->where('refunds.order_id', $locked->order_id)->get(['refunds.status'])->pluck('status');
+                ->where('refunds.order_id', $locked->order_id)->effectiveLegs()->get(['refunds.status'])->pluck('status');
             $settled = $statuses->isNotEmpty() && $statuses->every(fn ($status) => $status === RefundStatus::SUCCEEDED);
             $progress = match (true) {
                 $settled => ReturnRefundProgress::SETTLED,
@@ -670,6 +670,26 @@ class ReturnService implements ReturnServiceInterface
 
             return $updated;
         }, 3);
+    }
+
+    public function canRecoverRefund(int $tenantId, int $orderId, int $returnId): bool
+    {
+        return $this->recoverableRefundSource($tenantId, $orderId, $returnId)
+            ->where('refund_method', ReturnRefundMethod::ORIGINAL_PAYMENT->value)->exists();
+    }
+
+    public function requestRefundRecheck(int $tenantId, int $orderId, int $returnId): void
+    {
+        $this->recoverableRefundSource($tenantId, $orderId, $returnId)->update(['refund_next_attempt_at' => now()]);
+    }
+
+    private function recoverableRefundSource(int $tenantId, int $orderId, int $returnId): \Illuminate\Database\Eloquent\Builder
+    {
+        return ReturnRequest::query()->where('tenant_id', $tenantId)->where('order_id', $orderId)
+            ->whereKey($returnId)->whereNotNull('refund_method')->whereIn('status', [
+                ReturnStatus::RECEIVED->value,
+                ReturnStatus::RESTOCKED->value,
+            ]);
     }
 
     private function initiateRefundIfNeeded(ReturnRequest $return): void

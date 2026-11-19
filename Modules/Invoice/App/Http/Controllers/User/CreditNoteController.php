@@ -12,6 +12,7 @@ use Illuminate\Http\Request;
 use Illuminate\Routing\Controller;
 use Illuminate\Support\Facades\Auth;
 use Modules\Invoice\App\Contracts\CreditNoteServiceInterface;
+use Modules\Invoice\App\Http\Resources\User\CreditNote\BaseCreditNoteResource;
 use Modules\Invoice\App\Http\Resources\User\CreditNote\CreditNoteCollection;
 
 class CreditNoteController extends Controller
@@ -58,5 +59,12 @@ class CreditNoteController extends Controller
             new CreditNoteCollection($paginator),
             __('invoice::app.credit-notes.list-retrieved'),
         );
+    }
+
+    public function show(int $creditNote): JsonResponse
+    {
+        $note = $this->creditNoteService->findForUser($this->resolvedUserId(), $this->resolvedTenantId(), $creditNote);
+
+        return $this->successResponse(new BaseCreditNoteResource($note), __('invoice::app.credit-notes.retrieved'));
     }
 }

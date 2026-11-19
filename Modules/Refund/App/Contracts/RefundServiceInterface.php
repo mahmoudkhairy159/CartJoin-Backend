@@ -94,9 +94,9 @@ interface RefundServiceInterface
     public function markFailed(Refund $refund, ?string $failureReason = null, ?object $actor = null): Refund;
 
     /**
-     * Pending (online) refund for a payment, optionally matched by gateway reference.
+     * The single pending refund whose gateway reference matches within the tenant and payment.
      */
-    public function findPendingByPayment(int $paymentId, ?string $providerRefundId = null): ?Refund;
+    public function findPendingByPayment(int $tenantId, int $paymentId, string $providerRefundId): ?Refund;
 
     public function validateAmount(Order $order, string $amount): void;
 

@@ -6,6 +6,7 @@ use Illuminate\Support\Facades\Route;
 use Modules\Invoice\App\Http\Controllers\User\CheckoutController;
 use Modules\Invoice\App\Http\Controllers\User\CreditNoteController;
 use Modules\Invoice\App\Http\Controllers\User\InvoiceController;
+use Modules\Order\App\Http\Controllers\Api\BuyerOrderChangeRequestController;
 
 /*
 |--------------------------------------------------------------------------
@@ -32,11 +33,16 @@ Route::prefix('v1')->name('user-api.')->middleware('auth:user-api')->group(funct
     Route::get('invoices', [InvoiceController::class, 'index'])->name('invoices.index');
     Route::get('invoices/{invoice}', [InvoiceController::class, 'show'])->whereNumber('invoice')->name('invoices.show');
     Route::get('invoices/{invoice}/pdf', [InvoiceController::class, 'pdf'])->whereNumber('invoice')->name('invoices.pdf');
-    // 079-multi-vendor-checkout: cancels one child order without affecting
-    // siblings — the buyer's only order-level write, since there is no
-    // direct Order endpoint on this guard (REQ-079-008).
+    // Cancels one owned child order as the existing whole-order operation.
     Route::post('invoices/{invoice}/orders/{order}/cancel', [InvoiceController::class, 'cancelOrder'])
         ->whereNumber('invoice')->whereNumber('order')->name('invoices.orders.cancel');
 
+    Route::get('invoices/{invoice}/orders/{order}/change-requests', [BuyerOrderChangeRequestController::class, 'index'])
+        ->whereNumber(['invoice', 'order'])->name('invoices.orders.change-requests.index');
+    Route::post('invoices/{invoice}/orders/{order}/change-requests', [BuyerOrderChangeRequestController::class, 'store'])
+        ->whereNumber(['invoice', 'order'])->name('invoices.orders.change-requests.store');
+    Route::get('order-change-requests', [BuyerOrderChangeRequestController::class, 'history'])->name('order-change-requests.index');
+
     Route::get('credit-notes', [CreditNoteController::class, 'index'])->name('credit-notes.index');
+    Route::get('credit-notes/{creditNote}', [CreditNoteController::class, 'show'])->whereNumber('creditNote')->name('credit-notes.show');
 });

@@ -12,11 +12,12 @@ use Modules\Order\App\Enums\OrderStatusCode;
 use Modules\Order\App\Enums\ShippingStatusCode;
 use Modules\Order\App\Models\Order;
 use Modules\Payment\App\Models\Payment;
+use Modules\Payment\App\Repositories\Queries\OrderPaymentQuery;
 use Modules\Tenant\App\Models\Tenant;
 
 class PaymentRepository extends CustomBaseRepository
 {
-    public function latestForFulfillment(Order $order): ?Payment
+    public function latestForFulfillment(Order $order, bool $lock = true): ?Payment
     {
         return Payment::query()->where('tenant_id', $order->tenant_id)
             ->where(function ($query) use ($order): void {
@@ -24,7 +25,7 @@ class PaymentRepository extends CustomBaseRepository
                 if ($order->invoice_id !== null) {
                     $query->orWhere(fn ($invoice) => $invoice->where('invoice_id', $order->invoice_id)->whereNull('order_id'));
                 }
-            })->orderByDesc('id')->lockForUpdate()->first();
+            })->orderByDesc('id')->when($lock, fn ($query) => $query->lockForUpdate())->first();
     }
 
     /** Exact remaining external tender basis; Loyalty is already included in grand_total. */
@@ -78,10 +79,13 @@ class PaymentRepository extends CustomBaseRepository
 
     public function list(int $tenantId, array $filters = [], int $perPage = 15): LengthAwarePaginator
     {
-        return Payment::where('tenant_id', $tenantId)
-            ->filter($filters)
-            ->latest()
-            ->paginate($perPage);
+        $query = Payment::where('tenant_id', $tenantId)->filter($filters);
+
+        if ($this->selectOrderAmount($query, $filters)) {
+            $query->with(['invoice:id,invoice_number,grand_total', 'currency:id,code,symbol', 'currency.translations']);
+        }
+
+        return $query->latest()->orderByDesc('payments.id')->paginate($perPage);
     }
 
     public function findById(int $id, int $tenantId): Payment
@@ -146,16 +150,30 @@ class PaymentRepository extends CustomBaseRepository
         // `currency.name`, which is an Astrotomic TRANSLATED attribute — there
         // is no `currencies.name` column, so without the translations the field
         // was always null on the wire (and the admin UI fell back to an id).
-        return Payment::query()
+        $query = Payment::query()
             ->with([
                 'order:id,order_number,user_id',
-                'invoice:id,invoice_number',
+                'invoice:id,invoice_number,grand_total',
                 'currency:id,code,symbol',
                 'currency.translations',
             ])
-            ->filter($filters)
-            ->latest()
-            ->paginate($perPage);
+            ->filter($filters);
+
+        $this->selectOrderAmount($query, $filters);
+
+        return $query->latest()->orderByDesc('payments.id')->paginate($perPage);
+    }
+
+    private function selectOrderAmount(Builder $query, array $filters): bool
+    {
+        $orderId = filter_var($filters['orderId'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+        if ($orderId === false) {
+            return false;
+        }
+
+        OrderPaymentQuery::selectAmount($query, $orderId);
+
+        return true;
     }
 
     public function create(array $data): Payment
@@ -206,6 +224,7 @@ class PaymentRepository extends CustomBaseRepository
             ->where(fn (Builder $query) => $this->scopeOwnedByUser($query, $userId))
             ->filter($filters)
             ->latest()
+            ->orderByDesc('payments.id')
             ->paginate($perPage);
     }
 

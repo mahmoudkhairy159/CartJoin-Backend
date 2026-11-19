@@ -19,10 +19,12 @@ class SettlementLineRepository extends CustomBaseRepository implements Settlemen
             ->where('source_id', $settlementId)->where('settlement_id', '!=', $settlementId)->exists();
     }
 
-    public function listForSettlement(int $tenantId, int $settlementId, array $filters = [], int $perPage = 15): LengthAwarePaginator
+    public function listForSettlement(int $tenantId, int $vendorId, int $currencyId, int $settlementId, array $filters = [], int $perPage = 15): LengthAwarePaginator
     {
         return SettlementLine::query()
             ->where('tenant_id', $tenantId)
+            ->where('vendor_id', $vendorId)
+            ->where('currency_id', $currencyId)
             ->where('settlement_id', $settlementId)
             ->filter(array_intersect_key($filters, array_flip(['lineType', 'search'])))
             ->with('currency')
@@ -59,6 +61,20 @@ class SettlementLineRepository extends CustomBaseRepository implements Settlemen
         return SettlementLine::where('tenant_id', $tenantId)
             ->where('source_event_key', $sourceEventKey)
             ->exists();
+    }
+
+    /** @return array<string, SettlementLine> */
+    public function acceptedSources(int $tenantId, array $sourceKeys): array
+    {
+        $accepted = [];
+        foreach (array_chunk(array_unique($sourceKeys), 500) as $keys) {
+            foreach (SettlementLine::query()->where('tenant_id', $tenantId)->whereIn('source_event_key', $keys)
+                ->get(['source_event_key', 'source_type', 'source_id', 'vendor_id', 'currency_id', 'amount']) as $line) {
+                $accepted[$line->source_event_key] = $line;
+            }
+        }
+
+        return $accepted;
     }
 
     public function findCarryForwardForConsumption(int $tenantId, int $vendorId, int $currencyId, ?int $beforePeriodEnd = null): ?SettlementLine

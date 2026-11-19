@@ -20,12 +20,11 @@ use Modules\SettlementPayout\App\DTOs\SettlementGenerationData;
 use Modules\SettlementPayout\App\Http\Requests\Tenant\Settlement\AdjustSettlementRequest;
 use Modules\SettlementPayout\App\Http\Requests\Tenant\Settlement\ApproveSettlementRequest;
 use Modules\SettlementPayout\App\Http\Requests\Tenant\Settlement\DisputeSettlementRequest;
-use Modules\SettlementPayout\App\Http\Requests\Tenant\Settlement\ExportSettlementRequest;
 use Modules\SettlementPayout\App\Http\Requests\Tenant\Settlement\GenerateSettlementRequest;
 use Modules\SettlementPayout\App\Http\Resources\Tenant\Payout\PayoutResource;
 use Modules\SettlementPayout\App\Http\Resources\Tenant\Settlement\SettlementCollection;
+use Modules\SettlementPayout\App\Http\Resources\Admin\Settlement\SettlementLineCollection;
 use Modules\SettlementPayout\App\Http\Resources\Tenant\Settlement\SettlementResource;
-use Modules\SettlementPayout\App\Jobs\ExportSettlementStatementJob;
 
 class SettlementController extends Controller
 {
@@ -38,13 +37,12 @@ class SettlementController extends Controller
     ) {
         Auth::setDefaultDriver('tenant-api');
         $this->middleware('auth:tenant-api');
-        $this->middleware('tenantPermission:settlements.show')->only(['index', 'show']);
+        $this->middleware('tenantPermission:settlements.show')->only(['index', 'show', 'lines']);
         $this->middleware('tenantPermission:settlements.create')->only(['generate']);
         $this->middleware('tenantPermission:settlements.approve')->only(['approve']);
         $this->middleware('tenantPermission:settlements.dispute')->only(['dispute']);
         $this->middleware('tenantPermission:settlements.resolve-dispute')->only(['resolveDispute']);
         $this->middleware('tenantPermission:settlements.adjust')->only(['adjust']);
-        $this->middleware('tenantPermission:settlements.export')->only(['export']);
     }
 
     protected function resolvedTenantId(): int
@@ -178,52 +176,34 @@ class SettlementController extends Controller
 
     public function adjust(int $settlement, AdjustSettlementRequest $request): JsonResponse
     {
-        // The adjustment itself is vendor/currency-scoped, not settlement-scoped
-        // — a late correction never rewrites a closed statement, it lands in a
-        // future period (BR-SP-005). The path parameter still identifies which
-        // statement the finance admin was reviewing when they made the call, so
-        // it must resolve within the tenant's own scope like every other
-        // settlement resource — otherwise a settlement id belonging to another
-        // tenant could be supplied here with no isolation check at all.
-        $found = $this->service->findSettlement($this->resolvedTenantId(), $settlement);
-        if (! $found) {
-            abort(404, __('settlementpayout::app.errors.settlement-not-found'));
-        }
-
         $user = Auth::guard('tenant-api')->user();
+        $data = $request->validated();
 
         $adjustment = $this->service->adjust(
-            $this->resolvedTenantId(),
-            (int) $request->validated('vendor_id'),
-            (int) $request->validated('currency_id'),
-            $request->validated('amount'),
-            $request->validated('reason'),
-            $user?->id,
-            $user ? get_class($user) : null,
+            tenantId: $this->resolvedTenantId(),
+            settlementId: $settlement,
+            amount: $data['amount'],
+            reason: $data['reason'],
+            idempotencyKey: $data['idempotency_key'],
+            actorId: $user?->id,
+            actorType: $user ? get_class($user) : null,
+            vendorId: isset($data['vendor_id']) ? (int) $data['vendor_id'] : null,
+            currencyId: isset($data['currency_id']) ? (int) $data['currency_id'] : null,
         );
 
         return $this->successResponse(
-            ['adjustment_id' => $adjustment?->id],
-            __('settlementpayout::app.settlements.adjusted'),
-            201,
+            ['adjustment_id' => $adjustment->id],
+            __($adjustment->wasRecentlyCreated ? 'settlementpayout::app.settlements.adjusted' : 'commission::app.adjustments.already-recorded'),
+            $adjustment->wasRecentlyCreated ? 201 : 200,
         );
     }
 
-    public function export(ExportSettlementRequest $request): JsonResponse
+    public function lines(Request $request, int $settlement): JsonResponse
     {
-        $validated = $request->validated();
-
-        $user = Auth::guard('tenant-api')->user();
-        ExportSettlementStatementJob::dispatch(
-            $this->resolvedTenantId(),
-            (int) $validated['vendor_id'],
-            (int) $validated['currency_id'],
-            $validated['from'],
-            $validated['to'],
-            $user?->id,
-            $user ? get_class($user) : null,
+        return $this->successResponse(
+            new SettlementLineCollection($this->service->listSettlementLines($this->resolvedTenantId(), $settlement,
+                $request->query(), (int) $request->query('per_page', 15))),
+            __('settlementpayout::app.settlements.lines-retrieved'),
         );
-
-        return $this->messageResponse(__('settlementpayout::app.settlements.export-queued'), true, 202);
     }
 }

@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Modules\Commission\App\Resolvers;
 
+use Carbon\CarbonImmutable;
+use DateTimeInterface;
 use Illuminate\Container\Container;
 use Illuminate\Contracts\Container\BindingResolutionException;
 use Modules\Commission\App\DTOs\ResolvedRate;
@@ -25,6 +27,7 @@ use Modules\Vendor\App\Models\TenantVendor;
  *
  *   1. Highest priority active rule
  *   2. On priority tie, most specific scope: product > category > vendor > tenant-wide
+ *      then an exact currency before an unscoped rule
  *   3. tenant_vendors.commission_percentage (approved contracts)
  *   4. Platform default (default_commission_percentage setting)
  *   5. Config fallback
@@ -47,12 +50,20 @@ final class CommissionRuleResolver
         private readonly Container $container,
     ) {}
 
-    public function resolve(int $tenantId, int $vendorId, ?int $productId = null, ?int $categoryId = null): ResolvedRate
-    {
+    public function resolve(
+        int $tenantId,
+        int $vendorId,
+        ?int $productId = null,
+        ?int $categoryId = null,
+        ?int $currencyId = null,
+        ?DateTimeInterface $asOf = null,
+    ): ResolvedRate {
         $trace = [];
+        $instant = CarbonImmutable::instance($asOf ?? now())->utc();
+        $resolvedAt = $instant->toIso8601String();
 
         // ---- Tier 1: explicit active rules for this tenant --------------
-        $candidates = $this->ruleRepository->activeCandidates($tenantId, $vendorId, $productId, $categoryId);
+        $candidates = $this->ruleRepository->activeCandidates($tenantId, $vendorId, $productId, $categoryId, $currencyId, $instant);
 
         if ($candidates->isNotEmpty()) {
             $winner = $this->pickWinner($candidates, $trace);
@@ -69,6 +80,12 @@ final class CommissionRuleResolver
                     priority: $winner->priority,
                     specificity: self::SPECIFICITY[$scope->value] ?? 1,
                     trace: $trace,
+                    currencyId: $winner->currency_id === null ? null : (int) $winner->currency_id,
+                    fixedAmount: $winner->fixed_amount,
+                    minimumAmount: $winner->minimum_amount,
+                    effectiveFrom: ($winner->effective_from ?? $winner->created_at)?->toIso8601String(),
+                    effectiveUntil: $winner->effective_until?->toIso8601String(),
+                    asOf: $resolvedAt,
                 );
             }
         } else {
@@ -97,6 +114,7 @@ final class CommissionRuleResolver
                 priority: 0,
                 specificity: 0,
                 trace: $trace,
+                asOf: $resolvedAt,
             );
         }
 
@@ -113,6 +131,7 @@ final class CommissionRuleResolver
                 priority: 0,
                 specificity: 0,
                 trace: $trace,
+                asOf: $resolvedAt,
             );
         }
 
@@ -140,19 +159,19 @@ final class CommissionRuleResolver
             priority: 0,
             specificity: 0,
             trace: $trace,
+            asOf: $resolvedAt,
         );
     }
 
     /**
-     * Apply the priority-then-specificity ordering and detect ambiguity.
+     * Apply priority, scope specificity and currency specificity.
      *
      * @param  Collection<int, CommissionRule>  $candidates
      */
     private function pickWinner($candidates, array &$trace): ?CommissionRule
     {
-        // Sort: priority desc, then specificity desc (specificity derived).
         $sorted = $candidates->sortByDesc(function (CommissionRule $rule): array {
-            return [$rule->priority, $this->specificityOf($rule)];
+            return [$rule->priority, $this->specificityOf($rule), $rule->currency_id !== null];
         })->values();
 
         $winner = $sorted->first();
@@ -162,11 +181,12 @@ final class CommissionRuleResolver
 
         $winnerSpecificity = $this->specificityOf($winner);
 
-        // Detect ambiguity: any other rule with the SAME priority AND specificity.
+        // At this point a scoped candidate can only match the requested currency.
         $twins = $sorted->filter(function (CommissionRule $rule) use ($winner, $winnerSpecificity): bool {
             return $rule->id !== $winner->id
                 && $rule->priority === $winner->priority
-                && $this->specificityOf($rule) === $winnerSpecificity;
+                && $this->specificityOf($rule) === $winnerSpecificity
+                && $rule->currency_id === $winner->currency_id;
         });
 
         if ($twins->isNotEmpty()) {

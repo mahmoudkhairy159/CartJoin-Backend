@@ -210,7 +210,10 @@ final class DiscoveryService implements DiscoveryServiceInterface
                 'origin' => $this->approvedPurchaseOrigin($tenantId),
             ];
             $data[] = ['reference' => $row->order_number, 'store' => $store['name'],
-                ...($store['origin'] !== null ? ['storefront_origin' => $store['origin']] : []),
+                ...($store['origin'] !== null ? [
+                    'storefront_origin' => $store['origin'],
+                    'invoice_id' => $row->owned_invoice_id === null ? null : (int) $row->owned_invoice_id,
+                ] : []),
                 'status' => OrderStatusCode::tryFrom((int) $row->status)?->name,
                 'payment_status' => PaymentStatusCode::tryFrom((int) $row->payment_status)?->name,
                 'shipping_status' => ShippingStatusCode::tryFrom((int) $row->shipping_status)?->name,

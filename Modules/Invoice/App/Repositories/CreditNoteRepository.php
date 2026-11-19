@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Modules\Invoice\App\Repositories;
 
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use Illuminate\Database\Eloquent\Builder;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
 use Modules\Invoice\App\Models\CreditNote;
 
@@ -41,16 +42,16 @@ class CreditNoteRepository extends CustomBaseRepository
 
     public function create(array $data): CreditNote
     {
-        return parent::createOne($data);
+        return CreditNote::create($data);
     }
 
     /**
      * Idempotency lookup for CreditNoteService::issueForRefund() —
      * `credit_notes.refund_id` is unique, so at most one row can exist.
      */
-    public function findByRefundId(int $refundId): ?CreditNote
+    public function findByRefundId(int $tenantId, int $refundId): ?CreditNote
     {
-        return CreditNote::where('refund_id', $refundId)->first();
+        return CreditNote::where('tenant_id', $tenantId)->where('refund_id', $refundId)->lockForUpdate()->first();
     }
 
     /**
@@ -58,11 +59,21 @@ class CreditNoteRepository extends CustomBaseRepository
      */
     public function listForUser(int $userId, int $tenantId, array $filters = [], int $perPage = 15): LengthAwarePaginator
     {
-        return CreditNote::where('tenant_id', $tenantId)
-            ->whereHas('invoice', fn ($q) => $q->where('user_id', $userId)->where('tenant_id', $tenantId))
-            ->with('invoice.currency')
+        return $this->forUser($userId, $tenantId)
             ->filter($filters)
-            ->latest()
+            ->latest()->orderByDesc('id')
             ->paginate($perPage);
+    }
+
+    public function findForUser(int $userId, int $tenantId, int $creditNoteId): CreditNote
+    {
+        return $this->forUser($userId, $tenantId)->findOrFail($creditNoteId);
+    }
+
+    private function forUser(int $userId, int $tenantId): Builder
+    {
+        return CreditNote::where('tenant_id', $tenantId)
+            ->whereHas('invoice', fn (Builder $invoice) => $invoice->where('user_id', $userId)->where('tenant_id', $tenantId))
+            ->with('invoice.currency');
     }
 }

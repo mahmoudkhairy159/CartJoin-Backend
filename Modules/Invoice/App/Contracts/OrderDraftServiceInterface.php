@@ -14,6 +14,8 @@ interface OrderDraftServiceInterface
 
     public function revoke(int $tenantId, string $id): array;
 
+    public function deliverReminder(int $tenantId, int $reminderId): void;
+
     public function showForBuyer(int $tenantId, int $buyerId, string $id): array;
 
     public function quoteForBuyer(int $tenantId, int $buyerId, string $id, array $input): array;

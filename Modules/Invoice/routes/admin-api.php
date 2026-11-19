@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 use Illuminate\Support\Facades\Route;
 use Modules\Invoice\App\Http\Controllers\Admin\InvoiceController;
-use Modules\Invoice\App\Http\Controllers\Admin\InvoiceSequenceController;
+use Modules\Invoice\App\Http\Controllers\InvoiceSequenceController;
 
 /*
 |--------------------------------------------------------------------------
@@ -20,5 +20,10 @@ Route::prefix('v1')->name('admin-api.')->middleware('auth:admin-api')->group(fun
     Route::get('invoices', [InvoiceController::class, 'index'])->name('invoices.index');
     Route::get('invoices/{invoice}', [InvoiceController::class, 'show'])->whereNumber('invoice')->name('invoices.show');
 
-    Route::get('invoice-sequences/integrity', [InvoiceSequenceController::class, 'integrity'])->name('invoice-sequences.integrity');
+    Route::prefix('invoice-sequences')->name('invoice-sequences.')->middleware('permission:invoices.export')->group(function (): void {
+        Route::get('integrity', [InvoiceSequenceController::class, 'integrity'])->name('integrity');
+        Route::get('exceptions', [InvoiceSequenceController::class, 'exceptions'])->name('exceptions');
+        Route::get('documents/{documentType}/{document}', [InvoiceSequenceController::class, 'document'])
+            ->whereIn('documentType', ['invoice', 'credit_note'])->whereNumber('document')->name('documents.show');
+    });
 });

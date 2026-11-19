@@ -4,16 +4,18 @@ declare(strict_types=1);
 
 namespace Modules\Invoice\App\Repositories;
 
+use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\DB;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
 use Modules\Cart\App\Models\Cart;
 use Modules\Cart\App\Models\CartItem;
+use Modules\Invoice\App\Exceptions\CheckoutValidationException;
 use Modules\Invoice\App\Models\OrderDraft;
+use Modules\Invoice\App\Models\OrderDraftReminder;
 use Modules\Product\App\Models\ProductVariant;
 use Modules\User\App\Models\User;
-use Modules\Invoice\App\Exceptions\CheckoutValidationException;
 
 final class OrderDraftRepository extends CustomBaseRepository
 {
@@ -35,22 +37,66 @@ final class OrderDraftRepository extends CustomBaseRepository
 
     public function recentConversion(int $tenantId): array
     {
+        $now = now();
         $counts = DB::table('order_drafts as draft')
             ->leftJoin('invoices as invoice', fn ($join) => $join->on('invoice.id', '=', 'draft.invoice_id')
                 ->on('invoice.tenant_id', '=', 'draft.tenant_id'))
-            ->where('draft.tenant_id', $tenantId)->where('draft.created_at', '>=', now()->subDays(30))
-            ->selectRaw('COUNT(*) as created, COUNT(draft.placed_at) as placed, COUNT(invoice.paid_at) as paid')->first();
+            ->leftJoin('order_draft_reminders as reminder', fn ($join) => $join->on('reminder.order_draft_id', '=', 'draft.id')
+                ->on('reminder.tenant_id', '=', 'draft.tenant_id'))
+            ->where('draft.tenant_id', $tenantId)->whereBetween('draft.created_at', [$now->copy()->subDays(30), $now])
+            ->selectRaw('COUNT(*) as created, COUNT(draft.placed_at) as placed, COUNT(invoice.paid_at) as paid, '
+                .'COUNT(reminder.id) as reminders_requested, COUNT(reminder.sent_at) as reminders_sent, '
+                .'COUNT(reminder.suppressed_at) as reminders_suppressed')->first();
 
-        return ['created' => (int) $counts->created, 'placed' => (int) $counts->placed, 'paid' => (int) $counts->paid];
+        return array_map('intval', (array) $counts);
     }
 
     public function buyer(int $tenantId, int $buyerId): User
     {
-        return User::query()->whereKey($buyerId)->where('is_guest', 0)->where('is_active', 1)
-            ->where('blocked', 0)->whereNull('deleted_by_user_at')
-            ->whereHas('tenantCustomers', fn (Builder $query) => $query->where('tenant_customers.tenant_id', $tenantId)
-                ->where('tenant_customers.is_active', 1)->where('tenant_customers.blocked', 0))
-            ->firstOrFail();
+        return $this->eligibleBuyer($tenantId, $buyerId)->firstOrFail();
+    }
+
+    public function buyerForReminder(int $tenantId, int $buyerId): ?User
+    {
+        return $this->eligibleBuyer($tenantId, $buyerId)->lockForUpdate()->first();
+    }
+
+    private function eligibleBuyer(int $tenantId, int $buyerId): Builder
+    {
+        return User::query()->whereKey($buyerId)->where('users.is_guest', 0)->where('users.is_active', 1)
+            ->where('users.blocked', 0)->whereNull('users.deleted_by_user_at')
+            ->join('tenant_customers', 'tenant_customers.user_id', '=', 'users.id')
+            ->where('tenant_customers.tenant_id', $tenantId)->where('tenant_customers.is_active', 1)
+            ->where('tenant_customers.blocked', 0)->select('users.*');
+    }
+
+    public function scheduleReminder(OrderDraft $draft): OrderDraftReminder
+    {
+        return $draft->reminder()->create([
+            'tenant_id' => $draft->tenant_id,
+            'scheduled_for' => $draft->expires_at->subHours(6),
+        ]);
+    }
+
+    public function pendingReminders(int $tenantId): Builder
+    {
+        return OrderDraftReminder::query()->where('tenant_id', $tenantId)->whereNull('sent_at')->whereNull('suppressed_at');
+    }
+
+    public function suppressReminder(OrderDraft $draft, CarbonInterface $time): void
+    {
+        $this->pendingReminders((int) $draft->tenant_id)->where('order_draft_id', $draft->id)
+            ->update(['suppressed_at' => $time]);
+    }
+
+    public function eachDueReminder(callable $dispatch): void
+    {
+        DB::table('order_draft_reminders')->whereNull('sent_at')->whereNull('suppressed_at')
+            ->where('scheduled_for', '<=', now())->select(['id', 'tenant_id'])->chunkById(100, function ($reminders) use ($dispatch): void {
+                foreach ($reminders as $reminder) {
+                    $dispatch((int) $reminder->tenant_id, (int) $reminder->id);
+                }
+            });
     }
 
     public function asCart(OrderDraft $draft): Cart

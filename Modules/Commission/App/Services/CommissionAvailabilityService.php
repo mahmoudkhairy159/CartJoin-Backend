@@ -54,13 +54,15 @@ final readonly class CommissionAvailabilityService implements CommissionAvailabi
         }
 
         return DB::transaction(function () use ($tenantId, $orderId, $order, $funding): int {
-            $items = array_map(fn ($row) => (int) $row->order_item_id, array_filter($this->repository->pendingForOrder($tenantId, $orderId),
-                fn ($row) => (int) $row->vendor_id === $order['vendor_id'] && ! $this->couponFundingNeedsReview($row)));
-            foreach (array_chunk(array_values(array_unique($items)), 200) as $chunk) {
+            $this->repository->lockTenantForPosting($tenantId);
+            $pending = array_filter($this->repository->pendingForOrder($tenantId, $orderId),
+                fn ($row) => (int) $row->vendor_id === $order['vendor_id'] && ! $this->couponFundingNeedsReview($row));
+            $items = array_map(fn ($row): int => (int) $row->order_item_id, $pending);
+            foreach (array_chunk($items, 200) as $chunk) {
                 $this->refunds->replayForOrderItems($tenantId, $chunk);
             }
 
-            return $this->repository->promote($tenantId, $orderId, $order['vendor_id'], CarbonImmutable::now('UTC')->format('Y-m-d H:i:s.u'),
+            return $this->repository->promote($tenantId, $orderId, $order['vendor_id'], array_column($pending, 'id'), CarbonImmutable::now('UTC')->format('Y-m-d H:i:s.u'),
                 CarbonImmutable::parse($funding['occurred_at'], 'UTC')->format('Y-m-d H:i:s.u'), CarbonImmutable::parse($funding['recorded_at'], 'UTC')->format('Y-m-d H:i:s.u'));
         });
     }

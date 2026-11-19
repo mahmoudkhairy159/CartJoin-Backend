@@ -11,8 +11,8 @@ use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
-use Modules\Order\App\Contracts\FulfillmentPaymentPolicyInterface;
 use Modules\Order\App\Contracts\EffectiveShippingAddressInterface;
+use Modules\Order\App\Contracts\FulfillmentPaymentPolicyInterface;
 use Modules\Order\App\Contracts\OrderAmendmentGuardInterface;
 use Modules\Order\App\Contracts\PhysicalHandoffReadInterface;
 use Modules\Order\App\Enums\OrderStatus;
@@ -23,11 +23,13 @@ use Modules\Shipping\App\DTOs\VerifiedCarrierObservation;
 use Modules\Shipping\App\Enums\PackingManifestState;
 use Modules\Shipping\App\Enums\ShipmentStatus;
 use Modules\Shipping\App\Models\Shipment;
-use Modules\ShippingProvider\App\Carriers\BostaClient;
+use Modules\ShippingProvider\App\Carriers\BostaTransportPolicy;
 use Modules\ShippingProvider\App\Contracts\BostaBookingServiceInterface;
+use Modules\ShippingProvider\App\Contracts\BostaTransportInterface;
 use Modules\ShippingProvider\App\Enums\BostaBookingStatus;
 use Modules\ShippingProvider\App\Jobs\ProcessBostaBooking;
 use Modules\ShippingProvider\App\Models\BostaBooking;
+use Modules\ShippingProvider\App\Models\TenantShippingProvider;
 use Modules\ShippingProvider\App\Repositories\BostaBookingRepository;
 use Modules\ShippingProvider\App\Repositories\ShipmentLabelRepository;
 use Modules\ShippingProvider\App\Repositories\ShippingWebhookRepository;
@@ -47,17 +49,22 @@ final readonly class BostaBookingService implements BostaBookingServiceInterface
         private PhysicalHandoffReadInterface $handoffs,
         private ShippingWebhookRepository $receipts,
         private CarrierObservationInterface $observations,
-        private BostaClient $client,
+        private BostaTransportInterface $client,
+        private BostaTransportPolicy $transport,
         private TenantContextInterface $context,
     ) {}
 
     public function request(int $tenantId, int $shipmentId, int $actorId, array $input): array
     {
-        abort_unless($this->enabled($tenantId), 404);
+        abort_unless($this->transport->allows($tenantId), 404);
         $binding = $this->bookings->binding($tenantId);
-        $this->credentials($tenantId, (int) $binding->id);
         $booking = DB::transaction(function () use ($tenantId, $shipmentId, $actorId, $input, $binding): BostaBooking {
-            $shipment = $this->labels->lockShipmentForWrite($tenantId, $shipmentId, (int) $binding->provider_id);
+            $providerId = (int) $binding->provider_id;
+            $this->receipts->lockTenant($tenantId);
+            $this->bookings->lockActiveProvider($providerId);
+            $shipment = $this->labels->lockShipmentForWrite($tenantId, $shipmentId, $providerId);
+            $binding = $this->bookings->binding($tenantId, (int) $binding->id, lock: true);
+            $this->credentialsFromBinding($binding);
             $existing = $this->bookings->booking($tenantId, $shipmentId, lock: true);
             if ($existing && $existing->status !== BostaBookingStatus::FAILED) {
                 abort_unless($existing->district_id === $input['district_id'] && $existing->parcel_size === $input['size'], 409);
@@ -72,7 +79,7 @@ final readonly class BostaBookingService implements BostaBookingServiceInterface
                 'provider_id' => $binding->provider_id, 'actor_id' => $actorId, 'reference' => (string) Str::uuid(),
                 'district_id' => $input['district_id'], 'parcel_size' => $input['size'], 'seal_fingerprint' => $fingerprint,
                 'cod_due' => $cod, 'status' => BostaBookingStatus::QUEUED,
-                'is_test' => $this->testMode(),
+                'is_test' => $this->transport->testMode(),
             ];
             $this->deliveryPayload($shipment, new BostaBooking($values), 1);
             if ($existing) {
@@ -95,16 +102,17 @@ final readonly class BostaBookingService implements BostaBookingServiceInterface
         $this->labels->findShipment($tenantId, $shipmentId);
         $booking = $this->bookings->booking($tenantId, $shipmentId);
 
-        return $booking ? $this->payload($booking) : ['available' => $this->enabled($tenantId), 'status' => null];
+        return $booking ? $this->payload($booking) : ['available' => $this->transport->allows($tenantId), 'status' => null];
     }
 
     public function recover(int $tenantId, int $shipmentId, string $trackingNumber): array
     {
         $booking = $this->bookings->booking($tenantId, $shipmentId);
         abort_unless($booking?->status === BostaBookingStatus::REVIEW, 404);
+        abort_unless($this->transport->allows($tenantId), 404);
         $this->assertMode($booking);
         $credentials = $this->credentials($tenantId, (int) $booking->binding_id);
-        $delivery = $this->client->delivery($credentials['api_key'], $trackingNumber);
+        $delivery = $this->client->delivery($tenantId, $booking->is_test, $credentials['api_key'], $trackingNumber);
         abort_unless(($delivery['businessReference'] ?? null) === $booking->reference, 409);
         $booking = $this->attach($booking, $delivery);
         $this->dispatch((int) $booking->id);
@@ -153,7 +161,7 @@ final readonly class BostaBookingService implements BostaBookingServiceInterface
 
                 return;
             }
-            if ($booking->status === BostaBookingStatus::QUEUED && $this->enabled($tenantId)) {
+            if ($booking->status === BostaBookingStatus::QUEUED && $this->transport->allows($tenantId, $booking->is_test)) {
                 $claimed = false;
                 try {
                     $payload = DB::transaction(function () use ($booking, $tenantId, $shipmentId): ?array {
@@ -178,7 +186,7 @@ final readonly class BostaBookingService implements BostaBookingServiceInterface
                     }
                     $claimed = true;
                     $credentials = $this->credentials($tenantId, (int) $booking->binding_id);
-                    $delivery = $this->client->createDelivery($credentials['api_key'], $payload, $booking->cod_due);
+                    $delivery = $this->client->createDelivery($tenantId, $booking->is_test, $credentials['api_key'], $payload, $booking->cod_due);
                     $booking = $this->attach($booking, $delivery);
                 } catch (Throwable $error) {
                     BostaBooking::query()->whereKey($booking->id)
@@ -189,7 +197,8 @@ final readonly class BostaBookingService implements BostaBookingServiceInterface
                     return;
                 }
             }
-            if ($booking->status === BostaBookingStatus::BOOKED && $booking->label_path === null) {
+            if ($booking->status === BostaBookingStatus::BOOKED && $booking->label_path === null
+                && $this->transport->allows($tenantId, $booking->is_test)) {
                 $this->generateWaybill($booking);
             }
         });
@@ -197,10 +206,9 @@ final readonly class BostaBookingService implements BostaBookingServiceInterface
 
     public function reconcile(): void
     {
-        foreach ($this->bookings->work()->orderBy('updated_at')->limit(50)->get() as $booking) {
-            if ($booking->status !== BostaBookingStatus::QUEUED || $this->enabled((int) $booking->tenant_id)) {
-                $this->dispatch((int) $booking->id);
-            }
+        $work = $this->bookings->work($this->transport->eligibleTenants(), $this->transport->testMode());
+        foreach ($work->orderBy('updated_at')->limit(50)->get() as $booking) {
+            $this->dispatch((int) $booking->id);
         }
     }
 
@@ -209,14 +217,15 @@ final readonly class BostaBookingService implements BostaBookingServiceInterface
         $booking = $this->bookings->byReference($payload['businessReference']);
         $tenant = Tenant::query()->findOrFail($booking->tenant_id);
         $this->context->run($tenant, Surface::BACKGROUND_WORK, Origin::UNIT_OF_WORK, function () use ($booking, $payload, $secret): void {
-            $this->assertMode($booking);
             $tenantId = (int) $booking->tenant_id;
+            abort_unless($this->transport->allows($tenantId), 404);
+            $this->assertMode($booking);
             $shipmentId = (int) $booking->shipment_id;
             $credentials = $this->credentials($tenantId, (int) $booking->binding_id);
             abort_unless(hash_equals($credentials['webhook_secret'], $secret), 401);
             abort_unless(in_array($booking->status, [BostaBookingStatus::BOOKED, BostaBookingStatus::CLOSED], true) && $payload['_id'] === $booking->delivery_id
                 && (string) $payload['trackingNumber'] === $booking->tracking_number, 409);
-            $current = $this->client->delivery($credentials['api_key'], $booking->tracking_number);
+            $current = $this->client->delivery($tenantId, $booking->is_test, $credentials['api_key'], $booking->tracking_number);
             $state = (int) $payload['state'];
             $eventAt = CarbonImmutable::createFromTimestampMs($payload['timeStamp'], 'UTC');
             abort_if($eventAt->isFuture(), 422);
@@ -242,31 +251,39 @@ final readonly class BostaBookingService implements BostaBookingServiceInterface
             $apiKey = $credentials['api_key'];
             DB::transaction(function () use ($tenantId, $shipmentId, $booking, $secret, $apiKey, $payload, $eventKey, $eventAt, $state, $status, $collected, $reported, $corroborated): void {
                 $this->receipts->lockTenant($tenantId);
-                $credentials = $this->credentials($tenantId, (int) $booking->binding_id);
-                abort_unless(hash_equals($credentials['webhook_secret'], $secret) && hash_equals($credentials['api_key'], $apiKey), 401);
+                abort_unless($this->transport->allows($tenantId), 404);
                 $shipment = $this->receipts->shipment($tenantId, $shipmentId);
                 abort_unless($shipment, 404);
-                $stored = $this->bookings->storeObservation($booking, $eventKey, [
+                $work = $this->bookings->booking($tenantId, $shipmentId, lock: true);
+                abort_unless($work && $work->id === $booking->id && $work->binding_id === $booking->binding_id
+                    && $work->provider_id === $booking->provider_id && $work->reference === $booking->reference
+                    && $work->delivery_id === $booking->delivery_id && $work->tracking_number === $booking->tracking_number
+                    && $work->is_test === $booking->is_test
+                    && in_array($work->status, [BostaBookingStatus::BOOKED, BostaBookingStatus::CLOSED], true), 409);
+                $this->assertMode($work);
+                $credentials = $this->credentialsFromBinding($this->bookings->binding($tenantId, (int) $work->binding_id, lock: true));
+                abort_unless(hash_equals($credentials['webhook_secret'], $secret) && hash_equals($credentials['api_key'], $apiKey), 401);
+                $stored = $this->bookings->storeObservation($work, $eventKey, [
                     'carrier_state' => $state, 'corroborated' => (int) $corroborated, 'exception_code' => $payload['exceptionCode'] ?? null,
                     'cod_collected' => $collected, 'cod_reported' => $reported, 'occurred_at' => $eventAt->format('Y-m-d H:i:s.v'),
                 ]);
                 if ($corroborated && $state === 48
                     && $shipment->status->value < ShipmentStatus::DISPATCHED->value
                     && ! $this->handoffs->hasForOrder($tenantId, (int) $shipment->order_id)) {
-                    $this->bookings->booking($tenantId, $shipmentId, lock: true)?->update(['status' => BostaBookingStatus::CLOSED]);
+                    $work->update(['status' => BostaBookingStatus::CLOSED]);
                 }
-                if (! $stored || $status === null) {
+                if (! $stored || $status === null || $work->status === BostaBookingStatus::CLOSED) {
                     return;
                 }
                 $hash = hash('sha256', json_encode([$state, $eventKey, $collected], JSON_THROW_ON_ERROR));
-                $receipt = $this->receipts->record($shipment, (int) $booking->provider_id, $eventKey, $hash, [
+                $receipt = $this->receipts->record($shipment, (int) $work->provider_id, $eventKey, $hash, [
                     'status' => $status->value, 'occurred_at' => $eventAt->toDateTimeString(),
                     'description' => null, 'location' => null,
                 ]);
                 $this->observations->recordCarrier(new VerifiedCarrierObservation(
-                    tenantId: $tenantId, shipmentId: $shipmentId, providerId: (int) $booking->provider_id,
+                    tenantId: $tenantId, shipmentId: $shipmentId, providerId: (int) $work->provider_id,
                     receiptId: (int) $receipt->id, eventKey: $eventKey, payloadHash: $hash,
-                    status: $status, occurredAt: $eventAt, isTest: $booking->is_test,
+                    status: $status, occurredAt: $eventAt, isTest: $work->is_test,
                 ));
             }, 3);
         });
@@ -358,7 +375,7 @@ final readonly class BostaBookingService implements BostaBookingServiceInterface
         try {
             $this->assertMode($booking);
             $credentials = $this->credentials((int) $booking->tenant_id, (int) $booking->binding_id);
-            $pdf = $this->client->waybill($credentials['api_key'], $booking->tracking_number);
+            $pdf = $this->client->waybill((int) $booking->tenant_id, $booking->is_test, $credentials['api_key'], $booking->tracking_number);
             $path = $this->waybillPath($booking);
             abort_unless(Storage::disk('local')->put($path, $pdf), 503);
             $booking->update(['label_path' => $path]);
@@ -369,30 +386,21 @@ final readonly class BostaBookingService implements BostaBookingServiceInterface
 
     private function credentials(int $tenantId, int $bindingId): array
     {
-        $credentials = $this->bookings->binding($tenantId, $bindingId)->decryptCredentials();
+        return $this->credentialsFromBinding($this->bookings->binding($tenantId, $bindingId));
+    }
+
+    private function credentialsFromBinding(TenantShippingProvider $binding): array
+    {
+        $credentials = $binding->decryptCredentials();
         abort_unless(is_string($credentials['api_key'] ?? null) && $credentials['api_key'] !== ''
             && is_string($credentials['webhook_secret'] ?? null) && strlen($credentials['webhook_secret']) >= 32, 409, __('shippingprovider::bosta.credentials'));
 
         return $credentials;
     }
 
-    private function enabled(int $tenantId): bool
-    {
-        $allowed = array_map('trim', explode(',', (string) config('shippingprovider.bosta.tenants', '')));
-
-        return (bool) config('shippingprovider.bosta.enabled') && in_array((string) $tenantId, $allowed, true)
-            && (! $this->testMode() || app()->environment(['local', 'testing']));
-    }
-
-    private function testMode(): bool
-    {
-        return (bool) config('shippingprovider.bosta.test_mode', true);
-    }
-
     private function assertMode(BostaBooking $booking): void
     {
-        abort_unless($booking->is_test === $this->testMode()
-            && (! $booking->is_test || app()->environment(['local', 'testing'])), 409);
+        abort_unless($this->transport->allows((int) $booking->tenant_id, $booking->is_test), 409);
     }
 
     private function waybillPath(BostaBooking $booking): string
@@ -405,7 +413,7 @@ final readonly class BostaBookingService implements BostaBookingServiceInterface
         $observation = $this->bookings->latestObservation($booking);
 
         return [
-            'available' => $this->enabled((int) $booking->tenant_id), 'status' => $booking->status->wireName(),
+            'available' => $this->transport->allows((int) $booking->tenant_id, $booking->is_test), 'status' => $booking->status->wireName(),
             'reference' => $booking->reference, 'tracking_number' => $booking->tracking_number,
             'waybill_available' => $booking->label_path !== null, 'cod_due' => $booking->cod_due,
             'waybill_needs_review' => $booking->label_path === null && $booking->label_attempts >= 5,

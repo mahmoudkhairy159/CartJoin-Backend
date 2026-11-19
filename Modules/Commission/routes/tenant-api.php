@@ -19,7 +19,9 @@ use Modules\Commission\App\Http\Controllers\Tenant\CommissionRuleController;
 */
 
 Route::prefix('v1')->name('tenant-api.')->middleware('auth:tenant-api')->group(function () {
-    // Commission rules — CRUD + activate/deactivate.
+    // Commission rules — CRUD, atomic bulk creation and activation.
+    Route::post('commission-rules/bulk', [CommissionRuleController::class, 'storeBulk'])
+        ->name('commission-rules.bulk');
     Route::apiResource('commission-rules', CommissionRuleController::class)
         ->names('commission-rules');
     Route::post('commission-rules/{rule}/activate', [CommissionRuleController::class, 'activate'])
@@ -29,11 +31,10 @@ Route::prefix('v1')->name('tenant-api.')->middleware('auth:tenant-api')->group(f
         ->whereNumber('rule')
         ->name('commission-rules.deactivate');
 
-    // Commissions — list, show, preview, capture, export.
+    // Commissions — list, show, preview, and capture. Statement exports live in SettlementPayout.
     Route::get('commissions', [CommissionController::class, 'index'])->name('commissions.index');
     Route::get('commissions/preview', [CommissionController::class, 'preview'])->name('commissions.preview');
     Route::post('commissions/capture', [CommissionController::class, 'capture'])->name('commissions.capture');
-    Route::post('commissions/export', [CommissionController::class, 'export'])->name('commissions.export');
     Route::get('commissions/{commission}', [CommissionController::class, 'show'])
         ->whereNumber('commission')
         ->name('commissions.show');

@@ -46,17 +46,18 @@ class InvoiceSettingsController extends Controller
         $settings = $this->invoiceService->getOrCreateSettings($this->resolvedTenantId());
 
         return $this->successResponse(
-            $settings,
+            [...$settings->toArray(), ...$this->invoiceService->numberingSettings($settings)],
             __('invoice::app.invoice-settings.retrieved'),
         );
     }
 
     public function update(UpdateInvoiceSettingRequest $request): JsonResponse
     {
-        $settings = $this->invoiceService->updateSettings($this->resolvedTenantId(), $request->validated());
+        $actorId = Auth::guard('tenant-api')->id();
+        $settings = $this->invoiceService->updateSettings($this->resolvedTenantId(), $request->validated(), $actorId === null ? null : (int) $actorId);
 
         return $this->successResponse(
-            $settings,
+            [...$settings->toArray(), ...$this->invoiceService->numberingSettings($settings)],
             __('invoice::app.invoice-settings.updated'),
         );
     }

@@ -38,4 +38,12 @@ return [
         ],
     ],
 
+    'invoice-sequences' => [
+        'name' => 'invoice::audit.permission-title',
+        'sort' => 158,
+        'permissions' => [
+            ['key' => 'invoice-sequences.show', 'name' => 'invoice::audit.permission-show'],
+        ],
+    ],
+
 ];

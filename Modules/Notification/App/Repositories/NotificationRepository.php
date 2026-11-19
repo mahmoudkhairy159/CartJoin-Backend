@@ -14,6 +14,7 @@ use Modules\Notification\App\Models\Notification;
 use Modules\Notification\App\Models\NotificationUser;
 use Modules\Subscription\App\Contracts\BillingNoticeSettingsServiceInterface;
 use Modules\TenantAdmin\App\Models\TenantAdmin;
+use Modules\User\App\Models\User;
 
 /**
  * Notification persistence.
@@ -30,6 +31,8 @@ class NotificationRepository extends CustomBaseRepository
      * In-app notification list uses the database channel pivot only (not fcm/email/sms rows).
      */
     private const IN_APP_CHANNEL = 'database';
+
+    private const PRIVATE_TYPES = [Notification::PRIVATE_BILLING_TYPE, Notification::PRIVATE_ORDER_DRAFT_TYPE];
 
     /**
      * Constitution Principle II: every repository MUST extend the project's
@@ -171,7 +174,7 @@ class NotificationRepository extends CustomBaseRepository
 
     public function markAsRead(int $notificationId): bool
     {
-        $notification = $this->excludeBilling(Notification::query())->find($notificationId);
+        $notification = $this->excludePrivateNotices(Notification::query())->find($notificationId);
 
         if (! $notification) {
             return false;
@@ -182,7 +185,7 @@ class NotificationRepository extends CustomBaseRepository
 
     public function markAsReadForUser(int $notificationId, int|string $userId, ?string $userType = null): bool
     {
-        if (($this->isStoreInbox() || $this->isPrivateBillingNotice($notificationId))
+        if (($this->isStoreInbox() || $this->isPrivateNotice($notificationId))
             && $this->findForUser($notificationId, $userId, $userType) === null) {
             return false;
         }
@@ -268,6 +271,7 @@ class NotificationRepository extends CustomBaseRepository
             $this->applyCustomerStore($directQuery);
         }
         $this->applyBillingInboxAccess($directQuery, $userId, $normalizedUserTypes);
+        $this->applyOrderDraftInboxAccess($directQuery, $userId, $normalizedUserTypes);
         $affectedDirect = $directQuery->update(['read_at' => $now]);
 
         $pivotQuery = NotificationUser::query()
@@ -281,7 +285,7 @@ class NotificationRepository extends CustomBaseRepository
         if ($this->isStoreInbox()) {
             $this->applyCustomerStore($allowed);
         }
-        $pivotQuery->whereIn('system_notification_id', $this->excludeBilling($allowed));
+        $pivotQuery->whereIn('system_notification_id', $this->excludePrivateNotices($allowed));
         $affectedPivot = $pivotQuery->update(['read_at' => $now, 'status' => 'sent']);
 
         return $affectedDirect + $affectedPivot;
@@ -296,7 +300,7 @@ class NotificationRepository extends CustomBaseRepository
      */
     public function getOneById(int $id, array $with = [], array $selected = [], array $withCount = []): ?Notification
     {
-        if ($this->isPrivateBillingNotice($id)) {
+        if ($this->isPrivateNotice($id)) {
             return null;
         }
         if (! in_array('translations', $with, true)) {
@@ -306,9 +310,9 @@ class NotificationRepository extends CustomBaseRepository
         return parent::getOneById($id, $with, $selected, $withCount);
     }
 
-    public function isPrivateBillingNotice(int $id): bool
+    public function isPrivateNotice(int $id): bool
     {
-        return Notification::query()->whereKey($id)->where('type', Notification::PRIVATE_BILLING_TYPE)->exists();
+        return Notification::query()->whereKey($id)->whereIn('type', self::PRIVATE_TYPES)->exists();
     }
 
     /**
@@ -322,7 +326,7 @@ class NotificationRepository extends CustomBaseRepository
      */
     public function statistics(): array
     {
-        $row = $this->excludeBilling($this->model->newQuery())
+        $row = $this->excludePrivateNotices($this->model->newQuery())
             ->selectRaw(
                 'COUNT(*) AS total_count, '.
                 "SUM(CASE WHEN status = 'sent' THEN 1 ELSE 0 END) AS sent_count, ".
@@ -357,7 +361,7 @@ class NotificationRepository extends CustomBaseRepository
         array $withCount = [],
         int $perPage = 10
     ): LengthAwarePaginator {
-        $query = $this->excludeBilling(Notification::query());
+        $query = $this->excludePrivateNotices(Notification::query());
 
         if ($with) {
             // Build safe relations list - filter out nested relations that might cause errors
@@ -452,6 +456,7 @@ class NotificationRepository extends CustomBaseRepository
             $this->applyCustomerStore($query);
         }
         $this->applyBillingInboxAccess($query, $userId, $userTypes);
+        $this->applyOrderDraftInboxAccess($query, $userId, $userTypes);
 
         return $query->where(function (Builder $userQuery) use ($userId, $userTypes) {
             $userQuery->where(function (Builder $direct) use ($userId, $userTypes) {
@@ -579,5 +584,31 @@ class NotificationRepository extends CustomBaseRepository
     {
         return $query->where(fn (Builder $scope) => $scope->whereNull('system_notifications.type')
             ->orWhere('system_notifications.type', '!=', Notification::PRIVATE_BILLING_TYPE));
+    }
+
+    private function applyOrderDraftInboxAccess(Builder $query, int|string $userId, array $userTypes): void
+    {
+        $context = app(TenantContextInterface::class);
+        $tenantId = $context->id();
+        $isBuyer = $context->surface() === Surface::CUSTOMER && $tenantId !== null
+            && (int) auth('user-api')->id() === (int) $userId && in_array(User::class, $userTypes, true);
+
+        $query->where(function (Builder $visibility) use ($isBuyer, $tenantId, $userId): void {
+            $visibility->whereNull('system_notifications.type')
+                ->orWhere('system_notifications.type', '!=', Notification::PRIVATE_ORDER_DRAFT_TYPE);
+            if ($isBuyer) {
+                $visibility->orWhere(fn (Builder $draft) => $draft
+                    ->where('system_notifications.type', Notification::PRIVATE_ORDER_DRAFT_TYPE)
+                    ->where('system_notifications.tenant_id', $tenantId)
+                    ->where('system_notifications.user_id', $userId)
+                    ->where('system_notifications.user_type', User::class));
+            }
+        });
+    }
+
+    private function excludePrivateNotices(Builder $query): Builder
+    {
+        return $query->where(fn (Builder $scope) => $scope->whereNull('system_notifications.type')
+            ->orWhereNotIn('system_notifications.type', self::PRIVATE_TYPES));
     }
 }

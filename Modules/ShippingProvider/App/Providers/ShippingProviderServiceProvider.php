@@ -13,12 +13,16 @@ use Modules\Payment\App\Contracts\CodCollectionEvidenceInterface;
 use Modules\Shipping\App\Contracts\CarrierBookingEvidenceInterface;
 use Modules\Shipping\App\Contracts\CarrierBookingProvenanceInterface;
 use Modules\Shipping\App\Contracts\CarrierLiveBookingReadInterface;
+use Modules\ShippingProvider\App\Carriers\BostaClient;
 use Modules\ShippingProvider\App\Carriers\ManualCarrier;
 use Modules\ShippingProvider\App\Carriers\TestCarrier;
 use Modules\ShippingProvider\App\Contracts\CarrierInterface;
 use Modules\ShippingProvider\App\Contracts\BostaRemittanceServiceInterface;
+use Modules\ShippingProvider\App\Contracts\BostaStatementRepositoryInterface;
+use Modules\ShippingProvider\App\Contracts\BostaStatementServiceInterface;
 use Modules\ShippingProvider\App\Contracts\BostaReturnPickupServiceInterface;
 use Modules\ShippingProvider\App\Contracts\BostaBookingServiceInterface;
+use Modules\ShippingProvider\App\Contracts\BostaTransportInterface;
 use Modules\ShippingProvider\App\Contracts\ProviderRateQuoteServiceInterface;
 use Modules\ShippingProvider\App\Contracts\ShipmentLabelServiceInterface;
 use Modules\ShippingProvider\App\Contracts\ShipmentTrackingServiceInterface;
@@ -26,7 +30,9 @@ use Modules\ShippingProvider\App\Contracts\ShippingProviderServiceInterface;
 use Modules\ShippingProvider\App\Contracts\ShippingWebhookServiceInterface;
 use Modules\ShippingProvider\App\Repositories\CarrierBookingEvidenceRepository;
 use Modules\ShippingProvider\App\Repositories\BostaReturnPickupRepository;
+use Modules\ShippingProvider\App\Repositories\BostaStatementRepository;
 use Modules\ShippingProvider\App\Services\BostaRemittanceService;
+use Modules\ShippingProvider\App\Services\BostaStatementService;
 use Modules\ShippingProvider\App\Services\BostaReturnPickupService;
 use Modules\ShippingProvider\App\Services\ProviderRateQuoteService;
 use Modules\ShippingProvider\App\Services\BostaBookingService;
@@ -73,6 +79,9 @@ class ShippingProviderServiceProvider extends ServiceProvider
     protected function registerServices(): void
     {
         $this->app->bind(BostaRemittanceServiceInterface::class, BostaRemittanceService::class);
+        $this->app->bind(BostaStatementRepositoryInterface::class, BostaStatementRepository::class);
+        $this->app->bind(BostaStatementServiceInterface::class, BostaStatementService::class);
+        $this->app->bind(BostaTransportInterface::class, BostaClient::class);
         $this->app->bind(BostaReturnPickupServiceInterface::class, BostaReturnPickupService::class);
         $this->app->bind(ReturnPickupWorkReadInterface::class, BostaReturnPickupRepository::class);
         $this->app->bind(CarrierBookingProvenanceInterface::class, CarrierBookingEvidenceRepository::class);

@@ -14,10 +14,12 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Str;
 use Modules\SettlementPayout\App\Contracts\SettlementPayoutServiceInterface;
 use Modules\SettlementPayout\App\DTOs\ManualPayoutData;
+use Modules\SettlementPayout\App\DTOs\PayoutRecoveryData;
 use Modules\SettlementPayout\App\Http\Requests\Tenant\Payout\CancelPayoutRequest;
 use Modules\SettlementPayout\App\Http\Requests\Tenant\Payout\FailPayoutRequest;
 use Modules\SettlementPayout\App\Http\Requests\Tenant\Payout\HoldPayoutRequest;
 use Modules\SettlementPayout\App\Http\Requests\Tenant\Payout\RecordPaidPayoutRequest;
+use Modules\SettlementPayout\App\Http\Requests\Tenant\Payout\RecoverPayoutRequest;
 use Modules\SettlementPayout\App\Http\Resources\Tenant\Payout\PayoutCollection;
 use Modules\SettlementPayout\App\Http\Resources\Tenant\Payout\PayoutResource;
 
@@ -32,7 +34,7 @@ class PayoutController extends Controller
         $this->middleware('auth:tenant-api');
         $this->middleware('tenantPermission:payouts.show')->only(['index', 'show']);
         $this->middleware('tenantPermission:payouts.update')->only(['markProcessing', 'recordPaid', 'fail', 'hold', 'release', 'cancel']);
-        $this->middleware('tenantPermission:payouts.retry')->only(['retry']);
+        $this->middleware('tenantPermission:payouts.retry')->only(['retry', 'recover']);
     }
 
     protected function resolvedTenantId(): int
@@ -215,5 +217,23 @@ class PayoutController extends Controller
             new PayoutResource($updated),
             __('settlementpayout::app.payouts.cancelled'),
         );
+    }
+
+    public function recover(int $payout, RecoverPayoutRequest $request): JsonResponse
+    {
+        [$actorId, $actorType] = $this->actor();
+        $validated = $request->validated();
+        $replacement = $this->service->recover(new PayoutRecoveryData(
+            tenantId: $this->resolvedTenantId(),
+            payoutId: $payout,
+            vendorPayoutAccountId: (int) $validated['vendor_payout_account_id'],
+            reason: $validated['reason'],
+            transferConfirmedAbsent: $request->boolean('transfer_confirmed_absent'),
+            idempotencyKey: $validated['idempotency_key'],
+            actorId: $actorId,
+            actorType: $actorType,
+        ));
+
+        return $this->successResponse(new PayoutResource($replacement), __('settlementpayout::app.payouts.recovered'));
     }
 }

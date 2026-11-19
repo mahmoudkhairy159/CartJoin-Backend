@@ -7,16 +7,27 @@ namespace Modules\Payment\Tests\Feature;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\Support\Tenancy\ActsWithinTenantContext;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Queue;
+use Modules\Currency\App\Models\Currency;
 use Modules\Invoice\App\Enums\InvoiceStatus;
 use Modules\Invoice\App\Models\Invoice;
 use Modules\Order\App\Enums\PaymentStatus as OrderPaymentStatus;
 use Modules\Order\App\Models\Order;
 use Modules\Payment\App\Contracts\PaymentServiceInterface;
+use Modules\Payment\App\Enums\PaymentIntentStatus;
 use Modules\Payment\App\Enums\PaymentStatus;
+use Modules\Payment\App\Jobs\ProcessPaymentWebhookJob;
 use Modules\Payment\App\Models\Payment;
 use Modules\Payment\App\Models\PaymentEvent;
 use Modules\Payment\App\Models\PaymentGateway;
+use Modules\Payment\App\Models\PaymentIntent;
+use Modules\Payment\App\Models\PaymentReconciliationCase;
+use Modules\Payment\App\Reconciliation\ProviderBinding;
+use Modules\Payment\App\Reconciliation\ReconciliationEventType;
+use Modules\Payment\App\Services\PaymentReconciliationCheck;
 use Modules\Tenant\App\Models\Tenant;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 
 class WebhookProcessingTest extends TestCase
@@ -140,6 +151,80 @@ class WebhookProcessingTest extends TestCase
         // A replay is a successful no-op, not a rejection.
         $this->assertTrue($accepted);
         $this->assertEquals(1, PaymentEvent::where('idempotency_key', $this->expectedIdempotencyKey())->count());
+    }
+
+    public static function originalProviderBinding(): array
+    {
+        return ['original merchant recorded' => [true], 'legacy merchant unknown' => [false]];
+    }
+
+    #[DataProvider('originalProviderBinding')]
+    public function test_authorization_never_captures_and_signed_follow_up_requires_original_binding(bool $hasOriginalBinding): void
+    {
+        $order = $this->createOrderWithPaymobPayment('100.00');
+        $currency = Currency::factory()->create(['code' => 'EGP']);
+        $payment = Payment::where('order_id', $order->id)->sole();
+        $gateway = PaymentGateway::where('tenant_id', $this->tenantId)->sole();
+        $intent = PaymentIntent::create([
+            'tenant_id' => $this->tenantId,
+            'order_id' => $order->id,
+            'provider' => 'paymob',
+            'amount' => '100.00',
+            'currency_id' => $currency->id,
+            'status' => PaymentIntentStatus::PENDING,
+            'metadata' => $hasOriginalBinding ? ['provider_binding_fingerprint' => ProviderBinding::fingerprint($gateway)] : [],
+        ]);
+        $payment->update(['currency_id' => $currency->id, 'payment_intent_id' => $intent->id]);
+
+        $payload = $this->validPaymobSuccessPayload();
+        $payload['obj'] += ['is_auth' => true, 'is_capture' => false, 'amount_cents' => 10000, 'currency' => 'EGP'];
+        $this->assertTrue($this->paymentService->handleWebhook('paymob', $this->webhookRequest($payload, self::HMAC_SECRET)));
+        $authorization = PaymentEvent::where('event_type', 'payment.authorized')->sole();
+        $case = PaymentReconciliationCase::where('payment_event_id', $authorization->id)->sole();
+        $this->assertTrue((bool) $authorization->processed);
+        $this->assertSame(PaymentStatus::PENDING, $payment->fresh()->status);
+        $this->assertSame('provider_authorization_only', $case->reason);
+        $this->assertSame('needs_review', app(PaymentReconciliationCheck::class)->check($case, $authorization->id, null)->state);
+
+        Queue::fake([ProcessPaymentWebhookJob::class]);
+        $payload['obj']['is_capture'] = true;
+        $this->assertTrue($this->paymentService->handleWebhook('paymob', $this->webhookRequest($payload, self::HMAC_SECRET)));
+        $capture = PaymentEvent::where('event_type', 'payment.succeeded')->sole();
+        $capturePayload = $capture->payload;
+        $originalAuthorization = $authorization->payload;
+        $checker = app(PaymentReconciliationCheck::class);
+        $legacyPayload = $capturePayload;
+        $legacyPayload['_cartjoin_verified_observation']['proof'] = 'untrusted-legacy-field';
+        $legacy = PaymentEvent::create([
+            'tenant_id' => $this->tenantId, 'provider' => 'paymob', 'event_type' => 'payment.succeeded',
+            'provider_event_id' => $capture->provider_event_id, 'payload' => $legacyPayload,
+            'idempotency_key' => 'legacy-with-untrusted-metadata', 'processed' => true,
+        ]);
+        $this->assertSame('needs_review', $checker->check($case, $legacy->id, null)->state);
+        $this->assertSame(PaymentStatus::PENDING, $payment->fresh()->status);
+        $result = $checker->check($case, $capture->id, null);
+        if (! $hasOriginalBinding) {
+            $this->assertSame('needs_review', $result->state);
+            $this->assertSame('original_provider_binding_unavailable', $result->reason);
+            $this->assertSame(PaymentStatus::PENDING, $payment->fresh()->status);
+            $this->assertSame(0, DB::table('payment_reconciliation_case_events')->where('case_id', $case->id)
+                ->where('type', ReconciliationEventType::EVIDENCE_APPLIED->value)->count());
+
+            $this->paymentService->processWebhookEvent($capture->id, $payment->id, []);
+            $this->assertSame(PaymentStatus::PAID, $payment->fresh()->status);
+            $this->assertTrue((bool) $capture->fresh()->processed);
+
+            return;
+        }
+
+        $this->assertSame('resolved', $result->state);
+        $this->assertSame('resolved', $checker->check($case, $capture->id, null)->state);
+        $this->assertSame(PaymentStatus::PAID, $payment->fresh()->status);
+        $this->assertSame($originalAuthorization, $authorization->fresh()->payload);
+        $this->assertSame($capturePayload, $capture->fresh()->payload);
+        $this->assertFalse((bool) $capture->fresh()->processed);
+        $this->assertSame(1, DB::table('payment_reconciliation_case_events')->where('case_id', $case->id)
+            ->where('type', ReconciliationEventType::EVIDENCE_APPLIED->value)->count());
     }
 
     /**

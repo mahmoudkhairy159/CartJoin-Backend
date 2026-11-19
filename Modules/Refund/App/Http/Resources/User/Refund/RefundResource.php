@@ -17,14 +17,37 @@ class RefundResource extends JsonResource
      */
     public function toArray($request): array
     {
+        $relations = $this->resource->getRelations();
+        $order = $relations['order'] ?? null;
+        $invoice = $order?->getRelations()['invoice'] ?? null;
+        $creditNote = $relations['creditNote'] ?? null;
+        $command = $relations['command'] ?? null;
+        $predecessor = $relations['predecessor'] ?? null;
+        $replacement = $relations['replacement'] ?? null;
+        $hasLinkedNote = $invoice !== null && $creditNote !== null && (int) $creditNote->invoice_id === (int) $invoice->id;
+        $sourceType = $command !== null && (int) $command->order_id === (int) $this->order_id
+            && in_array($command->source_type, ['return', 'order_cancellation', 'order_quantity_reduction'], true)
+            ? $command->source_type : null;
+
         return [
             'id' => $this->id,
             'tenant_id' => $this->tenant_id,
             'order_id' => $this->order_id,
             'payment_id' => $this->payment_id,
+            'order_number' => $order?->order_number,
+            'invoice_id' => $invoice?->id,
+            'invoice_number' => $invoice?->invoice_number,
+            'credit_note_id' => $hasLinkedNote ? $creditNote->id : null,
+            'credit_note_number' => $hasLinkedNote ? $creditNote->credit_note_number : null,
+            'retry_of_refund_id' => (int) $predecessor?->order_id === (int) $this->order_id ? $predecessor->id : null,
+            'replacement_refund_id' => (int) $replacement?->order_id === (int) $this->order_id ? $replacement->id : null,
+            'source_type' => $sourceType,
             'amount' => (string) $this->amount,
             'shipping_amount' => (string) ($this->shipping_amount ?? '0.00'),
             'currency_id' => $this->currency_id,
+            'currency' => ($relations['currency'] ?? null)?->code,
+            'funding_rail' => $this->funding_rail?->value,
+            'destination' => $this->destination?->value,
             'status' => $this->status?->value,
             'status_label' => $this->status?->label(),
             'reason' => $this->reason,

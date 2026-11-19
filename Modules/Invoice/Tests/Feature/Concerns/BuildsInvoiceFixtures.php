@@ -7,11 +7,13 @@ namespace Modules\Invoice\Tests\Feature\Concerns;
 use App\Contracts\Tenancy\TenantContextInterface;
 use App\Enums\Tenancy\Origin;
 use App\Enums\Tenancy\Surface;
+use Modules\Currency\App\Models\Currency;
 use Modules\Invoice\App\Enums\InvoiceStatus;
 use Modules\Invoice\App\Models\Invoice;
 use Modules\Order\App\Enums\PaymentStatus as OrderPaymentStatus;
 use Modules\Order\App\Models\Order;
 use Modules\Order\App\Models\OrderItem;
+use Modules\Product\App\Models\Product;
 use Modules\Refund\App\Enums\RefundStatus;
 use Modules\Refund\App\Models\Refund;
 use Modules\Refund\App\Models\RefundItem;
@@ -41,7 +43,7 @@ trait BuildsInvoiceFixtures
             'tenant_id' => $this->tenantId,
             'user_id' => $userId ?? User::factory()->create(['tenant_id' => $this->tenantId])->id,
             'vendor_id' => $vendorId,
-            'currency_id' => 1,
+            'currency_id' => $this->invoiceFixtureCurrencyId(),
             'subtotal' => $grandTotal,
             'discount_total' => '0.00',
             'tax_total' => '0.00',
@@ -49,6 +51,11 @@ trait BuildsInvoiceFixtures
             'grand_total' => $grandTotal,
             'payment_status' => OrderPaymentStatus::PAID->value,
         ]);
+    }
+
+    protected function invoiceFixtureCurrencyId(): int
+    {
+        return (int) (Currency::query()->oldest('id')->first() ?? Currency::factory()->usd()->create())->id;
     }
 
     /**
@@ -63,7 +70,7 @@ trait BuildsInvoiceFixtures
             $items[] = OrderItem::factory()->create([
                 'order_id' => $order->id,
                 'tenant_id' => $this->tenantId,
-                'product_id' => $line['product_id'] ?? 1,
+                'product_id' => $line['product_id'] ?? Product::factory()->create(['tenant_id' => $this->tenantId])->id,
                 'vendor_id' => $line['vendor_id'] ?? null,
                 'quantity' => $line['quantity'] ?? 1,
                 'unit_discount' => '0.00',
@@ -100,6 +107,7 @@ trait BuildsInvoiceFixtures
         $refund = Refund::factory()->create([
             'tenant_id' => $this->tenantId,
             'order_id' => $order->id,
+            'currency_id' => $order->currency_id,
             'amount' => array_reduce($lines, static fn (string $c, array $l): string => bcadd($c, $l['amount'], 2), '0.00'),
             'status' => RefundStatus::SUCCEEDED,
             'settled_at' => now(),

@@ -29,6 +29,7 @@ class SettlementSettingResource extends JsonResource
             'payout_delay_days' => $this->payout_delay_days,
             'minimum_payout_amount' => (string) $this->minimum_payout_amount,
             'is_enabled' => $this->is_enabled,
+            'schedule_closed_through' => $this->schedule_closed_through,
             'created_at' => $this->created_at,
             'updated_at' => $this->updated_at,
         ];

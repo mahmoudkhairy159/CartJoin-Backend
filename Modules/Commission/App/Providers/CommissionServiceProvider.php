@@ -13,7 +13,10 @@ use Modules\Commission\App\Calculators\CommissionCalculator;
 use Modules\Commission\App\Contracts\CommissionAvailabilityInterface;
 use Modules\Commission\App\Contracts\CommissionAvailabilityRepositoryInterface;
 use Modules\Commission\App\Contracts\CommissionClawbackPortInterface;
+use Modules\Commission\App\Contracts\CommissionFinanceReportInterface;
+use Modules\Commission\App\Contracts\CommissionRuleServiceInterface;
 use Modules\Commission\App\Contracts\CommissionServiceInterface;
+use Modules\Commission\App\Contracts\CommissionSettlementReviewReadInterface;
 use Modules\Commission\App\Jobs\RepairCommissionAvailability;
 use Modules\Commission\App\Ports\RefundClawbackHandler;
 use Modules\Commission\App\Queries\CommissionSettlementQuery;
@@ -23,6 +26,7 @@ use Modules\Commission\App\Repositories\CommissionRuleRepository;
 use Modules\Commission\App\Repositories\OrderItemCommissionRepository;
 use Modules\Commission\App\Resolvers\CommissionRuleResolver;
 use Modules\Commission\App\Services\CommissionAvailabilityService;
+use Modules\Commission\App\Services\CommissionFinanceReportService;
 use Modules\Commission\App\Services\CommissionPreviewService;
 use Modules\Commission\App\Services\CommissionRuleService;
 use Modules\Commission\App\Services\CommissionService;
@@ -80,11 +84,13 @@ class CommissionServiceProvider extends ModuleServiceProvider
         $this->app->bind(ReverseCommissionAction::class);
         $this->app->bind(CreateCommissionAdjustmentAction::class);
 
-        $this->app->bind(CommissionRuleService::class);
+        $this->app->bind(CommissionRuleServiceInterface::class, CommissionRuleService::class);
         $this->app->bind(CommissionPreviewService::class);
 
         // Façade — the contract other modules bind against.
         $this->app->bind(CommissionServiceInterface::class, CommissionService::class);
+        $this->app->bind(CommissionSettlementReviewReadInterface::class, CommissionSettlementQuery::class);
+        $this->app->bind(CommissionFinanceReportInterface::class, CommissionFinanceReportService::class);
         $this->app->bind(CommissionAvailabilityRepositoryInterface::class, CommissionAvailabilityRepository::class);
         $this->app->bind(CommissionAvailabilityInterface::class, CommissionAvailabilityService::class);
 

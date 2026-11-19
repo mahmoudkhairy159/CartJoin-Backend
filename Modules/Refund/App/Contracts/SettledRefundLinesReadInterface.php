@@ -14,8 +14,14 @@ interface SettledRefundLinesReadInterface
 
     public function forOrderItems(int $tenantId, int $vendorId, int $currencyId, array $orderItemIds): array;
 
+    /** Proven chronology for a single original line. Pre-snapshot rows may lack a frozen item owner. */
+    public function forFeeReversal(int $tenantId, int $vendorId, int $currencyId, int $orderId, int $orderItemId): array;
+
     public function succeededGrossForItem(int $tenantId, int $orderId, int $orderItemId, int $currencyId): string;
 
     /** True only for actual succeeded matching original lines whose frozen owner is absent or differs from the expected vendor. */
     public function hasUnprovenOwner(int $tenantId, int $vendorId, int $currencyId, array $orderItemIds, ?string $from = null, ?string $to = null): bool;
+
+    /** @return array{id:int,order_id:int,order_item_id:int}|null */
+    public function firstUnprovenOwner(int $tenantId, int $vendorId, int $currencyId, array $orderItemIds, ?string $from = null, ?string $to = null): ?array;
 }

@@ -60,7 +60,8 @@ class RefundServiceProvider extends ModuleServiceProvider
     {
         parent::boot();
         $this->app->booted(fn () => $this->app->make(Schedule::class)
-            ->job(new FanOutTenantsJob(ReconcileRefundWork::class))->everyFiveMinutes());
+            ->job(new FanOutTenantsJob(ReconcileRefundWork::class))
+            ->name('refund-reconciliation-work')->everyFiveMinutes()->withoutOverlapping(5)->onOneServer());
     }
 
     protected function registerServices(): void

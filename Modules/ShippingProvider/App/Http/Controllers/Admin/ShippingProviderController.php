@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 namespace Modules\ShippingProvider\App\Http\Controllers\Admin;
 
+use Exception;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Validation\ValidationException;
 use Modules\BaseModule\App\Http\Controllers\BaseController;
 use Modules\ShippingProvider\App\Contracts\ShippingProviderServiceInterface;
 use Modules\ShippingProvider\App\Http\Requests\Admin\ShippingProvider\StoreShippingProviderRequest;
@@ -169,7 +171,7 @@ class ShippingProviderController extends BaseController
             $this->providerService->attachShowAggregates($data);
 
             return $this->successResponse(new ShippingProviderResource($data));
-        } catch (\Exception $e) {
+        } catch (Exception $e) {
             return $this->handleNotFoundException($e);
         }
     }
@@ -182,5 +184,14 @@ class ShippingProviderController extends BaseController
     public function destroy(int $id): JsonResponse
     {
         return $this->handleDestroy($id);
+    }
+
+    protected function handleNotFoundException(Exception $e): JsonResponse
+    {
+        if ($e instanceof ValidationException) {
+            return $this->errorResponse($e->errors(), $e->getMessage(), 422);
+        }
+
+        return parent::handleNotFoundException($e);
     }
 }

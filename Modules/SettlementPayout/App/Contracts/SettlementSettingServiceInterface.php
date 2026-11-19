@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\SettlementPayout\App\Contracts;
 
+use Carbon\CarbonImmutable;
 use Modules\SettlementPayout\App\DTOs\SettlementPeriod;
 use Modules\SettlementPayout\App\Models\TenantVendorSettlementSetting;
 
@@ -29,6 +30,8 @@ interface SettlementSettingServiceInterface
      * for manual / no due period.
      */
     public function resolveDuePeriod(int $tenantId, int $vendorId): ?SettlementPeriod;
+
+    public function advanceDueSchedule(int $tenantId, int $vendorId, CarbonImmutable $cutoff): bool;
 
     /**
      * Resolve an explicit period for ad-hoc/manual generation.

@@ -4,25 +4,22 @@ declare(strict_types=1);
 
 namespace Modules\Invoice\App\Contracts;
 
+use Modules\Invoice\App\DTOs\InvoiceNumberAllocation;
+use Modules\Invoice\App\Enums\InvoiceSeries;
+
 interface InvoiceNumberGeneratorInterface
 {
     /**
-     * Allocate the next gapless, human-readable number for the given
-     * tenant/series pair, scoped to whatever `period` the tenant's
-     * `InvoiceSetting.numbering_reset` policy computes for "now".
-     *
-     * Implementations MUST allocate via a row-locked counter (research.md's
-     * `SELECT ... FOR UPDATE` pattern) inside their own short transaction —
-     * never inside the caller's checkout/payment/refund transaction.
+     * Returns a formatted number inside the caller's document transaction.
+     * Call allocate() when the issuance also needs structured metadata.
      */
     public function next(int $tenantId, string $series): string;
 
+    public function allocate(int $tenantId, InvoiceSeries $series): InvoiceNumberAllocation;
+
     /**
-     * Read-only sequence integrity report (REQ-078-014): for every
-     * `invoice_number_sequences` row — optionally scoped to a single
-     * tenant — compares `last_number` against the actual count of
-     * documents issued for that `(tenant_id, series, period)` and flags a
-     * mismatch (gap or drift) as `gap: true`.
+     * Read the latest completed integrity snapshots for the union of saved
+     * counters and identifiable issued documents, optionally for one tenant.
      *
      * @return list<array{tenant_id:int, series:string, period:string, last_number:int, expected_count:int, gap:bool}>
      */

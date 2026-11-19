@@ -4,14 +4,25 @@ declare(strict_types=1);
 
 namespace Modules\Commission\Tests\Feature;
 
+use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Modules\Commission\App\Actions\CreateOrderItemCommissionAction;
+use Modules\Commission\App\Contracts\CommissionServiceInterface;
 use Modules\Commission\App\Events\OrderItemCommissionCreated;
+use Modules\Commission\App\Exceptions\CommissionConfigurationException;
+use Modules\Commission\App\Listeners\OnOrderConfirmedListener;
 use Modules\Commission\App\Models\CommissionRule;
+use Modules\Commission\App\Models\OrderItemCommission;
+use Modules\Currency\App\Models\Currency;
+use Modules\Order\App\Enums\OrderStatus;
+use Modules\Order\App\Events\OrderConfirmed;
 use Modules\Order\App\Models\Order;
 use Modules\Order\App\Models\OrderItem;
 use Modules\Tenant\App\Models\Tenant;
+use Modules\TenantAdmin\App\Models\TenantAdmin;
+use Modules\TenantAdmin\App\Models\TenantRole;
 use Modules\Vendor\App\Models\Vendor;
 use Tests\TestCase;
 
@@ -29,11 +40,14 @@ class CommissionCaptureTest extends TestCase
 
     private Vendor $vendor;
 
+    private Currency $currency;
+
     protected function setUp(): void
     {
         parent::setUp();
         $this->tenant = Tenant::factory()->create();
         $this->vendor = Vendor::factory()->create();
+        $this->currency = Currency::factory()->create();
 
         \DB::table('tenant_vendors')->insert([
             'tenant_id' => $this->tenant->id,
@@ -52,7 +66,8 @@ class CommissionCaptureTest extends TestCase
         $productId = $this->createProductRow();
         $order = Order::factory()->create([
             'tenant_id' => $this->tenant->id,
-            'currency_id' => 1,
+            'user_id' => null,
+            'currency_id' => $this->currency->id,
             'grand_total' => $lineTotal,
         ]);
         $item = OrderItem::factory()->create([
@@ -112,6 +127,58 @@ class CommissionCaptureTest extends TestCase
         $this->assertDatabaseCount('order_item_commissions', 1);
     }
 
+    public function test_manual_capture_rejects_a_pending_order(): void
+    {
+        [$order] = $this->makePaidOrderWithItem();
+
+        $this->expectException(CommissionConfigurationException::class);
+        try {
+            app(CommissionServiceInterface::class)->captureForOrder($order->id);
+        } finally {
+            $this->assertDatabaseCount('order_item_commissions', 0);
+        }
+    }
+
+    public function test_confirmation_records_pending_fee_and_category_before_commit(): void
+    {
+        [$order, $item] = $this->makePaidOrderWithItem();
+        $this->attachCategory((int) $item->product_id, categoryId: 111, isPrimary: true);
+
+        DB::transaction(function () use ($order, $item): void {
+            $order->update(['status' => OrderStatus::CONFIRMED]);
+            app(OnOrderConfirmedListener::class)->handle(new OrderConfirmed($order));
+
+            $commission = OrderItemCommission::where('tenant_id', $order->tenant_id)->where('order_item_id', $item->id)->firstOrFail();
+            $this->assertSame('10.00', $commission->commission_amount);
+            $this->assertSame(111, $commission->base_components['category_id']);
+            $this->assertNull($commission->available_at);
+        });
+    }
+
+    public function test_capture_retry_preserves_category_after_an_ambiguous_rate_is_fixed(): void
+    {
+        [$order, $item] = $this->makePaidOrderWithItem();
+        $order->update(['status' => OrderStatus::CONFIRMED]);
+        $this->attachCategory((int) $item->product_id, categoryId: 111, isPrimary: true);
+        $rule = ['tenant_id' => $order->tenant_id, 'category_id' => 111, 'type' => 'percentage', 'value' => '25.00', 'priority' => 100, 'status' => 'active'];
+        CommissionRule::create($rule);
+        $conflict = CommissionRule::create($rule);
+
+        app(OnOrderConfirmedListener::class)->handle(new OrderConfirmed($order));
+        $this->assertDatabaseHas('commission_capture_failures', ['order_item_id' => $item->id, 'category_id' => 111]);
+        $this->assertDatabaseCount('order_item_commissions', 0);
+
+        $conflict->update(['status' => 'inactive']);
+        DB::table('product_category')->where('product_id', $item->product_id)->update(['is_primary' => 0]);
+        $this->attachCategory((int) $item->product_id, categoryId: 222, isPrimary: true);
+
+        $recovered = $this->action->execute($item->fresh());
+
+        $this->assertSame('25.00', $recovered->commission_amount);
+        $this->assertSame(111, $recovered->base_components['category_id']);
+        $this->assertDatabaseMissing('commission_capture_failures', ['order_item_id' => $item->id]);
+    }
+
     public function test_snapshot_remains_unchanged_after_rule_update(): void
     {
         // Capture with the 10% contract.
@@ -139,6 +206,84 @@ class CommissionCaptureTest extends TestCase
         $this->assertSame($originalSource, $replay->resolution_source);
     }
 
+    public function test_delayed_capture_and_retry_keep_the_confirmed_currency_terms(): void
+    {
+        $this->travelTo(CarbonImmutable::parse('2026-12-10T12:00:00Z'));
+        [$order, $item] = $this->makePaidOrderWithItem('100.00');
+        $order->update(['status' => OrderStatus::CONFIRMED]);
+        DB::table('order_status_history')->insert([
+            'tenant_id' => $this->tenant->id,
+            'order_id' => $order->id,
+            'from_status' => OrderStatus::PENDING->value,
+            'to_status' => OrderStatus::CONFIRMED->value,
+            'created_at' => '2026-12-02 10:00:00',
+        ]);
+        $rule = CommissionRule::create([
+            'tenant_id' => $this->tenant->id, 'currency_id' => $this->currency->id, 'type' => 'percentage',
+            'value' => '5.00', 'fixed_amount' => '2.00', 'minimum_amount' => '8.00',
+            'priority' => 80, 'status' => 'active',
+            'effective_from' => '2026-12-01 00:00:00', 'effective_until' => '2026-12-05 00:00:00',
+        ]);
+        CommissionRule::create([
+            'tenant_id' => $this->tenant->id, 'currency_id' => $this->currency->id, 'type' => 'fixed', 'value' => '20.00',
+            'priority' => 80, 'status' => 'active', 'effective_from' => '2026-12-05 00:00:00',
+        ]);
+
+        config()->set('commission.rounding.scale', 3);
+        $this->assertNull($this->action->execute($item));
+        $receipt = DB::table('commission_capture_failures')->where('order_item_id', $item->id)->value('resolved_rate');
+        $this->assertSame('2.00', json_decode($receipt, true, 512, JSON_THROW_ON_ERROR)['fixed_amount']);
+
+        // A retry must use the original resolved terms, even if the underlying row has since changed.
+        DB::table('commission_rules')->where('id', $rule->id)->update(['fixed_amount' => '30.00']);
+        config()->set('commission.rounding.scale', 2);
+        $confirmed = $this->action->execute($item->fresh());
+        $this->assertSame('8.00', $confirmed?->commission_amount);
+        $this->assertSame($rule->id, $confirmed->commission_rule_id);
+        $this->assertSame([
+            'type' => 'percentage', 'value' => '5.00', 'currency_id' => $this->currency->id,
+            'fixed_amount' => '2.00', 'minimum_amount' => '8.00',
+            'effective_from' => '2026-12-01T00:00:00+00:00',
+            'effective_until' => '2026-12-05T00:00:00+00:00',
+            'as_of' => '2026-12-02T10:00:00+00:00',
+        ], $confirmed->rateSnapshot());
+        $this->assertDatabaseMissing('commission_capture_failures', ['order_item_id' => $item->id]);
+        $this->assertSame($confirmed->id, $this->action->execute($item->fresh())?->id);
+    }
+
+    public function test_preview_applies_currency_terms_at_the_requested_instant(): void
+    {
+        $role = TenantRole::create(['tenant_id' => $this->tenant->id, 'permission_type' => 1]);
+        $actor = TenantAdmin::factory()->create(['tenant_id' => $this->tenant->id, 'role_id' => $role->id]);
+        $rule = CommissionRule::create([
+            'tenant_id' => $this->tenant->id, 'currency_id' => $this->currency->id, 'type' => 'percentage',
+            'value' => '5.00', 'fixed_amount' => '2.00', 'minimum_amount' => '8.00',
+            'priority' => 80, 'status' => 'active',
+            'effective_from' => '2026-12-01 00:00:00', 'effective_until' => '2026-12-05 00:00:00',
+        ]);
+        $url = '/api/tenant/v1/commissions/preview';
+        $query = ['vendor_id' => $this->vendor->id, 'currency_id' => $this->currency->id, 'amount' => '100.00', 'quantity' => 2];
+
+        $this->getJson($url.'?'.http_build_query($query))->assertUnauthorized();
+        $this->actingAs($actor, 'tenant-api')->withHeader('X-Tenant-ID', (string) $this->tenant->id);
+        $this->getJson($url.'?'.http_build_query($query + ['as_of' => '2026-12-01T02:00:00+02:00']))
+            ->assertOk()
+            ->assertJsonPath('data.resolution.rule_id', $rule->id)
+            ->assertJsonPath('data.resolution.as_of', '2026-12-01T00:00:00+00:00')
+            ->assertJsonPath('data.resolution.currency_id', $this->currency->id)
+            ->assertJsonPath('data.resolution.fixed_amount', '2.00')
+            ->assertJsonPath('data.resolution.minimum_amount', '8.00')
+            ->assertJsonPath('data.commission.amount', '8.00')
+            ->assertJsonPath('data.non_binding', true);
+        $this->getJson($url.'?'.http_build_query($query + ['as_of' => '2026-12-05T00:00:00Z']))
+            ->assertOk()
+            ->assertJsonPath('data.resolution.rule_id', null)
+            ->assertJsonPath('data.commission.amount', '10.00');
+        $this->getJson($url.'?'.http_build_query($query + ['as_of' => '2026-12-01T02:00:00']))
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('as_of');
+    }
+
     public function test_item_with_deleted_product_is_skipped(): void
     {
         [$order, $item] = $this->makePaidOrderWithItem();
@@ -161,7 +306,8 @@ class CommissionCaptureTest extends TestCase
         // action's own consistency check against a row that is *already*
         // inconsistent, so seed that state through the query builder and
         // bypass the model events deliberately.
-        \DB::table('orders')->where('id', $order->id)->update(['tenant_id' => 999999]);
+        $foreignTenant = Tenant::factory()->create();
+        DB::table('orders')->where('id', $order->id)->update(['tenant_id' => $foreignTenant->id]);
         $item->refresh();
 
         $commission = $this->action->execute($item);

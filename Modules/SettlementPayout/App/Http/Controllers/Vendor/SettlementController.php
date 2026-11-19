@@ -11,10 +11,9 @@ use Illuminate\Http\Request;
 use Illuminate\Routing\Controller;
 use Illuminate\Support\Facades\Auth;
 use Modules\SettlementPayout\App\Contracts\SettlementPayoutServiceInterface;
-use Modules\SettlementPayout\App\Http\Requests\Vendor\Settlement\ExportSettlementRequest;
+use Modules\SettlementPayout\App\Http\Resources\Admin\Settlement\SettlementLineCollection;
 use Modules\SettlementPayout\App\Http\Resources\Vendor\Settlement\SettlementCollection;
 use Modules\SettlementPayout\App\Http\Resources\Vendor\Settlement\SettlementResource;
-use Modules\SettlementPayout\App\Jobs\ExportSettlementStatementJob;
 
 /**
  * Read-only vendor settlement reads (US5 / REQ-058-017). Every query is
@@ -87,23 +86,12 @@ class SettlementController extends Controller
         );
     }
 
-    public function export(ExportSettlementRequest $request): JsonResponse
+    public function lines(Request $request, int $settlement): JsonResponse
     {
-        $validated = $request->validated();
-
-        $vendorId = $this->resolvedVendorId();
-        $user = Auth::guard('vendor-api')->user();
-
-        ExportSettlementStatementJob::dispatch(
-            $this->resolvedTenantId(),
-            $vendorId,
-            (int) $validated['currency_id'],
-            $validated['from'],
-            $validated['to'],
-            $user?->id,
-            $user ? get_class($user) : null,
+        return $this->successResponse(
+            new SettlementLineCollection($this->service->listSettlementLinesForVendor($this->resolvedTenantId(), $this->resolvedVendorId(),
+                $settlement, $request->query(), (int) $request->query('per_page', 15))),
+            __('settlementpayout::app.settlements.lines-retrieved'),
         );
-
-        return $this->messageResponse(__('settlementpayout::app.settlements.export-queued'), true, 202);
     }
 }

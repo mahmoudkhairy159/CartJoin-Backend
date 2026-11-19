@@ -1,5 +1,7 @@
 # Marketplace operations
 
+Payment reconciliation and Refund reconciliation project the owner modules’ open finance cases. Each queue needs its own finance read grant in addition to `marketplace-operations.show`. Platform Admin can narrow the queues to one tenant. Tenant staff use the owning module’s case actions. Vendor workspaces cannot read either queue.
+
 ## Immutable period-report commitment source (development)
 
 `OrderOperationsCommitmentReadInterface` supplies bounded accepted-deadline
@@ -47,6 +49,12 @@ Staff history includes actor ID/display name only when its reference resolves in
 Queue keys currently implemented: `late-dispatch`, `document-expiry`, `required-evidence`, `participation`, `offers-under-review`, `publication-corrections`, `open-returns`, `payout-exceptions`. Queue rows select allowlisted producer fields only. Required evidence is evaluated against the latest explicit store policy: approved status, a nonempty file reference, non-expired validity and a known expiry where required. Empty synthetic file references cannot satisfy it. Under-review offers are explicitly **not** rejected offers. Publication corrections require a Draft external offer with an actual latest Rejected or Invalidated Product receipt; an ordinary draft or inactive product is not inferred to be rejected. Metadata includes `review_id`, `review_action`, `review_revision`, `reviewed_at`, without free-text reasons, snapshots or actor identifiers. Read the authorized original product review screen for the explanation. Legacy Under review offers honestly have nullable receipt metadata. Resubmission removes a correction from that queue; no queue automatically penalizes a seller. Payout rows retain their individual currency ID and decimal amount; there is no mixed-currency sum or payout destination.
 
 ## Projection and reconciliation
+
+The `cod-reconciliation` queue surfaces retained legacy remittance rows that
+need attention. Platform finance can also open version 2 COD statement
+exceptions for a selected store with the dedicated statement read permission.
+That view shows a saved comparison and links to scoped evidence when available.
+See [carrier COD statements](shipping-provider.md#version-2-synthetic-cod-statements).
 
 The `fulfillment-attention` queue links retry and attention rows to the owning
 order on each authorized surface. Staff can also read `settlement-review`,

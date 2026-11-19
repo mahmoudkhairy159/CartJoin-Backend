@@ -14,11 +14,12 @@ use Modules\Commission\App\Models\CommissionAdjustment;
 use Modules\Reports\App\Contracts\ProfitSnapshotRefreshInterface;
 use Modules\Reports\App\Contracts\ReportServiceInterface;
 use Modules\Reports\App\DTOs\ProfitSnapshotIdentity;
-use Modules\Reports\App\Exceptions\ProfitDefinitionUnavailableException;
 use Modules\Reports\App\Jobs\ExportReportJob;
 use Modules\Reports\App\Jobs\ExportTenantReportJob;
+use Modules\Reports\App\Jobs\GenerateProfitSnapshot;
 use Modules\Reports\App\Jobs\RefreshLegacyProfitSnapshot;
 use Modules\Reports\App\Models\CommerceReportSnapshot;
+use Modules\Reports\App\Services\Generators\ProfitReport;
 use Modules\Reports\App\Services\ReportService;
 use Modules\Tenant\App\Models\Tenant;
 use Modules\TenantAdmin\App\Models\TenantAdmin;
@@ -43,14 +44,16 @@ final class ProfitDefinitionRefreshTest extends TestCase
             'generated_at' => now(), 'data' => ['available' => true, 'data' => ['legacy_mixed_manual_amount' => '999.99']] + $metadata]);
     }
 
-    public function test_old_profit_is_unavailable_and_both_export_jobs_fail_without_file_or_stale_amount(): void
+    public function test_old_profit_queues_a_refresh_and_both_export_jobs_generate_current_data(): void
     {
+        Queue::fake([GenerateProfitSnapshot::class]);
         $tenant = Tenant::factory()->create();
-        $this->snapshot(metadata: ['definition_version' => 1]);
+        $this->snapshot(metadata: ['definition_version' => 2]);
         $this->snapshot((int) $tenant->id);
         $service = app(ReportServiceInterface::class);
         Storage::fake('local');
-        self::assertSame(['report_type' => 'profit', 'available' => false, 'reason' => 'definition_changed'], $service->read('profit', null, null, 'daily', '2026-01-01', '2026-01-01'));
+        self::assertSame(['report_type' => 'profit', 'available' => false, 'reason' => 'refresh_queued'], $service->read('profit', null, null, 'daily', '2026-01-01', '2026-01-01'));
+        Queue::assertPushed(GenerateProfitSnapshot::class, 1);
         // Execution re-checks current identity and permission, so the direct
         // job runs run under real permitted actors.
         $adminExporter = Admin::factory()->superAdmin()->create();
@@ -59,18 +62,13 @@ final class ProfitDefinitionRefreshTest extends TestCase
         $jobs = [new ExportReportJob('global-profit', 'profit', null, 'daily', '2026-01-01', '2026-01-01', 'admin-api', (int) $adminExporter->id),
             new ExportTenantReportJob('tenant-profit', 'profit', (int) $tenant->id, null, 'daily', '2026-01-01', '2026-01-01', 'tenant-api', (int) $tenantExporter->id)];
         foreach ($jobs as $index => $job) {
-            try {
-                $job->handle($service);
-                self::fail('Stale profit must not export.');
-            } catch (ProfitDefinitionUnavailableException $error) {
-                self::assertSame('definition_changed', $error->reason);
-                $job->failed($error);
-            }
+            $job->handle($service);
             $key = $index === 0 ? 'global-profit' : 'tenant-profit';
-            self::assertSame('failed', Cache::get(ReportService::cacheKey($key))['status']);
-            self::assertSame('definition_changed', Cache::get(ReportService::cacheKey($key))['reason']);
+            self::assertSame('ready', Cache::get(ReportService::cacheKey($key))['status']);
+            $document = json_decode(Storage::disk('local')->get('reports/'.$key.'.json'), true, flags: JSON_THROW_ON_ERROR);
+            self::assertSame(ProfitReport::DEFINITION_VERSION, $document['definition_version']);
+            self::assertSame(['currency_rows' => []], $document['data']);
         }
-        self::assertSame([], Storage::disk('local')->allFiles('reports'));
     }
 
     public function test_command_only_queues_existing_legacy_windows_in_bounded_pages_and_preserves_other_reports(): void
@@ -80,7 +78,7 @@ final class ProfitDefinitionRefreshTest extends TestCase
             $this->snapshot(day: now()->startOfYear()->addDays($i)->format('Y-m-d'));
         }
         $this->snapshot(type: 'orders');
-        $this->snapshot(day: '2025-01-01', metadata: ['definition_version' => 2]);
+        $this->snapshot(day: '2025-01-01', metadata: ['definition_version' => ProfitReport::DEFINITION_VERSION]);
         $this->artisan('reports:refresh-legacy-profit')->expectsOutput('Queued 205 legacy profit snapshot refreshes.')->assertExitCode(0);
         Queue::assertPushed(RefreshLegacyProfitSnapshot::class, 205);
         self::assertSame(207, CommerceReportSnapshot::count());
@@ -102,10 +100,10 @@ final class ProfitDefinitionRefreshTest extends TestCase
         $job->handle(app(ProfitSnapshotRefreshInterface::class));
         $job->handle(app(ProfitSnapshotRefreshInterface::class));
         self::assertSame(1, CommerceReportSnapshot::count());
-        self::assertSame(2, $snapshot->fresh()->data['definition_version']);
+        self::assertSame(ProfitReport::DEFINITION_VERSION, $snapshot->fresh()->data['definition_version']);
         self::assertArrayNotHasKey('legacy_mixed_manual_amount', $snapshot->fresh()->data['data']);
-        self::assertSame('7.00', $snapshot->fresh()->data['data']['manual_vendor_adjustments']);
-        self::assertSame('0.00', $snapshot->fresh()->data['data']['commission_charged']);
+        self::assertSame('7.00', $snapshot->fresh()->data['data']['currency_rows'][0]['manual_vendor_adjustments']);
+        self::assertSame('0.00', $snapshot->fresh()->data['data']['currency_rows'][0]['net_commission']);
         self::assertNull(app(TenantContextInterface::class)->id());
         $other = Tenant::factory()->create();
         $stale = $this->snapshot((int) $other->id, 'vendor_'.$vendor->id.'_profit', '2026-01-02');
@@ -123,7 +121,7 @@ final class ProfitDefinitionRefreshTest extends TestCase
         app(ProfitSnapshotRefreshInterface::class)->queueLegacy();
         $globalJob = Queue::pushed(RefreshLegacyProfitSnapshot::class)->first(fn ($queued) => $queued->identity->id === $global->id);
         $globalJob->handle(app(ProfitSnapshotRefreshInterface::class));
-        self::assertSame(2, $global->fresh()->data['definition_version']);
+        self::assertSame(ProfitReport::DEFINITION_VERSION, $global->fresh()->data['definition_version']);
         self::assertNull($global->fresh()->tenant_id);
         self::assertNull(app(TenantContextInterface::class)->id());
     }
@@ -157,7 +155,7 @@ final class ProfitDefinitionRefreshTest extends TestCase
         $new = $service->exportStatus('new-profit', 'admin-api', (int) $exporter->id);
         self::assertSame('ready', $new['status']);
         self::assertSame('profit', $new['report_type']);
-        self::assertSame(2, $new['definition_version']);
+        self::assertSame(ProfitReport::DEFINITION_VERSION, $new['definition_version']);
         $this->snapshot(type: 'orders');
         $other = new ExportReportJob('new-orders', 'orders', null, 'daily', '2026-01-01', '2026-01-01', 'admin-api', (int) $exporter->id);
         app()->call([$other, 'handle']);
@@ -175,8 +173,8 @@ final class ProfitDefinitionRefreshTest extends TestCase
         foreach (Queue::pushed(RefreshLegacyProfitSnapshot::class) as $job) {
             $job->handle($service);
         }
-        self::assertSame(2, $a->fresh()->data['definition_version']);
-        self::assertSame(2, $b->fresh()->data['definition_version']);
+        self::assertSame(ProfitReport::DEFINITION_VERSION, $a->fresh()->data['definition_version']);
+        self::assertSame(ProfitReport::DEFINITION_VERSION, $b->fresh()->data['definition_version']);
         self::assertSame(0, $service->queueLegacy());
         self::assertSame(2, CommerceReportSnapshot::count());
     }

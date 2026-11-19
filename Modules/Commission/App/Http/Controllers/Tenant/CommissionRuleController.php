@@ -11,18 +11,19 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controller;
 use Illuminate\Support\Facades\Auth;
+use Modules\Commission\App\Contracts\CommissionRuleServiceInterface;
+use Modules\Commission\App\Http\Requests\Tenant\CommissionRule\BulkCommissionRuleRequest;
 use Modules\Commission\App\Http\Requests\Tenant\CommissionRule\StoreCommissionRuleRequest;
 use Modules\Commission\App\Http\Requests\Tenant\CommissionRule\UpdateCommissionRuleRequest;
 use Modules\Commission\App\Http\Resources\Tenant\CommissionRule\CommissionRuleCollection;
 use Modules\Commission\App\Http\Resources\Tenant\CommissionRule\CommissionRuleResource;
-use Modules\Commission\App\Services\CommissionRuleService;
 
 class CommissionRuleController extends Controller
 {
     use ApiResponseTrait;
 
     public function __construct(
-        protected readonly CommissionRuleService $ruleService,
+        protected readonly CommissionRuleServiceInterface $ruleService,
     ) {
         Auth::setDefaultDriver('tenant-api');
         $this->middleware('auth:tenant-api');
@@ -85,6 +86,17 @@ class CommissionRuleController extends Controller
         return $this->successResponse(
             new CommissionRuleResource($updated),
             __('commission::app.rules.updated'),
+        );
+    }
+
+    public function storeBulk(BulkCommissionRuleRequest $request): JsonResponse
+    {
+        $rows = $this->ruleService->createBulk($this->resolvedTenantId(), $request->validated('rules'));
+
+        return $this->successResponse(
+            CommissionRuleResource::collection($rows),
+            __('commission::app.rules.bulk-created'),
+            201,
         );
     }
 

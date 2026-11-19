@@ -25,9 +25,11 @@ use Modules\Reports\App\Exceptions\ProfitDefinitionUnavailableException;
 use Modules\Reports\App\Exceptions\ReportUnavailableException;
 use Modules\Reports\App\Jobs\ExportReportJob;
 use Modules\Reports\App\Jobs\ExportTenantReportJob;
+use Modules\Reports\App\Jobs\GenerateProfitSnapshot;
 use Modules\Reports\App\Models\CommerceReportSnapshot;
 use Modules\Reports\App\Models\ReportExportFile;
 use Modules\Reports\App\Repositories\CommerceReportSnapshotRepository;
+use Modules\Reports\App\Services\Generators\ProfitReport;
 use Modules\Tenant\App\Contracts\TenantExistenceReadInterface;
 use Modules\Vendor\App\Contracts\VendorWorkspaceReadInterface;
 
@@ -47,19 +49,39 @@ class ReportService implements ReportServiceInterface
 
     public function generateSnapshot(string $type, ?int $tenantId, ?int $vendorId, string $granularity, string $start, string $end): CommerceReportSnapshot
     {
+        if ($type !== 'profit') {
+            return $this->buildSnapshot($type, $tenantId, $vendorId, $granularity, $start, $end);
+        }
+
+        // Refresh, scheduled generation and export can target the same period.
+        // Take the same lock before observing facts or publishing a snapshot.
+        $identity = hash('sha256', json_encode([$tenantId, $vendorId, $granularity, $start, $end], JSON_THROW_ON_ERROR));
+
+        return Cache::lock('profit-snapshot:'.$identity, 900)->block(10,
+            fn () => $this->buildSnapshot($type, $tenantId, $vendorId, $granularity, $start, $end));
+    }
+
+    private function buildSnapshot(string $type, ?int $tenantId, ?int $vendorId, string $granularity, string $start, string $end): CommerceReportSnapshot
+    {
         $generator = $this->generator($type);
-        $data = $generator->generate($tenantId, $vendorId, $start, $end);
+        $generatedAt = now();
+        $data = $type === 'profit'
+            ? DB::transaction(fn () => $generator->generate($tenantId, $vendorId, $start, $end))
+            : $generator->generate($tenantId, $vendorId, $start, $end);
 
         $metadata = [];
         if ($type === 'profit') {
-            $metadata = ['definition_version' => 2];
+            $metadata = [
+                'definition_version' => ProfitReport::DEFINITION_VERSION,
+                'generated_at' => $generatedAt->copy()->utc()->toIso8601String(),
+            ];
         }
         if ($type === 'customer-cohorts') {
             $metadata = ['as_of' => $data['_as_of'], 'definition_version' => $data['_definition_version'], 'generated_at' => now()->utc()->toIso8601String()];
             unset($data['_as_of'], $data['_definition_version']);
         }
 
-        return $this->snapshots->replace(['tenant_id' => $tenantId, 'report_type' => $this->storageType($type, $vendorId), 'period_granularity' => $granularity, 'period_start' => $start, 'period_end' => $end, 'data' => ['report_type' => $type, 'period_start' => $start, 'period_end' => $end, 'available' => true, 'data' => $data] + $metadata, 'generated_at' => now()]);
+        return $this->snapshots->replace(['tenant_id' => $tenantId, 'report_type' => $this->storageType($type, $vendorId), 'period_granularity' => $granularity, 'period_start' => $start, 'period_end' => $end, 'data' => ['report_type' => $type, 'period_start' => $start, 'period_end' => $end, 'available' => true, 'data' => $data] + $metadata, 'generated_at' => $type === 'profit' ? $generatedAt : now()]);
     }
 
     public function read(string $type, ?int $tenantId, ?int $vendorId, string $granularity, string $start, string $end): array
@@ -68,8 +90,14 @@ class ReportService implements ReportServiceInterface
             return ['report_type' => $type, 'available' => false, 'reason' => 'not_yet_available'];
         }
         $snapshot = $this->snapshots->exact($tenantId, $this->storageType($type, $vendorId), $granularity, $start, $end);
-        if ($type === 'profit' && $snapshot !== null && ($snapshot->data['definition_version'] ?? null) !== 2) {
-            return ['report_type' => $type, 'available' => false, 'reason' => 'definition_changed'];
+        if ($type === 'profit') {
+            $current = ($snapshot->data['definition_version'] ?? null) === ProfitReport::DEFINITION_VERSION;
+            if (! $current || $snapshot->generated_at === null || $snapshot->generated_at->lt(now()->subMinutes(15))) {
+                GenerateProfitSnapshot::dispatch($tenantId, $vendorId, $granularity, $start, $end);
+                if (! $current) {
+                    return ['report_type' => $type, 'available' => false, 'reason' => 'refresh_queued'];
+                }
+            }
         }
 
         return $snapshot?->data ?? ['report_type' => $type, 'available' => false, 'reason' => 'not_yet_available'];
@@ -111,7 +139,7 @@ class ReportService implements ReportServiceInterface
         if (($status['status'] ?? null) === 'ready') {
             $profitVersion = ($status['report_type'] ?? null) === 'profit' ? ($status['definition_version'] ?? null)
                 : (! isset($status['report_type']) ? app(ProfitSnapshotRefreshRepositoryInterface::class)->artifactProfitVersion($jobId) : false);
-            if ((($status['report_type'] ?? null) === 'profit' || $profitVersion !== false) && $profitVersion !== 2) {
+            if ((($status['report_type'] ?? null) === 'profit' || $profitVersion !== false) && $profitVersion !== ProfitReport::DEFINITION_VERSION) {
                 return ['status' => 'failed', 'reason' => 'definition_changed', 'actor_type' => $actorType, 'actor_id' => $actorId];
             }
         }
@@ -126,7 +154,7 @@ class ReportService implements ReportServiceInterface
             $path = $this->artifactPath($row->public_id);
             abort_unless((int) $row->status === CohortWorkStatus::READY->value
                 && $row->path === $path
-                && ($row->report_type !== 'profit' || (int) ($row->definition_version ?? 0) === 2)
+                && ($row->report_type !== 'profit' || (int) ($row->definition_version ?? 0) === ProfitReport::DEFINITION_VERSION)
                 && Storage::disk('local')->exists($path), 404);
 
             return new ReportExportDownload($this->safeArtifactLocation($path), $this->attachmentName($row->report_type));
@@ -345,7 +373,7 @@ class ReportService implements ReportServiceInterface
     private function durableStatus(ReportExportFile $row, string $actorType, int $actorId): array
     {
         $status = CohortWorkStatus::from((int) $row->status)->wireName();
-        if ($status === 'ready' && $row->report_type === 'profit' && (int) ($row->definition_version ?? 0) !== 2) {
+        if ($status === 'ready' && $row->report_type === 'profit' && (int) ($row->definition_version ?? 0) !== ProfitReport::DEFINITION_VERSION) {
             return ['status' => 'failed', 'reason' => 'definition_changed', 'actor_type' => $actorType, 'actor_id' => $actorId];
         }
         $payload = ['status' => $status, 'actor_type' => $actorType, 'actor_id' => $actorId, 'report_type' => $row->report_type];
@@ -384,7 +412,7 @@ class ReportService implements ReportServiceInterface
         abort_unless($expiresAt !== null && $expiresAt->isFuture(), 404);
         $profitVersion = ($status['report_type'] ?? null) === 'profit' ? ($status['definition_version'] ?? null)
             : (! isset($status['report_type']) ? app(ProfitSnapshotRefreshRepositoryInterface::class)->artifactProfitVersion($jobId) : false);
-        abort_unless(! ((($status['report_type'] ?? null) === 'profit' || $profitVersion !== false)) || $profitVersion === 2, 404);
+        abort_unless(! ((($status['report_type'] ?? null) === 'profit' || $profitVersion !== false)) || $profitVersion === ProfitReport::DEFINITION_VERSION, 404);
         $this->assertCurrentActor($actorType, $actorId);
         $path = $this->artifactPath($jobId);
         abort_unless(Storage::disk('local')->exists($path), 404);

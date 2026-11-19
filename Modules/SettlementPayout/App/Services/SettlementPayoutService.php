@@ -4,15 +4,19 @@ declare(strict_types=1);
 
 namespace Modules\SettlementPayout\App\Services;
 
+use Carbon\CarbonImmutable;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\DB;
 use Modules\Commission\App\Contracts\CommissionServiceInterface;
 use Modules\Commission\App\DTOs\CommissionAdjustmentData;
 use Modules\Commission\App\Enums\CommissionAdjustmentType;
+use Modules\SettlementPayout\App\Contracts\MerchantStatementReconciliationInterface;
+use Modules\Commission\App\Models\CommissionAdjustment;
 use Modules\SettlementPayout\App\Contracts\SettlementLineRepositoryInterface;
 use Modules\SettlementPayout\App\Contracts\SettlementPayoutServiceInterface;
 use Modules\SettlementPayout\App\Contracts\SettlementRepositoryInterface;
 use Modules\SettlementPayout\App\DTOs\ManualPayoutData;
+use Modules\SettlementPayout\App\DTOs\PayoutRecoveryData;
 use Modules\SettlementPayout\App\DTOs\SettlementApprovalData;
 use Modules\SettlementPayout\App\Enums\PayoutEventProcessingStatus;
 use Modules\SettlementPayout\App\Enums\PayoutEventType;
@@ -23,6 +27,8 @@ use Modules\SettlementPayout\App\Exceptions\DuplicatePayoutReferenceException;
 use Modules\SettlementPayout\App\Exceptions\IneligibleApprovalException;
 use Modules\SettlementPayout\App\Exceptions\InvalidPayoutTransitionException;
 use Modules\SettlementPayout\App\Exceptions\InvalidSettlementTransitionException;
+use Modules\SettlementPayout\App\Exceptions\PayoutNotAvailableException;
+use Modules\SettlementPayout\App\Exceptions\PayoutRecoveryConflictException;
 use Modules\SettlementPayout\App\Models\Payout;
 use Modules\SettlementPayout\App\Models\PayoutEvent;
 use Modules\SettlementPayout\App\Models\Settlement;
@@ -49,6 +55,7 @@ class SettlementPayoutService implements SettlementPayoutServiceInterface
         private readonly VendorPayoutAccountServiceInterface $payoutAccounts,
         private readonly CommissionServiceInterface $commission,
         private readonly SettlementLineRepositoryInterface $lines,
+        private readonly MerchantStatementReconciliationInterface $reconciliation,
     ) {}
 
     // --- Reads ----------------------------------------------------------
@@ -106,12 +113,7 @@ class SettlementPayoutService implements SettlementPayoutServiceInterface
                 throw InvalidSettlementTransitionException::forApproval($statement->status);
             }
 
-            $this->assertApprovalEligible($statement, $data);
-
-            $account = $this->payoutAccounts->findOneByTenantId(
-                $statement->tenant_id,
-                $data->vendorPayoutAccountId,
-            );
+            $account = $this->approvalAccount($statement, $data->vendorPayoutAccountId);
 
             $statement->status = SettlementStatus::APPROVED;
             $statement->approved_at = now();
@@ -129,6 +131,7 @@ class SettlementPayoutService implements SettlementPayoutServiceInterface
                 'currency_id' => $statement->currency_id,
                 'destination_snapshot' => $this->maskDestination($account),
                 'idempotency_key' => $data->idempotencyKey,
+                'available_at' => $this->resolvePayoutAvailability($statement),
                 'amount' => SettlementMath::normalizeScale($statement->net_amount),
                 'provider' => (string) $account->provider,
                 'status' => PayoutStatus::PENDING,
@@ -189,24 +192,33 @@ class SettlementPayoutService implements SettlementPayoutServiceInterface
 
     public function adjust(
         int $tenantId,
-        int $vendorId,
-        int $currencyId,
+        int $settlementId,
         string $amount,
         string $reason,
+        string $idempotencyKey,
         ?int $actorId,
         ?string $actorType,
-    ): mixed {
+        ?int $vendorId = null,
+        ?int $currencyId = null,
+    ): CommissionAdjustment {
+        $statement = $this->settlements->findScoped($tenantId, $settlementId);
+        abort_unless($statement !== null
+            && ($vendorId === null || $vendorId === (int) $statement->vendor_id)
+            && ($currencyId === null || $currencyId === (int) $statement->currency_id), 404);
+
         // Append-only: record a Commission adjustment for future inclusion.
         // Never mutates a closed statement (REQ-058-007).
         return $this->commission->recordAdjustment(new CommissionAdjustmentData(
             tenantId: $tenantId,
-            vendorId: $vendorId,
-            currencyId: $currencyId,
+            vendorId: (int) $statement->vendor_id,
+            currencyId: (int) $statement->currency_id,
             amount: SettlementMath::normalizeScale($amount),
             type: CommissionAdjustmentType::MANUAL,
+            idempotencyKey: $idempotencyKey,
             reason: $this->sanitizeText($reason),
             actorId: $actorId,
             actorType: $actorType,
+            sourceSettlementId: (int) $statement->id,
         ));
     }
 
@@ -215,9 +227,12 @@ class SettlementPayoutService implements SettlementPayoutServiceInterface
     public function markProcessing(int $tenantId, int $payoutId, string $idempotencyKey, ?int $actorId, ?string $actorType): Payout
     {
         return DB::transaction(function () use ($tenantId, $payoutId, $idempotencyKey, $actorId, $actorType): Payout {
+            $this->settlements->lockTenant($tenantId);
             $payout = $this->transition($tenantId, $payoutId, PayoutStatus::PROCESSING, 'processed');
             $this->assertPayoutAccountStillVerified($payout);
-            $this->assertPayoutStatementIntegrity($payout);
+            $statement = $this->assertPayoutStatementIntegrity($payout);
+            $this->assertCurrentAttempt($payout, $statement);
+            $this->assertPayoutAvailability($payout, $statement, CarbonImmutable::now('UTC'));
             $payout->processing_at = now();
             $payout->save();
 
@@ -233,6 +248,7 @@ class SettlementPayoutService implements SettlementPayoutServiceInterface
     public function recordPaid(ManualPayoutData $data): Payout
     {
         return DB::transaction(function () use ($data): Payout {
+            $this->settlements->lockTenant($data->tenantId);
             // Idempotency: a duplicate completion key returns the prior paid payout.
             $prior = $this->events->findByIdempotencyKey($data->idempotencyKey);
             if ($prior !== null && $prior->payout_id !== null) {
@@ -254,11 +270,17 @@ class SettlementPayoutService implements SettlementPayoutServiceInterface
                 throw DuplicatePayoutReferenceException::forReference($data->transferReference);
             }
 
-            $this->assertPayoutStatementIntegrity($payout);
+            $statement = $this->assertPayoutStatementIntegrity($payout);
+            $this->assertCurrentAttempt($payout, $statement);
+            $transferredAt = CarbonImmutable::parse($data->transferredAt, 'UTC')->utc();
+            if ($transferredAt->isFuture()) {
+                throw new PayoutNotAvailableException(__('settlementpayout::app.errors.transfer-in-future'));
+            }
+            $this->assertPayoutAvailability($payout, $statement, $transferredAt);
 
             $payout->provider = $data->provider;
             $payout->transfer_reference = $data->transferReference;
-            $payout->transferred_at = $data->transferredAt;
+            $payout->transferred_at = $transferredAt;
             $payout->proof_reference = $this->sanitizeText($data->proofReference);
             $payout->note = $this->sanitizeText($data->note);
             $payout->status = PayoutStatus::PAID;
@@ -266,12 +288,9 @@ class SettlementPayoutService implements SettlementPayoutServiceInterface
             $payout->save();
 
             // Atomic settlement paid transition.
-            $statement = $this->settlements->findScoped($payout->tenant_id, (int) $payout->settlement_id);
-            if ($statement !== null) {
-                $statement->status = SettlementStatus::PAID;
-                $statement->paid_at = now();
-                $statement->save();
-            }
+            $statement->status = SettlementStatus::PAID;
+            $statement->paid_at = now();
+            $statement->save();
 
             $this->recordEvent($payout, PayoutEventType::PAID, $data->idempotencyKey, [
                 'transfer_reference' => $data->transferReference,
@@ -368,6 +387,7 @@ class SettlementPayoutService implements SettlementPayoutServiceInterface
     public function cancel(int $tenantId, int $payoutId, string $idempotencyKey, ?string $reason, ?int $actorId, ?string $actorType): Payout
     {
         return DB::transaction(function () use ($tenantId, $payoutId, $idempotencyKey, $reason): Payout {
+            $this->settlements->lockTenant($tenantId);
             $payout = $this->payouts->lockScoped($tenantId, $payoutId);
             if ($payout === null) {
                 abort(404, __('settlementpayout::app.errors.payout-not-found'));
@@ -386,6 +406,72 @@ class SettlementPayoutService implements SettlementPayoutServiceInterface
 
             return $payout->fresh();
         });
+    }
+
+    public function recover(PayoutRecoveryData $data): Payout
+    {
+        return DB::transaction(function () use ($data): Payout {
+            $this->settlements->lockTenant($data->tenantId);
+            $cancelled = $this->payouts->lockScoped($data->tenantId, $data->payoutId);
+            abort_if($cancelled === null, 404, __('settlementpayout::app.errors.payout-not-found'));
+
+            $eventKey = 'payout-recovery:'.$cancelled->id;
+            $reason = $this->sanitizeText($data->reason);
+            if (! $data->transferConfirmedAbsent || $reason === '' || $data->idempotencyKey === '') {
+                throw new PayoutRecoveryConflictException(__('settlementpayout::app.errors.recovery-evidence-required'));
+            }
+
+            $event = $this->events->findByIdempotencyKey($eventKey);
+            $byKey = $this->payouts->findByIdempotencyKey($data->tenantId, $data->idempotencyKey);
+            if ($byKey !== null) {
+                if ($byKey->replaces_payout_id !== (int) $cancelled->id
+                    || (int) $byKey->vendor_payout_account_id !== $data->vendorPayoutAccountId
+                    || (int) $event?->payout_id !== (int) $byKey->id || ($event->payload['reason'] ?? null) !== $reason) {
+                    throw new PayoutRecoveryConflictException(__('settlementpayout::app.errors.recovery-already-recorded'));
+                }
+
+                return $byKey;
+            }
+
+            if ($cancelled->status !== PayoutStatus::CANCELLED || $cancelled->paid_at !== null
+                || $cancelled->transfer_reference !== null || $cancelled->provider_reference !== null
+                || $cancelled->transferred_at !== null || $cancelled->proof_reference !== null) {
+                throw new PayoutRecoveryConflictException(__('settlementpayout::app.errors.recovery-evidence-required'));
+            }
+            if ($event !== null || $this->payouts->findReplacement($data->tenantId, (int) $cancelled->id) !== null) {
+                throw new PayoutRecoveryConflictException(__('settlementpayout::app.errors.recovery-already-recorded'));
+            }
+
+            $statement = $this->assertPayoutStatementIntegrity($cancelled);
+            $this->assertCurrentAttempt($cancelled, $statement);
+            $account = $this->approvalAccount($statement, $data->vendorPayoutAccountId);
+
+            $replacement = Payout::create([
+                'tenant_id' => $cancelled->tenant_id,
+                'vendor_id' => $cancelled->vendor_id,
+                'settlement_id' => $cancelled->settlement_id,
+                'payout_number' => $this->nextPayoutNumber($data->tenantId),
+                'vendor_payout_account_id' => (int) $account->id,
+                'currency_id' => $cancelled->currency_id,
+                'destination_snapshot' => $this->maskDestination($account),
+                'idempotency_key' => $data->idempotencyKey,
+                'amount' => $cancelled->amount,
+                'provider' => (string) $account->provider,
+                'status' => PayoutStatus::PENDING,
+                'available_at' => $cancelled->available_at ?? $this->resolvePayoutAvailability($statement),
+                'attempt_number' => $cancelled->attempt_number + 1,
+                'replaces_payout_id' => $cancelled->id,
+            ]);
+            $this->recordEvent($replacement, PayoutEventType::RECOVERED, $eventKey, [
+                'replaces_payout_id' => $cancelled->id,
+                'transfer_confirmed_absent' => true,
+                'reason' => $reason,
+                'actor_id' => $data->actorId,
+                'actor_type' => $data->actorType,
+            ]);
+
+            return $replacement;
+        }, 3);
     }
 
     public function holdForAdmin(int $payoutId, string $reason, string $idempotencyKey, ?int $actorId, ?string $actorType): Payout
@@ -455,12 +541,20 @@ class SettlementPayoutService implements SettlementPayoutServiceInterface
 
     public function listSettlementLinesForAdmin(int $settlementId, array $filters = [], int $perPage = 15): LengthAwarePaginator
     {
-        $statement = $this->settlements->findForAdmin($settlementId);
-        if ($statement === null) {
-            abort(404, __('settlementpayout::app.errors.settlement-not-found'));
-        }
+        return $this->statementLines($this->settlements->findForAdmin($settlementId), $filters, $perPage);
+    }
 
-        return $this->lines->listForSettlement((int) $statement->tenant_id, $settlementId, $filters, $perPage);
+    public function listSettlementLines(int $tenantId, int $settlementId, array $filters = [], int $perPage = 15): LengthAwarePaginator
+    {
+        return $this->statementLines($this->findSettlement($tenantId, $settlementId), $filters, $perPage);
+    }
+
+    private function statementLines(?Settlement $statement, array $filters, int $perPage): LengthAwarePaginator
+    {
+        abort_if($statement === null, 404, __('settlementpayout::app.errors.settlement-not-found'));
+
+        return $this->lines->listForSettlement((int) $statement->tenant_id, (int) $statement->vendor_id, (int) $statement->currency_id,
+            (int) $statement->id, $filters, $perPage);
     }
 
     public function listAllSettlements(array $filters = [], int $perPage = 15, array $with = [])
@@ -487,6 +581,11 @@ class SettlementPayoutService implements SettlementPayoutServiceInterface
         $this->assertApprovedRelationship($tenantId, $vendorId);
 
         return $this->settlements->findScopedForVendor($tenantId, $vendorId, $settlementId, $with);
+    }
+
+    public function listSettlementLinesForVendor(int $tenantId, int $vendorId, int $settlementId, array $filters = [], int $perPage = 15): LengthAwarePaginator
+    {
+        return $this->statementLines($this->findSettlementForVendor($tenantId, $vendorId, $settlementId), $filters, $perPage);
     }
 
     public function listPayoutsForVendor(int $tenantId, int $vendorId, array $filters = [], int $perPage = 15, array $with = [])
@@ -539,7 +638,7 @@ class SettlementPayoutService implements SettlementPayoutServiceInterface
         return $payout;
     }
 
-    private function assertApprovalEligible(Settlement $statement, SettlementApprovalData $data): void
+    private function approvalAccount(Settlement $statement, int $payoutAccountId): mixed
     {
         if ($this->lines->carryConsumed((int) $statement->tenant_id, (int) $statement->id)) {
             throw IneligibleApprovalException::reason(__('settlementpayout::app.errors.balance-carried'));
@@ -557,13 +656,15 @@ class SettlementPayoutService implements SettlementPayoutServiceInterface
             );
         }
 
-        if ((int) $setting->currency_id !== (int) $statement->currency_id) {
+        $snapshot = $this->frozenPayoutTerms($statement);
+        $configuredCurrency = (int) ($snapshot['currency_id'] ?? $setting->currency_id);
+        if ($configuredCurrency !== (int) $statement->currency_id) {
             throw IneligibleApprovalException::reason(
                 __('settlementpayout::app.errors.currency-mismatch')
             );
         }
 
-        $minimum = SettlementMath::normalizeScale((string) ($setting->minimum_payout_amount ?? '0.00'));
+        $minimum = SettlementMath::normalizeScale((string) ($snapshot['minimum_payout_amount'] ?? $setting->minimum_payout_amount ?? '0.00'));
         if (SettlementMath::cmp((string) $statement->net_amount, $minimum) < 0) {
             throw IneligibleApprovalException::reason(
                 __('settlementpayout::app.errors.minimum-not-met')
@@ -585,7 +686,7 @@ class SettlementPayoutService implements SettlementPayoutServiceInterface
 
         // Verified same-scope payout account.
         try {
-            $account = $this->payoutAccounts->findOneByTenantId($statement->tenant_id, $data->vendorPayoutAccountId);
+            $account = $this->payoutAccounts->findOneByTenantId($statement->tenant_id, $payoutAccountId);
         } catch (\Throwable) {
             throw IneligibleApprovalException::reason(
                 __('settlementpayout::app.errors.account-not-found')
@@ -596,6 +697,8 @@ class SettlementPayoutService implements SettlementPayoutServiceInterface
                 __('settlementpayout::app.errors.account-not-verified')
             );
         }
+
+        return $account;
     }
 
     private function assertStatementIntegrity(Settlement $statement): void
@@ -612,6 +715,7 @@ class SettlementPayoutService implements SettlementPayoutServiceInterface
                 || (int) $line->currency_id !== (int) $statement->currency_id
                 || ($line->line_type === SettlementLineType::SALE && SettlementMath::cmp($amount, '0') < 0)
                 || ($line->line_type === SettlementLineType::REFUND && SettlementMath::cmp($amount, '0') > 0)
+                || ($line->source_type === 'commission_reversal' && SettlementMath::cmp($amount, '0') < 0)
                 || ($line->line_type === SettlementLineType::COMMISSION && SettlementMath::cmp($amount, '0') > 0
                     && $line->source_type !== 'commission_reversal');
             if ($invalid) {
@@ -641,10 +745,13 @@ class SettlementPayoutService implements SettlementPayoutServiceInterface
                 __('settlementpayout::app.errors.checksum-mismatch')
             );
         }
+        if (! $this->reconciliation->matchesSourceManifest($statement, $lines)) {
+            throw IneligibleApprovalException::reason(__('settlementpayout::app.errors.financial-review-required'));
+        }
 
     }
 
-    private function assertPayoutStatementIntegrity(Payout $payout): void
+    private function assertPayoutStatementIntegrity(Payout $payout): Settlement
     {
         $statement = $this->settlements->findScoped((int) $payout->tenant_id, (int) $payout->settlement_id);
         if ($statement === null || (int) $statement->vendor_id !== (int) $payout->vendor_id
@@ -654,6 +761,49 @@ class SettlementPayoutService implements SettlementPayoutServiceInterface
             throw IneligibleApprovalException::reason(__('settlementpayout::app.errors.financial-review-required'));
         }
         $this->assertStatementIntegrity($statement);
+
+        return $statement;
+    }
+
+    private function resolvePayoutAvailability(Settlement $statement): ?CarbonImmutable
+    {
+        $snapshot = $this->frozenPayoutTerms($statement);
+        $setting = isset($snapshot['payout_delay_days']) ? null : $this->settings->findForRelationship(
+            (int) $statement->tenant_id, (int) $statement->vendor_id);
+        $days = max(0, (int) ($snapshot['payout_delay_days'] ?? $setting?->payout_delay_days ?? 0));
+        if ($days === 0) {
+            return null;
+        }
+
+        $timezone = $snapshot['timezone'] ?? $setting?->timezone ?? 'UTC';
+
+        return $statement->period_end->toImmutable()->setTimezone($timezone)->addDays($days)->utc();
+    }
+
+    private function frozenPayoutTerms(Settlement $statement): array
+    {
+        $snapshot = $statement->settings_snapshot ?? [];
+
+        // Some historical manual closes recorded settings for a different currency.
+        return (int) ($snapshot['currency_id'] ?? 0) === (int) $statement->currency_id ? $snapshot : [];
+    }
+
+    private function assertCurrentAttempt(Payout $payout, Settlement $statement): void
+    {
+        if ($statement->status !== SettlementStatus::PAYOUT_PENDING
+            || $this->payouts->findForSettlement((int) $payout->tenant_id, (int) $statement->id)?->id !== $payout->id) {
+            throw new PayoutRecoveryConflictException(__('settlementpayout::app.errors.not-current-payout'));
+        }
+    }
+
+    private function assertPayoutAvailability(Payout $payout, Settlement $statement, CarbonImmutable $at): void
+    {
+        $availableAt = $payout->available_at ?? $this->resolvePayoutAvailability($statement);
+        if ($availableAt !== null && $at->lt($availableAt)) {
+            throw new PayoutNotAvailableException(__('settlementpayout::app.errors.payout-not-available', [
+                'available_at' => $availableAt->utc()->toIso8601String(),
+            ]));
+        }
     }
 
     private function assertPayoutAccountStillVerified(Payout $payout): void

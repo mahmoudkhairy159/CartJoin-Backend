@@ -7,6 +7,7 @@ namespace Modules\ShippingProvider\Tests\Feature;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Modules\Currency\App\Models\Currency;
 use Modules\Order\App\Models\Order;
 use Modules\Shipping\App\Enums\ShipmentStatus;
 use Modules\Shipping\App\Models\Shipment;
@@ -29,7 +30,9 @@ final class BostaReturnPickupEvidenceTest extends TestCase
         $binding = TenantShippingProvider::create([
             'tenant_id' => $tenant->id, 'provider_id' => $provider->id, 'is_active' => 1,
         ]);
-        $order = Order::factory()->create(['tenant_id' => $tenant->id]);
+        $order = Order::factory()->create([
+            'tenant_id' => $tenant->id, 'user_id' => null, 'currency_id' => Currency::factory()->create()->id,
+        ]);
         $liveBooking = $this->booking($order, $binding, isTest: false);
         $testBooking = $this->booking($order, $binding, isTest: true);
         $pickups = app(BostaReturnPickupRepository::class);

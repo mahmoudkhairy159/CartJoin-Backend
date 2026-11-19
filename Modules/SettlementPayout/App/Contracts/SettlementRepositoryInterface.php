@@ -21,6 +21,8 @@ interface SettlementRepositoryInterface
 
     public function findLastClosed(int $tenantId, int $vendorId, int $currencyId): ?Settlement;
 
+    public function findOverlap(int $tenantId, int $vendorId, int $currencyId, string $periodStart, string $periodEnd, ?int $excludeId = null): ?Settlement;
+
     public function listScoped(int $tenantId, array $filters = [], int $perPage = 15, array $with = []);
 
     public function listScopedForVendor(int $tenantId, int $vendorId, array $filters = [], int $perPage = 15, array $with = []);

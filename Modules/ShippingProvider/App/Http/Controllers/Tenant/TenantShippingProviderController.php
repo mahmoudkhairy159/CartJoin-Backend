@@ -8,6 +8,7 @@ use App\Traits\ResolvesTenantContext;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Validation\ValidationException;
 use Modules\BaseModule\App\Http\Controllers\BaseController;
 use Modules\ShippingProvider\App\Contracts\ShippingProviderServiceInterface;
 use Modules\ShippingProvider\App\Http\Requests\Tenant\ShippingProvider\EnableShippingProviderRequest;
@@ -188,6 +189,8 @@ class TenantShippingProviderController extends BaseController
                 true,
                 200,
             );
+        } catch (ValidationException $e) {
+            return $this->errorResponse($e->errors(), $e->getMessage(), 422);
         } catch (\Exception $e) {
             return $this->errorResponse([$e->getMessage()], $e->getMessage(), 404);
         }

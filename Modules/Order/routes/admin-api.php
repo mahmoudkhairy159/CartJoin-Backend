@@ -5,6 +5,7 @@ declare(strict_types=1);
 use Illuminate\Support\Facades\Route;
 use Modules\Order\App\Http\Controllers\Admin\OrderController;
 use Modules\Order\App\Http\Controllers\Admin\OrderItemController;
+use Modules\Order\App\Http\Controllers\OrderConfirmationController;
 
 Route::prefix('v1')->name('admin-api.')->group(function () {
     Route::get('orders', [OrderController::class, 'index'])->name('orders.index');
@@ -14,6 +15,9 @@ Route::prefix('v1')->name('admin-api.')->group(function () {
     Route::get('orders/{id}', [OrderController::class, 'show'])
         ->whereNumber('id')
         ->name('orders.show');
+
+    Route::get('orders/{id}/confirmation', [OrderConfirmationController::class, 'admin'])
+        ->whereNumber('id')->name('orders.confirmation')->middleware(['auth:admin-api', 'permission:orders.show']);
 
     // Order lines as a pickable resource. Dropdown only, and always scoped to
     // one order (`orderId` is required) — there is no cross-order line list.

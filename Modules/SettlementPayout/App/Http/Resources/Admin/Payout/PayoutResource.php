@@ -18,6 +18,8 @@ class PayoutResource extends JsonResource
             // eager-loaded the (translatable) vendor relation.
             'vendor_name' => $this->whenLoaded('vendor', fn () => $this->vendor?->name),
             'settlement_id' => $this->settlement_id,
+            'replaces_payout_id' => $this->replaces_payout_id,
+            'available_at' => $this->available_at,
             // Readable settlement reference for the reconciliation screens.
             'settlement_number' => $this->whenLoaded(
                 'settlement',

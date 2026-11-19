@@ -6,6 +6,7 @@ namespace Modules\Reports\Tests\Feature;
 
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
+use Modules\Commission\App\Contracts\CommissionFinanceReportInterface;
 use Modules\Commission\App\Enums\CommissionAdjustmentType as Type;
 use Modules\Commission\App\Enums\CommissionStatus;
 use Modules\Commission\App\Models\CommissionAdjustment;
@@ -44,7 +45,8 @@ final class ProfitFeeAttributionTest extends TestCase
     {
         $tenant = (int) ($overrides['tenant_id'] ?? $this->tenant->id);
         $vendor = (int) ($overrides['vendor_id'] ?? $this->vendor->id);
-        $order = Order::factory()->create(['tenant_id' => $tenant, 'vendor_id' => $vendor, 'currency_id' => $this->currency->id, 'grand_total' => '100.00', 'payment_status' => PaymentStatus::PAID, 'paid_at' => '2026-11-19 09:00:00']);
+        $currency = (int) ($overrides['currency_id'] ?? $this->currency->id);
+        $order = Order::factory()->create(['tenant_id' => $tenant, 'vendor_id' => $vendor, 'currency_id' => $currency, 'grand_total' => '100.00', 'payment_status' => PaymentStatus::PAID, 'paid_at' => '2026-11-19 09:00:00']);
         $item = OrderItem::factory()->create(['tenant_id' => $tenant, 'order_id' => $order->id, 'vendor_id' => $vendor, 'product_id' => null, 'variant_id' => null, 'line_total' => '100.00']);
 
         return OrderItemCommission::factory()->create(array_replace(['tenant_id' => $tenant, 'vendor_id' => $vendor, 'currency_id' => $this->currency->id, 'order_id' => $order->id, 'order_item_id' => $item->id, 'commission_amount' => '10.00', 'status' => CommissionStatus::AVAILABLE, 'created_at' => '2026-11-19 10:00:00', 'available_at' => '2026-11-19 10:00:00'], $overrides));
@@ -65,6 +67,13 @@ final class ProfitFeeAttributionTest extends TestCase
 
     private function report(?int $vendorId = null, string $day = '2026-11-19', ?int $tenantId = null): array
     {
+        $response = $this->payload($vendorId, $day, $tenantId);
+
+        return array_column($response['currency_rows'], null, 'currency_id')[$this->currency->id];
+    }
+
+    private function payload(?int $vendorId = null, string $day = '2026-11-19', ?int $tenantId = null): array
+    {
         return (new DatabaseReportGenerator('profit'))->generate($tenantId ?? (int) $this->tenant->id, $vendorId, $day, $day);
     }
 
@@ -76,7 +85,7 @@ final class ProfitFeeAttributionTest extends TestCase
         $this->manual('-5.00', Type::CORRECTION);
         $this->manual('2.00', Type::GOODWILL);
         $after = $this->report();
-        foreach (['net_commission', 'platform_profit', 'tenant_profit', 'vendor_payable'] as $key) {
+        foreach (['net_commission', 'closed_statement_movement', 'vendor_paid'] as $key) {
             $this->assertSame($before[$key], $after[$key]);
         }
         $this->assertSame('10.00', $after['net_commission']);
@@ -84,7 +93,7 @@ final class ProfitFeeAttributionTest extends TestCase
         $this->assertSame('17.00', $after['manual_vendor_adjustments']);
         $this->assertSame(3, $after['manual_vendor_adjustment_count']);
         $vendor = $this->report((int) $this->vendor->id);
-        $this->assertSame('10.00', $vendor['commission_charged']);
+        $this->assertSame('10.00', $vendor['net_commission']);
         $this->assertSame('17.00', $vendor['manual_vendor_adjustments']);
         $this->assertSame(3, $vendor['manual_vendor_adjustment_count']);
     }
@@ -95,10 +104,8 @@ final class ProfitFeeAttributionTest extends TestCase
         $this->reversal($fee);
         $r = $this->report();
         $this->assertSame('10.00', $r['commission_earned']);
-        $this->assertSame('10.00', $r['commission_reversed']);
         $this->assertSame('-10.00', $r['commission_adjustments']);
         $this->assertSame('0.00', $r['net_commission']);
-        $this->assertSame('0.00', $r['platform_profit']);
     }
 
     public function test_pending_and_unfunded_reversed_snapshots_cannot_claim_earned_fees_or_fee_reversals(): void
@@ -146,7 +153,9 @@ final class ProfitFeeAttributionTest extends TestCase
         $this->reversal($fee, ['currency_id' => Currency::factory()->create()->id]);
         $r = $this->report();
         $this->assertSame('0.00', $r['commission_adjustments']);
-        $this->assertSame('10.00', $r['net_commission']);
+        $this->assertNull($r['net_commission']);
+        $this->assertFalse($r['fee_summary_complete']);
+        $this->assertSame(3, $r['unknown_automatic_adjustment_count']);
     }
 
     public function test_scope_and_period_are_applied_independently_to_fee_and_manual_totals(): void
@@ -161,12 +170,52 @@ final class ProfitFeeAttributionTest extends TestCase
         $this->manual('900.00', Type::MANUAL, ['tenant_id' => $otherTenant->id]);
         $this->manual('60.00', Type::MANUAL, ['created_at' => '2026-11-20 12:00:00']);
         $own = $this->report((int) $this->vendor->id);
-        $this->assertSame('10.00', $own['commission_charged']);
+        $this->assertSame('10.00', $own['net_commission']);
         $this->assertSame('3.00', $own['manual_vendor_adjustments']);
         $this->assertSame(1, $own['manual_vendor_adjustment_count']);
         $tenant = $this->report();
         $this->assertSame('100.00', $tenant['net_commission']);
         $this->assertSame('83.00', $tenant['manual_vendor_adjustments']);
+    }
+
+    public function test_admin_and_profit_reports_keep_currency_and_frozen_categories_separate(): void
+    {
+        $otherCurrency = Currency::factory()->create();
+        $this->fee(['commission_amount' => '1.20', 'base_components' => ['category_id' => 39], 'available_at' => '2026-11-19 23:59:59.999999']);
+        $this->fee(['commission_amount' => '40.00', 'currency_id' => $otherCurrency->id, 'base_components' => []]);
+        $this->fee(['commission_amount' => '100.00', 'available_at' => '2026-11-20 00:00:00']);
+        $this->manual('21.00', overrides: ['currency_id' => $otherCurrency->id]);
+
+        $profit = array_column($this->payload()['currency_rows'], null, 'currency_id');
+        $commission = app(CommissionFinanceReportInterface::class)->forAdmin((int) $this->tenant->id, '2026-11-19', '2026-11-19');
+        $byCurrency = array_column($commission['currency_rows'], null, 'currency_id');
+        $this->assertArrayNotHasKey('take_rate', $commission);
+        $this->assertSame('1.20', $profit[$this->currency->id]['net_commission']);
+        $this->assertSame('40.00', $profit[$otherCurrency->id]['net_commission']);
+        $this->assertSame('21.00', $profit[$otherCurrency->id]['manual_vendor_adjustments']);
+        $this->assertSame('0.00', $profit[$this->currency->id]['closed_statement_movement']);
+        $this->assertSame('1.20', $byCurrency[$this->currency->id]['net_commission']);
+        $this->assertSame([['category_id' => 39, 'commission_count' => 1, 'gross_commission' => '1.20']], $byCurrency[$this->currency->id]['by_category']);
+        $this->assertSame([['category_id' => null, 'commission_count' => 1, 'gross_commission' => '40.00']], $byCurrency[$otherCurrency->id]['by_category']);
+    }
+
+    public function test_succeeded_refund_awaiting_fee_effect_prevents_a_complete_net_fee(): void
+    {
+        $fee = $this->fee();
+        $refund = Refund::factory()->create([
+            'tenant_id' => $fee->tenant_id, 'order_id' => $fee->order_id, 'currency_id' => $fee->currency_id,
+            'status' => RefundStatus::SUCCEEDED, 'amount' => '40.00', 'settled_at' => '2026-11-19 11:00:00',
+        ]);
+        $refund->forceFill(['effects_requested_at' => '2026-11-19 11:00:00', 'effects_published_at' => null])->save();
+        RefundItem::factory()->create(['refund_id' => $refund->id, 'order_item_id' => $fee->order_item_id, 'amount' => '40.00']);
+
+        $profit = $this->report((int) $this->vendor->id);
+        $admin = app(CommissionFinanceReportInterface::class)->forAdmin((int) $this->tenant->id, '2026-11-19', '2026-11-19');
+        $this->assertSame('10.00', $profit['commission_earned']);
+        $this->assertSame(1, $profit['pending_refund_effect_count']);
+        $this->assertFalse($profit['fee_summary_complete']);
+        $this->assertNull($profit['net_commission']);
+        $this->assertNull($admin['currency_rows'][0]['clawback_ratio']['clawback_ratio']);
     }
 
     public function test_repeated_profit_reads_never_change_financial_rows(): void
@@ -195,7 +244,6 @@ final class ProfitFeeAttributionTest extends TestCase
         $this->assertSame('0.00', $result['gross_sales']);
         $this->assertSame('0.00', $result['commission_earned']);
         $this->assertSame('0.00', $result['net_commission']);
-        $this->assertSame('0.00', $result['platform_profit']);
         $this->assertSame('20.00', $result['manual_vendor_adjustments']);
     }
 }

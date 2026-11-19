@@ -14,7 +14,6 @@ use Modules\Coupon\App\Enums\CouponType;
 use Modules\Coupon\App\Models\Coupon;
 use Modules\Reports\App\Contracts\ReportServiceInterface;
 use Modules\Reports\App\Enums\CohortWorkStatus;
-use Modules\Reports\App\Exceptions\ProfitDefinitionUnavailableException;
 use Modules\Reports\App\Jobs\ExportTenantReportJob;
 use Modules\Reports\App\Jobs\ReconcileReportExports;
 use Modules\Reports\App\Models\CommerceReportSnapshot;
@@ -304,17 +303,12 @@ final class GenericReportExportDownloadTest extends TestCase
         Queue::fake([ExportTenantReportJob::class]);
         $staleId = $this->postJson(self::BASE.'/profit/export', ['period' => 'daily', 'from' => '2026-11-18', 'to' => '2026-11-18'])->assertOk()->json('data.job_id');
         $job = Queue::pushed(ExportTenantReportJob::class)->first();
-        try {
-            $job->handle($service);
-            self::fail('Stale profit must not export.');
-        } catch (ProfitDefinitionUnavailableException $error) {
-            self::assertSame('definition_changed', $error->reason);
-            $job->failed($error);
-        }
+        $job->handle($service);
         $stale = ReportExportFile::where('public_id', $staleId)->firstOrFail();
-        self::assertSame(CohortWorkStatus::FAILED->value, (int) $stale->status);
-        self::assertSame('definition_changed', $stale->failure_reason);
-        Storage::disk('local')->assertMissing('reports/'.$staleId.'.json');
+        self::assertSame(CohortWorkStatus::READY->value, (int) $stale->status);
+        self::assertSame(3, (int) $stale->definition_version);
+        $this->assertStringNotContainsString('legacy_mixed', Storage::disk('local')->get('reports/'.$staleId.'.json'));
+        $stale->update(['definition_version' => 2]);
         Storage::disk('local')->assertMissing('reports/'.$staleId.'-a1.json.part');
         $this->getJson(self::BASE.'/exports/'.$staleId)->assertOk()->assertJsonPath('data.status', 'failed')->assertJsonPath('data.reason', 'definition_changed');
         $this->get(self::BASE.'/exports/'.$staleId.'/download')->assertNotFound();
@@ -322,7 +316,7 @@ final class GenericReportExportDownloadTest extends TestCase
         $service->generateSnapshot('profit', (int) $tenant->id, null, 'daily', '2026-11-19', '2026-11-19');
         $freshId = $this->postJson(self::BASE.'/profit/export', ['period' => 'daily', 'from' => '2026-11-19', 'to' => '2026-11-19'])->assertOk()->json('data.job_id');
         Queue::pushed(ExportTenantReportJob::class)->last()->handle($service);
-        $this->getJson(self::BASE.'/exports/'.$freshId)->assertOk()->assertJsonPath('data.status', 'ready')->assertJsonPath('data.definition_version', 2);
+        $this->getJson(self::BASE.'/exports/'.$freshId)->assertOk()->assertJsonPath('data.status', 'ready')->assertJsonPath('data.definition_version', 3);
         $this->get(self::BASE.'/exports/'.$freshId.'/download')->assertOk();
     }
 

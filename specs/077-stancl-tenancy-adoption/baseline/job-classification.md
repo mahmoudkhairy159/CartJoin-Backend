@@ -15,8 +15,15 @@ Every queued job has exactly one positive declaration. Tenant-scoped jobs carry 
 | `Modules/GiftCard/App/Jobs/DeliverGiftCardJob.php` | tenant-scoped |
 | `Modules/Payment/App/Jobs/RetryFailedPaymentWebhooksJob.php` | tenant-scoped |
 | `Modules/Payment/App/Jobs/ProcessPaymentWebhookJob.php` | tenant-scoped |
+| `Modules/Payment/App/Jobs/ReconcilePaymentWork.php` | tenant-scoped |
+| `Modules/Payment/App/Jobs/RunReconciliationCheck.php` | tenant-scoped |
+| `Modules/Payment/App/Jobs/SweepReconciliationChecks.php` | tenant-scoped |
+| `Modules/Refund/App/Jobs/ReconcileRefundWork.php` | tenant-scoped |
+| `Modules/Invoice/App/Jobs/RenderInvoicePdfJob.php` | tenant-scoped |
+| `Modules/Invoice/App/Jobs/RenderCreditNotePdfJob.php` | tenant-scoped, with an owning-tenant lookup by credit-note ID for older queued payloads |
 | `Modules/Seo/App/Jobs/GenerateSitemapJob.php` | tenant-scoped |
 | `Modules/Commission/App/Jobs/ExportVendorStatementJob.php` | tenant-scoped |
+| `Modules/Commission/App/Jobs/RepairCommissionAvailability.php` | platform-wide finance repair with explicit tenant and order identity per item |
 | `Modules/Product/App/Jobs/ImportProductsJob.php` | tenant-scoped |
 | `Modules/Webhook/App/Jobs/RetryFailedWebhookDeliveriesJob.php` | tenant-scoped |
 | `Modules/Webhook/App/Jobs/DeliverWebhookJob.php` | tenant-scoped |

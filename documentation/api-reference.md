@@ -133,8 +133,7 @@ integrating — the shape is not uniform.
 
 Used by **Admins, Users, Tenants, Tenant Branches, Tenant Admins, Vendors, Vendor Admins**
 (the queued Excel import/export resources, PERF-001) and by the finance/commerce
-exports: **Commissions** (`POST /commissions/export`), **Settlements**
-(`POST /settlements/export`), **Loyalty** (`POST /loyalty/exports`), **Wallet**
+exports: **Loyalty** (`POST /loyalty/exports`), **Wallet**
 (`POST /wallet/exports`), and **Reports** (`POST /reports/{type}/export`).
 
 ```
@@ -145,6 +144,11 @@ POST   /{resource}/import                     (multipart)
 POST   /{resource}/import/validate            → 202 Accepted  { job_id, ... }   (queued dry run)
 GET    /{resource}/import/validate/{job}/status
 ```
+
+Commission and Settlement CSVs use `POST /{commissions|settlements}/export`,
+`GET /{commissions|settlements}/exports/{id}` and the matching `/download` route.
+They return a job ID on 202 and a private, authenticated CSV when ready.
+[Finance statement API contract](modules/settlement-payout.md#private-finance-statement-downloads)
 
 Dispatch returns **202**, not 200 — the workbook is never generated inside the request. Status
 payload (`AdminService::showExportJob()`):
@@ -793,17 +797,13 @@ GET    /reports/exports/{jobId}/download
 > refunds: {refund_count, by_status{pending|manual_pending|succeeded|failed}, by_destination
 > {original_payment|wallet}, refunded_total, pending_total, credit_note_count,
 > credit_note_total} — refunds CREATED in the period, money measured on settlement.
-> profit: the period P&L {gross_sales, refunds, net_sales, discounts, tax_collected,
-> shipping_collected, commission_earned, commission_reversed, commission_adjustments,
-> net_commission, vendor_payable, platform_profit, first_party_sales, tenant_profit,
-> order_count, refund_count}. All money fields are bcmath strings. The admin snapshot passes
-> tenant_id = NULL and aggregates across every tenant.
+> Profit v3 returns financial figures in data.currency_rows and includes row-level currency, fee evidence and generation metadata. Platform scope groups each currency across tenants. See [Profit fields](modules/reports.md#profit).
 > 
 > period = granularity: daily | weekly | monthly (default daily; anything else is 422). from/to:
 > YYYY-MM-DD dates (default from = today, to = from; from > to is 422).
 > 
-> A run returns the stored EXACT snapshot for that (type, granularity, window) — there is no match
-> it responds {available: false, reason: "not_yet_available"} instead of computing live. Export
+> Other report reads return the stored exact snapshot for that (type, granularity, window). If there is no match,
+> the response is {available: false, reason: "not_yet_available"} instead of computing live. Export
 > enqueues ExportReportJob on the `exports` queue and returns {job_id}; poll exports/{jobId} —
 > status is bound to the requesting actor for 24h, and an unknown jobId or another actor's job
 > is a 404. GET exports/{jobId}/download (permission reports.export) streams the private JSON
@@ -867,13 +867,24 @@ GET    /commissions  ?tenantId=&vendorId=&orderId=&orderItemId=&currencyId=&stat
 GET    /commissions/{commission}
 GET    /commissions/reports  ?tenant_id=&from=&to=
 GET    /commission-adjustments  ?search=&tenantId=&vendorId=&orderId=&orderItemId=&refundId=&orderItemCommissionId=&currencyId=&type=&actorType=&actorId=&amountRange=&dateRange=&per_page=
-POST   /commission-adjustments  { tenant_id, vendor_id, currency_id, amount, type, reason, order_id, order_item_id, order_item_commission_id, metadata{  } }
+POST   /commission-adjustments  { tenant_id, vendor_id, currency_id, amount, type, reason, order_id, order_item_id, order_item_commission_id, idempotency_key, metadata{  } }
 ```
+
+The Commission report requires an existing `tenant_id` and accepts both
+inclusive UTC calendar dates or neither. It returns a `currency_rows` list.
+Each row holds that currency's vendor and historical category breakdowns,
+recognized fee and take rate, proven clawbacks, signed manual vendor effects,
+and an evidence completeness flag. Missing refund-line proof or pending publication of a succeeded refund makes the net
+fee and clawback ratio unavailable. The older flat section fields appear
+only if there is exactly one currency.
 
 > Platform view over per-order-item commission records plus permissioned cross-tenant adjustments
 > (Modules/Commission). Every adjustment is audit-logged via the actor morph (actor stamped from
 > auth — never sent). Guard admin-api; permissions commission.show (commissions + adjustments
 > lists/show), commission.report (reports), commission.adjust (create adjustment).
+> A request key up to 64 characters is required. Existing Admin clients may send
+> `metadata.idempotency_key`. Identical replay by the original actor returns HTTP 200
+> and the same entry. Reuse with different details returns HTTP 409.
 > 
 > Commission status filter (CommissionStatus): 1=pending, 2=available, 3=settled, 4=reversed;
 > resolutionSource is a short STRING (product_rule, category_rule, vendor_rule, tenant_rule,
@@ -883,7 +894,7 @@ POST   /commission-adjustments  { tenant_id, vendor_id, currency_id, amount, typ
 > is not supported); from/to are optional dates. Response: by_vendor, by_category, take_rate,
 > clawback_ratio.
 > 
-> StoreCommissionAdjustmentRequest: tenant_id/vendor_id/currency_id required; amount a decimal
+> StoreCommissionAdjustmentRequest: tenant_id/vendor_id/currency_id required. Currency must reference an existing currency. Amount is a decimal
 > STRING (max 2dp, non-zero); type int limited to manual types — 3=correction, 4=goodwill,
 > 5=manual (1=refund and 2=return are system-only and rejected); reason is REQUIRED for those
 > three types (max 2000); order/order_item/order_item_commission ids and metadata optional.
@@ -963,10 +974,13 @@ POST   /webhooks/{webhook}/unblock
 ```
 GET    /orders  ?search=&status=&paymentStatus=&shippingStatus=&tenantId=&userId=&currencyId=&couponId=&vendor_id=&amountRange=&dateRange=
 GET    /orders/{id}
+GET    /orders/{id}/confirmation
 ```
 
 > Read-only cross-tenant order book oversight (Modules/Order). Admin is global — tenantId is a
 > filter, not a fixed scope. Guard admin-api + permission orders.show (route group).
+>
+> The confirmation is a private printable HTML attachment with the current operational order state and UTC snapshot time.
 > 
 > List eager-loads user, vendor, items, statusHistory; show additionally loads addresses and notes.
 > Filters (OrderFilter, camelCase keys): search (order_number, coupon_code, buyer name/email/phone,
@@ -1003,6 +1017,8 @@ GET    /payments/{payment}
 > invoiceId (checkout payments target the umbrella invoice; their order_id is NULL), userId
 > (resolved through the order OR the invoice — payment rows carry no user_id), paymentIntentId,
 > provider, currencyId, amountRange, dateRange (two-element arrays). per_page read (default 15).
+>
+> A positive `orderId` matches direct payments, frozen invoice allocations for that order, or historical shared invoice payments without allocations. Each row has one `order_payment` object with `scope`, `invoice_total`, `invoice_amount`, and `order_amount`. The Tenant list uses the same shape. See [payments linked to a seller order](modules/payment.md#payments-linked-to-a-seller-order).
 > 
 > status is STRING-backed: pending | awaiting_confirmation | pending_approval | paid | failed |
 > refunded | partial_refund. provider values are gateway codes (cod, bank_transfer, paymob,
@@ -1014,6 +1030,8 @@ GET    /payments/{payment}
 GET    /invoices  ?status=&invoiceableType=&issuedAtRange=&per_page=
 GET    /invoices/{invoice}
 GET    /invoice-sequences/integrity  ?tenant_id=
+GET    /invoice-sequences/exceptions  ?tenant_id=&series=&period=&kind=&page=&per_page=
+GET    /invoice-sequences/documents/{documentType}/{document}
 ```
 
 > Read-only cross-tenant invoice oversight (Modules/Invoice). Guard admin-api + permission
@@ -1025,10 +1043,10 @@ GET    /invoice-sequences/integrity  ?tenant_id=
 > 5=cancelled, 6=credited, 7=partially_credited. Invoices are issued at checkout (before
 > payment) and become paid when the invoice-level payment succeeds. Filters (InvoiceFilter):
 > status, invoiceableType, issuedAtRange[from,to]. per_page read (default 15).
+>
+> Invoice reads include `document_status` for display. It can reflect a recorded same-tenant capture while the queued invoice status update is still pending. The stored lifecycle remains in `status`.
 > 
-> invoice-sequences/integrity returns one row per (tenant, series, period) sequence with
-> last_number vs. the actual issued document count and a boolean gap flag — the gapless-
-> numbering audit.
+> The audit routes use `invoices.export`. Integrity keeps the original array of cohort rows with `last_number`, `expected_count` and `gap` and adds snapshot evidence. Exceptions are paginated and carry the finding kind, ordinal range and an exact document reference when applicable. Document detail reads the recorded audit evidence for that document type and ID.
 
 ### Refunds (cross-tenant oversight)
 
@@ -1047,6 +1065,17 @@ GET    /refunds/{refund}
 > 
 > RefundDestination exists on the model (1 = original payment method, 2 = wallet store credit)
 > but is not a list filter.
+
+### Payment and refund reconciliation (cross-tenant oversight)
+
+```
+GET /payment-reconciliation?tenant_id=&state=&kind=&per_page=
+GET /payment-reconciliation/{case}
+GET /refund-reconciliation?tenant_id=&state=&kind=&per_page=
+GET /refund-reconciliation/{case}
+```
+
+Each queue requires its `payment-reconciliation.show` or `refund-reconciliation.show` permission. The optional `tenant_id` filter also applies on detail routes. Detail includes redacted case history. Marketplace Operations requires `marketplace-operations.show` in addition to the finance read permission.
 
 ### Returns (cross-tenant oversight)
 
@@ -1100,6 +1129,11 @@ DELETE /shipping-providers/{id}
 > Platform-level carrier catalog (Modules/ShippingProvider) — global, NOT tenant-scoped (tenants
 > link to providers through tenant_shipping_providers, managed on the tenant surface). Full CRUD
 > on the admin surface. Guard admin-api + permissions shipping-providers.{show,create,update,destroy}.
+
+`GET /shipping-providers/bosta/statement-exceptions?tenant_id={id}&page=1&per_page=15`
+lists saved version 2 carrier COD exceptions for the selected store. Requires
+`shipping-providers.show-cod-statements`. Response items include the statement,
+tracking, reason, decimal comparison amounts and any linked source IDs.
 > 
 > StoreShippingProviderRequest: code (required, string, max 64, globally unique), name (required,
 > string, max 255), status (sometimes, int in:0,1), supports_labels / supports_tracking (sometimes,
@@ -2572,6 +2606,9 @@ DELETE /product-prices/{product_price}
 ```
 GET    /orders  ?search=&status=&paymentStatus=&shippingStatus=&userId=&currencyId=&couponId=&vendor_id=&amountRange=&dateRange=
 GET    /orders/{id}
+GET    /orders/{id}/confirmation
+GET    /orders/{order}/buyer-change-requests  ?page=
+POST   /orders/{order}/buyer-change-requests/{request}/review  {decision, revision, reason?}
 PUT    /orders/{id}/status  { status, comment }
 POST   /orders/{id}/cancel  { reason }
 POST   /orders/{id}/notes  { body, is_internal }
@@ -2580,6 +2617,13 @@ GET    /orders/export  ?search=&status=&paymentStatus=&shippingStatus=&userId=&c
 
 > The tenant storefront order book (Modules/Order). Guard: tenant-api; permissions
 > orders.show (list/show), orders.update_status, orders.cancel, orders.add_note, orders.export.
+>
+> Order confirmation uses `orders.show` and the resolved tenant. It downloads a printable snapshot of the order, independent of numbered invoice documents.
+>
+> Buyer change requests require `orders.amend`. Approve or decline a saved
+> request using its current revision. Read the linked amendment and refund
+> states for the result. An approval rechecks the current order before changing
+> it. See the [buyer line change workflow](modules/order.md#buyer-line-change-requests).
 > 
 > vendor_id (2026-09-05) narrows the list to orders owned by that vendor, matched on
 > `orders.vendor_id` (`vendorId` camelCase alias accepted). List and show eager-load `vendor`
@@ -2609,7 +2653,7 @@ GET    /orders/export  ?search=&status=&paymentStatus=&shippingStatus=&userId=&c
 ### Payments
 
 ```
-GET    /payments  ?search=&status=&orderId=&invoiceId=&userId=&paymentIntentId=&provider=&currencyId=&amountRange=&dateRange=&per_page=
+GET    /payments  ?search=&status=&paymentId=&orderId=&invoiceId=&userId=&paymentIntentId=&provider=&currencyId=&amountRange=&dateRange=&per_page=
 GET    /payments/{payment}
 GET    /payments/{payment}/proof
 POST   /payments/{payment}/approve
@@ -2633,7 +2677,7 @@ POST   /payments/{payment}/reject  { reason }
 > body (empty rules). proof streams the bank-transfer proof file from the private disk —
 > bytes only, never a public URL.
 > 
-> Filters (PaymentFilter): search (provider, provider_transaction_id), status, orderId,
+> Filters (PaymentFilter): search (provider, provider_transaction_id), status, exact paymentId, orderId,
 > invoiceId, userId (through the order or the invoice), paymentIntentId, provider, currencyId,
 > amountRange[min,max], dateRange[from,to], per_page (default 15).
 > 
@@ -2677,9 +2721,12 @@ GET    /invoices/{invoice}
 POST   /invoices/{invoice}/cancel  { reason }
 GET    /invoices/{invoice}/pdf
 GET    /invoices/export  ?status=&issuedAtRange=
-GET    /credit-notes  ?per_page=
+GET    /credit-notes  ?orderId=&refundId=&per_page=
 GET    /credit-notes/{creditNote}
 GET    /credit-notes/{creditNote}/pdf
+GET    /invoice-sequences/integrity
+GET    /invoice-sequences/exceptions  ?series=&period=&kind=&page=&per_page=
+GET    /invoice-sequences/documents/{documentType}/{document}
 GET    /invoice-settings
 PUT    /invoice-settings  { is_enabled, numbering_reset, due_days, legal_name, tax_registration_number, billing_address, footer_terms, logo_path }
 ```
@@ -2687,6 +2734,8 @@ PUT    /invoice-settings  { is_enabled, numbering_reset, due_days, legal_name, t
 > The tenant's legal document surface (Modules/Invoice). Guard: tenant-api; permissions
 > invoices.show / invoices.cancel / invoices.export, credit-notes.show,
 > invoice-settings.manage — enforced in the controller constructor.
+>
+> Audit routes require `invoice-sequences.show` and derive scope from the tenant session. Invoice settings return the requested reset alongside `active_numbering_reset`, `active_numbering_policy_version` and `numbering_reset_effective_on`. The legacy `is_enabled` setting remains accepted for compatible clients.
 >
 > One umbrella invoice covers every vendor-split order of a checkout (orders.invoice_id);
 > show nests items and the per-vendor order breakdown. status is an INT enum (InvoiceStatus):
@@ -2703,6 +2752,19 @@ PUT    /invoice-settings  { is_enabled, numbering_reset, due_days, legal_name, t
 > pdf_path is empty. export queues a streamed CSV and returns { tracking_id }.
 >
 > Tenant-scoped endpoint. Cross-tenant resource access returns 404, not 403.
+
+### Assisted order drafts
+
+```
+GET    /order-drafts  ?page=
+POST   /order-drafts  {user_id, request_key, items, remind_buyer?}
+POST   /order-drafts/{draft}/revoke
+```
+
+> Requires `order-drafts.manage`. `remind_buyer` opts this draft into one
+> private inbox reminder. Merchant responses include the reminder state and
+> the draft creation cohort summary in `last_30_days`. See
+> [assisted draft scope and reminder rules](modules/invoice.md#assisted-order-drafts).
 
 ### Refunds
 
@@ -2740,6 +2802,24 @@ POST   /refunds/{refund}/withdraw  { reason }
 > Tenant-scoped endpoint. Cross-tenant resource access returns 404, not 403. The order is
 > resolved from the nested route param and tenant context — order_id/tenant_id never come
 > from the body.
+
+### Payment and refund reconciliation
+
+```
+GET  /payment-reconciliation?payment_id=&state=&kind=&per_page=
+GET  /refund-reconciliation?refund_id=&state=&kind=&per_page=
+GET  /{area}-reconciliation/{case}
+POST /{area}-reconciliation/{case}/assign
+POST /{area}-reconciliation/{case}/request-check
+POST /{area}-reconciliation/{case}/submit-evidence
+POST /refund-reconciliation/{case}/replace-failed-leg
+```
+
+`area` is `payment` or `refund`. The authenticated tenant determines the scope. The `.show` permission is required for each queue and its actions. Assigning a case to yourself, requesting a check and submitting evidence also require `.review`. Refund replacement requires the separate `refund-reconciliation.retry` permission and verified final non-execution of the original leg.
+
+Commands require a UUID `request_key` and the current integer `revision`. Evidence submission also requires a same-tenant `event_id` or a provider `reference` for verification. Assign returns 200 and queues return 202. Replaying the same command returns its original receipt. Changed inputs under the same key or a stale revision return 409. See the [Payment](modules/payment.md#finance-reconciliation) and [Refund](modules/refund.md#finance-reconciliation) rules for how evidence is applied.
+
+Exact source lists include `matched_source_id`. For a hosted payment case opened before a payment row was published, the matching row must be the sole payment on the same tenant’s retained intent. Refund links require the exact refund leg.
 
 ### Returns (RMA)
 
@@ -2786,35 +2866,45 @@ POST   /returns/{return}/refund  { method }
 ```
 GET    /commissions  ?orderId=&orderItemId=&vendorId=&currencyId=&status=&resolutionSource=&amountRange=&dateRange=&per_page=
 GET    /commissions/{commission}
-GET    /commissions/preview  ?vendor_id=&product_id=&category_id=&amount=&tax_amount=&quantity=&currency_id=&shipping_share=
+GET    /commissions/preview  ?vendor_id=&product_id=&category_id=&amount=&tax_amount=&quantity=&currency_id=&shipping_share=&as_of=
 POST   /commissions/capture  { order_id }
 POST   /commissions/export  { vendor_id, currency_id, from, to }
+GET    /commissions/exports/{id}
+GET    /commissions/exports/{id}/download
 ```
 
-> Tenant commission ledger (Modules/Commission). Guard tenant-api; permissions: commission.show (list/show/preview/export), commission.manage (capture). List filters read by OrderItemCommissionFilter (camelCase): orderId, orderItemId, vendorId, currencyId, status, resolutionSource, amountRange[], dateRange[] + per_page. Preview validates vendor_id + amount (2-dp string) as required, product_id/category_id/tax_amount/quantity/currency_id/shipping_share optional. Capture records commissions for one already-confirmed order (422 if already captured); export dispatches a queued vendor-statement job and returns 202. status int enum (CommissionStatus): 1=pending, 2=available, 3=settled, 4=reversed; resolutionSource string enum: product_rule|category_rule|vendor_rule|tenant_rule|vendor_contract|platform_default|config_default. Tenant-scoped endpoint. Cross-tenant resource access returns 404, not 403.
+> Tenant commission ledger (Modules/Commission). Guard tenant-api; permissions: commission.show (list/show/preview/export), commission.manage (capture). List filters read by OrderItemCommissionFilter (camelCase): orderId, orderItemId, vendorId, currencyId, status, resolutionSource, amountRange[], dateRange[] + per_page. Preview validates vendor_id + amount (2-dp string) as required, product_id/category_id/tax_amount/quantity/currency_id/shipping_share optional. Capture requires an already-confirmed, non-replacement order and safely reuses existing snapshots. Ineligible orders return 422. Capture alone does not establish funding. Export returns 202 with `data.job_id` for the private Commission CSV. Status and download use the same permission. status int enum (CommissionStatus): 1=pending, 2=available, 3=settled, 4=reversed; resolutionSource string enum: product_rule|category_rule|vendor_rule|tenant_rule|vendor_contract|platform_default|config_default. Tenant-scoped endpoint. Cross-tenant resource access returns 404, not 403.
+>
+> Preview accepts optional `as_of` as an RFC 3339 timestamp with seconds and an explicit offset or `Z`. It defaults to the current time. A preview that omits `currency_id` uses unscoped rules. The `resolution` object returns the selected `currency_id`, `fixed_amount`, `minimum_amount`, `effective_from`, `effective_until`, and `as_of` alongside rule type and value. The preview remains non-binding. Commission reads include those terms as `rate_snapshot` for new captures and return null for older rows without them.
 
 ### Commission Rules
 
 ```
-GET    /commission-rules  ?search=&status=&vendorId=&categoryId=&productId=&type=&priority=&scope=&amountRange=&dateRange=&per_page=
-POST   /commission-rules  { vendor_id, product_id, category_id, type, value, priority, status }
+GET    /commission-rules  ?search=&status=&vendorId=&categoryId=&productId=&currencyId=&type=&priority=&scope=&amountRange=&dateRange=&per_page=
+POST   /commission-rules  { type, value, ..., replaces_rule_id? }
+POST   /commission-rules/bulk  { rules: [{ type, value, ..., replaces_rule_id? }] }
 GET    /commission-rules/{commission_rule}
-PUT    /commission-rules/{commission_rule}  { type, value, priority, status }
+PUT    /commission-rules/{commission_rule}  { type?, value?, ... }
 DELETE /commission-rules/{commission_rule}
 POST   /commission-rules/{rule}/activate
 POST   /commission-rules/{rule}/deactivate
 ```
 
-> CRUD + activate/deactivate for this tenant's commission rules. Guard tenant-api; permission commission.manage on EVERY route (including reads). type is the STRING enum CommissionRuleType: percentage|fixed (not an int). status is the STRING enum CommissionRuleStatus: active|inactive. value must be a non-negative 2-dp money string; priority is int >= 0. At most ONE scope column may be set (vendor_id OR product_id OR category_id) — or none for a tenant-wide rule; the service also rejects scope references outside the current tenant. List filters (CommissionRuleFilter, camelCase): search, status, vendorId, categoryId, productId, type, priority, scope (product|category|vendor|tenant), amountRange[], dateRange[] + per_page. Tenant-scoped endpoint. Cross-tenant resource access returns 404, not 403.
+> Guard `tenant-api` and permission `commission.manage` apply to all rule routes. Send `type` as `percentage` or `fixed`, `status` as `active` or `inactive`, `priority` as a nonnegative integer, and `value` as a decimal string with up to two fractional digits. Use at most one of `vendor_id`, `product_id` or `category_id`. The server resolves tenant identity.
+>
+> Rule writes also accept nullable `currency_id`, `fixed_amount`, `minimum_amount`, `effective_from` and `effective_until`. A new fixed fee or an extra monetary component requires a currency. Windows are half-open UTC. A create can set `replaces_rule_id` to end a matching active predecessor at the supplied future start. Bulk creates accept 1–100 rules and return 201 with the created resources in request order. A bad row rolls back the entire batch and returns a validation error indexed by its position. A foreign predecessor returns 404. Responses include `window_status` (`inactive`, `scheduled`, `effective`, `ended`), `replaces_rule_id` and `has_successor`. See the [rule lifecycle](modules/commission.md#scheduled-and-bulk-rates) for edit and retirement behavior.
 
 ### Commission Adjustments
 
 ```
 GET    /commission-adjustments  ?search=&vendorId=&orderId=&orderItemId=&refundId=&orderItemCommissionId=&currencyId=&type=&actorType=&actorId=&amountRange=&dateRange=&per_page=
-POST   /commission-adjustments  { vendor_id, currency_id, amount, type, reason, order_id, order_item_id, order_item_commission_id, metadata{  } }
+POST   /commission-adjustments  { vendor_id, currency_id, amount, type, reason, order_id, order_item_id, order_item_commission_id, idempotency_key, metadata{  } }
 ```
 
-> Manual adjustments against a vendor commission balance. Guard tenant-api; permissions: commission.show (list), commission.adjust (create). StoreCommissionAdjustmentRequest: vendor_id, currency_id, amount (signed 2-dp string, non-zero), type required; type int enum (CommissionAdjustmentType): 1=refund, 2=return — both SYSTEM-ONLY, a manual request with them gets 422 — 3=correction, 4=goodwill, 5=manual; reason is REQUIRED for types 3/4/5; order_id, order_item_id, order_item_commission_id, metadata (array) optional. Filters (CommissionAdjustmentFilter, camelCase): search, vendorId, orderId, orderItemId, refundId, orderItemCommissionId, currencyId, type, actorType, actorId, amountRange[], dateRange[] + per_page. Tenant-scoped endpoint. Cross-tenant resource access returns 404, not 403.
+> Manual adjustments against a vendor commission balance. Guard tenant-api; permissions: commission.show (list), commission.adjust (create). StoreCommissionAdjustmentRequest: vendor_id, currency_id, amount (signed 2-dp string, non-zero), type required; type int enum (CommissionAdjustmentType): 1=refund, 2=return — both SYSTEM-ONLY, a manual request with them gets 422 — 3=correction, 4=goodwill, 5=manual; reason is REQUIRED for types 3/4/5; order_id, order_item_id, order_item_commission_id, metadata (array) optional. An unknown currency_id returns 422. Filters (CommissionAdjustmentFilter, camelCase): search, vendorId, orderId, orderItemId, refundId, orderItemCommissionId, currencyId, type, actorType, actorId, amountRange[], dateRange[] + per_page. Tenant-scoped endpoint. Cross-tenant resource access returns 404, not 403.
+> Supply a tenant-scoped `idempotency_key` of up to 64 characters. Identical replay by
+> the original actor returns the saved entry with HTTP 200. Reuse with different
+> details returns HTTP 409.
 
 ### Wallet / Accounts
 
@@ -2891,12 +2981,15 @@ POST   /webhooks/{webhook}/deliveries/{delivery}/retry
 ```
 GET    /settlements  ?search=&status=&vendorId=&currencyId=&settlementNumber=&periodFrom=&periodTo=&dateRange=&per_page=
 GET    /settlements/{settlement}
+GET    /settlements/{settlement}/lines  ?lineType=&search=&per_page=&page=
 POST   /settlements/generate  { vendor_id, currency_id, from, to }
 POST   /settlements/{settlement}/approve  { vendor_payout_account_id, note }
-POST   /settlements/{settlement}/adjust  { vendor_id, currency_id, amount, reason }
+POST   /settlements/{settlement}/adjust  { amount, reason, idempotency_key }
 POST   /settlements/{settlement}/dispute  { reason }
 POST   /settlements/{settlement}/resolve-dispute
 POST   /settlements/export  { vendor_id, currency_id, from, to }
+GET    /settlements/exports/{id}
+GET    /settlements/exports/{id}/download
 ```
 
 > Vendor settlement statements for the authenticated tenant (Modules/SettlementPayout).
@@ -2908,13 +3001,17 @@ POST   /settlements/export  { vendor_id, currency_id, from, to }
 > show also loads payouts.
 > 
 > generate: vendor_id + currency_id + from/to dates (to strictly after from, else 422). The window
-> is snapped to the vendor's configured cadence; a period with no activity returns a 200 message,
-> not a 201 resource. approve: vendor_payout_account_id (the vendor's account paid out to) is
+> is explicit. For a new close, currency_id must match the current relationship setting when present.
+> An exact existing statement can be retrieved after a currency change. A manual period with no activity
+> returns a 200 message. approve: vendor_payout_account_id (the vendor's account paid out to) is
 > required — approving creates a manual Payout (201, PayoutResource). adjust: a late correction
 > NEVER rewrites a closed statement — it lands as an adjustment line in a future period
+> for the source statement's seller and currency. Older clients may include `vendor_id`
+> and `currency_id` when they match the statement. The adjustment stores
+> `source_settlement_id`. Use the same key to replay an identical correction (200).
 > (BR-SP-005); amount is a signed 2-dp money string that must not be 0.00. dispute/resolve-dispute:
-> reason (min 3 chars) required to dispute; resolve takes no body. export: 202, dispatches
-> ExportSettlementStatementJob (queue: exports) for the same vendor/currency/date window.
+> reason (min 3 chars) required to dispute. Resolve takes no body. Export returns 202
+> with `data.job_id` for the queued private CSV in the selected vendor, currency and window.
 > 
 > Filters (SettlementFilter): search (tenant name/code), status, vendorId, currencyId,
 > settlementNumber, periodFrom / periodTo (period bounds), dateRange[2] (created_at), per_page.
@@ -2933,12 +3030,13 @@ POST   /payouts/{payout}/hold  { reason }
 POST   /payouts/{payout}/release
 POST   /payouts/{payout}/cancel  { reason }
 POST   /payouts/{payout}/retry
+POST   /payouts/{payout}/recover  { vendor_payout_account_id, reason, transfer_confirmed_absent, idempotency_key }
 POST   /payouts/{payout}/fail  { failure_code, failure_reason }
 ```
 
 > Manual vendor payout lifecycle driven by tenant finance admins (Modules/SettlementPayout).
 > Guard tenant-api. Permissions: payouts.show, payouts.update (process/paid/fail/hold/release/
-> cancel), payouts.retry.
+> cancel), payouts.retry (retry and recover).
 > 
 > status int enum (PayoutStatus): 1=pending, 2=processing, 3=held, 4=paid, 5=failed, 6=cancelled.
 > Allowed transitions: pending -> processing|held|cancelled; processing -> paid|failed;
@@ -2950,7 +3048,13 @@ POST   /payouts/{payout}/fail  { failure_code, failure_reason }
 > transfer_reference (unique per payout), transferred_at date; proof_reference/note optional.
 > hold REQUIRES reason (min 3). cancel/fail bodies are optional: reason / failure_code +
 > failure_reason. process, release, retry take no body. All lifecycle posts return the updated
-> PayoutResource.
+> PayoutResource. For a scheduled payout delay, `available_at` is the earliest eligible UTC transfer
+> time. Processing and transfer evidence before this time return 409.
+>
+> To recover a cancelled payout, confirm the predecessor transfer never occurred (`transfer_confirmed_absent: true`)
+> and record the reason and verified payout account. A successful request returns a new pending PayoutResource.
+> The replacement carries `replaces_payout_id`, and the cancelled payout exposes `replacement_payout_id`.
+> Replay the same body and key to retrieve the same payout. A conflicting attempt returns 409.
 > 
 > Filters (PayoutFilter): search (provider/provider_reference), status, vendorId, settlementId,
 > currencyId, payoutNumber, transferReference, staleProcessing (hours; payouts stuck in
@@ -2959,6 +3063,30 @@ POST   /payouts/{payout}/fail  { failure_code, failure_reason }
 > per_page.
 > 
 > Tenant-scoped endpoint. Cross-tenant resource access returns 404, not 403.
+
+### Settlement Finance Exceptions (tenant finance)
+
+```
+GET    /settlement-exceptions  ?vendor_id=&currency_id=&status=&page=&per_page=
+GET    /settlement-exceptions/{exception}
+POST   /settlement-exceptions/{exception}/review  { action, note }
+```
+
+The tenant guard requires `settlement-exceptions.show` for reads and
+`settlement-exceptions.review` for the review action. Exceptions are visible in
+their owning tenant. Cross-tenant lookups return 404. List results use
+`data.data` and `data.meta` pagination with a page size of 1 to 100.
+
+Case status is `open`, `acknowledged`, or `resolved`. Reasons are
+`funded_capture`, `zero_buyer_paid_subsidy`, `unproven_refund_ownership`,
+`unproven_refund_timing`, `invalid_refund_line`, and `unproven_fee_reversal`.
+Responses include source references, the original source window when available,
+and the latest review. Detail and review responses include the 50 most recent
+reviews with their actor, note, action, result and date.
+
+The actions are `acknowledge` and `recheck`. A note of up to 1,000 characters is
+required. Recheck resolves a case only when the original financial evidence
+passes the applicable check. The result is returned as the new case status.
 
 ### Settlement Settings (tenant finance)
 
@@ -2972,15 +3100,15 @@ PUT    /settlement-settings  { vendor_id, currency_id, cadence, timezone, closin
 > statement closes and when payouts are released. Guard tenant-api. Permissions:
 > settlement-settings.show / settlement-settings.update.
 > 
-> cadence int enum (SettlementCadence): 1=weekly (closing_day is a weekday 1=Mon..7=Sun),
-> 2=biweekly, 3=monthly (closing_day is a month day 1..28), 4=manual (generated on demand, no
-> scheduler).
+> cadence int enum (SettlementCadence): 1=weekly and 2=biweekly use weekday 1=Mon..7=Sun,
+> 3=monthly uses month day 1..28, and 4=manual closes on demand. Biweekly uses a fixed local two-week
+> calendar anchored to the ISO week of `1970-01-05`.
 > 
-> PUT upsert requires vendor_id + currency_id + cadence + timezone (max 64, e.g. Africa/Cairo);
-> optional closing_day (1-31), payout_delay_days (0-365), minimum_payout_amount (unsigned 2-dp
-> money string), is_enabled (0|1). The vendor must be approved on the tenant (tenant_vendors),
-> otherwise the upsert is refused. GET / lists the tenant's settings (ordered by updated_at
-> desc); GET /{vendorId} returns one vendor's row or 404.
+> PUT requires vendor_id, an existing currency_id, cadence, and an IANA timezone. Automatic cadences
+> require the corresponding closing_day. Optional fields are payout_delay_days (0-365),
+> minimum_payout_amount (unsigned 2-dp money string), and is_enabled (0 or 1). The vendor must be
+> approved in this tenant. The response includes the read-only UTC `schedule_closed_through` cursor.
+> GET / lists the tenant's settings ordered by updated_at descending. GET /{vendorId} returns the workspace's row or 404.
 > 
 > Filters (TenantVendorSettlementSettingFilter): vendorId, currencyId, cadence, isEnabled,
 > per_page.
@@ -3010,17 +3138,13 @@ GET    /reports/exports/{jobId}/download
 > refunds payload: {refund_count, by_status, by_destination, refunded_total, pending_total,
 > credit_note_count, credit_note_total} — population is refunds CREATED in the window;
 > refunded_total is succeeded refunds SETTLED in the window so it reconciles with revenue
-> and profit. profit payload: {gross_sales, refunds, net_sales, discounts, tax_collected,
-> shipping_collected, commission_earned, commission_reversed, commission_adjustments,
-> net_commission, vendor_payable, platform_profit, first_party_sales, tenant_profit,
-> order_count, refund_count} — gross_sales keys on orders.paid_at with payment_status in
-> paid|partial_refund|refunded; net_commission = commission_earned + commission_adjustments;
-> tenant_profit = net_commission + first_party_sales (vendor-less catalog lines).
+> and Profit. Profit v3 returns each currency separately in data.currency_rows. It separates recorded sales, recognized fees, signed manual vendor adjustments, closed statement movement and actual recorded transfers. See [Profit fields](modules/reports.md#profit).
 > 
+> Missing Profit v3 periods queue generation and return refresh_queued. Authorized Profit exports generate the requested range.
 > Period params (read on both run and export): period daily|weekly|monthly (default daily),
 > from / to as YYYY-MM-DD (to defaults to from; from must be <= to, else 422).
 > 
-> GET /{type} serves PRE-COMPUTED snapshots (commerce_report_snapshots), not live queries:
+> GET /{type} serves stored snapshots (commerce_report_snapshots). For report types other than Profit,
 > when no snapshot exists for the exact window the response is still 200 with
 > available:false, reason:not_yet_available. POST /{type}/export queues ExportTenantReportJob
 > (queue: exports) and returns {job_id} (uuid). Poll GET /reports/exports/{jobId}: status
@@ -3221,6 +3345,19 @@ DELETE /shipping-providers/{providerId}
 > List filters honored: isActive, dateRange (the controller forwards search but
 > TenantShippingProviderFilter has no search handler, so it is silently ignored).
 > Paginated 15/page. Tenant-scoped endpoint. Cross-tenant resource access returns 404, not 403.
+
+Tenant finance with `shipping-providers.reconcile-cod` can preview a synthetic
+version 2 COD statement with `POST /shipping-providers/bosta/statements/preview`
+and record it with `POST /shipping-providers/bosta/statements`. Use
+`POST /shipping-providers/bosta/statements/{batch}/recheck` when saved rows are
+waiting for verified booking, collection, or payment evidence. The
+[statement format and reconciliation rules](modules/shipping-provider.md#version-2-synthetic-cod-statements)
+describe the typed entries, replay behavior and review amounts.
+
+`POST /returns/{return}/bosta-pickup/recover` takes `{tracking_number, revision}`
+with the current revision from `GET /returns/{return}/bosta-pickup`. Requires
+`returns.update` and `shipping-labels.create`. See
+[carrier pickup eligibility and recovery](modules/shipping-provider.md#bosta-customer-return-pickup).
 
 ### Shipping Rate Quotes
 
@@ -3739,7 +3876,11 @@ GET    /invoices  ?status=&per_page=
 GET    /invoices/{invoice}
 GET    /invoices/{invoice}/pdf
 POST   /invoices/{invoice}/orders/{order}/cancel  { reason? }
-GET    /credit-notes
+GET    /invoices/{invoice}/orders/{order}/change-requests  ?page=
+POST   /invoices/{invoice}/orders/{order}/change-requests  {version, request_key, order_item_id, quantity, reason}
+GET    /order-change-requests  ?page=
+GET    /credit-notes  ?invoiceId=&page=&per_page=
+GET    /credit-notes/{creditNote}
 ```
 
 > Authenticated (auth:user-api). The buyer's purchase history (Modules/Invoice) — since
@@ -3747,9 +3888,15 @@ GET    /credit-notes
 > show nests `items` (PII-safe: no product/vendor ids) and `orders` (the per-vendor
 > breakdown: order_number, status, shipping_status, totals).
 >
-> cancel-order is the buyer's only order-level write: it verifies the order belongs to the
+> Credit note list and detail require an invoice owned by the current buyer in the current store. The same summary fields appear on both routes. Missing or foreign details return 404.
+>
+> Cancellation verifies the order belongs to the
 > invoice and only succeeds while the order is pending/confirmed (the Order status machine
 > rejects later states with 422); cancelling the LAST live order auto-cancels the invoice.
+> Change requests record an owned buyer's intent to remove an eligible quantity.
+> The nested read includes `eligible_items` with each maximum quantity. Submit
+> version `1` with a stable UUID and a reason. The paginated account history is scoped
+> to the same buyer and store. Submitting a request leaves the order unchanged.
 > status INT enum (InvoiceStatus): 1=draft, 2=issued, 3=paid, 4=partially_paid, 5=cancelled,
 > 6=credited, 7=partially_credited. PDF streams when rendered, else 202 {status: "pending"}.
 > Ownership is scoped by invoice.user_id + tenant — another buyer's id returns 404, never 403.
@@ -3802,6 +3949,8 @@ GET    /refunds/{refund}
 ```
 
 > Authenticated (auth:user-api), read-only. Refunds derived through order ownership — refunds carry no user_id of their own, so a customer only ever sees refunds on their own orders: another customer's refund id returns 404, never 403. Tenant comes from the authenticated claim, never the body. RefundStatus int enum: 1=pending, 2=manual_pending, 3=succeeded, 4=failed. Filters (RefundFilter): status (int), orderId, paymentId; tenantId is force-applied. per_page is read. show includes the refund's items.
+>
+> Refund rows include the order and owned invoice reference, currency code, destination, original funding rail where recorded, safe source category, and same-order refund-leg lineage. An independently issued credit note adds `credit_note_id` and `credit_note_number` to its refund. Earlier rows can have a null credit note while the refund is visible.
 
 ### Returns (RMA)
 
@@ -4601,21 +4750,23 @@ POST   /questions/{question}/answer  { answer }
 ```
 GET    /settlements  ?search=&status=&currencyId=&settlementNumber=&periodFrom=&periodTo=&per_page=
 GET    /settlements/{settlement}
+GET    /settlements/{settlement}/lines  ?lineType=&search=&per_page=&page=
 POST   /settlements/export  { currency_id, from, to }
+GET    /settlements/exports/{id}
+GET    /settlements/exports/{id}/download
 ```
 
 > READ-ONLY settlement statements for the resolved workspace (US5 / REQ-058-017). No
 > record-mutating routes exist on this surface — export is the only POST. Guard
-> vendor-api; permissions settlements.show / settlements.export (controller
-> constructor). List eager-loads lines; show loads lines + payouts. Cross-scope ids →
+> vendor-api with `settlements.show` for all actions. List and detail include settlement
+> information and the line endpoint paginates the immutable entries. Cross-scope ids →
 > 404, never 403.
 > 
 > SettlementStatus ints: 1=generating, 2=closed, 3=approved, 4=payout_pending, 5=paid,
 > 6=disputed, 7=failed. Lines are immutable from 2=closed onward (except disputed).
 > 
-> ExportSettlementRequest: currency_id (required integer), from (required date), to
-> (required date, strictly after from). Dispatches ExportSettlementStatementJob on the
-> exports queue → 202 message, no job id polling endpoint here.
+> Export requires `currency_id`, `from` and `to`. It returns 202 with `data.job_id`.
+> Poll until `ready` and use the authenticated `/download` endpoint in the same workspace.
 > 
 > List filters (SettlementFilter): search (tenant name/code), status, currencyId,
 > settlementNumber, periodFrom / periodTo (period_start >= / period_end <=), dateRange;
@@ -4670,17 +4821,14 @@ GET    /reports/exports/{jobId}/download
 > order_count}. refunds (added 2026-09-04): same shape as the tenant report — {refund_count,
 > by_status, by_destination, refunded_total, pending_total, credit_note_count,
 > credit_note_total} — restricted to refunds (and credit notes) whose order carries this
-> vendor's items. profit (added 2026-09-04): {gross_sales, refunds, net_sales,
-> commission_charged, vendor_earnings, order_count, refund_count} where commission_charged
-> is the vendor's net commission (earned + adjustments) and vendor_earnings = net_sales −
-> commission_charged. Field definitions: documentation/modules/reports.md.
+> vendor's items. Profit v3 returns the same per-currency financial activity shape scoped to the vendor and approved workspace. See [Profit fields](modules/reports.md#profit).
 > 
 > Shared query params (validated with abort, not a FormRequest): period ∈
 > daily|weekly|monthly (default daily; anything else → 422), from / to as YYYY-MM-DD
 > (from defaults to today, to defaults to from; from must be <= to).
 > 
-> Reads are served from pre-generated snapshots namespaced vendor_{vendorId}_{type}; a
-> type with no snapshot yet returns {available:false, reason:"not_yet_available"} — not
+> Reads use stored snapshots namespaced vendor_{vendorId}_{type}. Profit queues a build and returns
+> `refresh_queued` until generated. Another type with no snapshot returns {available:false, reason:"not_yet_available"} — not
 > an error. Export queues ExportTenantReportJob on the exports queue and returns {job_id}
 > (UUID); the status endpoint 404s for an unknown job or one owned by another actor. GET
 > /reports/exports/{jobId}/download streams the private JSON attachment to the owning

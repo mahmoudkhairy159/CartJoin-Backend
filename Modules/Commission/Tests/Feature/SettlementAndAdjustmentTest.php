@@ -17,6 +17,7 @@ use Modules\Commission\App\Exceptions\InvalidTenantRelationshipException;
 use Modules\Commission\App\Exceptions\SettledCommissionMutationException;
 use Modules\Commission\App\Models\OrderItemCommission;
 use Modules\Commission\App\Queries\CommissionSettlementQuery;
+use Modules\Currency\App\Models\Currency;
 use Modules\Order\App\Models\Order;
 use Modules\Order\App\Models\OrderItem;
 use Modules\Tenant\App\Models\Tenant;
@@ -37,11 +38,14 @@ class SettlementAndAdjustmentTest extends TestCase
 
     private Vendor $vendor;
 
+    private Currency $currency;
+
     protected function setUp(): void
     {
         parent::setUp();
         $this->tenant = Tenant::factory()->create();
         $this->vendor = Vendor::factory()->create();
+        $this->currency = Currency::factory()->create();
 
         \DB::table('tenant_vendors')->insert([
             'tenant_id' => $this->tenant->id,
@@ -60,9 +64,10 @@ class SettlementAndAdjustmentTest extends TestCase
         $adjustment = $action->execute(new CommissionAdjustmentData(
             tenantId: $this->tenant->id,
             vendorId: $this->vendor->id,
-            currencyId: 1,
+            currencyId: $this->currency->id,
             amount: '-5.00',
             type: CommissionAdjustmentType::GOODWILL,
+            idempotencyKey: 'goodwill',
             reason: 'Late delivery goodwill',
             actorId: 1,
             actorType: 'Modules\TenantAdmin\App\Models\TenantAdmin',
@@ -81,9 +86,10 @@ class SettlementAndAdjustmentTest extends TestCase
         $action->execute(new CommissionAdjustmentData(
             tenantId: $this->tenant->id,
             vendorId: $this->vendor->id,
-            currencyId: 1,
+            currencyId: $this->currency->id,
             amount: '0.00',
             type: CommissionAdjustmentType::MANUAL,
+            idempotencyKey: 'zero',
             reason: 'x',
         ));
     }
@@ -96,9 +102,10 @@ class SettlementAndAdjustmentTest extends TestCase
         $action->execute(new CommissionAdjustmentData(
             tenantId: $this->tenant->id,
             vendorId: $this->vendor->id,
-            currencyId: 1,
+            currencyId: $this->currency->id,
             amount: '-5.00',
             type: CommissionAdjustmentType::CORRECTION,
+            idempotencyKey: 'missing-reason',
             reason: null,
         ));
     }
@@ -114,9 +121,10 @@ class SettlementAndAdjustmentTest extends TestCase
         $action->execute(new CommissionAdjustmentData(
             tenantId: $this->tenant->id,
             vendorId: $otherVendor->id,
-            currencyId: 1,
+            currencyId: $this->currency->id,
             amount: '-5.00',
             type: CommissionAdjustmentType::MANUAL,
+            idempotencyKey: 'unapproved-vendor',
             reason: 'test',
         ));
     }
@@ -142,10 +150,11 @@ class SettlementAndAdjustmentTest extends TestCase
         $this->app->make(CreateCommissionAdjustmentAction::class)->execute(new CommissionAdjustmentData(
             tenantId: $this->tenant->id,
             vendorId: $this->vendor->id,
-            currencyId: 1,
+            currencyId: $this->currency->id,
             amount: '-5.00',
             type: CommissionAdjustmentType::MANUAL,
             reason: 'invalid link',
+            idempotencyKey: 'foreign-commission',
             orderItemCommissionId: $otherCommission->id,
         ));
     }
@@ -162,16 +171,17 @@ class SettlementAndAdjustmentTest extends TestCase
         $adjustmentAction->execute(new CommissionAdjustmentData(
             tenantId: $this->tenant->id,
             vendorId: $this->vendor->id,
-            currencyId: 1,
+            currencyId: $this->currency->id,
             amount: '-3.00',
             type: CommissionAdjustmentType::MANUAL,
+            idempotencyKey: 'correction',
             reason: 'correction',
         ));
 
         $totals = $query->totals(
             $this->tenant->id,
             $this->vendor->id,
-            1,
+            $this->currency->id,
             now()->subDay()->toDateTimeString(),
             now()->addDay()->toDateTimeString(),
         );
@@ -189,8 +199,8 @@ class SettlementAndAdjustmentTest extends TestCase
         $query = $this->app->make(CommissionSettlementQuery::class);
         $this->captureTwoCommissions($captureAction);
 
-        $a = $query->totals($this->tenant->id, $this->vendor->id, 1, '2000-01-01', '2100-01-01');
-        $b = $query->totals($this->tenant->id, $this->vendor->id, 1, '2000-01-01', '2100-01-01');
+        $a = $query->totals($this->tenant->id, $this->vendor->id, $this->currency->id, '2000-01-01', '2100-01-01');
+        $b = $query->totals($this->tenant->id, $this->vendor->id, $this->currency->id, '2000-01-01', '2100-01-01');
 
         $this->assertSame($a, $b);
     }
@@ -198,11 +208,11 @@ class SettlementAndAdjustmentTest extends TestCase
     public function test_pending_commissions_are_not_settlement_sources(): void
     {
         $query = $this->app->make(CommissionSettlementQuery::class);
-        $this->captureTwoCommissions($this->app->make(CreateOrderItemCommissionAction::class), CommissionStatus::PENDING);
+        [$commission] = $this->captureTwoCommissions($this->app->make(CreateOrderItemCommissionAction::class), CommissionStatus::PENDING);
 
-        $totals = $query->totals($this->tenant->id, $this->vendor->id, 1, '2000-01-01', '2100-01-01');
-        $sources = $query->sources($this->tenant->id, $this->vendor->id, 1, '2000-01-01', '2100-01-01');
-        $settled = $query->markSettled($this->tenant->id, $this->vendor->id, 1, '2000-01-01', '2100-01-01');
+        $totals = $query->totals($this->tenant->id, $this->vendor->id, $this->currency->id, '2000-01-01', '2100-01-01');
+        $sources = $query->sources($this->tenant->id, $this->vendor->id, $this->currency->id, '2000-01-01', '2100-01-01');
+        $settled = $query->markSettled($this->tenant->id, $this->vendor->id, $this->currency->id, [$commission->id]);
 
         $this->assertSame('0.00', $totals['gross_commission']);
         $this->assertSame([], $sources);
@@ -212,14 +222,15 @@ class SettlementAndAdjustmentTest extends TestCase
     public function test_mark_settled_transitions_status_and_is_idempotent(): void
     {
         $captureAction = $this->app->make(CreateOrderItemCommissionAction::class);
-        [$commission1] = $this->captureTwoCommissions($captureAction);
+        [$commission1, $commission2] = $this->captureTwoCommissions($captureAction);
         $query = $this->app->make(CommissionSettlementQuery::class);
 
-        $count1 = $query->markSettled($this->tenant->id, $this->vendor->id, 1, '2000-01-01', '2100-01-01');
-        $count2 = $query->markSettled($this->tenant->id, $this->vendor->id, 1, '2000-01-01', '2100-01-01');
+        $count1 = $query->markSettled($this->tenant->id, $this->vendor->id, $this->currency->id, [$commission1->id]);
+        $count2 = $query->markSettled($this->tenant->id, $this->vendor->id, $this->currency->id, [$commission1->id]);
 
-        $this->assertSame(2, $count1);
+        $this->assertSame(1, $count1);
         $this->assertSame(0, $count2); // idempotent — already settled
+        $this->assertSame(CommissionStatus::AVAILABLE, $commission2->fresh()->status);
 
         $commission1->refresh();
         $this->assertSame(CommissionStatus::SETTLED, $commission1->status);
@@ -270,11 +281,11 @@ class SettlementAndAdjustmentTest extends TestCase
     public function test_stale_pending_model_cannot_rewrite_a_raw_sql_settled_snapshot(): void
     {
         [$stale] = $this->captureTwoCommissions(app(CreateOrderItemCommissionAction::class), CommissionStatus::PENDING);
-        app(CommissionSettlementQuery::class)->markSettled($this->tenant->id, $this->vendor->id, 1, '2000-01-01', '2100-01-01');
+        app(CommissionSettlementQuery::class)->markSettled($this->tenant->id, $this->vendor->id, $this->currency->id, [$stale->id]);
         // Actual settlement only admits recognized AVAILABLE records; emulate a
         // concurrently promoted and then settled source through its owned SQL path.
         \DB::table('order_item_commissions')->where('id', $stale->id)->update(['status' => CommissionStatus::AVAILABLE->value]);
-        app(CommissionSettlementQuery::class)->markSettled($this->tenant->id, $this->vendor->id, 1, '2000-01-01', '2100-01-01');
+        app(CommissionSettlementQuery::class)->markSettled($this->tenant->id, $this->vendor->id, $this->currency->id, [$stale->id]);
         $this->assertSame(CommissionStatus::PENDING, $stale->status);
         try {
             $stale->update(['commission_amount' => '999.00']);
@@ -287,7 +298,7 @@ class SettlementAndAdjustmentTest extends TestCase
     public function test_settled_snapshot_cannot_reopen_delete_or_change_recognition_proof(): void
     {
         [$commission] = $this->captureTwoCommissions(app(CreateOrderItemCommissionAction::class));
-        app(CommissionSettlementQuery::class)->markSettled($this->tenant->id, $this->vendor->id, 1, '2000-01-01', '2100-01-01');
+        app(CommissionSettlementQuery::class)->markSettled($this->tenant->id, $this->vendor->id, $this->currency->id, [$commission->id]);
         foreach ([['status' => CommissionStatus::AVAILABLE, 'settled_at' => null],
             ['available_at' => now()], ['funding_occurred_at' => now()], ['funding_recorded_at' => now()],
             ['vendor_id' => Vendor::factory()->create()->id]] as $change) {
@@ -342,7 +353,8 @@ class SettlementAndAdjustmentTest extends TestCase
             ]);
             $order = Order::factory()->create([
                 'tenant_id' => $this->tenant->id,
-                'currency_id' => 1,
+                'user_id' => null,
+                'currency_id' => $this->currency->id,
                 'grand_total' => $lineTotal,
             ]);
             $item = OrderItem::factory()->create([
@@ -376,7 +388,8 @@ class SettlementAndAdjustmentTest extends TestCase
 
         $order = Order::factory()->create([
             'tenant_id' => $tenant->id,
-            'currency_id' => 1,
+            'user_id' => null,
+            'currency_id' => $this->currency->id,
             'grand_total' => '100.00',
         ]);
 

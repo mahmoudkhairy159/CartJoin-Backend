@@ -139,6 +139,7 @@ class RefundWebhookTest extends TestCase
             'provider_refund_id' => $refund->provider_refund_id,
             'amount' => '21.00',
             'currency' => $payment->currency->code,
+            '_binding_fingerprint' => $refund->dispatch_binding_fingerprint,
         ]);
         $this->assertSame('refund_leg_unverified', $review);
         $this->assertSame(RefundStatus::PENDING, $refund->fresh()->status);
@@ -147,6 +148,7 @@ class RefundWebhookTest extends TestCase
             'event_type' => 'refund.succeeded',
             'amount' => '22.00',
             'currency' => $payment->currency->code,
+            '_binding_fingerprint' => $refund->dispatch_binding_fingerprint,
         ]);
         $this->assertSame('refund_leg_unverified', $review);
         $this->assertSame(RefundStatus::PENDING, $refund->fresh()->status);
@@ -156,6 +158,7 @@ class RefundWebhookTest extends TestCase
             'provider_refund_id' => $refund->provider_refund_id,
             'amount' => '22.00',
             'currency' => $payment->currency->code,
+            '_binding_fingerprint' => $refund->dispatch_binding_fingerprint,
         ]);
 
         $this->assertSame(RefundStatus::SUCCEEDED, $refund->fresh()->status);

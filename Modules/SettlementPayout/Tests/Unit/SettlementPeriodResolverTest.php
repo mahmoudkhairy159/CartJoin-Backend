@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\SettlementPayout\Tests\Unit;
 
+use Carbon\CarbonImmutable;
 use Modules\SettlementPayout\App\DTOs\SettlementPeriod;
 use Modules\SettlementPayout\App\Enums\SettlementCadence;
 use Modules\SettlementPayout\App\Models\TenantVendorSettlementSetting;
@@ -70,6 +71,23 @@ class SettlementPeriodResolverTest extends TestCase
         $this->assertInstanceOf(SettlementPeriod::class, $period);
         $this->assertNotSame($period->start, $period->end, 'half-open window must be non-empty');
         $this->assertTrue(strtotime($period->start) < strtotime($period->end));
+    }
+
+    public function test_biweekly_calendar_is_anchored_across_an_off_week_and_dst(): void
+    {
+        $setting = $this->makeSetting(SettlementCadence::BIWEEKLY, closingDay: 1);
+        $setting->timezone = 'America/New_York';
+
+        $this->travelTo(CarbonImmutable::parse('2026-03-16T04:00:00Z'));
+        $period = $this->resolver->duePeriod($setting);
+        $this->assertSame('2026-03-02T05:00:00+00:00', $period->start);
+        $this->assertSame('2026-03-16T04:00:00+00:00', $period->end);
+
+        $this->travelTo(CarbonImmutable::parse('2026-03-23T18:00:00Z'));
+        $this->assertEquals($period, $this->resolver->duePeriod($setting));
+
+        $this->travelTo(CarbonImmutable::parse('2026-03-30T04:00:00Z'));
+        $this->assertSame($period->end, $this->resolver->duePeriod($setting)->start);
     }
 
     public function test_window_explicit_boundaries_are_utc(): void

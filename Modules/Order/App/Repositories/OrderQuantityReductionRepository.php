@@ -24,4 +24,9 @@ final class OrderQuantityReductionRepository extends CustomBaseRepository
     {
         return OrderQuantityReduction::query()->where('tenant_id', $tenantId)->where('order_id', $orderId);
     }
+
+    public function currentRevision(Builder $history): int
+    {
+        return max((int) (clone $history)->max('revision'), (int) (clone $history)->max('abandoned_revision'));
+    }
 }

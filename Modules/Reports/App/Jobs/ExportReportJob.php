@@ -48,7 +48,7 @@ class ExportReportJob implements RunsWithoutTenancy, ShouldQueue
 
                 return;
             }
-            $data = $this->type === 'coupons'
+            $data = in_array($this->type, ['coupons', 'profit'], true)
                 ? $service->generateSnapshot($this->type, null, $this->vendorId, $this->granularity, $this->start, $this->end)->data
                 : $service->read($this->type, null, $this->vendorId, $this->granularity, $this->start, $this->end);
             if ($this->type === 'profit' && ($data['available'] ?? false) !== true) {

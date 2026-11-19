@@ -26,7 +26,7 @@ class InvoiceRepository extends CustomBaseRepository
      */
     public function list(int $tenantId, array $filters = [], int $perPage = 15): LengthAwarePaginator
     {
-        return Invoice::where('tenant_id', $tenantId)
+        return Invoice::withDocumentStatus()->where('tenant_id', $tenantId)
             ->filter($filters)
             ->latest()
             ->paginate($perPage);
@@ -34,7 +34,7 @@ class InvoiceRepository extends CustomBaseRepository
 
     public function findById(int $id, int $tenantId): ?Invoice
     {
-        return Invoice::where('id', $id)
+        return Invoice::withDocumentStatus()->where('id', $id)
             ->where('tenant_id', $tenantId)
             ->first();
     }
@@ -44,7 +44,7 @@ class InvoiceRepository extends CustomBaseRepository
      */
     public function findGlobal(int $id): ?Invoice
     {
-        return Invoice::where('id', $id)->first();
+        return Invoice::withDocumentStatus()->where('id', $id)->first();
     }
 
     /**
@@ -56,7 +56,7 @@ class InvoiceRepository extends CustomBaseRepository
         // user_id/currency_id columns. The base resource reads the buyer name
         // and the currency code behind whenLoaded, so eager-load them here
         // (both are plain columns — no translatable access, no N+1).
-        return Invoice::filter($filters)
+        return Invoice::withDocumentStatus()->filter($filters)
             ->with(['user:id,name', 'currency:id,code'])
             ->latest()
             ->paginate($perPage);
@@ -64,7 +64,13 @@ class InvoiceRepository extends CustomBaseRepository
 
     public function create(array $data): Invoice
     {
-        return parent::createOne($data);
+        return Invoice::create($data);
+    }
+
+    public function findIssuedCheckout(int $tenantId, int $userId, string $idempotencyKey): ?Invoice
+    {
+        return Invoice::where('tenant_id', $tenantId)->where('user_id', $userId)
+            ->where('idempotency_key', $idempotencyKey)->lockForUpdate()->first();
     }
 
     public function findByInvoiceable(string $invoiceableType, int $invoiceableId, int $tenantId): ?Invoice
@@ -91,7 +97,7 @@ class InvoiceRepository extends CustomBaseRepository
      */
     public function listForUser(int $userId, int $tenantId, array $filters = [], int $perPage = 15): LengthAwarePaginator
     {
-        return Invoice::where('tenant_id', $tenantId)
+        return Invoice::withDocumentStatus()->where('tenant_id', $tenantId)
             ->where('user_id', $userId)
             ->with([
                 'currency:id,code',
@@ -106,7 +112,7 @@ class InvoiceRepository extends CustomBaseRepository
 
     public function findForUser(int $userId, int $tenantId, int $invoiceId): ?Invoice
     {
-        return Invoice::with(['payments.currency'])
+        return Invoice::withDocumentStatus()->with(['payments.currency'])
             ->where('id', $invoiceId)
             ->where('tenant_id', $tenantId)
             ->where('user_id', $userId)

@@ -8,6 +8,7 @@ use Modules\Commission\App\DTOs\CalculatedCommission;
 use Modules\Commission\App\DTOs\CommissionBase;
 use Modules\Commission\App\DTOs\ResolvedRate;
 use Modules\Commission\App\Enums\CommissionRuleType;
+use Modules\Commission\App\Exceptions\InvalidTenantRelationshipException;
 use Modules\Commission\App\Exceptions\UnsupportedCurrencyPrecisionException;
 use Modules\Commission\App\Support\CommissionMath;
 use Modules\Commission\App\Support\CommissionPolicy;
@@ -15,8 +16,8 @@ use Modules\Commission\App\Support\CommissionPolicy;
 /**
  * Applies a resolved rate to a commission base.
  *
- *   Percentage:  commission = base × percentage ÷ 100
- *   Fixed:       commission = value (per item), capped at the non-negative base
+ * Currency-specific money is assessed once per order line. The minimum
+ * applies after adding the flat component, and the positive base caps the fee.
  *
  * See research.md R6 — scale 2, half-up, bcmath only.
  */
@@ -32,51 +33,37 @@ final class CommissionCalculator
     public function calculate(ResolvedRate $rate, CommissionBase $base, int $currencyId): CalculatedCommission
     {
         $this->guardCurrencyScale($currencyId);
-
-        if (CommissionMath::cmp($base->base, '0') <= 0) {
-            // Zero or negative base — commission is zero.
-            return new CalculatedCommission(
-                base: $base,
-                amount: '0.00',
-                percentage: $rate->type === CommissionRuleType::PERCENTAGE ? $rate->value : null,
-                type: $rate->type,
-                value: $rate->value,
-                currencyId: $currencyId,
-            );
+        if ($rate->currencyId !== null && $rate->currencyId !== $currencyId) {
+            throw InvalidTenantRelationshipException::for('currency', $currencyId);
         }
 
-        $amount = match ($rate->type) {
-            CommissionRuleType::PERCENTAGE => CommissionMath::percentage($base->base, $rate->value),
-            CommissionRuleType::FIXED => $this->applyFixed($rate->value, $base->base),
-        };
-
-        $amount = CommissionMath::normalizeScale($amount);
+        $amount = '0.00';
+        if (CommissionMath::cmp($base->base, '0') > 0) {
+            $amount = match ($rate->type) {
+                CommissionRuleType::PERCENTAGE => CommissionMath::add(
+                    CommissionMath::percentage($base->base, $rate->value),
+                    $rate->fixedAmount,
+                ),
+                CommissionRuleType::FIXED => $rate->value,
+            };
+            if ($rate->minimumAmount !== null && CommissionMath::cmp($amount, $rate->minimumAmount) < 0) {
+                $amount = $rate->minimumAmount;
+            }
+            // Keep the pre-existing cap setting for unscoped legacy fixed rules.
+            if (($rate->currencyId !== null || $this->policy->fixedCapAtBase())
+                && CommissionMath::cmp($amount, $base->base) > 0) {
+                $amount = $base->base;
+            }
+        }
 
         return new CalculatedCommission(
             base: $base,
-            amount: $amount,
+            amount: CommissionMath::normalizeScale($amount),
             percentage: $rate->type === CommissionRuleType::PERCENTAGE ? $rate->value : null,
             type: $rate->type,
             value: $rate->value,
             currencyId: $currencyId,
         );
-    }
-
-    /**
-     * Fixed commission per item, optionally capped at the non-negative base.
-     * Never allows a positive fixed commission to exceed the base.
-     */
-    private function applyFixed(string $value, string $base): string
-    {
-        if (! $this->policy->fixedCapAtBase()) {
-            return CommissionMath::num($value);
-        }
-
-        // A fixed amount larger than the base is capped; never let the
-        // vendor position go negative.
-        return CommissionMath::cmp($value, $base) > 0
-            ? $base
-            : CommissionMath::num($value);
     }
 
     /**

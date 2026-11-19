@@ -54,6 +54,11 @@ class CommissionRuleFilter extends ModelFilter
         return $this->where('type', CommissionRuleTypeCode::tryFromWire($type)?->value ?? 0);
     }
 
+    public function currencyId($id): static
+    {
+        return $this->where('currency_id', (int) $id);
+    }
+
     public function priority($priority)
     {
         return $this->where('priority', (int) $priority);

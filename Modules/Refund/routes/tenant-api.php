@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use Illuminate\Support\Facades\Route;
+use Modules\Payment\App\Providers\ReconciliationRoutes;
 use Modules\Refund\App\Http\Controllers\Tenant\RefundController;
 
 /*
@@ -17,6 +18,8 @@ use Modules\Refund\App\Http\Controllers\Tenant\RefundController;
 */
 
 Route::prefix('v1')->name('tenant-api.')->middleware('auth:tenant-api')->group(function () {
+    ReconciliationRoutes::register('refund');
+
     // Per-action tenantPermission is also registered in the controller
     // constructor so checks hold no matter how the route is reached.
     Route::post('orders/{order}/refunds/preview', [RefundController::class, 'preview'])

@@ -4,6 +4,14 @@ declare(strict_types=1);
 
 return [
 
+    'payment-reconciliation' => [
+        'name' => 'payment::reconciliation.payment',
+        'sort' => 132,
+        'permissions' => [
+            ['key' => 'payment-reconciliation.show', 'name' => 'payment::reconciliation.show'],
+        ],
+    ],
+
     'payments' => [
         'name' => 'payment::app.acl.payments.payments',
         'sort' => 130,

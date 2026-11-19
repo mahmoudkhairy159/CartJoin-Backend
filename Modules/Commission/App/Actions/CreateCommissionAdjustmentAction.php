@@ -9,6 +9,7 @@ use Illuminate\Support\Facades\DB;
 use Modules\Commission\App\DTOs\CommissionAdjustmentData;
 use Modules\Commission\App\Enums\CommissionAdjustmentType;
 use Modules\Commission\App\Events\CommissionAdjustmentCreated;
+use Modules\Commission\App\Exceptions\CommissionAdjustmentConflict;
 use Modules\Commission\App\Exceptions\InvalidTenantRelationshipException;
 use Modules\Commission\App\Models\CommissionAdjustment;
 use Modules\Commission\App\Models\OrderItemCommission;
@@ -17,7 +18,7 @@ use Modules\Commission\App\Support\CommissionMath;
 use Modules\Order\App\Contracts\CommissionAdjustmentReferenceReadInterface;
 
 /**
- * Records a manual/system commission adjustment with full validation.
+ * Records a manual commission adjustment with full validation.
  *
  * Invariants (prompt.md US6):
  *   - amount != 0
@@ -35,14 +36,32 @@ final class CreateCommissionAdjustmentAction
 
     public function execute(CommissionAdjustmentData $data): CommissionAdjustment
     {
-        return DB::transaction(function () use ($data): CommissionAdjustment {
-            $linkedCommission = $this->validate($data);
+        $contextId = app(TenantContextInterface::class)->id();
+        abort_unless($data->tenantId > 0 && ($contextId === null || $contextId === $data->tenantId), 404);
+        $key = $data->idempotencyKey;
+        if (trim($key) === '' || mb_strlen($key) > 64) {
+            throw InvalidTenantRelationshipException::for('idempotency_key', 0);
+        }
+
+        return DB::transaction(function () use ($data, $key): CommissionAdjustment {
+            // Use the same tenant-first lock as refund posting and statement close.
+            $this->adjustmentRepository->lockTenantForPosting($data->tenantId);
+            $hash = hash('sha256', $key);
+            $original = $this->adjustmentRepository->findForManualRequest($data->tenantId, $key, $hash);
+            if ($original !== null) {
+                if (! $this->matchesRequest($original, $data)) {
+                    throw new CommissionAdjustmentConflict;
+                }
+
+                return $original;
+            }
+
+            $linkedCommission = $this->validateNewAdjustment($data);
             $adjustment = new CommissionAdjustment;
             $adjustment->tenant_id = $data->tenantId;
             $adjustment->vendor_id = $data->vendorId;
             $adjustment->order_id = $linkedCommission?->order_id ?? $data->orderId;
             $adjustment->order_item_id = $linkedCommission?->order_item_id ?? $data->orderItemId;
-            $adjustment->refund_id = $data->refundId;
             $adjustment->order_item_commission_id = $data->orderItemCommissionId;
             $adjustment->type = $data->type->value;
             $adjustment->currency_id = $data->currencyId;
@@ -51,6 +70,8 @@ final class CreateCommissionAdjustmentAction
             $adjustment->actor_id = $data->actorId;
             $adjustment->actor_type = $data->actorType;
             $adjustment->metadata = $data->metadata;
+            $adjustment->request_key_hash = $hash;
+            $adjustment->source_settlement_id = $data->sourceSettlementId;
             $adjustment->save();
 
             CommissionAdjustmentCreated::dispatch(
@@ -62,18 +83,52 @@ final class CreateCommissionAdjustmentAction
             );
 
             return $adjustment;
-        });
+        }, attempts: 3);
     }
 
-    private function validate(CommissionAdjustmentData $data): ?OrderItemCommission
+    private function matchesRequest(CommissionAdjustment $original, CommissionAdjustmentData $data): bool
     {
-        $contextId = app(TenantContextInterface::class)->id();
-        abort_unless($data->tenantId > 0 && ($contextId === null || $contextId === $data->tenantId), 404);
+        $hasCommission = $data->orderItemCommissionId !== null;
+
+        return (int) $original->vendor_id === $data->vendorId
+            && (int) $original->currency_id === $data->currencyId
+            && $original->type === $data->type
+            && (string) $original->amount === CommissionMath::normalizeScale($data->amount)
+            && $original->reason === $data->reason
+            && $original->actor_type === $data->actorType
+            && ($original->actor_id === null ? null : (int) $original->actor_id) === $data->actorId
+            && ($original->order_item_commission_id === null ? null : (int) $original->order_item_commission_id) === $data->orderItemCommissionId
+            && ($original->source_settlement_id === null ? null : (int) $original->source_settlement_id) === $data->sourceSettlementId
+            && (($hasCommission && $data->orderId === null) || ($original->order_id === null ? null : (int) $original->order_id) === $data->orderId)
+            && (($hasCommission && $data->orderItemId === null) || ($original->order_item_id === null ? null : (int) $original->order_item_id) === $data->orderItemId)
+            && $this->metadataForComparison($original->metadata) === $this->metadataForComparison($data->metadata);
+    }
+
+    private function metadataForComparison(?array $metadata): string
+    {
+        $metadata ??= [];
+        unset($metadata['idempotency_key']);
+
+        return json_encode($this->sortObjectKeys($metadata), JSON_THROW_ON_ERROR);
+    }
+
+    private function sortObjectKeys(array $data): array
+    {
+        if (! array_is_list($data)) {
+            ksort($data);
+        }
+
+        return array_map(fn (mixed $value): mixed => is_array($value) ? $this->sortObjectKeys($value) : $value, $data);
+    }
+
+    private function validateNewAdjustment(CommissionAdjustmentData $data): ?OrderItemCommission
+    {
         if (in_array($data->type->value, CommissionAdjustmentType::systemOnly(), true)) {
             throw InvalidTenantRelationshipException::for('adjustment_type', 0);
         }
-        // amount != 0
-        if (CommissionMath::cmp($data->amount, '0') === 0) {
+        if (CommissionMath::cmp($data->amount, '0') === 0
+            || CommissionMath::cmp($data->amount, '9999999999.99') > 0
+            || CommissionMath::cmp($data->amount, '-9999999999.99') < 0) {
             throw InvalidTenantRelationshipException::for('adjustment_amount', 0);
         }
 

@@ -199,5 +199,10 @@ return Application::configure(basePath: dirname(__DIR__))
             ->job(new FanOutTenantsJob(RetryFailedPaymentWebhooksJob::class))
             ->everyFiveMinutes()
             ->withoutOverlapping();
+
+        foreach (['payment', 'refund'] as $area) {
+            $schedule->job(new FanOutTenantsJob(\Modules\Payment\App\Jobs\SweepReconciliationChecks::class, [$area]))
+                ->name($area.'-reconciliation-command-sweep')->everyFiveMinutes()->withoutOverlapping(5)->onOneServer();
+        }
     })
     ->create();

@@ -35,6 +35,8 @@ interface OrderServiceInterface extends BaseServiceInterface
     /** Find a single order scoped to a tenant (throws if not found or wrong tenant). */
     public function findOneForTenant(int $tenantId, int $id): Order;
 
+    public function findForConfirmation(int $id, ?int $tenantId): Order;
+
     /**
      * List orders for a vendor admin, dual-scoped to (tenant, vendor), with
      * `items` eager-loaded constrained to that vendor's own lines.

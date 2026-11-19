@@ -5,6 +5,7 @@ declare(strict_types=1);
 use Illuminate\Support\Facades\Route;
 use Modules\SettlementPayout\App\Http\Controllers\Tenant\PayoutController;
 use Modules\SettlementPayout\App\Http\Controllers\Tenant\SettlementController;
+use Modules\SettlementPayout\App\Http\Controllers\Tenant\SettlementFinanceExceptionController;
 use Modules\SettlementPayout\App\Http\Controllers\Tenant\SettlementSettingController;
 
 /*
@@ -19,6 +20,22 @@ use Modules\SettlementPayout\App\Http\Controllers\Tenant\SettlementSettingContro
 */
 
 Route::prefix('v1')->name('tenant-api.')->middleware('auth:tenant-api')->group(function () {
+    $statementGuard = 'tenant-api';
+    $statementPermission = 'tenantPermission';
+    require __DIR__.'/statement-exports.php';
+
+    Route::get('settlement-exceptions', [SettlementFinanceExceptionController::class, 'index'])
+        ->middleware('tenantPermission:settlement-exceptions.show')
+        ->name('settlement-exceptions.index');
+    Route::get('settlement-exceptions/{exception}', [SettlementFinanceExceptionController::class, 'show'])
+        ->middleware('tenantPermission:settlement-exceptions.show')
+        ->whereNumber('exception')
+        ->name('settlement-exceptions.show');
+    Route::post('settlement-exceptions/{exception}/review', [SettlementFinanceExceptionController::class, 'review'])
+        ->middleware('tenantPermission:settlement-exceptions.review')
+        ->whereNumber('exception')
+        ->name('settlement-exceptions.review');
+
     // Settlement settings (per tenant/vendor relationship).
     Route::get('settlement-settings', [SettlementSettingController::class, 'index'])->name('settlement-settings.index');
     Route::get('settlement-settings/{vendorId}', [SettlementSettingController::class, 'show'])
@@ -29,10 +46,11 @@ Route::prefix('v1')->name('tenant-api.')->middleware('auth:tenant-api')->group(f
     // Settlements — list, show, generate, approve, dispute, resolve, adjust, export.
     Route::get('settlements', [SettlementController::class, 'index'])->name('settlements.index');
     Route::post('settlements/generate', [SettlementController::class, 'generate'])->name('settlements.generate');
-    Route::post('settlements/export', [SettlementController::class, 'export'])->name('settlements.export');
     Route::get('settlements/{settlement}', [SettlementController::class, 'show'])
         ->whereNumber('settlement')
         ->name('settlements.show');
+    Route::get('settlements/{settlement}/lines', [SettlementController::class, 'lines'])
+        ->whereNumber('settlement')->name('settlements.lines.index');
     Route::post('settlements/{settlement}/approve', [SettlementController::class, 'approve'])
         ->whereNumber('settlement')
         ->name('settlements.approve');
@@ -72,4 +90,7 @@ Route::prefix('v1')->name('tenant-api.')->middleware('auth:tenant-api')->group(f
     Route::post('payouts/{payout}/cancel', [PayoutController::class, 'cancel'])
         ->whereNumber('payout')
         ->name('payouts.cancel');
+    Route::post('payouts/{payout}/recover', [PayoutController::class, 'recover'])
+        ->whereNumber('payout')
+        ->name('payouts.recover');
 });

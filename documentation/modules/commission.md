@@ -37,9 +37,16 @@ Source windows are half-open UTC and normalize ISO inputs before SQL comparisons
 
 Historical fee summaries include available/settled originals and reversed originals only with recognized availability/settlement proof. Only negative automatic REFUND/RETURN adjustments with exact original scope and actual succeeded refund-line proof reduce platform fees. Unproven automatic adjustments are unknown, not invented income. Positive or negative manual vendor adjustments are exposed separately and never silently inverted or counted as platform fees/profit. Both public manual requests and the manual action reject system-only refund/return types.
 
+SettlementPayout retains tenant finance cases for known funded capture gaps,
+unproven refund effects and retained subsidy holds. Commission exposes scoped
+evidence for case review. Review actions do not promote a pending original or
+create a reversal. See [Finance exception review](settlement-payout.md#finance-exception-review).
+
 Vendor detail/list `net_after_adjustments` is the assessed fee after proven automatic reversals; `manual_vendor_adjustments` is a separate signed vendor effect and `fee_summary_complete` distinguishes unknown history. A positive manual vendor credit does not inflate the fee card. These values are not a claim of actual payout or profit. Live provider activation and deployment remain separate.
 
 Commission rule type stores 1 for percentage and 2 for fixed. Status stores 1 for active and 2 for inactive. APIs and filters accept the same wire names, and immutable commission snapshots retain their prior representation.
+
+Rule writes validate the resulting type, value, scope and active priority as one state. Creation, activation and updates serialize on the tenant row to prevent same-scope active priority conflicts. Order confirmation records the pending rate and reporting category within the confirmation transaction. Recoverable failures retain a retry receipt for the item and keep any rate already resolved. Legacy gaps without a receipt require review of the original terms.
 
 ## Responsibility
 
@@ -71,8 +78,13 @@ Calculates marketplace commission owed by vendors based on vendor-tenant contrac
 | `category_id` | bigint unsigned | nullable |
 | `type` | unsigned tinyint | 1 percentage (default), 2 fixed |
 | `value` | decimal(10,2) | — |
+| `currency_id` | bigint unsigned | nullable, references `currencies` |
+| `fixed_amount` | decimal(10,2) | nullable flat component for percentage rules |
+| `minimum_amount` | decimal(10,2) | nullable fee floor |
 | `priority` | integer | default `0` |
 | `status` | unsigned tinyint | 1 active (default), 2 inactive |
+| `effective_from`, `effective_until` | datetime | nullable inclusive start and exclusive end, UTC |
+| `replaces_rule_id` | bigint unsigned | nullable previous rule in the same tenant, with at most one successor |
 | `created_at` | timestamp | — |
 | `updated_at` | timestamp | — |
 
@@ -137,17 +149,56 @@ Indexes: `INDEX(tenant_id, vendor_id)`
 GET  /api/tenant/v1/commission-rules              tenantPermission:commission.manage
 POST /api/tenant/v1/commission-rules               { vendor_id?, category_id?, type, value, priority }
 GET  /api/vendor/v1/commissions                    vendorPermission:commission.show — own vendor, current tenant only
-GET  /api/tenant/v1/commissions/preview            ?vendor_id=&category_id=&amount= — preview effective rate
+GET  /api/tenant/v1/commissions/preview            ?vendor_id=&category_id=&amount=&currency_id=&as_of=
 ```
 
 ## Rules
 
+- A rule is evaluated at the first recorded confirmation time. Capture retries reuse any stored resolved terms, including flat and minimum amounts. If an imported order lacks a confirmation record, use the first capture attempt time. If no prior attempt exists, use the current capture time.
+- Candidates match the order currency or have no currency restriction. The precedence is priority, scope specificity, then an exact currency match. Fees stay in the order currency. The rule start is inclusive and the end is exclusive in UTC.
+- Effective windows apply to commission rules. When no rule matches, the preview uses the current vendor contract or platform fallback. An existing order snapshot contains the original rate and fee.
+- A percentage rule can add a flat component to its rounded fee. The flat component and minimum apply once per order line. The minimum raises a positive-base fee before it is capped at the commission base. Zero or negative bases produce zero fees. Legacy unscoped fixed rules retain their cap configuration.
+- New captures retain the exact fee terms and resolution timestamp as `rate_snapshot`. Refunds prorate the original fee amount, including the original flat fee or minimum. A full refund reverses any remaining original fee.
 - Default commission comes from `tenant_vendors.commission_percentage`.
 - Category or product-level rules can override default commission by priority.
 - Commission is calculated from immutable order item snapshots.
 - Refunds and returns create reversal adjustments, not silent edits.
 - Vendor admins can view but not alter commission calculations.
 - Rule precedence is deterministic: highest `priority` wins; ties fall back to the most specific match (product > category > vendor > tenant default).
+
+### Scheduled and bulk rates
+
+Tenant operators with `commission.manage` can submit one rule to
+`POST /api/tenant/v1/commission-rules` or 1–100 rules to
+`POST /api/tenant/v1/commission-rules/bulk` as `{rules: [...]}`. Bulk writes
+commit as one transaction. Invalid rows leave both newly submitted rules and
+their predecessors unchanged. A row validation error identifies its
+zero-based list position.
+
+Active rule windows include their start and exclude their end. Timestamps use
+ISO 8601 with `Z` or an explicit offset and are stored and returned as UTC.
+The creation time applies when the start is blank. The rule continues
+indefinitely when the end is blank. Windows at the same scope, currency and
+priority may touch. They cannot overlap. Resolution prefers a matching
+currency over a wildcard when priority and scope specificity tie.
+
+A tenant can schedule a successor by sending `replaces_rule_id` and a future
+`effective_from` for a new active rule with the same scope, currency and
+priority. The write ends the predecessor at that exact boundary. After a
+dated rule begins, its terms remain readable for its historical window.
+Deactivation ends its current window while preserving that history.
+Future linked successors allow editing their fee terms before the start.
+Deleting or deactivating a future linked successor is disabled because it
+would also change the predecessor's scheduled end. Rule responses expose
+`window_status`, `replaces_rule_id` and `has_successor` so dashboards can show
+the resulting timeline and available actions.
+
+Use `currency_id` for new fixed fees and for percentage rules with a flat
+component or minimum. For a percentage rule, `value` is the percentage and
+`fixed_amount` is the optional flat amount in that currency. `minimum_amount`
+is the optional floor. The fee uses the order currency without conversion.
+Stored currencyless fixed rules retain their original behavior. The migration
+can roll back while no rules depend on the new columns.
 
 ## Dependencies
 
@@ -157,7 +208,20 @@ GET  /api/tenant/v1/commissions/preview            ?vendor_id=&category_id=&amou
 
 - [ ] Add commission preview for tenant admins before vendor approval.
 - [ ] Add commission recalculation guardrails for order corrections.
-- [ ] Add report exports for vendor statements.
+- [x] Make commission statements downloadable for platform, tenant and vendor operators.
+
+### Downloadable commission statements
+
+The Commission CSV uses one tenant, vendor, currency and half-open UTC window.
+It includes recognized original fees and proven refund or return fee reversals,
+plus manual adjustments at their recorded time. The sign is from the vendor's
+perspective, so fees are debits, fee reversals are credits and manual effects
+retain their recorded sign. Opening, running and closing balances are cumulative
+commission and adjustment effects in posting order. Vendor proceeds and cash transfers appear in
+the [Settlement CSV](settlement-payout.md#private-finance-statement-downloads).
+When the selected ledger has an unresolved refund effect, the export reports
+`ledger_incomplete` instead of publishing a balance. The linked statement and
+line identifiers appear once the fee or adjustment has been posted.
 
 ---
 
@@ -190,3 +254,7 @@ Model saves and deletes lock and re-read the original tenant-scoped persisted co
 A recognized vendor original with an actual succeeded refund whose original order-item vendor is missing or differs from the selected immutable commission vendor cannot be safely credited at full gross, even when the commission fee is zero and no fee reversal exists. Settlement source reads fail closed for that matched original and require review, without inferring ownership from today's product. Checks use bounded batches of the selected vendor's own commission references, so unrelated missing/mismatched-owner refunds do not block another vendor. Proven original ownership continues to produce the actual gross refund debit at zero fee.
 
 Manual adjustment references are optional, but every supplied order/item reference must resolve through the Order-owned scoped proof port to the selected tenant, vendor, currency and matching parent, including item-only input. A linked commission must also match those scopes; foreign/missing references return 404. An explicitly unreferenced manual vendor credit/debit remains valid. Reference validation and the adjustment insert share the same transaction.
+
+Manual writes require a caller-generated `idempotency_key` of up to 64 characters. The Admin endpoint also accepts the existing `metadata.idempotency_key` shape. Posting and close serialize on the same tenant row. A tenant-scoped unique request hash protects new writes, and an unchanged request by the same actor returns the original entry with HTTP 200. Reusing the key with different command details returns HTTP 409. Existing Admin keys in adjustment metadata remain replayable without modifying historical rows.
+
+Statement corrections inherit the source settlement's seller and currency and store `source_settlement_id` on the new adjustment. They post to a later statement and preserve the original closed statement.

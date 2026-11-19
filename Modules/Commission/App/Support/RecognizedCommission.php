@@ -12,12 +12,16 @@ final class RecognizedCommission
 {
     public static function query(Builder $query): Builder
     {
-        return $query->where(function ($q): void {
-            $q->whereIn('status', [CommissionStatus::AVAILABLE->value, CommissionStatus::SETTLED->value])->orWhere(function ($reversed): void {
-                $reversed->where('status', CommissionStatus::REVERSED->value)->where(function ($proof): void {
-                    $proof->whereNotNull('settled_at');
+        $status = $query->qualifyColumn('status');
+        $settledAt = $query->qualifyColumn('settled_at');
+        $availableAt = $query->qualifyColumn('available_at');
+
+        return $query->where(function ($q) use ($status, $settledAt, $availableAt): void {
+            $q->whereIn($status, [CommissionStatus::AVAILABLE->value, CommissionStatus::SETTLED->value])->orWhere(function ($reversed) use ($status, $settledAt, $availableAt): void {
+                $reversed->where($status, CommissionStatus::REVERSED->value)->where(function ($proof) use ($settledAt, $availableAt): void {
+                    $proof->whereNotNull($settledAt);
                     if (Schema::hasColumn('order_item_commissions', 'available_at')) {
-                        $proof->orWhereNotNull('available_at');
+                        $proof->orWhereNotNull($availableAt);
                     }
                 });
             });

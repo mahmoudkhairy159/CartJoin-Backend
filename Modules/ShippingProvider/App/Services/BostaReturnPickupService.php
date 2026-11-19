@@ -8,14 +8,16 @@ use App\Contracts\Tenancy\TenantContextInterface;
 use App\Enums\Tenancy\Origin;
 use App\Enums\Tenancy\Surface;
 use Carbon\CarbonImmutable;
+use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Modules\Order\App\Contracts\EffectiveShippingAddressInterface;
 use Modules\Order\App\Repositories\OrderRepository;
 use Modules\OrderReturn\App\Enums\ReturnStatus;
 use Modules\OrderReturn\App\Models\ReturnRequest;
-use Modules\ShippingProvider\App\Carriers\BostaClient;
+use Modules\ShippingProvider\App\Carriers\BostaTransportPolicy;
 use Modules\ShippingProvider\App\Contracts\BostaReturnPickupServiceInterface;
+use Modules\ShippingProvider\App\Contracts\BostaTransportInterface;
 use Modules\ShippingProvider\App\Enums\BostaBookingStatus;
 use Modules\ShippingProvider\App\Jobs\ProcessBostaReturnPickup;
 use Modules\ShippingProvider\App\Models\BostaReturnPickup;
@@ -23,17 +25,23 @@ use Modules\ShippingProvider\App\Repositories\BostaBookingRepository;
 use Modules\ShippingProvider\App\Repositories\BostaReturnPickupRepository;
 use Modules\Tenant\App\Models\Tenant;
 use Modules\TenantAdmin\App\Models\TenantAdmin;
+use RuntimeException;
 use Throwable;
 
 final readonly class BostaReturnPickupService implements BostaReturnPickupServiceInterface
 {
+    private const int CUSTOMER_RETURN_PICKUP = 25;
+
+    private const int CARRIER_CANCELLED = 48;
+
     public function __construct(
         private TenantContextInterface $context,
         private OrderRepository $orders,
         private EffectiveShippingAddressInterface $addresses,
         private BostaBookingRepository $bookings,
         private BostaReturnPickupRepository $pickups,
-        private BostaClient $client,
+        private BostaTransportInterface $client,
+        private BostaTransportPolicy $transport,
     ) {}
 
     public function show(TenantAdmin $actor, int $returnId): array
@@ -42,21 +50,25 @@ final readonly class BostaReturnPickupService implements BostaReturnPickupServic
         $return = ReturnRequest::where('tenant_id', $tenantId)->findOrFail($returnId);
         $pickup = $this->pickups->forReturn($tenantId, $returnId);
         $available = false;
-        if ($this->enabled($tenantId) && $return->status === ReturnStatus::APPROVED && ! $return->shipments()->exists()) {
+        $operational = $this->transport->allows($tenantId, false);
+        if (! $pickup && $operational && $return->status === ReturnStatus::APPROVED && ! $return->shipments()->exists()) {
             $bookings = $this->pickups->outboundBookings($tenantId, (int) $return->order_id);
             $available = $bookings->count() === 1 && $this->pickups->observedOutboundDelivery($bookings->first());
         }
 
-        return $pickup ? $this->payload($pickup) : ['available' => $available, 'status' => null];
+        return $pickup ? $this->payload($pickup, $return) : [
+            'available' => $available, 'operational' => $operational, 'status' => null,
+            'can_recover' => false, 'has_unresolved_pickup' => false, 'manual_allowed' => false,
+        ];
     }
 
     public function queue(TenantAdmin $actor, int $returnId): array
     {
         $tenantId = $this->tenantId($actor);
-        $pickup = DB::transaction(function () use ($actor, $returnId, $tenantId): BostaReturnPickup {
+        DB::transaction(function () use ($actor, $returnId, $tenantId): void {
             $return = $this->lockReturn($tenantId, $returnId);
-            if ($existing = $this->pickups->forReturn($tenantId, $returnId, lock: true)) {
-                return $existing;
+            if ($this->pickups->forReturn($tenantId, $returnId, lock: true)) {
+                return;
             }
             $this->assertReady($return);
             $outbound = $this->pickups->outboundBookings($tenantId, (int) $return->order_id);
@@ -70,11 +82,55 @@ final readonly class BostaReturnPickupService implements BostaReturnPickupServic
                 'actor_id' => $actor->id, 'reference' => (string) Str::uuid(), 'status' => BostaBookingStatus::QUEUED,
             ]);
             DB::afterCommit(fn () => $this->dispatch($pickup));
-
-            return $pickup;
         }, 3);
 
-        return $this->payload($pickup);
+        return $this->show($actor, $returnId);
+    }
+
+    public function recover(TenantAdmin $actor, int $returnId, string $tracking, int $revision): array
+    {
+        $tenantId = $this->tenantId($actor);
+        $return = ReturnRequest::where('tenant_id', $tenantId)->findOrFail($returnId);
+        abort_unless($this->transport->allows($tenantId, false), 404);
+        $pickup = $this->pickups->forReturn($tenantId, $returnId);
+        abort_unless($pickup && $this->canRecover($return, $pickup) && $pickup->receipt_revision === $revision,
+            409, __('shippingprovider::bosta.reverse-recovery-conflict'));
+        $credentials = $this->credentials($tenantId, (int) $pickup->binding_id, pickup: $pickup);
+        try {
+            $evidence = $this->client->returnPickupEvidence($tenantId, $credentials['api_key'], $tracking);
+        } catch (ConnectionException|RuntimeException) {
+            abort(409, __('shippingprovider::bosta.reverse-recovery-unverified'));
+        }
+        $delivery = $evidence->delivery;
+        $deliveryId = $this->matchedDelivery($pickup, $delivery, $tracking);
+        $state = (int) ($delivery['state']['code'] ?? 0);
+        abort_unless($evidence->manualReleaseConfirmed || ($state > 0 && $state !== self::CARRIER_CANCELLED),
+            409, __('shippingprovider::bosta.reverse-recovery-unverified'));
+
+        DB::transaction(function () use ($tenantId, $returnId, $revision, $pickup, $credentials, $deliveryId, $tracking, $evidence): void {
+            $return = $this->lockReturn($tenantId, $returnId);
+            $work = $this->pickups->forReturn($tenantId, $returnId, lock: true);
+            abort_unless($work && $this->canRecover($return, $work) && $work->receipt_revision === $revision
+                && $work->id === $pickup->id && $work->binding_id === $pickup->binding_id && $work->reference === $pickup->reference
+                && $work->outbound_booking_id === $pickup->outbound_booking_id,
+                409, __('shippingprovider::bosta.reverse-recovery-conflict'));
+            $currentCredentials = $this->credentials($tenantId, (int) $work->binding_id, lock: true, pickup: $work);
+            abort_unless(hash_equals($credentials['api_key'], $currentCredentials['api_key']), 409, __('shippingprovider::bosta.reverse-recovery-conflict'));
+            $this->matchedDelivery($work, $evidence->delivery, $tracking);
+
+            if ($evidence->manualReleaseConfirmed) {
+                $work->update([
+                    'status' => BostaBookingStatus::CLOSED, 'delivery_id' => $deliveryId, 'tracking_number' => $tracking,
+                    'receipt_revision' => $work->receipt_revision + 1,
+                ]);
+
+                return;
+            }
+
+            $this->attachLocked($return, $work, $deliveryId, $tracking);
+        }, 3);
+
+        return $this->show($actor, $returnId);
     }
 
     public function process(int $tenantId, int $pickupId): void
@@ -88,7 +144,7 @@ final readonly class BostaReturnPickupService implements BostaReturnPickupServic
 
             return;
         }
-        if ($pickup->status !== BostaBookingStatus::QUEUED || ! $this->enabled($tenantId)) {
+        if ($pickup->status !== BostaBookingStatus::QUEUED || ! $this->transport->allows($tenantId, false)) {
             return;
         }
 
@@ -109,10 +165,13 @@ final readonly class BostaReturnPickupService implements BostaReturnPickupServic
                     409, __('shippingprovider::bosta.reverse-unavailable'));
                 $items = (int) $return->items()->sum('quantity_requested');
                 abort_unless($items > 0, 409, __('shippingprovider::bosta.reverse-unavailable'));
-                $work->update(['status' => BostaBookingStatus::SUBMITTING, 'submitted_at' => now()]);
+                $work->update([
+                    'status' => BostaBookingStatus::SUBMITTING, 'submitted_at' => now(),
+                    'receipt_revision' => $work->receipt_revision + 1,
+                ]);
 
                 return [
-                    'type' => 25, 'businessReference' => $work->reference, 'uniqueBusinessReference' => $work->reference,
+                    'type' => self::CUSTOMER_RETURN_PICKUP, 'businessReference' => $work->reference, 'uniqueBusinessReference' => $work->reference,
                     'specs' => ['packageType' => 'Parcel', 'size' => $outbound->first()->parcel_size,
                         'packageDetails' => ['itemsCount' => $items]],
                     'allowToOpenPackage' => false,
@@ -124,9 +183,21 @@ final readonly class BostaReturnPickupService implements BostaReturnPickupServic
             if ($payload === null) {
                 return;
             }
-            $credentials = $this->credentials($tenantId, (int) $pickup->binding_id);
-            $delivery = $this->client->createDelivery($credentials['api_key'], $payload, '0.00');
-            $this->attach($pickup, $delivery['_id'] ?? '', (string) ($delivery['trackingNumber'] ?? ''));
+            $credentials = $this->credentials($tenantId, (int) $pickup->binding_id, pickup: $pickup);
+            $delivery = $this->client->createDelivery($tenantId, false, $credentials['api_key'], $payload, '0.00');
+            DB::transaction(function () use ($pickup, $tenantId, $credentials, $delivery): void {
+                $return = $this->lockReturn($tenantId, (int) $pickup->return_id);
+                $work = $this->pickups->forReturn($tenantId, (int) $return->id, lock: true);
+                abort_unless($this->transport->allows($tenantId, false) && $work
+                    && $work->reference === $pickup->reference && $work->binding_id === $pickup->binding_id
+                    && $work->outbound_booking_id === $pickup->outbound_booking_id, 409);
+                $currentCredentials = $this->credentials($tenantId, (int) $work->binding_id, lock: true, pickup: $work);
+                abort_unless(hash_equals($credentials['api_key'], $currentCredentials['api_key']), 409);
+                $tracking = $delivery['trackingNumber'] ?? null;
+                abort_unless(is_string($tracking) || is_int($tracking), 409);
+                $deliveryId = $this->matchedDelivery($work, $delivery, (string) $tracking);
+                $this->attachLocked($return, $work, $deliveryId, (string) $tracking);
+            }, 3);
         } catch (Throwable $error) {
             $this->markUncertain($pickup);
             logger()->warning('Bosta customer return pickup requires review.', ['pickup_id' => $pickup->id, 'error_type' => $error::class]);
@@ -137,65 +208,115 @@ final readonly class BostaReturnPickupService implements BostaReturnPickupServic
     {
         $pickup = $this->pickups->byReference($payload['businessReference']);
         $tenantId = (int) $pickup->tenant_id;
+        abort_unless($this->transport->allows($tenantId, false), 404);
         $tenant = Tenant::withoutActiveScope()->findOrFail($tenantId);
         $this->context->run($tenant, Surface::BACKGROUND_WORK, Origin::UNIT_OF_WORK, function () use ($payload, $secret, $pickup, $tenantId): void {
-            $credentials = $this->credentials($tenantId, (int) $pickup->binding_id);
+            $credentials = $this->credentials($tenantId, (int) $pickup->binding_id, pickup: $pickup);
             abort_unless(hash_equals($credentials['webhook_secret'], $secret), 401);
+            abort_unless($this->hasSubmitted($pickup), 409);
             $tracking = (string) $payload['trackingNumber'];
-            $delivery = $this->client->delivery($credentials['api_key'], $tracking);
+            $delivery = $this->client->delivery($tenantId, false, $credentials['api_key'], $tracking);
+            $deliveryId = $this->matchedDelivery($pickup, $delivery, $tracking);
             $state = (int) $payload['state'];
             $occurred = CarbonImmutable::createFromTimestampMs($payload['timeStamp'], 'UTC');
-            abort_unless(($delivery['_id'] ?? null) === $payload['_id']
-                && ($delivery['businessReference'] ?? null) === $pickup->reference
-                && (int) ($delivery['state']['code'] ?? 0) === $state, 409);
+            abort_unless($deliveryId === $payload['_id'] && (int) ($delivery['state']['code'] ?? 0) === $state, 409);
             abort_if($occurred->isFuture() || $occurred->lt($pickup->created_at), 422);
-            DB::transaction(function () use ($pickup, $payload, $tracking, $state, $occurred, $tenantId, $secret): void {
-                $this->lockReturn($tenantId, (int) $pickup->return_id);
-                abort_unless(hash_equals($this->credentials($tenantId, (int) $pickup->binding_id)['webhook_secret'], $secret), 401);
-                $work = $this->attach($pickup, $payload['_id'], $tracking);
-                $eventKey = hash('sha256', $work->delivery_id.':'.$state.':'.$payload['timeStamp']);
-                $this->pickups->retainObservation($work, $eventKey, $state,
-                    isset($payload['exceptionCode']) ? (int) $payload['exceptionCode'] : null, $occurred);
+            DB::transaction(function () use ($pickup, $payload, $tracking, $state, $occurred, $tenantId, $secret, $credentials, $delivery, $deliveryId): void {
+                $return = $this->lockReturn($tenantId, (int) $pickup->return_id);
+                $work = $this->pickups->forReturn($tenantId, (int) $return->id, lock: true);
+                abort_unless($this->transport->allows($tenantId, false), 404);
+                abort_unless($work && $work->reference === $pickup->reference && $work->binding_id === $pickup->binding_id
+                    && $this->hasSubmitted($work), 409);
+                $currentCredentials = $this->credentials($tenantId, (int) $work->binding_id, lock: true, pickup: $work);
+                abort_unless(hash_equals($currentCredentials['webhook_secret'], $secret)
+                    && hash_equals($currentCredentials['api_key'], $credentials['api_key']), 401);
+                $this->matchedDelivery($work, $delivery, $tracking);
+                $eventKey = hash('sha256', $deliveryId.':'.$state.':'.$payload['timeStamp']);
+                if (! $this->pickups->retainObservation($work, $eventKey, $state,
+                    isset($payload['exceptionCode']) ? (int) $payload['exceptionCode'] : null, $occurred)) {
+                    return;
+                }
+
+                if ($state === self::CARRIER_CANCELLED || $work->status === BostaBookingStatus::BOOKED) {
+                    $work->update([
+                        'delivery_id' => $deliveryId, 'tracking_number' => $tracking,
+                        'receipt_revision' => $work->receipt_revision + 1,
+                    ]);
+
+                    return;
+                }
+
+                $this->attachLocked($return, $work, $deliveryId, $tracking);
             }, 3);
         });
     }
 
     public function reconcile(): void
     {
-        foreach ($this->pickups->work() as $pickup) {
-            if ($pickup->status === BostaBookingStatus::SUBMITTING || $this->enabled((int) $pickup->tenant_id)) {
-                $this->dispatch($pickup);
-            }
+        foreach ($this->pickups->work($this->transport->eligibleTenants(false)) as $pickup) {
+            $this->dispatch($pickup);
         }
     }
 
-    private function attach(BostaReturnPickup $pickup, mixed $deliveryId, string $tracking): BostaReturnPickup
+    private function attachLocked(ReturnRequest $return, BostaReturnPickup $work, mixed $deliveryId, string $tracking): void
     {
-        abort_unless(is_string($deliveryId) && strlen($deliveryId) <= 90 && $deliveryId !== ''
-            && preg_match('/^[A-Za-z0-9_-]{1,90}$/D', $tracking), 409);
+        $this->assertDeliveryIdentity($work, $deliveryId, $tracking);
+        abort_unless($this->hasSubmitted($work), 409);
+        if ($work->return_shipment_id !== null) {
+            return;
+        }
+        abort_unless($return->status === ReturnStatus::APPROVED && ! $return->shipments()->exists(), 409);
+        $shipment = $return->shipments()->create(['carrier' => 'Bosta', 'tracking_number' => $tracking]);
+        $work->update([
+            'delivery_id' => $deliveryId, 'tracking_number' => $tracking, 'return_shipment_id' => $shipment->id,
+            'status' => BostaBookingStatus::BOOKED, 'receipt_revision' => $work->receipt_revision + 1,
+        ]);
+    }
 
-        return DB::transaction(function () use ($pickup, $deliveryId, $tracking): BostaReturnPickup {
-            $tenantId = (int) $pickup->tenant_id;
-            $return = $this->lockReturn($tenantId, (int) $pickup->return_id);
-            $work = $this->pickups->forReturn($tenantId, (int) $return->id, lock: true);
-            abort_unless($work && in_array($work->status,
-                [BostaBookingStatus::SUBMITTING, BostaBookingStatus::REVIEW, BostaBookingStatus::BOOKED], true)
-                && ($work->delivery_id === null || ($work->delivery_id === $deliveryId && $work->tracking_number === $tracking)), 409);
-            $shipmentId = $work->return_shipment_id ?? $return->shipments()->create([
-                'carrier' => 'Bosta', 'tracking_number' => $tracking,
-            ])->id;
-            $work->update(['delivery_id' => $deliveryId, 'tracking_number' => $tracking, 'return_shipment_id' => $shipmentId,
-                'status' => BostaBookingStatus::BOOKED]);
+    private function matchedDelivery(BostaReturnPickup $pickup, array $delivery, string $tracking): string
+    {
+        $type = $delivery['type'] ?? null;
+        $type = is_array($type) ? ($type['code'] ?? null) : $type;
+        $returnedTracking = $delivery['trackingNumber'] ?? null;
+        abort_unless(($delivery['businessReference'] ?? null) === $pickup->reference
+            && ($delivery['uniqueBusinessReference'] ?? $pickup->reference) === $pickup->reference
+            && in_array($type, [self::CUSTOMER_RETURN_PICKUP, (string) self::CUSTOMER_RETURN_PICKUP, 'CUSTOMER_RETURN_PICKUP'], true)
+            && (is_string($returnedTracking) || is_int($returnedTracking)) && (string) $returnedTracking === $tracking,
+            409, __('shippingprovider::bosta.reverse-recovery-unverified'));
+        $deliveryId = $delivery['_id'] ?? null;
+        $this->assertDeliveryIdentity($pickup, $deliveryId, $tracking);
 
-            return $work;
-        }, 3);
+        return $deliveryId;
+    }
+
+    private function assertDeliveryIdentity(BostaReturnPickup $pickup, mixed $deliveryId, string $tracking): void
+    {
+        abort_unless(is_string($deliveryId) && trim($deliveryId) !== '' && strlen($deliveryId) <= 90
+            && preg_match('/^[A-Za-z0-9_-]{1,90}$/D', $tracking)
+            && ($pickup->delivery_id === null || $pickup->delivery_id === $deliveryId)
+            && ($pickup->tracking_number === null || $pickup->tracking_number === $tracking),
+            409, __('shippingprovider::bosta.reverse-recovery-unverified'));
+    }
+
+    private function hasSubmitted(BostaReturnPickup $pickup): bool
+    {
+        return $pickup->submitted_at !== null && in_array($pickup->status,
+            [BostaBookingStatus::SUBMITTING, BostaBookingStatus::REVIEW, BostaBookingStatus::BOOKED], true);
+    }
+
+    private function canRecover(ReturnRequest $return, BostaReturnPickup $pickup): bool
+    {
+        return $pickup->status === BostaBookingStatus::REVIEW && $pickup->submitted_at !== null
+            && $pickup->return_shipment_id === null && (int) $pickup->order_id === (int) $return->order_id
+            && $return->status === ReturnStatus::APPROVED && ! $return->shipments()->exists()
+            && $this->transport->allows((int) $return->tenant_id, false);
     }
 
     private function assertReady(ReturnRequest $return): array
     {
         $tenantId = (int) $return->tenant_id;
         $address = $this->addresses->forOrder($tenantId, (int) $return->order_id);
-        abort_unless($this->enabled($tenantId) && $return->status === ReturnStatus::APPROVED
+        abort_unless($this->transport->allows($tenantId, false) && $return->status === ReturnStatus::APPROVED
             && ! $return->shipments()->exists() && $address && strtoupper($address['country']) === 'EG'
             && mb_strlen($address['address_line_1']) > 5, 409, __('shippingprovider::bosta.reverse-unavailable'));
 
@@ -215,7 +336,7 @@ final readonly class BostaReturnPickupService implements BostaReturnPickupServic
     {
         BostaReturnPickup::where('tenant_id', $pickup->tenant_id)->whereKey($pickup->id)
             ->whereIn('status', [BostaBookingStatus::QUEUED->value, BostaBookingStatus::SUBMITTING->value])
-            ->update(['status' => BostaBookingStatus::REVIEW->value]);
+            ->increment('receipt_revision', 1, ['status' => BostaBookingStatus::REVIEW->value]);
     }
 
     private function dispatch(BostaReturnPickup $pickup): void
@@ -227,9 +348,12 @@ final readonly class BostaReturnPickupService implements BostaReturnPickupServic
         }
     }
 
-    private function credentials(int $tenantId, int $bindingId): array
+    private function credentials(int $tenantId, int $bindingId, bool $lock = false, ?BostaReturnPickup $pickup = null): array
     {
-        $credentials = $this->bookings->binding($tenantId, $bindingId)->decryptCredentials();
+        $binding = $this->bookings->binding($tenantId, $bindingId, $lock);
+        abort_if($pickup && ! $this->pickups->hasMatchingOutboundBinding($pickup, (int) $binding->provider_id), 409,
+            __('shippingprovider::bosta.reverse-recovery-unverified'));
+        $credentials = $binding->decryptCredentials();
         abort_unless(is_string($credentials['api_key'] ?? null) && $credentials['api_key'] !== ''
             && is_string($credentials['webhook_secret'] ?? null) && strlen($credentials['webhook_secret']) >= 32,
             409, __('shippingprovider::bosta.credentials'));
@@ -245,19 +369,15 @@ final readonly class BostaReturnPickupService implements BostaReturnPickupServic
         return $tenantId;
     }
 
-    private function enabled(int $tenantId): bool
-    {
-        $allowed = array_map('trim', explode(',', (string) config('shippingprovider.bosta.tenants', '')));
-
-        return (bool) config('shippingprovider.bosta.enabled') && ! config('shippingprovider.bosta.test_mode', true)
-            && in_array((string) $tenantId, $allowed, true);
-    }
-
-    private function payload(BostaReturnPickup $pickup): array
+    private function payload(BostaReturnPickup $pickup, ReturnRequest $return): array
     {
         $observation = $this->pickups->latestObservation($pickup);
 
-        return ['available' => $this->enabled((int) $pickup->tenant_id), 'status' => $pickup->status->wireName(),
+        return ['available' => false, 'operational' => $this->transport->allows((int) $pickup->tenant_id, false),
+            'status' => $pickup->status->wireName(), 'revision' => $pickup->receipt_revision,
+            'can_recover' => $this->canRecover($return, $pickup), 'has_unresolved_pickup' => $pickup->hasUnresolvedPickup(),
+            'manual_allowed' => $pickup->status === BostaBookingStatus::CLOSED && $pickup->return_shipment_id === null
+                && $return->status === ReturnStatus::APPROVED && ! $return->shipments()->exists(),
             'tracking_number' => $pickup->tracking_number, 'carrier_state' => $observation?->carrier_state,
             'exception_code' => $observation?->exception_code, 'observed_at' => $observation?->occurred_at];
     }

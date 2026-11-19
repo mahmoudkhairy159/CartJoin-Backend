@@ -29,6 +29,7 @@ class NotificationResource extends JsonResource
             'data' => $this->type === Notification::PRIVATE_BILLING_TYPE
                 ? ['type' => Notification::PRIVATE_BILLING_TYPE, 'url' => '/subscription']
                 : ($this->data ?? []),
+            'action_url' => $this->when($this->type === Notification::PRIVATE_ORDER_DRAFT_TYPE, fn () => $this->data['url'] ?? null),
             'is_read' => $readAt !== null,
             'read_at' => $readAt,
             'sent_at' => $this->sent_at,

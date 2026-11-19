@@ -6,6 +6,7 @@ namespace Modules\SettlementPayout\App\Services;
 
 use App\Contracts\Tenancy\TenantContextInterface;
 use Carbon\CarbonImmutable;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Modules\Order\App\Contracts\OrderOperationsReadInterface;
@@ -48,6 +49,47 @@ final readonly class MerchantStatementReconciliationService implements MerchantL
                     'statement_id' => (int) $statement->id, 'exception' => $error::class]);
             }
         });
+    }
+
+    public function matchesSourceManifest(Settlement $statement, Collection $lines): bool
+    {
+        $tenantId = (int) $statement->tenant_id;
+        $this->scope($tenantId);
+        $origin = $this->records->available() ? $this->records->origin($tenantId, (int) $statement->id) : null;
+        if ($origin === null) {
+            // Historical statements still use the original financial checks.
+            return ! ($statement->settings_snapshot['source_manifest_required'] ?? false);
+        }
+        $expected = json_decode($origin->expected_document, true);
+        if ((int) $origin->vendor_id !== (int) $statement->vendor_id || ($expected['schema_version'] ?? null) !== 2
+            || ($expected['currency_id'] ?? null) !== (int) $statement->currency_id
+            || ($expected['calculation_hash'] ?? null) !== $statement->calculation_hash
+            || ! is_array($expected['sources'] ?? null) || count($expected['sources']) !== $lines->count()) {
+            return false;
+        }
+        foreach (['gross_amount', 'commission_amount', 'net_amount'] as $field) {
+            if (! is_numeric($expected[$field] ?? null) || SettlementMath::cmp((string) $expected[$field], (string) $statement->{$field}) !== 0) {
+                return false;
+            }
+        }
+
+        $manifest = array_column($expected['sources'], null, 'source_event_key');
+        if (count($manifest) !== $lines->count()) {
+            return false;
+        }
+        foreach ($lines as $line) {
+            $source = $manifest[$line->source_event_key] ?? [];
+            if (($source['source_type'] ?? null) !== $line->source_type
+                || ($source['source_id'] ?? null) !== (int) $line->source_id
+                || ($source['line_type'] ?? null) !== $line->line_type?->value
+                || ! is_numeric($source['amount'] ?? null) || SettlementMath::cmp((string) $source['amount'], (string) $line->amount) !== 0
+                || ($source['source_settlement_id'] ?? null) !== ($line->metadata['source_settlement_id'] ?? null)
+                || ($source['source_effective_at'] ?? null) !== ($line->metadata['source_effective_at'] ?? null)) {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     public function reconcile(int $tenantId, int $statementId): bool

@@ -1,5 +1,15 @@
 # Refund Module
 
+## Finance reconciliation
+
+On the buyer surface, refund history shows each leg against its source order and buyer-owned invoice. It includes the recorded destination and funding rail, safe source category, and same-order replacement relationships. The refund stays visible before a credit note is issued. A note links only when it belongs to the same refund and source invoice.
+
+The Refund reconciliation queue separates an unstarted local leg from a dispatched leg with an unknown outcome. The first can use the existing dispatch job. The second retains its dispatch claim and refundable headroom until exact evidence identifies the original leg. A timeout or an unsupported lookup keeps the case open.
+
+Tenant reviewers can assign, request a check and submit a stored event ID or provider reference. Existing settlement and withdrawal permissions govern their original workflows. A separate refund retry permission allows one replacement for an eligible leg after authoritative evidence proves final non-execution. The replacement retains the original rail and source. Successful legs keep their receipts and effects. A return, quantity reduction or cancellation is evaluated using its current effective legs.
+
+Read routes are under `/api/{tenant,admin}/v1/refund-reconciliation`. Tenant case commands require the current `revision` and a UUID `request_key`. The optional replacement action uses `/{case}/replace-failed-leg`. Read-only, review and retry grants are independent. Admin sees the safe history without commands.
+
 ## Captured funding and cancellation refunds
 
 New refund commands reserve merchandise tax and original tender headroom.
@@ -25,6 +35,15 @@ pending effect publication.
 Future online confirmations record `settled_at`. Older actual online successes with a null clock may use their retained first SUCCEEDED history timestamp; request creation time is not substituted. If neither authoritative clock exists, settlement generation fails closed for review. ISO windows normalize to UTC SQL with strict half-open boundaries. Finite original-item/refund references support exact scope validation and delayed first-recognition handling, without copying provider payloads or contacts.
 
 `RefundCommissionClawbackReplayInterface` replays actual succeeded original-line refunds before a newly funded Commission snapshot becomes payable. It calls the existing clawback port, never a payment/refund provider. Selection is bounded and paginated without a lifetime event cap; only validated selected items reach the handler. Replay failure prevents promotion; duplicate replay uses the existing refund/item uniqueness. Cash/tender state and refund status are not changed to create analytics. Cumulative succeeded monetary gross, not mutable caches or physical return counts, determines when the final remaining commission cent must be reversed.
+
+Each fee reversal takes the difference between the rounded cumulative fee
+targets for successive succeeded refunds. Success timestamps determine
+sequence, with succeeded history ID breaking same-second ties and refund line
+ID breaking remaining ties for historical rows. The allocation therefore
+survives queue reordering and reaches the original fee exactly on full reversal.
+New fee adjustment rows retain `fee_effective_at` from proved refund success.
+Previously written amounts remain immutable. Settlement can replay specific
+missing refund references before it books their gross debits and fee credits.
 
 > **2026-11-18 paid-basis correction:** newly produced checkout orders carry `pricing_snapshot_version=2` and Refund consumes the Order-owned paid-item-basis port. Monetary item ceilings include the frozen tax and subtract allocated coupon/loyalty discounts; wallet/gift-card funding remains money. Explicit `lines.*.quantity=0` is a monetary-only adjustment and never records physical returned units. Positive quantities cap actual paid units; omitted quantities keep the existing default. Null/1 snapshots preserve the declared legacy `line_total` baseline without guessed historical backfill. Inconsistent canonical totals or incompatible loyalty/shipping allocations fail closed for review. See [versioned paid item basis](../planning/27-paid-item-basis.md).
 
@@ -56,11 +75,9 @@ Future online confirmations record `settled_at`. Older actual online successes w
 > not treat as fixed): `BUG-001` (mixed-tender refunds can overcompensate —
 > no persisted per-tender allocation), `BUG-002` (downstream Commission/
 > GiftCard failures can still roll back a provider-confirmed refund),
-> `BUG-003` (webhook fallback can settle the wrong refund — no required
-> provider-reference uniqueness yet), `BUG-006` (stuck online `pending`
-> refunds have no reconciliation sweeper), `GAP-001` (no approval/
+> `GAP-001` (no approval/
 > maker-checker workflow — a `refunds.create` actor still dispatches
-> directly), `GAP-002` (no finance-operations/reconciliation surface),
+> directly),
 > `ENH-001` (no lifecycle notifications), `ARCH-001` (`RefundService` still
 > depends on the concrete repository and cross-module Eloquent models
 > directly, not a `RefundRepositoryInterface`).
@@ -343,17 +360,15 @@ dispatched after the financial commit from `settle()` (manual settlement),
 | Loyalty | `ApplyRefundLoyaltyCompensation` | restores redemption value, reverses earned points |
 | Webhook | `DispatchOutboundWebhook` | serialized as outbound `payment.refunded` |
 
-No queued jobs or notifications live inside this module. Auditability is served
-by two append-only tables written by `RefundService`:
+`ReconcileRefundWork` runs per tenant. `RefundService` writes the following
+append-only status and effect history:
 
 | Table | Rows written |
 |---|---|
 | `refund_status_history` | every transition, **before** any downstream effect |
 | `refund_events` | `refund.dispatched`, `refund.dispatch_failed`, `refund.gateway_unavailable`, `refund.driver_unavailable`, `refund.succeeded`, `refund.failed`, `refund.settled`, `refund.withdrawn` |
 
-Still deferred: a reconciliation sweeper for online `pending` refunds whose
-webhook never arrives (`manual_pending` is explicitly out of its scope — it
-waits on a human by design).
+The sweep discovers claimed online refunds whose callback is missing and opens one case per leg. Exact evidence can resolve the case under the finance lock. A provider without a supported lookup keeps uncertain cases open for review. `manual_pending` remains a human settlement workflow.
 
 ## 13. Dependencies
 

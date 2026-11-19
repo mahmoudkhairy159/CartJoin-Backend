@@ -13,16 +13,11 @@ class CommissionAdjustmentResource extends JsonResource
         return [
             'id' => $this->id,
             'vendor_id' => $this->vendor_id,
-            // The references the adjustment was written against. All four are
-            // real nullable columns on `commission_adjustments` and are already
-            // serialized by the Tenant sibling; without them a vendor sees a
-            // signed amount with nothing to trace it back to. Nullable by
-            // design — a manual/goodwill adjustment carries none of them, and a
-            // refund-driven reversal carries `refund_id` + `order_item_id`.
             'order_id' => $this->order_id,
             'order_item_id' => $this->order_item_id,
             'refund_id' => $this->refund_id,
             'order_item_commission_id' => $this->order_item_commission_id,
+            'source_settlement_id' => $this->source_settlement_id,
             'currency_id' => $this->currency_id,
             'currency' => $this->whenLoaded('currency', fn () => $this->currency ? [
                 'id' => $this->currency->id,

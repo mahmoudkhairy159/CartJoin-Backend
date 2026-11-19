@@ -27,6 +27,15 @@ Manages notification infrastructure across all channels: database (in-app),
 push (FCM), email (SMTP/Mailgun), and SMS. Provides topic subscriptions,
 delivery records, template translations, and channel dispatch.
 
+### Assisted draft inbox reminders
+
+An optional reminder from the Invoice module uses the private database inbox.
+Only the authenticated draft buyer in the resolved store can read or mark the
+notice. The action URL opens the specific draft on that store with the buyer's
+locale. The admin notification centre and other recipient guards exclude these
+notices. The reminder and sent receipt commit together so a worker retry can
+recover a failed inbox write. See [assisted order drafts](invoice.md#assisted-order-drafts).
+
 ## Models
 
 | Model | Table | Key Fields |

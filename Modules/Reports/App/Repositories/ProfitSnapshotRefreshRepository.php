@@ -4,12 +4,14 @@ declare(strict_types=1);
 
 namespace Modules\Reports\App\Repositories;
 
+use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
 use Modules\Reports\App\Contracts\ProfitSnapshotRefreshRepositoryInterface;
 use Modules\Reports\App\DTOs\ProfitSnapshotIdentity;
 use Modules\Reports\App\Models\CommerceReportSnapshot;
+use Modules\Reports\App\Services\Generators\ProfitReport;
 
 final class ProfitSnapshotRefreshRepository extends CustomBaseRepository implements ProfitSnapshotRefreshRepositoryInterface
 {
@@ -27,7 +29,7 @@ final class ProfitSnapshotRefreshRepository extends CustomBaseRepository impleme
 
     public function matching(ProfitSnapshotIdentity $identity): ?ProfitSnapshotIdentity
     {
-        $row = CommerceReportSnapshot::query()->whereKey($identity->id)->lockForUpdate()->first();
+        $row = CommerceReportSnapshot::query()->whereKey($identity->id)->first();
         if ($row === null) {
             return null;
         }
@@ -74,10 +76,17 @@ final class ProfitSnapshotRefreshRepository extends CustomBaseRepository impleme
 
     public function replaceOriginalData(ProfitSnapshotIdentity $identity, array $data): void
     {
-        if ($this->matching($identity) !== null) {
-            CommerceReportSnapshot::query()->where('tenant_id', $identity->tenantId)->whereKey($identity->id)->firstOrFail()
-                ->update(['data' => $data, 'generated_at' => now()]);
-        }
+        DB::transaction(function () use ($identity, $data): void {
+            $row = CommerceReportSnapshot::query()->whereKey($identity->id)->lockForUpdate()->first();
+            if ($row === null) {
+                return;
+            }
+            $actual = $this->row($row);
+            if ($identity->key() !== $actual->key() || $actual->definitionVersion === ProfitReport::DEFINITION_VERSION) {
+                return;
+            }
+            $row->update(['data' => $data, 'generated_at' => CarbonImmutable::parse($data['generated_at'], 'UTC')]);
+        });
     }
 
     private function row(CommerceReportSnapshot $row): ProfitSnapshotIdentity

@@ -9,8 +9,12 @@ return [
     'credentials' => 'Configure the Bosta API key and webhook secret for this store.',
     'remittance-amounts' => 'Collected amount must be positive and equal to fees plus the net transfer.',
     'remittance-conflict' => 'This transfer and tracking number were already imported with different values.',
+    'statement-conflict' => 'This statement or line reference was already imported with different values.',
+    'statement-amount' => 'Collection and transfer amounts must be positive. Only adjustments may be negative.',
     'remittance-permission' => 'Reconcile Bosta COD remittances',
     'reverse-unavailable' => 'A Bosta pickup requires an approved return and a verified original Bosta delivery.',
+    'reverse-recovery-conflict' => 'The pickup changed or is no longer eligible for recovery. Reload the return before trying again.',
+    'reverse-recovery-unverified' => 'Bosta did not verify this return pickup. The pickup is still held for review.',
     'collection-mismatch' => 'The verified Bosta collection does not match the payment amount. Review the delivery before confirming cash.',
     'withdraw-blocked' => 'This booking has entered carrier submission. Verify the carrier outcome before changing it.',
 ];

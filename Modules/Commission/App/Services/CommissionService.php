@@ -5,16 +5,19 @@ declare(strict_types=1);
 namespace Modules\Commission\App\Services;
 
 use App\Contracts\Tenancy\TenantContextInterface;
+use DateTimeInterface;
 use Modules\Commission\App\Actions\CreateCommissionAdjustmentAction;
 use Modules\Commission\App\Actions\CreateOrderItemCommissionAction;
 use Modules\Commission\App\Actions\ReverseCommissionAction;
 use Modules\Commission\App\Contracts\CommissionServiceInterface;
 use Modules\Commission\App\DTOs\CommissionAdjustmentData;
 use Modules\Commission\App\DTOs\ResolvedRate;
+use Modules\Commission\App\Exceptions\CommissionConfigurationException;
 use Modules\Commission\App\Models\CommissionAdjustment;
 use Modules\Commission\App\Models\OrderItemCommission;
 use Modules\Commission\App\Queries\CommissionSettlementQuery;
 use Modules\Commission\App\Resolvers\CommissionRuleResolver;
+use Modules\Order\App\Enums\OrderStatus;
 use Modules\Order\App\Models\Order;
 use Modules\Order\App\Models\OrderItem;
 use Modules\Refund\App\Models\Refund;
@@ -33,9 +36,15 @@ final class CommissionService implements CommissionServiceInterface
         private readonly CommissionSettlementQuery $settlementQuery,
     ) {}
 
-    public function resolveRate(int $tenantId, int $vendorId, ?int $productId = null, ?int $categoryId = null): ResolvedRate
-    {
-        return $this->resolver->resolve($tenantId, $vendorId, $productId, $categoryId);
+    public function resolveRate(
+        int $tenantId,
+        int $vendorId,
+        ?int $productId = null,
+        ?int $categoryId = null,
+        ?int $currencyId = null,
+        ?DateTimeInterface $asOf = null,
+    ): ResolvedRate {
+        return $this->resolver->resolve($tenantId, $vendorId, $productId, $categoryId, $currencyId, $asOf);
     }
 
     public function preview(int $tenantId, int $vendorId, array $input): array
@@ -45,30 +54,43 @@ final class CommissionService implements CommissionServiceInterface
 
     public function captureForOrder(int $orderId): array
     {
-        $order = Order::with('items.product')->find($orderId);
+        $tenantId = app(TenantContextInterface::class)->id();
+        $order = Order::query()->when($tenantId !== null, fn ($query) => $query->where('tenant_id', $tenantId))->find($orderId);
         if ($order === null) {
+            abort_if($tenantId !== null, 404, __('commission::app.commissions.not-found'));
+
             return [];
         }
 
-        $captured = [];
-        foreach ($order->items as $item) {
-            $commission = $this->captureAction->execute($item);
-            if ($commission !== null) {
-                $captured[] = $commission;
-            }
-        }
+        $this->requireConfirmedOrder($order);
 
-        return $captured;
+        return $this->captureAction->executeForOrder($order);
     }
 
     public function captureForOrderItem(int $orderItemId): ?OrderItemCommission
     {
-        $item = OrderItem::with('product')->find($orderItemId);
-        if ($item === null) {
+        $item = OrderItem::with(['order', 'product'])->find($orderItemId);
+        if ($item === null || $item->order === null || (int) $item->order->tenant_id !== (int) $item->tenant_id) {
             return null;
         }
 
+        $this->requireConfirmedOrder($item->order);
+
         return $this->captureAction->execute($item);
+    }
+
+    private function requireConfirmedOrder(Order $order): void
+    {
+        $confirmed = match ($order->status) {
+            OrderStatus::PENDING => false,
+            OrderStatus::CANCELLED => $order->statusHistory()->where('tenant_id', $order->tenant_id)
+                ->where('to_status', OrderStatus::CONFIRMED->value)->exists(),
+            default => true,
+        };
+
+        if (! $confirmed || $order->isReplacement()) {
+            throw new CommissionConfigurationException(__('commission::app.commissions.capture-ineligible'));
+        }
     }
 
     public function reverse(Refund $refund): array
@@ -93,13 +115,18 @@ final class CommissionService implements CommissionServiceInterface
         return $this->settlementQuery->recordSummary($commission);
     }
 
-    public function markSettled(int $tenantId, int $vendorId, int $currencyId, string $from, string $to): int
+    public function markSettled(int $tenantId, int $vendorId, int $currencyId, array $commissionIds): int
     {
-        return $this->settlementQuery->markSettled($tenantId, $vendorId, $currencyId, $from, $to);
+        return $this->settlementQuery->markSettled($tenantId, $vendorId, $currencyId, $commissionIds);
     }
 
-    public function settlementSources(int $tenantId, int $vendorId, int $currencyId, string $from, string $to): array
+    public function hasFundedCaptureFailures(int $tenantId, int $vendorId, int $currencyId, string $from, string $to): bool
     {
-        return $this->settlementQuery->sources($tenantId, $vendorId, $currencyId, $from, $to);
+        return $this->settlementQuery->hasFundedCaptureFailures($tenantId, $vendorId, $currencyId, $from, $to);
+    }
+
+    public function settlementSources(int $tenantId, int $vendorId, int $currencyId, string $from, string $to, bool $replayMissingReversals = false): array
+    {
+        return $this->settlementQuery->sources($tenantId, $vendorId, $currencyId, $from, $to, $replayMissingReversals);
     }
 }

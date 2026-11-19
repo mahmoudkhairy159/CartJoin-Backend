@@ -11,7 +11,7 @@ interface SettlementLineRepositoryInterface
 {
     public function carryConsumed(int $tenantId, int $settlementId): bool;
 
-    public function listForSettlement(int $tenantId, int $settlementId, array $filters = [], int $perPage = 15): LengthAwarePaginator;
+    public function listForSettlement(int $tenantId, int $vendorId, int $currencyId, int $settlementId, array $filters = [], int $perPage = 15): LengthAwarePaginator;
 
     public function amountsForSettlement(int $tenantId, int $settlementId): LazyCollection;
 }

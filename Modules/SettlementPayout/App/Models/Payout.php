@@ -31,6 +31,9 @@ class Payout extends Model
         'tenant_id',
         'vendor_id',
         'settlement_id',
+        'available_at',
+        'attempt_number',
+        'replaces_payout_id',
         'payout_number',
         'vendor_payout_account_id',
         'amount',
@@ -58,6 +61,9 @@ class Payout extends Model
 
     protected $casts = [
         'amount' => 'decimal:2',
+        'available_at' => 'immutable_datetime',
+        'attempt_number' => 'integer',
+        'replaces_payout_id' => 'integer',
         'destination_snapshot' => 'array',
         'transferred_at' => 'datetime',
         'status' => PayoutStatus::class,

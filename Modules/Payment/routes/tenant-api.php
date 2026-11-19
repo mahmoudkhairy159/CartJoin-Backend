@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use Illuminate\Support\Facades\Route;
+use Modules\Payment\App\Providers\ReconciliationRoutes;
 use Modules\Payment\App\Http\Controllers\Tenant\PaymentController;
 use Modules\Payment\App\Http\Controllers\Tenant\PaymentGatewayController;
 
@@ -18,6 +19,8 @@ use Modules\Payment\App\Http\Controllers\Tenant\PaymentGatewayController;
 */
 
 Route::prefix('v1')->name('tenant-api.')->middleware('auth:tenant-api')->group(function () {
+    ReconciliationRoutes::register('payment');
+
 
     // ------------------------------------------------------------------
     // Payment gateways (CRUD)

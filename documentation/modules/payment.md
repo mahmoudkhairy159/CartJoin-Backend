@@ -1,5 +1,21 @@
 # Payment Module
 
+## Finance reconciliation
+
+Tenant finance opens Payment reconciliation in Marketplace Operations. The case shows the affected purchase, amount, reason, owner and history. The reviewer can assign the case to themselves, request a check, or submit a stored event ID or provider reference for verification. A submitted reference is a search hint. It carries no authority to confirm a charge. Platform Admin can inspect cases with the finance read permission and an optional tenant filter.
+
+The payment producer records interrupted hosted attempts, verified events requiring review, and final-decline cleanup. It keeps the original provider attempt and seller allocations. Re-evaluation applies a trusted retained event through the existing transition with a separate application receipt. The installed Paymob adapter has no authoritative lookup. An inconclusive check leaves the case open and continues to block another charge. A tenantless quarantined callback has no usable evidence.
+
+Final-decline work is recorded for each affected child and for invoice closure. The worker checks current settlement and custody before running the existing cancellation path. A bounded tenant sweep resumes work that did not finish after the provider response. A later verified capture remains subject to the normal capture and cancellation-refund rules.
+
+Read routes are under `/api/{tenant,admin}/v1/payment-reconciliation`. Tenant actions use `/{case}/assign`, `/{case}/request-check` and `/{case}/submit-evidence` with a UUID `request_key` and the current `revision`. An identical command replays its receipt. A stale or changed command returns 409. Platform Admin routes are read-only. Case responses contain no raw event payload, credential, or operator-submitted reference.
+
+## Payments linked to a seller order
+
+The staff payments list accepts `orderId` for payment records linked to that order. Direct legacy payments show their order amount. Invoice payments include the stored invoice total and the amount of the individual payment. A frozen allocation adds the selected order's recorded external amount. An older invoice payment without a frozen allocation shows the shared invoice payment amount, with the order amount unavailable. The invoice payment amount uses the payment ledger amount and may differ from the invoice total when the buyer also used store credit or a gift card.
+
+The Admin and Tenant APIs expose these values through `order_payment.scope`, `order_payment.invoice_total`, `order_payment.invoice_amount` and `order_payment.order_amount`. `amount` keeps its existing ledger meaning. Each payment appears once per filtered list. The projection is available only on staff lists with the order filter and uses the existing payments read permission.
+
 ## Seller allocation and invoice recovery
 
 New invoice payment intents freeze the external amount, wallet amount and gift

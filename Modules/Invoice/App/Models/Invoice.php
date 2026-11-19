@@ -7,6 +7,7 @@ namespace Modules\Invoice\App\Models;
 use App\Models\Concerns\BelongsToCurrentTenant;
 use App\Models\Concerns\ImmutableTenantAssignment;
 use EloquentFilter\Filterable;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -15,6 +16,7 @@ use Illuminate\Database\Eloquent\Relations\MorphTo;
 use Modules\Currency\App\Models\Currency;
 use Modules\Invoice\App\Enums\InvoiceStatus;
 use Modules\Invoice\App\Filters\InvoiceFilter;
+use Modules\Order\App\Enums\PaymentStatusCode;
 use Modules\Order\App\Models\Order;
 use Modules\Payment\App\Models\Payment;
 use Modules\Tenant\App\Models\Tenant;
@@ -31,6 +33,10 @@ class Invoice extends Model
         'tenant_id',
         'invoice_number',
         'series',
+        'sequence_series',
+        'sequence_period',
+        'sequence_ordinal',
+        'sequence_policy_version',
         'invoiceable_type',
         'invoiceable_id',
         'user_id',
@@ -52,6 +58,9 @@ class Invoice extends Model
     ];
 
     protected $casts = [
+        'sequence_series' => 'integer',
+        'sequence_ordinal' => 'integer',
+        'sequence_policy_version' => 'integer',
         'subtotal' => 'decimal:2',
         'discount_total' => 'decimal:2',
         'tax_total' => 'decimal:2',
@@ -119,5 +128,27 @@ class Invoice extends Model
     public function payments(): HasMany
     {
         return $this->hasMany(Payment::class);
+    }
+
+    public function scopeWithDocumentStatus(Builder $query): Builder
+    {
+        return $query->withExists(['payments as document_payment_captured' => fn (Builder $payment) => $payment
+            ->whereColumn('payments.tenant_id', 'invoices.tenant_id')
+            ->whereColumn('payments.currency_id', 'invoices.currency_id')
+            ->whereIn('payments.status', [PaymentStatusCode::PAID->value, PaymentStatusCode::PARTIAL_REFUND->value, PaymentStatusCode::REFUNDED->value])]);
+    }
+
+    public function documentStatus(): ?InvoiceStatus
+    {
+        if ($this->status !== InvoiceStatus::ISSUED) {
+            return $this->status;
+        }
+
+        if (! array_key_exists('document_payment_captured', $this->getAttributes())) {
+            return null;
+        }
+
+        // Payment can commit before the queued listener records the invoice's Paid state.
+        return $this->getAttribute('document_payment_captured') ? InvoiceStatus::PAID : InvoiceStatus::ISSUED;
     }
 }

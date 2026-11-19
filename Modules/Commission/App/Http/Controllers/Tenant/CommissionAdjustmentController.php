@@ -102,6 +102,7 @@ class CommissionAdjustmentController extends Controller
             currencyId: (int) $validated['currency_id'],
             amount: $validated['amount'],
             type: CommissionAdjustmentType::from((int) $validated['type']),
+            idempotencyKey: $validated['idempotency_key'],
             reason: $validated['reason'] ?? null,
             orderId: isset($validated['order_id']) ? (int) $validated['order_id'] : null,
             orderItemId: isset($validated['order_item_id']) ? (int) $validated['order_item_id'] : null,
@@ -113,8 +114,8 @@ class CommissionAdjustmentController extends Controller
 
         return $this->successResponse(
             new CommissionAdjustmentResource($adjustment),
-            __('commission::app.adjustments.created'),
-            201,
+            __($adjustment->wasRecentlyCreated ? 'commission::app.adjustments.created' : 'commission::app.adjustments.already-recorded'),
+            $adjustment->wasRecentlyCreated ? 201 : 200,
         );
     }
 }
