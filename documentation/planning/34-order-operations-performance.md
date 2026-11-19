@@ -1,7 +1,9 @@
 # Recorded order operations: dispatch and cancellations
 
-Implementation plan · 19 November 2026. This feature follows the published
-shopping-funnel checkpoint. It is not a shipped report or a live-pilot claim.
+Development implementation checkpoint · 19 November 2026. This feature follows
+the published shopping-funnel checkpoint. Retained reporting, the three staff
+dashboards and bilingual guides have local implementation and acceptance evidence.
+This is not a live-pilot or provider-activation claim.
 The approved Store/Marketplace roadmap requires period performance monitoring;
 the current per-order MarketplaceOps queue does not supply those populations.
 
@@ -225,3 +227,39 @@ responses remain private/no-store. Cleanup metadata must survive owner deletion.
 Live deployment, provider activation and contractual/commercial pilot acceptance
 remain separate. Merchant lifecycle analytics and the remaining roadmap gates
 are not completed by this report.
+
+
+## Development validation checkpoint — 19 November 2026
+
+- Backend source checkpoint `f8946a00` includes the operational report and finite
+  JSON dictionary normalization. The Reports suite passed 106 tests / 703
+  assertions before the additional wire-boundary fix. The subsequent focused
+  HTTP/export/retained-source regression passed 25 tests / 273 assertions;
+  these overlapping runs are not additive test totals.
+- Frozen source boundaries were also exercised through real split checkout,
+  invoice binding, guest claim, payment evidence and sealed-parcel dispatch
+  regressions. A customer whose first signup belongs to another tenant remains
+  scoped by actual order ownership, not signup attribution.
+- Admin, tenant and vendor production candidates passed 120 focused UI tests,
+  app/spec TypeScript checks and code-generation checks against that source
+  checkpoint. Source commits: Admin `d2f1780`, Tenant `98ea02d`, Vendor `03441e6`.
+- Actual local browser checks covered all seven sections in both languages,
+  different global/store/vendor denominators, vendor workspace clearing, private
+  JSON download and empty dictionary objects. An empty day renders unavailable
+  rates; an October placement cancelled 36 days later still counts in its
+  placement cohort while its event belongs to November. Three Arabic 390px
+  dashboard checks retained page width and keyboard-scrollable timing regions.
+- Bilingual client guides use 24 actual synthetic-preview screenshots and six
+  captioned 24-second guided screenshot clips. Every native player reached its
+  24-second end with no media error; localized captions loaded and appeared.
+  Chapter selection, screenshot enlargement, Escape dismissal and Arabic mobile
+  guide layout were checked. These are screenshot sequences, not continuous
+  recordings, real payments, real carrier work or live performance evidence.
+- Existing MySQL received only the four scoped additive migrations, without
+  reset or reseed. The 307 pre-existing business tables retained their rows and
+  columns; ten new evidence/report tables and the intended migration entries
+  were verified. Synthetic browser scenarios use a separate database.
+
+No automatic seller penalties, ranking changes, payout holds or new first-party
+SLA setting are introduced. Merchant lifecycle analytics, integrated connector
+acceptance and final platform-wide roadmap gates remain separate work.
