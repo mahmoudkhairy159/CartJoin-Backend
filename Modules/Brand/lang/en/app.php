@@ -5,11 +5,11 @@ declare(strict_types=1);
 return [
     'brands' => [
         'brands' => 'Brands',
-        'show' => 'Show Brands',
+        'show' => 'View brands',
         'create' => 'Create a Brand',
         'update' => 'Update a Brand',
         'destroy' => 'Delete a Brand',
-        'export' => 'Export Brands',
+        'export' => 'Export brands',
         'created-successfully' => 'Brand created successfully',
         'updated-successfully' => 'Brand updated successfully',
         'deleted-successfully' => 'Brand deleted successfully',
@@ -18,7 +18,7 @@ return [
         'created-failed' => 'Brand creation failed',
         'updated-failed' => 'Brand update failed',
         'deleted-failed' => 'Brand deletion failed',
-        'slug-already-taken' => 'The brand slug ":slug" is already used in this tenant for locale ":locale".',
+        'slug-already-taken' => 'The brand slug ":slug" is already used in this store for locale ":locale".',
     ],
     'export' => [
         'no_brands_found' => 'No brands found matching the specified criteria.',

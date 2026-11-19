@@ -7,7 +7,7 @@ return [
     'updated' => 'Webhook updated.',
     'deleted' => 'Webhook deleted.',
     'blocked' => 'Webhook blocked.',
-    'unblocked' => 'Webhook unblocked. It remains inactive until the tenant activates it.',
+    'unblocked' => 'Webhook unblocked. It remains inactive until the store activates it.',
     'secret-rotated' => 'Webhook secret rotated. Save it now; it will not be shown again.',
     'test-queued' => 'Test delivery queued.',
     'retry-queued' => 'Delivery replay queued.',

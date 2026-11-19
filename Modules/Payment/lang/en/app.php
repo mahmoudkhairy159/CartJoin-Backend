@@ -52,7 +52,7 @@ return [
         'updated-successfully' => 'Payment gateway updated successfully.',
         'deleted-successfully' => 'Payment gateway deleted successfully.',
         'not-found' => 'Payment gateway not found.',
-        'provider-already-configured' => 'This provider is already configured for your tenant.',
+        'provider-already-configured' => 'This provider is already configured for your store.',
         'provider-immutable' => 'The provider field cannot be changed after creation.',
     ],
 
@@ -94,14 +94,14 @@ return [
     'tenant-acl' => [
         'payment-gateways' => [
             'payment-gateways' => 'Payment Gateways',
-            'show' => 'View Payment Gateways',
-            'create' => 'Create Payment Gateways',
-            'update' => 'Update Payment Gateways',
-            'destroy' => 'Delete Payment Gateways',
+            'show' => 'View payment gateways',
+            'create' => 'Create payment gateways',
+            'update' => 'Update payment gateways',
+            'destroy' => 'Delete payment gateways',
         ],
         'payments' => [
             'payments' => 'Payments',
-            'show' => 'View Payments',
+            'show' => 'View payments',
             'capture-confirm' => 'Confirm Manual Capture',
         ],
     ],
@@ -109,9 +109,9 @@ return [
     'acl' => [
         'payments' => [
             'payments' => 'Payments',
-            'transactions-show' => 'View Payment Transactions',
-            'gateways-manage' => 'Manage Payment Gateways',
-            'export' => 'Export Payments',
+            'transactions-show' => 'View payment transactions',
+            'gateways-manage' => 'Manage payment gateways',
+            'export' => 'Export payments',
         ],
     ],
 

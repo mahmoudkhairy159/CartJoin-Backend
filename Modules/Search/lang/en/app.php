@@ -20,7 +20,7 @@ return [
 
     'search' => [
         'products-found' => 'Products found successfully',
-        'not-found' => 'Tenant not found',
+        'not-found' => 'Store not found',
         'query-log-found' => 'Search query logs retrieved successfully',
     ],
 

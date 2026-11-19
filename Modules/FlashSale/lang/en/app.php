@@ -28,20 +28,20 @@ return [
     'admin' => [
         'flash_sales' => [
             'flash_sales' => 'Flash Sales',
-            'show' => 'View Flash Sales',
-            'update' => 'Update Flash Sales',
+            'show' => 'View flash sales',
+            'update' => 'Update flash sales',
         ],
     ],
     'tenant' => [
         'flash_sales' => [
             'flash_sales' => 'Flash Sales',
-            'show' => 'View Flash Sales',
-            'create' => 'Create Flash Sales',
-            'update' => 'Update Flash Sales',
-            'destroy' => 'Delete Flash Sales',
-            'activate' => 'Activate Flash Sales',
-            'end' => 'End Flash Sales',
-            'cancel' => 'Cancel Flash Sales',
+            'show' => 'View flash sales',
+            'create' => 'Create flash sales',
+            'update' => 'Update flash sales',
+            'destroy' => 'Delete flash sales',
+            'activate' => 'Activate flash sales',
+            'end' => 'End flash sales',
+            'cancel' => 'Cancel flash sales',
         ],
     ],
 ];

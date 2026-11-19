@@ -6,7 +6,7 @@ return [
     'payment-terms-frozen' => 'لا يمكن تغيير شروط الدفع بعد الإرسال. تواصل مع المتجر لتسوية التحصيل الحالي.',
     'apple-pay-unavailable' => 'آبل باي غير متاح لهذا المتجر.',
     'missing-gateway-config' => 'مفاتيح إعداد بوابة الدفع المطلوبة غير مكتملة: :keys.',
-    'integration-id-invalid' => 'أدخل رقم تكامل Paymob موجبًا.',
+    'integration-id-invalid' => 'أدخل رقم ربط Paymob أكبر من صفر.',
     'test' => [
         'unavailable' => 'محاكاة الدفع غير متاحة لهذه الدفعة.',
         'invalid' => 'اختر حدث محاكاة ونتيجة صالحين.',
@@ -20,17 +20,17 @@ return [
         'pending-approval' => 'بانتظار الموافقة',
         'paid' => 'مدفوع',
         'failed' => 'فشل',
-        'refunded' => 'مسترد',
+        'refunded' => 'تم استرداد المبلغ',
         'partial-refund' => 'استرداد جزئي',
     ],
 
     'payment-intent-status' => [
         'pending' => 'قيد الانتظار',
         'processing' => 'قيد المعالجة',
-        'requires-action' => 'يتطلب إجراء',
+        'requires-action' => 'يتطلب إجراءً',
         'succeeded' => 'ناجح',
         'failed' => 'فشل',
-        'cancelled' => 'ملغي',
+        'cancelled' => 'ملغى',
     ],
 
     'gateway-kind' => [
@@ -52,7 +52,7 @@ return [
         'updated-successfully' => 'تم تحديث بوابة الدفع بنجاح.',
         'deleted-successfully' => 'تم حذف بوابة الدفع بنجاح.',
         'not-found' => 'بوابة الدفع غير موجودة.',
-        'provider-already-configured' => 'تم تكوين هذا المزود بالفعل للمستأجر الخاص بك.',
+        'provider-already-configured' => 'مزود خدمة الدفع هذا مُعدّ بالفعل في متجرك.',
         'provider-immutable' => 'لا يمكن تغيير حقل المزود بعد الإنشاء.',
     ],
 
@@ -66,16 +66,16 @@ return [
     ],
 
     'manual-capture' => [
-        'approved' => 'تمت الموافقة على الالتقاط اليدوي.',
-        'rejected' => 'تم رفض الالتقاط اليدوي.',
+        'approved' => 'تم اعتماد تحصيل الدفعة يدويًا.',
+        'rejected' => 'تم رفض التحصيل اليدوي للدفعة.',
         'reason-required' => 'سبب الرفض مطلوب.',
         'reason-too-long' => 'لا يجب أن يتجاوز سبب الرفض 1000 حرف.',
     ],
 
     'notifications' => [
         'proof-rejected-title' => 'تم رفض إثبات الدفع',
-        'proof-rejected-message' => 'تم رفض إثبات الدفع الخاص بك للطلب :order للسبب التالي: :reason. يرجى رفع إثبات جديد للمتابعة.',
-        'proof-rejected-invoice-message' => 'تم رفض إثبات الدفع الخاص بك للفاتورة :invoice للسبب التالي: :reason. يرجى رفع إثبات جديد للمتابعة.',
+        'proof-rejected-message' => 'تم رفض إثبات الدفع للطلب :order. السبب هو :reason. ارفع إثباتًا جديدًا للمتابعة.',
+        'proof-rejected-invoice-message' => 'تم رفض إثبات الدفع للفاتورة :invoice. السبب هو :reason. ارفع إثباتًا جديدًا للمتابعة.',
     ],
 
     'payment' => [
@@ -86,9 +86,9 @@ return [
     ],
 
     'webhook' => [
-        'received' => 'تم استلام الويب هوك.',
-        'empty-payload' => 'حمولة الويب هوك فارغة.',
-        'rejected' => 'تم رفض الويب هوك.',
+        'received' => 'تم استلام إشعار Webhook.',
+        'empty-payload' => 'إشعار Webhook لا يحتوي على بيانات.',
+        'rejected' => 'تم رفض إشعار Webhook.',
     ],
 
     'tenant-acl' => [
@@ -102,7 +102,7 @@ return [
         'payments' => [
             'payments' => 'المدفوعات',
             'show' => 'عرض المدفوعات',
-            'capture-confirm' => 'تأكيد الالتقاط اليدوي',
+            'capture-confirm' => 'تأكيد التحصيل اليدوي',
         ],
     ],
 

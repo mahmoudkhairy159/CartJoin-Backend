@@ -12,7 +12,7 @@ return [
         'inactive' => 'Inactive',
     ],
     'rule-scope' => [
-        'tenant' => 'Tenant-wide',
+        'tenant' => 'Store-wide',
         'vendor' => 'Vendor',
         'category' => 'Category',
         'product' => 'Product',
@@ -34,15 +34,15 @@ return [
         'product-rule' => 'Product rule',
         'category-rule' => 'Category rule',
         'vendor-rule' => 'Vendor rule',
-        'tenant-rule' => 'Tenant rule',
+        'tenant-rule' => 'Store rule',
         'vendor-contract' => 'Vendor contract',
         'platform-default' => 'Platform default',
-        'config-default' => 'Config default',
+        'config-default' => 'Default setting',
     ],
     'tax-treatment' => [
         'exclusive' => 'Tax exclusive',
         'inclusive' => 'Tax inclusive',
-        'inherit' => 'Inherit tenant tax mode',
+        'inherit' => 'Inherit store tax mode',
     ],
 
     'acl' => [
@@ -73,9 +73,9 @@ return [
         'list-retrieved' => 'Commissions retrieved.',
         'retrieved' => 'Commission retrieved.',
         'preview' => 'Commission preview (non-binding).',
-        'preview-non-binding' => 'Actual commission is calculated from frozen order-item snapshots at capture.',
+        'preview-non-binding' => 'The final commission uses the saved order-item details when payment is collected.',
         'not-found' => 'Commission not found.',
-        'capture-started' => 'Commission capture dispatched.',
+        'capture-started' => 'Commission recording has started.',
         'export-queued' => 'Vendor statement export queued.',
     ],
     'adjustments' => [
@@ -88,7 +88,7 @@ return [
     'errors' => [
         'configuration-missing' => 'No commission configuration resolves a rate for this vendor.',
         'ambiguous-rule' => 'Two or more active rules tie on priority and specificity.',
-        'invalid-tenant-relationship' => 'The referenced :model does not belong to the current tenant.',
+        'invalid-tenant-relationship' => 'The referenced :model does not belong to the current store.',
         'rule-in-use' => 'Commission rule is referenced by historical commission records and cannot be deleted.',
         'duplicate-commission' => 'A commission record already exists for this order item.',
         'reversal-exceeds-commission' => 'Cumulative reversal would exceed the original commission amount.',

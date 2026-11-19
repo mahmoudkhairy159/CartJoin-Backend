@@ -3,13 +3,13 @@
 declare(strict_types=1);
 
 return [
-    'physical-proof-required' => 'أكد التسليم للناقل أو الاستلام من مساحة التعبئة. تتطلب حالة الطلب الكاملة كميات معتمدة وأدلة فعلية محفوظة.',
+    'physical-proof-required' => 'أكّد تسليم الشحنة لشركة الشحن أو استلامها من منطقة التجهيز. يتطلب إكمال الطلب اعتماد الكميات وتسجيل إثبات التسليم الفعلي.',
     'review-notice-title' => 'تحتاج تسوية الطلب إلى مراجعة',
-    'review-notice-message' => 'تم تحصيل دفعة الطلب :number. افتح الطلب وراجع المخزون ومصادر الدفع قبل التنفيذ.',
-    'already-dispatched' => 'تم إرسال الشحنة بالفعل. استخدم إجراءات الإرجاع.',
+    'review-notice-message' => 'تم تحصيل قيمة الطلب :number. افتح الطلب وراجع المخزون ومصادر الدفع قبل تجهيزه.',
+    'already-dispatched' => 'تم تسليم الشحنة لشركة الشحن بالفعل. استخدم إجراءات الإرجاع.',
     'refund-authority' => 'يمكن للمسؤولين المخولين فقط اتخاذ قرارات الاسترداد.',
     'refund-incomplete' => 'يجب استرداد كامل قيمة الطلب قبل إغلاق الاسترداد.',
-    'settlement-review' => 'تتطلب تسوية الدفع مراجعة قبل تنفيذ الطلب.',
+    'settlement-review' => 'راجع تسوية الدفع قبل تجهيز الطلب.',
     'dispatch-blocked' => 'لا يمكن شحن الطلب في حالته الحالية.',
     'stock-unavailable' => 'المخزون غير كافٍ لشحن الطلب.',
 
@@ -23,8 +23,8 @@ return [
     ],
 
     'orders' => [
-        'list-retrieved' => 'تم استرجاع الطلبات.',
-        'retrieved' => 'تم استرجاع الطلب.',
+        'list-retrieved' => 'تم جلب الطلبات.',
+        'retrieved' => 'تم جلب الطلب.',
         'status-updated' => 'تم تحديث حالة الطلب.',
         'note-added' => 'تمت إضافة ملاحظة إلى الطلب.',
         'confirmed' => 'تم تأكيد الطلب.',
@@ -37,29 +37,29 @@ return [
     // owns the checkout flow (one checkout = one umbrella invoice).
 
     'order-status' => [
-        'pending' => 'معلق',
+        'pending' => 'قيد الانتظار',
         'confirmed' => 'مؤكد',
-        'processing' => 'قيد المعالجة',
+        'processing' => 'قيد التجهيز',
         'shipped' => 'تم الشحن',
         'delivered' => 'تم التوصيل',
         'cancelled' => 'ملغى',
         'refund-requested' => 'طلب استرداد',
-        'refunded' => 'مسترد',
+        'refunded' => 'تم استرداد المبلغ',
     ],
 
     'payment-status' => [
-        'pending' => 'معلق',
+        'pending' => 'قيد الانتظار',
         'awaiting-confirmation' => 'بانتظار التأكيد',
         'pending-approval' => 'بانتظار الموافقة',
         'paid' => 'مدفوع',
         'failed' => 'فشل',
-        'refunded' => 'مسترد',
+        'refunded' => 'تم استرداد المبلغ',
         'partial-refund' => 'استرداد جزئي',
     ],
 
     'shipping-status' => [
-        'pending' => 'معلق',
-        'processing' => 'قيد المعالجة',
+        'pending' => 'قيد الانتظار',
+        'processing' => 'قيد التجهيز',
         'shipped' => 'تم الشحن',
         'delivered' => 'تم التوصيل',
         'returned' => 'مرتجع',
@@ -67,8 +67,8 @@ return [
 
     'errors' => [
         'not-found' => 'الطلب غير موجود.',
-        'invalid-status-transition' => 'انتقال حالة الطلب غير صالح.',
-        'cancellation-restricted' => 'يمكن لمدير المتجر فقط إلغاء الطلب في هذه الحالة.',
+        'invalid-status-transition' => 'لا يمكن تغيير الطلب إلى الحالة المحددة.',
+        'cancellation-restricted' => 'يمكن لمسؤول المتجر فقط إلغاء الطلب في هذه الحالة.',
     ],
 
     'notes' => [

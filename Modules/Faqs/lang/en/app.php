@@ -5,7 +5,7 @@ declare(strict_types=1);
 return [
     'faqs' => [
         'faqs' => 'FAQs',
-        'show' => 'Show FAQs',
+        'show' => 'View FAQs',
         'create' => 'Create a FAQ',
         'update' => 'Update a FAQ',
         'destroy' => 'Delete a FAQ',
@@ -22,11 +22,11 @@ return [
     ],
     'faq-categories' => [
         'faq-categories' => 'FAQ Categories',
-        'show' => 'Show FAQ Categories',
+        'show' => 'View FAQ categories',
         'create' => 'Create a FAQ Category',
         'update' => 'Update a FAQ Category',
         'destroy' => 'Delete a FAQ Category',
-        'export' => 'Export FAQ Categories',
+        'export' => 'Export FAQ categories',
         'created-successfully' => 'FAQ category created successfully',
         'updated-successfully' => 'FAQ category updated successfully',
         'deleted-successfully' => 'FAQ category deleted successfully',

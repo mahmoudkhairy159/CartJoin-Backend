@@ -14,7 +14,7 @@ return [
         'inventory' => [
             'inventory' => 'Inventory',
             'balances-show' => 'View inventory balances',
-            'adjustments-create' => 'Create inventory adjustments',
+            'adjustments-create' => 'Adjust inventory balances',
         ],
     ],
 ];

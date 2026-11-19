@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 return [
     'user-groups' => [
-        'created-successfully' => 'تم إنشاء مجموعة المستخدمين بنجاح.',
-        'updated-successfully' => 'تم تحديث مجموعة المستخدمين بنجاح.',
-        'deleted-successfully' => 'تم حذف مجموعة المستخدمين بنجاح.',
+        'created-successfully' => 'تم إنشاء مجموعة العملاء بنجاح.',
+        'updated-successfully' => 'تم تحديث مجموعة العملاء بنجاح.',
+        'deleted-successfully' => 'تم حذف مجموعة العملاء بنجاح.',
         'members-added' => 'تمت إضافة الأعضاء إلى المجموعة بنجاح.',
         'member-removed' => 'تمت إزالة العضو من المجموعة بنجاح.',
     ],
@@ -19,8 +19,8 @@ return [
     ],
     'admin' => [
         'user_groups' => [
-            'user_groups' => 'مجموعات المستخدمين',
-            'show' => 'عرض مجموعات المستخدمين',
+            'user_groups' => 'مجموعات العملاء',
+            'show' => 'عرض مجموعات العملاء',
         ],
         'price_lists' => [
             'price_lists' => 'قوائم الأسعار',
@@ -29,11 +29,11 @@ return [
     ],
     'tenant' => [
         'user_groups' => [
-            'user_groups' => 'مجموعات المستخدمين',
-            'show' => 'عرض مجموعات المستخدمين',
-            'create' => 'إنشاء مجموعات المستخدمين',
-            'update' => 'تحديث مجموعات المستخدمين',
-            'destroy' => 'حذف مجموعات المستخدمين',
+            'user_groups' => 'مجموعات العملاء',
+            'show' => 'عرض مجموعات العملاء',
+            'create' => 'إنشاء مجموعات العملاء',
+            'update' => 'تحديث مجموعات العملاء',
+            'destroy' => 'حذف مجموعات العملاء',
             'manage_members' => 'إدارة أعضاء المجموعة',
         ],
         'price_lists' => [

@@ -4,17 +4,17 @@ declare(strict_types=1);
 
 return [
     'import-templates' => [
-        'import-templates' => 'Import Templates',
-        'show' => 'View Import Templates',
+        'import-templates' => 'Import templates',
+        'show' => 'View import templates',
         'not-found' => 'Import template not found.',
         'file-missing' => 'Import template file is missing on the server.',
     ],
     'configs' => [
-        'configs' => 'Configs',
-        'show' => 'Show Configs',
-        'update' => 'update a Config',
+        'configs' => 'Settings',
+        'show' => 'View configs',
+        'update' => 'Update a Config',
         'updated-successfully' => 'Config updated successfully',
-        'updated-failed' => 'Config updated failed',
+        'updated-failed' => 'Failed to update the config',
         'unknown-key' => 'The config key ":key" is not registered.',
 
         // Per-key display names for the config registry (reference-data
@@ -28,12 +28,12 @@ return [
             'slogan_ar' => 'Slogan (Arabic)',
             'summary_en' => 'Summary (English)',
             'summary_ar' => 'Summary (Arabic)',
-            'auth_user_phone_login_enabled' => 'Auth (User) — Phone login enabled',
-            'auth_user_dual_login_enabled' => 'Auth (User) — Dual login enabled',
-            'auth_user_sms_otp_enabled' => 'Auth (User) — SMS OTP enabled',
-            'auth_user_otp_ttl_minutes' => 'Auth (User) — OTP TTL (minutes)',
-            'auth_user_otp_max_attempts' => 'Auth (User) — OTP max attempts',
-            'auth_user_otp_resend_cooldown_seconds' => 'Auth (User) — OTP resend cooldown (seconds)',
+            'auth_user_phone_login_enabled' => 'Customer sign-in by phone number',
+            'auth_user_dual_login_enabled' => 'Customer sign-in by email or phone number',
+            'auth_user_sms_otp_enabled' => 'SMS verification codes for customers',
+            'auth_user_otp_ttl_minutes' => 'Customer verification code validity (minutes)',
+            'auth_user_otp_max_attempts' => 'Maximum customer verification attempts',
+            'auth_user_otp_resend_cooldown_seconds' => 'Wait before resending customer verification codes (seconds)',
             'mobile_app_client_google_store_link' => 'Client App Google Play Link',
             'mobile_app_client_apple_store_link' => 'Client App Apple App Store Link',
             'mobile_app_client_android_version' => 'Client App Android Version',
@@ -52,22 +52,22 @@ return [
             'cancellation_policy_client_ar' => 'Client Cancellation Policy (Arabic)',
             'terms_of_services_client_en' => 'Client Terms of Services (English)',
             'terms_of_services_client_ar' => 'Client Terms of Services (Arabic)',
-            'auto_delete_notifications' => 'Notification pruning – Enable/Disable',
-            'auto_delete_notifications_days' => 'Notification pruning – After (days)',
+            'auto_delete_notifications' => 'Automatically delete old notifications',
+            'auto_delete_notifications_days' => 'Delete old notifications after this many days',
         ],
     ],
     'tags' => [
         'tags' => 'Tags',
-        'show' => 'Show Tags',
-        'create' => 'create a Tag',
-        'update' => 'update a Tag',
-        'destroy' => 'delete a Tag',
+        'show' => 'View tags',
+        'create' => 'Create a Tag',
+        'update' => 'Update a Tag',
+        'destroy' => 'Delete a Tag',
         'created-successfully' => 'Tag created successfully',
         'updated-successfully' => 'Tag updated successfully',
         'deleted-successfully' => 'Tag deleted successfully',
-        'created-failed' => 'Tag created failed',
-        'updated-failed' => 'Tag updated failed',
-        'deleted-failed' => 'Tag deleted failed',
+        'created-failed' => 'Failed to create the tag',
+        'updated-failed' => 'Failed to update the tag',
+        'deleted-failed' => 'Failed to delete the tag',
     ],
 
     'weekdays' => [
@@ -82,9 +82,9 @@ return [
 
     'colors' => [
         'colors' => 'Colors',
-        'show' => 'Show Colors',
-        'create' => 'Create New Color',
-        'update' => 'Update Color',
+        'show' => 'View colors',
+        'create' => 'Create new color',
+        'update' => 'Update color',
         'destroy' => 'Permanently Delete Color',
         'created-successfully' => 'Color created successfully',
         'updated-successfully' => 'Color updated successfully',
@@ -96,25 +96,25 @@ return [
 
     'uploads' => [
         'uploads' => 'Uploads',
-        'generate' => 'Generate Presigned Upload URL',
+        'generate' => 'Generate presigned upload URL',
     ],
 
     'vendor-acl' => [
         'colors' => [
             'label' => 'Vendor Colors',
-            'show' => 'View Colors',
+            'show' => 'View colors',
         ],
         'tags' => [
             'label' => 'Vendor Tags',
-            'show' => 'View Tags',
+            'show' => 'View tags',
         ],
         'configs' => [
             'label' => 'Vendor Configs',
-            'show' => 'View Storefront Configs',
+            'show' => 'View storefront configs',
         ],
         'uploads' => [
             'label' => 'Vendor Uploads',
-            'generate' => 'Generate Presigned Upload URL',
+            'generate' => 'Generate presigned upload URL',
         ],
     ],
 

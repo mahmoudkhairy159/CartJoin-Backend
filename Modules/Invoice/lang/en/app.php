@@ -79,33 +79,33 @@ return [
     'acl' => [
         'invoices' => [
             'invoices' => 'Invoices',
-            'show' => 'View Invoices',
-            'export' => 'Export Invoices',
+            'show' => 'View invoices',
+            'export' => 'Export invoices',
         ],
     ],
 
     'tenant-acl' => [
         'invoices' => [
             'invoices' => 'Invoices',
-            'show' => 'View Invoices',
+            'show' => 'View invoices',
             'issue' => 'Issue Invoices',
-            'cancel' => 'Cancel Invoices',
-            'export' => 'Export Invoices',
+            'cancel' => 'Cancel invoices',
+            'export' => 'Export invoices',
         ],
         'credit-notes' => [
             'credit-notes' => 'Credit Notes',
-            'show' => 'View Credit Notes',
+            'show' => 'View credit notes',
         ],
         'invoice-settings' => [
             'invoice-settings' => 'Invoice Settings',
-            'manage' => 'Manage Invoice Settings',
+            'manage' => 'Manage invoice settings',
         ],
     ],
 
     'vendor-acl' => [
         'invoices' => [
             'invoices' => 'Invoices',
-            'show' => 'View Invoices',
+            'show' => 'View invoices',
         ],
     ],
 

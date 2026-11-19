@@ -9,7 +9,7 @@ return [
         'coupon-unavailable' => 'Coupon service is not available right now.',
         'shipping-unavailable' => 'Shipping service is not available right now.',
         'shipping-estimates' => 'Shipping estimates retrieved.',
-        'expired' => 'Your cart has expired and was reset.',
+        'expired' => 'Your cart expired and was emptied. Add your items again.',
         'estimates-empty' => 'No shipping methods available for this destination.',
     ],
     'cart-item' => [
@@ -20,7 +20,7 @@ return [
         'variant-not-found' => 'Selected variant does not exist.',
         'variant-inactive' => 'Selected variant is not available.',
         'quantity-adjusted' => 'Requested quantity exceeded available stock and was adjusted.',
-        'inventory-unchecked' => 'Stock could not be verified; quantity applied as requested.',
+        'inventory-unchecked' => 'We couldn’t check stock, so we kept the quantity you requested.',
         'limit-reached' => 'Cart has reached the maximum number of distinct items.',
     ],
 ];

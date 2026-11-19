@@ -5,11 +5,11 @@ declare(strict_types=1);
 return [
     'categories' => [
         'categories' => 'Categories',
-        'show' => 'Show Categories',
+        'show' => 'View categories',
         'create' => 'Create a Category',
         'update' => 'Update a Category',
         'destroy' => 'Delete a Category',
-        'export' => 'Export Categories',
+        'export' => 'Export categories',
         'created-successfully' => 'Category created successfully',
         'updated-successfully' => 'Category updated successfully',
         'deleted-successfully' => 'Category deleted successfully',

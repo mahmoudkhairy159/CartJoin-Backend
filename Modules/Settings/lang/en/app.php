@@ -10,10 +10,10 @@ return [
     ],
 
     'tenant-settings' => [
-        'updated-successfully' => 'Tenant settings updated successfully',
-        'updated-failed' => 'Failed to update tenant settings',
-        'imported-successfully' => 'Tenant settings imported successfully',
-        'imported-failed' => 'Failed to import tenant settings',
+        'updated-successfully' => 'Store settings updated successfully',
+        'updated-failed' => 'Failed to update store settings',
+        'imported-successfully' => 'Store settings imported successfully',
+        'imported-failed' => 'Failed to import store settings',
     ],
 
     'feature-flags' => [
@@ -43,11 +43,11 @@ return [
             'manage' => 'Manage platform settings',
         ],
         'tenant-settings' => [
-            'tenant-settings' => 'Tenant Settings',
-            'show' => 'View tenant settings',
-            'manage' => 'Manage tenant settings',
-            'export' => 'Export tenant settings',
-            'import' => 'Import tenant settings',
+            'tenant-settings' => 'Store Settings',
+            'show' => 'View store settings',
+            'manage' => 'Manage store settings',
+            'export' => 'Export store settings',
+            'import' => 'Import store settings',
         ],
         'feature-flags' => [
             'feature-flags' => 'Feature Flags',
@@ -68,7 +68,7 @@ return [
     'vendor-acl' => [
         'settings' => [
             'settings' => 'Settings',
-            'show' => 'View my tenant terms',
+            'show' => 'View my store terms',
         ],
     ],
 

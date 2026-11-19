@@ -16,8 +16,8 @@ return [
     ],
 
     'redirect-type' => [
-        'moved-permanently' => 'Moved Permanently (301)',
-        'found' => 'Found (302)',
+        'moved-permanently' => 'Permanent redirect (301)',
+        'found' => 'Temporary redirect (302)',
     ],
 
     // -----------------------------------------------------------------
@@ -58,7 +58,7 @@ return [
 
     'public' => [
         'sitemap-not-generated' => 'Sitemap has not been generated yet.',
-        'tenant-not-resolved' => 'Tenant could not be resolved.',
+        'tenant-not-resolved' => 'Store could not be resolved.',
     ],
 
     // -----------------------------------------------------------------

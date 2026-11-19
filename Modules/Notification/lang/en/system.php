@@ -20,12 +20,12 @@ return [
         'message' => 'Customer :customer_name has been deactivated.',
     ],
     'tenant_created' => [
-        'title' => 'Tenant Created',
-        'message' => 'Tenant :tenant_name has been created.',
+        'title' => 'Store Created',
+        'message' => 'Store :tenant_name has been created.',
     ],
     'tenant_updated' => [
-        'title' => 'Tenant Updated',
-        'message' => 'Tenant :tenant_name has been updated.',
+        'title' => 'Store Updated',
+        'message' => 'Store :tenant_name has been updated.',
     ],
     'payment_received' => [
         'title' => 'Payment Received',

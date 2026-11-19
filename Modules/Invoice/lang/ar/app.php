@@ -12,10 +12,10 @@ return [
     ],
 
     'invoices' => [
-        'list-retrieved' => 'تم استرجاع الفواتير.',
-        'retrieved' => 'تم استرجاع الفاتورة.',
+        'list-retrieved' => 'تم جلب الفواتير.',
+        'retrieved' => 'تم جلب الفاتورة.',
         'cancelled' => 'تم إلغاء الفاتورة.',
-        'not-ready' => 'ملف الفاتورة غير جاهز بعد.',
+        'not-ready' => 'ملف الفاتورة بصيغة PDF غير جاهز بعد.',
         'export-queued' => 'تمت جدولة تصدير الفواتير.',
     ],
 
@@ -24,10 +24,10 @@ return [
     'checkout' => [
         'shipping-reselect' => 'اختر طريقة شحن متاحة لهذا العنوان.',
         'shipping-unavailable' => 'أسعار الشحن غير متاحة مؤقتًا. يرجى إعادة المحاولة.',
-        'success' => 'تم إنشاء الطلب بنجاح.',
-        'payment-unavailable' => 'تم إنشاء طلبك، ولكن تعذّر بدء عملية الدفع لعدم توفر وسيلة دفع حالياً. يرجى التواصل مع الدعم.',
+        'success' => 'تم تسجيل طلبك.',
+        'payment-unavailable' => 'تم تسجيل طلبك، لكن لا توجد طريقة دفع متاحة حاليًا. تواصل مع الدعم للمساعدة.',
         'idempotency-key-required' => 'ترويسة Idempotency-Key مطلوبة.',
-        'validation-failed' => 'فشل التحقق من بيانات إتمام الطلب.',
+        'validation-failed' => 'راجع البيانات اللازمة لإتمام الطلب.',
         'cart-empty' => 'سلة التسوق فارغة.',
         'no-cart-found' => 'لا توجد سلة تسوق نشطة.',
         'shipping-address-required' => 'عنوان الشحن مطلوب.',
@@ -35,17 +35,17 @@ return [
     ],
 
     'credit-notes' => [
-        'list-retrieved' => 'تم استرجاع إشعارات الدائن.',
-        'retrieved' => 'تم استرجاع إشعار الدائن.',
+        'list-retrieved' => 'تم جلب إشعارات الدائن.',
+        'retrieved' => 'تم جلب إشعار الدائن.',
     ],
 
     'invoice-settings' => [
-        'retrieved' => 'تم استرجاع إعدادات الفواتير.',
+        'retrieved' => 'تم جلب إعدادات الفواتير.',
         'updated' => 'تم تحديث إعدادات الفواتير.',
     ],
 
     'sequences' => [
-        'integrity-retrieved' => 'تم استرجاع تقرير تكامل ترقيم الفواتير.',
+        'integrity-retrieved' => 'تم جلب تقرير التحقق من تسلسل أرقام الفواتير.',
     ],
 
     'invoice-status' => [
@@ -54,8 +54,8 @@ return [
         'paid' => 'مدفوعة',
         'partially-paid' => 'مدفوعة جزئياً',
         'cancelled' => 'ملغاة',
-        'credited' => 'مقيدة بالكامل',
-        'partially-credited' => 'مقيدة جزئياً',
+        'credited' => 'صدر إشعار دائن بالقيمة كاملة',
+        'partially-credited' => 'صدر إشعار دائن بجزء من القيمة',
     ],
 
     'invoice-series' => [

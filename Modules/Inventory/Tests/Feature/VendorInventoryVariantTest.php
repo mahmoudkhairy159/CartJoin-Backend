@@ -161,7 +161,7 @@ class VendorInventoryVariantTest extends TestCase
             ->assertOk()
             ->assertJsonPath('data.data.0.product_name', 'قميص كتان')
             ->assertJsonPath('data.data.0.variant_name', 'قرمزي')
-            ->assertJsonPath('message', 'تم جلب متغيرات المنتجات للمخزون بنجاح.');
+            ->assertJsonPath('message', __('inventory::app.variants-retrieved', [], 'ar'));
     }
 
     public function test_lookup_uses_standard_pagination_and_empty_results(): void
