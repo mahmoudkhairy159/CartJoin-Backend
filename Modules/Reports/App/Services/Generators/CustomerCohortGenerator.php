@@ -8,6 +8,7 @@ use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
 use Modules\Cart\App\Contracts\CohortClaimFactsReadInterface;
 use Modules\Order\App\Contracts\CohortPurchaseIdentityReadInterface;
+use Modules\Order\App\Contracts\PhysicalTestProvenanceReadInterface;
 use Modules\Payment\App\Contracts\CohortFundingReadInterface;
 use Modules\Reports\App\Contracts\ReportGeneratorInterface;
 use Modules\Reports\App\Support\CohortPeriod;
@@ -16,7 +17,8 @@ use Modules\User\App\Contracts\CohortAcquisitionReadInterface;
 final readonly class CustomerCohortGenerator implements ReportGeneratorInterface
 {
     public function __construct(private CohortAcquisitionReadInterface $acquisition, private CohortPurchaseIdentityReadInterface $identities,
-        private CohortClaimFactsReadInterface $claims, private CohortFundingReadInterface $funding) {}
+        private CohortClaimFactsReadInterface $claims, private CohortFundingReadInterface $funding,
+        private PhysicalTestProvenanceReadInterface $physicalTests) {}
 
     public function key(): string
     {
@@ -59,7 +61,14 @@ final readonly class CustomerCohortGenerator implements ReportGeneratorInterface
             if ($state === 'unpaid') {
                 continue;
             }
-            if ($state === 'test' || collect($entry['rows'])->contains(fn ($r) => (bool) ($r['is_test'] ?? false) || (bool) ($r['fulfillment_is_test'] ?? false))) {
+            $physicalTest = false;
+            foreach (array_chunk($entry['rows'], 200) as $rows) {
+                if ($this->physicalTests->forOrders((int) $rows[0]['tenant_id'], array_column($rows, 'order_id'), $cutoff) !== []) {
+                    $physicalTest = true;
+                    break;
+                }
+            }
+            if ($state === 'test' || $physicalTest || collect($entry['rows'])->contains(fn ($r) => (bool) ($r['is_test'] ?? false) && ($r['recorded_at'] ?? $period->asOf) < $period->asOf)) {
                 $coverage['test_excluded']++;
 
                 continue;

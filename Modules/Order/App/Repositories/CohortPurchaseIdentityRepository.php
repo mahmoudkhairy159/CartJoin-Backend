@@ -4,8 +4,11 @@ declare(strict_types=1);
 
 namespace Modules\Order\App\Repositories;
 
+use Carbon\CarbonInterface;
 use Illuminate\Support\Facades\DB;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
+use Modules\Order\App\Enums\OrderStatus;
+use Modules\Order\App\Enums\OrderStatusCode;
 use Modules\Order\App\Models\Order;
 use Modules\Order\App\Models\OrderItem;
 
@@ -50,11 +53,28 @@ final class CohortPurchaseIdentityRepository extends CustomBaseRepository
                 'f.id as identity_id', 'f.invoice_id as original_invoice_id', 'link.recorded_at as invoice_link_recorded_at', DB::raw('COALESCE(f.invoice_id, link.invoice_id) as invoice_id'), 'f.user_id', 'f.is_guest', 'f.is_test', 'f.recorded_at'])->map(function ($r) use ($vendorId): array {
                     $row = (array) $r;
                     $row['seller_proven'] = $vendorId === null || DB::table('cohort_order_item_owners')->where(['tenant_id' => $row['tenant_id'], 'order_id' => $row['order_id'], 'vendor_id' => $vendorId])->exists();
-                    $row['fulfillment_is_test'] = DB::table('order_fulfillment_receipts')->where(['tenant_id' => $row['tenant_id'], 'order_id' => $row['order_id'], 'is_test' => 1])->whereIn('target_status', [4, 5])->exists()
-                        || DB::table('order_status_history')->where(['tenant_id' => $row['tenant_id'], 'order_id' => $row['order_id'], 'is_test' => 1])->whereIn('to_status', [4, 5])->exists();
 
                     return $row;
                 })->all();
+    }
+
+    public function physicalTestOrders(int $tenantId, array $ids, CarbonInterface $exclusiveAsOf): array
+    {
+        // Retained physical receipts/history have second precision. Do not let SQLite's
+        // text comparison treat an equal second as earlier than a ".000000" suffix.
+        $cutoff = $exclusiveAsOf->copy()->utc()->format('Y-m-d H:i:s');
+        $statuses = [OrderStatusCode::SHIPPED->value, OrderStatusCode::DELIVERED->value];
+        $receipts = DB::table('order_fulfillment_receipts')->where('tenant_id', $tenantId)
+            ->whereIn('order_id', $ids)->where('is_test', 1)->whereIn('target_status', $statuses)
+            ->where('recorded_at', '<', $cutoff)->pluck('order_id');
+        $history = DB::table('order_status_history')->where('tenant_id', $tenantId)
+            ->whereIn('order_id', $ids)->where('is_test', 1)
+            ->whereIn('to_status', [(string) OrderStatusCode::SHIPPED->value, (string) OrderStatusCode::DELIVERED->value,
+                OrderStatus::SHIPPED->value, OrderStatus::DELIVERED->value])
+            ->where('created_at', '<', $cutoff)->pluck('order_id');
+        $result = $receipts->merge($history)->map(fn ($id): int => (int) $id)->unique()->sort()->values()->all();
+
+        return $result;
     }
 
     public function attachInvoice(int $tenantId, int $orderId, int $invoiceId): void

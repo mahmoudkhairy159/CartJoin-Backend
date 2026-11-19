@@ -237,6 +237,26 @@ final class CustomerCohortPipelineTest extends TestCase
         $this->assertFalse($headers->hasCacheControlDirective('public'));
     }
 
+    public function test_later_backdated_physical_test_proof_cannot_rewrite_an_earlier_cohort_cutoff(): void
+    {
+        [$tenant] = $this->operator();
+        $this->travelTo(CarbonImmutable::parse('2026-09-01T10:00:00Z'));
+        $buyer = User::factory()->create(['tenant_id' => $tenant->id]);
+        $order = $this->purchase($tenant, $buyer, '2026-09-10T10:00:00Z');
+        $this->travelTo(CarbonImmutable::parse('2026-11-20T10:00:00Z'));
+        DB::table('order_status_history')->insert(['tenant_id' => $tenant->id, 'order_id' => $order->id,
+            'to_status' => 'shipped', 'is_test' => 1, 'occurred_at' => '2026-09-11 10:00:00', 'created_at' => now()]);
+        $generator = app(CustomerCohortGenerator::class);
+
+        $past = $generator->generateAt($tenant->id, null, $this->period['from'], $this->period['to'], CarbonImmutable::parse('2026-11-19T00:00:00Z'));
+        $later = $generator->generateAt($tenant->id, null, $this->period['from'], $this->period['to'], CarbonImmutable::parse('2026-11-21T00:00:00Z'));
+
+        $this->assertSame(1, $past['cohorts'][0]['buyers']);
+        $this->assertSame(0, $past['coverage']['test_excluded']);
+        $this->assertSame(0, $later['cohorts'][0]['buyers']);
+        $this->assertSame(1, $later['coverage']['test_excluded']);
+    }
+
     private function purchase(Tenant $tenant, User $buyer, string $at, bool $legacyFunding = false): Order
     {
         $this->travelTo(CarbonImmutable::parse($at));

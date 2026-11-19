@@ -700,3 +700,18 @@ New Checkout-created orders declare `pricing_snapshot_version=2`. Persisted cart
 ## Retained cohort identity — 19 November 2026
 
 New placements retain buyer identity/guest state and per-item frozen seller observations for aggregate cohorts. Current user IDs or catalog ownership do not rewrite these facts. The Order-owned cohort read port reports unknown legacy identity/ownership explicitly and includes immutable shipped/delivered test provenance. Payment independently qualifies funding; this read path does not change fulfillment or finance. See [cohort contract](../planning/32-retained-customer-cohorts.md).
+
+### Cutoff-aware physical test provenance
+
+`PhysicalTestProvenanceReadInterface::forOrders(tenantId, orderIds, exclusiveAsOf)`
+returns canonical test order IDs from retained shipped/delivered evidence, in batches
+of at most 200 positive IDs. Explicit tenant predicates remain in the repository;
+a mismatching resolved tenant is rejected. Central report workers may supply a
+trusted explicit tenant while their context is central.
+
+Receipt `recorded_at` and history `created_at` govern when evidence was known. A
+backdated occurrence cannot rewrite an older report. Both canonical legacy named
+shipping states and integer status codes are recognized. Second-precision physical
+sources use a conservatively floored exclusive boundary, consistently on MySQL and
+SQLite. Current editable order status is not physical test proof. Customer cohorts
+and the in-progress shopping funnel consume this module-owned authority.

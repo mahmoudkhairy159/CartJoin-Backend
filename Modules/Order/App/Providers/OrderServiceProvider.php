@@ -18,6 +18,7 @@ use Modules\Order\App\Contracts\OrderFulfillmentInterface;
 use Modules\Order\App\Contracts\OrderFulfillmentRepositoryInterface;
 use Modules\Order\App\Contracts\OrderServiceInterface;
 use Modules\Order\App\Contracts\PaidOrderItemBasisInterface;
+use Modules\Order\App\Contracts\PhysicalTestProvenanceReadInterface;
 use Modules\Order\App\Jobs\PublishPendingFulfillmentReceipts;
 use Modules\Order\App\Jobs\RetryOrderSettlements;
 use Modules\Order\App\Models\Order;
@@ -34,6 +35,7 @@ use Modules\Order\App\Services\FulfillmentPublicationService;
 use Modules\Order\App\Services\OrderFulfillmentService;
 use Modules\Order\App\Services\OrderService;
 use Modules\Order\App\Services\PaidOrderItemBasisService;
+use Modules\Order\App\Services\PhysicalTestProvenanceReadService;
 use Nwidart\Modules\Traits\PathNamespace;
 use RecursiveDirectoryIterator;
 use RecursiveIteratorIterator;
@@ -75,6 +77,7 @@ class OrderServiceProvider extends ServiceProvider
     {
         $this->app->bind(CohortPurchasePlacementInterface::class, CohortPurchasePlacementService::class);
         $this->app->bind(CohortPurchaseIdentityReadInterface::class, CohortPurchaseIdentityReadService::class);
+        $this->app->bind(PhysicalTestProvenanceReadInterface::class, PhysicalTestProvenanceReadService::class);
         $this->app->bind(CartRecoveryPurchaseReadInterface::class, CartRecoveryPurchaseReadService::class);
         $this->app->bind(CartRecoveryPurchaseRepositoryInterface::class, CartRecoveryPurchaseRepository::class);
         $this->app->bind(PaidOrderItemBasisInterface::class, PaidOrderItemBasisService::class);
