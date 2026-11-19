@@ -5,10 +5,14 @@ declare(strict_types=1);
 namespace Modules\Invoice\Database\Seeders;
 
 use Illuminate\Database\Seeder;
+use App\Contracts\Tenancy\TenantContextInterface;
+use App\Enums\Tenancy\Origin;
+use App\Enums\Tenancy\Surface;
 use Modules\Core\Database\Seeders\Concerns\ReportsSeederStatistics;
 use Modules\Invoice\App\Contracts\InvoiceServiceInterface;
 use Modules\Invoice\App\Models\Invoice;
 use Modules\Order\App\Models\Order;
+use Modules\Tenant\App\Models\Tenant;
 
 /**
  * Replays CheckoutService's order-to-invoice stage: one umbrella invoice per
@@ -35,6 +39,8 @@ class InvoiceSeeder extends Seeder
 
         $created = 0;
         $existing = 0;
+        $context = app(TenantContextInterface::class);
+        $tenants = Tenant::withoutGlobalScopes()->get()->keyBy('id');
 
         foreach ($groups as $orders) {
             /** @var Order $firstOrder */
@@ -45,10 +51,21 @@ class InvoiceSeeder extends Seeder
                 ->where('idempotency_key', $firstOrder->idempotency_key)
                 ->exists();
 
-            $invoice = $invoiceService->issueForOrders(
-                $orders->all(),
-                (int) $firstOrder->user_id,
-                (string) $firstOrder->idempotency_key,
+            // Issue inside the order's tenant context: the operations
+            // placement service rejects invoice bindings when the resolved
+            // context does not match the orders' tenant (HTTP requests get
+            // this from middleware; seeders must emulate it).
+            $tenant = $tenants->get($firstOrder->tenant_id);
+
+            $invoice = $context->run(
+                $tenant,
+                Surface::CUSTOMER,
+                Origin::STOREFRONT_ADDRESS,
+                fn (): Invoice => $invoiceService->issueForOrders(
+                    $orders->all(),
+                    (int) $firstOrder->user_id,
+                    (string) $firstOrder->idempotency_key,
+                ),
             );
 
             if (! $invoiceExists) {
