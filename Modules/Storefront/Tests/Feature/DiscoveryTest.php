@@ -285,6 +285,69 @@ final class DiscoveryTest extends TestCase
         $this->actingAs($guest, 'user-api')->getJson('/api/platform/v1/customer/purchases')->assertForbidden();
     }
 
+    public function test_a_rejected_store_renewing_the_same_origin_returns_to_pending_and_requires_fresh_review(): void
+    {
+        [$tenant, $variant] = $this->fixture();
+        DB::table('tenant_translations')->insert([
+            ['tenant_id' => $tenant->id, 'locale' => 'en', 'name' => 'Cedar Studio'],
+            ['tenant_id' => $tenant->id, 'locale' => 'ar', 'name' => 'متجر سدر'],
+        ]);
+        $this->publish($tenant, $variant->product_id);
+        $staff = $this->staff($tenant);
+        $admin = Admin::query()->first();
+        $storeUrl = 'https://shop.example.test';
+        $directory = '/api/platform/v1/discovery/stores';
+        $offers = '/api/platform/v1/discovery';
+        $renew = fn () => $this->actingAs($staff, 'tenant-api')->putJson('/api/tenant/v1/discovery/store', ['opted_in' => true, 'storefront_url' => $storeUrl])->assertOk();
+        $review = fn (bool $approved, int $revision, string $notes) => $this->withToken(auth('admin-api')->login($admin))
+            ->putJson('/api/admin/v1/discovery/stores/'.$tenant->id, ['approved' => $approved, 'notes' => $notes, 'revision' => $revision]);
+        $storeRow = fn (): ?object => DB::table('discovery_stores')->where('tenant_id', $tenant->id)->first();
+
+        $rejectedRevision = (int) $storeRow()->revision;
+        $review(false, $rejectedRevision, 'Origin verification failed.')->assertOk();
+        $rejected = $storeRow();
+        $this->assertSame(3, (int) $rejected->status);
+        $this->assertNotNull($rejected->review_notes);
+        $this->getJson($directory)->assertOk()->assertJsonCount(0, 'data.stores');
+        $this->getJson($offers)->assertOk()->assertJsonCount(0, 'data.offers');
+
+        // Renewed merchant opt-in on the SAME origin must re-open review instead of being swallowed.
+        $renew();
+        $pending = $storeRow();
+        $this->assertSame(1, (int) $pending->status);
+        $this->assertSame($rejectedRevision + 1, (int) $pending->revision);
+        $this->assertNull($pending->review_notes);
+        $this->assertNull($pending->reviewed_by);
+        $this->assertNull($pending->reviewed_at);
+        $this->assertNull(DB::table('discovery_offers')->where('tenant_id', $tenant->id)->value('public_payload'));
+        $this->getJson($directory)->assertOk()->assertJsonCount(0, 'data.stores');
+        $this->getJson($offers)->assertOk()->assertJsonCount(0, 'data.offers');
+
+        // A reviewer holding the pre-renewal revision cannot approve the stale request.
+        $review(true, $rejectedRevision, 'Approving the earlier request.')->assertStatus(409);
+        $this->getJson($directory)->assertOk()->assertJsonCount(0, 'data.stores');
+
+        // An identical renewal while pending stays idempotent.
+        $renew();
+        $this->assertSame($rejectedRevision + 1, (int) $storeRow()->revision);
+        $this->assertSame(1, (int) $storeRow()->status);
+
+        // Explicit fresh review with the current revision permits reappearance.
+        $review(true, $rejectedRevision + 1, 'Fresh verification passed.')->assertOk();
+        $tenant->run(fn () => app(DiscoveryServiceInterface::class)->reconcile($tenant->id));
+        $this->getJson($offers)->assertOk()->assertJsonCount(1, 'data.offers');
+        $this->getJson($directory)->assertOk()->assertJsonCount(1, 'data.stores')
+            ->assertJsonPath('data.stores.0.reference', (string) $pending->id)->assertJsonPath('data.stores.0.shop_url', $storeUrl);
+
+        // An identical renewal after approval neither re-opens review nor revokes publication.
+        $renew();
+        $approved = $storeRow();
+        $this->assertSame(2, (int) $approved->status);
+        $this->assertSame($rejectedRevision + 1, (int) $approved->revision);
+        $this->assertNotNull($approved->reviewed_at);
+        $this->getJson($directory)->assertOk()->assertJsonCount(1, 'data.stores');
+    }
+
     private function fixture(): array
     {
         $tenant = Tenant::factory()->create();

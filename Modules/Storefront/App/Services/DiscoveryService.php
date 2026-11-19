@@ -105,10 +105,12 @@ final class DiscoveryService implements DiscoveryServiceInterface
             if ($input['opted_in'] && ! $url) {
                 throw ValidationException::withMessages(['storefront_url' => __('storefront::app.discovery.invalid-url')]);
             }
-            $changed = $url !== $row->storefront_url || (! $row->opted_in && $input['opted_in']);
+            // A renewed merchant opt-in on a rejected store re-opens review even when the origin is unchanged.
+            $renewed = (bool) $input['opted_in'] && (int) $row->status === DiscoveryStatus::REJECTED->value;
+            $changed = $url !== $row->storefront_url || (! $row->opted_in && $input['opted_in']) || $renewed;
             $row->forceFill(['opted_in' => (int) $input['opted_in'], 'storefront_url' => $url,
                 'revision' => (int) $row->revision + (($changed || (bool) $row->opted_in !== (bool) $input['opted_in']) ? 1 : 0),
-                ...($changed ? ['status' => 1, 'review_notes' => null, 'reviewed_by' => null, 'reviewed_at' => null] : [])])->save();
+                ...($changed ? ['status' => DiscoveryStatus::PENDING->value, 'review_notes' => null, 'reviewed_by' => null, 'reviewed_at' => null] : [])])->save();
             if ($changed || ! $input['opted_in']) {
                 $this->repo->offers($tenantId)->update(['public_payload' => null]);
             }
