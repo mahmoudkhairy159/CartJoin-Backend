@@ -22,6 +22,7 @@ use Modules\Reports\App\Enums\CohortWorkStatus;
 use Modules\Reports\App\Jobs\ExportOrderOperations;
 use Modules\Reports\App\Jobs\GenerateOrderOperations;
 use Modules\Reports\App\Models\OrderOperationsExport;
+use Modules\Reports\App\Support\OrderOperationsJsonDocument;
 use Modules\Reports\App\Support\OrderOperationsPeriod;
 
 /** Shares the established Reports actor/work vocabulary; cohort storage and definitions are untouched. */
@@ -160,7 +161,7 @@ final readonly class OrderOperationsReportService implements OrderOperationsRepo
                 throw new \RuntimeException('Snapshot changed; request a fresh export.');
             }
             $path = $this->filePath($work);
-            if (! Storage::disk('local')->put($path, json_encode($snapshot, JSON_THROW_ON_ERROR))) {
+            if (! Storage::disk('local')->put($path, json_encode(OrderOperationsJsonDocument::normalize($snapshot), JSON_THROW_ON_ERROR))) {
                 throw new \RuntimeException('Private export storage unavailable.');
             }
             $accepted = DB::transaction(function () use ($work, $path): bool {

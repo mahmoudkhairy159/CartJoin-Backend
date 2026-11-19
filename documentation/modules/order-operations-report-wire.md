@@ -30,6 +30,8 @@ All counts are nonnegative integers. Rates are decimal percentage strings with t
 
 `actor_counts` always has `vendor`, `tenant`, `platform`, `customer`, `system`, `unknown`. Missing actor is not system. Initiation is not fault.
 
+`lifecycle_as_of.by_state`, `sla.unmonitored_placed_orders` and `coverage.source_populations` are JSON objects in both HTTP snapshots and private JSON exports. An empty dictionary is `{}`, never `[]`; a fully monitored Vendor population therefore has `unmonitored_placed_orders:{}`. Serialization restores only these documented dictionary paths after associative database JSON casts; nonempty lists at these paths are rejected rather than interpreted as valid metrics. This changes no counts or rate definitions.
+
 `by_state` contains only observed supported states: `pending`, `confirmed`, `processing`, `shipped`, `delivered`, `cancelled`, `refund_requested`, `refunded`. Terminal means terminal-at-cutoff, not a forecast that later refund/return work cannot occur. Placement initial status and ordered retained transitions establish state; no current order status is read by Reports.
 
 `dispatch.latency` contains `duration_rounding:"floor_to_whole_seconds"`, `placement_to_dispatch` and `confirmation_to_dispatch`. Each sample summary has `sample_count`, `percentile_method:"nearest_rank"`, nullable integer `p50_seconds`/`p90_seconds`. Exact integer microsecond subtraction precedes whole-second flooring; no floating-point interpolation. Unknown/negative/unsupported times do not become samples. First-party orders contribute supported samples without a vendor SLA.
