@@ -12,11 +12,16 @@ use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Storage;
 use Modules\Reports\App\Contracts\ReportServiceInterface;
 use Modules\Reports\App\Exceptions\ProfitDefinitionUnavailableException;
+use Modules\Reports\App\Models\ReportExportFile;
 use Modules\Reports\App\Services\ReportService;
 
 final class ExportTenantReportJob implements ShouldQueue
 {
     use Dispatchable, Queueable, TenantAwareJob;
+
+    private ?ReportExportFile $claimedRun = null;
+
+    private ?int $claimedAttempt = null;
 
     public function __construct(
         private readonly string $jobId,
@@ -32,18 +37,69 @@ final class ExportTenantReportJob implements ShouldQueue
 
     public function handle(ReportServiceInterface $service): void
     {
+        $row = $service->findExportRun($this->jobId);
+        if ($row !== null) {
+            if (! $service->claimExportRun($row)) {
+                return;
+            }
+            $this->claimedRun = $row->refresh();
+            $this->claimedAttempt = (int) $this->claimedRun->attempts;
+        }
         Cache::put(ReportService::cacheKey($this->jobId), ['status' => 'processing', 'actor_type' => $this->actorType, 'actor_id' => $this->actorId, 'report_type' => $this->type, 'definition_version' => null], now()->addDay());
-        $data = $service->read($this->type, $this->tenantId, $this->vendorId, $this->granularity, $this->start, $this->end);
-        if ($this->type === 'profit' && ($data['available'] ?? false) !== true) {
-            throw new ProfitDefinitionUnavailableException(($data['reason'] ?? null) === 'definition_changed' ? 'definition_changed' : 'not_generated');
+        // Durable failure is recorded here while this attempt's actual claim is
+        // still known and fenced; Laravel resolves failed() from the original
+        // queued payload, where no runtime claim state exists. Always rethrown.
+        try {
+            // Current identity, permission, tenant binding and vendor workspace
+            // approval are re-checked at execution; any loss fails the run closed.
+            if (! $service->exportExecutable($this->type, $this->tenantId, $this->vendorId, $this->actorType, $this->actorId)) {
+                Cache::put(ReportService::cacheKey($this->jobId), ['status' => 'failed', 'actor_type' => $this->actorType, 'actor_id' => $this->actorId, 'report_type' => $this->type, 'definition_version' => null, 'reason' => 'access_revoked'], now()->addDay());
+                $service->revokeExportRun($this->claimedRun, $this->claimedAttempt ?? 0);
+
+                return;
+            }
+            $data = $service->read($this->type, $this->tenantId, $this->vendorId, $this->granularity, $this->start, $this->end);
+            if ($this->type === 'profit' && ($data['available'] ?? false) !== true) {
+                throw new ProfitDefinitionUnavailableException(($data['reason'] ?? null) === 'definition_changed' ? 'definition_changed' : 'not_generated');
+            }
+            $definition = ['report_type' => $this->type];
+            if ($this->type === 'profit') {
+                $definition['definition_version'] = $data['definition_version'];
+            }
+            $definitionVersion = isset($definition['definition_version']) ? (int) $definition['definition_version'] : null;
+            $expiresAt = $this->claimedRun?->expires_at ?? now()->addDay();
+            if ($this->claimedRun !== null) {
+                // Attempt-owned staging path: two executions never share one file,
+                // so a stale attempt can only ever remove its own staging file.
+                $stagingPath = "reports/{$this->jobId}-a{$this->claimedAttempt}.json.part";
+                if (! Storage::disk('local')->put($stagingPath, json_encode($data, JSON_THROW_ON_ERROR))) {
+                    throw new \RuntimeException('Private report write failed.');
+                }
+                // Publishes under the current-claim lock (move, then ready).
+                if (! $service->completeExportRun($this->claimedRun, (int) $this->claimedAttempt, $stagingPath, $definitionVersion)) {
+                    return;
+                }
+            } else {
+                $stagingPath = "reports/{$this->jobId}.json.part";
+                if (! Storage::disk('local')->put($stagingPath, json_encode($data, JSON_THROW_ON_ERROR))) {
+                    throw new \RuntimeException('Private report write failed.');
+                }
+                if (! Storage::disk('local')->move($stagingPath, "reports/{$this->jobId}.json")) {
+                    throw new \RuntimeException('Private report publication failed.');
+                }
+            }
+            // The artifact is served through the authenticated, actor-bound download
+            // endpoint; no unsigned storage URL is ever published. Readiness is only
+            // advertised after the private file has actually been published.
+            Cache::put(ReportService::cacheKey($this->jobId), ['status' => 'ready', 'actor_type' => $this->actorType, 'actor_id' => $this->actorId, 'expires_at' => $expiresAt->toIso8601String()] + $definition, now()->addDay());
+        } catch (\Throwable $exception) {
+            try {
+                $service->failExportRun($this->jobId, $exception, $this->claimedAttempt);
+            } catch (\Throwable) {
+                // The framework failed() path below stays authoritative when the durable row is unreachable.
+            }
+            throw $exception;
         }
-        $definition = ['report_type' => $this->type];
-        if ($this->type === 'profit') {
-            $definition['definition_version'] = $data['definition_version'];
-        }
-        $path = "reports/{$this->jobId}.json";
-        Storage::disk('local')->put($path, json_encode($data, JSON_THROW_ON_ERROR));
-        Cache::put(ReportService::cacheKey($this->jobId), ['status' => 'ready', 'actor_type' => $this->actorType, 'actor_id' => $this->actorId, 'download_url' => Storage::disk('local')->url($path), 'expires_at' => now()->addDay()->toIso8601String()] + $definition, now()->addDay());
     }
 
     public function failed(\Throwable $exception): void
@@ -53,6 +109,13 @@ final class ExportTenantReportJob implements ShouldQueue
             $status['reason'] = $exception->reason;
         }
         Cache::put(ReportService::cacheKey($this->jobId), $status, now()->addDay());
+        // A fresh payload has no runtime claim state: the durable failure was
+        // already recorded inside handle() under the fenced claim. Recording
+        // again here is skipped, so this callback can never demote a newer attempt.
+        try {
+            app(ReportServiceInterface::class)->failExportRun($this->jobId, $exception, $this->claimedAttempt);
+        } catch (\Throwable) {
+        }
         report($exception);
     }
 }

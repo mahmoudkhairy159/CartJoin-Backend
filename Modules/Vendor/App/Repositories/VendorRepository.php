@@ -25,6 +25,11 @@ class VendorRepository extends CustomBaseRepository
         return [];
     }
 
+    public function existsById(int $id): bool
+    {
+        return $this->model->newQuery()->where('id', $id)->exists();
+    }
+
     public function findBySlug(string $slug): ?Vendor
     {
         return $this->model->where('slug', $slug)->first();

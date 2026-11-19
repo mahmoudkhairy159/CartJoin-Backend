@@ -470,7 +470,8 @@ const collection = {
       item('Run Profit Report', req('GET', 'reports/:type', { tenantHeader: true, v: { type: 'profit' }, query: [['period', 'daily', true], ['from', '2026-08-14', true], ['to', '2026-08-14', true]] })),
       item('Run Refunds Report', req('GET', 'reports/:type', { tenantHeader: true, v: { type: 'refunds' }, query: [['period', 'daily', true], ['from', '2026-08-14', true], ['to', '2026-08-14', true]] })),
       item('Queue Report Export', req('POST', 'reports/:type/export', { tenantHeader: true, v: { type: 'revenue' }, query: [['period', 'daily', true], ['from', '2026-08-01', true], ['to', '2026-08-31', true]] })),
-      item('Check Export Status', req('GET', 'reports/exports/:jobId', { tenantHeader: true, v: { jobId: '{{$guid}}' } }))
+      item('Check Export Status', req('GET', 'reports/exports/:jobId', { tenantHeader: true, v: { jobId: '{{$guid}}' } })),
+      item('Download Private Report Export', req('GET', 'reports/exports/:jobId/download', { tenantHeader: true, v: { jobId: '{{$guid}}' } }))
     ], [
       'Commerce analytics for the vendor\'s slice of the workspace. type ∈ revenue | orders |',
       'inventory | coupons | payments | shipping | products | users | refunds | profit',

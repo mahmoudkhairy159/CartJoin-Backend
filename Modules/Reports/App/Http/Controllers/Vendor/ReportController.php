@@ -8,15 +8,17 @@ use App\Contracts\Tenancy\TenantContextInterface;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Modules\Reports\App\Contracts\CohortReportServiceInterface;
 use Modules\Reports\App\Contracts\ReportServiceInterface;
 use Modules\Reports\App\Http\Controllers\ReportController as BaseReportController;
+use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
 class ReportController extends BaseReportController
 {
     public function __construct()
     {
         $this->middleware(['auth:vendor-api', 'vendorPermission:reports.show'])->only(['show']);
-        $this->middleware(['auth:vendor-api', 'vendorPermission:reports.export'])->only(['export']);
+        $this->middleware(['auth:vendor-api', 'vendorPermission:reports.export'])->only(['export', 'download']);
         $this->middleware('auth:vendor-api')->only(['exportStatus']);
     }
 
@@ -46,5 +48,10 @@ class ReportController extends BaseReportController
     public function exportStatus(ReportServiceInterface $service, string $jobId)
     {
         return $this->status($service, $jobId, 'vendor-api', (int) Auth::guard('vendor-api')->id());
+    }
+
+    public function download(CohortReportServiceInterface $cohorts, ReportServiceInterface $service, string $jobId): BinaryFileResponse
+    {
+        return $this->exportDownload($cohorts, $service, $jobId, 'vendor-api', (int) Auth::guard('vendor-api')->id());
     }
 }

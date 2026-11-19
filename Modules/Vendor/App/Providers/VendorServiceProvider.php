@@ -18,6 +18,7 @@ use Modules\Vendor\App\Contracts\VendorAddressServiceInterface;
 use Modules\Vendor\App\Contracts\VendorDocumentServiceInterface;
 use Modules\Vendor\App\Contracts\VendorPayoutAccountServiceInterface;
 use Modules\Vendor\App\Contracts\VendorServiceInterface;
+use Modules\Vendor\App\Contracts\VendorWorkspaceReadInterface;
 use Modules\Vendor\App\Models\TenantVendor;
 use Modules\Vendor\App\Observers\MerchantWorkspaceLifecycleObserver;
 use Modules\Vendor\App\Repositories\MerchantWorkspaceLifecycleRepository;
@@ -27,6 +28,7 @@ use Modules\Vendor\App\Services\VendorAddressService;
 use Modules\Vendor\App\Services\VendorDocumentService;
 use Modules\Vendor\App\Services\VendorPayoutAccountService;
 use Modules\Vendor\App\Services\VendorService;
+use Modules\Vendor\App\Services\VendorWorkspaceRead;
 use Modules\Vendor\App\Support\MerchantWorkspaceDeletionBuffer;
 use Nwidart\Modules\Traits\PathNamespace;
 use RecursiveDirectoryIterator;
@@ -74,6 +76,7 @@ class VendorServiceProvider extends ServiceProvider
         $this->app->bind(VendorAddressServiceInterface::class, VendorAddressService::class);
         $this->app->bind(VendorDocumentServiceInterface::class, VendorDocumentService::class);
         $this->app->bind(VendorPayoutAccountServiceInterface::class, VendorPayoutAccountService::class);
+        $this->app->bind(VendorWorkspaceReadInterface::class, VendorWorkspaceRead::class);
     }
 
     protected function registerObservers(): void
@@ -159,7 +162,7 @@ class VendorServiceProvider extends ServiceProvider
                     // RBAC permission catalogs: merge each into its global
                     // registry key so the role editors can discover + grant
                     // every permission key this module's controllers gate on
-                    // (Constitution Principle IV). One merge per file — the
+                    // (Constitution Principle IV). One merge per file â€” the
                     // redundant multi-merge loop bug fixed in sibling audits
                     // is intentionally avoided here.
                     if ($config === 'acl.php') {

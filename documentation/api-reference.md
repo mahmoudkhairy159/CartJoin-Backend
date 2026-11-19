@@ -197,7 +197,11 @@ A third variant with its own path shape:
 ```
 POST   /reports/{type}/export                 → job  ({type} ∈ revenue|orders|inventory|coupons|payments|shipping|products|users|refunds|profit)
 GET    /reports/exports/{jobId}
+GET    /reports/exports/{jobId}/download      → private JSON attachment (actor-bound, exact 24h expiry)
 ```
+
+> Downloads are authenticated API streams served with `Cache-Control: private,
+> no-store` — no unsigned storage URL is published.
 
 ---
 
@@ -757,12 +761,13 @@ GET    /audit-logs/export  ?search=&tenantId=&event=&subjectType=&subjectId=&cau
 GET    /reports/{type}  ?period=&from=&to=
 POST   /reports/{type}/export  ?period=&from=&to=
 GET    /reports/exports/{jobId}
+GET    /reports/exports/{jobId}/download
 ```
 
 > Platform-wide commerce report snapshots. The admin surface passes no tenant/vendor scope, so every
 > report aggregates all tenants.
 > 
-> Guard admin-api. Permissions: reports.show (run), reports.export (queue export); export-status is
+> Guard admin-api. Permissions: reports.show (run), reports.export (queue export + download); export-status is
 > auth-only (no separate permission key).
 > 
 > Registered {type} values (ReportsServiceProvider generators): revenue, orders, inventory,
@@ -787,7 +792,13 @@ GET    /reports/exports/{jobId}
 > A run returns the stored EXACT snapshot for that (type, granularity, window) — there is no match
 > it responds {available: false, reason: "not_yet_available"} instead of computing live. Export
 > enqueues ExportReportJob on the `exports` queue and returns {job_id}; poll exports/{jobId} —
-> status is cached for 24h, and an unknown jobId or another actor's job is a 404.
+> status is bound to the requesting actor for 24h, and an unknown jobId or another actor's job
+> is a 404. GET exports/{jobId}/download (permission reports.export) streams the private JSON
+> attachment to the owning actor only: durable ownership, current identity/permission/scope
+> re-checks, exact 24h expiry and profit definition-v2 gating are enforced server-side. The
+> stored `?tenantId=` export filter stays authoritative on status/download — a deleted scope
+> tenant closes access (never silently widened to platform-global). No unsigned download_url
+> is returned; clients call the download endpoint with the admin token.
 
 ### Dashboard Widgets
 
@@ -2800,10 +2811,11 @@ PUT    /settlement-settings  { vendor_id, currency_id, cadence, timezone, closin
 GET    /reports/{type}  ?period=&from=&to=
 POST   /reports/{type}/export  { period, from, to }
 GET    /reports/exports/{jobId}
+GET    /reports/exports/{jobId}/download
 ```
 
 > Snapshot-based commerce reporting for the authenticated tenant (Modules/Reports).
-> Guard tenant-api. Permissions: reports.show (run), reports.export (export). The status
+> Guard tenant-api. Permissions: reports.show (run), reports.export (export + download). The status
 > endpoint needs only auth:tenant-api — no permission key.
 > 
 > {type} path segment is one of: revenue, orders, inventory, coupons, payments, shipping,
@@ -2829,8 +2841,14 @@ GET    /reports/exports/{jobId}
 > when no snapshot exists for the exact window the response is still 200 with
 > available:false, reason:not_yet_available. POST /{type}/export queues ExportTenantReportJob
 > (queue: exports) and returns {job_id} (uuid). Poll GET /reports/exports/{jobId}: status
-> queued -> processing -> ready (with download_url + expires_at) or failed. Status is cached
-> for 24h and bound to the requesting actor — another admin's job id returns 404.
+> queued -> processing -> ready (with expires_at; ready profit adds definition_version: 2) or
+> failed (with reason). Status is durable and bound to the requesting actor — another admin's
+> job id returns 404; no unsigned download_url is returned. GET
+> /reports/exports/{jobId}/download (permission reports.export) streams the private JSON
+> attachment ({type}.json) to the owning actor only, with current identity/permission and
+> tenant workspace re-checked, exact 24h expiry, profit definition-v2 gating and a revoked
+> approval/permission failing closed (403 on the route, 404 inside the auth-only status
+> endpoint; deactivated actors 401).
 > 
 > Tenant-scoped endpoint: the tenant id is taken from the authenticated context for every
 > read/export. Cross-tenant resource access returns 404, not 403.
@@ -4377,14 +4395,15 @@ GET    /payouts/{payout}
 GET    /reports/{type}  ?period=&from=&to=
 POST   /reports/{type}/export  ?period=&from=&to=
 GET    /reports/exports/{jobId}
+GET    /reports/exports/{jobId}/download
 ```
 
 > Commerce analytics for the vendor's slice of the workspace. type ∈ revenue | orders |
 > inventory | coupons | payments | shipping | products | users | refunds | profit
 > (vendor-dimension generators exist for revenue/orders/inventory/products/refunds/profit;
 > the rest are tenant-wide numbers). Guard vendor-api; permissions reports.show /
-> reports.export — exportStatus is auth-only. Vendor scope is re-asserted against an
-> approved tenant_vendors row → 404 otherwise.
+> reports.export — exportStatus is auth-only; download needs reports.export. Vendor scope is
+> re-asserted against an approved tenant_vendors row → 404 otherwise.
 > 
 > Vendor attribution is the frozen order_items.vendor_id snapshot (EXISTS per order, never
 > products.vendor_id and never payments.order_id — a checkout payment is invoice-level).
@@ -4403,8 +4422,12 @@ GET    /reports/exports/{jobId}
 > 
 > Reads are served from pre-generated snapshots namespaced vendor_{vendorId}_{type}; a
 > type with no snapshot yet returns {available:false, reason:"not_yet_available"} — not
-> an error. Export queues ExportReportJob on the exports queue and returns {job_id}
-> (UUID); the status endpoint 404s for an unknown job or one owned by another actor.
+> an error. Export queues ExportTenantReportJob on the exports queue and returns {job_id}
+> (UUID); the status endpoint 404s for an unknown job or one owned by another actor. GET
+> /reports/exports/{jobId}/download streams the private JSON attachment to the owning
+> vendor admin only; the current workspace approval, identity and exact 24h expiry are
+> re-checked server-side, so a suspended tenant-vendor link closes status and download
+> (404). No unsigned download_url is returned.
 > 
 > Vendor-scoped endpoint. Request is scoped to the authenticated vendor admin and the
 > active tenant workspace selected by `X-Tenant-ID`. The tenant-vendor relationship must

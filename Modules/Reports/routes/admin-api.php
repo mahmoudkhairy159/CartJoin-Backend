@@ -21,7 +21,7 @@ Route::prefix('v1')->name('admin-api.')->group(function (): void {
     Route::post('reports/customer-cohorts/generate', [$cohorts, 'generate'])->defaults('cohort_guard', 'admin-api')->middleware(['auth:admin-api', 'permission:reports.generate'])->name('reports.customer-cohorts.generate');
     Route::get('reports/customer-cohorts/generations/{id}', [$cohorts, 'status'])->defaults('cohort_guard', 'admin-api')->middleware(['auth:admin-api', 'permission:reports.show'])->name('reports.customer-cohorts.status');
     Route::post('reports/customer-cohorts/export', [$cohorts, 'export'])->defaults('cohort_guard', 'admin-api')->middleware(['auth:admin-api', 'permission:reports.export'])->name('reports.customer-cohorts.export');
-    Route::get('reports/exports/{jobId}/download', [$cohorts, 'download'])->defaults('cohort_guard', 'admin-api')->middleware(['auth:admin-api', 'permission:reports.export'])->name('reports.customer-cohorts.download');
+    Route::get('reports/exports/{jobId}/download', [ReportController::class, 'download'])->whereUuid('jobId')->middleware(['auth:admin-api', 'permission:reports.export'])->name('reports.download');
     Route::get('reports/{type}', [ReportController::class, 'show'])->name('reports.show');
     Route::post('reports/{type}/export', [ReportController::class, 'export'])->name('reports.export');
     Route::get('reports/exports/{jobId}', [ReportController::class, 'exportStatus'])->name('reports.export-status');

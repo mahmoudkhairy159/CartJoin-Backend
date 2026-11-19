@@ -9,6 +9,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
+use Modules\Admin\App\Models\Admin;
 use Modules\Commission\App\Models\CommissionAdjustment;
 use Modules\Reports\App\Contracts\ProfitSnapshotRefreshInterface;
 use Modules\Reports\App\Contracts\ReportServiceInterface;
@@ -20,6 +21,8 @@ use Modules\Reports\App\Jobs\RefreshLegacyProfitSnapshot;
 use Modules\Reports\App\Models\CommerceReportSnapshot;
 use Modules\Reports\App\Services\ReportService;
 use Modules\Tenant\App\Models\Tenant;
+use Modules\TenantAdmin\App\Models\TenantAdmin;
+use Modules\TenantAdmin\App\Models\TenantRole;
 use Modules\Vendor\App\Models\Vendor;
 use Symfony\Component\HttpKernel\Exception\HttpException;
 use Tests\TestCase;
@@ -48,8 +51,13 @@ final class ProfitDefinitionRefreshTest extends TestCase
         $service = app(ReportServiceInterface::class);
         Storage::fake('local');
         self::assertSame(['report_type' => 'profit', 'available' => false, 'reason' => 'definition_changed'], $service->read('profit', null, null, 'daily', '2026-01-01', '2026-01-01'));
-        $jobs = [new ExportReportJob('global-profit', 'profit', null, 'daily', '2026-01-01', '2026-01-01', 'admin-api', 1),
-            new ExportTenantReportJob('tenant-profit', 'profit', (int) $tenant->id, null, 'daily', '2026-01-01', '2026-01-01', 'tenant-api', 2)];
+        // Execution re-checks current identity and permission, so the direct
+        // job runs run under real permitted actors.
+        $adminExporter = Admin::factory()->superAdmin()->create();
+        $role = TenantRole::create(['tenant_id' => $tenant->id, 'permission_type' => 1]);
+        $tenantExporter = TenantAdmin::factory()->create(['tenant_id' => $tenant->id, 'role_id' => $role->id]);
+        $jobs = [new ExportReportJob('global-profit', 'profit', null, 'daily', '2026-01-01', '2026-01-01', 'admin-api', (int) $adminExporter->id),
+            new ExportTenantReportJob('tenant-profit', 'profit', (int) $tenant->id, null, 'daily', '2026-01-01', '2026-01-01', 'tenant-api', (int) $tenantExporter->id)];
         foreach ($jobs as $index => $job) {
             try {
                 $job->handle($service);
@@ -124,35 +132,36 @@ final class ProfitDefinitionRefreshTest extends TestCase
     {
         Storage::fake('local');
         $service = app(ReportServiceInterface::class);
+        $exporter = Admin::factory()->superAdmin()->create();
         foreach (['old-profit' => ['report_type' => 'profit', 'available' => true, 'data' => ['old_mixed' => '99.99']],
             'old-orders' => ['report_type' => 'orders', 'available' => true], 'untyped' => ['old_generic' => 'unclassified']] as $jobId => $payload) {
             Storage::disk('local')->put('reports/'.$jobId.'.json', json_encode($payload));
-            Cache::put(ReportService::cacheKey($jobId), ['status' => 'ready', 'actor_type' => 'admin-api', 'actor_id' => 1, 'download_url' => '/storage/reports/'.$jobId.'.json']);
+            Cache::put(ReportService::cacheKey($jobId), ['status' => 'ready', 'actor_type' => 'admin-api', 'actor_id' => (int) $exporter->id, 'download_url' => '/storage/reports/'.$jobId.'.json']);
         }
-        $status = $service->exportStatus('old-profit', 'admin-api', 1);
+        $status = $service->exportStatus('old-profit', 'admin-api', (int) $exporter->id);
         self::assertSame('failed', $status['status']);
         self::assertSame('definition_changed', $status['reason']);
         self::assertArrayNotHasKey('download_url', $status);
         self::assertTrue(Storage::disk('local')->exists('reports/old-profit.json'));
-        self::assertSame('ready', $service->exportStatus('old-orders', 'admin-api', 1)['status']);
-        self::assertSame('ready', $service->exportStatus('untyped', 'admin-api', 1)['status']);
+        self::assertSame('ready', $service->exportStatus('old-orders', 'admin-api', (int) $exporter->id)['status']);
+        self::assertSame('ready', $service->exportStatus('untyped', 'admin-api', (int) $exporter->id)['status']);
         try {
-            $service->exportStatus('old-profit', 'admin-api', 2);
+            $service->exportStatus('old-profit', 'admin-api', (int) $exporter->id + 1);
             self::fail('Actor mismatch must remain private.');
         } catch (HttpException $error) {
             self::assertSame(404, $error->getStatusCode());
         }
         $service->generateSnapshot('profit', null, null, 'daily', '2026-01-01', '2026-01-01');
-        $job = new ExportReportJob('new-profit', 'profit', null, 'daily', '2026-01-01', '2026-01-01', 'admin-api', 1);
+        $job = new ExportReportJob('new-profit', 'profit', null, 'daily', '2026-01-01', '2026-01-01', 'admin-api', (int) $exporter->id);
         app()->call([$job, 'handle']);
-        $new = $service->exportStatus('new-profit', 'admin-api', 1);
+        $new = $service->exportStatus('new-profit', 'admin-api', (int) $exporter->id);
         self::assertSame('ready', $new['status']);
         self::assertSame('profit', $new['report_type']);
         self::assertSame(2, $new['definition_version']);
         $this->snapshot(type: 'orders');
-        $other = new ExportReportJob('new-orders', 'orders', null, 'daily', '2026-01-01', '2026-01-01', 'admin-api', 1);
+        $other = new ExportReportJob('new-orders', 'orders', null, 'daily', '2026-01-01', '2026-01-01', 'admin-api', (int) $exporter->id);
         app()->call([$other, 'handle']);
-        self::assertSame('ready', $service->exportStatus('new-orders', 'admin-api', 1)['status']);
+        self::assertSame('ready', $service->exportStatus('new-orders', 'admin-api', (int) $exporter->id)['status']);
         self::assertStringContainsString('999.99', Storage::disk('local')->get('reports/new-orders.json'));
     }
 

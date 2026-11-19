@@ -494,7 +494,8 @@ const collection = {
       item('Run Profit Report', req('GET', 'reports/:type', { v: { type: 'profit' }, query: [['period', 'daily', true], ['from', '2026-08-01', true], ['to', '2026-08-14', true]] })),
       item('Run Refunds Report', req('GET', 'reports/:type', { v: { type: 'refunds' }, query: [['period', 'daily', true], ['from', '2026-08-01', true], ['to', '2026-08-14', true]] })),
       item('Queue Report Export', req('POST', 'reports/:type/export', { v: { type: 'revenue' }, query: [['period', 'daily', true], ['from', '2026-08-01', true], ['to', '2026-08-14', true]] })),
-      item('Report Export Status', req('GET', 'reports/exports/:jobId', { v: { jobId: '{{$guid}}' } }))
+      item('Report Export Status', req('GET', 'reports/exports/:jobId', { v: { jobId: '{{$guid}}' } })),
+      item('Download Private Report Export', req('GET', 'reports/exports/:jobId/download', { v: { jobId: '{{$guid}}' } }))
     ], [
       'Platform-wide commerce report snapshots. The admin surface passes no tenant/vendor scope, so every',
       'report aggregates all tenants.',

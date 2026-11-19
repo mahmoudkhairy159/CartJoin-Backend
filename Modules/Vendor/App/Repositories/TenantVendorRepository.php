@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Modules\Vendor\App\Repositories;
 
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
 use Modules\Vendor\App\Enums\TenantVendorActorType;
@@ -35,6 +36,12 @@ class TenantVendorRepository extends CustomBaseRepository
     public function lockForUpdateById(int $id): ?TenantVendor
     {
         return $this->model->where('id', $id)->lockForUpdate()->first();
+    }
+
+    /** Current approved state of the tenant-vendor pair, for scoped reads. */
+    public function isApproved(int $tenantId, int $vendorId): bool
+    {
+        return $this->model->newQuery()->where(['tenant_id' => $tenantId, 'vendor_id' => $vendorId, 'status' => TenantVendorStatus::APPROVED->value])->exists();
     }
 
     public function lockAndCountApproved(int $tenantId, int $limit): int
@@ -129,7 +136,7 @@ class TenantVendorRepository extends CustomBaseRepository
      * the vendor-portal tenant-workspace discovery query. Anti-enumeration:
      * pending/suspended/rejected rows are never returned to the portal.
      */
-    public function listApprovedByVendorId(int $vendorId, array $with = []): \Illuminate\Support\Collection
+    public function listApprovedByVendorId(int $vendorId, array $with = []): Collection
     {
         return $this->model
             ->where('vendor_id', $vendorId)

@@ -44,13 +44,6 @@ final class CustomerCohortController extends Controller
         return $this->successResponse($service->export($tenant, $vendor, $guard, (int) Auth::guard($guard)->id(), $request->validated()), statusCode: 202);
     }
 
-    public function download(Request $request, CohortReportServiceInterface $service, string $jobId)
-    {
-        $guard = (string) $request->route('cohort_guard');
-
-        return response()->download($service->download($jobId, $guard, (int) Auth::guard($guard)->id()), 'customer-cohorts.json', ['Cache-Control' => 'private, no-store'])->setPrivate();
-    }
-
     private function scope(Request $request): array
     {
         $guard = (string) $request->route('cohort_guard');

@@ -190,12 +190,81 @@ tenants, exactly like the other generators.
 GET  /api/{admin|tenant|vendor}/v1/reports/{type}
 POST /api/{admin|tenant|vendor}/v1/reports/{type}/export
 GET  /api/{admin|tenant|vendor}/v1/reports/exports/{jobId}
+GET  /api/{admin|tenant|vendor}/v1/reports/exports/{jobId}/download
 ```
 
 Tenant scope comes from the authenticated tenant admin. Vendor scope requires
 the authenticated vendor, `X-Tenant-ID`, and an approved `tenant_vendors`
 relationship; wrong scope returns 404. Admin snapshots use nullable
 `tenant_id` for cross-tenant aggregation.
+
+## Generic export download contract — 19 November 2026
+
+The legacy generic export flow (`ExportReportJob` / `ExportTenantReportJob`)
+now publishes durable, actor-bound private downloads; the useless unsigned
+`Storage::disk('local')->url(...)` link is no longer produced.
+
+- **Enqueue** (`POST reports/{type}/export`) freezes an immutable request
+  tuple in the new module-owned `report_export_files` table: `public_id`
+  (the jobId UUID), report type, original tenant/vendor scope, granularity
+  (`tinyInteger` `ReportGranularity` enum), window, owning actor
+  (`CohortActorType`), and an exact 24-hour `expires_at`. The transient
+  `reports:export:{jobId}` cache entry remains for legacy status parity.
+- **Execution** re-checks current identity, `reports.export` permission,
+  tenant binding and vendor workspace approval; any loss fails the run
+  closed (`access_revoked`, no artifact). Runs are claimed with a CAS on the
+  original attempt counter plus a monotonic increment (`queued → processing`),
+  so a stale pre-recovery row snapshot can never reuse or reset an attempt
+  number. Each attempt writes its own attempt-owned staging file
+  (`reports/{publicId}-a{attempt}.json.part`). Publication is atomic under a
+  current-claim row lock: the enclosed transaction verifies this exact
+  unexpired attempt still owns the run, moves the staging file into the
+  pinned artifact, and only then marks it ready — readers never see ready
+  without the published file, and failed I/O never advertises readiness. A
+  late, stale or superseded attempt cannot resurrect status, displace a
+  newer artifact, or delete another attempt's staging file (it removes only
+  its own). Profit definition-v2 gating is unchanged. Any execution failure
+  is recorded durably inside `handle()` under the still-known fenced claim
+  and rethrown; the framework `failed()` callback resolves from the original
+  queued payload without runtime claim state and can therefore never demote
+  a newer attempt.
+- **Status** (`GET reports/exports/{jobId}`) serves cohort rows first, then
+  the durable row, then the legacy cache entry (binding-only, transitional).
+  Durable payloads: `queued|processing` →
+  `{status, actor_type, actor_id, report_type, definition_version: null}`;
+  `ready` → adds `expires_at` (+ `definition_version: 2` for profit; a
+  non-v2 profit row reports `failed` / `definition_changed` and the
+  historical file is preserved but withheld); `failed` → adds `reason`
+  (`definition_changed`, `not_generated`, `access_revoked`).
+  No unsigned `download_url` is ever emitted.
+- **Download** (`GET reports/exports/{jobId}/download`, route name
+  `reports.download`, `whereUuid`) serves cohort exports through their
+  unchanged dedicated contract first; every other id resolves the durable
+  row independently bound to public id, enqueuing actor and original
+  tenant/vendor scope, re-checks current identity/permission/workspace,
+  exact expiry, profit-v2, the pinned derived path
+  (`reports/{publicId}.json`, symlink and canonical-containment checks), and
+  streams a private `Cache-Control: private, no-store` JSON attachment named
+  `{report_type}.json`. Wrong resource, tenant, actor, permission or
+  workspace is 404; missing route permission is 403; unauthenticated or
+  deactivated actors are 401. Admin requests carry no scope parameter: the
+  stored explicit tenant filter stays authoritative and a since-deleted
+  scope tenant/vendor closes access (never silently widened to global).
+- **Legacy limits.** Cache-only pre-migration entries keep binding-only
+  status semantics; their downloads are provable only for `admin-api`
+  (scoped legacy entries carry no verifiable workspace scope and stay 404 —
+  owners re-request and receive a durable export). The known old-profit
+  artifact withholding and `artifactProfitVersion` classification are
+  preserved; unknown legacy ownership is never guessed.
+- **Maintenance.** `ReconcileReportExports` (queue `maintenance`, every five
+  minutes) deletes expired pinned artifacts and abandoned attempt-owned
+  staging files (`reports/{publicId}-a{attempt}.json.part`, discovered per
+  public id within one bounded listing per pass), advances a durable
+  `cleaned_at` cursor so bounded 100-row passes cannot starve and failed
+  deletions retry, fails stalled processing leases, and re-dispatches lost
+  queued runs. Cleanup metadata survives cache eviction and actor
+  deletion; no foreign keys are used so metadata also survives tenant and
+  vendor record changes.
 
 ## Storage and jobs
 
@@ -206,8 +275,9 @@ transactional because the legacy table has no unique constraint.
 - `GenerateReportsSnapshotsJob`: daily at 01:00; failures are isolated per
   tenant and report type.
 - `CleanOldReportSnapshotsJob`: weekly; removes snapshots older than 90 days.
-- `ExportReportJob`: uses the `exports` queue and makes a private result
-  available for 24 hours.
+- `ExportReportJob` / `ExportTenantReportJob`: use the `exports` queue and
+  make a private result available for exactly 24 hours through the
+  authenticated download contract above.
 
 See [specs/064-reports/spec.md](../../specs/064-reports/spec.md) for the
 complete requirements and implementation boundary.
@@ -251,4 +321,4 @@ New profit snapshots retain `definition_version: 2`. Old or unversioned profit s
 
 Profit exports fail with `definition_changed` or `not_generated` instead of publishing an unavailable report. New export statuses retain their report type and verified definition version. After checking actor ownership, legacy ready statuses inspect a safe local artifact path (at most 16 MiB): a known old profit payload has its current download status withheld while the historical file is preserved. Missing-type, malformed, absent or oversized artifacts remain unclassified and retain existing generic export behavior; no report type is guessed.
 
-Separate existing export delivery limitation: the local disk uses `storage/app/private`, `serve: true` and private visibility. Legacy generic export jobs return an unsigned `Storage::disk('local')->url(...)`, whereas Laravel's private local serving route requires a valid relative signature. This source observation does not establish a working authenticated download flow; delivery/privacy acceptance remains a separate operational gate.
+Separate existing export delivery limitation — resolved 19 November 2026: the local disk uses `storage/app/private`, `serve: true` and private visibility. The legacy unsigned `Storage::disk('local')->url(...)` download links are no longer produced; generic exports are delivered through the authenticated, actor-bound download contract documented above, with durable `report_export_files` ownership/cleanup metadata. Cache-only legacy entries retain binding-only status semantics and admin-only provable downloads; scoped legacy entries stay closed until their owners re-request.

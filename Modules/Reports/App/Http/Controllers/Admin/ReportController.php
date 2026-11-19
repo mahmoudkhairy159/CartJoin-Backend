@@ -7,15 +7,17 @@ namespace Modules\Reports\App\Http\Controllers\Admin;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Modules\Reports\App\Contracts\CohortReportServiceInterface;
 use Modules\Reports\App\Contracts\ReportServiceInterface;
 use Modules\Reports\App\Http\Controllers\ReportController as BaseReportController;
+use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
 class ReportController extends BaseReportController
 {
     public function __construct()
     {
         $this->middleware(['auth:admin-api', 'permission:reports.show'])->only(['show']);
-        $this->middleware(['auth:admin-api', 'permission:reports.export'])->only(['export']);
+        $this->middleware(['auth:admin-api', 'permission:reports.export'])->only(['export', 'download']);
         $this->middleware('auth:admin-api')->only(['exportStatus']);
     }
 
@@ -52,5 +54,10 @@ class ReportController extends BaseReportController
     public function exportStatus(ReportServiceInterface $service, string $jobId)
     {
         return $this->status($service, $jobId, 'admin-api', (int) Auth::guard('admin-api')->id());
+    }
+
+    public function download(CohortReportServiceInterface $cohorts, ReportServiceInterface $service, string $jobId): BinaryFileResponse
+    {
+        return $this->exportDownload($cohorts, $service, $jobId, 'admin-api', (int) Auth::guard('admin-api')->id());
     }
 }

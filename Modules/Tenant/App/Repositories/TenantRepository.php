@@ -17,6 +17,11 @@ class TenantRepository extends CustomBaseRepository
     /**
      * Find admin by code
      */
+    public function existsById(int $id): bool
+    {
+        return $this->model->newQuery()->where('id', $id)->exists();
+    }
+
     public function findByCode(string $code): ?Tenant
     {
         return $this->model

@@ -158,6 +158,15 @@ final readonly class CohortReportService implements CohortReportServiceInterface
         return Storage::disk('local')->path($row->path);
     }
 
+    public function downloadOrNull(string $id, string $actorType, int $actorId): ?string
+    {
+        if ($this->repository->exportByPublicId($id) === null) {
+            return null;
+        }
+
+        return $this->download($id, $actorType, $actorId);
+    }
+
     private function exportAccess($row, string $actorType, int $actorId): void
     {
         abort_unless($row->actor_type === CohortActorType::fromGuard($actorType)->value && (int) $row->actor_id === $actorId && $row->expires_at->isFuture(), 404);

@@ -8,7 +8,9 @@ use App\Traits\ApiResponseTrait;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controller;
+use Modules\Reports\App\Contracts\CohortReportServiceInterface;
 use Modules\Reports\App\Contracts\ReportServiceInterface;
+use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
 abstract class ReportController extends Controller
 {
@@ -31,6 +33,23 @@ abstract class ReportController extends Controller
     protected function status(ReportServiceInterface $service, string $jobId, string $actorType, int $actorId): JsonResponse
     {
         return $this->successResponse($service->exportStatus($jobId, $actorType, $actorId));
+    }
+
+    /**
+     * The shared `reports/exports/{jobId}/download` route serves cohort exports
+     * through their existing dedicated contract first; any other job id falls
+     * through to the actor-bound generic export download. Both stream a private
+     * JSON attachment — no unsigned storage URL is ever returned.
+     */
+    protected function exportDownload(CohortReportServiceInterface $cohorts, ReportServiceInterface $service, string $jobId, string $actorType, int $actorId): BinaryFileResponse
+    {
+        $cohortPath = $cohorts->downloadOrNull($jobId, $actorType, $actorId);
+        if ($cohortPath !== null) {
+            return response()->download($cohortPath, 'customer-cohorts.json', ['Cache-Control' => 'private, no-store'])->setPrivate();
+        }
+        $download = $service->download($jobId, $actorType, $actorId);
+
+        return response()->download($download->path, $download->filename, ['Cache-Control' => 'private, no-store'])->setPrivate();
     }
 
     private function period(Request $request): array

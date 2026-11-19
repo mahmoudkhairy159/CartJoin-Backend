@@ -14,6 +14,7 @@ use Modules\Tenant\App\Contracts\MerchantLifecycleReadInterface;
 use Modules\Tenant\App\Contracts\MerchantLifecycleRepositoryInterface;
 use Modules\Tenant\App\Contracts\MerchantLifecycleWriteInterface;
 use Modules\Tenant\App\Contracts\TenantBranchServiceInterface;
+use Modules\Tenant\App\Contracts\TenantExistenceReadInterface;
 use Modules\Tenant\App\Contracts\TenantServiceInterface;
 use Modules\Tenant\App\Models\Tenant;
 use Modules\Tenant\App\Models\TenantSetting;
@@ -24,6 +25,7 @@ use Modules\Tenant\App\Repositories\MerchantLifecycleRepository;
 use Modules\Tenant\App\Services\CommercePolicy;
 use Modules\Tenant\App\Services\MerchantLifecycleService;
 use Modules\Tenant\App\Services\TenantBranchService;
+use Modules\Tenant\App\Services\TenantExistenceRead;
 use Modules\Tenant\App\Services\TenantService;
 use Modules\Tenant\App\Support\MerchantDeletionEvidenceBuffer;
 use Nwidart\Modules\Traits\PathNamespace;
@@ -67,6 +69,7 @@ class TenantServiceProvider extends ServiceProvider
         $this->app->scoped(MerchantDeletionEvidenceBuffer::class);
         $this->app->bind(CommercePolicyInterface::class, CommercePolicy::class);
         $this->app->bind(TenantBranchServiceInterface::class, TenantBranchService::class);
+        $this->app->bind(TenantExistenceReadInterface::class, TenantExistenceRead::class);
 
     }
 

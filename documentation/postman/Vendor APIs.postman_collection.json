@@ -4945,6 +4945,42 @@
               ]
             }
           }
+        },
+        {
+          "name": "Download Private Report Export",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Tenant-ID",
+                "value": "{{tenantId}}"
+              }
+            ],
+            "url": {
+              "raw": "{{vendorUrl}}/v1/reports/exports/:jobId/download",
+              "host": [
+                "{{vendorUrl}}"
+              ],
+              "path": [
+                "v1",
+                "reports",
+                "exports",
+                ":jobId",
+                "download"
+              ],
+              "variable": [
+                {
+                  "key": "jobId",
+                  "value": "{{$guid}}"
+                }
+              ]
+            },
+            "description": "Authenticated private JSON attachment. Uses the same guard and vendor workspace as export creation; unavailable after 24 hours. Never follow a storage URL."
+          }
         }
       ],
       "description": "Commerce analytics for the vendor's slice of the workspace. type ∈ revenue | orders |\ninventory | coupons | payments | shipping | products | users | refunds | profit\n(vendor-dimension generators exist for revenue/orders/inventory/products/refunds/profit;\nthe rest are tenant-wide numbers). Guard vendor-api; permissions reports.show /\nreports.export — exportStatus is auth-only. Vendor scope is re-asserted against an\napproved tenant_vendors row → 404 otherwise.\n\nAdded 2026-09-04: refunds + profit; revenue now nets refunds. Vendor attribution is the\nfrozen order_items.vendor_id snapshot (EXISTS per order — never products.vendor_id, never\npayments.order_id, since a checkout payment is invoice-level). Money = bcmath strings; full\ndefinitions in documentation/modules/reports.md:\n- revenue (vendor scope, order level): {paid_total, refunded_total, net_revenue,\n  order_count} — paid_total = SUM(orders.grand_total) of the vendor's captured orders,\n  refunded_total = succeeded refunds settled in range on those orders.\n- refunds: {refund_count, by_status{pending|manual_pending|succeeded|failed},\n  by_destination{original_payment|wallet}, refunded_total, pending_total,\n  credit_note_count, credit_note_total} — restricted to refunds (and credit notes) whose\n  order carries this vendor's items; population is refunds CREATED in range.\n- profit: {gross_sales, refunds, net_sales, commission_charged, vendor_earnings,\n  order_count, refund_count} — commission_charged is the vendor's net commission\n  (earned + adjustments); vendor_earnings = net_sales - commission_charged.\n- products rows also gain `refunded`.\n\nShared query params (validated with abort, not a FormRequest): period ∈\ndaily|weekly|monthly (default daily; anything else → 422), from / to as YYYY-MM-DD\n(from defaults to today, to defaults to from; from must be <= to).\n\nReads are served from pre-generated snapshots namespaced vendor_{vendorId}_{type}; a\ntype with no snapshot yet returns {available:false, reason:\"not_yet_available\"} — not\nan error. Export queues ExportReportJob on the exports queue and returns {job_id}\n(UUID); the status endpoint 404s for an unknown job or one owned by another actor.\n\nVendor-scoped endpoint. Request is scoped to the authenticated vendor admin and the\nactive tenant workspace selected by `X-Tenant-ID`. The tenant-vendor relationship must\nbe approved."

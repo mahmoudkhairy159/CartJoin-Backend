@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Reports\App\Providers;
 
+use App\Contracts\Tenancy\TenantContextInterface;
 use App\Jobs\Tenancy\FanOutTenantsJob;
 use Illuminate\Console\Scheduling\Schedule;
 use Modules\Reports\App\Console\RefreshLegacyProfitSnapshots;
@@ -16,6 +17,7 @@ use Modules\Reports\App\Contracts\OrderOperationsReportRepositoryInterface;
 use Modules\Reports\App\Contracts\OrderOperationsReportServiceInterface;
 use Modules\Reports\App\Contracts\ProfitSnapshotRefreshInterface;
 use Modules\Reports\App\Contracts\ProfitSnapshotRefreshRepositoryInterface;
+use Modules\Reports\App\Contracts\ReportExportFileRepositoryInterface;
 use Modules\Reports\App\Contracts\ReportServiceInterface;
 use Modules\Reports\App\Contracts\ShoppingFunnelAggregateInterface;
 use Modules\Reports\App\Contracts\ShoppingFunnelReportRepositoryInterface;
@@ -25,11 +27,13 @@ use Modules\Reports\App\Jobs\GenerateReportsSnapshotsJob;
 use Modules\Reports\App\Jobs\ReconcileCustomerCohortGenerations;
 use Modules\Reports\App\Jobs\ReconcileMerchantLifecycleWork;
 use Modules\Reports\App\Jobs\ReconcileOrderOperationsWork;
+use Modules\Reports\App\Jobs\ReconcileReportExports;
 use Modules\Reports\App\Jobs\ReconcileShoppingFunnelWork;
 use Modules\Reports\App\Repositories\CommerceReportSnapshotRepository;
 use Modules\Reports\App\Repositories\MerchantLifecycleReportRepository;
 use Modules\Reports\App\Repositories\OrderOperationsReportRepository;
 use Modules\Reports\App\Repositories\ProfitSnapshotRefreshRepository;
+use Modules\Reports\App\Repositories\ReportExportFileRepository;
 use Modules\Reports\App\Repositories\ShoppingFunnelReportRepository;
 use Modules\Reports\App\Services\CohortReportService;
 use Modules\Reports\App\Services\Generators\CustomerCohortGenerator;
@@ -42,6 +46,8 @@ use Modules\Reports\App\Services\OrderOperationsReportService;
 use Modules\Reports\App\Services\ProfitSnapshotRefreshService;
 use Modules\Reports\App\Services\ReportService;
 use Modules\Reports\App\Services\ShoppingFunnelReportService;
+use Modules\Tenant\App\Contracts\TenantExistenceReadInterface;
+use Modules\Vendor\App\Contracts\VendorWorkspaceReadInterface;
 use Nwidart\Modules\Support\ModuleServiceProvider;
 
 class ReportsServiceProvider extends ModuleServiceProvider
@@ -78,6 +84,7 @@ class ReportsServiceProvider extends ModuleServiceProvider
         parent::register();
         $this->app->bind(ProfitSnapshotRefreshRepositoryInterface::class, ProfitSnapshotRefreshRepository::class);
         $this->app->bind(ProfitSnapshotRefreshInterface::class, ProfitSnapshotRefreshService::class);
+        $this->app->bind(ReportExportFileRepositoryInterface::class, ReportExportFileRepository::class);
         $this->commands([RefreshLegacyProfitSnapshots::class]);
         $this->app->singleton(CommerceReportSnapshotRepository::class);
         $this->app->bind(CohortReportServiceInterface::class, CohortReportService::class);
@@ -98,7 +105,7 @@ class ReportsServiceProvider extends ModuleServiceProvider
 
             $generators['customer-cohorts'] = $app->make(CustomerCohortGenerator::class);
 
-            return new ReportService($app->make(CommerceReportSnapshotRepository::class), $generators);
+            return new ReportService($app->make(CommerceReportSnapshotRepository::class), $app->make(ReportExportFileRepositoryInterface::class), $app->make(TenantExistenceReadInterface::class), $app->make(VendorWorkspaceReadInterface::class), $app->make(TenantContextInterface::class), $generators);
         });
     }
 
@@ -121,5 +128,6 @@ class ReportsServiceProvider extends ModuleServiceProvider
         $schedule->job(new ReconcileShoppingFunnelWork)->everyFiveMinutes();
         $schedule->job(new ReconcileOrderOperationsWork)->everyFiveMinutes();
         $schedule->job(new ReconcileMerchantLifecycleWork)->everyFiveMinutes();
+        $schedule->job(new ReconcileReportExports)->everyFiveMinutes();
     }
 }

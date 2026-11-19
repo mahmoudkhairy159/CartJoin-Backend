@@ -15499,6 +15499,38 @@
               ]
             }
           }
+        },
+        {
+          "name": "Download Private Report Export",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{tenantUrl}}/v1/reports/exports/:jobId/download",
+              "host": [
+                "{{tenantUrl}}"
+              ],
+              "path": [
+                "v1",
+                "reports",
+                "exports",
+                ":jobId",
+                "download"
+              ],
+              "variable": [
+                {
+                  "key": "jobId",
+                  "value": "{{$guid}}"
+                }
+              ]
+            },
+            "description": "Authenticated private JSON attachment. Uses the same guard and vendor workspace as export creation; unavailable after 24 hours. Never follow a storage URL."
+          }
         }
       ],
       "description": "Snapshot-based commerce reporting for the authenticated tenant (Modules/Reports).\nGuard tenant-api. Permissions: reports.show (run), reports.export (export). The status\nendpoint needs only auth:tenant-api — no permission key.\n\n{type} path segment is one of: revenue, orders, inventory, coupons, payments, shipping,\nproducts, users, refunds, profit.\n\nAdded 2026-09-04: refunds + profit; revenue now nets refunds. Payload shapes (money = bcmath\nstrings; full definitions in documentation/modules/reports.md):\n- revenue: {paid_total, refunded_total, net_revenue, payment_count} — paid_total is\n  SUM(payments.amount) captured in range, refunded_total is succeeded refunds SETTLED in\n  range, net_revenue = paid_total - refunded_total. products rows also gain `refunded`.\n- refunds: {refund_count, by_status{pending|manual_pending|succeeded|failed},\n  by_destination{original_payment|wallet}, refunded_total, pending_total,\n  credit_note_count, credit_note_total} — population is refunds CREATED in range;\n  refunded_total is measured on settlement so it reconciles with revenue/profit.\n- profit: {gross_sales, refunds, net_sales, discounts, tax_collected, shipping_collected,\n  commission_earned, commission_reversed, commission_adjustments, net_commission,\n  vendor_payable, platform_profit, first_party_sales, tenant_profit, order_count,\n  refund_count} — gross_sales keys on orders.paid_at with payment_status in\n  paid|partial_refund|refunded; net_commission = commission_earned + commission_adjustments;\n  vendor_payable = net_sales - net_commission; tenant_profit = net_commission +\n  first_party_sales (vendor-less catalog lines).\n\nPeriod params (read on both run and export): period daily|weekly|monthly (default daily),\nfrom / to as YYYY-MM-DD (to defaults to from; from must be <= to, else 422).\n\nGET /{type} serves PRE-COMPUTED snapshots (commerce_report_snapshots), not live queries:\nwhen no snapshot exists for the exact window the response is still 200 with\navailable:false, reason:not_yet_available. POST /{type}/export queues ExportTenantReportJob\n(queue: exports) and returns {job_id} (uuid). Poll GET /reports/exports/{jobId}: status\nqueued -> processing -> ready (with download_url + expires_at) or failed. Status is cached\nfor 24h and bound to the requesting actor — another admin's job id returns 404.\n\nTenant-scoped endpoint: the tenant id is taken from the authenticated context for every\nread/export. Cross-tenant resource access returns 404, not 403."

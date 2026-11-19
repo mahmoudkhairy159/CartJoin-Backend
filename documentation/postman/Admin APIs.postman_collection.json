@@ -8403,6 +8403,38 @@
               ]
             }
           }
+        },
+        {
+          "name": "Download Private Report Export",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{adminUrl}}/v1/reports/exports/:jobId/download",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "reports",
+                "exports",
+                ":jobId",
+                "download"
+              ],
+              "variable": [
+                {
+                  "key": "jobId",
+                  "value": "{{$guid}}"
+                }
+              ]
+            },
+            "description": "Authenticated private JSON attachment. Uses the same guard and vendor workspace as export creation; unavailable after 24 hours. Never follow a storage URL."
+          }
         }
       ],
       "description": "Platform-wide commerce report snapshots. The admin surface passes no tenant/vendor scope, so every\nreport aggregates all tenants.\n\nGuard admin-api. Permissions: reports.show (run), reports.export (queue export); export-status is\nauth-only (no separate permission key).\n\nRegistered {type} values (ReportsServiceProvider generators): revenue, orders, inventory,\ncoupons, payments, shipping, products, users, refunds, profit. Admin snapshots pass\ntenant_id = NULL and aggregate across every tenant.\n\nAdded 2026-09-04: refunds + profit; revenue now nets refunds. Payload shapes (money = bcmath\nstrings; full definitions in documentation/modules/reports.md):\n- revenue: {paid_total, refunded_total, net_revenue, payment_count} — paid_total is\n  SUM(payments.amount) captured in range, refunded_total is succeeded refunds SETTLED in\n  range, net_revenue = paid_total - refunded_total. products rows also gain `refunded`.\n- refunds: {refund_count, by_status{pending|manual_pending|succeeded|failed},\n  by_destination{original_payment|wallet}, refunded_total, pending_total,\n  credit_note_count, credit_note_total} — population is refunds CREATED in range;\n  refunded_total is measured on settlement so it reconciles with revenue/profit.\n- profit: {gross_sales, refunds, net_sales, discounts, tax_collected, shipping_collected,\n  commission_earned, commission_reversed, commission_adjustments, net_commission,\n  vendor_payable, platform_profit, first_party_sales, tenant_profit, order_count,\n  refund_count} — gross_sales keys on orders.paid_at with payment_status in\n  paid|partial_refund|refunded; net_commission = commission_earned + commission_adjustments;\n  vendor_payable = net_sales - net_commission; tenant_profit = net_commission +\n  first_party_sales (vendor-less catalog lines).\n\nperiod = granularity: daily | weekly | monthly (default daily; anything else is 422). from/to:\nYYYY-MM-DD dates (default from = today, to = from; from > to is 422).\n\nA run returns the stored EXACT snapshot for that (type, granularity, window) — there is no match\nit responds {available: false, reason: \"not_yet_available\"} instead of computing live. Export\nenqueues ExportReportJob on the `exports` queue and returns {job_id}; poll exports/{jobId} —\nstatus is cached for 24h, and an unknown jobId or another actor's job is a 404."

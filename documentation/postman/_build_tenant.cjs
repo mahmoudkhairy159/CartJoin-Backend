@@ -1042,7 +1042,8 @@ const collection = {
       item('Run Profit Report', req('GET', 'reports/:type', { v: { type: 'profit' }, query: [['period', 'monthly', true], ['from', '2026-07-01', true], ['to', '2026-07-31', true]] })),
       item('Run Refunds Report', req('GET', 'reports/:type', { v: { type: 'refunds' }, query: [['period', 'monthly', true], ['from', '2026-07-01', true], ['to', '2026-07-31', true]] })),
       item('Export Report', req('POST', 'reports/:type/export', { v: { type: 'revenue' }, body: { period: 'monthly', from: '2026-07-01', to: '2026-07-31' } })),
-      item('Export Job Status', req('GET', 'reports/exports/:jobId', { v: { jobId: '{{$guid}}' } }))
+      item('Export Job Status', req('GET', 'reports/exports/:jobId', { v: { jobId: '{{$guid}}' } })),
+      item('Download Private Report Export', req('GET', 'reports/exports/:jobId/download', { v: { jobId: '{{$guid}}' } }))
     ], [
       'Snapshot-based commerce reporting for the authenticated tenant (Modules/Reports).',
       'Guard tenant-api. Permissions: reports.show (run), reports.export (export). The status',
