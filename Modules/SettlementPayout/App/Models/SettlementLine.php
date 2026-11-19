@@ -49,6 +49,13 @@ class SettlementLine extends Model
         'metadata' => 'array',
     ];
 
+    protected static function booted(): void
+    {
+        self::creating(fn (self $line) => $line->guardMutable());
+        self::updating(fn (self $line) => $line->guardMutable());
+        self::deleting(fn (self $line) => $line->guardMutable());
+    }
+
     public function modelFilter(): string
     {
         return $this->provideFilter(SettlementLineFilter::class);
@@ -87,7 +94,20 @@ class SettlementLine extends Model
      */
     public function guardMutable(): void
     {
-        if ($this->settlement && $this->settlement->linesAreImmutable()) {
+        // Re-read the original parent rather than a cached relation: a line
+        // loaded while generating must still become immutable at close, and
+        // reparenting cannot bypass the original statement's protection.
+        $tenantId = $this->exists ? $this->getRawOriginal('tenant_id') : $this->tenant_id;
+        $parentId = $this->exists ? $this->getRawOriginal('settlement_id') : $this->settlement_id;
+        $parent = Settlement::query()->where('tenant_id', $tenantId)->whereKey($parentId)->first();
+        abort_if($parent === null, 404);
+        if ($parent->linesAreImmutable()) {
+            throw new ImmutableSettlementLineException($this);
+        }
+        $target = $this->exists && $this->isDirty('settlement_id')
+            ? Settlement::query()->where('tenant_id', $this->tenant_id)->whereKey($this->settlement_id)->first() : null;
+        abort_if($this->exists && $this->isDirty('settlement_id') && $target === null, 404);
+        if ($target?->linesAreImmutable()) {
             throw new ImmutableSettlementLineException($this);
         }
     }

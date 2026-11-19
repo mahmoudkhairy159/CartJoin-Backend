@@ -12,6 +12,7 @@ use Illuminate\Validation\ValidationException;
 use Modules\Settings\App\Contracts\FeaturePolicyServiceInterface;
 use Modules\Settings\App\Contracts\TenantSettingServiceInterface;
 use Modules\Subscription\App\Contracts\BillingPaymentAdapterInterface;
+use Modules\Subscription\App\Contracts\MerchantBillingLifecycleWriteInterface;
 use Modules\Subscription\App\Contracts\SubscriptionServiceInterface;
 use Modules\Subscription\App\Enums\BillingCycle;
 use Modules\Subscription\App\Enums\BillingInvoiceStatus;
@@ -32,7 +33,7 @@ final readonly class SubscriptionService implements SubscriptionServiceInterface
 
     private const string INVOICE_SUPERSEDED = 'invoice_superseded';
 
-    public function __construct(private SubscriptionRepository $repository, private CommercePolicyInterface $commerce, private BillingPaymentAdapterInterface $payment) {}
+    public function __construct(private SubscriptionRepository $repository, private CommercePolicyInterface $commerce, private BillingPaymentAdapterInterface $payment, private MerchantBillingLifecycleWriteInterface $lifecycle) {}
 
     public function plans(bool $public = false, array $filters = [])
     {
@@ -116,6 +117,8 @@ final readonly class SubscriptionService implements SubscriptionServiceInterface
                 'trial_started' => $days > 0, 'trial_ends_at' => $subscription->trial_ends_at?->toIso8601String(),
                 'period_end' => $ends->toIso8601String(),
             ]);
+
+            $this->lifecycle->enrolled($subscription);
 
             return $subscription->load('plan.translations');
         });
@@ -284,11 +287,13 @@ final readonly class SubscriptionService implements SubscriptionServiceInterface
             $subscription = $this->requireSubscription($tenantId);
             if (! $succeeded) {
                 $invoice->update(['status' => BillingInvoiceStatus::FAILED->value, 'failure_code' => 'test_declined']);
+                $this->lifecycle->paymentObserved($subscription, $invoice, false, true, $eventId);
                 $this->repository->audit($tenantId, 'test_payment_declined', ['invoice_id' => $invoiceId]);
 
                 return $invoice;
             }
             $invoice->update(['status' => BillingInvoiceStatus::PAID->value, 'paid_at' => now(), 'payment_reference' => 'test:'.$eventId, 'failure_code' => null]);
+            $this->lifecycle->paymentObserved($subscription, $invoice, true, true, $eventId);
             $this->applyPaidInvoice($subscription, $invoice);
             $this->repository->audit($tenantId, 'test_payment_paid', ['invoice_id' => $invoiceId, 'event_id' => $eventId]);
 
@@ -336,6 +341,7 @@ final readonly class SubscriptionService implements SubscriptionServiceInterface
             }
             if ($invoice->status !== BillingInvoiceStatus::VOID) {
                 $invoice->update(['status' => BillingInvoiceStatus::VOID->value]);
+                $this->lifecycle->invoiceVoided($this->requireSubscription($tenantId), $invoice);
                 $this->repository->audit($tenantId, 'invoice_voided', ['invoice_id' => $invoiceId, 'reason' => $reason]);
             }
 
@@ -366,6 +372,7 @@ final readonly class SubscriptionService implements SubscriptionServiceInterface
                 'period_starts_at' => $start, 'period_ends_at' => $end, 'grace_ends_at' => null,
                 'paid_grace_ends_at' => $end->copy()->addDays((int) $plan->grace_days), 'exception_code' => null, 'exception_invoice_id' => null,
                 'cancel_at_period_end' => false, 'cancelled_at' => null, 'terms_revision' => $subscription->terms_revision + 1]);
+            $this->lifecycle->termApplied($subscription, $invoice, ! $before['new_sales_allowed'] && $tenantActive);
             $details = ['subscription_id' => $subscription->id, 'invoice_id' => $invoice->id, 'plan_id' => $plan->id, 'period_end' => $end->toIso8601String()];
             if ($previousPlanId !== (int) $plan->id || ($invoice->request_snapshot['kind'] ?? null) === 'activation') {
                 $this->repository->audit($tenantId, 'plan_applied', $details);
@@ -377,6 +384,7 @@ final readonly class SubscriptionService implements SubscriptionServiceInterface
             // Captured funds remain recorded even when provisioning is blocked.
             $alreadyRecorded = $subscription->exception_code === 'paid_unprovisioned' && (int) $subscription->exception_invoice_id === (int) $invoice->id;
             $subscription->update(['exception_code' => 'paid_unprovisioned', 'exception_invoice_id' => $invoice->id]);
+            $this->lifecycle->provisioningBlocked($subscription, $invoice);
             if (! $alreadyRecorded) {
                 $this->repository->audit($tenantId, 'paid_unprovisioned', [
                     'invoice_id' => $invoice->id, 'plan_id' => $invoice->plan_id,
@@ -398,6 +406,7 @@ final readonly class SubscriptionService implements SubscriptionServiceInterface
                 return $subscription;
             }
             $subscription->update(['cancel_at_period_end' => $cancel, 'terms_revision' => $subscription->terms_revision + 1]);
+            $this->lifecycle->cancellationIntent($subscription, $cancel);
             $this->repository->audit($tenantId, $cancel ? 'cancellation_scheduled' : 'cancellation_revoked', []);
 
             return $subscription;
@@ -534,6 +543,7 @@ final readonly class SubscriptionService implements SubscriptionServiceInterface
             }
 
             $invoice->update(['status' => BillingInvoiceStatus::VOID->value, 'failure_code' => $reason]);
+            $this->lifecycle->invoiceVoided($subscription, $invoice);
             $this->repository->audit($tenantId, 'invoice_voided', [
                 'invoice_id' => $invoice->id, 'subscription_id' => $subscription->id, 'reason' => $reason,
                 'period_end' => $invoice->period_ends_at->toIso8601String(), 'replacement_quote_id' => $replacementQuote,
@@ -727,6 +737,7 @@ final readonly class SubscriptionService implements SubscriptionServiceInterface
             'currency_code' => $snapshot['currency_code'], 'subtotal' => $snapshot['subtotal'], 'tax_total' => $snapshot['tax_total'], 'total' => $snapshot['total'],
             'status' => BillingInvoiceStatus::PENDING->value, 'is_test' => $plan->is_test,
             'period_starts_at' => $snapshot['period_start'], 'period_ends_at' => $snapshot['period_end'], 'due_at' => now()]);
+        $this->lifecycle->invoiceIssued($subscription, $invoice);
         if (bccomp($invoice->total, '0.00', 2) === 0) {
             $invoice->update(['status' => BillingInvoiceStatus::PAID->value, 'paid_at' => now(), 'payment_reference' => 'no-charge:'.$invoice->id]);
             $this->applyPaidInvoice($subscription, $invoice);

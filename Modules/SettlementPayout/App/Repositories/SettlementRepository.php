@@ -4,7 +4,10 @@ declare(strict_types=1);
 
 namespace Modules\SettlementPayout\App\Repositories;
 
+use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\LazyCollection;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
 use Modules\SettlementPayout\App\Contracts\SettlementRepositoryInterface;
 use Modules\SettlementPayout\App\Enums\SettlementStatus;
@@ -13,6 +16,24 @@ use Modules\Vendor\App\Models\TenantVendor;
 
 class SettlementRepository extends CustomBaseRepository implements SettlementRepositoryInterface
 {
+    public function lockTenant(int $tenantId): void
+    {
+        abort_unless(DB::table('tenants')->where('id', $tenantId)->lockForUpdate()->first(), 404);
+    }
+
+    public function pendingCarries(int $tenantId, int $vendorId, int $currencyId, string $before): LazyCollection
+    {
+        return Settlement::query()->where('tenant_id', $tenantId)->where('vendor_id', $vendorId)
+            ->where('currency_id', $currencyId)->where('status', SettlementStatus::CLOSED->value)
+            ->where('carry_forward_amount', '!=', '0.00')
+            ->where('period_end', '<=', CarbonImmutable::parse($before, 'UTC')->utc()->format('Y-m-d H:i:s'))
+            ->whereDoesntHave('payouts')
+            ->whereNotExists(fn ($q) => $q->selectRaw('1')->from('settlement_lines as carried')
+                ->whereColumn('carried.tenant_id', 'settlements.tenant_id')
+                ->whereColumn('carried.source_id', 'settlements.id')->where('carried.source_type', 'carry_forward'))
+            ->lockForUpdate()->lazyById(200);
+    }
+
     /** Central admin read; authorization is enforced by the admin controller. */
     public function findForAdmin(int $id, array $with = []): ?Settlement
     {
@@ -96,8 +117,8 @@ class SettlementRepository extends CustomBaseRepository implements SettlementRep
         $query = Settlement::where('tenant_id', $tenantId)
             ->where('vendor_id', $vendorId)
             ->where('currency_id', $currencyId)
-            ->where('period_start', '<', $periodEnd)
-            ->where('period_end', '>', $periodStart);
+            ->where('period_start', '<', CarbonImmutable::parse($periodEnd, 'UTC')->utc()->format('Y-m-d H:i:s'))
+            ->where('period_end', '>', CarbonImmutable::parse($periodStart, 'UTC')->utc()->format('Y-m-d H:i:s'));
 
         if ($excludeId !== null) {
             $query->where('id', '!=', $excludeId);

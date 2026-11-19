@@ -6,18 +6,28 @@ namespace Modules\Vendor\App\Providers;
 
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Support\Facades\Blade;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\ServiceProvider;
+use Modules\Tenant\App\Events\MerchantScopeDeleted;
+use Modules\Tenant\App\Events\MerchantScopeDeleting;
 use Modules\Vendor\App\Console\Commands\PruneVendorExportJobsCommand;
+use Modules\Vendor\App\Contracts\MerchantWorkspaceLifecycleReadInterface;
+use Modules\Vendor\App\Contracts\MerchantWorkspaceLifecycleRepositoryInterface;
 use Modules\Vendor\App\Contracts\TenantVendorServiceInterface;
 use Modules\Vendor\App\Contracts\VendorAddressServiceInterface;
 use Modules\Vendor\App\Contracts\VendorDocumentServiceInterface;
 use Modules\Vendor\App\Contracts\VendorPayoutAccountServiceInterface;
 use Modules\Vendor\App\Contracts\VendorServiceInterface;
+use Modules\Vendor\App\Models\TenantVendor;
+use Modules\Vendor\App\Observers\MerchantWorkspaceLifecycleObserver;
+use Modules\Vendor\App\Repositories\MerchantWorkspaceLifecycleRepository;
+use Modules\Vendor\App\Services\MerchantWorkspaceLifecycleService;
 use Modules\Vendor\App\Services\TenantVendorService;
 use Modules\Vendor\App\Services\VendorAddressService;
 use Modules\Vendor\App\Services\VendorDocumentService;
 use Modules\Vendor\App\Services\VendorPayoutAccountService;
 use Modules\Vendor\App\Services\VendorService;
+use Modules\Vendor\App\Support\MerchantWorkspaceDeletionBuffer;
 use Nwidart\Modules\Traits\PathNamespace;
 use RecursiveDirectoryIterator;
 use RecursiveIteratorIterator;
@@ -56,6 +66,9 @@ class VendorServiceProvider extends ServiceProvider
 
     protected function registerServices(): void
     {
+        $this->app->scoped(MerchantWorkspaceDeletionBuffer::class);
+        $this->app->bind(MerchantWorkspaceLifecycleRepositoryInterface::class, MerchantWorkspaceLifecycleRepository::class);
+        $this->app->bind(MerchantWorkspaceLifecycleReadInterface::class, MerchantWorkspaceLifecycleService::class);
         $this->app->bind(VendorServiceInterface::class, VendorService::class);
         $this->app->bind(TenantVendorServiceInterface::class, TenantVendorService::class);
         $this->app->bind(VendorAddressServiceInterface::class, VendorAddressService::class);
@@ -65,7 +78,13 @@ class VendorServiceProvider extends ServiceProvider
 
     protected function registerObservers(): void
     {
-        // Vendor observers (none yet).
+        TenantVendor::observe(MerchantWorkspaceLifecycleObserver::class);
+        Event::listen(MerchantScopeDeleting::class,
+            fn ($event) => app(MerchantWorkspaceLifecycleRepositoryInterface::class)
+                ->deletingTenant($event->tenantId, $event->observedAt));
+        Event::listen(MerchantScopeDeleted::class,
+            fn ($event) => app(MerchantWorkspaceLifecycleRepositoryInterface::class)
+                ->deletedTenant($event->tenantId, $event->observedAt));
     }
 
     /**

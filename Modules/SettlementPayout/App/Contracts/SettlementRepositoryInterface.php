@@ -4,10 +4,15 @@ declare(strict_types=1);
 
 namespace Modules\SettlementPayout\App\Contracts;
 
+use Illuminate\Support\LazyCollection;
 use Modules\SettlementPayout\App\Models\Settlement;
 
 interface SettlementRepositoryInterface
 {
+    public function lockTenant(int $tenantId): void;
+
+    public function pendingCarries(int $tenantId, int $vendorId, int $currencyId, string $before): LazyCollection;
+
     public function findScoped(int $tenantId, int $id, array $with = []): ?Settlement;
 
     public function findScopedForVendor(int $tenantId, int $vendorId, int $id, array $with = []): ?Settlement;

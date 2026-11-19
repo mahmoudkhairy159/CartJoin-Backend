@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 return [
     'name' => 'Vendor',
+    'merchant_lifecycle_source_is_test' => false,
 
     // PERF-001: named queues for export/import-preview jobs (never the default queue).
     'queues' => [

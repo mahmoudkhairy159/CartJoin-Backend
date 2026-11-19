@@ -11,6 +11,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Modules\Settings\App\Contracts\TenantSettingServiceInterface;
+use Modules\Subscription\App\Contracts\MerchantApplicationLifecycleRepositoryInterface;
 use Modules\Subscription\App\Contracts\MerchantOnboardingServiceInterface;
 use Modules\Subscription\App\Contracts\SubscriptionServiceInterface;
 use Modules\Subscription\App\Enums\ApplicationStatus;
@@ -18,6 +19,7 @@ use Modules\Subscription\App\Exceptions\OfferUnavailableException;
 use Modules\Subscription\App\Models\MerchantApplication;
 use Modules\Subscription\App\Repositories\MerchantApplicationRepository;
 use Modules\Subscription\App\Repositories\SubscriptionRepository;
+use Modules\Tenant\App\Contracts\MerchantLifecycleWriteInterface;
 use Modules\Tenant\App\Contracts\TenantServiceInterface;
 use Modules\Tenant\App\Enums\CommerceMode;
 use Modules\TenantAdmin\App\Contracts\TenantAdminServiceInterface;
@@ -47,12 +49,15 @@ final readonly class MerchantOnboardingService implements MerchantOnboardingServ
                     $this->assertApplicationOffer($data['plan_id'], (int) $data['requested_mode']);
                 }
 
-                return $this->repository->createApplication([
+                $application = $this->repository->createApplication([
                     ...$data,
                     'requested_offer' => ['plan_id' => $data['plan_id']],
                     'reference' => (string) Str::uuid(),
                     'status' => ApplicationStatus::SUBMITTED->value,
                 ]);
+                app(MerchantApplicationLifecycleRepositoryInterface::class)->submitted($application);
+
+                return $application;
             }, 3);
         } catch (OfferUnavailableException|UniqueConstraintViolationException $error) {
             // A concurrent submission may commit while this request is checking the offer or inserting.
@@ -125,6 +130,9 @@ final readonly class MerchantOnboardingService implements MerchantOnboardingServ
             app(TenantSettingServiceInterface::class)->update((int) $tenant->id, ['vendor_marketplace_enabled' => $application->requested_mode === CommerceMode::MARKETPLACE->value]);
             $application->update(['status' => ApplicationStatus::PROVISIONED->value, 'tenant_id' => $tenant->id, 'plan_id' => $planId, 'requested_offer' => $requestedOffer,
                 'reviewer_id' => $reviewerId, 'review_notes' => $notes, 'reviewed_at' => now()]);
+            app(MerchantApplicationLifecycleRepositoryInterface::class)->provisioned($application);
+            app(MerchantLifecycleWriteInterface::class)
+                ->provisioned((int) $tenant->id, (int) $application->id, (int) $application->requested_mode);
             $this->subscriptions->audit((int) $tenant->id, 'merchant_provisioned', [
                 'application_reference' => $application->reference,
                 'reviewer_id' => $reviewerId,
@@ -144,6 +152,7 @@ final readonly class MerchantOnboardingService implements MerchantOnboardingServ
                 throw ValidationException::withMessages(['application' => 'A provisioned store must use the servicing lifecycle.']);
             }
             $application->update(['status' => ApplicationStatus::REJECTED->value, 'reviewer_id' => $reviewerId, 'review_notes' => $notes, 'reviewed_at' => now()]);
+            app(MerchantApplicationLifecycleRepositoryInterface::class)->rejected($application);
 
             return $application;
         });

@@ -10,11 +10,7 @@ class DuplicateSettlementPeriodException extends SettlementPayoutException
 
     public static function forWindow(string $start, string $end): self
     {
-        return new self(sprintf(
-            'A settlement already exists for the period [%s, %s) for this tenant/vendor/currency.',
-            $start,
-            $end,
-        ));
+        return new self(__('settlementpayout::app.errors.overlapping-period', ['start' => $start, 'end' => $end]));
     }
 
     protected function statusCode(): int

@@ -755,3 +755,8 @@ shipping states and integer status codes are recognized. Second-precision physic
 sources use a conservatively floored exclusive boundary, consistently on MySQL and
 SQLite. Current editable order status is not physical test proof. Customer cohorts
 and the in-progress shopping funnel consume this module-owned authority.
+
+
+### Retained merchant commerce source
+
+The internal merchant lifecycle reader uses immutable full-funding and whole-order physical evidence, with explicit rollout/precision coverage. See [merchant lifecycle commerce source](merchant-lifecycle-commerce-source.md) for producer boundaries, tenant/vendor ownership, test exclusions, and the separate funded-activity completeness contract.

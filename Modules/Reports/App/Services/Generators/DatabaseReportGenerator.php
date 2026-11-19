@@ -4,12 +4,14 @@ declare(strict_types=1);
 
 namespace Modules\Reports\App\Services\Generators;
 
-use Modules\Order\App\Enums\PaymentStatusCode;
-use Modules\Order\App\Enums\OrderStatusCode;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
+use Modules\Commission\App\Enums\CommissionAdjustmentType;
 use Modules\Commission\App\Enums\CommissionStatus;
+use Modules\Order\App\Enums\OrderStatusCode;
+use Modules\Order\App\Enums\PaymentStatusCode;
 use Modules\Refund\App\Enums\RefundDestination;
 use Modules\Refund\App\Enums\RefundStatus;
 use Modules\Reports\App\Contracts\ReportGeneratorInterface;
@@ -290,34 +292,81 @@ class DatabaseReportGenerator implements ReportGeneratorInterface
             ->selectRaw('COALESCE(SUM(r.amount), 0) AS refunds, COUNT(r.id) AS refund_count')
             ->first();
 
+        $hasAvailability = Schema::hasColumn('order_item_commissions', 'available_at');
+        // AVAILABLE/SETTLED are compatible retained ledger states. A reversal
+        // can precede funding, so REVERSED alone is never evidence of earned fees.
+        $eligible = static function (Builder $query, string $alias) use ($hasAvailability): void {
+            $query->where(function (Builder $states) use ($alias, $hasAvailability): void {
+                $states->whereIn($alias.'.status', [CommissionStatus::AVAILABLE->value, CommissionStatus::SETTLED->value])
+                    ->orWhere(function (Builder $reversed) use ($alias, $hasAvailability): void {
+                        $reversed->where($alias.'.status', CommissionStatus::REVERSED->value)
+                            ->where(function (Builder $proof) use ($alias, $hasAvailability): void {
+                                $proof->whereNotNull($alias.'.settled_at');
+                                if ($hasAvailability) {
+                                    $proof->orWhereNotNull($alias.'.available_at');
+                                }
+                            });
+                    });
+            });
+        };
         $commissions = DB::table('order_item_commissions as oic');
-        $this->inRange($commissions, 'oic.created_at', $start, $end);
+        $this->inRangeRaw($commissions, $hasAvailability ? 'COALESCE(oic.available_at, oic.created_at)' : 'oic.created_at', $start, $end);
         $this->scopeTenant($commissions, 'oic.tenant_id', $tenantId);
         if ($vendorId !== null) {
             $commissions->where('oic.vendor_id', $vendorId);
         }
-        $commissionRow = $commissions
-            ->selectRaw(
-                'COALESCE(SUM(CASE WHEN oic.status IN (?, ?) THEN oic.commission_amount ELSE 0 END), 0) AS earned, COALESCE(SUM(CASE WHEN oic.status = ? THEN oic.commission_amount ELSE 0 END), 0) AS reversed',
-                [CommissionStatus::AVAILABLE->value, CommissionStatus::SETTLED->value, CommissionStatus::REVERSED->value],
-            )
-            ->first();
+        $eligible($commissions, 'oic');
+        $commissionRow = $commissions->selectRaw(
+            'COALESCE(SUM(oic.commission_amount), 0) AS earned, COALESCE(SUM(CASE WHEN oic.status = ? THEN oic.commission_amount ELSE 0 END), 0) AS reversed',
+            [CommissionStatus::REVERSED->value],
+        )->first();
 
-        $adjustments = DB::table('commission_adjustments as ca');
-        $this->inRange($adjustments, 'ca.created_at', $start, $end);
+        $adjustments = DB::table('commission_adjustments as ca')
+            ->join('order_item_commissions as original', function ($join): void {
+                foreach (['id' => 'order_item_commission_id', 'tenant_id' => 'tenant_id', 'vendor_id' => 'vendor_id',
+                    'currency_id' => 'currency_id', 'order_id' => 'order_id', 'order_item_id' => 'order_item_id'] as $original => $adjustment) {
+                    $join->on('original.'.$original, '=', 'ca.'.$adjustment);
+                }
+            })
+            ->whereIn('ca.type', [CommissionAdjustmentType::REFUND->value, CommissionAdjustmentType::RETURN->value])
+            ->where('ca.amount', '<', 0)
+            ->whereExists(function (Builder $refund): void {
+                $refund->selectRaw('1')->from('refunds as fee_refund')
+                    ->whereColumn('fee_refund.id', 'ca.refund_id')->whereColumn('fee_refund.tenant_id', 'ca.tenant_id')
+                    ->whereColumn('fee_refund.order_id', 'ca.order_id')->whereColumn('fee_refund.currency_id', 'ca.currency_id')
+                    ->where('fee_refund.status', RefundStatus::SUCCEEDED->value);
+            });
+        $eligible($adjustments, 'original');
+        // A fee reversal recorded before funding is recognized with the fee,
+        // never in a closed earlier window where the original was not yet earned.
+        $reversalDate = $hasAvailability
+            ? 'CASE WHEN original.available_at IS NOT NULL AND original.available_at > ca.created_at THEN original.available_at ELSE ca.created_at END'
+            : 'ca.created_at';
+        $this->inRangeRaw($adjustments, $reversalDate, $start, $end);
         $this->scopeTenant($adjustments, 'ca.tenant_id', $tenantId);
         if ($vendorId !== null) {
             $adjustments->where('ca.vendor_id', $vendorId);
         }
         $adjustmentTotal = $this->money($adjustments->selectRaw('COALESCE(SUM(ca.amount), 0) AS total')->value('total'));
 
+        $manual = DB::table('commission_adjustments as ca')
+            ->whereIn('ca.type', [CommissionAdjustmentType::CORRECTION->value, CommissionAdjustmentType::GOODWILL->value, CommissionAdjustmentType::MANUAL->value]);
+        $this->inRange($manual, 'ca.created_at', $start, $end);
+        $this->scopeTenant($manual, 'ca.tenant_id', $tenantId);
+        if ($vendorId !== null) {
+            $manual->where('ca.vendor_id', $vendorId);
+        }
+        $manualRow = $manual->selectRaw('COALESCE(SUM(ca.amount), 0) AS total, COUNT(ca.id) AS adjustment_count')->first();
+        $manualTotal = $this->money($manualRow?->total);
+        $manualCount = (int) ($manualRow?->adjustment_count ?? 0);
+
         $grossSales = $this->money($orderRow?->gross_sales);
         $refunds = $this->money($refundRow?->refunds);
         $netSales = bcsub($grossSales, $refunds, 2);
         $commissionEarned = $this->money($commissionRow?->earned);
         $commissionReversed = $this->money($commissionRow?->reversed);
-        // Mirrors CommissionSettlementQuery: net = SUM(commission) + SUM(adjustments);
-        // reversed rows never enter "earned" and are only reported alongside.
+        // Original eligible fees plus their automatic negative reversals exactly once.
+        // Signed manual vendor balance effects are not platform fees or profit.
         $netCommission = bcadd($commissionEarned, $adjustmentTotal, 2);
         $orderCount = (int) ($orderRow?->order_count ?? 0);
         $refundCount = (int) ($refundRow?->refund_count ?? 0);
@@ -329,6 +378,8 @@ class DatabaseReportGenerator implements ReportGeneratorInterface
                 'net_sales' => $netSales,
                 'commission_charged' => $netCommission,
                 'vendor_earnings' => bcsub($netSales, $netCommission, 2),
+                'manual_vendor_adjustments' => $manualTotal,
+                'manual_vendor_adjustment_count' => $manualCount,
                 'order_count' => $orderCount,
                 'refund_count' => $refundCount,
             ];
@@ -354,6 +405,8 @@ class DatabaseReportGenerator implements ReportGeneratorInterface
             'commission_earned' => $commissionEarned,
             'commission_reversed' => $commissionReversed,
             'commission_adjustments' => $adjustmentTotal,
+            'manual_vendor_adjustments' => $manualTotal,
+            'manual_vendor_adjustment_count' => $manualCount,
             'net_commission' => $netCommission,
             'vendor_payable' => bcsub($netSales, $netCommission, 2),
             'platform_profit' => $netCommission,

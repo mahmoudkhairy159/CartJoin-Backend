@@ -37,6 +37,8 @@ interface CommissionServiceInterface
 
     public function recordAdjustment(CommissionAdjustmentData $data): CommissionAdjustment;
 
+    public function feeSummary(OrderItemCommission $commission): array;
+
     /**
      * @return array<string, mixed>
      */
@@ -45,15 +47,12 @@ interface CommissionServiceInterface
     public function markSettled(int $tenantId, int $vendorId, int $currencyId, string $from, string $to): int;
 
     /**
-     * Enumerate the eligible commission + adjustment source rows for a
-     * settlement window, as a stable sanitized shape consumed by downstream
-     * settlement modules. Each entry is:
-     *   { id: int, kind: 'commission'|'adjustment', amount: string, effective_at: string }
+     * Vendor-payable effects: sale(+gross), commission(-fee), refund(-gross),
+     * commission_reversal(+reversed fee), manual_adjustment(existing signed value).
+     * Distinct stable keys are defined by kind+id; every source retains its original order reference.
+     * Pending/unfunded snapshots are excluded. Caller owns exactly-once statement line acceptance.
      *
-     * Only unsettled (pending/available) commissions are included; settled
-     * rows are excluded so a window cannot be settled twice.
-     *
-     * @return list<array{id: int, kind: string, amount: string, effective_at: string}>
+     * @return list<array{id:int,kind:string,amount:string,effective_at:string,order_id:?int}>
      */
     public function settlementSources(int $tenantId, int $vendorId, int $currencyId, string $from, string $to): array;
 }

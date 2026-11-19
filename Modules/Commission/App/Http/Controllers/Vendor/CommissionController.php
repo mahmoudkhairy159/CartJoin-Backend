@@ -10,6 +10,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controller;
 use Illuminate\Support\Facades\Auth;
+use Modules\Commission\App\Contracts\CommissionServiceInterface;
 use Modules\Commission\App\Http\Resources\Vendor\Commission\OrderItemCommissionCollection;
 use Modules\Commission\App\Http\Resources\Vendor\Commission\OrderItemCommissionResource;
 use Modules\Commission\App\Models\OrderItemCommission;
@@ -18,7 +19,7 @@ class CommissionController extends Controller
 {
     use ApiResponseTrait;
 
-    public function __construct()
+    public function __construct(private readonly CommissionServiceInterface $commissions)
     {
         Auth::setDefaultDriver('vendor-api');
         $this->middleware('auth:vendor-api');
@@ -53,6 +54,9 @@ class CommissionController extends Controller
             ->with(['adjustments', 'order', 'orderItem', 'currency'])
             ->orderByDesc('created_at')
             ->paginate((int) $request->get('per_page', 15));
+        foreach ($paginator as $row) {
+            $row->setAttribute('fee_summary', $this->commissions->feeSummary($row));
+        }
 
         return $this->successResponse(
             new OrderItemCommissionCollection($paginator),
@@ -75,6 +79,7 @@ class CommissionController extends Controller
         if (! $found) {
             abort(404, __('commission::app.commissions.not-found'));
         }
+        $found->setAttribute('fee_summary', $this->commissions->feeSummary($found));
 
         return $this->successResponse(
             new OrderItemCommissionResource($found),

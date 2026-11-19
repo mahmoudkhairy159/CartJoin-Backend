@@ -4,14 +4,19 @@ declare(strict_types=1);
 
 namespace Modules\SettlementPayout\App\Services;
 
+use Carbon\CarbonImmutable;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Modules\Commission\App\Contracts\CommissionServiceInterface;
+use Modules\SettlementPayout\App\Contracts\MerchantStatementReconciliationInterface;
 use Modules\SettlementPayout\App\Contracts\SettlementGenerationServiceInterface;
 use Modules\SettlementPayout\App\DTOs\SettlementGenerationData;
 use Modules\SettlementPayout\App\DTOs\SettlementGenerationResult;
+use Modules\SettlementPayout\App\DTOs\SettlementPeriod;
 use Modules\SettlementPayout\App\Enums\SettlementLineType;
 use Modules\SettlementPayout\App\Enums\SettlementStatus;
+use Modules\SettlementPayout\App\Exceptions\DuplicateSettlementPeriodException;
+use Modules\SettlementPayout\App\Exceptions\InvalidSettlementPeriodException;
 use Modules\SettlementPayout\App\Models\Settlement;
 use Modules\SettlementPayout\App\Models\SettlementLine;
 use Modules\SettlementPayout\App\Repositories\SettlementLineRepository;
@@ -35,19 +40,36 @@ class SettlementGenerationService implements SettlementGenerationServiceInterfac
         private readonly SettlementLineRepository $lines,
         private readonly TenantVendorSettlementSettingRepository $settings,
         private readonly CommissionServiceInterface $commission,
+        private readonly MerchantStatementReconciliationInterface $reconciliation,
     ) {}
 
     public function generate(SettlementGenerationData $data): SettlementGenerationResult
     {
-        // Fast-path check outside the lock so a routine repeat request (the
-        // common case) doesn't pay for a row lock at all.
+        try {
+            $start = CarbonImmutable::parse($data->period->start, 'UTC')->utc();
+            $end = CarbonImmutable::parse($data->period->end, 'UTC')->utc();
+        } catch (\Throwable) {
+            throw new InvalidSettlementPeriodException;
+        }
+        if (! $end->gt($start) || $start->microsecond !== 0 || $end->microsecond !== 0) {
+            throw new InvalidSettlementPeriodException;
+        }
+        $data = new SettlementGenerationData($data->tenantId, $data->vendorId, $data->currencyId,
+            new SettlementPeriod($start->toIso8601String(), $end->toIso8601String(), $data->period->timezone),
+            $data->scheduled);
+        // Existing historical statements remain idempotently retrievable;
+        // only a new close is subject to the elapsed-window constraint.
         $existing = $this->findExistingOrOverlap($data);
         if ($existing !== null) {
             return SettlementGenerationResult::existing($existing);
         }
+        if ($end->gt(CarbonImmutable::now('UTC'))) {
+            throw new InvalidSettlementPeriodException;
+        }
 
         try {
             return DB::transaction(function () use ($data): SettlementGenerationResult {
+                $this->settlements->lockTenant($data->tenantId);
                 // Serialize concurrent generate() calls for the same tenant-vendor
                 // relationship: lock the settings row (or the whole table if no
                 // settings row exists yet) so two racing requests for the same
@@ -87,21 +109,27 @@ class SettlementGenerationService implements SettlementGenerationServiceInterfac
         $existing = Settlement::where('tenant_id', $data->tenantId)
             ->where('vendor_id', $data->vendorId)
             ->where('currency_id', $data->currencyId)
-            ->where('period_start', $data->period->start)
-            ->where('period_end', $data->period->end)
+            ->where('period_start', CarbonImmutable::parse($data->period->start, 'UTC')->format('Y-m-d H:i:s'))
+            ->where('period_end', CarbonImmutable::parse($data->period->end, 'UTC')->format('Y-m-d H:i:s'))
             ->first();
         if ($existing !== null) {
             return $existing;
         }
 
         // Overlap rejection (REQ-058-002).
-        return $this->settlements->findOverlap(
+        $overlap = $this->settlements->findOverlap(
             $data->tenantId,
             $data->vendorId,
             $data->currencyId,
             $data->period->start,
             $data->period->end,
         );
+        if ($overlap !== null) {
+            throw DuplicateSettlementPeriodException::forWindow(
+                $data->period->start, $data->period->end);
+        }
+
+        return null;
     }
 
     private function isUniqueConstraintViolation(QueryException $e): bool
@@ -120,9 +148,7 @@ class SettlementGenerationService implements SettlementGenerationServiceInterfac
             ->exists();
 
         if (! $approved) {
-            throw new \InvalidArgumentException(
-                __('settlementpayout::app.errors.unapproved-relationship')
-            );
+            abort(404);
         }
     }
 
@@ -139,14 +165,13 @@ class SettlementGenerationService implements SettlementGenerationServiceInterfac
 
         // Carry-forward: a pending signed carry line from a prior negative/
         // below-minimum settlement for the same scope is included exactly once.
-        $carryLine = $this->lines->findCarryForwardForConsumption(
+        $carries = $this->settlements->pendingCarries(
             $data->tenantId,
             $data->vendorId,
             $data->currencyId,
+            $data->period->start,
         );
-        $carryAmount = $carryLine?->amount ?? null;
-
-        $hasActivity = ! empty($sources) || $carryLine !== null;
+        $hasActivity = ! empty($sources) || $carries->isNotEmpty();
 
         // Ad-hoc empty request returns a no-activity result (no statement).
         if (! $hasActivity && ! $data->scheduled) {
@@ -158,18 +183,20 @@ class SettlementGenerationService implements SettlementGenerationServiceInterfac
         $gross = '0.00';
         $commissionDeduction = '0.00';
         $hashLines = [];
+        $sourceManifest = [];
 
         foreach ($sources as $source) {
-            // Sign: commission source rows are vendor credits (positive);
-            // adjustments may be negative (clawbacks). The amount already
-            // carries the correct sign from Commission.
+            // Commission's v2 public source contract supplies signed vendor
+            // effects: gross sales are credits; fees and refunds are debits.
             $amount = SettlementMath::normalizeScale($source['amount']);
-            $lineType = $source['kind'] === 'adjustment'
-                ? SettlementLineType::MANUAL_ADJUSTMENT
-                : SettlementLineType::COMMISSION;
-            $key = $source['kind'] === 'adjustment'
-                ? SourceEventKeyBuilder::forAdjustment($data->tenantId, (int) $source['id'])
-                : SourceEventKeyBuilder::forCommission($data->tenantId, (int) $source['id']);
+            $lineType = match ($source['kind']) {
+                'sale' => SettlementLineType::SALE,
+                'commission', 'commission_reversal' => SettlementLineType::COMMISSION,
+                'refund' => SettlementLineType::REFUND,
+                'manual_adjustment' => SettlementLineType::MANUAL_ADJUSTMENT,
+                default => throw new \LogicException('Unsupported vendor settlement source kind.'),
+            };
+            $key = SourceEventKeyBuilder::forFinancialSource($data->tenantId, $source['kind'], (int) $source['id']);
 
             // Skip any source whose key already has a line (race safety).
             if ($this->lines->existsForSourceKey($data->tenantId, $key)) {
@@ -188,10 +215,15 @@ class SettlementGenerationService implements SettlementGenerationServiceInterfac
             );
 
             $net = SettlementMath::add($net, $amount);
-            $gross = SettlementMath::add($gross, $amount);
-            if ($source['kind'] === 'commission') {
-                $commissionDeduction = SettlementMath::add($commissionDeduction, $amount);
+            if ($source['kind'] === 'sale') {
+                $gross = SettlementMath::add($gross, $amount);
             }
+            if ($source['kind'] === 'commission') {
+                $commissionDeduction = SettlementMath::add($commissionDeduction, bcmul($amount, '-1', 2));
+            }
+            $sourceManifest[] = ['source_event_key' => $key, 'source_type' => $source['kind'],
+                'source_id' => (int) $source['id'], 'line_type' => $lineType->value, 'amount' => $amount,
+                'order_id' => $source['order_id'] ?? null];
             $hashLines[] = [
                 'source_event_key' => $key,
                 'line_type' => $lineType->value,
@@ -200,9 +232,9 @@ class SettlementGenerationService implements SettlementGenerationServiceInterfac
         }
 
         // Consume carry-forward once.
-        if ($carryLine !== null) {
-            $amount = SettlementMath::normalizeScale($carryLine->amount);
-            $key = SourceEventKeyBuilder::forCarryForward($data->tenantId, (int) $carryLine->settlement_id);
+        foreach ($carries as $carry) {
+            $amount = SettlementMath::normalizeScale($carry->carry_forward_amount);
+            $key = SourceEventKeyBuilder::forCarryForward($data->tenantId, (int) $carry->id);
             if (! $this->lines->existsForSourceKey($data->tenantId, $key)) {
                 $this->writeLine(
                     statement: $statement,
@@ -211,11 +243,13 @@ class SettlementGenerationService implements SettlementGenerationServiceInterfac
                     lineType: SettlementLineType::CARRY_FORWARD,
                     sourceEventKey: $key,
                     sourceKind: 'carry_forward',
-                    sourceId: (int) $carryLine->settlement_id,
-                    effectiveAt: (string) $carryLine->effective_at,
-                    originalLineId: $carryLine->id,
+                    sourceId: (int) $carry->id,
+                    effectiveAt: $carry->closed_at->toIso8601String(),
                 );
                 $net = SettlementMath::add($net, $amount);
+                $sourceManifest[] = ['source_event_key' => $key, 'source_type' => 'carry_forward',
+                    'source_id' => (int) $carry->id, 'line_type' => SettlementLineType::CARRY_FORWARD->value,
+                    'amount' => $amount, 'order_id' => null];
                 $hashLines[] = [
                     'source_event_key' => $key,
                     'line_type' => SettlementLineType::CARRY_FORWARD->value,
@@ -225,19 +259,14 @@ class SettlementGenerationService implements SettlementGenerationServiceInterfac
         }
 
         $hash = SourceEventKeyBuilder::calculationHash($hashLines);
-        $totals = $this->commission->settlementTotals(
-            $data->tenantId,
-            $data->vendorId,
-            $data->currencyId,
-            $data->period->start,
-            $data->period->end,
-        );
-
         $statement->gross_amount = $gross;
-        $statement->commission_amount = SettlementMath::normalizeScale((string) $totals['gross_commission']);
+        $statement->commission_amount = $commissionDeduction;
         $statement->net_amount = $net;
         $statement->calculation_hash = $hash;
         $statement->settings_snapshot = $this->snapshotSettings($data);
+        // The carried balance is part of the immutable financial header and
+        // must be decided before the first close, within this transaction.
+        $this->maybeRecordCarryForward($statement, $data);
         $statement->closed_at = now();
         $statement->status = SettlementStatus::CLOSED;
         $statement->save();
@@ -253,7 +282,7 @@ class SettlementGenerationService implements SettlementGenerationServiceInterfac
 
         // Below-minimum / negative balance: record a carry-forward for the
         // next settlement and create no payout (REQ-058-008).
-        $this->maybeRecordCarryForward($statement, $data);
+        $this->reconciliation->recordGenerated($statement, $sourceManifest);
 
         return $hasActivity
             ? SettlementGenerationResult::created($statement->fresh())
@@ -330,26 +359,8 @@ class SettlementGenerationService implements SettlementGenerationServiceInterfac
 
         $statement->carry_forward_amount = SettlementMath::normalizeScale($statement->net_amount);
         $statement->save();
-
-        $key = SourceEventKeyBuilder::forCarryForward($data->tenantId, (int) $statement->id);
-        if ($this->lines->existsForSourceKey($data->tenantId, $key)) {
-            return;
-        }
-
-        $carry = new SettlementLine([
-            'tenant_id' => $data->tenantId,
-            'vendor_id' => $data->vendorId,
-            'currency_id' => $data->currencyId,
-            'settlement_id' => $statement->id,
-            'amount' => SettlementMath::normalizeScale($statement->net_amount),
-            'line_type' => SettlementLineType::CARRY_FORWARD,
-            'source_event_key' => $key,
-            'effective_at' => now()->toIso8601String(),
-            'source_type' => 'carry_forward',
-            'source_id' => (int) $statement->id,
-            'description' => SettlementLineType::CARRY_FORWARD->label(),
-        ]);
-        $carry->save();
+        // The balance is not another financial effect on this statement. Its
+        // one incoming line is created only when a later period consumes it.
     }
 
     /**

@@ -10,15 +10,22 @@ use Illuminate\Support\ServiceProvider;
 use Modules\Tenant\App\Console\Commands\PruneTenantBranchExportJobsCommand;
 use Modules\Tenant\App\Console\Commands\PruneTenantExportJobsCommand;
 use Modules\Tenant\App\Contracts\CommercePolicyInterface;
+use Modules\Tenant\App\Contracts\MerchantLifecycleReadInterface;
+use Modules\Tenant\App\Contracts\MerchantLifecycleRepositoryInterface;
+use Modules\Tenant\App\Contracts\MerchantLifecycleWriteInterface;
 use Modules\Tenant\App\Contracts\TenantBranchServiceInterface;
 use Modules\Tenant\App\Contracts\TenantServiceInterface;
 use Modules\Tenant\App\Models\Tenant;
 use Modules\Tenant\App\Models\TenantSetting;
+use Modules\Tenant\App\Observers\MerchantLifecycleObserver;
 use Modules\Tenant\App\Observers\TenantObserver;
 use Modules\Tenant\App\Observers\TenantSettingObserver;
+use Modules\Tenant\App\Repositories\MerchantLifecycleRepository;
 use Modules\Tenant\App\Services\CommercePolicy;
+use Modules\Tenant\App\Services\MerchantLifecycleService;
 use Modules\Tenant\App\Services\TenantBranchService;
 use Modules\Tenant\App\Services\TenantService;
+use Modules\Tenant\App\Support\MerchantDeletionEvidenceBuffer;
 use Nwidart\Modules\Traits\PathNamespace;
 use RecursiveDirectoryIterator;
 use RecursiveIteratorIterator;
@@ -54,6 +61,10 @@ class TenantServiceProvider extends ServiceProvider
         $this->app->register(EventServiceProvider::class);
         $this->app->register(RouteServiceProvider::class);
         $this->app->bind(TenantServiceInterface::class, TenantService::class);
+        $this->app->bind(MerchantLifecycleRepositoryInterface::class, MerchantLifecycleRepository::class);
+        $this->app->bind(MerchantLifecycleReadInterface::class, MerchantLifecycleService::class);
+        $this->app->bind(MerchantLifecycleWriteInterface::class, MerchantLifecycleService::class);
+        $this->app->scoped(MerchantDeletionEvidenceBuffer::class);
         $this->app->bind(CommercePolicyInterface::class, CommercePolicy::class);
         $this->app->bind(TenantBranchServiceInterface::class, TenantBranchService::class);
 
@@ -63,6 +74,8 @@ class TenantServiceProvider extends ServiceProvider
     {
         Tenant::observe(TenantObserver::class);
         TenantSetting::observe(TenantSettingObserver::class);
+        Tenant::observe(MerchantLifecycleObserver::class);
+        TenantSetting::observe(MerchantLifecycleObserver::class);
     }
 
     /**

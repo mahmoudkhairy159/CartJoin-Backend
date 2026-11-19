@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Commission\App\Models;
 
+use App\Contracts\Tenancy\TenantContextInterface;
 use App\Models\Concerns\BelongsToCurrentTenant;
 use App\Models\Concerns\ImmutableTenantAssignment;
 use EloquentFilter\Filterable;
@@ -50,6 +51,9 @@ class OrderItemCommission extends Model
         'currency_id',
         'status',
         'settled_at',
+        'available_at',
+        'funding_occurred_at',
+        'funding_recorded_at',
     ];
 
     protected $casts = [
@@ -63,40 +67,59 @@ class OrderItemCommission extends Model
         'base_components' => 'array',
         'status' => CommissionStatus::class,
         'settled_at' => 'datetime',
+        'available_at' => 'immutable_datetime',
+        'funding_occurred_at' => 'immutable_datetime',
+        'funding_recorded_at' => 'immutable_datetime',
         'created_at' => 'datetime',
     ];
 
-    /**
-     * Columns settlement itself needs to write even on a settled row.
-     * Everything else ? the money/snapshot columns ? is frozen once settled.
-     */
-    private const SETTLEMENT_OWNED_COLUMNS = ['status', 'settled_at'];
-
-    protected static function booted(): void
+    /** Keep the persisted-state lock through the actual Eloquent write. */
+    public function save(array $options = []): bool
     {
-        // Enforce settled-row immutability at the model layer, not only via
-        // an opt-in helper nothing was calling. Any update touching a column
-        // other than status/settled_at on an already-settled row throws,
-        // per REQ-057-021.
-        static::updating(function (self $commission): void {
-            if (! $commission->isDirty()) {
-                return;
+        if (! $this->exists) {
+            return parent::save($options);
+        }
+
+        return $this->getConnection()->transaction(function () use ($options): bool {
+            $persisted = $this->lockedOriginal();
+            if ($this->isDirty() && $persisted->settlementIsFinal()) {
+                throw new SettledCommissionMutationException($this);
             }
 
-            $original = $commission->getOriginal('status');
-            $wasSettled = $original instanceof CommissionStatus
-                ? $original === CommissionStatus::SETTLED
-                : (int) $original === CommissionStatus::SETTLED->value;
-
-            if (! $wasSettled) {
-                return;
-            }
-
-            $mutatedColumns = array_diff(array_keys($commission->getDirty()), self::SETTLEMENT_OWNED_COLUMNS);
-            if ($mutatedColumns !== []) {
-                throw new SettledCommissionMutationException($commission);
-            }
+            return parent::save($options);
         });
+    }
+
+    public function delete()
+    {
+        if (! $this->exists) {
+            return parent::delete();
+        }
+
+        return $this->getConnection()->transaction(function () {
+            if ($this->lockedOriginal()->settlementIsFinal()) {
+                throw new SettledCommissionMutationException($this);
+            }
+
+            return parent::delete();
+        });
+    }
+
+    private function lockedOriginal(): self
+    {
+        $tenantId = (int) $this->getRawOriginal('tenant_id');
+        $contextId = app(TenantContextInterface::class)->id();
+        abort_unless($tenantId > 0 && ($contextId === null || $contextId === $tenantId), 404);
+        $persisted = $this->newQuery()->where('tenant_id', $tenantId)
+            ->whereKey($this->getRawOriginal($this->getKeyName()))->lockForUpdate()->first();
+        abort_if($persisted === null, 404);
+
+        return $persisted;
+    }
+
+    private function settlementIsFinal(): bool
+    {
+        return $this->status === CommissionStatus::SETTLED || $this->settled_at !== null;
     }
 
     public function modelFilter(): string
@@ -174,8 +197,10 @@ class OrderItemCommission extends Model
      */
     public function guardNotSettled(): void
     {
-        if ($this->isSettled()) {
-            throw new SettledCommissionMutationException($this);
-        }
+        $this->getConnection()->transaction(function (): void {
+            if ($this->lockedOriginal()->settlementIsFinal()) {
+                throw new SettledCommissionMutationException($this);
+            }
+        });
     }
 }

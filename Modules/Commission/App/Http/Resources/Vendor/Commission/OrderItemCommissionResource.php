@@ -54,8 +54,10 @@ class OrderItemCommissionResource extends JsonResource
             'status_label' => $this->status?->label(),
             'settled_at' => $this->settled_at,
             'created_at' => $this->created_at,
-            // Net commission after adjustments — computed at read time.
-            'net_after_adjustments' => (string) $this->whenLoaded('adjustments', fn () => bcadd((string) $this->commission_amount, (string) $this->adjustments->sum('amount'), 2)),
+            // Assessed fee after proven automatic reversals; signed vendor corrections are a separate unit.
+            'net_after_adjustments' => $this->fee_summary['net_after_adjustments'] ?? null,
+            'manual_vendor_adjustments' => $this->fee_summary['manual_vendor_adjustments'] ?? '0.00',
+            'fee_summary_complete' => $this->fee_summary['complete'] ?? false,
         ];
     }
 }

@@ -230,4 +230,17 @@ class CommissionReversalTest extends TestCase
         $handler = $this->app->make('commission.refund-clawback');
         $this->assertInstanceOf(RefundClawbackHandler::class, $handler);
     }
+
+    public function test_cumulative_full_monetary_refund_reverses_exact_remaining_fee_cent(): void
+    {
+        [$order, $item, $commission] = $this->captureCommission('100.00');
+        foreach (['33.33', '33.33', '33.34'] as $amount) {
+            $refund = $this->makeRefund($order, $item, $amount, '0.00', 0);
+            $this->reverseAction->execute($refund);
+        }
+        $sum = bcadd((string) CommissionAdjustment::where('order_item_commission_id', $commission->id)->sum('amount'), '0', 2);
+        $this->assertSame('-10.00', $sum);
+        $this->assertSame(CommissionStatus::REVERSED, $commission->fresh()->status);
+        $this->assertSame('3.34', bcsub('0', (string) CommissionAdjustment::where('order_item_commission_id', $commission->id)->orderByDesc('id')->value('amount'), 2));
+    }
 }

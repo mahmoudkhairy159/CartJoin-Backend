@@ -1,0 +1,21 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Modules\Refund\App\Contracts;
+
+interface SettledRefundLinesReadInterface
+{
+    /** @return list<array{id:int,refund_id:int,order_id:int,order_item_id:int,gross_amount:string,settled_at:string}> */
+    public function forVendor(int $tenantId, int $vendorId, int $currencyId, string $from, string $to): array;
+
+    /** Finite original refund/item references, at most 200; no mutable product ownership. */
+    public function forOriginalItems(int $tenantId, int $vendorId, int $currencyId, array $references): array;
+
+    public function forOrderItems(int $tenantId, int $vendorId, int $currencyId, array $orderItemIds): array;
+
+    public function succeededGrossForItem(int $tenantId, int $orderId, int $orderItemId, int $currencyId): string;
+
+    /** True only for actual succeeded matching original lines whose frozen owner is absent or differs from the expected vendor. */
+    public function hasUnprovenOwner(int $tenantId, int $vendorId, int $currencyId, array $orderItemIds, ?string $from = null, ?string $to = null): bool;
+}

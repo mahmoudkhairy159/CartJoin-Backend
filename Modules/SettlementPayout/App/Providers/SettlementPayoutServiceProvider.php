@@ -4,16 +4,23 @@ declare(strict_types=1);
 
 namespace Modules\SettlementPayout\App\Providers;
 
+use Illuminate\Console\Scheduling\Schedule;
+use Modules\SettlementPayout\App\Console\ReconcileMerchantStatements;
+use Modules\SettlementPayout\App\Contracts\MerchantLifecycleStatementReadInterface;
+use Modules\SettlementPayout\App\Contracts\MerchantStatementEvidenceRepositoryInterface;
+use Modules\SettlementPayout\App\Contracts\MerchantStatementReconciliationInterface;
 use Modules\SettlementPayout\App\Contracts\SettlementGenerationServiceInterface;
 use Modules\SettlementPayout\App\Contracts\SettlementLineRepositoryInterface;
 use Modules\SettlementPayout\App\Contracts\SettlementPayoutServiceInterface;
 use Modules\SettlementPayout\App\Contracts\SettlementRepositoryInterface;
 use Modules\SettlementPayout\App\Contracts\SettlementSettingServiceInterface;
+use Modules\SettlementPayout\App\Repositories\MerchantStatementEvidenceRepository;
 use Modules\SettlementPayout\App\Repositories\PayoutEventRepository;
 use Modules\SettlementPayout\App\Repositories\PayoutRepository;
 use Modules\SettlementPayout\App\Repositories\SettlementLineRepository;
 use Modules\SettlementPayout\App\Repositories\SettlementRepository;
 use Modules\SettlementPayout\App\Repositories\TenantVendorSettlementSettingRepository;
+use Modules\SettlementPayout\App\Services\MerchantStatementReconciliationService;
 use Modules\SettlementPayout\App\Services\SettlementGenerationService;
 use Modules\SettlementPayout\App\Services\SettlementPayoutService;
 use Modules\SettlementPayout\App\Services\SettlementPeriodResolver;
@@ -48,12 +55,27 @@ class SettlementPayoutServiceProvider extends ModuleServiceProvider
         $this->registerServices();
     }
 
+    public function boot(): void
+    {
+        parent::boot();
+        $this->commands([ReconcileMerchantStatements::class]);
+        $this->app->afterResolving(Schedule::class, static function ($schedule): void {
+            $schedule->command('settlements:reconcile-merchant-statements')->hourly()->withoutOverlapping();
+        });
+    }
+
     /**
      * Bind repository implementations and the public
      * service contracts that sibling/admin/tenant/vendor surfaces consume.
      */
     protected function registerServices(): void
     {
+        $this->app->bind(MerchantStatementEvidenceRepositoryInterface::class,
+            MerchantStatementEvidenceRepository::class);
+        $this->app->bind(MerchantStatementReconciliationInterface::class,
+            MerchantStatementReconciliationService::class);
+        $this->app->bind(MerchantLifecycleStatementReadInterface::class,
+            MerchantStatementReconciliationService::class);
         $this->app->bind(SettlementRepositoryInterface::class, SettlementRepository::class);
         $this->app->bind(SettlementLineRepositoryInterface::class, SettlementLineRepository::class);
 

@@ -1,5 +1,13 @@
 # Refund Module
 
+## Settled original-line read and fee replay (development, 19 November 2026)
+
+`SettledRefundLinesReadInterface` exposes succeeded own-original-line gross to Commission without requiring any fee adjustment to exist. Tenant, frozen vendor, order/item ownership and currency match before rows are returned; current product ownership is never a fallback. Gross is exact `amount + tax_amount`, including monetary-only quantity-zero adjustments. Pending/failed refunds and foreign vendor/currency lines do not become payable debits.
+
+Future online confirmations record `settled_at`. Older actual online successes with a null clock may use their retained first SUCCEEDED history timestamp; request creation time is not substituted. If neither authoritative clock exists, settlement generation fails closed for review. ISO windows normalize to UTC SQL with strict half-open boundaries. Finite original-item/refund references support exact scope validation and delayed first-recognition handling, without copying provider payloads or contacts.
+
+`RefundCommissionClawbackReplayInterface` replays actual succeeded original-line refunds before a newly funded Commission snapshot becomes payable. It calls the existing clawback port, never a payment/refund provider. Selection is bounded and paginated without a lifetime event cap; only validated selected items reach the handler. Replay failure prevents promotion; duplicate replay uses the existing refund/item uniqueness. Cash/tender state and refund status are not changed to create analytics. Cumulative succeeded monetary gross, not mutable caches or physical return counts, determines when the final remaining commission cent must be reversed.
+
 > **2026-11-18 paid-basis correction:** newly produced checkout orders carry `pricing_snapshot_version=2` and Refund consumes the Order-owned paid-item-basis port. Monetary item ceilings include the frozen tax and subtract allocated coupon/loyalty discounts; wallet/gift-card funding remains money. Explicit `lines.*.quantity=0` is a monetary-only adjustment and never records physical returned units. Positive quantities cap actual paid units; omitted quantities keep the existing default. Null/1 snapshots preserve the declared legacy `line_total` baseline without guessed historical backfill. Inconsistent canonical totals or incompatible loyalty/shipping allocations fail closed for review. See [versioned paid item basis](../planning/27-paid-item-basis.md).
 
 > **Project Context Note:** This project is a Laravel Modular Monolith Multitenancy E-commerce Marketplace using a Single Shared Database. Vendor admins have their own guard and can manage only their assigned vendor and tenant data. Vendors and vendor admins can belong to multiple tenants. All architecture, workflows, permissions, and module planning must respect these relationships and enforce strict tenant isolation.
@@ -719,3 +727,12 @@ open request per line).
 ## Tenancy Ownership (Feature 077)
 
 Refunds, events, and status history are immutable `T-FIN`; refund items are `P→T` through the refund.
+
+
+## Deferred commission clawback replay (development, 19 November 2026)
+
+`RefundCommissionClawbackReplayInterface::replayForOrderItems(tenantId, originalItemIds)` repairs succeeded refunds that preceded commission capture. It accepts at most 200 positive original item IDs per invocation and visits matching refunds in ID pages without a lifetime limit. Matching uses the refund's original order and tenant, its currency, and the original order-item vendor snapshot. Failed refunds, foreign tenants, currency mismatches and items from another order are excluded. The Commission handler receives only the validated selected original items; its existing per-refund/item idempotency prevents duplicate reversals.
+
+Replay never calls a refund provider, sends money or changes refund amount/status. It invokes the typed Commission clawback port inside a transaction and propagates failures so availability promotion can defer and retry rather than overlook debt. A failure after an actual reversal rolls back that replay's journal effects. Public refund handling and these internal repair facts remain separate from customer registration-origin statistics.
+
+The settled-line read port also provides a finite `hasUnprovenOwner` preflight over up to 200 caller-owned original item references. Only actual succeeded, positive-gross, exact original order/tenant/currency matches with a NULL or mismatched frozen vendor against the expected selected vendor are flagged. Optional half-open settlement windows preserve unknown timing as unsafe; this is not an ownership inference or a refund/ledger write.

@@ -175,3 +175,87 @@ to 1?100; `page` uses Laravel pagination. `lineType` filters the integer enum;
 `search` retains SettlementLineFilter semantics: description, settlement number,
 or tenant name/code. Other line filters are not accepted by this endpoint.
 An empty statement returns `data: []`, total 0, and null `from`/`to`.
+
+## Recorded reconciliation and payable corrections — implementation in progress
+
+The merchant lifecycle work adds an explicit automated reconciliation receipt;
+it does not infer reconciliation from closing, approving, or paying a statement.
+The generation producer retains a version-two expected signed-source document
+inside its transaction. A separate maintenance job compares the actual immutable
+lines, original source identities, currency, calculation hash, gross sales,
+platform fees and net balance against that document. Original-order ownership
+and test classification come through Order's public retained-evidence port.
+Unknown provenance remains pending; test-adapter activity is excluded from the
+genuine merchant milestone. A manual-only correction has no proven original
+commercial transaction and cannot manufacture that milestone. Carry-only
+statements require an earlier verified receipt for the carried balance.
+
+`settlements:reconcile-merchant-statements` queues pending verification hourly
+and repairs lost dispatches. It never moves money, approves a payout, changes
+payment state, or silently reconstructs an origin for an old closed statement.
+The first explicit successful check has its own occurrence and recording clocks
+with six fractional digits. Reports enforce the exclusive knowledge cutoff on
+both clocks. Earlier/unknown history prevents a first-ever timing claim.
+
+The related financial corrections are being integrated with Commission and
+Refund: vendor payable is positive original gross sales minus platform fees and
+successful gross refunds, plus fee reversals and signed manual adjustments.
+For example, a 100.00 sale with a 10.00 fee yields 90.00 before refunds. A refund
+must remain a gross debit even when its commission rate is zero. Refund source
+timing is actual settlement/success evidence, never its request creation time.
+
+Carry-forward is a balance designation on the original statement, not another
+line on that same statement. One incoming line consumes it on a later eligible
+period in the same tenant/vendor/currency scope. The consumed original cannot
+also be approved for payout. Generation and approval serialize on the tenant
+row so an absent settings row does not defeat this invariant. Existing closed
+or paid financial history is not rewritten: old inconsistent carry lines and
+old fee-as-payable statements require explicit finance review, and do not gain
+new reconciliation receipts automatically.
+
+Approval, entry into processing and recording a payout as paid recheck line
+signs, tenant/vendor/currency consistency, header totals and the calculation
+hash. Processing/completion also require the payout amount to match its
+statement and reject a balance already consumed by another statement. Existing
+paid outcomes remain historical facts; these checks do not rewrite cash history.
+
+Actual model hooks also prevent closed financial headers from being reopened,
+rewritten or deleted, and block line changes/deletion/appends after close or
+while disputed. They re-read persisted parents, so stale relations or a switch
+of tenant context cannot bypass protection; a hidden/missing parent fails with
+404. Legitimate review/payout metadata and lifecycle transitions remain possible.
+Verification defers if the worker clock precedes the retained generation origin
+or carry verification evidence; it cannot publish success before its inputs.
+
+New statements can close only an elapsed half-open period: the end must be
+strictly after the start and no later than the current UTC time. This is checked
+in both the tenant request and the generation service. Closing future periods
+would otherwise strand funding or refunds recorded later inside an already
+closed window. An existing statement remains readable/idempotently retrievable;
+the rule never rewrites history. A vendor without an approved relationship in
+the current tenant workspace is hidden with 404 during generation.
+Adjacent periods are distinct; their shared end/start belongs only to the later
+period. SQL boundaries are normalized to UTC database timestamps. An exact
+repeat returns its existing statement, while a partial overlap returns 409
+instead of silently returning a statement for a different requested period.
+Explicit timezone offsets are converted to UTC before source selection and
+storage, so equivalent offset/UTC requests share one statement. Periods use
+whole seconds, matching the existing statement schema; unsupported fractional
+boundaries are rejected rather than silently broadening a financial window.
+Reconciliation and analytics evidence retain their separate microsecond clocks.
+
+Model create/update/delete hooks enforce line immutability after close, even
+when a statement is later disputed or the caller has cached its earlier state.
+Moving a line to another parent does not bypass the original closed statement.
+
+Current verification: the complete SettlementPayout module passed 62 tests
+(276 assertions), including actual header/line mutation protection, context
+switches, clock regression, carry proof, source signs, elapsed/adjacent/overlapping
+periods, guarded HTTP validation and payout lifecycle.
+The separate actual seven-source Reports integration passed four tests
+(62 assertions), including genuine checkout, capture, fulfillment, commission
+availability, statement generation and explicit verification. Isolated receipt
+unit boundaries additionally use a mocked public Order provenance port. Source
+integration and these suites overlap; they are not additive totals. Commission
+late-refund/funding edge cases, dashboard integration, schema application and
+release acceptance remain pending. This is not a completed release claim.

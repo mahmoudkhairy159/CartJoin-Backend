@@ -7,6 +7,7 @@ namespace Modules\Order\App\Repositories;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Modules\Order\App\Contracts\OrderFulfillmentRepositoryInterface;
 use Modules\Order\App\DTOs\PhysicalFulfillmentData;
 use Modules\Order\App\Enums\OrderStatus;
@@ -57,7 +58,9 @@ final class OrderFulfillmentRepository extends BaseRepository implements OrderFu
             OrderStatusCode::SHIPPED => ShippingStatus::SHIPPED,
             default => ShippingStatus::DELIVERED,
         };
-        $receipt = OrderFulfillmentReceipt::create(['tenant_id' => $order->tenant_id, 'order_id' => $order->id,
+        $precise = Schema::hasColumn('order_fulfillment_receipts', 'precise_recorded_at')
+            ? ['precise_occurred_at' => $proof->occurredAt, 'precise_recorded_at' => $recordedAt] : [];
+        $receipt = OrderFulfillmentReceipt::create($precise + ['tenant_id' => $order->tenant_id, 'order_id' => $order->id,
             'target_status' => $proof->target, 'manifest_reference' => $proof->manifestReference, 'manifest_revision' => $proof->manifestRevision,
             'proof_hash' => $proof->proofHash, 'items_hash' => $proof->itemsHash, 'quantity_snapshot' => $proof->items,
             'is_test' => $proof->isTest, 'occurred_at' => $proof->occurredAt, 'recorded_at' => $recordedAt,

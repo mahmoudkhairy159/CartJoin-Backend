@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Commission\App\Services;
 
+use App\Contracts\Tenancy\TenantContextInterface;
 use Modules\Commission\App\Actions\CreateCommissionAdjustmentAction;
 use Modules\Commission\App\Actions\CreateOrderItemCommissionAction;
 use Modules\Commission\App\Actions\ReverseCommissionAction;
@@ -83,6 +84,13 @@ final class CommissionService implements CommissionServiceInterface
     public function settlementTotals(int $tenantId, int $vendorId, int $currencyId, string $from, string $to): array
     {
         return $this->settlementQuery->totals($tenantId, $vendorId, $currencyId, $from, $to);
+    }
+
+    public function feeSummary(OrderItemCommission $commission): array
+    {
+        abort_unless(app(TenantContextInterface::class)->id() === null || app(TenantContextInterface::class)->id() === (int) $commission->tenant_id, 404);
+
+        return $this->settlementQuery->recordSummary($commission);
     }
 
     public function markSettled(int $tenantId, int $vendorId, int $currencyId, string $from, string $to): int

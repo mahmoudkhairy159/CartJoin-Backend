@@ -13,6 +13,9 @@ Route::prefix('v1')->name('admin-api.')->group(function (): void {
     $operationsGuard = 'admin-api';
     $operationsPermission = 'permission';
     require __DIR__.'/order-operations.php';
+    $lifecycleGuard = $operationsGuard;
+    $lifecyclePermission = $operationsPermission;
+    require __DIR__.'/merchant-lifecycle.php';
     $cohorts = CustomerCohortController::class;
     Route::get('reports/customer-cohorts', [$cohorts, 'show'])->defaults('cohort_guard', 'admin-api')->middleware(['auth:admin-api', 'permission:reports.show'])->name('reports.customer-cohorts.show');
     Route::post('reports/customer-cohorts/generate', [$cohorts, 'generate'])->defaults('cohort_guard', 'admin-api')->middleware(['auth:admin-api', 'permission:reports.generate'])->name('reports.customer-cohorts.generate');

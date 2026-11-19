@@ -18,6 +18,7 @@ use Modules\SettlementPayout\App\DTOs\SettlementPeriod;
 use Modules\SettlementPayout\App\Enums\PayoutStatus;
 use Modules\SettlementPayout\App\Enums\SettlementStatus;
 use Modules\SettlementPayout\App\Exceptions\DuplicatePayoutReferenceException;
+use Modules\SettlementPayout\App\Exceptions\IneligibleApprovalException;
 use Modules\SettlementPayout\App\Exceptions\InvalidPayoutTransitionException;
 use Modules\SettlementPayout\App\Models\Payout;
 use Modules\Tenant\App\Models\Tenant;
@@ -65,6 +66,32 @@ class PayoutLifecycleTest extends TestCase
         // Settlement transitioned to PAID atomically.
         $statement = $this->payout->settlement()->first();
         $this->assertSame(SettlementStatus::PAID, $statement->fresh()->status);
+    }
+
+    public function test_legacy_pending_payout_with_inconsistent_statement_cannot_start_processing(): void
+    {
+        \DB::table('settlements')->where('id', $this->payout->settlement_id)->update(['net_amount' => '301.00']);
+        try {
+            $this->service->markProcessing($this->tenant->id, $this->payout->id, 'invalid-finance', 1, 'TenantAdmin');
+            self::fail('An inconsistent legacy payout requires financial review.');
+        } catch (IneligibleApprovalException $error) {
+            self::assertStringContainsString('need financial review', $error->getMessage());
+        }
+        self::assertSame(PayoutStatus::PENDING, $this->payout->fresh()->status);
+    }
+
+    public function test_processing_payout_is_revalidated_before_recording_money_as_paid(): void
+    {
+        $this->service->markProcessing($this->tenant->id, $this->payout->id, 'processing-valid', 1, 'TenantAdmin');
+        \DB::table('settlements')->where('id', $this->payout->settlement_id)->update(['net_amount' => '301.00']);
+        try {
+            $this->service->recordPaid($this->paidData('INVALID-FINANCE'));
+            self::fail('An inconsistent payout cannot be recorded paid.');
+        } catch (IneligibleApprovalException $error) {
+            self::assertStringContainsString('need financial review', $error->getMessage());
+        }
+        self::assertSame(PayoutStatus::PROCESSING, $this->payout->fresh()->status);
+        self::assertNull($this->payout->fresh()->paid_at);
     }
 
     public function test_duplicate_transfer_reference_is_rejected(): void
@@ -155,7 +182,7 @@ class PayoutLifecycleTest extends TestCase
      */
     private function createApprovedPayout(int $monthsAgo = 0): Payout
     {
-        $month = now()->subMonths($monthsAgo);
+        $month = now()->subMonthsNoOverflow($monthsAgo + 1);
 
         $commission = new OrderItemCommission;
         $commission->tenant_id = $this->tenant->id;
@@ -163,14 +190,14 @@ class PayoutLifecycleTest extends TestCase
         $commission->currency_id = $this->currency->id;
         $commission->order_id = rand(1, 1000000);
         $commission->order_item_id = rand(1, 1000000);
-        $commission->gross_amount = '300.00';
-        $commission->commission_base_amount = '300.00';
+        $commission->gross_amount = '600.00';
+        $commission->commission_base_amount = '600.00';
         $commission->commission_amount = '300.00';
         // `commission_type` casts to `CommissionRuleType`, a **string**
         // enum ('percentage' / 'fixed'); the literal 1 this fixture used
         // threw `"1" is not a valid backing value` before any assertion ran.
         $commission->commission_type = CommissionRuleType::PERCENTAGE->value;
-        $commission->commission_value = '0.00';
+        $commission->commission_value = '50.00';
         $commission->resolution_source = 'config_default';
         $commission->status = CommissionStatus::AVAILABLE->value;
         $commission->save();
@@ -188,7 +215,7 @@ class PayoutLifecycleTest extends TestCase
             currencyId: $this->currency->id,
             period: new SettlementPeriod(
                 start: $month->copy()->startOfMonth()->setTimezone('UTC')->toIso8601String(),
-                end: $month->copy()->endOfMonth()->setTimezone('UTC')->toIso8601String(),
+                end: $month->copy()->startOfMonth()->addMonth()->setTimezone('UTC')->toIso8601String(),
                 timezone: 'UTC',
             ),
         ));

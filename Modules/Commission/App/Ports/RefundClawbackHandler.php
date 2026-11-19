@@ -29,7 +29,7 @@ final class RefundClawbackHandler implements CommissionClawbackPortInterface
 
     public function handle(Refund $refund): void
     {
-        $refund->load('items');
+        $refund->loadMissing('items');
 
         $this->reverseAction->execute($refund);
     }

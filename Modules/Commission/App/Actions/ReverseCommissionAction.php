@@ -16,6 +16,8 @@ use Modules\Commission\App\Models\OrderItemCommission;
 use Modules\Commission\App\Repositories\CommissionAdjustmentRepository;
 use Modules\Commission\App\Repositories\OrderItemCommissionRepository;
 use Modules\Commission\App\Support\CommissionMath;
+use Modules\Refund\App\Contracts\SettledRefundLinesReadInterface;
+use Modules\Refund\App\Enums\RefundStatus;
 use Modules\Refund\App\Models\Refund;
 
 /**
@@ -32,10 +34,14 @@ final class ReverseCommissionAction
     public function __construct(
         private readonly OrderItemCommissionRepository $commissionRepository,
         private readonly CommissionAdjustmentRepository $adjustmentRepository,
+        private readonly SettledRefundLinesReadInterface $refundLines,
     ) {}
 
     public function execute(Refund $refund): array
     {
+        if ($refund->status !== RefundStatus::SUCCEEDED) {
+            throw new \DomainException('Only confirmed succeeded refunds may reverse commission.');
+        }
         $adjustments = [];
         $tenantId = (int) $refund->tenant_id;
 
@@ -49,6 +55,9 @@ final class ReverseCommissionAction
                 ]);
 
                 continue;
+            }
+            if ((int) $commission->order_id !== (int) $refund->order_id || (int) $commission->currency_id !== (int) $refund->currency_id) {
+                throw new \DomainException('Refund and original commission scope do not match.');
             }
 
             // Idempotency: the database UNIQUE (refund_id, order_item_id) is
@@ -97,6 +106,10 @@ final class ReverseCommissionAction
                 }
 
                 $reversalAmount = CommissionMath::roundHalfUp($rawReversal, 2);
+                $actualRefunded = $this->refundLines->succeededGrossForItem((int) $locked->tenant_id, (int) $locked->order_id, (int) $locked->order_item_id, (int) $locked->currency_id);
+                if (bccomp($actualRefunded, (string) $locked->gross_amount, 2) >= 0) {
+                    $reversalAmount = $cap;
+                }
 
                 // Cap the reversal at the remaining commission.
                 if (bccomp($reversalAmount, $cap) > 0) {

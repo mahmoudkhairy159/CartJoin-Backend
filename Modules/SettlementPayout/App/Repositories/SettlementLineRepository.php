@@ -13,6 +13,12 @@ use Modules\SettlementPayout\App\Models\SettlementLine;
 
 class SettlementLineRepository extends CustomBaseRepository implements SettlementLineRepositoryInterface
 {
+    public function carryConsumed(int $tenantId, int $settlementId): bool
+    {
+        return SettlementLine::query()->where('tenant_id', $tenantId)->where('source_type', 'carry_forward')
+            ->where('source_id', $settlementId)->where('settlement_id', '!=', $settlementId)->exists();
+    }
+
     public function listForSettlement(int $tenantId, int $settlementId, array $filters = [], int $perPage = 15): LengthAwarePaginator
     {
         return SettlementLine::query()

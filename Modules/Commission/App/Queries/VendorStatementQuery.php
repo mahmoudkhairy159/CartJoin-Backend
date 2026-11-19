@@ -12,6 +12,8 @@ use Modules\Commission\App\Support\CommissionMath;
  */
 final class VendorStatementQuery
 {
+    public function __construct(private readonly CommissionSettlementQuery $settlement) {}
+
     /**
      * @return array<string, mixed>
      */
@@ -33,8 +35,7 @@ final class VendorStatementQuery
             ->orderBy('created_at')
             ->get();
 
-        $gross = (string) $commissions->sum('commission_amount');
-        $adj = (string) $adjustments->sum('amount');
+        $summary = $this->settlement->totals($tenantId, $vendorId, $currencyId, $from, $to);
 
         return [
             'tenant_id' => $tenantId,
@@ -42,9 +43,12 @@ final class VendorStatementQuery
             'currency_id' => $currencyId,
             'from' => $from,
             'to' => $to,
-            'gross_commission' => CommissionMath::normalizeScale($gross),
-            'adjustments_total' => CommissionMath::normalizeScale($adj),
-            'net_commission' => CommissionMath::normalizeScale(bcadd($gross, $adj, 2)),
+            'gross_commission' => $summary['gross_commission'],
+            'adjustments_total' => $summary['adjustments'],
+            'net_commission' => $summary['net_commission'],
+            'manual_vendor_adjustments' => $summary['manual_vendor_adjustments'],
+            'complete' => $summary['complete'],
+            'unknown_automatic_adjustment_count' => $summary['unknown_automatic_adjustment_count'],
             'commissions' => $commissions->map(fn ($c): array => [
                 'id' => $c->id,
                 'order_item_id' => $c->order_item_id,

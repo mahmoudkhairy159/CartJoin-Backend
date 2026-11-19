@@ -14,6 +14,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\MorphTo;
 use Modules\Currency\App\Models\Currency;
 use Modules\SettlementPayout\App\Enums\SettlementStatus;
+use Modules\SettlementPayout\App\Exceptions\ImmutableSettlementException;
 use Modules\SettlementPayout\App\Filters\SettlementFilter;
 use Modules\Tenant\App\Models\Tenant;
 use Modules\Vendor\App\Models\Vendor;
@@ -69,6 +70,33 @@ class Settlement extends Model
         'paid_at' => 'datetime',
     ];
 
+    protected static function booted(): void
+    {
+        self::updating(function (self $statement): void {
+            $persisted = self::query()->where('tenant_id', $statement->getRawOriginal('tenant_id'))
+                ->whereKey($statement->getKey())->lockForUpdate()->first();
+            abort_if($persisted === null, 404);
+            if (! $persisted->linesAreImmutable()) {
+                return;
+            }
+            $frozen = ['tenant_id', 'vendor_id', 'currency_id', 'settlement_number', 'period_start', 'period_end',
+                'gross_amount', 'commission_amount', 'net_amount', 'carry_forward_amount', 'calculation_hash',
+                'settings_snapshot', 'closed_at'];
+            if ($statement->isDirty($frozen) || in_array($statement->status, [SettlementStatus::GENERATING, SettlementStatus::FAILED], true)
+                || ($persisted->status === SettlementStatus::PAID && $statement->status !== SettlementStatus::PAID)) {
+                throw new ImmutableSettlementException;
+            }
+        });
+        self::deleting(function (self $statement): void {
+            $persisted = self::query()->where('tenant_id', $statement->getRawOriginal('tenant_id'))
+                ->whereKey($statement->getKey())->lockForUpdate()->first();
+            abort_if($persisted === null, 404);
+            if ($persisted->linesAreImmutable()) {
+                throw new ImmutableSettlementException;
+            }
+        });
+    }
+
     public function modelFilter(): string
     {
         return $this->provideFilter(SettlementFilter::class);
@@ -120,6 +148,7 @@ class Settlement extends Model
      */
     public function linesAreImmutable(): bool
     {
-        return in_array($this->status?->value, SettlementStatus::immutable(), true);
+        return $this->closed_at !== null || $this->status === SettlementStatus::DISPUTED
+            || in_array($this->status?->value, SettlementStatus::immutable(), true);
     }
 }

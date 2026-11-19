@@ -1032,3 +1032,8 @@ and reconciliation metadata. No provider cancellation, successful collection or
 financial reversal is fabricated. An operator must reconcile the provider-owned
 intent before live activation. Focused tests use a mock adapter and assert the
 race preserves the original order payment state with no Payment row.
+
+
+### Retained merchant commerce source
+
+The internal merchant lifecycle reader uses immutable full-funding and whole-order physical evidence, with explicit rollout/precision coverage. See [merchant lifecycle commerce source](merchant-lifecycle-commerce-source.md) for producer boundaries, tenant/vendor ownership, test exclusions, and the separate funded-activity completeness contract.

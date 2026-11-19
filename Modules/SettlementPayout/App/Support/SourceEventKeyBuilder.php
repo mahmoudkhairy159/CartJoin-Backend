@@ -15,6 +15,16 @@ namespace Modules\SettlementPayout\App\Support;
  */
 final class SourceEventKeyBuilder
 {
+    public static function forFinancialSource(int $tenantId, string $kind, int $sourceId): string
+    {
+        return match ($kind) {
+            'commission' => self::forCommission($tenantId, $sourceId),
+            'manual_adjustment' => self::forAdjustment($tenantId, $sourceId),
+            'sale', 'refund', 'commission_reversal' => sprintf('tenant:%d:%s:%d', $tenantId, $kind, $sourceId),
+            default => throw new \InvalidArgumentException('Unsupported financial source kind.'),
+        };
+    }
+
     /**
      * Build a key for a commission source row.
      */

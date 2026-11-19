@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Commission\App\Actions;
 
+use App\Contracts\Tenancy\TenantContextInterface;
 use Illuminate\Support\Facades\DB;
 use Modules\Commission\App\DTOs\CommissionAdjustmentData;
 use Modules\Commission\App\Enums\CommissionAdjustmentType;
@@ -13,6 +14,7 @@ use Modules\Commission\App\Models\CommissionAdjustment;
 use Modules\Commission\App\Models\OrderItemCommission;
 use Modules\Commission\App\Repositories\CommissionAdjustmentRepository;
 use Modules\Commission\App\Support\CommissionMath;
+use Modules\Order\App\Contracts\CommissionAdjustmentReferenceReadInterface;
 
 /**
  * Records a manual/system commission adjustment with full validation.
@@ -33,9 +35,8 @@ final class CreateCommissionAdjustmentAction
 
     public function execute(CommissionAdjustmentData $data): CommissionAdjustment
     {
-        $linkedCommission = $this->validate($data);
-
-        return DB::transaction(function () use ($data, $linkedCommission): CommissionAdjustment {
+        return DB::transaction(function () use ($data): CommissionAdjustment {
+            $linkedCommission = $this->validate($data);
             $adjustment = new CommissionAdjustment;
             $adjustment->tenant_id = $data->tenantId;
             $adjustment->vendor_id = $data->vendorId;
@@ -66,6 +67,11 @@ final class CreateCommissionAdjustmentAction
 
     private function validate(CommissionAdjustmentData $data): ?OrderItemCommission
     {
+        $contextId = app(TenantContextInterface::class)->id();
+        abort_unless($data->tenantId > 0 && ($contextId === null || $contextId === $data->tenantId), 404);
+        if (in_array($data->type->value, CommissionAdjustmentType::systemOnly(), true)) {
+            throw InvalidTenantRelationshipException::for('adjustment_type', 0);
+        }
         // amount != 0
         if (CommissionMath::cmp($data->amount, '0') === 0) {
             throw InvalidTenantRelationshipException::for('adjustment_amount', 0);
@@ -93,6 +99,10 @@ final class CreateCommissionAdjustmentAction
             throw InvalidTenantRelationshipException::for('vendor', $data->vendorId);
         }
 
+        if ($data->orderId !== null || $data->orderItemId !== null) {
+            abort_unless(app(CommissionAdjustmentReferenceReadInterface::class)->matches(
+                $data->tenantId, $data->vendorId, $data->currencyId, $data->orderId, $data->orderItemId), 404);
+        }
         if ($data->orderItemCommissionId === null) {
             return null;
         }
@@ -104,9 +114,7 @@ final class CreateCommissionAdjustmentAction
             ->where('currency_id', $data->currencyId)
             ->first();
 
-        if ($commission === null) {
-            throw InvalidTenantRelationshipException::for('order_item_commission', $data->orderItemCommissionId);
-        }
+        abort_if($commission === null, 404);
 
         if ($data->orderId !== null && (int) $commission->order_id !== $data->orderId) {
             throw InvalidTenantRelationshipException::for('order', $data->orderId);

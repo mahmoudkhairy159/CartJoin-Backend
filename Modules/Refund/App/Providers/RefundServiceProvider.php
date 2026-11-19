@@ -4,8 +4,16 @@ declare(strict_types=1);
 
 namespace Modules\Refund\App\Providers;
 
+use Modules\Refund\App\Contracts\RefundCommissionClawbackReplayInterface;
+use Modules\Refund\App\Contracts\RefundCommissionClawbackReplayRepositoryInterface;
 use Modules\Refund\App\Contracts\RefundServiceInterface;
+use Modules\Refund\App\Contracts\SettledRefundLinesReadInterface;
+use Modules\Refund\App\Contracts\SettledRefundLinesRepositoryInterface;
+use Modules\Refund\App\Repositories\RefundCommissionClawbackReplayRepository;
+use Modules\Refund\App\Repositories\SettledRefundLinesRepository;
+use Modules\Refund\App\Services\RefundCommissionClawbackReplayService;
 use Modules\Refund\App\Services\RefundService;
+use Modules\Refund\App\Services\SettledRefundLinesService;
 use Nwidart\Modules\Support\ModuleServiceProvider;
 
 class RefundServiceProvider extends ModuleServiceProvider
@@ -46,6 +54,10 @@ class RefundServiceProvider extends ModuleServiceProvider
     protected function registerServices(): void
     {
         $this->app->bind(RefundServiceInterface::class, RefundService::class);
+        $this->app->bind(SettledRefundLinesRepositoryInterface::class, SettledRefundLinesRepository::class);
+        $this->app->bind(SettledRefundLinesReadInterface::class, SettledRefundLinesService::class);
+        $this->app->bind(RefundCommissionClawbackReplayRepositoryInterface::class, RefundCommissionClawbackReplayRepository::class);
+        $this->app->bind(RefundCommissionClawbackReplayInterface::class, RefundCommissionClawbackReplayService::class);
     }
 
     /**

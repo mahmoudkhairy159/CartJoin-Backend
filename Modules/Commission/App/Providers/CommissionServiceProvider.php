@@ -4,19 +4,25 @@ declare(strict_types=1);
 
 namespace Modules\Commission\App\Providers;
 
+use Illuminate\Console\Scheduling\Schedule;
 use Modules\Commission\App\Actions\CreateCommissionAdjustmentAction;
 use Modules\Commission\App\Actions\CreateOrderItemCommissionAction;
 use Modules\Commission\App\Actions\ReverseCommissionAction;
 use Modules\Commission\App\Builders\CommissionBaseBuilder;
 use Modules\Commission\App\Calculators\CommissionCalculator;
+use Modules\Commission\App\Contracts\CommissionAvailabilityInterface;
+use Modules\Commission\App\Contracts\CommissionAvailabilityRepositoryInterface;
 use Modules\Commission\App\Contracts\CommissionClawbackPortInterface;
 use Modules\Commission\App\Contracts\CommissionServiceInterface;
+use Modules\Commission\App\Jobs\RepairCommissionAvailability;
 use Modules\Commission\App\Ports\RefundClawbackHandler;
 use Modules\Commission\App\Queries\CommissionSettlementQuery;
 use Modules\Commission\App\Repositories\CommissionAdjustmentRepository;
+use Modules\Commission\App\Repositories\CommissionAvailabilityRepository;
 use Modules\Commission\App\Repositories\CommissionRuleRepository;
 use Modules\Commission\App\Repositories\OrderItemCommissionRepository;
 use Modules\Commission\App\Resolvers\CommissionRuleResolver;
+use Modules\Commission\App\Services\CommissionAvailabilityService;
 use Modules\Commission\App\Services\CommissionPreviewService;
 use Modules\Commission\App\Services\CommissionRuleService;
 use Modules\Commission\App\Services\CommissionService;
@@ -79,6 +85,8 @@ class CommissionServiceProvider extends ModuleServiceProvider
 
         // Façade — the contract other modules bind against.
         $this->app->bind(CommissionServiceInterface::class, CommissionService::class);
+        $this->app->bind(CommissionAvailabilityRepositoryInterface::class, CommissionAvailabilityRepository::class);
+        $this->app->bind(CommissionAvailabilityInterface::class, CommissionAvailabilityService::class);
 
         // The clawback port. Bound to the exact container key Refund's
         // shipped code already resolves; before this bind, Refund silently
@@ -92,6 +100,11 @@ class CommissionServiceProvider extends ModuleServiceProvider
      * commission-owned ACL definitions into the global acl/tenant-acl/vendor-acl
      * keys (admin, tenant, and vendor surfaces respectively).
      */
+    protected function configureSchedules(Schedule $schedule): void
+    {
+        $schedule->job(new RepairCommissionAvailability)->everyFiveMinutes();
+    }
+
     protected function registerConfig(): void
     {
         parent::registerConfig();

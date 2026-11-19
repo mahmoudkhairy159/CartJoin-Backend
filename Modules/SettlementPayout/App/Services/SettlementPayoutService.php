@@ -78,6 +78,7 @@ class SettlementPayoutService implements SettlementPayoutServiceInterface
     public function approve(SettlementApprovalData $data): Payout
     {
         return DB::transaction(function () use ($data): Payout {
+            $this->settlements->lockTenant($data->tenantId);
             $statement = $this->settlements->lockScoped(
                 tenantId: $data->tenantId,
                 id: $data->settlementId,
@@ -216,6 +217,7 @@ class SettlementPayoutService implements SettlementPayoutServiceInterface
         return DB::transaction(function () use ($tenantId, $payoutId, $idempotencyKey, $actorId, $actorType): Payout {
             $payout = $this->transition($tenantId, $payoutId, PayoutStatus::PROCESSING, 'processed');
             $this->assertPayoutAccountStillVerified($payout);
+            $this->assertPayoutStatementIntegrity($payout);
             $payout->processing_at = now();
             $payout->save();
 
@@ -251,6 +253,8 @@ class SettlementPayoutService implements SettlementPayoutServiceInterface
             if ($this->payouts->referenceExists($payout->tenant_id, $data->provider, $data->transferReference, $payout->id)) {
                 throw DuplicatePayoutReferenceException::forReference($data->transferReference);
             }
+
+            $this->assertPayoutStatementIntegrity($payout);
 
             $payout->provider = $data->provider;
             $payout->transfer_reference = $data->transferReference;
@@ -537,6 +541,9 @@ class SettlementPayoutService implements SettlementPayoutServiceInterface
 
     private function assertApprovalEligible(Settlement $statement, SettlementApprovalData $data): void
     {
+        if ($this->lines->carryConsumed((int) $statement->tenant_id, (int) $statement->id)) {
+            throw IneligibleApprovalException::reason(__('settlementpayout::app.errors.balance-carried'));
+        }
         if (SettlementMath::isNegative($statement->net_amount) || SettlementMath::isZero($statement->net_amount)) {
             throw IneligibleApprovalException::reason(
                 __('settlementpayout::app.errors.non-positive-amount')
@@ -574,19 +581,7 @@ class SettlementPayoutService implements SettlementPayoutServiceInterface
             );
         }
 
-        // Checksum revalidation.
-        $lines = $statement->lines()->orderBy('source_event_key')->get();
-        $hashLines = $lines->map(fn ($l) => [
-            'source_event_key' => $l->source_event_key,
-            'line_type' => $l->line_type?->value,
-            'amount' => (string) $l->amount,
-        ])->all();
-        $recomputed = SourceEventKeyBuilder::calculationHash($hashLines);
-        if ($statement->calculation_hash !== null && $recomputed !== $statement->calculation_hash) {
-            throw IneligibleApprovalException::reason(
-                __('settlementpayout::app.errors.checksum-mismatch')
-            );
-        }
+        $this->assertStatementIntegrity($statement);
 
         // Verified same-scope payout account.
         try {
@@ -601,6 +596,64 @@ class SettlementPayoutService implements SettlementPayoutServiceInterface
                 __('settlementpayout::app.errors.account-not-verified')
             );
         }
+    }
+
+    private function assertStatementIntegrity(Settlement $statement): void
+    {
+        // Checksum revalidation.
+        $lines = $statement->lines()->orderBy('source_event_key')->get();
+        $lineNet = '0.00';
+        $lineGross = '0.00';
+        $lineCommission = '0.00';
+        foreach ($lines as $line) {
+            $amount = (string) $line->amount;
+            $invalid = (int) $line->tenant_id !== (int) $statement->tenant_id
+                || (int) $line->vendor_id !== (int) $statement->vendor_id
+                || (int) $line->currency_id !== (int) $statement->currency_id
+                || ($line->line_type === SettlementLineType::SALE && SettlementMath::cmp($amount, '0') < 0)
+                || ($line->line_type === SettlementLineType::REFUND && SettlementMath::cmp($amount, '0') > 0)
+                || ($line->line_type === SettlementLineType::COMMISSION && SettlementMath::cmp($amount, '0') > 0
+                    && $line->source_type !== 'commission_reversal');
+            if ($invalid) {
+                throw IneligibleApprovalException::reason(__('settlementpayout::app.errors.financial-review-required'));
+            }
+            $lineNet = SettlementMath::add($lineNet, $amount);
+            if ($line->line_type === SettlementLineType::SALE) {
+                $lineGross = SettlementMath::add($lineGross, $amount);
+            }
+            if ($line->source_type === 'commission') {
+                $lineCommission = SettlementMath::add($lineCommission, bcmul($amount, '-1', 2));
+            }
+        }
+        if (SettlementMath::cmp($lineNet, (string) $statement->net_amount) !== 0
+            || SettlementMath::cmp($lineGross, (string) $statement->gross_amount) !== 0
+            || SettlementMath::cmp($lineCommission, (string) $statement->commission_amount) !== 0) {
+            throw IneligibleApprovalException::reason(__('settlementpayout::app.errors.financial-review-required'));
+        }
+        $hashLines = $lines->map(fn ($l) => [
+            'source_event_key' => $l->source_event_key,
+            'line_type' => $l->line_type?->value,
+            'amount' => (string) $l->amount,
+        ])->all();
+        $recomputed = SourceEventKeyBuilder::calculationHash($hashLines);
+        if ($statement->calculation_hash === null || $recomputed !== $statement->calculation_hash) {
+            throw IneligibleApprovalException::reason(
+                __('settlementpayout::app.errors.checksum-mismatch')
+            );
+        }
+
+    }
+
+    private function assertPayoutStatementIntegrity(Payout $payout): void
+    {
+        $statement = $this->settlements->findScoped((int) $payout->tenant_id, (int) $payout->settlement_id);
+        if ($statement === null || (int) $statement->vendor_id !== (int) $payout->vendor_id
+            || (int) $statement->currency_id !== (int) $payout->currency_id
+            || SettlementMath::cmp((string) $statement->net_amount, (string) $payout->amount) !== 0
+            || $this->lines->carryConsumed((int) $payout->tenant_id, (int) $statement->id)) {
+            throw IneligibleApprovalException::reason(__('settlementpayout::app.errors.financial-review-required'));
+        }
+        $this->assertStatementIntegrity($statement);
     }
 
     private function assertPayoutAccountStillVerified(Payout $payout): void

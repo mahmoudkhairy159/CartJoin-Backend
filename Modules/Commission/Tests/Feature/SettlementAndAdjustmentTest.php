@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace Modules\Commission\Tests\Feature;
 
+use App\Contracts\Tenancy\TenantContextInterface;
+use App\Enums\Tenancy\Origin;
+use App\Enums\Tenancy\Surface;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Modules\Commission\App\Actions\CreateCommissionAdjustmentAction;
 use Modules\Commission\App\Actions\CreateOrderItemCommissionAction;
@@ -18,6 +21,8 @@ use Modules\Order\App\Models\Order;
 use Modules\Order\App\Models\OrderItem;
 use Modules\Tenant\App\Models\Tenant;
 use Modules\Vendor\App\Models\Vendor;
+use Symfony\Component\HttpKernel\Exception\HttpException;
+use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 use Tests\TestCase;
 
 /**
@@ -132,7 +137,7 @@ class SettlementAndAdjustmentTest extends TestCase
 
         $otherCommission = $this->captureCommissionFor($otherTenant, $otherVendor);
 
-        $this->expectException(InvalidTenantRelationshipException::class);
+        $this->expectException(NotFoundHttpException::class);
 
         $this->app->make(CreateCommissionAdjustmentAction::class)->execute(new CommissionAdjustmentData(
             tenantId: $this->tenant->id,
@@ -171,10 +176,11 @@ class SettlementAndAdjustmentTest extends TestCase
             now()->addDay()->toDateTimeString(),
         );
 
-        // 10.00 + 10.00 = 20.00 gross; -3.00 adjustment; 17.00 net.
+        // Platform fees remain 20.00; the signed -3.00 vendor adjustment is a separate unit.
         $this->assertSame('20.00', $totals['gross_commission']);
-        $this->assertSame('-3.00', $totals['adjustments']);
-        $this->assertSame('17.00', $totals['net_commission']);
+        $this->assertSame('0.00', $totals['adjustments']);
+        $this->assertSame('-3.00', $totals['manual_vendor_adjustments']);
+        $this->assertSame('20.00', $totals['net_commission']);
     }
 
     public function test_settlement_query_is_repeatable(): void
@@ -249,15 +255,7 @@ class SettlementAndAdjustmentTest extends TestCase
         $commission1->update(['commission_amount' => '999.00']);
     }
 
-    /**
-     * Settlement itself must still be able to stamp status/settled_at on a
-     * row transitioning INTO settled (that path uses a query-builder mass
-     * update, which the model-level guard does not intercept — verified
-     * separately by test_mark_settled_transitions_status_and_is_idempotent).
-     * This confirms the guard does not block re-saving settlement's own
-     * owned columns on an already-settled row.
-     */
-    public function test_settled_row_allows_settlement_owned_columns_to_be_rewritten(): void
+    public function test_settled_row_rejects_rewriting_the_original_settlement_clock(): void
     {
         $captureAction = $this->app->make(CreateOrderItemCommissionAction::class);
         [$commission1] = $this->captureTwoCommissions($captureAction);
@@ -265,9 +263,67 @@ class SettlementAndAdjustmentTest extends TestCase
         $commission1->update(['status' => CommissionStatus::SETTLED->value, 'settled_at' => now()]);
         $commission1->refresh();
 
+        $this->expectException(SettledCommissionMutationException::class);
         $commission1->update(['settled_at' => now()->addMinute()]);
+    }
 
-        $this->assertTrue(true);
+    public function test_stale_pending_model_cannot_rewrite_a_raw_sql_settled_snapshot(): void
+    {
+        [$stale] = $this->captureTwoCommissions(app(CreateOrderItemCommissionAction::class), CommissionStatus::PENDING);
+        app(CommissionSettlementQuery::class)->markSettled($this->tenant->id, $this->vendor->id, 1, '2000-01-01', '2100-01-01');
+        // Actual settlement only admits recognized AVAILABLE records; emulate a
+        // concurrently promoted and then settled source through its owned SQL path.
+        \DB::table('order_item_commissions')->where('id', $stale->id)->update(['status' => CommissionStatus::AVAILABLE->value]);
+        app(CommissionSettlementQuery::class)->markSettled($this->tenant->id, $this->vendor->id, 1, '2000-01-01', '2100-01-01');
+        $this->assertSame(CommissionStatus::PENDING, $stale->status);
+        try {
+            $stale->update(['commission_amount' => '999.00']);
+            $this->fail('Stale state must not bypass finality.');
+        } catch (SettledCommissionMutationException) {
+            $this->assertSame('10.00', (string) $stale->fresh()->commission_amount);
+        }
+    }
+
+    public function test_settled_snapshot_cannot_reopen_delete_or_change_recognition_proof(): void
+    {
+        [$commission] = $this->captureTwoCommissions(app(CreateOrderItemCommissionAction::class));
+        app(CommissionSettlementQuery::class)->markSettled($this->tenant->id, $this->vendor->id, 1, '2000-01-01', '2100-01-01');
+        foreach ([['status' => CommissionStatus::AVAILABLE, 'settled_at' => null],
+            ['available_at' => now()], ['funding_occurred_at' => now()], ['funding_recorded_at' => now()],
+            ['vendor_id' => Vendor::factory()->create()->id]] as $change) {
+            try {
+                $commission->fresh()->update($change);
+                $this->fail('Settled source mutation must fail.');
+            } catch (SettledCommissionMutationException) {
+                $this->assertSame(CommissionStatus::SETTLED, $commission->fresh()->status);
+            }
+        }
+        try {
+            $commission->delete();
+            $this->fail('A settled source cannot be deleted.');
+        } catch (SettledCommissionMutationException) {
+            $this->assertDatabaseHas('order_item_commissions', ['id' => $commission->id]);
+        }
+    }
+
+    public function test_original_scope_is_checked_before_stale_mutation_or_delete(): void
+    {
+        [$commission] = $this->captureTwoCommissions(app(CreateOrderItemCommissionAction::class));
+        $other = Tenant::factory()->create();
+        app(TenantContextInterface::class)->run($other, Surface::CONSOLE, Origin::UNIT_OF_WORK, function () use ($commission): void {
+            foreach (['save', 'delete'] as $action) {
+                try {
+                    if ($action === 'save') {
+                        $commission->commission_amount = '999.00';
+                    }
+                    $commission->{$action}();
+                    $this->fail('Wrong scope must fail.');
+                } catch (HttpException $e) {
+                    $this->assertSame(404, $e->getStatusCode());
+                }
+            }
+        });
+        $this->assertSame('10.00', (string) $commission->fresh()->commission_amount);
     }
 
     private function captureTwoCommissions(CreateOrderItemCommissionAction $action, CommissionStatus $status = CommissionStatus::AVAILABLE): array

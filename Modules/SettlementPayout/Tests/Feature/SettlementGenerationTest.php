@@ -4,22 +4,29 @@ declare(strict_types=1);
 
 namespace Modules\SettlementPayout\Tests\Feature;
 
+use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Modules\Commission\App\Enums\CommissionRuleType;
 use Modules\Commission\App\Enums\CommissionStatus;
 use Modules\Commission\App\Models\OrderItemCommission;
 use Modules\Currency\App\Models\Currency;
 use Modules\SettlementPayout\App\Contracts\SettlementGenerationServiceInterface;
+use Modules\SettlementPayout\App\Contracts\SettlementPayoutServiceInterface;
+use Modules\SettlementPayout\App\DTOs\SettlementApprovalData;
 use Modules\SettlementPayout\App\DTOs\SettlementGenerationData;
 use Modules\SettlementPayout\App\DTOs\SettlementPeriod;
 use Modules\SettlementPayout\App\Enums\SettlementStatus;
+use Modules\SettlementPayout\App\Exceptions\DuplicateSettlementPeriodException;
 use Modules\SettlementPayout\App\Exceptions\ImmutableSettlementLineException;
+use Modules\SettlementPayout\App\Exceptions\IneligibleApprovalException;
+use Modules\SettlementPayout\App\Exceptions\InvalidSettlementPeriodException;
 use Modules\SettlementPayout\App\Models\Settlement;
 use Modules\SettlementPayout\App\Models\SettlementLine;
 use Modules\SettlementPayout\App\Support\SettlementMath;
 use Modules\SettlementPayout\App\Support\SourceEventKeyBuilder;
 use Modules\Tenant\App\Models\Tenant;
 use Modules\Vendor\App\Models\Vendor;
+use Symfony\Component\HttpKernel\Exception\HttpException;
 use Tests\TestCase;
 
 /**
@@ -41,6 +48,7 @@ class SettlementGenerationTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
+        $this->travelTo(CarbonImmutable::parse('2026-11-19T12:00:00Z'));
         $this->generation = $this->app->make(SettlementGenerationServiceInterface::class);
 
         [$this->tenant, $this->vendor, $this->currency] = $this->seedRelationship();
@@ -85,6 +93,24 @@ class SettlementGenerationTest extends TestCase
         );
     }
 
+    public function test_vendor_payable_is_sale_less_commission_not_the_platform_fee(): void
+    {
+        $commission = $this->seedCommission('10.00');
+        $commission->gross_amount = '100.00';
+        $commission->commission_base_amount = '100.00';
+        $commission->commission_value = '10.00';
+        $commission->save();
+
+        $statement = $this->generation->generate(new SettlementGenerationData(
+            $this->tenant->id, $this->vendor->id, $this->currency->id, $this->periodForMonth(),
+        ))->settlement;
+
+        self::assertSame('90.00', (string) $statement->net_amount);
+        self::assertSame('100.00', (string) $statement->gross_amount);
+        self::assertSame('10.00', (string) $statement->commission_amount);
+        self::assertSame('90.00', SettlementMath::normalizeScale((string) $statement->lines()->sum('amount')));
+    }
+
     public function test_repeat_generation_is_idempotent(): void
     {
         $this->seedCommission('25.00');
@@ -115,6 +141,22 @@ class SettlementGenerationTest extends TestCase
         $this->assertNull($result->settlement);
     }
 
+    public function test_future_or_reversed_windows_cannot_close_or_consume_financial_sources(): void
+    {
+        $commission = $this->seedCommission('10.00');
+        foreach ([['2026-11-01T00:00:00Z', '2026-12-01T00:00:00Z'],
+            ['2026-11-18T00:00:00Z', '2026-11-17T00:00:00Z']] as [$start, $end]) {
+            try {
+                $this->generation->generate(new SettlementGenerationData($this->tenant->id, $this->vendor->id,
+                    $this->currency->id, new SettlementPeriod($start, $end, 'UTC')));
+                self::fail('Only an elapsed half-open financial window can close.');
+            } catch (InvalidSettlementPeriodException) {
+                self::assertDatabaseCount('settlements', 0);
+                self::assertSame(CommissionStatus::AVAILABLE, $commission->fresh()->status);
+            }
+        }
+    }
+
     public function test_marked_commissions_are_settled_after_generation(): void
     {
         $commission = $this->seedCommission('80.00');
@@ -130,6 +172,66 @@ class SettlementGenerationTest extends TestCase
             CommissionStatus::SETTLED->value,
             (int) $commission->fresh()->status->value,
         );
+    }
+
+    public function test_vendor_without_an_approved_current_workspace_is_hidden_during_generation(): void
+    {
+        $unlinked = Vendor::factory()->create();
+        try {
+            $this->generation->generate(new SettlementGenerationData($this->tenant->id, $unlinked->id,
+                $this->currency->id, $this->periodForMonth()));
+            self::fail('An unapproved or foreign workspace is hidden.');
+        } catch (HttpException $error) {
+            self::assertSame(404, $error->getStatusCode());
+        }
+        self::assertDatabaseCount('settlements', 0);
+    }
+
+    public function test_adjacent_half_open_periods_are_distinct_and_repeat_is_idempotent(): void
+    {
+        $this->travelTo(CarbonImmutable::parse('2026-11-10T12:00:00Z'));
+        $this->seedCommission('10.00');
+        $this->travelTo(CarbonImmutable::parse('2026-11-12T12:00:00Z'));
+        $this->seedCommission('20.00');
+        $this->travelTo(CarbonImmutable::parse('2026-11-19T12:00:00Z'));
+        $firstData = new SettlementGenerationData($this->tenant->id, $this->vendor->id, $this->currency->id,
+            new SettlementPeriod('2026-11-01T00:00:00Z', '2026-11-11T00:00:00Z', 'UTC'));
+        $secondData = new SettlementGenerationData($this->tenant->id, $this->vendor->id, $this->currency->id,
+            new SettlementPeriod('2026-11-11T00:00:00Z', '2026-11-19T00:00:00Z', 'UTC'));
+        $first = $this->generation->generate($firstData)->settlement;
+        $second = $this->generation->generate($secondData)->settlement;
+        self::assertNotSame($first->id, $second->id);
+        self::assertSame('10.00', (string) $first->net_amount);
+        self::assertSame('20.00', (string) $second->net_amount);
+        self::assertSame($first->id, $this->generation->generate($firstData)->settlement->id);
+        self::assertSame($second->id, $this->generation->generate($secondData)->settlement->id);
+        try {
+            $this->generation->generate(new SettlementGenerationData($this->tenant->id, $this->vendor->id,
+                $this->currency->id, new SettlementPeriod('2026-11-05T00:00:00Z', '2026-11-13T00:00:00Z', 'UTC')));
+            self::fail('A partial overlap is a conflict, not an unrelated existing statement.');
+        } catch (DuplicateSettlementPeriodException) {
+            self::assertDatabaseCount('settlements', 2);
+        }
+    }
+
+    public function test_equivalent_offset_and_utc_windows_share_the_same_normalized_statement(): void
+    {
+        $this->seedCommission('10.00');
+        $offset = new SettlementGenerationData($this->tenant->id, $this->vendor->id, $this->currency->id,
+            new SettlementPeriod('2026-11-01T02:00:00+02:00', '2026-11-19T14:00:00+02:00', 'Africa/Cairo'));
+        $statement = $this->generation->generate($offset)->settlement;
+        self::assertSame('2026-11-01 00:00:00', $statement->getRawOriginal('period_start'));
+        self::assertSame('2026-11-19 12:00:00', $statement->getRawOriginal('period_end'));
+        $utc = new SettlementGenerationData($this->tenant->id, $this->vendor->id, $this->currency->id,
+            new SettlementPeriod('2026-11-01T00:00:00Z', '2026-11-19T12:00:00Z', 'UTC'));
+        self::assertSame($statement->id, $this->generation->generate($utc)->settlement->id);
+    }
+
+    public function test_subsecond_windows_are_rejected_instead_of_silently_widening_the_financial_period(): void
+    {
+        $this->expectException(InvalidSettlementPeriodException::class);
+        $this->generation->generate(new SettlementGenerationData($this->tenant->id, $this->vendor->id, $this->currency->id,
+            new SettlementPeriod('2026-11-01T00:00:00.500000Z', '2026-11-19T00:00:00Z', 'UTC')));
     }
 
     public function test_lines_are_immutable_after_close(): void
@@ -148,11 +250,95 @@ class SettlementGenerationTest extends TestCase
         $line->guardMutable();
     }
 
+    public function test_actual_model_writes_cannot_change_closed_or_disputed_lines_or_reparent_them(): void
+    {
+        $this->seedCommission('10.00');
+        $statement = $this->generation->generate(new SettlementGenerationData(
+            $this->tenant->id, $this->vendor->id, $this->currency->id, $this->periodForMonth(),
+        ))->settlement;
+        $statement->update(['status' => SettlementStatus::DISPUTED]);
+        $lineId = $statement->lines()->firstOrFail()->id;
+        foreach (['update', 'delete', 'reparent', 'append'] as $operation) {
+            $line = SettlementLine::findOrFail($lineId);
+            $line->setRelation('settlement', new Settlement(['status' => SettlementStatus::GENERATING]));
+            try {
+                match ($operation) {
+                    'update' => $line->update(['amount' => '900.00']),
+                    'delete' => $line->delete(),
+                    'reparent' => $line->update(['settlement_id' => 999999]),
+                    'append' => tap($line->replicate(), function ($newLine): void {
+                        $newLine->source_event_key = 'controlled-invalid-append';
+                        $newLine->save();
+                    }),
+                };
+                self::fail('Closed/disputed financial lines cannot be '.$operation.'d.');
+            } catch (ImmutableSettlementLineException) {
+                self::assertSame('10.00', (string) $statement->fresh()->net_amount);
+            }
+        }
+        self::assertSame(2, $statement->lines()->count());
+    }
+
     // --- Helpers -------------------------------------------------------
 
     /**
      * @return array{0: Tenant, 1: Vendor, 2: Currency}
      */
+    public function test_below_minimum_balance_carries_once_without_duplicating_statement_lines(): void
+    {
+        \DB::table('tenant_vendor_settlement_settings')->insert([
+            'tenant_id' => $this->tenant->id, 'vendor_id' => $this->vendor->id,
+            'currency_id' => $this->currency->id, 'cadence' => 1, 'timezone' => 'UTC',
+            'payout_delay_days' => 0, 'minimum_payout_amount' => '100.00', 'is_enabled' => 1,
+            'created_at' => now(), 'updated_at' => now(),
+        ]);
+        $this->travelTo(CarbonImmutable::parse('2026-11-15T10:00:00Z'));
+        $this->seedCommission('40.00');
+        $this->travelTo(CarbonImmutable::parse('2026-12-01T00:00:00Z'));
+        $first = $this->generation->generate(new SettlementGenerationData($this->tenant->id, $this->vendor->id,
+            $this->currency->id, new SettlementPeriod('2026-11-01T00:00:00Z', '2026-12-01T00:00:00Z', 'UTC')))->settlement;
+        self::assertSame('40.00', (string) $first->net_amount);
+        self::assertSame('40.00', SettlementMath::normalizeScale((string) $first->lines()->sum('amount')));
+        self::assertSame('40.00', (string) $first->carry_forward_amount);
+
+        $this->travelTo(CarbonImmutable::parse('2026-12-15T10:00:00Z'));
+        $this->seedCommission('70.00');
+        $this->travelTo(CarbonImmutable::parse('2027-01-01T00:00:00Z'));
+        $secondData = new SettlementGenerationData($this->tenant->id, $this->vendor->id, $this->currency->id,
+            new SettlementPeriod('2026-12-01T00:00:00Z', '2027-01-01T00:00:00Z', 'UTC'));
+        $second = $this->generation->generate($secondData)->settlement;
+        self::assertSame('110.00', (string) $second->net_amount);
+        self::assertSame('110.00', SettlementMath::normalizeScale((string) $second->lines()->sum('amount')));
+        self::assertSame('0.00', (string) $second->carry_forward_amount);
+        self::assertSame($second->id, $this->generation->generate($secondData)->settlement->id);
+        \DB::table('tenant_vendor_settlement_settings')->where('tenant_id', $this->tenant->id)
+            ->where('vendor_id', $this->vendor->id)->update(['minimum_payout_amount' => '0.00']);
+        try {
+            app(SettlementPayoutServiceInterface::class)->approve(
+                new SettlementApprovalData($this->tenant->id, $first->id,
+                    0, null, null, null, 'carried-balance-approval'));
+            self::fail('A carried balance cannot be paid from the original statement.');
+        } catch (IneligibleApprovalException $error) {
+            self::assertStringContainsString('carried to a later statement', $error->getMessage());
+        }
+
+        $this->travelTo(CarbonImmutable::parse('2027-01-15T10:00:00Z'));
+        $this->seedCommission('10.00');
+        $this->travelTo(CarbonImmutable::parse('2027-02-01T00:00:00Z'));
+        $third = $this->generation->generate(new SettlementGenerationData($this->tenant->id, $this->vendor->id,
+            $this->currency->id, new SettlementPeriod('2027-01-01T00:00:00Z', '2027-02-01T00:00:00Z', 'UTC')))->settlement;
+        self::assertSame('10.00', (string) $third->net_amount);
+        self::assertSame(1, \DB::table('settlement_lines')->where('source_event_key',
+            SourceEventKeyBuilder::forCarryForward($this->tenant->id, $first->id))->count());
+        foreach ([$first, $second, $third] as $statement) {
+            $payload = $statement->lines()->orderBy('id')->get()->map(fn ($line) => [
+                'source_event_key' => $line->source_event_key, 'line_type' => $line->line_type->value,
+                'amount' => (string) $line->amount,
+            ])->all();
+            self::assertSame($statement->calculation_hash, SourceEventKeyBuilder::calculationHash($payload));
+        }
+    }
+
     private function seedRelationship(): array
     {
         $tenant = Tenant::factory()->create();
@@ -179,16 +365,19 @@ class SettlementGenerationTest extends TestCase
         $commission->currency_id = $this->currency->id;
         $commission->order_id = rand(1, 1000000);
         $commission->order_item_id = rand(1, 1000000);
-        $commission->gross_amount = $amount;
-        $commission->commission_base_amount = $amount;
+        // This helper's amount is the vendor's expected net. A valid 50%
+        // commission snapshot retains both the gross sale and platform fee.
+        $commission->gross_amount = bcmul($amount, '2', 2);
+        $commission->commission_base_amount = bcmul($amount, '2', 2);
         $commission->commission_amount = $amount;
         // `commission_type` casts to `CommissionRuleType`, a **string**
         // enum ('percentage' / 'fixed'); the literal 1 this fixture used
         // threw `"1" is not a valid backing value` before any assertion ran.
         $commission->commission_type = CommissionRuleType::PERCENTAGE->value;
-        $commission->commission_value = '0.00';
+        $commission->commission_value = '50.00';
         $commission->resolution_source = 'config_default';
         $commission->status = CommissionStatus::AVAILABLE->value;
+        $commission->created_at = now()->subSeconds(5);
         $commission->save();
 
         return $commission;
@@ -197,7 +386,7 @@ class SettlementGenerationTest extends TestCase
     private function periodForMonth(): SettlementPeriod
     {
         $start = now()->startOfMonth()->setTimezone('UTC');
-        $end = now()->endOfMonth()->setTimezone('UTC');
+        $end = now()->setTimezone('UTC');
 
         return new SettlementPeriod(
             start: $start->toIso8601String(),

@@ -4,9 +4,14 @@ declare(strict_types=1);
 
 namespace Modules\Product\App\Providers;
 
+use Illuminate\Console\Scheduling\Schedule;
+use Modules\Product\App\Console\ObserveMerchantOfferEligibility;
 use Modules\Product\App\Contracts\AttributeGroupServiceInterface;
 use Modules\Product\App\Contracts\AttributeServiceInterface;
 use Modules\Product\App\Contracts\AttributeValueServiceInterface;
+use Modules\Product\App\Contracts\MerchantLifecycleOfferReadInterface;
+use Modules\Product\App\Contracts\MerchantOfferEvidenceInterface;
+use Modules\Product\App\Contracts\MerchantOfferEvidenceRepositoryInterface;
 use Modules\Product\App\Contracts\ProductImportRepositoryInterface;
 use Modules\Product\App\Contracts\ProductImportServiceInterface;
 use Modules\Product\App\Contracts\ProductMediaServiceInterface;
@@ -16,12 +21,16 @@ use Modules\Product\App\Contracts\ProductServiceInterface;
 use Modules\Product\App\Contracts\ProductVariantServiceInterface;
 use Modules\Product\App\Contracts\VendorPublicationRequirementsInterface;
 use Modules\Product\App\Models\Product;
+use Modules\Product\App\Models\ProductVariant;
+use Modules\Product\App\Observers\MerchantOfferVariantObserver;
 use Modules\Product\App\Observers\ProductObserver;
+use Modules\Product\App\Repositories\MerchantOfferEvidenceRepository;
 use Modules\Product\App\Repositories\ProductImportRepository;
 use Modules\Product\App\Repositories\ProductReviewRepository;
 use Modules\Product\App\Services\AttributeGroupService;
 use Modules\Product\App\Services\AttributeService;
 use Modules\Product\App\Services\AttributeValueService;
+use Modules\Product\App\Services\MerchantOfferEvidenceService;
 use Modules\Product\App\Services\NoAdditionalVendorPublicationRequirements;
 use Modules\Product\App\Services\ProductImportService;
 use Modules\Product\App\Services\ProductMediaService;
@@ -70,6 +79,11 @@ class ProductServiceProvider extends ModuleServiceProvider
         parent::boot();
 
         Product::observe(ProductObserver::class);
+        ProductVariant::observe(MerchantOfferVariantObserver::class);
+        $this->commands([ObserveMerchantOfferEligibility::class]);
+        $this->callAfterResolving(Schedule::class, function ($schedule): void {
+            $schedule->command('products:observe-merchant-offers')->hourly()->withoutOverlapping();
+        });
     }
 
     /**
@@ -77,6 +91,9 @@ class ProductServiceProvider extends ModuleServiceProvider
      */
     protected function registerServices(): void
     {
+        $this->app->bind(MerchantOfferEvidenceRepositoryInterface::class, MerchantOfferEvidenceRepository::class);
+        $this->app->bind(MerchantOfferEvidenceInterface::class, MerchantOfferEvidenceService::class);
+        $this->app->bind(MerchantLifecycleOfferReadInterface::class, MerchantOfferEvidenceService::class);
         $this->app->bindIf(VendorPublicationRequirementsInterface::class, NoAdditionalVendorPublicationRequirements::class);
         $this->app->bind(ProductImportRepositoryInterface::class, ProductImportRepository::class);
         $this->app->bind(ProductImportServiceInterface::class, ProductImportService::class);

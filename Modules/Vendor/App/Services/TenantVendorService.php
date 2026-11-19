@@ -18,6 +18,7 @@ use Modules\Subscription\App\Contracts\EntitlementServiceInterface;
 use Modules\Subscription\App\Exceptions\SubscriptionRuleViolation;
 use Modules\Tenant\App\Contracts\CommercePolicyInterface;
 use Modules\Tenant\App\Enums\CommerceMode;
+use Modules\Vendor\App\Contracts\MerchantWorkspaceLifecycleRepositoryInterface;
 use Modules\Vendor\App\Contracts\TenantVendorServiceInterface;
 use Modules\Vendor\App\Enums\TenantVendorActorType;
 use Modules\Vendor\App\Enums\TenantVendorStatus;
@@ -67,6 +68,7 @@ class TenantVendorService extends BaseService implements TenantVendorServiceInte
                 if ($association->status === TenantVendorStatus::APPROVED) {
                     $this->queueQuotaWarnings((int) $association->tenant_id);
                 }
+                app(MerchantWorkspaceLifecycleRepositoryInterface::class)->joined($association, true);
 
                 return $association;
             });
@@ -165,7 +167,7 @@ class TenantVendorService extends BaseService implements TenantVendorServiceInte
             $association->update($attributes);
             $association = $association->fresh();
 
-            $this->tenantVendorRepository->recordTransition(
+            $transition = $this->tenantVendorRepository->recordTransition(
                 $association,
                 $current,
                 $status,
@@ -173,6 +175,8 @@ class TenantVendorService extends BaseService implements TenantVendorServiceInte
                 $actorId,
                 $notes
             );
+            app(MerchantWorkspaceLifecycleRepositoryInterface::class)
+                ->statusChanged($association, 'transition:'.$transition->id);
             if ($status === TenantVendorStatus::APPROVED) {
                 $this->queueQuotaWarnings((int) $association->tenant_id);
             }

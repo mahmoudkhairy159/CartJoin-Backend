@@ -78,9 +78,6 @@ final readonly class OrderOperationsPaymentProvenanceService implements OrderOpe
             return array_map(fn () => $this->outcome('unknown'), $result);
         }
         $rows = $this->records->observations($tenantId, array_column($targets, 'order_id'), array_values(array_filter(array_column($targets, 'invoice_id'))), $knowledgeAsOf);
-        if ($rows->count() > 4000) {
-            return array_map(fn () => $this->outcome('unknown'), $result);
-        }
         foreach ($targets as $target) {
             foreach ($rows->groupBy('payment_id') as $history) {
                 $matches = fn ($row) => $target['invoice_id'] !== null

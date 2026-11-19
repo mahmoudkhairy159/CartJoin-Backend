@@ -556,3 +556,31 @@ For a selected catalog spreadsheet, send up to 100 distinct positive IDs as
 replace ordinary search filters. A missing or foreign ID returns 404 for the
 whole selection. The same export permission and package feature control apply
 to both full and selected exports.
+
+
+## Recorded merchant catalog milestone (in development)
+
+`MerchantLifecycleOfferReadInterface` returns the first retained eligible-offer
+observation for the frozen tenant or tenant/vendor scope at an exclusive UTC
+knowledge cutoff. This is canonical public catalog eligibility plus active sales
+entitlement, including an active positive-priced variant; it does not certify
+stock, checkout, payment, delivery or a live provider. Source receipts and original
+product ownership remain immutable after product deletion or reassignment.
+
+Actual Product and variant observers capture forward origins and positive
+eligibility inside the producer transaction. Unrelated edits cannot invent an
+onset. `products:observe-merchant-offers` queues bounded tenant-aware maintenance
+pages hourly to observe scheduled publication and recovered eligibility; delayed
+observations retain their actual observation clock and never claim an earlier
+first-ever onset. Rollout legacy-scope counts are frozen so deleting an old
+product cannot erase uncertain history. Trusted server test origins are excluded
+without poisoning a later genuine offer. Scoped earliest reads do not scan or
+cap the merchant's lifetime event stream.
+
+Local acceptance: eight focused source tests /31 assertions passed, including
+strict microsecond cutoffs, transaction rollback, scheduled observations, source
+immutability, wrong-tenant404 and retained legacy uncertainty. The initial six
+source cases plus existing review workflow and guest storefront regressions
+passed52 tests /194 assertions; these overlapping runs are not additive totals.
+Whole-feature Reports, dashboard, schema and bilingual media acceptance remain
+pending in [planning35](../planning/35-merchant-lifecycle-analytics.md).

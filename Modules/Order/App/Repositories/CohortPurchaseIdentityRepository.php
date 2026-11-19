@@ -6,6 +6,7 @@ namespace Modules\Order\App\Repositories;
 
 use Carbon\CarbonInterface;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
 use Modules\Order\App\Enums\OrderStatus;
 use Modules\Order\App\Enums\OrderStatusCode;
@@ -66,7 +67,14 @@ final class CohortPurchaseIdentityRepository extends CustomBaseRepository
         $statuses = [OrderStatusCode::SHIPPED->value, OrderStatusCode::DELIVERED->value];
         $receipts = DB::table('order_fulfillment_receipts')->where('tenant_id', $tenantId)
             ->whereIn('order_id', $ids)->where('is_test', 1)->whereIn('target_status', $statuses)
-            ->where('recorded_at', '<', $cutoff)->pluck('order_id');
+            ->where(function ($query) use ($exclusiveAsOf, $cutoff): void {
+                if (Schema::hasColumn('order_fulfillment_receipts', 'precise_recorded_at')) {
+                    $query->where('precise_recorded_at', '<', $exclusiveAsOf->copy()->utc()->format('Y-m-d H:i:s.u'))
+                        ->orWhere(fn ($old) => $old->whereNull('precise_recorded_at')->where('recorded_at', '<', $cutoff));
+                } else {
+                    $query->where('recorded_at', '<', $cutoff);
+                }
+            })->pluck('order_id');
         $history = DB::table('order_status_history')->where('tenant_id', $tenantId)
             ->whereIn('order_id', $ids)->where('is_test', 1)
             ->whereIn('to_status', [(string) OrderStatusCode::SHIPPED->value, (string) OrderStatusCode::DELIVERED->value,

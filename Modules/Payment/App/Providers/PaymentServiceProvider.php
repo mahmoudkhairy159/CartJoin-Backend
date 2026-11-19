@@ -9,6 +9,9 @@ use Modules\Order\App\Contracts\FulfillmentPaymentPolicyInterface;
 use Modules\Order\App\Models\Order;
 use Modules\Payment\App\Contracts\CohortFundingEvidenceInterface;
 use Modules\Payment\App\Contracts\CohortFundingReadInterface;
+use Modules\Payment\App\Contracts\MerchantFundingEvidenceInterface;
+use Modules\Payment\App\Contracts\MerchantFundingReadInterface;
+use Modules\Payment\App\Contracts\MerchantFundingRepositoryInterface;
 use Modules\Payment\App\Contracts\OrderOperationsPaymentEvidenceInterface;
 use Modules\Payment\App\Contracts\OrderOperationsPaymentProvenanceReadInterface;
 use Modules\Payment\App\Contracts\OrderOperationsPaymentRepositoryInterface;
@@ -27,10 +30,12 @@ use Modules\Payment\App\Observers\CohortPaymentIntentObserver;
 use Modules\Payment\App\Observers\CohortPaymentObserver;
 use Modules\Payment\App\Observers\OrderOperationsPaymentIntentObserver;
 use Modules\Payment\App\Observers\OrderOperationsPaymentObserver;
+use Modules\Payment\App\Repositories\MerchantFundingRepository;
 use Modules\Payment\App\Repositories\OrderOperationsPaymentRepository;
 use Modules\Payment\App\Services\CohortFundingEvidenceService;
 use Modules\Payment\App\Services\CohortFundingReadService;
 use Modules\Payment\App\Services\FulfillmentPaymentPolicy;
+use Modules\Payment\App\Services\MerchantFundingService;
 use Modules\Payment\App\Services\OrderOperationsPaymentProvenanceService;
 use Modules\Payment\App\Services\PaymentGatewayService;
 use Modules\Payment\App\Services\PaymentService;
@@ -107,9 +112,12 @@ class PaymentServiceProvider extends ModuleServiceProvider
             OrderOperationsPaymentProvenanceService::class);
         $this->app->bind(OrderOperationsPaymentProvenanceReadInterface::class,
             OrderOperationsPaymentProvenanceService::class);
+        $this->app->bind(MerchantFundingRepositoryInterface::class, MerchantFundingRepository::class);
+        $this->app->bind(MerchantFundingEvidenceInterface::class, MerchantFundingService::class);
+        $this->app->bind(MerchantFundingReadInterface::class, MerchantFundingService::class);
         $this->app->bind(CohortFundingReadInterface::class, CohortFundingReadService::class);
         $this->app->bind(CohortFundingEvidenceInterface::class, CohortFundingEvidenceService::class);
-        // Repositories are concrete classes — Payment follows the rest of
+        // Repositories are concrete classes â€” Payment follows the rest of
         // the codebase's convention of injecting them directly rather than
         // through a repository interface (no repository swap ever occurs
         // in practice, so the interface layer only added indirection).

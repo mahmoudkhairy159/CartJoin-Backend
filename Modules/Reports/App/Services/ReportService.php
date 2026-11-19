@@ -7,6 +7,7 @@ namespace Modules\Reports\App\Services;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Str;
 use Modules\Reports\App\Contracts\CohortReportServiceInterface;
+use Modules\Reports\App\Contracts\ProfitSnapshotRefreshRepositoryInterface;
 use Modules\Reports\App\Contracts\ReportGeneratorInterface;
 use Modules\Reports\App\Contracts\ReportServiceInterface;
 use Modules\Reports\App\Exceptions\ReportUnavailableException;
@@ -26,6 +27,9 @@ class ReportService implements ReportServiceInterface
         $data = $generator->generate($tenantId, $vendorId, $start, $end);
 
         $metadata = [];
+        if ($type === 'profit') {
+            $metadata = ['definition_version' => 2];
+        }
         if ($type === 'customer-cohorts') {
             $metadata = ['as_of' => $data['_as_of'], 'definition_version' => $data['_definition_version'], 'generated_at' => now()->utc()->toIso8601String()];
             unset($data['_as_of'], $data['_definition_version']);
@@ -40,6 +44,9 @@ class ReportService implements ReportServiceInterface
             return ['report_type' => $type, 'available' => false, 'reason' => 'not_yet_available'];
         }
         $snapshot = $this->snapshots->exact($tenantId, $this->storageType($type, $vendorId), $granularity, $start, $end);
+        if ($type === 'profit' && $snapshot !== null && ($snapshot->data['definition_version'] ?? null) !== 2) {
+            return ['report_type' => $type, 'available' => false, 'reason' => 'definition_changed'];
+        }
 
         return $snapshot?->data ?? ['report_type' => $type, 'available' => false, 'reason' => 'not_yet_available'];
     }
@@ -47,7 +54,7 @@ class ReportService implements ReportServiceInterface
     public function export(string $type, ?int $tenantId, ?int $vendorId, string $granularity, string $start, string $end, string $actorType, int $actorId): string
     {
         $jobId = (string) Str::uuid();
-        Cache::put(self::cacheKey($jobId), ['status' => 'queued', 'actor_type' => $actorType, 'actor_id' => $actorId], now()->addDay());
+        Cache::put(self::cacheKey($jobId), ['status' => 'queued', 'actor_type' => $actorType, 'actor_id' => $actorId, 'report_type' => $type, 'definition_version' => null], now()->addDay());
         if ($tenantId === null) {
             ExportReportJob::dispatch($jobId, $type, $vendorId, $granularity, $start, $end, $actorType, $actorId)->onQueue('exports');
         } else {
@@ -66,6 +73,13 @@ class ReportService implements ReportServiceInterface
         $status = Cache::get(self::cacheKey($jobId));
         if (! is_array($status) || $status['actor_type'] !== $actorType || (int) $status['actor_id'] !== $actorId) {
             abort(404);
+        }
+        if (($status['status'] ?? null) === 'ready') {
+            $profitVersion = ($status['report_type'] ?? null) === 'profit' ? ($status['definition_version'] ?? null)
+                : (! isset($status['report_type']) ? app(ProfitSnapshotRefreshRepositoryInterface::class)->artifactProfitVersion($jobId) : false);
+            if ((($status['report_type'] ?? null) === 'profit' || $profitVersion !== false) && $profitVersion !== 2) {
+                return ['status' => 'failed', 'reason' => 'definition_changed', 'actor_type' => $actorType, 'actor_id' => $actorId];
+            }
         }
 
         return $status;

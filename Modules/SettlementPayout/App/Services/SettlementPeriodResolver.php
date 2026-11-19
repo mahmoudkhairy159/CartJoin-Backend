@@ -44,9 +44,12 @@ class SettlementPeriodResolver
      */
     public function window(string $timezone, string $from, string $to): SettlementPeriod
     {
+        $start = CarbonImmutable::parse($from, 'UTC')->utc();
+        $end = CarbonImmutable::parse($to, 'UTC')->utc();
+
         return new SettlementPeriod(
-            start: CarbonImmutable::parse($from, 'UTC')->toIso8601String(),
-            end: CarbonImmutable::parse($to, 'UTC')->toIso8601String(),
+            start: $start->microsecond === 0 ? $start->toIso8601String() : $start->format('Y-m-d\TH:i:s.uP'),
+            end: $end->microsecond === 0 ? $end->toIso8601String() : $end->format('Y-m-d\TH:i:s.uP'),
             timezone: $timezone,
         );
     }

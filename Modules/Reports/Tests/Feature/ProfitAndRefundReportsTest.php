@@ -156,7 +156,7 @@ class ProfitAndRefundReportsTest extends TestCase
         $this->assertSame('20.00', $data['tax_collected']);
         $this->assertSame('5.00', $data['shipping_collected']);
         $this->assertSame('28.50', $data['commission_earned']);
-        $this->assertSame('3.00', $data['commission_reversed']);
+        $this->assertSame('0.00', $data['commission_reversed']);
         $this->assertSame('-3.00', $data['commission_adjustments']);
         $this->assertSame('25.50', $data['net_commission']);
         $this->assertSame('294.50', $data['vendor_payable']);
@@ -177,6 +177,8 @@ class ProfitAndRefundReportsTest extends TestCase
             'net_sales' => '170.00',
             'commission_charged' => '16.00',
             'vendor_earnings' => '154.00',
+            'manual_vendor_adjustments' => '0.00',
+            'manual_vendor_adjustment_count' => 0,
             'order_count' => 1,
             'refund_count' => 1,
         ], $vendorA);
@@ -406,7 +408,7 @@ class ProfitAndRefundReportsTest extends TestCase
             'issued_at' => $this->at->addHour(),
         ]);
 
-        $this->createCommission($orderA1, $itemA1, $this->vendorA->id, '120.00', '12.00', CommissionStatus::AVAILABLE);
+        $feeA1 = $this->createCommission($orderA1, $itemA1, $this->vendorA->id, '120.00', '12.00', CommissionStatus::AVAILABLE);
         $this->createCommission($orderA1, $itemA2, $this->vendorA->id, '70.00', '7.00', CommissionStatus::SETTLED);
         $this->createCommission($orderB1, $itemB1, $this->vendorB->id, '95.00', '9.50', CommissionStatus::AVAILABLE);
         $this->createCommission($orderX, $itemX, $this->vendorA->id, '999.00', '3.00', CommissionStatus::REVERSED);
@@ -417,6 +419,7 @@ class ProfitAndRefundReportsTest extends TestCase
             'order_id' => $orderA1->id,
             'order_item_id' => $itemA1->id,
             'refund_id' => $refundR->id,
+            'order_item_commission_id' => $feeA1->id,
             'type' => CommissionAdjustmentType::REFUND->value,
             'currency_id' => 1,
             'amount' => '-3.00',

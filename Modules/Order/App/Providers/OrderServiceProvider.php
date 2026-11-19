@@ -15,8 +15,12 @@ use Modules\Order\App\Contracts\CartRecoveryPurchaseReadInterface;
 use Modules\Order\App\Contracts\CartRecoveryPurchaseRepositoryInterface;
 use Modules\Order\App\Contracts\CohortPurchaseIdentityReadInterface;
 use Modules\Order\App\Contracts\CohortPurchasePlacementInterface;
+use Modules\Order\App\Contracts\CommissionAdjustmentReferenceReadInterface;
+use Modules\Order\App\Contracts\CommissionAdjustmentReferenceRepositoryInterface;
 use Modules\Order\App\Contracts\FulfillmentPublicationInterface;
 use Modules\Order\App\Contracts\FulfillmentPublicationRepositoryInterface;
+use Modules\Order\App\Contracts\MerchantLifecycleCommerceReadInterface;
+use Modules\Order\App\Contracts\MerchantLifecycleCommerceRepositoryInterface;
 use Modules\Order\App\Contracts\OrderFulfillmentInterface;
 use Modules\Order\App\Contracts\OrderFulfillmentRepositoryInterface;
 use Modules\Order\App\Contracts\OrderOperationsConfirmationReadInterface;
@@ -37,14 +41,18 @@ use Modules\Order\App\Observers\CohortItemOwnerObserver;
 use Modules\Order\App\Observers\CohortOrderIdentityObserver;
 use Modules\Order\App\Observers\OrderOperationsObserver;
 use Modules\Order\App\Repositories\CartRecoveryPurchaseRepository;
+use Modules\Order\App\Repositories\CommissionAdjustmentReferenceRepository;
 use Modules\Order\App\Repositories\FulfillmentPublicationRepository;
+use Modules\Order\App\Repositories\MerchantLifecycleCommerceRepository;
 use Modules\Order\App\Repositories\OrderFulfillmentRepository;
 use Modules\Order\App\Repositories\OrderOperationsReadRepository;
 use Modules\Order\App\Repositories\OrderOperationsReceiptRepository;
 use Modules\Order\App\Services\CartRecoveryPurchaseReadService;
 use Modules\Order\App\Services\CohortPurchaseIdentityReadService;
 use Modules\Order\App\Services\CohortPurchasePlacementService;
+use Modules\Order\App\Services\CommissionAdjustmentReferenceReadService;
 use Modules\Order\App\Services\FulfillmentPublicationService;
+use Modules\Order\App\Services\MerchantLifecycleCommerceReadService;
 use Modules\Order\App\Services\OrderFulfillmentService;
 use Modules\Order\App\Services\OrderOperationsConfirmationReadService;
 use Modules\Order\App\Services\OrderOperationsPhysicalReceiptReadService;
@@ -92,6 +100,8 @@ class OrderServiceProvider extends ServiceProvider
 
     public function register(): void
     {
+        $this->app->bind(MerchantLifecycleCommerceRepositoryInterface::class, MerchantLifecycleCommerceRepository::class);
+        $this->app->bind(MerchantLifecycleCommerceReadInterface::class, MerchantLifecycleCommerceReadService::class);
         $this->app->register(EventServiceProvider::class);
         $this->app->register(RouteServiceProvider::class);
         $this->registerServices();
@@ -99,6 +109,8 @@ class OrderServiceProvider extends ServiceProvider
 
     protected function registerServices(): void
     {
+        $this->app->bind(CommissionAdjustmentReferenceReadInterface::class, CommissionAdjustmentReferenceReadService::class);
+        $this->app->bind(CommissionAdjustmentReferenceRepositoryInterface::class, CommissionAdjustmentReferenceRepository::class);
         $this->app->bind(OrderOperationsReceiptRepositoryInterface::class, OrderOperationsReceiptRepository::class);
         $this->app->bind(OrderOperationsReadRepositoryInterface::class, OrderOperationsReadRepository::class);
         $this->app->scoped(OrderOperationsProducerContext::class);

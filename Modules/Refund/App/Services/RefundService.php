@@ -1075,7 +1075,7 @@ class RefundService implements RefundServiceInterface
 
             $this->writeHistory($locked, RefundStatus::PENDING, RefundStatus::SUCCEEDED, $actor, 'Confirmed by payment webhook.');
 
-            $update = ['status' => RefundStatus::SUCCEEDED];
+            $update = ['status' => RefundStatus::SUCCEEDED, 'settled_at' => now()];
 
             if ($providerRefundId !== null) {
                 $update['provider_refund_id'] = $providerRefundId;

@@ -14,7 +14,7 @@ class GenerateSettlementRequest extends BaseFormRequest
             'vendor_id' => ['required', 'integer', 'min:1'],
             'currency_id' => ['required', 'integer', 'min:1'],
             'from' => ['required', 'date'],
-            'to' => ['required', 'date', 'after:from'],
+            'to' => ['required', 'date', 'after:from', 'before_or_equal:now'],
         ];
     }
 }

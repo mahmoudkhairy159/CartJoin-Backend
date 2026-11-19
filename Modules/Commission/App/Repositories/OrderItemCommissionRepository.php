@@ -5,8 +5,10 @@ declare(strict_types=1);
 namespace Modules\Commission\App\Repositories;
 
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Facades\Schema;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
 use Modules\Commission\App\Models\OrderItemCommission;
+use Modules\Commission\App\Support\SettlementSourceWindow;
 
 class OrderItemCommissionRepository extends CustomBaseRepository
 {
@@ -47,9 +49,12 @@ class OrderItemCommissionRepository extends CustomBaseRepository
      */
     public function forSettlement(int $tenantId, int $vendorId, int $currencyId, string $from, string $to): Builder
     {
+        [$from, $to] = SettlementSourceWindow::normalize($from, $to);
+
         return OrderItemCommission::where('tenant_id', $tenantId)
             ->where('vendor_id', $vendorId)
             ->where('currency_id', $currencyId)
-            ->whereBetween('created_at', [$from, $to]);
+            ->whereRaw((Schema::hasColumn('order_item_commissions', 'available_at') ? 'COALESCE(available_at, created_at)' : 'created_at').' >= ?', [$from])
+            ->whereRaw((Schema::hasColumn('order_item_commissions', 'available_at') ? 'COALESCE(available_at, created_at)' : 'created_at').' < ?', [$to]);
     }
 }

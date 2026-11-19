@@ -11,8 +11,10 @@ use Modules\Commission\App\Calculators\CommissionCalculator;
 use Modules\Commission\App\Enums\CommissionRuleType;
 use Modules\Commission\App\Enums\CommissionStatus;
 use Modules\Commission\App\Events\OrderItemCommissionCreated;
+use Modules\Commission\App\Jobs\RefreshCommissionAvailability;
 use Modules\Commission\App\Models\OrderItemCommission;
 use Modules\Commission\App\Resolvers\CommissionRuleResolver;
+use Modules\Order\App\Contracts\PaidOrderItemBasisInterface;
 use Modules\Order\App\Models\OrderItem;
 use Throwable;
 
@@ -30,24 +32,20 @@ final class CreateOrderItemCommissionAction
         private readonly CommissionRuleResolver $resolver,
         private readonly CommissionBaseBuilder $baseBuilder,
         private readonly CommissionCalculator $calculator,
+        private readonly PaidOrderItemBasisInterface $paidBasis,
     ) {}
 
     public function execute(OrderItem $orderItem): ?OrderItemCommission
     {
-        // Establish the vendor from the trusted product hop. If the product
-        // is gone, no vendor can be derived — skip + log, never guess.
         $product = $orderItem->product;
-        if ($product === null || $product->vendor_id === null) {
-            Log::info('Commission capture skipped — no derivable vendor.', [
-                'order_item_id' => $orderItem->id,
-            ]);
-
+        $order = $orderItem->order;
+        $canonical = (int) ($order?->pricing_snapshot_version ?? 1) === 2;
+        $vendor = $orderItem->vendor_id ?? ($canonical ? null : $product?->vendor_id);
+        if ($vendor === null) {
             return null;
         }
-
-        $vendorId = (int) $product->vendor_id;
+        $vendorId = (int) $vendor;
         $tenantId = (int) $orderItem->tenant_id;
-        $order = $orderItem->order;
         $categoryId = $this->categoryIdOf($product);
         $productId = $orderItem->product_id !== null ? (int) $orderItem->product_id : null;
 
@@ -72,7 +70,7 @@ final class CreateOrderItemCommissionAction
 
         $currencyId = (int) $order->currency_id;
 
-        return DB::transaction(function () use ($orderItem, $vendorId, $tenantId, $currencyId, $productId, $categoryId): ?OrderItemCommission {
+        return DB::transaction(function () use ($orderItem, $vendorId, $tenantId, $currencyId, $productId, $categoryId, $canonical): ?OrderItemCommission {
             // Double-check under the write lock — concurrent replay safety.
             $existing = OrderItemCommission::where('tenant_id', $tenantId)
                 ->where('order_item_id', $orderItem->id)
@@ -94,12 +92,22 @@ final class CreateOrderItemCommissionAction
                 return null;
             }
 
-            $base = $this->baseBuilder->build(
-                (string) $orderItem->line_total,
-                (string) $orderItem->tax_amount,
-                (int) $orderItem->quantity,
-                tenantId: $tenantId,
-            );
+            $components = null;
+            if ($canonical) {
+                $basis = $this->paidBasis->forOrder($tenantId, (int) $orderItem->order_id);
+                $paid = collect($basis->items)->first(fn ($row) => $row->orderItemId === (int) $orderItem->id);
+                if ($paid === null || $basis->schemaVersion !== 2) {
+                    throw new \DomainException('Canonical commission paid item basis is unavailable.');
+                }
+                // The port's tax is the frozen original total; gross already subtracts coupon and redemption.
+                // Use quantity one with TOTAL tax to avoid per-unit division losing a cent.
+                $base = $this->baseBuilder->build($paid->paidGross, $paid->taxAmount, 1, tenantId: $tenantId);
+                $components = ['pricing_snapshot_version' => 2, 'original_line_gross' => $paid->lineGross,
+                    'coupon_discount' => $paid->couponDiscount, 'loyalty_discount' => $paid->loyaltyDiscount,
+                    'paid_gross' => $paid->paidGross, 'original_line_tax' => $paid->taxAmount];
+            } else {
+                $base = $this->baseBuilder->build((string) $orderItem->line_total, (string) $orderItem->tax_amount, (int) $orderItem->quantity, tenantId: $tenantId);
+            }
 
             $calculated = $this->calculator->calculate($rate, $base, $currencyId);
 
@@ -118,7 +126,7 @@ final class CreateOrderItemCommissionAction
             $commission->commission_rule_id = $rate->ruleId;
             $commission->resolution_source = $rate->source->value;
             $commission->resolution_trace = $rate->trace;
-            $commission->base_components = $base->toArray();
+            $commission->base_components = $base->toArray() + ($components ?? []);
             $commission->currency_id = $currencyId;
             $commission->status = CommissionStatus::PENDING->value;
             $commission->settled_at = null;
@@ -131,6 +139,14 @@ final class CreateOrderItemCommissionAction
                 $vendorId,
                 $currencyId,
             );
+
+            // Funding may already have been observed before this snapshot was captured.
+            // Broker loss is repaired by the bounded pending scan; it never fabricates funding.
+            try {
+                RefreshCommissionAvailability::dispatch($tenantId, (int) $orderItem->order_id);
+            } catch (Throwable $e) {
+                Log::warning('Deferred captured commission availability.', ['commission_id' => $commission->id, 'error_class' => $e::class]);
+            }
 
             return $commission;
         });

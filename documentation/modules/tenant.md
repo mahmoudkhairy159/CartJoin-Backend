@@ -561,3 +561,15 @@ controllers/services.
 ## Store/Marketplace roadmap integration — 18 November 2026
 
 The canonical commerce policy and versioned subscription entitlements now apply to new sales and capacity writes. Existing servicing and tenant-private records remain available under their existing permissions. See [Subscription and onboarding](subscription.md) for the implemented state machine, quota counts, exception recovery and test-only provider boundary.
+
+## Merchant lifecycle source evidence (development, 19 November 2026)
+
+`MerchantLifecycleReadInterface` provides bounded inception batches and tenant summaries for the merchant lifecycle report. A tenant inception is the retained observation of its creation, not a claimed earlier founding date or a completed onboarding checklist. Application provisioning retains its original application binding and final Store/Marketplace mode rather than treating the temporary default Store setting as the selected offer.
+
+Owner access is recorded only after successful tenant JWT authentication and all account gates. The login stamp and source receipt share a transaction; receipt failure invalidates the new token. Non-owner and failed logins do not activate the milestone. An earlier test login does not consume the first genuine owner access. Later `last_login_at` edits or owner removal do not rewrite this retained fact. No credentials, contact data, token, IP address or user agent enter the report source.
+
+Occurred and recorded clocks retain six fractional digits. Reads use an exclusive knowledge cutoff and explicit tenant predicates before pagination. Frozen rollout diagnostics identify missing historical baselines; current mutable state cannot backfill them. `tenant.merchant_lifecycle_source_is_test` is trusted server configuration only. A test package payment does not classify an otherwise genuine tenant as a test entity.
+
+Normal tenant journals cascade with their tenant. The minimal central `deleted_tenant_merchant_inceptions` and frozen legacy diagnostics intentionally have neither a tenant cascade foreign key nor an automatic tenant scope. They retain anonymous original source/scope identifiers, clocks and provenance flags, without names, contacts or commerce payloads. A scoped ephemeral snapshot is collected before deletion; publication happens only after successful SQL deletion through `MerchantScopeDeleted`. A rejected SQL delete publishes nothing, and an outer rollback restores both private journals and marker state. Global reads retain a known original inception with `scope_unavailable: true`; inaccessible activity is unknown, not zero or churn. This is not evidence that deletion had already happened at an earlier reporting cutoff.
+
+This source checkpoint supports [merchant lifecycle analytics](../planning/35-merchant-lifecycle-analytics.md). It does not assert dashboard, browser or media acceptance.

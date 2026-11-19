@@ -5,29 +5,48 @@ declare(strict_types=1);
 namespace Modules\Subscription\App\Providers;
 
 use Illuminate\Console\Scheduling\Schedule;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\ServiceProvider;
 use Modules\Subscription\App\Console\ProcessSubscriptionCyclesCommand;
 use Modules\Subscription\App\Contracts\BillingNoticeServiceInterface;
 use Modules\Subscription\App\Contracts\BillingNoticeSettingsServiceInterface;
 use Modules\Subscription\App\Contracts\BillingPaymentAdapterInterface;
 use Modules\Subscription\App\Contracts\EntitlementServiceInterface;
+use Modules\Subscription\App\Contracts\MerchantApplicationLifecycleReadInterface;
+use Modules\Subscription\App\Contracts\MerchantApplicationLifecycleRepositoryInterface;
+use Modules\Subscription\App\Contracts\MerchantBillingLifecycleReadInterface;
+use Modules\Subscription\App\Contracts\MerchantBillingLifecycleRepositoryInterface;
+use Modules\Subscription\App\Contracts\MerchantBillingLifecycleWriteInterface;
 use Modules\Subscription\App\Contracts\MerchantOnboardingServiceInterface;
 use Modules\Subscription\App\Contracts\SubscriptionServiceInterface;
+use Modules\Subscription\App\Listeners\MerchantBillingLifecycleDeletionListener;
 use Modules\Subscription\App\Models\SubscriptionAuditEntry;
 use Modules\Subscription\App\Observers\BillingNoticeRecipientObserver;
 use Modules\Subscription\App\Observers\SubscriptionAuditObserver;
+use Modules\Subscription\App\Repositories\MerchantApplicationLifecycleRepository;
+use Modules\Subscription\App\Repositories\MerchantBillingLifecycleRepository;
 use Modules\Subscription\App\Services\BillingNoticeService;
 use Modules\Subscription\App\Services\BillingNoticeSettingsService;
 use Modules\Subscription\App\Services\EntitlementService;
+use Modules\Subscription\App\Services\MerchantApplicationLifecycleService;
+use Modules\Subscription\App\Services\MerchantBillingLifecycleService;
 use Modules\Subscription\App\Services\MerchantOnboardingService;
 use Modules\Subscription\App\Services\SubscriptionService;
 use Modules\Subscription\App\Services\TestBillingPaymentAdapter;
+use Modules\Tenant\App\Events\MerchantScopeDeleted;
+use Modules\Tenant\App\Events\MerchantScopeDeleting;
 use Modules\TenantAdmin\App\Models\TenantAdmin;
 
 final class SubscriptionServiceProvider extends ServiceProvider
 {
     public function register(): void
     {
+        $this->app->bind(MerchantApplicationLifecycleRepositoryInterface::class, MerchantApplicationLifecycleRepository::class);
+        $this->app->bind(MerchantApplicationLifecycleReadInterface::class, MerchantApplicationLifecycleService::class);
+        $this->app->bind(MerchantBillingLifecycleRepositoryInterface::class, MerchantBillingLifecycleRepository::class);
+        $this->app->bind(MerchantBillingLifecycleReadInterface::class, MerchantBillingLifecycleService::class);
+        $this->app->bind(MerchantBillingLifecycleWriteInterface::class, MerchantBillingLifecycleService::class);
+        $this->app->singleton(MerchantBillingLifecycleDeletionListener::class);
         $this->app->bind(SubscriptionServiceInterface::class, SubscriptionService::class);
         $this->app->bind(BillingNoticeServiceInterface::class, BillingNoticeService::class);
         $this->app->bind(BillingNoticeSettingsServiceInterface::class, BillingNoticeSettingsService::class);
@@ -42,6 +61,8 @@ final class SubscriptionServiceProvider extends ServiceProvider
     public function boot(): void
     {
         SubscriptionAuditEntry::observe(SubscriptionAuditObserver::class);
+        Event::listen(MerchantScopeDeleting::class, [MerchantBillingLifecycleDeletionListener::class, 'deleting']);
+        Event::listen(MerchantScopeDeleted::class, [MerchantBillingLifecycleDeletionListener::class, 'deleted']);
         TenantAdmin::observe(BillingNoticeRecipientObserver::class);
         $this->loadMigrationsFrom(module_path('Subscription', 'Database/migrations'));
         $this->loadTranslationsFrom(module_path('Subscription', 'lang'), 'subscription');

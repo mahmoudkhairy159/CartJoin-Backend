@@ -1,0 +1,45 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Modules\Commission\App\Repositories;
+
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
+use Modules\BaseModule\App\Repositories\CustomBaseRepository;
+use Modules\Commission\App\Contracts\CommissionAvailabilityRepositoryInterface;
+use Modules\Commission\App\Enums\CommissionStatus;
+use Modules\Commission\App\Models\OrderItemCommission;
+
+final class CommissionAvailabilityRepository extends CustomBaseRepository implements CommissionAvailabilityRepositoryInterface
+{
+    public function model(): string
+    {
+        return OrderItemCommission::class;
+    }
+
+    public function available(): bool
+    {
+        return Schema::hasColumn('order_item_commissions', 'available_at') && Schema::hasColumn('order_item_commissions', 'funding_occurred_at') && Schema::hasColumn('order_item_commissions', 'funding_recorded_at');
+    }
+
+    public function pendingForOrder(int $tenantId, int $orderId): array
+    {
+        return DB::table('order_item_commissions')->where('tenant_id', $tenantId)->where('order_id', $orderId)
+            ->whereIn('status', [CommissionStatus::PENDING->value, CommissionStatus::REVERSED->value])->whereNull('available_at')->whereNull('settled_at')->get(['id', 'vendor_id', 'order_item_id'])->all();
+    }
+
+    public function pendingPage(int $afterId, int $limit): array
+    {
+        return DB::table('order_item_commissions')->whereIn('status', [CommissionStatus::PENDING->value, CommissionStatus::REVERSED->value])->whereNull('available_at')->whereNull('settled_at')
+            ->where('id', '>', $afterId)->orderBy('id')->limit($limit)->get(['id', 'tenant_id', 'order_id'])->all();
+    }
+
+    public function promote(int $tenantId, int $orderId, int $vendorId, string $availableAt, string $fundedAt, string $recordedAt): int
+    {
+        return DB::table('order_item_commissions')->where('tenant_id', $tenantId)->where('order_id', $orderId)->where('vendor_id', $vendorId)
+            ->whereIn('status', [CommissionStatus::PENDING->value, CommissionStatus::REVERSED->value])->whereNull('available_at')->whereNull('settled_at')
+            ->where('created_at', '<=', $availableAt)
+            ->update(['status' => DB::raw('CASE WHEN status = '.CommissionStatus::REVERSED->value.' THEN '.CommissionStatus::REVERSED->value.' ELSE '.CommissionStatus::AVAILABLE->value.' END'), 'available_at' => $availableAt, 'funding_occurred_at' => $fundedAt, 'funding_recorded_at' => $recordedAt]);
+    }
+}

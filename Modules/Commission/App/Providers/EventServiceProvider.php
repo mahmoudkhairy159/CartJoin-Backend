@@ -5,8 +5,10 @@ declare(strict_types=1);
 namespace Modules\Commission\App\Providers;
 
 use Illuminate\Foundation\Support\Providers\EventServiceProvider as ServiceProvider;
+use Modules\Commission\App\Listeners\OnMerchantOrderFundingObserved;
 use Modules\Commission\App\Listeners\OnOrderConfirmedListener;
 use Modules\Order\App\Events\OrderConfirmed;
+use Modules\Payment\App\Events\MerchantOrderFundingObserved;
 
 class EventServiceProvider extends ServiceProvider
 {
@@ -20,6 +22,7 @@ class EventServiceProvider extends ServiceProvider
      * @var array<string, array<int, string>>
      */
     protected $listen = [
+        MerchantOrderFundingObserved::class => [OnMerchantOrderFundingObserved::class],
         OrderConfirmed::class => [
             OnOrderConfirmedListener::class,
         ],

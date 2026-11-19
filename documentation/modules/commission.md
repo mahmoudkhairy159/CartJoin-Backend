@@ -11,6 +11,22 @@
 
 ## Status and type storage
 
+### Vendor-payable source correction (development, 19 November 2026)
+
+`settlementSources` now separates five signed effects: `sale` credits the frozen paid merchandise gross; `commission` deducts its fee; `refund` deducts actual succeeded original-line gross; `commission_reversal` credits the automatically reversed fee; `manual_adjustment` preserves the existing signed vendor credit/debit. Gross100 minus fee10 is vendor payable90, not10. Zero-fee refunds do not depend on a commission-adjustment record. Source IDs plus kind have stable independent keys; Settlement owns exactly-once line acceptance. Sources retain original order IDs for its independent reconciliation.
+
+New canonical (`pricing_snapshot_version=2`) captures use the Order-owned paid-item-basis port. Paid gross already subtracts allocated coupon and loyalty redemption; wallet and gift-card funding remain money. Original frozen tax is passed once to the fee policy; the exclusive base cannot become negative. Component snapshots retain the original gross/tax and allocated discounts. Null/1 pricing and already-recorded financial snapshots keep their declared legacy baseline; no historical money is silently recalculated. Original item vendor ownership wins over an edited product owner, and canonical first-party items do not acquire a vendor from today's catalog.
+
+Confirmation alone creates a pending fee snapshot, never payable money. Availability requires a retained full-funding decision for that own frozen child and trusted original order provenance. Funding before or after snapshot creation is handled by queued ID-only observation and a rotating, bounded pending scan. Failed test attempts alone are not genuine capture; canonical test/unknown funding cannot promote. Existing restricted stores can still receive finance servicing. Collection is forward-only, without legacy payment backfill or provider calls.
+
+`available_at` records the actual first successful promotion, with original `funding_occurred_at` and `funding_recorded_at` retained separately. Delayed capture or repair cannot backdate a new payable effect into a closed prior period. Actual succeeded refund clawbacks are replayed through the Refund-owned port before promotion, preserving the Refund→Commission lock order and idempotent refund/item identity. Fully reversed snapshots retain that state while gaining funding proof. Cumulative full monetary refunds consume the exact remaining fee, including a final rounding cent, without using physical quantities, mutable caches or manual corrections.
+
+Source windows are half-open UTC and normalize ISO inputs before SQL comparisons, including legacy second-precision and microsecond boundaries. New originals use availability time; existing already-available legacy rows retain creation-time compatibility. Refunds and automatic reversal effects that predate first availability enter the first recognition period with the original sale, rather than disappearing into an earlier closed period. Missing original settlement timing fails closed for review.
+
+Historical fee summaries include available/settled originals and reversed originals only with recognized availability/settlement proof. Only negative automatic REFUND/RETURN adjustments with exact original scope and actual succeeded refund-line proof reduce platform fees. Unproven automatic adjustments are unknown, not invented income. Positive or negative manual vendor adjustments are exposed separately and never silently inverted or counted as platform fees/profit. Both public manual requests and the manual action reject system-only refund/return types.
+
+Vendor detail/list `net_after_adjustments` is the assessed fee after proven automatic reversals; `manual_vendor_adjustments` is a separate signed vendor effect and `fee_summary_complete` distinguishes unknown history. A positive manual vendor credit does not inflate the fee card. These values are not a claim of actual payout or profit. Live provider activation and deployment remain separate.
+
 Commission rule type stores 1 for percentage and 2 for fixed. Status stores 1 for active and 2 for inactive. APIs and filters accept the same wire names, and immutable commission snapshots retain their prior representation.
 
 ## Responsibility
@@ -148,3 +164,11 @@ The marketplace's revenue model: a per-tenant-vendor cut of every vendor sale, c
 ## Tenancy Ownership (Feature 077)
 
 Rules, order-item commissions, and adjustments are immutable `T-FIN`.
+
+### Persisted settlement finality and legacy refund ownership
+
+Model saves and deletes lock and re-read the original tenant-scoped persisted commission. Once its stored status is SETTLED or its settlement timestamp is non-null, all model changes (including reopening status, clearing/replacing the settlement time, funding clocks and owner/money changes) and deletion are rejected. A stale pre-settlement model cannot overwrite that history; wrong-tenant mutation returns 404. Existing owned SQL settlement/promotion transitions remain explicit financial paths; legacy nonsettled model behavior is unchanged.
+
+A recognized vendor original with an actual succeeded refund whose original order-item vendor is missing or differs from the selected immutable commission vendor cannot be safely credited at full gross, even when the commission fee is zero and no fee reversal exists. Settlement source reads fail closed for that matched original and require review, without inferring ownership from today's product. Checks use bounded batches of the selected vendor's own commission references, so unrelated missing/mismatched-owner refunds do not block another vendor. Proven original ownership continues to produce the actual gross refund debit at zero fee.
+
+Manual adjustment references are optional, but every supplied order/item reference must resolve through the Order-owned scoped proof port to the selected tenant, vendor, currency and matching parent, including item-only input. A linked commission must also match those scopes; foreign/missing references return 404. An explicitly unreferenced manual vendor credit/debit remains valid. Reference validation and the adjustment insert share the same transaction.

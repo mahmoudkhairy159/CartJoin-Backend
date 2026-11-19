@@ -13,6 +13,9 @@ Route::prefix('v1')->name('tenant-api.')->group(function (): void {
     $operationsGuard = 'tenant-api';
     $operationsPermission = 'tenantPermission';
     require __DIR__.'/order-operations.php';
+    $lifecycleGuard = $operationsGuard;
+    $lifecyclePermission = $operationsPermission;
+    require __DIR__.'/merchant-lifecycle.php';
     $cohorts = CustomerCohortController::class;
     Route::get('reports/customer-cohorts', [$cohorts, 'show'])->defaults('cohort_guard', 'tenant-api')->middleware(['auth:tenant-api', 'tenantPermission:reports.show'])->name('reports.customer-cohorts.show');
     Route::post('reports/customer-cohorts/generate', [$cohorts, 'generate'])->defaults('cohort_guard', 'tenant-api')->middleware(['auth:tenant-api', 'tenantPermission:reports.generate'])->name('reports.customer-cohorts.generate');

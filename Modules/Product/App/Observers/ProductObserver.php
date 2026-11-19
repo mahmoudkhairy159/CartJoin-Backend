@@ -6,6 +6,7 @@ namespace Modules\Product\App\Observers;
 
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Event;
+use Modules\Product\App\Contracts\MerchantOfferEvidenceInterface;
 use Modules\Product\App\Enums\ProductStatus;
 use Modules\Product\App\Enums\ProductType;
 use Modules\Product\App\Events\ProductPublished;
@@ -30,6 +31,7 @@ class ProductObserver
      */
     public function created(Product $product): void
     {
+        app(MerchantOfferEvidenceInterface::class)->created($product);
         if ($product->type === ProductType::SIMPLE) {
             $authUser = Auth::guard('tenant-api')->user() ?? Auth::guard('vendor-api')->user();
 
@@ -63,6 +65,7 @@ class ProductObserver
      */
     public function updated(Product $product): void
     {
+        app(MerchantOfferEvidenceInterface::class)->updated($product);
         if (! $product->wasChanged('status')) {
             return;
         }

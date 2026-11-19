@@ -7,6 +7,7 @@ namespace Modules\Tenant\App\Services;
 use App\Traits\HandlesExcelImport;
 use App\Traits\UploadFileTrait;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Modules\BaseModule\App\Services\BaseService;
@@ -283,7 +284,7 @@ class TenantService extends BaseService implements TenantServiceInterface
 
     public function toggleIsActive(int $id): bool
     {
-        return $this->tenantRepository->toggleIsActive($id);
+        return DB::transaction(fn () => $this->tenantRepository->toggleIsActive($id));
     }
 
     // ── HandlesExcelImport configuration ──

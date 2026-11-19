@@ -40,8 +40,15 @@ final class OrderOperationsPaymentRepository extends CustomBaseRepository implem
             });
 
         // Include every retained observation of a matched payment, including group drift.
-        return DB::table('order_operations_payment_observations')->where('tenant_id', $tenantId)
+        $rows = collect();
+        DB::table('order_operations_payment_observations')->where('tenant_id', $tenantId)
             ->whereIn('payment_id', $sources)->where('recorded_at', '<', $cutoff)
-            ->orderBy('id')->limit(4001)->get();
+            ->chunkById(200, function ($page) use ($rows): void {
+                foreach ($page as $row) {
+                    $rows->push($row);
+                }
+            });
+
+        return $rows;
     }
 }

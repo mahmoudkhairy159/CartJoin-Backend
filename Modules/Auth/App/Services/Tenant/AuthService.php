@@ -8,10 +8,12 @@ use App\Traits\UploadFileTrait;
 use Carbon\Carbon;
 use Exception;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Modules\Auth\App\Contracts\Tenant\AuthServiceInterface;
 use Modules\Auth\App\Traits\IssuesJwtSessions;
 use Modules\Auth\App\Traits\ResolvesTenantAuthContext;
+use Modules\Tenant\App\Contracts\MerchantLifecycleWriteInterface;
 use Modules\TenantAdmin\App\Models\TenantAdmin;
 use Modules\TenantAdmin\App\Repositories\TenantAdminRepository;
 
@@ -73,11 +75,20 @@ class AuthService implements AuthServiceInterface
         // passes — otherwise a 400/403 rejection would wipe failed-attempt
         // history and stamp last_login_at for a session that was never
         // granted.
-        $tenantAdmin->update([
-            'last_login_at' => now(),
-            'login_attempts' => 0,
-            'last_failed_login_at' => null,
-        ]);
+        try {
+            DB::transaction(function () use ($tenantAdmin): void {
+                $tenantAdmin->update([
+                    'last_login_at' => now(),
+                    'login_attempts' => 0,
+                    'last_failed_login_at' => null,
+                ]);
+                app(MerchantLifecycleWriteInterface::class)
+                    ->ownerAccess((int) $tenantAdmin->tenant_id, (int) $tenantAdmin->id);
+            });
+        } catch (\Throwable $error) {
+            auth()->guard($this->guard)->logout();
+            throw $error;
+        }
 
         return [
             'tenant_admin' => $tenantAdmin,

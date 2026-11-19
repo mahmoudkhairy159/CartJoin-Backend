@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\SettlementPayout\Tests\Feature;
 
+use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Modules\Commission\App\Enums\CommissionRuleType;
 use Modules\Commission\App\Enums\CommissionStatus;
@@ -19,6 +20,7 @@ use Modules\SettlementPayout\App\Enums\SettlementStatus;
 use Modules\SettlementPayout\App\Exceptions\IneligibleApprovalException;
 use Modules\SettlementPayout\App\Models\Payout;
 use Modules\SettlementPayout\App\Models\Settlement;
+use Modules\SettlementPayout\App\Support\SourceEventKeyBuilder;
 use Modules\Tenant\App\Models\Tenant;
 use Modules\Vendor\App\Models\Vendor;
 use Modules\Vendor\App\Models\VendorPayoutAccount;
@@ -47,6 +49,7 @@ class SettlementApprovalTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
+        $this->travelTo(CarbonImmutable::parse('2026-11-19T12:00:00Z'));
         $this->service = $this->app->make(SettlementPayoutServiceInterface::class);
         $this->generation = $this->app->make(SettlementGenerationServiceInterface::class);
 
@@ -101,6 +104,34 @@ class SettlementApprovalTest extends TestCase
 
         $this->expectException(IneligibleApprovalException::class);
         $this->service->approve($this->approvalData($statement->id, $unverifiedId));
+    }
+
+    public function test_legacy_positive_commission_credit_cannot_be_approved_even_with_a_valid_checksum(): void
+    {
+        $this->seedCommission('100.00');
+        $statement = $this->generateClosed();
+        // Reproduce the old source bug without rewriting any real statement:
+        // only a positive platform fee survives as the supposed vendor balance.
+        \DB::table('settlement_lines')->where('settlement_id', $statement->id)->where('line_type', 1)->delete();
+        \DB::table('settlement_lines')->where('settlement_id', $statement->id)->update(['amount' => '100.00']);
+        $payload = $statement->lines()->get()->map(fn ($line) => ['source_event_key' => $line->source_event_key,
+            'line_type' => $line->line_type->value, 'amount' => (string) $line->amount])->all();
+        \DB::table('settlements')->where('id', $statement->id)->update(['net_amount' => '100.00',
+            'gross_amount' => '100.00', 'calculation_hash' => SourceEventKeyBuilder::calculationHash($payload)]);
+
+        $this->expectException(IneligibleApprovalException::class);
+        $this->expectExceptionMessage('need financial review');
+        $this->service->approve($this->approvalData($statement->id));
+    }
+
+    public function test_valid_line_hash_does_not_allow_a_different_header_net_to_be_paid(): void
+    {
+        $this->seedCommission('100.00');
+        $statement = $this->generateClosed();
+        \DB::table('settlements')->where('id', $statement->id)->update(['net_amount' => '110.00']);
+        $this->expectException(IneligibleApprovalException::class);
+        $this->expectExceptionMessage('need financial review');
+        $this->service->approve($this->approvalData($statement->id));
     }
 
     // --- Helpers -------------------------------------------------------
@@ -163,16 +194,18 @@ class SettlementApprovalTest extends TestCase
         $commission->currency_id = $this->currency->id;
         $commission->order_id = rand(1, 1000000);
         $commission->order_item_id = rand(1, 1000000);
-        $commission->gross_amount = $amount;
-        $commission->commission_base_amount = $amount;
+        // Amount is the vendor's net from a valid 50% commission snapshot.
+        $commission->gross_amount = bcmul($amount, '2', 2);
+        $commission->commission_base_amount = bcmul($amount, '2', 2);
         $commission->commission_amount = $amount;
         // `commission_type` casts to `CommissionRuleType`, a **string**
         // enum ('percentage' / 'fixed'); the literal 1 this fixture used
         // threw `"1" is not a valid backing value` before any assertion ran.
         $commission->commission_type = CommissionRuleType::PERCENTAGE->value;
-        $commission->commission_value = '0.00';
+        $commission->commission_value = '50.00';
         $commission->resolution_source = 'config_default';
         $commission->status = CommissionStatus::AVAILABLE->value;
+        $commission->created_at = now()->subSeconds(5);
         $commission->save();
 
         return $commission;
@@ -207,7 +240,7 @@ class SettlementApprovalTest extends TestCase
     {
         return new SettlementPeriod(
             start: now()->startOfMonth()->setTimezone('UTC')->toIso8601String(),
-            end: now()->endOfMonth()->setTimezone('UTC')->toIso8601String(),
+            end: now()->setTimezone('UTC')->toIso8601String(),
             timezone: 'UTC',
         );
     }

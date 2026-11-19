@@ -1,4 +1,4 @@
-# Subscription and merchant onboarding
+﻿# Subscription and merchant onboarding
 
 Implemented in development on 18 November 2026. Payment simulation is explicitly test-only; no live platform charge or deployment is enabled. This module bills merchants for CartJoin, independently from buyer invoices, vendor commissions and payouts.
 
@@ -94,6 +94,22 @@ The scheduler recovers queued deliveries in bounded batches, including pending d
 
 ## Assisted merchant activation
 
+### Recorded billing lifecycle evidence
+
+Development addition for [merchant lifecycle reporting](../planning/35-merchant-lifecycle-analytics.md): billing records append-only accepted-term receipts on actual enrollment and every successful invoice application, including same-plan renewals that produce no plan-change or access-restoration audit. The receipts freeze plan/currency/amount, period and grace boundaries, revision, source occurrence/knowledge clocks and trusted test provenance. They do not change charges, invoice status, entitlement decisions or payout behavior. Source collection has no customer-marketing consent dependency.
+
+An original positive paid-term boundary has at most one renewal-gap anchor. Upgrades within the same end date do not reset its onset or accepted original grace. Reads qualify the logical boundary only once it has passed, with no timely applied continuation or effective pre-boundary cancellation. Trial expiry and no-charge periods are not failed paid renewals. A delayed cycle worker cannot move the original boundary. Actual confirmed invoices retain their binding to the original source term/episode; later subscription pointers cannot retarget recovery to another obligation.
+
+Initial activation-payment failures and captured-but-unprovisioned exceptions have separate invoice-specific episode identities. Capture/decline observations require the matching original payment-producer record, amount and currency. Test provider evidence, invoice/plan test provenance and trusted server test context remain test facts even if mutable surrounding data changes. The current public billing adapter is test-only, so its acceptance is not genuine commercial cash recovery. No-charge application is a separate noncash outcome. An ordinary timely renewal is continuity, not recovery from a gap.
+
+Episode payment recovery and applied service terms are separate. A genuinely funded bound obligation can be paid while provisioning remains blocked; only successful application records the service-term outcome. Applying a new term during grace can resolve the billing obligation even though new sales had not yet been restricted. Independent administrative tenant restrictions remain effective. The separate `service_restored` event records the existing actual access-restoration condition; neither a notice nor a login is proof of recovery. Source projections never claim a notice caused payment or external delivery occurred.
+
+`MerchantBillingLifecycleReadInterface` exposes bounded `episodesBatch` and `eventsBatch` using the neutral `RetainedEvidenceBatch`. Finite per-episode summaries query complete retained history without a lifetime event cap. Both occurrence and independent recording must precede the exclusive knowledge cutoff; SQL/ISO clocks retain six microseconds. The owner ports expose no contacts, payment references or free-text notes. Legacy markers express unknown prior terms rather than inventing historical receipts.
+
+Tenant deletion uses a two-phase anonymous retention hook: capture only original opened episode identity/scope/kind, occurrence/recording and test flags before cascades, then persist only after actual SQL deletion. Failed deletes and rolled-back transactions leave no committed marker. Deleted-scope outcomes become unknown; future term anchors not opened before deletion never become speculative failures. Anonymous current-source-unavailability diagnostics also prevent a complete-zero claim when private histories have been removed, including regeneration of an earlier cutoff. Existing financial foreign keys and financial business rules remain unchanged.
+
+The additive `090250` migration creates owned source tables, reversible parent scope keys and explicit rollout/legacy metadata. Missing source tables during staged development do not fabricate evidence or alter existing billing writes. This is a development implementation; live provider activation and deployment remain separate.
+
 A public application accepts business and owner names, phone, optional email, requested mode and optional published package. An identical replay returns the original application reference, even after the selected offer retires or a reviewer approves a replacement. Reusing a key for different details returns a validation error. A new application for an unavailable offer returns 422 and prompts the merchant to select an available offer.
 
 Submission creates an application for review. An authorized reviewer selects an eligible offer and records review notes. Approval atomically creates a tenant, owner role and account, package trial, and requested eligible mode. The application keeps its requested offer separately from the approved offer. For older approved applications where the original selection was overwritten, the original is shown as unknown. The owner uses the verified password recovery flow to prove ownership and set a password.
@@ -128,3 +144,13 @@ Unavailable offer responses use HTTP 422 with `errors.code` set to `offer_unavai
 Global: subscription_plans/translations, merchant_applications. Tenant-owned: tenant_subscriptions, subscription_invoices, subscription_quotes, subscription_change_requests, subscription_payment_events, subscription_audit_entries, subscription_notices. Evidence and audits are append-only; invoices freeze plan and quote terms.
 
 `SUBSCRIPTION_TEST_ADAPTER_ENABLED` permits simulation only in local/testing and only for invoices marked test. No live capture, automated provider retry or tax certification is claimed. Tax is zero in this approved test commercial model. Before live activation, configure the approved provider/account, tax/legal terms, commercial package amounts, authenticated provider callbacks, reconciliation and operational ownership. Live deployment is a separate user decision.
+
+## Merchant application lifecycle evidence (development, 19 November 2026)
+
+`MerchantApplicationLifecycleReadInterface` retains actual submitted, rejected and provisioned stages. Submission replay is deduplicated, and repeated rejection does not move its first retained clock. Unused review enum values are not invented stages; visitors who never submit an application are not measurable onboarding dropoff.
+
+Application evidence is global/hybrid before provisioning, without an automatic tenant scope. An optional tenant filter uses only the retained provision binding visible before the exclusive knowledge cutoff, never a mutable current application tenant field. Rows contain no applicant contacts, public reference, reviewer identity or review notes. The actual approval transaction also records the Tenant-owned provision binding; a source failure rolls back the application decision, tenant, owner, trial and receipts together.
+
+Clocks preserve six fractional digits. Frozen rollout diagnostics and contradictory or missing stage evidence remain unknown rather than being labeled dropoff. `subscription.merchant_lifecycle_source_is_test` is trusted server configuration; choosing a test offer does not permanently relabel a genuine application or tenant. Financial test classification belongs to separate billing evidence.
+
+This application source supports [merchant lifecycle analytics](../planning/35-merchant-lifecycle-analytics.md); dashboard, browser and media acceptance are separate release gates.
