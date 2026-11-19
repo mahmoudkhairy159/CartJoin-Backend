@@ -61,3 +61,6 @@ nul
 .security-key
 logs/security/
 .capture-runtime/
+
+# Playwright CLI capture artifacts
+.playwright-cli/
