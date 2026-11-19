@@ -202,7 +202,7 @@ final readonly class MerchantStatementReconciliationService implements MerchantL
             'occurred_at' => $first === null ? null : CarbonImmutable::parse($first->occurred_at, 'UTC')->format('Y-m-d\TH:i:s.uP'),
             'recorded_at' => $first === null ? null : CarbonImmutable::parse($first->recorded_at, 'UTC')->format('Y-m-d\TH:i:s.uP'),
             'first_proven' => $first !== null && $complete, 'coverage_complete' => $complete],
-            'coverage' => ['complete' => $complete, 'source_rollout_at' => $rollout, ...$diagnostics,
+            'coverage' => ['complete' => $complete, 'source_rollout_at' => $rollout === null ? null : CarbonImmutable::parse($rollout, 'UTC')->utc()->format('Y-m-d\TH:i:s.uP'), ...$diagnostics,
                 'unknown_baseline' => (int) $legacy, 'unknown_time' => 0,
                 'unknown_provenance' => $diagnostics['unknown_provenance'] + $diagnostics['pending_verification'],
                 'reason' => $complete ? null : ($rollout === null ? 'source_unavailable' : 'incomplete_verification')]];

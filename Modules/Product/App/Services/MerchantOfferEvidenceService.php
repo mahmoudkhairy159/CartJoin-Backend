@@ -93,7 +93,7 @@ final readonly class MerchantOfferEvidenceService implements MerchantLifecycleOf
             'recorded_at' => $first === null ? null : CarbonImmutable::parse($first->recorded_at, 'UTC')->format('Y-m-d\TH:i:s.uP'),
             'first_proven' => $first !== null && $complete && (bool) $first->onset_proven, 'coverage_complete' => $complete];
 
-        return ['eligible_offer' => $fact, 'coverage' => ['complete' => $complete, 'source_rollout_at' => $rollout,
+        return ['eligible_offer' => $fact, 'coverage' => ['complete' => $complete, 'source_rollout_at' => $rollout === null ? null : CarbonImmutable::parse($rollout, 'UTC')->utc()->format('Y-m-d\TH:i:s.uP'),
             'unknown_baseline' => $legacy, 'unknown_time' => $first !== null && ! $first->onset_proven ? 1 : 0,
             'unknown_provenance' => 0, 'test_excluded' => $tests,
             'reason' => $complete ? null : ($rollout === null ? 'source_unavailable' : ($unknownOnset ? 'unknown_onset' : 'legacy_history'))]];

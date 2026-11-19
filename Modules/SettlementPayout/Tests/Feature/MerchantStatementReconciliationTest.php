@@ -70,6 +70,15 @@ final class MerchantStatementReconciliationTest extends TestCase
         $this->provenance();
     }
 
+    public function test_public_coverage_rollout_is_utc_iso_with_microseconds_without_rewriting_storage(): void
+    {
+        $stored = '2026-10-01 00:00:00.123456';
+        DB::table('merchant_statement_rollout')->where('id', 1)->update(['recorded_at' => $stored]);
+        $result = $this->read();
+        self::assertSame('2026-10-01T00:00:00.123456+00:00', $result['coverage']['source_rollout_at']);
+        self::assertSame($stored, DB::table('merchant_statement_rollout')->where('id', 1)->value('recorded_at'));
+    }
+
     public function test_closing_approving_or_paying_is_not_reconciliation_and_job_records_exact_microseconds_once(): void
     {
         $this->service()->recordGenerated($this->statement, $this->manifest);

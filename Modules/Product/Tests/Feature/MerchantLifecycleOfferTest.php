@@ -38,6 +38,15 @@ final class MerchantLifecycleOfferTest extends TestCase
         $this->inception = CarbonImmutable::now('UTC');
     }
 
+    public function test_public_coverage_rollout_is_utc_iso_with_microseconds_without_rewriting_storage(): void
+    {
+        $stored = '2026-10-01 00:00:00.123456';
+        DB::table('merchant_offer_rollout')->where('id', 1)->update(['recorded_at' => $stored]);
+        $result = $this->read();
+        self::assertSame('2026-10-01T00:00:00.123456+00:00', $result['coverage']['source_rollout_at']);
+        self::assertSame($stored, DB::table('merchant_offer_rollout')->where('id', 1)->value('recorded_at'));
+    }
+
     public function test_actual_positive_variant_records_first_eligible_scope_and_microseconds(): void
     {
         $product = $this->product();
