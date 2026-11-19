@@ -1,8 +1,11 @@
 # Retained shopping funnel
 
-Status: implementation in progress, 19 November 2026. This is the next feature
-after published customer cohorts. It is not evidence that funnel collection or
-reporting is already available.
+Development checkpoint, 19 November 2026: optional measurement, authentic commerce
+producers and durable scoped reports are implemented and tested locally. The
+Storefront and Admin/Tenant/Vendor production previews passed English/Arabic
+browser checks, private downloads and responsive layout checks. Contextual
+English/Arabic guides include actual screenshots and captioned screenshot tours.
+This is not live measurement activation or deployment.
 
 ## Product outcome
 

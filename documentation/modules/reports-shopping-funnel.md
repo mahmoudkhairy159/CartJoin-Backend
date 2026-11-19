@@ -1,6 +1,6 @@
 # Retained shopping-funnel report
 
-Status: implementation candidate under local acceptance, 19 November 2026. Publication and live deployment remain separate. Product policy is [the approved shopping-funnel plan](../planning/33-retained-shopping-funnel.md).
+Development checkpoint, 19 November 2026: implemented and tested locally, with English/Arabic browser generation, scope, private-export and responsive checks. Live deployment and measurement activation remain separate. Product policy is [the approved shopping-funnel plan](../planning/33-retained-shopping-funnel.md).
 
 ## Population and stages
 

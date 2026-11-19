@@ -20,10 +20,25 @@ A date-only timezone rendering issue found in browser acceptance was corrected
 and verified in both languages. Existing MySQL and named SQLite preview data
 were preserved during reviewed schema application; no reset or reseed occurred.
 
-Client guide media publication is tracked separately in CartJoin-Client-Docs.
-Recorded shopping funnels, period dispatch/cancellation metrics, integrated
-connector refund/webhook acceptance and the final cross-dashboard roadmap audit
-remain active work. Live provider activation and deployment remain separate.
+The additional retained shopping-funnel development checkpoint implements optional
+store/version-specific customer permission, authentic product/cart/checkout/placement
+observations, bounded funding attribution and durable scoped reports/private exports.
+Backend `df2d64de` and the tested Admin `d8b4168`, Tenant `83790d8`, Vendor
+`54c8cd2` and Storefront `773795a` checkpoints have English/Arabic browser evidence.
+The initial186frontend checks are supplemented by the focused34-test footer-fix
+suite; these overlapping runs are not added together. All app typechecks and
+isolated production builds pass. Actual browser withdrawal, controlled stop-outage
+reload/retry, private downloads and390px layouts were checked. See [the full
+measurement boundary and acceptance contract](33-retained-shopping-funnel.md).
+
+Client guide media and its rendered playback are tracked separately in
+CartJoin-Client-Docs. The roadmap remains open for period dispatch/cancellation
+KPIs; merchant activation, onboarding drop-off and lifecycle measures; integrated
+payment/shipping/tracking/refund and HTTP webhook acceptance; owner-deletion export
+cleanup; explicit discovery freshness/opt-out/suspension acceptance; and the final
+cross-dashboard/mobile/accessibility/operational audit. Existing readiness checklists
+are not substitutes for retained lifecycle measurement. Live provider activation
+and deployment remain separate.
 
 ## Historical checkpoint — 18 November 2026
 

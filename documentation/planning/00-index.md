@@ -38,7 +38,17 @@ E-Commerce platform.
 | 20 | [Multi-Currency & i18n](20-multi-currency-internationalization.md) | Currency conversion, exchange rates, RTL, locale switching, subscriptions |
 | 21 | [Platform Operations](21-platform-operations.md) | Audit log, media library, feature flags, async job tracker |
 | 22 | [Marketplace Operations](22-marketplace-operations.md) | Versioned service policies, case/appeal fairness, evidence queues and producer boundaries |
-| 23 | [Product Publication Review](23-product-publication-review.md) | Next implementation: durable moderation receipts, real publication permissions and material-edit review |
+| 23 | [Product Publication Review](23-product-publication-review.md) | Durable moderation receipts, publication permissions and material-edit review |
+| 24 | [Shipment and Order Fulfillment](24-shipment-order-fulfillment.md) | Retained shipment evidence, quantity allocation and whole-order confirmation boundaries |
+| 25 | [Order Reward Reconciliation](25-order-reward-reconciliation.md) | Collection, refunds and retained reward reconciliation |
+| 26 | [Consent-Aware Growth](26-consent-aware-growth.md) | Separate customer purposes, dispatch boundaries and independently delivered growth slices |
+| 27 | [Paid Item Basis](27-paid-item-basis.md) | Versioned actual-paid item contract for financial consumers |
+| 28 | [Physical Tender Retention](28-physical-tender-retention.md) | Retained handoff evidence and attached checkout obligations |
+| 29 | [Storefront Feature Controls](29-tenant-storefront-feature-controls.md) · [Design Baseline](29-storefront-design-baseline.md) | Tenant appearance, package-controlled features and the existing design baseline |
+| 30 | [Cart Recovery Test Pilot](30-cart-recovery-test-pilot.md) | Default-off bounded recovery, consent checks and test acceptance limits |
+| 31 | [Review Reminder Operations](31-review-reminder-operations.md) | Durable transport work, inspection and bounded operator recovery |
+| 32 | [Customer Cohorts](32-retained-customer-cohorts.md) | Retained acquisition and qualifying-purchase populations, cutoffs and coverage |
+| 33 | [Shopping Funnel](33-retained-shopping-funnel.md) | Optional recorded journeys and five-stage conversion; current release gates remain in progress |
 
 ## Quick Reference
 

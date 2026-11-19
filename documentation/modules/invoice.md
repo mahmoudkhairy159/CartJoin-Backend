@@ -698,7 +698,7 @@ Pinned by `Modules/Invoice/Tests/Feature/`:
 
 New Checkout-created orders declare `pricing_snapshot_version=2`. Persisted cart/order `line_total` is post-line-discount/pre-tax; it must not be mistaken for tax-inclusive money paid. Order's `PaidOrderItemBasisInterface` validates frozen header/item totals, allocates coupon/loyalty cents, separates paid shipping and loyalty funding, and reports actual merchandise money/tender-paid basis. Wallet and gift cards are payment tenders, not discounts. Refund and Loyalty consumers use this owned port rather than duplicating price formulas. Null/1 legacy orders keep the explicit legacy compatibility contract; no historical snapshots are fabricated or backfilled. See [paid-item basis and refund rules](../planning/27-paid-item-basis.md).
 
-## Optional shopping funnel producer — implementation in progress
+## Optional shopping funnel producer — development checkpoint, 19 November 2026
 
 The [retained shopping funnel](../planning/33-retained-shopping-funnel.md) distinguishes
 checkout submission, committed invoice placement and later qualifying funding.

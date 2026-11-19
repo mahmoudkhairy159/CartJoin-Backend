@@ -246,10 +246,10 @@ Cart now owns the default-off recovery action facts, immutable episode ledger, t
 
 The existing OTP-proven guest claim now retains per-order guest-to-buyer proof immediately before purchase transfer or same-ID registration conversion. Reports uses only claims known before its UTC cutoff. A current mutable order owner is never historical proof. See [cohort contract](../planning/32-retained-customer-cohorts.md).
 
-## Optional shopping measurement — implementation in progress
+## Optional shopping measurement — development checkpoint, 19 November 2026
 
 The forward-only funnel is a separate, default-off Storefront measurement feature;
-see [its current implementation plan](../planning/33-retained-shopping-funnel.md).
+see [its implementation and release boundaries](../planning/33-retained-shopping-funnel.md).
 Cart does not reuse marketing permission, cart-recovery enablement or recently-viewed
 session identifiers. A currently admitted tenant capability and matching actual
 buyer/verified guest context are required for new optional observations.
