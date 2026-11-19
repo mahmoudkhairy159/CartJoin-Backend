@@ -48,7 +48,7 @@ final class CustomerCohortController extends Controller
     {
         $guard = (string) $request->route('cohort_guard');
 
-        return response()->download($service->download($jobId, $guard, (int) Auth::guard($guard)->id()), 'customer-cohorts.json', ['Cache-Control' => 'private, no-store']);
+        return response()->download($service->download($jobId, $guard, (int) Auth::guard($guard)->id()), 'customer-cohorts.json', ['Cache-Control' => 'private, no-store'])->setPrivate();
     }
 
     private function scope(Request $request): array

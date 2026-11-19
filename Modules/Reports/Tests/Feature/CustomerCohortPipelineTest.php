@@ -220,6 +220,23 @@ final class CustomerCohortPipelineTest extends TestCase
         self::assertNull($row->fresh()->path);
     }
 
+    public function test_download_cache_control_stays_private_after_binary_response_construction(): void
+    {
+        [$tenant, $actor] = $this->operator();
+        $service = app(CohortReportServiceInterface::class);
+        $service->generate($tenant->id, null, 'tenant-api', $actor->id, $this->period);
+        $service->process(CohortReportGeneration::firstOrFail()->id);
+        $id = $service->export($tenant->id, null, 'tenant-api', $actor->id, $this->period)['job_id'];
+        $service->processExport(CohortReportExport::where('public_id', $id)->firstOrFail()->id);
+
+        $this->actingAs($actor, 'tenant-api');
+        $response = $this->get('/api/tenant/v1/reports/exports/'.$id.'/download')->assertOk();
+        $headers = $response->baseResponse->headers;
+        $this->assertTrue($headers->hasCacheControlDirective('private'));
+        $this->assertTrue($headers->hasCacheControlDirective('no-store'));
+        $this->assertFalse($headers->hasCacheControlDirective('public'));
+    }
+
     private function purchase(Tenant $tenant, User $buyer, string $at, bool $legacyFunding = false): Order
     {
         $this->travelTo(CarbonImmutable::parse($at));
