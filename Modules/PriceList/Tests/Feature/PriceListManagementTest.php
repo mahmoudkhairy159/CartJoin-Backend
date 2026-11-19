@@ -54,7 +54,8 @@ final class PriceListManagementTest extends TestCase
         $this->putJson($path, ['priority' => 7, 'expected_revision' => 1])->assertOk()->assertJsonPath('data.revision', 2);
         $this->putJson($path, ['priority' => 8, 'expected_revision' => 1])
             ->assertConflict()->assertJsonPath('data.current_revision', 2);
-        $this->assertDatabaseHas('price_lists', ['id' => $id, 'priority' => 7, 'revision' => 2, 'valid_from' => '2099-04-10']);
+        $this->assertDatabaseHas('price_lists', ['id' => $id, 'priority' => 7, 'revision' => 2]);
+        $this->getJson($path.'?include_items=0')->assertOk()->assertJsonPath('data.valid_from', '2099-04-10');
     }
 
     public function test_item_writes_are_atomic_revisioned_and_preserve_omitted_thresholds(): void
@@ -114,7 +115,9 @@ final class PriceListManagementTest extends TestCase
         $this->getJson($path.'/items')->assertUnauthorized();
         $denied = Role::create(['permission_type' => Role::PERMISSION_TYPE_CUSTOM, 'permissions' => []]);
         $this->actingAs(Admin::factory()->create(['role_id' => $denied->id]), 'admin-api')->getJson($path.'/items')->assertForbidden();
-        $role = Role::create(['permission_type' => Role::PERMISSION_TYPE_CUSTOM, 'permissions' => ['price_lists.show']]);
+        $showOnly = Role::create(['permission_type' => Role::PERMISSION_TYPE_CUSTOM, 'permissions' => ['price_lists.show']]);
+        $this->actingAs(Admin::factory()->create(['role_id' => $showOnly->id]), 'admin-api')->getJson($path)->assertForbidden();
+        $role = Role::create(['permission_type' => Role::PERMISSION_TYPE_CUSTOM, 'permissions' => ['price_lists.show', 'tenants.cross-tenant']]);
         $this->actingAs(Admin::factory()->create(['role_id' => $role->id]), 'admin-api');
 
         $this->getJson($path.'?include_items=0')->assertOk()

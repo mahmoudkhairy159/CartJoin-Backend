@@ -121,6 +121,7 @@ GET              /api/admin/v1/price-lists/{list}/items
 ```
 
 Detail requests can omit the embedded relation with `include_items=0`.
+Platform price-list reads require `price_lists.show` and `tenants.cross-tenant`.
 Paginated items have a maximum page size of 100. Tenant readers can request
 `include_revision=1` to read the page and revision together. Price list
 header and item edits accept `expected_revision`. A stale edit returns

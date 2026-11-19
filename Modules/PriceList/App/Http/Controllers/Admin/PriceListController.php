@@ -28,6 +28,7 @@ class PriceListController extends BaseController
 
         $this->middleware('auth:admin-api');
         $this->middleware('permission:price_lists.show')->only(['index', 'show', 'items']);
+        $this->middleware('permission:tenants.cross-tenant')->only(['index', 'show', 'items']);
     }
 
     protected function getService(): PriceListServiceInterface
