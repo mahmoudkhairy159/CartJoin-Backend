@@ -696,3 +696,7 @@ for exact amount, expiry, replay, stock rollback and frozen-seller rules.
 ## Versioned frozen paid-item basis (18 November 2026)
 
 New Checkout-created orders declare `pricing_snapshot_version=2`. Persisted cart/order `line_total` is post-line-discount/pre-tax; it must not be mistaken for tax-inclusive money paid. Order's `PaidOrderItemBasisInterface` validates frozen header/item totals, allocates coupon/loyalty cents, separates paid shipping and loyalty funding, and reports actual merchandise money/tender-paid basis. Wallet and gift cards are payment tenders, not discounts. Refund and Loyalty consumers use this owned port rather than duplicating price formulas. Null/1 legacy orders keep the explicit legacy compatibility contract; no historical snapshots are fabricated or backfilled. See [paid-item basis and refund rules](../planning/27-paid-item-basis.md).
+
+## Retained cohort identity — 19 November 2026
+
+New placements retain buyer identity/guest state and per-item frozen seller observations for aggregate cohorts. Current user IDs or catalog ownership do not rewrite these facts. The Order-owned cohort read port reports unknown legacy identity/ownership explicitly and includes immutable shipped/delivered test provenance. Payment independently qualifies funding; this read path does not change fulfillment or finance. See [cohort contract](../planning/32-retained-customer-cohorts.md).

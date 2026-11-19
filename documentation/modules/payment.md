@@ -1,5 +1,46 @@
 # Payment Module
 
+## Retained funding evidence for customer cohorts
+
+`CohortFundingReadInterface::forPurchase(tenantId, invoiceId, orderId, asOf)`
+is an internal, read-only port. Supply exactly one invoice or legacy order ID.
+It returns `qualified`, `unpaid`, `unknown_time`, `unknown_provenance`, or `test`,
+with a retained `paid_at` only for qualified funding. A qualified response also
+contains internal `settled_order_ids`; Reports intersects these with its scoped,
+frozen seller/identity facts and never publishes those IDs to dashboard clients.
+
+Payment-owned observers retain each payment attempt's original group, intent,
+currency, first capture amount/time and observation time. Test evidence is
+monotonic for that attempt. A failed test attempt does not contaminate a separate
+genuine capture. A changed pre-capture group/intent/currency permanently makes
+that attempt's reporting provenance uncertain; it cannot fund the old target or
+the new one. Referenced invoice/order/intent ownership is independently checked.
+
+Completed Order settlement observers retain the original tender requirements and
+internal commitment time. The port requires the complete funded group, matching
+currency, positive purchase value and observed settlement proof. Unfunded
+cancelled children contribute no obligation; funded/refunded children retain
+their historical fact. Vendor reporting must still select its own settled child,
+not borrow another seller's invoice funding. Zero-value free orders do not become
+paid purchases; valid wallet/gift-card/loyalty funding can qualify when committed.
+
+The funding time is the latest required capture/internal commitment time, never
+invoice listener processing time or an order creation/update timestamp. Both
+business time and positive evidence observation must be at or before the supplied
+inclusive cutoff. Reports supplies an instant before its exclusive UTC day
+boundary. Late backdated evidence cannot qualify an earlier observation window.
+Later refunds do not erase the historical paid-purchase fact.
+
+The additive `2026_11_19_060300` Payment migration creates the two evidence tables;
+there is no inferred historical backfill. Legacy paid row touches/refunds do not
+manufacture provenance. Schema-unavailable or insufficient source evidence stays
+unknown. The observers make no financial state changes and the read port writes
+neither financial rows nor reporting evidence.
+
+Receipts use the canonical `DECIMAL(10,2)` range. An out-of-range legacy source
+amount is marked uncertain instead of overflowing a reporting column and
+interrupting the financial write. It is not silently counted as zero funding.
+
 Gateway configuration provider, payment status and payment-intent status use one-based unsigned tiny integers in storage. The provider recorded on a payment or intent remains its historical string identifier. Requests, hosted callbacks, API status fields and reporting groups retain their existing wire names.
 
 > **Project Context Note:** This project is a Laravel Modular Monolith Multitenancy E-commerce Marketplace using a Single Shared Database. Vendor admins have their own guard and can manage only their assigned vendor and tenant data. Vendors and vendor admins can belong to multiple tenants. All architecture, workflows, permissions, and module planning must respect these relationships and enforce strict tenant isolation.

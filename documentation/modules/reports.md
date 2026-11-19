@@ -211,3 +211,7 @@ transactional because the legacy table has no unique constraint.
 
 See [specs/064-reports/spec.md](../../specs/064-reports/spec.md) for the
 complete requirements and implementation boundary.
+
+## Retained customer cohorts — 19 November 2026
+
+The `customer-cohorts` report is a dedicated monthly retained-fact report, separate from legacy `users` counts and financial revenue reports. See [definitions, APIs, coverage, queue recovery and acceptance](../planning/32-retained-customer-cohorts.md). `reports.generate` authorizes queued generation; reads use exact existing snapshots. Cohort exports are durable private authenticated downloads with current actor permission and vendor approval checks. Unknown legacy history is exposed, never backfilled.

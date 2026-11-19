@@ -9,11 +9,13 @@ use Illuminate\Console\Scheduling\Schedule;
 use Modules\Cart\App\Contracts\CartContextInterface;
 use Modules\Cart\App\Contracts\CartRecoveryInterface;
 use Modules\Cart\App\Contracts\CartServiceInterface;
+use Modules\Cart\App\Contracts\CohortClaimFactsReadInterface;
 use Modules\Cart\App\Contracts\GuestShoppingServiceInterface;
 use Modules\Cart\App\Jobs\ExpireCartsJob;
 use Modules\Cart\App\Jobs\ScanCartRecovery;
 use Modules\Cart\App\Services\CartRecoveryService;
 use Modules\Cart\App\Services\CartService;
+use Modules\Cart\App\Services\CohortClaimFactsReadService;
 use Modules\Cart\App\Services\GuestShoppingService;
 use Nwidart\Modules\Support\ModuleServiceProvider;
 
@@ -67,6 +69,7 @@ class CartServiceProvider extends ModuleServiceProvider
      */
     protected function registerServices(): void
     {
+        $this->app->bind(CohortClaimFactsReadInterface::class, CohortClaimFactsReadService::class);
         $this->app->bind(CartRecoveryInterface::class, CartRecoveryService::class);
         $this->app->bind(GuestShoppingServiceInterface::class, GuestShoppingService::class);
         $this->app->bind(CartServiceInterface::class, CartService::class);

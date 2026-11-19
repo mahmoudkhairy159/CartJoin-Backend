@@ -16,6 +16,7 @@ use Modules\Auth\App\Notifications\User\SendUserOtpNotification;
 use Modules\Cart\App\Contracts\CartServiceInterface;
 use Modules\Cart\App\Contracts\GuestShoppingServiceInterface;
 use Modules\Cart\App\Models\GuestShoppingSession;
+use Modules\Cart\App\Repositories\CohortClaimFactsRepository;
 use Modules\Cart\App\Repositories\GuestShoppingRepository;
 use Modules\Storefront\App\Contracts\StorefrontSettingsServiceInterface;
 use Modules\User\App\Repositories\TenantCustomerRepository;
@@ -157,11 +158,13 @@ class GuestShoppingService implements GuestShoppingServiceInterface
             }
             if ($buyer) {
                 abort_if($buyer->blocked || ! $buyer->is_active, 403);
+                app(CohortClaimFactsRepository::class)->retain((int) $session->tenant_id, (int) $guest->id, (int) $buyer->id);
                 $this->sessions->transferPurchases((int) $session->tenant_id, (int) $guest->id, (int) $buyer->id);
             } else {
                 if (empty($data['password'])) {
                     throw ValidationException::withMessages(['password' => 'Choose a password to create your account.']);
                 }
+                app(CohortClaimFactsRepository::class)->retain((int) $session->tenant_id, (int) $guest->id, (int) $guest->id);
                 $guest->update(['is_guest' => 0, 'phone' => $phone, 'normalized_phone' => $phone,
                     'phone_verified_at' => now(), 'verified_at' => now(), 'password' => $data['password']]);
             }

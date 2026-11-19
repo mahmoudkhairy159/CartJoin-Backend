@@ -10,6 +10,8 @@ use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Support\ServiceProvider;
 use Modules\Order\App\Contracts\CartRecoveryPurchaseReadInterface;
 use Modules\Order\App\Contracts\CartRecoveryPurchaseRepositoryInterface;
+use Modules\Order\App\Contracts\CohortPurchaseIdentityReadInterface;
+use Modules\Order\App\Contracts\CohortPurchasePlacementInterface;
 use Modules\Order\App\Contracts\FulfillmentPublicationInterface;
 use Modules\Order\App\Contracts\FulfillmentPublicationRepositoryInterface;
 use Modules\Order\App\Contracts\OrderFulfillmentInterface;
@@ -19,10 +21,15 @@ use Modules\Order\App\Contracts\PaidOrderItemBasisInterface;
 use Modules\Order\App\Jobs\PublishPendingFulfillmentReceipts;
 use Modules\Order\App\Jobs\RetryOrderSettlements;
 use Modules\Order\App\Models\Order;
+use Modules\Order\App\Models\OrderItem;
+use Modules\Order\App\Observers\CohortItemOwnerObserver;
+use Modules\Order\App\Observers\CohortOrderIdentityObserver;
 use Modules\Order\App\Repositories\CartRecoveryPurchaseRepository;
 use Modules\Order\App\Repositories\FulfillmentPublicationRepository;
 use Modules\Order\App\Repositories\OrderFulfillmentRepository;
 use Modules\Order\App\Services\CartRecoveryPurchaseReadService;
+use Modules\Order\App\Services\CohortPurchaseIdentityReadService;
+use Modules\Order\App\Services\CohortPurchasePlacementService;
 use Modules\Order\App\Services\FulfillmentPublicationService;
 use Modules\Order\App\Services\OrderFulfillmentService;
 use Modules\Order\App\Services\OrderService;
@@ -46,6 +53,8 @@ class OrderServiceProvider extends ServiceProvider
 
     public function boot(): void
     {
+        Order::observe(CohortOrderIdentityObserver::class);
+        OrderItem::observe(CohortItemOwnerObserver::class);
         $this->registerMorphMap();
         $this->registerCommands();
         $this->registerCommandSchedules();
@@ -64,6 +73,8 @@ class OrderServiceProvider extends ServiceProvider
 
     protected function registerServices(): void
     {
+        $this->app->bind(CohortPurchasePlacementInterface::class, CohortPurchasePlacementService::class);
+        $this->app->bind(CohortPurchaseIdentityReadInterface::class, CohortPurchaseIdentityReadService::class);
         $this->app->bind(CartRecoveryPurchaseReadInterface::class, CartRecoveryPurchaseReadService::class);
         $this->app->bind(CartRecoveryPurchaseRepositoryInterface::class, CartRecoveryPurchaseRepository::class);
         $this->app->bind(PaidOrderItemBasisInterface::class, PaidOrderItemBasisService::class);

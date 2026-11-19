@@ -6,10 +6,14 @@ namespace Modules\Reports\App\Providers;
 
 use App\Jobs\Tenancy\FanOutTenantsJob;
 use Illuminate\Console\Scheduling\Schedule;
+use Modules\Reports\App\Contracts\CohortReportServiceInterface;
 use Modules\Reports\App\Contracts\ReportServiceInterface;
 use Modules\Reports\App\Jobs\CleanOldReportSnapshotsJob;
 use Modules\Reports\App\Jobs\GenerateReportsSnapshotsJob;
+use Modules\Reports\App\Jobs\ReconcileCustomerCohortGenerations;
 use Modules\Reports\App\Repositories\CommerceReportSnapshotRepository;
+use Modules\Reports\App\Services\CohortReportService;
+use Modules\Reports\App\Services\Generators\CustomerCohortGenerator;
 use Modules\Reports\App\Services\Generators\DatabaseReportGenerator;
 use Modules\Reports\App\Services\ReportService;
 use Nwidart\Modules\Support\ModuleServiceProvider;
@@ -47,11 +51,14 @@ class ReportsServiceProvider extends ModuleServiceProvider
     {
         parent::register();
         $this->app->singleton(CommerceReportSnapshotRepository::class);
+        $this->app->bind(CohortReportServiceInterface::class, CohortReportService::class);
         $this->app->bind(ReportServiceInterface::class, function ($app): ReportServiceInterface {
             $generators = [];
             foreach (['revenue', 'orders', 'inventory', 'coupons', 'payments', 'shipping', 'products', 'users', 'refunds', 'profit'] as $key) {
                 $generators[$key] = new DatabaseReportGenerator($key);
             }
+
+            $generators['customer-cohorts'] = $app->make(CustomerCohortGenerator::class);
 
             return new ReportService($app->make(CommerceReportSnapshotRepository::class), $generators);
         });
@@ -72,5 +79,6 @@ class ReportsServiceProvider extends ModuleServiceProvider
     {
         $schedule->job(new FanOutTenantsJob(GenerateReportsSnapshotsJob::class))->dailyAt('01:00');
         $schedule->job(new FanOutTenantsJob(CleanOldReportSnapshotsJob::class))->weekly();
+        $schedule->job(new ReconcileCustomerCohortGenerations)->everyFiveMinutes();
     }
 }

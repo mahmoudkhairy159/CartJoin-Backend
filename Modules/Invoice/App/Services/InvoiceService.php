@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Modules\Invoice\App\Services;
 
-use Modules\Order\App\Enums\OrderAddressTypeCode;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -21,6 +20,8 @@ use Modules\Invoice\App\Models\Invoice;
 use Modules\Invoice\App\Models\InvoiceItem;
 use Modules\Invoice\App\Models\InvoiceSetting;
 use Modules\Invoice\App\Repositories\InvoiceRepository;
+use Modules\Order\App\Contracts\CohortPurchasePlacementInterface;
+use Modules\Order\App\Enums\OrderAddressTypeCode;
 use Modules\Order\App\Models\Order;
 use Modules\Order\App\Models\OrderAddress;
 use Modules\Order\App\Models\OrderItem;
@@ -31,6 +32,7 @@ class InvoiceService implements InvoiceServiceInterface
     public function __construct(
         protected readonly InvoiceRepository $invoiceRepository,
         protected readonly InvoiceNumberGeneratorInterface $numberGenerator,
+        protected readonly CohortPurchasePlacementInterface $cohortPlacement,
     ) {}
 
     /**
@@ -66,6 +68,13 @@ class InvoiceService implements InvoiceServiceInterface
         }
 
         $tenantId = (int) $orders[0]->tenant_id;
+
+        foreach ($orders as $order) {
+            if ((int) $order->tenant_id !== $tenantId || (int) $order->user_id !== $userId
+                || (int) $order->currency_id !== (int) $orders[0]->currency_id) {
+                throw new \InvalidArgumentException('Invoice orders must share the tenant, buyer and currency.');
+            }
+        }
 
         $existing = Invoice::where('tenant_id', $tenantId)
             ->where('user_id', $userId)
@@ -121,7 +130,8 @@ class InvoiceService implements InvoiceServiceInterface
 
             foreach ($orders as $order) {
                 $this->transcribeItems($invoice, $order);
-                Order::where('id', $order->id)->update(['invoice_id' => $invoice->id]);
+                Order::where('tenant_id', $tenantId)->where('id', $order->id)->update(['invoice_id' => $invoice->id]);
+                $this->cohortPlacement->attachInvoice($tenantId, (int) $order->id, (int) $invoice->id);
             }
 
             InvoiceIssued::dispatch($invoice->fresh(['items', 'orders']));

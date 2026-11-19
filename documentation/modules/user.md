@@ -338,3 +338,7 @@ POST             /api/tenant/v1/users/import/validate
 ## Store/Marketplace foundation — 17 November 2026
 
 See [implementation status and cross-dashboard gaps](../planning/store-marketplace-implementation.md). Added tenant_customers relationship infrastructure, aggregate-only `users:audit-central-identity` CLI preflight, and immutable signup-tenant protection in ORM/admin validation. These do not enable centralized login yet. Current User scoping and commerce contracts remain active until the coordinated cutover.
+
+## Cohort acquisition observations — 19 November 2026
+
+Append-once registration and first store-relationship observations support aggregate Reports cohorts. They keep immutable nullable signup-origin statistics separate from store membership and commerce. Existing rows are not backfilled. Guest conversion is observed when registration completes; claiming into an existing account adds no registration. See [cohort contract](../planning/32-retained-customer-cohorts.md).

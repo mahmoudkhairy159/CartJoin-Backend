@@ -8,6 +8,7 @@ use App\Contracts\Tenancy\TenantContextInterface;
 use App\Support\PhoneNormalizer;
 use Illuminate\Validation\ValidationException;
 use Modules\User\App\Models\User;
+use Modules\User\App\Repositories\CohortAcquisitionRepository;
 use Modules\User\App\Repositories\TenantCustomerRepository;
 use Modules\User\App\Repositories\UserRepository;
 use Modules\User\App\Rules\GlobalCustomerIdentity;
@@ -30,6 +31,7 @@ class UserObserver
 
     public function created(User $user): void
     {
+        app(CohortAcquisitionRepository::class)->registration($user);
         if ($user->tenant_id !== null && ! $user->is_guest) {
             app(TenantContextInterface::class)->central(function () use ($user): void {
                 $relationship = app(TenantCustomerRepository::class)->ensureRelationship((int) $user->tenant_id, (int) $user->id);

@@ -6,6 +6,9 @@ namespace Modules\Payment\App\Providers;
 
 use Modules\Invoice\App\Contracts\PaymentInitiatorInterface;
 use Modules\Order\App\Contracts\FulfillmentPaymentPolicyInterface;
+use Modules\Order\App\Models\Order;
+use Modules\Payment\App\Contracts\CohortFundingEvidenceInterface;
+use Modules\Payment\App\Contracts\CohortFundingReadInterface;
 use Modules\Payment\App\Contracts\PaymentGatewayServiceInterface;
 use Modules\Payment\App\Contracts\PaymentServiceInterface;
 use Modules\Payment\App\Contracts\TestPaymentServiceInterface;
@@ -14,6 +17,13 @@ use Modules\Payment\App\Gateways\CodGateway;
 use Modules\Payment\App\Gateways\PaymobGateway;
 use Modules\Payment\App\Gateways\SystemCreditGateway;
 use Modules\Payment\App\Gateways\TestPaymobGateway;
+use Modules\Payment\App\Models\Payment;
+use Modules\Payment\App\Models\PaymentIntent;
+use Modules\Payment\App\Observers\CohortOrderFundingObserver;
+use Modules\Payment\App\Observers\CohortPaymentIntentObserver;
+use Modules\Payment\App\Observers\CohortPaymentObserver;
+use Modules\Payment\App\Services\CohortFundingEvidenceService;
+use Modules\Payment\App\Services\CohortFundingReadService;
 use Modules\Payment\App\Services\FulfillmentPaymentPolicy;
 use Modules\Payment\App\Services\PaymentGatewayService;
 use Modules\Payment\App\Services\PaymentService;
@@ -22,6 +32,14 @@ use Nwidart\Modules\Support\ModuleServiceProvider;
 
 class PaymentServiceProvider extends ModuleServiceProvider
 {
+    public function boot(): void
+    {
+        parent::boot();
+        Payment::observe(CohortPaymentObserver::class);
+        PaymentIntent::observe(CohortPaymentIntentObserver::class);
+        Order::observe(CohortOrderFundingObserver::class);
+    }
+
     /**
      * The name of the module.
      */
@@ -74,6 +92,8 @@ class PaymentServiceProvider extends ModuleServiceProvider
 
     protected function registerServices(): void
     {
+        $this->app->bind(CohortFundingReadInterface::class, CohortFundingReadService::class);
+        $this->app->bind(CohortFundingEvidenceInterface::class, CohortFundingEvidenceService::class);
         // Repositories are concrete classes — Payment follows the rest of
         // the codebase's convention of injecting them directly rather than
         // through a repository interface (no repository swap ever occurs

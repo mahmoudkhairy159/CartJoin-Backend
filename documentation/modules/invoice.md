@@ -1,5 +1,16 @@
 # Invoice Module
 
+## Retained checkout group proof for cohorts
+
+Invoice issuance calls Order's `CohortPurchasePlacementInterface::attachInvoice`
+immediately after its tenant-scoped child-order link, inside the same transaction.
+This retains the umbrella association even though placement originally created
+the Order with a null invoice link. It does not rewrite the original placement
+identity. Replays add no second proof; failure rolls back invoice and child links.
+Mixed tenant, buyer or currency order arrays are rejected before issuance.
+Existing historical rows without placement proof remain uncertain rather than
+being reconstructed from mutable current links.
+
 ## Checkout and recovery serialization
 
 Checkout resolves an existing invoice by tenant, buyer and idempotency key

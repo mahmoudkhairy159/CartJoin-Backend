@@ -6,6 +6,7 @@ namespace Modules\Reports\App\Services;
 
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Str;
+use Modules\Reports\App\Contracts\CohortReportServiceInterface;
 use Modules\Reports\App\Contracts\ReportGeneratorInterface;
 use Modules\Reports\App\Contracts\ReportServiceInterface;
 use Modules\Reports\App\Exceptions\ReportUnavailableException;
@@ -24,7 +25,13 @@ class ReportService implements ReportServiceInterface
         $generator = $this->generator($type);
         $data = $generator->generate($tenantId, $vendorId, $start, $end);
 
-        return $this->snapshots->replace(['tenant_id' => $tenantId, 'report_type' => $this->storageType($type, $vendorId), 'period_granularity' => $granularity, 'period_start' => $start, 'period_end' => $end, 'data' => ['report_type' => $type, 'period_start' => $start, 'period_end' => $end, 'available' => true, 'data' => $data], 'generated_at' => now()]);
+        $metadata = [];
+        if ($type === 'customer-cohorts') {
+            $metadata = ['as_of' => $data['_as_of'], 'definition_version' => $data['_definition_version'], 'generated_at' => now()->utc()->toIso8601String()];
+            unset($data['_as_of'], $data['_definition_version']);
+        }
+
+        return $this->snapshots->replace(['tenant_id' => $tenantId, 'report_type' => $this->storageType($type, $vendorId), 'period_granularity' => $granularity, 'period_start' => $start, 'period_end' => $end, 'data' => ['report_type' => $type, 'period_start' => $start, 'period_end' => $end, 'available' => true, 'data' => $data] + $metadata, 'generated_at' => now()]);
     }
 
     public function read(string $type, ?int $tenantId, ?int $vendorId, string $granularity, string $start, string $end): array
@@ -52,6 +59,10 @@ class ReportService implements ReportServiceInterface
 
     public function exportStatus(string $jobId, string $actorType, int $actorId): array
     {
+        $cohort = app(CohortReportServiceInterface::class)->exportStatus($jobId, $actorType, $actorId);
+        if ($cohort !== null) {
+            return $cohort;
+        }
         $status = Cache::get(self::cacheKey($jobId));
         if (! is_array($status) || $status['actor_type'] !== $actorType || (int) $status['actor_id'] !== $actorId) {
             abort(404);
