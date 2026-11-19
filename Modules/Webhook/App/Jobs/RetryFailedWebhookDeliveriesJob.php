@@ -12,11 +12,9 @@ use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Queue\SerializesModels;
 use Illuminate\Support\Facades\DB;
 use Modules\TenantAdmin\App\Models\TenantAdmin;
-use Modules\Webhook\App\Enums\TenantWebhookDeliveryStatus;
 use Modules\Webhook\App\Models\TenantWebhook;
-use Modules\Webhook\App\Models\TenantWebhookDelivery;
 use Modules\Webhook\App\Notifications\WebhookSubscriptionDisabledNotification;
-use Modules\Webhook\App\Support\WebhookEventCatalog;
+use Modules\Webhook\App\Services\WebhookRecoveryService;
 
 final class RetryFailedWebhookDeliveriesJob implements ShouldQueue
 {
@@ -27,28 +25,9 @@ final class RetryFailedWebhookDeliveriesJob implements ShouldQueue
         $this->onQueue('maintenance');
     }
 
-    public function handle(): void
+    public function handle(WebhookRecoveryService $recovery): void
     {
-        TenantWebhookDelivery::query()
-            ->whereIn('status', [TenantWebhookDeliveryStatus::FAILED->value, TenantWebhookDeliveryStatus::PENDING->value])
-            ->where('attempt_count', '<', WebhookEventCatalog::MAX_AUTOMATIC_ATTEMPTS)
-            ->whereNotNull('next_retry_at')
-            ->where('next_retry_at', '<=', now())
-            ->chunkById(100, function ($deliveries): void {
-                foreach ($deliveries as $candidate) {
-                    DB::transaction(function () use ($candidate): void {
-                        $delivery = TenantWebhookDelivery::query()->lockForUpdate()->find($candidate->id);
-                        if (! $delivery || $delivery->next_retry_at === null || $delivery->next_retry_at->isFuture()) {
-                            return;
-                        }
-                        $delivery->update(['next_retry_at' => null, 'status' => TenantWebhookDeliveryStatus::PENDING]);
-                        DB::afterCommit(fn () => DeliverWebhookJob::dispatch(
-                            (int) $delivery->id,
-                            tenantId: (int) $delivery->tenant_id,
-                        )->onQueue('default'));
-                    });
-                }
-            });
+        $recovery->recover($this->tenantId);
 
         TenantWebhook::query()
             ->where('is_active', 1)

@@ -1,0 +1,171 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Modules\Webhook\App\Services;
+
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
+use Modules\Webhook\App\Enums\TenantWebhookDeliveryStatus;
+use Modules\Webhook\App\Enums\WebhookAttemptTrigger;
+use Modules\Webhook\App\Jobs\DeliverWebhookJob;
+use Modules\Webhook\App\Models\TenantWebhookDelivery;
+use Modules\Webhook\App\Repositories\TenantWebhookDeliveryRepository;
+use Modules\Webhook\App\Support\WebhookEventCatalog;
+use Throwable;
+
+/**
+ * Durable dispatch/attempt recovery for outbound webhook deliveries.
+ *
+ * Two recovery paths run from the five-minute sweeper:
+ *
+ * - Abandoned-lease repair: a worker that died after reserving an attempt
+ *   (row claimed, attempt ledger opened) left the delivery stranded. The
+ *   abandoned attempt is closed with an error and, when automatic attempts
+ *   remain under the bounded ceiling, the delivery is made due again — the
+ *   next claim re-drives it without ever exceeding six automatic attempts.
+ * - Due-dispatch recovery: a delivery whose enqueue after commit was lost
+ *   (queue transport failure, dead worker before reservation). Claiming a due
+ *   row does NOT consume an automatic attempt — attempts only increment when
+ *   DeliverWebhookJob actually reserves a network attempt.
+ *
+ * Losing an enqueue therefore never fabricates a network attempt, and an
+ * interrupted reserved attempt is recorded and recovered without a seventh
+ * automatic attempt.
+ */
+final class WebhookRecoveryService
+{
+    private const ABANDONED_ATTEMPT_ERROR = 'Abandoned: reserved attempt exceeded its lease before completion.';
+
+    public function __construct(private readonly TenantWebhookDeliveryRepository $deliveries) {}
+
+    public function recover(int $tenantId): void
+    {
+        $this->repairAbandonedLeases($tenantId);
+        $this->dispatchDueDeliveries($tenantId);
+    }
+
+    public function repairAbandonedLeases(int $tenantId): int
+    {
+        $boundary = now()->subSeconds(WebhookEventCatalog::ATTEMPT_LEASE_SECONDS);
+        $ids = $this->deliveries->queryAbandonedLeases($tenantId, $boundary)->pluck('id');
+        $repaired = 0;
+
+        foreach ($ids as $id) {
+            $repaired += (int) (bool) DB::transaction(function () use ($id, $boundary): bool {
+                $delivery = $this->deliveries->findLockedForRecovery((int) $id);
+                if (! $delivery) {
+                    return false;
+                }
+
+                $abandoned = $delivery->attempts()
+                    ->whereNull('completed_at')
+                    ->where('started_at', '<=', $boundary)
+                    ->orderBy('id')
+                    ->get();
+                if ($abandoned->isEmpty()) {
+                    return false;
+                }
+
+                $abandoned->each(fn ($attempt) => $attempt->update([
+                    'completed_at' => now(),
+                    'error' => self::ABANDONED_ATTEMPT_ERROR,
+                ]));
+                $delivery->refresh();
+
+                if (in_array($delivery->status, [TenantWebhookDeliveryStatus::DELIVERED, TenantWebhookDeliveryStatus::CANCELLED], true)) {
+                    return true;
+                }
+
+                $webhook = $delivery->webhook()->lockForUpdate()->first();
+                if (! $webhook || ! $webhook->isDeliverable()) {
+                    $delivery->update(['status' => TenantWebhookDeliveryStatus::CANCELLED, 'next_retry_at' => null]);
+
+                    return true;
+                }
+
+                if ((int) $delivery->attempt_count >= WebhookEventCatalog::MAX_AUTOMATIC_ATTEMPTS) {
+                    $delivery->update([
+                        'status' => TenantWebhookDeliveryStatus::EXHAUSTED,
+                        'next_retry_at' => null,
+                        'exhausted_at' => now(),
+                    ]);
+
+                    return true;
+                }
+
+                // A live retry schedule slot: the next due-dispatch claim
+                // re-drives it as a fresh automatic attempt.
+                if ($delivery->event_type !== 'webhook.test') {
+                    $delivery->update(['next_retry_at' => now()]);
+                }
+
+                return true;
+            });
+        }
+
+        if ($repaired > 0) {
+            Log::warning('Recovered abandoned outbound webhook attempts.', [
+                'tenant_id' => $tenantId,
+                'deliveries_repaired' => $repaired,
+            ]);
+        }
+
+        return $repaired;
+    }
+
+    public function dispatchDueDeliveries(int $tenantId): int
+    {
+        $ids = $this->deliveries->queryDueForDispatch($tenantId)->pluck('id');
+        $claimed = 0;
+
+        foreach ($ids as $id) {
+            $claimed += (int) (bool) DB::transaction(function () use ($id): bool {
+                $delivery = $this->deliveries->findLockedForRecovery((int) $id);
+                if (! $delivery
+                    || $delivery->next_retry_at === null
+                    || $delivery->next_retry_at->isFuture()
+                    || ! in_array($delivery->status, [TenantWebhookDeliveryStatus::PENDING, TenantWebhookDeliveryStatus::FAILED], true)
+                    || (int) $delivery->attempt_count >= WebhookEventCatalog::MAX_AUTOMATIC_ATTEMPTS
+                    || $delivery->attempts()->whereNull('completed_at')->exists()) {
+                    return false;
+                }
+
+                $delivery->update(['next_retry_at' => now()->addSeconds(WebhookEventCatalog::DISPATCH_LEASE_SECONDS), 'status' => TenantWebhookDeliveryStatus::PENDING]);
+
+                DB::afterCommit(function () use ($delivery): void {
+                    try {
+                        DeliverWebhookJob::dispatch(
+                            deliveryId: (int) $delivery->id,
+                            tenantId: (int) $delivery->tenant_id,
+                            trigger: WebhookAttemptTrigger::AUTOMATIC->value,
+                        )->onQueue('default');
+                    } catch (Throwable $exception) {
+                        // Keep the row due; the next sweep retries the enqueue.
+                        // No automatic attempt was consumed.
+                        $this->keepDueAfterEnqueueFailure($delivery);
+                        Log::error('Outbound webhook recovery enqueue failed; delivery left due.', [
+                            'tenant_id' => (int) $delivery->tenant_id,
+                            'delivery_id' => (int) $delivery->id,
+                            'exception' => $exception::class,
+                        ]);
+                    }
+                });
+
+                return true;
+            });
+        }
+
+        return $claimed;
+    }
+
+    private function keepDueAfterEnqueueFailure(TenantWebhookDelivery $delivery): void
+    {
+        try {
+            $this->deliveries->makeEnqueueFailureDue((int) $delivery->tenant_id, (int) $delivery->id, $delivery->next_retry_at);
+        } catch (Throwable) {
+            // If the restore itself fails, the committed dispatch lease
+            // still expires and makes the silent loss recoverable.
+        }
+    }
+}

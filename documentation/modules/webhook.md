@@ -91,6 +91,39 @@ original key. Resources and logs never expose it.
   Admin notification.
 - Platform Admin block/unblock is independent of automatic disablement.
 
+### Durable dispatch and attempt recovery
+
+Enqueueing `DeliverWebhookJob` happens after the delivery row commits, so a
+queue-transport failure or a worker dying mid-flight must never strand a
+delivery. Recovery is bounded and reuses the existing statuses only:
+
+- **Initial dispatch durability.** Non-test deliveries are created already due
+  (`next_retry_at = now()`); the after-commit enqueue claims the due marker by
+  reserving the attempt. A lost initial enqueue therefore leaves the row PENDING
+  and due with `attempt_count = 0` — no network attempt is consumed or
+  fabricated. Test deliveries (`webhook.test`) stay fire-and-forget; the Tenant
+  Admin can re-run the test endpoint or manually replay.
+- **Due-dispatch recovery (sweeper phase A).** Every five minutes, per tenant,
+  the sweeper claims deliveries that are PENDING/FAILED, below the six-attempt
+  ceiling, due, and hold no open reserved attempt; it then enqueues a fresh
+  automatic drive. Claiming clears the due marker and never increments
+  `attempt_count`. If the enqueue itself fails, the row is kept due for the
+  next sweep.
+- **Abandoned-lease recovery (sweeper phase B).** A reserved attempt whose
+  ledger row stays open longer than `WebhookEventCatalog::ATTEMPT_LEASE_SECONDS`
+  (900s — well above the 20s network ceiling) is closed as abandoned. The
+  delivery is then: re-scheduled if automatic attempts remain below the
+  ceiling, marked `exhausted` (with `exhausted_at`) when the interrupted attempt
+  was the sixth — never a seventh attempt —, or cancelled if the subscription
+  is no longer deliverable. Manual/test triggers get ledger repair only.
+- **Pre-network recheck.** Each reserved attempt re-checks the subscription
+  under lock (`isDeliverable()`: active, not disabled, not platform-blocked)
+  before any network I/O; undeliverable deliveries are marked `cancelled` with
+  zero HTTP requests.
+- Recovery logic lives in `WebhookRecoveryService` (Service→Repository→Model);
+  delivery/attempt claims use explicit tenant predicates in the repositories,
+  and jobs run under the delivery's tenant context.
+
 ## SSRF boundary
 
 Subscriber URLs must use HTTPS on port 443 without embedded credentials. Every
@@ -157,8 +190,8 @@ Admin ACL: `webhook-deliveries.show`, `webhooks.block`, and
 ## Scheduling and dependencies
 
 `RetryFailedWebhookDeliveriesJob` runs every five minutes on the `maintenance`
-queue with overlap prevention. It redispatches due attempts and applies the
-three-day disable rule.
+queue with overlap prevention. It runs `WebhookRecoveryService` (abandoned-lease
+repair, then due-dispatch recovery) and applies the three-day disable rule.
 
 Producer dependencies: Order, Payment, Refund, Shipping, Inventory, Review,
 OrderReturn, and User. Framework dependencies: queue workers, Laravel HTTP
@@ -166,10 +199,13 @@ client/cURL, scheduler, and database encryption key.
 
 ## Verification status
 
-PHPUnit coverage is written and registered in `phpunit.xml`, but was not run as
-part of the 069 implementation because repository policy requires separate
-owner confirmation. Static syntax, style, route, configuration, and schema
-review are the authorized verification boundary.
+Durable recovery is covered by `Modules/Webhook/Tests/Feature/WebhookDurableRecoveryTest.php`
+(14 feature tests against a real committed database, with after-commit enqueue
+paths actually executed and queue-transport failures simulated at the queue
+connection boundary) and `Modules/Webhook/Tests/Feature/WebhookTlsReceiverProofTest.php`
+(real HTTP over TLS against a loopback receiver with a generated test CA:
+503 → due retry → 2xx with byte-identical payload and verifiable signatures on
+both requests). Unit coverage: event catalog, URL validator, signature contract.
 
 ## Tenancy Ownership (Feature 077)
 

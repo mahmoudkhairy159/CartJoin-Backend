@@ -19,6 +19,16 @@ final class WebhookEventCatalog
 
     public const MAX_AUTOMATIC_ATTEMPTS = 6;
 
+    public const DISPATCH_LEASE_SECONDS = 300;
+
+    /**
+     * A reserved attempt whose row stayed open longer than this lease is
+     * considered abandoned (worker died mid-flight); the recovery sweeper
+     * closes its ledger entry and re-drives the delivery. The 5s connect +
+     * 15s total HTTP ceiling makes 15 minutes a safe upper bound.
+     */
+    public const ATTEMPT_LEASE_SECONDS = 900;
+
     public const RESPONSE_BODY_LIMIT = 8192;
 
     public static function isSubscribable(string $event): bool

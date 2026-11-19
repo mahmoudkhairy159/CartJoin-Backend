@@ -8,6 +8,7 @@ use DateTimeImmutable;
 use DateTimeInterface;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 use Modules\Webhook\App\Contracts\WebhookDispatcherServiceInterface;
 use Modules\Webhook\App\Enums\TenantWebhookDeliveryStatus;
@@ -18,6 +19,7 @@ use Modules\Webhook\App\Models\TenantWebhookDelivery;
 use Modules\Webhook\App\Repositories\TenantWebhookDeliveryRepository;
 use Modules\Webhook\App\Repositories\TenantWebhookRepository;
 use Modules\Webhook\App\Support\WebhookEventCatalog;
+use Throwable;
 
 final class WebhookDispatcherService implements WebhookDispatcherServiceInterface
 {
@@ -74,13 +76,32 @@ final class WebhookDispatcherService implements WebhookDispatcherServiceInterfac
                     'payload_body' => $payloadBody,
                     'signature_timestamp' => $occurredAt->getTimestamp(),
                     'status' => TenantWebhookDeliveryStatus::PENDING,
+                    // Due immediately so a lost post-commit enqueue is picked up
+                    // by the recovery sweeper instead of stranding the row.
+                    // Test deliveries are fire-and-forget (manual replay only).
+                    'next_retry_at' => $eventType === 'webhook.test' ? null : now()->addSeconds(WebhookEventCatalog::DISPATCH_LEASE_SECONDS),
                 ]);
 
-                DB::afterCommit(fn () => DeliverWebhookJob::dispatch(
-                    (int) $delivery->id,
-                    $eventType === 'webhook.test' ? WebhookAttemptTrigger::TEST->value : WebhookAttemptTrigger::AUTOMATIC->value,
-                    tenantId: $tenantId,
-                )->onQueue('default'));
+                DB::afterCommit(function () use ($delivery, $eventType): void {
+                    try {
+                        DeliverWebhookJob::dispatch(
+                            deliveryId: (int) $delivery->id,
+                            tenantId: (int) $delivery->tenant_id,
+                            trigger: $eventType === 'webhook.test'
+                                ? WebhookAttemptTrigger::TEST->value
+                                : WebhookAttemptTrigger::AUTOMATIC->value,
+                        )->onQueue('default');
+                    } catch (Throwable $exception) {
+                        $this->deliveries->makeEnqueueFailureDue((int) $delivery->tenant_id, (int) $delivery->id, $delivery->next_retry_at);
+                        // The row is committed and already due; the recovery
+                        // sweeper re-drives it without consuming an attempt.
+                        Log::error('Outbound webhook initial enqueue failed; delivery left due for recovery.', [
+                            'tenant_id' => (int) $delivery->tenant_id,
+                            'delivery_id' => (int) $delivery->id,
+                            'exception' => $exception::class,
+                        ]);
+                    }
+                });
 
                 return $delivery;
             });

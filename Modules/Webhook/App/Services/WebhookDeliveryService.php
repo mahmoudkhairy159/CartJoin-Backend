@@ -11,12 +11,16 @@ use Modules\Webhook\App\Enums\TenantWebhookDeliveryStatus;
 use Modules\Webhook\App\Enums\WebhookAttemptTrigger;
 use Modules\Webhook\App\Models\TenantWebhookDelivery;
 use Modules\Webhook\App\Models\TenantWebhookDeliveryAttempt;
+use Modules\Webhook\App\Repositories\TenantWebhookDeliveryRepository;
 use Modules\Webhook\App\Support\WebhookEventCatalog;
 use Throwable;
 
 final class WebhookDeliveryService
 {
-    public function __construct(private readonly SubscriberUrlValidator $urlValidator) {}
+    public function __construct(
+        private readonly SubscriberUrlValidator $urlValidator,
+        private readonly TenantWebhookDeliveryRepository $deliveries,
+    ) {}
 
     public function deliver(int $deliveryId, WebhookAttemptTrigger $trigger = WebhookAttemptTrigger::AUTOMATIC, ?string $actorType = null, ?int $actorId = null): void
     {
@@ -109,7 +113,15 @@ final class WebhookDeliveryService
     private function markDelivered(TenantWebhookDelivery $delivery, TenantWebhookDeliveryAttempt $attempt, int $status, string $body): void
     {
         DB::transaction(function () use ($delivery, $attempt, $status, $body): void {
+            $current = $this->deliveries->lockCurrentAttemptForCompletion((int) $delivery->tenant_id, (int) $delivery->id, (int) $attempt->id);
+            if ($current === null) {
+                return;
+            }
+            [$delivery, $attempt] = $current;
             $attempt->update(['http_status_code' => $status, 'response_body' => $body, 'completed_at' => now()]);
+            if ($delivery->status === TenantWebhookDeliveryStatus::CANCELLED) {
+                return;
+            }
             $delivery->update([
                 'status' => TenantWebhookDeliveryStatus::DELIVERED,
                 'http_status_code' => $status,
@@ -131,13 +143,21 @@ final class WebhookDeliveryService
 
     private function markFailed(TenantWebhookDelivery $delivery, TenantWebhookDeliveryAttempt $attempt, WebhookAttemptTrigger $trigger, ?int $status, ?string $body, string $error): void
     {
-        DB::transaction(function () use ($delivery, $attempt, $trigger, $status, $body, $error): void {
+        $recorded = DB::transaction(function () use ($delivery, $attempt, $trigger, $status, $body, $error): bool {
+            $current = $this->deliveries->lockCurrentAttemptForCompletion((int) $delivery->tenant_id, (int) $delivery->id, (int) $attempt->id);
+            if ($current === null) {
+                return false;
+            }
+            [$delivery, $attempt] = $current;
             $attempt->update([
                 'http_status_code' => $status,
                 'response_body' => $body,
                 'error' => $error,
                 'completed_at' => now(),
             ]);
+            if ($delivery->status === TenantWebhookDeliveryStatus::CANCELLED) {
+                return false;
+            }
 
             $exhausted = $trigger === WebhookAttemptTrigger::AUTOMATIC
                 && (int) $delivery->attempt_count >= WebhookEventCatalog::MAX_AUTOMATIC_ATTEMPTS;
@@ -163,7 +183,13 @@ final class WebhookDeliveryService
                     'last_status_code' => $status,
                 ]);
             }
+
+            return true;
         });
+
+        if (! $recorded) {
+            return;
+        }
 
         Log::warning('Outbound webhook delivery failed.', [
             'tenant_id' => $delivery->tenant_id,
