@@ -197,6 +197,10 @@ Producer dependencies: Order, Payment, Refund, Shipping, Inventory, Review,
 OrderReturn, and User. Framework dependencies: queue workers, Laravel HTTP
 client/cURL, scheduler, and database encryption key.
 
+Recovery scans use keyset batches of 100 deliveries rather than loading the full
+backlog. Each recovery lock repeats the explicit owning-tenant predicate, including
+when no ambient tenant context is initialized.
+
 ## Verification status
 
 Durable recovery is covered by `Modules/Webhook/Tests/Feature/WebhookDurableRecoveryTest.php`

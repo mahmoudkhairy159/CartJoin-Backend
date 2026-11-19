@@ -101,9 +101,9 @@ final class TenantWebhookDeliveryRepository extends CustomBaseRepository
             ->orderBy('id');
     }
 
-    public function findLockedForRecovery(int $id): ?TenantWebhookDelivery
+    public function findLockedForRecovery(int $tenantId, int $id): ?TenantWebhookDelivery
     {
-        return $this->model->newQuery()->whereKey($id)->lockForUpdate()->first();
+        return $this->model->newQuery()->where('tenant_id', $tenantId)->whereKey($id)->lockForUpdate()->first();
     }
 
     public function makeEnqueueFailureDue(int $tenantId, int $id, ?DateTimeInterface $lease): void

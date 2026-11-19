@@ -13,6 +13,7 @@ use Illuminate\Support\Facades\Http;
 use Modules\Tenant\App\Models\Tenant;
 use Modules\Webhook\App\Enums\TenantWebhookDeliveryStatus;
 use Modules\Webhook\App\Jobs\DeliverWebhookJob;
+use Modules\Webhook\App\Repositories\TenantWebhookDeliveryRepository;
 use Modules\Webhook\App\Services\SubscriberUrlValidator;
 use Modules\Webhook\App\Services\WebhookDeliveryService;
 use Modules\Webhook\App\Services\WebhookDispatcherService;
@@ -51,6 +52,17 @@ final class WebhookDispatchLeaseRegressionTest extends TestCase
         app(TenantContextInterface::class)->initialize($tenant, Surface::TENANT_ADMIN, Origin::UNIT_OF_WORK);
 
         return $tenant;
+    }
+
+    public function test_recovery_lock_requires_the_explicit_owning_tenant_even_without_context(): void
+    {
+        $tenant = $this->owningTenant();
+        $delivery = $this->deliveryFor($this->webhookFor($tenant));
+        app(TenantContextInterface::class)->end();
+        $repository = app(TenantWebhookDeliveryRepository::class);
+
+        $this->assertNull($repository->findLockedForRecovery((int) $tenant->id + 1000, (int) $delivery->id));
+        $this->assertSame((int) $delivery->id, (int) $repository->findLockedForRecovery((int) $tenant->id, (int) $delivery->id)?->id);
     }
 
     public function test_acknowledged_but_lost_retry_enqueue_remains_recoverable(): void

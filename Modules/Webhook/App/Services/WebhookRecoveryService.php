@@ -48,12 +48,12 @@ final class WebhookRecoveryService
     public function repairAbandonedLeases(int $tenantId): int
     {
         $boundary = now()->subSeconds(WebhookEventCatalog::ATTEMPT_LEASE_SECONDS);
-        $ids = $this->deliveries->queryAbandonedLeases($tenantId, $boundary)->pluck('id');
+        $ids = $this->deliveries->queryAbandonedLeases($tenantId, $boundary)->lazyById(100);
         $repaired = 0;
 
-        foreach ($ids as $id) {
-            $repaired += (int) (bool) DB::transaction(function () use ($id, $boundary): bool {
-                $delivery = $this->deliveries->findLockedForRecovery((int) $id);
+        foreach ($ids as $candidate) {
+            $repaired += (int) (bool) DB::transaction(function () use ($candidate, $tenantId, $boundary): bool {
+                $delivery = $this->deliveries->findLockedForRecovery($tenantId, (int) $candidate->id);
                 if (! $delivery) {
                     return false;
                 }
@@ -116,12 +116,12 @@ final class WebhookRecoveryService
 
     public function dispatchDueDeliveries(int $tenantId): int
     {
-        $ids = $this->deliveries->queryDueForDispatch($tenantId)->pluck('id');
+        $ids = $this->deliveries->queryDueForDispatch($tenantId)->lazyById(100);
         $claimed = 0;
 
-        foreach ($ids as $id) {
-            $claimed += (int) (bool) DB::transaction(function () use ($id): bool {
-                $delivery = $this->deliveries->findLockedForRecovery((int) $id);
+        foreach ($ids as $candidate) {
+            $claimed += (int) (bool) DB::transaction(function () use ($candidate, $tenantId): bool {
+                $delivery = $this->deliveries->findLockedForRecovery($tenantId, (int) $candidate->id);
                 if (! $delivery
                     || $delivery->next_retry_at === null
                     || $delivery->next_retry_at->isFuture()
