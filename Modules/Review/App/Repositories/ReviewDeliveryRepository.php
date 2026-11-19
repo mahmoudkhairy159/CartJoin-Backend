@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Modules\Review\App\Repositories;
 
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
 use Modules\Order\App\Enums\OrderStatusCode;
 use Modules\Order\App\Models\Order;
@@ -54,22 +55,48 @@ final class ReviewDeliveryRepository extends CustomBaseRepository implements Rev
 
     public function buyer(Order $order): ?User
     {
-        return $order->user_id === null ? null : User::whereKey($order->user_id)->where('blocked', 0)->first();
+        return $order->user_id === null ? null : User::whereKey($order->user_id)->where('blocked', 0)->where('is_active', 1)->where('is_guest', 0)->whereNull('deleted_by_user_at')->first();
     }
 
     public function unreviewed(Order $order): Collection
     {
         return $order->items()->where('order_items.tenant_id', $order->tenant_id)->whereNotNull('product_id')
-            ->whereNotIn('order_items.id', Review::where('tenant_id', $order->tenant_id)
-                ->where('user_id', $order->user_id)->whereNotNull('order_item_id')->select('order_item_id'))
-            ->get();
+            ->whereNotIn('order_items.product_id', Review::where('tenant_id', $order->tenant_id)
+                ->where('user_id', $order->user_id)->select('product_id'))
+            ->get()->unique('product_id')->values();
     }
 
     public function due(int $tenantId, int $after): Collection
     {
         return ReviewDeliveryRequest::where('tenant_id', $tenantId)->where('id', '>', $after)
-            ->whereNull('sent_at')->whereNull('skipped_at')->where('attempts', '<', 5)
-            ->where('due_at', '<=', now())->where('available_at', '<=', now())
+            ->where('source_version', 2)->whereNull('sent_at')->whereNull('skipped_at')
+            ->where('due_at', '<=', now())->whereHas('channels', fn ($query) => $query->where('tenant_id', $tenantId)
+            ->whereIn('status', [1, 5])->where(fn ($due) => $due->where('available_at', '<=', now())
+            ->orWhere('review_delivery_requests.deadline_at', '<=', now())))
             ->orderBy('id')->limit(200)->get();
+    }
+
+    public function hasTestDelivery(int $tenantId, int $orderId): bool
+    {
+        return OrderFulfillmentReceipt::query()->where('tenant_id', $tenantId)->where('order_id', $orderId)
+            ->where('target_status', OrderStatusCode::DELIVERED->value)->where('is_test', 1)->exists()
+            || DB::table('order_status_history')->where('tenant_id', $tenantId)->where('order_id', $orderId)
+                ->where('to_status', 'delivered')->where('is_test', 1)->exists();
+    }
+
+    public function owner(int $userId): ?User
+    {
+        return User::query()->whereKey($userId)->lockForUpdate()->first();
+    }
+
+    public function related(int $tenantId, int $userId): bool
+    {
+        return DB::table('tenant_customers')->where('tenant_id', $tenantId)->where('user_id', $userId)
+            ->where('is_active', 1)->where('blocked', 0)->lockForUpdate()->first() !== null;
+    }
+
+    public function tenantActive(int $tenantId): bool
+    {
+        return Tenant::withoutActiveScope()->whereKey($tenantId)->where('is_active', 1)->exists();
     }
 }

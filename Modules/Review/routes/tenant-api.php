@@ -4,6 +4,13 @@ declare(strict_types=1);
 
 use Illuminate\Support\Facades\Route;
 use Modules\Review\App\Http\Controllers\Tenant\ReviewController;
+use Modules\Review\App\Http\Controllers\Tenant\ReviewReminderController;
+
+Route::prefix('v1/review-reminders')->name('tenant-api.review-reminders.')->middleware('auth:tenant-api')->group(function (): void {
+    Route::get('', [ReviewReminderController::class, 'index'])->name('index')->middleware('tenantPermission:review-reminders.show');
+    Route::get('{reminder}', [ReviewReminderController::class, 'show'])->whereNumber('reminder')->name('show')->middleware('tenantPermission:review-reminders.show');
+    Route::post('{reminder}/retry', [ReviewReminderController::class, 'retry'])->whereNumber('reminder')->name('retry')->middleware('tenantPermission:review-reminders.retry');
+});
 
 /*
     |--------------------------------------------------------------------------

@@ -28,4 +28,12 @@ interface ReviewDeliveryRepositoryInterface
     public function due(int $tenantId, int $after): Collection;
 
     public function createPending(array $data): ReviewDeliveryRequest;
+
+    public function hasTestDelivery(int $tenantId, int $orderId): bool;
+
+    public function owner(int $userId): ?User;
+
+    public function related(int $tenantId, int $userId): bool;
+
+    public function tenantActive(int $tenantId): bool;
 }

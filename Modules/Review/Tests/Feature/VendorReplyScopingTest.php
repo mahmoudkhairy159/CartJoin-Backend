@@ -10,6 +10,9 @@ use Modules\Review\App\Enums\ReviewStatus;
 use Modules\Review\App\Exceptions\ReviewValidationException;
 use Modules\Review\App\Models\Review;
 use Modules\Tenant\App\Models\Tenant;
+use Modules\Vendor\App\Enums\TenantVendorStatus;
+use Modules\Vendor\App\Models\TenantVendor;
+use Modules\Vendor\App\Models\Vendor;
 use Tests\TestCase;
 
 /**
@@ -50,7 +53,10 @@ final class VendorReplyScopingTest extends TestCase
     public function test_a_second_vendor_reply_on_the_same_review_is_rejected(): void
     {
         $tenant = Tenant::factory()->create();
-        $vendorId = 1;
+        $vendor = Vendor::factory()->create(['is_active' => 1]);
+        $vendorId = (int) $vendor->id;
+        TenantVendor::create(['tenant_id' => $tenant->id, 'vendor_id' => $vendorId,
+            'status' => TenantVendorStatus::APPROVED]);
 
         \DB::table('products')->insert([
             'tenant_id' => $tenant->id, 'vendor_id' => $vendorId, 'type' => 1, 'status' => 1,

@@ -22,6 +22,9 @@ final class ReconcileReviewDeliveryRequests implements ShouldQueue
 
     public function handle(ReviewDeliveryRepositoryInterface $repository, ReviewDeliveryInterface $delivery): void
     {
+        if (! config('review.reminders_enabled', false) || ! app()->environment(['local', 'testing'])) {
+            return;
+        }
         $after = 0;
         do {
             $batch = $repository->due($this->tenantId, $after);

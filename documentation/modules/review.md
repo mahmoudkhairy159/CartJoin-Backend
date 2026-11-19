@@ -266,6 +266,12 @@ DELETE /api/admin/reviews/{review}
 
 `Core`, `Tenant`, `Product`, `User`, `Order`, `Notification`
 
+## Durable reminder transport and operations — November 2026
+
+The new default-off workflow replaces the reminder's generic email dispatch with transactional inbox availability and a separately guarded local/testing SMS acceptance adapter. SMS requires the independent `purchase_feedback` consent purpose, current explicit phone proof and the original eligible contact snapshot. Email remains unsupported; historical `sent_at` remains transport-unknown and is never replayed or backfilled into test acceptance.
+
+New requests preserve immutable source/recipient/baseline provenance, the minimum three-day delay, a fixed expiry seven days after the original due time and a shared five-attempt budget. Tenant operator list/detail/reasoned retry APIs use `review-reminders.show` and `review-reminders.retry`, return wrong-tenant 404, and expose no recipient or message payload. Product/customer review uniqueness is rechecked across all prior orders/statuses. See [the full transport, schema, privacy and operations contract](../planning/31-review-reminder-operations.md).
+
 ---
 
 ## Review — Business Feature Brief

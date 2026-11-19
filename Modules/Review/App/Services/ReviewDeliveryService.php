@@ -7,48 +7,59 @@ namespace Modules\Review\App\Services;
 use App\Contracts\Tenancy\TenantContextInterface;
 use App\Enums\Tenancy\Origin;
 use App\Enums\Tenancy\Surface;
+use App\Support\PhoneNormalizer;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Log;
-use Modules\Notification\App\Contracts\NotificationServiceInterface;
+use Modules\Notification\App\Services\CustomerMarketingConsentService;
 use Modules\Order\App\Enums\OrderStatus;
 use Modules\Review\App\Contracts\ReviewDeliveryInterface;
 use Modules\Review\App\Contracts\ReviewDeliveryRepositoryInterface;
-use Modules\Review\App\Jobs\SendReviewRequestJob;
+use Modules\Review\App\Contracts\ReviewReminderOperationsInterface;
+use Modules\Review\App\Contracts\ReviewReminderRepositoryInterface;
+use Modules\Review\App\Jobs\DeliverReviewReminder;
 use Modules\Review\App\Models\ReviewDeliveryRequest;
 
 final class ReviewDeliveryService implements ReviewDeliveryInterface
 {
     public function __construct(private ReviewDeliveryRepositoryInterface $repository, private TenantContextInterface $context,
-        private NotificationServiceInterface $notifications) {}
+        private ReviewReminderRepositoryInterface $reminders) {}
 
     public function schedule(int $tenantId, int $orderId, ?CarbonImmutable $occurredAt = null): void
     {
         $this->scoped($tenantId, $orderId, function () use ($tenantId, $orderId, $occurredAt): void {
             DB::transaction(function () use ($tenantId, $orderId, $occurredAt): void {
                 $order = $this->repository->lockOrder($tenantId, $orderId);
-                if ($this->repository->request($tenantId, $orderId) !== null || $order->status !== OrderStatus::DELIVERED) {
+                if ($this->repository->request($tenantId, $orderId) !== null || $order->status !== OrderStatus::DELIVERED
+                    || $this->repository->hasTestDelivery($tenantId, $orderId)) {
                     return;
                 }
                 $receipt = $this->repository->deliveryReceipt($tenantId, $orderId);
-                if ($receipt?->is_test) {
-                    return;
-                }
-                // Unknown historical delivery uses a scheduling baseline, never a fabricated physical timestamp.
                 $baseline = $receipt?->occurred_at ?? $occurredAt ?? CarbonImmutable::now('UTC');
                 if ($baseline->isFuture() || ($order->placed_at !== null && $baseline->lt($order->placed_at))) {
                     throw new \DomainException('Invalid review delivery baseline.');
                 }
-                $due = $baseline->addMinutes(max(60 * 24 * 3, (int) config('review.review_request_delay_minutes', 60 * 24 * 3)));
-                $this->repository->createPending(['tenant_id' => $tenantId, 'order_id' => $orderId, 'due_at' => $due, 'available_at' => $due]);
-                DB::afterCommit(function () use ($order, $due): void {
-                    try {
-                        SendReviewRequestJob::dispatch($order)->delay($due);
-                    } catch (\Throwable $e) {
-                        Log::warning('Review reminder retained for reconciliation.', ['error_class' => $e::class]);
-                    }
-                });
+                $due = $baseline->addMinutes(max(4320, (int) config('review.review_request_delay_minutes', 4320)));
+                $buyer = $order->user_id === null ? null : $this->repository->owner((int) $order->user_id);
+                $phone = $buyer && ! $buyer->is_guest && $buyer->is_active && ! $buyer->blocked && $buyer->phone_verified_at
+                    ? PhoneNormalizer::normalizePhone((string) $buyer->phone) : null;
+                $request = $this->repository->createPending(['tenant_id' => $tenantId, 'order_id' => $orderId,
+                    'source_version' => 2, 'baseline_kind' => $receipt?->occurred_at ? 1 : ($occurredAt ? 2 : 3), 'baseline_at' => $baseline,
+                    'recipient_user_id' => $order->user_id, 'contact_fingerprint' => $phone ? hash_hmac('sha256', $phone, (string) config('app.key')) : null,
+                    'consent_notice_version' => CustomerMarketingConsentService::NOTICE_VERSION, 'due_at' => $due, 'available_at' => $due,
+                    'deadline_at' => $due->addDays(7)]);
+                $this->reminders->createChannels($request);
+                if (config('review.reminders_enabled', false) && app()->environment(['local', 'testing'])) {
+                    DB::afterCommit(function () use ($tenantId, $request, $due): void {
+                        foreach ($this->reminders->channels($tenantId, (int) $request->id) as $work) {
+                            try {
+                                DeliverReviewReminder::dispatch($tenantId, (int) $work->id)->delay($due);
+                            } catch (\Throwable $error) {
+                                report(new \RuntimeException('Review reminder dispatch unavailable: '.$error::class));
+                            }
+                        }
+                    });
+                }
             });
         });
     }
@@ -56,49 +67,16 @@ final class ReviewDeliveryService implements ReviewDeliveryInterface
     public function deliver(int $tenantId, int $orderId): void
     {
         $this->scoped($tenantId, $orderId, function () use ($tenantId, $orderId): void {
-            // Old serialized jobs enter here too; scheduling is durable and does not send early.
-            $this->schedule($tenantId, $orderId);
-            try {
-                DB::transaction(function () use ($tenantId, $orderId): void {
-                    $order = $this->repository->lockOrder($tenantId, $orderId);
-                    $request = $this->repository->request($tenantId, $orderId);
-                    if ($request === null || $request->sent_at !== null || $request->skipped_at !== null
-                        || $request->attempts >= 5 || $request->due_at->isFuture() || $request->available_at->isFuture()) {
-                        return;
-                    }
-                    $buyer = $this->repository->buyer($order);
-                    $items = $this->repository->unreviewed($order);
-                    if ($order->status !== OrderStatus::DELIVERED || $this->repository->deliveryReceipt($tenantId, $orderId)?->is_test
-                        || $buyer === null || $items->isEmpty()) {
-                        $request->update(['skipped_at' => now()]);
-
-                        return;
-                    }
-                    $locale = app()->getLocale();
-                    try {
-                        app()->setLocale(in_array($buyer->preferable_language, ['en', 'ar'], true) ? $buyer->preferable_language : 'en');
-                        $this->notifications->sendToUser($buyer, trans('review::app.notifications.review-request-title'),
-                            trans('review::app.notifications.review-request-message', ['count' => $items->count(),
-                                'products' => $items->pluck('product_name')->take(3)->implode(', ')]), ['email', 'database'],
-                            ['_notification_tenant_id' => $tenantId, 'tenant_id' => $tenantId, 'order_id' => $orderId]);
-                    } finally {
-                        app()->setLocale($locale);
-                    }
-                    // Notification rows and this acknowledgement commit together. External delivery is queued by Notification.
-                    $request->update(['sent_at' => now(), 'last_error_class' => null]);
-                });
-            } catch (\Throwable $e) {
-                DB::transaction(function () use ($tenantId, $orderId, $e): void {
-                    $this->repository->lockOrder($tenantId, $orderId);
-                    $request = $this->repository->request($tenantId, $orderId);
-                    if ($request === null || $request->sent_at !== null || $request->skipped_at !== null) {
-                        return;
-                    }
-                    $attempts = $request->attempts + 1;
-                    $request->update(['attempts' => $attempts, 'last_error_class' => substr($e::class, 0, 180),
-                        'available_at' => now()->addMinutes(min(60, 2 ** $attempts))]);
-                });
-                Log::warning('Review reminder requires retry or attention.', ['error_class' => $e::class]);
+            if (! config('review.reminders_enabled', false) || ! app()->environment(['local', 'testing'])) {
+                return;
+            }
+            // Legacy serialized jobs never create/backfill a new recipient or replay old mail.
+            $request = DB::transaction(fn () => $this->repository->request($tenantId, $orderId));
+            if ($request === null || (int) $request->source_version !== 2 || $request->sent_at !== null || $request->skipped_at !== null) {
+                return;
+            }
+            foreach ($this->reminders->channels($tenantId, (int) $request->id) as $work) {
+                app(ReviewReminderOperationsInterface::class)->deliver($tenantId, (int) $work->id);
             }
         });
     }

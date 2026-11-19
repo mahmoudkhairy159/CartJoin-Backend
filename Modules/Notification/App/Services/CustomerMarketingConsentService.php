@@ -11,7 +11,7 @@ use Modules\Notification\App\Repositories\CustomerMarketingConsentRepository;
 
 final class CustomerMarketingConsentService implements CustomerMarketingConsentInterface
 {
-    public const PURPOSES = ['offers' => 1, 'cart_recovery' => 2];
+    public const PURPOSES = ['offers' => 1, 'cart_recovery' => 2, 'purchase_feedback' => 3];
 
     public const CHANNELS = ['email' => 1, 'sms' => 2];
 

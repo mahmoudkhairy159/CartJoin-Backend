@@ -14,7 +14,9 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\DB;
 use Modules\Currency\App\Models\Currency;
+use Modules\Notification\App\Contracts\CustomerMarketingConsentInterface;
 use Modules\Notification\App\Contracts\NotificationServiceInterface;
+use Modules\Notification\App\Contracts\ReviewReminderTransportInterface;
 use Modules\Order\App\Enums\OrderStatus;
 use Modules\Order\App\Enums\OrderStatusCode;
 use Modules\Order\App\Events\OrderDelivered;
@@ -32,6 +34,7 @@ use Modules\Review\App\Models\ReviewDeliveryRequest;
 use Modules\Review\App\Repositories\ReviewRepository;
 use Modules\Tenant\App\Models\Tenant;
 use Modules\User\App\Models\User;
+use Modules\User\App\Repositories\TenantCustomerRepository;
 use Tests\TestCase;
 
 final class ReviewDeliveryDurabilityTest extends TestCase
@@ -57,11 +60,15 @@ final class ReviewDeliveryDurabilityTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
+        config(['review.reminders_enabled' => true, 'notification.review_reminder_test_enabled' => true]);
         Bus::fake();
         $this->freezeTime();
         $this->tenant = Tenant::factory()->create();
         app(TenantContextInterface::class)->initialize($this->tenant, Surface::BACKGROUND_WORK, Origin::UNIT_OF_WORK);
-        $user = User::factory()->create(['tenant_id' => null, 'preferable_language' => 'ar']);
+        $user = User::factory()->create(['tenant_id' => null, 'preferable_language' => 'ar', 'is_guest' => 0,
+            'phone' => '+12025550187', 'phone_verified_at' => now()]);
+        app(TenantCustomerRepository::class)->ensureRelationship((int) $this->tenant->id, (int) $user->id);
+        app(CustomerMarketingConsentInterface::class)->set((int) $user->id, 'purchase_feedback', 'sms', true);
         $currency = Currency::factory()->create();
         $this->order = Order::factory()->create(['tenant_id' => $this->tenant->id, 'user_id' => $user->id,
             'currency_id' => $currency->id, 'status' => OrderStatus::DELIVERED, 'placed_at' => now()->subDays(10)]);
@@ -111,18 +118,13 @@ final class ReviewDeliveryDurabilityTest extends TestCase
         $request = $this->schedule();
         $this->travel(3)->days();
         app()->setLocale('en');
-        $notifications = $this->mock(NotificationServiceInterface::class);
-        $notifications->shouldReceive('sendToUser')->once()->withArgs(function ($buyer, $title, $message, $channels, $data): bool {
-            self::assertSame('ar', app()->getLocale());
-
-            return $buyer->id === $this->order->user_id && $channels === ['email', 'database']
-                && $data['_notification_tenant_id'] === $this->tenant->id;
-        });
-        $delivery = app(ReviewDeliveryInterface::class);
         $job = new ReconcileReviewDeliveryRequests($this->tenant->id);
-        $job->handle(app(ReviewDeliveryRepositoryInterface::class), $delivery);
-        $delivery->deliver($this->tenant->id, $this->order->id);
-        self::assertNotNull($request->fresh()->sent_at);
+        $job->handle(app(ReviewDeliveryRepositoryInterface::class), app(ReviewDeliveryInterface::class));
+        $this->delivery->deliver($this->tenant->id, $this->order->id);
+        self::assertSame(1, DB::table('system_notifications')->count());
+        self::assertSame(2, DB::table('marketing_test_acceptances')->count());
+        self::assertSame(trans('review::app.notifications.review-request-title', [], 'ar'), DB::table('system_notification_translations')->value('title'));
+        self::assertNull($request->fresh()->sent_at); // Never reinterpret producer acknowledgement as provider delivery.
         self::assertSame('en', app()->getLocale());
     }
 
@@ -130,17 +132,18 @@ final class ReviewDeliveryDurabilityTest extends TestCase
     {
         $request = $this->schedule();
         $this->travel(3)->days();
-        $notifications = $this->mock(NotificationServiceInterface::class);
-        $notifications->shouldReceive('sendToUser')->times(5)->andReturnUsing(function (): void {
+        $mock = $this->mock(ReviewReminderTransportInterface::class);
+        $mock->shouldReceive('available')->andReturn(true);
+        $failure = function (): void {
             DB::table('review_delivery_requests')->where('id', 1)->update(['last_error_class' => 'must rollback']);
             throw new \RuntimeException('PRIVATE error must not be retained');
-        });
-        $delivery = app(ReviewDeliveryInterface::class);
+        };
+        $mock->shouldReceive('acceptInbox')->andReturnUsing($failure);
+        $mock->shouldReceive('acceptSmsTest')->andReturnUsing($failure);
         for ($i = 0; $i < 5; $i++) {
-            $delivery->deliver($this->tenant->id, $this->order->id);
+            app(ReviewDeliveryInterface::class)->deliver($this->tenant->id, $this->order->id);
             $this->travel(61)->minutes();
         }
-        $delivery->deliver($this->tenant->id, $this->order->id);
         self::assertSame(5, $request->fresh()->attempts);
         self::assertSame(\RuntimeException::class, $request->fresh()->last_error_class);
         self::assertNull($request->fresh()->sent_at);
@@ -191,10 +194,13 @@ final class ReviewDeliveryDurabilityTest extends TestCase
     {
         $request = $this->schedule();
         $migration = require base_path('Modules/Review/Database/migrations/2026_11_18_235100_create_review_delivery_requests_table.php');
+        $operationsMigration = require base_path('Modules/Review/Database/migrations/2026_11_19_050000_create_review_reminder_operations.php');
+        $operationsMigration->down();
         $migration->down();
         self::assertSame(1, Order::count());
         self::assertSame(1, OrderItem::count());
         $migration->up();
+        $operationsMigration->up();
         $other = Tenant::factory()->create();
         $this->expectException(QueryException::class);
         DB::table('review_delivery_requests')->insert(['tenant_id' => $other->id, 'order_id' => $this->order->id,
@@ -205,23 +211,25 @@ final class ReviewDeliveryDurabilityTest extends TestCase
     {
         $request = $this->schedule();
         $this->travel(3)->days();
-        $real = app(NotificationServiceInterface::class);
+        $real = app(ReviewReminderTransportInterface::class);
         $before = DB::table('system_notifications')->count();
-        $mock = $this->mock(NotificationServiceInterface::class);
-        $mock->shouldReceive('sendToUser')->once()->andReturnUsing(function (...$args) use ($real): void {
-            $real->sendToUser(...$args);
+        $mock = $this->mock(ReviewReminderTransportInterface::class);
+        $mock->shouldReceive('available')->andReturn(true);
+        $mock->shouldReceive('acceptInbox')->once()->andReturnUsing(function (...$args) use ($real): bool {
+            $real->acceptInbox(...$args);
             throw new \RuntimeException('Simulated failure after notification writes');
         });
+        $mock->shouldReceive('acceptSmsTest')->once()->andReturnUsing(fn (...$args) => $real->acceptSmsTest(...$args));
         app(ReviewDeliveryInterface::class)->deliver($this->tenant->id, $this->order->id);
         self::assertSame($before, DB::table('system_notifications')->count());
         self::assertNull($request->fresh()->sent_at);
-        $this->app->instance(NotificationServiceInterface::class, $real);
+        $this->app->instance(ReviewReminderTransportInterface::class, $real);
         $this->travel(5)->minutes();
-        $delivery = app(ReviewDeliveryInterface::class);
-        $delivery->deliver($this->tenant->id, $this->order->id);
-        $delivery->deliver($this->tenant->id, $this->order->id);
-        self::assertSame($before + 2, DB::table('system_notifications')->count());
-        self::assertNotNull($request->fresh()->sent_at);
+        $this->delivery->deliver($this->tenant->id, $this->order->id);
+        $this->delivery->deliver($this->tenant->id, $this->order->id);
+        self::assertSame($before + 1, DB::table('system_notifications')->count());
+        self::assertSame(2, DB::table('marketing_test_acceptances')->count());
+        self::assertNull($request->fresh()->sent_at);
     }
 
     public function test_rolled_back_delivery_does_not_leave_a_reminder(): void

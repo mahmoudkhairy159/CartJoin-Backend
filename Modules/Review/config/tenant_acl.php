@@ -3,6 +3,10 @@
 declare(strict_types=1);
 
 return [
+    'review-reminders' => ['name' => 'Review reminder operations / تشغيل تذكيرات التقييم', 'sort' => 161, 'permissions' => [
+        ['key' => 'review-reminders.show', 'name' => 'View reminder checks / عرض فحوص التذكير'],
+        ['key' => 'review-reminders.retry', 'name' => 'Retry failed checks / إعادة الفحوص الفاشلة'],
+    ]],
 
     'reviews' => [
         'name' => 'review::app.tenant-acl.reviews.reviews',

@@ -32,14 +32,14 @@ final class CustomerMarketingConsentTest extends TestCase
         $customer = User::factory()->create(['tenant_id' => $first->id, 'is_guest' => 0, 'is_active' => 1, 'blocked' => 0]);
         $this->scope($second);
         $service = app(CustomerMarketingConsentInterface::class);
-        self::assertSame([false, false, false, false], array_column($service->preferences($customer->id)['preferences'], 'granted'));
+        self::assertSame([false, false, false, false, false, false], array_column($service->preferences($customer->id)['preferences'], 'granted'));
         $service->set($customer->id, 'cart_recovery', 'email', true);
         self::assertTrue($service->allows($second->id, $customer->id, 'cart_recovery', 'email'));
         self::assertFalse($service->allows($second->id, $customer->id, 'offers', 'email'));
         self::assertFalse($service->allows($second->id, $customer->id, 'cart_recovery', 'sms'));
         self::assertFalse($service->allows($first->id, $customer->id, 'cart_recovery', 'email'));
         $this->scope($first);
-        self::assertSame([false, false, false, false], array_column($service->preferences($customer->id)['preferences'], 'granted'));
+        self::assertSame([false, false, false, false, false, false], array_column($service->preferences($customer->id)['preferences'], 'granted'));
         self::assertSame((int) $first->id, (int) $customer->fresh()->tenant_id);
     }
 
