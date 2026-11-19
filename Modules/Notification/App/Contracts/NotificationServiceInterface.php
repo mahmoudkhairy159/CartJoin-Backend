@@ -64,6 +64,8 @@ interface NotificationServiceInterface
 
     public function markInboxAsRead(int|string $userId, ?string $userType = null): int;
 
+    public function storeBillingInbox(int $tenantId, int $recipientId, array $translations, string $locale): void;
+
     /**
      * @return array<int, array<string, mixed>>
      */

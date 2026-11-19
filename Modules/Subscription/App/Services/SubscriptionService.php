@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Subscription\App\Services;
 
+use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -11,20 +12,26 @@ use Illuminate\Validation\ValidationException;
 use Modules\Settings\App\Contracts\FeaturePolicyServiceInterface;
 use Modules\Settings\App\Contracts\TenantSettingServiceInterface;
 use Modules\Subscription\App\Contracts\BillingPaymentAdapterInterface;
-use Modules\Subscription\App\Contracts\EntitlementServiceInterface;
 use Modules\Subscription\App\Contracts\SubscriptionServiceInterface;
 use Modules\Subscription\App\Enums\BillingCycle;
 use Modules\Subscription\App\Enums\BillingInvoiceStatus;
 use Modules\Subscription\App\Enums\SubscriptionStatus;
+use Modules\Subscription\App\Exceptions\SubscriptionRuleViolation;
 use Modules\Subscription\App\Models\SubscriptionInvoice;
 use Modules\Subscription\App\Models\SubscriptionPlan;
 use Modules\Subscription\App\Models\TenantSubscription;
 use Modules\Subscription\App\Repositories\SubscriptionRepository;
+use Modules\Subscription\App\Support\BillingEnvironment;
 use Modules\Subscription\App\Support\PackageFeatureCatalog;
+use Modules\Subscription\App\Support\SubscriptionAccess;
 use Modules\Tenant\App\Contracts\CommercePolicyInterface;
 
 final readonly class SubscriptionService implements SubscriptionServiceInterface
 {
+    private const string INVOICE_EXPIRED = 'invoice_expired';
+
+    private const string INVOICE_SUPERSEDED = 'invoice_superseded';
+
     public function __construct(private SubscriptionRepository $repository, private CommercePolicyInterface $commerce, private BillingPaymentAdapterInterface $payment) {}
 
     public function plans(bool $public = false, array $filters = [])
@@ -63,10 +70,11 @@ final readonly class SubscriptionService implements SubscriptionServiceInterface
         }
 
         $subscription = $this->repository->subscription($tenantId);
+        $service = SubscriptionAccess::describe($subscription, $this->repository->tenantActive($tenantId), now());
         $mode = $this->commerce->mode($tenantId);
-        $overview = ['test_payments_available' => app()->environment(['local', 'testing']) && (bool) config('subscription.test_adapter_enabled'), 'subscription' => $subscription, 'usage' => $this->repository->usage($tenantId),
+        $overview = ['test_payments_available' => BillingEnvironment::testPaymentsAvailable(), 'subscription' => $subscription, 'usage' => $this->repository->usage($tenantId),
             'legacy_access' => $subscription === null,
-            'new_sales_allowed' => app(EntitlementServiceInterface::class)->canStartSales($tenantId),
+            'new_sales_allowed' => $service['new_sales_allowed'], 'service_access' => $service,
             'mode' => $mode->value, 'downgrade_blockers' => $this->commerce->downgradeBlockers($tenantId)];
 
         if ($includeFeatureAccess) {
@@ -87,21 +95,27 @@ final readonly class SubscriptionService implements SubscriptionServiceInterface
             $existing = $this->repository->subscription($tenantId, true);
             if ($existing !== null) {
                 if ((int) $existing->plan_id !== $planId) {
-                    $this->invalid('plan_id', 'Use a reviewed change quote for an existing subscription.');
+                    $this->invalid('plan_id', __('subscription::billing.reviewed_quote_required'));
                 }
 
                 return $existing;
             }
-            $plan = $this->repository->plan($planId, true);
+            $plan = $this->repository->planForAcquisition($planId);
             $this->assertFits($tenantId, $plan);
             $days = max(0, (int) $plan->trial_days);
+            $starts = now()->startOfSecond();
+            $ends = $starts->copy()->addDays($days);
             $subscription = $this->repository->createSubscription(['tenant_id' => $tenantId, 'plan_id' => $plan->id,
-                'status' => SubscriptionStatus::TRIALING->value, 'trial_ends_at' => now()->addDays($days),
-                'period_starts_at' => now(), 'period_ends_at' => now()->addDays($days)]);
+                'status' => $days > 0 ? SubscriptionStatus::TRIALING : SubscriptionStatus::EXPIRED,
+                'trial_ends_at' => $days > 0 ? $ends : null, 'period_starts_at' => $starts, 'period_ends_at' => $ends]);
             if (! $plan->marketplace_enabled) {
                 app(TenantSettingServiceInterface::class)->update($tenantId, ['vendor_marketplace_enabled' => false]);
             }
-            $this->repository->audit($tenantId, 'enrolled', ['plan_id' => $plan->id, 'version' => $plan->version]);
+            $this->repository->audit($tenantId, 'enrolled', [
+                'subscription_id' => $subscription->id, 'plan_id' => $plan->id, 'version' => $plan->version,
+                'trial_started' => $days > 0, 'trial_ends_at' => $subscription->trial_ends_at?->toIso8601String(),
+                'period_end' => $ends->toIso8601String(),
+            ]);
 
             return $subscription->load('plan.translations');
         });
@@ -112,23 +126,26 @@ final readonly class SubscriptionService implements SubscriptionServiceInterface
         return DB::transaction(function () use ($tenantId, $planId): array {
             $this->repository->lockTenant($tenantId);
             $subscription = $this->requireSubscription($tenantId);
-            $plan = $this->repository->plan($planId, true);
+            $plan = $this->repository->planForAcquisition($planId);
             $this->assertFits($tenantId, $plan);
             $current = $subscription->plan;
             $currentKeys = $current->effectiveFeatureKeys();
             $targetKeys = $plan->effectiveFeatureKeys();
             $gainedKeys = array_values(array_diff($targetKeys, $currentKeys));
             $removedKeys = array_values(array_diff($currentKeys, $targetKeys));
-            $activation = in_array($subscription->status, [SubscriptionStatus::TRIALING, SubscriptionStatus::SUSPENDED, SubscriptionStatus::CANCELLED, SubscriptionStatus::EXPIRED], true);
+            $activation = $this->requiresActivation($subscription);
             if ($subscription->exception_code === 'paid_unprovisioned') {
-                $this->invalid('subscription', 'Reconcile the paid provisioning exception first.');
+                $this->invalid('subscription', __('subscription::billing.reconcile_provisioning_first'), 'reconciliation_required');
             }
             if (! $activation && $subscription->cancel_at_period_end) {
-                $this->invalid('subscription', 'Revoke the scheduled cancellation before requesting a plan change.');
+                $this->invalid('subscription', __('subscription::billing.revoke_cancellation_first'), 'cancellation_scheduled');
+            }
+            if ($subscription->pending_plan_id !== null) {
+                $this->invalid('subscription', __('subscription::lifecycle.resolve_scheduled_change'), 'scheduled_change_pending');
             }
             $billingChange = ! $activation && ($plan->currency_code !== $current->currency_code || $plan->billing_cycle !== $current->billing_cycle);
             if (! $activation && ! $subscription->period_ends_at->isFuture()) {
-                $this->invalid('subscription', 'Resolve the current renewal invoice first.');
+                $this->invalid('subscription', __('subscription::billing.resolve_renewal_first'), 'renewal_required');
             }
             $downgrade = $billingChange || (! $activation && ($removedKeys !== [] || bccomp($plan->price, $current->price, 2) < 0 || ($current->marketplace_enabled && ! $plan->marketplace_enabled)));
             foreach (['products', 'vendors', 'staff'] as $resource) {
@@ -139,7 +156,7 @@ final readonly class SubscriptionService implements SubscriptionServiceInterface
                 }
             }
             if (! $activation && (int) $plan->id === (int) $current->id) {
-                $this->invalid('plan_id', 'This plan version is already active.');
+                $this->invalid('plan_id', __('subscription::billing.plan_already_active'));
             }
             $starts = $activation ? now() : ($downgrade ? $subscription->period_ends_at->copy() : now());
             $ends = $activation || $downgrade ? $this->cycleEnd($starts, $plan) : $subscription->period_ends_at->copy();
@@ -154,13 +171,15 @@ final readonly class SubscriptionService implements SubscriptionServiceInterface
                 $subtotal = bcadd(bcdiv(bcmul($difference, (string) $remaining, 8), (string) $duration, 8), '0.005', 2);
             }
             $snapshot = ['kind' => $activation ? 'activation' : ($downgrade ? 'scheduled' : 'upgrade'), 'plan_id' => $plan->id,
-                'base_plan_id' => $current->id, 'base_status' => $subscription->status->value,
-                'base_period_end' => $subscription->period_ends_at->toIso8601String(),
+                ...$this->termsSnapshot($subscription),
                 'base_feature_keys' => $currentKeys, 'feature_keys' => $targetKeys,
                 'gained_feature_keys' => $gainedKeys, 'removed_feature_keys' => $removedKeys,
                 'subscription_period_start' => ($activation || $downgrade ? $starts : $subscription->period_starts_at)->toIso8601String(),
                 'period_start' => $starts->toIso8601String(), 'period_end' => $ends->toIso8601String(),
                 'currency_code' => $plan->currency_code, 'subtotal' => $subtotal, 'tax_total' => '0.00', 'total' => $subtotal];
+            if ($activation) {
+                $snapshot['period_starts_on_settlement'] = true;
+            }
             $quote = $this->repository->saveQuote(['reference' => (string) Str::uuid(), 'tenant_id' => $tenantId, 'plan_id' => $plan->id, 'snapshot' => $snapshot, 'expires_at' => now()->addMinutes(15)]);
 
             return ['quote_id' => $quote->reference, 'expires_at' => $quote->expires_at->toIso8601String(), ...$snapshot];
@@ -175,37 +194,48 @@ final readonly class SubscriptionService implements SubscriptionServiceInterface
             $existing = $this->repository->changeRequest($tenantId, $idempotencyKey);
             if ($existing !== null) {
                 if ((int) $existing->quote_id !== (int) $quote->id) {
-                    $this->invalid('idempotency_key', 'This key was already used for another quote.');
+                    $this->invalid('idempotency_key', __('subscription::billing.quote_key_reused'));
                 }
 
                 return $existing->result;
             }
-            if ($this->repository->quoteConsumed((int) $quote->id)) {
-                $this->invalid('quote_id', 'This quote was already confirmed.');
+            if (str_starts_with(strtolower($idempotencyKey), 'renewal:')) {
+                $this->invalid('idempotency_key', __('subscription::lifecycle.reserved_idempotency_key'));
             }
-            if ($quote->expires_at->isPast()) {
-                $this->invalid('quote_id', 'This quote expired. Request a fresh quote.');
+            if ($this->repository->quoteConsumed((int) $quote->id)) {
+                $this->invalid('quote_id', __('subscription::billing.quote_already_confirmed'));
+            }
+            if ($quote->expires_at->lte(now())) {
+                $this->invalid('quote_id', __('subscription::billing.quote_expired'), 'quote_expired');
             }
             $subscription = $this->requireSubscription($tenantId);
             $snapshot = $quote->snapshot;
-            if ((int) $subscription->plan_id !== (int) $snapshot['base_plan_id'] || $subscription->status->value !== $snapshot['base_status'] || $subscription->period_ends_at->toIso8601String() !== $snapshot['base_period_end']) {
-                $this->invalid('quote_id', 'The subscription changed. Review a fresh quote.');
+            if ($subscription->exception_code === 'paid_unprovisioned') {
+                $this->invalid('subscription', __('subscription::billing.reconcile_provisioning_first'), 'reconciliation_required');
             }
-            $plan = $this->repository->plan((int) $quote->plan_id, true);
+            if (! $this->matchesQuoteTerms($subscription, $snapshot)) {
+                $this->invalid('quote_id', __('subscription::billing.quote_outdated'), 'quote_stale');
+            }
+            $plan = $this->repository->planForAcquisition((int) $quote->plan_id);
             $this->assertFits($tenantId, $plan);
-            if ($this->repository->openInvoice($tenantId) !== null) {
-                $this->invalid('invoice', 'Resolve or void the existing unpaid change invoice first.');
+            if ($this->releaseStaleInvoices($subscription, $quote->reference) !== null) {
+                $this->invalid('invoice', __('subscription::billing.resolve_change_invoice_first'), 'pending_invoice');
             }
             $invoice = null;
             if ($snapshot['kind'] === 'scheduled') {
-                $subscription->update(['pending_plan_id' => $plan->id]);
+                $subscription->update(['pending_plan_id' => $plan->id, 'terms_revision' => $subscription->terms_revision + 1]);
             } else {
+                // Older valid quotes gain a binding when first accepted.
+                $snapshot = array_replace($snapshot, $this->termsSnapshot($subscription));
                 $invoice = $this->createInvoice($subscription, $plan, $idempotencyKey, $snapshot);
             }
             $result = ['kind' => $snapshot['kind'], 'plan_id' => $plan->id, 'invoice_id' => $invoice?->id, 'effective_at' => $snapshot['period_start'], 'total' => $snapshot['total'], 'currency_code' => $snapshot['currency_code']];
             $result += array_intersect_key($snapshot, array_flip(['feature_keys', 'gained_feature_keys', 'removed_feature_keys']));
             $this->repository->saveChangeRequest(['tenant_id' => $tenantId, 'quote_id' => $quote->id, 'invoice_id' => $invoice?->id, 'idempotency_key' => $idempotencyKey, 'result' => $result]);
-            $this->repository->audit($tenantId, 'change_confirmed', $result);
+            $this->repository->audit($tenantId, 'change_confirmed', [
+                ...$result, 'subscription_id' => $subscription->id, 'quote_id' => $quote->reference,
+                'period_end' => $snapshot['base_period_end'],
+            ]);
 
             return $result;
         });
@@ -236,22 +266,24 @@ final readonly class SubscriptionService implements SubscriptionServiceInterface
                 return $invoice;
             }
             if ($invoice->status === BillingInvoiceStatus::VOID) {
+                if (in_array($invoice->failure_code, [self::INVOICE_EXPIRED, self::INVOICE_SUPERSEDED], true)) {
+                    $this->invalid('invoice', __('subscription::billing.invoice_stale'), 'invoice_stale');
+                }
                 $this->invalid('invoice', 'A void invoice cannot accept payment.');
             }
             if ($invoice->status === BillingInvoiceStatus::PAID) {
                 return $invoice;
             }
-            if ($invoice->period_ends_at->isPast()) {
-                $this->invalid('invoice', 'This service period ended. Finance must resolve the stale invoice before a fresh activation quote.');
+            if ($this->hasCapturedPayment($invoice)) {
+                $this->invalid('invoice', __('subscription::billing.reconcile_provisioning_first'), 'reconciliation_required');
+            }
+            if ($invoice->period_ends_at->lte(now())) {
+                $this->invalid('invoice', __('subscription::billing.invoice_stale'), 'invoice_stale');
             }
             $this->repository->createEvent($evidence);
             $subscription = $this->requireSubscription($tenantId);
             if (! $succeeded) {
                 $invoice->update(['status' => BillingInvoiceStatus::FAILED->value, 'failure_code' => 'test_declined']);
-                if (($invoice->request_snapshot['kind'] ?? '') === 'renewal') {
-                    $subscription->update(['status' => SubscriptionStatus::PAST_DUE->value,
-                        'grace_ends_at' => $subscription->grace_ends_at ?? now()->addDays((int) $subscription->plan->grace_days)]);
-                }
                 $this->repository->audit($tenantId, 'test_payment_declined', ['invoice_id' => $invoiceId]);
 
                 return $invoice;
@@ -274,12 +306,12 @@ final readonly class SubscriptionService implements SubscriptionServiceInterface
             }
             $subscription = $this->requireSubscription($tenantId);
             if ((int) $subscription->exception_invoice_id !== $invoiceId) {
-                if ((int) $subscription->plan_id === (int) $invoice->plan_id && $subscription->period_ends_at->equalTo($invoice->period_ends_at)) {
+                if ((int) $subscription->plan_id === (int) $invoice->plan_id && $subscription->period_ends_at->equalTo($this->invoiceServiceEnd($invoice, $subscription->plan))) {
                     return $subscription;
                 }
                 $this->invalid('invoice', 'This invoice is not the current provisioning exception.');
             }
-            $this->applyPaidInvoice($subscription, $invoice);
+            $this->applyPaidInvoice($subscription, $invoice, true);
             $this->repository->audit($tenantId, $subscription->exception_code === 'paid_unprovisioned' ? 'paid_reconciliation_blocked' : 'paid_invoice_reconciled', ['invoice_id' => $invoiceId]);
 
             return $subscription->fresh('plan.translations');
@@ -296,7 +328,7 @@ final readonly class SubscriptionService implements SubscriptionServiceInterface
         return DB::transaction(function () use ($tenantId, $invoiceId, $reason): SubscriptionInvoice {
             $this->repository->lockTenant($tenantId);
             $invoice = $this->repository->invoice($tenantId, $invoiceId, true);
-            if ($invoice->status === BillingInvoiceStatus::PAID) {
+            if ($invoice->status === BillingInvoiceStatus::PAID || $this->hasCapturedPayment($invoice)) {
                 $this->invalid('invoice', 'Paid invoices cannot be voided.');
             }
             if (trim($reason) === '') {
@@ -311,23 +343,46 @@ final readonly class SubscriptionService implements SubscriptionServiceInterface
         });
     }
 
-    private function applyPaidInvoice(TenantSubscription $subscription, SubscriptionInvoice $invoice): void
+    private function applyPaidInvoice(TenantSubscription $subscription, SubscriptionInvoice $invoice, bool $reconciling = false): void
     {
         $tenantId = (int) $subscription->tenant_id;
         try {
             $plan = $this->repository->plan((int) $invoice->plan_id);
+            $end = $this->invoiceServiceEnd($invoice, $plan);
+            if (! $this->matchesInvoiceTerms($subscription, $invoice, $reconciling) || $end->lte(now())) {
+                $this->invalid('invoice', __('subscription::lifecycle.payment_terms_changed'), 'payment_terms_changed');
+            }
             $this->assertFits($tenantId, $plan);
+            $tenantActive = $this->repository->tenantActive($tenantId);
+            $before = SubscriptionAccess::describe($subscription, $tenantActive, now());
             if (! $plan->marketplace_enabled) {
                 app(TenantSettingServiceInterface::class)->update($tenantId, ['vendor_marketplace_enabled' => false]);
             }
+            $start = ($invoice->request_snapshot['period_starts_on_settlement'] ?? false)
+                ? $invoice->paid_at
+                : ($invoice->request_snapshot['subscription_period_start'] ?? $invoice->period_starts_at);
+            $previousPlanId = (int) $subscription->plan_id;
             $subscription->update(['plan_id' => $plan->id, 'pending_plan_id' => null, 'status' => SubscriptionStatus::ACTIVE->value,
-                'period_starts_at' => $invoice->request_snapshot['subscription_period_start'] ?? $invoice->period_starts_at,
-                'period_ends_at' => $invoice->period_ends_at, 'grace_ends_at' => null, 'exception_code' => null, 'exception_invoice_id' => null,
-                'cancel_at_period_end' => false, 'cancelled_at' => null]);
-        } catch (ValidationException) {
+                'period_starts_at' => $start, 'period_ends_at' => $end, 'grace_ends_at' => null,
+                'paid_grace_ends_at' => $end->copy()->addDays((int) $plan->grace_days), 'exception_code' => null, 'exception_invoice_id' => null,
+                'cancel_at_period_end' => false, 'cancelled_at' => null, 'terms_revision' => $subscription->terms_revision + 1]);
+            $details = ['subscription_id' => $subscription->id, 'invoice_id' => $invoice->id, 'plan_id' => $plan->id, 'period_end' => $end->toIso8601String()];
+            if ($previousPlanId !== (int) $plan->id || ($invoice->request_snapshot['kind'] ?? null) === 'activation') {
+                $this->repository->audit($tenantId, 'plan_applied', $details);
+            }
+            if (! $before['new_sales_allowed'] && $tenantActive) {
+                $this->repository->audit($tenantId, 'access_restored', $details);
+            }
+        } catch (ValidationException $exception) {
             // Captured funds remain recorded even when provisioning is blocked.
+            $alreadyRecorded = $subscription->exception_code === 'paid_unprovisioned' && (int) $subscription->exception_invoice_id === (int) $invoice->id;
             $subscription->update(['exception_code' => 'paid_unprovisioned', 'exception_invoice_id' => $invoice->id]);
-            $this->repository->audit($tenantId, 'paid_unprovisioned', ['invoice_id' => $invoice->id]);
+            if (! $alreadyRecorded) {
+                $this->repository->audit($tenantId, 'paid_unprovisioned', [
+                    'invoice_id' => $invoice->id, 'plan_id' => $invoice->plan_id,
+                    'reason' => $exception->errors()['code'] ?? 'provisioning_blocked',
+                ]);
+            }
         }
     }
 
@@ -342,7 +397,7 @@ final readonly class SubscriptionService implements SubscriptionServiceInterface
             if ((bool) $subscription->cancel_at_period_end === $cancel) {
                 return $subscription;
             }
-            $subscription->update(['cancel_at_period_end' => $cancel]);
+            $subscription->update(['cancel_at_period_end' => $cancel, 'terms_revision' => $subscription->terms_revision + 1]);
             $this->repository->audit($tenantId, $cancel ? 'cancellation_scheduled' : 'cancellation_revoked', []);
 
             return $subscription;
@@ -355,7 +410,8 @@ final readonly class SubscriptionService implements SubscriptionServiceInterface
             $this->repository->lockTenant($tenantId);
             $subscription = $this->requireSubscription($tenantId);
             if ($subscription->pending_plan_id !== null) {
-                $subscription->update(['pending_plan_id' => null, 'exception_code' => $subscription->exception_code === 'scheduled_change_blocked' ? null : $subscription->exception_code]);
+                $subscription->update(['pending_plan_id' => null, 'terms_revision' => $subscription->terms_revision + 1,
+                    'exception_code' => $subscription->exception_code === 'scheduled_change_blocked' ? null : $subscription->exception_code]);
                 $this->repository->audit($tenantId, 'scheduled_change_cancelled', []);
             }
 
@@ -368,49 +424,198 @@ final readonly class SubscriptionService implements SubscriptionServiceInterface
         DB::transaction(function () use ($tenantId): void {
             $this->repository->lockTenant($tenantId);
             $subscription = $this->repository->subscription($tenantId, true);
-            if ($subscription === null || $subscription->period_ends_at->isFuture() || in_array($subscription->status, [SubscriptionStatus::CANCELLED, SubscriptionStatus::EXPIRED, SubscriptionStatus::SUSPENDED], true)) {
+            if ($subscription === null || in_array($subscription->status, [SubscriptionStatus::CANCELLED, SubscriptionStatus::EXPIRED], true)) {
                 return;
             }
-            if ($subscription->exception_code === 'paid_unprovisioned') {
+            $trial = SubscriptionAccess::isUnconvertedTrial($subscription);
+            $deadline = $trial ? SubscriptionAccess::trialDeadline($subscription) : $subscription->period_ends_at;
+            if ($deadline->gt(now())) {
                 return;
             }
+            $details = [
+                'subscription_id' => $subscription->id, 'plan_id' => $subscription->plan_id,
+                'period_end' => $subscription->period_ends_at->toIso8601String(),
+                'grace_ends_at' => $subscription->paid_grace_ends_at?->toIso8601String(),
+            ];
             if ($subscription->cancel_at_period_end) {
-                $subscription->update(['status' => SubscriptionStatus::CANCELLED->value, 'cancelled_at' => now()]);
-                $this->repository->audit($tenantId, 'cancelled', []);
+                $subscription->update(['status' => SubscriptionStatus::CANCELLED, 'cancelled_at' => $deadline]);
+                $this->repository->audit($tenantId, 'cancelled', $details);
 
                 return;
             }
-            if ($subscription->status === SubscriptionStatus::PAST_DUE) {
-                if ($subscription->grace_ends_at === null || $subscription->grace_ends_at->isPast()) {
-                    $subscription->update(['status' => SubscriptionStatus::SUSPENDED->value]);
-                    $this->repository->audit($tenantId, 'sales_restricted', []);
+            if ($trial) {
+                $subscription->update(['status' => SubscriptionStatus::EXPIRED, 'grace_ends_at' => null]);
+                if ($deadline->gt($subscription->period_starts_at)) {
+                    $this->repository->audit($tenantId, 'trial_expired', $details + ['trial_ends_at' => $deadline->toIso8601String()]);
                 }
 
                 return;
             }
-            $plan = $subscription->pending_plan_id ? $this->repository->plan((int) $subscription->pending_plan_id) : $subscription->plan;
-            try {
-                $this->assertFits($tenantId, $plan);
-            } catch (ValidationException) {
-                $subscription->update(['exception_code' => 'scheduled_change_blocked']);
-                $this->repository->audit($tenantId, 'scheduled_change_blocked', ['plan_id' => $plan->id]);
+            if ($subscription->exception_code !== 'paid_unprovisioned') {
+                $this->prepareRenewal($subscription, $details);
+            }
+            $grace = $subscription->paid_grace_ends_at;
+            if ($subscription->status !== SubscriptionStatus::SUSPENDED && $grace !== null && $grace->lte(now())) {
+                $subscription->update(['status' => SubscriptionStatus::SUSPENDED, 'grace_ends_at' => $grace]);
+                $this->repository->audit($tenantId, 'sales_restricted', $details);
+            }
+        }, 3);
+    }
 
-                return;
+    private function prepareRenewal(TenantSubscription $subscription, array $details): void
+    {
+        $tenantId = (int) $subscription->tenant_id;
+        $plan = $subscription->pendingPlan ?? $subscription->plan;
+        $starts = $subscription->period_ends_at;
+        $ends = $this->cycleEnd($starts, $plan);
+        $open = $this->releaseStaleInvoices($subscription);
+        [$key, $existing] = $this->renewalInvoice($subscription);
+        // A finance void or an ended renewal period requires a newly reviewed activation.
+        if ($existing?->status === BillingInvoiceStatus::VOID || $ends->lte(now())) {
+            return;
+        }
+        if (($open?->request_snapshot['kind'] ?? null) === 'activation' && $this->matchesInvoiceTerms($subscription, $open)) {
+            return;
+        }
+        $blocker = $this->renewalBlockingInvoice($subscription, $open, $existing);
+        if ($blocker !== null) {
+            $this->recordRenewalBlock($subscription, 'renewal_invoice_blocked', $details + ['invoice_id' => $blocker->id]);
+
+            return;
+        }
+        if ($existing !== null) {
+            return;
+        }
+
+        try {
+            $this->assertFits($tenantId, $plan);
+        } catch (ValidationException) {
+            $this->recordRenewalBlock($subscription, 'scheduled_change_blocked', array_replace($details, ['plan_id' => $plan->id]));
+
+            return;
+        }
+        $invoice = $this->createInvoice($subscription, $plan, $key, [
+            'kind' => 'renewal', 'plan_id' => $plan->id, ...$this->termsSnapshot($subscription),
+            'subscription_period_start' => $starts->toIso8601String(), 'period_start' => $starts->toIso8601String(),
+            'period_end' => $ends->toIso8601String(), 'subtotal' => $plan->price, 'tax_total' => '0.00', 'total' => $plan->price,
+            'currency_code' => $plan->currency_code,
+        ]);
+        if ($invoice->status !== BillingInvoiceStatus::PAID) {
+            $subscription->update(['status' => $subscription->status === SubscriptionStatus::SUSPENDED ? SubscriptionStatus::SUSPENDED : SubscriptionStatus::PAST_DUE,
+                'grace_ends_at' => $subscription->paid_grace_ends_at, 'exception_code' => null]);
+            $this->repository->audit($tenantId, 'renewal_due', array_replace($details, ['invoice_id' => $invoice->id, 'plan_id' => $plan->id]));
+        }
+    }
+
+    /** @return array{string, ?SubscriptionInvoice} */
+    private function renewalInvoice(TenantSubscription $subscription): array
+    {
+        $tenantId = (int) $subscription->tenant_id;
+        $key = 'renewal:'.$subscription->id.':'.$subscription->period_ends_at->getTimestamp();
+        $invoice = $this->repository->invoiceByKey($tenantId, $key);
+        if ($invoice?->status === BillingInvoiceStatus::VOID && $invoice->failure_code === self::INVOICE_SUPERSEDED) {
+            $key .= ':'.$subscription->terms_revision;
+            $invoice = $this->repository->invoiceByKey($tenantId, $key);
+        }
+
+        return [$key, $invoice];
+    }
+
+    private function releaseStaleInvoices(TenantSubscription $subscription, ?string $replacementQuote = null): ?SubscriptionInvoice
+    {
+        $tenantId = (int) $subscription->tenant_id;
+        $blocking = null;
+        foreach ($this->repository->openInvoices($tenantId, lock: true) as $invoice) {
+            $reason = $this->staleInvoiceReason($subscription, $invoice);
+            if ($reason === null || $this->hasCapturedPayment($invoice)) {
+                $blocking ??= $invoice;
+
+                continue;
             }
-            $key = 'renewal:'.$subscription->id.':'.$subscription->period_ends_at->getTimestamp();
-            if ($this->repository->invoiceByKey($tenantId, $key) === null && $this->repository->openInvoice($tenantId) === null) {
-                $starts = $subscription->period_ends_at->copy();
-                $ends = $this->cycleEnd($starts, $plan);
-                $invoice = $this->createInvoice($subscription, $plan, $key, ['kind' => 'renewal', 'plan_id' => $plan->id,
-                    'subscription_period_start' => $starts->toIso8601String(), 'period_start' => $starts->toIso8601String(),
-                    'period_end' => $ends->toIso8601String(), 'subtotal' => $plan->price, 'tax_total' => '0.00', 'total' => $plan->price, 'currency_code' => $plan->currency_code]);
-                if ($invoice->status === BillingInvoiceStatus::PAID) {
-                    return;
-                }
-            }
-            $subscription->update(['status' => SubscriptionStatus::PAST_DUE->value, 'grace_ends_at' => $subscription->period_ends_at->copy()->addDays((int) $plan->grace_days)]);
-            $this->repository->audit($tenantId, 'renewal_due', ['plan_id' => $plan->id]);
-        });
+
+            $invoice->update(['status' => BillingInvoiceStatus::VOID->value, 'failure_code' => $reason]);
+            $this->repository->audit($tenantId, 'invoice_voided', [
+                'invoice_id' => $invoice->id, 'subscription_id' => $subscription->id, 'reason' => $reason,
+                'period_end' => $invoice->period_ends_at->toIso8601String(), 'replacement_quote_id' => $replacementQuote,
+            ]);
+        }
+
+        return $blocking;
+    }
+
+    private function staleInvoiceReason(TenantSubscription $subscription, SubscriptionInvoice $invoice): ?string
+    {
+        if ($invoice->period_ends_at->lte(now())) {
+            return self::INVOICE_EXPIRED;
+        }
+
+        return $this->matchesInvoiceTerms($subscription, $invoice) ? null : self::INVOICE_SUPERSEDED;
+    }
+
+    private function hasCapturedPayment(SubscriptionInvoice $invoice): bool
+    {
+        return $invoice->paid_at !== null || $invoice->payment_reference !== null
+            || $this->repository->hasSuccessfulPayment((int) $invoice->tenant_id, (int) $invoice->id);
+    }
+
+    private function recordRenewalBlock(TenantSubscription $subscription, string $action, array $details): void
+    {
+        if ($subscription->exception_code !== $action) {
+            $subscription->update(['exception_code' => $action]);
+            $this->repository->audit((int) $subscription->tenant_id, $action, $details);
+        }
+    }
+
+    public function renewalNoticeStillApplies(TenantSubscription $subscription, string $action, ?int $planId, ?int $invoiceId): bool
+    {
+        $plan = $subscription->pendingPlan ?? $subscription->plan;
+        $now = now();
+        if ($subscription->cancel_at_period_end || $subscription->exception_code === 'paid_unprovisioned'
+            || $subscription->period_ends_at->gt($now) || $this->cycleEnd($subscription->period_ends_at, $plan)->lte($now)
+            || ($action !== 'renewal_invoice_blocked' && $planId !== null && $planId !== (int) $plan->id)) {
+            return false;
+        }
+
+        [, $existing] = $this->renewalInvoice($subscription);
+        if ($action === 'renewal_due') {
+            return $existing !== null && ($invoiceId === null || $invoiceId === (int) $existing->id)
+                && in_array($existing->status, [BillingInvoiceStatus::PENDING, BillingInvoiceStatus::FAILED], true)
+                && $this->staleInvoiceReason($subscription, $existing) === null && ! $this->hasCapturedPayment($existing);
+        }
+        if ($subscription->exception_code !== $action || $existing?->status === BillingInvoiceStatus::VOID) {
+            return false;
+        }
+
+        $open = $this->repository->openInvoices((int) $subscription->tenant_id)
+            ->first(fn (SubscriptionInvoice $invoice): bool => $this->staleInvoiceReason($subscription, $invoice) === null || $this->hasCapturedPayment($invoice));
+        if (($open?->request_snapshot['kind'] ?? null) === 'activation' && $this->matchesInvoiceTerms($subscription, $open)) {
+            return false;
+        }
+        $blocker = $this->renewalBlockingInvoice($subscription, $open, $existing);
+        if ($action === 'renewal_invoice_blocked') {
+            return $blocker !== null && ($invoiceId === null || $invoiceId === (int) $blocker->id)
+                && ($blocker->status === BillingInvoiceStatus::PAID || $open?->id === $blocker->id);
+        }
+        if ($action !== 'scheduled_change_blocked' || $existing !== null || $blocker !== null) {
+            return false;
+        }
+
+        try {
+            $this->assertFits((int) $subscription->tenant_id, $plan);
+        } catch (ValidationException) {
+            return true;
+        }
+
+        return false;
+    }
+
+    private function renewalBlockingInvoice(TenantSubscription $subscription, ?SubscriptionInvoice $open, ?SubscriptionInvoice $existing): ?SubscriptionInvoice
+    {
+        if (($open !== null && $existing?->id !== $open->id) || ($existing !== null && ! $this->matchesInvoiceTerms($subscription, $existing))) {
+            return $open ?? $existing;
+        }
+
+        return null;
     }
 
     public function dueTenantIds(): array
@@ -423,9 +628,75 @@ final readonly class SubscriptionService implements SubscriptionServiceInterface
         return $this->repository->subscription($tenantId, true) ?? throw new ModelNotFoundException;
     }
 
-    private function cycleEnd($start, SubscriptionPlan $plan)
+    private function cycleEnd(CarbonInterface $start, SubscriptionPlan $plan): CarbonInterface
     {
         return $plan->billing_cycle === BillingCycle::ANNUAL ? $start->copy()->addYearNoOverflow() : $start->copy()->addMonthNoOverflow();
+    }
+
+    private function termsSnapshot(TenantSubscription $subscription): array
+    {
+        return ['base_plan_id' => (int) $subscription->plan_id, 'base_status' => $subscription->status->value,
+            'base_period_end' => $subscription->period_ends_at->toIso8601String(),
+            'base_pending_plan_id' => $subscription->pending_plan_id === null ? null : (int) $subscription->pending_plan_id,
+            'base_cancel_at_period_end' => (bool) $subscription->cancel_at_period_end, 'base_terms_revision' => $subscription->terms_revision];
+    }
+
+    private function matchesQuoteTerms(TenantSubscription $subscription, array $snapshot): bool
+    {
+        $validWindow = ($snapshot['kind'] ?? null) === 'activation'
+            ? $this->requiresActivation($subscription)
+            : $subscription->status->value === ($snapshot['base_status'] ?? null) && $subscription->period_ends_at->gt(now());
+
+        return $validWindow
+            && $this->matchesTerms($subscription, $snapshot)
+            && $subscription->terms_revision === ($snapshot['base_terms_revision'] ?? 0);
+    }
+
+    private function requiresActivation(TenantSubscription $subscription): bool
+    {
+        $state = SubscriptionAccess::describe($subscription, true, now())['state'];
+        if ($state === 'grace') {
+            return $this->cycleEnd($subscription->period_ends_at, $subscription->pendingPlan ?? $subscription->plan)->lte(now());
+        }
+
+        return $state !== 'active';
+    }
+
+    private function matchesTerms(TenantSubscription $subscription, array $snapshot): bool
+    {
+        $current = $this->termsSnapshot($subscription);
+
+        return $current['base_plan_id'] === (int) ($snapshot['base_plan_id'] ?? 0)
+            && $current['base_period_end'] === ($snapshot['base_period_end'] ?? null)
+            && $current['base_pending_plan_id'] === ($snapshot['base_pending_plan_id'] ?? null)
+            && $current['base_cancel_at_period_end'] === ($snapshot['base_cancel_at_period_end'] ?? false);
+    }
+
+    private function matchesInvoiceTerms(TenantSubscription $subscription, SubscriptionInvoice $invoice, bool $reconciling = false): bool
+    {
+        $snapshot = $invoice->request_snapshot;
+        if (array_key_exists('base_terms_revision', $snapshot)) {
+            return $this->matchesTerms($subscription, $snapshot)
+                && ($reconciling || $subscription->terms_revision === $snapshot['base_terms_revision']);
+        }
+
+        // Older invoices did not record revision or cancellation state.
+        if (($snapshot['kind'] ?? null) === 'renewal') {
+            return ! $subscription->cancel_at_period_end
+                && (int) ($subscription->pending_plan_id ?? $subscription->plan_id) === (int) $invoice->plan_id
+                && $subscription->period_ends_at->equalTo($invoice->period_starts_at);
+        }
+
+        return $this->matchesTerms($subscription, $snapshot) && $subscription->terms_revision === 0;
+    }
+
+    private function invoiceServiceEnd(SubscriptionInvoice $invoice, SubscriptionPlan $plan): CarbonInterface
+    {
+        if (($invoice->request_snapshot['period_starts_on_settlement'] ?? false) && $invoice->paid_at !== null) {
+            return $this->cycleEnd($invoice->paid_at, $plan);
+        }
+
+        return $invoice->period_ends_at;
     }
 
     private function assertFits(int $tenantId, SubscriptionPlan $plan): void
@@ -433,11 +704,15 @@ final readonly class SubscriptionService implements SubscriptionServiceInterface
         foreach ($this->repository->usage($tenantId) as $resource => $count) {
             $limit = $plan->getAttribute('max_'.$resource);
             if ($limit !== null && $count > (int) $limit) {
-                $this->invalid('max_'.$resource, __('subscription::app.quota-exceeded', ['resource' => $resource, 'limit' => $limit]));
+                $this->invalid('max_'.$resource, __('subscription::app.quota-exceeded', ['resource' => $resource, 'limit' => $limit]), 'capacity_exceeded');
             }
         }
         if (! $plan->marketplace_enabled) {
-            $this->commerce->assertModeChange($tenantId, false);
+            try {
+                $this->commerce->assertModeChange($tenantId, false);
+            } catch (ValidationException $exception) {
+                $this->invalid('vendor_marketplace_enabled', $exception->getMessage(), 'marketplace_exit_blocked');
+            }
         }
     }
 
@@ -461,8 +736,12 @@ final readonly class SubscriptionService implements SubscriptionServiceInterface
         return $invoice;
     }
 
-    private function invalid(string $field, string $message): never
+    private function invalid(string $field, string $message, ?string $reason = null): never
     {
+        if ($reason !== null) {
+            throw new SubscriptionRuleViolation($reason, $field, $message);
+        }
+
         throw ValidationException::withMessages([$field => $message]);
     }
 }

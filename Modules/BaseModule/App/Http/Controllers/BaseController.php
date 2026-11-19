@@ -9,6 +9,7 @@ use App\Traits\ApiResponseTrait;
 use Exception;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
+use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
@@ -321,7 +322,7 @@ abstract class BaseController extends Controller
         // wholesale turned those into 500s with the real message buried in
         // `errors[]` (e.g. Category's nesting-depth rule). Rethrow and let the
         // framework render it.
-        if ($e instanceof ValidationException) {
+        if ($e instanceof ValidationException || $e instanceof HttpResponseException) {
             throw $e;
         }
 

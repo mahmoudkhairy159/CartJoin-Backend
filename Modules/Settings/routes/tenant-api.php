@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use Illuminate\Support\Facades\Route;
+use Modules\Settings\App\Http\Controllers\FeatureAccessController;
 use Modules\Settings\App\Http\Controllers\Tenant\FeaturePolicyController;
 use Modules\Settings\App\Http\Controllers\Tenant\SettingController;
 
@@ -16,6 +17,9 @@ use Modules\Settings\App\Http\Controllers\Tenant\SettingController;
 */
 
 Route::prefix('v1')->name('tenant-api.')->group(function () {
+
+    Route::get('feature-access', [FeatureAccessController::class, 'tenant'])
+        ->middleware('auth:tenant-api')->name('feature-access.show');
 
     Route::prefix('feature-policies')->name('feature-policies.')
         ->middleware(['auth:tenant-api', 'tenantPermission:feature-policies.manage'])

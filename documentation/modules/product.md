@@ -550,3 +550,9 @@ Attribute groups, attributes, products, and variants are `T`; values, images, an
 ## Store/Marketplace roadmap integration — 18 November 2026
 
 The canonical commerce policy and versioned subscription entitlements now apply to new sales and capacity writes. Existing servicing and tenant-private records remain available under their existing permissions. See [Subscription and onboarding](subscription.md) for the implemented state machine, quota counts, exception recovery and test-only provider boundary.
+
+For a selected catalog spreadsheet, send up to 100 distinct positive IDs as
+`product_ids[]` to `GET /api/tenant/v1/product/products/export`. These IDs
+replace ordinary search filters. A missing or foreign ID returns 404 for the
+whole selection. The same export permission and package feature control apply
+to both full and selected exports.

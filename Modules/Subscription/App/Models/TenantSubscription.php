@@ -14,11 +14,11 @@ final class TenantSubscription extends Model
 {
     use BelongsToCurrentTenant, ImmutableTenantAssignment;
 
-    protected $attributes = ['cancel_at_period_end' => 0];
+    protected $attributes = ['cancel_at_period_end' => 0, 'terms_revision' => 0];
 
-    protected $fillable = ['tenant_id', 'plan_id', 'pending_plan_id', 'status', 'trial_ends_at', 'period_starts_at', 'period_ends_at', 'grace_ends_at', 'cancel_at_period_end', 'cancelled_at', 'exception_code', 'exception_invoice_id'];
+    protected $fillable = ['tenant_id', 'plan_id', 'pending_plan_id', 'status', 'trial_ends_at', 'period_starts_at', 'period_ends_at', 'grace_ends_at', 'paid_grace_ends_at', 'cancel_at_period_end', 'cancelled_at', 'exception_code', 'exception_invoice_id', 'terms_revision'];
 
-    protected $casts = ['status' => SubscriptionStatus::class, 'trial_ends_at' => 'datetime', 'period_starts_at' => 'datetime', 'period_ends_at' => 'datetime', 'grace_ends_at' => 'datetime', 'cancelled_at' => 'datetime', 'cancel_at_period_end' => 'boolean'];
+    protected $casts = ['status' => SubscriptionStatus::class, 'trial_ends_at' => 'datetime', 'period_starts_at' => 'datetime', 'period_ends_at' => 'datetime', 'grace_ends_at' => 'datetime', 'paid_grace_ends_at' => 'datetime', 'cancelled_at' => 'datetime', 'cancel_at_period_end' => 'boolean', 'terms_revision' => 'integer'];
 
     public function pendingPlan(): BelongsTo
     {

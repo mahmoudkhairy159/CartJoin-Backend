@@ -12,6 +12,7 @@ use Modules\Cms\App\Support\StorefrontTenantResolver;
 use Modules\Storefront\App\Contracts\StorefrontCompositionServiceInterface;
 use Modules\Storefront\App\Contracts\StorefrontDesignServiceInterface;
 use Modules\Storefront\App\Contracts\StorefrontSettingsServiceInterface;
+use Modules\Subscription\App\Contracts\EntitlementServiceInterface;
 
 /**
  * Public composition / BFF surface (REQ-073-002 / 004 / 005).
@@ -135,6 +136,18 @@ class StorefrontController extends Controller
             'social_links' => $settings->social_links,
             'footer_copyright_text' => $settings->footer_copyright_text,
             'cookie_consent_enabled' => (bool) $settings->cookie_consent_enabled,
+        ])->header('Cache-Control', 'no-store, private');
+    }
+
+    public function purchaseAvailability(Request $request, EntitlementServiceInterface $entitlements): JsonResponse
+    {
+        $tenantId = $this->resolveTenant($request);
+        if ($tenantId instanceof JsonResponse) {
+            return $tenantId->header('Cache-Control', 'no-store, private');
+        }
+
+        return $this->successResponse([
+            'new_purchases_available' => $entitlements->canStartSales($tenantId),
         ])->header('Cache-Control', 'no-store, private');
     }
 

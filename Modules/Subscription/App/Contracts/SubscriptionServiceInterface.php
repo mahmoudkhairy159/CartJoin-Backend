@@ -42,5 +42,7 @@ interface SubscriptionServiceInterface
 
     public function processCycle(int $tenantId): void;
 
+    public function renewalNoticeStillApplies(TenantSubscription $subscription, string $action, ?int $planId, ?int $invoiceId): bool;
+
     public function dueTenantIds(): array;
 }

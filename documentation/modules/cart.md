@@ -79,6 +79,11 @@ Client-submitted totals are ignored.
 
 ## API Endpoints
 
+When the store pauses new purchases, attempts to add items or increase
+quantities return HTTP 422 with `errors.code = new_purchases_unavailable`.
+Repeat-order additions use the same code. Buyers can still read their cart,
+decrease quantities and remove items.
+
 All endpoints require the `X-Tenant-Id` header to resolve the storefront tenant (Constitution Principle I — tenant context comes from resolved context, never from the request body or query parameters). A missing tenant context returns 422 with the standard envelope on every action.
 
 ```

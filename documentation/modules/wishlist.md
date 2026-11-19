@@ -17,6 +17,10 @@ product variants, view their wishlist across sessions, and move items directly
 to their cart. Out-of-stock notifications are triggered via the inventory
 low-stock hook.
 
+If the store pauses new purchases, move-to-cart returns HTTP 422 with
+`errors.code = new_purchases_unavailable`. The item remains in the wishlist,
+where it can still be viewed or removed.
+
 ## Models
 
 | Model | Table | Key Fields |

@@ -11,6 +11,7 @@ use Exception;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
@@ -447,7 +448,11 @@ class TenantAdminService extends BaseService implements TenantAdminServiceInterf
             if ($tenantId === null) {
                 ImportTenantAdminsJob::dispatch($filePath, $chunkSize, $jobId, $override)->onQueue('imports');
             } else {
-                ImportTenantScopedAdminsJob::dispatch($filePath, $chunkSize, $jobId, $tenantId, $override)->onQueue('imports');
+                $actorId = Auth::guard('tenant-api')->id();
+                ImportTenantScopedAdminsJob::dispatch(
+                    $filePath, $chunkSize, $jobId, $tenantId, $override,
+                    tenantActorId: $actorId === null ? null : (int) $actorId,
+                )->onQueue('imports');
             }
 
             return [

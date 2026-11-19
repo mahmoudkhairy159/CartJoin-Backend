@@ -6,6 +6,7 @@ namespace Modules\Notification\App\resources\Shared\Notification;
 
 use Illuminate\Http\Resources\Json\JsonResource;
 use Illuminate\Support\Carbon;
+use Modules\Notification\App\Models\Notification;
 
 class NotificationResource extends JsonResource
 {
@@ -25,7 +26,9 @@ class NotificationResource extends JsonResource
             'type' => $this->type,
             'channel' => $this->channel,
             'status' => $this->status,
-            'data' => $this->data ?? [],
+            'data' => $this->type === Notification::PRIVATE_BILLING_TYPE
+                ? ['type' => Notification::PRIVATE_BILLING_TYPE, 'url' => '/subscription']
+                : ($this->data ?? []),
             'is_read' => $readAt !== null,
             'read_at' => $readAt,
             'sent_at' => $this->sent_at,

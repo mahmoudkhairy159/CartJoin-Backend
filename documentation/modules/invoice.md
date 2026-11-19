@@ -2,6 +2,14 @@
 
 ## Checkout and recovery serialization
 
+Checkout resolves an existing invoice by tenant, buyer and idempotency key
+before validating the active cart or checking new-sales entitlement. A matching
+replay returns the existing invoice even if the basket has expired or the store
+has paused new purchases. When entitlement blocks a new checkout, the endpoint
+returns HTTP 422 with `errors.code = new_purchases_unavailable` and the
+localized `errors.subscription` field. Payment and servicing of existing
+invoices use their own authorization.
+
 Placement acquires the existing tenant serialization lock before invoice and
 cart locks, then reloads the same tenant/customer cart inside the transaction.
 Missing or newly expired carts fail before order creation. The parent cart lock

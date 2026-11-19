@@ -7,12 +7,14 @@ namespace Modules\Product\App\Http\Controllers\Tenant;
 use App\Contracts\Tenancy\TenantContextInterface;
 use App\Exceptions\Tenancy\TenantContextMissing;
 use App\Support\AdminDropdown;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Modules\BaseModule\App\Http\Controllers\BaseController;
 use Modules\Product\App\Contracts\ProductImportServiceInterface;
 use Modules\Product\App\Contracts\ProductServiceInterface;
+use Modules\Product\App\Http\Requests\Tenant\Product\ExportProductsRequest;
 use Modules\Product\App\Http\Requests\Tenant\Product\StoreProductRequest;
 use Modules\Product\App\Http\Requests\Tenant\Product\UpdateProductRequest;
 use Modules\Product\App\resources\Tenant\Product\ProductCollection;
@@ -214,15 +216,23 @@ class ProductController extends BaseController
         }
     }
 
-    public function export(): JsonResponse|BinaryFileResponse
+    public function export(ExportProductsRequest $request): JsonResponse|BinaryFileResponse
     {
         app(FeaturePolicyServiceInterface::class)->assertAvailable($this->resolvedTenantId(), 'tenant.catalog.export');
 
-        return $this->handleExport();
+        try {
+            return $this->handleExportResult($this->productService->export($this->exportFilters($request)));
+        } catch (ModelNotFoundException $error) {
+            return $this->handleNotFoundException($error);
+        }
     }
 
     protected function exportFilters(Request $request): array
     {
+        if ($request->has('product_ids')) {
+            return ['tenantId' => $this->resolvedTenantId(), 'productIds' => $request->input('product_ids')];
+        }
+
         return array_merge(
             $request->only(['search', 'status', 'type', 'vendorId', 'brandId']),
             ['tenantId' => $this->resolvedTenantId()],

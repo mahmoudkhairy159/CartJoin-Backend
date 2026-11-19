@@ -107,7 +107,10 @@ final class ProductImportRepository extends CustomBaseRepository implements Prod
 
     public function write(?Product $product, array $data): Product
     {
-        $product ??= new Product;
+        if ($product === null) {
+            $product = new Product;
+            $product->deferQuotaWarning = true;
+        }
         $product->fill($data)->save();
 
         return $product;

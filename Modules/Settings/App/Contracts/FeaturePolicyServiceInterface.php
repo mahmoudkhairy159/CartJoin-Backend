@@ -6,6 +6,8 @@ namespace Modules\Settings\App\Contracts;
 
 interface FeaturePolicyServiceInterface
 {
+    public function tenantAccess(int $tenantId, callable $allows): array;
+
     public function listPolicies(int $tenantId): array;
 
     public function updateDefault(int $tenantId, string $key, bool $masterEnabled, bool $defaultEnabled): array;

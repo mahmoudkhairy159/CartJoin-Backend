@@ -7,6 +7,7 @@ namespace Modules\Storefront\Tests\Feature;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Modules\Admin\App\Models\Admin;
 use Modules\Admin\App\Models\Role;
+use Modules\Subscription\App\Contracts\EntitlementServiceInterface;
 use Modules\Tenant\App\Models\Tenant;
 use Modules\TenantAdmin\App\Models\TenantAdmin;
 use Modules\TenantAdmin\App\Models\TenantRole;
@@ -31,6 +32,23 @@ class TenantLeakTest extends TestCase
         $response->assertOk();
         $flat = json_encode($response->json());
         $this->assertStringNotContainsString('"tenant_id"', $flat, 'tenant_id must never appear in a public payload.');
+    }
+
+    public function test_guests_can_check_purchase_availability_for_the_resolved_store(): void
+    {
+        $open = $this->createTenant('LEAK_OPEN');
+        $paused = $this->createTenant('LEAK_PAUSED');
+        $entitlements = $this->mock(EntitlementServiceInterface::class);
+        $entitlements->shouldReceive('canStartSales')->with((int) $open->id)->once()->andReturnTrue();
+        $entitlements->shouldReceive('canStartSales')->with((int) $paused->id)->once()->andReturnFalse();
+
+        $path = '/api/user/v1/storefront/purchase-availability';
+        $this->getJson($path)->assertNotFound();
+        $this->getJson($path, ['X-Tenant-ID' => (string) $open->id])
+            ->assertOk()->assertJsonPath('data', ['new_purchases_available' => true]);
+        $response = $this->getJson($path, ['X-Tenant-ID' => (string) $paused->id])
+            ->assertOk()->assertJsonPath('data', ['new_purchases_available' => false]);
+        $this->assertStringContainsString('no-store', $response->headers->get('Cache-Control', ''));
     }
 
     public function test_tenant_settings_response_has_no_tenant_id_key(): void

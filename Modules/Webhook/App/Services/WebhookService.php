@@ -74,12 +74,26 @@ final class WebhookService implements WebhookServiceInterface
             $data['events'] = array_values(array_unique($data['events']));
             sort($data['events']);
         }
-        if ((int) ($data['is_active'] ?? 0) === 1 && $webhook->blocked_at !== null) {
-            throw ValidationException::withMessages(['is_active' => [__('webhook::app.errors.blocked')]]);
-        }
-        $webhook->update($data);
 
-        return $webhook->fresh();
+        return DB::transaction(function () use ($tenantId, $id, $data): ?TenantWebhook {
+            DB::table('tenants')->where('id', $tenantId)->lockForUpdate()->first();
+            $webhook = $this->webhooks->queryForTenant($tenantId)->whereKey($id)->lockForUpdate()->first();
+            if ($webhook === null) {
+                return null;
+            }
+            if ((int) ($data['is_active'] ?? 0) === 1 && $webhook->blocked_at !== null) {
+                throw ValidationException::withMessages(['is_active' => [__('webhook::app.errors.blocked')]]);
+            }
+            $willBeActive = (bool) ($data['is_active'] ?? $webhook->is_active);
+            $changedEndpoint = array_key_exists('url', $data) && $data['url'] !== $webhook->url;
+            $additionalEvents = array_diff($data['events'] ?? [], $webhook->events ?? []);
+            if ($willBeActive && (! $webhook->is_active || $changedEndpoint || $additionalEvents !== [])) {
+                app(FeaturePolicyServiceInterface::class)->assertAvailable($tenantId, 'tenant.webhooks.create');
+            }
+            $webhook->update($data);
+
+            return $webhook->fresh();
+        });
     }
 
     public function deleteForTenant(int $tenantId, int|string $id): bool
@@ -110,14 +124,18 @@ final class WebhookService implements WebhookServiceInterface
             return null;
         }
 
-        return $this->dispatcher->dispatchToWebhook(
-            (int) $webhook->id,
-            'webhook.test',
-            ['message' => 'Webhook test delivery.'],
-            $tenantId,
-            'test:'.bin2hex(random_bytes(16)),
-            now(),
-        );
+        return DB::transaction(function () use ($tenantId, $webhook): ?TenantWebhookDelivery {
+            app(FeaturePolicyServiceInterface::class)->assertAvailable($tenantId, 'tenant.webhooks.create');
+
+            return $this->dispatcher->dispatchToWebhook(
+                (int) $webhook->id,
+                'webhook.test',
+                ['message' => 'Webhook test delivery.'],
+                $tenantId,
+                'test:'.bin2hex(random_bytes(16)),
+                now(),
+            );
+        });
     }
 
     public function listDeliveriesForTenant(int $tenantId, int $webhookId, array $filters = [], int $perPage = 15): LengthAwarePaginator

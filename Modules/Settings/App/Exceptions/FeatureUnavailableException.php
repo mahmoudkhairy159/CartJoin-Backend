@@ -14,7 +14,9 @@ final class FeatureUnavailableException extends HttpResponseException
             'data' => ['feature' => $feature, 'reason' => $reason],
             'success' => false,
             'statusCode' => 403,
-            'message' => __('settings::feature_policies.reasons.'.$reason),
-        ], 403));
+            'message' => str_starts_with($feature, 'tenant.')
+                ? __('settings::feature_policies.reasons.'.$reason)
+                : __('settings::feature_policies.action_unavailable'),
+        ], 403, ['Cache-Control' => 'private, no-store']));
     }
 }

@@ -38,6 +38,11 @@ class ProductFilter extends ModelFilter
         return $this->where('tenant_id', $id);
     }
 
+    public function productIds(array $ids): static
+    {
+        return $this->whereIn('products.id', $ids);
+    }
+
     public function vendorId($id): static
     {
         return $this->where('vendor_id', $id);

@@ -12,6 +12,7 @@ use Modules\FlashSale\App\Enums\FlashSaleStatus;
 use Modules\FlashSale\App\Models\FlashSale;
 use Modules\FlashSale\App\Models\FlashSaleProduct;
 use Modules\FlashSale\App\Repositories\FlashSaleProductRepository;
+use Modules\Settings\App\Contracts\FeaturePolicyServiceInterface;
 
 class FlashSaleProductService implements FlashSaleProductServiceInterface
 {
@@ -35,6 +36,21 @@ class FlashSaleProductService implements FlashSaleProductServiceInterface
 
     /** @throws Exception */
     public function addProduct(FlashSale $flashSale, array $data): FlashSaleProduct
+    {
+        $tenantId = (int) $flashSale->tenant_id;
+
+        return DB::transaction(function () use ($flashSale, $data, $tenantId): FlashSaleProduct {
+            DB::table('tenants')->where('id', $tenantId)->lockForUpdate()->first();
+            $sale = FlashSale::where('tenant_id', $tenantId)->whereKey($flashSale->id)->lockForUpdate()->first();
+            if ($sale === null) {
+                throw new Exception(__('basemodule::app.not-found'));
+            }
+
+            return $this->addProductToLockedSale($sale, $data);
+        });
+    }
+
+    private function addProductToLockedSale(FlashSale $flashSale, array $data): FlashSaleProduct
     {
         $exists = FlashSaleProduct::where('flash_sale_id', $flashSale->id)
             ->where('variant_id', $data['variant_id'])
@@ -74,6 +90,7 @@ class FlashSaleProductService implements FlashSaleProductServiceInterface
             throw new Exception(__('flashsale::app.flash-sale-products.variant-in-active-flash-sale'));
         }
 
+        app(FeaturePolicyServiceInterface::class)->assertAvailable((int) $flashSale->tenant_id, 'tenant.flash-sales.create');
         $product = $this->flashSaleProductRepository->createOne(array_merge($data, [
             'flash_sale_id' => $flashSale->id,
             'tenant_id' => $flashSale->tenant_id,

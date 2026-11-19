@@ -5,9 +5,13 @@ declare(strict_types=1);
 namespace Modules\Subscription\App\Repositories;
 
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
+use Modules\Subscription\App\Enums\BillingInvoiceStatus;
+use Modules\Subscription\App\Enums\SubscriptionStatus;
+use Modules\Subscription\App\Exceptions\OfferUnavailableException;
 use Modules\Subscription\App\Models\SubscriptionAuditEntry;
 use Modules\Subscription\App\Models\SubscriptionChangeRequest;
 use Modules\Subscription\App\Models\SubscriptionInvoice;
@@ -27,30 +31,41 @@ final class SubscriptionRepository extends BaseRepository
 
     public function plans(bool $public = false, array $filters = [])
     {
-        return SubscriptionPlan::query()->with('translations')->filter($filters)->when($public, fn ($q) => $q->where('is_published', 1)->where('is_active', 1))->orderBy('slug')->orderByDesc('version')->get();
+        return SubscriptionPlan::query()->with('translations')->filter($filters)
+            ->when($public, fn (Builder $offers) => $offers->acquirable())
+            ->orderBy('slug')->orderByDesc('version')->get();
     }
 
-    public function plan(int $id, bool $public = false): SubscriptionPlan
+    public function plan(int $id): SubscriptionPlan
     {
-        return SubscriptionPlan::query()->with('translations')->when($public, fn ($q) => $q->where('is_published', 1)->where('is_active', 1))->findOrFail($id);
+        return SubscriptionPlan::query()->with('translations')->findOrFail($id);
+    }
+
+    public function planForAcquisition(int $id): SubscriptionPlan
+    {
+        return SubscriptionPlan::query()->with('translations')->acquirable()->sharedLock()->find($id)
+            ?? throw new OfferUnavailableException(__('subscription::billing.offer_unavailable'));
     }
 
     public function createPlan(array $data): SubscriptionPlan
     {
-        $latest = SubscriptionPlan::query()->where('slug', $data['slug'])->orderByDesc('version')->lockForUpdate()->get()->first();
+        $versions = SubscriptionPlan::query()->where('slug', $data['slug'])->orderByDesc('version')->lockForUpdate()->get();
+        $latest = $versions->first();
         if ($latest !== null && (int) $data['version'] <= (int) $latest->version) {
-            throw ValidationException::withMessages(['version' => 'Create a higher plan version.']);
+            throw ValidationException::withMessages(['version' => __('subscription::billing.higher_version_required')]);
         }
         if (! array_key_exists('feature_keys', $data)) {
             $marketplace = (bool) $data['marketplace_enabled'];
-            $keys = $latest?->effectiveFeatureKeys() ?? PackageFeatureCatalog::legacyKeys($marketplace);
+            $previousOffer = $versions->firstWhere('is_test', (bool) ($data['is_test'] ?? true));
+            $keys = $previousOffer?->effectiveFeatureKeys() ?? PackageFeatureCatalog::legacyKeys($marketplace);
             $data['feature_keys'] = $marketplace ? $keys : PackageFeatureCatalog::withoutVendorKeys($keys);
         }
 
         $data['feature_catalog_version'] = PackageFeatureCatalog::VERSION;
         $plan = SubscriptionPlan::create($data)->load('translations');
         if ($plan->is_published && $plan->is_active) {
-            SubscriptionPlan::query()->where('slug', $plan->slug)->where('id', '<>', $plan->id)->update(['is_active' => 0]);
+            SubscriptionPlan::query()->where('slug', $plan->slug)->where('is_test', $plan->is_test)
+                ->where('is_active', 1)->where('id', '<>', $plan->id)->update(['is_active' => 0]);
         }
 
         return $plan;
@@ -110,12 +125,34 @@ final class SubscriptionRepository extends BaseRepository
 
     public function usage(int $tenantId): array
     {
-        return ['products' => DB::table('products')->where('tenant_id', $tenantId)->count(), 'vendors' => DB::table('tenant_vendors')->where('tenant_id', $tenantId)->where('status', 2)->count(), 'staff' => DB::table('tenant_admins')->where('tenant_id', $tenantId)->whereNull('deleted_by_user_at')->where('is_active', 1)->count()];
+        return [
+            'products' => $this->resourceUsage($tenantId, 'products'),
+            'vendors' => $this->resourceUsage($tenantId, 'vendors'),
+            'staff' => $this->resourceUsage($tenantId, 'staff'),
+        ];
+    }
+
+    public function resourceUsage(int $tenantId, string $resource): int
+    {
+        $query = match ($resource) {
+            'products' => DB::table('products'),
+            'vendors' => DB::table('tenant_vendors')->where('status', 2),
+            'staff' => DB::table('tenant_admins')->whereNull('deleted_by_user_at')->where('is_active', 1),
+            default => throw new \InvalidArgumentException('Unknown quota.'),
+        };
+
+        return $query->where('tenant_id', $tenantId)->count();
     }
 
     public function subscriptionsDue(): array
     {
-        return TenantSubscription::query()->whereNotIn('status', [5, 6])->where('period_ends_at', '<=', now())->pluck('tenant_id')->all();
+        return TenantSubscription::query()->where('period_ends_at', '<=', now())
+            ->where(fn ($due) => $due->whereIn('status', [SubscriptionStatus::TRIALING->value, SubscriptionStatus::ACTIVE->value, SubscriptionStatus::PAST_DUE->value])
+                ->orWhere(fn ($suspended) => $suspended->where('status', SubscriptionStatus::SUSPENDED->value)
+                    ->where(fn ($recovery) => $recovery->where('cancel_at_period_end', 1)
+                        ->orWhereIn('exception_code', ['scheduled_change_blocked', 'renewal_invoice_blocked'])
+                        ->orWhere(fn ($oldTrial) => $oldTrial->whereNull('paid_grace_ends_at')->whereColumn('trial_ends_at', 'period_ends_at')))))
+            ->pluck('tenant_id')->all();
     }
 
     public function saveQuote(array $data): SubscriptionQuote
@@ -143,9 +180,17 @@ final class SubscriptionRepository extends BaseRepository
         SubscriptionChangeRequest::create($data);
     }
 
-    public function openInvoice(int $tenantId): ?SubscriptionInvoice
+    /** @return Collection<int, SubscriptionInvoice> */
+    public function openInvoices(int $tenantId, bool $lock = false): Collection
     {
-        return SubscriptionInvoice::query()->where('tenant_id', $tenantId)->whereIn('status', [1, 4])->latest('id')->first();
+        return SubscriptionInvoice::query()->where('tenant_id', $tenantId)
+            ->whereIn('status', [BillingInvoiceStatus::PENDING->value, BillingInvoiceStatus::FAILED->value])
+            ->when($lock, fn ($query) => $query->lockForUpdate())->latest('id')->get();
+    }
+
+    public function hasSuccessfulPayment(int $tenantId, int $invoiceId): bool
+    {
+        return SubscriptionPaymentEvent::query()->where('tenant_id', $tenantId)->where('invoice_id', $invoiceId)->where('succeeded', 1)->exists();
     }
 
     public function tenantActive(int $tenantId): bool
@@ -155,12 +200,27 @@ final class SubscriptionRepository extends BaseRepository
 
     public function scopeVendorOffers(Builder $query): Builder
     {
-        return $query->where(function ($q): void {
-            $q->whereNull('products.vendor_id')->orWhereNotExists(fn ($sub) => $sub->selectRaw('1')->from('tenant_subscriptions as offer_subscription')
-                ->join('subscription_plans as offer_plan', 'offer_plan.id', '=', 'offer_subscription.plan_id')
-                ->leftJoin('subscription_plans as pending_offer_plan', 'pending_offer_plan.id', '=', 'offer_subscription.pending_plan_id')
-                ->whereColumn('offer_subscription.tenant_id', 'products.tenant_id')->where(fn ($plan) => $plan->where('offer_plan.marketplace_enabled', 0)->orWhere('pending_offer_plan.marketplace_enabled', 0)));
-        });
+        $asOf = now();
+
+        return $query->where(fn ($offers) => $offers->whereNull('products.vendor_id')
+            ->orWhere(fn ($external) => $external
+                ->whereExists(fn ($tenants) => $tenants->selectRaw('1')->from('tenants')
+                    ->whereColumn('tenants.id', 'products.tenant_id')->where('tenants.is_active', 1))
+                ->where(fn ($eligible) => $eligible
+                    ->whereNotExists(fn ($legacy) => $legacy->selectRaw('1')->from('tenant_subscriptions')->whereColumn('tenant_subscriptions.tenant_id', 'products.tenant_id'))
+                    ->orWhereExists(fn ($subscription) => $subscription->selectRaw('1')->from('tenant_subscriptions as terms')
+                        ->join('subscription_plans as accepted', 'accepted.id', '=', 'terms.plan_id')
+                        ->leftJoin('subscription_plans as scheduled', 'scheduled.id', '=', 'terms.pending_plan_id')
+                        ->whereColumn('terms.tenant_id', 'products.tenant_id')
+                        ->where('accepted.marketplace_enabled', 1)
+                        ->where(fn ($plan) => $plan->whereNull('terms.pending_plan_id')->orWhere('scheduled.marketplace_enabled', 1))
+                        ->where(fn ($access) => $access
+                            ->where(fn ($trial) => $trial->where('terms.status', SubscriptionStatus::TRIALING->value)
+                                ->whereRaw('COALESCE(terms.trial_ends_at, terms.period_ends_at) > ?', [$asOf])
+                                ->where(fn ($cancel) => $cancel->where('terms.cancel_at_period_end', 0)->orWhere('terms.period_ends_at', '>', $asOf)))
+                            ->orWhere(fn ($active) => $active->where('terms.status', SubscriptionStatus::ACTIVE->value)->where('terms.period_ends_at', '>', $asOf))
+                            ->orWhere(fn ($grace) => $grace->whereIn('terms.status', [SubscriptionStatus::ACTIVE->value, SubscriptionStatus::PAST_DUE->value])
+                                ->where('terms.cancel_at_period_end', 0)->where('terms.paid_grace_ends_at', '>', $asOf)))))));
     }
 
     public function tenantExists(int $tenantId): bool

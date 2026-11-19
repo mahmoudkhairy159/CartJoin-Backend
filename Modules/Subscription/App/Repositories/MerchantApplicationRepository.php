@@ -19,7 +19,7 @@ final class MerchantApplicationRepository extends BaseRepository
 
     public function byKey(string $key): ?MerchantApplication
     {
-        return $this->model->newQuery()->where('idempotency_key', $key)->first();
+        return $this->model->newQuery()->useWritePdo()->where('idempotency_key', $key)->first();
     }
 
     public function createApplication(array $data): MerchantApplication

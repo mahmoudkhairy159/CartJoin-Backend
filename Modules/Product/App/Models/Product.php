@@ -40,6 +40,8 @@ class Product extends Model implements TranslatableContract
 
     public const FILES_DIRECTORY = 'products';
 
+    public bool $deferQuotaWarning = false;
+
     protected $table = 'products';
 
     // The canonical slug is stored on products and used by storefront URLs.

@@ -9,6 +9,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Modules\Settings\App\Contracts\FeaturePolicyRepositoryInterface;
 use Modules\Settings\App\Contracts\FeaturePolicyServiceInterface;
+use Modules\Settings\App\Contracts\PlatformSettingServiceInterface;
 use Modules\Settings\App\Exceptions\FeatureUnavailableException;
 use Modules\Settings\App\Support\SettingsAuditLogger;
 use Modules\Subscription\App\Contracts\EntitlementServiceInterface;
@@ -24,6 +25,65 @@ final readonly class FeaturePolicyService implements FeaturePolicyServiceInterfa
         private CommercePolicyInterface $commerce,
         private SettingsAuditLogger $audit,
     ) {}
+
+    public function tenantAccess(int $tenantId, callable $allows): array
+    {
+        $permissions = [
+            'tenant.catalog.import' => ['catalog.products.import'],
+            'tenant.catalog.export' => ['catalog.products.export'],
+            'tenant.reviews.respond' => ['reviews.respond'],
+            'tenant.questions.answer' => ['reviews.respond'],
+            'tenant.coupons.create' => ['coupons.create', 'coupons.update'],
+            'tenant.flash-sales.create' => ['flash-sales.create', 'flash-sales.update', 'flash-sales.activate'],
+            'tenant.webhooks.create' => ['webhooks.create', 'webhooks.update', 'webhooks.test'],
+            'tenant.catalog.create' => ['catalog.products.create'],
+            'tenant.catalog.publish' => ['catalog.products.publish'],
+            'tenant.staff.activate' => ['tenant-admins.create', 'tenant-admins.update', 'tenant-admins.destroy', 'tenant-admins.import'],
+            'tenant.vendors.approve' => ['tenant-vendors.approve'],
+        ];
+        $capacityActions = [
+            'tenant.catalog.create' => 'products',
+            'tenant.staff.activate' => 'staff',
+            'tenant.vendors.approve' => 'vendors',
+        ];
+        $package = $this->package($tenantId);
+        $policies = $this->repository->defaults($tenantId);
+        $usage = $this->entitlements->quotaUsage($tenantId);
+        $actions = [];
+        $quotas = [];
+
+        foreach ($permissions as $key => $required) {
+            if (array_filter($required, $allows) === []) {
+                continue;
+            }
+            $resource = $capacityActions[$key] ?? null;
+            if ($resource !== null) {
+                $quotas[$resource] = $usage[$resource];
+            }
+            $reason = match (true) {
+                PackageFeatureCatalog::audience($key) !== null => $this->policyReason(
+                    $this->packageReason($package, $key, 'tenant'),
+                    $this->settings($policies, $key),
+                    null,
+                ),
+                ! $package['service_available'] => 'service_restricted',
+                $resource === 'vendors' && ! $package['marketplace_allowed'] => 'marketplace_required',
+                $resource !== null && $usage[$resource]['remaining'] === 0 => 'capacity_exceeded',
+                $resource === 'vendors' && $this->vendorPlatformLimitReached($usage[$resource]['used']) => 'platform_capacity_exceeded',
+                default => 'included',
+            };
+            $actions[] = ['key' => $key, 'available' => $reason === 'included', 'reason' => $reason];
+        }
+
+        return ['actions' => $actions, 'quotas' => (object) $quotas];
+    }
+
+    private function vendorPlatformLimitReached(int $used): bool
+    {
+        $limit = (int) app(PlatformSettingServiceInterface::class)->get('max_vendors_per_tenant');
+
+        return $limit > 0 && $used >= $limit;
+    }
 
     public function listPolicies(int $tenantId): array
     {
@@ -127,6 +187,11 @@ final readonly class FeaturePolicyService implements FeaturePolicyServiceInterfa
             $this->repository->lockTenant($tenantId);
         }
 
+        $subject = $audience === 'tenant' || $subjectId === null ? null : $this->repository->subject($tenantId, $audience, $subjectId);
+        if ($audience !== 'tenant' && ! ($subject?->eligible ?? false)) {
+            throw new FeatureUnavailableException($key, 'subject_unavailable');
+        }
+
         $reason = $this->packageReason($this->package($tenantId), $key, $audience);
         if ($reason !== 'included') {
             throw new FeatureUnavailableException($key, $reason);
@@ -136,10 +201,8 @@ final readonly class FeaturePolicyService implements FeaturePolicyServiceInterfa
         if ($audience === 'tenant') {
             $reason = $this->policyReason($reason, $policy, null);
         } else {
-            $subject = $subjectId === null ? null : $this->repository->subject($tenantId, $audience, $subjectId);
-            $eligible = (bool) ($subject?->eligible ?? false);
-            $override = $eligible ? ($this->repository->overrides($tenantId, $audience, $key, [$subjectId])[$subjectId] ?? null) : null;
-            $reason = $this->subjectReason($reason, $eligible, $policy, $override);
+            $override = $this->repository->overrides($tenantId, $audience, $key, [$subjectId])[$subjectId] ?? null;
+            $reason = $this->policyReason($reason, $policy, $override);
         }
         if ($reason !== 'included') {
             throw new FeatureUnavailableException($key, $reason);
@@ -187,7 +250,7 @@ final readonly class FeaturePolicyService implements FeaturePolicyServiceInterfa
     {
         return match (true) {
             ! in_array($key, $package['keys'], true) => 'not_included',
-            ! $package['service_available'] => 'service_restricted',
+            ! $package['service_available'] && ($key !== 'tenant.catalog.export' || ($package['service_state'] ?? null) === 'tenant_inactive') => 'service_restricted',
             $audience === 'vendor' && ! $package['marketplace_allowed'] => 'marketplace_required',
             default => 'included',
         };
@@ -232,7 +295,7 @@ final readonly class FeaturePolicyService implements FeaturePolicyServiceInterfa
 
     private function subjectReason(string $packageReason, bool $eligible, array $policy, ?bool $override): string
     {
-        return $packageReason === 'included' && ! $eligible
+        return ! $eligible
             ? 'subject_unavailable' : $this->policyReason($packageReason, $policy, $override);
     }
 

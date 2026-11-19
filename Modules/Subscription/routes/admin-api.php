@@ -3,6 +3,7 @@
 declare(strict_types=1);
 use Illuminate\Support\Facades\Route;
 use Modules\Subscription\App\Http\Controllers\Admin\ApplicationController;
+use Modules\Subscription\App\Http\Controllers\Admin\BillingNoticeController;
 use Modules\Subscription\App\Http\Controllers\Admin\SubscriptionController as C;
 
 Route::prefix('api/admin/v1')->middleware('api')->name('admin-api.')->controller(C::class)->group(function (): void {
@@ -31,3 +32,9 @@ Route::prefix('api/admin/v1')->middleware('api')->name('admin-api.')->controller
     Route::post('merchant-applications/{id}/reject', 'rejectApplication')->name('merchant-applications.reject');
     Route::get('tenants/{tenantId}/onboarding', 'readiness')->name('onboarding.show');
 });
+
+Route::prefix('api/admin/v1/tenants/{tenantId}/subscription/notices')->middleware('api')->name('admin-api.subscription.notices.')
+    ->controller(BillingNoticeController::class)->group(function (): void {
+        Route::get('', 'index')->whereNumber('tenantId')->name('index');
+        Route::post('{noticeId}/retry', 'retry')->whereNumber(['tenantId', 'noticeId'])->name('retry');
+    });

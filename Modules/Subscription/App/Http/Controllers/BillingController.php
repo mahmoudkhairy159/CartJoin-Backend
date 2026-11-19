@@ -6,10 +6,12 @@ namespace Modules\Subscription\App\Http\Controllers;
 
 use App\Http\Controllers\Controller;
 use App\Traits\ApiResponseTrait;
+use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Validation\ValidationException;
+use Modules\Subscription\App\Exceptions\OfferUnavailableException;
 
 abstract class BillingController extends Controller
 {
@@ -19,8 +21,12 @@ abstract class BillingController extends Controller
     {
         try {
             return $this->successResponse($operation(), __('subscription::app.success'), $status);
+        } catch (OfferUnavailableException $e) {
+            return $this->errorResponse(['plan_id' => [$e->getMessage()], 'code' => OfferUnavailableException::CODE], $e->getMessage(), 422);
         } catch (ValidationException $e) {
             return $this->errorResponse($e->errors(), $e->getMessage(), 422);
+        } catch (AuthorizationException) {
+            return $this->errorResponse([], __('subscription::notices.forbidden'), 403);
         } catch (ModelNotFoundException) {
             return $this->errorResponse([], __('basemodule::app.not-found'), 404);
         } catch (UniqueConstraintViolationException) {

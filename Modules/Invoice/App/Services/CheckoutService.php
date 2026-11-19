@@ -40,6 +40,7 @@ use Modules\Order\App\Repositories\OrderItemRepository;
 use Modules\Order\App\Repositories\OrderRepository;
 use Modules\Payment\App\Models\Payment;
 use Modules\Subscription\App\Contracts\EntitlementServiceInterface;
+use Modules\Subscription\App\Exceptions\NewPurchasesUnavailableException;
 use Modules\Tenant\App\Contracts\CommercePolicyInterface;
 use Modules\Wallet\App\Contracts\WalletCheckoutInterface;
 use Modules\Wallet\App\DTOs\Checkout\WalletAttachOrderData;
@@ -109,12 +110,9 @@ class CheckoutService extends BaseService implements CheckoutServiceInterface
      */
     public function checkout(int $userId, int $tenantId, string $idempotencyKey, array $checkoutData): CheckoutResult
     {
-        // Pre-flight: validate that cart exists, is not expired, and has items
-        $cart = $this->getActiveCart($userId, $tenantId);
-
         $created = false;
 
-        $invoice = DB::transaction(function () use ($userId, $tenantId, $idempotencyKey, $checkoutData, $cart, &$created): Invoice {
+        $invoice = DB::transaction(function () use ($userId, $tenantId, $idempotencyKey, $checkoutData, &$created): Invoice {
             // Match financial writers' store-first ordering before locking the
             // cart. A recovery worker holding that cart cannot accept a reminder
             // concurrently with an uncommitted checkout for the same contents.
@@ -132,14 +130,14 @@ class CheckoutService extends BaseService implements CheckoutServiceInterface
                 return $existingInvoice;
             }
 
-            $cart = Cart::where('tenant_id', $tenantId)->where('user_id', $userId)
-                ->whereKey($cart->getKey())->lockForUpdate()->first();
-            if (! $cart || $cart->isExpired()) {
-                throw new CheckoutValidationException(['cart' => 'Cart is unavailable or expired.'], 'Cart is unavailable or expired.');
-            }
-
+            $cart = $this->getActiveCart($userId, $tenantId);
             if (app()->bound(EntitlementServiceInterface::class) && ! app(EntitlementServiceInterface::class)->canStartSales($tenantId)) {
-                throw new CheckoutValidationException(['subscription' => __('subscription::app.checkout-unavailable')]);
+                $message = __('subscription::app.checkout-unavailable');
+
+                throw new CheckoutValidationException([
+                    'subscription' => $message,
+                    'code' => NewPurchasesUnavailableException::REASON,
+                ], $message);
             }
             // Step 1: Validate cart
             $validationResult = $this->cartService->validate($cart);
@@ -256,7 +254,7 @@ class CheckoutService extends BaseService implements CheckoutServiceInterface
     // ---------------------------------------------------------------------
 
     /**
-     * Resolve the buyer's cart for this tenant. An expired cart is rejected
+     * Lock the buyer's cart for this tenant. An expired cart is rejected
      * outright (its lines would be lazily wiped by CartService::list() on
      * the next read anyway) rather than silently converted into orders.
      */
@@ -264,6 +262,7 @@ class CheckoutService extends BaseService implements CheckoutServiceInterface
     {
         $cart = Cart::where('tenant_id', $tenantId)
             ->where('user_id', $userId)
+            ->lockForUpdate()
             ->first();
 
         if (! $cart) {

@@ -7,13 +7,14 @@ namespace Modules\Subscription\App\Services;
 use Illuminate\Validation\ValidationException;
 use Modules\Subscription\App\Contracts\BillingPaymentAdapterInterface;
 use Modules\Subscription\App\Models\SubscriptionInvoice;
+use Modules\Subscription\App\Support\BillingEnvironment;
 
 final class TestBillingPaymentAdapter implements BillingPaymentAdapterInterface
 {
     public function simulate(SubscriptionInvoice $invoice, string $eventId, bool $succeeded): array
     {
-        if (! app()->environment(['local', 'testing']) || ! config('subscription.test_adapter_enabled') || ! $invoice->is_test) {
-            throw ValidationException::withMessages(['payment' => 'Test payments are available only for test invoices in local/testing environments.']);
+        if (! BillingEnvironment::testPaymentsAvailable() || ! $invoice->is_test) {
+            throw ValidationException::withMessages(['payment' => __('subscription::billing.test_payment_unavailable')]);
         }
 
         return ['tenant_id' => $invoice->tenant_id, 'invoice_id' => $invoice->id, 'provider' => 'test', 'event_id' => $eventId,

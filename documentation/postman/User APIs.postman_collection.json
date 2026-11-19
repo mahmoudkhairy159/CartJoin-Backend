@@ -3948,8 +3948,38 @@
               "path": [
                 "v1",
                 "storefront",
-                "settings"
+                  "settings"
               ]
+            }
+          }
+        },
+        {
+          "name": "Storefront Purchase Availability",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Tenant-ID",
+                "value": "{{tenantId}}"
+              }
+            ],
+            "url": {
+              "raw": "{{userUrl}}/v1/storefront/purchase-availability",
+              "host": [
+                "{{userUrl}}"
+              ],
+              "path": [
+                "v1",
+                "storefront",
+                "purchase-availability"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
             }
           }
         }

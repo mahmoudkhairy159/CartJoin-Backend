@@ -58,11 +58,15 @@ final class PackageFeatureCatalog
         return self::AUDIENCES[$key] ?? null;
     }
 
-    /** @return list<array{key: string, audience: string, label: string, description: string}> */
-    public static function definitions(): array
+    /**
+     * @param  list<string>|null  $keys
+     * @return list<array{key: string, audience: string, label: string, description: string}>
+     */
+    public static function definitions(?array $keys = null): array
     {
+        $audiences = $keys === null ? self::AUDIENCES : array_intersect_key(self::AUDIENCES, array_flip($keys));
         $definitions = [];
-        foreach (self::AUDIENCES as $key => $audience) {
+        foreach ($audiences as $key => $audience) {
             $definitions[] = [
                 'key' => $key,
                 'audience' => $audience,

@@ -9,6 +9,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Modules\Admin\App\Models\Admin;
 use Modules\Admin\App\Models\Role;
+use Modules\Product\App\Models\Product;
 use Modules\Subscription\App\Contracts\MerchantOnboardingServiceInterface;
 use Modules\Subscription\App\Contracts\SubscriptionServiceInterface;
 use Modules\Subscription\App\Models\SubscriptionPlan;
@@ -60,6 +61,66 @@ final class SubscriptionApiAndOnboardingTest extends TestCase
         $this->getJson('/api/platform/v1/plans')->assertOk()->assertJsonCount(1, 'data')->assertJsonPath('data.0.id', $public->id)->assertJsonPath('data.0.is_test', true);
     }
 
+    public function test_operational_access_hides_billing_and_other_actions_and_keeps_included_export_after_trial(): void
+    {
+        $tenant = Tenant::factory()->create();
+        $role = TenantRole::create([
+            'tenant_id' => $tenant->id,
+            'permission_type' => 2,
+            'permissions' => ['catalog.products.create', 'catalog.products.export'],
+        ]);
+        $actor = TenantAdmin::factory()->create(['tenant_id' => $tenant->id, 'role_id' => $role->id]);
+        $plan = $this->plan(['trial_days' => 0, 'feature_keys' => ['tenant.catalog.export']]);
+        app(SubscriptionServiceInterface::class)->enroll((int) $tenant->id, (int) $plan->id);
+
+        $this->actingAs($actor, 'tenant-api')->getJson('/api/tenant/v1/feature-access')
+            ->assertOk()
+            ->assertJsonCount(2, 'data.actions')
+            ->assertJsonFragment(['key' => 'tenant.catalog.create', 'available' => false, 'reason' => 'service_restricted'])
+            ->assertJsonFragment(['key' => 'tenant.catalog.export', 'available' => true, 'reason' => 'included'])
+            ->assertJsonPath('data.quotas.products.limit', 100)
+            ->assertJsonMissingPath('data.quotas.vendors')
+            ->assertJsonMissingPath('data.plan');
+        $this->getJson('/api/tenant/v1/subscription')->assertForbidden();
+    }
+
+    public function test_selected_export_rejects_the_whole_selection_if_an_id_is_missing_or_foreign(): void
+    {
+        $tenant = Tenant::factory()->create();
+        $other = Tenant::factory()->create();
+        $inScope = Product::factory()->create(['tenant_id' => $tenant->id]);
+        $foreign = Product::factory()->create(['tenant_id' => $other->id]);
+        $path = '/api/tenant/v1/product/products/export?product_ids[]='.$inScope->id.'&product_ids[]=';
+
+        $this->actingAs($this->staff($tenant), 'tenant-api')->getJson($path.$foreign->id)->assertNotFound();
+        $this->getJson($path.($foreign->id + 1000))->assertNotFound();
+    }
+
+    public function test_catalog_separates_test_and_commercial_versions_and_localizes_grants(): void
+    {
+        $slug = 'store-monthly';
+        $commercial = $this->plan(['slug' => $slug, 'is_test' => 0, 'marketplace_enabled' => 0, 'feature_keys' => ['tenant.catalog.import']]);
+        $test = $this->plan(['slug' => $slug, 'version' => 2, 'marketplace_enabled' => 0, 'feature_keys' => ['tenant.coupons.create']]);
+        self::assertTrue($commercial->refresh()->is_active);
+        $this->getJson('/api/platform/v1/plans')->assertOk()->assertJsonCount(2, 'data');
+
+        $newCommercial = $this->plan(['slug' => $slug, 'version' => 3, 'is_test' => 0, 'marketplace_enabled' => 0]);
+        self::assertTrue($test->refresh()->is_active);
+        self::assertFalse($commercial->refresh()->is_active);
+        self::assertSame(['tenant.catalog.import'], $newCommercial->effectiveFeatureKeys());
+
+        $this->app->instance('env', 'production');
+        $this->getJson('/api/platform/v1/plans', ['Accept-Language' => 'ar'])
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.id', $newCommercial->id)
+            ->assertJsonPath('data.0.package_key', 'store')
+            ->assertJsonPath('data.0.is_acquirable', true)
+            ->assertJsonPath('data.0.feature_details.0.label', 'استيراد الكتالوج');
+        $this->postJson('/api/platform/v1/merchant-applications', [...$this->application(), 'plan_id' => $test->id])
+            ->assertUnprocessable()->assertJsonValidationErrors('plan_id')->assertJsonPath('errors.code', 'offer_unavailable');
+    }
+
     public function test_public_application_is_idempotent_and_returns_no_contact_or_credentials(): void
     {
         $payload = $this->application();
@@ -68,6 +129,30 @@ final class SubscriptionApiAndOnboardingTest extends TestCase
         self::assertSame($first->json('data.reference'), $again->json('data.reference'));
         self::assertSame(1, DB::table('merchant_applications')->count());
         self::assertSame(0, Tenant::count());
+    }
+
+    public function test_original_application_replays_after_offer_retirement_and_reviewer_replacement(): void
+    {
+        $original = $this->plan();
+        $replacement = $this->plan();
+        $payload = [...$this->application(), 'plan_id' => $original->id];
+        $path = '/api/platform/v1/merchant-applications';
+        $reference = $this->postJson($path, $payload)->assertCreated()->json('data.reference');
+        app(SubscriptionServiceInterface::class)->retirePlan((int) $original->id);
+
+        $this->postJson($path, [...$payload, 'idempotency_key' => (string) Str::uuid()])
+            ->assertUnprocessable()->assertJsonValidationErrors('plan_id')->assertJsonPath('errors.code', 'offer_unavailable');
+        $this->postJson($path, $payload)->assertCreated()->assertJsonPath('data.reference', $reference);
+
+        $applicationId = DB::table('merchant_applications')->where('reference', $reference)->value('id');
+        $this->actingAs($this->platformAdmin(), 'admin-api')->postJson("/api/admin/v1/merchant-applications/{$applicationId}/approve", [
+            'plan_id' => $replacement->id,
+            'review_notes' => 'Reviewed and agreed on the new offer.',
+        ])->assertOk()->assertJsonPath('data.requested_offer.plan_id', $original->id)->assertJsonPath('data.plan_id', $replacement->id);
+        $this->postJson($path, $payload)->assertCreated()->assertJsonPath('data.reference', $reference);
+        $this->postJson($path, [...$payload, 'plan_id' => $replacement->id])
+            ->assertUnprocessable()->assertJsonValidationErrors('idempotency_key');
+        self::assertSame(1, DB::table('merchant_applications')->count());
     }
 
     public function test_public_status_requires_reference_and_matching_contact_and_only_returns_state(): void

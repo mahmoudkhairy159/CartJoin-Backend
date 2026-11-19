@@ -12,11 +12,14 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Modules\Product\App\Models\Product;
+use Modules\Settings\App\Contracts\TenantSettingServiceInterface;
 use Modules\Subscription\App\Contracts\EntitlementServiceInterface;
 use Modules\Subscription\App\Contracts\SubscriptionServiceInterface;
 use Modules\Subscription\App\Enums\BillingInvoiceStatus;
 use Modules\Subscription\App\Enums\SubscriptionStatus;
+use Modules\Subscription\App\Models\SubscriptionAuditEntry;
 use Modules\Subscription\App\Models\SubscriptionInvoice;
+use Modules\Subscription\App\Models\SubscriptionNotice;
 use Modules\Subscription\App\Models\SubscriptionPaymentEvent;
 use Modules\Subscription\App\Models\SubscriptionPlan;
 use Modules\Tenant\App\Models\Tenant;
@@ -92,6 +95,158 @@ final class SubscriptionLifecycleTest extends TestCase
         self::assertSame(SubscriptionStatus::ACTIVE, $this->billing->overview((int) $tenant->id)['subscription']->status);
     }
 
+    public function test_trial_cuts_off_at_its_deadline_without_billing_and_paid_access_starts_on_settlement(): void
+    {
+        $this->travelTo(Carbon::parse('2026-01-01 10:00:00'));
+        $tenant = Tenant::factory()->create();
+        $tenantId = (int) $tenant->id;
+        $plan = $this->plan();
+        $trial = $this->billing->enroll($tenantId, (int) $plan->id);
+        $deadline = $trial->trial_ends_at;
+
+        $this->travelTo($deadline->copy()->subSecond());
+        self::assertSame('trialing', $this->billing->overview($tenantId)['service_access']['state']);
+        $quote = $this->billing->quote($tenantId, (int) $plan->id);
+        $this->travelTo($deadline);
+
+        self::assertSame('trial_expired', $this->billing->overview($tenantId)['service_access']['state']);
+        self::assertFalse(app(EntitlementServiceInterface::class)->canStartSales($tenantId));
+        $this->billing->processCycle($tenantId);
+        $this->billing->processCycle($tenantId);
+        self::assertSame(SubscriptionStatus::EXPIRED, $trial->fresh()->status);
+        self::assertSame(0, SubscriptionInvoice::query()->where('tenant_id', $tenantId)->count());
+        self::assertSame($deadline->toIso8601String(), $this->billing->enroll($tenantId, (int) $plan->id)->trial_ends_at->toIso8601String());
+
+        $change = $this->billing->requestChange($tenantId, $quote['quote_id'], (string) Str::uuid());
+        $this->travel(2)->days();
+        $settledAt = now()->startOfSecond();
+        $this->billing->testPayment($tenantId, $change['invoice_id'], (string) Str::uuid(), true);
+
+        $overview = $this->billing->overview($tenantId);
+        self::assertSame('active', $overview['service_access']['state']);
+        self::assertTrue($settledAt->equalTo($overview['subscription']->period_starts_at));
+        self::assertTrue($settledAt->copy()->addMonthNoOverflow()->equalTo($overview['subscription']->period_ends_at));
+    }
+
+    public function test_zero_day_offer_requires_activation_and_creates_no_trial_invoice(): void
+    {
+        $tenantId = (int) Tenant::factory()->create()->id;
+        $plan = $this->plan(['trial_days' => 0]);
+        $subscription = $this->billing->enroll($tenantId, (int) $plan->id);
+        $this->billing->processCycle($tenantId);
+
+        self::assertNull($subscription->trial_ends_at);
+        self::assertSame('activation_required', $this->billing->overview($tenantId)['service_access']['state']);
+        self::assertSame(0, SubscriptionInvoice::query()->where('tenant_id', $tenantId)->count());
+        self::assertSame('activation', $this->billing->quote($tenantId, (int) $plan->id)['kind']);
+    }
+
+    public function test_paid_grace_uses_the_accepted_terms_before_the_cycle_worker_runs(): void
+    {
+        $this->travelTo(Carbon::parse('2026-01-01 10:00:00'));
+        $tenant = Tenant::factory()->create();
+        $tenantId = (int) $tenant->id;
+        $plan = $this->plan(['price' => '200.00', 'grace_days' => 7]);
+        $target = $this->plan(['price' => '100.00', 'grace_days' => 0]);
+        $this->activate($tenant, $plan);
+        app(TenantSettingServiceInterface::class)->update($tenantId, ['vendor_marketplace_enabled' => true]);
+        $quote = $this->billing->quote($tenantId, (int) $target->id);
+        $this->billing->requestChange($tenantId, $quote['quote_id'], (string) Str::uuid());
+
+        $vendor = Vendor::factory()->create(['is_active' => 1]);
+        TenantVendor::factory()->create(['tenant_id' => $tenantId, 'vendor_id' => $vendor->id]);
+        $offer = Product::factory()->create(['tenant_id' => $tenantId, 'vendor_id' => $vendor->id, 'status' => 2, 'published_at' => now()]);
+        $offer->variants()->update(['price' => '10.00']);
+        $subscription = $this->billing->overview($tenantId)['subscription'];
+        $paidDeadline = $subscription->period_ends_at;
+        $graceDeadline = $paidDeadline->copy()->addDays(7);
+
+        $this->travelTo($paidDeadline);
+        $grace = $this->billing->overview($tenantId)['service_access'];
+        self::assertSame('grace', $grace['state']);
+        self::assertSame($graceDeadline->toIso8601String(), $grace['grace_ends_at']);
+        self::assertTrue(Product::published()->whereKey($offer->id)->exists());
+        self::assertSame(1, SubscriptionInvoice::query()->where('tenant_id', $tenantId)->count());
+
+        $this->travelTo($graceDeadline);
+        self::assertSame('sales_restricted', $this->billing->overview($tenantId)['service_access']['state']);
+        self::assertFalse(Product::published()->whereKey($offer->id)->exists());
+    }
+
+    public function test_service_terms_migration_preserves_recorded_paid_grace_and_excludes_legacy_trial_grace(): void
+    {
+        $plan = $this->plan();
+        $recordedTenant = Tenant::factory()->create();
+        $fallbackTenant = Tenant::factory()->create();
+        $trialTenant = Tenant::factory()->create();
+        $this->activate($recordedTenant, $plan);
+        $this->activate($fallbackTenant, $plan);
+
+        $recorded = $this->billing->overview((int) $recordedTenant->id)['subscription'];
+        $recordedDeadline = $recorded->period_ends_at->copy()->addDays(2);
+        $recorded->update(['status' => SubscriptionStatus::PAST_DUE, 'grace_ends_at' => $recordedDeadline]);
+        $fallback = $this->billing->overview((int) $fallbackTenant->id)['subscription'];
+        $trial = $this->billing->enroll((int) $trialTenant->id, (int) $plan->id);
+        $trial->update(['status' => SubscriptionStatus::SUSPENDED, 'grace_ends_at' => $trial->period_ends_at->copy()->addDays(7)]);
+
+        $migration = require __DIR__.'/../../Database/migrations/2026_11_19_051000_add_service_terms_to_tenant_subscriptions_table.php';
+        $migration->down();
+        $migration->up();
+
+        self::assertTrue($recorded->fresh()->paid_grace_ends_at->equalTo($recordedDeadline));
+        self::assertTrue($fallback->fresh()->paid_grace_ends_at->equalTo($fallback->period_ends_at->copy()->addDays(7)));
+        self::assertNull($trial->fresh()->paid_grace_ends_at);
+    }
+
+    public function test_new_merchant_intent_rejects_stale_quotes_but_preserves_an_accepted_replay(): void
+    {
+        $tenant = Tenant::factory()->create();
+        $tenantId = (int) $tenant->id;
+        $plan = $this->plan(['price' => '200.00']);
+        $higher = $this->plan(['price' => '300.00']);
+        $lower = $this->plan(['price' => '100.00']);
+        $this->activate($tenant, $plan);
+
+        $upgrade = $this->billing->quote($tenantId, (int) $higher->id);
+        $downgrade = $this->billing->quote($tenantId, (int) $lower->id);
+        $key = (string) Str::uuid();
+        $accepted = $this->billing->requestChange($tenantId, $downgrade['quote_id'], $key);
+
+        self::assertSame($accepted, $this->billing->requestChange($tenantId, $downgrade['quote_id'], $key));
+        try {
+            $this->billing->requestChange($tenantId, $upgrade['quote_id'], (string) Str::uuid());
+            self::fail('A stale quote must not replace the accepted scheduled change.');
+        } catch (ValidationException $exception) {
+            self::assertSame('quote_stale', $exception->errors()['code']);
+        }
+        self::assertSame($lower->id, $this->billing->overview($tenantId)['subscription']->pending_plan_id);
+    }
+
+    public function test_conflicting_payment_evidence_preserves_newer_cancellation_and_can_be_reconciled_after_revocation(): void
+    {
+        $tenant = Tenant::factory()->create();
+        $tenantId = (int) $tenant->id;
+        $plan = $this->plan();
+        $higher = $this->plan(['price' => '200.00']);
+        $this->activate($tenant, $plan);
+        $this->travel(1)->days();
+        $quote = $this->billing->quote($tenantId, (int) $higher->id);
+        $change = $this->billing->requestChange($tenantId, $quote['quote_id'], (string) Str::uuid());
+        $this->billing->cancel($tenantId, true);
+
+        $invoice = $this->billing->testPayment($tenantId, $change['invoice_id'], (string) Str::uuid(), true);
+        $current = $this->billing->overview($tenantId)['subscription'];
+        self::assertSame(BillingInvoiceStatus::PAID, $invoice->status);
+        self::assertSame('paid_unprovisioned', $current->exception_code);
+        self::assertTrue($current->cancel_at_period_end);
+        self::assertSame($plan->id, $current->plan_id);
+
+        $this->billing->cancel($tenantId, false);
+        $result = $this->billing->reconcilePaidInvoice($tenantId, (int) $invoice->id);
+        self::assertSame($higher->id, $result->plan_id);
+        self::assertNull($result->exception_code);
+    }
+
     public function test_expired_quote_cannot_be_confirmed(): void
     {
         $tenant = Tenant::factory()->create();
@@ -101,6 +256,76 @@ final class SubscriptionLifecycleTest extends TestCase
         $this->travel(16)->minutes();
         $this->expectException(ValidationException::class);
         $this->billing->requestChange((int) $tenant->id, $quote['quote_id'], (string) Str::uuid());
+    }
+
+    public function test_fresh_activation_replaces_an_expired_declined_invoice_and_preserves_exact_replays(): void
+    {
+        $tenantId = (int) Tenant::factory()->create()->id;
+        $plan = $this->plan();
+        $this->billing->enroll($tenantId, (int) $plan->id);
+        $firstQuote = $this->billing->quote($tenantId, (int) $plan->id);
+        $firstKey = (string) Str::uuid();
+        $firstChange = $this->billing->requestChange($tenantId, $firstQuote['quote_id'], $firstKey);
+        $declineEvent = (string) Str::uuid();
+        $firstInvoice = $this->billing->testPayment($tenantId, $firstChange['invoice_id'], $declineEvent, false);
+
+        $anotherQuote = $this->billing->quote($tenantId, (int) $plan->id);
+        try {
+            $this->billing->requestChange($tenantId, $anotherQuote['quote_id'], (string) Str::uuid());
+            self::fail('A payable invoice must remain actionable until its terms change or service window ends.');
+        } catch (ValidationException $exception) {
+            self::assertSame('pending_invoice', $exception->errors()['code']);
+        }
+
+        $this->travelTo($firstInvoice->period_ends_at);
+        try {
+            $this->billing->testPayment($tenantId, (int) $firstInvoice->id, (string) Str::uuid(), true);
+            self::fail('An expired invoice must reject a new payment.');
+        } catch (ValidationException $exception) {
+            self::assertSame('invoice_stale', $exception->errors()['code']);
+        }
+
+        $replacementQuote = $this->billing->quote($tenantId, (int) $plan->id);
+        $replacementKey = (string) Str::uuid();
+        $replacement = $this->billing->requestChange($tenantId, $replacementQuote['quote_id'], $replacementKey);
+        self::assertNotSame($firstChange['invoice_id'], $replacement['invoice_id']);
+        self::assertSame($firstChange, $this->billing->requestChange($tenantId, $firstQuote['quote_id'], $firstKey));
+        self::assertSame($replacement, $this->billing->requestChange($tenantId, $replacementQuote['quote_id'], $replacementKey));
+        self::assertSame(BillingInvoiceStatus::VOID, $this->billing->testPayment($tenantId, (int) $firstInvoice->id, $declineEvent, false)->status);
+        self::assertSame('invoice_expired', $firstInvoice->fresh()->failure_code);
+        self::assertSame(1, SubscriptionPaymentEvent::query()->where('invoice_id', $firstInvoice->id)->count());
+
+        $audit = SubscriptionAuditEntry::query()->where('tenant_id', $tenantId)->where('action', 'invoice_voided')->sole();
+        self::assertSame('invoice_expired', $audit->data['reason']);
+        self::assertSame($replacementQuote['quote_id'], $audit->data['replacement_quote_id']);
+        self::assertSame(BillingInvoiceStatus::PAID, $this->billing->testPayment($tenantId, $replacement['invoice_id'], (string) Str::uuid(), true)->status);
+    }
+
+    public function test_a_legacy_unpaid_status_cannot_hide_captured_evidence_from_invoice_recovery(): void
+    {
+        $tenantId = (int) Tenant::factory()->create()->id;
+        $plan = $this->plan();
+        $this->billing->enroll($tenantId, (int) $plan->id);
+        $quote = $this->billing->quote($tenantId, (int) $plan->id);
+        $change = $this->billing->requestChange($tenantId, $quote['quote_id'], (string) Str::uuid());
+        $invoice = $this->billing->invoice($tenantId, $change['invoice_id']);
+        $evidence = SubscriptionPaymentEvent::query()->create([
+            'tenant_id' => $tenantId, 'invoice_id' => $invoice->id, 'provider' => 'test', 'event_id' => (string) Str::uuid(),
+            'currency_code' => $invoice->currency_code, 'amount' => $invoice->total, 'succeeded' => 1,
+        ]);
+        $this->travelTo($invoice->period_ends_at);
+
+        $fresh = $this->billing->quote($tenantId, (int) $plan->id);
+        try {
+            $this->billing->requestChange($tenantId, $fresh['quote_id'], (string) Str::uuid());
+            self::fail('A captured invoice must continue to block recovery.');
+        } catch (ValidationException $exception) {
+            self::assertSame('pending_invoice', $exception->errors()['code']);
+        }
+
+        self::assertSame(BillingInvoiceStatus::PENDING, $invoice->fresh()->status);
+        self::assertTrue($evidence->fresh()->succeeded);
+        self::assertSame(1, SubscriptionInvoice::query()->where('tenant_id', $tenantId)->count());
     }
 
     public function test_upgrade_proration_uses_exact_decimal_money(): void
@@ -145,6 +370,33 @@ final class SubscriptionLifecycleTest extends TestCase
         $this->billing->processCycle((int) $tenant->id);
         self::assertFalse(app(EntitlementServiceInterface::class)->canStartSales((int) $tenant->id));
         self::assertSame(1, (int) $tenant->fresh()->is_active, 'Servicing is preserved; billing does not suspend the tenant identity.');
+    }
+
+    public function test_cycle_replaces_a_superseded_uncaptured_renewal_once(): void
+    {
+        $tenant = Tenant::factory()->create();
+        $tenantId = (int) $tenant->id;
+        $plan = $this->plan();
+        $first = $this->activate($tenant, $plan);
+        $this->travelTo($first->paid_at->copy()->addMonthNoOverflow());
+        $this->billing->processCycle($tenantId);
+        $renewal = SubscriptionInvoice::query()->where('tenant_id', $tenantId)->where('status', BillingInvoiceStatus::PENDING->value)->sole();
+
+        $this->billing->cancel($tenantId, true);
+        $this->billing->cancel($tenantId, false);
+        $this->billing->processCycle($tenantId);
+        $this->billing->processCycle($tenantId);
+
+        $replacement = SubscriptionInvoice::query()->where('tenant_id', $tenantId)->where('status', BillingInvoiceStatus::PENDING->value)->sole();
+        self::assertNotSame($renewal->id, $replacement->id);
+        self::assertTrue($renewal->period_starts_at->equalTo($replacement->period_starts_at));
+        self::assertSame(BillingInvoiceStatus::VOID, $renewal->fresh()->status);
+        self::assertSame('invoice_superseded', $renewal->fresh()->failure_code);
+        self::assertSame(3, SubscriptionInvoice::query()->where('tenant_id', $tenantId)->count());
+        $noticeInvoiceIds = SubscriptionNotice::query()->where('tenant_id', $tenantId)->where('action', 'renewal_due')
+            ->orderBy('id')->get()->map(fn (SubscriptionNotice $notice): int => (int) $notice->data['invoice_id'])->all();
+        self::assertSame([(int) $renewal->id, (int) $replacement->id], $noticeInvoiceIds);
+        self::assertSame(BillingInvoiceStatus::PAID, $this->billing->testPayment($tenantId, (int) $replacement->id, (string) Str::uuid(), true)->status);
     }
 
     public function test_cancellation_preserves_paid_access_until_period_end(): void
@@ -294,6 +546,7 @@ final class SubscriptionLifecycleTest extends TestCase
             self::fail('Product quota bypassed.');
         } catch (ValidationException $e) {
             self::assertArrayHasKey('max_products', $e->errors());
+            self::assertSame('capacity_exceeded', $e->errors()['code']);
         }
         self::assertSame(1, Product::where('tenant_id', $tenant->id)->count());
         $this->travel(15)->days();

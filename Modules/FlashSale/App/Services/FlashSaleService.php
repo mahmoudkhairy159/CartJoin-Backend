@@ -37,20 +37,13 @@ class FlashSaleService extends BaseService implements FlashSaleServiceInterface
      */
     public function createOne(array $data): Model
     {
-        if ($this->currentGuardIsAdmin()) {
-            return parent::createOne($data);
+        if (! $this->currentGuardIsAdmin()) {
+            $data['tenant_id'] = $this->resolvedTenantId();
         }
-
-        // Tenant surface: strip any client-supplied tenant_id and stamp
-        // from the authenticated guard.
-        unset($data['tenant_id']);
-
-        $tenantId = $this->resolvedTenantId();
-        if ($tenantId === null) {
+        $tenantId = (int) ($data['tenant_id'] ?? 0);
+        if ($tenantId < 1) {
             throw new Exception(__('basemodule::app.unauthenticated'));
         }
-
-        $data['tenant_id'] = $tenantId;
 
         return DB::transaction(function () use ($data, $tenantId): Model {
             app(FeaturePolicyServiceInterface::class)->assertAvailable($tenantId, 'tenant.flash-sales.create');
@@ -70,7 +63,34 @@ class FlashSaleService extends BaseService implements FlashSaleServiceInterface
             unset($data['tenant_id']);
         }
 
-        return parent::updateOne($data, $id);
+        $sale = $this->findOneById($id);
+        $originalTenantId = (int) $sale->tenant_id;
+        $tenantId = (int) ($data['tenant_id'] ?? $originalTenantId);
+
+        return DB::transaction(function () use ($data, $id, $originalTenantId, $tenantId): bool {
+            DB::table('tenants')->whereIn('id', [$originalTenantId, $tenantId])->orderBy('id')->lockForUpdate()->get();
+            $sale = FlashSale::where('tenant_id', $originalTenantId)->whereKey($id)->lockForUpdate()->firstOrFail();
+            $schedule = ['tenant_id', 'status', 'starts_at', 'ends_at'];
+            $candidate = clone $sale;
+            $candidate->fill(array_intersect_key($data, array_flip($schedule)));
+            if ($this->expandsSchedule($sale, $candidate)) {
+                app(FeaturePolicyServiceInterface::class)->assertAvailable($tenantId, 'tenant.flash-sales.create');
+            }
+
+            return parent::updateOne($data, $id);
+        });
+    }
+
+    private function expandsSchedule(FlashSale $sale, FlashSale $candidate): bool
+    {
+        if (! $candidate->isActive() && (! $candidate->isDraft() || $candidate->starts_at === null)) {
+            return false;
+        }
+
+        return $candidate->isDirty(['tenant_id', 'status'])
+            || ($sale->isDraft() && $sale->starts_at === null)
+            || ($sale->starts_at !== null && ($candidate->starts_at === null || $candidate->starts_at->lt($sale->starts_at)))
+            || ($sale->ends_at !== null && ($candidate->ends_at === null || $candidate->ends_at->gt($sale->ends_at)));
     }
 
     /**
@@ -95,12 +115,15 @@ class FlashSaleService extends BaseService implements FlashSaleServiceInterface
         $events = [];
 
         $flashSale = DB::transaction(function () use ($flashSale, &$events) {
-            $row = FlashSale::where('id', $flashSale->id)->lockForUpdate()->first();
+            $tenantId = (int) $flashSale->tenant_id;
+            DB::table('tenants')->where('id', $tenantId)->lockForUpdate()->first();
+            $row = FlashSale::where('tenant_id', $tenantId)->whereKey($flashSale->id)->lockForUpdate()->firstOrFail();
 
-            if (! $row->isDraft()) {
+            if (! $row->isDraft() || ($row->ends_at !== null && ! $row->ends_at->isFuture())) {
                 throw new Exception(__('flashsale::app.flash-sales.invalid-status-transition'));
             }
 
+            app(FeaturePolicyServiceInterface::class)->assertAvailable($tenantId, 'tenant.flash-sales.create');
             $row->update(['status' => FlashSaleStatus::ACTIVE]);
             $events[] = new FlashSaleStarted($row->fresh());
 
@@ -182,10 +205,14 @@ class FlashSaleService extends BaseService implements FlashSaleServiceInterface
                     $events = [];
 
                     DB::transaction(function () use ($flashSale, &$events) {
-                        $row = FlashSale::where('id', $flashSale->id)->lockForUpdate()->first();
+                        $row = FlashSale::where('tenant_id', $flashSale->tenant_id)->whereKey($flashSale->id)->lockForUpdate()->first();
+                        if ($row === null || ! $row->isDraft() || $row->starts_at === null || $row->starts_at->isFuture()) {
+                            return;
+                        }
+                        if ($row->ends_at !== null && ! $row->ends_at->isFuture()) {
+                            $row->update(['status' => FlashSaleStatus::ENDED]);
 
-                        if (! $row->isDraft()) {
-                            return; // Already activated by someone else — skip
+                            return;
                         }
 
                         $row->update(['status' => FlashSaleStatus::ACTIVE]);

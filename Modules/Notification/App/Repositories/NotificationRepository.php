@@ -12,6 +12,8 @@ use Illuminate\Support\Str;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
 use Modules\Notification\App\Models\Notification;
 use Modules\Notification\App\Models\NotificationUser;
+use Modules\Subscription\App\Contracts\BillingNoticeSettingsServiceInterface;
+use Modules\TenantAdmin\App\Models\TenantAdmin;
 
 /**
  * Notification persistence.
@@ -51,7 +53,8 @@ class NotificationRepository extends CustomBaseRepository
     {
         // Extract translations if provided
         $translations = $data['translations'] ?? [];
-        unset($data['translations']);
+        $preferredLocale = $data['preferred_locale'] ?? null;
+        unset($data['translations'], $data['preferred_locale']);
 
         // Extract title and message (these will be used as default/fallback values)
         // Treat empty strings as null
@@ -64,7 +67,7 @@ class NotificationRepository extends CustomBaseRepository
             // If translations exist, use user's preferred locale or fallback
             if (isset($data['user_id'])) {
                 // Get user's preferred language for single-user notifications
-                $userLocale = $this->getUserLocale($data['user_id'], $data['user_type'] ?? null);
+                $userLocale = $preferredLocale ?? $this->getUserLocale($data['user_id'], $data['user_type'] ?? null);
                 $fallbackLocale = config('app.fallback_locale', 'en');
 
                 // Extract title/message from translations based on user's locale
@@ -168,7 +171,7 @@ class NotificationRepository extends CustomBaseRepository
 
     public function markAsRead(int $notificationId): bool
     {
-        $notification = Notification::find($notificationId);
+        $notification = $this->excludeBilling(Notification::query())->find($notificationId);
 
         if (! $notification) {
             return false;
@@ -179,7 +182,8 @@ class NotificationRepository extends CustomBaseRepository
 
     public function markAsReadForUser(int $notificationId, int|string $userId, ?string $userType = null): bool
     {
-        if ($this->isStoreInbox() && $this->findForUser($notificationId, $userId, $userType) === null) {
+        if (($this->isStoreInbox() || $this->isPrivateBillingNotice($notificationId))
+            && $this->findForUser($notificationId, $userId, $userType) === null) {
             return false;
         }
 
@@ -263,6 +267,7 @@ class NotificationRepository extends CustomBaseRepository
         if ($this->isStoreInbox()) {
             $this->applyCustomerStore($directQuery);
         }
+        $this->applyBillingInboxAccess($directQuery, $userId, $normalizedUserTypes);
         $affectedDirect = $directQuery->update(['read_at' => $now]);
 
         $pivotQuery = NotificationUser::query()
@@ -272,11 +277,11 @@ class NotificationRepository extends CustomBaseRepository
 
         $this->applyUserTypeFilter($pivotQuery, 'user_type', $normalizedUserTypes);
 
+        $allowed = Notification::query()->select('id');
         if ($this->isStoreInbox()) {
-            $allowed = Notification::query()->select('id');
             $this->applyCustomerStore($allowed);
-            $pivotQuery->whereIn('system_notification_id', $allowed);
         }
+        $pivotQuery->whereIn('system_notification_id', $this->excludeBilling($allowed));
         $affectedPivot = $pivotQuery->update(['read_at' => $now, 'status' => 'sent']);
 
         return $affectedDirect + $affectedPivot;
@@ -291,11 +296,19 @@ class NotificationRepository extends CustomBaseRepository
      */
     public function getOneById(int $id, array $with = [], array $selected = [], array $withCount = []): ?Notification
     {
+        if ($this->isPrivateBillingNotice($id)) {
+            return null;
+        }
         if (! in_array('translations', $with, true)) {
             $with[] = 'translations';
         }
 
         return parent::getOneById($id, $with, $selected, $withCount);
+    }
+
+    public function isPrivateBillingNotice(int $id): bool
+    {
+        return Notification::query()->whereKey($id)->where('type', Notification::PRIVATE_BILLING_TYPE)->exists();
     }
 
     /**
@@ -309,7 +322,7 @@ class NotificationRepository extends CustomBaseRepository
      */
     public function statistics(): array
     {
-        $row = $this->model->newQuery()
+        $row = $this->excludeBilling($this->model->newQuery())
             ->selectRaw(
                 'COUNT(*) AS total_count, '.
                 "SUM(CASE WHEN status = 'sent' THEN 1 ELSE 0 END) AS sent_count, ".
@@ -344,7 +357,7 @@ class NotificationRepository extends CustomBaseRepository
         array $withCount = [],
         int $perPage = 10
     ): LengthAwarePaginator {
-        $query = Notification::query();
+        $query = $this->excludeBilling(Notification::query());
 
         if ($with) {
             // Build safe relations list - filter out nested relations that might cause errors
@@ -438,6 +451,7 @@ class NotificationRepository extends CustomBaseRepository
         if ($this->isStoreInbox()) {
             $this->applyCustomerStore($query);
         }
+        $this->applyBillingInboxAccess($query, $userId, $userTypes);
 
         return $query->where(function (Builder $userQuery) use ($userId, $userTypes) {
             $userQuery->where(function (Builder $direct) use ($userId, $userTypes) {
@@ -538,5 +552,32 @@ class NotificationRepository extends CustomBaseRepository
     {
         $tenantId = app(TenantContextInterface::class)->id();
         $query->where(fn ($q) => $q->where('system_notifications.tenant_id', $tenantId)->orWhereNull('system_notifications.tenant_id'));
+    }
+
+    private function applyBillingInboxAccess(Builder $query, int|string $userId, array $userTypes): void
+    {
+        $context = app(TenantContextInterface::class);
+        if ($context->surface() !== Surface::TENANT_ADMIN || $context->id() === null
+            || (int) auth('tenant-api')->id() !== (int) $userId
+            || ! in_array(TenantAdmin::class, $userTypes, true)
+            || ! app()->bound(BillingNoticeSettingsServiceInterface::class)
+            || ! app(BillingNoticeSettingsServiceInterface::class)->canReceive($context->id(), (int) $userId)) {
+            $this->excludeBilling($query);
+
+            return;
+        }
+        $query->where(function (Builder $visibility) use ($context, $userId): void {
+            $this->excludeBilling($visibility)->orWhere(fn (Builder $billing) => $billing
+                ->where('system_notifications.type', Notification::PRIVATE_BILLING_TYPE)
+                ->where('system_notifications.tenant_id', $context->id())
+                ->where('system_notifications.user_id', $userId)
+                ->where('system_notifications.user_type', TenantAdmin::class));
+        });
+    }
+
+    private function excludeBilling(Builder $query): Builder
+    {
+        return $query->where(fn (Builder $scope) => $scope->whereNull('system_notifications.type')
+            ->orWhere('system_notifications.type', '!=', Notification::PRIVATE_BILLING_TYPE));
     }
 }

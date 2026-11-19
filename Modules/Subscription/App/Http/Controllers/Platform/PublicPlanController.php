@@ -15,6 +15,6 @@ final class PublicPlanController extends BillingController
 
     public function index(): JsonResponse
     {
-        return $this->execute(fn () => PlanResource::collection($this->service->plans(true)));
+        return $this->execute(fn () => PlanResource::collection($this->service->plans(true)))->header('Cache-Control', 'no-store, private');
     }
 }

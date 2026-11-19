@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 return [
+    'action_unavailable' => 'هذا الإجراء غير متاح حاليًا في هذا المتجر.',
     'manage' => 'إدارة سياسات المزايا',
     'reasons' => [
         'not_included' => 'هذه الميزة غير متاحة في الباقة الحالية.',

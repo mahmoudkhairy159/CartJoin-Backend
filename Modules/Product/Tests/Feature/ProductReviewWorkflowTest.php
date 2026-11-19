@@ -37,6 +37,7 @@ use Modules\Product\App\Models\Product;
 use Modules\Product\App\Models\ProductReviewEvent;
 use Modules\Product\App\Repositories\ProductImportRepository;
 use Modules\Product\App\Services\ProductImportService;
+use Modules\Subscription\App\Contracts\BillingNoticeServiceInterface;
 use Modules\Tenant\App\Models\Tenant;
 use Modules\TenantAdmin\App\Models\TenantAdmin;
 use Modules\TenantAdmin\App\Models\TenantRole;
@@ -339,6 +340,20 @@ final class ProductReviewWorkflowTest extends TestCase
         self::assertSame(2, $result['errors'][0]['row_number']);
         self::assertStringContainsString('draft', $result['errors'][0]['message']);
         self::assertStringNotContainsString('private/', json_encode($result, JSON_THROW_ON_ERROR));
+    }
+
+    public function test_import_checks_product_quota_warnings_once_for_a_chunk_that_adds_products(): void
+    {
+        $this->mock(BillingNoticeServiceInterface::class)
+            ->shouldReceive('queueQuotaWarnings')->once()->with((int) $this->tenant->id, 'products');
+        $sheet = new ProductImportSheet($this->tenant->id);
+        $rows = collect([collect(['sku' => 'import-quota-one']), collect(['sku' => 'import-quota-two'])]);
+
+        $sheet->collection($rows);
+        $sheet->collection($rows);
+
+        self::assertSame([], $sheet->rowErrors);
+        self::assertSame(2, Product::query()->whereIn('sku', ['import-quota-one', 'import-quota-two'])->count());
     }
 
     public function test_import_corrections_follow_the_readers_language_without_rewriting_the_journal(): void

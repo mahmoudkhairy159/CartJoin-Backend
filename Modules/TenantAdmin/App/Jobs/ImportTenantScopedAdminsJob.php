@@ -6,6 +6,7 @@ namespace Modules\TenantAdmin\App\Jobs;
 
 use App\Jobs\Concerns\TenantAwareJob;
 use Exception;
+use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
@@ -15,6 +16,7 @@ use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 use Maatwebsite\Excel\Facades\Excel;
 use Modules\TenantAdmin\App\Imports\TenantAdminsImport;
+use Modules\TenantAdmin\App\Models\TenantAdmin;
 
 final class ImportTenantScopedAdminsJob implements ShouldQueue
 {
@@ -24,7 +26,6 @@ final class ImportTenantScopedAdminsJob implements ShouldQueue
 
     public int $tries = 2;
 
-
     public function __construct(
         private readonly string $filePath,
         private readonly int $chunkSize,
@@ -32,6 +33,7 @@ final class ImportTenantScopedAdminsJob implements ShouldQueue
         public readonly int $tenantId,
         private readonly bool $override = true,
         private readonly bool $filterRowsByTenantColumn = false,
+        private readonly ?int $tenantActorId = null,
     ) {
         $this->onQueue('imports');
     }
@@ -43,6 +45,15 @@ final class ImportTenantScopedAdminsJob implements ShouldQueue
         }
 
         try {
+            if (($this->tenantActorId ?? null) !== null) {
+                $actor = TenantAdmin::query()->where('tenant_id', $this->tenantId)
+                    ->where('is_active', 1)->where('blocked', 0)->whereNull('deleted_by_user_at')
+                    ->with('role')->find($this->tenantActorId);
+                if ($actor === null || ! $actor->hasPermission('tenant-admins.import')) {
+                    throw new AuthorizationException;
+                }
+            }
+
             $import = new TenantAdminsImport(
                 $this->chunkSize,
                 $this->tenantId,

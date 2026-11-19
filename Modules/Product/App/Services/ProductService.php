@@ -9,6 +9,7 @@ use App\Helpers\MySlugHelper;
 use Exception;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Auth;
@@ -198,6 +199,9 @@ class ProductService extends BaseService implements ProductServiceInterface
     {
         try {
             $count = $this->productRepository->countForExport($filters);
+            if (isset($filters['productIds']) && $count !== count($filters['productIds'])) {
+                throw new ModelNotFoundException;
+            }
 
             if ($count === 0) {
                 return [
@@ -213,6 +217,8 @@ class ProductService extends BaseService implements ProductServiceInterface
             return Excel::download($export, $fileName, \Maatwebsite\Excel\Excel::XLSX, [
                 'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
             ]);
+        } catch (ModelNotFoundException $error) {
+            throw $error;
         } catch (Exception $e) {
             return [
                 'success' => false,

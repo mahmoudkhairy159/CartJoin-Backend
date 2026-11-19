@@ -15,6 +15,7 @@ use Modules\FlashSale\App\Contracts\FlashSaleServiceInterface;
 use Modules\FlashSale\App\Http\Requests\Tenant\FlashSaleProduct\StoreFlashSaleProductRequest;
 use Modules\FlashSale\App\Models\FlashSale;
 use Modules\FlashSale\App\resources\Tenant\FlashSaleProduct\FlashSaleProductCollection;
+use Modules\Settings\App\Exceptions\FeatureUnavailableException;
 
 class FlashSaleProductController extends Controller
 {
@@ -57,6 +58,8 @@ class FlashSaleProductController extends Controller
             $this->flashSaleProductService->addProduct($flashSale, $request->validated());
 
             return $this->messageResponse(__('flashsale::app.flash-sale-products.created-successfully'), true, 201);
+        } catch (FeatureUnavailableException $e) {
+            throw $e;
         } catch (\Exception $e) {
             // Ownership violations throw a generic Exception with the
             // not-found message — return 404 (anti-enumeration). All

@@ -12,6 +12,7 @@ use Modules\Product\App\Events\ProductPublished;
 use Modules\Product\App\Events\ProductUnpublished;
 use Modules\Product\App\Models\Product;
 use Modules\Product\App\Models\ProductVariant;
+use Modules\Subscription\App\Contracts\BillingNoticeServiceInterface;
 use Modules\Subscription\App\Contracts\EntitlementServiceInterface;
 
 class ProductObserver
@@ -50,6 +51,10 @@ class ProductObserver
             }
 
             ProductVariant::create($variantData);
+        }
+
+        if (! $product->deferQuotaWarning && app()->bound(BillingNoticeServiceInterface::class)) {
+            app(BillingNoticeServiceInterface::class)->queueQuotaWarnings((int) $product->tenant_id, 'products');
         }
     }
 

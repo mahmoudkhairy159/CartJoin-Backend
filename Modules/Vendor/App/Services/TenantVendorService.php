@@ -13,7 +13,9 @@ use Illuminate\Support\Facades\DB;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
 use Modules\BaseModule\App\Services\BaseService;
 use Modules\Settings\App\Contracts\PlatformSettingServiceInterface;
+use Modules\Subscription\App\Contracts\BillingNoticeServiceInterface;
 use Modules\Subscription\App\Contracts\EntitlementServiceInterface;
+use Modules\Subscription\App\Exceptions\SubscriptionRuleViolation;
 use Modules\Tenant\App\Contracts\CommercePolicyInterface;
 use Modules\Tenant\App\Enums\CommerceMode;
 use Modules\Vendor\App\Contracts\TenantVendorServiceInterface;
@@ -61,6 +63,9 @@ class TenantVendorService extends BaseService implements TenantVendorServiceInte
 
                 if (! $association) {
                     throw new Exception(__('basemodule::app.create-failed'));
+                }
+                if ($association->status === TenantVendorStatus::APPROVED) {
+                    $this->queueQuotaWarnings((int) $association->tenant_id);
                 }
 
                 return $association;
@@ -168,6 +173,9 @@ class TenantVendorService extends BaseService implements TenantVendorServiceInte
                 $actorId,
                 $notes
             );
+            if ($status === TenantVendorStatus::APPROVED) {
+                $this->queueQuotaWarnings((int) $association->tenant_id);
+            }
 
             return [$association, $current];
         });
@@ -196,16 +204,23 @@ class TenantVendorService extends BaseService implements TenantVendorServiceInte
     private function checkApprovalCapacity(int $tenantId): void
     {
         if (app(CommercePolicyInterface::class)->lockMode($tenantId) === CommerceMode::STORE) {
-            throw new InvalidTenantVendorTransitionException(__('tenant::app.commerce.marketplace-required'));
+            throw new SubscriptionRuleViolation('marketplace_required', 'status', __('tenant::app.commerce.marketplace-required'));
         }
         if (app()->bound(EntitlementServiceInterface::class)) {
             app(EntitlementServiceInterface::class)->assertCapacity($tenantId, 'vendors');
         }
         $limit = (int) $this->settings->get('max_vendors_per_tenant');
         if ($limit > 0 && $this->tenantVendorRepository->lockAndCountApproved($tenantId, $limit) >= $limit) {
-            throw new InvalidTenantVendorTransitionException(
+            throw new SubscriptionRuleViolation('platform_capacity_exceeded', 'status',
                 __('vendor::app.admin.tenant_vendors.active-limit-reached', ['limit' => $limit])
             );
+        }
+    }
+
+    private function queueQuotaWarnings(int $tenantId): void
+    {
+        if (app()->bound(BillingNoticeServiceInterface::class)) {
+            app(BillingNoticeServiceInterface::class)->queueQuotaWarnings($tenantId, 'vendors');
         }
     }
 

@@ -385,7 +385,11 @@ const collection = {
       item('Storefront Home', req('GET', 'storefront/home', { query: [['locale', 'en', true], ['currency_id', '1', true]] })),
       item('Storefront Products', req('GET', 'storefront/products', { query: [['search', '', true], ['categoryId', '', true], ['brandId', '', true], ['vendorId', '', true], ['minPrice', '', true], ['maxPrice', '', true], ['inStock', '', true], ['sort', '', true], ['per_page', '12', false], ['locale', 'en', true], ['currency_id', '1', true]] })),
       item('Storefront Product by Slug', req('GET', 'storefront/products/:slug', { v: { slug: 'product-slug' }, query: [['locale', 'en', true], ['currency_id', '1', true]] })),
-      item('Storefront Settings', req('GET', 'storefront/settings'))
+      item('Storefront Settings', req('GET', 'storefront/settings')),
+      item('Storefront Purchase Availability', {
+        ...req('GET', 'storefront/purchase-availability', { headers: [{ key: 'X-Tenant-ID', value: '{{tenantId}}' }] }),
+        auth: { type: 'noauth' }
+      })
     ], [
       'PUBLIC guest-accessible storefront BFF — no token needed. The tenant is resolved via',
       'StorefrontTenantResolver (auth claim when a token is present, else host subdomain or a',

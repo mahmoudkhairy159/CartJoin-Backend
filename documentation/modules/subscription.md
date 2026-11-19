@@ -8,9 +8,9 @@ Platform admins use `subscriptions.show/manage` and `merchant-applications.show/
 
 ## Packages and quotas
 
-Packages have an immutable slug/version, monthly or annual cycle, exact decimal price/currency, trial/grace days, product/vendor/active staff limits, and Marketplace entitlement. A published version and its translations cannot be edited or deleted. Publishing a higher version retires earlier offers while preserving existing contracts and invoice snapshots. Null means unlimited; zero means none. Existing merchants without an explicit subscription retain legacy access until reviewed enrollment.
+Packages have an immutable slug/version, monthly or annual cycle, exact decimal price/currency, trial/grace days, product/vendor/active staff limits, and Marketplace entitlement. Published versions and their translations are immutable. Publishing a higher commercial or test version retires earlier offers of the same slug and type. Existing contracts and invoice snapshots keep their accepted terms. Null means unlimited and zero means none. Existing merchants without an explicit subscription retain legacy access until reviewed enrollment.
 
-Product creation/import, staff creation/reactivation/restoration and vendor approval enforce capacity on the server. Owning write services hold a tenant lock through the transaction. Usage counts persisted products, approved vendor relationships and active nonremoved staff, including the owner. Removing products or suspending vendors to fit a lower package must preserve financial obligations.
+Product creation and import, staff activation and restoration, and vendor approval enforce capacity on the server. Owning write services hold the tenant lock through the transaction, including when a legacy store is enrolling. Usage counts persisted products, approved vendor relationships, and active nonremoved staff including the owner. Removing products or suspending vendors to fit a lower package must preserve financial obligations.
 
 ### Versioned package features
 
@@ -34,18 +34,18 @@ Package versions published before the expansion inherit the newly registered act
 
 The admin tenant subscription overview shows whether the current version grants each feature and the effective store default. The API applies that default and any vendor or customer exception together with existing permissions, approval, ownership and transaction rules. Vendor grants require a Marketplace package. Decisions also check the store's current mode and existing pending Marketplace exit restrictions. See [Package feature controls](settings.md#package-feature-controls).
 
-Historical versions resolve a fixed compatibility grant list, with vendor grants limited to Marketplace packages. Merchants without a subscription use legacy access and their current commerce mode. In the create API, an explicit empty array saves no grants. With the field omitted, a new version inherits the latest same-slug grants, limited by its Marketplace setting. A new slug created by an older client uses the compatibility list.
+Historical versions resolve a fixed compatibility grant list, with vendor grants limited to Marketplace packages. Merchants without a subscription use legacy access and their current commerce mode. In the create API, an explicit empty array saves no grants. With the field omitted, a new version inherits the latest grants for its slug and offer type, limited by its Marketplace setting. The first version of each type uses the compatibility list when the caller omits grants.
 
 New quotes report added and removed keys and record the current and target grants. Removing a grant from an active paid subscription schedules the change at renewal, even at the same price and limits. The existing plan grants remain in place through the pending change and unpaid renewal. Settlement applies the renewed version. New invoices record their version's grants. Quotes created before this feature keep their original terms.
 
 ### Commercial catalog
 
-The catalog seeder publishes four bilingual version 1 offers in EGP. Each includes a 14-day trial and a 7-day grace period. Staff counts include the owner.
+The catalog seeder publishes four bilingual commercial offers in EGP. Each includes a 14-day trial and a 7-day grace period. Staff counts include the owner. The annual offer charges the full annual amount upfront.
 
-| Package | Monthly | Annual | Products | Staff | Approved vendors |
-|---|---:|---:|---:|---:|---:|
-| Store · المتجر | 499 | 4,990 | 500 | 3 | 0 |
-| Marketplace · السوق متعدد البائعين | 1,499 | 14,990 | 5,000 | 10 | 25 |
+| Package | Monthly | Annual | Annual savings | Products | Staff | Approved vendors |
+|---|---:|---:|---:|---:|---:|---:|
+| Store · المتجر | 499 | 4,990 | 998 | 500 | 3 | 0 |
+| Marketplace · السوق متعدد البائعين | 1,499 | 14,990 | 2,998 | 5,000 | 10 | 25 |
 
 After running the Subscription migrations, seed just the public catalog with the following command. Use `--force` for an approved production run.
 
@@ -53,7 +53,9 @@ After running the Subscription migrations, seed just the public catalog with the
 php artisan db:seed --class='Modules\Subscription\Database\Seeders\SubscriptionPlanSeeder'
 ```
 
-The seeder creates only missing slugs. Any existing version with the same slug preserves the administrator's publication, retirement and pricing decisions. Monthly and annual offers have separate slugs so they can be published together. The seeder writes plan records and translations only. Payment collection requires a separate billing integration.
+The seeder fills slugs with no commercial version. When a commercial version already exists, its publication, retirement and pricing decisions are preserved. Monthly and annual offers have separate slugs so they can be published together. Plans are grouped for comparison by the stable `package_key` values `store` or `marketplace`. Custom slugs have a null package key. Show annual savings only for matching currency, quotas, grants, and trial and grace terms. Payment collection requires a separate billing integration.
+
+New applications, enrollments and plan changes use active published offers. Test offers are available for acquisition in local or testing environments with the test adapter enabled. Authorized staff can still inspect older and test versions in the admin catalog. Existing subscriptions and invoices continue to reference their original offer IDs.
 
 ## Billing workflow
 
@@ -74,19 +76,27 @@ flowchart TD
   M --> A
 ```
 
-Enrollment is idempotent and cannot reset a trial. Activation is quoted at the selected package price. Same-currency/cycle upgrades charge the remaining-time price difference using bcmath and retain the paid cycle end. Any currency/cycle change, reduced limit or Marketplace removal is scheduled at renewal; no implicit currency conversion occurs. A quote expires after 15 minutes and binds the current plan, status and period. Confirmation is replay-safe and allows one unresolved change invoice. Zero-total invoices settle with a `no-charge:` reference and require no provider event.
+Enrollment starts one trial at the accepted offer's duration. A zero-day offer requires activation before selling. During the trial, the accepted plan's feature and capacity rules apply. At the exact expiry time, new sales and expansion stop until an activation quote settles. Trial expiry by itself creates no invoice. Early paid activation starts the paid term at settlement and ends the trial.
 
-A captured invoice stays paid if provisioning fails. `paid_unprovisioned` and its exact invoice ID are retained. Admin reconciliation rechecks current quotas/obligations; an old invoice cannot roll back a later package. Unpaid invoices may be voided only by an authorized platform admin with a retained reason. Paid invoices cannot be voided. Scheduled changes and end-of-period cancellations can be revoked; cancellation preserves access through the current period.
+Activation is quoted at the selected package price. Same-currency/cycle upgrades charge the remaining-time price difference using bcmath and retain the paid cycle end. A currency or cycle change, reduced limit, or Marketplace removal is scheduled at renewal. A quote expires after 15 minutes and binds the current plan, status, period, and commercial revision. An exact confirmation retry returns its original result. Zero-total invoices settle with a `no-charge:` reference.
 
-Hourly `subscriptions:process-cycles` queues tenant-aware maintenance jobs. Renewal is invoiced once; it never automatically charges a provider. Grace is anchored to period end. After grace, new cart quantities, checkout, catalog expansion, seats and vendor approvals are restricted. Authorized order history, fulfillment, returns, refunds, finance and exports remain available. This does not set the tenant's global active flag to false. Checkout idempotency replay remains available after restriction.
+A captured invoice stays paid if provisioning fails. `paid_unprovisioned` and its exact invoice ID are retained. Admin reconciliation rechecks current quotas and obligations. A fresh quote confirmation automatically voids unpaid invoices whose service period ended or whose terms were superseded. The void reason is recorded against the original invoice, and a retry with the original confirmation key returns the original receipt. An invoice with capture evidence stays in the finance workflow. Platform finance can also manually void an unpaid invoice with a retained reason. Scheduled changes and end-of-period cancellations can be revoked. Cancellation preserves access through the current period.
+
+Hourly `subscriptions:process-cycles` queues tenant-aware maintenance jobs. A paid period's grace deadline is fixed by its accepted contract and applies even before the next job runs. The service-terms backfill carries forward recorded deadlines for existing paid periods. After grace, new cart quantities, checkout, catalog expansion, seats and vendor approvals are restricted. Authorized order history, fulfillment, returns, refunds, finance, eligible exports, and exact checkout replay remain available. Renewal reuses the current invoice for the same period and terms. When the renewal period itself has elapsed, the merchant reviews a fresh activation quote. A blocked downgrade remains pending until the authorized merchant resolves the blockers or revokes it.
 
 ## Notices and recovery
 
-Billing audits enqueue private English/Arabic owner notices in a transactional outbox. Delivery is idempotent and database-only. T−7/T−1 trial reminders use stable source keys. Jobs retry three times; hourly recovery retries unsent notices created within the preceding day. Older failed notices remain stored for operator review and explicit delivery retry. A missing owner or queue failure cannot undo a committed billing action. Ensure a scheduler and workers for `default` and `maintenance` are running.
+Billing events enqueue private notices for the owner and eligible delegates. The owner can choose in-app only (the default) or in-app plus email. Email requires platform billing mail to be enabled and the recipient to prove ownership of their current account address. Access, verification, and the selected channel are checked again at delivery. Recipients see their preferred English or Arabic language.
+
+The outbox tracks each event, recipient, and channel separately. Trial reminders are due seven days and one day before expiry, and a paid grace reminder is due one day before its deadline. Notices also cover trial expiry, renewal, changes, billing exceptions, access restoration, and finite quota thresholds. Writes check the changed resource for quota warnings. Product imports evaluate warnings once per chunk that adds products while enforcing capacity on each row. Delivery rechecks current quota usage and unresolved billing blockers. Each quota threshold has one notice per accepted plan and period, including notices skipped when usage fell before delivery.
+
+The scheduler recovers queued deliveries in bounded batches, including pending deliveries older than 24 hours. Automatic retries for known failures have an attempt limit and a 24-hour window. Platform finance can inspect delivery status and retry known failures beyond that window. Uncertain email outcomes remain available for operator review only. Run workers for `default` and `maintenance` with the subscription scheduler.
 
 ## Assisted merchant activation
 
-A public application accepts business/owner names, phone, optional email, requested mode and optional published package. A stable idempotency key cannot be reused for different details. Submission does not create a store. An authorized reviewer approves/rejects with notes. Approval atomically creates a tenant, owner role/account, package trial and requested eligible mode; retry returns the original result. The random owner secret is never returned. Owner access requires the existing verified password recovery flow; reviewer approval does not verify phone ownership.
+A public application accepts business and owner names, phone, optional email, requested mode and optional published package. An identical replay returns the original application reference, even after the selected offer retires or a reviewer approves a replacement. Reusing a key for different details returns a validation error. A new application for an unavailable offer returns 422 and prompts the merchant to select an available offer.
+
+Submission creates an application for review. An authorized reviewer selects an eligible offer and records review notes. Approval atomically creates a tenant, owner role and account, package trial, and requested eligible mode. The application keeps its requested offer separately from the approved offer. For older approved applications where the original selection was overwritten, the original is shown as unknown. The owner uses the verified password recovery flow to prove ownership and set a password.
 
 Readiness checks business profile, owner login, currency, shipping origin, payment method, actually publishable catalog and package. This is a setup checklist, not evidence of live provider certification or completed operational pilot.
 
@@ -101,13 +111,17 @@ All endpoints return the standard `{data, success, statusCode, message}` envelop
 | Admin billing | `/api/admin/v1/tenants/{tenantId}/subscription` |
 | Tenant billing | `/api/tenant/v1/subscription` |
 | Billing actions | GET overview, `plans` (tenant only), `invoices`, `invoices/{id}`; POST `enroll`, `quotes`, `changes`, `invoices/{id}/test-payment`; PUT `cancellation`; DELETE `changes/scheduled` |
+| Merchant notices | GET/PUT `notifications`; POST `notifications/email/challenge` and `notifications/email/verify` under the tenant billing prefix |
+| Finance notices | GET `notices` and POST `notices/{noticeId}/retry` under the admin tenant billing prefix |
 | Finance only | Admin POST `invoices/{id}/reconcile`, `invoices/{id}/void` |
 | Admin applications | `/api/admin/v1/merchant-applications` GET; `/{id}/approve`, `/{id}/reject` POST |
 | Readiness | Tenant `/api/tenant/v1/onboarding`; admin `/api/admin/v1/tenants/{tenantId}/onboarding` GET |
 
 Quote/enrollment: `plan_id`. Confirmation: `quote_id`, `idempotency_key`. Test evidence: `event_id`, `succeeded`. Cancellation: `cancel_at_period_end`. Finance void: `reason` (10–1000 chars). Approval: `plan_id`, `review_notes` (10–2000 chars). Bodies cannot choose tenant_id.
 
-Package creation accepts optional `feature_keys`, a list of distinct registered strings. Unknown keys and vendor grants on a non-Marketplace package return 422. The catalog returns localized `key`, `audience`, `label`, and `description` entries. The admin tenant subscription response includes `feature_access` with `mode: "enforce"`, the source (`legacy` or `plan`) and each key's `granted`, `available` and `reason` for the store default. Package responses include `feature_keys`. Quotes include `base_feature_keys`, `feature_keys`, `gained_feature_keys` and `removed_feature_keys`.
+Package creation accepts optional `feature_keys`, a list of distinct registered strings. Unknown keys and vendor grants on a non-Marketplace package return 422. Package responses include `feature_keys` and effective `feature_details` entries containing `key`, `audience`, and the localized `label` and `description`. The `is_acquirable` boolean reflects eligibility in the current deployment. The admin tenant subscription response includes `feature_access` with `mode: "enforce"`, the source (`legacy` or `plan`) and each key's `granted`, `available` and `reason` for the store default. Quotes include `base_feature_keys`, `feature_keys`, `gained_feature_keys` and `removed_feature_keys`.
+
+Unavailable offer responses use HTTP 422 with `errors.code` set to `offer_unavailable` and a localized `errors.plan_id` message. Admin applications return `requested_offer: {plan_id}` alongside the existing `plan_id`, which identifies the approved offer after provisioning. A null value for `requested_offer.plan_id` means that the applicant chose no offer. A null `requested_offer` means the original selection is unknown.
 
 ## Data and live activation
 

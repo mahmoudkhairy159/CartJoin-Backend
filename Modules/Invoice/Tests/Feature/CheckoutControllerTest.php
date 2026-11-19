@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Modules\Invoice\Tests\Feature;
 
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Modules\Cart\App\Contracts\ShippingEstimatorInterface;
 use Modules\Cart\App\Models\Cart;
 use Modules\Cart\App\Models\CartItem;
 use Modules\Cart\App\Models\GuestShoppingSession;
@@ -16,6 +17,7 @@ use Modules\Invoice\App\Models\Invoice;
 use Modules\Product\App\Enums\ProductStatus;
 use Modules\Product\App\Models\Product;
 use Modules\Product\App\Models\ProductVariant;
+use Modules\Subscription\App\Contracts\EntitlementServiceInterface;
 use Modules\Tenant\App\Models\Tenant;
 use Modules\User\App\Models\User;
 use Tests\TestCase;
@@ -39,7 +41,7 @@ class CheckoutControllerTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
-        $this->mock(\Modules\Cart\App\Contracts\ShippingEstimatorInterface::class)
+        $this->mock(ShippingEstimatorInterface::class)
             ->shouldReceive('estimate')->andReturn([['id' => 1, 'cost' => '0.00']]);
 
         // Checkout reads the tenant from TenantContextInterface, which only
@@ -104,10 +106,12 @@ class CheckoutControllerTest extends TestCase
     // data = {invoice, payment}
     // -----------------------------------------------------------------
 
-    public function test_checkout_returns_201_with_invoice_and_payment_then_200_on_replay(): void
+    public function test_checkout_returns_201_then_replays_after_cart_expires_and_new_purchases_pause(): void
     {
-        $this->seedCart();
+        $cart = $this->seedCart();
         $this->bindInventoryMock();
+        $entitlements = $this->mock(EntitlementServiceInterface::class);
+        $entitlements->shouldReceive('canStartSales')->with((int) $this->tenant->id)->once()->andReturnTrue();
 
         $initiator = $this->createMock(PaymentInitiatorInterface::class);
         $initiator->expects($this->once())
@@ -140,6 +144,8 @@ class CheckoutControllerTest extends TestCase
         $invoiceId = (int) $first->json('data.invoice.id');
         $this->assertDatabaseHas('invoices', ['id' => $invoiceId, 'idempotency_key' => 'idem-ctl-201-then-200']);
 
+        $cart->refresh()->forceFill(['expires_at' => now()->subDay()])->save();
+
         // Same key → replay: 200, same invoice, gateway NOT called again.
         $replay = $this->actingAs($this->user, 'user-api')
             ->postJson('/api/user/v1/checkout', $this->checkoutPayload(['payment_method' => 'cod']), $headers);
@@ -148,6 +154,23 @@ class CheckoutControllerTest extends TestCase
         $replay->assertJsonPath('statusCode', 200);
         $replay->assertJsonPath('data.invoice.id', $invoiceId);
         $this->assertSame(1, Invoice::where('idempotency_key', 'idem-ctl-201-then-200')->count());
+    }
+
+    public function test_paused_store_returns_a_machine_readable_denial_for_a_new_checkout(): void
+    {
+        $this->seedCart();
+        $this->mock(EntitlementServiceInterface::class)
+            ->shouldReceive('canStartSales')->with((int) $this->tenant->id)->once()->andReturnFalse();
+
+        $this->actingAs($this->user, 'user-api')
+            ->postJson('/api/user/v1/checkout', $this->checkoutPayload(), [
+                'X-Tenant-ID' => $this->tenant->id,
+                'Idempotency-Key' => 'paused-new-checkout',
+            ])
+            ->assertUnprocessable()
+            ->assertJsonPath('errors.code', 'new_purchases_unavailable');
+
+        $this->assertDatabaseMissing('invoices', ['idempotency_key' => 'paused-new-checkout']);
     }
 
     public function test_checkout_returns_503_when_payment_port_is_unbound(): void

@@ -22,6 +22,7 @@ use Modules\Product\App\Repositories\ProductReviewRepository;
 use Modules\Product\App\Services\ProductActivationQuota;
 use Modules\Settings\App\Contracts\FeaturePolicyServiceInterface;
 use Modules\Settings\App\Exceptions\FeatureUnavailableException;
+use Modules\Subscription\App\Contracts\BillingNoticeServiceInterface;
 
 /**
  * Reads the imported spreadsheet and upserts products per row.
@@ -50,6 +51,7 @@ class ProductImportSheet implements ToCollection, WithChunkReading, WithHeadingR
         $repository = app(ProductImportRepository::class);
         $reviews = app(ProductReviewServiceInterface::class);
         $featurePolicies = app(FeaturePolicyServiceInterface::class);
+        $productsAdded = false;
         foreach ($rows as $row) {
             $this->rowNumber++;
             $errors = [];
@@ -68,7 +70,7 @@ class ProductImportSheet implements ToCollection, WithChunkReading, WithHeadingR
                     }
                     $existing = $repository->product($this->tenantId, $sku);
                     if ($existing && ! $this->override) {
-                        return [];
+                        return [[], false];
                     }
                     $requested = $this->enumValue(ProductStatus::class, $row->get('status'), $existing?->status ?? ProductStatus::DRAFT);
                     if (! in_array($row->get('is_featured'), [null, '', 0, 1, '0', '1', false, true], true)) {
@@ -105,13 +107,14 @@ class ProductImportSheet implements ToCollection, WithChunkReading, WithHeadingR
                         $write();
                     }
 
-                    return $held ? ['status' => [__('product::app.review.errors.import_held')]] : [];
+                    return [$held ? ['status' => [__('product::app.review.errors.import_held')]] : [], $existing === null];
                 };
-                $errors = DB::transaction(function () use ($reviews, $context, $process) {
+                [$errors, $created] = DB::transaction(function () use ($reviews, $context, $process) {
                     app(ProductReviewRepository::class)->lockOwner($this->tenantId);
 
                     return $reviews->withImportContext($context, $process);
                 });
+                $productsAdded = $productsAdded || $created;
             } catch (FeatureUnavailableException $error) {
                 throw $error;
             } catch (ValidationException $error) {
@@ -128,6 +131,10 @@ class ProductImportSheet implements ToCollection, WithChunkReading, WithHeadingR
             if ($this->importId !== null) {
                 $repository->row($repository->job($this->importId, $this->tenantId), $this->rowNumber, $errors);
             }
+        }
+
+        if ($productsAdded && app()->bound(BillingNoticeServiceInterface::class)) {
+            app(BillingNoticeServiceInterface::class)->queueQuotaWarnings($this->tenantId, 'products');
         }
     }
 

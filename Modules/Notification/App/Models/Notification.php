@@ -21,6 +21,8 @@ class Notification extends Model
 {
     use Filterable, HasFactory, Prunable, Translatable;
 
+    public const PRIVATE_BILLING_TYPE = 'subscription_update';
+
     private const AUTO_DELETE_ENABLED_KEY = 'auto_delete_notifications';
 
     private const AUTO_DELETE_DAYS_KEY = 'auto_delete_notifications_days';

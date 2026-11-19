@@ -15,6 +15,7 @@ final class BillingInvoiceResource extends JsonResource
             'currency_code' => $this->currency_code, 'subtotal' => $this->subtotal, 'tax_total' => $this->tax_total, 'total' => $this->total,
             'status' => $this->status->value, 'status_label' => $this->status->label(), 'is_test' => $this->is_test,
             'period_starts_at' => $this->period_starts_at->toIso8601String(), 'period_ends_at' => $this->period_ends_at->toIso8601String(),
+            'period_starts_on_settlement' => (bool) ($this->request_snapshot['period_starts_on_settlement'] ?? false),
             'paid_at' => $this->paid_at?->toIso8601String(), 'due_at' => $this->due_at->toIso8601String(), 'payment_reference' => $this->payment_reference, 'failure_code' => $this->failure_code];
     }
 }

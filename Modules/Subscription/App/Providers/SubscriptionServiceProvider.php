@@ -8,17 +8,21 @@ use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Support\ServiceProvider;
 use Modules\Subscription\App\Console\ProcessSubscriptionCyclesCommand;
 use Modules\Subscription\App\Contracts\BillingNoticeServiceInterface;
+use Modules\Subscription\App\Contracts\BillingNoticeSettingsServiceInterface;
 use Modules\Subscription\App\Contracts\BillingPaymentAdapterInterface;
 use Modules\Subscription\App\Contracts\EntitlementServiceInterface;
 use Modules\Subscription\App\Contracts\MerchantOnboardingServiceInterface;
 use Modules\Subscription\App\Contracts\SubscriptionServiceInterface;
 use Modules\Subscription\App\Models\SubscriptionAuditEntry;
+use Modules\Subscription\App\Observers\BillingNoticeRecipientObserver;
 use Modules\Subscription\App\Observers\SubscriptionAuditObserver;
 use Modules\Subscription\App\Services\BillingNoticeService;
+use Modules\Subscription\App\Services\BillingNoticeSettingsService;
 use Modules\Subscription\App\Services\EntitlementService;
 use Modules\Subscription\App\Services\MerchantOnboardingService;
 use Modules\Subscription\App\Services\SubscriptionService;
 use Modules\Subscription\App\Services\TestBillingPaymentAdapter;
+use Modules\TenantAdmin\App\Models\TenantAdmin;
 
 final class SubscriptionServiceProvider extends ServiceProvider
 {
@@ -26,6 +30,7 @@ final class SubscriptionServiceProvider extends ServiceProvider
     {
         $this->app->bind(SubscriptionServiceInterface::class, SubscriptionService::class);
         $this->app->bind(BillingNoticeServiceInterface::class, BillingNoticeService::class);
+        $this->app->bind(BillingNoticeSettingsServiceInterface::class, BillingNoticeSettingsService::class);
         $this->app->bind(EntitlementServiceInterface::class, EntitlementService::class);
         $this->app->bind(BillingPaymentAdapterInterface::class, TestBillingPaymentAdapter::class);
         $this->app->bind(MerchantOnboardingServiceInterface::class, MerchantOnboardingService::class);
@@ -37,6 +42,7 @@ final class SubscriptionServiceProvider extends ServiceProvider
     public function boot(): void
     {
         SubscriptionAuditEntry::observe(SubscriptionAuditObserver::class);
+        TenantAdmin::observe(BillingNoticeRecipientObserver::class);
         $this->loadMigrationsFrom(module_path('Subscription', 'Database/migrations'));
         $this->loadTranslationsFrom(module_path('Subscription', 'lang'), 'subscription');
         foreach (['admin-api', 'tenant-api', 'platform-api'] as $surface) {

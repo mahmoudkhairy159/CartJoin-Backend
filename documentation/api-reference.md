@@ -3611,6 +3611,7 @@ GET    /storefront/home  ?locale=&currency_id=
 GET    /storefront/products  ?search=&categoryId=&brandId=&vendorId=&minPrice=&maxPrice=&inStock=&sort=&per_page=&locale=&currency_id=
 GET    /storefront/products/{slug}  ?locale=&currency_id=
 GET    /storefront/settings
+GET    /storefront/purchase-availability
 ```
 
 > PUBLIC guest-accessible storefront BFF — no token needed. The tenant is resolved via
@@ -3625,6 +3626,12 @@ GET    /storefront/settings
 > consent) — never tenant_id or maintenance internals. locale via Accept-Language header or
 > ?locale (default en) and currency_id (default 1) shape translations/prices.
 > Tenant-scoped storefront data; cross-tenant access returns 404, never 403.
+
+`purchase-availability` returns `data: {new_purchases_available: boolean}` with
+`Cache-Control: private, no-store`. A paused store rejects new cart additions,
+quantity increases, and new checkout requests with HTTP 422 and
+`errors.code = new_purchases_unavailable`. Exact checkout replays and existing
+purchase servicing retain their own authorization.
 
 ### Product / Related & Recommendations
 
@@ -4606,8 +4613,8 @@ Platform requests use `/api/platform/v1`. The plans, merchant application and cu
 
 | Method | Resource | Request and response |
 | --- | --- | --- |
-| GET | `plans` | Published plans and pricing for comparison |
-| POST | `merchant-applications` | Submit business and owner names, phone, requested commerce mode and a UUID idempotency key. Email and plan ID are optional. Keep the returned reference. |
+| GET | `plans` | Eligible published offer versions, including exact amount, cadence, limits, `package_key` and localized `feature_details`. Send `Accept-Language: en` or `ar`. |
+| POST | `merchant-applications` | Submit business and owner names, phone, requested commerce mode and a UUID idempotency key. Email and plan ID are optional. An identical retry returns the original reference. An unavailable offer on a new request returns 422 with `errors.code = offer_unavailable`. |
 | POST | `merchant-applications/status` | Supply the receipt reference and the application phone. Success returns only the status. An unknown pair returns 404. |
 | POST | `customer/login` | Supply `identity` and `password`. Success returns a bearer token, expiry in minutes and display name. |
 | GET | `customer/session` | Supply the bearer token to retrieve the signed-in customer's name. |

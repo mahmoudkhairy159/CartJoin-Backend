@@ -5,12 +5,12 @@ declare(strict_types=1);
 namespace Modules\Product\App\Services;
 
 use Illuminate\Support\Facades\DB;
-use Illuminate\Validation\ValidationException;
 use Modules\Product\App\Contracts\VendorPublicationRequirementsInterface;
 use Modules\Product\App\Enums\ProductStatus;
 use Modules\Product\App\Models\Product;
 use Modules\Settings\App\Contracts\PlatformSettingServiceInterface;
 use Modules\Subscription\App\Contracts\EntitlementServiceInterface;
+use Modules\Subscription\App\Exceptions\SubscriptionRuleViolation;
 use Modules\Tenant\App\Contracts\CommercePolicyInterface;
 use Modules\Tenant\App\Enums\CommerceMode;
 
@@ -22,7 +22,7 @@ final class ProductActivationQuota
     {
         if ($product->status === ProductStatus::ACTIVE && ($forceReadiness || ! $product->exists || $product->isDirty(['status', 'published_at', 'tenant_id', 'vendor_id']))
             && ! app(EntitlementServiceInterface::class)->canStartSales((int) $product->tenant_id)) {
-            throw ValidationException::withMessages(['status' => __('subscription::app.sales-restricted')]);
+            throw new SubscriptionRuleViolation('service_restricted', 'status', __('subscription::app.sales-restricted'));
         }
         if ($product->vendor_id !== null && ($forceReadiness || ! $product->exists || $product->isDirty(['vendor_id', 'tenant_id']) || ($product->status === ProductStatus::ACTIVE && $product->isDirty(['status', 'published_at'])))) {
             $policy = app(CommercePolicyInterface::class);
@@ -30,7 +30,7 @@ final class ProductActivationQuota
             $entitlements = app(EntitlementServiceInterface::class);
             if ($mode === CommerceMode::STORE || ! $entitlements->marketplaceAllowed((int) $product->tenant_id) || ! $entitlements->canStartSales((int) $product->tenant_id)
                 || ($product->status === ProductStatus::ACTIVE && ! $policy->canSellVendor((int) $product->tenant_id, (int) $product->vendor_id))) {
-                throw ValidationException::withMessages(['vendor_id' => __('tenant::app.commerce.marketplace-required')]);
+                throw new SubscriptionRuleViolation('marketplace_required', 'vendor_id', __('tenant::app.commerce.marketplace-required'));
             }
             if ($product->status === ProductStatus::ACTIVE) {
                 app(VendorPublicationRequirementsInterface::class)->assertEligible($product);
@@ -59,9 +59,8 @@ final class ProductActivationQuota
             ->count();
 
         if ($active >= $limit) {
-            throw ValidationException::withMessages([
-                'status' => __('product::app.products.active-limit-reached', ['limit' => $limit]),
-            ]);
+            throw new SubscriptionRuleViolation('platform_capacity_exceeded', 'status',
+                __('product::app.products.active-limit-reached', ['limit' => $limit]));
         }
     }
 }

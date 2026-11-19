@@ -101,6 +101,9 @@ class NotificationService implements NotificationServiceInterface
      */
     public function updateNotification(int $id, array $attributes, array $translations = [], array $with = []): ?Notification
     {
+        if ($this->repository->isPrivateBillingNotice($id)) {
+            return null;
+        }
         $updated = DB::transaction(function () use ($id, $attributes, $translations) {
             if (! empty($attributes) && ! $this->repository->updateOne($attributes, $id)) {
                 return false;
@@ -118,7 +121,7 @@ class NotificationService implements NotificationServiceInterface
 
     public function deleteNotification(int $id): bool
     {
-        return (bool) $this->repository->deleteOne($id);
+        return ! $this->repository->isPrivateBillingNotice($id) && (bool) $this->repository->deleteOne($id);
     }
 
     /**
@@ -143,6 +146,21 @@ class NotificationService implements NotificationServiceInterface
     public function getStatistics(): array
     {
         return $this->repository->statistics();
+    }
+
+    public function storeBillingInbox(int $tenantId, int $recipientId, array $translations, string $locale): void
+    {
+        $this->repository->create([
+            'tenant_id' => $tenantId,
+            'user_id' => $recipientId,
+            'user_type' => TenantAdmin::class,
+            'channel' => 'database',
+            'status' => 'sent',
+            'type' => Notification::PRIVATE_BILLING_TYPE,
+            'data' => ['type' => Notification::PRIVATE_BILLING_TYPE, 'url' => '/subscription'],
+            'translations' => $translations,
+            'preferred_locale' => $locale,
+        ]);
     }
 
     /**

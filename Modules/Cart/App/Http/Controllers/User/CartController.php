@@ -25,6 +25,7 @@ use Modules\Cart\App\Models\Cart;
 use Modules\Cart\App\Models\CartItem;
 use Modules\Cart\App\resources\User\Cart\CartItemResource;
 use Modules\Cart\App\resources\User\Cart\CartResource;
+use Modules\Subscription\App\Exceptions\NewPurchasesUnavailableException;
 
 class CartController extends Controller
 {
@@ -94,7 +95,11 @@ class CartController extends Controller
     public function repeatOrder(Request $request, int $orderId): JsonResponse
     {
         abort_if($this->resolveTenantId($request) === null, 404);
-        $cart = $this->cartService->repeatOrder($this->resolveCart($request), $orderId);
+        try {
+            $cart = $this->cartService->repeatOrder($this->resolveCart($request), $orderId);
+        } catch (NewPurchasesUnavailableException $e) {
+            return $this->newPurchasesUnavailable($e);
+        }
 
         return $this->successResponse(new CartResource($cart));
     }
@@ -154,6 +159,8 @@ class CartController extends Controller
             return $this->successResponse($payload, $message, $statusCode);
         } catch (CartItemNotFoundException $e) {
             return $this->errorResponse([], __('cart::app.cart-item.not-found'), 404);
+        } catch (NewPurchasesUnavailableException $e) {
+            return $this->newPurchasesUnavailable($e);
         } catch (Exception $e) {
             return $this->errorResponse([$e->getMessage()], __('basemodule::app.something-went-wrong'), 422);
         }
@@ -199,9 +206,16 @@ class CartController extends Controller
             return $this->successResponse($payload, $message);
         } catch (CartItemNotFoundException $e) {
             return $this->errorResponse([], __('cart::app.cart-item.not-found'), 404);
+        } catch (NewPurchasesUnavailableException $e) {
+            return $this->newPurchasesUnavailable($e);
         } catch (Exception $e) {
             return $this->errorResponse([$e->getMessage()], __('basemodule::app.something-went-wrong'), 422);
         }
+    }
+
+    private function newPurchasesUnavailable(NewPurchasesUnavailableException $error): JsonResponse
+    {
+        return $this->errorResponse(['code' => NewPurchasesUnavailableException::REASON], $error->getMessage(), 422);
     }
 
     /**

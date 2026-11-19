@@ -8,6 +8,7 @@ use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\DB;
 use Modules\Subscription\App\Enums\BillingCycle;
 use Modules\Subscription\App\Models\SubscriptionPlan;
+use Modules\Subscription\App\Support\PackageFeatureCatalog;
 
 final class SubscriptionPlanSeeder extends Seeder
 {
@@ -53,9 +54,11 @@ final class SubscriptionPlanSeeder extends Seeder
 
     private function seedOffer(string $slug, BillingCycle $cycle, string $price, array $tier): void
     {
-        // Any version, including a draft or retired offer, reserves this slug.
-        SubscriptionPlan::query()->lockForUpdate()->firstOrCreate(['slug' => $slug], [
-            'version' => 1,
+        $versions = SubscriptionPlan::query()->where('slug', $slug)->lockForUpdate()->get(['version', 'is_test']);
+
+        // Draft and retired commercial versions preserve the operator's publication choices.
+        SubscriptionPlan::query()->firstOrCreate(['slug' => $slug, 'is_test' => false], [
+            'version' => (int) $versions->max('version') + 1,
             'billing_cycle' => $cycle,
             'currency_code' => 'EGP',
             'price' => $price,
@@ -63,7 +66,8 @@ final class SubscriptionPlanSeeder extends Seeder
             'grace_days' => 7,
             'is_published' => true,
             'is_active' => true,
-            'is_test' => false,
+            'feature_keys' => PackageFeatureCatalog::legacyKeys($tier['marketplace_enabled']),
+            'feature_catalog_version' => PackageFeatureCatalog::VERSION,
             ...$tier,
         ]);
     }

@@ -6,6 +6,7 @@ namespace Modules\Subscription\App\Services;
 
 use App\Contracts\Tenancy\TenantContextInterface;
 use App\Support\PhoneNormalizer;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
@@ -13,10 +14,12 @@ use Modules\Settings\App\Contracts\TenantSettingServiceInterface;
 use Modules\Subscription\App\Contracts\MerchantOnboardingServiceInterface;
 use Modules\Subscription\App\Contracts\SubscriptionServiceInterface;
 use Modules\Subscription\App\Enums\ApplicationStatus;
+use Modules\Subscription\App\Exceptions\OfferUnavailableException;
 use Modules\Subscription\App\Models\MerchantApplication;
 use Modules\Subscription\App\Repositories\MerchantApplicationRepository;
 use Modules\Subscription\App\Repositories\SubscriptionRepository;
 use Modules\Tenant\App\Contracts\TenantServiceInterface;
+use Modules\Tenant\App\Enums\CommerceMode;
 use Modules\TenantAdmin\App\Contracts\TenantAdminServiceInterface;
 use Modules\TenantAdmin\App\Contracts\TenantRoleServiceInterface;
 
@@ -29,30 +32,58 @@ final readonly class MerchantOnboardingService implements MerchantOnboardingServ
     {
         $phone = PhoneNormalizer::normalizePhone($data['phone']);
         if ($phone === null) {
-            throw ValidationException::withMessages(['phone' => 'A supported phone number is required.']);
+            throw ValidationException::withMessages(['phone' => __('subscription::billing.supported_phone_required')]);
         }
         $data['phone'] = $phone;
-        if (! empty($data['plan_id'])) {
-            $plan = $this->subscriptions->plan((int) $data['plan_id'], true);
-            if ((int) $data['requested_mode'] === 2 && ! $plan->marketplace_enabled) {
-                throw ValidationException::withMessages(['plan_id' => 'This package does not enable Marketplace mode.']);
+        $data['plan_id'] = isset($data['plan_id']) ? (int) $data['plan_id'] : null;
+
+        try {
+            return DB::transaction(function () use ($data): MerchantApplication {
+                $existing = $this->repository->byKey($data['idempotency_key']);
+                if ($existing !== null) {
+                    return $this->replayApplication($existing, $data);
+                }
+                if ($data['plan_id'] !== null) {
+                    $this->assertApplicationOffer($data['plan_id'], (int) $data['requested_mode']);
+                }
+
+                return $this->repository->createApplication([
+                    ...$data,
+                    'requested_offer' => ['plan_id' => $data['plan_id']],
+                    'reference' => (string) Str::uuid(),
+                    'status' => ApplicationStatus::SUBMITTED->value,
+                ]);
+            }, 3);
+        } catch (OfferUnavailableException|UniqueConstraintViolationException $error) {
+            // A concurrent submission may commit while this request is checking the offer or inserting.
+            $existing = $this->repository->byKey($data['idempotency_key']);
+            if ($existing === null) {
+                throw $error;
+            }
+
+            return $this->replayApplication($existing, $data);
+        }
+    }
+
+    private function replayApplication(MerchantApplication $application, array $data): MerchantApplication
+    {
+        $requestedOffer = $application->requestedOffer() ?? ['plan_id' => $application->plan_id];
+        $original = $requestedOffer + $application->only(['business_name', 'owner_name', 'phone', 'email', 'requested_mode']);
+        foreach ($original as $field => $value) {
+            if ((string) $value !== (string) ($data[$field] ?? '')) {
+                throw ValidationException::withMessages(['idempotency_key' => __('subscription::billing.application_key_reused')]);
             }
         }
 
-        return DB::transaction(function () use ($data): MerchantApplication {
-            $existing = $this->repository->byKey($data['idempotency_key']);
-            if ($existing !== null) {
-                foreach (['business_name', 'owner_name', 'phone', 'email', 'requested_mode', 'plan_id'] as $field) {
-                    if ((string) $existing->getAttribute($field) !== (string) ($data[$field] ?? '')) {
-                        throw ValidationException::withMessages(['idempotency_key' => 'This request key was used with different application details.']);
-                    }
-                }
+        return $application;
+    }
 
-                return $existing;
-            }
-
-            return $this->repository->createApplication([...$data, 'reference' => (string) Str::uuid(), 'status' => ApplicationStatus::SUBMITTED->value]);
-        });
+    private function assertApplicationOffer(int $planId, int $mode): void
+    {
+        $plan = $this->subscriptions->planForAcquisition($planId);
+        if ($mode === CommerceMode::MARKETPLACE->value && ! $plan->marketplace_enabled) {
+            throw new OfferUnavailableException(__('subscription::billing.marketplace_offer_required'));
+        }
     }
 
     public function lookupStatus(string $reference, string $phone): int
@@ -79,10 +110,8 @@ final readonly class MerchantOnboardingService implements MerchantOnboardingServ
             if ($application->status === ApplicationStatus::REJECTED) {
                 throw ValidationException::withMessages(['application' => 'A rejected application needs a fresh review application.']);
             }
-            $plan = $this->subscriptions->plan($planId, true);
-            if ($application->requested_mode === 2 && ! $plan->marketplace_enabled) {
-                throw ValidationException::withMessages(['plan_id' => 'Marketplace requires an eligible package.']);
-            }
+            $requestedOffer = $application->requestedOffer();
+            $this->assertApplicationOffer($planId, $application->requested_mode);
             // Public submission never provisions or grants access. Only an
             // authorized reviewer reaches this atomic, recoverable transaction.
             $code = 'cj-'.strtolower(Str::random(12));
@@ -93,10 +122,15 @@ final readonly class MerchantOnboardingService implements MerchantOnboardingServ
             $this->admins->createOne(['tenant_id' => $tenant->id, 'role_id' => $role->id, 'name' => $application->owner_name, 'phone' => $application->phone,
                 'email' => $application->email, 'password' => Str::random(64), 'is_active' => 1, 'blocked' => 0, 'is_owner' => 1]);
             $this->billing->enroll((int) $tenant->id, $planId);
-            app(TenantSettingServiceInterface::class)->update((int) $tenant->id, ['vendor_marketplace_enabled' => $application->requested_mode === 2]);
-            $application->update(['status' => ApplicationStatus::PROVISIONED->value, 'tenant_id' => $tenant->id, 'plan_id' => $planId,
+            app(TenantSettingServiceInterface::class)->update((int) $tenant->id, ['vendor_marketplace_enabled' => $application->requested_mode === CommerceMode::MARKETPLACE->value]);
+            $application->update(['status' => ApplicationStatus::PROVISIONED->value, 'tenant_id' => $tenant->id, 'plan_id' => $planId, 'requested_offer' => $requestedOffer,
                 'reviewer_id' => $reviewerId, 'review_notes' => $notes, 'reviewed_at' => now()]);
-            $this->subscriptions->audit((int) $tenant->id, 'merchant_provisioned', ['application_reference' => $application->reference, 'reviewer_id' => $reviewerId]);
+            $this->subscriptions->audit((int) $tenant->id, 'merchant_provisioned', [
+                'application_reference' => $application->reference,
+                'reviewer_id' => $reviewerId,
+                'requested_offer' => $requestedOffer,
+                'approved_plan_id' => $planId,
+            ]);
 
             return $application;
         }));

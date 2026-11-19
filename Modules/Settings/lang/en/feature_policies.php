@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 return [
     'manage' => 'Manage feature policies',
+    'action_unavailable' => 'This action is currently unavailable in this store.',
     'reasons' => [
         'not_included' => 'This feature is unavailable on the current package.',
         'service_restricted' => 'The subscription currently restricts this feature.',

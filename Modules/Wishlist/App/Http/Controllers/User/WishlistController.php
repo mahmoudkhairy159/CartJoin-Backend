@@ -12,6 +12,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Modules\Settings\App\Exceptions\FeatureUnavailableException;
+use Modules\Subscription\App\Exceptions\NewPurchasesUnavailableException;
 use Modules\Wishlist\App\Contracts\WishlistServiceInterface;
 use Modules\Wishlist\App\Exceptions\WishlistItemNotFoundException;
 use Modules\Wishlist\App\Http\Requests\User\Wishlist\StoreWishlistItemRequest;
@@ -149,6 +150,8 @@ class WishlistController extends Controller
         } catch (WishlistItemNotFoundException $e) {
             // not-found → 404 (typed check, locale-independent)
             return $this->errorResponse([], $e->getMessage(), 404);
+        } catch (NewPurchasesUnavailableException $e) {
+            return $this->errorResponse(['code' => NewPurchasesUnavailableException::REASON], $e->getMessage(), 422);
         } catch (Exception $e) {
             // unavailable / cart failure → 422
             return $this->errorResponse([$e->getMessage()], $e->getMessage(), 422);

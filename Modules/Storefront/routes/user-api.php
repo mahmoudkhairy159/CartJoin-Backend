@@ -31,5 +31,6 @@ Route::prefix('v1')->name('user-api.')->group(function () {
         Route::get('/products', [StorefrontController::class, 'products'])->name('products.index');
         Route::get('/products/{slug}', [StorefrontController::class, 'productDetail'])->name('products.show');
         Route::get('/settings', [StorefrontController::class, 'publicSettings'])->name('settings.public');
+        Route::get('/purchase-availability', [StorefrontController::class, 'purchaseAvailability'])->name('purchase-availability');
     });
 });

@@ -55,6 +55,8 @@ The subscription package, service status and applicable Marketplace requirements
 
 Enforcement covers tenant catalog import and spreadsheet export, review replies and product answers, new coupons, flash sales and outbound webhook subscriptions. Vendor policies cover review replies and product answers. Customer policies cover wishlist additions, stock-alert subscriptions, new review submissions, review votes and product questions. A queued catalog import checks current policy before processing and before writing rows. Imported rows and result reports remain available. Customers can view and remove existing wishlist items and stock alerts, and edit or remove reviews within the existing rules. Existing coupon use, webhook delivery and recovery, orders, invoices, payments, fulfillment, returns and refunds continue through their existing APIs.
 
+New activations, re-enabling, and material expansion of campaigns and webhooks require the current feature grant. Existing authorized schedules, delivery, and recovery remain available, along with disabling an existing rule. Billing pauses retain catalog export when the plan, permission and tenant policy allow it.
+
 ### Tenant API
 
 All routes below use `auth:tenant-api` and `tenantPermission:feature-policies.manage`. The tenant comes from the authenticated context.
@@ -75,6 +77,7 @@ Foreign subject IDs return 404. Feature denials on authorized action endpoints r
 |---|---|
 | GET `/api/vendor/v1/feature-access` | Authenticated vendor staff, approved active workspace and the role's reply permission. Returns `vendor.reviews.respond` and `vendor.questions.answer`. |
 | GET `/api/user/v1/feature-access` | Authenticated customer in the resolved storefront. Returns `customer.wishlist.add`, `customer.stock-watch.subscribe`, `customer.reviews.create`, `customer.reviews.vote` and `customer.questions.ask`. |
+| GET `/api/tenant/v1/feature-access` | Authenticated staff in their own tenant. Returns `actions` with key, availability and reason and relevant `quotas` with used, limit and remaining. Existing action permissions determine which rows are returned. |
 
 The standard response envelope contains `data.tenant_id` and `data.features[]` with `key`, `available` and `reason`. The routes use the vendor workspace or storefront resolver and current actor identity. Responses use `Cache-Control: private, no-store`. Package or tenant settings, other actors' decisions and individual overrides are confined to their management surfaces.
 

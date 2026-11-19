@@ -15,6 +15,7 @@ use Modules\BaseModule\App\Repositories\CustomBaseRepository;
 use Modules\BaseModule\App\Services\BaseService;
 use Modules\Coupon\App\Contracts\CouponServiceInterface;
 use Modules\Coupon\App\Exports\CouponsExport;
+use Modules\Coupon\App\Models\Coupon;
 use Modules\Coupon\App\Repositories\CouponRedemptionRepository;
 use Modules\Coupon\App\Repositories\CouponRepository;
 use Modules\Settings\App\Contracts\FeaturePolicyServiceInterface;
@@ -43,8 +44,6 @@ class CouponService extends BaseService implements CouponServiceInterface
     public function createOne(array $data): Model
     {
         $data = $this->normalizeCode($data);
-        $tenantId = null;
-
         if (! $this->currentGuardIsAdmin()) {
             // Tenant surface: strip any client-supplied tenant_id and stamp
             // from the authenticated guard.
@@ -58,14 +57,13 @@ class CouponService extends BaseService implements CouponServiceInterface
             $data['tenant_id'] = $tenantId;
         }
 
-        $this->assertCodeIsAvailable((int) $data['tenant_id'], (string) $data['code']);
+        $tenantId = (int) $data['tenant_id'];
+        $this->assertCodeIsAvailable($tenantId, (string) $data['code']);
 
         [$data, $productIds, $categoryIds] = $this->extractRestrictions($data);
 
         return DB::transaction(function () use ($data, $productIds, $categoryIds, $tenantId) {
-            if ($tenantId !== null) {
-                app(FeaturePolicyServiceInterface::class)->assertAvailable($tenantId, 'tenant.coupons.create');
-            }
+            app(FeaturePolicyServiceInterface::class)->assertAvailable($tenantId, 'tenant.coupons.create');
 
             $coupon = parent::createOne($data);
 
@@ -94,7 +92,15 @@ class CouponService extends BaseService implements CouponServiceInterface
 
         [$data, $productIds, $categoryIds] = $this->extractRestrictions($data);
 
-        return DB::transaction(function () use ($data, $id, $productIds, $categoryIds, $tenantId) {
+        return DB::transaction(function () use ($data, $id, $productIds, $categoryIds, $tenantId, $coupon) {
+            $originalTenantId = (int) $coupon->tenant_id;
+            DB::table('tenants')->whereIn('id', [$originalTenantId, $tenantId])->orderBy('id')->lockForUpdate()->get();
+            $locked = Coupon::withoutActiveScope()
+                ->where('tenant_id', $originalTenantId)->whereKey($id)->lockForUpdate()->firstOrFail();
+            if ($this->expandsActiveTerms($locked, $data, $productIds, $categoryIds)) {
+                app(FeaturePolicyServiceInterface::class)->assertAvailable($tenantId, 'tenant.coupons.create');
+            }
+
             $updated = parent::updateOne($data, $id);
 
             // Only touch the pivots when the caller actually sent them —
@@ -105,6 +111,46 @@ class CouponService extends BaseService implements CouponServiceInterface
 
             return $updated;
         });
+    }
+
+    private function expandsActiveTerms(Coupon $coupon, array $data, ?array $productIds, ?array $categoryIds): bool
+    {
+        if (! (bool) ($data['is_active'] ?? $coupon->is_active)) {
+            return false;
+        }
+        if (! (bool) $coupon->is_active) {
+            return true;
+        }
+
+        $terms = ['tenant_id', 'code', 'currency_id', 'type', 'value', 'min_order_amount',
+            'max_discount_amount', 'usage_limit_global', 'usage_limit_per_user', 'is_stackable',
+            'starts_at', 'ends_at', 'first_order_only'];
+        $candidate = clone $coupon;
+        $candidate->fill(array_intersect_key($data, array_flip($terms)));
+        if ($candidate->isDirty(['tenant_id', 'code', 'currency_id', 'type'])
+            || (! $coupon->is_stackable && $candidate->is_stackable)
+            || ($coupon->first_order_only && ! $candidate->first_order_only)
+            || ($coupon->starts_at !== null && ($candidate->starts_at === null || $candidate->starts_at->lt($coupon->starts_at)))
+            || ($coupon->ends_at !== null && ($candidate->ends_at === null || $candidate->ends_at->gt($coupon->ends_at)))
+            || bccomp((string) ($candidate->min_order_amount ?? '0'), (string) ($coupon->min_order_amount ?? '0'), 2) < 0
+        ) {
+            return true;
+        }
+        foreach (['value', 'max_discount_amount', 'usage_limit_global', 'usage_limit_per_user'] as $field) {
+            $before = $coupon->getAttribute($field);
+            $after = $candidate->getAttribute($field);
+            if ($before !== null && ($after === null || bccomp((string) $after, (string) $before, 2) > 0)) {
+                return true;
+            }
+        }
+
+        return ($productIds !== null && $this->expandsEligibility($productIds, $coupon->products()->allRelatedIds()->all()))
+            || ($categoryIds !== null && $this->expandsEligibility($categoryIds, $coupon->categories()->allRelatedIds()->all()));
+    }
+
+    private function expandsEligibility(array $selected, array $current): bool
+    {
+        return $current !== [] && ($selected === [] || array_diff($selected, $current) !== []);
     }
 
     /**

@@ -6,12 +6,12 @@ namespace Modules\Subscription\App\Services;
 
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Validation\ValidationException;
 use Modules\Subscription\App\Contracts\EntitlementServiceInterface;
-use Modules\Subscription\App\Enums\SubscriptionStatus;
+use Modules\Subscription\App\Exceptions\SubscriptionRuleViolation;
 use Modules\Subscription\App\Models\TenantSubscription;
 use Modules\Subscription\App\Repositories\SubscriptionRepository;
 use Modules\Subscription\App\Support\PackageFeatureCatalog;
+use Modules\Subscription\App\Support\SubscriptionAccess;
 
 final readonly class EntitlementService implements EntitlementServiceInterface
 {
@@ -24,11 +24,7 @@ final readonly class EntitlementService implements EntitlementServiceInterface
 
     public function canStartSales(int $tenantId): bool
     {
-        if (! $this->repository->tenantActive($tenantId)) {
-            return false;
-        }
-
-        return $this->serviceAvailable($this->repository->subscription($tenantId));
+        return $this->serviceState($tenantId)['new_sales_allowed'];
     }
 
     public function marketplaceAllowed(int $tenantId): bool
@@ -39,26 +35,32 @@ final readonly class EntitlementService implements EntitlementServiceInterface
     public function packageFeatureAccess(int $tenantId): array
     {
         $subscription = $this->repository->subscription($tenantId);
+        $service = SubscriptionAccess::describe($subscription, $this->repository->tenantActive($tenantId), now());
 
         return [
             'keys' => $subscription?->plan->effectiveFeatureKeys() ?? PackageFeatureCatalog::legacyKeys(true),
-            'service_available' => $this->repository->tenantActive($tenantId) && $this->serviceAvailable($subscription),
+            'service_available' => $service['new_sales_allowed'],
+            'service_state' => $service['state'],
             'marketplace_allowed' => $this->planAllowsMarketplace($subscription),
         ];
     }
 
-    private function serviceAvailable(?TenantSubscription $subscription): bool
+    public function serviceState(int $tenantId): array
     {
-        // Existing merchants retain legacy access until explicitly enrolled.
-        if ($subscription === null) {
-            return true;
+        return SubscriptionAccess::describe($this->repository->subscription($tenantId), $this->repository->tenantActive($tenantId), now());
+    }
+
+    public function quotaUsage(int $tenantId): array
+    {
+        $plan = $this->repository->subscription($tenantId)?->plan;
+        $quotas = [];
+        foreach ($this->repository->usage($tenantId) as $resource => $used) {
+            $value = $plan?->getAttribute('max_'.$resource);
+            $limit = $value === null ? null : (int) $value;
+            $quotas[$resource] = ['used' => $used, 'limit' => $limit, 'remaining' => $limit === null ? null : max(0, $limit - $used)];
         }
 
-        return match ($subscription->status) {
-            SubscriptionStatus::TRIALING, SubscriptionStatus::ACTIVE => $subscription->period_ends_at->isFuture(),
-            SubscriptionStatus::PAST_DUE => $subscription->grace_ends_at?->isFuture() ?? false,
-            default => false,
-        };
+        return $quotas;
     }
 
     private function planAllowsMarketplace(?TenantSubscription $subscription): bool
@@ -71,26 +73,27 @@ final readonly class EntitlementService implements EntitlementServiceInterface
         if (! in_array($resource, ['products', 'vendors', 'staff'], true) || $additional < 0) {
             throw new \InvalidArgumentException('Unknown quota.');
         }
-        // Grandfathered merchants have no plan quotas until explicit enrollment.
-        if ($this->repository->subscription($tenantId) === null) {
+        if ($additional === 0) {
             return;
         }
         DB::transaction(function () use ($tenantId, $resource, $additional): void {
             $this->repository->lockTenant($tenantId);
-            if (! $this->canStartSales($tenantId)) {
-                throw ValidationException::withMessages(['subscription' => __('subscription::app.sales-restricted')]);
+            $subscription = $this->repository->subscription($tenantId, true);
+            $service = SubscriptionAccess::describe($subscription, $this->repository->tenantActive($tenantId), now());
+            if (! $service['new_sales_allowed']) {
+                throw new SubscriptionRuleViolation('service_restricted', 'subscription', __('subscription::app.sales-restricted'));
             }
-            $subscription = $this->repository->subscription($tenantId);
+            // Legacy writes share the enrollment lock even though they have no plan limit yet.
             if ($subscription === null) {
                 return;
             }
-            if ($resource === 'vendors' && ! $this->marketplaceAllowed($tenantId)) {
-                throw ValidationException::withMessages(['subscription' => __('tenant::app.commerce.marketplace-required')]);
+            if ($resource === 'vendors' && ! $this->planAllowsMarketplace($subscription)) {
+                throw new SubscriptionRuleViolation('marketplace_required', 'subscription', __('tenant::app.commerce.marketplace-required'));
             }
             $limit = $subscription->plan->getAttribute('max_'.$resource);
-            if ($limit !== null && $this->repository->usage($tenantId)[$resource] + $additional > (int) $limit) {
-                throw ValidationException::withMessages(['max_'.$resource => __('subscription::app.quota-exceeded', ['resource' => $resource, 'limit' => $limit])]);
+            if ($limit !== null && $this->repository->resourceUsage($tenantId, $resource) + $additional > (int) $limit) {
+                throw new SubscriptionRuleViolation('capacity_exceeded', 'max_'.$resource, __('subscription::app.quota-exceeded', ['resource' => $resource, 'limit' => $limit]));
             }
-        });
+        }, 3);
     }
 }

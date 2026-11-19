@@ -34,6 +34,7 @@ use Modules\Pricing\App\DTOs\PriceContext;
 use Modules\Pricing\App\DTOs\PriceQuote;
 use Modules\Product\App\Models\ProductVariant;
 use Modules\Subscription\App\Contracts\EntitlementServiceInterface;
+use Modules\Subscription\App\Exceptions\NewPurchasesUnavailableException;
 use Modules\Tenant\App\Contracts\CommercePolicyInterface;
 
 class CartService extends BaseService implements CartContextInterface, CartServiceInterface
@@ -430,7 +431,6 @@ class CartService extends BaseService implements CartContextInterface, CartServi
 
     protected function performAddItem(Cart $cart, int $variantId, int $qty = 1): mixed
     {
-        $this->assertNewSalesAllowed((int) $cart->tenant_id);
         $qty = max(1, (int) $qty);
 
         // Tenant-match check (Principle I): variant must belong to the cart's tenant.
@@ -443,6 +443,8 @@ class CartService extends BaseService implements CartContextInterface, CartServi
         ) {
             throw new CartItemNotFoundException;
         }
+        $this->assertNewSalesAllowed((int) $cart->tenant_id);
+
         if ($variant->product->vendor_id !== null && ! app(CommercePolicyInterface::class)->canSellVendor((int) $cart->tenant_id, (int) $variant->product->vendor_id)) {
             throw new CartItemNotFoundException;
         }
@@ -845,7 +847,7 @@ class CartService extends BaseService implements CartContextInterface, CartServi
     private function assertNewSalesAllowed(int $tenantId): void
     {
         if (app()->bound(EntitlementServiceInterface::class) && ! app(EntitlementServiceInterface::class)->canStartSales($tenantId)) {
-            throw new \RuntimeException(__('subscription::app.checkout-unavailable'));
+            throw new NewPurchasesUnavailableException;
         }
     }
 }

@@ -6,9 +6,11 @@ namespace Modules\Subscription\App\Models;
 
 use Astrotomic\Translatable\Translatable;
 use EloquentFilter\Filterable;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Modules\Subscription\App\Enums\BillingCycle;
 use Modules\Subscription\App\Filters\SubscriptionPlanFilter;
+use Modules\Subscription\App\Support\BillingEnvironment;
 use Modules\Subscription\App\Support\PackageFeatureCatalog;
 
 final class SubscriptionPlan extends Model
@@ -20,6 +22,26 @@ final class SubscriptionPlan extends Model
     public $translatedAttributes = ['name', 'description'];
 
     protected $casts = ['billing_cycle' => BillingCycle::class, 'price' => 'decimal:2', 'marketplace_enabled' => 'boolean', 'feature_keys' => 'array', 'feature_catalog_version' => 'integer', 'is_published' => 'boolean', 'is_active' => 'boolean', 'is_test' => 'boolean'];
+
+    public function packageKey(): ?string
+    {
+        return match ($this->slug) {
+            'store-monthly', 'store-annual' => 'store',
+            'marketplace-monthly', 'marketplace-annual' => 'marketplace',
+            default => null,
+        };
+    }
+
+    public function isAcquirable(): bool
+    {
+        return $this->is_published && $this->is_active && (! $this->is_test || BillingEnvironment::testPaymentsAvailable());
+    }
+
+    public function scopeAcquirable(Builder $query): Builder
+    {
+        return $query->where('is_published', 1)->where('is_active', 1)
+            ->when(! BillingEnvironment::testPaymentsAvailable(), fn (Builder $offers) => $offers->where('is_test', 0));
+    }
 
     /** @return list<string> */
     public function effectiveFeatureKeys(): array

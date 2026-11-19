@@ -20,6 +20,18 @@ final class FeatureAccessController extends Controller
         private readonly TenantContextInterface $tenancy,
     ) {}
 
+    public function tenant(Request $request): JsonResponse
+    {
+        $tenantId = $this->tenancy->id();
+        $actor = $request->user('tenant-api');
+        if ($tenantId === null || $actor === null || (int) $actor->tenant_id !== $tenantId) {
+            return $this->notFound();
+        }
+
+        return $this->successResponse($this->policies->tenantAccess($tenantId, $actor->hasPermission(...)))
+            ->header('Cache-Control', 'private, no-store');
+    }
+
     public function vendor(Request $request): JsonResponse
     {
         $tenantId = $this->tenancy->id();

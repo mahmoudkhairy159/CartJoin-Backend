@@ -61,6 +61,14 @@ storefront.settings.manage
 
 ## API Endpoints
 
+`GET /api/user/v1/storefront/purchase-availability` returns
+`data: {new_purchases_available: boolean}` to guests and signed-in buyers. It uses
+the resolved store, returns 404 for an unresolved store and sends `Cache-Control:
+private, no-store`. The flag describes whether the store can start a new sale
+under its current service entitlement. Individual product, inventory and payment
+rules still apply. When the flag is false, buyers can continue browsing and
+servicing existing purchases.
+
 ```
 // Tenant admin
 GET|POST         /api/tenant/storefront/pages
