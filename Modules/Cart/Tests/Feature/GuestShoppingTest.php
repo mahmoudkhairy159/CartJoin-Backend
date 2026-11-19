@@ -4,19 +4,28 @@ declare(strict_types=1);
 
 namespace Modules\Cart\Tests\Feature;
 
+use App\Contracts\Tenancy\TenantContextInterface;
+use App\Enums\Tenancy\Origin;
+use App\Enums\Tenancy\Surface;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
 use Modules\Auth\App\Contracts\User\OtpServiceInterface;
 use Modules\Auth\App\Enums\OtpPurpose;
 use Modules\Auth\App\Notifications\User\SendUserOtpNotification;
+use Modules\Cart\App\Models\Cart;
+use Modules\Cart\App\Models\CartItem;
 use Modules\Cart\App\Models\GuestShoppingSession;
 use Modules\Currency\App\Models\Currency;
 use Modules\Invoice\App\Models\Invoice;
 use Modules\Order\App\Enums\OrderAddressTypeCode;
+use Modules\Product\App\Models\Product;
+use Modules\Product\App\Models\ProductVariant;
 use Modules\Shipping\App\Enums\ShippingMethodType;
 use Modules\Shipping\App\Models\ShippingMethod;
 use Modules\Shipping\App\Models\ShippingZone;
+use Modules\Storefront\App\Contracts\ShoppingMeasurementServiceInterface;
+use Modules\Storefront\App\Enums\ShoppingMeasurementActor;
 use Modules\Storefront\App\Models\StorefrontSettings;
 use Modules\Tenant\App\Models\Tenant;
 use Modules\User\App\Models\User;
@@ -41,6 +50,78 @@ class GuestShoppingTest extends TestCase
         $this->assertSame(64, strlen($token));
         $this->assertDatabaseHas('guest_shopping_sessions', ['tenant_id' => $tenant->id, 'token_hash' => hash('sha256', $token)]);
         $this->getJson('/api/user/v1/guest/cart', ['X-Tenant-ID' => $other->id, 'X-Guest-Token' => $token])->assertNotFound();
+    }
+
+    public function test_failed_guest_claim_cannot_rebind_an_optional_shopping_journey(): void
+    {
+        [$tenant, $session, $headers] = $this->purchaseFixture();
+        User::factory()->create(['tenant_id' => $tenant->id, 'phone' => '201012345678']);
+        [$headers, $journeyToken] = $this->measuredGuest($tenant, $headers);
+        $issued = app(OtpServiceInterface::class)->issueOtp((int) $session->user_id, OtpPurpose::GuestPurchaseClaim->value, '201012345678');
+        $wrong = $issued->code === '000001' ? '000002' : '000001';
+
+        $this->postJson('/api/user/v1/guest/claim', ['code' => $wrong], $headers)->assertUnprocessable();
+
+        $this->assertDatabaseHas('shopping_journeys', ['token_hash' => hash('sha256', $journeyToken), 'actor_kind' => ShoppingMeasurementActor::GUEST->value]);
+        $this->assertDatabaseHas('invoices', ['invoice_number' => 'GUEST-TEST', 'user_id' => $session->user_id]);
+        $this->assertSame(0, DB::table('shopping_funnel_events')->count());
+    }
+
+    public function test_verified_guest_claim_preserves_the_capability_without_inventing_earlier_stages(): void
+    {
+        [$tenant, $session, $headers] = $this->purchaseFixture();
+        $origin = Tenant::factory()->create();
+        $buyer = User::factory()->create(['tenant_id' => $origin->id, 'phone' => '201012345678']);
+        [$headers, $journeyToken] = $this->measuredGuest($tenant, $headers);
+        $issued = app(OtpServiceInterface::class)->issueOtp((int) $session->user_id, OtpPurpose::GuestPurchaseClaim->value, '201012345678');
+
+        $this->postJson('/api/user/v1/guest/claim', ['code' => $issued->code], $headers)->assertOk();
+
+        $this->assertDatabaseHas('shopping_journeys', ['token_hash' => hash('sha256', $journeyToken), 'actor_kind' => ShoppingMeasurementActor::AUTHENTICATED->value]);
+        $this->assertDatabaseHas('invoices', ['invoice_number' => 'GUEST-TEST', 'user_id' => $buyer->id]);
+        $this->assertSame($origin->id, $buyer->fresh()->tenant_id);
+        $this->assertSame(0, DB::table('shopping_funnel_events')->count());
+        $this->actingAs($buyer, 'user-api');
+        $this->getJson('/api/user/v1/storefront/measurement/journeys/current', $headers)
+            ->assertOk()->assertJsonPath('data.choice', 'allowed')->assertJsonPath('data.status', 'active');
+    }
+
+    public function test_verified_cart_merge_preserves_the_journey_without_counting_copied_lines_as_new_additions(): void
+    {
+        [$tenant, $session, $headers] = $this->purchaseFixture();
+        [$headers, $journeyToken] = $this->measuredGuest($tenant, $headers);
+        app(TenantContextInterface::class)->initialize($tenant, Surface::CUSTOMER, Origin::UNIT_OF_WORK);
+        $product = Product::factory()->create(['tenant_id' => $tenant->id, 'vendor_id' => null]);
+        $variant = ProductVariant::factory()->create(['tenant_id' => $tenant->id, 'product_id' => $product->id, 'is_active' => 1, 'price' => '10.00']);
+        $cart = Cart::create(['tenant_id' => $tenant->id, 'user_id' => $session->user_id,
+            'currency_id' => Currency::firstOrFail()->id, 'expires_at' => now()->addDay(), 'subtotal' => '10.00',
+            'discount_total' => '0.00', 'tax_total' => '0.00', 'grand_total' => '10.00']);
+        CartItem::create(['tenant_id' => $tenant->id, 'cart_id' => $cart->id,
+            'variant_id' => $variant->id, 'quantity' => 1, 'unit_price' => '10.00', 'line_total' => '10.00']);
+        $buyer = User::factory()->create(['tenant_id' => $tenant->id]);
+        app(TenantContextInterface::class)->end();
+        $this->actingAs($buyer, 'user-api');
+
+        $this->postJson('/api/user/v1/cart/merge-guest', [], $headers)->assertOk();
+        $this->postJson('/api/user/v1/cart/merge-guest', [], $headers)->assertOk();
+
+        $this->assertDatabaseHas('shopping_journeys', ['token_hash' => hash('sha256', $journeyToken),
+            'actor_kind' => ShoppingMeasurementActor::AUTHENTICATED->value, 'context_invalidated_at' => null]);
+        $this->assertSame(0, $cart->items()->count());
+        $this->assertSame(0, DB::table('shopping_funnel_events')->count());
+        $buyerCart = Cart::query()->where('tenant_id', $tenant->id)->where('user_id', $buyer->id)->firstOrFail();
+        $this->assertSame(1, (int) $buyerCart->items()->where('variant_id', $variant->id)->value('quantity'));
+    }
+
+    private function measuredGuest(Tenant $tenant, array $headers): array
+    {
+        app(TenantContextInterface::class)->initialize($tenant, Surface::CUSTOMER, Origin::UNIT_OF_WORK);
+        $policy = app(ShoppingMeasurementServiceInterface::class)->updatePolicy((int) $tenant->id, true, 1);
+        app(TenantContextInterface::class)->end();
+        $token = $this->postJson('/api/user/v1/storefront/measurement/journeys', ['notice_version' => $policy['notice_version']], $headers)
+            ->assertCreated()->json('data.token');
+
+        return [$headers + ['X-Shopping-Journey' => $token], $token];
     }
 
     public function test_guest_can_view_basket_but_cannot_access_account_routes(): void

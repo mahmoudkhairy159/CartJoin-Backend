@@ -215,3 +215,7 @@ complete requirements and implementation boundary.
 ## Retained customer cohorts — 19 November 2026
 
 The `customer-cohorts` report is a dedicated monthly retained-fact report, separate from legacy `users` counts and financial revenue reports. See [definitions, APIs, coverage, queue recovery and acceptance](../planning/32-retained-customer-cohorts.md). `reports.generate` authorizes queued generation; reads use exact existing snapshots. Cohort exports are durable private authenticated downloads with current actor permission and vendor approval checks. Unknown legacy history is exposed, never backfilled.
+
+## Retained shopping funnel — implementation candidate
+
+`shopping-funnel` measures new, optionally admitted 24-hour journeys with five ordered stages. It does not repurpose old recommendation counters, infer historical abandonment or count verified humans. Its daily-entry window, queues and dedicated private exports are separate from the monthly cohort definition. See [the report contract, coverage and recovery rules](reports-shopping-funnel.md). Source collection is off by default and requires its own versioned browser choice; this implementation record does not imply live deployment.

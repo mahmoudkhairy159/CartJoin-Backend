@@ -18,7 +18,11 @@ use Modules\Cart\App\Contracts\GuestShoppingServiceInterface;
 use Modules\Cart\App\Models\GuestShoppingSession;
 use Modules\Cart\App\Repositories\CohortClaimFactsRepository;
 use Modules\Cart\App\Repositories\GuestShoppingRepository;
+use Modules\Storefront\App\Contracts\ShoppingFunnelRecorderInterface;
+use Modules\Storefront\App\Contracts\ShoppingMeasurementRequestContextInterface;
 use Modules\Storefront\App\Contracts\StorefrontSettingsServiceInterface;
+use Modules\Storefront\App\DTOs\ShoppingJourneyContext;
+use Modules\Storefront\App\Support\ShoppingMeasurementTransaction;
 use Modules\User\App\Repositories\TenantCustomerRepository;
 use Modules\User\App\Repositories\UserRepository;
 
@@ -54,20 +58,33 @@ class GuestShoppingService implements GuestShoppingServiceInterface
     public function merge(string $token, int $tenantId, int $buyerId): void
     {
         $session = $this->resolve($token, $tenantId);
-        DB::transaction(function () use ($session, $tenantId, $buyerId): void {
+        $measurement = $this->measurementContext();
+        DB::transaction(function () use ($session, $tenantId, $buyerId, $measurement): void {
+            if ($measurement) {
+                DB::table('tenants')->where('id', $tenantId)->lockForUpdate()->firstOrFail();
+            }
             $locked = $this->sessions->lockSession((int) $session->id, $tenantId);
             $guestCart = $this->sessions->cart($tenantId, (int) $locked->user_id);
             if (! $guestCart || $guestCart->expires_at?->isPast()) {
+                $this->measureTransition($measurement, $locked, $buyerId, 'merge');
+
                 return;
             }
             $buyerCart = $this->carts->getOrCreateForUser($buyerId, $tenantId);
-            foreach ($guestCart->items as $item) {
-                $this->carts->addItem($buyerCart, (int) $item->variant_id, (int) $item->quantity);
+            $previous = request()->attributes->get('shopping_measurement.suppress_additions', false);
+            request()->attributes->set('shopping_measurement.suppress_additions', true);
+            try {
+                foreach ($guestCart->items as $item) {
+                    $this->carts->addItem($buyerCart, (int) $item->variant_id, (int) $item->quantity);
+                }
+            } finally {
+                request()->attributes->set('shopping_measurement.suppress_additions', $previous);
             }
             // A second merge sees an empty source; purchase access is retained until expiry.
             $guestCart->items()->delete();
             $this->carts->recalculate($guestCart);
-        });
+            $this->measureTransition($measurement, $locked, $buyerId, 'merge');
+        }, 3);
     }
 
     public function resolve(string $token, int $tenantId): GuestShoppingSession
@@ -143,7 +160,11 @@ class GuestShoppingService implements GuestShoppingServiceInterface
         if (! $phone || ! $this->otp->checkOtp((int) $session->user_id, (string) $data['code'], OtpPurpose::GuestPurchaseClaim->value, $phone)) {
             throw ValidationException::withMessages(['code' => 'The verification code is invalid or expired.']);
         }
-        DB::transaction(function () use ($session, $data, $phone): void {
+        $measurement = $this->measurementContext();
+        DB::transaction(function () use ($session, $data, $phone, $measurement): void {
+            if ($measurement) {
+                DB::table('tenants')->where('id', $session->tenant_id)->lockForUpdate()->firstOrFail();
+            }
             $locked = $this->sessions->lockSession((int) $session->id, (int) $session->tenant_id);
             abort_if($locked->expires_at->isPast(), 404);
             $guest = $locked->user;
@@ -171,7 +192,43 @@ class GuestShoppingService implements GuestShoppingServiceInterface
             $account = $buyer ?? $guest;
             app(TenantContextInterface::class)->central(fn () => app(TenantCustomerRepository::class)
                 ->ensureRelationship((int) $session->tenant_id, (int) $account->id));
+            $this->measureTransition($measurement, $locked, (int) $account->id, 'claim');
             $this->sessions->revoke((int) $session->tenant_id, (int) $guest->id);
-        });
+        }, 3);
+    }
+
+    private function measurementContext(): ?ShoppingJourneyContext
+    {
+        if (request()->attributes->get('shopping_measurement.disabled', false)
+            || ! app()->bound(ShoppingMeasurementRequestContextInterface::class)
+            || ! app()->bound(ShoppingFunnelRecorderInterface::class)) {
+            return null;
+        }
+        try {
+            $context = app(ShoppingMeasurementRequestContextInterface::class)->forRequest(request());
+            ShoppingMeasurementTransaction::assertUsable();
+
+            return $context;
+        } catch (\Throwable $error) {
+            ShoppingMeasurementTransaction::failed($error);
+
+            return null;
+        }
+    }
+
+    private function measureTransition(?ShoppingJourneyContext $context, GuestShoppingSession $session, int $buyerId, string $operation): void
+    {
+        if (! $context || $context->tenantId !== (int) $session->tenant_id
+            || request()->attributes->get('shopping_measurement.disabled', false)) {
+            return;
+        }
+        try {
+            DB::transaction(fn () => app(ShoppingFunnelRecorderInterface::class)->verifiedGuestTransition(
+                $context, (int) $session->id, (int) $session->user_id, $buyerId, $operation,
+            ));
+            ShoppingMeasurementTransaction::assertUsable();
+        } catch (\Throwable $error) {
+            ShoppingMeasurementTransaction::failed($error);
+        }
     }
 }

@@ -7,6 +7,9 @@ use Modules\Reports\App\Http\Controllers\CustomerCohortController;
 use Modules\Reports\App\Http\Controllers\Vendor\ReportController;
 
 Route::prefix('v1')->name('vendor-api.')->group(function (): void {
+    $funnelGuard = 'vendor-api';
+    $funnelPermission = 'vendorPermission';
+    require __DIR__.'/shopping-funnel.php';
     $cohorts = CustomerCohortController::class;
     Route::get('reports/customer-cohorts', [$cohorts, 'show'])->defaults('cohort_guard', 'vendor-api')->middleware(['auth:vendor-api', 'vendorPermission:reports.show'])->name('reports.customer-cohorts.show');
     Route::post('reports/customer-cohorts/generate', [$cohorts, 'generate'])->defaults('cohort_guard', 'vendor-api')->middleware(['auth:vendor-api', 'vendorPermission:reports.generate'])->name('reports.customer-cohorts.generate');

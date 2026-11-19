@@ -697,3 +697,24 @@ Pinned by `Modules/Invoice/Tests/Feature/`:
 ## Versioned frozen paid-item basis (18 November 2026)
 
 New Checkout-created orders declare `pricing_snapshot_version=2`. Persisted cart/order `line_total` is post-line-discount/pre-tax; it must not be mistaken for tax-inclusive money paid. Order's `PaidOrderItemBasisInterface` validates frozen header/item totals, allocates coupon/loyalty cents, separates paid shipping and loyalty funding, and reports actual merchandise money/tender-paid basis. Wallet and gift cards are payment tenders, not discounts. Refund and Loyalty consumers use this owned port rather than duplicating price formulas. Null/1 legacy orders keep the explicit legacy compatibility contract; no historical snapshots are fabricated or backfilled. See [paid-item basis and refund rules](../planning/27-paid-item-basis.md).
+
+## Optional shopping funnel producer — implementation in progress
+
+The [retained shopping funnel](../planning/33-retained-shopping-funnel.md) distinguishes
+checkout submission, committed invoice placement and later qualifying funding.
+`CheckoutService` records an admitted, owner-matched request against a lightweight
+Cart-owned snapshot before its placement transaction. A failed business attempt
+may retain that submitted stage; it cannot create a placement fact.
+
+Placement attaches one immutable invoice receipt and its actual frozen child-order
+seller groups inside the successful financial transaction, before clearing the cart.
+An inventory/tender/invoice rollback removes that placement receipt too. Idempotency
+replay returns the existing invoice without manufacturing another submission or
+placement. A gateway initialization error after commit does not erase placement;
+unpaid COD is still not a funded conversion. Reports derives funding independently
+from Payment's retained proof, subject to the optional collection end and cutoff.
+
+Ordinary measurement errors are isolated with savepoints and disable optional
+measurement for the request. A deadlock that aborts the native parent transaction
+must reach the bounded whole-checkout retry; continuing as if that parent could commit
+would be unsafe. No provider activation or live measurement rollout is implied.

@@ -11,6 +11,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
 use Modules\BaseModule\App\Services\BaseService;
+use Modules\Cart\App\Contracts\CartMeasurementReadInterface;
 use Modules\Cart\App\Contracts\CartServiceInterface;
 use Modules\Cart\App\Contracts\ShippingEstimatorInterface;
 use Modules\Cart\App\Models\Cart;
@@ -39,6 +40,10 @@ use Modules\Order\App\Models\OrderItem;
 use Modules\Order\App\Repositories\OrderItemRepository;
 use Modules\Order\App\Repositories\OrderRepository;
 use Modules\Payment\App\Models\Payment;
+use Modules\Storefront\App\Contracts\ShoppingFunnelRecorderInterface;
+use Modules\Storefront\App\Contracts\ShoppingMeasurementRequestContextInterface;
+use Modules\Storefront\App\DTOs\ShoppingJourneyContext;
+use Modules\Storefront\App\Support\ShoppingMeasurementTransaction;
 use Modules\Subscription\App\Contracts\EntitlementServiceInterface;
 use Modules\Subscription\App\Exceptions\NewPurchasesUnavailableException;
 use Modules\Tenant\App\Contracts\CommercePolicyInterface;
@@ -111,8 +116,9 @@ class CheckoutService extends BaseService implements CheckoutServiceInterface
     public function checkout(int $userId, int $tenantId, string $idempotencyKey, array $checkoutData): CheckoutResult
     {
         $created = false;
+        [$measurement, $submission] = $this->measurementSubmission($userId, $tenantId, $idempotencyKey);
 
-        $invoice = DB::transaction(function () use ($userId, $tenantId, $idempotencyKey, $checkoutData, &$created): Invoice {
+        $invoice = DB::transaction(function () use ($userId, $tenantId, $idempotencyKey, $checkoutData, $measurement, $submission, &$created): Invoice {
             // Match financial writers' store-first ordering before locking the
             // cart. A recovery worker holding that cart cannot accept a reminder
             // concurrently with an uncommitted checkout for the same contents.
@@ -180,6 +186,7 @@ class CheckoutService extends BaseService implements CheckoutServiceInterface
 
             // Step 6 (cont.): Reserve inventory and create one order per group
             $orders = [];
+            $measurementChildren = [];
             $index = 0;
             foreach ($groupAllocations as $groupKey => $groupTotals) {
                 // Group key is the vendor id, or 'tenant' for lines whose
@@ -200,6 +207,7 @@ class CheckoutService extends BaseService implements CheckoutServiceInterface
                     $checkoutData,
                     $vendorId,
                 );
+                $measurementChildren[] = ['order_id' => (int) $orders[array_key_last($orders)]->id, 'vendor_id' => $vendorId];
                 $index++;
             }
 
@@ -215,6 +223,7 @@ class CheckoutService extends BaseService implements CheckoutServiceInterface
             // Step 8: issue the umbrella invoice for all N orders together
             $invoiceService = $this->container->make(InvoiceServiceInterface::class);
             $invoice = $invoiceService->issueForOrders($orders, $userId, $idempotencyKey);
+            $this->measurePlacement($measurement, $submission, (int) $invoice->id, $measurementChildren);
 
             // issueForOrders() links orders via a bulk UPDATE; mirror that on
             // the in-memory models so OrderPlaced listeners see invoice_id
@@ -231,7 +240,7 @@ class CheckoutService extends BaseService implements CheckoutServiceInterface
             $created = true;
 
             return $invoice;
-        });
+        }, 3);
 
         $invoice->loadMissing(self::INVOICE_GRAPH);
 
@@ -247,6 +256,57 @@ class CheckoutService extends BaseService implements CheckoutServiceInterface
         // Step 10: payment runs strictly AFTER the commit — the orders and
         // invoice are durable regardless of what the gateway does next.
         return $this->initiatePayment($invoice, $checkoutData['payment_method'] ?? null);
+    }
+
+    /** A validated request is an attempt, separate from the later placement transaction and gateway result. */
+    private function measurementSubmission(int $userId, int $tenantId, string $key): array
+    {
+        if (request()->attributes->get('shopping_measurement.disabled', false)
+            || ! $this->container->bound(ShoppingMeasurementRequestContextInterface::class)
+            || ! $this->container->bound(ShoppingFunnelRecorderInterface::class)
+            || ! $this->container->bound(CartMeasurementReadInterface::class)) {
+            return [null, null];
+        }
+        try {
+            // This is only a telemetry replay precheck; the locked check below remains authoritative.
+            if (Invoice::query()->where('tenant_id', $tenantId)->where('user_id', $userId)
+                ->where('idempotency_key', $key)->exists()) {
+                return [null, null];
+            }
+            $context = $this->container->make(ShoppingMeasurementRequestContextInterface::class)->forRequest(request());
+            ShoppingMeasurementTransaction::assertUsable();
+            if (! $context || $context->tenantId !== $tenantId || $context->ownerUserId !== $userId) {
+                return [null, null];
+            }
+            $cart = $this->container->make(CartMeasurementReadInterface::class)->snapshot($userId, $tenantId);
+            if (! $cart || $cart['user_id'] !== $userId) {
+                return [null, null];
+            }
+            $receipt = DB::transaction(fn () => $this->container->make(ShoppingFunnelRecorderInterface::class)
+                ->checkoutSubmitted($context, $cart['cart_id'], $key, $cart['vendor_ids']));
+            ShoppingMeasurementTransaction::assertUsable();
+
+            return [$context, $receipt];
+        } catch (\Throwable $error) {
+            ShoppingMeasurementTransaction::failed($error);
+
+            return [null, null];
+        }
+    }
+
+    /** Optional savepoint failure cannot abort the financial transaction or leave an orphan placement fact. */
+    private function measurePlacement(?ShoppingJourneyContext $context, ?int $receipt, int $invoiceId, array $children): void
+    {
+        if (! $context || request()->attributes->get('shopping_measurement.disabled', false)) {
+            return;
+        }
+        try {
+            DB::transaction(fn () => $this->container->make(ShoppingFunnelRecorderInterface::class)
+                ->invoicePlaced($context, $receipt, $invoiceId, $children));
+            ShoppingMeasurementTransaction::assertUsable();
+        } catch (\Throwable $error) {
+            ShoppingMeasurementTransaction::failed($error);
+        }
     }
 
     // ---------------------------------------------------------------------

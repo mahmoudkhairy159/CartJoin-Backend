@@ -7,13 +7,21 @@ namespace Modules\Storefront\App\Providers;
 use App\Jobs\Tenancy\FanOutTenantsJob;
 use Illuminate\Console\Scheduling\Schedule;
 use Modules\Storefront\App\Contracts\DiscoveryServiceInterface;
+use Modules\Storefront\App\Contracts\ShoppingFunnelReadInterface;
+use Modules\Storefront\App\Contracts\ShoppingFunnelRecorderInterface;
+use Modules\Storefront\App\Contracts\ShoppingMeasurementRequestContextInterface;
+use Modules\Storefront\App\Contracts\ShoppingMeasurementServiceInterface;
 use Modules\Storefront\App\Contracts\StockWatchServiceInterface;
 use Modules\Storefront\App\Contracts\StorefrontCompositionServiceInterface;
 use Modules\Storefront\App\Contracts\StorefrontDesignServiceInterface;
 use Modules\Storefront\App\Contracts\StorefrontSettingsServiceInterface;
+use Modules\Storefront\App\Jobs\CleanShoppingMeasurementFacts;
 use Modules\Storefront\App\Jobs\NotifyRestockedBuyers;
 use Modules\Storefront\App\Jobs\SweepDiscoveryIndex;
 use Modules\Storefront\App\Services\DiscoveryService;
+use Modules\Storefront\App\Services\ShoppingFunnelReadService;
+use Modules\Storefront\App\Services\ShoppingFunnelRecorder;
+use Modules\Storefront\App\Services\ShoppingMeasurementService;
 use Modules\Storefront\App\Services\StockWatchService;
 use Modules\Storefront\App\Services\StorefrontCompositionService;
 use Modules\Storefront\App\Services\StorefrontDesignService;
@@ -55,6 +63,7 @@ class StorefrontServiceProvider extends ModuleServiceProvider
     public function boot(): void
     {
         $this->callAfterResolving(Schedule::class, static function ($schedule): void {
+            $schedule->job(new CleanShoppingMeasurementFacts)->everyFiveMinutes()->withoutOverlapping();
             $schedule->job(new SweepDiscoveryIndex)->everyMinute()->withoutOverlapping();
             $schedule->job(new FanOutTenantsJob(NotifyRestockedBuyers::class))->everyFiveMinutes();
         });
@@ -79,6 +88,10 @@ class StorefrontServiceProvider extends ModuleServiceProvider
      */
     protected function registerServices(): void
     {
+        $this->app->bind(ShoppingMeasurementServiceInterface::class, ShoppingMeasurementService::class);
+        $this->app->bind(ShoppingMeasurementRequestContextInterface::class, ShoppingMeasurementService::class);
+        $this->app->bind(ShoppingFunnelRecorderInterface::class, ShoppingFunnelRecorder::class);
+        $this->app->bind(ShoppingFunnelReadInterface::class, ShoppingFunnelReadService::class);
         $this->app->bind(DiscoveryServiceInterface::class, DiscoveryService::class);
         $this->app->bind(StorefrontDesignServiceInterface::class, StorefrontDesignService::class);
         $this->app->bind(

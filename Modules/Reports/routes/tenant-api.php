@@ -7,6 +7,9 @@ use Modules\Reports\App\Http\Controllers\CustomerCohortController;
 use Modules\Reports\App\Http\Controllers\Tenant\ReportController;
 
 Route::prefix('v1')->name('tenant-api.')->group(function (): void {
+    $funnelGuard = 'tenant-api';
+    $funnelPermission = 'tenantPermission';
+    require __DIR__.'/shopping-funnel.php';
     $cohorts = CustomerCohortController::class;
     Route::get('reports/customer-cohorts', [$cohorts, 'show'])->defaults('cohort_guard', 'tenant-api')->middleware(['auth:tenant-api', 'tenantPermission:reports.show'])->name('reports.customer-cohorts.show');
     Route::post('reports/customer-cohorts/generate', [$cohorts, 'generate'])->defaults('cohort_guard', 'tenant-api')->middleware(['auth:tenant-api', 'tenantPermission:reports.generate'])->name('reports.customer-cohorts.generate');

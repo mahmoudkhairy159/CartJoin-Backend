@@ -304,3 +304,25 @@ Production publication requires HTTPS public store origins. `DiscoveryOrigin` is
 The separate platform uses the actual tenant-shop route `/product/{slug}?lang=en|ar` and `/?lang=en|ar`, rather than inventing a locale path prefix. Language selection is a hint to the store, never an identity/token handoff. Local acceptance used the same preview SQLite data and approved loopback shop origin; the separately deployed site's data and live release gates remain separate.
 
 The public JSON projection comparison recursively normalizes object-key order while retaining strict scalar values, so MySQL native JSON key ordering cannot hide a valid offer or excuse changed payload values.
+
+## Optional retained shopping measurement — 19 November 2026
+
+The tenant storefront has a separate optional measurement boundary. It is disabled by default. The existing global browser preference, recently-viewed session header and marketing consent do not grant it. `storefront.settings.manage` permits tenant staff to GET/PUT `/api/tenant/v1/storefront/measurement/policy`; PUT requires `enabled` and the current integer `expected_version`. A real change increments the server version and immediately invalidates older capabilities.
+
+Public `/api/user/v1/storefront/measurement` routes are tenant-context resolved and return private/no-store responses:
+
+- `GET policy`: opaque store `scope_key`, enabled state, integer `notice_version`, bilingual notice and `journey_seconds=86400`. It creates no browser/customer identity.
+- `POST journeys` with `notice_version`: records an optional choice and returns a random expiring capability once; its digest alone is retained. A valid existing `X-Shopping-Journey` reuses its original expiry. Disabled policy/version mismatch returns 409 with `data.code` and the fresh policy.
+- `GET journeys/current`: choice/status and original times, never the token. Wrong-store or unknown tokens are generic missing.
+- `DELETE journeys/current`: immediately revokes a matching store capability; missing tokens remain generic off. Withdrawal remains available during maintenance.
+- `POST product-views/{product}` with a UUID `event_id`: requires the admitted capability and rechecks current published product/store/seller eligibility. It records a browser-reported observation, not verified human attention. Duplicate events are immutable; a conflicting reused key is refused.
+
+A journey lasts 24 hours from server admission, with at most 200 retained events. Facts retain server sequence and microsecond observation times. Test markers are monotonic and timestamped so a later marker cannot rewrite a previous observation cutoff. An unmarked browser observation is not proof of genuine purchasing. No raw bearer, IP address, user agent, full URL, contact or browser fingerprint is retained in this feature.
+
+Cart owns positive actual quantity-addition hooks; Quote/GET/recalculation/tender/removal and derived merge/reorder are not additions. Invoice owns validated submission attempts and one true transaction-bound invoice placement receipt. Gateway failure after placement does not erase that placement and does not prove payment. Reports derives the funded stage from retained Payment-owned evidence. There is no historical view backfill, reconstructed abandonment or attributed revenue.
+
+Anonymous journeys bind to a principal only through a real owner operation. Guest-to-account continuity requires the validated guest capability and the actual merge/verified claim producer. Account switching cannot retarget an established journey. Current policy, expiry, revocation and owner context are rechecked under tenant-first locks for every write, including an earlier cached request context. Optional ordinary storage failures roll back only the measurement savepoint and disable collection for that request. Engine-aborted parent transactions are rethrown through the shared transaction guard for bounded whole-commerce retry, never silently continued.
+
+`ShoppingFunnelReadInterface` exposes bounded admitted journeys and immutable observations to queued Reports work. Vendor projection filters frozen seller participation before pagination and returns only that seller's facts and child-order links. Historical reads preserve pre-withdrawal observations; `collection_ends_at` uses the original expiry, withdrawal, policy supersession or account invalidation known at the cutoff. Future changes are not applied retroactively. Event-budget clipping, rollout and source retention boundaries remain explicit coverage. No customer identifiers or raw capabilities are returned to the report consumer.
+
+`CleanShoppingMeasurementFacts` runs on the maintenance queue every five minutes, deleting at most 200 expired admissions and their owned events/bindings per run. The read boundary excludes sources older than 180 UTC calendar days even before cleanup catches up. Policy rollout/version metadata remains available for coverage. Reports snapshots/export use their own authorization, history and retention rules. This implementation checkpoint is not evidence of production activation or live measurements.

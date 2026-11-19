@@ -9,6 +9,7 @@ use Illuminate\Contracts\Container\BindingResolutionException;
 use Illuminate\Contracts\Container\Container;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
 use Modules\BaseModule\App\Services\BaseService;
 use Modules\Cart\App\Contracts\CartContextInterface;
@@ -33,6 +34,9 @@ use Modules\Pricing\App\Contracts\PriceResolverInterface;
 use Modules\Pricing\App\DTOs\PriceContext;
 use Modules\Pricing\App\DTOs\PriceQuote;
 use Modules\Product\App\Models\ProductVariant;
+use Modules\Storefront\App\Contracts\ShoppingFunnelRecorderInterface;
+use Modules\Storefront\App\Contracts\ShoppingMeasurementRequestContextInterface;
+use Modules\Storefront\App\Support\ShoppingMeasurementTransaction;
 use Modules\Subscription\App\Contracts\EntitlementServiceInterface;
 use Modules\Subscription\App\Exceptions\NewPurchasesUnavailableException;
 use Modules\Tenant\App\Contracts\CommercePolicyInterface;
@@ -92,17 +96,77 @@ class CartService extends BaseService implements CartContextInterface, CartServi
 
     public function repeatOrder(Cart $cart, int $orderId): Cart
     {
-        return $this->buyerMutation($cart, fn () => $this->performRepeatOrder($cart, $orderId));
+        $previous = request()->attributes->get('shopping_measurement.suppress_additions', false);
+        request()->attributes->set('shopping_measurement.suppress_additions', true);
+        try {
+            return $this->buyerMutation($cart, fn () => $this->performRepeatOrder($cart, $orderId));
+        } finally {
+            request()->attributes->set('shopping_measurement.suppress_additions', $previous);
+        }
     }
 
     public function addItem(Cart $cart, int $variantId, int $qty = 1): mixed
     {
-        return $this->buyerMutation($cart, fn () => $this->performAddItem($cart, $variantId, $qty));
+        return $this->measuredAddition($cart, $variantId,
+            fn () => $this->buyerMutation($cart, fn () => $this->performAddItem($cart, $variantId, $qty)));
     }
 
     public function updateItem(CartItem $item, int $qty): ?CartItem
     {
-        return $this->buyerMutation($item->cart()->firstOrFail(), fn () => $this->performUpdateItem($item->refresh(), $qty));
+        $cart = $item->cart()->firstOrFail();
+
+        return $this->measuredAddition($cart, (int) $item->variant_id,
+            fn () => $this->buyerMutation($cart, fn () => $this->performUpdateItem($item->refresh(), $qty)));
+    }
+
+    /** Observe real positive deltas independently of recovery and read-side recalculation. */
+    private function measuredAddition(Cart $cart, int $variantId, callable $mutation): mixed
+    {
+        if (request()->attributes->get('shopping_measurement.suppress_additions', false)
+            || request()->attributes->get('shopping_measurement.disabled', false)
+            || ! $this->container->bound(ShoppingMeasurementRequestContextInterface::class)
+            || ! $this->container->bound(ShoppingFunnelRecorderInterface::class)) {
+            return $mutation();
+        }
+        try {
+            $context = $this->container->make(ShoppingMeasurementRequestContextInterface::class)->forRequest(request());
+            ShoppingMeasurementTransaction::assertUsable();
+        } catch (\Throwable $error) {
+            ShoppingMeasurementTransaction::failed($error);
+
+            return $mutation();
+        }
+        if (! $context || $context->tenantId !== (int) $cart->tenant_id
+            || $context->ownerUserId !== (int) $cart->user_id) {
+            return $mutation();
+        }
+
+        return DB::transaction(function () use ($cart, $variantId, $mutation, $context) {
+            DB::table('tenants')->where('id', $cart->tenant_id)->lockForUpdate()->firstOrFail();
+            Cart::query()->where('tenant_id', $cart->tenant_id)->where('user_id', $cart->user_id)
+                ->whereKey($cart->id)->lockForUpdate()->firstOrFail();
+            $cart->refresh();
+            $before = (int) $cart->items()->where('tenant_id', $cart->tenant_id)
+                ->where('variant_id', $variantId)->lockForUpdate()->value('quantity');
+            $result = $mutation();
+            $item = $cart->items()->where('tenant_id', $cart->tenant_id)->where('variant_id', $variantId)
+                ->with('variant.product')->first();
+            $after = (int) ($item?->quantity ?? 0);
+            $product = $item?->variant?->product;
+            if ($after > $before && $product && (int) $product->tenant_id === (int) $cart->tenant_id
+                && ! request()->attributes->get('shopping_measurement.disabled', false)) {
+                try {
+                    DB::transaction(fn () => $this->container->make(ShoppingFunnelRecorderInterface::class)
+                        ->cartQuantityAdded($context, (int) $cart->id, $variantId, $before, $after,
+                            $product->vendor_id === null ? null : (int) $product->vendor_id, (string) Str::uuid()));
+                    ShoppingMeasurementTransaction::assertUsable();
+                } catch (\Throwable $error) {
+                    ShoppingMeasurementTransaction::failed($error);
+                }
+            }
+
+            return $result;
+        }, 3);
     }
 
     public function removeItem(CartItem $item): bool

@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use Illuminate\Support\Facades\Route;
+use Modules\Storefront\App\Http\Controllers\ShoppingMeasurementController;
 use Modules\Storefront\App\Http\Controllers\User\StockWatchController;
 use Modules\Storefront\App\Http\Controllers\User\StorefrontController;
 use Modules\Storefront\App\Http\Middleware\MaintenanceModeMiddleware;
@@ -20,6 +21,14 @@ use Modules\Storefront\App\Http\Middleware\MaintenanceModeMiddleware;
 */
 
 Route::prefix('v1')->name('user-api.')->group(function () {
+    Route::prefix('storefront/measurement')->name('storefront.measurement.')->group(function (): void {
+        $controller = ShoppingMeasurementController::class;
+        Route::get('policy', [$controller, 'policy'])->name('policy');
+        Route::post('journeys', [$controller, 'admit'])->middleware('throttle:10,1')->name('admit');
+        Route::get('journeys/current', [$controller, 'current'])->name('current');
+        Route::delete('journeys/current', [$controller, 'withdraw'])->middleware('throttle:30,1')->name('withdraw');
+        Route::post('product-views/{product}', [$controller, 'productView'])->whereNumber('product')->middleware([MaintenanceModeMiddleware::class, 'throttle:120,1'])->name('product-view');
+    });
     // The maintenance page needs the published appearance while commerce is paused.
     Route::get('/storefront/design', [StorefrontController::class, 'publicDesign'])->name('storefront.design.public');
 

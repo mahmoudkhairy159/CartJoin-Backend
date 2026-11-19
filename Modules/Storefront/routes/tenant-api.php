@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use Illuminate\Support\Facades\Route;
 use Modules\Storefront\App\Http\Controllers\DiscoveryController;
+use Modules\Storefront\App\Http\Controllers\ShoppingMeasurementController;
 use Modules\Storefront\App\Http\Controllers\Tenant\StorefrontDesignController;
 use Modules\Storefront\App\Http\Controllers\Tenant\StorefrontHomeConfigController;
 use Modules\Storefront\App\Http\Controllers\Tenant\StorefrontSettingsController;
@@ -28,6 +29,11 @@ Route::prefix('v1/discovery')->name('tenant-api.discovery.')->middleware(['auth:
 
 Route::prefix('v1')->name('tenant-api.')->group(function () {
     Route::prefix('storefront')->name('storefront.')->group(function () {
+        Route::prefix('measurement')->name('measurement.')->middleware(['auth:tenant-api', 'tenantPermission:storefront.settings.manage'])->group(function (): void {
+            $controller = ShoppingMeasurementController::class;
+            Route::get('policy', [$controller, 'policy'])->name('policy');
+            Route::put('policy', [$controller, 'updatePolicy'])->name('update-policy');
+        });
         Route::get('/settings', [StorefrontSettingsController::class, 'show'])->name('settings.show');
         Route::put('/settings', [StorefrontSettingsController::class, 'update'])->name('settings.update');
 

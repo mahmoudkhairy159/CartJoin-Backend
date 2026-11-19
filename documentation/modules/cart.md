@@ -245,3 +245,28 @@ Cart now owns the default-off recovery action facts, immutable episode ledger, t
 ## Verified claim cohort proof — 19 November 2026
 
 The existing OTP-proven guest claim now retains per-order guest-to-buyer proof immediately before purchase transfer or same-ID registration conversion. Reports uses only claims known before its UTC cutoff. A current mutable order owner is never historical proof. See [cohort contract](../planning/32-retained-customer-cohorts.md).
+
+## Optional shopping measurement — implementation in progress
+
+The forward-only funnel is a separate, default-off Storefront measurement feature;
+see [its current implementation plan](../planning/33-retained-shopping-funnel.md).
+Cart does not reuse marketing permission, cart-recovery enablement or recently-viewed
+session identifiers. A currently admitted tenant capability and matching actual
+buyer/verified guest context are required for new optional observations.
+
+`CartMeasurementReadInterface::snapshot(userId, tenantId)` reads the active owner's
+cart and seller participation without creating a cart, recalculating totals or
+changing tenders. Its repository checks explicit tenant and user predicates.
+
+Real positive quantity changes are observed inside their cart transaction. Reads,
+recalculation, unchanged/decreased quantities and removal do not manufacture add
+stages. Reorder and verified guest-merge copying suppress derived add observations.
+Successful guest merge or OTP claim can bind the existing capability to the verified
+buyer; failed proof cannot bind it, and earlier purchases are not backfilled as views
+or measured placements. Central signup origin remains unchanged.
+
+Optional context/recorder failures disable measurement for the request and leave
+essential shopping functional. Savepoints isolate ordinary optional SQL failures.
+A native engine-aborted parent transaction is not swallowed: it reaches the bounded
+whole-operation retry with measurement disabled. Existing recovery checks, pricing,
+stock, guest authorization and commerce idempotency remain authoritative.
