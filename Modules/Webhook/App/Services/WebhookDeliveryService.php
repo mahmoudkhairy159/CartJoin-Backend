@@ -48,6 +48,10 @@ final class WebhookDeliveryService
                 return null;
             }
 
+            if ($this->deliveries->hasOpenAttempt((int) $delivery->tenant_id, (int) $delivery->id)) {
+                return null;
+            }
+
             $attemptNumber = (int) $delivery->attempts()->max('attempt_number') + 1;
             if ($trigger === WebhookAttemptTrigger::AUTOMATIC) {
                 $delivery->attempt_count = (int) $delivery->attempt_count + 1;

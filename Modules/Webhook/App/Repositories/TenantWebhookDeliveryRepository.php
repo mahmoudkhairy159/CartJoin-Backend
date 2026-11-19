@@ -106,6 +106,12 @@ final class TenantWebhookDeliveryRepository extends CustomBaseRepository
         return $this->model->newQuery()->where('tenant_id', $tenantId)->whereKey($id)->lockForUpdate()->first();
     }
 
+    public function hasOpenAttempt(int $tenantId, int $deliveryId): bool
+    {
+        return TenantWebhookDeliveryAttempt::query()->where('tenant_id', $tenantId)
+            ->where('tenant_webhook_delivery_id', $deliveryId)->whereNull('completed_at')->exists();
+    }
+
     public function makeEnqueueFailureDue(int $tenantId, int $id, ?DateTimeInterface $lease): void
     {
         $query = $this->model->newQuery()->where('tenant_id', $tenantId)->whereKey($id)

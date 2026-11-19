@@ -94,6 +94,16 @@ final class WebhookRecoveryService
                     return true;
                 }
 
+                if ($delivery->event_type === 'webhook.test') {
+                    $delivery->update([
+                        'status' => TenantWebhookDeliveryStatus::FAILED,
+                        'next_retry_at' => null,
+                        'last_error' => self::ABANDONED_ATTEMPT_ERROR,
+                    ]);
+
+                    return true;
+                }
+
                 // A live retry schedule slot: the next due-dispatch claim
                 // re-drives it as a fresh automatic attempt.
                 if ($delivery->event_type !== 'webhook.test') {

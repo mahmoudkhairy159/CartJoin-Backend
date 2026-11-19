@@ -12,6 +12,7 @@ use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\Http;
 use Modules\Tenant\App\Models\Tenant;
 use Modules\Webhook\App\Enums\TenantWebhookDeliveryStatus;
+use Modules\Webhook\App\Enums\WebhookAttemptTrigger;
 use Modules\Webhook\App\Jobs\DeliverWebhookJob;
 use Modules\Webhook\App\Repositories\TenantWebhookDeliveryRepository;
 use Modules\Webhook\App\Services\SubscriberUrlValidator;
@@ -99,6 +100,39 @@ final class WebhookDispatchLeaseRegressionTest extends TestCase
         Bus::assertDispatched(DeliverWebhookJob::class, 1);
         app(WebhookRecoveryService::class)->recover((int) $tenant->id);
         Bus::assertDispatched(DeliverWebhookJob::class, 1);
+        Http::assertNothingSent();
+    }
+
+    public function test_duplicate_worker_cannot_reserve_a_second_live_attempt(): void
+    {
+        $tenant = $this->owningTenant();
+        $delivery = $this->deliveryFor($this->webhookFor($tenant), ['attempt_count' => 1]);
+        $this->attemptFor($delivery, 1);
+        Http::fake(['*' => Http::response('accepted', 200)]);
+
+        app(WebhookDeliveryService::class)->deliver((int) $delivery->id);
+
+        Http::assertNothingSent();
+        self::assertSame(1, $delivery->attempts()->count());
+        self::assertSame(1, (int) $delivery->fresh()->attempt_count);
+    }
+
+    public function test_abandoned_test_attempt_becomes_failed_without_automatic_redelivery(): void
+    {
+        Bus::fake([DeliverWebhookJob::class]);
+        $tenant = $this->owningTenant();
+        $delivery = $this->deliveryFor($this->webhookFor($tenant), ['event_type' => 'webhook.test', 'manual_replay_count' => 1]);
+        $attempt = $this->attemptFor($delivery, 1, ['trigger' => WebhookAttemptTrigger::TEST]);
+        $this->travel(WebhookEventCatalog::ATTEMPT_LEASE_SECONDS + 1)->seconds();
+
+        app(WebhookRecoveryService::class)->recover((int) $tenant->id);
+
+        self::assertSame(TenantWebhookDeliveryStatus::FAILED, $delivery->fresh()->status);
+        self::assertNull($delivery->fresh()->next_retry_at);
+        self::assertNotNull($attempt->fresh()->completed_at);
+        self::assertStringContainsString('Abandoned', (string) $delivery->fresh()->last_error);
+        self::assertSame(0, (int) $delivery->fresh()->attempt_count);
+        Bus::assertNotDispatched(DeliverWebhookJob::class);
         Http::assertNothingSent();
     }
 

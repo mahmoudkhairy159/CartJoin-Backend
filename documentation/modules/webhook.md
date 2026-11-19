@@ -201,6 +201,10 @@ Recovery scans use keyset batches of 100 deliveries rather than loading the full
 backlog. Each recovery lock repeats the explicit owning-tenant predicate, including
 when no ambient tenant context is initialized.
 
+A duplicate worker cannot reserve a new attempt while an unfinished attempt exists.
+An abandoned `webhook.test` attempt becomes FAILED with an explanatory error and
+no automatic retry schedule, allowing an authorized explicit replay.
+
 ## Verification status
 
 Durable recovery is covered by `Modules/Webhook/Tests/Feature/WebhookDurableRecoveryTest.php`
