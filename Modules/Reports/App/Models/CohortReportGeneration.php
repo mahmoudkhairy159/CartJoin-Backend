@@ -10,5 +10,5 @@ final class CohortReportGeneration extends Model
 {
     protected $guarded = ['id'];
 
-    protected $casts = ['tenant_id' => 'integer', 'vendor_id' => 'integer', 'actor_id' => 'integer', 'status' => 'integer', 'attempts' => 'integer', 'as_of' => 'immutable_datetime', 'available_at' => 'immutable_datetime'];
+    protected $casts = ['actor_type' => 'integer', 'tenant_id' => 'integer', 'vendor_id' => 'integer', 'actor_id' => 'integer', 'status' => 'integer', 'attempts' => 'integer', 'as_of' => 'immutable_datetime', 'available_at' => 'immutable_datetime'];
 }

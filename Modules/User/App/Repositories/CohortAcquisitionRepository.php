@@ -6,6 +6,7 @@ namespace Modules\User\App\Repositories;
 
 use Illuminate\Support\Facades\DB;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
+use Modules\User\App\Enums\CustomerRegistrationOrigin;
 use Modules\User\App\Models\User;
 
 final class CohortAcquisitionRepository extends CustomBaseRepository
@@ -22,7 +23,7 @@ final class CohortAcquisitionRepository extends CustomBaseRepository
         }
         DB::table('customer_registration_facts')->insertOrIgnore([
             'user_id' => $user->id, 'origin_tenant_id' => $user->tenant_id,
-            'origin_kind' => $user->tenant_id !== null ? 1 : ($user->registered_from === 'platform' ? 2 : 3),
+            'origin_kind' => $user->tenant_id !== null ? CustomerRegistrationOrigin::STORE->value : ($user->registered_from === 'platform' ? CustomerRegistrationOrigin::PLATFORM->value : CustomerRegistrationOrigin::UNKNOWN->value),
             'is_test' => (int) config('reports.cohort_source_is_test', false), 'occurred_at' => now(), 'recorded_at' => now(),
         ]);
     }

@@ -7,9 +7,11 @@ namespace Modules\Reports\App\Repositories;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
+use Modules\Reports\App\Enums\CohortWorkStatus;
 use Modules\Reports\App\Models\CohortReportExport;
 use Modules\Reports\App\Models\CohortReportGeneration;
 use Modules\Tenant\App\Models\Tenant;
+use Modules\Vendor\App\Enums\TenantVendorStatus;
 
 final class CohortReportRepository extends CustomBaseRepository
 {
@@ -70,16 +72,16 @@ final class CohortReportRepository extends CustomBaseRepository
 
     public function vendorApproved(?int $tenant, ?int $vendor): bool
     {
-        return $tenant !== null && $vendor !== null && DB::table('tenant_vendors')->where(['tenant_id' => $tenant, 'vendor_id' => $vendor, 'status' => 2])->exists();
+        return $tenant !== null && $vendor !== null && DB::table('tenant_vendors')->where(['tenant_id' => $tenant, 'vendor_id' => $vendor, 'status' => TenantVendorStatus::APPROVED->value])->exists();
     }
 
     public function recoverWork(): array
     {
         $ids = [];
         foreach (['generation' => CohortReportGeneration::class, 'export' => CohortReportExport::class] as $kind => $model) {
-            $model::where('status', 2)->where('updated_at', '<', now()->subMinutes(30))->where('attempts', '>=', 3)->update(['status' => 4, 'updated_at' => now()]);
-            $model::where('status', 2)->where('updated_at', '<', now()->subMinutes(30))->where('attempts', '<', 3)->update(['status' => 1, 'available_at' => now(), 'updated_at' => now()]);
-            $q = $model::where('status', 1)->where('available_at', '<=', now());
+            $model::where('status', CohortWorkStatus::PROCESSING->value)->where('updated_at', '<', now()->subMinutes(30))->where('attempts', '>=', 3)->update(['status' => CohortWorkStatus::FAILED->value, 'updated_at' => now()]);
+            $model::where('status', CohortWorkStatus::PROCESSING->value)->where('updated_at', '<', now()->subMinutes(30))->where('attempts', '<', 3)->update(['status' => CohortWorkStatus::QUEUED->value, 'available_at' => now(), 'updated_at' => now()]);
+            $q = $model::where('status', CohortWorkStatus::QUEUED->value)->where('available_at', '<=', now());
             if ($kind === 'export') {
                 $q->where('expires_at', '>', now());
             }
@@ -91,12 +93,12 @@ final class CohortReportRepository extends CustomBaseRepository
 
     public function failGeneration(CohortReportGeneration $row, string $error): void
     {
-        $this->model->newQuery()->where('id', $row->id)->where('status', 2)->where('attempts', $row->attempts)->update(['status' => $row->attempts < 3 ? 1 : 4, 'available_at' => now()->addMinutes(5), 'error_class' => $error, 'updated_at' => now()]);
+        $this->model->newQuery()->where('id', $row->id)->where('status', CohortWorkStatus::PROCESSING->value)->where('attempts', $row->attempts)->update(['status' => $row->attempts < 3 ? CohortWorkStatus::QUEUED->value : CohortWorkStatus::FAILED->value, 'available_at' => now()->addMinutes(5), 'error_class' => $error, 'updated_at' => now()]);
     }
 
     public function failExport(CohortReportExport $row, string $error): void
     {
-        CohortReportExport::where('id', $row->id)->where('status', 2)->where('attempts', $row->attempts)->update(['status' => $row->attempts < 3 ? 1 : 4, 'available_at' => now()->addMinutes(5), 'error_class' => $error, 'updated_at' => now()]);
+        CohortReportExport::where('id', $row->id)->where('status', CohortWorkStatus::PROCESSING->value)->where('attempts', $row->attempts)->update(['status' => $row->attempts < 3 ? CohortWorkStatus::QUEUED->value : CohortWorkStatus::FAILED->value, 'available_at' => now()->addMinutes(5), 'error_class' => $error, 'updated_at' => now()]);
     }
 
     public function lockPeriod(CohortReportGeneration $row): void
@@ -106,7 +108,7 @@ final class CohortReportRepository extends CustomBaseRepository
 
     public function newerReady(CohortReportGeneration $row): bool
     {
-        return $this->model->newQuery()->where('scope_key', $row->scope_key)->where('period_start', $row->period_start)->where('period_end', $row->period_end)->where('status', 3)->where('as_of', '>', $row->as_of)->exists();
+        return $this->model->newQuery()->where('scope_key', $row->scope_key)->where('period_start', $row->period_start)->where('period_end', $row->period_end)->where('status', CohortWorkStatus::READY->value)->where('as_of', '>', $row->as_of)->exists();
     }
 
     public function expiredFiles(): array
@@ -121,6 +123,6 @@ final class CohortReportRepository extends CustomBaseRepository
 
     public function acceptedFile(int $id, string $path): bool
     {
-        return CohortReportExport::where('id', $id)->where('status', 3)->where('path', $path)->exists();
+        return CohortReportExport::where('id', $id)->where('status', CohortWorkStatus::READY->value)->where('path', $path)->exists();
     }
 }

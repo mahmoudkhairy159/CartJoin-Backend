@@ -4,6 +4,7 @@ declare(strict_types=1);
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Schema;
+use Modules\Reports\App\Enums\CohortWorkStatus;
 
 return new class extends Migration
 {
@@ -19,10 +20,10 @@ return new class extends Migration
             $t->date('period_end');
             $t->timestamp('as_of');
             $t->tinyInteger('definition_version')->default(1);
-            $t->tinyInteger('status')->default(1);
+            $t->tinyInteger('status')->default(CohortWorkStatus::QUEUED->value);
             $t->unsignedTinyInteger('attempts')->default(0);
             $t->timestamp('available_at');
-            $t->string('actor_type', 30);
+            $t->tinyInteger('actor_type');
             $t->unsignedBigInteger('actor_id');
             $t->string('error_class', 180)->nullable();
             $t->timestamps();
@@ -38,11 +39,11 @@ return new class extends Migration
             $t->date('period_start');
             $t->date('period_end');
             $t->timestamp('as_of');
-            $t->tinyInteger('status')->default(1);
+            $t->tinyInteger('status')->default(CohortWorkStatus::QUEUED->value);
             $t->unsignedTinyInteger('attempts')->default(0);
             $t->timestamp('available_at');
             $t->timestamp('expires_at');
-            $t->string('actor_type', 30);
+            $t->tinyInteger('actor_type');
             $t->unsignedBigInteger('actor_id');
             $t->string('path')->nullable();
             $t->string('error_class', 180)->nullable();
