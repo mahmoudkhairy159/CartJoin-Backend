@@ -19,7 +19,7 @@ This repo has [GitHub Spec Kit](https://github.com/github/spec-kit) tooling, but
 The spec-kit pipeline (`/speckit.specify` → `/speckit.clarify` → `/speckit.plan` → `/speckit.tasks` → …) is **not required**. When the user asks for a change, implement it directly — no spec, plan, or task artifacts are needed first. Use spec-kit only when the user explicitly asks for it.
 
 - Still follow `.specify/memory/constitution.md` and the conventions in this file when writing code.
-- Still read the relevant `documentation/` pages (and verify against `Modules/<Name>/`) before changing a module, and update the docs when behavior or the API changes.
+- Follow the documentation lookup below before changing a module. Update the applicable docs when behavior or the API changes.
 
 ## Commands
 
@@ -131,9 +131,14 @@ Foundation/infra modules are built and stable: `Admin`, `Area`, `Auth`, `Core`, 
 
 ## Documentation reference
 
-**Always consult `documentation/` before speccing, planning, auditing, or implementing any module.** `.specify/memory/constitution.md` overrides docs on engineering rules; `documentation/` is the source of truth for business requirements, module behavior, API contracts, workflows, and schema.
-
-Start at `documentation/README.md` (module status matrix and doc index). Verify live implementation against `Modules/` — the matrix can lag reality.
+Start with `documentation/README.md` and the relevant module guide when they are
+available in the worktree. If documentation is missing locally, inspect the
+committed version with `git show HEAD:documentation/README.md` or
+`git show HEAD:documentation/modules/<module>.md`. Use a prior commit instead
+of `HEAD` if the documentation removal has been committed. Verify API behavior
+against `Modules/` and product requirements against the applicable spec. The
+constitution governs engineering rules. If the relevant guide is unavailable
+in Git too, use the feature spec, module source, and existing tests as references.
 
 ### Top-level
 
@@ -297,18 +302,6 @@ Start at `documentation/README.md` (module status matrix and doc index). Verify 
 
 ## Active feature
 
-Currently: `specs/061-wallet` (Wallet IMPLEMENT — Phase 10 store-credit module;
-business requirements, specification, design artifacts, and implementation task
-graph regenerated 2026-08-06 against the live scaffold and current
-Order/Payment/Refund/GiftCard/Loyalty integrations).
-
-See `specs/SPEC-KIT-BACKLOG.md` for the full repo-wide spec-kit rollout tracker —
-every module's bucket (audit/implement), dependency tier, spec slug, and pipeline
-stage.
-
-<!-- SPECKIT START -->
-For additional context about technologies to be used, project structure,
-shell commands, and other important information, read the current plan:
-`specs/069-webhook/plan.md` (with `research.md`, `data-model.md`,
-`contracts/`, `quickstart.md`, and `tasks.md`).
-<!-- SPECKIT END -->
+Read `.specify/feature.json` for the current Spec Kit feature directory and
+`specs/SPEC-KIT-BACKLOG.md` for the repository-wide rollout tracker. Use the
+target feature's artifacts when the user requests Spec Kit work.
