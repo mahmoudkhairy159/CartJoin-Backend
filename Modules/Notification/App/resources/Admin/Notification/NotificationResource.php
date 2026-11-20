@@ -13,9 +13,13 @@ use Modules\User\App\Models\User;
 
 class NotificationResource extends JsonResource
 {
-    public function __construct($resource, private readonly bool $includeData = false)
+    private bool $includeData = false;
+
+    public function withEditableData(): self
     {
-        parent::__construct($resource);
+        $this->includeData = true;
+
+        return $this;
     }
 
     /**

@@ -95,11 +95,14 @@ class NotificationController extends Controller
             }
 
             $admin = $request->user($this->guard);
-            $includeData = $request->boolean('include_data')
+            $resource = new NotificationResource($notification);
+            if ($request->boolean('include_data')
                 && $admin instanceof Admin
-                && $admin->hasPermission('notifications.update');
+                && $admin->hasPermission('notifications.update')) {
+                $resource->withEditableData();
+            }
 
-            return $this->successResponse(new NotificationResource($notification, $includeData));
+            return $this->successResponse($resource);
         } catch (Exception $e) {
             return $this->serverError($e, 'show');
         }
