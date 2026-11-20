@@ -39,8 +39,10 @@ class CurrencyRepository extends CustomBaseRepository
      */
     public function findDefault(string $preferredCode): ?Currency
     {
-        return $this->model->where('code', $preferredCode)->first()
-            ?? $this->model->query()->orderBy('id')->first();
+        $currencies = Currency::withoutActiveScope();
+
+        return (clone $currencies)->where('code', $preferredCode)->first()
+            ?? $currencies->orderBy('id')->first();
     }
 
     public function activate(int $id): bool

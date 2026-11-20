@@ -61,7 +61,7 @@ class CityController extends BaseController
 
     protected function indexWith(): array
     {
-        return ['translations', 'state', 'country'];
+        return ['translations', 'state.translations', 'country.translations'];
     }
 
     protected function indexSelected(): array
@@ -71,7 +71,7 @@ class CityController extends BaseController
 
     protected function showWith(): array
     {
-        return ['translations', 'state', 'country'];
+        return ['translations', 'state.translations', 'country.translations'];
     }
 
     protected function createdMessage(): string
@@ -105,7 +105,7 @@ class CityController extends BaseController
             $filters = request()->only(['search', 'isActive', 'countryId', 'stateId']);
             $data = $this->cityService->getAll(
                 $filters,
-                with: [],
+                with: ['translations:id,city_id,locale,name'],
                 selected: ['id', 'state_id', 'country_id', 'is_active'],
                 perPage: AdminDropdown::perPageFromRequestDefault(10),
             );
@@ -121,8 +121,8 @@ class CityController extends BaseController
         try {
             $data = $this->cityService->getByCountryId(
                 $countryId,
-                with: ['translations', 'state'],
-                perPage: (int) request()->get('per_page', 10),
+                with: ['translations', 'state.translations'],
+                perPage: AdminDropdown::perPageFromRequestDefault(10),
             );
 
             return $this->successResponse(new CityCollection($data));
@@ -136,8 +136,8 @@ class CityController extends BaseController
         try {
             $data = $this->cityService->getByStateId(
                 $stateId,
-                with: ['translations', 'country'],
-                perPage: (int) request()->get('per_page', 10),
+                with: ['translations', 'country.translations'],
+                perPage: AdminDropdown::perPageFromRequestDefault(10),
             );
 
             return $this->successResponse(new CityCollection($data));

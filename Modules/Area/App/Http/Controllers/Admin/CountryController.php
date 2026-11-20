@@ -61,7 +61,7 @@ class CountryController extends BaseController
 
     protected function indexWith(): array
     {
-        return ['translations', 'currency'];
+        return ['translations', 'currency.translations'];
     }
 
     protected function indexSelected(): array
@@ -71,7 +71,7 @@ class CountryController extends BaseController
 
     protected function showWith(): array
     {
-        return ['translations', 'currency'];
+        return ['translations', 'currency.translations'];
     }
 
     protected function createdMessage(): string

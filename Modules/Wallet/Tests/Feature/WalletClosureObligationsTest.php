@@ -14,6 +14,7 @@ use Modules\Refund\App\Enums\RefundFundingRail;
 use Modules\Refund\App\Enums\RefundStatus;
 use Modules\Refund\App\Models\Refund;
 use Modules\Refund\Tests\Feature\Concerns\BuildsRefundFixtures;
+use Modules\User\App\Models\TenantCustomer;
 use Modules\Wallet\App\Contracts\WalletAccountServiceInterface;
 use Modules\Wallet\App\Contracts\WalletRefundInterface;
 use Modules\Wallet\App\Contracts\WalletReportingServiceInterface;
@@ -35,6 +36,7 @@ final class WalletClosureObligationsTest extends TestCase
             Currency::factory()->create(['id' => 1]);
         }
         $order = $this->createOrder('10.00');
+        TenantCustomer::create(['tenant_id' => $this->tenantId, 'user_id' => $order->user_id]);
         $accountId = app(WalletAccountServiceInterface::class)->resolveOrCreate($this->tenantId, $order->user_id, $order->currency_id);
         $account = WalletAccount::findOrFail($accountId);
         $command = new WalletAccountStatusCommand($this->tenantId, $account->public_id, 'customer_request');
