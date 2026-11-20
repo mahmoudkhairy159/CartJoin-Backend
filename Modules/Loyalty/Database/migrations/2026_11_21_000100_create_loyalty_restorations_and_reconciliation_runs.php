@@ -35,7 +35,7 @@ return new class extends Migration
             $table->id();
             $table->uuid('public_id')->unique();
             $table->foreignId('tenant_id')->constrained('tenants')->cascadeOnDelete();
-            $table->nullableMorphs('requested_by');
+            $table->nullableMorphs('requested_by', 'loyalty_runs_requested_by_index');
             $table->unsignedTinyInteger('status')->default(1);
             $table->unsignedInteger('mismatches')->nullable();
             $table->string('error_class', 180)->nullable();
