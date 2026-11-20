@@ -55,7 +55,7 @@ class RenderCreditNotePdfJob implements ShouldQueue
     {
         $creditNote = isset($this->tenantId)
             ? CreditNote::where('tenant_id', $this->tenantId)
-                ->with(['items', 'invoice' => fn ($invoice) => $invoice->where('tenant_id', $this->tenantId)])
+                ->with(['items', 'invoice' => fn ($invoice) => $invoice->where('tenant_id', $this->tenantId)->with('user')])
                 ->find($this->creditNoteId)
             : null;
 
@@ -81,15 +81,22 @@ class RenderCreditNotePdfJob implements ShouldQueue
 
         try {
             /** @var PDF $pdf */
+            // BE-2 item 7: the credit-note PDF is bilingual, using the same
+            // locale handling as the invoice PDF — the buyer's
+            // `preferable_language`, falling back to the app locale.
+            $locale = $this->localeFor($creditNote);
+
             $pdf = $pdfFacadeClass::loadView('invoice::pdf.credit-note', [
                 'creditNote' => $creditNote,
-                'locale' => (string) config('app.locale', 'en'),
+                'locale' => $locale,
             ]);
 
             $disk = config('invoice.pdf_disk', 'local');
             $path = "credit-notes/{$creditNote->tenant_id}/{$creditNote->credit_note_number}.pdf";
 
-            Storage::disk($disk)->put($path, $pdf->output());
+            if (! Storage::disk($disk)->put($path, $pdf->output())) {
+                throw new \RuntimeException('Credit note PDF storage write did not complete.');
+            }
 
             $creditNote->forceFill(['pdf_path' => $path])->save();
         } catch (Throwable $e) {
@@ -101,5 +108,21 @@ class RenderCreditNotePdfJob implements ShouldQueue
 
             throw $e;
         }
+    }
+
+    /**
+     * Buyer's locale from `User.preferable_language` (via the corrected
+     * invoice), falling back to the tenant's default app locale — the same
+     * rule `RenderInvoicePdfJob` applies.
+     */
+    protected function localeFor(CreditNote $creditNote): string
+    {
+        $userLocale = $creditNote->invoice?->user?->preferable_language;
+
+        if (is_string($userLocale) && $userLocale !== '') {
+            return $userLocale;
+        }
+
+        return (string) config('app.locale', 'en');
     }
 }

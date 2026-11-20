@@ -22,6 +22,7 @@ class InvoiceNumberingPolicy extends Model
         'numbering_reset',
         'previous_numbering_reset',
         'effective_on',
+        'timezone',
         'requested_at',
         'requested_by',
     ];
@@ -33,4 +34,13 @@ class InvoiceNumberingPolicy extends Model
         'effective_on' => 'string',
         'requested_at' => 'immutable_datetime',
     ];
+
+    /**
+     * BE-2 item 8: the period timezone this policy version carries. Null
+     * (legacy rows, no tenant settings) means UTC.
+     */
+    public function timezoneOrDefault(): string
+    {
+        return is_string($this->timezone) && $this->timezone !== '' ? $this->timezone : 'UTC';
+    }
 }

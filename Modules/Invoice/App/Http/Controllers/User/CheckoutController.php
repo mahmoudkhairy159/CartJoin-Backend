@@ -72,6 +72,20 @@ class CheckoutController
             );
         }
 
+        // The key lands in invoices.idempotency_key (varchar 255). Anything
+        // longer used to sail past this check and die on insert with a 500
+        // after orders had been created (BE-1) — reject it here with the
+        // project's 422 envelope instead.
+        if (mb_strlen($idempotencyKey) > 255) {
+            $message = __('invoice::app.checkout.idempotency-key-too-long');
+
+            return $this->errorResponse(
+                ['idempotency_key' => [$message]],
+                $message,
+                422,
+            );
+        }
+
         return $this->checkoutResponse(fn () => $this->checkoutService->checkout($userId, $tenantId, $idempotencyKey, $request->validated()));
     }
 

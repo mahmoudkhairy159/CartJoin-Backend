@@ -36,6 +36,12 @@ class EventServiceProvider extends ServiceProvider
         OrderCancelled::class => [
             CancelInvoiceWhenAllOrdersCancelled::class,
         ],
+        // BE-2 item 1, settlement path #4: a COD / manually-confirmed order
+        // reaches `confirmed` without a payment approval — finalise the
+        // numberless DRAFT there too.
+        OrderConfirmed::class => [
+            FinalizeInvoiceOnOrderConfirmed::class,
+        ],
         RefundSucceeded::class => [
             IssueCreditNoteOnRefundSettled::class,
         ],

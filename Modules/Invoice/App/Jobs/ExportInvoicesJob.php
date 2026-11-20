@@ -38,7 +38,7 @@ final class ExportInvoicesJob implements ShouldQueue
     {
         $stream = fopen('php://temp', 'w+');
 
-        fputcsv($stream, ['invoice_number', 'status', 'currency_id', 'subtotal', 'tax_total', 'grand_total', 'issued_at']);
+        fputcsv($stream, ['invoice_number', 'status', 'currency_id', 'subtotal', 'tax_total', 'grand_total', 'amount_paid', 'amount_credited', 'amount_due', 'issued_at']);
 
         Invoice::where('tenant_id', $this->tenantId)
             ->filter($this->filters)
@@ -46,12 +46,16 @@ final class ExportInvoicesJob implements ShouldQueue
             ->chunk(500, function ($rows) use ($stream): void {
                 foreach ($rows as $invoice) {
                     fputcsv($stream, array_map([$this, 'safe'], [
-                        $invoice->invoice_number,
+                        // BE-2 item 1: numberless drafts export an empty number.
+                        (string) $invoice->invoice_number,
                         $invoice->status?->label() ?? (string) $invoice->status,
                         (string) $invoice->currency_id,
                         (string) $invoice->subtotal,
                         (string) $invoice->tax_total,
                         (string) $invoice->grand_total,
+                        (string) $invoice->amount_paid,
+                        (string) $invoice->amount_credited,
+                        (string) $invoice->amount_due,
                         (string) $invoice->issued_at,
                     ]));
                 }

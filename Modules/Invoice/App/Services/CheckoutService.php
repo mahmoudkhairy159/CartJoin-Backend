@@ -4,10 +4,8 @@ declare(strict_types=1);
 
 namespace Modules\Invoice\App\Services;
 
-use Modules\Wallet\App\Exceptions\WalletStateConflictException;
 use Illuminate\Contracts\Container\BindingResolutionException;
 use Illuminate\Contracts\Container\Container;
-use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
@@ -58,6 +56,7 @@ use Modules\Wallet\App\Contracts\WalletCheckoutInterface;
 use Modules\Wallet\App\DTOs\Checkout\WalletAttachOrderData;
 use Modules\Wallet\App\DTOs\Checkout\WalletAttachOrdersData;
 use Modules\Wallet\App\DTOs\Checkout\WalletOrderTenderLeg;
+use Modules\Wallet\App\Exceptions\WalletStateConflictException;
 use Modules\Wallet\App\Support\SourceEventKeyBuilder;
 
 class CheckoutService extends BaseService implements CheckoutServiceInterface
@@ -150,7 +149,8 @@ class CheckoutService extends BaseService implements CheckoutServiceInterface
 
         return [
             'shipping_options' => $options,
-            'quote' => $this->draftQuote($draft, $quote, $checkoutData, $selected),
+            'quote' => $this->draftQuote($draft, $quote, $checkoutData, $selected)
+                + ['payable_total' => $this->quotedPayableTotal((int) $draft->tenant_id, (int) $draft->user_id, $cart, $quote)],
         ];
     }
 
@@ -206,6 +206,11 @@ class CheckoutService extends BaseService implements CheckoutServiceInterface
             $shipping = $this->selectedShippingOption($this->shippingOptions($cart, $checkoutData), $checkoutData);
             $quote = $this->quotes->quote($cart, $prices, (string) $shipping['cost']);
             $quotePayload = $draft ? $this->draftQuote($draft, $quote, $checkoutData, $shipping) : $quote->toArray();
+            // BE-2 item 9: the storefront displays the quote's net payable —
+            // the amount the buyer still has to pay through the external
+            // gateway after wallet, gift cards and loyalty, computed with the
+            // same waterfall PaymentService applies to a frozen invoice.
+            $quotePayload['payable_total'] = $this->quotedPayableTotal($tenantId, $userId, $cart, $quote);
             if ($quote->coupon !== null && ! $quote->coupon->eligible) {
                 $this->rejectCoupon($quote->coupon->reason ?? CouponRejectionReason::NOT_FOUND);
             }
@@ -239,8 +244,13 @@ class CheckoutService extends BaseService implements CheckoutServiceInterface
                     quote: $quotePayload,
                 );
             }
-            $cartTotals = $draft ? $quote->totals : $this->applyLoyaltyAdjustment($tenantId, (int) $cart->id, $quote->totals);
-            if ($quote->hasVendorAgreement() && bccomp($cartTotals['loyalty_adjustment'], '0.00', 2) > 0) {
+            // BE-2 item 6: loyalty is a TENDER, not a post-tax discount. It
+            // never touches the order's discount_total or grand_total (which
+            // must satisfy header = Σ lines); it lives in
+            // `loyalty_discount_total`, lowers `payable_total`, and reduces
+            // the gateway amount exactly like a gift card or wallet leg.
+            $loyaltyAdjustment = $draft ? '0.00' : $this->resolveLoyaltyAdjustment($tenantId, (int) $cart->id, $quote->totals['grand_total']);
+            if ($quote->hasVendorAgreement() && bccomp($loyaltyAdjustment, '0.00', 2) > 0) {
                 $message = __('invoice::app.checkout.contract-loyalty');
                 throw new CheckoutValidationException(['loyalty_adjustment' => $message], $message);
             }
@@ -248,7 +258,7 @@ class CheckoutService extends BaseService implements CheckoutServiceInterface
             // Step 5: Group cart items by vendor (REQ-079-001)
             $groups = $this->orderGroupingService->groupByVendor($cartItems);
 
-            $groupAllocations = $this->allocateGroupTotals($groups, $quote, $cartTotals['loyalty_adjustment']);
+            $groupAllocations = $this->allocateGroupTotals($groups, $quote, $loyaltyAdjustment);
 
             // One tenant lock + one COUNT for all N order numbers.
             $orderNumbers = $this->generateOrderNumbers($tenantId, count($groupAllocations));
@@ -524,7 +534,12 @@ class CheckoutService extends BaseService implements CheckoutServiceInterface
 
     /**
      * Sum the exact line allocations within each vendor order. Loyalty is a
-     * cart-level adjustment and follows each order's post-coupon payable.
+     * cart-level TENDER (BE-2 item 6): it is split across orders by
+     * pre-loyalty grand total share and carried in its own
+     * `loyalty_adjustment` bucket — it is never folded into
+     * `discount_total`, and it never reduces `grand_total`, so the header
+     * invariant (subtotal − discount_total + tax_total + shipping_total ==
+     * grand_total) holds on every order and on the invoice built from them.
      */
     protected function allocateGroupTotals(array $groups, CartQuote $quote, string $loyaltyAdjustment): array
     {
@@ -548,8 +563,6 @@ class CheckoutService extends BaseService implements CheckoutServiceInterface
 
         foreach ($this->allocateProportionally($preLoyaltyGrands, $loyaltyAdjustment, $preLoyaltyGrands) as $key => $loyalty) {
             $result[$key]['loyalty_adjustment'] = $loyalty;
-            $result[$key]['discount_total'] = bcadd($result[$key]['discount_total'], $loyalty, 2);
-            $result[$key]['grand_total'] = bcsub($result[$key]['grand_total'], $loyalty, 2);
         }
 
         return $result;
@@ -624,36 +637,75 @@ class CheckoutService extends BaseService implements CheckoutServiceInterface
     }
 
     /**
-     * Apply Loyalty's authorized adjustment without letting Loyalty own
-     * order, tax, or gateway totals. The adjustment is capped at the cart's
-     * (post-tax, post-shipping) grand total and carried in its own
-     * `loyalty_adjustment` bucket so allocateGroupTotals() can split it
-     * across groups by grand total â€” folding it into the pre-tax
-     * `discount_total` would truncate any adjustment larger than a group's
-     * subtotal and break SUM(order.grand_total) === cart grand_total.
+     * Resolve Loyalty's authorized adjustment for this cart, capped at the
+     * cart's (post-tax, post-shipping) grand total and never negative.
+     *
+     * BE-2 item 6: the returned value is a TENDER amount — the caller keeps
+     * it out of `discount_total` and `grand_total` and instead lowers
+     * `payable_total` / the gateway amount with it.
      */
-    protected function applyLoyaltyAdjustment(int $tenantId, int $cartId, array $totals): array
+    protected function resolveLoyaltyAdjustment(int $tenantId, int $cartId, string $grandTotal): string
     {
         if (! interface_exists(LoyaltyCheckoutInterface::class)) {
-            return $totals;
+            return '0.00';
         }
 
         try {
             $value = $this->container->make(LoyaltyCheckoutInterface::class)
                 ->activeAdjustmentForCart($tenantId, $cartId);
         } catch (BindingResolutionException) {
-            return $totals;
+            return '0.00';
         }
 
         $value = $this->clampNegative((string) $value);
-        $value = bccomp($value, $totals['grand_total'], 2) > 0
-            ? $totals['grand_total']
-            : $value;
 
-        $totals['loyalty_adjustment'] = $value;
-        $totals['grand_total'] = $this->clampNegative(bcsub($totals['grand_total'], $value, 2));
+        return bccomp($value, $grandTotal, 2) > 0 ? $grandTotal : $value;
+    }
 
-        return $totals;
+    /**
+     * BE-2 item 9: the quote's net payable — what the buyer still has to pay
+     * through the external gateway after wallet, gift cards and loyalty.
+     *
+     * Same waterfall `PaymentService::invoiceExternalPaymentDue()` applies to
+     * the frozen orders (grand → loyalty → gift cards → wallet, each capped
+     * at what remains, clamped at zero). At quote time the tenders are still
+     * cart-level holds, so their cart-level equivalents are read through the
+     * same port interfaces checkout attaches from. Deterministic per quote
+     * revision: the same cart + revision + tenders always produce the same
+     * payable, so a storefront displaying this value stays consistent with
+     * the `quote_revision` it submits.
+     */
+    protected function quotedPayableTotal(int $tenantId, int $userId, Cart $cart, CartQuote $quote): string
+    {
+        $payable = (string) $quote->totals['grand_total'];
+
+        $loyalty = $this->resolveLoyaltyAdjustment($tenantId, (int) $cart->id, $payable);
+        $payable = $this->clampNegative(bcsub($payable, $loyalty, 2));
+        if (bccomp($payable, '0.00', 2) === 0) {
+            return '0.00';
+        }
+
+        try {
+            $giftCards = $this->container->make(GiftCardCheckoutInterface::class);
+            $requestedTotal = $giftCards->cartApplications($tenantId, (int) $cart->id)
+                ->reduce(static fn (string $carry, $application): string => bcadd($carry, (string) $application->requested_amount, 2), '0.00');
+            $payable = $this->clampNegative(bcsub($payable, bccomp($requestedTotal, $payable, 2) > 0 ? $payable : $requestedTotal, 2));
+        } catch (BindingResolutionException) {
+            // GiftCard module is optional.
+        }
+        if (bccomp($payable, '0.00', 2) === 0) {
+            return '0.00';
+        }
+
+        try {
+            $wallet = $this->container->make(WalletCheckoutInterface::class);
+            $hold = $this->clampNegative((string) $wallet->activeAdjustmentForCart($tenantId, (int) $cart->id, $userId, (int) $cart->currency_id));
+            $payable = $this->clampNegative(bcsub($payable, bccomp($hold, $payable, 2) > 0 ? $payable : $hold, 2));
+        } catch (BindingResolutionException) {
+            // Wallet module is optional.
+        }
+
+        return $payable;
     }
 
     /**
@@ -686,9 +738,17 @@ class CheckoutService extends BaseService implements CheckoutServiceInterface
     ): Order {
         $benefitsFromCoupon = bccomp(bcadd($totals['coupon_discount'], $totals['coupon_shipping_discount'], 2), '0.00', 2) > 0;
 
-        // Create the Order row first (needed as referenceable for inventory)
+        // Create the Order row first (needed as referenceable for inventory).
+        // BE-2 item 6: snapshot v4 = v3's exact per-line allocation plus
+        // loyalty as a TENDER. `grand_total` stays pre-loyalty (header = Σ
+        // lines); `payable_total` carries the loyalty reduction, and the
+        // gift-card / wallet waterfall lowers `external_payment_due` from
+        // there.
+        $loyaltyAdjustment = (string) ($totals['loyalty_adjustment'] ?? '0.00');
+        $payableTotal = $this->clampNegative(bcsub((string) $totals['grand_total'], $loyaltyAdjustment, 2));
+
         $order = Order::create([
-            'pricing_snapshot_version' => 3,
+            'pricing_snapshot_version' => 4,
             'is_guest_checkout' => (int) ($cart->user?->is_guest ?? 0),
             'tenant_id' => $tenantId,
             'user_id' => $userId,
@@ -708,10 +768,10 @@ class CheckoutService extends BaseService implements CheckoutServiceInterface
             'shipping_total' => $totals['shipping_total'],
             'shipping_selection' => $checkoutData['shipping_selection'],
             'grand_total' => $totals['grand_total'],
-            'payable_total' => $totals['grand_total'],
+            'payable_total' => $payableTotal,
             'gift_card_total' => '0.00',
             'wallet_total' => '0.00',
-            'external_payment_due' => $totals['grand_total'],
+            'external_payment_due' => $payableTotal,
             'payment_status' => PaymentStatus::PENDING,
             'shipping_status' => ShippingStatus::PENDING,
             'idempotency_key' => $idempotencyKey,

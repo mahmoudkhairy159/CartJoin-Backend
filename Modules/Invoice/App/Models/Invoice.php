@@ -47,6 +47,9 @@ class Invoice extends Model
         'tax_total',
         'shipping_total',
         'grand_total',
+        'amount_paid',
+        'amount_credited',
+        'amount_due',
         'tax_rate',
         'billing_snapshot',
         'issuer_snapshot',
@@ -54,6 +57,10 @@ class Invoice extends Model
         'issued_at',
         'due_at',
         'paid_at',
+        'cancel_reason',
+        'cancelled_by_type',
+        'cancelled_by_id',
+        'cancelled_at',
         'pdf_path',
     ];
 
@@ -66,6 +73,9 @@ class Invoice extends Model
         'tax_total' => 'decimal:2',
         'shipping_total' => 'decimal:2',
         'grand_total' => 'decimal:2',
+        'amount_paid' => 'decimal:2',
+        'amount_credited' => 'decimal:2',
+        'amount_due' => 'decimal:2',
         'tax_rate' => 'decimal:2',
         'billing_snapshot' => 'array',
         'issuer_snapshot' => 'array',
@@ -73,7 +83,32 @@ class Invoice extends Model
         'issued_at' => 'datetime',
         'due_at' => 'datetime',
         'paid_at' => 'datetime',
+        'cancelled_at' => 'datetime',
     ];
+
+    /**
+     * True once the invoice carries a legal number — i.e. it has been
+     * finalised (BE-2 item 1). A numberless invoice is a DRAFT: not yet a
+     * legal document, never rendered as a PDF, ignored by the sequence
+     * audit, cancellable without a credit note.
+     */
+    public function isFinalized(): bool
+    {
+        return $this->invoice_number !== null;
+    }
+
+    /**
+     * The amount the buyer is still asked to pay, in the invoice currency:
+     * header grand total minus everything already credited against it.
+     * Tenders (wallet / gift card / loyalty) reduce this further at the
+     * gateway (PaymentService::invoiceExternalPaymentDue()).
+     */
+    public function payableTotal(): string
+    {
+        return bccomp(bcsub((string) $this->grand_total, (string) $this->amount_credited, 2), '0', 2) < 0
+            ? '0.00'
+            : bcsub((string) $this->grand_total, (string) $this->amount_credited, 2);
+    }
 
     public function modelFilter(): string
     {

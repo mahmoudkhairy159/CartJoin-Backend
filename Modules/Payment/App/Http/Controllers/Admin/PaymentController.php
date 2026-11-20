@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Payment\App\Http\Controllers\Admin;
 
+use App\Support\PerPage;
 use App\Traits\ApiResponseTrait;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Routing\Controller;
@@ -40,7 +41,7 @@ class PaymentController extends Controller
     {
         $paginator = $this->paymentService->listPaymentsGlobal(
             $request->query(),
-            (int) $request->get('per_page', 15),
+            PerPage::cap($request->get('per_page')),
         );
 
         return $this->successResponse(new PaymentCollection($paginator));

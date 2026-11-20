@@ -17,6 +17,10 @@ enum ReconciliationKind: int
     case REFUND_DISPATCH_UNKNOWN = 5;
     case REFUND_EVENT_REVIEW = 6;
     case REFUND_SOURCE_ATTENTION = 7;
+    // BE-2 item 2: `amount_paid` exceeds the invoice payable — the money is
+    // real, the mapping is wrong, and a human must decide (refund, credit or
+    // manual application).
+    case OVERPAYMENT = 8;
 
     public function area(): string
     {

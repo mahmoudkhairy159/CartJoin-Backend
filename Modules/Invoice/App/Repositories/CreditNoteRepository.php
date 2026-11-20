@@ -7,6 +7,7 @@ namespace Modules\Invoice\App\Repositories;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
+use Modules\Invoice\App\Enums\CreditNoteSource;
 use Modules\Invoice\App\Models\CreditNote;
 
 class CreditNoteRepository extends CustomBaseRepository
@@ -52,6 +53,20 @@ class CreditNoteRepository extends CustomBaseRepository
     public function findByRefundId(int $tenantId, int $refundId): ?CreditNote
     {
         return CreditNote::where('tenant_id', $tenantId)->where('refund_id', $refundId)->lockForUpdate()->first();
+    }
+
+    /**
+     * Source-scoped idempotency lookup (BE-2 item 3) — guarded by the
+     * UNIQUE (source_type, source_id) index for both REFUND and
+     * ORDER_CANCELLATION credit notes.
+     */
+    public function findBySource(int $tenantId, CreditNoteSource $source, int $sourceId): ?CreditNote
+    {
+        return CreditNote::where('tenant_id', $tenantId)
+            ->where('source_type', $source->value)
+            ->where('source_id', $sourceId)
+            ->lockForUpdate()
+            ->first();
     }
 
     /**

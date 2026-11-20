@@ -6,6 +6,7 @@ namespace Modules\Invoice\App\Http\Controllers\Tenant;
 
 use App\Contracts\Tenancy\TenantContextInterface;
 use App\Exceptions\Tenancy\TenantContextMissing;
+use App\Support\PerPage;
 use App\Traits\ApiResponseTrait;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -55,7 +56,7 @@ class InvoiceController extends Controller
         $paginator = $this->invoiceService->list(
             $this->resolvedTenantId(),
             $request->query(),
-            (int) $request->get('per_page', 15),
+            PerPage::cap($request->get('per_page')),
         );
 
         return $this->successResponse(

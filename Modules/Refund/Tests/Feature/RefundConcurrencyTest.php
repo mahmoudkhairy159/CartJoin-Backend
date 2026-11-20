@@ -129,7 +129,7 @@ class RefundConcurrencyTest extends TestCase
         {
             private int $lookups = 0;
 
-            protected function findByIdempotencyKey(Order $order, string $idempotencyKey, ?string $sourceType, ?int $sourceId): array
+            protected function findByIdempotencyKey(Order $order, string $idempotencyKey, ?string $sourceType, ?int $sourceId, ?string $fingerprint = null): array
             {
                 $this->lookups++;
 
@@ -137,7 +137,7 @@ class RefundConcurrencyTest extends TestCase
                     return [];
                 }
 
-                return parent::findByIdempotencyKey($order, $idempotencyKey, $sourceType, $sourceId);
+                return parent::findByIdempotencyKey($order, $idempotencyKey, $sourceType, $sourceId, $fingerprint);
             }
 
             public function validateAmount(Order $order, string $amount): void

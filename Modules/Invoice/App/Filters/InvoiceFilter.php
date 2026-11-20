@@ -33,6 +33,24 @@ class InvoiceFilter extends ModelFilter
         });
     }
 
+    /**
+     * BE-2 item 8 (audit M8): the VENDOR surface's free-text search. Matches
+     * ONLY the invoice number and child-order numbers — never buyer email,
+     * phone or name. The vendor list is a PII oracle otherwise: a vendor
+     * could probe `?search=jane@x.com` to confirm a buyer's email or phone
+     * through result presence even though the resource redacts the fields.
+     */
+    public function vendorSearch($search): static
+    {
+        $pattern = '%'.$search.'%';
+
+        return $this->where(function ($query) use ($pattern): void {
+            $query->whereLike('invoice_number', $pattern)
+                ->orWhereHas('orders', fn (Builder $orders) => $this->sameTenantOrder($orders)
+                    ->whereLike('order_number', $pattern));
+        });
+    }
+
     public function purchaseSearch(string $search): static
     {
         $pattern = '%'.$search.'%';

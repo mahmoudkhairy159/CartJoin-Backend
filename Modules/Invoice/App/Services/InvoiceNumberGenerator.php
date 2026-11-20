@@ -40,7 +40,14 @@ class InvoiceNumberGenerator implements InvoiceNumberGeneratorInterface
         DB::table('tenants')->where('id', $tenantId)->lockForUpdate()->first();
         $issuedAt = CarbonImmutable::now('UTC');
         $policy = $this->policies->active($tenantId, $issuedAt, lock: true);
-        $period = ($policy?->numbering_reset ?? $this->resetPolicyFor($tenantId))->periodFor($issuedAt);
+        // BE-2 item 8: the period is computed in the timezone carried by the
+        // active policy version (stamped from `tenant_settings.timezone` when
+        // the version was requested). Legacy rows and the `invoice_settings`
+        // baseline read as UTC — the pre-BE-2 behaviour. Reading the live
+        // tenant setting here would allow a mid-period boundary change;
+        // versioning it through the policy prevents that.
+        $period = ($policy?->numbering_reset ?? $this->resetPolicyFor($tenantId))
+            ->periodFor($issuedAt->setTimezone($policy?->timezoneOrDefault() ?? 'UTC'));
 
         $sequence = $this->findLocked($tenantId, $series->value, $period) ?? InvoiceNumberSequence::create([
             'tenant_id' => $tenantId,

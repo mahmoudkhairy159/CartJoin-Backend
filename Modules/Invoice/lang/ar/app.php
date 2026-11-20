@@ -5,6 +5,11 @@ declare(strict_types=1);
 return [
     'credit-note' => ['shipping' => 'استرداد تكلفة الشحن'],
 
+    'credit-note-source' => [
+        'refund' => 'استرداد',
+        'order-cancellation' => 'إلغاء طلب',
+    ],
+
     'notifications' => [
         'invoice-available' => [
             'subject' => 'فاتورتك :number متاحة',
@@ -33,6 +38,7 @@ return [
         'success' => 'تم تسجيل طلبك.',
         'payment-unavailable' => 'تم تسجيل طلبك، لكن لا توجد طريقة دفع متاحة حاليًا. تواصل مع الدعم للمساعدة.',
         'idempotency-key-required' => 'ترويسة Idempotency-Key مطلوبة.',
+        'idempotency-key-too-long' => 'يجب ألا تتجاوز ترويسة Idempotency-Key 255 حرفًا.',
         'validation-failed' => 'راجع البيانات اللازمة لإتمام الطلب.',
         'cart-empty' => 'سلة التسوق فارغة.',
         'no-cart-found' => 'لا توجد سلة تسوق نشطة.',
@@ -81,6 +87,8 @@ return [
         'not-found' => 'الفاتورة غير موجودة.',
         'credit-note-not-found' => 'إشعار الدائن غير موجود.',
         'not-cancellable' => 'يمكن إلغاء الفواتير في حالة المسودة أو الصادرة فقط.',
+        'not-finalizable' => 'يمكن إصدار الفاتورة النهائية من حالة المسودة فقط.',
+        'not-creditable' => 'لا يمكن تسوّى هذه الفاتورة بإشعار دائن بعد.',
     ],
 
     'acl' => [

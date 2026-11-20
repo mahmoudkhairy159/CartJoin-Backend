@@ -188,6 +188,11 @@ class InvoiceRepository extends CustomBaseRepository
      *  - `currency` → the money embed (unscoped; it is invoice-level reference
      *    data, not vendor data).
      *
+     * BE-2 item 8: `payments` is deliberately NOT eager-loaded any more —
+     * the vendor surface must not expose the invoice's payment trail at all
+     * (the vendor resource no longer renders it, and eager-loading it would
+     * only invite leaks).
+     *
      * Added as a superset of vendorScopedItemsRelation() rather than widening
      * it, so the existing method keeps its single, auditable meaning.
      *
@@ -198,10 +203,6 @@ class InvoiceRepository extends CustomBaseRepository
         return array_merge($this->vendorScopedItemsRelation($vendorId), [
             'orders' => fn ($query) => $query->where('vendor_id', $vendorId),
             'currency',
-            // Umbrella invoice money trail (`payments.invoice_id`) —
-            // invoice-level reference data like `currency`, not vendor-scoped
-            // rows; the vendor PaymentResource redacts gateway identifiers.
-            'payments',
         ]);
     }
 }

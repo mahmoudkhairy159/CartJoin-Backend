@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Modules\Refund\App\Http\Controllers\Vendor;
 
 use App\Contracts\Tenancy\TenantContextInterface;
+use App\Support\PerPage;
 use App\Traits\ApiResponseTrait;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -33,7 +34,7 @@ class RefundController
             $vendorId,
             $tenantId,
             $request->query(),
-            (int) $request->get('per_page', 15),
+            PerPage::cap($request->get('per_page')),
         );
 
         return $this->successResponse(

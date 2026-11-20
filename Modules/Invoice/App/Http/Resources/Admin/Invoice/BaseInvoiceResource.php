@@ -28,13 +28,21 @@ class BaseInvoiceResource extends JsonResource
             'tax_total' => (string) $this->tax_total,
             'shipping_total' => (string) $this->shipping_total,
             'grand_total' => (string) $this->grand_total,
+            // BE-2 item 2: stored ledger amounts (decimal strings, 2dp).
+            'amount_paid' => (string) $this->amount_paid,
+            'amount_credited' => (string) $this->amount_credited,
+            'amount_due' => (string) $this->amount_due,
             'tax_rate' => (string) $this->tax_rate,
             'status' => $this->status?->value,
             'document_status' => $this->resource->documentStatus()?->value,
             'status_label' => $this->status?->label(),
+            // Null while the invoice is a numberless DRAFT.
             'issued_at' => $this->issued_at,
             'due_at' => $this->due_at,
             'paid_at' => $this->paid_at,
+            // BE-2 item 5: the persisted cancellation record.
+            'cancel_reason' => $this->cancel_reason,
+            'cancelled_at' => $this->cancelled_at,
             'pdf_ready' => ! empty($this->pdf_path),
             'created_at' => $this->created_at,
         ];

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Pricing\App\Services\Stages;
 
+use Modules\Core\App\Support\MoneyMath;
 use Modules\Pricing\App\DTOs\Money;
 use Modules\Pricing\App\DTOs\PriceContext;
 use Modules\Pricing\App\DTOs\PriceQuote;
@@ -19,6 +20,13 @@ use Modules\Tax\App\Contracts\TaxResolverInterface;
  * TaxResolverInterface (REQ-054-002/003, constitution Principle II) — Tax
  * owns the rate rows, so Tax owns the contract Pricing calls. No
  * Modules\Tax\App\Models import remains in this file.
+ *
+ * Rounding: bcmath truncates, so every intermediate product/quotient is
+ * computed at a higher scale and then rounded HALF UP to the cent through
+ * MoneyMath (BE-1). Truncating understated tax on every line — 14% of 9.99
+ * was stored as 1.39 instead of 1.40. Inclusive mode derives the net by
+ * rounding it half up and takes tax as the exact residual
+ * (net + tax == gross always).
  *
  * Scope: general per-tenant rate only. The historical class-specific lookup
  * (querying taxes by a tax_class_id column that never existed on the taxes
@@ -56,16 +64,15 @@ class TaxStage implements PriceStage
         }
 
         if ($taxMode === 'inclusive') {
-            // gross includes tax: net = gross / (1 + rate); tax = gross - net.
+            // gross includes tax: net = round_half_up(gross / (1 + rate), 2);
+            // tax = gross − net, so net + tax == gross exactly.
             $divisor = bcadd('1', $rate, 4);
-            $net = $taxable->div($divisor, 4);
-            $taxAmount = new Money(bcsub($taxable->amount, $net->amount, 2), $currency);
+            $netAmount = MoneyMath::roundHalfUp(bcdiv($taxable->amount, $divisor, 10), 2);
+            $taxAmount = new Money(bcsub($taxable->amount, $netAmount, 2), $currency);
             $subtotal = $taxable; // inclusive: subtotal == gross paid
         } else {
-            // exclusive: tax = gross × rate; subtotal = gross + tax.
-            $taxAmount = $taxable->mul($rate, 4);
-            // round tax to 2dp for storage
-            $taxAmount = new Money(bcadd($taxAmount->amount, '0', 2), $currency);
+            // exclusive: tax = round_half_up(gross × rate, 2); subtotal = gross + tax.
+            $taxAmount = new Money(MoneyMath::roundHalfUp(bcmul($taxable->amount, $rate, 10), 2), $currency);
             $subtotal = $taxable->add($taxAmount);
         }
 

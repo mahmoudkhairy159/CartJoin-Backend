@@ -9,6 +9,22 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Webhook sweeper retry cap
+    |--------------------------------------------------------------------------
+    |
+    | RetryFailedPaymentWebhooksJob re-dispatches recorded-but-unprocessed
+    | webhook events. Without a cap a deterministic failure (e.g. a unique
+    | constraint violation in the transition) was retried forever, every
+    | five minutes (BE-1). Attempts are counted on payment_events.retry_
+    | attempts with exponential backoff on payment_events.last_retry_at;
+    | once the cap is reached the event stops being re-dispatched and a
+    | payment_event_review reconciliation case is opened as its dead letter.
+    |
+    */
+    'webhook_retry_max_attempts' => env('PAYMENT_WEBHOOK_RETRY_MAX_ATTEMPTS', 10),
+
+    /*
+    |--------------------------------------------------------------------------
     | Payment proof storage disk
     |--------------------------------------------------------------------------
     |

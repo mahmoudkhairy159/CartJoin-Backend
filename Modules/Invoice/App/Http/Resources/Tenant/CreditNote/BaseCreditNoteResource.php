@@ -16,6 +16,12 @@ class BaseCreditNoteResource extends JsonResource
             'credit_note_number' => $this->credit_note_number,
             'invoice_id' => $this->invoice_id,
             'invoice_number' => $this->whenLoaded('invoice', fn () => $this->invoice?->invoice_number),
+            // BE-2 item 3: the credit note's source. `refund_id` is null for
+            // order-cancellation notes (which carry the cancelled order in
+            // `source_id` instead).
+            'source_type' => $this->source_type?->value,
+            'source_type_label' => $this->source_type?->label(),
+            'source_id' => $this->source_id,
             'refund_id' => $this->refund_id,
             'subtotal' => (string) $this->subtotal,
             'shipping_total' => (string) ($this->shipping_total ?? '0.00'),

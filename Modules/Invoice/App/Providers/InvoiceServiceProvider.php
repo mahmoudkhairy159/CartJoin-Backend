@@ -13,8 +13,17 @@ use Modules\Invoice\App\Contracts\InvoiceNumberGeneratorInterface;
 use Modules\Invoice\App\Contracts\InvoiceSequenceAuditInterface;
 use Modules\Invoice\App\Contracts\InvoiceServiceInterface;
 use Modules\Invoice\App\Contracts\OrderDraftServiceInterface;
+use Modules\Invoice\App\Jobs\EnsureCreditNotesForSettledRefundsJob;
 use Modules\Invoice\App\Jobs\QueueDueOrderDraftReminders;
 use Modules\Invoice\App\Jobs\RefreshInvoiceSequenceAuditJob;
+use Modules\Invoice\App\Models\CreditNote;
+use Modules\Invoice\App\Models\CreditNoteItem;
+use Modules\Invoice\App\Models\Invoice;
+use Modules\Invoice\App\Models\InvoiceItem;
+use Modules\Invoice\App\Observers\CreditNoteItemObserver;
+use Modules\Invoice\App\Observers\CreditNoteObserver;
+use Modules\Invoice\App\Observers\InvoiceItemObserver;
+use Modules\Invoice\App\Observers\InvoiceObserver;
 use Modules\Invoice\App\Services\CheckoutService;
 use Modules\Invoice\App\Services\CreditNoteService;
 use Modules\Invoice\App\Services\InvoiceNumberGenerator;
@@ -67,11 +76,25 @@ class InvoiceServiceProvider extends ModuleServiceProvider
     {
         parent::boot();
         $this->commands([QueueInvoiceSequenceAudit::class]);
+
+        // BE-2 item 5: immutability guards on the four financial documents.
+        // A numbered invoice (and its items) is a frozen legal document;
+        // credit notes and their items are immutable after creation.
+        Invoice::observe(InvoiceObserver::class);
+        InvoiceItem::observe(InvoiceItemObserver::class);
+        CreditNote::observe(CreditNoteObserver::class);
+        CreditNoteItem::observe(CreditNoteItemObserver::class);
+
         $this->app->afterResolving(Schedule::class, static function (Schedule $schedule): void {
             $schedule->job(new FanOutTenantsJob(RefreshInvoiceSequenceAuditJob::class), 'maintenance')
                 ->name('invoice:sequence-audits')->dailyAt('02:30')->timezone('UTC')->withoutOverlapping()->onOneServer();
             $schedule->job(new QueueDueOrderDraftReminders, 'maintenance')
                 ->name('invoice:draft-reminders')->everyFiveMinutes()->withoutOverlapping()->onOneServer();
+            // BE-2 item 4: every settled refund gets a credit note — swept
+            // every 15 minutes, fanned out per tenant (same pattern as
+            // bootstrap/app.php's payment/refund sweepers).
+            $schedule->job(new FanOutTenantsJob(EnsureCreditNotesForSettledRefundsJob::class), 'maintenance')
+                ->name('invoice:credit-note-sweeper')->everyFifteenMinutes()->withoutOverlapping()->onOneServer();
         });
     }
 

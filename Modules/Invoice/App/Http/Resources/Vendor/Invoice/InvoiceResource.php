@@ -4,8 +4,6 @@ declare(strict_types=1);
 
 namespace Modules\Invoice\App\Http\Resources\Vendor\Invoice;
 
-use Modules\Payment\App\Http\Resources\Vendor\Payment\PaymentResource;
-
 /**
  * Vendor invoice detail. Mirrors User\Invoice\InvoiceResource's shape, with
  * deliberate differences:
@@ -18,10 +16,9 @@ use Modules\Payment\App\Http\Resources\Vendor\Payment\PaymentResource;
  *    loaded — i.e. already constrained to this vendor. Callers must never
  *    `->load(['items','orders'])` on the way in, which would refetch them
  *    unscoped and leak another vendor's lines.
- *  - `payments` are the umbrella invoice's money trail (`payments.invoice_id`
- *    — checkout payments charge the invoice, not a single order). Like
- *    `currency`, they are invoice-level reference data, not vendor-scoped
- *    rows; the vendor PaymentResource redacts gateway identifiers.
+ *  - NO `payments`. BE-2 item 8: the umbrella invoice's money trail is
+ *    buyer/tenant data — a vendor learns nothing from it and could derive
+ *    other vendors' settlement information from it.
  */
 class InvoiceResource extends BaseInvoiceResource
 {
@@ -29,7 +26,6 @@ class InvoiceResource extends BaseInvoiceResource
     {
         return array_merge(parent::toArray($request), [
             'issuer_snapshot' => $this->issuer_snapshot,
-            'payments' => $this->whenLoaded('payments', fn () => PaymentResource::collection($this->payments)),
             'items' => $this->whenLoaded('items', fn () => $this->items->map(static fn ($item): array => [
                 'id' => $item->id,
                 'order_item_id' => $item->order_item_id,

@@ -27,6 +27,7 @@ use Modules\Order\App\Contracts\CohortPurchasePlacementInterface;
 use Modules\Order\App\Contracts\OrderOperationsPlacementInterface;
 use Modules\Order\App\Enums\OrderAddressTypeCode;
 use Modules\Order\App\Enums\OrderStatusCode;
+use Modules\Order\App\Enums\PaymentStatusCode;
 use Modules\Order\App\Models\Order;
 use Modules\Order\App\Models\OrderAddress;
 use Modules\Order\App\Models\OrderItem;
@@ -51,19 +52,21 @@ class InvoiceService implements InvoiceServiceInterface
      * `bcadd` sum of the passed orders' own already-frozen totals
      * (REQ-079-005).
      *
-     * Called from inside `CheckoutService::checkout()`'s own transaction —
-     * issuance now happens at checkout time, before payment, not as a
-     * queued reaction to `PaymentSucceeded` (that was 078's model; see
-     * `MarkInvoicePaidOnPaymentSucceeded` for what replaced
-     * `IssueInvoiceOnOrderPaid`). Status starts at `ISSUED`, not `PAID` —
-     * payment has not happened yet.
+     * BE-2 item 1: the invoice is created as a **numberless DRAFT** — a
+     * proforma that is not yet a legal tax document. `invoice_number`,
+     * the sequence metadata and `issued_at` all stay null; the billing and
+     * issuer snapshots are deferred to `finalize()`, because identity data
+     * is frozen only when the document becomes legal. Numbering happens on
+     * the first settlement path (`finalize()`), never at checkout, so an
+     * abandoned checkout consumes no number (audit H4). Status starts at
+     * `DRAFT` and reaches `ISSUED` only through `finalize()`.
      *
      * Idempotent per (tenant_id, user_id, idempotency_key): a second call
-     * by the same buyer with the same key returns the already-issued
-     * invoice instead of allocating a second number. The scope includes
-     * the buyer because checkout's own idempotency contract is per user —
-     * a lookup on (tenant, key) alone would hand buyer B the invoice buyer
-     * A issued under the same key. The DB-level unique constraint
+     * by the same buyer with the same key returns the existing draft
+     * instead of creating a duplicate. The scope includes the buyer
+     * because checkout's own idempotency contract is per user — a lookup
+     * on (tenant, key) alone would hand buyer B the invoice buyer A
+     * issued under the same key. The DB-level unique constraint
      * `invoices_tenant_user_idempotency_unique` is the actual race guard;
      * the tenant lock makes the lookup and issuance atomic.
      *
@@ -108,15 +111,10 @@ class InvoiceService implements InvoiceServiceInterface
                 $grandTotal = bcadd($grandTotal, (string) $order->grand_total, 2);
             }
 
-            $billingSnapshot = $this->buildBillingSnapshot($firstOrder);
-            $issuerSnapshot = $this->buildIssuerSnapshot($tenantId);
-            $sequence = $this->numberGenerator->allocate($tenantId, InvoiceSeries::STANDARD);
-
             $invoice = $this->invoiceRepository->create([
                 'tenant_id' => $tenantId,
-                'invoice_number' => $sequence->number,
+                'invoice_number' => null,
                 'series' => InvoiceSeries::STANDARD->value,
-                ...$sequence->attributes(),
                 'invoiceable_type' => null,
                 'invoiceable_id' => null,
                 'user_id' => $userId,
@@ -127,11 +125,14 @@ class InvoiceService implements InvoiceServiceInterface
                 'tax_total' => $taxTotal,
                 'shipping_total' => $shippingTotal,
                 'grand_total' => $grandTotal,
+                'amount_paid' => '0.00',
+                'amount_credited' => '0.00',
+                'amount_due' => $grandTotal,
                 'tax_rate' => $this->blendedTaxRate($subtotal, $discountTotal, $taxTotal),
-                'billing_snapshot' => $billingSnapshot,
-                'issuer_snapshot' => $issuerSnapshot,
-                'status' => InvoiceStatus::ISSUED,
-                'issued_at' => $sequence->issuedAt,
+                'billing_snapshot' => null,
+                'issuer_snapshot' => null,
+                'status' => InvoiceStatus::DRAFT,
+                'issued_at' => null,
             ]);
 
             foreach ($orders as $order) {
@@ -153,6 +154,166 @@ class InvoiceService implements InvoiceServiceInterface
 
             return $invoice->fresh(['items', 'orders']);
         }, 3);
+    }
+
+    /**
+     * BE-2 item 1: assign the legal identity to a DRAFT invoice.
+     *
+     * Finalisation is the single point where the invoice becomes a legal
+     * tax document: it allocates the gapless number through the same
+     * `InvoiceNumberGenerator` locks (tenant row → counter row, inside the
+     * caller's document transaction), stamps `issued_at`, freezes the
+     * billing/issuer snapshots that were deferred from issue time, applies
+     * the tenant's `invoice_settings.due_days`, and moves the status to
+     * `ISSUED`.
+     *
+     * Idempotent: an invoice that already carries a number is returned
+     * untouched, so every settlement path can call it unconditionally.
+     *
+     * Runs in its own transaction under the generator's locks when called
+     * standalone; joins the caller's transaction when one is already open
+     * (DB::transaction nesting uses savepoints, so the generator's
+     * "requires a transaction" guard holds either way).
+     */
+    public function finalize(Invoice $invoice): Invoice
+    {
+        return DB::transaction(function () use ($invoice): Invoice {
+            DB::table('tenants')->where('id', $invoice->tenant_id)->lockForUpdate()->first();
+
+            /** @var Invoice|null $locked */
+            $locked = Invoice::where('tenant_id', $invoice->tenant_id)->whereKey($invoice->id)->lockForUpdate()->first();
+
+            if ($locked === null) {
+                throw new InvalidInvoiceTransitionException(__('invoice::app.errors.not-found'));
+            }
+
+            // Idempotent: already finalised — nothing to do.
+            if ($locked->isFinalized()) {
+                return $locked;
+            }
+
+            if ($locked->status !== InvoiceStatus::DRAFT) {
+                throw new InvalidInvoiceTransitionException(__('invoice::app.errors.not-finalizable'));
+            }
+
+            $sequence = $this->numberGenerator->allocate((int) $locked->tenant_id, InvoiceSeries::STANDARD);
+            $issuedAt = $sequence->issuedAt;
+            $firstOrder = $locked->orders()->where('tenant_id', $locked->tenant_id)->orderBy('id')->first();
+
+            $locked->forceFill([
+                'invoice_number' => $sequence->number,
+                ...$sequence->attributes(),
+                'issued_at' => $issuedAt,
+                'billing_snapshot' => $firstOrder === null ? null : $this->buildBillingSnapshot($firstOrder),
+                'issuer_snapshot' => $this->buildIssuerSnapshot((int) $locked->tenant_id),
+                'due_at' => $this->dueDateFor((int) $locked->tenant_id, $issuedAt),
+                'status' => InvoiceStatus::ISSUED,
+            ])->save();
+
+            $finalized = $locked->fresh(['items', 'orders']);
+
+            // The document is now legal and numbered — render its PDF and
+            // notify the buyer (BE-2 item 1: both happen only after
+            // finalisation).
+            $this->render($finalized);
+
+            return $finalized;
+        }, 3);
+    }
+
+    /**
+     * `invoice_settings.due_days` applied at finalisation (audit L2: the
+     * setting existed but was never used). Null when the tenant has not
+     * configured a due window.
+     */
+    private function dueDateFor(int $tenantId, CarbonImmutable $issuedAt): ?CarbonImmutable
+    {
+        $dueDays = InvoiceSetting::query()->where('tenant_id', $tenantId)->value('due_days');
+
+        if ($dueDays === null || (int) $dueDays <= 0) {
+            return null;
+        }
+
+        return $issuedAt->addDays((int) $dueDays);
+    }
+
+    /**
+     * BE-2 item 2: recompute `amount_paid` / `amount_credited` /
+     * `amount_due` from the payment and credit-note ledgers.
+     *
+     * MUST run inside the caller's transaction, after the invoice row is
+     * locked, so the read-modify-write cannot straddle a concurrent
+     * capture or credit note. Called wherever a payment is captured or
+     * approved, a credit note is issued, or a refund settles.
+     *
+     * Also invalidates a cached PDF whose printed amounts just changed
+     * (BE-2 item 7 — the chosen cache-invalidation strategy).
+     */
+    public function recalculateAmounts(Invoice $invoice): Invoice
+    {
+        $amountPaid = $this->capturedPaymentTotal($invoice);
+        $amountCredited = $this->creditedTotal($invoice);
+        $amountDue = $this->amountDue((string) $invoice->grand_total, $amountPaid, $amountCredited);
+
+        $attributes = [
+            'amount_paid' => $amountPaid,
+            'amount_credited' => $amountCredited,
+            'amount_due' => $amountDue,
+        ];
+
+        $pdfPath = $invoice->pdf_path;
+        if ($pdfPath !== null
+            && (bccomp($amountPaid, (string) $invoice->amount_paid, 2) !== 0
+                || bccomp($amountCredited, (string) $invoice->amount_credited, 2) !== 0)) {
+            // Amounts changed: a cached PDF now shows stale money.
+            $attributes['pdf_path'] = null;
+        }
+
+        Invoice::where('tenant_id', $invoice->tenant_id)->whereKey($invoice->id)->update($attributes);
+
+        return $invoice->refresh()->setRawAttributes($invoice->getAttributes(), true);
+    }
+
+    /** Σ captured payment amounts for the invoice (paid / refunded / partial_refund). */
+    private function capturedPaymentTotal(Invoice $invoice): string
+    {
+        $total = DB::table('payments')
+            ->where('tenant_id', $invoice->tenant_id)
+            ->where('invoice_id', $invoice->id)
+            ->whereIn('status', [
+                PaymentStatusCode::PAID->value,
+                PaymentStatusCode::PARTIAL_REFUND->value,
+                PaymentStatusCode::REFUNDED->value,
+            ])
+            ->sum('amount');
+
+        return bcadd((string) $total, '0', 2);
+    }
+
+    /** Σ credit-note grand totals against the invoice (refund + cancellation sources). */
+    private function creditedTotal(Invoice $invoice): string
+    {
+        $total = DB::table('credit_notes')
+            ->where('tenant_id', $invoice->tenant_id)
+            ->where('invoice_id', $invoice->id)
+            ->sum('grand_total');
+
+        return bcadd((string) $total, '0', 2);
+    }
+
+    /**
+     * max(0, grand_total − amount_paid − amount_credited), computed in
+     * minor units to avoid any float involvement (money invariant).
+     *
+     * @pure
+     */
+    public static function amountDue(string $grandTotal, string $amountPaid, string $amountCredited): string
+    {
+        $remaining = (int) bcmul($grandTotal, '100', 0)
+            - (int) bcmul($amountPaid, '100', 0)
+            - (int) bcmul($amountCredited, '100', 0);
+
+        return bcdiv((string) max(0, $remaining), '100', 2);
     }
 
     /**
@@ -187,7 +348,10 @@ class InvoiceService implements InvoiceServiceInterface
         /** @var OrderItem $orderItem */
         foreach (OrderItem::where('order_id', $order->id)->where('tenant_id', $order->tenant_id)->get() as $orderItem) {
             $quantity = (int) $orderItem->quantity;
-            $hasExactAllocation = (int) $order->pricing_snapshot_version === 3;
+            // BE-2 item 6: snapshot v4 (loyalty as a tender) keeps v3's exact
+            // per-line allocation — only the order-level tender bookkeeping
+            // changed, never the line transcription.
+            $hasExactAllocation = (int) $order->pricing_snapshot_version >= 3;
             if ($hasExactAllocation) {
                 $discountAmount = bcadd((string) $orderItem->checkout_line_discount, (string) $orderItem->coupon_discount, 2);
                 $taxAmount = (string) $orderItem->checkout_tax_total;
@@ -310,10 +474,16 @@ class InvoiceService implements InvoiceServiceInterface
      * Cancel a draft/issued invoice. Once an invoice has reached `paid` (or
      * later), its financial state is authoritative and immutable — the only
      * remaining lifecycle is credit notes, never cancellation (REQ-078-007).
+     *
+     * BE-2 item 1 + 5: a numberless DRAFT cancels with no number consumed
+     * and no credit note; a numbered (finalised) invoice cancels keeping
+     * its number. The reason, the actor (polymorphic, null for
+     * system-triggered cancels) and the time are persisted on the row —
+     * not only logged.
      */
-    public function cancel(Invoice $invoice, string $reason): Invoice
+    public function cancel(Invoice $invoice, string $reason, mixed $actor = null): Invoice
     {
-        return DB::transaction(function () use ($invoice, $reason): Invoice {
+        return DB::transaction(function () use ($invoice, $reason, $actor): Invoice {
             DB::table('tenants')->where('id', $invoice->tenant_id)->lockForUpdate()->first();
             /** @var Invoice|null $locked */
             $locked = Invoice::where('tenant_id', $invoice->tenant_id)->whereKey($invoice->id)->lockForUpdate()->first();
@@ -336,9 +506,13 @@ class InvoiceService implements InvoiceServiceInterface
             }
             $payments->cancelUnfundedManualAttempts((int) $locked->tenant_id, (int) $locked->id);
 
-            $locked->update([
+            $locked->forceFill([
                 'status' => InvoiceStatus::CANCELLED,
-            ]);
+                'cancel_reason' => $reason,
+                'cancelled_by_type' => $actor === null ? null : ($actor->getMorphClass() ?? get_class($actor)),
+                'cancelled_by_id' => $actor?->id ?? $actor?->getKey() ?? null,
+                'cancelled_at' => now(),
+            ])->save();
 
             if (app()->bound(CouponRedemptionServiceInterface::class)) {
                 app(CouponRedemptionServiceInterface::class)->reconcileForInvoice((int) $locked->tenant_id, (int) $locked->id);
@@ -452,9 +626,18 @@ class InvoiceService implements InvoiceServiceInterface
 
         $requestedAt = CarbonImmutable::now('UTC');
         $active = $this->numberingPolicies->active($tenantId, $requestedAt, lock: true)?->numbering_reset ?? $baseline;
+        // BE-2 item 8: the period timezone is versioned through the policy,
+        // so a tenant timezone setting can only take effect at a period
+        // boundary — never mid-period. New versions are stamped with the
+        // tenant's current `tenant_settings.timezone` (null → UTC, the
+        // pre-BE-2 behaviour for legacy rows).
+        $timezone = $this->tenantTimezone($tenantId);
+        $boundaryInTenantTime = $timezone === null
+            ? $requestedAt
+            : $requestedAt->setTimezone($timezone);
         $effectiveOn = $active === InvoiceNumberingReset::YEARLY
-            ? $requestedAt->startOfYear()->addYear()
-            : $requestedAt->startOfMonth()->addMonth();
+            ? $boundaryInTenantTime->startOfYear()->addYear()
+            : $boundaryInTenantTime->startOfMonth()->addMonth();
 
         $this->numberingPolicies->append([
             'tenant_id' => $tenantId,
@@ -462,9 +645,22 @@ class InvoiceService implements InvoiceServiceInterface
             'numbering_reset' => $requested,
             'previous_numbering_reset' => $previous,
             'effective_on' => $effectiveOn->toDateString(),
+            'timezone' => $timezone,
             'requested_at' => $requestedAt,
             'requested_by' => $actorId,
         ]);
+    }
+
+    /**
+     * The tenant's operating timezone from `tenant_settings.timezone`
+     * (BE-2 item 8). Null when the tenant has no settings row or an empty
+     * value — the generator then keeps UTC.
+     */
+    private function tenantTimezone(int $tenantId): ?string
+    {
+        $timezone = DB::table('tenant_settings')->where('tenant_id', $tenantId)->value('timezone');
+
+        return is_string($timezone) && $timezone !== '' ? $timezone : null;
     }
 
     public function numberingSettings(InvoiceSetting $settings): array

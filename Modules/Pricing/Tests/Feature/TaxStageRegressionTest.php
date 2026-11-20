@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Pricing\Tests\Feature;
 
+use Modules\Core\App\Support\MoneyMath;
 use Modules\Pricing\App\DTOs\Money;
 use Modules\Pricing\App\DTOs\PriceContext;
 use Modules\Pricing\App\DTOs\PriceQuote;
@@ -162,5 +163,90 @@ class TaxStageRegressionTest extends TestCase
 
         // No tax_class_id key in source telemetry (the stage no longer reads it).
         $this->assertArrayNotHasKey('tax_class_id', $out->source['tax']);
+    }
+
+    /**
+     * BE-1: exclusive tax rounds HALF UP to the cent. bcmath truncation
+     * stored 14% of 9.99 as 1.39; the statutory amount is 1.40.
+     */
+    public function test_exclusive_tax_rounds_half_up_instead_of_truncating(): void
+    {
+        config(['pricing.tenant_tax_mode' => 'exclusive']);
+
+        $stage = new TaxStage($this->rateStub('14.0000'));
+
+        $out = $stage($this->quote('9.99'), $this->context());
+
+        // 9.99 × 0.14 = 1.3986 → 1.40 (truncation gave 1.39).
+        $this->assertSame('1.40', $out->tax->amount);
+        $this->assertSame('11.39', $out->subtotal->amount);
+    }
+
+    /**
+     * BE-1: inclusive tax solves the net by rounding HALF UP and takes the
+     * tax as the exact residual — net + tax == gross must hold exactly for
+     * every gross, and the tax is the correctly rounded statutory share
+     * (truncation stored 10.00 at 14% as tax 1.22 instead of 1.23).
+     */
+    public function test_inclusive_tax_keeps_net_plus_tax_equal_to_gross_across_a_range(): void
+    {
+        config(['pricing.tenant_tax_mode' => 'inclusive']);
+
+        $stage = new TaxStage($this->rateStub('14.0000'));
+
+        foreach (['0.01', '1.00', '9.99', '10.00', '45.67', '115.00', '123.45', '999.99'] as $gross) {
+            $out = $stage($this->quote($gross), $this->context());
+
+            // Inclusive mode: subtotal == gross, so net + tax reconstructs it exactly.
+            $this->assertSame(
+                $gross,
+                bcadd(bcsub($out->subtotal->amount, $out->tax->amount, 2), $out->tax->amount, 2),
+                "gross {$gross} must equal net + tax exactly.",
+            );
+            $this->assertSame($gross, $out->subtotal->amount);
+
+            // The tax itself is the exact residual of the half-up net.
+            $net = $this->roundHalfUp(bcdiv($gross, '1.14', 10), 2);
+            $this->assertSame(bcsub($gross, $net, 2), $out->tax->amount, "gross {$gross} tax residual mismatch.");
+        }
+
+        // Concrete cent-carrying case: 10.00 at 14% — tax 1.23 (was 1.22).
+        $out = $stage($this->quote('10.00'), $this->context());
+        $this->assertSame('1.23', $out->tax->amount);
+    }
+
+    public function test_inclusive_tax_at_another_rate_still_splits_exactly(): void
+    {
+        config(['pricing.tenant_tax_mode' => 'inclusive']);
+
+        $stage = new TaxStage($this->rateStub('5.0000'));
+
+        $out = $stage($this->quote('100.00'), $this->context());
+
+        // 100 / 1.05 = 95.238095... → net 95.24 (half up), tax 4.76.
+        $this->assertSame('95.24', bcsub($out->subtotal->amount, $out->tax->amount, 2));
+        $this->assertSame('4.76', $out->tax->amount);
+        $this->assertSame(
+            '100.00',
+            bcadd(bcsub($out->subtotal->amount, $out->tax->amount, 2), $out->tax->amount, 2),
+        );
+    }
+
+    private function rateStub(string $rate): TaxResolverInterface
+    {
+        return new class($rate) implements TaxResolverInterface
+        {
+            public function __construct(private readonly string $rate) {}
+
+            public function resolveRate(int $tenantId): ?string
+            {
+                return $this->rate;
+            }
+        };
+    }
+
+    private function roundHalfUp(string $value, int $scale): string
+    {
+        return MoneyMath::roundHalfUp($value, $scale);
     }
 }

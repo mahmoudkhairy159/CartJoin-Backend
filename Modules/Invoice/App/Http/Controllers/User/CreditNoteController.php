@@ -6,6 +6,7 @@ namespace Modules\Invoice\App\Http\Controllers\User;
 
 use App\Contracts\Tenancy\TenantContextInterface;
 use App\Exceptions\Tenancy\TenantContextMissing;
+use App\Support\PerPage;
 use App\Traits\ApiResponseTrait;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -52,7 +53,7 @@ class CreditNoteController extends Controller
             $this->resolvedUserId(),
             $this->resolvedTenantId(),
             $request->query(),
-            (int) $request->get('per_page', 15),
+            PerPage::cap($request->get('per_page')),
         );
 
         return $this->successResponse(

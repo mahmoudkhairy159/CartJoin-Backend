@@ -27,10 +27,12 @@ final class PaidOrderItemBasisService implements PaidOrderItemBasisInterface
                 (string) $item->line_total, bcmul((string) $item->tax_amount, (string) $item->quantity, 2),
                 bcmul((string) $item->unit_discount, (string) $item->quantity, 2)))->all(), (string) $order->shipping_total, '0.00');
         }
-        if (! in_array($version, [2, 3], true)) {
+        if (! in_array($version, [2, 3, 4], true)) {
             throw new \DomainException('Unsupported order pricing snapshot version.');
         }
-        $hasExactAllocation = $version === 3;
+        // BE-2 item 6: v4 = v3's exact per-line allocation with loyalty as a
+        // separate tender instead of a folded-in discount_total component.
+        $hasExactAllocation = $version >= 3;
         if ($hasExactAllocation && $order->coupon_shipping_discount === null) {
             throw new \DomainException('Frozen checkout shipping allocation is incomplete.');
         }
@@ -94,15 +96,28 @@ final class PaidOrderItemBasisService implements PaidOrderItemBasisInterface
             $goods[$ids[$index]] = $row['gross'] - $coupon[$index];
         }
         $loyaltyTotal = $this->minor((string) ($order->loyalty_discount_total ?? '0.00'));
-        if (array_sum(array_column($rows, 'discount')) + $couponTotal + $loyaltyTotal
-            !== $this->minor((string) $order->discount_total)) {
-            throw new \DomainException('Frozen discount components do not reconcile.');
-        }
+        $shipping = $this->minor((string) $order->shipping_total);
         $goodsLoyalty = min(array_sum($goods), $loyaltyTotal);
         $shippingLoyalty = $loyaltyTotal - $goodsLoyalty;
-        $shipping = $this->minor((string) $order->shipping_total);
-        if ($shippingLoyalty > $shipping || array_sum($goods) + $shipping - $loyaltyTotal !== $this->minor((string) $order->grand_total)) {
-            throw new \DomainException('Frozen payable total does not reconcile.');
+        if ($version >= 4) {
+            // v4: loyalty is a TENDER — it is not part of discount_total and
+            // it does not reduce grand_total; it reduces payable_total.
+            if (array_sum(array_column($rows, 'discount')) + $couponTotal
+                !== $this->minor((string) $order->discount_total)) {
+                throw new \DomainException('Frozen discount components do not reconcile.');
+            }
+            if (array_sum($goods) + $shipping !== $this->minor((string) $order->grand_total)
+                || array_sum($goods) + $shipping - $loyaltyTotal !== $this->minor((string) $order->payable_total)) {
+                throw new \DomainException('Frozen payable total does not reconcile.');
+            }
+        } else {
+            if (array_sum(array_column($rows, 'discount')) + $couponTotal + $loyaltyTotal
+                !== $this->minor((string) $order->discount_total)) {
+                throw new \DomainException('Frozen discount components do not reconcile.');
+            }
+            if ($shippingLoyalty > $shipping || array_sum($goods) + $shipping - $loyaltyTotal !== $this->minor((string) $order->grand_total)) {
+                throw new \DomainException('Frozen payable total does not reconcile.');
+            }
         }
         $loyaltyShares = $this->allocate($goodsLoyalty, array_values($goods), array_values($goods));
         if ($loyaltyTotal > 0 && ! $this->container->bound(LoyaltyAllocationInterface::class)) {

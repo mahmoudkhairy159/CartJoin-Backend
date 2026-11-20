@@ -86,6 +86,40 @@ class CheckoutControllerTest extends TestCase
         );
     }
 
+    /**
+     * BE-1: the header lands in invoices.idempotency_key (varchar 255). An
+     * overlong key used to pass the presence check and die on insert with a
+     * 500; it must be rejected with the project's 422 envelope instead.
+     */
+    public function test_checkout_rejects_an_idempotency_key_longer_than_255_characters(): void
+    {
+        $this->actingAs($this->user, 'user-api');
+
+        $response = $this->postJson('/api/user/v1/checkout', [
+            'shipping_method_id' => 1,
+            'shipping_address' => [
+                'first_name' => 'John',
+                'last_name' => 'Doe',
+                'phone' => '201012345678',
+                'address_line_1' => '123 Main St',
+                'city' => 'Cairo',
+                'country' => 'EG',
+            ],
+        ], [
+            'X-Tenant-ID' => $this->tenant->id,
+            'Idempotency-Key' => str_repeat('k', 300),
+        ]);
+
+        $response->assertStatus(422);
+        $response->assertJsonPath('success', false);
+        $response->assertJsonPath('statusCode', 422);
+        $response->assertJsonPath(
+            'errors.idempotency_key',
+            [__('invoice::app.checkout.idempotency-key-too-long')],
+        );
+        $this->assertDatabaseMissing('invoices', ['idempotency_key' => str_repeat('k', 300)]);
+    }
+
     public function test_checkout_rejects_overlong_payment_method(): void
     {
         $this->actingAs($this->user, 'user-api');

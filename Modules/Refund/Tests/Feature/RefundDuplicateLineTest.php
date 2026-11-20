@@ -217,6 +217,8 @@ class RefundDuplicateLineTest extends TestCase
                 ['order_item_id' => 2],
             ],
             'amount' => '100.00',
+            // BE-1: the key is required on the standalone create endpoint.
+            'idempotency_key' => 'distinct-lines-test',
         ];
 
         $validator = Validator::make($payload, (new StoreRefundRequest)->rules());

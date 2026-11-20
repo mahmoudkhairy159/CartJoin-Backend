@@ -27,11 +27,14 @@ final readonly class InvoiceSequenceAudit implements InvoiceSequenceAuditInterfa
     public function refresh(int $tenantId): void
     {
         DB::transaction(function () use ($tenantId): void {
-            // Issuance and policy changes acquire this same tenant row before touching the ledger.
-            if (! $this->repository->lockTenant($tenantId)) {
-                return;
-            }
-
+            // BE-2 item 8: the audit no longer holds the tenant row
+            // FOR UPDATE while it scans (audit finding M7 — the lock
+            // serialised every checkout, payment, cancel and credit note
+            // behind a full ledger scan at 02:30 UTC). Number allocation and
+            // policy changes still take the tenant lock themselves; this
+            // read side runs on the transaction's consistent snapshot and
+            // only writes findings, so a concurrently committed document at
+            // worst shows up in the next nightly run.
             $now = CarbonImmutable::now('UTC');
             $baseline = InvoiceNumberingReset::tryFrom($this->repository->savedReset($tenantId) ?? 0) ?? InvoiceNumberingReset::MONTHLY;
             $active = $this->policy->active($tenantId, $now);
@@ -63,6 +66,14 @@ final readonly class InvoiceSequenceAudit implements InvoiceSequenceAuditInterfa
             $documents = [];
             $exceptions = [];
             foreach ($batch as $source) {
+                // BE-2 item 1: numberless DRAFT invoices are not part of any
+                // sequence — skip them silently instead of reporting them as
+                // UNCLASSIFIABLE_DOCUMENT findings.
+                if ($source->number === null
+                    && $source->sequence_series === null && $source->sequence_period === null
+                    && $source->sequence_ordinal === null && $source->sequence_policy_version === null) {
+                    continue;
+                }
                 $identity = [
                     'document_type' => $type->value,
                     'document_id' => $source->id,

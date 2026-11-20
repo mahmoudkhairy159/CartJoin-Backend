@@ -12,6 +12,7 @@ return [
         'settled' => 'Refund settled.',
         'withdrawn' => 'Refund withdrawn.',
         'feature-unavailable' => 'The requested refund method is not available right now.',
+        'idempotency-key-required' => 'An idempotency key is required to create a refund.',
     ],
 
     'refund-status' => [

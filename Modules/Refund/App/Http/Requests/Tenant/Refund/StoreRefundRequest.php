@@ -23,8 +23,17 @@ class StoreRefundRequest extends BaseFormRequest
             'reason' => ['nullable', 'string', 'max:1000'],
             // Client-supplied idempotency token: a retried/duplicated
             // request with the same key returns the original refund legs
-            // instead of allocating a second time (BUG-004).
-            'idempotency_key' => ['nullable', 'string', 'max:191'],
+            // instead of allocating a second time (BUG-004). REQUIRED since
+            // BE-1 — an optional key let a double-click allocate and pay
+            // out twice with no replay protection at all.
+            'idempotency_key' => ['required', 'string', 'max:255'],
+        ];
+    }
+
+    public function messages(): array
+    {
+        return [
+            'idempotency_key.required' => __('refund::app.refunds.idempotency-key-required'),
         ];
     }
 }

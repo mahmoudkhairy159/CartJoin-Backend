@@ -70,6 +70,19 @@ class RenderInvoicePdfJob implements ShouldBeUnique, ShouldQueue
             return;
         }
 
+        // BE-2 item 1: a numberless DRAFT is not a legal document — it is
+        // never rendered. The job only ever runs after finalisation (the
+        // dispatched paths all key off finalize or the numbered download
+        // endpoints); this guard keeps a stale queue payload harmless.
+        if ($invoice->invoice_number === null) {
+            Log::info('RenderInvoicePdfJob: invoice is still a numberless draft, skipping.', [
+                'invoice_id' => $invoice->id,
+                'tracking_id' => $this->trackingId,
+            ]);
+
+            return;
+        }
+
         $disk = Storage::disk(config('invoice.pdf_disk', 'local'));
         if ($invoice->pdf_path && $disk->exists($invoice->pdf_path)) {
             return;

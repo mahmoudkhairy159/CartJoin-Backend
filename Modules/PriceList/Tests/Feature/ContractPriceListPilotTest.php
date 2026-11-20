@@ -180,6 +180,7 @@ final class ContractPriceListPilotTest extends TestCase
         $this->travelTo($start->addMinutes(4));
         $refundId = $this->postJson('/api/tenant/v1/orders/'.$order->id.'/refunds', [
             'lines' => [['order_item_id' => $line->id, 'quantity' => 1]], 'amount' => '14.00', 'method' => 'gateway',
+            'idempotency_key' => 'price-list-pilot-refund',
         ])->assertCreated()->json('data.0.id');
         $this->postJson('/api/tenant/v1/refunds/'.$refundId.'/settle')->assertOk();
         $refund = Refund::query()->where('tenant_id', $tenantId)->findOrFail($refundId);

@@ -9,14 +9,15 @@ use Illuminate\Contracts\Container\Container;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\QueryException;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
-use Illuminate\Support\Collection;
+use Modules\Core\App\Support\MoneyMath;
 use Modules\GiftCard\App\Contracts\GiftCardServiceInterface;
 use Modules\GiftCard\App\Models\OrderGiftCardRedemption;
-use Modules\Order\App\Contracts\PaidOrderItemBasisInterface;
 use Modules\Order\App\Contracts\OrderAmendmentGuardInterface;
 use Modules\Order\App\Contracts\OrderQuantityReductionServiceInterface;
+use Modules\Order\App\Contracts\PaidOrderItemBasisInterface;
 use Modules\Order\App\Enums\OrderStatus;
 use Modules\Order\App\Enums\PaymentStatusCode;
 use Modules\Order\App\Models\Order;
@@ -47,6 +48,7 @@ use Modules\Refund\App\Models\RefundStatusHistory;
 use Modules\Refund\App\Repositories\RefundRepository;
 use Modules\Wallet\App\Contracts\WalletRefundInterface;
 use Modules\Wallet\App\Enums\OrderWalletPaymentStatus;
+use Modules\Wallet\App\Exceptions\WalletException;
 use Modules\Wallet\App\Repositories\OrderWalletPaymentRepository;
 use Throwable;
 
@@ -152,15 +154,21 @@ class RefundService implements RefundServiceInterface
                 continue;
             }
 
-            $unitGross = bcdiv($paidGross, (string) $lineQuantity, 4);
+            // Legacy (non-exact) paid basis derives the unit gross by division.
+            // Compute past the target scale, then round HALF UP — bcmath's
+            // truncation at 4dp stranded the last cent (100.00 across 3 units
+            // offered only 99.99 of refundable cap for all 3 units).
+            $unitGross = MoneyMath::roundHalfUp(bcdiv($paidGross, (string) $lineQuantity, 10), 4);
 
             $requestedQty = isset($line['quantity']) ? (int) $line['quantity'] : $remainingQty;
             $requestedQty = $monetaryOnly ? 0 : max(1, min($requestedQty, $remainingQty));
 
             // Cap the released value at the requested units' worth. Asking for
-            // 1 of 5 units must not unlock the whole line.
+            // 1 of 5 units must not unlock the whole line. Rounding half up
+            // lets units × unit_gross land back on the line's own paid gross
+            // instead of a cent short of it.
             $quantityCap = $monetaryOnly || ($paidBasis->hasExactPaidAmounts() && $requestedQty === $remainingQty)
-                ? $balance : bcmul($unitGross, (string) $requestedQty, 2);
+                ? $balance : MoneyMath::roundHalfUp(bcmul($unitGross, (string) $requestedQty, 6), 2);
 
             if (bccomp($quantityCap, $balance, 2) < 0) {
                 $balance = $quantityCap;
@@ -176,9 +184,11 @@ class RefundService implements RefundServiceInterface
             if ($paidBasis->hasExactPaidAmounts() && bccomp($lineTax, $paidGross, 2) > 0) {
                 $lineTax = $paidGross;
             }
+            // The legacy-basis tax ratio rounds HALF UP as well: a truncated
+            // ratio understated every derived tax split (M6).
             $taxRatio = bccomp($paidGross, '0', 2) === 0
                 ? '0'
-                : bcdiv($lineTax, $paidGross, 4);
+                : MoneyMath::roundHalfUp(bcdiv($lineTax, $paidGross, 10), 4);
 
             $result[] = [
                 'order_item' => $orderItem,
@@ -268,7 +278,7 @@ class RefundService implements RefundServiceInterface
 
     public function refundForCancellation(Order $order): void
     {
-        if ($order->status !== \Modules\Order\App\Enums\OrderStatus::CANCELLED) {
+        if ($order->status !== OrderStatus::CANCELLED) {
             throw new InvalidRefundTransitionException('Cancellation refund requires a cancelled order.');
         }
 
@@ -509,7 +519,11 @@ class RefundService implements RefundServiceInterface
             }
 
             $share = bcdiv((string) $shareCents[$index], '100', 2);
-            $tax = bcmul($share, $line['tax_ratio'], 2);
+            // Legacy-basis tax: round HALF UP to the cent — truncation here
+            // understated tax on partial refunds and credit notes (M6).
+            // amount + tax == share still holds exactly because the residual
+            // net is computed at scale 2 from the same share.
+            $tax = MoneyMath::roundHalfUp(bcmul($share, $line['tax_ratio'], 6), 2);
             if (isset($line['paid_tax_numerator'], $line['paid_tax_denominator'])) {
                 $cumulative = bcadd($share, $line['prior_gross'] ?? '0.00', 2);
                 $targetTax = bcdiv(bcmul($cumulative, $line['paid_tax_numerator'], 4), $line['paid_tax_denominator'], 2);
@@ -1079,7 +1093,7 @@ class RefundService implements RefundServiceInterface
         $this->assertDestinationAvailable($order, $method);
         $includeShipping = $sourceType === 'order_cancellation'
             && $sourceId === (int) $order->id
-            && $order->status === \Modules\Order\App\Enums\OrderStatus::CANCELLED;
+            && $order->status === OrderStatus::CANCELLED;
 
         // Allocation + persistence happen inside one transaction, which
         // closes before any external gateway call (REQ-052-009).
@@ -1175,7 +1189,7 @@ class RefundService implements RefundServiceInterface
         $units = array_column(array_map(fn (array $line): array => [
             'id' => (int) $line['order_item']->id, 'quantity' => $line['quantity'],
         ], $lines), 'quantity', 'id');
-        for ($index = count($legs) - 1; $index >= 0; --$index) {
+        for ($index = count($legs) - 1; $index >= 0; $index--) {
             foreach ($legs[$index]['items'] as &$item) {
                 $item['quantity'] = $units[$item['order_item_id']] ?? 0;
                 unset($units[$item['order_item_id']]);
@@ -1486,15 +1500,19 @@ class RefundService implements RefundServiceInterface
 
     /**
      * Withdraw an erroneous or no-longer-payable manual refund (BUG-007).
-     * Row-locked, so a settle()/withdraw() race has exactly one winner —
-     * the loser sees a status that is no longer manual_pending and is
-     * rejected here.
+     * Takes the same finance-scope lock as settle()/markSucceeded() and
+     * carries the tenant predicate in its row-lock query (BE-1): without
+     * them a withdraw raced free of the refund finance pipeline and its
+     * lock matched the row across tenants. Row-locked, so a
+     * settle()/withdraw() race has exactly one winner — the loser sees a
+     * status that is no longer manual_pending and is rejected here.
      */
     public function withdraw(Refund $refund, object $actor, ?string $reason = null): Refund
     {
         return DB::transaction(function () use ($refund, $actor, $reason): Refund {
+            $this->lockFinanceScope($refund);
             /** @var Refund|null $locked */
-            $locked = Refund::where('id', $refund->id)->lockForUpdate()->first();
+            $locked = Refund::where('tenant_id', $refund->tenant_id)->where('id', $refund->id)->lockForUpdate()->first();
 
             if (! $locked || $locked->status !== RefundStatus::MANUAL_PENDING) {
                 throw new InvalidRefundTransitionException('Only a manual_pending refund can be withdrawn.');
@@ -1845,7 +1863,7 @@ class RefundService implements RefundServiceInterface
     {
         try {
             return $this->postAllocatedInternalRefund($refund);
-        } catch (\DomainException|\Modules\Wallet\App\Exceptions\WalletException $failure) {
+        } catch (\DomainException|WalletException $failure) {
             if ($refund->funding_rail === RefundFundingRail::WALLET || $refund->destination === RefundDestination::WALLET) {
                 $this->container->make(WalletRefundInterface::class)->recordSettlementFailure(
                     (int) $refund->tenant_id, (int) $refund->order?->user_id, (int) $refund->currency_id,
@@ -1917,6 +1935,21 @@ class RefundService implements RefundServiceInterface
         ReconcileRefundWork::dispatch((int) $refund->tenant_id, (int) $refund->id)->afterCommit();
     }
 
+    /**
+     * Publish the post-settlement effects (RefundSucceeded listeners +
+     * commission clawback) exactly once, stamping effects_published_at when
+     * the dispatch succeeds.
+     *
+     * BE-1: the publication loop is bounded. Attempts are counted on
+     * refunds.effects_attempts with exponential backoff from
+     * refunds.effects_last_attempt_at, so a persistently failing sync effect
+     * (loyalty recomputation, commission clawback) no longer re-queues the
+     * whole event every sweep forever. Once the cap
+     * (config('refund.effects_publish_max_attempts'), default 10) is
+     * reached, publication stops and a refund_event_review reconciliation
+     * case is opened as the dead letter (idempotent — the ledger dedupes on
+     * tenant/kind/subject).
+     */
     public function publishSettledEffects(Refund $refund): void
     {
         $refund = Refund::query()->where('tenant_id', $refund->tenant_id)->findOrFail($refund->id);
@@ -1924,6 +1957,35 @@ class RefundService implements RefundServiceInterface
             || $refund->effects_published_at !== null) {
             return;
         }
+
+        $attempts = (int) $refund->effects_attempts;
+        $cap = max(1, (int) config('refund.effects_publish_max_attempts', 10));
+
+        if ($attempts >= $cap) {
+            // Subject keys are [a-z0-9:]+ — colon segments, no hyphens.
+            $this->container->make(CaseLedger::class)->open('refund', (int) $refund->tenant_id,
+                'refund_event_review', 'refund:effects:'.$refund->id, [
+                    'refund_id' => (int) $refund->id,
+                    'order_id' => (int) $refund->order_id,
+                    'amount' => (string) $refund->amount,
+                    'currency_id' => (int) $refund->currency_id,
+                ], 'refund_effects_dead_letter');
+
+            return;
+        }
+
+        // Exponential backoff from the last attempt: 10, 20, 40 ... minutes,
+        // plateauing at 6 hours — the sweep runs every five minutes, so the
+        // backoff is what spaces the retries.
+        if ($refund->effects_last_attempt_at !== null
+            && $refund->effects_last_attempt_at->gt(now()->subMinutes(min(5 * 2 ** max(0, $attempts), 360)))) {
+            return;
+        }
+
+        $refund->update([
+            'effects_attempts' => $attempts + 1,
+            'effects_last_attempt_at' => now(),
+        ]);
 
         RefundSucceeded::dispatch($refund);
         $this->attemptCommissionClawback($refund);

@@ -129,7 +129,8 @@ final class CohortFundingRepository extends CustomBaseRepository
             ->where('oe.tenant_id', $tenantId)->where('oe.order_id', $orderId)
             ->where('oe.source_valid', 1)->where('oe.grand_total', 0)
             ->where('oe.wallet_total', 0)->where('oe.gift_card_total', 0)->where('oe.loyalty_discount_total', 0)
-            ->where('o.pricing_snapshot_version', 3)->where('o.status', '!=', OrderStatusCode::CANCELLED->value)
+            // BE-2 item 6: exact-allocation snapshots are v3+, not v3 only.
+            ->where('o.pricing_snapshot_version', '>=', 3)->where('o.status', '!=', OrderStatusCode::CANCELLED->value)
             ->where('o.payment_status', PaymentStatusCode::PAID->value)->whereNull('o.settlement_review_at')
             ->where('i.status', InvoiceStatus::PAID->value)->where('i.grand_total', 0)
             ->where('cr.status', 'confirmed')->whereNotNull('cr.confirmed_at')

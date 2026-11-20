@@ -26,10 +26,30 @@ interface InvoiceServiceInterface
     public function issueForOrders(array $orders, int $userId, string $idempotencyKey): Invoice;
 
     /**
-     * Cancel a draft/issued invoice. Throws a domain exception once the
-     * invoice has reached `paid` or later (REQ-078-007).
+     * BE-2 item 1: assign the legal number and identity to a numberless
+     * DRAFT invoice (gapless allocation under the generator's locks,
+     * `issued_at`, billing/issuer snapshots, `due_at` from the tenant's
+     * `invoice_settings.due_days`, status → ISSUED). Idempotent: an
+     * invoice that already has a number is returned untouched, so every
+     * settlement path may call it unconditionally.
      */
-    public function cancel(Invoice $invoice, string $reason): Invoice;
+    public function finalize(Invoice $invoice): Invoice;
+
+    /**
+     * BE-2 item 2: recompute `amount_paid` / `amount_credited` /
+     * `amount_due` from the payments and credit notes. Must be called
+     * inside the caller's locked transaction. Also invalidates a cached
+     * PDF when the printed amounts change.
+     */
+    public function recalculateAmounts(Invoice $invoice): Invoice;
+
+    /**
+     * Cancel a draft/issued invoice. Throws a domain exception once the
+     * invoice has reached `paid` or later (REQ-078-007). `$actor` is the
+     * polymorphic canceller (null for system-triggered cancels) and is
+     * persisted with the reason and timestamp.
+     */
+    public function cancel(Invoice $invoice, string $reason, mixed $actor = null): Invoice;
 
     /**
      * Dispatch async PDF rendering for the invoice, returning a job/tracking

@@ -5,6 +5,11 @@ declare(strict_types=1);
 return [
     'credit-note' => ['shipping' => 'Shipping refund'],
 
+    'credit-note-source' => [
+        'refund' => 'Refund',
+        'order-cancellation' => 'Order cancellation',
+    ],
+
     'notifications' => [
         'invoice-available' => [
             'subject' => 'Your invoice :number is available',
@@ -33,6 +38,7 @@ return [
         'success' => 'Order placed successfully.',
         'payment-unavailable' => 'Your order was created, but payment could not be started because no payment method is available right now. Please contact support.',
         'idempotency-key-required' => 'Idempotency-Key header is required.',
+        'idempotency-key-too-long' => 'Idempotency-Key header must not exceed 255 characters.',
         'validation-failed' => 'Checkout validation failed.',
         'cart-empty' => 'Cart is empty.',
         'no-cart-found' => 'No active cart found.',
@@ -81,6 +87,8 @@ return [
         'not-found' => 'Invoice not found.',
         'credit-note-not-found' => 'Credit note not found.',
         'not-cancellable' => 'Only draft or issued invoices can be cancelled.',
+        'not-finalizable' => 'Only a draft invoice can be finalised.',
+        'not-creditable' => 'The invoice cannot be credited yet.',
     ],
 
     'acl' => [

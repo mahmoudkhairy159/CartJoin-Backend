@@ -35,11 +35,13 @@ use Mcamara\LaravelLocalization\Middleware\LocaleCookieRedirect;
 use Mcamara\LaravelLocalization\Middleware\LocaleSessionRedirect;
 use Modules\Admin\App\Http\Middleware\CheckPermission;
 use Modules\Payment\App\Jobs\RetryFailedPaymentWebhooksJob;
+use Modules\Payment\App\Jobs\SweepReconciliationChecks;
+use Modules\Payment\App\Models\PaymentEvent;
 use Modules\Seo\App\Http\Middleware\HandleSeoRedirectsMiddleware;
 use Modules\TenantAdmin\App\Http\Middleware\CheckPermission as TenantCheckPermission;
-use Modules\Wallet\App\Exceptions\WalletException;
 use Modules\Vendor\App\Http\Middleware\ResolveVendorTenantMiddleware;
 use Modules\VendorAdmin\App\Http\Middleware\CheckPermission as VendorCheckPermission;
+use Modules\Wallet\App\Exceptions\WalletException;
 use PHPOpenSourceSaver\JWTAuth\Providers\LaravelServiceProvider;
 use Prettus\Repository\Providers\RepositoryServiceProvider;
 use Symfony\Component\Routing\Exception\RouteNotFoundException;
@@ -175,8 +177,12 @@ return Application::configure(basePath: dirname(__DIR__))
         ]
     )->withSchedule(function (Schedule $schedule) {
 
-        // Schedule the queue worker to run every minute
-        $schedule->command('queue:work --sleep=3 --tries=3')->everyMinute()->withoutOverlapping();
+        // Schedule the queue worker to run every minute. The named queues
+        // must be listed explicitly or the worker consumes `default` only,
+        // leaving webhook processing (`critical`) and the sweepers /
+        // reconciliation jobs (`maintenance`) unconsumed forever.
+        $schedule->command('queue:work --queue=critical,default,maintenance,exports,imports --sleep=3 --tries=3')
+            ->everyMinute()->withoutOverlapping();
         // Schedule the queue restart command to run daily
         $schedule->command('queue:restart')->everyTwoHours();
 
@@ -189,7 +195,7 @@ return Application::configure(basePath: dirname(__DIR__))
                 DB::statement('PURGE BINARY LOGS BEFORE DATE_SUB(NOW(), INTERVAL 12 HOUR)');
             })->hourly();
 
-        $schedule->command('model:prune', ['--model' => [\Modules\Payment\App\Models\PaymentEvent::class]])
+        $schedule->command('model:prune', ['--model' => [PaymentEvent::class]])
             ->daily()->withoutOverlapping();
 
         // Sweep payment webhook events that were recorded but never processed.
@@ -201,7 +207,7 @@ return Application::configure(basePath: dirname(__DIR__))
             ->withoutOverlapping();
 
         foreach (['payment', 'refund'] as $area) {
-            $schedule->job(new FanOutTenantsJob(\Modules\Payment\App\Jobs\SweepReconciliationChecks::class, [$area]))
+            $schedule->job(new FanOutTenantsJob(SweepReconciliationChecks::class, [$area]))
                 ->name($area.'-reconciliation-command-sweep')->everyFiveMinutes()->withoutOverlapping(5)->onOneServer();
         }
     })

@@ -25,15 +25,16 @@ use Modules\Invoice\App\DTOs\PaymentInitiationResult;
 use Modules\Invoice\App\Enums\InvoiceStatus;
 use Modules\Invoice\App\Models\Invoice;
 use Modules\Order\App\Contracts\CarrierBookingHoldInterface;
-use Modules\Order\App\Contracts\PhysicalHandoffReadInterface;
 use Modules\Order\App\Contracts\OrderServiceInterface;
+use Modules\Order\App\Contracts\PhysicalHandoffReadInterface;
 use Modules\Order\App\Enums\OrderAddressTypeCode;
+use Modules\Order\App\Enums\OrderStatus;
 use Modules\Order\App\Enums\OrderStatusCode;
 use Modules\Order\App\Enums\PaymentStatus as OrderPaymentStatus;
 use Modules\Order\App\Enums\PaymentStatusCode;
 use Modules\Order\App\Models\Order;
-use Modules\Payment\App\Contracts\PaymentGatewayInterface;
 use Modules\Payment\App\Contracts\CodCollectionEvidenceInterface;
+use Modules\Payment\App\Contracts\PaymentGatewayInterface;
 use Modules\Payment\App\Contracts\PaymentServiceInterface;
 use Modules\Payment\App\Enums\GatewayKind;
 use Modules\Payment\App\Enums\PaymentGatewayProvider;
@@ -65,6 +66,7 @@ use Modules\Payment\App\Repositories\PaymentIntentRepository;
 use Modules\Payment\App\Repositories\PaymentRepository;
 use Modules\Refund\App\Contracts\RefundServiceInterface;
 use Modules\Settings\App\Contracts\PlatformSettingServiceInterface;
+use Modules\Wallet\App\Contracts\WalletCheckoutInterface;
 
 class PaymentService extends BaseService implements PaymentInitiatorInterface, PaymentServiceInterface
 {
@@ -395,7 +397,7 @@ class PaymentService extends BaseService implements PaymentInitiatorInterface, P
         $amount = (string) ($order->wallet_total ?? '0.00');
 
         return bccomp($amount, '0', 2) === 0 || ($order->user_id !== null
-            && $this->container->make(\Modules\Wallet\App\Contracts\WalletCheckoutInterface::class)->canFundOrder(
+            && $this->container->make(WalletCheckoutInterface::class)->canFundOrder(
                 (int) $order->tenant_id, (int) $order->user_id, (int) $order->id, (int) $order->currency_id, $amount, $lock,
             ));
     }
@@ -877,6 +879,15 @@ class PaymentService extends BaseService implements PaymentInitiatorInterface, P
             // legacy payment, N for an invoice-level one).
             $this->mirrorOrderPaymentStatus($payment, OrderPaymentStatus::PAID, ['paid_at' => now()]);
 
+            // BE-2 items 1 + 2: manual approval is a settlement path. The
+            // numberless DRAFT becomes a numbered ISSUED document, and the
+            // stored amounts are recomputed from the (just-updated) payment
+            // ledger — before PaymentSucceeded drives the queued mark-paid
+            // listener, so the status decision there is amount-driven.
+            if ($payment->invoice_id !== null) {
+                $this->settleInvoiceAmounts((int) $payment->tenant_id, (int) $payment->invoice_id);
+            }
+
             $paid = $payment->fresh();
 
             // Fire domain event through the same path as an online capture so
@@ -973,7 +984,7 @@ class PaymentService extends BaseService implements PaymentInitiatorInterface, P
             }
 
             if (bccomp($this->externalPaymentDue($order), '0.00', 2) !== 0 || ! $this->walletCanFundOrder($order, lock: true)
-                || in_array($order->status, [\Modules\Order\App\Enums\OrderStatus::CANCELLED, \Modules\Order\App\Enums\OrderStatus::REFUNDED], true)) {
+                || in_array($order->status, [OrderStatus::CANCELLED, OrderStatus::REFUNDED], true)) {
                 throw new InvoicePaymentUnavailable(__('payment::app.payment-terms-frozen'));
             }
             $payment = $this->paymentRepository->create([
@@ -1634,6 +1645,12 @@ class PaymentService extends BaseService implements PaymentInitiatorInterface, P
             $this->assertFlashPaymentWindow($locked);
             $this->assertPhysicalTermsMutable($invoice);
             $this->assertNoUnresolvedHostedAttempt($locked);
+
+            // BE-2 item 1, settlement path #3: a zero-total checkout finalises
+            // its DRAFT (number + identity) before the system_credit
+            // settlement row is created.
+            $this->settleInvoiceAmounts((int) $locked->tenant_id, (int) $locked->id, finalizeDraft: true);
+
             $intent = $this->createAllocatedIntent($locked, PaymentGatewayProvider::SYSTEM_CREDIT, '0.00');
 
             $payment = $this->paymentRepository->create([
@@ -1691,6 +1708,40 @@ class PaymentService extends BaseService implements PaymentInitiatorInterface, P
         DB::table('tenants')->where('id', $invoice->tenant_id)->lockForUpdate()->first();
 
         return Invoice::query()->where('tenant_id', $invoice->tenant_id)->whereKey($invoice->id)->lockForUpdate()->firstOrFail();
+    }
+
+    /**
+     * BE-2 items 1 + 2: shared settlement hook for the manual (approve) and
+     * zero-total (system_credit) paths.
+     *
+     * `finalizeDraft` finalises the numberless DRAFT into a numbered ISSUED
+     * document (idempotent); `recalculateAmounts` then recomputes
+     * `amount_paid` / `amount_credited` / `amount_due` from the payment and
+     * credit-note ledgers under this same tenant + invoice lock, so the
+     * queued mark-paid listener always decides on fresh amounts.
+     *
+     * Cross-module reach goes through the container (Payment never
+     * type-imports Invoice's concrete service in its constructor), and
+     * silently degrades when the Invoice module is absent.
+     */
+    private function settleInvoiceAmounts(int $tenantId, int $invoiceId, bool $finalizeDraft = false): void
+    {
+        $contracts = 'Modules\\Invoice\\App\\Contracts\\InvoiceServiceInterface';
+        if (! interface_exists($contracts) || ! $this->container->bound($contracts)) {
+            return;
+        }
+
+        $invoice = Invoice::query()
+            ->where('tenant_id', $tenantId)->whereKey($invoiceId)->first();
+        if ($invoice === null) {
+            return;
+        }
+
+        $invoices = $this->container->make($contracts);
+        if ($finalizeDraft) {
+            $invoices->finalize($invoice);
+        }
+        $invoices->recalculateAmounts($invoice);
     }
 
     private function assertInvoicePayable(Invoice $invoice, string $expectedDue): void
@@ -2068,29 +2119,51 @@ class PaymentService extends BaseService implements PaymentInitiatorInterface, P
 
     /**
      * Gateway-facing amount after all internal tenders have been applied.
-     * Each live child contributes its own frozen amount after wallet and
-     * gift card tenders.
+     *
+     * BE-2 items 2 + 3 + 6:
+     *  - A FINALISED (numbered) invoice is a frozen legal document: its
+     *    payable basis is `grand_total − amount_credited` — never the live
+     *    order sums, which shrink the moment an order is cancelled while the
+     *    cancellation credit note is still in flight.
+     *  - A numberless DRAFT keeps the live-order basis: the header re-prices
+     *    itself when an order is lost (repriceDraftForLostOrder).
+     *  - Tenders are always the LIVE orders' own frozen legs (wallet, gift
+     *    card and loyalty). Loyalty only counts for orders frozen on
+     *    pricing_snapshot_version >= 4, where it is a separate tender column;
+     *    on v3 orders it is already netted inside `grand_total`.
      */
     protected function invoiceExternalPaymentDue(Invoice $invoice): string
     {
-        // Computed from the LIVE child orders, not invoices.grand_total: a
-        // child order cancelled before payment (buyer cancel of one vendor's
-        // order) must not be charged. Publication rechecks the aggregate
+        $finalized = $invoice->invoice_number !== null;
+
+        if ($finalized) {
+            $basis = bcsub((string) $invoice->grand_total, (string) ($invoice->amount_credited ?? '0'), 2);
+        }
+
+        // Computed from the LIVE child orders: a child order cancelled
+        // before payment (draft invoice) must not be charged, and its
+        // tenders were released with it. Publication rechecks the aggregate
         // under lock before using the previously quoted payable.
         $live = Order::query()
             ->where('invoice_id', $invoice->id)
             ->where('tenant_id', $invoice->tenant_id)
             ->where('status', '!=', OrderStatusCode::CANCELLED->value)
-            ->selectRaw('COALESCE(SUM(grand_total), 0) AS grand_total, COALESCE(SUM(gift_card_total), 0) AS gift_card_total, COALESCE(SUM(wallet_total), 0) AS wallet_total')
+            ->selectRaw('COALESCE(SUM(gift_card_total), 0) AS gift_card_total, COALESCE(SUM(wallet_total), 0) AS wallet_total,
+                COALESCE(SUM(CASE WHEN pricing_snapshot_version >= 4 THEN COALESCE(loyalty_discount_total, 0) ELSE 0 END), 0) AS loyalty_total')
             ->first();
 
-        $tendersApplied = bcadd(
-            (string) ($live?->gift_card_total ?? '0'),
-            (string) ($live?->wallet_total ?? '0'),
-            2,
-        );
+        if (! $finalized) {
+            $basis = Order::query()
+                ->where('invoice_id', $invoice->id)
+                ->where('tenant_id', $invoice->tenant_id)
+                ->where('status', '!=', OrderStatusCode::CANCELLED->value)
+                ->selectRaw('COALESCE(SUM(grand_total), 0) AS grand_total')
+                ->value('grand_total') ?? '0';
+        }
 
-        $due = bcsub((string) ($live?->grand_total ?? '0'), $tendersApplied, 2);
+        $tendersApplied = bcadd(bcadd((string) ($live?->gift_card_total ?? '0'), (string) ($live?->wallet_total ?? '0'), 2), (string) ($live?->loyalty_total ?? '0'), 2);
+
+        $due = bcsub((string) $basis, $tendersApplied, 2);
 
         return bccomp($due, '0.00', 2) < 0 ? '0.00' : $due;
     }

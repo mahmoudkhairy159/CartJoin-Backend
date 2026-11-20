@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace Modules\Payment\App\Models;
 
 use EloquentFilter\Filterable;
-use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\MassPrunable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -31,6 +31,8 @@ class PaymentEvent extends Model
         'processed',
         'processed_at',
         'idempotency_key',
+        'retry_attempts',
+        'last_retry_at',
         'created_at',
     ];
 
@@ -38,6 +40,7 @@ class PaymentEvent extends Model
         'payload' => 'array',
         'processed_at' => 'datetime',
         'created_at' => 'datetime',
+        'last_retry_at' => 'datetime',
     ];
 
     public function prunable(): Builder
