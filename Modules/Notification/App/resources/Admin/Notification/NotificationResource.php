@@ -62,7 +62,7 @@ class NotificationResource extends JsonResource
             'updated_at' => $this->updated_at?->toISO8601String(),
             'is_broadcast' => $this->is_broadcast,
             'target' => $this->target,
-            'target_label' => $this->target ? NotificationTarget::from($this->target)->label() : null,
+            'target_label' => is_numeric($this->target) ? NotificationTarget::tryFrom((int) $this->target)?->label() : null,
             'user_type' => $this->userTypeToEnumValue($this->user_type),
 
             // Broadcast information

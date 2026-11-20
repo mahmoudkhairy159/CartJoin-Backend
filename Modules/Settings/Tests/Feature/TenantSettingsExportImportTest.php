@@ -258,6 +258,19 @@ class TenantSettingsExportImportTest extends TestCase
     /**
      * An import must not be a way to smuggle in a value a normal PUT refuses.
      */
+    public function test_sparse_import_applies_only_the_submitted_settings(): void
+    {
+        $this->actingAs($this->admin, 'admin-api');
+        $url = "/api/admin/v1/settings/tenants/{$this->target->id}";
+        $before = $this->getJson($url.'/export')->assertOk()->json('data.settings');
+        $reviewed = ['return_window_days' => 21, 'allow_guest_checkout' => false];
+
+        $this->postJson($url.'/import', ['version' => 1, 'settings' => $reviewed])->assertOk();
+
+        $after = $this->getJson($url.'/export')->assertOk()->json('data.settings');
+        $this->assertSame(array_replace($before, $reviewed), $after);
+    }
+
     public function test_import_validates_values_like_a_normal_write(): void
     {
         $response = $this->actingAs($this->admin, 'admin-api')

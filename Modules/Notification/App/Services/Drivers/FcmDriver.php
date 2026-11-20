@@ -60,7 +60,7 @@ class FcmDriver implements NotificationDriverInterface
             unset($payloadData['notification_id'], $payloadData['user_id'], $payloadData['user_type'], $payloadData['attempt'], $payloadData['job_id']);
 
             // Convert all data values to strings (FCM requirement)
-            $payloadData = array_map(fn ($value) => is_array($value) ? json_encode($value) : (string) $value, $payloadData);
+            $payloadData = array_map(fn ($value) => is_array($value) || $value instanceof \stdClass ? json_encode($value) : (string) $value, $payloadData);
 
             // Track results per token
             $results = [

@@ -4,12 +4,57 @@ declare(strict_types=1);
 
 namespace Modules\Promotion\App\Http\Requests\Tenant\Promotion;
 
+use App\Support\JsonFormData;
 use Illuminate\Validation\Validator;
 use Modules\Promotion\App\Enums\PromotionConditionKind;
 use Modules\Promotion\App\Enums\PromotionRewardKind;
 
 trait ValidatesPromotionPayloads
 {
+    public function validated($key = null, $default = null)
+    {
+        $validated = parent::validated();
+        $original = JsonFormData::original($this);
+
+        foreach (['rules', 'rewards'] as $group) {
+            $entries = (array) ($original->{$group} ?? []);
+            foreach ($validated[$group] ?? [] as $index => $entry) {
+                $payload = $entry['payload_json'] ?? null;
+                if (! is_array($payload)) {
+                    continue;
+                }
+
+                $raw = $entries[$index]->payload_json ?? null;
+                $validated[$group][$index]['payload_json'] = JsonFormData::restore(
+                    $payload,
+                    $raw,
+                    $this->normalizedPromotionKeys($group, $entry),
+                );
+            }
+        }
+
+        return data_get($validated, $key, $default);
+    }
+
+    /** @return list<string> */
+    private function normalizedPromotionKeys(string $group, array $entry): array
+    {
+        if ($group === 'rules') {
+            return match (PromotionConditionKind::fromWire($entry['condition_type'])) {
+                PromotionConditionKind::Product => ['product_id', 'product_ids'],
+                PromotionConditionKind::CategoryIn => ['categories'],
+                PromotionConditionKind::CartTotalAbove => ['threshold', 'amount'],
+                default => [],
+            };
+        }
+
+        return match (PromotionRewardKind::fromWire($entry['reward_type'])) {
+            PromotionRewardKind::Percentage => ['value', 'percent'],
+            PromotionRewardKind::Fixed => ['amount', 'value', 'currency'],
+            default => [],
+        };
+    }
+
     public function after(): array
     {
         return [function (Validator $validator): void {
