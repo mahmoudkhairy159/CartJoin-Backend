@@ -7,6 +7,7 @@ namespace Modules\Tenant\Tests\Feature;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Modules\Admin\App\Models\Admin;
 use Modules\Admin\App\Models\Role;
+use Modules\Core\App\Enums\WeekDay;
 use Modules\Tenant\App\Models\Tenant;
 use Modules\TenantAdmin\App\Models\TenantAdmin;
 use Modules\TenantAdmin\App\Models\TenantRole;
@@ -194,6 +195,10 @@ class TenantControllerTest extends TestCase
     public function test_tenant_me_show_returns_own_profile(): void
     {
         $tenant = $this->createTenant('Own Tenant', '+2010000004', 'own@example.test');
+        foreach ([WeekDay::Monday, WeekDay::Tuesday] as $weekday) {
+            $tenant->workingDays()->create(['day' => $weekday, 'is_open' => 1])
+                ->slots()->create(['start_time' => '09:00:00', 'end_time' => '17:00:00']);
+        }
         $admin = $this->tenantAdminFor($tenant);
 
         $response = $this->actingAs($admin, 'tenant-api')->getJson('/api/tenant/v1/me');
@@ -201,6 +206,9 @@ class TenantControllerTest extends TestCase
         $response->assertOk();
         $response->assertJsonPath('success', true);
         $response->assertJsonPath('data.id', $tenant->id);
+        $response->assertJsonCount(2, 'data.working_days');
+        $response->assertJsonCount(1, 'data.working_days.0.slots');
+        $response->assertJsonCount(1, 'data.working_days.1.slots');
     }
 
     /**

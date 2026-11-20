@@ -81,8 +81,7 @@ class WishlistControllerTest extends TestCase
 
         $this
             ->actingAs($this->user, 'user-api')
-            ->withHeader('Host', 'wishlist.example.test')
-            ->postJson('/api/user/v1/wishlist/items', [
+            ->postJson('http://wishlist.example.test/api/user/v1/wishlist/items', [
                 'variant_id' => $variant->id,
             ])
             ->assertOk();
@@ -97,8 +96,7 @@ class WishlistControllerTest extends TestCase
     {
         $this
             ->actingAs($this->user, 'user-api')
-            ->withHeader('Host', 'wishlist.example.test')
-            ->deleteJson('/api/user/v1/wishlist/items/999')
+            ->deleteJson('http://wishlist.example.test/api/user/v1/wishlist/items/999')
             ->assertNotFound()
             ->assertJsonStructure(['success', 'statusCode', 'message']);
     }
@@ -107,8 +105,7 @@ class WishlistControllerTest extends TestCase
     {
         $this
             ->actingAs($this->user, 'user-api')
-            ->withHeader('Host', 'wishlist.example.test')
-            ->postJson('/api/user/v1/wishlist/items/999/move-to-cart')
+            ->postJson('http://wishlist.example.test/api/user/v1/wishlist/items/999/move-to-cart')
             ->assertNotFound()
             ->assertJsonStructure(['success', 'statusCode', 'message']);
     }

@@ -348,9 +348,12 @@ class RecommendationService extends BaseService implements RecommendationService
         $this->flushForTenant($tenantId);
     }
 
-    public function listExclusions(int $tenantId): Collection
+    public function listExclusions(int $tenantId, int $perPage): LengthAwarePaginator
     {
-        return RecommendationExclusion::where('tenant_id', $tenantId)->with('product.translations')->get();
+        return RecommendationExclusion::where('tenant_id', $tenantId)
+            ->with(['product:id', 'product.translations:id,product_id,locale,name'])
+            ->orderBy('id')
+            ->paginate($perPage, ['id', 'product_id', 'scope']);
     }
 
     /**

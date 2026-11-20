@@ -105,7 +105,7 @@ class CountryController extends BaseController
             $filters = request()->only(['search', 'isActive', 'currencyId']);
             $data = $this->countryService->getAll(
                 $filters,
-                with: [],
+                with: ['translations:id,country_id,locale,name'],
                 selected: ['id', 'code', 'phone_code', 'is_active'],
                 perPage: AdminDropdown::perPageFromRequestDefault(10),
             );

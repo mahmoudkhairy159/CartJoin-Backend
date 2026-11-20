@@ -71,6 +71,7 @@ class VendorAdminControllerTest extends TestCase
             'role_id' => $this->roleA->id,
             'name' => 'Staff A',
             'email' => 'staff-a@example.test',
+            'phone' => '+12025550607',
             'password' => 'Sup3rSecret!1',
             'is_active' => 1,
             'blocked' => 0,

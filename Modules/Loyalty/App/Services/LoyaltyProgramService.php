@@ -91,7 +91,7 @@ final class LoyaltyProgramService implements LoyaltyProgramServiceInterface
         $p = $this->programs->versionQueryForTenant($tenantId)
             ->latest('version_number')->paginate(ApiPagination::limit($perPage));
 
-        return $this->paginate(ApiPagination::limit($p));
+        return $this->paginate($p);
     }
 
     public function showVersion(int $tenantId, string $versionPublicId): array
@@ -293,7 +293,7 @@ final class LoyaltyProgramService implements LoyaltyProgramServiceInterface
         $p = $this->programs->tierQueryForTenant($tenantId)
             ->orderBy('sort_order')->paginate(ApiPagination::limit($perPage));
 
-        return $this->paginate(ApiPagination::limit($p));
+        return $this->paginate($p);
     }
 
     public function showTier(int $tenantId, string $tierPublicId): array
@@ -476,11 +476,7 @@ final class LoyaltyProgramService implements LoyaltyProgramServiceInterface
     {
         return [
             'items' => $paginator->items(),
-            'pagination' => [
-                'current_page' => $paginator->currentPage(),
-                'last_page' => $paginator->lastPage(),
-                'total' => $paginator->total(),
-            ],
+            'pagination' => ApiPagination::metadata($paginator),
         ];
     }
 }

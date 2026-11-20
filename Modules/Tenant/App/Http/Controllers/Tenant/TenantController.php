@@ -91,7 +91,7 @@ class TenantController extends BaseController
 
     protected function showWith(): array
     {
-        return ['owners', 'workingDays', 'dayOff'];
+        return ['owners', 'workingDays.slots', 'dayOff'];
     }
 
     protected function showSelected(): array

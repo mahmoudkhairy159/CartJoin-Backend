@@ -105,7 +105,7 @@ class StateController extends BaseController
             $filters = request()->only(['search', 'isActive', 'countryId']);
             $data = $this->stateService->getAll(
                 $filters,
-                with: [],
+                with: ['translations:id,state_id,locale,name'],
                 selected: ['id', 'country_id', 'code', 'is_active'],
                 perPage: AdminDropdown::perPageFromRequestDefault(10),
             );

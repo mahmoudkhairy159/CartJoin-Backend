@@ -49,7 +49,7 @@ class CountryController extends GeoReadController
 
     protected function listWith(): array
     {
-        return ['translations', 'currency'];
+        return ['translations', 'currency.translations'];
     }
 
     protected function listFilters(Request $request): array

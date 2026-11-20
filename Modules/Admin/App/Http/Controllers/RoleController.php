@@ -152,7 +152,7 @@ class RoleController extends BaseController
     {
         try {
             $filters = request()->all();
-            $with = [];
+            $with = ['translations:id,role_id,locale,name'];
             $selected = ['id'];
             $withCount = [];
             $data = $this->roleService->getAll($filters, $with, $selected, withCount: $withCount, perPage: AdminDropdown::perPageFromRequestDefault(10));

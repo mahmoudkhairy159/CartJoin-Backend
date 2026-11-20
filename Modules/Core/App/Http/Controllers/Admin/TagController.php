@@ -63,6 +63,11 @@ class TagController extends BaseController
         return [];
     }
 
+    protected function showWith(): array
+    {
+        return [];
+    }
+
     protected function createdMessage(): string
     {
         return __('core::app.tags.created-successfully');

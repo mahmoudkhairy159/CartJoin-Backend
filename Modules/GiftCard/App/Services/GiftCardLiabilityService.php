@@ -168,7 +168,7 @@ final class GiftCardLiabilityService
             ->groupBy('currency_id', 'entry_type')
             ->get()
             ->each(function ($row) use (&$totals): void {
-                $totals[(int) $row->currency_id][(int) $row->entry_type] = $this->money($row->total);
+                $totals[(int) $row->currency_id][$row->entry_type->value] = $this->money($row->total);
             });
 
         return $totals;

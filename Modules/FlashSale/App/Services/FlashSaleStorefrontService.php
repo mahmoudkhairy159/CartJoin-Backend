@@ -191,7 +191,7 @@ final readonly class FlashSaleStorefrontService implements FlashSaleStorefrontIn
             $cards[$row->id] = [
                 'variant_id' => $row->variant_id,
                 'product_id' => $product?->id,
-                'product_slug' => $product?->translation?->slug ?? $product?->slug,
+                'product_slug' => $product?->slug,
                 'product_name' => $product?->name,
                 'image_url' => $product?->image_url,
                 'regular_price' => $currency->price($regularPrice),

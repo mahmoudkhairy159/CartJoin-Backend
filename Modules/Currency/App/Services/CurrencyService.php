@@ -108,6 +108,8 @@ class CurrencyService extends BaseService implements CurrencyServiceInterface
 
     public function listDropdown(array $filters = [], array $with = [], array $selected = [], int $perPage = 10, array $withCount = []): LengthAwarePaginator
     {
+        $with[] = 'translations:id,currency_id,locale,name';
+
         return $this->currencyRepository
             ->getAll($filters, $with, $selected, withCount: $withCount)
             ->paginate(ApiPagination::limit($perPage));
