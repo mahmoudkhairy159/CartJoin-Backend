@@ -74,6 +74,33 @@ class CmsPageEditorialWorkflowTest extends CmsTestCase
         $this->travelBack();
     }
 
+    #[\PHPUnit\Framework\Attributes\DataProvider('revokedPublisherStates')]
+    public function test_scheduled_publication_rechecks_publisher_access(string $field): void
+    {
+        $page = $this->createPage($this->tenantA->id, 'shipping');
+        $this->actingAs($this->tenantAdminA, 'tenant-api')
+            ->postJson("/api/tenant/v1/cms/pages/{$page->id}/schedule", [
+                'scheduled_at' => now()->addMinutes(3)->toJSON(),
+            ])->assertOk();
+
+        $this->tenantAdminA->forceFill([$field => $field === 'blocked' ? 1 : now()])->save();
+
+        $this->travel(4)->minutes();
+        app(TenantContextInterface::class)->run($this->tenantA, Surface::BACKGROUND_WORK, Origin::UNIT_OF_WORK,
+            fn () => app(CmsPageServiceInterface::class)->publishDue($this->tenantA->id));
+
+        $page->refresh();
+        $this->assertSame(CmsPageStatus::DRAFT, $page->status);
+        $this->assertNull($page->scheduled_at);
+        $this->assertSame('publication_failed', $page->schedule_error);
+        $this->travelBack();
+    }
+
+    public static function revokedPublisherStates(): array
+    {
+        return ['blocked' => ['blocked'], 'deleted' => ['deleted_by_user_at']];
+    }
+
     public function test_editor_time_is_converted_from_the_tenant_timezone(): void
     {
         TenantSetting::query()->updateOrInsert(['tenant_id' => $this->tenantA->id], ['timezone' => 'Asia/Riyadh']);

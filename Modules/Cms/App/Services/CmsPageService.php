@@ -389,7 +389,12 @@ class CmsPageService extends BaseService implements CmsPageServiceInterface
                 }
 
                 $actor = $page->scheduledBy;
-                $roleAllowsPublishing = $actor !== null && $actor->is_active && $actor->hasPermission('cms-pages.publish');
+                $roleAllowsPublishing = $actor !== null
+                    && (int) $actor->tenant_id === (int) $page->tenant_id
+                    && $actor->is_active
+                    && ! $actor->blocked
+                    && $actor->deleted_by_user_at === null
+                    && $actor->hasPermission('cms-pages.publish');
                 try {
                     $this->publication->assertNotHeld($page);
                     $this->assertSchedulable($page, false);

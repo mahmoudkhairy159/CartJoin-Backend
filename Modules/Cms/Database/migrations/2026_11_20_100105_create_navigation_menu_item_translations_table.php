@@ -77,6 +77,9 @@ return new class extends Migration
 
     public function down(): void
     {
-        Schema::dropIfExists('navigation_menu_item_translations');
+        // Both migrations may run in separate batches on an existing database.
+        if (! Schema::hasTable('navigation_menu_revisions')) {
+            Schema::dropIfExists('navigation_menu_item_translations');
+        }
     }
 };

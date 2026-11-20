@@ -81,7 +81,11 @@ return new class extends Migration
     public function down(): void
     {
         Schema::dropIfExists('navigation_menu_revisions');
-        Schema::dropIfExists('navigation_menu_item_translations');
+        $labelMigration = '2026_11_20_100105_create_navigation_menu_item_translations_table';
+        $migrations = (string) config('database.migrations.table', 'migrations');
+        if (! DB::table($migrations)->where('migration', $labelMigration)->exists()) {
+            Schema::dropIfExists('navigation_menu_item_translations');
+        }
         Schema::table('navigation_menus', function (Blueprint $table): void {
             $table->dropColumn(['revision', 'published_revision_id']);
         });
