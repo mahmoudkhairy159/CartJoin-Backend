@@ -62,6 +62,13 @@ final class BostaBookingRepository extends CustomBaseRepository
             ->where('bosta_booking_id', $booking->id)->latest('occurred_at')->latest('id')->first();
     }
 
+    public function latestDeliveryObservation(BostaBooking $booking): ?object
+    {
+        return DB::table('bosta_booking_observations')->where('tenant_id', $booking->tenant_id)
+            ->where('bosta_booking_id', $booking->id)->where('carrier_state', 45)
+            ->latest('occurred_at')->latest('id')->first();
+    }
+
     public function recordVerifiedCollection(BostaBooking $booking, string $key, string $amount): void
     {
         DB::table('bosta_booking_observations')->where('tenant_id', $booking->tenant_id)

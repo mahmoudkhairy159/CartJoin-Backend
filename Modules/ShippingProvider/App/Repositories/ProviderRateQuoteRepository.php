@@ -32,7 +32,7 @@ class ProviderRateQuoteRepository extends CustomBaseRepository
                     ->on('entry.binding_id', '=', 'allocation.binding_id');
             })
             ->where('allocation.tenant_id', $tenantId)->where('allocation.shipment_id', $shipmentId)
-            ->whereIn('entry.type', [BostaStatementEntryType::FEE->value, BostaStatementEntryType::ADJUSTMENT->value])
+            ->whereIn('entry.type', array_column(BostaStatementEntryType::cases(), 'value'))
             ->groupBy('entry.currency', 'entry.type')->orderBy('entry.currency')->orderBy('entry.type')
             ->get(['entry.currency', 'entry.type', DB::raw('SUM(entry.amount) AS amount')]);
     }

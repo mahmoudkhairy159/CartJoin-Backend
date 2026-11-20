@@ -492,6 +492,8 @@ final readonly class BostaBookingService implements BostaBookingServiceInterface
     private function payload(BostaBooking $booking): array
     {
         $observation = $this->bookings->latestObservation($booking);
+        $collection = (int) ($observation?->carrier_state ?? 0) === 45 ? $observation
+            : ($booking->cod_due !== '0.00' ? $this->bookings->latestDeliveryObservation($booking) : null);
 
         return [
             'available' => $this->transport->allows((int) $booking->tenant_id, $booking->is_test), 'status' => $booking->status->wireName(),
@@ -499,8 +501,8 @@ final readonly class BostaBookingService implements BostaBookingServiceInterface
             'waybill_available' => $booking->label_path !== null, 'cod_due' => $booking->cod_due,
             'waybill_needs_review' => $booking->label_path === null && $booking->label_attempts >= 5,
             'carrier_state' => $observation?->carrier_state, 'exception_code' => $observation?->exception_code,
-            'cod_collected' => $observation?->cod_collected,
-            'cod_reported' => $observation?->cod_reported,
+            'cod_collected' => $collection?->cod_collected,
+            'cod_reported' => $collection?->cod_reported,
             'is_test' => $booking->is_test,
         ];
     }
