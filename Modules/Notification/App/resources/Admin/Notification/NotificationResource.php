@@ -13,6 +13,11 @@ use Modules\User\App\Models\User;
 
 class NotificationResource extends JsonResource
 {
+    public function __construct($resource, private readonly bool $includeData = false)
+    {
+        parent::__construct($resource);
+    }
+
     /**
      * Transform the resource into an array.
      *
@@ -41,7 +46,11 @@ class NotificationResource extends JsonResource
                 ),
             'channel' => $this->channel,
             'status' => $this->status,
-            // 'data' => $this->data,
+            'data' => $this->when($this->includeData, function () {
+                $stored = $this->resource->getRawOriginal('data');
+
+                return is_string($stored) ? json_decode($stored, flags: JSON_THROW_ON_ERROR) : null;
+            }),
             'read_at' => $this->read_at,
             'sent_at' => $this->sent_at,
             'created_at' => $this->created_at?->toISO8601String(),

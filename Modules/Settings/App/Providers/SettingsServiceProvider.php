@@ -6,6 +6,7 @@ namespace Modules\Settings\App\Providers;
 
 use Illuminate\Support\Facades\Blade;
 use Illuminate\Support\ServiceProvider;
+use Modules\Core\App\Services\ReferenceDataCache;
 use Modules\Settings\App\Console\BackfillTenantSettingsCommand;
 use Modules\Settings\App\Contracts\FeatureFlagServiceInterface;
 use Modules\Settings\App\Contracts\FeaturePolicyRepositoryInterface;
@@ -13,12 +14,15 @@ use Modules\Settings\App\Contracts\FeaturePolicyServiceInterface;
 use Modules\Settings\App\Contracts\PlatformSettingServiceInterface;
 use Modules\Settings\App\Contracts\TenantSettingServiceInterface;
 use Modules\Settings\App\Contracts\VendorTenantSettingServiceInterface;
+use Modules\Settings\App\Models\FeatureFlag;
+use Modules\Settings\App\Models\PlatformSetting;
 use Modules\Settings\App\Repositories\FeaturePolicyRepository;
 use Modules\Settings\App\Services\FeatureFlagService;
 use Modules\Settings\App\Services\FeaturePolicyService;
 use Modules\Settings\App\Services\PlatformSettingService;
 use Modules\Settings\App\Services\TenantSettingService;
 use Modules\Settings\App\Services\VendorTenantSettingService;
+use Modules\Tenant\App\Models\TenantSetting;
 
 /**
  * Replaces the nwidart scaffold provider, which registered nothing beyond the
@@ -38,6 +42,11 @@ class SettingsServiceProvider extends ServiceProvider
         $this->registerConfig();
         $this->registerViews();
         $this->loadMigrationsFrom(module_path($this->moduleName, 'Database/migrations'));
+
+        $cache = $this->app->make(ReferenceDataCache::class);
+        $cache->observe(PlatformSetting::class, 'platform-settings');
+        $cache->observe(TenantSetting::class, 'tenant-settings', static fn (TenantSetting $setting): int => (int) $setting->tenant_id);
+        $cache->observe(FeatureFlag::class, 'feature-flags', static fn (FeatureFlag $flag): ?int => $flag->tenant_id === null ? null : (int) $flag->tenant_id);
     }
 
     public function register(): void

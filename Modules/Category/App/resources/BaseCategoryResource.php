@@ -37,6 +37,7 @@ class BaseCategoryResource extends JsonResource
             'image_url' => $this->image_url,
             'icon_url' => $this->icon_url,
             'sort_order' => $this->sort_order,
+            'children_count' => $this->whenCounted('children'),
         ];
     }
 }

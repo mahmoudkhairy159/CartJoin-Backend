@@ -54,14 +54,14 @@ class ProductController extends BaseController
 
     protected function indexWith(): array
     {
-        return ['translations', 'tenant', 'vendor', 'brand'];
+        return ['translations', 'tenant.translations', 'vendor.translations', 'brand.translations'];
     }
 
     protected function showWith(): array
     {
         // Gallery + variants feed the admin detail page (read-only there);
         // authoring lives on the tenant guard.
-        return ['translations', 'tenant', 'vendor', 'brand', 'categories', 'images', 'variants'];
+        return ['translations', 'tenant.translations', 'vendor.translations', 'brand.translations', 'categories.translations', 'images', 'variants.translations', 'variants.image'];
     }
 
     protected function notFoundMessage(): string

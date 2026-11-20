@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\GiftCard\App\Services;
 
+use App\Support\ApiPagination;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -38,7 +39,7 @@ final class GiftCardService implements GiftCardCheckoutInterface, GiftCardServic
 {
     public function listOwned(int $tenantId, int $userId, int $perPage = 15): LengthAwarePaginator
     {
-        return $this->cards->queryForTenant($tenantId)->where('owner_user_id', $userId)->whereNull('legacy_quarantined_at')->with('currency:id,code')->latest()->paginate($perPage);
+        return $this->cards->queryForTenant($tenantId)->where('owner_user_id', $userId)->whereNull('legacy_quarantined_at')->with('currency:id,code')->latest()->paginate(ApiPagination::limit($perPage));
     }
 
     public function showOwned(int $tenantId, int $userId, string $publicId): GiftCard
@@ -170,7 +171,7 @@ final class GiftCardService implements GiftCardCheckoutInterface, GiftCardServic
 
     public function listForTenant(int $tenantId, array $filters = [], int $perPage = 15): LengthAwarePaginator
     {
-        return $this->cards->queryForTenant($tenantId)->whereNull('legacy_quarantined_at')->filter($filters)->latest()->paginate($perPage);
+        return $this->cards->queryForTenant($tenantId)->whereNull('legacy_quarantined_at')->filter($filters)->latest()->paginate(ApiPagination::limit($perPage));
     }
 
     public function showForTenant(int $tenantId, string $publicId): GiftCard

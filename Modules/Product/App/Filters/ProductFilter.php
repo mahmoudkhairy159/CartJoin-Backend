@@ -185,14 +185,7 @@ class ProductFilter extends ModelFilter
 
         $term = '%'.strtolower((string) $search).'%';
 
-        // selectRaw() appends to an empty column list, which would make the
-        // query select ONLY this expression and hydrate column-less models.
-        // Pin products.* first whenever nothing has been selected yet.
-        if (is_null($this->query->getQuery()->columns)) {
-            $this->query->select('products.*');
-        }
-
-        return $this->selectRaw('CASE
+        return $this->orderByRaw('CASE
             WHEN LOWER(products.sku) LIKE ? THEN 4
             WHEN LOWER(products.slug) LIKE ? THEN 3
             WHEN EXISTS (
@@ -206,13 +199,13 @@ class ProductFilter extends ModelFilter
                 AND LOWER(pt.description) LIKE ?
             ) THEN 1
             ELSE 0
-        END as search_relevance', [
+        END DESC', [
             $term,
             $term,
             $term,
             $term,
             $term,
-        ])->orderByDesc('search_relevance');
+        ]);
     }
 
     private function indexedKeywords(): bool

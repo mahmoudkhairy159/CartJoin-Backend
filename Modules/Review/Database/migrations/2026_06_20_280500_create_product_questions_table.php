@@ -30,8 +30,10 @@ return new class extends Migration
 
             $table->timestamps();
 
-            $table->index(['tenant_id', 'product_id']);
-            $table->index(['tenant_id', 'status']);
+            // Storefront questions and staff moderation lists are sorted by recency.
+            $table->index(['tenant_id', 'product_id', 'status', 'created_at'], 'product_questions_tenant_product_status_created_idx');
+            $table->index(['tenant_id', 'created_at'], 'product_questions_tenant_created_idx');
+            $table->index(['tenant_id', 'status', 'created_at'], 'product_questions_tenant_status_created_idx');
         });
     }
 

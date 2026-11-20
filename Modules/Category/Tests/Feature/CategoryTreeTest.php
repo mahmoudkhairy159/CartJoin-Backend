@@ -173,23 +173,23 @@ class CategoryTreeTest extends TestCase
 
     // ─── Tree Endpoint ───────────────────────────────────────────────────
 
-    public function test_admin_tree_returns_nested_structure(): void
+    public function test_admin_tree_pages_each_level_and_reports_child_counts(): void
     {
         $l1 = $this->createCategory($this->tenant->id, 'Root 1');
-        $this->createCategory($this->tenant->id, 'Child 1', $l1->id);
+        $child = $this->createCategory($this->tenant->id, 'Child 1', $l1->id);
 
         $response = $this->actingAs($this->platformAdmin, 'admin-api')
-            ->getJson("/api/admin/v1/category/categories/tree?tenant_id={$this->tenant->id}")
+            ->getJson("/api/admin/v1/category/categories/tree?tenant_id={$this->tenant->id}&per_page=1")
             ->assertOk();
 
-        $response->assertJsonStructure([
-            'data' => [
-                '*' => [
-                    'id',
-                    'children',
-                ],
-            ],
-        ]);
+        $response->assertJsonPath('data.pagination.mode', 'offset')
+            ->assertJsonPath('data.pagination.per_page', 1)
+            ->assertJsonPath('data.data.0.id', $l1->id)
+            ->assertJsonPath('data.data.0.children_count', 1);
+
+        $this->getJson("/api/admin/v1/category/categories/tree?tenant_id={$this->tenant->id}&parent_id={$l1->id}")
+            ->assertOk()
+            ->assertJsonPath('data.data.0.id', $child->id);
     }
 
     public function test_tenant_tree_scoped_to_own_tenant(): void
@@ -202,7 +202,7 @@ class CategoryTreeTest extends TestCase
             'is_active' => 1,
         ]);
 
-        $this->createCategory($otherTenant->id, 'Other Root');
+        $otherRoot = $this->createCategory($otherTenant->id, 'Other Root');
 
         $l1 = $this->createCategory($this->tenant->id, 'My Root');
 
@@ -225,8 +225,10 @@ class CategoryTreeTest extends TestCase
             ->getJson('/api/tenant/v1/category/categories/tree')
             ->assertOk();
 
-        $ids = collect($response->json('data'))->pluck('id')->all();
+        $ids = collect($response->json('data.data'))->pluck('id')->all();
         $this->assertContains($l1->id, $ids);
+        $this->assertNotContains($otherRoot->id, $ids);
+        $this->getJson("/api/tenant/v1/category/categories/tree?parent_id={$otherRoot->id}")->assertNotFound();
     }
 
     // ─── Helpers ─────────────────────────────────────────────────────────

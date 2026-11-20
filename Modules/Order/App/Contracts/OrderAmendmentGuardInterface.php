@@ -13,5 +13,8 @@ interface OrderAmendmentGuardInterface
 
     public function hasPendingQuantityReduction(int $tenantId, int $orderId): bool;
 
+    /** @return list<int> */
+    public function ordersWithPendingQuantityReduction(int $tenantId, array $orderIds): array;
+
     public function matchesPendingQuantityReduction(int $tenantId, int $orderId, int $receiptId): bool;
 }

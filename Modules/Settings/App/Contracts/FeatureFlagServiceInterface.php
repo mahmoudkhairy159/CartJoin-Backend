@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Settings\App\Contracts;
 
-use Illuminate\Support\Collection;
+use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Modules\Settings\App\Models\FeatureFlag;
 
 interface FeatureFlagServiceInterface
@@ -19,11 +19,11 @@ interface FeatureFlagServiceInterface
     public function isEnabled(string $key, ?int $tenantId = null, mixed $actor = null): bool;
 
     /**
-     * Every flag row (platform-wide and per-tenant overrides).
-     *
-     * @return Collection<int, FeatureFlag>
+     * Page of platform-wide and tenant flag rows.
      */
-    public function all(): Collection;
+    public function list(string $search = '', int $perPage = 20): LengthAwarePaginator;
+
+    public function counts(string $search = ''): array;
 
     /**
      * Flip a flag platform-wide ($tenantId = null) or for one tenant, and

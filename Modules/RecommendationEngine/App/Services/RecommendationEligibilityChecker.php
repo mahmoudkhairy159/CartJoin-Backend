@@ -118,39 +118,19 @@ class RecommendationEligibilityChecker
      */
     protected function vendorApprovedIds(Collection $ids, int $tenantId): Collection
     {
-        // Products with no vendor are always allowed (tenant's own catalog).
-        $rows = DB::table('products as p')
+        return DB::table('products as p')
             ->leftJoin('vendors as v', 'v.id', '=', 'p.vendor_id')
             ->leftJoin('tenant_vendors as tv', function ($join) use ($tenantId) {
                 $join->on('tv.vendor_id', '=', 'v.id')
                     ->where('tv.tenant_id', '=', $tenantId);
             })
+            ->where('p.tenant_id', $tenantId)
             ->whereIn('p.id', $ids)
-            // Qualified: `vendor_id` exists on products, vendors and
-            // tenant_vendors, so the bare column made the whole query fail
-            // with "ambiguous column name" and every curated recommendation
-            // 500'd.
-            ->pluck('p.vendor_id', 'p.id'); // [product_id => vendor_id|null]
-
-        return $rows
-            ->filter(function ($vendorId) use ($tenantId) {
-                // Tenant's own catalog — no vendor gating applies.
-                if ($vendorId === null) {
-                    return true;
-                }
-
-                return DB::table('vendors')
-                    ->where('id', $vendorId)
-                    ->where('is_active', 1)
-                    ->exists()
-                    && DB::table('tenant_vendors')
-                        ->where('tenant_id', $tenantId)
-                        ->where('vendor_id', $vendorId)
-                        ->where('status', TenantVendorStatus::APPROVED->value)
-                        ->exists();
-            })
-            ->keys()
-            ->map(fn ($k) => (int) $k);
+            ->where(fn ($query) => $query->whereNull('p.vendor_id')->orWhere(
+                fn ($vendor) => $vendor->where('v.is_active', 1)->where('tv.status', TenantVendorStatus::APPROVED->value),
+            ))
+            ->pluck('p.id')
+            ->map(static fn ($id) => (int) $id);
     }
 
     /**

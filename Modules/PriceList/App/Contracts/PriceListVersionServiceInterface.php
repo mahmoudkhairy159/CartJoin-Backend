@@ -5,12 +5,15 @@ declare(strict_types=1);
 namespace Modules\PriceList\App\Contracts;
 
 use DateTimeInterface;
+use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Modules\PriceList\App\DTOs\PriceListItemPage;
 use Modules\PriceList\App\Models\PriceListVersion;
 
 interface PriceListVersionServiceInterface
 {
-    public function history(int $listId): array;
+    public function history(int $listId, int $perPage = 15): array;
+
+    public function options(int $listId, int $perPage, string $search): LengthAwarePaginator;
 
     public function createDraft(array $data): PriceListVersion;
 

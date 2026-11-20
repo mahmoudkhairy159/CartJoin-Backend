@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\SettlementPayout\App\Services;
 
+use App\Support\ApiPagination;
 use Carbon\CarbonImmutable;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\DB;
@@ -30,7 +31,7 @@ final readonly class SettlementPaymentEvidenceService implements SettlementPayme
             ->when(isset($filters['order_id']), fn ($query) => $query->where('order_id', $filters['order_id']))
             ->when(isset($filters['kind']), fn ($query) => $query->where('kind', $filters['kind']))
             ->when($filters['pending'] ?? false, fn ($query) => $query->whereNull('reviewed_at'))
-            ->orderByDesc('id')->paginate($filters['per_page'] ?? 20);
+            ->orderByDesc('id')->paginate(ApiPagination::limit($filters['per_page'] ?? 20));
     }
 
     public function submit(int $tenantId, int $actorId, array $input): SettlementPaymentEvidence

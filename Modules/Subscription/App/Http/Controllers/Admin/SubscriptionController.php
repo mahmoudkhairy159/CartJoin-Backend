@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Subscription\App\Http\Controllers\Admin;
 
+use App\Support\ApiPagination;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -28,7 +29,9 @@ final class SubscriptionController extends BillingController
 
     public function plans(Request $request): JsonResponse
     {
-        return $this->execute(fn () => PlanResource::collection($this->service->plans(false, $request->only('search'))));
+        return $this->execute(fn () => $this->planPage($this->service->planPage(
+            $request->boolean('acquirable'), $this->planFilters($request), max(1, $request->integer('page', 1)), ApiPagination::limit($request->query('per_page'), 20),
+        ), PlanResource::class));
     }
 
     public function createPlan(StorePlanRequest $request): JsonResponse
@@ -77,9 +80,9 @@ final class SubscriptionController extends BillingController
         return $this->execute(fn () => $this->service->requestChange($tenantId, $request->validated('quote_id'), $request->validated('idempotency_key')));
     }
 
-    public function invoices(int $tenantId): JsonResponse
+    public function invoices(Request $request, int $tenantId): JsonResponse
     {
-        return $this->execute(fn () => new BillingInvoiceCollection($this->service->invoices($tenantId)));
+        return $this->execute(fn () => new BillingInvoiceCollection($this->service->invoices($tenantId, ApiPagination::limit($request->query('per_page'), 20))));
     }
 
     public function invoice(int $tenantId, int $id): JsonResponse

@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Modules\Area\App\Http\Controllers\Admin;
 
 use App\Support\AdminDropdown;
-use App\Types\CacheKeysType;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -120,7 +119,6 @@ class CountryController extends BaseController
     public function store(StoreCountryRequest $request): JsonResponse
     {
         $response = $this->handleStore($request);
-        $this->deleteCache(CacheKeysType::CITIES_CACHE);
 
         return $response;
     }
@@ -133,14 +131,12 @@ class CountryController extends BaseController
     public function update(UpdateCountryRequest $request, int $id): JsonResponse
     {
         $response = $this->handleUpdate($request, $id);
-        $this->deleteCache(CacheKeysType::CITIES_CACHE);
 
         return $response;
     }
 
     public function destroy(int $id): JsonResponse
     {
-        $this->deleteCache(CacheKeysType::CITIES_CACHE);
 
         return $this->handleDestroy($id);
     }
@@ -149,7 +145,6 @@ class CountryController extends BaseController
     {
         try {
             $this->countryService->toggleIsActive($id);
-            $this->deleteCache(CacheKeysType::CITIES_CACHE);
 
             return $this->messageResponse(
                 __('area::app.countries.is-active-updated-successfully'),

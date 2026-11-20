@@ -27,7 +27,9 @@ class BannerResource extends JsonResource
         return [
             'id' => $this->id,
             'image_url' => $this->image_url,
+            'image_variants' => $this->responsiveSources($this->image),
             'mobile_image_url' => $this->mobile_image_url,
+            'mobile_image_variants' => $this->responsiveSources($this->mobile_image),
             'link_url' => $link,
             'url' => $link,
             'link_target' => $this->link_target,

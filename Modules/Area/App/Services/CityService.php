@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Area\App\Services;
 
+use App\Support\ApiPagination;
 use Exception;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Model;
@@ -49,14 +50,14 @@ class CityService extends BaseService implements CityServiceInterface
     {
         return $this->cityRepository
             ->getAll(['countryId' => $countryId, ...$filters], $with)
-            ->paginate($perPage);
+            ->paginate(ApiPagination::limit($perPage));
     }
 
     public function getByStateId(int $stateId, array $filters = [], array $with = [], int $perPage = 15): LengthAwarePaginator
     {
         return $this->cityRepository
             ->getAll(['stateId' => $stateId, ...$filters], $with)
-            ->paginate($perPage);
+            ->paginate(ApiPagination::limit($perPage));
     }
 
     public function export(array $filters = [], int $chunkSize = 1000): BinaryFileResponse|array

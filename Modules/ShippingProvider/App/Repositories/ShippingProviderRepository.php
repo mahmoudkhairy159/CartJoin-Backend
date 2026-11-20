@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\ShippingProvider\App\Repositories;
 
+use App\Support\ApiPagination;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
@@ -21,7 +22,7 @@ class ShippingProviderRepository extends CustomBaseRepository
             ->filter(['search' => $search])
             ->orderBy('name')
             ->orderBy('id')
-            ->paginate($perPage);
+            ->paginate(ApiPagination::limit($perPage));
     }
 
     public function hasWebhookEvidence(int $id): bool

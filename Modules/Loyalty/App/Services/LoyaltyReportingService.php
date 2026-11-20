@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Loyalty\App\Services;
 
+use App\Support\ApiPagination;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
@@ -284,7 +285,7 @@ final class LoyaltyReportingService implements LoyaltyReportingServiceInterface
         $p = LoyaltyRiskAlert::query()
             ->when($this->tenantFilter($filters), fn ($q, $t) => $q->where('tenant_id', $t))
             ->when($filters['status'] ?? null, fn ($q, $s) => $q->where('status', (int) $s))
-            ->latest()->paginate($perPage);
+            ->latest()->paginate(ApiPagination::limit($perPage));
 
         $items = collect($p->items());
         $this->attachDisplayReferences($items);

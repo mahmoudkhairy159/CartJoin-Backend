@@ -38,7 +38,8 @@ return new class extends Migration
             $table->index(['tenant_id', 'product_id']);
             // The resolver's hot path: filter by tenant + active status, then
             // order by priority desc.
-            $table->index(['tenant_id', 'status', 'priority']);
+            $table->index(['tenant_id', 'priority', 'created_at'], 'commission_rules_tenant_priority_created_idx');
+            $table->index(['tenant_id', 'status', 'priority', 'created_at'], 'commission_rules_status_priority_created_idx');
         });
     }
 

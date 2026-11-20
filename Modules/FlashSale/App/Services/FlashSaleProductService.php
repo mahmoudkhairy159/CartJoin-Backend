@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\FlashSale\App\Services;
 
+use App\Support\ApiPagination;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
@@ -40,7 +41,7 @@ class FlashSaleProductService implements FlashSaleProductServiceInterface
         $page = $this->flashSaleProductRepository
             ->getAll(array_merge($filters, ['flashSaleId' => $flashSaleId]), $with)
             ->where('flash_sale_id', $flashSaleId)
-            ->paginate($perPage);
+            ->paginate(ApiPagination::limit($perPage));
         $rows = $page->getCollection();
         if ($rows->isNotEmpty()) {
             $held = $this->allocations->reservedQuantities((int) $rows->first()->tenant_id, $rows->modelKeys());

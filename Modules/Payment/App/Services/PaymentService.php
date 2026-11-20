@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Payment\App\Services;
 
+use App\Traits\UploadFileTrait;
 use Illuminate\Contracts\Container\BindingResolutionException;
 use Illuminate\Contracts\Container\Container;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
@@ -14,26 +15,28 @@ use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
-use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
 use Modules\BaseModule\App\Services\BaseService;
+use Modules\Core\App\Services\ResponsiveImageService;
 use Modules\Currency\App\Models\Currency;
 use Modules\FlashSale\App\Contracts\FlashSaleAllocationInterface;
+use Modules\GiftCard\App\Contracts\GiftCardPurchaseInterface;
 use Modules\Invoice\App\Contracts\PaymentInitiatorInterface;
 use Modules\Invoice\App\DTOs\PaymentInitiationResult;
 use Modules\Invoice\App\Enums\InvoiceStatus;
 use Modules\Invoice\App\Models\Invoice;
 use Modules\Order\App\Contracts\CarrierBookingHoldInterface;
-use Modules\Order\App\Contracts\PhysicalHandoffReadInterface;
 use Modules\Order\App\Contracts\OrderServiceInterface;
+use Modules\Order\App\Contracts\PhysicalHandoffReadInterface;
 use Modules\Order\App\Enums\OrderAddressTypeCode;
+use Modules\Order\App\Enums\OrderStatus;
 use Modules\Order\App\Enums\OrderStatusCode;
 use Modules\Order\App\Enums\PaymentStatus as OrderPaymentStatus;
 use Modules\Order\App\Enums\PaymentStatusCode;
 use Modules\Order\App\Models\Order;
-use Modules\Payment\App\Contracts\PaymentGatewayInterface;
 use Modules\Payment\App\Contracts\CodCollectionEvidenceInterface;
+use Modules\Payment\App\Contracts\PaymentGatewayInterface;
 use Modules\Payment\App\Contracts\PaymentServiceInterface;
 use Modules\Payment\App\Enums\GatewayKind;
 use Modules\Payment\App\Enums\PaymentGatewayProvider;
@@ -65,9 +68,12 @@ use Modules\Payment\App\Repositories\PaymentIntentRepository;
 use Modules\Payment\App\Repositories\PaymentRepository;
 use Modules\Refund\App\Contracts\RefundServiceInterface;
 use Modules\Settings\App\Contracts\PlatformSettingServiceInterface;
+use Modules\Wallet\App\Contracts\WalletCheckoutInterface;
 
 class PaymentService extends BaseService implements PaymentInitiatorInterface, PaymentServiceInterface
 {
+    use UploadFileTrait;
+
     private const VERIFIED_OBSERVATION = '_cartjoin_verified_observation';
 
     public function __construct(
@@ -148,7 +154,7 @@ class PaymentService extends BaseService implements PaymentInitiatorInterface, P
 
     private function giftCardPaymentOpen(Invoice $invoice): bool
     {
-        return $this->container->make(\Modules\GiftCard\App\Contracts\GiftCardPurchaseInterface::class)
+        return $this->container->make(GiftCardPurchaseInterface::class)
             ->paymentOpen((int) $invoice->tenant_id, (int) $invoice->id);
     }
 
@@ -421,7 +427,7 @@ class PaymentService extends BaseService implements PaymentInitiatorInterface, P
         $amount = (string) ($order->wallet_total ?? '0.00');
 
         return bccomp($amount, '0', 2) === 0 || ($order->user_id !== null
-            && $this->container->make(\Modules\Wallet\App\Contracts\WalletCheckoutInterface::class)->canFundOrder(
+            && $this->container->make(WalletCheckoutInterface::class)->canFundOrder(
                 (int) $order->tenant_id, (int) $order->user_id, (int) $order->id, (int) $order->currency_id, $amount, $lock,
             ));
     }
@@ -783,6 +789,9 @@ class PaymentService extends BaseService implements PaymentInitiatorInterface, P
         $disk = config('payment.proof_disk');
         $previousPath = null;
         $path = $file->store('payment-proofs', $disk);
+        if (! is_string($path)) {
+            throw new \RuntimeException('Could not store the payment proof.');
+        }
 
         try {
             $previousPath = DB::transaction(function () use ($payment, $paymentId, $path): ?string {
@@ -805,7 +814,7 @@ class PaymentService extends BaseService implements PaymentInitiatorInterface, P
             // The DB write failed after the object landed on disk — remove
             // the now-unreferenced upload rather than leaving it orphaned
             // (BUG-014).
-            Storage::disk($disk)->delete($path);
+            $this->deleteFile($path, $disk);
 
             throw $e;
         }
@@ -813,7 +822,11 @@ class PaymentService extends BaseService implements PaymentInitiatorInterface, P
         // A re-upload replaces the previous evidence; the old object is no
         // longer referenced by any Payment row, so it must not linger.
         if ($previousPath && $previousPath !== $path) {
-            Storage::disk($disk)->delete($previousPath);
+            $this->deleteFile($previousPath, $disk);
+        }
+
+        if (ResponsiveImageService::supportsMime($file->getMimeType())) {
+            ResponsiveImageService::queue($disk, $path, true);
         }
 
         return $payment->fresh();
@@ -967,7 +980,7 @@ class PaymentService extends BaseService implements PaymentInitiatorInterface, P
             $previousPath = $payment->getRawOriginal('proof_path');
             if ($previousPath) {
                 $disk = config('payment.proof_disk');
-                DB::afterCommit(fn () => Storage::disk($disk)->delete($previousPath));
+                DB::afterCommit(fn () => $this->deleteFile($previousPath, $disk));
             }
 
             DB::afterCommit(fn () => ManualCaptureRejected::dispatch($rejected, $reason));
@@ -999,7 +1012,7 @@ class PaymentService extends BaseService implements PaymentInitiatorInterface, P
             }
 
             if (bccomp($this->externalPaymentDue($order), '0.00', 2) !== 0 || ! $this->walletCanFundOrder($order, lock: true)
-                || in_array($order->status, [\Modules\Order\App\Enums\OrderStatus::CANCELLED, \Modules\Order\App\Enums\OrderStatus::REFUNDED], true)) {
+                || in_array($order->status, [OrderStatus::CANCELLED, OrderStatus::REFUNDED], true)) {
                 throw new InvoicePaymentUnavailable(__('payment::app.payment-terms-frozen'));
             }
             $payment = $this->paymentRepository->create([

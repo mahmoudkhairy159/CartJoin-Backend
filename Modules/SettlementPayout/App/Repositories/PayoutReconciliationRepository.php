@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\SettlementPayout\App\Repositories;
 
+use App\Support\ApiPagination;
 use Carbon\CarbonImmutable;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
@@ -52,7 +53,7 @@ final class PayoutReconciliationRepository extends CustomBaseRepository implemen
     public function listImports(int $tenantId, int $page, int $perPage): LengthAwarePaginator
     {
         return PayoutReconciliationImport::where('tenant_id', $tenantId)->orderByDesc('id')
-            ->paginate($perPage, ['*'], 'page', $page);
+            ->paginate(ApiPagination::limit($perPage), ['*'], 'page', $page);
     }
 
     public function createImport(int $tenantId, int $actorId, array $data): PayoutReconciliationImport
@@ -105,7 +106,7 @@ final class PayoutReconciliationRepository extends CustomBaseRepository implemen
                 ->whereColumn('r.entry_id', 'payout_reconciliation_entries.id')
                 ->whereColumn('r.classification_key', 'payout_reconciliation_entries.classification_key')
                 ->select('reviewed_at')->limit(1),
-        ])->orderByDesc('id')->paginate($perPage, ['*'], 'page', $page);
+        ])->orderByDesc('id')->paginate(ApiPagination::limit($perPage), ['*'], 'page', $page);
     }
 
     public function unreconciledPayouts(int $tenantId, string $from, string $to, int $page, int $perPage): LengthAwarePaginator
@@ -116,7 +117,7 @@ final class PayoutReconciliationRepository extends CustomBaseRepository implemen
                 $entries->selectRaw('1')->from('payout_reconciliation_entries as r')
                     ->whereColumn('r.tenant_id', 'payouts.tenant_id')->whereColumn('r.candidate_payout_id', 'payouts.id')
                     ->where('r.status', PayoutReconciliationStatus::MATCHED->value);
-            })->orderByDesc('id')->paginate($perPage,
+            })->orderByDesc('id')->paginate(ApiPagination::limit($perPage),
                 ['id', 'payout_number', 'settlement_id', 'vendor_id', 'currency_id', 'amount', 'transfer_reference', 'transferred_at', 'paid_at'], 'page', $page);
     }
 

@@ -9,9 +9,18 @@ use Illuminate\Support\ServiceProvider;
 use Modules\Area\App\Contracts\CityServiceInterface;
 use Modules\Area\App\Contracts\CountryServiceInterface;
 use Modules\Area\App\Contracts\StateServiceInterface;
+use Modules\Area\App\Models\City;
+use Modules\Area\App\Models\CityTranslation;
+use Modules\Area\App\Models\Country;
+use Modules\Area\App\Models\CountryTranslation;
+use Modules\Area\App\Models\State;
+use Modules\Area\App\Models\StateTranslation;
 use Modules\Area\App\Services\CityService;
 use Modules\Area\App\Services\CountryService;
 use Modules\Area\App\Services\StateService;
+use Modules\Core\App\Services\ReferenceDataCache;
+use Modules\Currency\App\Models\Currency;
+use Modules\Currency\App\Models\CurrencyTranslation;
 use Nwidart\Modules\Traits\PathNamespace;
 use RecursiveDirectoryIterator;
 use RecursiveIteratorIterator;
@@ -35,6 +44,12 @@ class AreaServiceProvider extends ServiceProvider
         $this->registerConfig();
         $this->registerViews();
         $this->loadMigrationsFrom(module_path($this->name, 'Database/migrations'));
+
+        $cache = $this->app->make(ReferenceDataCache::class);
+        foreach ([Country::class, State::class, City::class, CountryTranslation::class, StateTranslation::class,
+            CityTranslation::class, Currency::class, CurrencyTranslation::class] as $model) {
+            $cache->observe($model, 'geography');
+        }
     }
 
     /**

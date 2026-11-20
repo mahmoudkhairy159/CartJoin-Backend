@@ -17,8 +17,10 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
 use Modules\Banner\App\Enums\BannerPlacement;
+use Modules\Banner\App\Jobs\StoreBannerImageSourcesJob;
 use Modules\Banner\App\Models\Banner;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
+use Modules\Core\App\Services\ResponsiveImageService;
 use Modules\Storefront\App\Contracts\StorefrontDesignRevisionInterface;
 use RuntimeException;
 use Throwable;
@@ -79,7 +81,7 @@ class BannerRepository extends CustomBaseRepository
             $this->deleteMediaAfterCommit(array_diff($previousPaths, $this->storedMediaPaths($banner)));
 
             return true;
-        });
+        }, (int) $id);
     }
 
     public function deleteOne($id, bool $canPublish = true): bool
@@ -109,7 +111,7 @@ class BannerRepository extends CustomBaseRepository
         return $this->applyTenantPredicate($this->model->newQuery())->lockForUpdate()->findOrFail($id);
     }
 
-    private function writeWithStagedUploads(array $data, int $tenantId, Closure $persist): Model|bool
+    private function writeWithStagedUploads(array $data, int $tenantId, Closure $persist, ?int $bannerId = null): Model|bool
     {
         $staged = [];
 
@@ -141,10 +143,18 @@ class BannerRepository extends CustomBaseRepository
                 }
             }
 
-            return DB::transaction(function () use ($tenantId, $persist, $data): Model|bool {
+            return DB::transaction(function () use ($tenantId, $persist, $data, $staged, $bannerId): Model|bool {
                 app(StorefrontDesignRevisionInterface::class)->advanceRevision($tenantId);
+                $result = $persist($data);
+                $id = $result instanceof Banner ? (int) $result->id : $bannerId;
 
-                return $persist($data);
+                foreach ($staged as $path) {
+                    if ($result !== false && $id !== null && ResponsiveImageService::mayBeRaster($path)) {
+                        StoreBannerImageSourcesJob::dispatch($tenantId, $id, $path)->onQueue('maintenance')->afterCommit();
+                    }
+                }
+
+                return $result;
             });
         } catch (Throwable $error) {
             $this->deleteMultipleFiles(array_unique($staged));
@@ -161,10 +171,7 @@ class BannerRepository extends CustomBaseRepository
 
     private function storedMediaPaths(Banner $banner): array
     {
-        $snapshot = $banner->published_snapshot ?? [];
-        $paths = [...array_values($banner->only(self::MEDIA_FIELDS)), $snapshot['image'] ?? null, $snapshot['mobile_image'] ?? null];
-
-        return array_filter($paths, static fn ($path) => is_string($path) && str_starts_with($path, Banner::FILES_DIRECTORY.'/'));
+        return $banner->retainedImagePaths();
     }
 
     private function deleteMediaAfterCommit(array $paths): void

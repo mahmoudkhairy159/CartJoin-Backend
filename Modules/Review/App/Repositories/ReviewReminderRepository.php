@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Review\App\Repositories;
 
+use App\Support\ApiPagination;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -53,7 +54,7 @@ final class ReviewReminderRepository extends CustomBaseRepository implements Rev
     public function listing(int $tenantId, int $perPage): LengthAwarePaginator
     {
         return ReviewDeliveryRequest::query()->where('tenant_id', $tenantId)->with(['channels' => fn ($query) => $query->where('tenant_id', $tenantId)])
-            ->orderByDesc('id')->paginate($perPage);
+            ->orderByDesc('id')->paginate(ApiPagination::limit($perPage));
     }
 
     public function attempts(int $tenantId, int $requestId, int $perPage): LengthAwarePaginator
@@ -63,7 +64,7 @@ final class ReviewReminderRepository extends CustomBaseRepository implements Rev
                 $join->on('review_reminder_work.id', '=', 'review_reminder_attempts.work_id')
                     ->on('review_reminder_work.tenant_id', '=', 'review_reminder_attempts.tenant_id')
                     ->on('review_reminder_work.request_id', '=', 'review_reminder_attempts.request_id');
-            })->orderByDesc('review_reminder_attempts.id')->paginate($perPage, ['review_reminder_attempts.*', 'review_reminder_work.channel']);
+            })->orderByDesc('review_reminder_attempts.id')->paginate(ApiPagination::limit($perPage), ['review_reminder_attempts.*', 'review_reminder_work.channel']);
     }
 
     public function record(ReviewReminderWork $work, int $action, ?int $outcome = null, ?int $reason = null,

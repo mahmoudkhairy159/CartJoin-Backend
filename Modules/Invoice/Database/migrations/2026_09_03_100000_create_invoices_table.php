@@ -61,10 +61,12 @@ return new class extends Migration
             // another buyer's key must get their own invoice, never the
             // first buyer's. Mirrors InvoiceService::issueForOrders().
             $table->unique(['tenant_id', 'user_id', 'idempotency_key'], 'invoices_tenant_user_idempotency_unique');
-            $table->index(['tenant_id', 'status']);
+            $table->index(['tenant_id', 'created_at'], 'invoices_tenant_created_idx');
+            $table->index('created_at', 'invoices_admin_created_idx');
+            $table->index(['tenant_id', 'status', 'created_at'], 'invoices_tenant_status_created_idx');
             $table->index(['tenant_id', 'issued_at']);
             $table->index(['invoiceable_type', 'invoiceable_id']);
-            $table->index(['tenant_id', 'user_id']);
+            $table->index(['tenant_id', 'user_id', 'issued_at'], 'invoices_tenant_user_issued_idx');
         });
 
         // 079-multi-vendor-checkout: orders.invoice_id, payments.invoice_id,

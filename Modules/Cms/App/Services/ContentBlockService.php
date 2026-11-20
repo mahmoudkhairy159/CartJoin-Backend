@@ -4,8 +4,6 @@ declare(strict_types=1);
 
 namespace Modules\Cms\App\Services;
 
-use App\Traits\CacheTrait;
-use App\Types\CacheKeysType;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -22,22 +20,21 @@ use Modules\Cms\App\Support\CmsContent;
 use Modules\Cms\App\Support\CmsPublication;
 use Modules\Cms\App\Support\ContentBlockPresentation;
 use Modules\Cms\App\Traits\StampsTenantContext;
+use Modules\Core\App\Services\ReferenceDataCache;
 use Modules\Product\App\Models\Product;
 use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
 
 class ContentBlockService extends BaseService implements ContentBlockServiceInterface
 {
-    use CacheTrait;
     use StampsTenantContext;
 
     public const DEFAULT_RELATIONS = ['translations', 'publishedRevision'];
-
-    private const CACHE_TTL_MINUTES = 10;
 
     public function __construct(
         protected ContentBlockRepository $contentBlockRepository,
         private CmsPublication $publication,
         private ContentBlockPresentation $presentation,
+        private ReferenceDataCache $referenceCache,
         private CmsContent $content,
     ) {}
 
@@ -188,29 +185,27 @@ class ContentBlockService extends BaseService implements ContentBlockServiceInte
 
     public function findActiveByKey(int $tenantId, string $key): ?ContentBlock
     {
-        return $this->setCache(
-            $this->publicKey(CacheKeysType::cmsContentBlockCacheKey($tenantId, $key), $tenantId),
+        return $this->referenceCache->remember(
+            'cms-content',
+            $tenantId,
+            $this->publication->generation($tenantId).':block:'.$key,
             fn () => $this->contentBlockRepository->getActiveByKey($tenantId, $key, self::DEFAULT_RELATIONS),
-            now()->addMinutes(self::CACHE_TTL_MINUTES),
         );
     }
 
     public function getActiveForTenant(int $tenantId): Collection
     {
-        return $this->setCache(
-            $this->publicKey(CacheKeysType::cmsContentBlocksAllCacheKey($tenantId), $tenantId),
+        return $this->referenceCache->remember(
+            'cms-content',
+            $tenantId,
+            $this->publication->generation($tenantId).':all',
             fn () => $this->contentBlockRepository->getActiveForTenant($tenantId, self::DEFAULT_RELATIONS),
-            now()->addMinutes(self::CACHE_TTL_MINUTES),
         );
     }
 
     public function clearContentBlockCache(int $tenantId, ?string $key = null): void
     {
-        $this->deleteCache($this->publicKey(CacheKeysType::cmsContentBlocksAllCacheKey($tenantId), $tenantId));
-        $keys = $key === null ? $this->contentBlockRepository->getActiveForTenant($tenantId)->pluck('key') : collect([$key]);
-        foreach ($keys as $value) {
-            $this->deleteCache($this->publicKey(CacheKeysType::cmsContentBlockCacheKey($tenantId, $value), $tenantId));
-        }
+        $this->referenceCache->invalidate('cms-content', $tenantId);
     }
 
     public function activePayloads(int $tenantId, int $limit = 100): array
@@ -461,10 +456,5 @@ class ContentBlockService extends BaseService implements ContentBlockServiceInte
     private function placementIds(array $placements): array
     {
         return array_map('intval', array_column($placements, 'block_id'));
-    }
-
-    private function publicKey(string $key, int $tenantId): string
-    {
-        return $key.'-cms-'.$this->publication->generation($tenantId);
     }
 }

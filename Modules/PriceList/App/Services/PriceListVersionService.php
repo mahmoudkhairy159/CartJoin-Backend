@@ -4,11 +4,11 @@ declare(strict_types=1);
 
 namespace Modules\PriceList\App\Services;
 
-use Modules\PriceList\App\Contracts\ManageContractCatalogInterface;
-use Modules\PriceList\App\Contracts\VendorPriceListAgreementInterface;
 use App\Contracts\Tenancy\TenantContextInterface;
+use App\Support\ApiPagination;
 use Carbon\CarbonImmutable;
 use DateTimeInterface;
+use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Auth;
@@ -16,7 +16,9 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\ValidationException;
 use Modules\AuditLog\App\Contracts\AuditLogServiceInterface;
+use Modules\PriceList\App\Contracts\ManageContractCatalogInterface;
 use Modules\PriceList\App\Contracts\PriceListVersionServiceInterface;
+use Modules\PriceList\App\Contracts\VendorPriceListAgreementInterface;
 use Modules\PriceList\App\DTOs\PriceListItemPage;
 use Modules\PriceList\App\Exceptions\PriceListRevisionConflict;
 use Modules\PriceList\App\Models\PriceList;
@@ -41,7 +43,7 @@ final class PriceListVersionService implements PriceListVersionServiceInterface
         private readonly VendorPriceListAgreementInterface $agreements,
     ) {}
 
-    public function history(int $listId): array
+    public function history(int $listId, int $perPage = 15): array
     {
         $list = $this->lists->findScoped($listId);
         $now = CarbonImmutable::now('UTC');
@@ -52,8 +54,23 @@ final class PriceListVersionService implements PriceListVersionServiceInterface
             'tenant_timezone' => $this->policy->timezoneName((int) $list->tenant_id),
             'active_version_id' => $this->versions->effectiveAt($list, $now)?->id,
             'draft' => (clone $versions)->whereNull('published_at')->first(),
-            'versions' => $versions->whereNotNull('published_at')->orderByDesc('activates_at')->orderByDesc('id')->get(),
+            'versions' => $versions->whereNotNull('published_at')
+                ->orderByDesc('activates_at')->orderByDesc('id')->paginate(ApiPagination::limit($perPage)),
         ];
+    }
+
+    public function options(int $listId, int $perPage, string $search): LengthAwarePaginator
+    {
+        $list = $this->lists->findScoped($listId);
+        $id = filter_var(ltrim($search, '#'), FILTER_VALIDATE_INT);
+
+        return $list->versions()
+            ->when($search !== '', fn ($query) => $query->where('id', $id === false ? 0 : $id))
+            ->orderByRaw('published_at IS NOT NULL')
+            ->orderByDesc('activates_at')
+            ->orderByDesc('id')
+            ->paginate(ApiPagination::limit($perPage), ['id'])
+            ->through(fn (PriceListVersion $version): array => ['id' => $version->id, 'name' => '#'.$version->id]);
     }
 
     public function createDraft(array $data): PriceListVersion

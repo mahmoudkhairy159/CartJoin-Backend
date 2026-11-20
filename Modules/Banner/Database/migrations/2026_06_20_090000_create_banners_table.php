@@ -42,6 +42,7 @@ return new class extends Migration
 
                 $table->string('image')->nullable();
                 $table->string('mobile_image')->nullable();
+                $table->json('image_sources')->nullable();
                 $table->string('link_url')->nullable();
                 $table->string('link_target')->default('_self');
                 // Placement is stored as a tinyInteger referencing BannerPlacement enum.

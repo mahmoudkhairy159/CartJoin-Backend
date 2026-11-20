@@ -21,6 +21,8 @@ return new class extends Migration
             $table->foreignId('reviewed_by')->nullable()->constrained('admins')->nullOnDelete();
             $table->timestamp('reviewed_at')->nullable();
             $table->timestamps();
+            $table->index(['status', 'opted_in', 'id', 'tenant_id'], 'discovery_stores_public_cursor_index');
+            $table->index(['status', 'id']);
         });
         Schema::create('discovery_vendor_consents', function (Blueprint $table): void {
             $table->id();
@@ -46,6 +48,8 @@ return new class extends Migration
             $table->timestamps();
             $table->unique(['tenant_id', 'product_id']);
             $table->index(['status', 'opted_in', 'id']);
+            $table->index(['status', 'id']);
+            $table->index(['tenant_id', 'id']);
         });
         Schema::create('discovery_reviews', function (Blueprint $table): void {
             $table->id();

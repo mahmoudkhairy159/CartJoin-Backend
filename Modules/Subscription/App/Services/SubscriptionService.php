@@ -5,10 +5,12 @@ declare(strict_types=1);
 namespace Modules\Subscription\App\Services;
 
 use Carbon\CarbonInterface;
+use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
+use Modules\Core\App\Services\ReferenceDataCache;
 use Modules\Settings\App\Contracts\FeaturePolicyServiceInterface;
 use Modules\Settings\App\Contracts\TenantSettingServiceInterface;
 use Modules\Subscription\App\Contracts\BillingPaymentAdapterInterface;
@@ -33,11 +35,37 @@ final readonly class SubscriptionService implements SubscriptionServiceInterface
 
     private const string INVOICE_SUPERSEDED = 'invoice_superseded';
 
-    public function __construct(private SubscriptionRepository $repository, private CommercePolicyInterface $commerce, private BillingPaymentAdapterInterface $payment, private MerchantBillingLifecycleWriteInterface $lifecycle) {}
+    public function __construct(
+        private SubscriptionRepository $repository,
+        private CommercePolicyInterface $commerce,
+        private BillingPaymentAdapterInterface $payment,
+        private MerchantBillingLifecycleWriteInterface $lifecycle,
+        private ReferenceDataCache $referenceCache,
+    ) {}
 
     public function plans(bool $public = false, array $filters = [])
     {
         return $this->repository->plans($public, $filters);
+    }
+
+    public function planPage(bool $acquirable, array $filters, int $page, int $perPage): LengthAwarePaginator
+    {
+        return $this->repository->planPage($acquirable, $filters, $page, $perPage);
+    }
+
+    public function publicPlanCatalog(array $filters, int $page, int $perPage): LengthAwarePaginator
+    {
+        $load = fn (): LengthAwarePaginator => $this->repository->publicPlanCatalog($filters, $page, $perPage);
+        if ($page !== 1 || $perPage !== 20 || array_diff_key($filters, ['marketplace_enabled' => true]) !== []) {
+            return $load();
+        }
+
+        return $this->referenceCache->remember(
+            'public-plans',
+            null,
+            json_encode([BillingEnvironment::testPaymentsAvailable(), $filters, $page, $perPage], JSON_THROW_ON_ERROR),
+            $load,
+        );
     }
 
     public function createPlan(array $data): SubscriptionPlan
@@ -244,9 +272,9 @@ final readonly class SubscriptionService implements SubscriptionServiceInterface
         });
     }
 
-    public function invoices(int $tenantId)
+    public function invoices(int $tenantId, int $perPage = 20)
     {
-        return $this->repository->invoices($tenantId);
+        return $this->repository->invoices($tenantId, $perPage);
     }
 
     public function invoice(int $tenantId, int $invoiceId): SubscriptionInvoice

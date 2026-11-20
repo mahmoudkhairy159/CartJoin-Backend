@@ -30,7 +30,8 @@ return new class extends Migration
             // Per-tenant SKU uniqueness (Constitution Principle I).
             $table->unique(['tenant_id', 'sku']);
 
-            $table->index('product_id');
+            // Product-led publishability and price lookups, including the discovery price probe.
+            $table->index(['product_id', 'tenant_id', 'is_active', 'price'], 'product_variants_scope_price_idx');
             $table->index('tenant_id');
         });
     }

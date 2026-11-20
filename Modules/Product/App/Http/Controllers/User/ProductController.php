@@ -13,6 +13,7 @@ use Modules\Product\App\Contracts\ProductServiceInterface;
 use Modules\Product\App\Models\Product;
 use Modules\Product\App\resources\User\Product\ProductCollection;
 use Modules\Product\App\resources\User\Product\ProductResource;
+use Modules\Product\App\Support\StorefrontProductProjection;
 
 /**
  * Storefront-facing product controller. Customers and guests browse only
@@ -78,7 +79,8 @@ class ProductController extends BaseController
 
             $data = $this->productService->getAll(
                 filters: $filters,
-                with: ['translations', 'brand', 'categories', 'images', 'variants'],
+                with: StorefrontProductProjection::CARD_RELATIONS,
+                selected: StorefrontProductProjection::CARD_COLUMNS,
                 perPage: (int) $request->get('per_page', 12),
             );
 
@@ -101,7 +103,8 @@ class ProductController extends BaseController
                 );
             }
 
-            $product = Product::with(['translations', 'brand', 'categories', 'images', 'variants.attributeValues.attribute'])
+            $product = Product::with(['translations', 'brand.translations', 'categories.translations', 'images',
+                'variants.translations', 'variants.image', 'variants.attributeValues.translations'])
                 ->where('slug', $slug)
                 ->where('tenant_id', $tenantId)
                 ->published()

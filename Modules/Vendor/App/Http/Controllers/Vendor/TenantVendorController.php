@@ -5,8 +5,10 @@ declare(strict_types=1);
 namespace Modules\Vendor\App\Http\Controllers\Vendor;
 
 use App\Http\Controllers\Controller;
+use App\Support\ApiPagination;
 use App\Traits\ApiResponseTrait;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Modules\Vendor\App\Contracts\TenantVendorServiceInterface;
 use Modules\Vendor\App\resources\Vendor\TenantVendor\TenantVendorWorkspaceResource;
@@ -31,15 +33,12 @@ class TenantVendorController extends Controller
 
     protected string $guard;
 
-    protected ?int $vendorID;
-
     public function __construct(
         protected TenantVendorServiceInterface $tenantVendorService
     ) {
         $this->guard = 'vendor-api';
 
         Auth::setDefaultDriver($this->guard);
-        $this->vendorID = Auth::guard('vendor-api')->user()?->vendor_id;
 
         $this->middleware('auth:'.$this->guard);
     }
@@ -47,15 +46,25 @@ class TenantVendorController extends Controller
     /**
      * List the acting vendor's approved tenant workspaces.
      */
-    public function index(): JsonResponse
+    public function index(Request $request): JsonResponse
     {
         try {
+            $vendorId = (int) Auth::guard($this->guard)->user()->vendor_id;
             $workspaces = $this->tenantVendorService->listApprovedByVendorId(
-                $this->vendorID,
-                with: ['tenant']
+                $vendorId,
+                ApiPagination::limit($request->query('per_page')),
             );
+            $selectedId = $request->integer('selected_tenant_id');
+            $selected = $selectedId > 0
+                ? ($workspaces->getCollection()->firstWhere('tenant_id', $selectedId)
+                    ?? $this->tenantVendorService->findApprovedWorkspace($vendorId, $selectedId))
+                : null;
 
-            return $this->successResponse(TenantVendorWorkspaceResource::collection($workspaces));
+            return $this->successResponse([
+                'data' => TenantVendorWorkspaceResource::collection($workspaces->getCollection()),
+                'pagination' => ApiPagination::metadata($workspaces),
+                'selected_workspace' => $selected === null ? null : new TenantVendorWorkspaceResource($selected),
+            ]);
         } catch (\Exception $e) {
             return $this->errorResponse(
                 [$e->getMessage()],

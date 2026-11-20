@@ -14,11 +14,9 @@ class CategoryResource extends BaseCategoryResource
     public function toArray($request): array
     {
         return array_merge($this->baseFields(), [
-            'children' => static::collection(
-                $this->relationLoaded('activeChildrenRecursive')
-                    ? $this->activeChildrenRecursive
-                    : $this->whenLoaded('childrenRecursive')
-            ),
+            'children' => $this->relationLoaded('activeChildrenRecursive')
+                ? static::collection($this->activeChildrenRecursive)
+                : $this->whenLoaded('childrenRecursive', fn ($children) => static::collection($children)),
         ]);
     }
 }

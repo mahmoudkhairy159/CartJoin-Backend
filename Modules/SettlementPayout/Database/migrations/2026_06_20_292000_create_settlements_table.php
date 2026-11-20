@@ -55,6 +55,8 @@ return new class extends Migration
             $table->index(['tenant_id', 'vendor_id']);
             $table->index(['tenant_id', 'status']);
             $table->index(['tenant_id', 'period_start', 'period_end']);
+            $table->index(['tenant_id', 'period_end'], 'settlements_tenant_period_end_idx');
+            $table->index('period_end', 'settlements_admin_period_end_idx');
             $table->unique(['tenant_id', 'settlement_number']);
             $table->unique(
                 ['tenant_id', 'vendor_id', 'currency_id', 'period_start', 'period_end'],

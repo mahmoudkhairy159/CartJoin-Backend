@@ -7,11 +7,14 @@ namespace Modules\Storefront\App\Services;
 use App\Contracts\Tenancy\TenantContextInterface;
 use App\Enums\Tenancy\Origin;
 use App\Enums\Tenancy\Surface;
+use App\Support\ApiPagination;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Modules\Order\App\Enums\OrderStatusCode;
 use Modules\Order\App\Enums\PaymentStatusCode;
 use Modules\Order\App\Enums\ShippingStatusCode;
+use Modules\Product\App\Models\Product;
 use Modules\Storefront\App\Contracts\DiscoveryServiceInterface;
 use Modules\Storefront\App\Enums\DiscoveryStatus;
 use Modules\Storefront\App\Jobs\ReconcileDiscovery;
@@ -26,35 +29,51 @@ final class DiscoveryService implements DiscoveryServiceInterface
 {
     public function __construct(private DiscoveryRepository $repo, private TenantContextInterface $context, private EntitlementServiceInterface $entitlements, private CommercePolicyInterface $commerce) {}
 
-    public function browse(int $after = 0): array
+    public function browse(int $after = 0, int $perPage = 24): array
     {
-        $rows = $this->repo->candidates($after);
+        $rows = $this->repo->candidates($after, $perPage + 1);
+        $candidates = $rows->take($perPage)->whereNotNull('public_payload');
+        $tenants = $this->candidateTenants($candidates);
+        $storeNames = $this->repo->storeNames($tenants->keys()->all());
+        $payloads = [];
+        foreach ($candidates->groupBy('tenant_id') as $tenantId => $tenantRows) {
+            $tenant = $tenants->get($tenantId);
+            if ($tenant) {
+                $payloads += $this->context->run($tenant, Surface::CONSOLE, Origin::UNIT_OF_WORK,
+                    fn () => $this->publicOffersForTenant((int) $tenantId, $tenantRows, $storeNames[$tenantId] ?? []));
+            }
+        }
+
         $offers = [];
-        foreach ($rows->take(24) as $row) {
-            $payload = $this->inTenant((int) $row->tenant_id, fn () => $this->publicOffer((int) $row->tenant_id, (int) $row->product_id));
+        foreach ($candidates as $row) {
+            $payload = $payloads[$row->id] ?? null;
             // No stale price, stock, consent or approval can escape through an old projection.
-            if ($payload !== null && $row->public_payload !== null && $this->canonicalPayload($payload) === $this->canonicalPayload(json_decode($row->public_payload, true, 512, JSON_THROW_ON_ERROR))) {
+            if ($payload !== null && $this->canonicalPayload($payload) === $this->canonicalPayload(json_decode($row->public_payload, true, 512, JSON_THROW_ON_ERROR))) {
                 $offers[] = ['reference' => (string) $row->id, ...$payload];
             }
         }
 
-        return ['offers' => $offers, 'next_cursor' => $rows->count() > 24 ? (int) $rows->get(23)->id : null];
+        return ['offers' => $offers, 'next_cursor' => $rows->count() > $perPage ? (int) $rows->get($perPage - 1)->id : null];
     }
 
-    public function browseStores(int $after = 0): array
+    public function browseStores(int $after = 0, int $perPage = 24): array
     {
-        $pageSize = 24;
-        $rows = $this->repo->storeCandidates($after, $pageSize + 1);
+        $rows = $this->repo->storeCandidates($after, $perPage + 1);
+        $candidates = $rows->take($perPage);
+        $tenants = $this->candidateTenants($candidates);
+        $storeNames = $this->repo->storeNames($tenants->keys()->all());
         $stores = [];
-        foreach ($rows->take($pageSize) as $row) {
+        foreach ($candidates as $row) {
             $tenantId = (int) $row->tenant_id;
-            $entry = $this->inTenant($tenantId, function () use ($tenantId, $row): ?array {
+            $tenant = $tenants->get($tenantId);
+            $names = array_filter($storeNames[$tenantId] ?? [], static fn ($name): bool => is_string($name) && trim($name) !== '');
+            if (! $tenant || $names === []) {
+                continue;
+            }
+
+            $entry = $this->context->run($tenant, Surface::CONSOLE, Origin::UNIT_OF_WORK, function () use ($tenantId, $row, $names): ?array {
                 $store = $this->eligibleStore($tenantId);
                 if (! $store || (int) $store->getKey() !== (int) $row->id) {
-                    return null;
-                }
-                $names = array_filter($this->repo->storeName($tenantId), static fn ($name): bool => is_string($name) && trim($name) !== '');
-                if ($names === []) {
                     return null;
                 }
 
@@ -65,36 +84,36 @@ final class DiscoveryService implements DiscoveryServiceInterface
             }
         }
 
-        return ['stores' => $stores, 'next_cursor' => $rows->count() > $pageSize ? (int) $rows->get($pageSize - 1)->id : null];
+        return ['stores' => $stores, 'next_cursor' => $rows->count() > $perPage ? (int) $rows->get($perPage - 1)->id : null];
     }
 
-    public function workspace(int $tenantId, ?int $vendorId = null, int $page = 1): array
+    public function workspace(int $tenantId, ?int $vendorId = null, int $page = 1, int $perPage = 20): array
     {
         abort_if($vendorId !== null && ! $this->repo->approvedVendor($tenantId, $vendorId), 404);
         $offers = $this->repo->offers($tenantId)->when($vendorId !== null, fn ($q) => $q->whereIn('product_id', DB::table('products')->where('tenant_id', $tenantId)->where('vendor_id', $vendorId)->select('id')))
-            ->select('product_id', 'opted_in', 'status', 'revision', 'review_notes', 'synced_at', 'sync_error')->orderBy('id')->paginate(20, ['*'], 'page', $page);
+            ->select('product_id', 'opted_in', 'status', 'revision', 'review_notes', 'synced_at', 'sync_error')->orderBy('id')->paginate($perPage, ['*'], 'page', $page);
+        $names = $this->repo->productNames($tenantId, $offers->pluck('product_id')->all());
         $data = [];
         foreach ($offers as $offer) {
-            $product = $this->repo->product($tenantId, (int) $offer->product_id);
-            $data[] = [...$offer->toArray(), 'name' => $product?->translations->whereIn('locale', ['en', 'ar'])->pluck('name', 'locale')->all() ?? []];
+            $data[] = [...$offer->toArray(), 'name' => $names[$offer->product_id] ?? []];
         }
-        $pagination = ['current_page' => $offers->currentPage(), 'last_page' => $offers->lastPage()];
+        $pagination = ApiPagination::metadata($offers);
         if ($vendorId !== null) {
             return ['opted_in' => (bool) $this->repo->vendorConsents($tenantId)->where('vendor_id', $vendorId)->value('opted_in'), 'offers' => $data, 'pagination' => $pagination];
         }
 
-        return ['store' => $this->repo->stores($tenantId)->first()?->only(['opted_in', 'status', 'revision', 'storefront_url', 'review_notes']), 'offers' => $data, 'pagination' => $pagination];
+        return ['store' => $this->repo->stores($tenantId)->first(['opted_in', 'status', 'revision', 'storefront_url', 'review_notes']), 'offers' => $data, 'pagination' => $pagination];
     }
 
-    public function catalog(int $tenantId, string $search, int $page): array
+    public function catalog(int $tenantId, string $search, int $page, int $perPage = 20): array
     {
-        $products = $this->repo->catalog($tenantId, mb_substr($search, 0, 100), $page);
+        $products = $this->repo->catalog($tenantId, mb_substr($search, 0, 100), $page, $perPage);
         $data = [];
         foreach ($products as $product) {
             $data[] = ['id' => $product->id, 'name' => $product->translations->whereIn('locale', ['en', 'ar'])->pluck('name', 'locale')->all()];
         }
 
-        return ['data' => $data, 'pagination' => ['current_page' => $products->currentPage(), 'last_page' => $products->lastPage()]];
+        return ['data' => $data, 'pagination' => ApiPagination::metadata($products)];
     }
 
     public function optInStore(int $tenantId, array $input): array
@@ -171,9 +190,9 @@ final class DiscoveryService implements DiscoveryServiceInterface
         });
     }
 
-    public function reviewQueue(int $page = 1): array
+    public function reviewQueue(int $page = 1, int $perPage = 20): array
     {
-        return $this->repo->reviewQueue($page);
+        return $this->repo->reviewQueue($page, $perPage);
     }
 
     public function queueReconciliation(): void
@@ -198,20 +217,19 @@ final class DiscoveryService implements DiscoveryServiceInterface
         });
     }
 
-    public function purchases(int $userId, int $page): array
+    public function purchases(int $userId, int $page, int $perPage = 20): array
     {
-        $rows = $this->repo->purchases($userId, $page);
+        $rows = $this->repo->purchases($userId, $page, $perPage);
+        $tenantIds = collect($rows->items())->pluck('tenant_id')->unique()->all();
+        $names = $this->repo->storeNames($tenantIds);
+        $origins = array_map($this->validatedPurchaseOrigin(...), $this->repo->approvedPurchaseOrigins($tenantIds));
         $data = [];
-        $stores = [];
         foreach ($rows as $row) {
             $tenantId = (int) $row->tenant_id;
-            $store = $stores[$tenantId] ??= [
-                'name' => $this->repo->storeName($tenantId),
-                'origin' => $this->approvedPurchaseOrigin($tenantId),
-            ];
-            $data[] = ['reference' => $row->order_number, 'store' => $store['name'],
-                ...($store['origin'] !== null ? [
-                    'storefront_origin' => $store['origin'],
+            $origin = $origins[$tenantId] ?? null;
+            $data[] = ['reference' => $row->order_number, 'store' => $names[$tenantId] ?? [],
+                ...($origin !== null ? [
+                    'storefront_origin' => $origin,
                     'invoice_id' => $row->owned_invoice_id === null ? null : (int) $row->owned_invoice_id,
                 ] : []),
                 'status' => OrderStatusCode::tryFrom((int) $row->status)?->name,
@@ -220,24 +238,27 @@ final class DiscoveryService implements DiscoveryServiceInterface
                 'total' => bcadd((string) $row->payable_total, '0', 2), 'currency' => $row->currency, 'placed_at' => $row->placed_at];
         }
 
-        return ['data' => $data, 'pagination' => ['current_page' => $rows->currentPage(), 'last_page' => $rows->lastPage(), 'total' => $rows->total()]];
+        return ['data' => $data, 'pagination' => ApiPagination::metadata($rows)];
     }
 
-    private function approvedPurchaseOrigin(int $tenantId): ?string
+    private function validatedPurchaseOrigin(?string $origin): ?string
     {
         // Purchase servicing can continue when a store pauses new sales. An
         // owner-controlled URL is eligible only after platform moderation.
-        $origin = $this->repo->stores($tenantId)
-            ->where('status', DiscoveryStatus::APPROVED->value)
-            ->whereNotNull('reviewed_by')
-            ->whereNotNull('reviewed_at')
-            ->value('storefront_url');
-
         if (! is_string($origin) || ! str_starts_with(strtolower($origin), 'https://') || ! DiscoveryOrigin::allows($origin)) {
             return null;
         }
 
         return rtrim($origin, '/');
+    }
+
+    private function candidateTenants(Collection $candidates): Collection
+    {
+        if ($candidates->isEmpty()) {
+            return collect();
+        }
+
+        return Tenant::withoutGlobalScopes()->whereKey($candidates->pluck('tenant_id')->unique()->all())->get()->keyBy('id');
     }
 
     private function eligibleStore(int $tenantId): ?DiscoveryStore
@@ -268,10 +289,53 @@ final class DiscoveryService implements DiscoveryServiceInterface
         if ($product->vendor_id && (! $this->commerce->canSellVendor($tenantId, (int) $product->vendor_id) || ! $this->repo->vendorConsents($tenantId)->where('vendor_id', $product->vendor_id)->where('opted_in', 1)->exists())) {
             return null;
         }
-        $names = $product->translations->whereIn('locale', ['en', 'ar'])->pluck('name', 'locale')->all();
 
-        return ['name' => $names, 'store' => $this->repo->storeName($tenantId), 'seller' => $product->vendor_id ? $this->repo->vendorName((int) $product->vendor_id) : null,
-            'image' => $product->image_url, 'shop_url' => $store->storefront_url,
+        return $this->offerPayload($product, $store->storefront_url, $this->repo->storeName($tenantId),
+            $product->vendor_id ? $this->repo->vendorName((int) $product->vendor_id) : null);
+    }
+
+    private function publicOffersForTenant(int $tenantId, Collection $candidates, array $storeName): array
+    {
+        $store = $this->eligibleStore($tenantId);
+        if (! $store) {
+            return [];
+        }
+
+        $approved = $this->repo->offers($tenantId)->whereIn('id', $candidates->pluck('id'))
+            ->where('opted_in', 1)->where('status', DiscoveryStatus::APPROVED->value)
+            ->whereNotNull('approved_source_hash')->get(['id', 'tenant_id', 'product_id', 'approved_source_hash']);
+        if ($approved->isEmpty()) {
+            return [];
+        }
+
+        $products = $this->repo->publishedStockedProducts($tenantId, $approved->pluck('product_id')->all());
+        $snapshots = $this->repo->sourceSnapshots($approved);
+        $vendorIds = $products->pluck('vendor_id')->filter()->unique()->all();
+        $consentingVendors = $vendorIds === [] ? [] : $this->repo->vendorConsents($tenantId)->whereIn('vendor_id', $vendorIds)
+            ->where('opted_in', 1)->pluck('vendor_id')->map(fn ($vendorId) => (int) $vendorId)
+            ->filter(fn (int $vendorId) => $this->commerce->canSellVendor($tenantId, $vendorId))->all();
+        $vendorNames = $this->repo->vendorNames($consentingVendors);
+
+        $payloads = [];
+        foreach ($approved as $offer) {
+            $product = $products->get($offer->product_id);
+            if (! $product || ! hash_equals($offer->approved_source_hash, $snapshots[$offer->id]['hash'] ?? '')
+                || ($product->vendor_id && ! in_array((int) $product->vendor_id, $consentingVendors, true))) {
+                continue;
+            }
+            $seller = $product->vendor_id ? ($vendorNames[$product->vendor_id] ?? []) : null;
+            $payloads[$offer->id] = $this->offerPayload($product, $store->storefront_url, $storeName, $seller);
+        }
+
+        return $payloads;
+    }
+
+    private function offerPayload(Product $product, string $shopUrl, array $storeName, ?array $sellerName): array
+    {
+        $name = $product->translations->whereIn('locale', ['en', 'ar'])->pluck('name', 'locale')->all();
+
+        return ['name' => $name, 'store' => $storeName, 'seller' => $sellerName,
+            'image' => $product->image_url, 'image_variants' => $product->imageVariantUrls(), 'shop_url' => $shopUrl,
             'product_path' => '/product/'.rawurlencode((string) $product->slug)];
     }
 

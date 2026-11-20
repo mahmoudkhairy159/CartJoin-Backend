@@ -82,8 +82,9 @@ class TenantWorkspacesEndpointTest extends TestCase
 
         $response->assertOk();
         $response->assertJsonPath('success', true);
-        $response->assertJsonCount(1, 'data');
-        $response->assertJsonPath('data.0.tenant.id', $tenantA->id);
+        $response->assertJsonCount(1, 'data.data');
+        $response->assertJsonPath('data.data.0.tenant.id', $tenantA->id);
+        $response->assertJsonPath('data.pagination.total', 1);
     }
 
     public function test_does_not_leak_another_vendors_approved_workspace(): void
@@ -99,10 +100,27 @@ class TenantWorkspacesEndpointTest extends TestCase
         $this->relate($otherVendor, $tenantA->id, TenantVendorStatus::APPROVED);
 
         $response = $this->actingAs($this->vendorAdmin, 'vendor-api')
-            ->getJson('/api/vendor/v1/tenant-workspaces');
+            ->getJson("/api/vendor/v1/tenant-workspaces?selected_tenant_id={$tenantA->id}");
 
         $response->assertOk();
-        $response->assertJsonCount(0, 'data');
+        $response->assertJsonCount(0, 'data.data');
+        $response->assertJsonPath('data.selected_workspace', null);
+    }
+
+    public function test_resolves_an_approved_selection_outside_the_requested_page(): void
+    {
+        $first = Tenant::create(['code' => 'WS_E', 'email' => 'ws-e@example.test', 'phone' => '+1000000306', 'is_active' => 1]);
+        $second = Tenant::create(['code' => 'WS_F', 'email' => 'ws-f@example.test', 'phone' => '+1000000307', 'is_active' => 1]);
+        $this->relate($this->vendor, $first->id, TenantVendorStatus::APPROVED);
+        $this->relate($this->vendor, $second->id, TenantVendorStatus::APPROVED);
+
+        $this->actingAs($this->vendorAdmin, 'vendor-api')
+            ->getJson("/api/vendor/v1/tenant-workspaces?per_page=1&selected_tenant_id={$second->id}")
+            ->assertOk()
+            ->assertJsonCount(1, 'data.data')
+            ->assertJsonPath('data.data.0.tenant.id', $first->id)
+            ->assertJsonPath('data.selected_workspace.tenant.id', $second->id)
+            ->assertJsonPath('data.pagination.last_page', 2);
     }
 
     public function test_requires_authentication(): void

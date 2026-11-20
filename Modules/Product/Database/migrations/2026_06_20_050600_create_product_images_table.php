@@ -15,6 +15,7 @@ return new class extends Migration
             $table->unsignedBigInteger('product_id');
             $table->unsignedBigInteger('variant_id')->nullable();
             $table->string('path');
+            $table->json('image_variants')->nullable();
             $table->string('alt_text')->nullable();
             $table->integer('sort_order')->default(1);
             $table->unsignedTinyInteger('is_primary')->default(0);

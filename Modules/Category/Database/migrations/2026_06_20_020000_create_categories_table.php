@@ -25,8 +25,8 @@ return new class extends Migration
             $table->foreign('tenant_id')->references('id')->on('tenants')->onDelete('cascade');
 
             $table->index('tenant_id');
-            $table->index(['tenant_id', 'parent_id']);
-            $table->index(['tenant_id', 'is_active']);
+            $table->index(['tenant_id', 'parent_id', 'sort_order'], 'categories_tenant_parent_sort_idx');
+            $table->index(['tenant_id', 'is_active', 'sort_order'], 'categories_tenant_active_sort_idx');
         });
     }
 

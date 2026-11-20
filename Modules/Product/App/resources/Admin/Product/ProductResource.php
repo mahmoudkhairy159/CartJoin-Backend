@@ -22,6 +22,7 @@ class ProductResource extends JsonResource
             'sku' => $this->sku,
             'slug' => $this->slug,
             'image_url' => $this->image_url,
+            'image_variants' => $this->imageVariantUrls(),
             'is_featured' => (bool) $this->is_featured,
             'weight_unit' => $this->weight_unit?->value,
             'published_at' => $this->published_at?->toIso8601String(),
@@ -47,6 +48,7 @@ class ProductResource extends JsonResource
             'images' => $this->whenLoaded('images', fn () => $this->images->map(fn ($i) => [
                 'id' => $i->id,
                 'url' => $i->url,
+                'image_variants' => $i->imageVariantUrls(),
                 'alt_text' => $i->alt_text,
                 'is_primary' => (bool) $i->is_primary,
                 'sort_order' => $i->sort_order,
@@ -63,6 +65,7 @@ class ProductResource extends JsonResource
                 'cost_price' => $v->cost_price !== null ? (string) $v->cost_price : null,
                 'weight' => $v->weight !== null ? (string) $v->weight : null,
                 'image_url' => $v->image?->url,
+                'image_variants' => $v->image?->imageVariantUrls() ?? [],
                 'is_active' => (bool) $v->is_active,
                 'sort_order' => $v->sort_order,
             ])),

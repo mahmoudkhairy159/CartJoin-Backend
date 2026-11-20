@@ -5,8 +5,12 @@ declare(strict_types=1);
 namespace Modules\RecommendationEngine\App\Providers;
 
 use Illuminate\Contracts\Container\BindingResolutionException;
+use Illuminate\Database\Eloquent\Model;
+use Modules\Core\App\Services\ReferenceDataCache;
 use Modules\RecommendationEngine\App\Contracts\RecommendationServiceInterface;
 use Modules\RecommendationEngine\App\Contracts\StockResolverInterface;
+use Modules\RecommendationEngine\App\Models\ProductRelation;
+use Modules\RecommendationEngine\App\Models\RecommendationRanking;
 use Modules\RecommendationEngine\App\Services\RecommendationService;
 use Nwidart\Modules\Support\ModuleServiceProvider;
 
@@ -38,6 +42,16 @@ class RecommendationEngineServiceProvider extends ModuleServiceProvider
         EventServiceProvider::class,
         RouteServiceProvider::class,
     ];
+
+    public function boot(): void
+    {
+        parent::boot();
+
+        $cache = $this->app->make(ReferenceDataCache::class);
+        foreach ([ProductRelation::class, RecommendationRanking::class] as $candidate) {
+            $cache->observe($candidate, 'recommendations', static fn (Model $model): int => (int) $model->tenant_id);
+        }
+    }
 
     /**
      * Register the service provider.

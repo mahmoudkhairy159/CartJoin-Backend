@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Tenant\App\Services;
 
+use App\Support\ApiPagination;
 use App\Traits\UploadFileTrait;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Model;
@@ -186,7 +187,7 @@ class TenantBranchService extends BaseService implements TenantBranchServiceInte
     {
         return $this->tenantBranchRepository
             ->getByTenantId($tenantId, $filters, $with, $selected, $sortBy, $sortDirection, $withCount)
-            ->paginate($perPage);
+            ->paginate(ApiPagination::limit($perPage));
     }
 
     /**

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Vendor\App\Services;
 
+use App\Support\ApiPagination;
 use App\Traits\UploadFileTrait;
 use Exception;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
@@ -244,7 +245,7 @@ class VendorDocumentService extends BaseService implements VendorDocumentService
     ): LengthAwarePaginator {
         return $this->vendorDocumentRepository
             ->listByVendorId($vendorId, $filters, $with, $selected, $sortBy, $sortDirection, $withCount)
-            ->paginate($perPage);
+            ->paginate(ApiPagination::limit($perPage));
     }
 
     /**

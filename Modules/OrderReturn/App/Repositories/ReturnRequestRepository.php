@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\OrderReturn\App\Repositories;
 
+use App\Support\ApiPagination;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Query\Builder as QueryBuilder;
@@ -64,7 +65,7 @@ class ReturnRequestRepository extends CustomBaseRepository
             ->with(['order:id,order_number', 'user:id,name'])
             ->filter($filters)
             ->latest()
-            ->paginate($perPage);
+            ->paginate(ApiPagination::limit($perPage));
     }
 
     public function findById(int $id, int $tenantId): ?ReturnRequest
@@ -81,7 +82,7 @@ class ReturnRequestRepository extends CustomBaseRepository
             ->where('user_id', $userId)
             ->filter($filters)
             ->latest()
-            ->paginate($perPage);
+            ->paginate(ApiPagination::limit($perPage));
     }
 
     public function findForUser(int $userId, int $tenantId, int $id): ?ReturnRequest
@@ -133,7 +134,7 @@ class ReturnRequestRepository extends CustomBaseRepository
             ->with('order')
             ->filter($filters)
             ->latest()
-            ->paginate($perPage);
+            ->paginate(ApiPagination::limit($perPage));
     }
 
     public function findForVendor(int $vendorId, int $tenantId, int $id): ?ReturnRequest
@@ -181,7 +182,7 @@ class ReturnRequestRepository extends CustomBaseRepository
                 'order.user',
             ])
             ->latest()
-            ->paginate($perPage);
+            ->paginate(ApiPagination::limit($perPage));
     }
 
     public function findGlobal(int $id): ?ReturnRequest

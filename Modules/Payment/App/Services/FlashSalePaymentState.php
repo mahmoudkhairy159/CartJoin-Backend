@@ -7,6 +7,7 @@ namespace Modules\Payment\App\Services;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 use Modules\Invoice\App\Contracts\PaymentInitiatorInterface;
+use Modules\Invoice\App\Models\Invoice;
 use Modules\Order\App\Contracts\PhysicalHandoffReadInterface;
 use Modules\Order\App\Enums\OrderStatusCode;
 use Modules\Order\App\Enums\PaymentStatusCode;
@@ -27,20 +28,47 @@ final class FlashSalePaymentState
 
     public function isUnresolved(int $tenantId, int $invoiceId): bool
     {
-        if ($this->payments($tenantId, $invoiceId)->where(function (Builder $query): void {
+        return $this->pendingPayments($tenantId)->where('invoice_id', $invoiceId)->exists()
+            || $this->pendingIntents($tenantId)->where('invoice_id', $invoiceId)->exists();
+    }
+
+    /** @return list<int> */
+    public function invoicesBlockingCancellation(int $tenantId, array $invoiceIds): array
+    {
+        if ($invoiceIds === []) {
+            return [];
+        }
+
+        $pending = $this->pendingPayments($tenantId)->whereIn('invoice_id', $invoiceIds)->pluck('invoice_id')
+            ->merge($this->pendingIntents($tenantId)->whereIn('invoice_id', $invoiceIds)->pluck('invoice_id'));
+        $codInvoices = $this->uncollectedCodForTenant($tenantId)->whereIn('invoice_id', $invoiceIds)
+            ->distinct()->pluck('invoice_id')->diff($pending)->all();
+
+        if ($codInvoices !== []) {
+            $pending = $pending->merge($this->handoff->invoicesWithHandoff($tenantId, $codInvoices))
+                ->merge($this->payments->invoiceIdsWithPhysicalRelease($tenantId, $codInvoices));
+        }
+
+        return $pending->map(static fn ($id): int => (int) $id)->unique()->values()->all();
+    }
+
+    private function pendingPayments(int $tenantId): Builder
+    {
+        return Payment::query()->where('tenant_id', $tenantId)->where(function (Builder $query): void {
             $query->where(fn (Builder $row) => $row->where('provider', Provider::PAYMOB->value)
                 ->where('status', PaymentStatusCode::PENDING->value))
                 ->orWhere(fn (Builder $row) => $row->where('provider', Provider::BANK_TRANSFER->value)
                     ->where('status', PaymentStatusCode::PENDING_APPROVAL->value));
-        })->exists()) {
-            return true;
-        }
+        });
+    }
 
-        return PaymentIntent::query()->where('tenant_id', $tenantId)->where('invoice_id', $invoiceId)
+    private function pendingIntents(int $tenantId): Builder
+    {
+        return PaymentIntent::query()->where('tenant_id', $tenantId)
             ->where('provider', Provider::PAYMOB->value)->whereIn('status', [
                 PaymentIntentStatusCode::PENDING->value, PaymentIntentStatusCode::REQUIRES_ACTION->value,
                 PaymentIntentStatusCode::PROCESSING->value,
-            ])->exists();
+            ]);
     }
 
     public function hasCapture(int $tenantId, int $invoiceId): bool
@@ -103,7 +131,7 @@ final class FlashSalePaymentState
             $payment->update(['status' => PaymentStatus::FAILED, 'metadata' => $metadata]);
             $intent->update(['status' => PaymentIntentStatusCode::CANCELLED->value]);
             DB::afterCommit(function () use ($tenantId, $invoiceId): void {
-                $invoice = \Modules\Invoice\App\Models\Invoice::query()
+                $invoice = Invoice::query()
                     ->where('tenant_id', $tenantId)->find($invoiceId);
                 if ($invoice === null || ! $invoice->orders()->where('tenant_id', $tenantId)
                     ->where('status', '!=', OrderStatusCode::CANCELLED->value)->exists()) {
@@ -140,7 +168,12 @@ final class FlashSalePaymentState
 
     private function uncollectedCod(int $tenantId, int $invoiceId): Builder
     {
-        return $this->payments($tenantId, $invoiceId)->where('provider', Provider::COD->value)
+        return $this->uncollectedCodForTenant($tenantId)->where('invoice_id', $invoiceId);
+    }
+
+    private function uncollectedCodForTenant(int $tenantId): Builder
+    {
+        return Payment::query()->where('tenant_id', $tenantId)->where('provider', Provider::COD->value)
             ->where('status', PaymentStatusCode::AWAITING_CONFIRMATION->value)->whereNull('paid_at');
     }
 

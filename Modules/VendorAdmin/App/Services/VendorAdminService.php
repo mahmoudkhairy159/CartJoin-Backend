@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\VendorAdmin\App\Services;
 
+use App\Support\ApiPagination;
 use App\Support\ImportPreviewResponse;
 use App\Traits\HandlesExcelImport;
 use Exception;
@@ -52,7 +53,7 @@ class VendorAdminService extends BaseService implements VendorAdminServiceInterf
     ): LengthAwarePaginator {
         return $this->vendorAdminRepository
             ->getAllVendorAdmins($vendorId, $filters, $with, $selected, $sortBy, $sortDirection, $withCount)
-            ->paginate($perPage);
+            ->paginate(ApiPagination::limit($perPage));
     }
 
     /**

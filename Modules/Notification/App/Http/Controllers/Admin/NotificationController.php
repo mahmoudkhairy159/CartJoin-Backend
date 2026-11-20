@@ -82,7 +82,7 @@ class NotificationController extends Controller
     /**
      * Show the specified resource.
      */
-    public function show(int $id)
+    public function show(Request $request, int $id)
     {
         try {
             $notification = $this->notificationService->getNotification(
@@ -94,7 +94,12 @@ class NotificationController extends Controller
                 return $this->errorResponse([], __('notification::app.notifications.not-found'), 404);
             }
 
-            return $this->successResponse(new NotificationResource($notification));
+            $admin = $request->user($this->guard);
+            $includeData = $request->boolean('include_data')
+                && $admin instanceof Admin
+                && $admin->hasPermission('notifications.update');
+
+            return $this->successResponse(new NotificationResource($notification, $includeData));
         } catch (Exception $e) {
             return $this->serverError($e, 'show');
         }

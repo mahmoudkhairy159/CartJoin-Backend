@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Inventory\App\Repositories;
 
+use App\Support\ApiPagination;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Arr;
@@ -30,6 +31,6 @@ class InventoryVariantRepository extends CustomBaseRepository implements Invento
             ->filter(Arr::only($filters, ['search']), InventoryVariantFilter::class)
             ->with(['translations', 'product.translations', 'attributeValues.translations'])
             ->orderBy('product_variants.id')
-            ->paginate($perPage);
+            ->paginate(ApiPagination::limit($perPage));
     }
 }

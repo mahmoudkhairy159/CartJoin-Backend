@@ -5,8 +5,10 @@ declare(strict_types=1);
 namespace Modules\Subscription\App\Http\Controllers\Tenant;
 
 use App\Contracts\Tenancy\TenantContextInterface;
+use App\Support\ApiPagination;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Modules\Subscription\App\Contracts\SubscriptionServiceInterface;
 use Modules\Subscription\App\Http\Controllers\BillingController;
@@ -43,9 +45,11 @@ final class SubscriptionController extends BillingController
         });
     }
 
-    public function plans(): JsonResponse
+    public function plans(Request $request): JsonResponse
     {
-        return $this->execute(fn () => PlanResource::collection($this->service->plans(true)));
+        return $this->execute(fn () => $this->planPage($this->service->planPage(
+            true, $this->planFilters($request), max(1, $request->integer('page', 1)), ApiPagination::limit($request->query('per_page'), 20),
+        ), PlanResource::class));
     }
 
     public function enroll(BillingActionRequest $request): JsonResponse
@@ -63,9 +67,9 @@ final class SubscriptionController extends BillingController
         return $this->execute(fn () => $this->service->requestChange($this->tenantId(), $request->validated('quote_id'), $request->validated('idempotency_key')));
     }
 
-    public function invoices(): JsonResponse
+    public function invoices(Request $request): JsonResponse
     {
-        return $this->execute(fn () => new BillingInvoiceCollection($this->service->invoices($this->tenantId())));
+        return $this->execute(fn () => new BillingInvoiceCollection($this->service->invoices($this->tenantId(), ApiPagination::limit($request->query('per_page'), 20))));
     }
 
     public function invoice(int $id): JsonResponse

@@ -50,7 +50,11 @@ class FaqController extends Controller
     {
         try {
             $data = $this->faqService->getAll(
-                ['isActive' => 1, 'tenantId' => $this->resolvedTenantId()],
+                [
+                    'isActive' => 1,
+                    'tenantId' => $this->resolvedTenantId(),
+                    'faqCategoryId' => $request->integer('category_id') ?: null,
+                ],
                 with: ['translations', 'faqCategory.translations'],
                 sortBy: 'sort_order',
                 sortDirection: 'asc',

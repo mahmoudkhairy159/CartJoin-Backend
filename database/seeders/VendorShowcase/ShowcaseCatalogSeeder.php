@@ -70,10 +70,12 @@ class ShowcaseCatalogSeeder extends Seeder
 
         $brandIds = Brand::withoutGlobalScopes()
             ->where('tenant_id', $tenant->id)
+            ->with('translations')
             ->get(['id'])
             ->keyBy(fn (Brand $brand) => (string) $brand->translate('en')?->name);
         $categoryIds = Category::withoutGlobalScopes()
             ->where('tenant_id', $tenant->id)
+            ->with('translations')
             ->whereHas('translations', fn ($q) => $q->where('locale', 'en'))
             ->get(['id'])
             ->keyBy(fn (Category $category) => (string) $category->translate('en')?->slug);

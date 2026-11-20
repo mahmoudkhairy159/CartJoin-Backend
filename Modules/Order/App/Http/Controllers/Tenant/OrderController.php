@@ -32,11 +32,7 @@ class OrderController
     {
         $tenantId = (int) app(TenantContextInterface::class)->id();
         $filters = $request->query();
-        $paginator = $this->orderService->listForTenant($tenantId, $filters);
-
-        // 079-multi-vendor-checkout: orders.invoice_id is a real FK now —
-        // eager-load it directly, no lazy cross-module lookup needed.
-        $paginator->getCollection()->load('invoice');
+        $paginator = $this->orderService->listForTenant($tenantId, $filters, $request->integer('per_page', 15));
 
         return $this->successResponse(
             new OrderCollection($paginator),

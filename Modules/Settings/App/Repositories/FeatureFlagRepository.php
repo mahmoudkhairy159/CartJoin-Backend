@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace Modules\Settings\App\Repositories;
 
-use Illuminate\Support\Collection;
+use App\Support\ApiPagination;
+use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use Illuminate\Database\Eloquent\Builder;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
 use Modules\Settings\App\Models\FeatureFlag;
 
@@ -21,20 +23,33 @@ class FeatureFlagRepository extends CustomBaseRepository
     }
 
     /**
-     * Every flag row, platform-wide rows first within each key.
-     *
-     * Named listAll() rather than all() — Prettus' BaseRepository already
-     * declares `all($columns = ['*'])` and overriding it with a different
-     * signature is a fatal incompatibility.
-     *
-     * @return Collection<int, FeatureFlag>
+     * Platform-wide rows come first within each matching key.
      */
-    public function listAll(): Collection
+    public function listPage(string $search, int $perPage): LengthAwarePaginator
     {
-        return $this->model->newQuery()
+        return $this->matching($search)
             ->orderBy('key')
             ->orderByRaw('tenant_id IS NOT NULL')
-            ->get();
+            ->orderBy('tenant_id')
+            ->orderBy('id')
+            ->paginate(ApiPagination::limit($perPage, 20));
+    }
+
+    public function counts(string $search): array
+    {
+        $counts = $this->matching($search)->toBase()->selectRaw(
+            'COUNT(CASE WHEN is_enabled = 1 THEN 1 END) AS enabled,
+             COUNT(CASE WHEN tenant_id IS NULL THEN 1 END) AS platform,
+             COUNT(CASE WHEN tenant_id IS NOT NULL THEN 1 END) AS tenant'
+        )->first();
+
+        return array_map('intval', (array) $counts);
+    }
+
+    private function matching(string $search): Builder
+    {
+        return $this->model->newQuery()
+            ->when($search !== '', fn ($query) => $query->whereLike('key', '%'.$search.'%'));
     }
 
     public function findPlatformWide(string $key): ?FeatureFlag

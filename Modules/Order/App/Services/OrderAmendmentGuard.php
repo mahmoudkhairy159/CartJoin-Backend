@@ -41,6 +41,13 @@ final readonly class OrderAmendmentGuard implements OrderAmendmentGuardInterface
             ->whereIn('status', [OrderQuantityReductionStatus::PENDING->value, OrderQuantityReductionStatus::ATTENTION->value])->exists();
     }
 
+    public function ordersWithPendingQuantityReduction(int $tenantId, array $orderIds): array
+    {
+        return $this->reductions->forOrders($tenantId, $orderIds)
+            ->whereIn('status', [OrderQuantityReductionStatus::PENDING->value, OrderQuantityReductionStatus::ATTENTION->value])
+            ->distinct()->pluck('order_id')->map(static fn ($id): int => (int) $id)->all();
+    }
+
     public function matchesPendingQuantityReduction(int $tenantId, int $orderId, int $receiptId): bool
     {
         return $this->reductions->forOrder($tenantId, $orderId)->whereKey($receiptId)

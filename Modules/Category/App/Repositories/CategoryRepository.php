@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Modules\Category\App\Repositories;
 
 use App\Support\AdminDropdown;
+use App\Support\ApiPagination;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
@@ -120,19 +121,24 @@ class CategoryRepository extends CustomBaseRepository
     }
 
     /**
-     * Build a nested tree (root categories with eager-loaded descendants, any depth) for a tenant.
-     * Adjacency-list traversal via recursive eager loading.
+     * Read one level of the category hierarchy.
      */
-    public function getTree(int $tenantId, bool $activeOnly = true)
+    public function getTree(int $tenantId, bool $activeOnly = true, ?int $parentId = null, int $perPage = 20)
     {
-        $childrenRelation = $activeOnly ? 'activeChildrenRecursive' : 'childrenRecursive';
+        if ($parentId !== null) {
+            $this->model->newQuery()->where('tenant_id', $tenantId)
+                ->when($activeOnly, fn ($query) => $query->active())->findOrFail($parentId);
+        }
 
         return $this->model
             ->where('tenant_id', $tenantId)
-            ->whereNull('parent_id')
+            ->where('parent_id', $parentId)
             ->when($activeOnly, fn ($q) => $q->active())
-            ->with(['translations', $childrenRelation])
+            ->with('translations')
+            ->withCount(['children' => fn ($query) => $query->where('tenant_id', $tenantId)
+                ->when($activeOnly, fn ($children) => $children->active())])
             ->orderBy('sort_order', 'asc')
-            ->get();
+            ->orderBy('id')
+            ->paginate(ApiPagination::limit($perPage, 20));
     }
 }

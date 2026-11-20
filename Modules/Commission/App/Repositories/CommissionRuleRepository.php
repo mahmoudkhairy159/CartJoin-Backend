@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Commission\App\Repositories;
 
+use App\Support\ApiPagination;
 use Carbon\CarbonImmutable;
 use DateTimeInterface;
 use Illuminate\Database\Eloquent\Builder;
@@ -127,7 +128,7 @@ class CommissionRuleRepository extends CustomBaseRepository
             ->orderByDesc('priority')
             ->orderByDesc('created_at')
             ->orderByDesc('id')
-            ->paginate($perPage);
+            ->paginate(ApiPagination::limit($perPage));
     }
 
     private function ruleDetails(int $tenantId): Builder

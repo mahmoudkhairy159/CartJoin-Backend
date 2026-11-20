@@ -22,8 +22,10 @@ use Modules\Product\App\Contracts\ProductVariantServiceInterface;
 use Modules\Product\App\Contracts\SellableVariantReadInterface;
 use Modules\Product\App\Contracts\VendorPublicationRequirementsInterface;
 use Modules\Product\App\Models\Product;
+use Modules\Product\App\Models\ProductImage;
 use Modules\Product\App\Models\ProductVariant;
 use Modules\Product\App\Observers\MerchantOfferVariantObserver;
+use Modules\Product\App\Observers\ProductImageVariantsObserver;
 use Modules\Product\App\Observers\ProductObserver;
 use Modules\Product\App\Repositories\MerchantOfferEvidenceRepository;
 use Modules\Product\App\Repositories\ProductImportRepository;
@@ -82,6 +84,8 @@ class ProductServiceProvider extends ModuleServiceProvider
         parent::boot();
 
         Product::observe(ProductObserver::class);
+        Product::observe(ProductImageVariantsObserver::class);
+        ProductImage::observe(ProductImageVariantsObserver::class);
         ProductVariant::observe(MerchantOfferVariantObserver::class);
         $this->commands([ObserveMerchantOfferEligibility::class]);
         $this->callAfterResolving(Schedule::class, function ($schedule): void {

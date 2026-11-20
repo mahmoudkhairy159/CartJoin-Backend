@@ -162,6 +162,25 @@ class FaqConsolidatedTest extends TestCase
         $response->assertJsonPath('data.id', $faq->id);
     }
 
+    public function test_user_category_filter_paginates_only_matching_faqs(): void
+    {
+        $category = FaqCategory::create(['tenant_id' => $this->tenantA->id, 'is_active' => 1, 'sort_order' => 0]);
+        $first = $this->createFaq($this->tenantA->id, 'First matching question', 'Answer', sortOrder: 1);
+        $second = $this->createFaq($this->tenantA->id, 'Second matching question', 'Answer', sortOrder: 2);
+        foreach ([$first, $second] as $faq) {
+            $faq->update(['faq_category_id' => $category->id]);
+        }
+        $this->createFaq($this->tenantA->id, 'Other question', 'Answer');
+
+        $this->withHeader('X-Tenant-ID', (string) $this->tenantA->id)
+            ->getJson('/api/user/v1/faqs?category_id='.$category->id.'&per_page=1&page=2')
+            ->assertOk()
+            ->assertJsonPath('data.data.0.id', $second->id)
+            ->assertJsonPath('data.pagination.mode', 'offset')
+            ->assertJsonPath('data.pagination.total', 2)
+            ->assertJsonPath('data.pagination.current_page', 2);
+    }
+
     public function test_user_show_returns_404_for_inactive_faq(): void
     {
         $faq = $this->createFaq($this->tenantA->id, 'Inactive Show Q', 'Inactive Show A', false);

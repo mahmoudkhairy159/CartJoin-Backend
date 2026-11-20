@@ -37,6 +37,7 @@ Route::prefix('v1')->name('tenant-api.')->group(function () {
     Route::controller(PriceListVersionController::class)->name('price-lists.')->prefix('/price-lists')->group(function () {
         Route::post('/drafts', 'create')->name('drafts.store');
         Route::get('/{id}/versions', 'index')->whereNumber('id')->name('versions.index');
+        Route::get('/{id}/versions/options', 'options')->whereNumber('id')->name('versions.options');
         Route::post('/{id}/draft', 'open')->whereNumber('id')->name('draft.open');
         Route::put('/{id}/draft', 'update')->whereNumber('id')->name('draft.update');
         Route::get('/{id}/draft/items', 'items')->whereNumber('id')->name('draft.items.index');

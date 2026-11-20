@@ -69,7 +69,7 @@ class AdminController extends BaseController
 
     protected function indexWith(): array
     {
-        return ['role'];
+        return ['role.translations'];
     }
 
     /**
@@ -92,7 +92,7 @@ class AdminController extends BaseController
 
     protected function showWith(): array
     {
-        return ['role'];
+        return ['role.translations'];
     }
 
     protected function createdMessage(): string

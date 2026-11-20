@@ -51,13 +51,15 @@ return new class extends Migration
 
             $table->timestamps();
 
-            $table->index(['tenant_id', 'vendor_id']);
-            $table->index(['tenant_id', 'status']);
+            $table->index(['tenant_id', 'created_at'], 'payouts_tenant_created_idx');
+            $table->index('created_at', 'payouts_admin_created_idx');
+            $table->index(['tenant_id', 'vendor_id', 'created_at'], 'payouts_tenant_vendor_created_idx');
+            $table->index(['tenant_id', 'status', 'created_at'], 'payouts_tenant_status_created_idx');
             $table->index('settlement_id');
             $table->unique(['tenant_id', 'payout_number']);
             $table->unique(['tenant_id', 'settlement_id'], 'payouts_settlement_unique');
             $table->unique(['tenant_id', 'idempotency_key'], 'payouts_idempotency_unique');
-            $table->index(['tenant_id', 'vendor_id', 'status']);
+            $table->index(['tenant_id', 'vendor_id', 'status', 'created_at'], 'payouts_tenant_vendor_status_created_idx');
             $table->index(['tenant_id', 'status', 'processing_at']);
         });
     }

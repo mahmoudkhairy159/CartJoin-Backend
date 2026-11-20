@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Modules\PriceList\App\Http\Controllers\Tenant;
 
 use App\Http\Controllers\Controller;
+use App\Support\ApiPagination;
 use App\Traits\ApiResponseTrait;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -27,22 +28,35 @@ final class PriceListVersionController extends Controller
     public function __construct(private readonly PriceListVersionServiceInterface $versions)
     {
         $this->middleware('auth:tenant-api');
-        $this->middleware('tenantPermission:price_lists.show')->only(['index', 'items']);
+        $this->middleware('tenantPermission:price_lists.show')->only(['index', 'items', 'options']);
         $this->middleware('tenantPermission:price_lists.create')->only('create');
         $this->middleware('tenantPermission:price_lists.update')->only(['open', 'update']);
         $this->middleware('tenantPermission:price_lists.manage_items')->only(['sync', 'remove']);
         $this->middleware('tenantPermission:price_lists.publish')->only(['publish', 'rollback', 'cancel']);
     }
 
-    public function index(int $id): JsonResponse
+    public function index(Request $request, int $id): JsonResponse
     {
-        $history = $this->versions->history($id);
+        $history = $this->versions->history(
+            $id,
+            $request->integer('per_page', ApiPagination::DEFAULT_SIZE),
+        );
 
         return $this->successResponse([
             ...$history,
             'draft' => $history['draft'] ? new PriceListVersionResource($history['draft']) : null,
-            'versions' => PriceListVersionResource::collection($history['versions']),
+            'versions' => PriceListVersionResource::collection($history['versions']->getCollection()),
+            'pagination' => ApiPagination::metadata($history['versions']),
         ]);
+    }
+
+    public function options(Request $request, int $id): JsonResponse
+    {
+        return $this->successResponse($this->versions->options(
+            $id,
+            $request->integer('per_page', ApiPagination::DEFAULT_SIZE),
+            trim((string) $request->string('search')),
+        ));
     }
 
     public function create(StorePriceListDraftRequest $request): JsonResponse
@@ -69,14 +83,7 @@ final class PriceListVersionController extends Controller
             'revision' => $result->revision,
             'page' => [
                 'data' => PriceListTierResource::collection($page->getCollection()),
-                'pagination' => [
-                    'total' => $page->total(),
-                    'per_page' => $page->perPage(),
-                    'current_page' => $page->currentPage(),
-                    'last_page' => $page->lastPage(),
-                    'from' => $page->firstItem(),
-                    'to' => $page->lastItem(),
-                ],
+                'pagination' => ApiPagination::metadata($page),
             ],
         ]);
     }

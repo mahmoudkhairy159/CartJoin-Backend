@@ -75,9 +75,14 @@ class FlashSaleController extends BaseController
         return ['products'];
     }
 
+    protected function indexWith(): array
+    {
+        return ['translations'];
+    }
+
     protected function showWith(): array
     {
-        return ['products'];
+        return ['products', 'translations'];
     }
 
     protected function createdMessage(): string

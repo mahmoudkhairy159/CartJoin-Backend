@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Commission\App\Http\Controllers\Tenant;
 
+use App\Support\ApiPagination;
 use App\Contracts\Tenancy\TenantContextInterface;
 use App\Exceptions\Tenancy\TenantContextMissing;
 use App\Traits\ApiResponseTrait;
@@ -83,7 +84,7 @@ class CommissionAdjustmentController extends Controller
             ->with(['vendor.translations', 'order:id,order_number'])
             ->filter($request->query())
             ->orderByDesc('created_at')
-            ->paginate((int) $request->get('per_page', 15));
+            ->paginate(ApiPagination::limit((int) $request->get('per_page', 15)));
 
         return $this->successResponse(
             new CommissionAdjustmentCollection($paginator),

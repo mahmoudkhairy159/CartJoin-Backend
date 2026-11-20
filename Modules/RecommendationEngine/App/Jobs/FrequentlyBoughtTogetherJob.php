@@ -4,8 +4,6 @@ declare(strict_types=1);
 
 namespace Modules\RecommendationEngine\App\Jobs;
 
-use Modules\Order\App\Enums\PaymentStatusCode;
-use Modules\Order\App\Enums\OrderStatusCode;
 use App\Jobs\Concerns\TenantAwareJob;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -14,6 +12,9 @@ use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Queue\SerializesModels;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use Modules\Core\App\Services\ReferenceDataCache;
+use Modules\Order\App\Enums\OrderStatusCode;
+use Modules\Order\App\Enums\PaymentStatusCode;
 use Modules\RecommendationEngine\App\Enums\ProductRelationType;
 
 /**
@@ -113,6 +114,7 @@ final class FrequentlyBoughtTogetherJob implements ShouldQueue
                     DB::table('product_relations')->insert($chunk->all());
                 }
             }
+            app(ReferenceDataCache::class)->invalidate('recommendations', $tenantId);
         });
     }
 }

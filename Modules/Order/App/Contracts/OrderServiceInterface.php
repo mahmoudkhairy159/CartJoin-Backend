@@ -4,14 +4,15 @@ declare(strict_types=1);
 
 namespace Modules\Order\App\Contracts;
 
-use Modules\TenantAdmin\App\Models\TenantAdmin;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
+use Illuminate\Support\Collection;
 use Modules\BaseModule\App\Contracts\BaseServiceInterface;
 use Modules\Order\App\Enums\OrderStatus;
 use Modules\Order\App\Exceptions\InvalidOrderStatusTransitionException;
 use Modules\Order\App\Models\Order;
 use Modules\Order\App\Models\OrderNote;
+use Modules\TenantAdmin\App\Models\TenantAdmin;
 
 interface OrderServiceInterface extends BaseServiceInterface
 {
@@ -28,7 +29,14 @@ interface OrderServiceInterface extends BaseServiceInterface
 
     public function mayCancel(Order $order, mixed $actor): bool;
 
+    /** @param Collection<int, Order> $orders
+     * @return array<int, bool>
+     */
+    public function cancellationFlags(Collection $orders, mixed $actor): array;
+
     public function prepareForDispatch(int $tenantId, int $orderId): void;
+
+    public function listForAdmin(array $filters, ?string $sortBy, string $sortDirection, int $perPage): LengthAwarePaginator;
 
     /** List orders scoped to a tenant. */
     public function listForTenant(int $tenantId, array $filters = [], int $perPage = 15): LengthAwarePaginator;
@@ -39,8 +47,7 @@ interface OrderServiceInterface extends BaseServiceInterface
     public function findForConfirmation(int $id, ?int $tenantId): Order;
 
     /**
-     * List orders for a vendor admin, dual-scoped to (tenant, vendor), with
-     * `items` eager-loaded constrained to that vendor's own lines.
+     * List orders for a vendor admin, with totals scoped to that vendor's lines.
      */
     public function listForVendor(int $tenantId, int $vendorId, array $filters = [], int $perPage = 15): LengthAwarePaginator;
 

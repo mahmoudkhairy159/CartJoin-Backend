@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\FlashSale\App\Services;
 
+use App\Support\ApiPagination;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
@@ -36,7 +37,7 @@ final class FlashSaleMarketplaceService implements FlashSaleMarketplaceInterface
                         ->whereNotNull('starts_at')->where('ends_at', '>', now())->whereColumn('ends_at', '>', 'starts_at')
                         ->whereIn('status', [FlashSaleStatus::DRAFT->value, FlashSaleStatus::ACTIVE->value]);
                 });
-            })->orderByDesc('id')->paginate($perPage)->through(fn (FlashSale $sale) => [
+            })->orderByDesc('id')->paginate(ApiPagination::limit($perPage))->through(fn (FlashSale $sale) => [
                 'id' => (int) $sale->id,
                 'name' => $sale->name,
                 'starts_at' => $sale->starts_at?->toIso8601String(),
@@ -50,7 +51,7 @@ final class FlashSaleMarketplaceService implements FlashSaleMarketplaceInterface
     {
         $this->visibleCampaign($tenantId, $campaignId, $vendorId);
 
-        return $this->repository->proposals($tenantId, $campaignId, $vendorId)->orderByDesc('id')->paginate($perPage);
+        return $this->repository->proposals($tenantId, $campaignId, $vendorId)->orderByDesc('id')->paginate(ApiPagination::limit($perPage));
     }
 
     public function submit(int $tenantId, int $campaignId, int $vendorId, int $actorId, array $terms): FlashSaleProposal

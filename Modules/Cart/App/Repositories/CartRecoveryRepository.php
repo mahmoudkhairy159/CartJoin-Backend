@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Cart\App\Repositories;
 
+use App\Support\ApiPagination;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
@@ -55,7 +56,7 @@ final class CartRecoveryRepository extends CustomBaseRepository
 
     public function listing(int $tenantId, int $perPage): LengthAwarePaginator
     {
-        return CartRecoveryWork::query()->where('tenant_id', $tenantId)->orderByDesc('id')->paginate($perPage);
+        return CartRecoveryWork::query()->where('tenant_id', $tenantId)->orderByDesc('id')->paginate(ApiPagination::limit($perPage));
     }
 
     public function lockStore(int $tenantId): ?object

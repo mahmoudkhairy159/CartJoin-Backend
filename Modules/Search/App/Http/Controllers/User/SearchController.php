@@ -10,6 +10,7 @@ use App\Traits\ApiResponseTrait;
 use Exception;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\Auth;
+use Modules\Currency\App\Support\CatalogCurrency;
 use Modules\Product\App\resources\User\Product\ProductCollection;
 use Modules\Search\App\Contracts\SearchServiceInterface;
 use Modules\Search\App\Http\Requests\User\Search\SearchProductsRequest;
@@ -55,11 +56,13 @@ class SearchController extends Controller
             }
 
             $validated = $request->validated();
+            $currency = CatalogCurrency::resolve($request->integer('currency_id'));
+            $request->attributes->set('catalog_display_currency', $currency);
 
             $paginator = $this->searchService->searchProducts(
                 tenantId: $tenantId,
                 query: (string) $validated['q'],
-                filters: \Modules\Currency\App\Support\CatalogCurrency::resolve($request->integer('currency_id'))->bounds($validated),
+                filters: $currency->bounds($validated),
                 perPage: (int) ($validated['per_page'] ?? 12),
             );
 

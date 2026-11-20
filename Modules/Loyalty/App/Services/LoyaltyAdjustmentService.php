@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Loyalty\App\Services;
 
+use App\Support\ApiPagination;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -38,7 +39,7 @@ final class LoyaltyAdjustmentService implements LoyaltyAdjustmentServiceInterfac
         $p = $this->operations->adjustmentQueryForTenant($tenantId)
             ->when($filters['status'] ?? null, fn ($q, $s) => $q->where('status', (int) $s))
             ->with(['loyaltyAccount.user', 'maker', 'checker'])
-            ->latest()->paginate($perPage);
+            ->latest()->paginate(ApiPagination::limit($perPage));
 
         return [
             'items' => $p->items(),

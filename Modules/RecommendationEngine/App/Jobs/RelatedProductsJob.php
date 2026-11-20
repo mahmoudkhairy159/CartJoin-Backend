@@ -12,6 +12,7 @@ use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Queue\SerializesModels;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use Modules\Core\App\Services\ReferenceDataCache;
 use Modules\RecommendationEngine\App\Enums\ProductRelationType;
 
 /**
@@ -168,6 +169,7 @@ final class RelatedProductsJob implements ShouldQueue
                     DB::table('product_relations')->insert($chunk->all());
                 }
             }
+            app(ReferenceDataCache::class)->invalidate('recommendations', $tenantId);
         });
     }
 }

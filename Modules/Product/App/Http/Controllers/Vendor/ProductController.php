@@ -90,12 +90,12 @@ class ProductController extends BaseController
 
     protected function indexWith(): array
     {
-        return ['translations', 'brand', 'categories'];
+        return ['translations', 'brand.translations', 'categories.translations'];
     }
 
     protected function showWith(): array
     {
-        return ['translations', 'brand', 'categories', 'images', 'variants'];
+        return ['translations', 'brand.translations', 'categories.translations', 'images', 'variants.translations'];
     }
 
     protected function createdMessage(): string

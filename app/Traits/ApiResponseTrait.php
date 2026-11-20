@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Traits;
 
+use App\Support\ApiPagination;
 use Illuminate\Http\JsonResponse;
 
 trait ApiResponseTrait
@@ -18,7 +19,7 @@ trait ApiResponseTrait
      */
     public function successResponse($data, $message = '', $statusCode = 200)
     {
-        $response = ['data' => $data];
+        $response = ['data' => ApiPagination::normalize($data)];
         $response['success'] = true;
         $response['statusCode'] = $statusCode;
         if (! empty($message)) {

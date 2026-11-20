@@ -4,11 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Order\App\Services;
 
-use Modules\Order\App\Jobs\RetryOrderSettlements;
-use Modules\Order\App\Contracts\PaidOrderItemBasisInterface;
-use Modules\Wallet\App\Contracts\WalletCaptureRecoveryInterface;
-use Modules\Wallet\App\Exceptions\WalletException;
-use Modules\Wallet\App\Exceptions\WalletStateConflictException;
+use App\Support\ApiPagination;
 use App\Contracts\Tenancy\TenantContextInterface;
 use Illuminate\Contracts\Container\BindingResolutionException;
 use Illuminate\Contracts\Container\Container;
@@ -36,9 +32,9 @@ use Modules\Order\App\Contracts\FulfillmentPaymentPolicyInterface;
 use Modules\Order\App\Contracts\OrderAmendmentGuardInterface;
 use Modules\Order\App\Contracts\OrderExportServiceInterface;
 use Modules\Order\App\Contracts\OrderServiceInterface;
+use Modules\Order\App\Contracts\PaidOrderItemBasisInterface;
 use Modules\Order\App\Contracts\PhysicalHandoffReadInterface;
 use Modules\Order\App\Enums\OrderStatus;
-use Modules\Order\App\Enums\OrderStatusCode;
 use Modules\Order\App\Enums\PaymentStatus;
 use Modules\Order\App\Enums\ShippingStatus;
 use Modules\Order\App\Events\OrderCancelled;
@@ -48,18 +44,22 @@ use Modules\Order\App\Events\OrderStatusChanged;
 use Modules\Order\App\Exceptions\InvalidOrderStatusTransitionException;
 use Modules\Order\App\Jobs\NotifyOrderSettlementReview;
 use Modules\Order\App\Jobs\RefundCancelledOrders;
-use Modules\Payment\App\Services\FlashSalePaymentState;
+use Modules\Order\App\Jobs\RetryOrderSettlements;
 use Modules\Order\App\Models\Order;
 use Modules\Order\App\Models\OrderNote;
 use Modules\Order\App\Repositories\OrderItemRepository;
 use Modules\Order\App\Repositories\OrderRepository;
+use Modules\Payment\App\Services\FlashSalePaymentState;
 use Modules\Refund\App\Contracts\RefundServiceInterface;
 use Modules\TenantAdmin\App\Models\TenantAdmin;
 use Modules\User\App\Models\User;
 use Modules\VendorAdmin\App\Models\VendorAdmin;
+use Modules\Wallet\App\Contracts\WalletCaptureRecoveryInterface;
 use Modules\Wallet\App\Contracts\WalletCheckoutInterface;
 use Modules\Wallet\App\DTOs\Checkout\WalletCaptureData;
 use Modules\Wallet\App\DTOs\Checkout\WalletOrderReleaseData;
+use Modules\Wallet\App\Exceptions\WalletException;
+use Modules\Wallet\App\Exceptions\WalletStateConflictException;
 
 class OrderService extends BaseService implements OrderServiceInterface
 {
@@ -235,7 +235,6 @@ class OrderService extends BaseService implements OrderServiceInterface
      * for an order the customer already paid for — initiate the automatic
      * refund of the unrefunded remainder (business-rules: cancellation of a
      * paid order triggers an automatic refund).
-     *
      */
     protected function handleCancellation(Order $order, string $reason = ''): void
     {
@@ -372,13 +371,14 @@ class OrderService extends BaseService implements OrderServiceInterface
     // Query Scopes
     // ---------------------------------------------------------------------
 
+    public function listForAdmin(array $filters, ?string $sortBy, string $sortDirection, int $perPage): LengthAwarePaginator
+    {
+        return $this->orderRepository->listForAdmin($filters, $sortBy, $sortDirection, $perPage);
+    }
+
     public function listForTenant(int $tenantId, array $filters = [], int $perPage = 15): LengthAwarePaginator
     {
-        $filters = array_merge($filters, ['tenantId' => $tenantId]);
-
-        return $this->orderRepository
-            ->getAll(filters: $filters, with: ['user', 'vendor', 'items', 'statusHistory'])
-            ->paginate($perPage);
+        return $this->orderRepository->listForTenant($tenantId, $filters, $perPage);
     }
 
     public function findOneForTenant(int $tenantId, int $id): Order
@@ -399,29 +399,11 @@ class OrderService extends BaseService implements OrderServiceInterface
     /**
      * Vendor-scoped list for the `vendor-api` surface.
      *
-     * Same contract as `findOneForVendor()`: the `vendorId` filter scopes
-     * visibility by `orders.vendor_id` (one order = one vendor), and `items`
-     * is still eager-loaded constrained to `order_items.vendor_id = $vendorId`
-     * as defence in depth (REQ-079-009) — a line whose snapshot disagrees
-     * with the order's owner is never shown to the vendor.
-     *
-     * Scoping keys are merged last by the caller so a client-supplied query
-     * string can never widen them.
+     * The repository scopes both the headers and the aggregate lines to the vendor workspace.
      */
     public function listForVendor(int $tenantId, int $vendorId, array $filters = [], int $perPage = 15): LengthAwarePaginator
     {
-        $filters = array_merge($filters, ['tenantId' => $tenantId, 'vendorId' => $vendorId]);
-
-        return $this->orderRepository
-            ->getAll(filters: $filters, with: [
-                'user',
-                // Resolves OrderResource's `currency` embed; a belongsTo, so
-                // one extra query for the whole page, not one per row.
-                'currency',
-                'items' => fn ($query) => $query->where('vendor_id', $vendorId),
-                'statusHistory',
-            ])
-            ->paginate($perPage);
+        return $this->orderRepository->listForVendor($tenantId, $vendorId, $filters, $perPage);
     }
 
     /**
@@ -479,7 +461,7 @@ class OrderService extends BaseService implements OrderServiceInterface
 
         return $this->orderRepository
             ->getAll(filters: $filters, with: ['items', 'addresses', 'statusHistory'])
-            ->paginate($perPage);
+            ->paginate(ApiPagination::limit($perPage));
     }
 
     public function findOneForUser(int $userId, int $tenantId, int $id): Order
@@ -770,6 +752,41 @@ class OrderService extends BaseService implements OrderServiceInterface
 
     public function mayCancel(Order $order, mixed $actor): bool
     {
+        return $this->canRequestCancellation($order, $actor) && ! $this->hasPendingOrderAmendment($order)
+            && ! $this->hasPhysicalObligation($order) && ! $this->hasCarrierBooking($order)
+            && ! $this->hasUnresolvedInvoicePayment($order);
+    }
+
+    public function cancellationFlags(Collection $orders, mixed $actor): array
+    {
+        $flags = $orders->mapWithKeys(static fn (Order $order): array => [$order->id => false])->all();
+        $eligible = $orders->filter(fn (Order $order): bool => $this->canRequestCancellation($order, $actor)
+            && ! $this->hasDispatched($order));
+
+        foreach ($eligible->groupBy('tenant_id') as $tenantId => $tenantOrders) {
+            $tenantId = (int) $tenantId;
+            $orderIds = $tenantOrders->pluck('id')->all();
+            $invoiceIds = $tenantOrders->pluck('invoice_id')->filter()->unique()->values()->all();
+            $blocked = [
+                ...$this->container->make(OrderAmendmentGuardInterface::class)->ordersWithPendingQuantityReduction($tenantId, $orderIds),
+                ...$this->container->make(PhysicalHandoffReadInterface::class)->ordersWithHandoff($tenantId, $orderIds),
+                ...($this->container->bound(CarrierBookingHoldInterface::class)
+                    ? $this->container->make(CarrierBookingHoldInterface::class)->ordersWithBooking($tenantId, $orderIds) : []),
+            ];
+            $blockedOrders = array_fill_keys($blocked, true);
+            $blockedInvoices = array_fill_keys($this->container->make(FlashSalePaymentState::class)
+                ->invoicesBlockingCancellation($tenantId, $invoiceIds), true);
+
+            foreach ($tenantOrders as $order) {
+                $flags[$order->id] = ! isset($blockedOrders[$order->id]) && ! isset($blockedInvoices[$order->invoice_id]);
+            }
+        }
+
+        return $flags;
+    }
+
+    private function canRequestCancellation(Order $order, mixed $actor): bool
+    {
         if ($order->is_gift_card_purchase) {
             return false;
         }
@@ -783,16 +800,8 @@ class OrderService extends BaseService implements OrderServiceInterface
             $actor instanceof User => (int) $actor->id === (int) $order->user_id,
             default => false,
         };
-        if (! $ownsScope) {
-            return false;
-        }
-        if ($order->status === OrderStatus::PROCESSING && ! $actor instanceof TenantAdmin) {
-            return false;
-        }
 
-        return ! $this->hasPendingOrderAmendment($order) && ! $this->hasPhysicalObligation($order)
-            && ! $this->hasCarrierBooking($order) && ! $this->hasUnresolvedFlashPayment($order)
-            && ! $this->hasUnresolvedInvoicePayment($order);
+        return $ownsScope && ($order->status !== OrderStatus::PROCESSING || $actor instanceof TenantAdmin);
     }
 
     private function hasUnresolvedInvoicePayment(Order $order): bool

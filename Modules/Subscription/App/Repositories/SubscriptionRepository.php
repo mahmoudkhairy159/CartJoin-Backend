@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Subscription\App\Repositories;
 
+use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
@@ -31,9 +32,46 @@ final class SubscriptionRepository extends BaseRepository
 
     public function plans(bool $public = false, array $filters = [])
     {
-        return SubscriptionPlan::query()->with('translations')->filter($filters)
+        return $this->orderedPlans()->with('translations')->filter($filters)
             ->when($public, fn (Builder $offers) => $offers->acquirable())
-            ->orderBy('slug')->orderByDesc('version')->get();
+            ->get();
+    }
+
+    public function planPage(bool $acquirable, array $filters, int $page, int $perPage): LengthAwarePaginator
+    {
+        return $this->filteredPlans($filters)->when($acquirable, fn (Builder $plans) => $plans->acquirable())
+            ->with('translations')->paginate($perPage, ['*'], 'page', $page);
+    }
+
+    public function publicPlanCatalog(array $filters, int $page, int $perPage): LengthAwarePaginator
+    {
+        $standardSlugs = array_keys(SubscriptionPlan::STANDARD_PACKAGES);
+        $placeholders = implode(', ', array_fill(0, count($standardSlugs), '?'));
+
+        // The first pricing page contains both cadences for each standard package.
+        return $this->filteredPlans($filters)->acquirable()->reorder()
+            ->orderByRaw("case when slug in ({$placeholders}) then 0 else 1 end", $standardSlugs)
+            ->orderBy('slug')->orderByDesc('version')
+            ->with('translations:subscription_plan_id,locale,name,description')
+            ->paginate($perPage, ['id', 'slug', 'version', 'billing_cycle', 'currency_code', 'price', 'trial_days', 'grace_days',
+                'max_products', 'max_staff', 'max_vendors', 'marketplace_enabled', 'feature_keys', 'feature_catalog_version', 'is_test'], 'page', $page);
+    }
+
+    private function filteredPlans(array $filters): Builder
+    {
+        $query = $this->orderedPlans()->filter(isset($filters['search']) ? ['search' => $filters['search']] : []);
+        foreach (['id', 'slug', 'currency_code', 'marketplace_enabled', 'is_active', 'is_published', 'is_test'] as $column) {
+            if (array_key_exists($column, $filters)) {
+                $query->where($column, $filters[$column]);
+            }
+        }
+
+        return $query;
+    }
+
+    private function orderedPlans(): Builder
+    {
+        return SubscriptionPlan::query()->orderBy('slug')->orderByDesc('version');
     }
 
     public function plan(int $id): SubscriptionPlan
@@ -88,9 +126,9 @@ final class SubscriptionRepository extends BaseRepository
         return TenantSubscription::create($data);
     }
 
-    public function invoices(int $tenantId)
+    public function invoices(int $tenantId, int $perPage = 20)
     {
-        return SubscriptionInvoice::query()->where('tenant_id', $tenantId)->latest('id')->paginate(20);
+        return SubscriptionInvoice::query()->where('tenant_id', $tenantId)->latest('id')->paginate($perPage);
     }
 
     public function invoice(int $tenantId, int $id, bool $lock = false): SubscriptionInvoice

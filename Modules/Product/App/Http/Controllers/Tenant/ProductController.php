@@ -15,9 +15,11 @@ use Modules\BaseModule\App\Http\Controllers\BaseController;
 use Modules\Product\App\Contracts\ProductImportServiceInterface;
 use Modules\Product\App\Contracts\ProductServiceInterface;
 use Modules\Product\App\Http\Requests\Tenant\Product\ExportProductsRequest;
+use Modules\Product\App\Http\Requests\Tenant\Product\ListProductDropdownRequest;
 use Modules\Product\App\Http\Requests\Tenant\Product\StoreProductRequest;
 use Modules\Product\App\Http\Requests\Tenant\Product\UpdateProductRequest;
 use Modules\Product\App\resources\Tenant\Product\ProductCollection;
+use Modules\Product\App\resources\Tenant\Product\ProductPreviewResource;
 use Modules\Product\App\resources\Tenant\Product\ProductResource;
 use Modules\Settings\App\Contracts\FeaturePolicyServiceInterface;
 use Modules\Settings\App\Exceptions\FeatureUnavailableException;
@@ -85,12 +87,12 @@ class ProductController extends BaseController
 
     protected function indexWith(): array
     {
-        return ['translations', 'brand', 'categories'];
+        return ['translations', 'brand.translations', 'categories.translations'];
     }
 
     protected function indexSelected(): array
     {
-        return ['id', 'tenant_id', 'vendor_id', 'brand_id', 'type', 'status', 'sku', 'slug', 'image', 'sort_order', 'is_featured', 'published_at', 'created_at'];
+        return ['id', 'tenant_id', 'vendor_id', 'brand_id', 'type', 'status', 'sku', 'slug', 'image', 'image_variants', 'sort_order', 'is_featured', 'published_at', 'created_at'];
     }
 
     protected function showWith(): array
@@ -99,14 +101,14 @@ class ProductController extends BaseController
 
         return [
             'translations',
-            'brand',
+            'brand.translations',
             'vendor.translations',
             'vendor.tenantVendors' => fn ($query) => $query
                 ->where('tenant_id', $tenantId)
                 ->select('id', 'vendor_id'),
-            'categories',
+            'categories.translations',
             'images',
-            'variants',
+            'variants.translations',
         ];
     }
 
@@ -196,11 +198,23 @@ class ProductController extends BaseController
         }
     }
 
-    public function listDropdown(): JsonResponse
+    public function listDropdown(ListProductDropdownRequest $request): JsonResponse
     {
         try {
+            $productIds = $request->validated('productIds');
+            if ($productIds !== null) {
+                $products = $this->productService->getAll(
+                    filters: ['tenantId' => $this->resolvedTenantId(), 'productIds' => $productIds],
+                    with: ['translations:id,product_id,locale,name,slug'],
+                    selected: ['id', 'slug', 'image'],
+                    perPage: count($productIds),
+                );
+
+                return $this->successResponse(ProductPreviewResource::collection($products->getCollection()));
+            }
+
             $filters = array_merge(
-                request()->only(['search', 'status', 'type']),
+                $request->only(['search', 'status', 'type']),
                 ['tenantId' => $this->resolvedTenantId()],
             );
             $data = $this->productService->getAll(
