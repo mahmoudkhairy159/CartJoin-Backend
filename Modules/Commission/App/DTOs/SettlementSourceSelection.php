@@ -8,5 +8,5 @@ use Illuminate\Database\Query\Builder;
 
 final readonly class SettlementSourceSelection
 {
-    public function __construct(public Builder $postedRefundItems, public Builder $postedManualAdjustments) {}
+    public function __construct(public Builder $postedRefundItems, public Builder $postedAdjustments) {}
 }

@@ -24,6 +24,8 @@ class ReturnShipment extends Model
         'tracking_url',
         'shipped_at',
         'received_at',
+        'attachment_key',
+        'attachment_fingerprint',
     ];
 
     protected $casts = [

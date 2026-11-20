@@ -4,11 +4,8 @@ declare(strict_types=1);
 
 namespace Modules\ShippingProvider\App\Repositories;
 
-use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
-use Modules\Shipping\App\Enums\ShipmentStatus;
 use Modules\Shipping\App\Models\Shipment;
-use Modules\Shipping\App\Models\ShipmentEvent;
 use Modules\ShippingProvider\App\Models\ShippingProvider;
 use Modules\ShippingProvider\App\Models\ShippingWebhookReceipt;
 use Prettus\Repository\Eloquent\BaseRepository;
@@ -60,25 +57,7 @@ final class ShippingWebhookRepository extends BaseRepository
 
     public function record(Shipment $shipment, int $providerId, string $key, string $hash, array $event): ShippingWebhookReceipt
     {
-        $receipt = $this->model->create(['tenant_id' => $shipment->tenant_id, 'shipment_id' => $shipment->id, 'provider_id' => $providerId, 'event_key' => $key, 'payload_hash' => $hash, 'status' => $event['status'], 'occurred_at' => $event['occurred_at']]);
-        ShipmentEvent::create(['tenant_id' => $shipment->tenant_id, 'shipment_id' => $shipment->id, ...$event]);
-        $changes = [];
-        // Retain late exact timestamps even when a more advanced status arrived first.
-        if ($event['status'] === ShipmentStatus::DELIVERED->value && $shipment->delivered_at === null
-            && ($shipment->shipped_at === null || CarbonImmutable::parse($event['occurred_at'], 'UTC')->greaterThanOrEqualTo($shipment->shipped_at))) {
-            $changes['delivered_at'] = $event['occurred_at'];
-        }
-        if ($event['status'] === ShipmentStatus::DISPATCHED->value && $shipment->shipped_at === null
-            && ($shipment->delivered_at === null || CarbonImmutable::parse($event['occurred_at'], 'UTC')->lessThanOrEqualTo($shipment->delivered_at))) {
-            $changes['shipped_at'] = $event['occurred_at'];
-        }
-        if ($event['status'] >= $shipment->status->value) {
-            $changes['status'] = $event['status'];
-        }
-        if ($changes !== []) {
-            $shipment->update($changes);
-        }
-
-        return $receipt;
+        return $this->model->create(['tenant_id' => $shipment->tenant_id, 'shipment_id' => $shipment->id, 'provider_id' => $providerId,
+            'event_key' => $key, 'payload_hash' => $hash, 'status' => $event['status'], 'occurred_at' => $event['occurred_at']]);
     }
 }

@@ -47,6 +47,7 @@ class ReturnRequest extends Model
         'refund_requested_by_id',
         'refund_attempts',
         'refund_next_attempt_at',
+        'reconciled_refund_command_id',
         'approved_by_id',
         'approved_by_type',
         'approved_at',
@@ -56,6 +57,9 @@ class ReturnRequest extends Model
         'received_at',
         'restocked_at',
         'refunded_at',
+        'expires_at',
+        'cancelled_at',
+        'expired_at',
     ];
 
     protected $casts = [
@@ -70,6 +74,9 @@ class ReturnRequest extends Model
         'received_at' => 'datetime',
         'restocked_at' => 'datetime',
         'refunded_at' => 'datetime',
+        'expires_at' => 'datetime',
+        'cancelled_at' => 'datetime',
+        'expired_at' => 'datetime',
     ];
 
     public function modelFilter(): string
@@ -182,6 +189,23 @@ class ReturnRequest extends Model
     public function shipments(): HasMany
     {
         return $this->hasMany(ReturnShipment::class, 'return_request_id');
+    }
+
+    public function receipts(): HasMany
+    {
+        return $this->hasMany(ReturnReceipt::class);
+    }
+
+    public function hasOpenIntake(): bool
+    {
+        return $this->status === ReturnStatus::APPROVED;
+    }
+
+    public function hasFinalReceipt(): bool
+    {
+        return in_array($this->status, [
+            ReturnStatus::RECEIVED, ReturnStatus::RESTOCKED, ReturnStatus::REFUNDED, ReturnStatus::EXCHANGED,
+        ], true);
     }
 
     public function statusHistory(): HasMany

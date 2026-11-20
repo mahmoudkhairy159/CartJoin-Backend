@@ -8,6 +8,7 @@ use DateTimeInterface;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection as EloquentCollection;
+use Illuminate\Support\Facades\DB;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
 use Modules\Payment\App\Reconciliation\ReconciliationKind;
 use Modules\Refund\App\Enums\RefundStatus;
@@ -15,6 +16,28 @@ use Modules\Refund\App\Models\Refund;
 
 class RefundRepository extends CustomBaseRepository
 {
+    public function standaloneRefundLegs(int $tenantId, int $orderId, int $refundId): EloquentCollection
+    {
+        $scope = Refund::query()->where('tenant_id', $tenantId)->where('order_id', $orderId)
+            ->whereHas('command', fn ($query) => $query->where('tenant_id', $tenantId)->where('order_id', $orderId)->whereNull('source_type'));
+        $selected = (clone $scope)->effectiveLegs()->whereKey($refundId)->lockForUpdate()->firstOrFail();
+
+        return $scope->effectiveLegs()->where('refund_command_id', $selected->refund_command_id)
+            ->with('items')->orderBy('id')->lockForUpdate()->get();
+    }
+
+    public function hasUnattributedStandaloneRefund(int $tenantId, int $orderId, array $lineIds): bool
+    {
+        return Refund::query()->where('tenant_id', $tenantId)->where('order_id', $orderId)->effectiveLegs()
+            ->whereIn('status', [RefundStatus::PENDING, RefundStatus::MANUAL_PENDING, RefundStatus::SUCCEEDED])
+            ->whereHas('items', fn ($query) => $query->whereIn('order_item_id', $lineIds))
+            ->where(fn ($query) => $query->whereNull('refund_command_id')->orWhereHas('command', fn ($command) => $command->whereNull('source_type')))
+            ->whereNotExists(fn ($query) => $query->select(DB::raw(1))->from('return_requests')
+                ->where('tenant_id', $tenantId)->where('order_id', $orderId)
+                ->whereColumn('reconciled_refund_command_id', 'refunds.refund_command_id'))
+            ->exists();
+    }
+
     public function model(): string
     {
         return Refund::class;

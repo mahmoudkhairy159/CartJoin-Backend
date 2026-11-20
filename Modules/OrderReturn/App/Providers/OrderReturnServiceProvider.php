@@ -9,6 +9,7 @@ use Illuminate\Console\Scheduling\Schedule;
 use Modules\OrderReturn\App\Contracts\ReturnPolicyServiceInterface;
 use Modules\OrderReturn\App\Contracts\ReturnServiceInterface;
 use Modules\OrderReturn\App\Jobs\ReconcileReturnRefunds;
+use Modules\OrderReturn\App\Jobs\ExpireIdleReturns;
 use Modules\OrderReturn\App\Services\ReturnPolicyService;
 use Modules\OrderReturn\App\Services\ReturnService;
 use Nwidart\Modules\Support\ModuleServiceProvider;
@@ -60,6 +61,8 @@ class OrderReturnServiceProvider extends ModuleServiceProvider
 
         $this->app->booted(fn () => $this->app->make(Schedule::class)
             ->job(new FanOutTenantsJob(ReconcileReturnRefunds::class))->everyFiveMinutes());
+        $this->app->booted(fn () => $this->app->make(Schedule::class)
+            ->job(new FanOutTenantsJob(ExpireIdleReturns::class))->hourly());
     }
 
     /**

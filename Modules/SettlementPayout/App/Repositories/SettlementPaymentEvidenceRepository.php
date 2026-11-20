@@ -68,6 +68,27 @@ final class SettlementPaymentEvidenceRepository
             ->where(fn (Builder $rows) => $rows->whereNull('approved')->orWhere('approved', 1))->cursor();
     }
 
+    public function movementHasConflictingIdentity(SettlementPaymentEvidence $entry): bool
+    {
+        return $this->forTenant((int) $entry->tenant_id)->where('payment_id', $entry->payment_id)
+            ->where('movement_reference', $entry->movement_reference)
+            ->where(fn (Builder $rows) => $rows->where('case_reference', '!=', $entry->case_reference)->orWhere('kind', '!=', $entry->kind->value))
+            ->where(fn (Builder $rows) => $rows->whereNull('approved')->orWhere('approved', 1))->exists();
+    }
+
+    public function sharedMovementGroupsForOrders(int $tenantId, array $orderIds): iterable
+    {
+        foreach (array_chunk($orderIds, 250) as $ids) {
+            $affected = DB::table('orders as o')->join('payments as p', function ($join): void {
+                $join->on('p.tenant_id', '=', 'o.tenant_id')->on('p.currency_id', '=', 'o.currency_id')
+                    ->on(fn ($scope) => $scope->on('p.order_id', '=', 'o.id')->orOn(fn ($invoice) => $invoice->whereNull('p.order_id')->on('p.invoice_id', '=', 'o.invoice_id')));
+            })->where('o.tenant_id', $tenantId)->whereIn('o.id', $ids)->select('p.id');
+            yield from $this->forTenant($tenantId)->whereIn('payment_id', $affected)->whereNotNull('movement_reference')
+                ->where(fn (Builder $rows) => $rows->whereNull('approved')->orWhere('approved', 1))->get()
+                ->groupBy(fn (SettlementPaymentEvidence $entry): string => $entry->payment_id.':'.$entry->movement_reference);
+        }
+    }
+
     public function orderRefunds(int $tenantId, int $orderId): QueryBuilder
     {
         return DB::table('refunds')->where('tenant_id', $tenantId)->where('order_id', $orderId);

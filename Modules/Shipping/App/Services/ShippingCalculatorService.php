@@ -111,42 +111,21 @@ class ShippingCalculatorService implements ShippingCalculatorServiceInterface, S
     {
         $method->loadMissing('rates');
 
-        // free / pickup: zero rate, optionally gated by min_order_amount.
-        if (in_array($method->type, [ShippingMethodType::FREE, ShippingMethodType::PICKUP], true)) {
-            $gate = $method->rates->first();
-            if ($gate && $gate->min_order_amount !== null && bccomp((string) $cartSubtotal, (string) $gate->min_order_amount, 2) < 0) {
-                return null;
-            }
-
-            return new ShippingOption(
-                methodId: $method->id,
-                methodName: $method->name,
-                methodType: $method->type->value,
-                rate: '0.00',
-                estimatedDays: $method->estimated_days,
-                carrier: $method->carrier,
-            );
+        $zeroPrice = in_array($method->type, [ShippingMethodType::FREE, ShippingMethodType::PICKUP], true);
+        $rate = $method->rates->sortBy([['priority', 'desc'], ['min_order_amount', 'asc'], ['id', 'asc']])
+            ->first(fn ($candidate) => $this->rateMatchesContext($candidate, $method->type, $cartSubtotal, $cartWeight));
+        if ($rate === null && (! $zeroPrice || $method->rates->isNotEmpty())) {
+            return null;
         }
 
-        // flat_rate / weight_based: find the first matching rate rule.
-        foreach ($method->rates->sortBy('min_order_amount') as $rate) {
-            if (! $this->rateMatchesContext($rate, $method->type, $cartSubtotal, $cartWeight)) {
-                continue;
-            }
-            // $method->type is the ShippingMethodType enum here (free/pickup
-            // returned earlier); rateMatchesContext compares against the enum.
-
-            return new ShippingOption(
-                methodId: $method->id,
-                methodName: $method->name,
-                methodType: $method->type->value,
-                rate: $rate->is_free ? '0.00' : (string) $rate->rate,
-                estimatedDays: $method->estimated_days,
-                carrier: $method->carrier,
-            );
-        }
-
-        return null;
+        return new ShippingOption(
+            methodId: $method->id,
+            methodName: $method->name,
+            methodType: $method->type->value,
+            rate: $zeroPrice || $rate?->is_free ? '0.00' : (string) $rate->rate,
+            estimatedDays: $method->estimated_days,
+            carrier: $method->carrier,
+        );
     }
 
     // ---------------------------------------------------------------------

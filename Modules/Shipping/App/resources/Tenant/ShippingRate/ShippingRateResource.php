@@ -20,6 +20,7 @@ class ShippingRateResource extends JsonResource
             'max_weight' => $this->max_weight !== null ? (string) $this->max_weight : null,
             'rate' => (string) $this->rate,
             'is_free' => (bool) $this->is_free,
+            'priority' => $this->priority,
             'shipping_method' => $this->whenLoaded('shippingMethod', fn () => [
                 'id' => $this->shippingMethod->id,
                 'name' => $this->shippingMethod->name,

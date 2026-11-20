@@ -215,9 +215,17 @@ class SettlementGenerationTest extends TestCase
         }
         $other = $service->submit($this->tenant->id, 1, array_replace($secondInput, ['amount' => '35.00']));
         $service->review($this->tenant->id, 2, $debit->id, true, 'Verified first order allocation in the bank evidence.');
+        $data = new SettlementGenerationData($this->tenant->id, $this->vendor->id, $this->currency->id, $this->periodForMonth());
+        try {
+            $this->generation->generate($data);
+            $this->fail('A pending allocation must block settlement for the shared payment.');
+        } catch (SettlementSourceBlockedException $hold) {
+            $this->assertSame('unallocated_shared_chargeback', $hold->sourceHold->reason);
+        }
         $service->review($this->tenant->id, 2, $other->id, true, 'Verified second order allocation in the bank evidence.');
         $this->assertSame('-40.00', $debit->fresh()->seller_effect);
         $this->assertSame('-35.00', $other->fresh()->seller_effect);
+        $this->assertSame('105.00', $this->generation->generate($data)->settlement->net_amount);
     }
 
     public function test_mixed_cod_custody_respects_the_frozen_internal_tender(): void
@@ -518,6 +526,8 @@ class SettlementGenerationTest extends TestCase
         self::assertSame('4.00', $lines['commission_reversal']->amount);
         self::assertSame('2026-11-10T18:00:00.000000+00:00', $lines['refund']->metadata['source_effective_at']);
         self::assertSame('2026-11-11 00:00:00', $lines['refund']->getRawOriginal('effective_at'));
+        $posted = app(\Modules\SettlementPayout\App\Repositories\SettlementLineRepository::class)->postedSourceSelection(...$seller);
+        self::assertContains((int) $lines['refund']->source_id, $posted->postedRefundItems->pluck('captured_item.id')->map(intval(...))->all());
 
         $payouts->dispute($seller[0], $second->id, 'Review the refund debit', 1, 'TenantAdmin');
         self::assertSame('54.00', $balances->show(...$seller)['available_to_payout']);

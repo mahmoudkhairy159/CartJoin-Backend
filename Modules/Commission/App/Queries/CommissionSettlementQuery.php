@@ -197,7 +197,7 @@ final class CommissionSettlementQuery implements CommissionSettlementReviewReadI
             $this->replayMissingReversals($tenantId, $vendorId, $currencyId, $refunds, $originals, $to);
         }
         $adjustments = $this->adjustmentRepository->forSettlement($tenantId, $vendorId, $currencyId, $from, $to)
-            ->when($selection !== null, fn ($query) => $query->whereNotIn('commission_adjustments.id', $selection->postedManualAdjustments))->get();
+            ->when($selection !== null, fn ($query) => $query->whereNotIn('commission_adjustments.id', $selection->postedAdjustments))->get();
         $proofs = $this->recognizedAdjustmentProofs($adjustments, $tenantId, $vendorId, $currencyId);
         $sources = [];
         foreach ($commissions as $c) {

@@ -10,6 +10,11 @@ use Modules\Shipping\App\Enums\ShipmentStatus;
 
 class StoreVendorShipmentRequest extends BaseFormRequest
 {
+    public function validationData(): array
+    {
+        return [...parent::validationData(), 'idempotency_key' => $this->header('Idempotency-Key')];
+    }
+
     public function rules(): array
     {
         return [
@@ -18,7 +23,8 @@ class StoreVendorShipmentRequest extends BaseFormRequest
             'carrier' => ['sometimes', 'nullable', 'string', 'max:255'],
             'tracking_number' => ['sometimes', 'nullable', 'string', 'max:255'],
             'tracking_url' => ['sometimes', 'nullable', 'string', 'max:255'],
-            'status' => ['sometimes', 'integer', Rule::in(ShipmentStatus::values())],
+            'status' => ['sometimes', 'integer', Rule::in([ShipmentStatus::PENDING->value])],
+            'idempotency_key' => ['nullable', 'uuid'],
         ];
     }
 }

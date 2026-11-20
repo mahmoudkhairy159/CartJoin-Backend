@@ -56,7 +56,7 @@ class ShipmentController extends BaseController
         // `order` (whole relation — never column-projected) enriches list rows
         // with a readable order number; the embed's currency/items subsections
         // stay guarded by relationLoaded() so the list shape stays lean.
-        return ['tenant', 'shippingMethod', 'vendor', 'order', 'events'];
+        return ['tenant', 'shippingMethod', 'vendor', 'order', 'events', 'deliveryException'];
     }
 
     /**
@@ -75,6 +75,7 @@ class ShipmentController extends BaseController
             'shippingMethod',
             'shippingMethod.shippingZone',
             'events',
+            'deliveryException',
             'order',
             'order.currency',
             'order.user',
@@ -102,6 +103,6 @@ class ShipmentController extends BaseController
      */
     protected function indexFilters(Request $request): array
     {
-        return $request->only(['search', 'status', 'tenantId', 'orderId', 'vendorId', 'dateRange']);
+        return $request->only(['search', 'status', 'tenantId', 'orderId', 'vendorId', 'dateRange', 'attentionOnly']);
     }
 }

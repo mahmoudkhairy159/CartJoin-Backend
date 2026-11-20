@@ -15,6 +15,7 @@ return [
     'reverse-unavailable' => 'A Bosta pickup requires an approved return and a verified original Bosta delivery.',
     'reverse-recovery-conflict' => 'The pickup changed or is no longer eligible for recovery. Reload the return before trying again.',
     'reverse-recovery-unverified' => 'Bosta did not verify this return pickup. The pickup is still held for review.',
+    'reverse-withdraw-blocked' => 'Only pickups that have never been submitted can be withdrawn here.',
     'collection-mismatch' => 'The verified Bosta collection does not match the payment amount. Review the delivery before confirming cash.',
     'withdraw-blocked' => 'This booking has entered carrier submission. Verify the carrier outcome before changing it.',
 ];

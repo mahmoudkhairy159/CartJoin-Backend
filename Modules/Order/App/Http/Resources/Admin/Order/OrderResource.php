@@ -50,6 +50,7 @@ class OrderResource extends JsonResource
             'coupon_code' => $this->coupon_code,
             'tax_total' => $this->tax_total,
             'shipping_total' => $this->shipping_total,
+            'shipping_charges' => $this->shippingCharges(),
             'grand_total' => $this->grand_total,
             'payable_total' => $this->payable_total,
             'gift_card_total' => $this->gift_card_total,

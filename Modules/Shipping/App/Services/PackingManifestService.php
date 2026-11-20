@@ -35,6 +35,7 @@ use Modules\Shipping\App\Enums\ShipmentEvidenceSource;
 use Modules\Shipping\App\Enums\ShipmentStatus;
 use Modules\Shipping\App\Exceptions\PackingManifestConflict;
 use Modules\Shipping\App\Models\ShipmentFulfillmentEvent;
+use Modules\Shipping\App\Models\ShipmentEvent;
 
 final class PackingManifestService implements PackingManifestServiceInterface
 {
@@ -195,6 +196,11 @@ final class PackingManifestService implements PackingManifestServiceInterface
             if (! $data['is_test'] && ((bool) ($existing?->has_test ?? false) || $testBooking)) {
                 throw ValidationException::withMessages(['is_test' => __('shipping::app.fulfillment.errors.test_confirmation')]);
             }
+            $status = ShipmentStatus::from($data['physical_status']);
+            $lifecycle = $this->container->make(ShipmentLifecycleService::class);
+            if (! $lifecycle->acceptsVerified($parcel, $status, $time, $data['is_test'])) {
+                throw ValidationException::withMessages(['physical_status' => __('shipping::app.fulfillment.errors.physical_conflict')]);
+            }
             $receipt = $evidence->record(['tenant_id' => $context->tenantId, 'order_id' => $orderId, 'shipment_id' => $parcel->id,
                 'source' => $source, 'source_reference' => 'store:'.$context->actorId.':manifest:'.$manifest->id.':revision:'.$manifest->revision,
                 'source_key' => $key, 'payload_hash' => $hash, 'status' => $data['physical_status'], 'is_test' => $data['is_test'],
@@ -203,6 +209,14 @@ final class PackingManifestService implements PackingManifestServiceInterface
             $assessment = $physical->forOrder($context->tenantId, $orderId);
             if ($assessment->blockers !== []) {
                 throw ValidationException::withMessages(['physical_status' => __('shipping::app.fulfillment.errors.physical_conflict')]);
+            }
+            ShipmentEvent::create(['tenant_id' => $parcel->tenant_id, 'shipment_id' => $parcel->id,
+                'status' => $status, 'occurred_at' => $time, 'is_verified' => 1, 'is_test' => (int) $data['is_test']]);
+            if (! $data['is_test']) {
+                $lifecycle->applyVerified($parcel, $status, $time);
+                if ($status === ShipmentStatus::DELIVERED) {
+                    $this->container->make(ShipmentDeliveryExceptionService::class)->recordProgress($parcel, $time);
+                }
             }
             $this->container->make(FulfillmentProjectionInterface::class)->request($context->tenantId, $orderId);
 

@@ -14,6 +14,10 @@ return [
         'approved' => 'Return approved.',
         'rejected' => 'Return rejected.',
         'received' => 'Return marked as received.',
+        'partial-received' => 'Receipt recorded. Additional parcels or final inspection are outstanding.',
+        'closed-empty' => 'Return closed because no items were received.',
+        'cancelled' => 'Return cancelled.',
+        'expired' => 'Return expired without a recorded shipment or receipt.',
         'restocked' => 'Qualifying items restocked.',
         'refunded' => 'Refund initiated for this return.',
         'exchanged' => 'Replacement order created.',
@@ -31,6 +35,8 @@ return [
         'restocked' => 'Restocked',
         'refunded' => 'Refunded',
         'exchanged' => 'Exchanged',
+        'cancelled' => 'Cancelled',
+        'expired' => 'Expired',
     ],
 
     'return-item-condition' => [
@@ -61,6 +67,12 @@ return [
         'exchange-unavailable' => 'A like-for-like replacement is unavailable. Check the return, original address and seller stock.',
         'restock-location-unavailable' => 'The original stock location cannot be resolved for this return. Review the inventory history before restocking.',
         'shipment-not-allowed' => 'Return shipping can only be recorded once the return is approved.',
+        'receipt-conflict' => 'This receipt has already been recorded or the request reference was used for different details.',
+        'invalid-receipt-line' => 'Use each return line once and enter a quantity within its outstanding balance.',
+        'receipt-line-missing' => 'Enter a receipt or an explicit zero for each outstanding line before finalizing.',
+        'receipt-parcel-required' => 'Select the parcel for this receipt. Record all outstanding parcels before finalizing.',
+        'partial-receipt-required' => 'Partial receipts require a request reference and a parcel or inspected lines.',
+        'cancel-blocked' => 'This return has a carrier, receipt, or financial obligation that must be resolved before cancellation.',
     ],
 
     'acl' => [
@@ -77,6 +89,7 @@ return [
             'update' => 'Update returns',
             'approve' => 'Approve returns',
             'reject' => 'Reject returns',
+            'cancel' => 'Cancel returns',
             'mark-received' => 'Mark Returns Received',
             'restock' => 'Restock Returns',
             'refund' => 'Refund Returns',

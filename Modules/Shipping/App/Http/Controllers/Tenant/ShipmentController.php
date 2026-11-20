@@ -13,6 +13,7 @@ use Modules\BaseModule\App\Http\Controllers\BaseController;
 use Modules\Shipping\App\Contracts\ShipmentServiceInterface;
 use Modules\Shipping\App\Http\Requests\Tenant\Shipment\AddShipmentEventRequest;
 use Modules\Shipping\App\Http\Requests\Tenant\Shipment\AddTrackingRequest;
+use Modules\Shipping\App\Http\Requests\Tenant\Shipment\DeliveryExceptionCommandRequest;
 use Modules\Shipping\App\Http\Requests\Tenant\Shipment\StoreShipmentRequest;
 use Modules\Shipping\App\Http\Requests\Tenant\Shipment\UpdateShipmentRequest;
 use Modules\Shipping\App\resources\Tenant\Shipment\ShipmentCollection;
@@ -31,7 +32,7 @@ class ShipmentController extends BaseController
         $this->middleware('auth:tenant-api');
         $this->middleware('tenantPermission:shipments.show')->only(['index', 'show']);
         $this->middleware('tenantPermission:shipments.create')->only(['store']);
-        $this->middleware('tenantPermission:shipments.update')->only(['update']);
+        $this->middleware('tenantPermission:shipments.update')->only(['update', 'deliveryException']);
         $this->middleware('tenantPermission:shipments.tracking')->only(['addTracking']);
         $this->middleware('tenantPermission:shipments.events')->only(['addEvent']);
     }
@@ -66,7 +67,7 @@ class ShipmentController extends BaseController
     {
         $data = $this->shipmentService->listForTenant(
             (int) $this->resolvedTenantId(),
-            $request->only(['search', 'status', 'orderId', 'dateRange']),
+            $request->only(['search', 'status', 'orderId', 'dateRange', 'attentionOnly']),
         );
 
         return $this->successResponse(new ShipmentCollection($data));
@@ -124,6 +125,18 @@ class ShipmentController extends BaseController
             return $this->successResponse(new ShipmentEventResource($event), __('shipping::app.tenant.shipments.event-added'), 201);
         } catch (ModelNotFoundException $e) {
             return $this->handleNotFoundException($e);
+        }
+    }
+
+    public function deliveryException(DeliveryExceptionCommandRequest $request, int $shipment): JsonResponse
+    {
+        try {
+            $updated = $this->shipmentService->deliveryExceptionCommand((int) $this->resolvedTenantId(), $shipment,
+                (int) Auth::guard('tenant-api')->id(), $request->validated());
+
+            return $this->successResponse(new ShipmentResource($updated));
+        } catch (ModelNotFoundException $error) {
+            return $this->handleNotFoundException($error);
         }
     }
 

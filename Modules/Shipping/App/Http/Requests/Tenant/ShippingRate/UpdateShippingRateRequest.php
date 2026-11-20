@@ -9,7 +9,7 @@ class UpdateShippingRateRequest extends StoreShippingRateRequest
     public function rules(): array
     {
         $rules = parent::rules();
-        $rules['rate'] = ['sometimes', 'numeric', 'min:0'];
+        $rules['rate'][0] = 'sometimes';
 
         return $rules;
     }

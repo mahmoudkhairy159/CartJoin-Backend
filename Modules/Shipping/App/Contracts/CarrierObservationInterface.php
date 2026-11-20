@@ -9,5 +9,5 @@ use Modules\Shipping\App\Models\ShipmentFulfillmentEvidence;
 
 interface CarrierObservationInterface
 {
-    public function recordCarrier(VerifiedCarrierObservation $observation): ShipmentFulfillmentEvidence;
+    public function recordCarrier(VerifiedCarrierObservation $observation): ?ShipmentFulfillmentEvidence;
 }

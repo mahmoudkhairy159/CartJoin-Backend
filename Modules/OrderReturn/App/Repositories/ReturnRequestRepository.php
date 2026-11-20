@@ -215,7 +215,7 @@ class ReturnRequestRepository extends CustomBaseRepository
     public function returnedQuantityForOrderItem(int $tenantId, int $orderItemId, ?int $excludeReturnId = null): int
     {
         $query = ReturnRequest::where('tenant_id', $tenantId)
-            ->where('status', '!=', ReturnStatus::REJECTED)
+            ->whereNotIn('status', [ReturnStatus::REJECTED, ReturnStatus::CANCELLED, ReturnStatus::EXPIRED])
             ->join('return_items', 'return_items.return_request_id', '=', 'return_requests.id')
             ->where('return_items.order_item_id', $orderItemId);
 
@@ -227,5 +227,23 @@ class ReturnRequestRepository extends CustomBaseRepository
             'COALESCE(SUM(CASE WHEN return_requests.status IN (?, ?) THEN return_items.quantity_requested ELSE return_items.quantity_received END), 0) AS claimed_quantity',
             [ReturnStatus::PENDING->value, ReturnStatus::APPROVED->value],
         )->value('claimed_quantity');
+    }
+
+    public function hasOpenReturnForLines(int $tenantId, int $orderId, array $lineIds): bool
+    {
+        return ReturnRequest::query()->where('tenant_id', $tenantId)->where('order_id', $orderId)
+            ->whereIn('status', [ReturnStatus::PENDING, ReturnStatus::APPROVED, ReturnStatus::RECEIVED, ReturnStatus::RESTOCKED])
+            ->whereHas('items', fn ($query) => $query->whereIn('order_item_id', $lineIds)
+                ->where(function ($quantity): void {
+                    $quantity->where('quantity_received', '>', 0)->orWhereHas('returnRequest', fn ($request) => $request
+                        ->whereIn('status', [ReturnStatus::PENDING, ReturnStatus::APPROVED]));
+                }))
+            ->exists();
+    }
+
+    public function reconciledRefundExists(int $tenantId, int $orderId, int $commandId): bool
+    {
+        return ReturnRequest::query()->where('tenant_id', $tenantId)->where('order_id', $orderId)
+            ->where('reconciled_refund_command_id', $commandId)->exists();
     }
 }

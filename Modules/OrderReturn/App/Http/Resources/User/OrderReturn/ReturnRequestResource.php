@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Modules\OrderReturn\App\Http\Resources\User\OrderReturn;
 
 use Illuminate\Http\Resources\Json\JsonResource;
+use Modules\OrderReturn\App\Contracts\ReturnPickupWorkReadInterface;
 use Modules\OrderReturn\App\Http\Resources\ReplacementOrderResource;
 use Modules\OrderReturn\App\Http\Resources\Tenant\OrderReturn\ReturnShipmentResource;
 
@@ -20,6 +21,11 @@ class ReturnRequestResource extends JsonResource
 {
     public function toArray($request): array
     {
+        $port = ReturnPickupWorkReadInterface::class;
+        $pickup = $this->relationLoaded('shipments') && app()->bound($port)
+            ? app($port)->publicSummary((int) $this->tenant_id, (int) $this->id)
+            : null;
+
         return [
             'id' => $this->id,
             'order_id' => $this->order_id,
@@ -36,6 +42,14 @@ class ReturnRequestResource extends JsonResource
             'rejected_at' => $this->rejected_at,
             'rejection_reason' => $this->rejection_reason,
             'received_at' => $this->received_at,
+            'receipt_complete' => $this->hasFinalReceipt(),
+            'cancelled_at' => $this->cancelled_at,
+            'expired_at' => $this->expired_at,
+            'expires_at' => $this->expires_at,
+            'can_attach_shipment' => $this->when($this->relationLoaded('shipments'), fn () => $this->hasOpenIntake()
+                && ! ($pickup['blocks_manual_attachment'] ?? false)),
+            'pickup' => $this->when($this->relationLoaded('shipments'), fn () => $pickup === null
+                ? null : collect($pickup)->only(['status', 'tracking_number', 'observed_at'])->all()),
             'refunded_at' => $this->refunded_at,
             'items' => $this->whenLoaded('items', fn () => $this->items->map(static fn ($item): array => [
                 'id' => $item->id,

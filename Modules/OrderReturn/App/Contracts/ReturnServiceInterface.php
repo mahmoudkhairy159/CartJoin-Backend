@@ -59,12 +59,18 @@ interface ReturnServiceInterface
 
     public function reject(ReturnRequest $return, object $actor, string $reason): ReturnRequest;
 
+    public function canCancelBeforeReceipt(ReturnRequest $return): bool;
+
+    public function cancel(ReturnRequest $return, object $actor, string $reason): ReturnRequest;
+
+    public function expire(ReturnRequest $return): void;
+
     /**
-     * Record the inspection result and move the return to `received`.
+     * Record received quantity deltas. Finalize only once every parcel and required line is accounted for.
      *
      * @param  list<array{return_item_id:int, quantity_received:int, condition:int, restock?:bool}>  $inspectedLines
      */
-    public function markReceived(ReturnRequest $return, array $inspectedLines, object $actor): ReturnRequest;
+    public function markReceived(ReturnRequest $return, array $inspectedLines, object $actor, ?int $shipmentId = null, ?string $requestId = null, bool $finalize = true): ReturnRequest;
 
     /**
      * Vendor-scoped, advisory-only line inspection (REQ-053-003). Never
@@ -78,7 +84,7 @@ interface ReturnServiceInterface
      * Restock every qualifying line through Inventory (REQ-053-004).
      * Idempotent: already-restocked lines are skipped.
      */
-    public function restock(ReturnRequest $return, object $actor): ReturnRequest;
+    public function restock(ReturnRequest $return, object $actor, array $locations = []): ReturnRequest;
 
     /**
      * Trigger a refund for the inspected quantities (REQ-053-005).
@@ -88,6 +94,10 @@ interface ReturnServiceInterface
      * check. There is no way for a caller to supply one.
      */
     public function issueRefund(ReturnRequest $return, ReturnRefundMethod $method, object $actor): ReturnRequest;
+
+    public function reconcileStandaloneRefund(ReturnRequest $return, int $refundId, TenantAdmin $actor, string $reason): ReturnRequest;
+
+    public function blocksStandaloneRefund(int $tenantId, int $orderId, array $lineIds): bool;
 
     public function reconcileRefund(int $tenantId, int $returnId): ReturnRequest;
 

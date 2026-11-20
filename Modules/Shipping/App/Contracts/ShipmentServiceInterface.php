@@ -25,6 +25,8 @@ interface ShipmentServiceInterface extends BaseServiceInterface
 
     public function addEvent(int $tenantId, int $shipmentId, array $data): ShipmentEvent;
 
+    public function deliveryExceptionCommand(int $tenantId, int $shipmentId, int $actorId, array $data): Shipment;
+
     // ---- Vendor-scoped (dual-scoped tenant_id + vendor_id) ----
     public function listForVendor(int $tenantId, int $vendorId, array $filters = []): LengthAwarePaginator;
 

@@ -6,10 +6,16 @@ namespace Modules\Shipping\App\Repositories;
 
 use Illuminate\Support\Collection;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
+use Modules\Shipping\App\Models\ShippingMethod;
 use Modules\Shipping\App\Models\ShippingRate;
 
 class ShippingRateRepository extends CustomBaseRepository
 {
+    public function lockMethod(int $tenantId, int $methodId): ShippingMethod
+    {
+        return ShippingMethod::query()->where('tenant_id', $tenantId)->whereKey($methodId)->lockForUpdate()->firstOrFail();
+    }
+
     public function model(): string
     {
         return ShippingRate::class;
@@ -28,7 +34,9 @@ class ShippingRateRepository extends CustomBaseRepository
         return $this->model
             ->where('tenant_id', $tenantId)
             ->where('shipping_method_id', $methodId)
+            ->orderByDesc('priority')
             ->orderBy('min_order_amount')
+            ->orderBy('id')
             ->get();
     }
 

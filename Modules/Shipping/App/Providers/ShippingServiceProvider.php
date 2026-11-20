@@ -16,6 +16,7 @@ use Modules\Cart\App\Contracts\ShippingEstimatorInterface;
 use Modules\Order\App\Contracts\OrderAddressShippingEligibilityInterface;
 use Modules\Order\App\Contracts\OrderAmendmentShippingReadInterface;
 use Modules\Order\App\Contracts\PhysicalHandoffReadInterface;
+use Modules\Shipping\App\Contracts\CarrierDeliveryExceptionInterface;
 use Modules\Shipping\App\Contracts\CarrierObservationInterface;
 use Modules\Shipping\App\Contracts\DeliveredOrderLinesInterface;
 use Modules\Shipping\App\Contracts\FulfillmentAssessmentRepositoryInterface;
@@ -46,6 +47,7 @@ use Modules\Shipping\App\Services\FulfillmentProjectionService;
 use Modules\Shipping\App\Services\HistoricalDispatchReadService;
 use Modules\Shipping\App\Services\OrderAmendmentShippingReadService;
 use Modules\Shipping\App\Services\PackingManifestService;
+use Modules\Shipping\App\Services\ShipmentDeliveryExceptionService;
 use Modules\Shipping\App\Services\ShipmentEvidenceService;
 use Modules\Shipping\App\Services\ShipmentService;
 use Modules\Shipping\App\Services\ShippingCalculatorService;
@@ -107,6 +109,7 @@ class ShippingServiceProvider extends ServiceProvider
             FulfillmentEvidenceEvaluator::class);
         $this->app->bind(ShipmentEvidenceRepositoryInterface::class, ShipmentEvidenceRepository::class);
         $this->app->bind(CarrierObservationInterface::class, ShipmentEvidenceService::class);
+        $this->app->bind(CarrierDeliveryExceptionInterface::class, ShipmentDeliveryExceptionService::class);
         $this->app->bind(PackingManifestRepositoryInterface::class,
             PackingManifestRepository::class);
         $this->app->bind(PackingManifestServiceInterface::class,

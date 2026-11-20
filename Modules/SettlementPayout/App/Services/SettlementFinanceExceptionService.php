@@ -112,11 +112,19 @@ final readonly class SettlementFinanceExceptionService implements SettlementFina
                 SettlementExceptionReason::UNPROVEN_COD_CUSTODY, SettlementExceptionReason::UNPROVEN_COD_REFUND_PAYER,
                 SettlementExceptionReason::OVERLAPPING_CHARGEBACK_REFUND => $this->paymentEvidenceClears($case),
                 SettlementExceptionReason::COD_REFUND_ALLOCATION_MISMATCH => $this->paymentEvidence->wasPosted((int) $case->tenant_id, (int) $case->source_id),
+                SettlementExceptionReason::UNALLOCATED_SHARED_CHARGEBACK => $this->sharedChargebackClears($case),
                 default => $this->refundLineIsProven($case),
             };
         } catch (RefundSettlementEvidenceException|SettlementPaymentEvidenceHold) {
             return false;
         }
+    }
+
+    private function sharedChargebackClears(SettlementFinanceException $case): bool
+    {
+        $this->paymentEvidence->assertSharedMovementCoverage((int) $case->tenant_id, [(int) $case->order_id]);
+
+        return true;
     }
 
     private function paymentEvidenceClears(SettlementFinanceException $case): bool

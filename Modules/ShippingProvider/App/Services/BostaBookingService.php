@@ -17,10 +17,12 @@ use Modules\Order\App\Contracts\OrderAmendmentGuardInterface;
 use Modules\Order\App\Contracts\PhysicalHandoffReadInterface;
 use Modules\Order\App\Enums\OrderStatus;
 use Modules\Order\App\Enums\PaymentStatus;
+use Modules\Shipping\App\Contracts\CarrierDeliveryExceptionInterface;
 use Modules\Shipping\App\Contracts\CarrierObservationInterface;
 use Modules\Shipping\App\Contracts\PackingManifestRepositoryInterface;
 use Modules\Shipping\App\DTOs\VerifiedCarrierObservation;
 use Modules\Shipping\App\Enums\PackingManifestState;
+use Modules\Shipping\App\Enums\ShipmentDeliveryExceptionState;
 use Modules\Shipping\App\Enums\ShipmentStatus;
 use Modules\Shipping\App\Models\Shipment;
 use Modules\ShippingProvider\App\Carriers\BostaTransportPolicy;
@@ -49,6 +51,7 @@ final readonly class BostaBookingService implements BostaBookingServiceInterface
         private PhysicalHandoffReadInterface $handoffs,
         private ShippingWebhookRepository $receipts,
         private CarrierObservationInterface $observations,
+        private CarrierDeliveryExceptionInterface $exceptions,
         private BostaTransportInterface $client,
         private BostaTransportPolicy $transport,
         private TenantContextInterface $context,
@@ -265,14 +268,22 @@ final readonly class BostaBookingService implements BostaBookingServiceInterface
                 abort_unless(hash_equals($credentials['webhook_secret'], $secret) && hash_equals($credentials['api_key'], $apiKey), 401);
                 $stored = $this->bookings->storeObservation($work, $eventKey, [
                     'carrier_state' => $state, 'corroborated' => (int) $corroborated, 'exception_code' => $payload['exceptionCode'] ?? null,
-                    'cod_collected' => $collected, 'cod_reported' => $reported, 'occurred_at' => $eventAt->format('Y-m-d H:i:s.v'),
+                    'cod_collected' => null, 'cod_reported' => $reported, 'occurred_at' => $eventAt->format('Y-m-d H:i:s.v'),
                 ]);
                 if ($corroborated && $state === 48
                     && $shipment->status->value < ShipmentStatus::DISPATCHED->value
                     && ! $this->handoffs->hasForOrder($tenantId, (int) $shipment->order_id)) {
                     $work->update(['status' => BostaBookingStatus::CLOSED]);
                 }
-                if (! $stored || $status === null || $work->status === BostaBookingStatus::CLOSED) {
+                if (! $stored) {
+                    return;
+                }
+                if (! $work->is_test && $corroborated && ($exception = $this->deliveryException($state)) !== null && $status === null) {
+                    $this->exceptions->recordCarrier($shipment, $eventKey, $exception, $eventAt, $state,
+                        isset($payload['exceptionCode']) ? (int) $payload['exceptionCode'] : null,
+                        isset($payload['numberOfAttempts']) ? (int) $payload['numberOfAttempts'] : null);
+                }
+                if ($status === null || $work->status === BostaBookingStatus::CLOSED) {
                     return;
                 }
                 $hash = hash('sha256', json_encode([$state, $eventKey, $collected], JSON_THROW_ON_ERROR));
@@ -280,13 +291,36 @@ final readonly class BostaBookingService implements BostaBookingServiceInterface
                     'status' => $status->value, 'occurred_at' => $eventAt->toDateTimeString(),
                     'description' => null, 'location' => null,
                 ]);
-                $this->observations->recordCarrier(new VerifiedCarrierObservation(
+                $evidence = $this->observations->recordCarrier(new VerifiedCarrierObservation(
                     tenantId: $tenantId, shipmentId: $shipmentId, providerId: (int) $work->provider_id,
                     receiptId: (int) $receipt->id, eventKey: $eventKey, payloadHash: $hash,
                     status: $status, occurredAt: $eventAt, isTest: $work->is_test,
                 ));
+                if ($evidence && $collected !== null) {
+                    $this->bookings->recordVerifiedCollection($work, $eventKey, $collected);
+                }
+                if ($evidence && ! $work->is_test && $status === ShipmentStatus::RETURNED) {
+                    $this->exceptions->recordCarrier($shipment, $eventKey, ShipmentDeliveryExceptionState::RETURNED_TO_SENDER,
+                        $eventAt, $state, isset($payload['exceptionCode']) ? (int) $payload['exceptionCode'] : null,
+                        isset($payload['numberOfAttempts']) ? (int) $payload['numberOfAttempts'] : null);
+                }
             }, 3);
         });
+    }
+
+    private function deliveryException(int $state): ?ShipmentDeliveryExceptionState
+    {
+        return match ($state) {
+            47 => ShipmentDeliveryExceptionState::ATTEMPT_FAILED,
+            48 => ShipmentDeliveryExceptionState::TERMINATED,
+            49 => ShipmentDeliveryExceptionState::CANCELLED,
+            100 => ShipmentDeliveryExceptionState::LOST,
+            101 => ShipmentDeliveryExceptionState::DAMAGED,
+            102 => ShipmentDeliveryExceptionState::INVESTIGATING,
+            103 => ShipmentDeliveryExceptionState::ACTION_REQUIRED,
+            105 => ShipmentDeliveryExceptionState::ON_HOLD,
+            default => null,
+        };
     }
 
     private function terms(Shipment $shipment): array

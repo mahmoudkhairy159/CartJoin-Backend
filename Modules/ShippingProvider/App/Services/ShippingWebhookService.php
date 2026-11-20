@@ -87,6 +87,7 @@ final class ShippingWebhookService implements ShippingWebhookServiceInterface
                 receiptId: (int) $receipt->id, eventKey: $key, payloadHash: $hash,
                 status: ShipmentStatus::from($event['status']), occurredAt: CarbonImmutable::parse($event['occurred_at'], 'UTC'),
                 isTest: $provider->code === 'test',
+                description: $event['description'], location: $event['location'],
             ));
 
             return $this->result(202, 'webhook.accepted');

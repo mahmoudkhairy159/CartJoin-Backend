@@ -16,10 +16,13 @@ use Modules\OrderReturn\App\Contracts\ReturnPolicyServiceInterface;
 use Modules\OrderReturn\App\Contracts\ReturnServiceInterface;
 use Modules\OrderReturn\App\Enums\ReturnRefundMethod;
 use Modules\OrderReturn\App\Http\Requests\Tenant\OrderReturn\ApproveReturnRequest;
+use Modules\OrderReturn\App\Http\Requests\Tenant\OrderReturn\CancelReturnRequest;
 use Modules\OrderReturn\App\Http\Requests\Tenant\OrderReturn\ExchangeReturnRequest;
 use Modules\OrderReturn\App\Http\Requests\Tenant\OrderReturn\MarkReceivedRequest;
+use Modules\OrderReturn\App\Http\Requests\Tenant\OrderReturn\ReconcileReturnRefundRequest;
 use Modules\OrderReturn\App\Http\Requests\Tenant\OrderReturn\RefundReturnRequest;
 use Modules\OrderReturn\App\Http\Requests\Tenant\OrderReturn\RejectReturnRequest;
+use Modules\OrderReturn\App\Http\Requests\Tenant\OrderReturn\RestockReturnRequest;
 use Modules\OrderReturn\App\Http\Requests\Tenant\OrderReturn\UpdateReturnRequest;
 use Modules\OrderReturn\App\Http\Resources\Tenant\OrderReturn\ReturnRequestCollection;
 use Modules\OrderReturn\App\Http\Resources\Tenant\OrderReturn\ReturnRequestResource;
@@ -50,9 +53,11 @@ class OrderReturnController extends Controller
         $this->middleware('tenantPermission:returns.update')->only(['update']);
         $this->middleware('tenantPermission:returns.approve')->only(['approve']);
         $this->middleware('tenantPermission:returns.reject')->only(['reject']);
+        $this->middleware('tenantPermission:returns.cancel')->only(['cancel']);
         $this->middleware('tenantPermission:returns.mark_received')->only(['markReceived']);
         $this->middleware('tenantPermission:returns.restock')->only(['restock']);
-        $this->middleware('tenantPermission:returns.refund')->only(['refund']);
+        $this->middleware('tenantPermission:returns.refund')->only(['refund', 'reconcileRefund']);
+        $this->middleware('tenantPermission:refunds.show')->only(['reconcileRefund']);
         $this->middleware('tenantPermission:returns.exchange')->only(['exchange']);
         $this->middleware('tenantPermission:return_policy.manage')->only(['policy']);
     }
@@ -154,16 +159,36 @@ class OrderReturnController extends Controller
     public function markReceived(MarkReceivedRequest $request, int $return): JsonResponse
     {
         $found = $this->findOr404($return);
+        $data = $request->validated();
 
         $received = $this->returnService->markReceived(
             $found,
-            $request->input('items'),
+            $data['items'],
             Auth::guard('tenant-api')->user(),
+            isset($data['shipment_id']) ? (int) $data['shipment_id'] : null,
+            $data['request_id'] ?? null,
+            $request->boolean('finalize', true),
         );
 
         return $this->successResponse(
             new ReturnRequestResource($received->load(['items.orderItem', 'shipments', 'statusHistory'])),
-            __('orderreturn::app.returns.received'),
+            __($received->hasOpenIntake() ? 'orderreturn::app.returns.partial-received' : (
+                $received->hasFinalReceipt() ? 'orderreturn::app.returns.received' : 'orderreturn::app.returns.closed-empty'
+            )),
+        );
+    }
+
+    public function cancel(CancelReturnRequest $request, int $return): JsonResponse
+    {
+        $cancelled = $this->returnService->cancel(
+            $this->findOr404($return),
+            Auth::guard('tenant-api')->user(),
+            $request->validated('reason'),
+        );
+
+        return $this->successResponse(
+            new ReturnRequestResource($cancelled->load(['items.orderItem', 'shipments', 'statusHistory'])),
+            __('orderreturn::app.returns.cancelled'),
         );
     }
 
@@ -172,11 +197,11 @@ class OrderReturnController extends Controller
      * credited are skipped, and a repeat call on an already-restocked return
      * is a no-op rather than an invalid transition.
      */
-    public function restock(int $return): JsonResponse
+    public function restock(RestockReturnRequest $request, int $return): JsonResponse
     {
         $found = $this->findOr404($return);
 
-        $restocked = $this->returnService->restock($found, Auth::guard('tenant-api')->user());
+        $restocked = $this->returnService->restock($found, Auth::guard('tenant-api')->user(), $request->validated('locations', []));
 
         return $this->successResponse(
             new ReturnRequestResource($restocked->load(['items.orderItem', 'shipments', 'statusHistory'])),
@@ -213,6 +238,19 @@ class OrderReturnController extends Controller
             new ReturnRequestResource($refunded->load(['items.orderItem', 'shipments', 'statusHistory'])),
             __('orderreturn::app.returns.refunded'),
         );
+    }
+
+    public function reconcileRefund(ReconcileReturnRefundRequest $request, int $return): JsonResponse
+    {
+        $data = $request->validated();
+        $updated = $this->returnService->reconcileStandaloneRefund(
+            $this->findOr404($return),
+            (int) $data['refund_id'],
+            Auth::guard('tenant-api')->user(),
+            $data['reason'],
+        );
+
+        return $this->successResponse(new ReturnRequestResource($updated->load(['items.orderItem', 'shipments', 'statusHistory'])));
     }
 
     public function exchange(ExchangeReturnRequest $request, int $return): JsonResponse

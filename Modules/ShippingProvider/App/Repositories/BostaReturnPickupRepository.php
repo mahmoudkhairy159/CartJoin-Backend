@@ -31,6 +31,22 @@ final class BostaReturnPickupRepository extends CustomBaseRepository implements 
             ->when($lock, fn ($query) => $query->lockForUpdate())->first();
     }
 
+    public function publicSummary(int $tenantId, int $returnId): ?array
+    {
+        $pickup = $this->forReturn($tenantId, $returnId);
+        if ($pickup === null) {
+            return null;
+        }
+        $observation = $this->latestObservation($pickup);
+
+        return [
+            'status' => $pickup->status->wireName(),
+            'tracking_number' => $pickup->status === BostaBookingStatus::BOOKED ? $pickup->tracking_number : null,
+            'observed_at' => $observation?->occurred_at,
+            'blocks_manual_attachment' => $pickup->hasUnresolvedPickup(),
+        ];
+    }
+
     public function byReference(string $reference): BostaReturnPickup
     {
         return BostaReturnPickup::where('reference', $reference)->firstOrFail();

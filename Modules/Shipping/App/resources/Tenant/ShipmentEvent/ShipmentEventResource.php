@@ -16,6 +16,8 @@ class ShipmentEventResource extends JsonResource
             'tenant_id' => $this->tenant_id,
             'status' => $this->status?->value,
             'status_label' => $this->status?->label(),
+            'is_verified' => (bool) $this->is_verified,
+            'is_test' => (bool) $this->is_test,
             'description' => $this->description,
             'location' => $this->location,
             'occurred_at' => $this->occurred_at,

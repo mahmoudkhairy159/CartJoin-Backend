@@ -26,6 +26,7 @@ final class BostaWebhookController
             'timeStamp' => ['required', 'integer', 'between:946684800000,4102444800000'],
             'type' => ['required', 'in:SEND,RTO,CUSTOMER_RETURN_PICKUP'],
             'exceptionCode' => ['sometimes', 'nullable', 'integer', 'between:0,65535'],
+            'numberOfAttempts' => ['sometimes', 'nullable', 'integer', 'between:0,65535'],
             'cod' => ['sometimes', 'nullable', 'regex:/^\d{1,5}(\.\d{1,2})?$/D'],
         ]);
         abort_if($payload['type'] === 'RTO' && ! in_array((int) $payload['state'], [41, 46, 47, 48, 49, 100, 101, 102, 103, 104, 105], true), 422);

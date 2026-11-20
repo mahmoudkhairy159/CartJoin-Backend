@@ -25,6 +25,11 @@ final readonly class BostaReturnPickupController
         return $this->successResponse($this->pickups->queue(auth('tenant-api')->user(), $return), statusCode: 202);
     }
 
+    public function withdraw(int $return): JsonResponse
+    {
+        return $this->successResponse($this->pickups->withdraw(auth('tenant-api')->user(), $return));
+    }
+
     public function recover(RecoverBostaReturnPickupRequest $request, int $return): JsonResponse
     {
         return $this->successResponse($this->pickups->recover(

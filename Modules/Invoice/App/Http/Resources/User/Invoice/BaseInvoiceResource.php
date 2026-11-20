@@ -45,6 +45,7 @@ class BaseInvoiceResource extends JsonResource
                 'subtotal' => (string) $order->subtotal,
                 'tax_total' => (string) $order->tax_total,
                 'shipping_total' => (string) $order->shipping_total,
+                'shipping_charges' => $order->shippingCharges(),
                 'grand_total' => (string) $order->grand_total,
                 ...($order->relationLoaded('addresses') ? ['shipping_address' => app(EffectiveShippingAddressInterface::class)
                     ->forOrder((int) $order->tenant_id, (int) $order->id)] : []),

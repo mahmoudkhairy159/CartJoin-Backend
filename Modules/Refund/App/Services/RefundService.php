@@ -86,6 +86,11 @@ class RefundService implements RefundServiceInterface
      */
     public function refundableBalanceForLines(Order $order, array $lines, bool $lockForUpdate = false): array
     {
+        return $this->lineBalances($order, $lines, $lockForUpdate);
+    }
+
+    private function lineBalances(Order $order, array $lines, bool $lockForUpdate, ?int $excludingCommandId = null): array
+    {
         $lines = $this->mergeDuplicateLines($lines);
         $paidBasis = $this->container->make(PaidOrderItemBasisInterface::class)
             ->forOrder((int) $order->tenant_id, (int) $order->id);
@@ -104,7 +109,9 @@ class RefundService implements RefundServiceInterface
         $orderItems = $query->get()->keyBy('id');
         $reservedLines = RefundItem::query()->whereIn('order_item_id', $orderItemIds)
             ->whereHas('refund', fn (Builder $refund) => $refund->where('tenant_id', $order->tenant_id)
-                ->where('order_id', $order->id)->whereIn('status', self::reservingStatuses()))
+                ->where('order_id', $order->id)->whereIn('status', self::reservingStatuses())
+                ->when($excludingCommandId !== null, fn ($query) => $query->where(fn ($scope) => $scope
+                    ->whereNull('refund_command_id')->orWhere('refund_command_id', '!=', $excludingCommandId))))
             ->selectRaw('order_item_id, SUM(amount + tax_amount) AS gross, SUM(tax_amount) AS tax, SUM(quantity) AS qty')
             ->groupBy('order_item_id')->get()->keyBy('order_item_id');
 
@@ -127,7 +134,7 @@ class RefundService implements RefundServiceInterface
             $itemBasis = $paidItems->get((int) $orderItem->id) ?? throw new InvalidRefundLineException;
             $paidGross = $itemBasis->paidGross;
             $reserved = $reservedLines->get($orderItem->id);
-            $priorGross = (string) ($reserved?->gross ?? $orderItem->refunded_amount ?? '0.00');
+            $priorGross = (string) ($reserved?->gross ?? ($excludingCommandId === null ? $orderItem->refunded_amount : '0.00') ?? '0.00');
             $priorTax = (string) ($reserved?->tax ?? '0.00');
             $monetaryOnly = array_key_exists('quantity', $line) && (int) $line['quantity'] === 0;
             $balance = bcsub($paidGross, $priorGross, 2);
@@ -137,7 +144,7 @@ class RefundService implements RefundServiceInterface
             }
 
             $lineQuantity = (int) $orderItem->quantity;
-            $remainingQty = $lineQuantity - (int) ($reserved?->qty ?? $orderItem->refunded_qty);
+            $remainingQty = $lineQuantity - (int) ($reserved?->qty ?? ($excludingCommandId === null ? $orderItem->refunded_qty : 0));
 
             // The line still owes money but every unit is already accounted
             // for — nothing further can be released against it.
@@ -196,6 +203,56 @@ class RefundService implements RefundServiceInterface
     private static function reservingStatuses(): array
     {
         return [RefundStatus::PENDING->value, RefundStatus::MANUAL_PENDING->value, RefundStatus::SUCCEEDED->value];
+    }
+
+    public function verifyStandaloneReturnCredit(Order $order, int $refundId, array $lines): array
+    {
+        $legs = $this->refundRepository->standaloneRefundLegs((int) $order->tenant_id, (int) $order->id, $refundId);
+        $first = $legs->first();
+        $invalid = fn () => new InvalidRefundTransitionException(__('orderreturn::operations.refund-credit-mismatch'));
+        if (! $first || $lines === []) {
+            throw $invalid();
+        }
+
+        $credited = [];
+        foreach ($legs as $leg) {
+            if ($leg->status !== RefundStatus::SUCCEEDED || $leg->destination !== $first->destination
+                || (int) $leg->currency_id !== (int) $order->currency_id || bccomp((string) $leg->shipping_amount, '0.00', 2) !== 0) {
+                throw $invalid();
+            }
+
+            $legTotal = '0.00';
+            foreach ($leg->items as $item) {
+                $id = (int) $item->order_item_id;
+                $gross = bcadd($item->amount, $item->tax_amount, 2);
+                $legTotal = bcadd($legTotal, $gross, 2);
+                $credited[$id] = [
+                    'quantity' => ($credited[$id]['quantity'] ?? 0) + $item->quantity,
+                    'gross' => bcadd($credited[$id]['gross'] ?? '0.00', $gross, 2),
+                ];
+            }
+            if (bccomp($legTotal, $leg->amount, 2) !== 0) {
+                throw $invalid();
+            }
+        }
+
+        $balances = $this->lineBalances($order, $lines, true, (int) $first->refund_command_id)['lines'];
+        if (count($balances) !== count($lines) || count($credited) !== count($lines)) {
+            throw $invalid();
+        }
+
+        $received = array_column($lines, 'quantity', 'order_item_id');
+        foreach ($balances as $balance) {
+            $id = (int) $balance['order_item']->id;
+            $credit = $credited[$id] ?? null;
+            if ($credit === null || $credit['quantity'] !== $balance['quantity']
+                || $credit['quantity'] !== $received[$id]
+                || bccomp($credit['gross'], $balance['balance'], 2) !== 0) {
+                throw $invalid();
+            }
+        }
+
+        return ['command_id' => (int) $first->refund_command_id, 'destination' => $first->destination];
     }
 
     private function refundableShipping(Order $order): string
@@ -1039,6 +1096,13 @@ class RefundService implements RefundServiceInterface
                     : $guard->hasPendingQuantityReduction((int) $order->tenant_id, (int) $order->id);
                 if ($blocked) {
                     throw new InvalidRefundTransitionException(__('order::amendments.not-editable'));
+                }
+                $tenantId = (int) $order->tenant_id;
+                $orderId = (int) $order->id;
+                $lineIds = array_column($lines, 'order_item_id');
+                if (($sourceType === null && $this->container->make(ReturnServiceInterface::class)->blocksStandaloneRefund($tenantId, $orderId, $lineIds))
+                    || ($sourceType === 'return' && $this->refundRepository->hasUnattributedStandaloneRefund($tenantId, $orderId, $lineIds))) {
+                    throw new InvalidRefundTransitionException(__('orderreturn::operations.refund-source-conflict'));
                 }
                 $command = RefundCommand::create([
                     'tenant_id' => (int) $order->tenant_id,

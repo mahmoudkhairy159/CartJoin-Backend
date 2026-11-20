@@ -15,6 +15,11 @@ use Modules\BaseModule\App\Http\Requests\BaseFormRequest;
  */
 class StoreReturnShipmentRequest extends BaseFormRequest
 {
+    public function validationData(): array
+    {
+        return [...parent::validationData(), 'idempotency_key' => $this->header('Idempotency-Key')];
+    }
+
     public function rules(): array
     {
         return [
@@ -22,6 +27,7 @@ class StoreReturnShipmentRequest extends BaseFormRequest
             'tracking_number' => ['required', 'string', 'max:255'],
             'tracking_url' => ['nullable', 'url', 'max:2048'],
             'shipped_at' => ['nullable', 'date'],
+            'idempotency_key' => ['nullable', 'uuid'],
         ];
     }
 }

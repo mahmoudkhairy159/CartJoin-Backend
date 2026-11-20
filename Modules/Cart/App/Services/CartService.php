@@ -796,6 +796,11 @@ class CartService extends BaseService implements CartContextInterface, CartServi
             $methods = $this->resolveShipping()->estimate($cart, $address);
             foreach ($methods as &$method) {
                 $method['quote'] = $this->quotes->quote($cart, $prices, (string) $method['cost'])->toArray();
+                $method['shipping_charges'] = [
+                    'buyer_shipping_quote_total' => $method['cost'],
+                    'checkout_shipping_total' => $method['quote']['shipping_total'],
+                    'shipping_discount_total' => bcsub((string) $method['cost'], (string) $method['quote']['shipping_total'], 2),
+                ];
             }
             unset($method);
 

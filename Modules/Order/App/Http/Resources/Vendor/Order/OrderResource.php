@@ -65,6 +65,7 @@ class OrderResource extends JsonResource
             'coupon_shipping_discount' => $this->coupon_shipping_discount,
             'tax_total' => $this->tax_total,
             'shipping_total' => $this->shipping_total,
+            'shipping_charges' => $this->shippingCharges(),
             'grand_total' => $this->grand_total,
             // Order-level tender + refund figures (plain `orders` columns) —
             // they describe how the customer settled the invoice, mirroring

@@ -29,6 +29,7 @@ class ShippingRate extends Model
         'max_weight',
         'rate',
         'is_free',
+        'priority',
     ];
 
     protected $casts = [
@@ -37,6 +38,7 @@ class ShippingRate extends Model
         'min_weight' => 'decimal:3',
         'max_weight' => 'decimal:3',
         'rate' => 'decimal:2',
+        'priority' => 'integer',
     ];
 
     public function modelFilter(): string

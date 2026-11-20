@@ -64,5 +64,6 @@ Route::prefix('v1')->name('tenant-api.')->middleware('auth:tenant-api')->group(f
             Route::put('/{shipment}', 'update')->name('update')->whereNumber('shipment');
             Route::post('/{shipment}/tracking', 'addTracking')->name('tracking')->whereNumber('shipment');
             Route::post('/{shipment}/events', 'addEvent')->name('events')->whereNumber('shipment');
+            Route::post('/{shipment}/delivery-exceptions', 'deliveryException')->name('delivery-exceptions')->whereNumber('shipment');
         });
 });

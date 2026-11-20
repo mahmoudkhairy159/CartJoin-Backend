@@ -203,6 +203,7 @@ final readonly class SettlementPaymentEvidenceService implements SettlementPayme
     {
         $this->require($entry->movement_reference !== null && $entry->movement_amount !== null
             && SettlementMath::cmp($entry->movement_amount, (string) $payment->amount) <= 0, 'invalid-payment');
+        $this->require(! $this->evidence->movementHasConflictingIdentity($entry), 'reference-conflict');
         $allocated = $entry->amount;
         foreach ($this->evidence->movementAllocations($entry) as $other) {
             $this->require($other->movement_reference === $entry->movement_reference && $other->movement_amount === $entry->movement_amount
@@ -211,6 +212,9 @@ final readonly class SettlementPaymentEvidenceService implements SettlementPayme
             $allocated = SettlementMath::add($allocated, $other->amount);
         }
         $this->require(SettlementMath::cmp($allocated, $entry->movement_amount) <= 0, 'amount-conflict');
+        if ($entry->exists) {
+            $this->require(SettlementMath::cmp($allocated, $entry->movement_amount) === 0, 'amount-conflict');
+        }
     }
 
     private function codRefundEffect(SettlementPaymentEvidence $row): string
@@ -297,6 +301,22 @@ final readonly class SettlementPaymentEvidenceService implements SettlementPayme
             }
             if (SettlementMath::isNegative($exposure)) {
                 throw new SettlementPaymentEvidenceHold('overlapping_chargeback_refund', (int) $example->id, (int) $orderId);
+            }
+        }
+    }
+
+    public function assertSharedMovementCoverage(int $tenantId, array $orderIds): void
+    {
+        foreach ($this->evidence->sharedMovementGroupsForOrders($tenantId, $orderIds) as $group) {
+            $entry = $group->first();
+            $approved = '0.00';
+            foreach ($group as $allocation) {
+                if ($allocation->approved) {
+                    $approved = SettlementMath::add($approved, $allocation->amount);
+                }
+            }
+            if (SettlementMath::cmp($approved, $entry->movement_amount) !== 0) {
+                throw new SettlementPaymentEvidenceHold('unallocated_shared_chargeback', (int) $entry->id, (int) $entry->order_id);
             }
         }
     }

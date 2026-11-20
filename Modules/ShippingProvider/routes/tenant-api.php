@@ -19,6 +19,8 @@ Route::prefix('v1')->name('tenant-api.')->middleware('auth:tenant-api')->group(f
                 ->name('queue');
             Route::post('/recover', 'recover')->middleware(['tenantPermission:returns.update', 'tenantPermission:shipping-labels.create'])
                 ->name('recover');
+            Route::post('/withdraw', 'withdraw')->middleware(['tenantPermission:returns.update', 'tenantPermission:shipping-labels.create'])
+                ->name('withdraw');
         });
 
     Route::controller(BostaRemittanceController::class)->name('bosta-remittances.')

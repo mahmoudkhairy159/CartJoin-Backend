@@ -100,6 +100,19 @@ class Order extends Model
         return $this->provideFilter(OrderFilter::class);
     }
 
+    public function shippingCharges(): array
+    {
+        $net = (string) $this->shipping_total;
+        $discount = (string) ($this->coupon_shipping_discount ?? '0.00');
+
+        return [
+            'buyer_shipping_quote_total' => $this->isReplacement() ? null : ($this->shipping_selection['cost'] ?? null),
+            'order_shipping_total' => $net,
+            'order_shipping_before_discount' => bcadd($net, $discount, 2),
+            'shipping_discount_total' => $discount,
+        ];
+    }
+
     public function isReplacement(): bool
     {
         return ($this->attributes['replacement_for_return_id'] ?? null) !== null;

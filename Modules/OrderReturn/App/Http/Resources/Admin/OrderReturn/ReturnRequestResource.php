@@ -120,6 +120,10 @@ class ReturnRequestResource extends JsonResource
             // The tenant's justification — a different field from `reason`.
             'rejection_reason' => $this->rejection_reason,
             'received_at' => $this->received_at,
+            'receipt_complete' => $this->hasFinalReceipt(),
+            'cancelled_at' => $this->cancelled_at,
+            'expired_at' => $this->expired_at,
+            'expires_at' => $this->expires_at,
             'restocked_at' => $this->restocked_at,
             'refunded_at' => $this->refunded_at,
             'items' => ReturnItemResource::collection($this->whenLoaded('items')),

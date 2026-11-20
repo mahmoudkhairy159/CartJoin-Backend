@@ -32,6 +32,26 @@ class ShipmentRepository extends CustomBaseRepository
         }
     }
 
+    public function lockParcelCreation(int $tenantId, int $orderId, ?int $vendorId = null): void
+    {
+        DB::table('tenants')->where('id', $tenantId)->lockForUpdate()->first();
+
+        $parent = DB::table('orders')->where('tenant_id', $tenantId)->where('id', $orderId)
+            ->when($vendorId !== null, fn ($query) => $query->where('vendor_id', $vendorId))
+            ->lockForUpdate()->first();
+
+        if (! $parent) {
+            throw new ModelNotFoundException;
+        }
+    }
+
+    public function findCreation(int $tenantId, int $orderId, string $key, ?int $vendorId = null): ?Shipment
+    {
+        return $this->scopeForTenant($tenantId)->where('order_id', $orderId)->where('creation_key', $key)
+            ->when($vendorId !== null, fn ($query) => $query->where('vendor_id', $vendorId))
+            ->lockForUpdate()->first();
+    }
+
     public function lockExisting(int $tenantId, int $id, ?int $vendorId = null): Shipment
     {
         DB::table('tenants')->where('id', $tenantId)->lockForUpdate()->first();
@@ -52,7 +72,7 @@ class ShipmentRepository extends CustomBaseRepository
     {
         return $this->scopeForTenant($tenantId)
             ->where('id', $id)
-            ->with(['order', 'shippingMethod', 'vendor', 'events'])
+            ->with(['order', 'shippingMethod', 'vendor', 'events', 'deliveryException'])
             ->first();
     }
 
@@ -65,7 +85,7 @@ class ShipmentRepository extends CustomBaseRepository
         return $this->scopeForTenant($tenantId)
             ->where('vendor_id', $vendorId)
             ->where('id', $id)
-            ->with(['order', 'shippingMethod', 'events'])
+            ->with(['order', 'shippingMethod', 'events', 'deliveryException'])
             ->first();
     }
 
@@ -94,7 +114,7 @@ class ShipmentRepository extends CustomBaseRepository
         return $this->model
             ->where('order_id', $orderId)
             ->where('tenant_id', (int) app(TenantContextInterface::class)->id())
-            ->with(['events'])
+            ->with(['events' => fn ($query) => $query->where('is_test', 0), 'deliveryException'])
             ->get();
     }
 
@@ -109,7 +129,7 @@ class ShipmentRepository extends CustomBaseRepository
             ->whereHas('order', function (Builder $q) use ($userId): void {
                 $q->where('user_id', $userId);
             })
-            ->with(['events'])
+            ->with(['events' => fn ($query) => $query->where('is_test', 0), 'deliveryException'])
             ->first();
     }
 

@@ -10,6 +10,13 @@ use Modules\Refund\App\Models\Refund;
 
 interface RefundServiceInterface
 {
+    /**
+     * Verify that one settled standalone command covers exactly the received lines.
+     *
+     * @return array{command_id:int, destination: \Modules\Refund\App\Enums\RefundDestination}
+     */
+    public function verifyStandaloneReturnCredit(Order $order, int $refundId, array $lines): array;
+
     public function blocksWalletSettlement(int $tenantId, int $orderId): bool;
 
     public function settledTotalForOrder(Order $order): string;

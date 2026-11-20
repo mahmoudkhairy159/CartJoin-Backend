@@ -53,6 +53,15 @@ class ShipmentFilter extends ModelFilter
         return $this->where('vendor_id', $id);
     }
 
+    public function attentionOnly($enabled): static
+    {
+        if (in_array($enabled, [true, 1, '1', 'true'], true)) {
+            $this->whereHas('deliveryException', fn ($query) => $query->whereNull('cleared_at')->whereNull('acknowledged_at'));
+        }
+
+        return $this;
+    }
+
     public function dateRange($dates): static
     {
         if (is_array($dates) && count($dates) === 2) {

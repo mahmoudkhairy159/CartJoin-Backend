@@ -19,6 +19,7 @@ use Modules\SettlementPayout\App\Exceptions\SettlementPaymentEvidenceHold;
 use Modules\SettlementPayout\App\Models\Settlement;
 use Modules\SettlementPayout\App\Repositories\SellerBalanceRepository;
 use Modules\SettlementPayout\App\Repositories\SettlementCurrencyRepository;
+use Modules\SettlementPayout\App\Repositories\SettlementLineRepository;
 use Modules\SettlementPayout\App\Repositories\SettlementPaymentEvidenceRepository;
 use Modules\SettlementPayout\App\Repositories\TenantVendorSettlementSettingRepository;
 use Modules\SettlementPayout\App\Support\SettlementMath;
@@ -35,6 +36,7 @@ class SellerBalanceService implements SellerBalanceServiceInterface
         private readonly CommissionServiceInterface $commission,
         private readonly SettlementPaymentEvidenceService $paymentEvidence,
         private readonly SettlementPaymentEvidenceRepository $evidence,
+        private readonly SettlementLineRepository $lines,
     ) {}
 
     public function show(int $tenantId, int $vendorId, int $currencyId): array
@@ -57,8 +59,10 @@ class SellerBalanceService implements SellerBalanceServiceInterface
     public function assertPayable(Settlement $statement): void
     {
         try {
-            $this->paymentEvidence->assertCustody((int) $statement->tenant_id,
-                $this->evidence->statementOrderIds((int) $statement->tenant_id, (int) $statement->id), []);
+            $tenantId = (int) $statement->tenant_id;
+            $orders = $this->evidence->statementOrderIds($tenantId, (int) $statement->id);
+            $this->paymentEvidence->assertCustody($tenantId, $orders, []);
+            $this->paymentEvidence->assertSharedMovementCoverage($tenantId, $orders);
         } catch (SettlementPaymentEvidenceHold $hold) {
             throw new SellerBalanceConflictException($hold->getMessage());
         }
@@ -154,7 +158,8 @@ class SellerBalanceService implements SellerBalanceServiceInterface
     {
         try {
             $sources = $this->commission->settlementSources($tenantId, $vendorId, $currencyId, '1000-01-01T00:00:00Z',
-                CarbonImmutable::now('UTC')->addMicrosecond()->format('Y-m-d\TH:i:s.uP'));
+                CarbonImmutable::now('UTC')->addMicrosecond()->format('Y-m-d\TH:i:s.uP'),
+                selection: $this->lines->postedSourceSelection($tenantId, $vendorId, $currencyId));
             $refunds = array_filter($sources, static fn (array $source): bool => $source['kind'] === 'refund');
             $orders = array_values(array_unique(array_column($refunds, 'order_id')));
             $this->paymentEvidence->assertCustody($tenantId, $orders, array_values(array_unique(array_column($refunds, 'refund_id'))));

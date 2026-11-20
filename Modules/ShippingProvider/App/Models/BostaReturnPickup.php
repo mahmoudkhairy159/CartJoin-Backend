@@ -31,4 +31,10 @@ final class BostaReturnPickup extends Model
         return $this->return_shipment_id === null && $this->status !== BostaBookingStatus::CLOSED
             && ($this->status === BostaBookingStatus::QUEUED || $this->submitted_at !== null);
     }
+
+    public function mayWithdraw(): bool
+    {
+        return $this->submitted_at === null && $this->return_shipment_id === null
+            && in_array($this->status, [BostaBookingStatus::QUEUED, BostaBookingStatus::REVIEW], true);
+    }
 }

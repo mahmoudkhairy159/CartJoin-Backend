@@ -10,6 +10,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\Relations\MorphTo;
 use Modules\Order\App\Models\Order;
 use Modules\Shipping\App\Enums\ShipmentStatus;
@@ -40,10 +41,14 @@ class Shipment extends Model
         'delivered_at',
         'created_by_id',
         'created_by_type',
+        'creation_key',
+        'creation_fingerprint',
     ];
 
     protected $casts = [
         'status' => ShipmentStatus::class,
+        'verified_status' => ShipmentStatus::class,
+        'verified_status_at' => 'immutable_datetime',
         'shipped_at' => 'datetime',
         'delivered_at' => 'datetime',
         'voided_at' => 'datetime',
@@ -54,14 +59,16 @@ class Shipment extends Model
         return $this->provideFilter(ShipmentFilter::class);
     }
 
+    public function deliveryException(): HasOne
+    {
+        return $this->hasOne(ShipmentDeliveryException::class)->ofMany(['occurred_at' => 'max', 'id' => 'max']);
+    }
+
     public function tenant(): BelongsTo
     {
         return $this->belongsTo(Tenant::class);
     }
 
-    /**
-     * Soft reference to the order (no FK at the DB level by design).
-     */
     public function order(): BelongsTo
     {
         return $this->belongsTo(Order::class, 'order_id');

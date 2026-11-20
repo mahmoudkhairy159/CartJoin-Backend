@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Modules\ShippingProvider\App\Services;
 
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use Illuminate\Support\Facades\DB;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
 use Modules\BaseModule\App\Services\BaseService;
 use Modules\ShippingProvider\App\Contracts\ProviderRateQuoteServiceInterface;
@@ -34,9 +35,13 @@ class ProviderRateQuoteService extends BaseService implements ProviderRateQuoteS
 
     public function createForTenant(int $tenantId, array $data): ProviderRateQuote
     {
-        $data['tenant_id'] = $tenantId;
+        return DB::transaction(function () use ($tenantId, $data): ProviderRateQuote {
+            if (isset($data['shipment_id'])) {
+                $this->rateQuoteRepository->lockShipment($tenantId, (int) $data['shipment_id']);
+            }
 
-        return $this->rateQuoteRepository->createOne($data);
+            return $this->rateQuoteRepository->createOne([...$data, 'tenant_id' => $tenantId]);
+        }, 3);
     }
 
     /**

@@ -209,6 +209,7 @@ class SettlementGenerationService implements SettlementGenerationServiceInterfac
         }
         try {
             $this->paymentEvidence->assertCustody($data->tenantId, $orderIds, array_keys($refundAmounts), $data->period->end);
+            $this->paymentEvidence->assertSharedMovementCoverage($data->tenantId, $orderIds);
             $this->paymentEvidence->assertRefundCoverage($data->tenantId, $orderIds);
             foreach ($this->paymentEvidence->postingSources($data->tenantId, $data->vendorId, $data->currencyId, $data->period->end, $refundAmounts) as $movement) {
                 $sources[] = $movement;

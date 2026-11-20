@@ -16,6 +16,7 @@ enum SettlementExceptionReason: int
     case UNPROVEN_COD_REFUND_PAYER = 8;
     case OVERLAPPING_CHARGEBACK_REFUND = 9;
     case COD_REFUND_ALLOCATION_MISMATCH = 10;
+    case UNALLOCATED_SHARED_CHARGEBACK = 11;
 
     public function key(): string
     {

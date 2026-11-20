@@ -33,6 +33,8 @@ class ReturnItem extends Model
         'inspection_notes',
         'inspected_at',
         'restocked_at',
+        'quantity_to_restock',
+        'restock_location_id',
     ];
 
     protected $casts = [
@@ -43,6 +45,8 @@ class ReturnItem extends Model
         'vendor_recommendation' => VendorReturnRecommendation::class,
         'inspected_at' => 'datetime',
         'restocked_at' => 'datetime',
+        'quantity_to_restock' => 'integer',
+        'restock_location_id' => 'integer',
     ];
 
     public function modelFilter(): string
@@ -76,10 +80,24 @@ class ReturnItem extends Model
      */
     public function isRestockable(): bool
     {
-        return $this->condition->isRestockable()
-            && $this->restock
-            && $this->quantity_received > 0
+        return $this->restockQuantity() > 0
             && $this->restocked_at === null
             && $this->variant_id !== null;
+    }
+
+    public function restockQuantity(): int
+    {
+        // Old returns recorded one disposition for the whole line.
+        return $this->quantity_to_restock
+            ?? ($this->condition->isRestockable() && $this->restock ? $this->quantity_received : 0);
+    }
+
+    public function stockDisposition(): string
+    {
+        return match (true) {
+            $this->restocked_at !== null => 'restocked',
+            $this->isRestockable() => 'pending',
+            default => 'not_restocked',
+        };
     }
 }

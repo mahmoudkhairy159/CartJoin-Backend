@@ -58,7 +58,7 @@ final readonly class BostaReturnPickupService implements BostaReturnPickupServic
 
         return $pickup ? $this->payload($pickup, $return) : [
             'available' => $available, 'operational' => $operational, 'status' => null,
-            'can_recover' => false, 'has_unresolved_pickup' => false, 'manual_allowed' => false,
+            'can_recover' => false, 'can_withdraw' => false, 'has_unresolved_pickup' => false, 'manual_allowed' => false,
         ];
     }
 
@@ -133,6 +133,27 @@ final readonly class BostaReturnPickupService implements BostaReturnPickupServic
         return $this->show($actor, $returnId);
     }
 
+    public function withdraw(TenantAdmin $actor, int $returnId): array
+    {
+        $tenantId = $this->tenantId($actor);
+        DB::transaction(function () use ($tenantId, $returnId): void {
+            $return = $this->lockReturn($tenantId, $returnId);
+            $pickup = $this->pickups->forReturn($tenantId, $returnId, lock: true);
+            abort_unless($pickup, 404);
+            if ($pickup->status === BostaBookingStatus::CLOSED) {
+                return;
+            }
+            abort_unless($return->status === ReturnStatus::APPROVED && $pickup->mayWithdraw(),
+                409, __('shippingprovider::bosta.reverse-withdraw-blocked'));
+            $pickup->update([
+                'status' => BostaBookingStatus::CLOSED,
+                'receipt_revision' => $pickup->receipt_revision + 1,
+            ]);
+        }, 3);
+
+        return $this->show($actor, $returnId);
+    }
+
     public function process(int $tenantId, int $pickupId): void
     {
         $pickup = BostaReturnPickup::where('tenant_id', $tenantId)->whereKey($pickupId)->first();
@@ -196,6 +217,8 @@ final readonly class BostaReturnPickupService implements BostaReturnPickupServic
                 $tracking = $delivery['trackingNumber'] ?? null;
                 abort_unless(is_string($tracking) || is_int($tracking), 409);
                 $deliveryId = $this->matchedDelivery($work, $delivery, (string) $tracking);
+                abort_if($this->pickups->latestObservation($work)?->carrier_state === self::CARRIER_CANCELLED,
+                    409, __('shippingprovider::bosta.reverse-recovery-unverified'));
                 $this->attachLocked($return, $work, $deliveryId, (string) $tracking);
             }, 3);
         } catch (Throwable $error) {
@@ -240,6 +263,7 @@ final readonly class BostaReturnPickupService implements BostaReturnPickupServic
                 if ($state === self::CARRIER_CANCELLED || $work->status === BostaBookingStatus::BOOKED) {
                     $work->update([
                         'delivery_id' => $deliveryId, 'tracking_number' => $tracking,
+                        'status' => $work->return_shipment_id === null ? BostaBookingStatus::REVIEW : $work->status,
                         'receipt_revision' => $work->receipt_revision + 1,
                     ]);
 
@@ -376,6 +400,10 @@ final readonly class BostaReturnPickupService implements BostaReturnPickupServic
         return ['available' => false, 'operational' => $this->transport->allows((int) $pickup->tenant_id, false),
             'status' => $pickup->status->wireName(), 'revision' => $pickup->receipt_revision,
             'can_recover' => $this->canRecover($return, $pickup), 'has_unresolved_pickup' => $pickup->hasUnresolvedPickup(),
+            'can_withdraw' => $return->status === ReturnStatus::APPROVED && $pickup->mayWithdraw(),
+            'needs_attention' => $pickup->status === BostaBookingStatus::REVIEW
+                || ($pickup->status !== BostaBookingStatus::CLOSED && ((int) ($observation?->carrier_state ?? 0) === self::CARRIER_CANCELLED
+                    || $observation?->exception_code !== null)),
             'manual_allowed' => $pickup->status === BostaBookingStatus::CLOSED && $pickup->return_shipment_id === null
                 && $return->status === ReturnStatus::APPROVED && ! $return->shipments()->exists(),
             'tracking_number' => $pickup->tracking_number, 'carrier_state' => $observation?->carrier_state,

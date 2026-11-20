@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Modules\ShippingProvider\App\Http\Controllers\Tenant;
 
 use App\Traits\ResolvesTenantContext;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -78,8 +79,8 @@ class ProviderRateQuoteController extends BaseController
                 __('shippingprovider::app.tenant.rate_quotes.created-successfully'),
                 201,
             );
-        } catch (\Exception $e) {
-            return $this->internalServerErrorResponse($e);
+        } catch (ModelNotFoundException $e) {
+            return $this->handleNotFoundException($e);
         }
     }
 

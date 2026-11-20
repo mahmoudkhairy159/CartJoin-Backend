@@ -11,10 +11,12 @@ use Illuminate\Support\LazyCollection;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
 use Modules\Commission\App\DTOs\SettlementSourceSelection;
 use Modules\Commission\App\Enums\CommissionAdjustmentType;
+use Modules\Commission\App\Enums\CommissionStatus;
 use Modules\Refund\App\Enums\RefundStatus;
 use Modules\SettlementPayout\App\Contracts\SettlementLineRepositoryInterface;
 use Modules\SettlementPayout\App\Enums\SettlementLineType;
 use Modules\SettlementPayout\App\Models\SettlementLine;
+use Modules\SettlementPayout\App\Support\SourceEventKeyBuilder;
 
 class SettlementLineRepository extends CustomBaseRepository implements SettlementLineRepositoryInterface
 {
@@ -26,14 +28,14 @@ class SettlementLineRepository extends CustomBaseRepository implements Settlemen
         })->where('posted.tenant_id', $tenantId)->where('posted.vendor_id', $vendorId)
             ->where('posted.currency_id', $currencyId)->whereNotNull('closed.closed_at')->whereNotNull('posted.source_event_key');
 
-        $adjustments = (clone $lines)->where('posted.source_type', 'manual_adjustment')->where('posted.line_type', SettlementLineType::MANUAL_ADJUSTMENT->value)
+        $adjustments = $this->exactSourceKey(clone $lines, $tenantId, 'manual_adjustment')->where('posted.source_type', 'manual_adjustment')->where('posted.line_type', SettlementLineType::MANUAL_ADJUSTMENT->value)
             ->join('commission_adjustments as adjustment', function ($join): void {
                 $join->on('adjustment.id', '=', 'posted.source_id')->on('adjustment.tenant_id', '=', 'posted.tenant_id')
                     ->on('adjustment.vendor_id', '=', 'posted.vendor_id')->on('adjustment.currency_id', '=', 'posted.currency_id')
                     ->on('adjustment.amount', '=', 'posted.amount');
             })->whereNotIn('adjustment.type', CommissionAdjustmentType::systemOnly())->select('adjustment.id');
 
-        $reversals = (clone $lines)->where('posted.source_type', 'commission_reversal')
+        $reversals = $this->exactSourceKey(clone $lines, $tenantId, 'commission_reversal')->where('posted.source_type', 'commission_reversal')
             ->where('posted.line_type', SettlementLineType::COMMISSION->value)->join('commission_adjustments as reversal', function ($join): void {
                 $join->on('reversal.id', '=', 'posted.source_id')->on('reversal.tenant_id', '=', 'posted.tenant_id')
                     ->on('reversal.vendor_id', '=', 'posted.vendor_id')->on('reversal.currency_id', '=', 'posted.currency_id');
@@ -42,7 +44,7 @@ class SettlementLineRepository extends CustomBaseRepository implements Settlemen
 
         // Funded refunds can have additional seller debits and rounding dependencies.
         // Leave those and uncertain historical entries in the existing repair path.
-        $refunds = (clone $lines)->where('posted.source_type', 'refund')->where('posted.line_type', SettlementLineType::REFUND->value)
+        $refunds = $this->exactSourceKey(clone $lines, $tenantId, 'refund')->where('posted.source_type', 'refund')->where('posted.line_type', SettlementLineType::REFUND->value)
             ->join('refund_items as captured_item', 'captured_item.id', '=', 'posted.source_id')
             ->join('refunds as captured_refund', function ($join): void {
                 $join->on('captured_refund.id', '=', 'captured_item.refund_id')->on('captured_refund.tenant_id', '=', 'posted.tenant_id')
@@ -59,7 +61,39 @@ class SettlementLineRepository extends CustomBaseRepository implements Settlemen
                     ->whereColumn('reversal.order_item_commission_id', 'original.id'),
             ))->select('captured_item.id');
 
-        return new SettlementSourceSelection($refunds, $adjustments);
+        $confirmedReversals = $this->exactSourceKey(clone $lines, $tenantId, 'commission_reversal')->where('posted.source_type', 'commission_reversal')
+            ->where('posted.line_type', SettlementLineType::COMMISSION->value)
+            ->join('commission_adjustments as fee', function ($join): void {
+                $join->on('fee.id', '=', 'posted.source_id')->on('fee.tenant_id', '=', 'posted.tenant_id')
+                    ->on('fee.vendor_id', '=', 'posted.vendor_id')->on('fee.currency_id', '=', 'posted.currency_id');
+            })->join('order_item_commissions as recognized', function ($join): void {
+                $join->on('recognized.id', '=', 'fee.order_item_commission_id')->on('recognized.tenant_id', '=', 'fee.tenant_id')
+                    ->on('recognized.vendor_id', '=', 'fee.vendor_id')->on('recognized.currency_id', '=', 'fee.currency_id')
+                    ->on('recognized.order_id', '=', 'fee.order_id')->on('recognized.order_item_id', '=', 'fee.order_item_id');
+            })->join('refunds as succeeded', function ($join): void {
+                $join->on('succeeded.id', '=', 'fee.refund_id')->on('succeeded.tenant_id', '=', 'fee.tenant_id')
+                    ->on('succeeded.order_id', '=', 'fee.order_id')->on('succeeded.currency_id', '=', 'fee.currency_id');
+            })->join('refund_items as fee_item', function ($join): void {
+                $join->on('fee_item.refund_id', '=', 'succeeded.id')->on('fee_item.order_item_id', '=', 'fee.order_item_id');
+            })->join('order_items as owned', function ($join): void {
+                $join->on('owned.id', '=', 'fee_item.order_item_id')->on('owned.tenant_id', '=', 'fee.tenant_id')
+                    ->on('owned.vendor_id', '=', 'fee.vendor_id')->on('owned.order_id', '=', 'fee.order_id');
+            })->whereIn('fee.type', CommissionAdjustmentType::systemOnly())->where('fee.amount', '<', 0)
+            ->where('recognized.status', CommissionStatus::SETTLED->value)->whereNotNull('recognized.settled_at')
+            ->where('succeeded.status', RefundStatus::SUCCEEDED->value)->whereNotNull('succeeded.settled_at')
+            ->whereColumn('fee.fee_effective_at', 'succeeded.settled_at')->whereRaw('fee_item.amount + fee_item.tax_amount > 0')
+            ->whereRaw('posted.amount = -fee.amount')->select('fee.id');
+
+        return new SettlementSourceSelection($refunds, $adjustments->union($confirmedReversals));
+    }
+
+    private function exactSourceKey(Builder $query, int $tenantId, string $kind): Builder
+    {
+        $prefix = substr(SourceEventKeyBuilder::forFinancialSource($tenantId, $kind, 0), 0, -1);
+        $key = in_array($query->getConnection()->getDriverName(), ['mysql', 'mariadb'], true)
+            ? 'CONCAT(?, posted.source_id)' : '(? || posted.source_id)';
+
+        return $query->whereRaw('posted.source_event_key = '.$key, [$prefix]);
     }
 
     public function carryConsumed(int $tenantId, int $settlementId): bool

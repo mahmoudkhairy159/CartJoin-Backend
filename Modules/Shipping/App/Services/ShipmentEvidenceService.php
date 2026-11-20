@@ -13,21 +13,26 @@ use Modules\Shipping\App\Contracts\FulfillmentProjectionInterface;
 use Modules\Shipping\App\Contracts\ShipmentEvidenceRepositoryInterface;
 use Modules\Shipping\App\DTOs\VerifiedCarrierObservation;
 use Modules\Shipping\App\Enums\ShipmentEvidenceSource;
+use Modules\Shipping\App\Enums\ShipmentDeliveryExceptionState;
+use Modules\Shipping\App\Enums\ShipmentStatus;
+use Modules\Shipping\App\Models\ShipmentEvent;
 use Modules\Shipping\App\Models\ShipmentFulfillmentEvidence;
 
 final class ShipmentEvidenceService implements CarrierObservationInterface
 {
     public function __construct(private readonly ShipmentEvidenceRepositoryInterface $repository,
         private readonly TenantContextInterface $context,
-        private readonly FulfillmentProjectionInterface $projections) {}
+        private readonly FulfillmentProjectionInterface $projections,
+        private readonly ShipmentLifecycleService $lifecycle,
+        private readonly ShipmentDeliveryExceptionService $exceptions) {}
 
-    public function recordCarrier(VerifiedCarrierObservation $observation): ShipmentFulfillmentEvidence
+    public function recordCarrier(VerifiedCarrierObservation $observation): ?ShipmentFulfillmentEvidence
     {
         if ($observation->occurredAt->isFuture()) {
             throw new \InvalidArgumentException('Future carrier observations are not accepted.');
         }
 
-        return DB::transaction(function () use ($observation): ShipmentFulfillmentEvidence {
+        return DB::transaction(function () use ($observation): ?ShipmentFulfillmentEvidence {
             $shipment = $this->repository->lockShipment($observation->tenantId, $observation->shipmentId);
             $key = hash('sha256', $observation->providerId.':'.$observation->eventKey);
             $attributes = ['tenant_id' => $observation->tenantId, 'order_id' => (int) $shipment->order_id,
@@ -45,7 +50,27 @@ final class ShipmentEvidenceService implements CarrierObservationInterface
                 return $existing;
             }
 
+            if (! $this->lifecycle->acceptsVerified($shipment, $observation->status, $observation->occurredAt, $observation->isTest)) {
+                if (! $observation->isTest) {
+                    $this->exceptions->recordCarrier($shipment, $key, ShipmentDeliveryExceptionState::TRACKING_CONFLICT,
+                        \Carbon\CarbonImmutable::now('UTC'));
+                }
+
+                return null;
+            }
+
             $receipt = $this->repository->record([...$attributes, 'payload_hash' => $hash, 'recorded_at' => now()]);
+            ShipmentEvent::create(['tenant_id' => $shipment->tenant_id, 'shipment_id' => $shipment->id,
+                'status' => $observation->status, 'occurred_at' => $observation->occurredAt,
+                'description' => $observation->description, 'location' => $observation->location,
+                'is_verified' => 1, 'is_test' => (int) $observation->isTest]);
+            if (! $observation->isTest) {
+                $this->lifecycle->applyVerified($shipment, $observation->status, $observation->occurredAt);
+                if (in_array($observation->status, [ShipmentStatus::IN_TRANSIT, ShipmentStatus::DELIVERED], true)) {
+                    $this->exceptions->recordProgress($shipment, $observation->occurredAt);
+                }
+            }
+
             if ($this->context->id() === null) {
                 // Resolve from the already verified, freshly locked parcel owner, not a request body.
                 $this->context->run($this->repository->tenantForVerifiedShipment($shipment),

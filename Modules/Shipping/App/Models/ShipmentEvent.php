@@ -27,12 +27,16 @@ class ShipmentEvent extends Model
         'description',
         'location',
         'occurred_at',
+        'is_verified',
+        'is_test',
         'created_at',
     ];
 
     protected $casts = [
         'status' => ShipmentStatus::class,
         'occurred_at' => 'datetime',
+        'is_verified' => 'boolean',
+        'is_test' => 'boolean',
         'created_at' => 'datetime',
     ];
 

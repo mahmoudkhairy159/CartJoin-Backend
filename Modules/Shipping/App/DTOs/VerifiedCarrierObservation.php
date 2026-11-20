@@ -20,6 +20,8 @@ final readonly class VerifiedCarrierObservation
         public ShipmentStatus $status,
         public CarbonImmutable $occurredAt,
         public bool $isTest,
+        public ?string $description = null,
+        public ?string $location = null,
     ) {
         if (min($tenantId, $shipmentId, $providerId, $receiptId) < 1
             || ! preg_match('/^[a-f0-9]{64}$/D', $eventKey) || ! preg_match('/^[a-f0-9]{64}$/D', $payloadHash)) {

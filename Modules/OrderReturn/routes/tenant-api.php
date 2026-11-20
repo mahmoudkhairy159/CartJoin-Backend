@@ -48,6 +48,11 @@ Route::prefix('v1')->name('tenant-api.')->middleware('auth:tenant-api')->group(f
         ->name('returns.mark-received')
         ->middleware('tenantPermission:returns.mark_received');
 
+    Route::post('returns/{return}/cancel', [OrderReturnController::class, 'cancel'])
+        ->whereNumber('return')
+        ->name('returns.cancel')
+        ->middleware('tenantPermission:returns.cancel');
+
     Route::post('returns/{return}/restock', [OrderReturnController::class, 'restock'])
         ->whereNumber('return')
         ->name('returns.restock')
@@ -57,6 +62,11 @@ Route::prefix('v1')->name('tenant-api.')->middleware('auth:tenant-api')->group(f
         ->whereNumber('return')
         ->name('returns.refund')
         ->middleware('tenantPermission:returns.refund');
+
+    Route::post('returns/{return}/reconcile-refund', [OrderReturnController::class, 'reconcileRefund'])
+        ->whereNumber('return')
+        ->name('returns.reconcile-refund')
+        ->middleware(['tenantPermission:returns.refund', 'tenantPermission:refunds.show']);
 
     Route::post('returns/{return}/exchange', [OrderReturnController::class, 'exchange'])
         ->whereNumber('return')

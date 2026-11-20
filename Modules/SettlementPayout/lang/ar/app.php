@@ -199,6 +199,7 @@ return [
             'unproven-cod-refund-payer' => 'تحقق ممن دفع مبلغ الاسترداد',
             'overlapping-chargeback-refund' => 'إجمالي الاسترداد والاسترداد القسري يتجاوز أصل مبلغ التاجر',
             'cod-refund-allocation-mismatch' => 'إثبات استرداد البائع لا يطابق أصل قيمة البضاعة المسجلة',
+            'unallocated-shared-chargeback' => 'راجع جميع تخصيصات حركة مزود الدفع المشتركة',
         ],
         'status' => [
             'open' => 'مفتوح',

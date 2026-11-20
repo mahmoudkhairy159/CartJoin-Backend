@@ -199,6 +199,7 @@ return [
             'unproven-cod-refund-payer' => 'Verify who paid the cash on delivery refund',
             'overlapping-chargeback-refund' => 'Refund and chargeback exceed the merchant principal',
             'cod-refund-allocation-mismatch' => 'The seller refund evidence differs from the recorded merchandise principal',
+            'unallocated-shared-chargeback' => 'Review all allocations of the shared processor movement',
         ],
         'status' => [
             'open' => 'Open',

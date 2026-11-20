@@ -14,6 +14,38 @@ enum ShipmentStatus: int
     case DELIVERED = 6;
     case RETURNED = 7;
 
+    public function manualNext(): array
+    {
+        return match ($this) {
+            self::PENDING => [self::PICKED],
+            self::PICKED => [self::PACKED],
+            default => [],
+        };
+    }
+
+    public function isPhysical(): bool
+    {
+        return in_array($this, [self::DISPATCHED, self::IN_TRANSIT, self::DELIVERED, self::RETURNED], true);
+    }
+
+    public function isTerminal(): bool
+    {
+        return in_array($this, [self::DELIVERED, self::RETURNED], true);
+    }
+
+    /** A carrier may omit intermediate scans, but a terminal outcome is final. */
+    public function canAdvanceTo(self $next): bool
+    {
+        return match ($this) {
+            self::PENDING => $next !== self::PENDING,
+            self::PICKED => $next !== self::PENDING && $next !== self::PICKED,
+            self::PACKED => $next->isPhysical(),
+            self::DISPATCHED => in_array($next, [self::IN_TRANSIT, self::DELIVERED, self::RETURNED], true),
+            self::IN_TRANSIT => $next->isTerminal(),
+            default => false,
+        };
+    }
+
     public function label(): string
     {
         return match ($this) {

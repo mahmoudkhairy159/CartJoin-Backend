@@ -13,6 +13,8 @@ enum ReturnStatus: int
     case RESTOCKED = 5;
     case REFUNDED = 6;
     case EXCHANGED = 7;
+    case CANCELLED = 8;
+    case EXPIRED = 9;
 
     public function label(): string
     {
@@ -24,6 +26,8 @@ enum ReturnStatus: int
             self::RESTOCKED => __('orderreturn::app.return-status.restocked'),
             self::REFUNDED => __('orderreturn::app.return-status.refunded'),
             self::EXCHANGED => __('orderreturn::app.return-status.exchanged'),
+            self::CANCELLED => __('orderreturn::app.return-status.cancelled'),
+            self::EXPIRED => __('orderreturn::app.return-status.expired'),
         };
     }
 
@@ -40,13 +44,15 @@ enum ReturnStatus: int
     public static function transitions(): array
     {
         return [
-            self::PENDING->value => [self::APPROVED, self::REJECTED],
-            self::APPROVED->value => [self::RECEIVED],
+            self::PENDING->value => [self::APPROVED, self::REJECTED, self::CANCELLED, self::EXPIRED],
+            self::APPROVED->value => [self::RECEIVED, self::CANCELLED, self::EXPIRED],
             self::RECEIVED->value => [self::RESTOCKED, self::REFUNDED, self::EXCHANGED],
             self::RESTOCKED->value => [self::REFUNDED, self::EXCHANGED],
             self::REJECTED->value => [],
             self::REFUNDED->value => [],
             self::EXCHANGED->value => [],
+            self::CANCELLED->value => [],
+            self::EXPIRED->value => [],
         ];
     }
 
