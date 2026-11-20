@@ -39,10 +39,23 @@ return new class extends Migration
         if (! Schema::hasTable('navigation_menu_item_translations')) {
             Schema::create('navigation_menu_item_translations', function (Blueprint $table): void {
                 $table->id();
-                $table->foreignId('navigation_menu_item_id')->constrained('navigation_menu_items', 'id', 'nmi_translations_item_fk')->cascadeOnDelete();
+                $table->foreignId('navigation_menu_item_id');
                 $table->string('locale', 10);
                 $table->string('label');
+            });
+        }
+
+        // MySQL may have created the table before rejecting the original foreign key name.
+        if (! Schema::hasIndex('navigation_menu_item_translations', 'navigation_item_locale_unique', 'unique')) {
+            Schema::table('navigation_menu_item_translations', function (Blueprint $table): void {
                 $table->unique(['navigation_menu_item_id', 'locale'], 'navigation_item_locale_unique');
+            });
+        }
+        $foreignKeys = Schema::getForeignKeys('navigation_menu_item_translations');
+        if (! in_array(['navigation_menu_item_id'], array_column($foreignKeys, 'columns'), true)) {
+            Schema::table('navigation_menu_item_translations', function (Blueprint $table): void {
+                $table->foreign('navigation_menu_item_id', 'nmi_translations_item_fk')
+                    ->references('id')->on('navigation_menu_items')->cascadeOnDelete();
             });
         }
 
