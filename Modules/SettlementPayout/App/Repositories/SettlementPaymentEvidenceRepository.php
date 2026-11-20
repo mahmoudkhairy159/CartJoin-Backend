@@ -70,9 +70,9 @@ final class SettlementPaymentEvidenceRepository
 
     public function movementHasConflictingIdentity(SettlementPaymentEvidence $entry): bool
     {
-        return $this->forTenant((int) $entry->tenant_id)->where('payment_id', $entry->payment_id)
-            ->where('movement_reference', $entry->movement_reference)
-            ->where(fn (Builder $rows) => $rows->where('case_reference', '!=', $entry->case_reference)->orWhere('kind', '!=', $entry->kind->value))
+        return $this->forTenant((int) $entry->tenant_id)->where('movement_reference', $entry->movement_reference)
+            ->where(fn (Builder $rows) => $rows->where('payment_id', '!=', $entry->payment_id)
+                ->orWhere('case_reference', '!=', $entry->case_reference)->orWhere('kind', '!=', $entry->kind->value))
             ->where(fn (Builder $rows) => $rows->whereNull('approved')->orWhere('approved', 1))->exists();
     }
 

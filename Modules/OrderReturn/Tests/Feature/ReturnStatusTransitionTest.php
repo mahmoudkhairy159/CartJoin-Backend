@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace Modules\OrderReturn\Tests\Feature;
 
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 use Modules\OrderReturn\App\Contracts\ReturnServiceInterface;
 use Modules\OrderReturn\App\Enums\ReturnItemCondition;
 use Modules\OrderReturn\App\Enums\ReturnStatus;
@@ -136,7 +138,7 @@ class ReturnStatusTransitionTest extends TestCase
         $this->returns->transition($rejected, ReturnStatus::APPROVED, $this->makeTenantAdmin());
     }
 
-    public function test_mark_received_records_inspection_and_caps_received_at_requested(): void
+    public function test_mark_received_rejects_overreceipt_before_recording_inspection(): void
     {
         $return = $this->makePendingReturn(2);
         $admin = $this->makeTenantAdmin();
@@ -144,22 +146,63 @@ class ReturnStatusTransitionTest extends TestCase
 
         $itemId = (int) $return->items->first()->id;
 
-        $received = $this->returns->markReceived($return->fresh(), [[
+        $payload = [[
             'return_item_id' => $itemId,
-            // An inspector typo: more sent back than was ever requested.
             'quantity_received' => 5,
             'condition' => ReturnItemCondition::GOOD->value,
             'restock' => true,
-        ]], $admin);
+        ]];
+        try {
+            $this->returns->markReceived($return->fresh(), $payload, $admin);
+            $this->fail('Expected the unaccounted quantity to be rejected.');
+        } catch (ValidationException $exception) {
+            $this->assertArrayHasKey('items', $exception->errors());
+        }
+        $this->assertSame(ReturnStatus::APPROVED, $return->fresh()->status);
+        $this->assertDatabaseCount('return_receipts', 0);
+        $this->assertDatabaseHas('return_items', ['id' => $itemId, 'quantity_received' => 0]);
+    }
 
-        $this->assertSame(ReturnStatus::RECEIVED, $received->status);
+    public function test_two_parcel_receipts_are_replay_safe_and_keep_only_good_units_for_restock(): void
+    {
+        $return = $this->makePendingReturn(2);
+        $admin = $this->makeTenantAdmin();
+        $return = $this->returns->approve($return, $admin);
+        $first = $this->returns->attachShipment($return, ['carrier' => 'Manual', 'tracking_number' => 'parcel-one']);
+        $second = $this->returns->attachShipment($return, ['carrier' => 'Manual', 'tracking_number' => 'parcel-two']);
+        $itemId = (int) $return->items->first()->id;
+        $request = (string) Str::uuid();
+        $receivedLine = [
+            'return_item_id' => $itemId,
+            'quantity_received' => 1,
+            'condition' => ReturnItemCondition::GOOD->value,
+            'restock' => true,
+        ];
 
-        $line = $received->items->firstWhere('id', $itemId);
-        // Capped at quantity_requested — an inspection must not conjure
-        // refundable units out of nothing.
-        $this->assertSame(2, (int) $line->quantity_received);
-        $this->assertSame(ReturnItemCondition::GOOD, $line->condition);
-        $this->assertNotNull($line->inspected_at);
+        $partial = $this->returns->markReceived($return, [$receivedLine], $admin, (int) $first->id, $request, false);
+        $this->returns->markReceived($return, [$receivedLine], $admin, (int) $first->id, $request, false);
+        $this->assertSame(ReturnStatus::APPROVED, $partial->status);
+        $this->assertNotNull($first->fresh()->received_at);
+        $this->assertNull($second->fresh()->received_at);
+        $this->assertDatabaseCount('return_receipts', 1);
+
+        $receivedLine['condition'] = ReturnItemCondition::DAMAGED->value;
+        $final = $this->returns->markReceived($return, [$receivedLine], $admin, (int) $second->id, (string) Str::uuid());
+        $this->assertSame(ReturnStatus::RECEIVED, $final->status);
+        $this->assertNotNull($second->fresh()->received_at);
+        $this->assertDatabaseCount('return_receipts', 2);
+        $this->assertDatabaseHas('return_items', ['id' => $itemId, 'quantity_received' => 2, 'quantity_to_restock' => 1]);
+    }
+
+    public function test_idle_approved_return_can_expire_and_release_its_units(): void
+    {
+        $return = $this->returns->approve($this->makePendingReturn(), $this->makeTenantAdmin());
+        $return->update(['expires_at' => now()->subMinute()]);
+
+        $this->returns->expire($return);
+
+        $this->assertSame(ReturnStatus::EXPIRED, $return->fresh()->status);
+        $this->assertTrue($this->returns->checkEligibility($return->order, [], $this->tenantId)['eligible']);
     }
 
     /**

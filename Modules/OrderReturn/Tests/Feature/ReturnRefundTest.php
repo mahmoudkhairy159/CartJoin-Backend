@@ -10,7 +10,7 @@ use Modules\OrderReturn\App\Enums\ReturnItemCondition;
 use Modules\OrderReturn\App\Enums\ReturnRefundMethod;
 use Modules\OrderReturn\App\Enums\ReturnRefundProgress;
 use Modules\OrderReturn\App\Enums\ReturnStatus;
-use Modules\OrderReturn\App\Exceptions\ReturnIneligibleException;
+use Modules\OrderReturn\App\Exceptions\InvalidReturnStatusTransitionException;
 use Modules\OrderReturn\App\Models\ReturnRequest;
 use Modules\OrderReturn\Tests\Feature\Concerns\BuildsReturnFixtures;
 use Modules\Payment\App\Enums\PaymentGatewayProvider;
@@ -125,7 +125,8 @@ class ReturnRefundTest extends TestCase
     {
         $ctx = $this->makeInspectedReturn(requested: 1, receivedQty: 0);
 
-        $this->expectException(ReturnIneligibleException::class);
+        $this->assertSame(ReturnStatus::CANCELLED, $ctx['return']->status);
+        $this->expectException(InvalidReturnStatusTransitionException::class);
         $this->returns->issueRefund($ctx['return'], ReturnRefundMethod::ORIGINAL_PAYMENT, $this->makeTenantAdmin());
     }
 
