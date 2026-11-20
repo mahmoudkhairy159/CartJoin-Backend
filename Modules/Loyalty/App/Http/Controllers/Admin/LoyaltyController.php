@@ -5,12 +5,13 @@ declare(strict_types=1);
 namespace Modules\Loyalty\App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Support\ApiPagination;
 use App\Traits\ApiResponseTrait;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
-use Modules\Loyalty\App\Http\Requests\Admin\UpdateRiskAlertRequest;
 use Modules\Loyalty\App\Contracts\LoyaltyReportingServiceInterface;
+use Modules\Loyalty\App\Http\Requests\Admin\UpdateRiskAlertRequest;
 use Modules\Tenant\App\Models\Tenant;
 
 final class LoyaltyController extends Controller
@@ -25,7 +26,10 @@ final class LoyaltyController extends Controller
 
     public function overview(Request $request): JsonResponse
     {
-        return $this->successResponse($this->reporting->platformOverview($request->all()));
+        return $this->successResponse($this->reporting->platformOverview(
+            $request->only(['tenant_id', 'tenantId']),
+            ApiPagination::limit($request->query('per_page')),
+        ));
     }
 
     /**
