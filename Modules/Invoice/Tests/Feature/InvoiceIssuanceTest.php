@@ -53,9 +53,9 @@ class InvoiceIssuanceTest extends TestCase
         $this->assertSame((string) $order->tax_total, (string) $invoice->tax_total);
         $this->assertSame((string) $order->shipping_total, (string) $invoice->shipping_total);
         $this->assertSame((string) $order->grand_total, (string) $invoice->grand_total);
-        // Issuance happens at checkout time, before payment — status starts
-        // at ISSUED, not PAID (research.md §2; PAID is reached only via
-        // MarkInvoicePaidOnPaymentSucceeded).
+        $this->assertSame(InvoiceStatus::DRAFT, $invoice->status);
+        $this->assertNull($invoice->invoice_number);
+        $invoice = $this->invoices->finalize($invoice);
         $this->assertSame(InvoiceStatus::ISSUED, $invoice->status);
         $this->assertNotNull($invoice->issued_at);
         $this->assertNotEmpty($invoice->invoice_number);
@@ -71,8 +71,8 @@ class InvoiceIssuanceTest extends TestCase
         $order = $this->createPaidOrder('80.00');
         $this->createOrderItems($order, [['line_total' => '80.00']]);
 
-        $first = $this->invoices->issueForOrders([$order->fresh()], (int) $order->user_id, 'idem-issuance-002');
-        $second = $this->invoices->issueForOrders([$order->fresh()], (int) $order->user_id, 'idem-issuance-002');
+        $first = $this->invoices->finalize($this->invoices->issueForOrders([$order->fresh()], (int) $order->user_id, 'idem-issuance-002'));
+        $second = $this->invoices->finalize($this->invoices->issueForOrders([$order->fresh()], (int) $order->user_id, 'idem-issuance-002'));
 
         $this->assertSame($first->id, $second->id);
         $this->assertSame($first->invoice_number, $second->invoice_number);
@@ -91,8 +91,8 @@ class InvoiceIssuanceTest extends TestCase
         $this->createOrderItems($orderB, [['line_total' => '35.00']]);
         $this->assertNotSame((int) $orderA->user_id, (int) $orderB->user_id);
 
-        $first = $this->invoices->issueForOrders([$orderA->fresh()], (int) $orderA->user_id, 'idem-issuance-shared');
-        $second = $this->invoices->issueForOrders([$orderB->fresh()], (int) $orderB->user_id, 'idem-issuance-shared');
+        $first = $this->invoices->finalize($this->invoices->issueForOrders([$orderA->fresh()], (int) $orderA->user_id, 'idem-issuance-shared'));
+        $second = $this->invoices->finalize($this->invoices->issueForOrders([$orderB->fresh()], (int) $orderB->user_id, 'idem-issuance-shared'));
 
         $this->assertNotSame($first->id, $second->id);
         $this->assertNotSame($first->invoice_number, $second->invoice_number);
@@ -129,8 +129,8 @@ class InvoiceIssuanceTest extends TestCase
         $orderB = $this->createPaidOrder('20.00');
         $this->createOrderItems($orderB, [['line_total' => '20.00']]);
 
-        $invoiceA = $this->invoices->issueForOrders([$orderA->fresh()], (int) $orderA->user_id, 'idem-issuance-004a');
-        $invoiceB = $this->invoices->issueForOrders([$orderB->fresh()], (int) $orderB->user_id, 'idem-issuance-004b');
+        $invoiceA = $this->invoices->finalize($this->invoices->issueForOrders([$orderA->fresh()], (int) $orderA->user_id, 'idem-issuance-004a'));
+        $invoiceB = $this->invoices->finalize($this->invoices->issueForOrders([$orderB->fresh()], (int) $orderB->user_id, 'idem-issuance-004b'));
 
         $this->assertNotSame($invoiceA->invoice_number, $invoiceB->invoice_number);
         $this->assertNotNull(Order::find($orderA->id));

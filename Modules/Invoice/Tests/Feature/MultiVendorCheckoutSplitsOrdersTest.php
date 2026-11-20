@@ -60,11 +60,10 @@ class MultiVendorCheckoutSplitsOrdersTest extends TestCase
         $this->assertSame(3, Order::where('tenant_id', $this->tenantId)->count());
         $this->assertSame(1, Invoice::where('tenant_id', $this->tenantId)->count());
 
-        // REQ-079-004: the invoice exists before any payment has been
-        // captured, in an "awaiting payment" state — not the old
-        // post-payment `paid` issuance.
-        $this->assertSame(InvoiceStatus::ISSUED, $invoice->status);
-        $this->assertNotNull($invoice->issued_at);
+        // Checkout links every child to a draft before legal issuance.
+        $this->assertSame(InvoiceStatus::DRAFT, $invoice->status);
+        $this->assertNull($invoice->issued_at);
+        $this->assertNull($invoice->invoice_number);
 
         // Every order is linked to the umbrella invoice and shares its tenant.
         foreach ($invoice->orders as $order) {

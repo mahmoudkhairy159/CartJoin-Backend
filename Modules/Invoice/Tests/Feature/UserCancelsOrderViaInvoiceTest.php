@@ -210,6 +210,7 @@ class UserCancelsOrderViaInvoiceTest extends TestCase
             (int) $this->buyer->id,
             'idem-cancel-via-invoice-'.uniqid(),
         );
+        $invoice = $this->invoices->finalize($invoice);
 
         return [$invoice->fresh(), $orders];
     }

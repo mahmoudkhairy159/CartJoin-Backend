@@ -234,7 +234,7 @@ class CancelInvoiceWhenAllOrdersCancelledTest extends TestCase
     ): void {
         $coupon = $this->createLimitedCoupon();
         $coupon->update(['type' => $type->value]);
-        [$invoice, $beneficiary, $otherOrder] = $this->issueTwoOrderInvoice();
+        [$invoice, $beneficiary, $otherOrder] = $this->issueTwoOrderInvoice(finalize: false);
         $beneficiary->update([
             'coupon_id' => $coupon->id,
             'coupon_code' => $coupon->code,
@@ -310,7 +310,7 @@ class CancelInvoiceWhenAllOrdersCancelledTest extends TestCase
     /**
      * @return array{0: Invoice, 1: Order, 2: Order}
      */
-    private function issueTwoOrderInvoice(): array
+    private function issueTwoOrderInvoice(bool $finalize = true): array
     {
         $orderA = $this->createPaidOrder('30.00');
         $orderA->forceFill([
@@ -331,8 +331,11 @@ class CancelInvoiceWhenAllOrdersCancelledTest extends TestCase
             (int) $orderA->user_id,
             'idem-cancel-'.uniqid(),
         );
+        if ($finalize) {
+            $invoice = $this->invoices->finalize($invoice);
+        }
 
-        $this->assertSame(InvoiceStatus::ISSUED, $invoice->status);
+        $this->assertSame($finalize ? InvoiceStatus::ISSUED : InvoiceStatus::DRAFT, $invoice->status);
 
         return [$invoice, $orderA->fresh(), $orderB->fresh()];
     }

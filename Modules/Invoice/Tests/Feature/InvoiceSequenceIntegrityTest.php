@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace Modules\Invoice\Tests\Feature;
 
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Modules\Invoice\App\Contracts\InvoiceSequenceAuditInterface;
 use Modules\Invoice\App\Contracts\InvoiceNumberGeneratorInterface;
+use Modules\Invoice\App\Contracts\InvoiceSequenceAuditInterface;
 use Modules\Invoice\App\Contracts\InvoiceServiceInterface;
 use Modules\Invoice\App\Models\InvoiceNumberSequence;
 use Modules\Invoice\Tests\Feature\Concerns\BuildsInvoiceFixtures;
@@ -42,7 +42,7 @@ class InvoiceSequenceIntegrityTest extends TestCase
     {
         $order = $this->createPaidOrder('20.00');
         $this->createOrderItems($order, [['line_total' => '20.00']]);
-        $this->invoices->issueForOrders([$order->fresh()], (int) $order->user_id, 'idem-seq-001');
+        $this->invoices->finalize($this->invoices->issueForOrders([$order->fresh()], (int) $order->user_id, 'idem-seq-001'));
         $this->audit->refresh($this->tenantId);
 
         $report = collect($this->generator->integrityReport($this->tenantId))
@@ -58,7 +58,7 @@ class InvoiceSequenceIntegrityTest extends TestCase
     {
         $order = $this->createPaidOrder('20.00');
         $this->createOrderItems($order, [['line_total' => '20.00']]);
-        $this->invoices->issueForOrders([$order->fresh()], (int) $order->user_id, 'idem-seq-002');
+        $this->invoices->finalize($this->invoices->issueForOrders([$order->fresh()], (int) $order->user_id, 'idem-seq-002'));
 
         // Corrupt the counter directly, simulating a drift the report must
         // catch without trusting last_number as its own source of truth.
@@ -80,7 +80,7 @@ class InvoiceSequenceIntegrityTest extends TestCase
     {
         $order = $this->createPaidOrder('20.00');
         $this->createOrderItems($order, [['line_total' => '20.00']]);
-        $this->invoices->issueForOrders([$order->fresh()], (int) $order->user_id, 'idem-seq-003');
+        $this->invoices->finalize($this->invoices->issueForOrders([$order->fresh()], (int) $order->user_id, 'idem-seq-003'));
 
         $otherTenant = Tenant::factory()->create();
         $otherTenant->run(function () use ($otherTenant) {

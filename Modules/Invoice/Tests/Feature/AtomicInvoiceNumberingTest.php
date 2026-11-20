@@ -19,7 +19,7 @@ use Modules\Invoice\App\Enums\InvoiceNumberingReset;
 use Modules\Invoice\App\Enums\InvoiceStatus;
 use Modules\Invoice\App\Events\CreditNoteIssued;
 use Modules\Invoice\App\Events\InvoiceIssued;
-use Modules\Invoice\App\Exceptions\InvalidInvoiceTransitionException;
+use Modules\Invoice\App\Exceptions\InvoiceNotCreditableException;
 use Modules\Invoice\App\Models\InvoiceNumberSequence;
 use Modules\Invoice\Tests\Feature\Concerns\BuildsInvoiceFixtures;
 use Modules\Refund\App\Enums\RefundStatus;
@@ -78,7 +78,7 @@ class AtomicInvoiceNumberingTest extends TestCase
         $this->assertNull($order->fresh()->invoice_id);
 
         $reject = false;
-        $invoice = $this->invoices->issueForOrders([$order], (int) $order->user_id, 'failed-issue');
+        $invoice = $this->invoices->finalize($this->invoices->issueForOrders([$order], (int) $order->user_id, 'failed-issue'));
         $replay = $this->invoices->issueForOrders([$order], (int) $order->user_id, 'failed-issue');
         $this->assertSame($invoice->id, $replay->id);
         $this->assertSame(1, $invoice->sequence_series);
@@ -94,7 +94,7 @@ class AtomicInvoiceNumberingTest extends TestCase
         $other = $this->createPaidOrder('12.00', (int) $order->user_id);
         $this->createOrderItems($order, [['line_total' => '41.00']]);
         $this->createOrderItems($other, [['line_total' => '12.00']]);
-        $invoice = $this->invoices->issueForOrders([$order], (int) $order->user_id, 'original-order-issue');
+        $invoice = $this->invoices->finalize($this->invoices->issueForOrders([$order], (int) $order->user_id, 'original-order-issue'));
 
         try {
             $this->invoices->issueForOrders([$other, $order], (int) $order->user_id, 'different-key');
@@ -162,7 +162,7 @@ class AtomicInvoiceNumberingTest extends TestCase
         try {
             $creditNotes->issueForRefund($refund);
             $this->fail('Expected the stored unsettled refund to reject issuance.');
-        } catch (InvalidInvoiceTransitionException $error) {
+        } catch (InvoiceNotCreditableException $error) {
             $this->assertSame('A credit note requires a settled refund.', $error->getMessage());
         }
 
@@ -200,13 +200,13 @@ class AtomicInvoiceNumberingTest extends TestCase
             'effective_on' => '2031-05-01', 'requested_at' => '2031-04-30 23:59:59', 'requested_by' => 42,
         ]);
 
-        $before = $this->invoices->issueForOrders([$beforeOrder], (int) $beforeOrder->user_id, 'before-reset');
+        $before = $this->invoices->finalize($this->invoices->issueForOrders([$beforeOrder], (int) $beforeOrder->user_id, 'before-reset'));
         $this->assertSame('INV-203104-000001', $before->invoice_number);
         $this->assertSame(1, $before->sequence_policy_version);
 
         $this->travelTo(CarbonImmutable::parse('2031-05-01 00:00:00 UTC'));
         $afterOrder = $this->createPaidOrder('10.00');
-        $after = $this->invoices->issueForOrders([$afterOrder], (int) $afterOrder->user_id, 'after-reset');
+        $after = $this->invoices->finalize($this->invoices->issueForOrders([$afterOrder], (int) $afterOrder->user_id, 'after-reset'));
         $this->assertSame('INV-203100-000001', $after->invoice_number);
         $this->assertSame(2, $after->sequence_policy_version);
         $this->assertSame('INV-203104-000001', $before->fresh()->invoice_number);

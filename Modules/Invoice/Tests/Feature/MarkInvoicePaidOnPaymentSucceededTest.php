@@ -55,10 +55,10 @@ class MarkInvoicePaidOnPaymentSucceededTest extends TestCase
 
     public function test_all_three_child_orders_and_the_invoice_transition_to_paid_together(): void
     {
-        [$invoice, $orders] = $this->issuedInvoiceWithOrders(['30.00', '45.00', '25.00']);
+        [$invoice, $orders] = $this->draftInvoiceWithOrders(['30.00', '45.00', '25.00']);
 
         // Precondition: nothing is paid yet.
-        $this->assertSame(InvoiceStatus::ISSUED, $invoice->status);
+        $this->assertSame(InvoiceStatus::DRAFT, $invoice->status);
         foreach ($orders as $order) {
             $this->assertSame(OrderPaymentStatus::PENDING, $order->fresh()->payment_status);
         }
@@ -93,7 +93,7 @@ class MarkInvoicePaidOnPaymentSucceededTest extends TestCase
      */
     public function test_there_is_never_an_observable_partially_paid_state(): void
     {
-        [$invoice, $orders] = $this->issuedInvoiceWithOrders(['10.00', '20.00', '30.00', '40.00']);
+        [$invoice, $orders] = $this->draftInvoiceWithOrders(['10.00', '20.00', '30.00', '40.00']);
 
         $paidOrderCount = static fn (int $invoiceId): int => Order::where('invoice_id', $invoiceId)
             ->where('payment_status', PaymentStatusCode::PAID->value)
@@ -122,7 +122,7 @@ class MarkInvoicePaidOnPaymentSucceededTest extends TestCase
      */
     public function test_a_cancelled_invoice_is_never_resurrected_as_paid(): void
     {
-        [$invoice, $orders] = $this->issuedInvoiceWithOrders(['30.00', '20.00']);
+        [$invoice, $orders] = $this->draftInvoiceWithOrders(['30.00', '20.00']);
 
         $payment = $this->invoiceLevelPayment($invoice);
 
@@ -158,7 +158,8 @@ class MarkInvoicePaidOnPaymentSucceededTest extends TestCase
      */
     public function test_a_partially_paid_invoice_is_still_allowed_to_become_paid(): void
     {
-        [$invoice] = $this->issuedInvoiceWithOrders(['15.00', '25.00']);
+        [$invoice] = $this->draftInvoiceWithOrders(['15.00', '25.00']);
+        $invoice = $this->invoices->finalize($invoice);
 
         Invoice::where('id', $invoice->id)->update(['status' => InvoiceStatus::PARTIALLY_PAID]);
 
@@ -174,7 +175,7 @@ class MarkInvoicePaidOnPaymentSucceededTest extends TestCase
      */
     public function test_an_order_scoped_payment_leaves_the_invoice_untouched(): void
     {
-        [$invoice, $orders] = $this->issuedInvoiceWithOrders(['50.00']);
+        [$invoice, $orders] = $this->draftInvoiceWithOrders(['50.00']);
 
         $orderScopedPayment = Payment::create([
             'tenant_id' => $this->tenantId,
@@ -189,7 +190,7 @@ class MarkInvoicePaidOnPaymentSucceededTest extends TestCase
 
         PaymentSucceeded::dispatch($orderScopedPayment);
 
-        $this->assertSame(InvoiceStatus::ISSUED, $invoice->fresh()->status);
+        $this->assertSame(InvoiceStatus::DRAFT, $invoice->fresh()->status);
         $this->assertNull($invoice->fresh()->paid_at);
     }
 
@@ -199,7 +200,7 @@ class MarkInvoicePaidOnPaymentSucceededTest extends TestCase
      */
     public function test_a_replayed_payment_succeeded_event_is_idempotent(): void
     {
-        [$invoice, $orders] = $this->issuedInvoiceWithOrders(['15.00', '25.00']);
+        [$invoice, $orders] = $this->draftInvoiceWithOrders(['15.00', '25.00']);
         $payment = $this->invoiceLevelPayment($invoice);
 
         PaymentSucceeded::dispatch($payment);
@@ -221,7 +222,7 @@ class MarkInvoicePaidOnPaymentSucceededTest extends TestCase
      */
     public function test_a_payment_for_a_missing_invoice_is_skipped_without_error(): void
     {
-        [$invoice] = $this->issuedInvoiceWithOrders(['20.00']);
+        [$invoice] = $this->draftInvoiceWithOrders(['20.00']);
         $payment = $this->invoiceLevelPayment($invoice);
 
         Order::where('invoice_id', $invoice->id)->update(['invoice_id' => null]);
@@ -242,7 +243,7 @@ class MarkInvoicePaidOnPaymentSucceededTest extends TestCase
      * @param  list<string>  $grandTotals
      * @return array{0: Invoice, 1: list<Order>}
      */
-    private function issuedInvoiceWithOrders(array $grandTotals): array
+    private function draftInvoiceWithOrders(array $grandTotals): array
     {
         $orders = [];
 
