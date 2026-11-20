@@ -13,7 +13,7 @@ return new class extends Migration
         Schema::create('loyalty_redemption_restorations', function (Blueprint $table): void {
             $table->id();
             $table->foreignId('tenant_id')->constrained('tenants')->cascadeOnDelete();
-            $table->foreignId('order_loyalty_redemption_id')->constrained('order_loyalty_redemptions')->cascadeOnDelete();
+            $table->foreignId('order_loyalty_redemption_id')->constrained('order_loyalty_redemptions', indexName: 'loyalty_restorations_redemption_fk')->cascadeOnDelete();
             $table->string('source_key', 128);
             $table->unsignedBigInteger('points');
             $table->unsignedBigInteger('value_minor');
