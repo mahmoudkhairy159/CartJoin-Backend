@@ -30,6 +30,14 @@ return new class extends Migration
         });
 
         // Backfill: every existing credit note was issued from a settled refund.
+        // `source_type` came from the column default (1); `source_id` is now
+        // stamped with the row's own `refund_id` so the (source_type, source_id)
+        // idempotency index covers legacy rows too.
+        DB::table('credit_notes')
+            ->whereNull('source_id')
+            ->whereNotNull('refund_id')
+            ->update(['source_id' => DB::raw('refund_id')]);
+
         Schema::table('credit_notes', function (Blueprint $table): void {
             $table->unsignedBigInteger('refund_id')->nullable()->change();
         });

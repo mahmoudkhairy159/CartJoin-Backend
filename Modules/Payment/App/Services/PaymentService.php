@@ -922,7 +922,12 @@ class PaymentService extends BaseService implements PaymentInitiatorInterface, P
             // ledger — before PaymentSucceeded drives the queued mark-paid
             // listener, so the status decision there is amount-driven.
             if ($payment->invoice_id !== null) {
-                $this->settleInvoiceAmounts((int) $payment->tenant_id, (int) $payment->invoice_id);
+                // finalizeDraft: a manual approval is a settlement path just
+                // like the zero-total settle below — the numberless DRAFT
+                // becomes a numbered ISSUED document synchronously, under
+                // this same tenant + invoice lock, so it can never reach
+                // PAID (here or via the queued listener) without a number.
+                $this->settleInvoiceAmounts((int) $payment->tenant_id, (int) $payment->invoice_id, finalizeDraft: true);
             }
 
             $paid = $payment->fresh();

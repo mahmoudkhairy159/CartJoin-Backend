@@ -508,6 +508,12 @@ class InvoiceService implements InvoiceServiceInterface
 
             $locked->forceFill([
                 'status' => InvoiceStatus::CANCELLED,
+                // BE-2 item 7 (the chosen invalidation strategy): the status
+                // just changed, so any cached PDF still prints the old
+                // "Issued"/"Paid" label — drop it and let the next download
+                // re-render with the cancelled document label. Numberless
+                // drafts never had a PDF; the null write is a no-op there.
+                'pdf_path' => null,
                 'cancel_reason' => $reason,
                 'cancelled_by_type' => $actor === null ? null : ($actor->getMorphClass() ?? get_class($actor)),
                 'cancelled_by_id' => $actor?->id ?? $actor?->getKey() ?? null,
