@@ -46,6 +46,22 @@ class ReviewFilter extends ModelFilter
         return $this->where('rating', $rating);
     }
 
+    public function maximumRating(mixed $rating): static
+    {
+        $maximum = filter_var($rating, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1, 'max_range' => 5]]);
+
+        return $maximum === false ? $this : $this->where('rating', '<=', $maximum);
+    }
+
+    public function hasPhotos(mixed $value): static
+    {
+        return match (filter_var($value, FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE)) {
+            true => $this->whereHas('images'),
+            false => $this->whereDoesntHave('images'),
+            null => $this,
+        };
+    }
+
     public function isVerifiedPurchase($value)
     {
         return $this->where('is_verified_purchase', (bool) $value);

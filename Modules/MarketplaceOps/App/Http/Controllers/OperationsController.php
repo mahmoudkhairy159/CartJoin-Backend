@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Modules\MarketplaceOps\App\Http\Controllers;
 
 use App\Contracts\Tenancy\TenantContextInterface;
+use App\Support\ApiPagination;
 use App\Traits\ApiResponseTrait;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Http\JsonResponse;
@@ -58,7 +59,7 @@ abstract class OperationsController extends Controller
             }
             $page = $this->service->queue($this->readContext($request), $key, (int) $request->validated('per_page', 15));
 
-            return ['items' => OperationsQueueResource::collection($page->items()), 'pagination' => ['current_page' => $page->currentPage(), 'last_page' => $page->lastPage(), 'per_page' => $page->perPage(), 'total' => $page->total()],
+            return ['items' => OperationsQueueResource::collection($page->items()), 'pagination' => ApiPagination::metadata($page),
                 'generated_at' => now()->toIso8601String(), 'source' => $key];
         });
     }
@@ -73,7 +74,7 @@ abstract class OperationsController extends Controller
         return $this->execute(function () use ($request): array {
             $page = $this->service->participants($this->context(), (string) $request->validated('search', ''), (int) $request->validated('per_page', 25));
 
-            return ['items' => $page->items(), 'pagination' => ['current_page' => $page->currentPage(), 'last_page' => $page->lastPage(), 'per_page' => $page->perPage(), 'total' => $page->total()]];
+            return ['items' => $page->items(), 'pagination' => ApiPagination::metadata($page)];
         });
     }
 
@@ -111,7 +112,7 @@ abstract class OperationsController extends Controller
             $page = $this->service->listCases($this->readContext($request), $filters, (int) ($filters['per_page'] ?? 15));
 
             return ['items' => $page->getCollection()->map(fn ($case) => (new ServiceCaseResource($case, $this->staff()))->resolve($request))->all(),
-                'pagination' => ['current_page' => $page->currentPage(), 'last_page' => $page->lastPage(), 'per_page' => $page->perPage(), 'total' => $page->total()]];
+                'pagination' => ApiPagination::metadata($page)];
         });
     }
 
@@ -126,9 +127,17 @@ abstract class OperationsController extends Controller
             $limit = (int) $request->validated('per_page', 50);
             $before = $request->validated('before_id');
             $events = $this->service->caseEvents($this->context(), $id, $before === null ? null : (int) $before, $limit);
+            $next = $events->count() === $limit ? (int) $events->min('id') : null;
 
-            return ['items' => $events->map(fn ($event) => (new ServiceCaseEventResource($event, $this->staff()))->resolve($request))->all(),
-                'next_before_id' => $events->count() === $limit ? $events->min('id') : null];
+            return [
+                'items' => $events->map(fn ($event) => (new ServiceCaseEventResource($event, $this->staff()))->resolve($request))->all(),
+                'next_before_id' => $next,
+                'pagination' => [
+                    'mode' => 'cursor',
+                    'per_page' => $limit,
+                    'next_cursor' => $next === null ? null : (string) $next,
+                ],
+            ];
         });
     }
 

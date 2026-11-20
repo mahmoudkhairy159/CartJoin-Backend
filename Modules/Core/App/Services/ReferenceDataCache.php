@@ -29,6 +29,7 @@ final class ReferenceDataCache
         'storefront' => 120,
         'recommendations' => 300,
         'dashboard-aggregates' => 300,
+        'wallet-ledger-history' => 300,
     ];
 
     /** @template T

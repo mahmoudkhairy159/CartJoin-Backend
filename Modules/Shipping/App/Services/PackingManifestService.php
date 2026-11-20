@@ -202,6 +202,7 @@ final class PackingManifestService implements PackingManifestServiceInterface
                 throw ValidationException::withMessages(['physical_status' => __('shipping::app.fulfillment.errors.return_requires_handoff')]);
             }
             $lifecycle = $this->container->make(ShipmentLifecycleService::class);
+            $parcel->setRelation('order', $order);
             if (! $lifecycle->acceptsVerified($parcel, $status, $time, $data['is_test'])) {
                 throw ValidationException::withMessages(['physical_status' => __('shipping::app.fulfillment.errors.physical_conflict')]);
             }

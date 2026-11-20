@@ -59,8 +59,15 @@ class FaqController extends Controller
             }
 
             $data = $this->faqService->getAll(
-                ['isActive' => 1, 'tenantId' => $tenantId],
+                [
+                    'isActive' => 1,
+                    'tenantId' => $tenantId,
+                    'search' => $request->string('search')->trim()->limit(150, '')->toString(),
+                    'faqCategoryId' => $request->integer('faqCategoryId') ?: null,
+                ],
                 with: ['translations', 'faqCategory.translations'],
+                sortBy: 'sort_order',
+                sortDirection: 'asc',
                 perPage: (int) $request->get('per_page', config('app.pagination.per_page'))
             );
 

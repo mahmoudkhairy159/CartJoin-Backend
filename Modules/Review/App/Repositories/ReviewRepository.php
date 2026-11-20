@@ -103,6 +103,7 @@ class ReviewRepository extends CustomBaseRepository
         return Review::where('tenant_id', $tenantId)
             ->where('product_id', $productId)
             ->where('status', ReviewStatus::APPROVED)
+            ->with(['images:id,review_id,path,sort_order,created_at,image_variants'])
             ->filter($filters)
             ->latest()
             ->paginate(ApiPagination::limit($perPage));

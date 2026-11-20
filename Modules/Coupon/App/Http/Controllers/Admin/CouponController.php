@@ -73,7 +73,7 @@ class CouponController extends BaseController
 
     protected function indexWith(): array
     {
-        return ['tenant'];
+        return ['tenant:id,code', 'tenant.translations', 'translations'];
     }
 
     protected function indexWithCount(): array
@@ -86,7 +86,7 @@ class CouponController extends BaseController
         // Product/category names are Astrotomic-translatable — the resource's
         // restricted_* name lists need the translations loaded with the
         // relations, never a column projection.
-        return ['tenant', 'currency', 'products.translations', 'categories.translations'];
+        return ['tenant:id,code', 'tenant.translations', 'currency', 'translations', 'products.translations', 'categories.translations'];
     }
 
     protected function showWithCount(): array

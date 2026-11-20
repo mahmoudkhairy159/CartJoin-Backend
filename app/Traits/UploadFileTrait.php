@@ -15,8 +15,12 @@ use RuntimeException;
 
 trait UploadFileTrait
 {
-    public function uploadFile(UploadedFile $file, string $directory, string $disk = 's3'): string
-    {
+    public function uploadFile(
+        UploadedFile $file,
+        string $directory,
+        string $disk = 's3',
+        bool $queueResponsiveImage = true,
+    ): string {
         $fileName = $file->hashName();
         $filePath = $directory.'/'.$fileName;
         if (Storage::disk($disk)->putFileAs($directory, $file, $fileName) === false) {
@@ -24,7 +28,7 @@ trait UploadFileTrait
         }
 
         $this->deleteUploadOnRollback($filePath, $disk);
-        if (ResponsiveImageService::supportsMime($file->getMimeType())) {
+        if ($queueResponsiveImage && ResponsiveImageService::supportsMime($file->getMimeType())) {
             ResponsiveImageService::queue($disk, $filePath, $this->retainsSourceImage($directory));
         }
 

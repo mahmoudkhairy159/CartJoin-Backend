@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\GiftCard\App\Services;
 
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -23,6 +24,8 @@ use Modules\User\App\Models\TenantCustomer;
 
 final class GiftCardIssuanceService
 {
+    private const MAX_ISSUANCE_AMOUNT = '99999999.99';
+
     public function __construct(
         private readonly GiftCardCodeService $codes,
         private readonly GiftCardLedgerService $ledger,
@@ -114,18 +117,12 @@ final class GiftCardIssuanceService
 
     public function assertIssuable(int $tenantId, int $currencyId, GiftCardType $type, string $amount): ?GiftCardPolicy
     {
-        if (bccomp($amount, '0.00', 2) <= 0 || bccomp($amount, '99999999.99', 2) > 0) {
+        if (bccomp($amount, '0.00', 2) <= 0 || bccomp($amount, self::MAX_ISSUANCE_AMOUNT, 2) > 0) {
             throw ValidationException::withMessages(['amount' => __('giftcard::app.invalid_amount')]);
         }
-        $storeCurrency = $this->settings->findByTenantId($tenantId)?->currency_id;
-        if ((int) $storeCurrency !== $currencyId || ! Currency::query()->whereKey($currencyId)->where('is_active', 1)->exists()) {
-            throw ValidationException::withMessages(['currency_id' => __('giftcard::issuance.currency')]);
-        }
+        $this->activeStoreCurrency($tenantId, $currencyId);
 
-        $policy = GiftCardPolicy::query()->where('tenant_id', $tenantId)->where('card_type', $type->value)->first();
-        if (($policy !== null && $policy->status !== GiftCardPolicyStatus::ACTIVE) || ($policy === null && $type === GiftCardType::PURCHASED)) {
-            throw ValidationException::withMessages(['policy' => __('giftcard::issuance.inactive')]);
-        }
+        $policy = $this->activePolicy($tenantId, $type);
         if ($policy === null) {
             return null;
         }
@@ -135,12 +132,52 @@ final class GiftCardIssuanceService
         if ($policy->maximum_amount !== null && bccomp($amount, (string) $policy->maximum_amount, 2) > 0) {
             throw ValidationException::withMessages(['amount' => __('giftcard::app.amount_above_maximum', ['maximum' => $policy->maximum_amount])]);
         }
-        $denominations = array_filter((array) $policy->denominations, 'is_scalar');
-        if ($denominations !== [] && ! array_filter($denominations, fn ($value) => bccomp($amount, (string) $value, 2) === 0)) {
+        $denominations = $this->denominations($policy);
+        if ($denominations !== [] && ! in_array(bcadd($amount, '0', 2), $denominations, true)) {
             throw ValidationException::withMessages(['amount' => __('giftcard::app.amount_not_a_denomination')]);
         }
 
         return $policy;
+    }
+
+    public function constrainPurchasableOffers(Builder $query, int $tenantId): Builder
+    {
+        $currencyId = $this->activeStoreCurrency($tenantId);
+        $policy = $this->activePolicy($tenantId, GiftCardType::PURCHASED);
+        $denominations = $this->denominations($policy);
+
+        return $query->where('currency_id', $currencyId)
+            ->where('amount', '>', '0.00')
+            ->where('amount', '<=', self::MAX_ISSUANCE_AMOUNT)
+            ->when($policy->minimum_amount !== null, fn (Builder $query) => $query->where('amount', '>=', $policy->minimum_amount))
+            ->when($policy->maximum_amount !== null, fn (Builder $query) => $query->where('amount', '<=', $policy->maximum_amount))
+            ->when($denominations !== [], fn (Builder $query) => $query->whereIn('amount', $denominations));
+    }
+
+    private function activeStoreCurrency(int $tenantId, ?int $expectedCurrencyId = null): int
+    {
+        $storeCurrencyId = (int) $this->settings->findByTenantId($tenantId)?->currency_id;
+        if (($expectedCurrencyId !== null && $expectedCurrencyId !== $storeCurrencyId)
+            || ! Currency::query()->whereKey($storeCurrencyId)->where('is_active', 1)->exists()) {
+            throw ValidationException::withMessages(['currency_id' => __('giftcard::issuance.currency')]);
+        }
+
+        return $storeCurrencyId;
+    }
+
+    private function activePolicy(int $tenantId, GiftCardType $type): ?GiftCardPolicy
+    {
+        $policy = GiftCardPolicy::query()->where('tenant_id', $tenantId)->where('card_type', $type->value)->first();
+        if (($policy !== null && $policy->status !== GiftCardPolicyStatus::ACTIVE) || ($policy === null && $type === GiftCardType::PURCHASED)) {
+            throw ValidationException::withMessages(['policy' => __('giftcard::issuance.inactive')]);
+        }
+
+        return $policy;
+    }
+
+    private function denominations(GiftCardPolicy $policy): array
+    {
+        return array_map(fn ($value) => bcadd((string) $value, '0', 2), array_filter((array) $policy->denominations, 'is_scalar'));
     }
 
     public function activatePurchased(int $tenantId, string $sourceEventKey): GiftCard

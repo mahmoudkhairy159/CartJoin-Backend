@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace Modules\Notification\App\Repositories;
 
-use App\Support\ApiPagination;
 use App\Contracts\Tenancy\TenantContextInterface;
 use App\Enums\Tenancy\Surface;
+use App\Support\ApiPagination;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Str;

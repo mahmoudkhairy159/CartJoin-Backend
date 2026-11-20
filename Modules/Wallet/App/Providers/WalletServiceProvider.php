@@ -6,10 +6,13 @@ namespace Modules\Wallet\App\Providers;
 
 use App\Jobs\Tenancy\FanOutTenantsJob;
 use Illuminate\Console\Scheduling\Schedule;
+use Modules\Core\App\Services\ReferenceDataCache;
+use Modules\Tenant\App\Models\Tenant;
 use Modules\Wallet\App\Contracts;
 use Modules\Wallet\App\Jobs\ExpireWalletHoldsJob;
 use Modules\Wallet\App\Jobs\GenerateWalletLiabilitySnapshotJob;
 use Modules\Wallet\App\Jobs\ReconcileWalletAccountsJob;
+use Modules\Wallet\App\Models\WalletLedgerEntry;
 use Modules\Wallet\App\Services;
 use Nwidart\Modules\Support\ModuleServiceProvider;
 
@@ -30,6 +33,21 @@ class WalletServiceProvider extends ModuleServiceProvider
         EventServiceProvider::class,
         RouteServiceProvider::class,
     ];
+
+    public function boot(): void
+    {
+        parent::boot();
+
+        $cache = $this->app->make(ReferenceDataCache::class);
+        WalletLedgerEntry::created(static function (WalletLedgerEntry $entry) use ($cache): void {
+            // Today is always queried live. A backdated entry changes a cached day.
+            if ($entry->created_at?->lt(today())) {
+                $cache->invalidate('wallet-ledger-history', (int) $entry->tenant_id);
+                $cache->invalidate('wallet-ledger-history', null);
+            }
+        });
+        Tenant::deleted(static fn () => $cache->invalidate('wallet-ledger-history', null));
+    }
 
     public function register(): void
     {

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Wallet\App\Services;
 
+use App\Support\ApiPagination;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Modules\Wallet\App\Enums\WalletReviewRunStatus as RunStatus;
@@ -20,7 +21,7 @@ final class WalletReviewRuns
     {
         $page = $this->repository->runs($tenant)->latest('id')->paginate(25);
 
-        return ['items' => $page->items(), 'pagination' => ['current_page' => $page->currentPage(), 'last_page' => $page->lastPage(), 'total' => $page->total()]];
+        return ['items' => $page->items(), 'pagination' => ApiPagination::metadata($page)];
     }
 
     public function show(?int $tenant, string $publicId, int $page = 1): array

@@ -26,6 +26,7 @@ class ReviewImage extends Model
 
     protected $casts = [
         'sort_order' => 'integer',
+        'image_variants' => 'array',
     ];
 
     public function review(): BelongsTo

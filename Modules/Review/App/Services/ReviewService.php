@@ -17,6 +17,7 @@ use Modules\Review\App\Enums\ReviewVoteType;
 use Modules\Review\App\Events\ReviewReplied;
 use Modules\Review\App\Events\ReviewSubmitted;
 use Modules\Review\App\Exceptions\ReviewValidationException;
+use Modules\Review\App\Jobs\GenerateReviewImageVariants;
 use Modules\Review\App\Models\ProductAnswer;
 use Modules\Review\App\Models\ProductQuestion;
 use Modules\Review\App\Models\Review;
@@ -277,12 +278,18 @@ class ReviewService implements ReviewServiceInterface
             );
         }
 
-        $path = $this->uploadFile($file, (new ReviewImage)->getFilesDirectory());
+        return DB::transaction(function () use ($review, $file, $currentCount): ReviewImage {
+            $path = $this->uploadFile($file, ReviewImage::FILES_DIRECTORY, queueResponsiveImage: false);
+            $image = $review->images()->create([
+                'path' => $path,
+                'sort_order' => $currentCount,
+            ]);
 
-        return $review->images()->create([
-            'path' => $path,
-            'sort_order' => $currentCount,
-        ]);
+            GenerateReviewImageVariants::dispatch((int) $review->tenant_id, (int) $image->id, $path)
+                ->onQueue('maintenance')->afterCommit();
+
+            return $image;
+        });
     }
 
     // ------------------------------------------------------------------

@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace Modules\Commission\App\Http\Controllers\Tenant;
 
-use App\Support\ApiPagination;
 use App\Contracts\Tenancy\TenantContextInterface;
 use App\Exceptions\Tenancy\TenantContextMissing;
+use App\Support\ApiPagination;
 use App\Traits\ApiResponseTrait;
 use Illuminate\Database\Eloquent\Builder as EloquentBuilder;
 use Illuminate\Http\JsonResponse;

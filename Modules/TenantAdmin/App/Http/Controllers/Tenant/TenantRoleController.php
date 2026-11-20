@@ -94,7 +94,7 @@ class TenantRoleController extends Controller
             $selected = [];
             $withCount = ['tenantAdmins'];
             $data = $this->tenantRoleService->getAll($filters, $with, $selected,
-                perPage: \App\Support\AdminDropdown::perPageFromRequest(), withCount: $withCount);
+                perPage: AdminDropdown::perPageFromRequest(), withCount: $withCount);
 
             return $this->successResponse(TenantRoleResource::collection($data));
         } catch (Exception $e) {

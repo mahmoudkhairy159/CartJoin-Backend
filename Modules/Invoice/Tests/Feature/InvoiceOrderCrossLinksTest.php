@@ -5,12 +5,15 @@ declare(strict_types=1);
 namespace Modules\Invoice\Tests\Feature;
 
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Modules\Admin\App\Models\Admin;
 use Modules\Invoice\App\Contracts\InvoiceServiceInterface;
 use Modules\Invoice\App\Http\Resources\Admin\Invoice\InvoiceResource as AdminInvoiceResource;
 use Modules\Invoice\App\Http\Resources\Tenant\Invoice\InvoiceResource as TenantInvoiceResource;
 use Modules\Invoice\Tests\Feature\Concerns\BuildsInvoiceFixtures;
 use Modules\Order\App\Http\Resources\Admin\Order\OrderResource as AdminOrderResource;
 use Modules\Order\App\Http\Resources\Tenant\Order\OrderResource as TenantOrderResource;
+use Modules\TenantAdmin\App\Models\TenantAdmin;
+use Modules\TenantAdmin\App\Models\TenantRole;
 use Tests\TestCase;
 
 /**
@@ -52,7 +55,7 @@ class InvoiceOrderCrossLinksTest extends TestCase
     public function test_tenant_and_admin_invoice_resources_list_all_child_orders_with_per_vendor_totals(): void
     {
         $orderA = $this->createPaidOrder('60.00');
-        $this->createOrderItems($orderA, [['line_total' => '60.00', 'vendor_id' => 1]]);
+        [$itemA] = $this->createOrderItems($orderA, [['line_total' => '60.00', 'vendor_id' => 1]]);
 
         $orderB = $this->createPaidOrder('40.00', (int) $orderA->user_id);
         $this->createOrderItems($orderB, [['line_total' => '40.00', 'vendor_id' => 2]]);
@@ -61,7 +64,7 @@ class InvoiceOrderCrossLinksTest extends TestCase
             [$orderA->fresh(), $orderB->fresh()],
             (int) $orderA->user_id,
             'idem-xlink-002',
-        )->fresh(['items', 'orders']);
+        )->fresh(['items.translations', 'orders']);
 
         $tenantPayload = (new TenantInvoiceResource($invoice))->toArray(request());
         $this->assertCount(2, $tenantPayload['orders']);
@@ -73,5 +76,22 @@ class InvoiceOrderCrossLinksTest extends TestCase
 
         $adminPayload = (new AdminInvoiceResource($invoice))->toArray(request());
         $this->assertCount(2, $adminPayload['orders']);
+
+        $role = TenantRole::create([
+            'tenant_id' => $this->tenantId,
+            'permission_type' => TenantRole::PERMISSION_TYPE_CUSTOM,
+            'permissions' => ['invoices.show'],
+        ]);
+        $tenantAdmin = TenantAdmin::factory()->forTenant($this->tenantId)->create(['role_id' => $role->id]);
+        $this->actingAs($tenantAdmin, 'tenant-api')->getJson('/api/tenant/v1/invoices/'.$invoice->id)
+            ->assertOk()
+            ->assertJsonCount(2, 'data.items')
+            ->assertJsonFragment(['name' => $itemA->product_name]);
+
+        $admin = Admin::factory()->withPermissions(['invoices.show'])->create();
+        $this->actingAs($admin, 'admin-api')->getJson('/api/admin/v1/invoices/'.$invoice->id)
+            ->assertOk()
+            ->assertJsonCount(2, 'data.items')
+            ->assertJsonFragment(['name' => $itemA->product_name]);
     }
 }

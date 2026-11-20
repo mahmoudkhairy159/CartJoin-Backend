@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace Modules\Wallet\App\Queries;
 
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use Modules\Core\App\Services\ReferenceDataCache;
 use Modules\Wallet\App\Enums\WalletLedgerEntryType;
 use Modules\Wallet\App\Support\Money;
 
@@ -25,33 +27,31 @@ use Modules\Wallet\App\Support\Money;
  */
 final class WalletLedgerVolumeQuery
 {
+    public function __construct(private readonly ReferenceDataCache $cache) {}
+
     /**
      * @return array<string, mixed>
      */
     public function execute(?int $tenantId = null, ?int $currencyId = null, int $days = 30): array
     {
         $days = max(1, $days);
-        $to = Carbon::now()->endOfDay();
-        $from = Carbon::now()->subDays($days - 1)->startOfDay();
+        $today = Carbon::today();
+        $to = $today->copy()->endOfDay();
+        $from = $today->copy()->subDays($days - 1);
+        $rows = $this->groupedRows($today, $to, $tenantId, $currencyId);
 
-        // Enum backing values are ints owned by the enum, never request input,
-        // so they can be inlined without a bound parameter.
-        $creditList = implode(',', array_map('intval', WalletLedgerEntryType::creditValues()));
-
-        $rows = DB::table('wallet_ledger_entries')
-            ->when($tenantId, fn ($query, $id) => $query->where('tenant_id', (int) $id))
-            ->when($currencyId, fn ($query, $id) => $query->where('currency_id', (int) $id))
-            ->whereBetween('created_at', [$from, $to])
-            ->groupBy(DB::raw('DATE(created_at)'))
-            ->select([
-                DB::raw('DATE(created_at) as bucket'),
-                DB::raw("SUM(CASE WHEN entry_type IN ({$creditList}) THEN amount ELSE 0 END) as credit_amount"),
-                DB::raw("SUM(CASE WHEN entry_type IN ({$creditList}) THEN 0 ELSE amount END) as debit_amount"),
-                DB::raw("SUM(CASE WHEN entry_type IN ({$creditList}) THEN 1 ELSE 0 END) as credit_count"),
-                DB::raw("SUM(CASE WHEN entry_type IN ({$creditList}) THEN 0 ELSE 1 END) as debit_count"),
-            ])
-            ->get()
-            ->keyBy(fn (object $row): string => substr((string) $row->bucket, 0, 10));
+        if ($days > 1) {
+            $key = implode(':', [$currencyId ?? 'all', $today->toDateString(), $days, $today->getTimezone()->getName()]);
+            $yesterday = $today->copy()->subDay()->endOfDay();
+            $history = $this->cache->remember(
+                'wallet-ledger-history',
+                $tenantId,
+                $key,
+                fn (): Collection => $this->groupedRows($from, $yesterday, $tenantId, $currencyId),
+                (int) config('wallet.insights_cache_ttl_seconds', 300),
+            );
+            $rows = $rows->union($history);
+        }
 
         $buckets = [];
         $creditTotal = Money::zero();
@@ -92,6 +92,29 @@ final class WalletLedgerVolumeQuery
                 'net_amount' => Money::sub($creditTotal, $debitTotal),
             ],
         ];
+    }
+
+    /** @return Collection<string, object> */
+    private function groupedRows(Carbon $from, Carbon $to, ?int $tenantId, ?int $currencyId): Collection
+    {
+        // Enum backing values are ints owned by the enum, never request input,
+        // so they can be inlined without a bound parameter.
+        $creditList = implode(',', array_map('intval', WalletLedgerEntryType::creditValues()));
+
+        return DB::table('wallet_ledger_entries')
+            ->when($tenantId, fn ($query, $id) => $query->where('tenant_id', (int) $id))
+            ->when($currencyId, fn ($query, $id) => $query->where('currency_id', (int) $id))
+            ->whereBetween('created_at', [$from, $to])
+            ->groupBy(DB::raw('DATE(created_at)'))
+            ->select([
+                DB::raw('DATE(created_at) as bucket'),
+                DB::raw("SUM(CASE WHEN entry_type IN ({$creditList}) THEN amount ELSE 0 END) as credit_amount"),
+                DB::raw("SUM(CASE WHEN entry_type IN ({$creditList}) THEN 0 ELSE amount END) as debit_amount"),
+                DB::raw("SUM(CASE WHEN entry_type IN ({$creditList}) THEN 1 ELSE 0 END) as credit_count"),
+                DB::raw("SUM(CASE WHEN entry_type IN ({$creditList}) THEN 0 ELSE 1 END) as debit_count"),
+            ])
+            ->get()
+            ->keyBy(fn (object $row): string => substr((string) $row->bucket, 0, 10));
     }
 
     private static function money(mixed $value): string

@@ -143,8 +143,16 @@ final class ResponsiveImageService
     public static function urls(array $variants, callable $urlForPath): array
     {
         $result = [];
+        $signed = [];
         foreach ($variants as $variant) {
-            if (($variant['animated'] ?? false) || ! is_string($url = $urlForPath($variant['path']))) {
+            if ($variant['animated'] ?? false) {
+                continue;
+            }
+            $path = $variant['path'];
+            if (! array_key_exists($path, $signed)) {
+                $signed[$path] = $urlForPath($path);
+            }
+            if (! is_string($url = $signed[$path])) {
                 continue;
             }
             $result[] = [

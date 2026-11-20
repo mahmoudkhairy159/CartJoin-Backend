@@ -82,12 +82,12 @@ class ShippingProviderController extends BaseController
         // `shipment.order` feeds the readable order number on the recent
         // labels/quotes rows — bounded by the limit(10) of each roster.
         return [
-            'tenantBindings' => fn ($query) => $query->with('tenant')->orderBy('id'),
-            'labels' => fn ($query) => $query->with(['tenant', 'shipment.order'])
+            'tenantBindings' => fn ($query) => $query->with('tenant.translations')->orderBy('id'),
+            'labels' => fn ($query) => $query->with(['tenant.translations', 'shipment.order'])
                 ->orderByDesc('created_at')
                 ->orderByDesc('id')
                 ->limit(10),
-            'rateQuotes' => fn ($query) => $query->with(['tenant', 'currency', 'shipment.order'])
+            'rateQuotes' => fn ($query) => $query->with(['tenant.translations', 'currency', 'shipment.order'])
                 ->orderByDesc('created_at')
                 ->orderByDesc('id')
                 ->limit(10),

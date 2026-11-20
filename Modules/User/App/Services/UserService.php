@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace Modules\User\App\Services;
 
-use App\Support\ApiPagination;
 use App\Contracts\Tenancy\TenantContextInterface;
 use App\Enums\Tenancy\Surface;
+use App\Support\ApiPagination;
 use App\Traits\HandlesExcelImport;
 use App\Traits\UploadFileTrait;
 use Exception;

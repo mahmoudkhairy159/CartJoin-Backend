@@ -4,11 +4,12 @@ declare(strict_types=1);
 
 namespace Modules\Core\App\Jobs;
 
+use App\Contracts\Tenancy\RunsWithoutTenancy;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 use Modules\Core\App\Services\ResponsiveImageService;
 
-final class OptimizeImageUploadJob implements ShouldQueue
+final class OptimizeImageUploadJob implements RunsWithoutTenancy, ShouldQueue
 {
     use Queueable;
 

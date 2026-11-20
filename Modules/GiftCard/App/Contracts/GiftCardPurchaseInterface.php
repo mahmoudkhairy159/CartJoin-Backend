@@ -4,12 +4,15 @@ declare(strict_types=1);
 
 namespace Modules\GiftCard\App\Contracts;
 
+use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Modules\Order\App\Models\Order;
 use Modules\Refund\App\Models\Refund;
 
 interface GiftCardPurchaseInterface
 {
     public function offers(int $tenantId, bool $manage = false): array;
+
+    public function offerPage(int $tenantId, int $perPage): LengthAwarePaginator;
 
     public function saveOffer(int $tenantId, array $data, ?string $publicId, int $actorId): array;
 

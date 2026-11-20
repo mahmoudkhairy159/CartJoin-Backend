@@ -49,9 +49,13 @@ final class ApiPagination
             $page = self::metadata($data->resource);
             $resolved = $data->resolve();
 
-            return array_is_list($resolved)
-                ? ['data' => $resolved, 'pagination' => $page]
-                : [...$resolved, 'pagination' => $page];
+            if (array_is_list($resolved)) {
+                return ['data' => $resolved, 'pagination' => $page];
+            }
+
+            $legacy = $resolved['pagination'] ?? null;
+
+            return [...$resolved, 'pagination' => is_array($legacy) ? array_replace($legacy, $page) : $page];
         }
 
         if (self::isPaginator($data)) {

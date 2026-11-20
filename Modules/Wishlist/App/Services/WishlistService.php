@@ -64,6 +64,7 @@ class WishlistService extends BaseService implements WishlistServiceInterface
         // product name/slug/vendor to render storefront cards.
         return $wishlist->load([
             'items.variant.product.vendor',
+            'items.variant.product.translations',
             'items.variant.image',
             'items' => fn ($q) => $q->orderBy('added_at', 'desc'),
         ])->loadCount(['items']);

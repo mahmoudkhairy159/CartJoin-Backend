@@ -8,6 +8,7 @@ use Illuminate\Database\Seeder;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
+use Modules\Core\App\Services\ResponsiveImageService;
 use Modules\Core\Database\Seeders\Concerns\ReportsSeederStatistics;
 use Modules\Core\Database\Seeders\Concerns\SeedsWithUtcTimestamps;
 use Modules\Invoice\App\Enums\InvoiceStatus;
@@ -44,7 +45,7 @@ class PaymentSeeder extends Seeder
         foreach ($invoices as $invoice) {
             $definition = $this->paymentDefinition(
                 $invoice->orders,
-                $invoice->tenant_id.'-'.(string) $invoice->invoice_number,
+                (int) $invoice->id,
             );
             if ($definition === null) {
                 continue;
@@ -120,7 +121,8 @@ class PaymentSeeder extends Seeder
     private function storeDemoProof(int $invoiceId): string
     {
         $path = "payments/proof/invoice-{$invoiceId}.png";
-        $disk = Storage::disk(config('payment.proof_disk'));
+        $diskName = (string) config('payment.proof_disk', 'local');
+        $disk = Storage::disk($diskName);
 
         if (! $disk->fileExists($path)) {
             $image = file_get_contents(__DIR__.'/fixtures/demo-proof.png');
@@ -128,6 +130,8 @@ class PaymentSeeder extends Seeder
             if ($image === false || ! $disk->put($path, $image)) {
                 throw new \RuntimeException('Unable to store the demo payment proof.');
             }
+
+            ResponsiveImageService::queue($diskName, $path, true);
         }
 
         return $path;
@@ -137,7 +141,7 @@ class PaymentSeeder extends Seeder
      * @param  Collection<int, Order>  $orders
      * @return array{provider: PaymentGatewayProvider, provider_transaction_id: ?string, amount: string, status: PaymentStatus, refunded_amount: string, has_proof: bool, metadata: array<string, mixed>}|null
      */
-    private function paymentDefinition(Collection $orders, string $invoiceNumber): ?array
+    private function paymentDefinition(Collection $orders, int $invoiceId): ?array
     {
         if ($orders->isEmpty()) {
             return null;
@@ -152,7 +156,7 @@ class PaymentSeeder extends Seeder
             fn (string $total, Order $order): string => bcadd($total, (string) $order->refunded_total, 2),
             '0.00',
         );
-        $transactionId = 'SEED-TXN-'.str_replace(['-', '/'], '', $invoiceNumber);
+        $transactionId = "SEED-TXN-INVOICE-{$invoiceId}";
 
         return match ($status) {
             OrderPaymentStatus::PAID => $this->definition(PaymentGatewayProvider::PAYMOB, $transactionId, $amount, PaymentStatus::PAID),

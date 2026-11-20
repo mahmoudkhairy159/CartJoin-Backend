@@ -9,7 +9,6 @@ use App\Traits\ApiResponseTrait;
 use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Validator;
 use Modules\Wallet\App\Contracts\WalletReportingServiceInterface;
 use Modules\Wallet\App\DTOs\Lifecycle\WalletAccountStatusCommand;
@@ -58,12 +57,8 @@ final class WalletController extends Controller
      * `platformOverview()` already uses — not through an `EloquentFilter`,
      * because there is no model being filtered here.
      *
-     * The aggregate costs roughly ten queries, some of them over
-     * `wallet_ledger_entries`, so the whole response is cached on its exact
-     * scope for `wallet.insights_cache_ttl_seconds` (mirroring the Dashboard
-     * module). `as_of` is computed inside the closure, so the stamp an
-     * operator reads is the instant the figures were actually computed, not
-     * the instant the cached copy was served.
+     * Balances, holds, and case counts are read live. The ledger-volume query
+     * caches completed days for this reporting scope.
      *
      * Validation is inline rather than in a FormRequest — there is no model
      * and no filter here, only four scalars — but the 422 body is built by
@@ -105,40 +100,35 @@ final class WalletController extends Controller
         $days = isset($validated['days']) ? (int) $validated['days'] : 30;
         $limit = isset($validated['limit']) ? (int) $validated['limit'] : 5;
 
-        $ttl = (int) config('wallet.insights_cache_ttl_seconds', 300);
-        $cacheKey = implode('|', ['wallet:insights', $tenantId ?? 0, $currencyId ?? 0, $days, $limit]);
-
-        $payload = Cache::remember($cacheKey, $ttl, function () use ($tenantId, $currencyId, $days, $limit): array {
-            $currencies = app(WalletLiabilityByCurrencyQuery::class)->execute($tenantId, $currencyId);
-            $mixed = count($currencies) > 1;
-            $statuses = app(WalletAccountStatusBreakdownQuery::class)->execute($tenantId, $currencyId);
-            $volume = app(WalletLedgerVolumeQuery::class)->execute($tenantId, $currencyId, $days);
-            $holds = app(WalletHoldPressureQuery::class)->execute($tenantId, $currencyId);
-            if ($mixed) {
-                foreach ($statuses as &$row) {
-                    $row['posted_liability'] = $row['held_amount'] = null;
-                }
-                unset($row);
-                foreach ($volume['buckets'] as &$row) {
-                    $row['credit_amount'] = $row['debit_amount'] = null;
-                }
-                unset($row);
-                $volume['totals']['credit_amount'] = $volume['totals']['debit_amount'] = $volume['totals']['net_amount'] = null;
-                foreach (['active_amount', 'expiring_24h_amount', 'overdue_amount', 'pending_adjustment_amount'] as $field) {
-                    $holds[$field] = null;
-                }
+        $currencies = app(WalletLiabilityByCurrencyQuery::class)->execute($tenantId, $currencyId);
+        $mixed = count($currencies) > 1;
+        $statuses = app(WalletAccountStatusBreakdownQuery::class)->execute($tenantId, $currencyId);
+        $volume = app(WalletLedgerVolumeQuery::class)->execute($tenantId, $currencyId, $days);
+        $holds = app(WalletHoldPressureQuery::class)->execute($tenantId, $currencyId);
+        if ($mixed) {
+            foreach ($statuses as &$row) {
+                $row['posted_liability'] = $row['held_amount'] = null;
             }
+            unset($row);
+            foreach ($volume['buckets'] as &$row) {
+                $row['credit_amount'] = $row['debit_amount'] = null;
+            }
+            unset($row);
+            $volume['totals']['credit_amount'] = $volume['totals']['debit_amount'] = $volume['totals']['net_amount'] = null;
+            foreach (['active_amount', 'expiring_24h_amount', 'overdue_amount', 'pending_adjustment_amount'] as $field) {
+                $holds[$field] = null;
+            }
+        }
 
-            return [
-                'by_currency' => $currencies,
-                'by_status' => $statuses,
-                'ledger_volume' => $volume,
-                'hold_pressure' => $holds,
-                'top_balances' => $mixed ? [] : app(WalletTopBalancesQuery::class)->execute($tenantId, $currencyId, $limit),
-                'cases' => app(WalletCaseBreakdownQuery::class)->execute($tenantId, $currencyId),
-                'as_of' => now()->toIso8601String(),
-            ];
-        });
+        $payload = [
+            'by_currency' => $currencies,
+            'by_status' => $statuses,
+            'ledger_volume' => $volume,
+            'hold_pressure' => $holds,
+            'top_balances' => $mixed ? [] : app(WalletTopBalancesQuery::class)->execute($tenantId, $currencyId, $limit),
+            'cases' => app(WalletCaseBreakdownQuery::class)->execute($tenantId, $currencyId),
+            'as_of' => now()->toIso8601String(),
+        ];
 
         return $this->successResponse($payload, __('wallet::app.overview-insights-retrieved'));
     }

@@ -5,7 +5,10 @@ declare(strict_types=1);
 namespace Modules\Review\Tests\Feature;
 
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
+use Modules\Core\App\Services\ResponsiveImageService;
 use Modules\Order\App\Enums\OrderStatus;
 use Modules\Order\App\Models\Order;
 use Modules\Order\App\Models\OrderItem;
@@ -13,6 +16,8 @@ use Modules\Product\App\Models\Product;
 use Modules\Review\App\Contracts\ReviewServiceInterface;
 use Modules\Review\App\Enums\ReviewStatus;
 use Modules\Review\App\Exceptions\ReviewValidationException;
+use Modules\Review\App\Http\Resources\User\Review\ReviewImageResource;
+use Modules\Review\App\Jobs\GenerateReviewImageVariants;
 use Modules\Tenant\App\Models\Tenant;
 use Modules\Tenant\App\Models\TenantSetting;
 use Modules\User\App\Models\User;
@@ -88,6 +93,46 @@ final class ReviewSubmissionTest extends TestCase
         $this->assertSame(ReviewStatus::PENDING, $review->status);
         $this->assertTrue((bool) $review->is_verified_purchase); // never fabricated
         $this->assertSame((int) $line->id, (int) $review->order_item_id);
+    }
+
+    public function test_public_review_photo_filter_paginates_matches_and_serves_generated_variants(): void
+    {
+        $disk = Storage::fake('s3');
+        $disk->buildTemporaryUrlsUsing(fn (string $path): string => 'https://review-images.example.test/'.$path);
+        $tenant = Tenant::factory()->create();
+        $user = $this->createUser($tenant);
+        $product = Product::factory()->create(['tenant_id' => $tenant->id]);
+        $service = app(ReviewServiceInterface::class);
+
+        $line = $this->seedDeliveredLine($tenant, $user, $product);
+        $review = $service->submit(
+            ['order_item_id' => $line->id, 'product_id' => $product->id, 'rating' => 3],
+            $user,
+            (int) $tenant->id,
+        );
+        $review->update(['status' => ReviewStatus::APPROVED]);
+
+        $otherUser = $this->createUser($tenant);
+        $otherLine = $this->seedDeliveredLine($tenant, $otherUser, $product);
+        $other = $service->submit(
+            ['order_item_id' => $otherLine->id, 'product_id' => $product->id, 'rating' => 5],
+            $otherUser,
+            (int) $tenant->id,
+        );
+        $other->update(['status' => ReviewStatus::APPROVED]);
+
+        $image = $service->uploadImage($review, UploadedFile::fake()->image('review.png', 800, 600));
+        (new GenerateReviewImageVariants((int) $tenant->id, (int) $image->id, $image->path))
+            ->handle(app(ResponsiveImageService::class));
+
+        $page = $service->listApprovedForProduct((int) $tenant->id, (int) $product->id, ['hasPhotos' => 1, 'maximumRating' => 3], 1);
+        $this->assertSame(1, $page->total());
+        $this->assertSame($review->id, $page->items()[0]->id);
+        $media = (new ReviewImageResource($page->items()[0]->images->sole()))->resolve();
+        $this->assertSame($image->path, $media['path']);
+        $this->assertStringStartsWith('https://review-images.example.test/', $media['url']);
+        $this->assertSame([320, 768, 800], array_column($media['variants'], 'width'));
+        $this->assertStringEndsWith('.webp', $media['variants'][0]['url']);
     }
 
     public function test_submit_is_rejected_without_an_order_item_id(): void

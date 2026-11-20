@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Modules\Inventory\App\Http\Controllers\Vendor;
 
 use App\Contracts\Tenancy\TenantContextInterface;
+use App\Support\ApiPagination;
 use App\Traits\ApiResponseTrait;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -45,7 +46,7 @@ class InventoryBalanceController extends Controller
         $balances = InventoryBalance::filter($filters)
             // Without this the resource's product identity is dead code and
             // the grid N+1s one query per row.
-            ->with(['variant.translations', 'variant.product.translations', 'location'])
+            ->with(['variant.translations', 'variant.product.translations', 'location.translations'])
             ->paginate($this->perPage($request));
 
         return $this->successResponse(new InventoryBalanceCollection($balances));
@@ -57,7 +58,7 @@ class InventoryBalanceController extends Controller
      */
     private function perPage(Request $request): int
     {
-        return \App\Support\ApiPagination::limit($request->input('per_page', $request->input('perPage')));
+        return ApiPagination::limit($request->input('per_page', $request->input('perPage')));
     }
 
     /**

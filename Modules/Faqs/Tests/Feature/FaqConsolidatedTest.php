@@ -289,9 +289,25 @@ class FaqConsolidatedTest extends TestCase
 
         $response = $this->actingAs($vendorAdmin, 'vendor-api')
             ->withHeader('X-Tenant-ID', (string) $this->tenantA->id)
-            ->getJson('/api/vendor/v1/faq-categories');
+            ->getJson('/api/vendor/v1/faq-categories?search=vendor-cat-a');
 
         $response->assertOk();
         $response->assertJsonPath('data.data.0.id', $catA->id);
+
+        $first = $this->createFaq($this->tenantA->id, 'Vendor delivery first', 'Answer', sortOrder: 1);
+        $second = $this->createFaq($this->tenantA->id, 'Vendor delivery second', 'Answer', sortOrder: 2);
+        $this->createFaq($this->tenantA->id, 'Vendor delivery uncategorized', 'Answer');
+        $nonMatching = $this->createFaq($this->tenantA->id, 'Other question', 'Answer');
+        foreach ([$first, $second, $nonMatching] as $faq) {
+            $faq->update(['faq_category_id' => $catA->id]);
+        }
+        $this->createFaq($this->tenantB->id, 'Vendor delivery other tenant', 'Answer');
+
+        $this->withHeader('X-Tenant-ID', (string) $this->tenantA->id)
+            ->getJson('/api/vendor/v1/faqs?search=delivery&per_page=1&page=2&faqCategoryId='.$catA->id)
+            ->assertOk()
+            ->assertJsonPath('data.data.0.id', $second->id)
+            ->assertJsonPath('data.pagination.total', 2)
+            ->assertJsonPath('data.pagination.current_page', 2);
     }
 }

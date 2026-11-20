@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace Modules\User\App\Services;
 
-use App\Support\ApiPagination;
 use App\Contracts\Tenancy\TenantContextInterface;
+use App\Support\ApiPagination;
 use Exception;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\ModelNotFoundException;

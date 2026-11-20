@@ -393,8 +393,8 @@ class CheckoutServiceTest extends TestCase
     }
 
     // -----------------------------------------------------------------
-    // Allocation invariant: SUM(order.grand_total) === cart grand_total
-    // even when the loyalty adjustment exceeds one group's subtotal
+    // Allocation invariant: loyalty reduces payable totals while order and
+    // invoice grand totals still reconcile with the cart's quoted grand total.
     // -----------------------------------------------------------------
 
     public function test_loyalty_adjustment_larger_than_a_group_subtotal_still_sums_to_cart_grand_total(): void
@@ -424,26 +424,22 @@ class CheckoutServiceTest extends TestCase
         $orders = $result->invoice->orders;
         $this->assertCount(2, $orders);
 
-        $sumGrand = $orders->reduce(
-            fn (string $carry, Order $order): string => bcadd($carry, (string) $order->grand_total, 2),
-            '0.00',
-        );
-        $sumDiscount = $orders->reduce(
-            fn (string $carry, Order $order): string => bcadd($carry, (string) $order->discount_total, 2),
-            '0.00',
-        );
-
-        // 30.00 − 25.00 = 5.00, to the cent, across both orders.
-        $this->assertSame('5.00', $sumGrand);
-        $this->assertSame('25.00', $sumDiscount);
-        $this->assertSame('5.00', (string) $result->invoice->grand_total);
+        $this->assertSame('30.00', $this->sum($orders, 'grand_total'));
+        $this->assertSame('30.00', (string) $result->invoice->grand_total);
+        $this->assertSame('0.00', $this->sum($orders, 'discount_total'));
+        $this->assertSame('25.00', $this->sum($orders, 'loyalty_discount_total'));
+        $this->assertSame('5.00', $this->sum($orders, 'payable_total'));
+        $this->assertSame('5.00', $this->sum($orders, 'external_payment_due'));
 
         foreach ($orders as $order) {
-            $this->assertGreaterThanOrEqual(0, bccomp((string) $order->grand_total, '0.00', 2));
-            // No group is discounted below zero: grand = subtotal − discount.
+            $this->assertGreaterThanOrEqual(0, bccomp((string) $order->payable_total, '0.00', 2));
             $this->assertSame(
                 (string) $order->grand_total,
                 bcsub((string) $order->subtotal, (string) $order->discount_total, 2),
+            );
+            $this->assertSame(
+                (string) $order->payable_total,
+                bcsub((string) $order->grand_total, (string) $order->loyalty_discount_total, 2),
             );
         }
     }
@@ -1143,11 +1139,13 @@ class CheckoutServiceTest extends TestCase
         $result = $this->app->make(CheckoutServiceInterface::class)
             ->checkout($this->userId, $this->tenantId, 'idem-loyalty-split', $this->validCheckoutData());
 
-        // The value split matches what the orders actually absorbed.
+        // The reserved value follows each order's loyalty tender.
         $orders = $result->invoice->orders->sortBy('id')->values();
-        $this->assertSame(['1.00', '2.00'], $orders->map(fn (Order $o): string => (string) $o->discount_total)->all());
+        $this->assertSame(['0.00', '0.00'], $orders->map(fn (Order $o): string => (string) $o->discount_total)->all());
         $this->assertSame(['1.00', '2.00'], $orders->map(fn (Order $o): string => (string) $o->loyalty_discount_total)->all());
-        $this->assertSame(['9.00', '18.00'], $orders->map(fn (Order $o): string => (string) $o->grand_total)->all());
+        $this->assertSame(['10.00', '20.00'], $orders->map(fn (Order $o): string => (string) $o->grand_total)->all());
+        $this->assertSame(['9.00', '18.00'], $orders->map(fn (Order $o): string => (string) $o->payable_total)->all());
+        $this->assertSame(['9.00', '18.00'], $orders->map(fn (Order $o): string => (string) $o->external_payment_due)->all());
     }
 
     public function test_gift_card_then_wallet_waterfall_leaves_each_order_with_its_true_external_due(): void

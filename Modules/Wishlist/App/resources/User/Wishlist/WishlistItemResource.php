@@ -13,12 +13,14 @@ class WishlistItemResource extends JsonResource
     {
         // `variant.product` is a nested load — whenLoaded() only sees direct
         // relations, so nested readiness is checked on the parent model.
-        $productLoaded = $this->relationLoaded('variant') && $this->variant->relationLoaded('product');
-        $imageLoaded = $this->relationLoaded('variant') && $this->variant->relationLoaded('image');
+        $variant = $this->relationLoaded('variant') ? $this->variant : null;
+        $loadedProduct = $variant?->relationLoaded('product') ? $variant->product : null;
+        $productLoaded = $loadedProduct !== null;
+        $imageLoaded = $variant?->relationLoaded('image') ?? false;
 
         $product = null;
         if ($productLoaded) {
-            $loaded = $this->variant->product;
+            $loaded = $loadedProduct;
 
             $product = [
                 'id' => $loaded->id,

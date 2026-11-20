@@ -74,7 +74,7 @@ class InvoiceController extends Controller
         }
 
         return $this->successResponse(
-            new InvoiceResource($found->load(['items', 'orders', 'user:id,name'])),
+            new InvoiceResource($found->load(['items.translations', 'orders', 'user:id,name'])),
             __('invoice::app.invoices.retrieved'),
         );
     }
