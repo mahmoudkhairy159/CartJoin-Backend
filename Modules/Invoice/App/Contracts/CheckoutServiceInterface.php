@@ -4,10 +4,10 @@ declare(strict_types=1);
 
 namespace Modules\Invoice\App\Contracts;
 
-use Modules\Invoice\App\Models\OrderDraft;
 use Modules\Invoice\App\DTOs\CheckoutResult;
 use Modules\Invoice\App\Exceptions\CheckoutPaymentException;
 use Modules\Invoice\App\Exceptions\CheckoutValidationException;
+use Modules\Invoice\App\Models\OrderDraft;
 
 interface CheckoutServiceInterface
 {

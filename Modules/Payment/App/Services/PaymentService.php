@@ -20,6 +20,7 @@ use Modules\BaseModule\App\Repositories\CustomBaseRepository;
 use Modules\BaseModule\App\Services\BaseService;
 use Modules\Currency\App\Models\Currency;
 use Modules\FlashSale\App\Contracts\FlashSaleAllocationInterface;
+use Modules\GiftCard\App\Contracts\GiftCardPurchaseInterface;
 use Modules\Invoice\App\Contracts\PaymentInitiatorInterface;
 use Modules\Invoice\App\DTOs\PaymentInitiationResult;
 use Modules\Invoice\App\Enums\InvoiceStatus;
@@ -150,7 +151,7 @@ class PaymentService extends BaseService implements PaymentInitiatorInterface, P
 
     private function giftCardPaymentOpen(Invoice $invoice): bool
     {
-        return $this->container->make(\Modules\GiftCard\App\Contracts\GiftCardPurchaseInterface::class)
+        return $this->container->make(GiftCardPurchaseInterface::class)
             ->paymentOpen((int) $invoice->tenant_id, (int) $invoice->id);
     }
 

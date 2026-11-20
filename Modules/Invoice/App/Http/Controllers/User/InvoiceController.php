@@ -154,7 +154,12 @@ class InvoiceController extends Controller
 
         $disk = Storage::disk(config('invoice.pdf_disk', 'local'));
         if (empty($found->pdf_path) || ! $disk->exists($found->pdf_path)) {
-            $this->invoiceService->render($found);
+            // BE-2 item 1: a numberless DRAFT has no legal document to
+            // render — 202 pending without queueing a render job that would
+            // only skip itself.
+            if ($found->invoice_number !== null) {
+                $this->invoiceService->render($found);
+            }
 
             return $this->successResponse(['status' => 'pending'], __('invoice::app.invoices.not-ready'), 202)
                 ->header('Cache-Control', 'private, no-store');

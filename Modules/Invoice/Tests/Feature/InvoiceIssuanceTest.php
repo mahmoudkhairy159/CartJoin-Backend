@@ -12,17 +12,16 @@ use Modules\Order\App\Models\Order;
 use Tests\TestCase;
 
 /**
- * 079-multi-vendor-checkout: replaces the deleted IssueInvoiceOnOrderPaidTest
- * (078) — issuance moved from a payment-triggered listener to
- * `InvoiceService::issueForOrders()`, called directly from
- * `CheckoutService` at checkout time. This exercises the service in
- * isolation (single order per call — the N=1 case of the same method used
- * for multi-vendor splits); `Modules/Order/Tests/Feature/
- * MultiVendorCheckoutSplitsOrdersTest.php` exercises the full N>1 path
- * through the real checkout flow.
+ * 079-multi-vendor-checkout + BE-2 item 1: `issueForOrders()` creates ONE
+ * umbrella invoice for N vendor-split orders produced by a single checkout
+ * (N=1 for a single-vendor cart — the same code path, not a special case).
+ * Never recomputes a total — every money value on the invoice is the
+ * verbatim `bcadd` sum of the passed orders' own already-frozen totals
+ * (REQ-079-005).
  *
- * Transcribes the order's frozen totals verbatim (REQ-079-005) and freezes
- * billing/issuer snapshots + tax rate at issue time.
+ * BE-2 lifecycle: the invoice is created as a **numberless DRAFT** — no
+ * legal number, no `issued_at`, snapshots deferred. `finalize()` is what
+ * assigns the number, stamps the identity and moves it to ISSUED.
  */
 class InvoiceIssuanceTest extends TestCase
 {
@@ -53,26 +52,45 @@ class InvoiceIssuanceTest extends TestCase
         $this->assertSame((string) $order->tax_total, (string) $invoice->tax_total);
         $this->assertSame((string) $order->shipping_total, (string) $invoice->shipping_total);
         $this->assertSame((string) $order->grand_total, (string) $invoice->grand_total);
-        // Issuance happens at checkout time, before payment — status starts
-        // at ISSUED, not PAID (research.md §2; PAID is reached only via
-        // MarkInvoicePaidOnPaymentSucceeded).
-        $this->assertSame(InvoiceStatus::ISSUED, $invoice->status);
-        $this->assertNotNull($invoice->issued_at);
-        $this->assertNotEmpty($invoice->invoice_number);
-        $this->assertNotEmpty($invoice->billing_snapshot);
-        $this->assertNotEmpty($invoice->issuer_snapshot);
+
+        // BE-2 item 1: a numberless DRAFT — no payment has happened yet, so
+        // no legal number, no issued_at, no snapshots.
+        $this->assertSame(InvoiceStatus::DRAFT, $invoice->status);
+        $this->assertNull($invoice->invoice_number);
+        $this->assertNull($invoice->issued_at);
+        $this->assertNull($invoice->billing_snapshot);
+        $this->assertNull($invoice->issuer_snapshot);
+        $this->assertSame('150.00', (string) $invoice->amount_due);
+        $this->assertSame('0.00', (string) $invoice->amount_paid);
 
         // The order is linked back to its parent invoice.
         $this->assertSame($invoice->id, $order->fresh()->invoice_id);
     }
 
-    public function test_issuance_is_idempotent_per_idempotency_key_a_second_call_returns_the_same_invoice(): void
+    public function test_finalize_assigns_the_number_identity_and_issues_the_invoice(): void
     {
         $order = $this->createPaidOrder('80.00');
         $this->createOrderItems($order, [['line_total' => '80.00']]);
 
-        $first = $this->invoices->issueForOrders([$order->fresh()], (int) $order->user_id, 'idem-issuance-002');
-        $second = $this->invoices->issueForOrders([$order->fresh()], (int) $order->user_id, 'idem-issuance-002');
+        $invoice = $this->invoices->issueForOrders([$order->fresh()], (int) $order->user_id, 'idem-issuance-002');
+        $finalized = $this->invoices->finalize($invoice);
+
+        $this->assertSame(InvoiceStatus::ISSUED, $finalized->status);
+        $this->assertMatchesRegularExpression('/^INV-[0-9]{6}-[0-9]{6,}$/', (string) $finalized->invoice_number);
+        $this->assertNotNull($finalized->issued_at);
+        $this->assertNotNull($finalized->sequence_ordinal);
+        $this->assertNotEmpty($finalized->billing_snapshot);
+        $this->assertNotEmpty($finalized->issuer_snapshot);
+    }
+
+    public function test_finalize_is_idempotent_and_returns_the_same_number(): void
+    {
+        $order = $this->createPaidOrder('80.00');
+        $this->createOrderItems($order, [['line_total' => '80.00']]);
+
+        $invoice = $this->invoices->issueForOrders([$order->fresh()], (int) $order->user_id, 'idem-issuance-002b');
+        $first = $this->invoices->finalize($invoice);
+        $second = $this->invoices->finalize($first);
 
         $this->assertSame($first->id, $second->id);
         $this->assertSame($first->invoice_number, $second->invoice_number);
@@ -95,7 +113,6 @@ class InvoiceIssuanceTest extends TestCase
         $second = $this->invoices->issueForOrders([$orderB->fresh()], (int) $orderB->user_id, 'idem-issuance-shared');
 
         $this->assertNotSame($first->id, $second->id);
-        $this->assertNotSame($first->invoice_number, $second->invoice_number);
         $this->assertSame((int) $orderA->user_id, (int) $first->user_id);
         $this->assertSame((int) $orderB->user_id, (int) $second->user_id);
         $this->assertSame('80.00', (string) $first->grand_total);
@@ -119,20 +136,26 @@ class InvoiceIssuanceTest extends TestCase
     }
 
     /**
-     * Two different checkouts in the same tenant/period get consecutive,
+     * BE-2 item 1: numbers are consumed at FINALISATION, not at issue. Two
+     * finalised checkouts in the same tenant/period get consecutive,
      * distinct numbers — never colliding, never reused.
      */
-    public function test_each_checkout_gets_a_distinct_gapless_number(): void
+    public function test_each_finalised_checkout_gets_a_distinct_gapless_number(): void
     {
         $orderA = $this->createPaidOrder('10.00');
         $this->createOrderItems($orderA, [['line_total' => '10.00']]);
         $orderB = $this->createPaidOrder('20.00');
         $this->createOrderItems($orderB, [['line_total' => '20.00']]);
 
-        $invoiceA = $this->invoices->issueForOrders([$orderA->fresh()], (int) $orderA->user_id, 'idem-issuance-004a');
-        $invoiceB = $this->invoices->issueForOrders([$orderB->fresh()], (int) $orderB->user_id, 'idem-issuance-004b');
+        $invoiceA = $this->invoices->finalize(
+            $this->invoices->issueForOrders([$orderA->fresh()], (int) $orderA->user_id, 'idem-issuance-004a'),
+        );
+        $invoiceB = $this->invoices->finalize(
+            $this->invoices->issueForOrders([$orderB->fresh()], (int) $orderB->user_id, 'idem-issuance-004b'),
+        );
 
         $this->assertNotSame($invoiceA->invoice_number, $invoiceB->invoice_number);
+        $this->assertSame(2, (int) $invoiceB->sequence_ordinal);
         $this->assertNotNull(Order::find($orderA->id));
     }
 
