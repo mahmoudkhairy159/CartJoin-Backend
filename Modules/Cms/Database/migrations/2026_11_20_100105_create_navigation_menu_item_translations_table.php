@@ -39,7 +39,7 @@ return new class extends Migration
         if (! Schema::hasTable('navigation_menu_item_translations')) {
             Schema::create('navigation_menu_item_translations', function (Blueprint $table): void {
                 $table->id();
-                $table->foreignId('navigation_menu_item_id')->constrained('navigation_menu_items')->cascadeOnDelete();
+                $table->foreignId('navigation_menu_item_id')->constrained('navigation_menu_items', 'id', 'nmi_translations_item_fk')->cascadeOnDelete();
                 $table->string('locale', 10);
                 $table->string('label');
                 $table->unique(['navigation_menu_item_id', 'locale'], 'navigation_item_locale_unique');
