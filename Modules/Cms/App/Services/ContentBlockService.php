@@ -399,7 +399,7 @@ class ContentBlockService extends BaseService implements ContentBlockServiceInte
         foreach (['en', 'ar'] as $locale) {
             foreach (['content', 'body'] as $field) {
                 if ($type === ContentBlockType::HTML && array_key_exists($field, $data[$locale] ?? [])) {
-                    $data[$locale][$field] = $this->content->html($data[$locale][$field]);
+                    $data[$locale][$field] = $this->content->html($data[$locale][$field], httpsImages: true);
                 }
             }
         }
@@ -407,9 +407,11 @@ class ContentBlockService extends BaseService implements ContentBlockServiceInte
             if (! array_key_exists($field, $data)) {
                 continue;
             }
-            $url = $this->content->url($data[$field]);
+            $url = $field === 'image_url' ? $this->content->imageUrl($data[$field]) : $this->content->url($data[$field]);
             if ($data[$field] !== null && $url === null) {
-                throw ValidationException::withMessages([$field => __('cms::app.publication.invalid-url')]);
+                throw ValidationException::withMessages([$field => __($field === 'image_url'
+                    ? 'cms::app.publication.invalid-image-url'
+                    : 'cms::app.publication.invalid-url')]);
             }
             $data[$field] = $url;
         }

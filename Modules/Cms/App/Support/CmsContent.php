@@ -26,7 +26,11 @@ final class CmsContent
         'style', 'svg', 'template', 'textarea',
     ];
 
-    public function html(?string $value): ?string
+    /**
+     * @param  bool  $httpsImages  drop `<img>` whose absolute `src` is not https;
+     *                             pass true on write paths (see {@see imageUrl()})
+     */
+    public function html(?string $value, bool $httpsImages = false): ?string
     {
         if ($value === null || $value === '') {
             return $value;
@@ -37,7 +41,7 @@ final class CmsContent
 
         $fragment = (new HTML5(['disable_html_ns' => true]))->loadHTMLFragment($value);
 
-        return $this->children($fragment, 0);
+        return $this->children($fragment, 0, $httpsImages);
     }
 
     public function markdown(?string $value): ?string
@@ -84,7 +88,21 @@ final class CmsContent
         return $value;
     }
 
-    private function children(DOMNode $node, int $depth): string
+    /**
+     * {@see url()} for media: a storefront-relative path, or an absolute URL
+     * that uses https. Plain http is mixed content on the storefront.
+     */
+    public function imageUrl(?string $value): ?string
+    {
+        $url = $this->url($value);
+        if ($url === null || str_starts_with($url, '/')) {
+            return $url;
+        }
+
+        return strtolower((string) parse_url($url, PHP_URL_SCHEME)) === 'https' ? $url : null;
+    }
+
+    private function children(DOMNode $node, int $depth, bool $httpsImages = false): string
     {
         if ($depth >= 64) {
             return '';
@@ -95,21 +113,21 @@ final class CmsContent
             if ($child instanceof DOMText) {
                 $markup .= $this->escape($child->data);
             } elseif ($child instanceof DOMElement) {
-                $markup .= $this->element($child, $depth + 1);
+                $markup .= $this->element($child, $depth + 1, $httpsImages);
             }
         }
 
         return $markup;
     }
 
-    private function element(DOMElement $node, int $depth): string
+    private function element(DOMElement $node, int $depth, bool $httpsImages): string
     {
         $name = strtolower($node->tagName);
         if ($node->namespaceURI !== null || in_array($name, self::OMIT_CONTENT, true)) {
             return '';
         }
         if (! in_array($name, self::ELEMENTS, true)) {
-            return $this->children($node, $depth);
+            return $this->children($node, $depth, $httpsImages);
         }
 
         $attributes = [];
@@ -117,8 +135,7 @@ final class CmsContent
         if (in_array($direction, ['rtl', 'ltr', 'auto'], true)) {
             $attributes['dir'] = $direction;
         }
-        $classes = array_filter(explode(' ', $node->getAttribute('class')), static fn (string $class): bool =>
-            in_array($class, ['ql-align-center', 'ql-align-right', 'ql-align-justify', 'ql-direction-rtl'], true));
+        $classes = array_filter(explode(' ', $node->getAttribute('class')), static fn (string $class): bool => in_array($class, ['ql-align-center', 'ql-align-right', 'ql-align-justify', 'ql-direction-rtl'], true));
         if ($classes !== []) {
             $attributes['class'] = implode(' ', array_unique($classes));
         }
@@ -132,7 +149,9 @@ final class CmsContent
             }
         }
         if ($name === 'img') {
-            $source = $this->url($node->getAttribute('src'));
+            $source = $httpsImages
+                ? $this->imageUrl($node->getAttribute('src'))
+                : $this->url($node->getAttribute('src'));
             if ($source === null) {
                 return '';
             }
@@ -153,7 +172,7 @@ final class CmsContent
 
         return in_array($name, ['br', 'hr', 'img'], true)
             ? $markup
-            : $markup.$this->children($node, $depth).'</'.$name.'>';
+            : $markup.$this->children($node, $depth, $httpsImages).'</'.$name.'>';
     }
 
     private function documentLink(string $value): ?string

@@ -13,6 +13,7 @@ return [
         'invalid-blocks' => 'Choose content blocks from this store.',
         'unpublished-blocks' => 'Publish the selected blocks before using them on a page.',
         'invalid-url' => 'Enter a valid link or media URL.',
+        'invalid-image-url' => 'Enter an image URL that starts with / or https://.',
         'revision-conflict' => 'This record changed while you were editing. Reload it and try again.',
         'held' => 'This content is on hold. A platform moderator must release it first.',
         'released' => 'Moderation hold released.',

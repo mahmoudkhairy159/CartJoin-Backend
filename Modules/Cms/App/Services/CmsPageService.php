@@ -72,7 +72,7 @@ class CmsPageService extends BaseService implements CmsPageServiceInterface
             $attributes = array_intersect_key($data, array_flip(['tenant_id', 'status', 'slug', 'sort_order', ...core()->getSupportedLanguagesKeys()]));
             foreach (core()->getSupportedLanguagesKeys() as $locale) {
                 if (isset($attributes[$locale]['content'])) {
-                    $attributes[$locale]['content'] = $this->content->html($attributes[$locale]['content']);
+                    $attributes[$locale]['content'] = $this->content->html($attributes[$locale]['content'], httpsImages: true);
                 }
             }
 
@@ -116,7 +116,7 @@ class CmsPageService extends BaseService implements CmsPageServiceInterface
                 }
 
                 $translation['slug'] ??= $this->newLocaleSlug($translation['title']);
-                $translation['content'] = $this->content->html($translation['content'] ?? null);
+                $translation['content'] = $this->content->html($translation['content'] ?? null, httpsImages: true);
                 $snapshot['translations'][$locale] = $translation;
             }
 

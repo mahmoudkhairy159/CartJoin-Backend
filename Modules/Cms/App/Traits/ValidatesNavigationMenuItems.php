@@ -8,7 +8,7 @@ use Illuminate\Contracts\Validation\Validator;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Modules\Cms\App\Enums\NavigationMenuItemLinkType;
-use Modules\Cms\App\Support\CmsContent;
+use Modules\Cms\App\Rules\CmsUrlRule;
 
 /**
  * Nested `items[]` validation shared by the store and update requests
@@ -32,7 +32,9 @@ trait ValidatesNavigationMenuItems
             'items.*.translations.ar' => ['sometimes', 'array:label'],
             'items.*.translations.en.label' => ['nullable', 'string', 'max:255'],
             'items.*.translations.ar.label' => ['nullable', 'string', 'max:255'],
-            'items.*.url' => ['nullable', 'string', 'max:255'],
+            // A rule, not the after-hook below, so it still runs when another
+            // field has already failed and the hook returns early.
+            'items.*.url' => ['nullable', 'string', 'max:255', new CmsUrlRule],
             'items.*.entity_type' => [
                 'nullable',
                 'integer',
@@ -73,7 +75,8 @@ trait ValidatesNavigationMenuItems
 
             $url = $item['url'] ?? null;
             $entityType = $item['entity_type'] ?? null;
-            if ($url !== null && ($entityType !== null || app(CmsContent::class)->url($url) === null)) {
+            // URL shape is CmsUrlRule's job; this only rejects an item with two link shapes.
+            if ($url !== null && $entityType !== null) {
                 $validator->errors()->add("items.{$index}.url", __('cms::app.publication.invalid-url'));
             }
             if ($entityType !== null) {

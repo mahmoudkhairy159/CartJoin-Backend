@@ -8,6 +8,7 @@ use App\Contracts\Tenancy\TenantContextInterface;
 use Illuminate\Validation\Rule;
 use Modules\BaseModule\App\Http\Requests\BaseFormRequest;
 use Modules\Cms\App\Enums\ContentBlockType;
+use Modules\Cms\App\Rules\CmsUrlRule;
 
 class UpdateContentBlockRequest extends BaseFormRequest
 {
@@ -26,8 +27,8 @@ class UpdateContentBlockRequest extends BaseFormRequest
             ],
             'type' => ['sometimes', 'required', 'integer', Rule::in(ContentBlockType::getValues())],
             'is_active' => ['sometimes', 'required', 'in:0,1'],
-            'image_url' => ['nullable', 'string', 'max:2048'],
-            'link_url' => ['nullable', 'string', 'max:2048'],
+            'image_url' => ['nullable', 'string', 'max:2048', new CmsUrlRule(httpsOnly: true)],
+            'link_url' => ['nullable', 'string', 'max:2048', new CmsUrlRule],
             'product_ids' => ['nullable', 'array', 'list', 'max:12'],
             'product_ids.*' => ['required', 'integer', 'distinct', 'min:1'],
             'revision' => ['sometimes', 'required', 'integer', 'min:0'],

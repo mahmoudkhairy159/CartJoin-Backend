@@ -603,4 +603,37 @@ class NavigationMenuControllerTest extends CmsTestCase
         $this->assertDatabaseCount('navigation_menu_item_translations', 2);
         $this->assertDatabaseMissing('navigation_menu_item_translations', ['navigation_menu_item_id' => $edited->id]);
     }
+
+    public function test_item_url_is_rejected_even_when_another_field_also_fails(): void
+    {
+        $this->actingAs($this->tenantAdminA, 'tenant-api')
+            ->postJson('/api/tenant/v1/cms/navigation-menus', $this->validPayload([
+                'location' => 'Not A Key!',
+                'items' => [
+                    ['label' => 'Bad', 'url' => 'javascript:alert(1)', 'sort_order' => 0],
+                    ['label' => 'Smuggled', 'url' => '//evil.example', 'sort_order' => 1],
+                    ['label' => 'Fine', 'url' => '/page/sale', 'sort_order' => 2],
+                ],
+            ]))
+            ->assertStatus(422)
+            ->assertJsonValidationErrors(['location', 'items.0.url', 'items.1.url'])
+            ->assertJsonMissingValidationErrors(['items.2.url']);
+    }
+
+    public function test_item_cannot_carry_both_an_entity_and_a_url(): void
+    {
+        $page = $this->createPage($this->tenantA->id, 'about-us', CmsPageStatus::PUBLISHED);
+
+        $this->actingAs($this->tenantAdminA, 'tenant-api')
+            ->postJson('/api/tenant/v1/cms/navigation-menus', $this->validPayload([
+                'items' => [[
+                    'label' => 'About',
+                    'url' => '/page/about',
+                    'entity_type' => NavigationMenuItemLinkType::CMS_PAGE->value,
+                    'entity_id' => $page->id,
+                ]],
+            ]))
+            ->assertStatus(422)
+            ->assertJsonValidationErrors(['items.0.url']);
+    }
 }

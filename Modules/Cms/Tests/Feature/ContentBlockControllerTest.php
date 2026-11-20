@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace Modules\Cms\Tests\Feature;
 
 use Modules\Cms\App\Enums\ContentBlockType;
+use Modules\Cms\App\Models\ContentBlock;
+use PHPUnit\Framework\Attributes\DataProvider;
 
 /**
  * REQ-043-002 — content block CRUD, per-tenant key uniqueness, and key +
@@ -451,5 +453,76 @@ class ContentBlockControllerTest extends CmsTestCase
             ->assertOk();
 
         $this->assertEquals(0, $block->fresh()->is_active);
+    }
+
+    public static function unsafeUrls(): array
+    {
+        return [
+            'javascript scheme' => ['javascript:alert(1)'],
+            'data url' => ['data:text/html,<script>alert(1)</script>'],
+            'protocol-relative' => ['//evil.example/path'],
+            'slash-backslash' => ['/\\evil.example'],
+            'embedded whitespace' => ['/shop now'],
+            'credentials' => ['https://user:pass@example.test/'],
+            'bare relative path' => ['shop'],
+        ];
+    }
+
+    #[DataProvider('unsafeUrls')]
+    public function test_store_rejects_an_unsafe_link_or_image_url_on_its_field(string $url): void
+    {
+        $this->actingAs($this->tenantAdminA, 'tenant-api')
+            ->postJson('/api/tenant/v1/cms/content-blocks', $this->validPayload([
+                'type' => ContentBlockType::IMAGE_CTA->value,
+                'image_url' => $url,
+                'link_url' => $url,
+            ]))
+            ->assertStatus(422)
+            ->assertJsonValidationErrors(['image_url', 'link_url']);
+    }
+
+    public function test_image_url_must_be_https_or_a_relative_path(): void
+    {
+        $url = '/api/tenant/v1/cms/content-blocks';
+        $this->actingAs($this->tenantAdminA, 'tenant-api')
+            ->postJson($url, $this->validPayload(['image_url' => 'http://cdn.example.test/a.webp']))
+            ->assertStatus(422)
+            ->assertJsonValidationErrors(['image_url'])
+            ->assertJsonMissingValidationErrors(['link_url']);
+
+        $this->postJson($url, $this->validPayload(['key' => 'https_image', 'image_url' => 'https://cdn.example.test/a.webp']))
+            ->assertCreated();
+        $this->postJson($url, $this->validPayload(['key' => 'relative_image', 'image_url' => '/media/a.webp']))
+            ->assertCreated();
+    }
+
+    public function test_update_rejects_an_unsafe_url(): void
+    {
+        $block = $this->createContentBlock($this->tenantA->id, 'footer_text');
+
+        $this->actingAs($this->tenantAdminA, 'tenant-api')
+            ->putJson("/api/tenant/v1/cms/content-blocks/{$block->id}", [
+                'revision' => (int) $block->revision,
+                'link_url' => 'javascript:alert(1)',
+                'image_url' => 'http://cdn.example.test/a.webp',
+            ])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors(['link_url', 'image_url']);
+    }
+
+    public function test_saved_html_keeps_https_images_and_drops_http_ones(): void
+    {
+        $this->actingAs($this->tenantAdminA, 'tenant-api')
+            ->postJson('/api/tenant/v1/cms/content-blocks', $this->validPayload([
+                'en' => ['content' => '<p>Hi</p><img src="http://cdn.example.test/a.webp" alt="a">'
+                    .'<img src="https://cdn.example.test/b.webp" alt="b"><img src="/media/c.webp" alt="c">'],
+            ]))
+            ->assertCreated();
+
+        $stored = ContentBlock::query()->where('key', 'footer_text')->firstOrFail()
+            ->translate('en')->content;
+        $this->assertStringNotContainsString('http://cdn.example.test/a.webp', $stored);
+        $this->assertStringContainsString('src="https://cdn.example.test/b.webp"', $stored);
+        $this->assertStringContainsString('src="/media/c.webp"', $stored);
     }
 }
