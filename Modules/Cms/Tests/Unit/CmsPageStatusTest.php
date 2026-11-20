@@ -72,7 +72,11 @@ class CmsPageStatusTest extends TestCase
     public function test_only_entity_backed_types_are_storable(): void
     {
         $this->assertEquals(
-            [NavigationMenuItemLinkType::CMS_PAGE->value, NavigationMenuItemLinkType::CATEGORY->value],
+            [
+                NavigationMenuItemLinkType::CMS_PAGE->value,
+                NavigationMenuItemLinkType::CATEGORY->value,
+                NavigationMenuItemLinkType::PRODUCT->value,
+            ],
             NavigationMenuItemLinkType::storableEntityTypes(),
         );
     }

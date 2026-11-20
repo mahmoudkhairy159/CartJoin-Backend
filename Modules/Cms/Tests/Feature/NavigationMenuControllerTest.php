@@ -555,4 +555,52 @@ class NavigationMenuControllerTest extends CmsTestCase
             ->getJson('/api/user/v1/cms/navigation-menus/footer')
             ->assertNotFound();
     }
+
+    public function test_guest_reads_item_labels_in_the_request_locale(): void
+    {
+        $menu = $this->createMenu($this->tenantA->id, 'footer', [
+            ['label' => 'كل المنتجات', 'url' => '/shop', 'sort_order' => 0],
+            ['label' => 'Untranslated', 'url' => '/journal', 'sort_order' => 1],
+        ]);
+        $item = $menu->items()->where('url', '/shop')->first();
+        $item->translations()->createMany([
+            ['locale' => 'en', 'label' => 'All products'],
+            ['locale' => 'ar', 'label' => 'كل المنتجات'],
+        ]);
+
+        $english = $this->guest($this->tenantA->id)
+            ->withHeader('Accept-Language', 'en')
+            ->getJson('/api/user/v1/cms/navigation-menus/footer')
+            ->assertOk()
+            ->json('data.items');
+        $this->assertEquals(['All products', 'Untranslated'], array_column($english, 'label'));
+        $this->assertEquals(['en', null], array_column($english, 'label_locale'));
+
+        // Served from the shared public cache: the label still follows the locale.
+        $arabic = $this->guest($this->tenantA->id)
+            ->withHeader('Accept-Language', 'ar')
+            ->getJson('/api/user/v1/cms/navigation-menus/footer')
+            ->assertOk()
+            ->json('data.items');
+        $this->assertEquals(['كل المنتجات', 'Untranslated'], array_column($arabic, 'label'));
+    }
+
+    public function test_translation_migration_backfills_only_untouched_seeded_labels(): void
+    {
+        $menu = $this->createMenu($this->tenantA->id, 'footer', [
+            ['label' => 'كل المنتجات', 'url' => '/shop', 'sort_order' => 0],
+            ['label' => 'Our brands', 'url' => '/brands', 'sort_order' => 1],
+        ]);
+        $seeded = $menu->items()->where('url', '/shop')->first();
+        $edited = $menu->items()->where('url', '/brands')->first();
+
+        $migration = require module_path('Cms', 'Database/migrations/2026_11_20_100105_create_navigation_menu_item_translations_table.php');
+        $migration->up();
+        $migration->up(); // idempotent: table exists, rows are not duplicated
+
+        $this->assertDatabaseHas('navigation_menu_item_translations', ['navigation_menu_item_id' => $seeded->id, 'locale' => 'en', 'label' => 'All products']);
+        $this->assertDatabaseHas('navigation_menu_item_translations', ['navigation_menu_item_id' => $seeded->id, 'locale' => 'ar', 'label' => 'كل المنتجات']);
+        $this->assertDatabaseCount('navigation_menu_item_translations', 2);
+        $this->assertDatabaseMissing('navigation_menu_item_translations', ['navigation_menu_item_id' => $edited->id]);
+    }
 }
