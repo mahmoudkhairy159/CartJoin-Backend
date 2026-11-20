@@ -59,6 +59,15 @@ final class SettlementPaymentEvidenceRepository
             ->where('invoice_id', $payment->invoice_id)->limit(2)->pluck('id')->count() > 1;
     }
 
+    public function movementAllocations(SettlementPaymentEvidence $entry): iterable
+    {
+        return $this->forTenant((int) $entry->tenant_id)->where('payment_id', $entry->payment_id)
+            ->where('case_reference', $entry->case_reference)->where('kind', $entry->kind->value)
+            ->when($entry->kind === Kind::CHARGEBACK_REVERSAL, fn (Builder $rows) => $rows->where('movement_reference', $entry->movement_reference))
+            ->when($entry->exists, fn (Builder $rows) => $rows->whereKeyNot($entry->id))
+            ->where(fn (Builder $rows) => $rows->whereNull('approved')->orWhere('approved', 1))->cursor();
+    }
+
     public function orderRefunds(int $tenantId, int $orderId): QueryBuilder
     {
         return DB::table('refunds')->where('tenant_id', $tenantId)->where('order_id', $orderId);

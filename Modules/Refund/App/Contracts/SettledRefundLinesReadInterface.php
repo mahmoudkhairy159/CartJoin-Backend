@@ -9,7 +9,7 @@ use Illuminate\Database\Query\Builder;
 interface SettledRefundLinesReadInterface
 {
     /** @return list<array{id:int,refund_id:int,order_id:int,order_item_id:int,gross_amount:string,settled_at:string}> */
-    public function forVendor(int $tenantId, int $vendorId, int $currencyId, string $from, string $to): array;
+    public function forVendor(int $tenantId, int $vendorId, int $currencyId, string $from, string $to, ?Builder $posted = null): array;
 
     /** Finite original refund/item references, at most 200; no mutable product ownership. */
     public function forOriginalItems(int $tenantId, int $vendorId, int $currencyId, array $references): array;

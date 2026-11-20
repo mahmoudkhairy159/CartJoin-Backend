@@ -19,6 +19,8 @@ final class SettlementPaymentEvidenceResource extends JsonResource
             'refund_id' => $this->refund_id, 'reverses_id' => $this->reverses_id, 'kind' => $this->kind->value,
             'kind_label' => $this->kind->label(), 'reference' => $this->reference, 'case_reference' => $this->case_reference,
             'provider_transaction_reference' => $this->provider_transaction_reference,
+            'movement_reference' => $this->movement_reference, 'movement_amount' => $this->movement_amount,
+            'seller_principal' => $this->seller_principal,
             'evidence_sha256' => $this->evidence_sha256, 'amount' => $this->amount, 'seller_effect' => $this->seller_effect,
             'approved' => $this->approved, 'effective_at' => $this->effective_at->toIso8601String(),
             'ledger_effective_at' => $this->ledger_effective_at->toIso8601String(),

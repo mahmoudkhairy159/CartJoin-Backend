@@ -8,7 +8,7 @@ use Illuminate\Database\Query\Builder;
 
 interface SettledRefundLinesRepositoryInterface
 {
-    public function forVendor(int $tenantId, int $vendorId, int $currencyId, string $from, string $to): array;
+    public function forVendor(int $tenantId, int $vendorId, int $currencyId, string $from, string $to, ?Builder $posted = null): array;
 
     public function forOriginalItems(int $tenantId, int $vendorId, int $currencyId, array $references): array;
 

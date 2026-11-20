@@ -7,6 +7,7 @@ namespace Modules\Commission\App\Contracts;
 use DateTimeInterface;
 use Modules\Commission\App\DTOs\CommissionAdjustmentData;
 use Modules\Commission\App\DTOs\ResolvedRate;
+use Modules\Commission\App\DTOs\SettlementSourceSelection;
 use Modules\Commission\App\Models\CommissionAdjustment;
 use Modules\Commission\App\Models\OrderItemCommission;
 use Modules\Refund\App\Models\Refund;
@@ -68,5 +69,5 @@ interface CommissionServiceInterface
      *
      * @return list<array{id:int,kind:string,amount:string,effective_at:string,order_id:?int,order_item_id?:?int,refund_id?:?int,commission_id?:?int,source_settlement_id?:?int}>
      */
-    public function settlementSources(int $tenantId, int $vendorId, int $currencyId, string $from, string $to, bool $replayMissingReversals = false): array;
+    public function settlementSources(int $tenantId, int $vendorId, int $currencyId, string $from, string $to, bool $replayMissingReversals = false, ?SettlementSourceSelection $selection = null): array;
 }

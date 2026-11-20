@@ -59,11 +59,12 @@ final class SettledRefundLinesRepository extends CustomBaseRepository implements
         return $query->orderByRaw($this->effective())->orderByRaw($historySequence)->orderBy('ri.id');
     }
 
-    public function forVendor(int $tenantId, int $vendorId, int $currencyId, string $from, string $to): array
+    public function forVendor(int $tenantId, int $vendorId, int $currencyId, string $from, string $to, ?Builder $posted = null): array
     {
         $owned = $this->owned($tenantId, $vendorId, $currencyId);
         $this->assertTiming($owned);
         $rows = $this->inWindow($owned, $from, $to)
+            ->when($posted !== null, fn (Builder $query) => $query->whereNotIn('ri.id', $posted))
             ->orderBy('ri.id')->get(['ri.id', 'ri.refund_id', 'ri.order_item_id', 'ri.amount', 'ri.tax_amount', 'r.order_id', DB::raw($this->effective().' as effective_at')]);
 
         return $this->map($rows);

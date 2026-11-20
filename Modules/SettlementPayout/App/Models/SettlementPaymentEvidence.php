@@ -25,6 +25,8 @@ final class SettlementPaymentEvidence extends Model
         'kind' => SettlementPaymentEvidenceKind::class,
         'amount' => 'decimal:2',
         'seller_effect' => 'decimal:2',
+        'seller_principal' => 'decimal:2',
+        'movement_amount' => 'decimal:2',
         'approved' => 'boolean',
         'effective_at' => 'immutable_datetime',
         'ledger_effective_at' => 'immutable_datetime',

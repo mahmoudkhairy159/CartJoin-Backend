@@ -11,7 +11,7 @@ return new class extends Migration
 {
     public function up(): void
     {
-        $duplicates = DB::table('wallet_holds')->where('status', 1)->whereNull('order_id')
+        $duplicates = DB::table('wallet_holds')->selectRaw('1')->where('status', 1)->whereNull('order_id')
             ->whereNotNull('cart_id')->groupBy('tenant_id', 'cart_id')->havingRaw('COUNT(*) > 1')->exists();
         if ($duplicates || DB::table('wallet_accounts')->whereColumn('held_balance', '>', 'balance')->exists()
             || DB::table('order_wallet_payments')->whereColumn('captured_amount', '>', 'wallet_amount')->exists()) {

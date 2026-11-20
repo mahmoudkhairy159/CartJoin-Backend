@@ -10,10 +10,13 @@ use Modules\Commission\App\Enums\CommissionRuleType;
 use Modules\Commission\App\Enums\CommissionStatus;
 use Modules\Commission\App\Models\OrderItemCommission;
 use Modules\Currency\App\Models\Currency;
+use Modules\Invoice\App\Enums\InvoiceStatus;
+use Modules\Invoice\App\Models\Invoice;
 use Modules\Order\App\Models\Order;
 use Modules\Order\App\Models\OrderItem;
 use Modules\Payment\App\Contracts\MerchantFundingReadInterface;
 use Modules\Payment\App\Models\Payment;
+use Modules\Payment\App\Models\PaymentIntent;
 use Modules\Refund\App\Models\Refund;
 use Modules\Refund\App\Models\RefundItem;
 use Modules\SettlementPayout\App\Contracts\SellerBalanceServiceInterface;
@@ -40,6 +43,7 @@ use Modules\SettlementPayout\App\Support\SourceEventKeyBuilder;
 use Modules\Tenant\App\Models\Tenant;
 use Modules\TenantAdmin\App\Models\TenantAdmin;
 use Modules\TenantAdmin\App\Models\TenantRole;
+use Modules\User\App\Models\User;
 use Modules\Vendor\App\Models\Vendor;
 use Symfony\Component\HttpKernel\Exception\HttpException;
 use Tests\TestCase;
@@ -177,6 +181,68 @@ class SettlementGenerationTest extends TestCase
         $this->assertSame('55.00', $statement->net_amount);
         $this->assertSame(['-40.00', '-5.00'], $statement->lines()->where('source_type', 'chargeback')->orderBy('id')->pluck('amount')->all());
         $this->assertSame('10.00', $statement->lines()->where('source_type', 'chargeback_reversal')->firstOrFail()->amount);
+    }
+
+    public function test_shared_chargeback_cannot_exceed_its_processor_movement_across_orders(): void
+    {
+        [$first, $payment] = $this->paymentWithSale('paymob');
+        $second = Order::factory()->create(['tenant_id' => $this->tenant->id, 'vendor_id' => $this->vendor->id, 'currency_id' => $this->currency->id]);
+        $item = OrderItem::factory()->create(['tenant_id' => $this->tenant->id, 'order_id' => $second->id, 'vendor_id' => $this->vendor->id]);
+        $this->seedCommission('10.00')->update(['order_id' => $second->id, 'order_item_id' => $item->id, 'gross_amount' => '100.00']);
+        $buyer = User::factory()->create(['tenant_id' => $this->tenant->id]);
+        $invoice = Invoice::create(['tenant_id' => $this->tenant->id, 'invoice_number' => 'INV-SHARED', 'series' => 'standard',
+            'user_id' => $buyer->id, 'idempotency_key' => 'invoice-chargeback', 'currency_id' => $this->currency->id,
+            'subtotal' => '220.00', 'discount_total' => '0.00', 'tax_total' => '0.00', 'shipping_total' => '0.00',
+            'grand_total' => '220.00', 'tax_rate' => '0.00', 'status' => InvoiceStatus::ISSUED, 'issued_at' => now()]);
+        $intent = PaymentIntent::create(['tenant_id' => $this->tenant->id, 'invoice_id' => $invoice->id, 'provider' => 'paymob',
+            'amount' => '220.00', 'currency_id' => $this->currency->id, 'status' => 'succeeded']);
+        $payment->update(['order_id' => null, 'invoice_id' => $invoice->id, 'payment_intent_id' => $intent->id, 'amount' => '220.00']);
+        foreach ([$first, $second] as $order) {
+            $order->forceFill(['invoice_id' => $invoice->id])->save();
+            \DB::table('payment_intent_order_allocations')->insert(['tenant_id' => $this->tenant->id, 'payment_intent_id' => $intent->id,
+                'order_id' => $order->id, 'currency_id' => $this->currency->id, 'external_amount' => '110.00', 'wallet_amount' => '0.00', 'gift_card_amount' => '0.00']);
+        }
+        $service = $this->app->make(SettlementPaymentEvidenceServiceInterface::class);
+        $shared = ['case_reference' => 'shared-case', 'provider_transaction_reference' => 'payment-test-123',
+            'movement_reference' => 'processor-debit', 'movement_amount' => '75.00'];
+        $debit = $service->submit($this->tenant->id, 1, $this->paymentEvidenceInput($first, $payment, 1, 'provider:order-one', '40.00') + $shared);
+        $secondInput = $this->paymentEvidenceInput($second, $payment, 1, 'provider:order-two', '35.01') + $shared;
+        try {
+            $service->submit($this->tenant->id, 1, $secondInput);
+            $this->fail('The approved and pending source allocations must stay within the processor debit.');
+        } catch (HttpException $error) {
+            $this->assertSame(409, $error->getStatusCode());
+        }
+        $other = $service->submit($this->tenant->id, 1, array_replace($secondInput, ['amount' => '35.00']));
+        $service->review($this->tenant->id, 2, $debit->id, true, 'Verified first order allocation in the bank evidence.');
+        $service->review($this->tenant->id, 2, $other->id, true, 'Verified second order allocation in the bank evidence.');
+        $this->assertSame('-40.00', $debit->fresh()->seller_effect);
+        $this->assertSame('-35.00', $other->fresh()->seller_effect);
+    }
+
+    public function test_mixed_cod_custody_respects_the_frozen_internal_tender(): void
+    {
+        [$order, $payment] = $this->paymentWithSale();
+        $intent = PaymentIntent::create(['tenant_id' => $this->tenant->id, 'order_id' => $order->id, 'provider' => 'cod',
+            'amount' => '70.00', 'currency_id' => $this->currency->id, 'status' => 'succeeded']);
+        $payment->update(['payment_intent_id' => $intent->id, 'amount' => '70.00']);
+        \DB::table('payment_intent_order_allocations')->insert(['tenant_id' => $this->tenant->id, 'payment_intent_id' => $intent->id,
+            'order_id' => $order->id, 'currency_id' => $this->currency->id, 'external_amount' => '70.00', 'wallet_amount' => '30.00', 'gift_card_amount' => '10.00']);
+        $service = $this->app->make(SettlementPaymentEvidenceServiceInterface::class);
+        $input = $this->paymentEvidenceInput($order, $payment, 4, 'cod:mixed', '70.00');
+        try {
+            $service->submit($this->tenant->id, 1, $input + ['seller_principal' => '55.00']);
+            $this->fail('The held merchandise amount must cover the externally funded merchandise.');
+        } catch (HttpException $error) {
+            $this->assertSame(409, $error->getStatusCode());
+        }
+        $entry = $service->submit($this->tenant->id, 1, $input + ['seller_principal' => '60.00']);
+        $service->review($this->tenant->id, 2, $entry->id, true, 'Verified the carrier collected 60 merchandise and 10 shipping.');
+        $statement = $this->generation->generate(new SettlementGenerationData(
+            $this->tenant->id, $this->vendor->id, $this->currency->id, $this->periodForMonth(),
+        ))->settlement;
+        $this->assertSame('30.00', $statement->net_amount);
+        $this->assertSame('-60.00', $statement->lines()->where('source_type', 'seller_cod_collected')->firstOrFail()->amount);
     }
 
     public function test_seller_paid_cod_refund_requires_payer_proof_and_neutralizes_the_matching_principal(): void

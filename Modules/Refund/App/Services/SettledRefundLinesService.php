@@ -14,7 +14,7 @@ final readonly class SettledRefundLinesService implements SettledRefundLinesRead
 {
     public function __construct(private SettledRefundLinesRepositoryInterface $repository, private TenantContextInterface $context) {}
 
-    public function forVendor(int $tenantId, int $vendorId, int $currencyId, string $from, string $to): array
+    public function forVendor(int $tenantId, int $vendorId, int $currencyId, string $from, string $to, ?Builder $posted = null): array
     {
         abort_unless($tenantId > 0 && $vendorId > 0 && $currencyId > 0 && ($this->context->id() === null || $this->context->id() === $tenantId), 404);
         $start = CarbonImmutable::parse($from, 'UTC')->utc();
@@ -24,7 +24,7 @@ final readonly class SettledRefundLinesService implements SettledRefundLinesRead
         }
 
         return $this->repository->forVendor($tenantId, $vendorId, $currencyId,
-            $start->format($start->micro === 0 ? 'Y-m-d H:i:s' : 'Y-m-d H:i:s.u'), $end->format($end->micro === 0 ? 'Y-m-d H:i:s' : 'Y-m-d H:i:s.u'));
+            $start->format($start->micro === 0 ? 'Y-m-d H:i:s' : 'Y-m-d H:i:s.u'), $end->format($end->micro === 0 ? 'Y-m-d H:i:s' : 'Y-m-d H:i:s.u'), $posted);
     }
 
     public function forOriginalItems(int $tenantId, int $vendorId, int $currencyId, array $references): array

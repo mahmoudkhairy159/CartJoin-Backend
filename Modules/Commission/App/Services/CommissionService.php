@@ -12,6 +12,7 @@ use Modules\Commission\App\Actions\ReverseCommissionAction;
 use Modules\Commission\App\Contracts\CommissionServiceInterface;
 use Modules\Commission\App\DTOs\CommissionAdjustmentData;
 use Modules\Commission\App\DTOs\ResolvedRate;
+use Modules\Commission\App\DTOs\SettlementSourceSelection;
 use Modules\Commission\App\Exceptions\CommissionConfigurationException;
 use Modules\Commission\App\Models\CommissionAdjustment;
 use Modules\Commission\App\Models\OrderItemCommission;
@@ -125,8 +126,8 @@ final class CommissionService implements CommissionServiceInterface
         return $this->settlementQuery->hasFundedCaptureFailures($tenantId, $vendorId, $currencyId, $from, $to);
     }
 
-    public function settlementSources(int $tenantId, int $vendorId, int $currencyId, string $from, string $to, bool $replayMissingReversals = false): array
+    public function settlementSources(int $tenantId, int $vendorId, int $currencyId, string $from, string $to, bool $replayMissingReversals = false, ?SettlementSourceSelection $selection = null): array
     {
-        return $this->settlementQuery->sources($tenantId, $vendorId, $currencyId, $from, $to, $replayMissingReversals);
+        return $this->settlementQuery->sources($tenantId, $vendorId, $currencyId, $from, $to, $replayMissingReversals, $selection);
     }
 }

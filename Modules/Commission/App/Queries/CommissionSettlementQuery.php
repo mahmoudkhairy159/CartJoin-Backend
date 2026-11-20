@@ -8,6 +8,7 @@ use App\Contracts\Tenancy\TenantContextInterface;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Collection;
 use Modules\Commission\App\Contracts\CommissionSettlementReviewReadInterface;
+use Modules\Commission\App\DTOs\SettlementSourceSelection;
 use Modules\Commission\App\Enums\CommissionAdjustmentType;
 use Modules\Commission\App\Enums\CommissionStatus;
 use Modules\Commission\App\Exceptions\CommissionSettlementSourceHold;
@@ -171,13 +172,13 @@ final class CommissionSettlementQuery implements CommissionSettlementReviewReadI
      *
      * @return list<array{id: int, kind: string, amount: string, effective_at: string, order_id: ?int, order_item_id?: ?int, refund_id?: ?int, commission_id?: ?int, source_settlement_id?: ?int}>
      */
-    public function sources(int $tenantId, int $vendorId, int $currencyId, string $from, string $to, bool $replayMissingReversals = false): array
+    public function sources(int $tenantId, int $vendorId, int $currencyId, string $from, string $to, bool $replayMissingReversals = false, ?SettlementSourceSelection $selection = null): array
     {
         $commissions = RecognizedCommission::query($this->commissionRepository->forSettlement($tenantId, $vendorId, $currencyId, $from, $to))
             ->whereIn('status', [CommissionStatus::AVAILABLE->value, CommissionStatus::REVERSED->value])->whereNull('settled_at')->get();
         $originalItemIds = $commissions->pluck('order_item_id')->map(fn ($id) => (int) $id)->all();
         $this->guardUnprovenRefundOwnership($tenantId, $vendorId, $currencyId, $from, $to, $originalItemIds);
-        $refunds = collect($this->refunds->forVendor($tenantId, $vendorId, $currencyId, $from, $to))->keyBy('id');
+        $refunds = collect($this->refunds->forVendor($tenantId, $vendorId, $currencyId, $from, $to, $selection?->postedRefundItems))->keyBy('id');
         foreach (array_chunk($originalItemIds, 200) as $ids) {
             foreach ($this->refunds->forOrderItems($tenantId, $vendorId, $currencyId, $ids) as $row) {
                 $refunds->put($row['id'], $row);
@@ -195,7 +196,8 @@ final class CommissionSettlementQuery implements CommissionSettlementReviewReadI
         if ($replayMissingReversals) {
             $this->replayMissingReversals($tenantId, $vendorId, $currencyId, $refunds, $originals, $to);
         }
-        $adjustments = $this->adjustmentRepository->forSettlement($tenantId, $vendorId, $currencyId, $from, $to)->get();
+        $adjustments = $this->adjustmentRepository->forSettlement($tenantId, $vendorId, $currencyId, $from, $to)
+            ->when($selection !== null, fn ($query) => $query->whereNotIn('commission_adjustments.id', $selection->postedManualAdjustments))->get();
         $proofs = $this->recognizedAdjustmentProofs($adjustments, $tenantId, $vendorId, $currencyId);
         $sources = [];
         foreach ($commissions as $c) {

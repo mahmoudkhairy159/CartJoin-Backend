@@ -48,6 +48,9 @@ final readonly class SettlementPaymentEvidenceService implements SettlementPayme
                 'reference' => strtolower($input['reference']), 'evidence_sha256' => strtolower($input['evidence_sha256']),
                 'case_reference' => isset($input['case_reference']) ? strtolower($input['case_reference']) : null,
                 'provider_transaction_reference' => $input['provider_transaction_reference'] ?? null,
+                'movement_reference' => isset($input['movement_reference']) ? strtolower($input['movement_reference']) : null,
+                'movement_amount' => isset($input['movement_amount']) ? SettlementMath::normalizeScale($input['movement_amount']) : null,
+                'seller_principal' => isset($input['seller_principal']) ? SettlementMath::normalizeScale($input['seller_principal']) : null,
                 'reverses_id' => isset($input['reverses_id']) ? (int) $input['reverses_id'] : null,
                 'refund_id' => isset($input['refund_id']) ? (int) $input['refund_id'] : null,
                 'amount' => SettlementMath::normalizeScale($input['amount']),
@@ -67,7 +70,7 @@ final readonly class SettlementPaymentEvidenceService implements SettlementPayme
                 && $attributes['effective_at'] >= CarbonImmutable::parse($earliest, 'UTC')->format('Y-m-d H:i:s'), 'invalid-time');
             $effect = $this->checkedEffect($entry, $order, $payment);
             $key = match ($kind) {
-                Kind::CHARGEBACK => 'chargeback:'.$entry->payment_id.':'.hash('sha256', $entry->case_reference),
+                Kind::CHARGEBACK => $this->chargebackDecisionKey($entry, $payment),
                 Kind::SECOND_CHARGEBACK => 'second:'.$entry->reverses_id,
                 Kind::MARKETPLACE_COD, Kind::SELLER_COD => 'cod:'.$entry->order_id,
                 Kind::MARKETPLACE_COD_REFUND, Kind::SELLER_COD_REFUND => 'refund:'.$entry->refund_id,
@@ -118,10 +121,6 @@ final readonly class SettlementPaymentEvidenceService implements SettlementPayme
         $allocation = $this->evidence->allocation((int) $row->tenant_id, $order, $payment);
         $capture = $allocation->external_amount ?? $payment->amount;
         $this->require($allocation !== null || (int) $payment->order_id === (int) $order->id, 'invalid-payment');
-        // A single custody decision covers one frozen order allocation. Mixed funding needs evidence at the tender-leg level.
-        $this->require($row->kind === Kind::MARKETPLACE_COD
-            || (SettlementMath::cmp((string) ($allocation->wallet_amount ?? $order->wallet_total), '0') === 0
-                && SettlementMath::cmp((string) ($allocation->gift_card_amount ?? $order->gift_card_total), '0') === 0), 'invalid-payment');
         $this->require(SettlementMath::cmp($row->amount, '0') > 0, 'amount-conflict');
         if ($row->kind->isCod()) {
             $this->require($payment->provider === PaymentGatewayProvider::COD->value, 'invalid-payment');
@@ -133,14 +132,32 @@ final readonly class SettlementPaymentEvidenceService implements SettlementPayme
                 return '0.00';
             }
             $sellerGross = $this->saleGross($row);
-            $this->require(SettlementMath::cmp($sellerGross, '0') > 0 && SettlementMath::cmp($sellerGross, $row->amount) <= 0, 'amount-conflict');
+            $this->require(SettlementMath::cmp($sellerGross, '0') > 0, 'amount-conflict');
+            $internal = SettlementMath::add((string) ($allocation->wallet_amount ?? $order->wallet_total), (string) ($allocation->gift_card_amount ?? $order->gift_card_total));
+            $principal = $sellerGross;
+            if (SettlementMath::cmp($internal, '0') > 0) {
+                $this->require($allocation !== null && $row->seller_principal !== null
+                    && SettlementMath::cmp($sellerGross, SettlementMath::add($row->amount, $internal)) <= 0, 'invalid-payment');
+                $principal = $row->seller_principal;
+                $this->require(SettlementMath::cmp($principal, bcsub($sellerGross, $internal, 2)) >= 0
+                    && SettlementMath::cmp($principal, '0') >= 0 && SettlementMath::cmp($principal, $sellerGross) <= 0, 'amount-conflict');
+            } elseif ($row->seller_principal !== null) {
+                $this->require(SettlementMath::cmp($row->seller_principal, $principal) === 0, 'amount-conflict');
+            }
+            $this->require(SettlementMath::cmp($principal, $row->amount) <= 0, 'amount-conflict');
 
-            return bcsub('0', $sellerGross, 2);
+            return bcsub('0', $principal, 2);
         }
 
-        $this->require($payment->provider === PaymentGatewayProvider::PAYMOB->value && ! $this->evidence->isSharedPayment($payment) && $row->case_reference !== null
+        $this->require($payment->provider === PaymentGatewayProvider::PAYMOB->value && $row->case_reference !== null
             && $payment->provider_transaction_id !== null && $row->provider_transaction_reference !== null
             && hash_equals($payment->provider_transaction_id, $row->provider_transaction_reference), 'invalid-payment');
+        if ($this->evidence->isSharedPayment($payment)) {
+            $this->assertSharedMovement($row, $payment);
+        } else {
+            $this->require($row->movement_reference === null && $row->movement_amount === null, 'invalid-payment');
+        }
+        $this->require(SettlementMath::cmp($row->amount, (string) $capture) <= 0, 'amount-conflict');
         if ($row->kind !== Kind::CHARGEBACK) {
             $debitKinds = $row->kind === Kind::SECOND_CHARGEBACK ? [Kind::CHARGEBACK->value] : [Kind::CHARGEBACK->value, Kind::SECOND_CHARGEBACK->value];
             $case = $this->evidence->chargebacks((int) $row->tenant_id, (int) $row->order_id)
@@ -165,8 +182,7 @@ final readonly class SettlementPaymentEvidenceService implements SettlementPayme
 
         // The processor total contains shipping and possibly other sellers. An operator must prove the merchant principal.
         $gross = $this->saleGross($row);
-        $this->require(SettlementMath::cmp($row->amount, (string) $capture) <= 0
-            && SettlementMath::cmp($row->amount, $gross) <= 0, 'amount-conflict');
+        $this->require(SettlementMath::cmp($row->amount, $gross) <= 0, 'amount-conflict');
         $remaining = bcsub($gross, $this->refundGross((int) $row->tenant_id, (int) $row->order_id), 2);
         foreach ($this->evidence->chargebacks((int) $row->tenant_id, (int) $row->order_id)->pluck('seller_effect') as $effect) {
             $remaining = bcadd($remaining, (string) $effect, 2);
@@ -174,6 +190,27 @@ final readonly class SettlementPaymentEvidenceService implements SettlementPayme
         $this->require(SettlementMath::cmp($row->amount, $remaining) <= 0, 'amount-conflict');
 
         return bcsub('0', $row->amount, 2);
+    }
+
+    private function chargebackDecisionKey(SettlementPaymentEvidence $entry, object $payment): string
+    {
+        $order = $this->evidence->isSharedPayment($payment) ? $entry->order_id.':' : '';
+
+        return 'chargeback:'.$entry->payment_id.':'.$order.hash('sha256', $entry->case_reference);
+    }
+
+    private function assertSharedMovement(SettlementPaymentEvidence $entry, object $payment): void
+    {
+        $this->require($entry->movement_reference !== null && $entry->movement_amount !== null
+            && SettlementMath::cmp($entry->movement_amount, (string) $payment->amount) <= 0, 'invalid-payment');
+        $allocated = $entry->amount;
+        foreach ($this->evidence->movementAllocations($entry) as $other) {
+            $this->require($other->movement_reference === $entry->movement_reference && $other->movement_amount === $entry->movement_amount
+                && $other->evidence_sha256 === $entry->evidence_sha256 && $other->effective_at->eq($entry->effective_at), 'reference-conflict');
+            $this->require((int) $other->order_id !== (int) $entry->order_id, 'reference-conflict');
+            $allocated = SettlementMath::add($allocated, $other->amount);
+        }
+        $this->require(SettlementMath::cmp($allocated, $entry->movement_amount) <= 0, 'amount-conflict');
     }
 
     private function codRefundEffect(SettlementPaymentEvidence $row): string

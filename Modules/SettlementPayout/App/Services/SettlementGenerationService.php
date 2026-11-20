@@ -184,6 +184,7 @@ class SettlementGenerationService implements SettlementGenerationServiceInterfac
     private function generateLocked(SettlementGenerationData $data, ?array $terms): SettlementGenerationResult
     {
         $sources = [];
+        $selection = $this->lines->postedSourceSelection($data->tenantId, $data->vendorId, $data->currencyId);
         foreach ($this->sourceWindows($data) as [$from, $to]) {
             try {
                 $hold = $this->reviewEvidence->fundedCaptureHold($data->tenantId, $data->vendorId, $data->currencyId, $from, $to);
@@ -191,7 +192,7 @@ class SettlementGenerationService implements SettlementGenerationServiceInterfac
                     throw $hold;
                 }
                 $candidates = $this->commission->settlementSources(
-                    $data->tenantId, $data->vendorId, $data->currencyId, $from, $to, replayMissingReversals: true,
+                    $data->tenantId, $data->vendorId, $data->currencyId, $from, $to, replayMissingReversals: true, selection: $selection,
                 );
             } catch (CommissionSettlementSourceHold|RefundSettlementEvidenceException $hold) {
                 throw new SettlementSourceBlockedException($hold, $from, $to);
