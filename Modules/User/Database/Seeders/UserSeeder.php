@@ -89,14 +89,14 @@ class UserSeeder extends Seeder
             [
                 'name' => 'Amina Hassan',
                 'username' => 'amina.hassan',
-                'email' => 'amina.hassan@northstar-seed.test',
+                'email' => 'amina.hassan@tawheedwnour.test',
                 'phone' => '+201010011001',
                 'tenant_code' => 'TEN001',
             ],
             [
                 'name' => 'Omar Salah',
                 'username' => 'omar.salah',
-                'email' => 'omar.salah@northstar-seed.test',
+                'email' => 'omar.salah@tawheedwnour.test',
                 'phone' => '+201010011002',
                 'tenant_code' => 'TEN001',
             ],

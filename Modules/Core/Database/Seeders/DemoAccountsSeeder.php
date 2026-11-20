@@ -31,7 +31,7 @@ class DemoAccountsSeeder extends Seeder
         }
 
         $tenant = Tenant::query()->where('code', 'TEN001')->firstOrFail();
-        $vendor = Vendor::query()->where('slug', 'nile-supplies')->firstOrFail();
+        $vendor = Vendor::query()->where('slug', 'tawheed-w-nour')->firstOrFail();
         $adminRole = Role::query()->whereTranslation('name', 'Super Admin', 'en')->firstOrFail();
         $tenantRole = TenantRole::withoutGlobalScopes()
             ->where('tenant_id', $tenant->id)

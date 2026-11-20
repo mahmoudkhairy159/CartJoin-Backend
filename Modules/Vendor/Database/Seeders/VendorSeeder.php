@@ -49,13 +49,13 @@ class VendorSeeder extends Seeder
     {
         return [
             [
-                'slug' => 'nile-supplies',
-                'email' => 'info@nile-supplies.seed.test',
-                'phone' => '+201001120100',
-                'website' => 'https://example.com/vendors/nile-supplies',
+                'slug' => 'tawheed-w-nour',
+                'email' => 'info@tawheedwnour.test',
+                'phone' => '+201****0100',
+                'website' => 'https://tawheedwnour.com',
                 'is_active' => 1,
-                'en' => ['name' => 'Nile Supplies', 'description' => 'Egyptian general merchandise supplier'],
-                'ar' => ['name' => 'نايل للتوريدات', 'description' => 'مورد مصري للبضائع العامة'],
+                'en' => ['name' => 'Tawheed & Nour', 'description' => 'Egyptian home appliances and furniture store'],
+                'ar' => ['name' => 'التوحيد والنور', 'description' => 'متجر مصري للأجهزة الكهربائية والأثاث المنزلي'],
             ],
         ];
     }
