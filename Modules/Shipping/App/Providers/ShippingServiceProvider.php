@@ -16,6 +16,7 @@ use Modules\Cart\App\Contracts\ShippingEstimatorInterface;
 use Modules\Order\App\Contracts\OrderAddressShippingEligibilityInterface;
 use Modules\Order\App\Contracts\OrderAmendmentShippingReadInterface;
 use Modules\Order\App\Contracts\PhysicalHandoffReadInterface;
+use Modules\Shipping\App\Console\InspectShippingOwnership;
 use Modules\Shipping\App\Contracts\CarrierDeliveryExceptionInterface;
 use Modules\Shipping\App\Contracts\CarrierObservationInterface;
 use Modules\Shipping\App\Contracts\DeliveredOrderLinesInterface;
@@ -147,7 +148,12 @@ class ShippingServiceProvider extends ServiceProvider
         ]);
     }
 
-    protected function registerCommands(): void {}
+    protected function registerCommands(): void
+    {
+        if ($this->app->runningInConsole()) {
+            $this->commands([InspectShippingOwnership::class]);
+        }
+    }
 
     protected function registerCommandSchedules(): void
     {

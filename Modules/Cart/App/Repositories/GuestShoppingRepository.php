@@ -30,8 +30,10 @@ class GuestShoppingRepository extends CustomBaseRepository
     public function shipmentStatuses(int $tenantId, int $orderId): array
     {
         return \Modules\Shipping\App\Models\Shipment::query()->where('tenant_id', $tenantId)->where('order_id', $orderId)
-            ->orderBy('id')->get(['status', 'updated_at'])->map(fn ($s) => [
-                'status' => $s->status->label(), 'updated_at' => $s->updated_at?->toAtomString(),
+            ->whereNull('voided_at')->orderBy('id')->get(['status', 'verified_status', 'verified_status_at', 'updated_at'])->map(fn ($shipment) => [
+                'status' => $shipment->verified_status?->label() ?? ($shipment->status->isPhysical()
+                    ? __('shipping::app.fulfillment.unverified_label') : $shipment->status->label()),
+                'updated_at' => ($shipment->verified_status_at ?? $shipment->updated_at)?->toAtomString(),
             ])->all();
     }
 

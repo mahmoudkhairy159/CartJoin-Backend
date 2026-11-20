@@ -102,7 +102,7 @@ class Order extends Model
 
     public function shippingCharges(): array
     {
-        $net = (string) $this->shipping_total;
+        $net = (string) ($this->shipping_total ?? '0.00');
         $discount = (string) ($this->coupon_shipping_discount ?? '0.00');
 
         return [

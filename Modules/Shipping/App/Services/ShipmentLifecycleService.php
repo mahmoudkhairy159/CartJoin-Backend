@@ -7,6 +7,7 @@ namespace Modules\Shipping\App\Services;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
+use Modules\Order\App\Enums\OrderStatus;
 use Modules\Shipping\App\Contracts\CarrierBookingEvidenceInterface;
 use Modules\Shipping\App\Enums\ShipmentStatus;
 use Modules\Shipping\App\Events\ShipmentStatusChanged;
@@ -17,11 +18,12 @@ final class ShipmentLifecycleService
 {
     public function manual(Shipment $shipment, ShipmentStatus $next): void
     {
-        if ($next === $shipment->status) {
+        $current = $shipment->verified_status ?? $shipment->status;
+        if ($next === $current) {
             return;
         }
 
-        if (! in_array($next, $shipment->status->manualNext(), true)) {
+        if (! in_array($next, $current->manualNext(), true)) {
             throw ValidationException::withMessages(['status' => __('shipping::app.fulfillment.errors.parcel_transition')]);
         }
 
@@ -46,8 +48,9 @@ final class ShipmentLifecycleService
      */
     public function acceptsVerified(Shipment $shipment, ShipmentStatus $status, CarbonImmutable $at, bool $isTest): bool
     {
-        $orderedAt = $shipment->order?->placed_at ?? $shipment->order?->created_at;
-        if ($orderedAt === null || $at->lt($orderedAt) || $at->isFuture()) {
+        $order = $shipment->order;
+        $orderedAt = $order?->placed_at ?? $order?->created_at;
+        if ($order?->status === OrderStatus::CANCELLED || $orderedAt === null || $at->lt($orderedAt) || $at->isFuture()) {
             return false;
         }
 

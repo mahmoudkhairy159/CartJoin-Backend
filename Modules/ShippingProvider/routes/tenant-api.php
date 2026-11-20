@@ -7,6 +7,7 @@ use Modules\ShippingProvider\App\Http\Controllers\Tenant\BostaRemittanceControll
 use Modules\ShippingProvider\App\Http\Controllers\Tenant\BostaStatementController;
 use Modules\ShippingProvider\App\Http\Controllers\Tenant\BostaReturnPickupController;
 use Modules\ShippingProvider\App\Http\Controllers\Tenant\BostaBookingController;
+use Modules\ShippingProvider\App\Http\Controllers\Tenant\DhlTrackingController;
 use Modules\ShippingProvider\App\Http\Controllers\Tenant\ProviderRateQuoteController;
 use Modules\ShippingProvider\App\Http\Controllers\Tenant\ShipmentLabelController;
 use Modules\ShippingProvider\App\Http\Controllers\Tenant\TenantShippingProviderController;
@@ -50,6 +51,11 @@ Route::prefix('v1')->name('tenant-api.')->middleware('auth:tenant-api')->group(f
         ->whereNumber('shipment')
         ->middleware(['tenantPermission:shipments.show', 'tenantPermission:shipping-rate-quotes.show'])
         ->name('shipping-rate-quotes.shipment-costs');
+
+    Route::get('shipments/{shipment}/labels/{label}/dhl-tracking', DhlTrackingController::class)
+        ->whereNumber(['shipment', 'label'])
+        ->middleware(['tenantPermission:shipments.show', 'tenantPermission:shipping-labels.show', 'throttle:12,1'])
+        ->name('shipping-labels.dhl-tracking');
 
     // Tenant-enabled providers + credentials
     Route::controller(TenantShippingProviderController::class)

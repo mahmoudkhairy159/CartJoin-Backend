@@ -22,7 +22,7 @@ class ShipmentResource extends JsonResource
             'status' => $this->status?->value,
             'verified_status' => $this->verified_status?->value,
             'verified_status_at' => $this->verified_status_at,
-            'manual_status_options' => $this->voided_at === null ? array_column($this->status->manualNext(), 'value') : [],
+            'manual_status_options' => $this->voided_at === null ? array_column(($this->verified_status ?? $this->status)->manualNext(), 'value') : [],
             'delivery_exception' => $this->whenLoaded('deliveryException',
                 fn () => ShipmentDeliveryExceptionResource::forRead($this->deliveryException)),
             'status_label' => $this->voided_at ? __('shipping::app.fulfillment.voided_label') : $this->status?->label(),

@@ -23,6 +23,7 @@ use Modules\ShippingProvider\App\Contracts\BostaStatementServiceInterface;
 use Modules\ShippingProvider\App\Contracts\BostaReturnPickupServiceInterface;
 use Modules\ShippingProvider\App\Contracts\BostaBookingServiceInterface;
 use Modules\ShippingProvider\App\Contracts\BostaTransportInterface;
+use Modules\ShippingProvider\App\Contracts\DhlTrackingServiceInterface;
 use Modules\ShippingProvider\App\Contracts\ProviderRateQuoteServiceInterface;
 use Modules\ShippingProvider\App\Contracts\ShipmentLabelServiceInterface;
 use Modules\ShippingProvider\App\Contracts\ShipmentTrackingServiceInterface;
@@ -37,6 +38,7 @@ use Modules\ShippingProvider\App\Services\BostaReturnPickupService;
 use Modules\ShippingProvider\App\Services\ProviderRateQuoteService;
 use Modules\ShippingProvider\App\Services\BostaBookingService;
 use Modules\ShippingProvider\App\Services\BostaCodCollectionEvidence;
+use Modules\ShippingProvider\App\Services\DhlTrackingService;
 use Modules\ShippingProvider\App\Services\ShipmentLabelService;
 use Modules\ShippingProvider\App\Services\ShipmentTrackingService;
 use Modules\ShippingProvider\App\Services\ShippingProviderService;
@@ -83,6 +85,7 @@ class ShippingProviderServiceProvider extends ServiceProvider
         $this->app->bind(BostaStatementServiceInterface::class, BostaStatementService::class);
         $this->app->bind(BostaTransportInterface::class, BostaClient::class);
         $this->app->bind(BostaReturnPickupServiceInterface::class, BostaReturnPickupService::class);
+        $this->app->bind(DhlTrackingServiceInterface::class, DhlTrackingService::class);
         $this->app->bind(ReturnPickupWorkReadInterface::class, BostaReturnPickupRepository::class);
         $this->app->bind(CarrierBookingProvenanceInterface::class, CarrierBookingEvidenceRepository::class);
         $this->app->bind(CarrierBookingEvidenceInterface::class,

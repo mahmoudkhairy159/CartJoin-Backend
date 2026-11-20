@@ -23,7 +23,7 @@ final class StoreShipmentRequest extends BaseFormRequest
     {
         return ['order_id' => 'required|integer|min:1', 'shipping_method_id' => 'sometimes|nullable|integer|min:1',
             'carrier' => 'sometimes|nullable|string|max:255', 'tracking_number' => 'sometimes|nullable|string|max:255',
-            'tracking_url' => 'sometimes|nullable|string|max:255',
+            'tracking_url' => 'sometimes|nullable|url:http,https|max:255',
             'status' => ['sometimes', 'integer', Rule::in([ShipmentStatus::PENDING->value])],
             'idempotency_key' => ['nullable', 'uuid'],
             'tenant_id' => 'prohibited', 'vendor_id' => 'prohibited', 'created_by_id' => 'prohibited', 'created_by_type' => 'prohibited'];

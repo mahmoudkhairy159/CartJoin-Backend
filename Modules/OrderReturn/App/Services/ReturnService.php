@@ -793,7 +793,8 @@ class ReturnService implements ReturnServiceInterface
     {
         return DB::transaction(function () use ($return, $refundId, $actor, $reason): ReturnRequest {
             $locked = $this->lockReturn($return);
-            if ((int) $locked->reconciled_refund_id === $refundId && $locked->status === ReturnStatus::REFUNDED) {
+            if ($locked->reconciled_refund_id !== null && (int) $locked->reconciled_refund_id === $refundId
+                && $locked->status === ReturnStatus::REFUNDED) {
                 return $locked;
             }
             if (! $locked->status->canTransitionTo(ReturnStatus::REFUNDED)

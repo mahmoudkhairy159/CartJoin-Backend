@@ -10,6 +10,7 @@ return [
             'vendor_claim' => 'Vendor operational claim', 'legacy' => 'Unknown historical evidence'],
         'result' => 'Packing manifest and recorded decisions.',
         'voided_label' => 'Unused parcel voided',
+        'unverified_label' => 'Shipment progress is awaiting verification',
         'permission' => 'Manage packing quantities and confirmation',
         'errors' => [
             'physical_time' => 'Use a known actual time between order placement and now.',

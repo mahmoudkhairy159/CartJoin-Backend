@@ -107,7 +107,8 @@ final class PackingManifestWorkflowTest extends TestCase
         $this->asTenant();
         $this->order = Order::factory()->confirmed()->create(['tenant_id' => $this->tenant->id,
             'user_id' => null, 'vendor_id' => $vendor->id, 'currency_id' => $currency->id,
-            'notes' => 'PRIVATE BUYER NOTE NEVER IN PACKING', 'payment_status' => PaymentStatus::PENDING]);
+            'notes' => 'PRIVATE BUYER NOTE NEVER IN PACKING', 'payment_status' => PaymentStatus::PENDING,
+            'placed_at' => now()->subHour()]);
         $this->item = OrderItem::factory()->create(['tenant_id' => $this->tenant->id, 'order_id' => $this->order->id,
             'vendor_id' => $vendor->id, 'product_id' => null, 'variant_id' => null, 'quantity' => 3]);
         $this->first = Shipment::create(['tenant_id' => $this->tenant->id, 'order_id' => $this->order->id, 'vendor_id' => $vendor->id, 'status' => 1]);
@@ -152,6 +153,28 @@ final class PackingManifestWorkflowTest extends TestCase
     private function saved(): array
     {
         return $this->packing->save($this->order->id, $this->command(['allocations' => $this->rows()]));
+    }
+
+    public function test_shipment_creation_replays_after_sealing_without_creating_an_extra_parcel(): void
+    {
+        $headers = ['Idempotency-Key' => (string) Str::uuid()];
+        $payload = ['order_id' => $this->order->id, 'carrier' => 'Fixture carrier'];
+        $created = $this->postJson('/api/tenant/v1/shipments', $payload, $headers)->assertCreated();
+        $parcelId = (int) $created->json('data.id');
+
+        $this->packing->save($this->order->id, $this->command(['allocations' => [
+            ...$this->rows(second: 1),
+            ['shipment_id' => $parcelId, 'order_item_id' => $this->item->id, 'quantity' => 1],
+        ]]));
+        $this->packing->seal($this->order->id, $this->command());
+
+        $this->postJson('/api/tenant/v1/shipments', $payload, $headers)
+            ->assertCreated()->assertJsonPath('data.id', $parcelId);
+        $this->postJson('/api/tenant/v1/shipments', [...$payload, 'carrier' => 'Changed carrier'], $headers)
+            ->assertConflict();
+        $this->postJson('/api/tenant/v1/shipments', $payload, ['Idempotency-Key' => (string) Str::uuid()])
+            ->assertUnprocessable();
+        self::assertSame(3, Shipment::query()->where('tenant_id', $this->tenant->id)->where('order_id', $this->order->id)->count());
     }
 
     public function test_confirmation_http_contract_and_reasoned_retry_preserve_source_and_generation(): void

@@ -16,7 +16,7 @@ class UpdateShipmentRequest extends BaseFormRequest
             'status' => ['sometimes', 'integer', Rule::in(ShipmentStatus::values())],
             'carrier' => ['sometimes', 'nullable', 'string', 'max:255'],
             'tracking_number' => ['sometimes', 'nullable', 'string', 'max:255'],
-            'tracking_url' => ['sometimes', 'nullable', 'string', 'max:255'],
+            'tracking_url' => ['sometimes', 'nullable', 'url:http,https', 'max:255'],
         ];
     }
 }

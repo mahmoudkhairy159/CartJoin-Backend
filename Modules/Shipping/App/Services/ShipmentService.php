@@ -189,6 +189,7 @@ class ShipmentService extends BaseService implements ShipmentServiceInterface
                 }
                 $existing = $this->shipmentRepository->findCreation($tenantId, $orderId, $key, $vendorId);
                 if ($existing) {
+                    $this->packing->prepareParcelCreation($orderId, $surface, forReplay: true);
                     abort_unless($existing->creation_fingerprint === $fingerprint, 409, __('shipping::operations.creation-conflict'));
 
                     return $existing;

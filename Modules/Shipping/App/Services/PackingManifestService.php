@@ -232,7 +232,7 @@ final class PackingManifestService implements PackingManifestServiceInterface
         }, 3);
     }
 
-    public function prepareParcelCreation(int $orderId, FulfillmentActorType $surface): Order
+    public function prepareParcelCreation(int $orderId, FulfillmentActorType $surface, bool $forReplay = false): Order
     {
         if (DB::transactionLevel() < 1) {
             throw new \LogicException('Parcel creation must retain the packing locks until commit.');
@@ -246,6 +246,9 @@ final class PackingManifestService implements PackingManifestServiceInterface
         $actor = $this->repository->actor($context);
         if (! $actor->hasPermission($surface === FulfillmentActorType::VENDOR ? 'vendor.shipments.create' : 'shipments.create')) {
             throw new AuthorizationException;
+        }
+        if ($forReplay) {
+            return $order;
         }
         if ($this->repository->manifest($order, true)?->status === PackingManifestState::SEALED) {
             $this->invalid('manifest', 'sealed');

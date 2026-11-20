@@ -26,5 +26,5 @@ interface PackingManifestServiceInterface
     public function voidParcel(int $orderId, array $command): array;
 
     /** Internal creation gate; caller must retain its database transaction. */
-    public function prepareParcelCreation(int $orderId, FulfillmentActorType $surface): Order;
+    public function prepareParcelCreation(int $orderId, FulfillmentActorType $surface, bool $forReplay = false): Order;
 }

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\OrderReturn\App\Http\Requests\User\OrderReturn;
 
+use Illuminate\Contracts\Validation\Validator;
 use Modules\BaseModule\App\Http\Requests\BaseFormRequest;
 
 /**
@@ -29,5 +30,10 @@ class StoreReturnShipmentRequest extends BaseFormRequest
             'shipped_at' => ['nullable', 'date', 'before_or_equal:now'],
             'idempotency_key' => ['nullable', 'uuid'],
         ];
+    }
+
+    protected function failedValidation(Validator $validator): void
+    {
+        parent::failedValidation($validator);
     }
 }

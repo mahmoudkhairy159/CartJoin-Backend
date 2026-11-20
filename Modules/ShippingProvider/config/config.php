@@ -5,6 +5,10 @@ declare(strict_types=1);
 return [
     'name' => 'ShippingProvider',
     'test_adapter_enabled' => env('SHIPPING_TEST_ADAPTER_ENABLED', false),
+    'dhl' => [
+        'enabled' => env('DHL_TRACKING_ENABLED', false),
+        'tenants' => env('DHL_TRACKING_TENANTS', ''),
+    ],
     'bosta' => [
         'enabled' => env('BOSTA_BOOKINGS_ENABLED', false),
         'test_mode' => env('BOSTA_TEST_MODE', true),

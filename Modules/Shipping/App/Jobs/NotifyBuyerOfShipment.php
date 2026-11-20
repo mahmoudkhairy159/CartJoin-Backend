@@ -47,7 +47,8 @@ final class NotifyBuyerOfShipment implements ShouldQueue
                     return;
                 }
                 $exception->forceFill(['buyer_notice_at' => now()])->save();
-                if (! $canNotify || $exception->cleared_at !== null || $exception->resolved_at !== null
+                if (! $canNotify || (int) $shipment->deliveryException()->value('shipment_delivery_exceptions.id') !== $this->exceptionId
+                    || $exception->cleared_at !== null || $exception->resolved_at !== null
                     || $shipment->verified_status === ShipmentStatus::DELIVERED) {
                     return;
                 }
@@ -58,7 +59,9 @@ final class NotifyBuyerOfShipment implements ShouldQueue
                     ShipmentStatus::DELIVERED => 'delivery_notice_at',
                     default => null,
                 };
-                if ($column === null || $shipment->verified_status !== $this->status || $shipment->{$column} !== null
+                $matches = $shipment->verified_status === $this->status || ($this->status === ShipmentStatus::DISPATCHED
+                    && $shipment->verified_status === ShipmentStatus::IN_TRANSIT && $shipment->shipped_at !== null);
+                if ($column === null || ! $matches || $shipment->{$column} !== null
                     || ! $canNotify) {
                     return;
                 }
