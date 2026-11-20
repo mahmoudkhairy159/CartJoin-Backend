@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\GiftCard\App\Services;
 
+use App\Support\ApiPagination;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
@@ -33,7 +34,7 @@ final readonly class GiftCardOperationsService implements GiftCardOperationsInte
             ->when(isset($filters['status']), fn ($q) => $q->where('status', constant(GiftCardCaseStatus::class.'::'.strtoupper($filters['status']))->value))
             ->when(isset($filters['severity']), fn ($q) => $q->where('severity', constant(GiftCardCaseSeverity::class.'::'.strtoupper($filters['severity']))->value))
             ->when(isset($filters['rule']), fn ($q) => $q->where('rule', $filters['rule']))
-            ->orderByDesc('last_seen_at')->orderByDesc('id')->paginate($filters['per_page'] ?? 25);
+            ->orderByDesc('last_seen_at')->orderByDesc('id')->paginate(ApiPagination::limit($filters['per_page'] ?? 25));
 
         return $this->page($rows, $this->caseRow(...));
     }
@@ -74,7 +75,7 @@ final readonly class GiftCardOperationsService implements GiftCardOperationsInte
     public function runs(?int $tenantId, array $filters, Model $actor): array
     {
         $scope = $this->repository->runs($tenantId);
-        $rows = (clone $scope)->orderByDesc('id')->paginate($filters['per_page'] ?? 25);
+        $rows = (clone $scope)->orderByDesc('id')->paginate(ApiPagination::limit($filters['per_page'] ?? 25));
         $last = $scope->where('status', GiftCardWorkStatus::SUCCEEDED->value)->latest('finished_at')->first();
 
         return [
@@ -88,7 +89,7 @@ final readonly class GiftCardOperationsService implements GiftCardOperationsInte
     {
         $run = $this->repository->runs($tenantId)->where('public_id', $publicId)->firstOrFail();
         $findings = $this->repository->source('gift_card_reconciliation_findings', (int) $run->tenant_id)
-            ->where('run_id', $run->id)->orderBy('id')->paginate($filters['per_page'] ?? 25);
+            ->where('run_id', $run->id)->orderBy('id')->paginate(ApiPagination::limit($filters['per_page'] ?? 25));
 
         return $this->runRow($run) + [
             'findings' => $this->page($findings, fn (object $row): array => json_decode($row->snapshot, true, flags: JSON_THROW_ON_ERROR)),

@@ -18,8 +18,10 @@ return new class extends Migration
             $table->json('filters_json')->nullable();
             $table->timestamp('created_at')->nullable();
 
-            $table->index('tenant_id');
-            $table->index(['tenant_id', 'result_count']);
+            // Platform and tenant logs filter by date; tenants can narrow to zero-result searches.
+            $table->index('created_at');
+            $table->index(['tenant_id', 'created_at'], 'search_query_logs_tenant_created_idx');
+            $table->index(['tenant_id', 'result_count', 'created_at'], 'search_query_logs_tenant_results_created_idx');
         });
     }
 

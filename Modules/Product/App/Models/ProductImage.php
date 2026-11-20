@@ -10,11 +10,13 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Modules\Product\App\Filters\ProductImageFilter;
+use Modules\Product\App\Models\Concerns\HasProductImageVariants;
 
 class ProductImage extends Model
 {
     use Filterable,
         HasFactory,
+        HasProductImageVariants,
         UploadFileTrait;
 
     public const FILES_DIRECTORY = 'product-images';
@@ -31,6 +33,7 @@ class ProductImage extends Model
     ];
 
     protected $casts = [
+        'image_variants' => 'array',
         'sort_order' => 'integer',
         'is_primary' => 'boolean',
     ];

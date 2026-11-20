@@ -105,14 +105,18 @@ return new class extends Migration
             $table->timestamps();
 
             $table->unique(['tenant_id', 'order_number']);
-            $table->index(['tenant_id', 'status']);
-            $table->index(['tenant_id', 'user_id']);
-            $table->index(['tenant_id', 'vendor_id']);
-            $table->index(['tenant_id', 'payment_status']);
-            $table->index(['tenant_id', 'shipping_status']);
+            $table->index('user_id', 'orders_user_id_idx');
+            // Tenant, vendor and customer order lists default to newest first.
+            $table->index(['tenant_id', 'status', 'created_at'], 'orders_tenant_status_created_idx');
+            $table->index(['tenant_id', 'user_id', 'created_at'], 'orders_tenant_user_created_idx');
+            $table->index(['tenant_id', 'vendor_id', 'created_at'], 'orders_tenant_vendor_created_idx');
+            $table->index(['tenant_id', 'vendor_id', 'status', 'created_at'], 'orders_tenant_vendor_status_created_idx');
+            $table->index(['tenant_id', 'payment_status', 'created_at'], 'orders_tenant_payment_created_idx');
+            $table->index(['tenant_id', 'shipping_status', 'created_at'], 'orders_tenant_shipping_created_idx');
             // Sargable per-tenant-per-month order-number sequence COUNT
             // (CheckoutService::generateOrderNumbers).
             $table->index(['tenant_id', 'created_at']);
+            $table->index('created_at', 'orders_admin_created_idx');
         });
     }
 

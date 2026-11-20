@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Modules\Area\App\Http\Controllers\Admin;
 
 use App\Support\AdminDropdown;
-use App\Types\CacheKeysType;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -138,9 +137,6 @@ class StateController extends BaseController
             $data = $request->validated();
             $this->stateService->createOne($data);
 
-            $this->deleteCache(CacheKeysType::CITIES_CACHE);
-            $this->deleteCache(CacheKeysType::statesCacheKey((int) $data['country_id']));
-
             return $this->messageResponse($this->createdMessage(), true, 201);
         } catch (\Exception $e) {
             return $this->internalServerErrorResponse($e);
@@ -155,17 +151,8 @@ class StateController extends BaseController
     public function update(UpdateStateRequest $request, int $id): JsonResponse
     {
         try {
-            $state = $this->stateService->findOneById($id);
+            $this->stateService->findOneById($id);
             $this->stateService->updateOne($request->validated(), $id);
-
-            $oldCountryId = (int) $state->country_id;
-            $newCountryId = (int) $request->validated()['country_id'];
-
-            $this->deleteCache(CacheKeysType::CITIES_CACHE);
-            $this->deleteCache(CacheKeysType::statesCacheKey($oldCountryId));
-            if ($newCountryId !== $oldCountryId) {
-                $this->deleteCache(CacheKeysType::statesCacheKey($newCountryId));
-            }
 
             return $this->messageResponse($this->updatedMessage(), true, 200);
         } catch (\Exception $e) {
@@ -176,10 +163,8 @@ class StateController extends BaseController
     public function destroy(int $id): JsonResponse
     {
         try {
-            $state = $this->stateService->findOneById($id);
+            $this->stateService->findOneById($id);
             $this->stateService->deleteOne($id);
-            $this->deleteCache(CacheKeysType::CITIES_CACHE);
-            $this->deleteCache(CacheKeysType::statesCacheKey($state->country_id));
 
             return $this->messageResponse($this->deletedMessage(), true, 200);
         } catch (\Exception $e) {
@@ -190,10 +175,8 @@ class StateController extends BaseController
     public function toggleIsActive(int $id): JsonResponse
     {
         try {
-            $state = $this->stateService->findOneById($id);
+            $this->stateService->findOneById($id);
             $this->stateService->toggleIsActive($id);
-            $this->deleteCache(CacheKeysType::CITIES_CACHE);
-            $this->deleteCache(CacheKeysType::statesCacheKey($state->country_id));
 
             return $this->messageResponse(
                 __('area::app.states.is-active-updated-successfully'),

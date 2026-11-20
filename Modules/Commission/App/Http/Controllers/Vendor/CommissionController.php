@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Commission\App\Http\Controllers\Vendor;
 
+use App\Support\ApiPagination;
 use App\Contracts\Tenancy\TenantContextInterface;
 use App\Traits\ApiResponseTrait;
 use Illuminate\Http\JsonResponse;
@@ -53,7 +54,7 @@ class CommissionController extends Controller
             // belongsTo, so they cost one query each for the whole page.
             ->with(['adjustments', 'order', 'orderItem', 'currency'])
             ->orderByDesc('created_at')
-            ->paginate((int) $request->get('per_page', 15));
+            ->paginate(ApiPagination::limit((int) $request->get('per_page', 15)));
         foreach ($paginator as $row) {
             $row->setAttribute('fee_summary', $this->commissions->feeSummary($row));
         }

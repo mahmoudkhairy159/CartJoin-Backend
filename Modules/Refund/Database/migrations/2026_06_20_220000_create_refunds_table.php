@@ -49,6 +49,9 @@ return new class extends Migration
             $table->index('payment_id');
             $table->index(['payment_id', 'status'], 'refunds_payment_id_status_index');
             $table->index(['tenant_id', 'destination', 'status'], 'refunds_tenant_destination_status_index');
+            $table->index(['tenant_id', 'created_at'], 'refunds_tenant_created_idx');
+            $table->index('created_at', 'refunds_admin_created_idx');
+            $table->index(['tenant_id', 'status', 'created_at'], 'refunds_tenant_status_created_idx');
         });
     }
 

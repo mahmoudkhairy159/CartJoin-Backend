@@ -23,13 +23,16 @@ final class SubscriptionPlan extends Model
 
     protected $casts = ['billing_cycle' => BillingCycle::class, 'price' => 'decimal:2', 'marketplace_enabled' => 'boolean', 'feature_keys' => 'array', 'feature_catalog_version' => 'integer', 'is_published' => 'boolean', 'is_active' => 'boolean', 'is_test' => 'boolean'];
 
+    public const array STANDARD_PACKAGES = [
+        'store-monthly' => 'store',
+        'store-annual' => 'store',
+        'marketplace-monthly' => 'marketplace',
+        'marketplace-annual' => 'marketplace',
+    ];
+
     public function packageKey(): ?string
     {
-        return match ($this->slug) {
-            'store-monthly', 'store-annual' => 'store',
-            'marketplace-monthly', 'marketplace-annual' => 'marketplace',
-            default => null,
-        };
+        return self::STANDARD_PACKAGES[$this->slug] ?? null;
     }
 
     public function isAcquirable(): bool

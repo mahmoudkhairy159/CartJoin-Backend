@@ -56,7 +56,7 @@ class CategoryController extends BaseController
 
     protected function indexFilters(Request $request): array
     {
-        return $request->only(['search', 'isActive', 'tenantId', 'parentId', 'dateRange']);
+        return $request->only(['search', 'isActive', 'tenantId', 'parentId', 'dateRange', 'excludeSubtreeId']);
     }
 
     protected function indexWith(): array
@@ -102,7 +102,7 @@ class CategoryController extends BaseController
     public function listDropdown(): JsonResponse
     {
         try {
-            $filters = request()->only(['search', 'isActive', 'tenantId', 'parentId']);
+            $filters = request()->only(['search', 'isActive', 'tenantId', 'parentId', 'excludeSubtreeId']);
             $data = $this->categoryService->listForDropdown(
                 $filters,
                 AdminDropdown::perPageFromRequestDefault(10),
@@ -150,7 +150,7 @@ class CategoryController extends BaseController
     }
 
     /**
-     * Return a nested category tree for a tenant (?tenant_id=...).
+     * Read one level of a tenant's category tree.
      */
     public function tree(Request $request): JsonResponse
     {
@@ -158,10 +158,14 @@ class CategoryController extends BaseController
             $request->validate(['tenant_id' => 'required|integer|exists:tenants,id']);
             $tree = $this->categoryService->getTree(
                 (int) $request->get('tenant_id'),
-                activeOnly: false
+                activeOnly: false,
+                parentId: $request->integer('parent_id') ?: null,
+                perPage: $request->integer('per_page', 20),
             );
 
             return $this->successResponse(CategoryResource::collection($tree));
+        } catch (\Illuminate\Database\Eloquent\ModelNotFoundException $e) {
+            throw $e;
         } catch (\Exception $e) {
             return $this->internalServerErrorResponse($e);
         }

@@ -70,7 +70,7 @@ class CategoryController extends BaseController
     {
         // Force tenant scoping from the authenticated user — never the request body.
         return array_merge(
-            $request->only(['search', 'isActive', 'parentId', 'dateRange']),
+            $request->only(['search', 'isActive', 'parentId', 'dateRange', 'excludeSubtreeId']),
             ['tenantId' => $this->resolvedTenantId()],
         );
     }
@@ -182,7 +182,7 @@ class CategoryController extends BaseController
     {
         try {
             $filters = array_merge(
-                request()->only(['search', 'isActive', 'parentId']),
+                request()->only(['search', 'isActive', 'parentId', 'excludeSubtreeId']),
                 ['tenantId' => $this->resolvedTenantId()],
             );
             $data = $this->categoryService->listForDropdown(
@@ -216,9 +216,16 @@ class CategoryController extends BaseController
     public function tree(): JsonResponse
     {
         try {
-            $tree = $this->categoryService->getTree($this->resolvedTenantId(), activeOnly: false);
+            $tree = $this->categoryService->getTree(
+                $this->resolvedTenantId(),
+                activeOnly: false,
+                parentId: request()->integer('parent_id') ?: null,
+                perPage: request()->integer('per_page', 20),
+            );
 
             return $this->successResponse(CategoryResource::collection($tree));
+        } catch (\Illuminate\Database\Eloquent\ModelNotFoundException $e) {
+            throw $e;
         } catch (\Exception $e) {
             return $this->internalServerErrorResponse($e);
         }

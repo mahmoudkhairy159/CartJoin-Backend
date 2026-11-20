@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Review\App\Repositories;
 
+use App\Support\ApiPagination;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
@@ -41,7 +42,7 @@ class ProductQuestionRepository extends CustomBaseRepository
             ->where('product_id', $productId)
             ->where('status', ProductQuestionStatus::PUBLISHED)
             ->latest()
-            ->paginate($perPage);
+            ->paginate(ApiPagination::limit($perPage));
     }
 
     public function listForTenant(int $tenantId, array $filters = [], int $perPage = 15): LengthAwarePaginator
@@ -50,7 +51,7 @@ class ProductQuestionRepository extends CustomBaseRepository
             ->with(['product.translations', 'user:id,name'])
             ->filter($filters)
             ->latest()
-            ->paginate($perPage);
+            ->paginate(ApiPagination::limit($perPage));
     }
 
     public function findForTenant(int $tenantId, int $questionId): ?ProductQuestion
@@ -94,6 +95,6 @@ class ProductQuestionRepository extends CustomBaseRepository
             ->with(['answers', 'product'])
             ->filter($filters)
             ->latest()
-            ->paginate($perPage);
+            ->paginate(ApiPagination::limit($perPage));
     }
 }

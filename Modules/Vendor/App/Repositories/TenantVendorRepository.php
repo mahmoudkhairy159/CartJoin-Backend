@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace Modules\Vendor\App\Repositories;
 
+use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
-use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
 use Modules\Vendor\App\Enums\TenantVendorActorType;
@@ -136,14 +136,25 @@ class TenantVendorRepository extends CustomBaseRepository
      * the vendor-portal tenant-workspace discovery query. Anti-enumeration:
      * pending/suspended/rejected rows are never returned to the portal.
      */
-    public function listApprovedByVendorId(int $vendorId, array $with = []): Collection
+    public function listApprovedByVendorId(int $vendorId, int $perPage): LengthAwarePaginator
     {
-        return $this->model
+        return $this->approvedWorkspaces($vendorId)
+            ->orderBy('approved_at')
+            ->orderBy('id')
+            ->paginate($perPage);
+    }
+
+    public function findApprovedWorkspace(int $vendorId, int $tenantId): ?TenantVendor
+    {
+        return $this->approvedWorkspaces($vendorId)->where('tenant_id', $tenantId)->first();
+    }
+
+    private function approvedWorkspaces(int $vendorId): Builder
+    {
+        return $this->model->newQuery()
             ->where('vendor_id', $vendorId)
             ->where('status', TenantVendorStatus::APPROVED)
-            ->when(! empty($with), fn ($q) => $q->with($with))
-            ->orderBy('approved_at')
-            ->get();
+            ->with('tenant.translations');
     }
 
     public function getTenantVendorsCountForExport(array $filters = []): int

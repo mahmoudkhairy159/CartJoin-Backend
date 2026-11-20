@@ -97,6 +97,31 @@ class BrandControllerTest extends TestCase
         return $brand;
     }
 
+    public function test_storefront_pages_brands_by_the_localized_name_initial_in_its_own_tenant(): void
+    {
+        $first = $this->createBrand($this->tenantA->id, 'First Brand');
+        $second = $this->createBrand($this->tenantA->id, 'Second Brand');
+        $third = $this->createBrand($this->tenantB->id, 'Other Tenant');
+        foreach ([[$first, 'لغوي'], [$second, 'ليمون'], [$third, 'لبنان']] as [$brand, $name]) {
+            BrandTranslation::create([
+                'brand_id' => $brand->id,
+                'locale' => 'ar',
+                'name' => $name,
+                'slug' => 'brand-ar-'.$brand->id,
+            ]);
+        }
+
+        $query = http_build_query(['name_initial' => 'ل', 'sort' => 'name', 'per_page' => 1, 'page' => 2]);
+        $this->getJson('/api/user/v1/brands?'.$query, [
+            'X-Tenant-ID' => (string) $this->tenantA->id,
+            'Accept-Language' => 'ar',
+        ])->assertOk()
+            ->assertJsonCount(1, 'data.data')
+            ->assertJsonPath('data.data.0.id', $second->id)
+            ->assertJsonPath('data.pagination.total', 2)
+            ->assertJsonPath('data.pagination.current_page', 2);
+    }
+
     // ─── Admin CRUD ────────────────────────────────────────────────────────
 
     public function test_admin_store_creates_brand(): void

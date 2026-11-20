@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Payment\App\Repositories;
 
+use App\Support\ApiPagination;
 use App\Contracts\Tenancy\TenantContextInterface;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
@@ -46,7 +47,19 @@ class PaymentRepository extends CustomBaseRepository
 
     public function invoiceHasPhysicalRelease(int $tenantId, int $invoiceId): bool
     {
-        return Order::where('tenant_id', $tenantId)->where('invoice_id', $invoiceId)
+        return $this->physicalReleaseOrders($tenantId)->where('invoice_id', $invoiceId)->exists();
+    }
+
+    /** @return list<int> */
+    public function invoiceIdsWithPhysicalRelease(int $tenantId, array $invoiceIds): array
+    {
+        return $this->physicalReleaseOrders($tenantId)->whereIn('invoice_id', $invoiceIds)
+            ->distinct()->pluck('invoice_id')->map(static fn ($id): int => (int) $id)->all();
+    }
+
+    private function physicalReleaseOrders(int $tenantId): Builder
+    {
+        return Order::where('tenant_id', $tenantId)
             ->where(function ($query): void {
                 $query->whereIn('status', [OrderStatusCode::SHIPPED->value, OrderStatusCode::DELIVERED->value,
                     OrderStatusCode::REFUND_REQUESTED->value, OrderStatusCode::REFUNDED->value])
@@ -64,7 +77,7 @@ class PaymentRepository extends CustomBaseRepository
                             ->whereColumn('order_fulfillment_receipts.tenant_id', 'orders.tenant_id')
                             ->whereIn('target_status', [OrderStatusCode::SHIPPED->value, OrderStatusCode::DELIVERED->value]);
                     });
-            })->exists();
+            });
     }
 
     public function model(): string
@@ -85,7 +98,7 @@ class PaymentRepository extends CustomBaseRepository
             $query->with(['invoice:id,invoice_number,grand_total', 'currency:id,code,symbol', 'currency.translations']);
         }
 
-        return $query->latest()->orderByDesc('payments.id')->paginate($perPage);
+        return $query->latest()->orderByDesc('payments.id')->paginate(ApiPagination::limit($perPage));
     }
 
     public function findById(int $id, int $tenantId): Payment
@@ -161,7 +174,7 @@ class PaymentRepository extends CustomBaseRepository
 
         $this->selectOrderAmount($query, $filters);
 
-        return $query->latest()->orderByDesc('payments.id')->paginate($perPage);
+        return $query->latest()->orderByDesc('payments.id')->paginate(ApiPagination::limit($perPage));
     }
 
     private function selectOrderAmount(Builder $query, array $filters): bool
@@ -225,7 +238,7 @@ class PaymentRepository extends CustomBaseRepository
             ->filter($filters)
             ->latest()
             ->orderByDesc('payments.id')
-            ->paginate($perPage);
+            ->paginate(ApiPagination::limit($perPage));
     }
 
     /**

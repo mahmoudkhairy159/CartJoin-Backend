@@ -226,6 +226,56 @@ class ProductControllerTest extends TestCase
 
     // ─── Tenant CRUD ──────────────────────────────────────────────────────
 
+    public function test_tenant_product_preview_batch_returns_only_owned_preview_fields(): void
+    {
+        $query = http_build_query(['productIds' => [$this->productA->id, $this->productB->id]]);
+
+        $this->actingAs($this->tenantAdminA, 'tenant-api')
+            ->getJson('/api/tenant/v1/product/products/list-dropdown?'.$query)
+            ->assertOk()
+            ->assertExactJson([
+                'success' => true,
+                'statusCode' => 200,
+                'data' => [[
+                    'id' => $this->productA->id,
+                    'name' => 'Tenant A Product',
+                    'slug' => 'tenant-a-product-'.$this->productA->id,
+                    'image_url' => null,
+                ]],
+            ]);
+    }
+
+    public function test_tenant_product_preview_batch_rejects_too_many_ids(): void
+    {
+        $query = http_build_query(['productIds' => range(1, 13)]);
+
+        $this->actingAs($this->tenantAdminA, 'tenant-api')
+            ->getJson('/api/tenant/v1/product/products/list-dropdown?'.$query)
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('productIds');
+    }
+
+    public function test_tenant_product_preview_batch_requires_authentication(): void
+    {
+        $query = http_build_query(['productIds' => [$this->productA->id]]);
+
+        $this->getJson('/api/tenant/v1/product/products/list-dropdown?'.$query)
+            ->assertUnauthorized();
+    }
+
+    public function test_tenant_product_preview_batch_requires_product_read_permission(): void
+    {
+        $this->tenantAdminA->role->update([
+            'permission_type' => TenantRole::PERMISSION_TYPE_CUSTOM,
+            'permissions' => [],
+        ]);
+        $query = http_build_query(['productIds' => [$this->productA->id]]);
+
+        $this->actingAs($this->tenantAdminA, 'tenant-api')
+            ->getJson('/api/tenant/v1/product/products/list-dropdown?'.$query)
+            ->assertForbidden();
+    }
+
     public function test_tenant_admin_index_sees_own_tenant_products(): void
     {
         $response = $this->actingAs($this->tenantAdminA, 'tenant-api')

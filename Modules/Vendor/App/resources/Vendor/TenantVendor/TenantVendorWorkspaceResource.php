@@ -30,7 +30,7 @@ class TenantVendorWorkspaceResource extends JsonResource
                 return [
                     'id' => $this->tenant->id,
                     'code' => $this->tenant->code,
-                    'name' => $this->tenant->name,
+                    'name' => $this->tenant->translate()?->name ?? $this->tenant->code,
                     'logo_url' => $this->tenant->image_url,
                 ];
             }),

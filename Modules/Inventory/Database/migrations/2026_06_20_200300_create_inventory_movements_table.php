@@ -29,6 +29,7 @@ return new class extends Migration
             $table->foreign('location_id')->references('id')->on('inventory_locations')->onDelete('cascade');
 
             $table->index(['tenant_id', 'variant_id']);
+            $table->index(['tenant_id', 'created_at'], 'inventory_movements_tenant_created_idx');
             $table->index(['reference_type', 'reference_id']);
         });
     }

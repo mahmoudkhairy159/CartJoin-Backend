@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 namespace Modules\Search\App\Services;
 
+use App\Support\ApiPagination;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Modules\Product\App\Contracts\ProductServiceInterface;
+use Modules\Product\App\Support\StorefrontProductProjection;
 use Modules\Search\App\Contracts\SearchServiceInterface;
 use Modules\Search\App\Jobs\LogSearchQueryJob;
 use Modules\Search\App\Repositories\SearchQueryLogRepository;
@@ -41,7 +43,8 @@ class SearchService implements SearchServiceInterface
 
         $paginator = $this->productService->getAll(
             filters: $productFilters,
-            with: ['translations', 'brand', 'categories', 'images', 'variants'],
+            with: StorefrontProductProjection::CARD_RELATIONS,
+            selected: StorefrontProductProjection::CARD_COLUMNS,
             perPage: $perPage,
         );
 
@@ -75,7 +78,7 @@ class SearchService implements SearchServiceInterface
     {
         return $this->searchQueryLogRepository
             ->getAll($filters)
-            ->paginate($perPage);
+            ->paginate(ApiPagination::limit($perPage));
     }
 
     /**

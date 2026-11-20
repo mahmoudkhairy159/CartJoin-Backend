@@ -4,28 +4,26 @@ declare(strict_types=1);
 
 namespace Modules\Settings\App\Services;
 
-use Illuminate\Support\Collection;
-use Illuminate\Support\Facades\Cache;
+use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use Modules\Core\App\Services\ReferenceDataCache;
 use Modules\Settings\App\Contracts\FeatureFlagServiceInterface;
 use Modules\Settings\App\Models\FeatureFlag;
 use Modules\Settings\App\Repositories\FeatureFlagRepository;
 use Modules\Settings\App\Support\SettingsAuditLogger;
-use Modules\Settings\App\Support\SettingsCacheKeys;
 use Modules\Settings\App\Support\SettingsRegistry;
 
 /**
  * Boolean feature flags (REQ-032-005).
  *
  * Evaluation order: tenant override → platform-wide row → registry default.
- * isEnabled() is designed for hot paths, so it is cache-served and never
- * touches the DB once warm (documentation/modules/settings.md Risks — "must
- * be O(1) cached, no DB hit per request").
+ * Model changes invalidate each applicable flag scope after commit.
  */
 class FeatureFlagService implements FeatureFlagServiceInterface
 {
     public function __construct(
         protected FeatureFlagRepository $featureFlagRepository,
         protected SettingsAuditLogger $auditLogger,
+        protected ReferenceDataCache $cache,
     ) {}
 
     public function isEnabled(string $key, ?int $tenantId = null, mixed $actor = null): bool
@@ -37,9 +35,8 @@ class FeatureFlagService implements FeatureFlagServiceInterface
         }
 
         if ($tenantId !== null) {
-            $override = Cache::remember(
-                SettingsCacheKeys::featureFlag($key, $tenantId),
-                SettingsCacheKeys::TTL_SECONDS,
+            $override = $this->cache->remember(
+                'feature-flags', $tenantId, $key,
                 fn (): ?bool => $this->featureFlagRepository->findForTenant($key, $tenantId)?->is_enabled,
             );
 
@@ -48,18 +45,22 @@ class FeatureFlagService implements FeatureFlagServiceInterface
             }
         }
 
-        $platform = Cache::remember(
-            SettingsCacheKeys::featureFlag($key),
-            SettingsCacheKeys::TTL_SECONDS,
+        $platform = $this->cache->remember(
+            'feature-flags', null, $key,
             fn (): ?bool => $this->featureFlagRepository->findPlatformWide($key)?->is_enabled,
         );
 
         return $platform ?? SettingsRegistry::featureFlagDefault($key);
     }
 
-    public function all(): Collection
+    public function list(string $search = '', int $perPage = 20): LengthAwarePaginator
     {
-        return $this->featureFlagRepository->listAll();
+        return $this->featureFlagRepository->listPage($search, $perPage);
+    }
+
+    public function counts(string $search = ''): array
+    {
+        return $this->featureFlagRepository->counts($search);
     }
 
     public function set(string $key, bool $isEnabled, ?int $tenantId = null): FeatureFlag
@@ -69,8 +70,6 @@ class FeatureFlagService implements FeatureFlagServiceInterface
             : $this->featureFlagRepository->findForTenant($key, $tenantId)?->is_enabled;
 
         $flag = $this->featureFlagRepository->upsert($key, $isEnabled, $tenantId);
-
-        Cache::forget(SettingsCacheKeys::featureFlag($key, $tenantId));
 
         $this->auditLogger->logWrite('feature_flag', $tenantId, [
             $key => ['old' => $old, 'new' => $isEnabled],

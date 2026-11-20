@@ -5,17 +5,22 @@ declare(strict_types=1);
 namespace Modules\Cms\App\Providers;
 
 use Illuminate\Console\Scheduling\Schedule;
+use Illuminate\Database\Eloquent\Model;
 use Modules\Cms\App\Contracts\CmsEditorPreviewInterface;
 use Modules\Cms\App\Contracts\CmsPageServiceInterface;
 use Modules\Cms\App\Contracts\ContentBlockServiceInterface;
 use Modules\Cms\App\Contracts\NavigationMenuServiceInterface;
 use Modules\Cms\App\Jobs\FanOutScheduledCmsPagesJob;
+use Modules\Cms\App\Models\CmsPage;
 use Modules\Cms\App\Models\CmsPageMedia;
+use Modules\Cms\App\Models\ContentBlock;
+use Modules\Cms\App\Models\NavigationMenu;
 use Modules\Cms\App\Services\CmsEditorPreviewService;
 use Modules\Cms\App\Services\CmsPageService;
 use Modules\Cms\App\Services\ContentBlockService;
 use Modules\Cms\App\Services\NavigationMenuService;
 use Modules\Core\App\Services\PresignedUpload\ModelRegistry;
+use Modules\Core\App\Services\ReferenceDataCache;
 use Nwidart\Modules\Support\ModuleServiceProvider;
 
 class CmsServiceProvider extends ModuleServiceProvider
@@ -61,6 +66,11 @@ class CmsServiceProvider extends ModuleServiceProvider
     {
         parent::boot();
         ModelRegistry::register('CmsPageMedia', CmsPageMedia::class);
+        $cache = $this->app->make(ReferenceDataCache::class);
+        $tenantId = fn (Model $model): int => (int) $model->getAttribute('tenant_id');
+        $cache->observe(CmsPage::class, 'cms-pages', $tenantId);
+        $cache->observe(ContentBlock::class, 'cms-content', $tenantId);
+        $cache->observe(NavigationMenu::class, 'cms-navigation', $tenantId);
         $this->app->booted(function (): void {
             $this->app->make(Schedule::class)->job(new FanOutScheduledCmsPagesJob, 'maintenance')->everyMinute();
         });

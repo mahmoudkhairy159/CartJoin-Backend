@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Subscription\App\Http\Controllers\Admin;
 
+use App\Support\ApiPagination;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -25,7 +26,7 @@ final class ApplicationController extends BillingController
 
     public function index(Request $request): JsonResponse
     {
-        return $this->execute(fn () => new ApplicationCollection($this->service->applications($request->integer('status') ?: null)));
+        return $this->execute(fn () => new ApplicationCollection($this->service->applications($request->integer('status') ?: null, ApiPagination::limit($request->query('per_page'), 20))));
     }
 
     public function approveApplication(BillingActionRequest $request, int $id): JsonResponse

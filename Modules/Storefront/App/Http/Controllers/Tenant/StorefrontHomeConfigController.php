@@ -6,6 +6,7 @@ namespace Modules\Storefront\App\Http\Controllers\Tenant;
 
 use App\Contracts\Tenancy\TenantContextInterface;
 use App\Http\Controllers\Controller;
+use App\Support\ApiPagination;
 use App\Traits\ApiResponseTrait;
 use Exception;
 use Illuminate\Http\JsonResponse;
@@ -83,7 +84,7 @@ class StorefrontHomeConfigController extends Controller
 
         $categories = $categoryService->listForDropdown(
             $filters,
-            min(1000, max(1, $request->integer('per_page', 100))),
+            ApiPagination::limit($request->query('per_page'), 100),
         );
 
         return $this->successResponse(new CategoryDropdownCollection($categories));

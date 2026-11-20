@@ -6,6 +6,7 @@ namespace Modules\Cms\App\resources;
 
 use Illuminate\Http\Resources\Json\JsonResource;
 use Modules\Cms\App\Support\CmsContent;
+use Modules\Core\App\Services\ResponsiveImageService;
 
 /**
  * Shared serialisation of a CMS page. Surface-specific resources extend this
@@ -57,11 +58,7 @@ class BaseCmsPageResource extends JsonResource
                 'is_social' => (int) $item->id === $this->published_social_image_id,
                 'width' => $item->width,
                 'height' => $item->height,
-                'variants' => array_map(fn (array $variant): array => [
-                    'width' => $variant['width'],
-                    'height' => $variant['height'],
-                    'url' => $item->urlForPath($variant['path']),
-                ], $item->variants ?? []),
+                'variants' => ResponsiveImageService::urls($item->variants ?? [], $item->urlForPath(...)),
             ])->sortBy([['sort_order', 'asc'], ['id', 'asc']])->values()->all();
     }
 }

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Modules\Product\App\Services;
 
 use Exception;
+use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
@@ -149,14 +150,9 @@ class ProductVariantService extends BaseService implements ProductVariantService
         });
     }
 
-    /**
-     * Delegate to the repository so controllers never touch the repo directly.
-     *
-     * @return Collection<int, Model>
-     */
-    public function getForProduct(int $productId): Collection
+    public function getForProduct(int $productId, int $perPage): LengthAwarePaginator
     {
-        return $this->variantRepository->getForProduct($productId);
+        return $this->variantRepository->getForProduct($productId, $perPage);
     }
 
     /**

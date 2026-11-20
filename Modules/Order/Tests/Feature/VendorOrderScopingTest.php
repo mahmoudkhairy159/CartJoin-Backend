@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace Modules\Order\Tests\Feature;
 
-use Illuminate\Http\Resources\Json\JsonResource;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Resources\Json\JsonResource;
 use Illuminate\Support\Facades\DB;
 use Modules\Order\App\Contracts\OrderServiceInterface;
 use Modules\Order\App\Enums\OrderStatus;
@@ -330,7 +330,7 @@ class VendorOrderScopingTest extends TestCase
         $this->assertNotContains($vendorBSku, $skus, 'A sibling vendor SKU leaked through the vendor order resource.');
     }
 
-    public function test_vendor_index_redacts_sibling_vendor_line_items(): void
+    public function test_vendor_index_aggregates_only_the_calling_vendors_line_items(): void
     {
         $this->actingAs($this->vendorAdminA, 'vendor-api');
 
@@ -340,23 +340,14 @@ class VendorOrderScopingTest extends TestCase
 
         $response->assertOk();
 
-        $vendorBSku = OrderItem::where('order_id', $this->multiVendorOrder->id)
-            ->where('vendor_id', $this->vendorB->id)
-            ->value('sku');
-
         $row = collect($response->json('data.data'))
             ->firstWhere('id', (int) $this->multiVendorOrder->id);
 
         $this->assertNotNull($row, 'Vendor A should see its own order in its list.');
 
-        $skus = collect($row['items'] ?? [])->pluck('sku')->all();
-        $this->assertContains(
-            OrderItem::where('order_id', $this->multiVendorOrder->id)
-                ->where('vendor_id', $this->vendorA->id)
-                ->value('sku'),
-            $skus,
-        );
-        $this->assertNotContains($vendorBSku, $skus, 'The vendor LIST leaked a sibling vendor SKU.');
+        $this->assertSame(1, $row['item_quantity']);
+        $this->assertSame('100.00', $row['vendor_total']);
+        $this->assertArrayNotHasKey('items', $row);
     }
 
     // -----------------------------------------------------------------

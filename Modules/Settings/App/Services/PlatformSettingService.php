@@ -4,20 +4,17 @@ declare(strict_types=1);
 
 namespace Modules\Settings\App\Services;
 
-use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Modules\Core\App\Services\ReferenceDataCache;
 use Modules\Settings\App\Contracts\PlatformSettingServiceInterface;
 use Modules\Settings\App\Repositories\PlatformSettingRepository;
 use Modules\Settings\App\Support\SettingsAuditLogger;
-use Modules\Settings\App\Support\SettingsCacheKeys;
 use Modules\Settings\App\Support\SettingsRegistry;
 
 /**
  * Platform-scope settings (REQ-032-001, 006, 007, 008).
  *
- * Reads are cache-served and repopulated on miss; writes run in a transaction,
- * record an old/new audit entry per key, and synchronously forget the affected
- * cache keys so a read immediately after a write sees the new value.
+ * Shared reads use the platform reference cache. Model changes invalidate it after commit.
  */
 class PlatformSettingService implements PlatformSettingServiceInterface
 {
@@ -26,15 +23,12 @@ class PlatformSettingService implements PlatformSettingServiceInterface
     public function __construct(
         protected PlatformSettingRepository $platformSettingRepository,
         protected SettingsAuditLogger $auditLogger,
+        protected ReferenceDataCache $cache,
     ) {}
 
     public function all(): array
     {
-        return Cache::remember(
-            SettingsCacheKeys::platformAll(),
-            SettingsCacheKeys::TTL_SECONDS,
-            fn (): array => $this->buildAll(),
-        );
+        return $this->cache->remember('platform-settings', null, 'all', fn (): array => $this->buildAll());
     }
 
     public function get(string $key): string|bool|float|int|null
@@ -43,9 +37,12 @@ class PlatformSettingService implements PlatformSettingServiceInterface
             return null;
         }
 
-        return Cache::remember(
-            SettingsCacheKeys::platform($key),
-            SettingsCacheKeys::TTL_SECONDS,
+        if (SettingsRegistry::isEncrypted($key)) {
+            return $this->readFromDatabase($key);
+        }
+
+        return $this->cache->remember(
+            'platform-settings', null, 'setting:'.$key,
             fn () => $this->readFromDatabase($key),
         );
     }
@@ -70,13 +67,6 @@ class PlatformSettingService implements PlatformSettingServiceInterface
                 $diff[$key] = ['old' => $old, 'new' => $new];
             }
         });
-
-        // Invalidate AFTER commit so a concurrent reader cannot repopulate the
-        // cache from an uncommitted read and leave a stale entry behind.
-        foreach (array_keys($diff) as $key) {
-            Cache::forget(SettingsCacheKeys::platform($key));
-        }
-        Cache::forget(SettingsCacheKeys::platformAll());
 
         $this->auditLogger->logWrite('platform', null, $this->redactEncrypted($diff));
 

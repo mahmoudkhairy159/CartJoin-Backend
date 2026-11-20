@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Product\App\Contracts;
 
+use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Collection;
 use Modules\BaseModule\App\Contracts\BaseServiceInterface;
@@ -25,10 +26,8 @@ interface ProductVariantServiceInterface extends BaseServiceInterface
     public function deleteVariant(int $productId, int $variantId): bool;
 
     /**
-     * Return all variants belonging to a product, ordered by sort_order.
+     * Page through variants belonging to a product, ordered by sort_order.
      * Tenant ownership must be verified by the caller before invoking this.
-     *
-     * @return Collection<int, Model>
      */
-    public function getForProduct(int $productId): Collection;
+    public function getForProduct(int $productId, int $perPage): LengthAwarePaginator;
 }

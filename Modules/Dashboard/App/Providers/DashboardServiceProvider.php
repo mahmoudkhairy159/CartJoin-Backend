@@ -4,8 +4,20 @@ declare(strict_types=1);
 
 namespace Modules\Dashboard\App\Providers;
 
+use Illuminate\Database\Eloquent\Model;
+use Modules\Core\App\Services\ReferenceDataCache;
 use Modules\Dashboard\App\Contracts\DashboardServiceInterface;
 use Modules\Dashboard\App\Services\DashboardService;
+use Modules\Inventory\App\Models\InventoryBalance;
+use Modules\Order\App\Models\Order;
+use Modules\Order\App\Models\OrderItem;
+use Modules\Payment\App\Models\Payment;
+use Modules\Product\App\Models\Product;
+use Modules\SupportTicket\App\Models\SupportTicket;
+use Modules\Tenant\App\Models\Tenant;
+use Modules\User\App\Models\TenantCustomer;
+use Modules\User\App\Models\User;
+use Modules\Vendor\App\Models\Vendor;
 use Nwidart\Modules\Support\ModuleServiceProvider;
 
 class DashboardServiceProvider extends ModuleServiceProvider
@@ -36,6 +48,20 @@ class DashboardServiceProvider extends ModuleServiceProvider
         EventServiceProvider::class,
         RouteServiceProvider::class,
     ];
+
+    public function boot(): void
+    {
+        parent::boot();
+        $cache = $this->app->make(ReferenceDataCache::class);
+        foreach ([Order::class, OrderItem::class, Payment::class, Product::class, SupportTicket::class, InventoryBalance::class,
+            TenantCustomer::class, User::class, Tenant::class, Vendor::class] as $model) {
+            $cache->observe($model, 'dashboard-aggregates');
+        }
+        foreach ([Order::class, OrderItem::class, Payment::class, Product::class, SupportTicket::class,
+            InventoryBalance::class, TenantCustomer::class] as $model) {
+            $cache->observe($model, 'dashboard-aggregates', static fn (Model $row): int => (int) $row->tenant_id);
+        }
+    }
 
     public function register(): void
     {

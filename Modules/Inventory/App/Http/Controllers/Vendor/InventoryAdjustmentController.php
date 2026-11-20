@@ -69,7 +69,7 @@ class InventoryAdjustmentController extends Controller
                     ->join('products', 'products.id', '=', 'product_variants.product_id')
                     ->where('products.vendor_id', $vendor->vendor_id);
             })])
-            ->paginate((int) $request->input('per_page', $request->input('perPage', 15)));
+            ->paginate(\App\Support\ApiPagination::limit($request->input('per_page', $request->input('perPage'))));
 
         return $this->successResponse(new InventoryAdjustmentCollection($adjustments));
     }

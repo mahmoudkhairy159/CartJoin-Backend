@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\SupportTicket\App\Services;
 
+use App\Support\ApiPagination;
 use Exception;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Model;
@@ -83,7 +84,7 @@ class SupportTicketService extends BaseService implements SupportTicketServiceIn
 
         return $this->supportTicketRepository
             ->getAll($filters, $with, $selected, $sortBy, $sortDirection, $withCount)
-            ->paginate($perPage);
+            ->paginate(ApiPagination::limit($perPage));
     }
 
     public function export(array $filters = [], int $chunkSize = 1000): BinaryFileResponse|array

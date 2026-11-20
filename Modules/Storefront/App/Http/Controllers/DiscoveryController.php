@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Modules\Storefront\App\Http\Controllers;
 
 use App\Contracts\Tenancy\TenantContextInterface;
+use App\Support\ApiPagination;
 use App\Traits\ApiResponseTrait;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -20,12 +21,18 @@ final class DiscoveryController
 
     public function browse(Request $request): JsonResponse
     {
-        return $this->successResponse($this->service->browse(max(0, (int) $request->query('after', 0))))->header('Cache-Control', 'no-store');
+        $perPage = min(24, ApiPagination::limit($request->query('per_page'), 24));
+        $result = $this->service->browse(max(0, $request->integer('cursor', $request->integer('after'))), $perPage);
+
+        return $this->cursorResponse($result['offers'], $result['next_cursor'], $perPage);
     }
 
     public function browseStores(Request $request): JsonResponse
     {
-        return $this->successResponse($this->service->browseStores(max(0, $request->integer('after'))))->header('Cache-Control', 'no-store');
+        $perPage = min(24, ApiPagination::limit($request->query('per_page'), 24));
+        $result = $this->service->browseStores(max(0, $request->integer('cursor', $request->integer('after'))), $perPage);
+
+        return $this->cursorResponse($result['stores'], $result['next_cursor'], $perPage);
     }
 
     public function purchases(Request $request): JsonResponse
@@ -33,17 +40,17 @@ final class DiscoveryController
         $user = auth('user-api')->user();
         abort_unless($user && $user->is_active && ! $user->is_guest && ! $user->blocked && ! $user->deleted_by_user_at, 403);
 
-        return $this->successResponse($this->service->purchases((int) auth('user-api')->id(), max(1, (int) $request->query('page', 1))))->header('Cache-Control', 'private, no-store');
+        return $this->successResponse($this->service->purchases((int) auth('user-api')->id(), max(1, $request->integer('page', 1)), ApiPagination::limit($request->query('per_page'), 20)))->header('Cache-Control', 'private, no-store');
     }
 
     public function workspace(Request $request): JsonResponse
     {
-        return $this->successResponse($this->service->workspace($this->tenantId(), null, max(1, (int) $request->query('page', 1))));
+        return $this->successResponse($this->service->workspace($this->tenantId(), null, max(1, $request->integer('page', 1)), ApiPagination::limit($request->query('per_page'), 20)));
     }
 
     public function catalog(Request $request): JsonResponse
     {
-        return $this->successResponse($this->service->catalog($this->tenantId(), (string) $request->query('search', ''), max(1, (int) $request->query('page', 1))));
+        return $this->successResponse($this->service->catalog($this->tenantId(), $request->string('search')->toString(), max(1, $request->integer('page', 1)), ApiPagination::limit($request->query('per_page'), 20)));
     }
 
     public function store(PublicationRequest $request): JsonResponse
@@ -58,7 +65,7 @@ final class DiscoveryController
 
     public function vendor(Request $request): JsonResponse
     {
-        return $this->successResponse($this->service->workspace($this->tenantId(), $this->vendorId(), max(1, (int) $request->query('page', 1))));
+        return $this->successResponse($this->service->workspace($this->tenantId(), $this->vendorId(), max(1, $request->integer('page', 1)), ApiPagination::limit($request->query('per_page'), 20)));
     }
 
     public function consent(PublicationRequest $request): JsonResponse
@@ -68,7 +75,7 @@ final class DiscoveryController
 
     public function queue(Request $request): JsonResponse
     {
-        return $this->successResponse($this->service->reviewQueue(max(1, (int) $request->query('page', 1))));
+        return $this->successResponse($this->service->reviewQueue(max(1, $request->integer('page', 1)), ApiPagination::limit($request->query('per_page'), 20)));
     }
 
     public function reviewStore(ReviewRequest $request, int $tenant): JsonResponse
@@ -86,6 +93,24 @@ final class DiscoveryController
         abort_if($this->context->id() === null, 404);
 
         return (int) $this->context->id();
+    }
+
+    private function cursorResponse(array $items, ?int $next, int $perPage): JsonResponse
+    {
+        return $this->successResponse([
+            'data' => $items,
+            'pagination' => [
+                'mode' => 'cursor',
+                'per_page' => $perPage,
+                'current_page' => null,
+                'last_page' => null,
+                'total' => null,
+                'from' => null,
+                'to' => null,
+                'next_cursor' => $next,
+                'prev_cursor' => null,
+            ],
+        ])->header('Cache-Control', 'no-store');
     }
 
     private function vendorId(): int

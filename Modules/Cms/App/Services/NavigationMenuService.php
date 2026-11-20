@@ -5,8 +5,6 @@ declare(strict_types=1);
 namespace Modules\Cms\App\Services;
 
 use App\Scopes\ActiveScope;
-use App\Traits\CacheTrait;
-use App\Types\CacheKeysType;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -26,17 +24,15 @@ use Modules\Cms\App\Support\CmsContent;
 use Modules\Cms\App\Support\CmsPageSlug;
 use Modules\Cms\App\Support\CmsPublication;
 use Modules\Cms\App\Traits\StampsTenantContext;
+use Modules\Core\App\Services\ReferenceDataCache;
 use Modules\Product\App\Models\Product;
 use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
 
 class NavigationMenuService extends BaseService implements NavigationMenuServiceInterface
 {
-    use CacheTrait;
     use StampsTenantContext;
 
     public const DEFAULT_RELATIONS = ['translations', 'items.translations', 'publishedRevision'];
-
-    private const CACHE_TTL_MINUTES = 10;
 
     private const PUBLIC_RELATIONS = ['translations', 'items', 'items.translations', 'publishedRevision'];
 
@@ -50,6 +46,7 @@ class NavigationMenuService extends BaseService implements NavigationMenuService
         protected NavigationMenuRepository $navigationMenuRepository,
         private CmsPublication $publication,
         private CmsContent $content,
+        private ReferenceDataCache $referenceCache,
     ) {}
 
     protected function getRepository(): CustomBaseRepository
@@ -211,13 +208,14 @@ class NavigationMenuService extends BaseService implements NavigationMenuService
 
     public function findActiveByLocation(int $tenantId, string $location): ?NavigationMenu
     {
-        $menu = $this->setCache(
-            $this->publicKey($tenantId, $location),
+        $menu = $this->referenceCache->remember(
+            'cms-navigation',
+            $tenantId,
+            $this->publication->generation($tenantId).':menu:'.$location,
             fn () => $this->navigationMenuRepository->getActiveByLocation($tenantId, $location, self::PUBLIC_RELATIONS)
                 ?? ($location === 'header' && ! $this->navigationMenuRepository->locationExistsForTenant($tenantId, 'header')
                     ? $this->navigationMenuRepository->getActiveByLocation($tenantId, 'main-menu', self::PUBLIC_RELATIONS)
                     : null),
-            now()->addMinutes(self::CACHE_TTL_MINUTES),
         );
         if ($menu === null) {
             return null;
@@ -319,12 +317,7 @@ class NavigationMenuService extends BaseService implements NavigationMenuService
 
     public function clearNavigationMenuCache(int $tenantId, ?string $location = null): void
     {
-        $locations = $location === null ? NavigationMenu::withoutActiveScope()
-            ->where('tenant_id', $tenantId)->pluck('location') : collect([$location]);
-        foreach ($locations as $key) {
-            $this->deleteCache($this->publicKey($tenantId, $key));
-        }
-        $this->deleteCache($this->publicKey($tenantId, 'header'));
+        $this->referenceCache->invalidate('cms-navigation', $tenantId);
     }
 
     private function publishLocked(NavigationMenu $menu): void
@@ -414,11 +407,5 @@ class NavigationMenuService extends BaseService implements NavigationMenuService
         unset($data['items']);
 
         return $items;
-    }
-
-    private function publicKey(int $tenantId, string $location): string
-    {
-        return CacheKeysType::cmsNavigationMenuCacheKey($tenantId, $location)
-            .'-cms-'.$this->publication->generation($tenantId);
     }
 }

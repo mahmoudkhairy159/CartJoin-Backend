@@ -11,7 +11,6 @@ use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Auth;
-use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
@@ -34,6 +33,7 @@ use Modules\Cms\App\Support\CmsPublication;
 use Modules\Cms\App\Traits\StampsTenantContext;
 use Modules\Core\App\Constants\PresignedUploadConstants;
 use Modules\Core\App\Models\UploadSession;
+use Modules\Core\App\Services\ReferenceDataCache;
 use Modules\Seo\App\Contracts\SeoServiceInterface;
 use Modules\Seo\App\Jobs\GenerateSitemapJob;
 use Modules\Storefront\App\Contracts\StorefrontDesignServiceInterface;
@@ -47,8 +47,6 @@ class CmsPageService extends BaseService implements CmsPageServiceInterface
 
     private const PUBLIC_RELATIONS = ['translations', 'media'];
 
-    private const CACHE_TTL_MINUTES = 10;
-
     public function __construct(
         protected CmsPageRepository $cmsPageRepository,
         private readonly CmsPublication $publication,
@@ -56,6 +54,7 @@ class CmsPageService extends BaseService implements CmsPageServiceInterface
         private readonly ContentBlockServiceInterface $contentBlocks,
         private readonly SeoServiceInterface $seoService,
         private readonly StorefrontDesignServiceInterface $storefrontDesign,
+        private readonly ReferenceDataCache $referenceCache,
     ) {}
 
     protected function getRepository(): CustomBaseRepository
@@ -163,7 +162,8 @@ class CmsPageService extends BaseService implements CmsPageServiceInterface
             foreach ($media as $item) {
                 $path = (string) $item->path;
                 if (str_starts_with($path, $prefix)) {
-                    $paths = array_filter([$path, ...array_column($item->variants ?? [], 'path')], fn (string $storagePath): bool => str_starts_with($storagePath, $prefix));
+                    $legacyVariants = array_filter($item->variants ?? [], fn (array $variant): bool => ! isset($variant['name']));
+                    $paths = array_filter([$path, ...array_column($legacyVariants, 'path')], fn (string $storagePath): bool => str_starts_with($storagePath, $prefix));
                     DeleteCmsPageMediaObjectsJob::dispatch((string) $item->disk, $paths)->onQueue('maintenance')->afterCommit();
                 }
             }
@@ -588,19 +588,22 @@ class CmsPageService extends BaseService implements CmsPageServiceInterface
             return null;
         }
 
-        $generation = $this->publication->generation($tenantId);
-        $key = 'cms-page:'.$tenantId.':'.$generation.':'.CmsPageSlug::key($slug);
-
-        return Cache::remember($key, now()->addMinutes(self::CACHE_TTL_MINUTES),
-            fn (): ?CmsPage => $this->cmsPageRepository->getPublishedBySlug($tenantId, $slug, self::PUBLIC_RELATIONS));
+        return $this->referenceCache->remember(
+            'cms-pages',
+            $tenantId,
+            $this->publication->generation($tenantId).':slug:'.CmsPageSlug::key($slug),
+            fn (): ?CmsPage => $this->cmsPageRepository->getPublishedBySlug($tenantId, $slug, self::PUBLIC_RELATIONS),
+        );
     }
 
     public function getPublishedForTenant(int $tenantId): Collection
     {
-        $key = 'cms-pages:'.$tenantId.':'.$this->publication->generation($tenantId);
-
-        return Cache::remember($key, now()->addMinutes(self::CACHE_TTL_MINUTES),
-            fn (): Collection => $this->cmsPageRepository->getPublishedForTenant($tenantId, ['translations']));
+        return $this->referenceCache->remember(
+            'cms-pages',
+            $tenantId,
+            $this->publication->generation($tenantId).':all',
+            fn (): Collection => $this->cmsPageRepository->getPublishedForTenant($tenantId, ['translations']),
+        );
     }
 
     public function resolveRedirect(int $tenantId, string $slug): ?array

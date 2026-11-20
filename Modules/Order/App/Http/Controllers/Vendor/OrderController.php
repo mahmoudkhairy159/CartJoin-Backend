@@ -35,12 +35,9 @@ class OrderController
         $tenantId = $this->resolveTenantId($request);
         $vendorId = $this->resolveVendorId();
 
-        // Vendor scoping is applied through the `vendorId` filter (which
-        // orders are visible) AND a vendor-constrained `items` eager-load
-        // (what is shown of each) — see OrderService::listForVendor(). The
-        // caller's own query string must never be able to widen either, so
-        // the scoping keys are merged LAST inside that method.
-        $paginator = $this->orderService->listForVendor($tenantId, $vendorId, $request->query());
+        $paginator = $this->orderService->listForVendor(
+            $tenantId, $vendorId, $request->query(), $request->integer('per_page', 15),
+        );
 
         return $this->successResponse(
             new OrderCollection($paginator),

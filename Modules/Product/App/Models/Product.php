@@ -19,10 +19,12 @@ use Illuminate\Database\Eloquent\Relations\MorphTo;
 use Modules\Brand\App\Models\Brand;
 use Modules\Category\App\Models\Category;
 use Modules\Core\App\Traits\TracksUserActionsTrait;
+use Modules\PriceList\App\Contracts\ContractCatalogInterface;
 use Modules\Product\App\Enums\ProductStatus;
 use Modules\Product\App\Enums\ProductType;
 use Modules\Product\App\Enums\WeightUnit;
 use Modules\Product\App\Filters\ProductFilter;
+use Modules\Product\App\Models\Concerns\HasProductImageVariants;
 use Modules\Tenant\App\Contracts\CommercePolicyInterface;
 use Modules\Tenant\App\Models\Tenant;
 use Modules\Vendor\App\Models\Vendor;
@@ -34,6 +36,7 @@ class Product extends Model implements TranslatableContract
         HasFactory,
         TracksUserActionsTrait,
         UploadFileTrait;
+    use HasProductImageVariants;
     use Translatable {
         getTranslationsArray as private translatableFieldsArray;
     }
@@ -80,6 +83,7 @@ class Product extends Model implements TranslatableContract
     ];
 
     protected $casts = [
+        'image_variants' => 'array',
         'review_revision' => 'integer',
         'type' => ProductType::class,
         'status' => ProductStatus::class,
@@ -116,7 +120,7 @@ class Product extends Model implements TranslatableContract
      */
     public function scopePublished(Builder $query): Builder
     {
-        return app(\Modules\PriceList\App\Contracts\ContractCatalogInterface::class)
+        return app(ContractCatalogInterface::class)
             ->browsing(app(CommercePolicyInterface::class)->scopePublicOffers($query))
             ->where('status', ProductStatus::ACTIVE->value)
             ->whereNotNull('published_at')

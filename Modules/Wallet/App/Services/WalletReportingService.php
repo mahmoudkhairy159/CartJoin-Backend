@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Wallet\App\Services;
 
+use App\Support\ApiPagination;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Modules\OrderReturn\App\Contracts\ReturnServiceInterface;
@@ -127,7 +128,7 @@ final class WalletReportingService implements WalletReportingServiceInterface
                 'severity' => $filters['severity'] ?? null,
                 'caseType' => $filters['case_type'] ?? null,
             ], static fn ($value) => $value !== null && $value !== ''))
-            ->paginate($perPage);
+            ->paginate(ApiPagination::limit($perPage));
 
         return [
             'items' => $paginator->getCollection()->all(),
@@ -172,7 +173,7 @@ final class WalletReportingService implements WalletReportingServiceInterface
                 'caseType' => $filters['case_type'] ?? null,
                 'tenantId' => $filters['tenant_id'] ?? null,
             ], static fn ($value) => $value !== null && $value !== ''))
-            ->paginate($perPage);
+            ->paginate(ApiPagination::limit($perPage));
 
         return [
             'items' => $paginator->getCollection()->all(),

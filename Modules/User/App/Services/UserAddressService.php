@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\User\App\Services;
 
+use App\Support\ApiPagination;
 use App\Contracts\Tenancy\TenantContextInterface;
 use Exception;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
@@ -38,7 +39,7 @@ class UserAddressService implements UserAddressServiceInterface
                 $selected,
                 withCount: $withCount,
             )
-            ->paginate($perPage);
+            ->paginate(ApiPagination::limit($perPage));
     }
 
     /**

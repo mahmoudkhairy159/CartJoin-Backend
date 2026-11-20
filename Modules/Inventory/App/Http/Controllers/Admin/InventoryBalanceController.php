@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Inventory\App\Http\Controllers\Admin;
 
+use App\Support\ApiPagination;
 use App\Traits\ApiResponseTrait;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -29,8 +30,8 @@ class InventoryBalanceController extends Controller
             // Readable Variant/Location columns: the FE has no variant or
             // location list feature to resolve bare ids against, so the rows
             // carry their labels (variant → product name for the title).
-            ->with(['variant.product', 'location'])
-            ->paginate($request->input('perPage', 15));
+            ->with(['variant.product.translations', 'location'])
+            ->paginate(ApiPagination::limit($request->input('perPage', 15)));
 
         return $this->successResponse(new InventoryBalanceCollection($balances));
     }

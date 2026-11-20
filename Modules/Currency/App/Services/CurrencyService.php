@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Currency\App\Services;
 
+use App\Support\ApiPagination;
 use Exception;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Model;
@@ -109,7 +110,7 @@ class CurrencyService extends BaseService implements CurrencyServiceInterface
     {
         return $this->currencyRepository
             ->getAll($filters, $with, $selected, withCount: $withCount)
-            ->paginate($perPage);
+            ->paginate(ApiPagination::limit($perPage));
     }
 
     /**

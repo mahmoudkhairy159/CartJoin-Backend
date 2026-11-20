@@ -23,6 +23,7 @@ class ProductResource extends JsonResource
             'slug' => $this->slug,
             'image' => $this->image,
             'image_url' => $this->image_url,
+            'image_variants' => $this->imageVariantUrls(),
             'sort_order' => $this->sort_order,
             'is_featured' => (bool) $this->is_featured,
             'weight' => $this->weight !== null ? (float) $this->weight : null,
@@ -65,6 +66,7 @@ class ProductResource extends JsonResource
             'images' => $this->whenLoaded('images', fn () => $this->images->map(fn ($i) => [
                 'id' => $i->id,
                 'url' => $i->url,
+                'image_variants' => $i->imageVariantUrls(),
                 'alt_text' => $i->alt_text,
                 'is_primary' => (bool) $i->is_primary,
                 'sort_order' => $i->sort_order,

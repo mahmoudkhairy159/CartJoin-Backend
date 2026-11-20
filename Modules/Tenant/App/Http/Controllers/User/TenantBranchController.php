@@ -54,12 +54,12 @@ class TenantBranchController extends BaseController
     protected function indexWith(): array
     {
         return [
-            'tenant',
+            'tenant.translations',
             'address',
             'address.translations',
-            'address.city',
-            'address.state',
-            'address.country',
+            'address.city.translations',
+            'address.state.translations',
+            'address.country.translations',
             'translations',
         ];
     }
@@ -67,12 +67,12 @@ class TenantBranchController extends BaseController
     protected function showWith(): array
     {
         return [
-            'tenant',
+            'tenant.translations',
             'address',
             'address.translations',
-            'address.city',
-            'address.state',
-            'address.country',
+            'address.city.translations',
+            'address.state.translations',
+            'address.country.translations',
             'translations',
         ];
     }

@@ -28,6 +28,7 @@ return new class extends Migration
             $table->unsignedTinyInteger('is_test')->default(1);
             $table->timestamps();
             $table->unique(['slug', 'version']);
+            $table->rawIndex('is_published, is_active, slug, version DESC', 'subscription_plans_public_order_index');
         });
         Schema::create('subscription_plan_translations', function (Blueprint $table): void {
             $table->id();
@@ -77,6 +78,7 @@ return new class extends Migration
             $table->timestamps();
             $table->unique(['tenant_id', 'idempotency_key']);
             $table->index(['tenant_id', 'status']);
+            $table->index(['tenant_id', 'id']);
         });
         Schema::create('subscription_quotes', function (Blueprint $table): void {
             $table->id();
@@ -136,6 +138,7 @@ return new class extends Migration
             $table->text('review_notes')->nullable();
             $table->timestamp('reviewed_at')->nullable();
             $table->timestamps();
+            $table->index(['status', 'id']);
         });
     }
 

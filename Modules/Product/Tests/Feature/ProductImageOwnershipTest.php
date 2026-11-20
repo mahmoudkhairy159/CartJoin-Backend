@@ -5,8 +5,14 @@ declare(strict_types=1);
 namespace Modules\Product\Tests\Feature;
 
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Storage;
+use Modules\Core\App\Services\ResponsiveImageService;
 use Modules\Product\App\Enums\ProductStatus;
 use Modules\Product\App\Enums\ProductType;
+use Modules\Product\App\Jobs\GenerateProductImageVariants;
+use Modules\Product\App\Jobs\ImportSeedProductImage;
 use Modules\Product\App\Models\Product;
 use Modules\Product\App\Models\ProductImage;
 use Modules\Product\App\Models\ProductTranslation;
@@ -52,6 +58,64 @@ class ProductImageOwnershipTest extends TestCase
     private ProductImage $imageA2;
 
     private ProductImage $imageB1;
+
+    public function test_product_cover_and_gallery_persist_webp_sources_and_ignore_an_old_path(): void
+    {
+        if (! function_exists('imagewebp')) {
+            $this->markTestSkipped('GD WebP is unavailable.');
+        }
+
+        $storage = Storage::fake('s3');
+        $bytes = UploadedFile::fake()->image('product.jpg', 1200, 800)->getContent();
+        $cover = 'products/cover.jpg';
+        $storage->put($cover, $bytes);
+        $storage->put($this->imageA1->path, $bytes);
+        $this->productA->update(['image' => $cover]);
+        $service = app(ResponsiveImageService::class);
+
+        $coverJob = new GenerateProductImageVariants($this->tenant->id, $this->productA->id, $cover);
+        $coverJob->handle($service);
+        (new GenerateProductImageVariants($this->tenant->id, $this->productA->id, $this->imageA1->path, $this->imageA1->id))
+            ->handle($service);
+
+        $this->assertSame([320, 768, 1200], array_column($this->productA->fresh()->storedImageVariants(), 'width'));
+        $this->assertSame([320, 768, 1200], array_column($this->imageA1->fresh()->storedImageVariants(), 'width'));
+        $this->assertSame('image/webp', getimagesizefromstring($storage->get($cover))['mime']);
+        $this->assertSame('image/webp', getimagesizefromstring($storage->get($this->imageA1->path))['mime']);
+
+        $this->productA->update(['image' => 'products/replacement.jpg']);
+        $coverJob->handle($service);
+        $this->assertSame([], $this->productA->fresh()->storedImageVariants());
+    }
+
+    public function test_seed_import_uses_the_same_variants_without_overwriting_a_replaced_cover(): void
+    {
+        if (! function_exists('imagewebp')) {
+            $this->markTestSkipped('GD WebP is unavailable.');
+        }
+
+        $storage = Storage::fake('s3');
+        $bytes = UploadedFile::fake()->image('product.jpg', 1000, 700)->getContent();
+        $url = 'https://images.unsplash.com/photo-1592750475338-74b7b21085ab?auto=format&fit=crop&w=1200&q=80';
+        Http::fake(function ($request, $options) use ($url, $bytes) {
+            $this->assertSame($url, $request->url());
+            $this->assertFalse($options['allow_redirects']);
+            fwrite($options['sink'], $bytes);
+
+            return Http::response($bytes, 200, ['Content-Type' => 'image/jpeg']);
+        });
+        $this->productA->update(['image' => 'products/new-cover.jpg']);
+        $this->imageA1->update(['path' => $url]);
+
+        (new ImportSeedProductImage($this->tenant->id, $this->productA->id, $this->imageA1->id, $url))
+            ->handle(app(ResponsiveImageService::class));
+
+        $path = ImportSeedProductImage::destination($url, $this->imageA1->id, gallery: true);
+        $this->assertSame('products/new-cover.jpg', $this->productA->fresh()->image);
+        $this->assertSame($path, $this->imageA1->fresh()->path);
+        $this->assertSame([320, 768, 1000], array_column($this->imageA1->fresh()->storedImageVariants(), 'width'));
+        $this->assertSame('image/webp', getimagesizefromstring($storage->get($path))['mime']);
+    }
 
     protected function setUp(): void
     {

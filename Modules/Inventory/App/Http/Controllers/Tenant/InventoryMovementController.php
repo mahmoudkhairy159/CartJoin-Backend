@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Inventory\App\Http\Controllers\Tenant;
 
+use App\Support\ApiPagination;
 use App\Contracts\Tenancy\TenantContextInterface;
 use App\Traits\ApiResponseTrait;
 use Illuminate\Http\JsonResponse;
@@ -33,7 +34,7 @@ class InventoryMovementController extends Controller
         $movements = InventoryMovement::filter($filters)
             ->orderByDesc('created_at')
             ->with(['variant.product.translations', 'location.translations'])
-            ->paginate($request->input('perPage', 15));
+            ->paginate(ApiPagination::limit($request->input('perPage', 15)));
 
         return $this->successResponse(new InventoryMovementCollection($movements));
     }

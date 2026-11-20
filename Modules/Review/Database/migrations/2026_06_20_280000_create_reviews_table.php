@@ -39,8 +39,13 @@ return new class extends Migration
             $table->timestamps();
 
             $table->unique(['tenant_id', 'product_id', 'user_id']);
-            $table->index(['tenant_id', 'product_id']);
-            $table->index(['tenant_id', 'status']);
+            // The storefront reads approved product reviews newest first.
+            $table->index(['tenant_id', 'product_id', 'status', 'created_at'], 'reviews_tenant_product_status_created_idx');
+
+            // Moderation lists with and without a tenant or a status selection.
+            $table->index('created_at');
+            $table->index(['tenant_id', 'created_at'], 'reviews_tenant_created_idx');
+            $table->index(['tenant_id', 'status', 'created_at'], 'reviews_tenant_status_created_idx');
         });
     }
 

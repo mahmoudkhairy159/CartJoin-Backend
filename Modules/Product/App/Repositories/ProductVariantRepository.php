@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Product\App\Repositories;
 
-use Illuminate\Support\Collection;
+use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
 use Modules\Product\App\Models\ProductVariant;
 
@@ -16,18 +16,17 @@ class ProductVariantRepository extends CustomBaseRepository
     }
 
     /**
-     * All variants belonging to a product (tenant scoping is handled upstream
+     * Page through variants belonging to a product (tenant scoping is handled upstream
      * by requireTenantOwnership() / dual-scoping in the controllers).
-     *
-     * @return Collection<int, ProductVariant>
      */
-    public function getForProduct(int $productId): Collection
+    public function getForProduct(int $productId, int $perPage): LengthAwarePaginator
     {
         return $this->model
             ->where('product_id', $productId)
-            ->with(['attributeValues.attribute', 'image'])
+            ->with(['translations', 'attributeValues.translations', 'attributeValues.attribute.translations', 'image'])
             ->orderBy('sort_order', 'asc')
-            ->get();
+            ->orderBy('id')
+            ->paginate($perPage);
     }
 
     /**

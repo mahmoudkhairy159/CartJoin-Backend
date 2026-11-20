@@ -6,8 +6,9 @@ namespace Modules\Storefront\App\Providers;
 
 use App\Jobs\Tenancy\FanOutTenantsJob;
 use Illuminate\Console\Scheduling\Schedule;
-use Modules\Storefront\App\Contracts\DiscoveryServiceInterface;
+use Modules\Core\App\Services\ReferenceDataCache;
 use Modules\Storefront\App\Contracts\BannerMeasurementInterface;
+use Modules\Storefront\App\Contracts\DiscoveryServiceInterface;
 use Modules\Storefront\App\Contracts\ShoppingFunnelReadInterface;
 use Modules\Storefront\App\Contracts\ShoppingFunnelRecorderInterface;
 use Modules\Storefront\App\Contracts\ShoppingMeasurementRequestContextInterface;
@@ -20,9 +21,10 @@ use Modules\Storefront\App\Contracts\StorefrontSettingsServiceInterface;
 use Modules\Storefront\App\Jobs\CleanShoppingMeasurementFacts;
 use Modules\Storefront\App\Jobs\NotifyRestockedBuyers;
 use Modules\Storefront\App\Jobs\SweepDiscoveryIndex;
+use Modules\Storefront\App\Models\StorefrontSettings;
 use Modules\Storefront\App\Repositories\StorefrontDesignRepository;
-use Modules\Storefront\App\Services\DiscoveryService;
 use Modules\Storefront\App\Services\BannerMeasurementService;
+use Modules\Storefront\App\Services\DiscoveryService;
 use Modules\Storefront\App\Services\ShoppingFunnelReadService;
 use Modules\Storefront\App\Services\ShoppingFunnelRecorder;
 use Modules\Storefront\App\Services\ShoppingMeasurementService;
@@ -66,6 +68,12 @@ class StorefrontServiceProvider extends ModuleServiceProvider
      */
     public function boot(): void
     {
+        $this->app->make(ReferenceDataCache::class)->observe(
+            StorefrontSettings::class,
+            'storefront',
+            static fn (StorefrontSettings $settings): int => (int) $settings->tenant_id,
+        );
+
         $this->callAfterResolving(Schedule::class, static function ($schedule): void {
             $schedule->job(new CleanShoppingMeasurementFacts)->everyFiveMinutes()->withoutOverlapping();
             $schedule->job(new SweepDiscoveryIndex)->everyMinute()->withoutOverlapping();

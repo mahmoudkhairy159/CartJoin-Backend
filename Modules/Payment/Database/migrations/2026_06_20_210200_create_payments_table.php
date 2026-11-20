@@ -52,7 +52,9 @@ return new class extends Migration
             $table->unique(['provider', 'provider_transaction_id']);
             $table->index(['tenant_id', 'order_id']);
             $table->index(['tenant_id', 'invoice_id', 'status']);
-            $table->index(['tenant_id', 'status']);
+            $table->index(['tenant_id', 'created_at'], 'payments_tenant_created_idx');
+            $table->index('created_at', 'payments_admin_created_idx');
+            $table->index(['tenant_id', 'status', 'created_at'], 'payments_tenant_status_created_idx');
             // Reporting: captured-revenue / settlement queries filter on
             // status and range on paid_at within a tenant.
             $table->index(['tenant_id', 'status', 'paid_at']);

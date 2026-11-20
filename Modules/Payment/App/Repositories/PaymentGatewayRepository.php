@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Payment\App\Repositories;
 
+use App\Support\ApiPagination;
 use Modules\Payment\App\Enums\PaymentGatewayProviderCode;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Collection;
@@ -28,7 +29,7 @@ class PaymentGatewayRepository extends CustomBaseRepository
         return $this->getAll(filters: $filters)
             ->where('tenant_id', $tenantId)
             ->orderBy('sort_order')
-            ->paginate($perPage);
+            ->paginate(ApiPagination::limit($perPage));
     }
 
     public function findById(int $id, int $tenantId): PaymentGateway

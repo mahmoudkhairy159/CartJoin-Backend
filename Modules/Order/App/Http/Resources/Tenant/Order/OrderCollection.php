@@ -5,13 +5,16 @@ declare(strict_types=1);
 namespace Modules\Order\App\Http\Resources\Tenant\Order;
 
 use Illuminate\Http\Resources\Json\ResourceCollection;
+use Modules\Order\App\Http\Resources\OrderListResource;
 
 class OrderCollection extends ResourceCollection
 {
+    public $collects = OrderListResource::class;
+
     public function toArray($request): array
     {
         return [
-            'data' => OrderResource::collection($this->collection),
+            'data' => $this->collection,
             'pagination' => [
                 'total' => $this->total(),
                 'per_page' => $this->perPage(),

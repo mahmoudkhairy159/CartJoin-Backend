@@ -12,7 +12,7 @@ interface MerchantOnboardingServiceInterface
 
     public function lookupStatus(string $reference, string $phone): int;
 
-    public function applications(?int $status = null);
+    public function applications(?int $status = null, int $perPage = 20);
 
     public function approve(int $id, int $planId, int $reviewerId, string $notes): MerchantApplication;
 

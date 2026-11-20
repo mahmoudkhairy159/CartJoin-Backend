@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Vendor\App\Services;
 
+use App\Support\ApiPagination;
 use Exception;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Model;
@@ -267,7 +268,7 @@ class VendorPayoutAccountService extends BaseService implements VendorPayoutAcco
     ): LengthAwarePaginator {
         return $this->vendorPayoutAccountRepository
             ->listByVendorId($vendorId, $filters, $with, $selected, $sortBy, $sortDirection, $withCount)
-            ->paginate($perPage);
+            ->paginate(ApiPagination::limit($perPage));
     }
 
     /**
@@ -288,7 +289,7 @@ class VendorPayoutAccountService extends BaseService implements VendorPayoutAcco
     ): LengthAwarePaginator {
         return $this->vendorPayoutAccountRepository
             ->listByVendorAndTenantId($vendorId, $tenantId, $filters, $with, $selected, $sortBy, $sortDirection, $withCount)
-            ->paginate($perPage);
+            ->paginate(ApiPagination::limit($perPage));
     }
 
     /**
@@ -333,7 +334,7 @@ class VendorPayoutAccountService extends BaseService implements VendorPayoutAcco
     ): LengthAwarePaginator {
         return $this->vendorPayoutAccountRepository
             ->listByTenantId($tenantId, $filters, $with, $selected, $sortBy, $sortDirection, $withCount)
-            ->paginate($perPage);
+            ->paginate(ApiPagination::limit($perPage));
     }
 
     private function updateLockedAccount(VendorPayoutAccount $account, array $data): bool

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Wallet\App\Services;
 
+use App\Support\ApiPagination;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Modules\Wallet\App\Contracts\WalletAdjustmentServiceInterface;
@@ -297,7 +298,7 @@ final class WalletAdjustmentService implements WalletAdjustmentServiceInterface
                 'direction' => $filters['direction'] ?? null,
             ], static fn ($value) => $value !== null && $value !== ''))
             ->with(['walletAccount.user'])
-            ->paginate($perPage);
+            ->paginate(ApiPagination::limit($perPage));
 
         return [
             'items' => $paginator->getCollection()->all(),

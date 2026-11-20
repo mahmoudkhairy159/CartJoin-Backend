@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Vendor\App\Services;
 
+use App\Support\ApiPagination;
 use Exception;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
@@ -37,7 +38,7 @@ class VendorAddressService extends BaseService implements VendorAddressServiceIn
     ): LengthAwarePaginator {
         return $this->vendorAddressRepository
             ->listByVendorId($vendorId, $filters, $with, $selected, $sortBy, $sortDirection, $withCount)
-            ->paginate($perPage);
+            ->paginate(ApiPagination::limit($perPage));
     }
 
     public function findOneByVendorId(int $vendorId, int $id, array $with = []): VendorAddress
@@ -64,7 +65,7 @@ class VendorAddressService extends BaseService implements VendorAddressServiceIn
     ): LengthAwarePaginator {
         return $this->vendorAddressRepository
             ->listByVendorAndTenantId($vendorId, $tenantId, $filters, $with, $selected, $sortBy, $sortDirection, $withCount)
-            ->paginate($perPage);
+            ->paginate(ApiPagination::limit($perPage));
     }
 
     public function findOneByVendorAndTenantId(int $vendorId, int $tenantId, int $id, array $with = []): VendorAddress
@@ -90,7 +91,7 @@ class VendorAddressService extends BaseService implements VendorAddressServiceIn
     ): LengthAwarePaginator {
         return $this->vendorAddressRepository
             ->listByTenantId($tenantId, $filters, $with, $selected, $sortBy, $sortDirection, $withCount)
-            ->paginate($perPage);
+            ->paginate(ApiPagination::limit($perPage));
     }
 
     public function findOneByTenantId(int $tenantId, int $id, array $with = []): VendorAddress
@@ -117,7 +118,7 @@ class VendorAddressService extends BaseService implements VendorAddressServiceIn
     ): LengthAwarePaginator {
         return $this->vendorAddressRepository
             ->listPublicByVendorForTenant($vendorId, $tenantId, $filters, $with, $selected, $sortBy, $sortDirection, $withCount)
-            ->paginate($perPage);
+            ->paginate(ApiPagination::limit($perPage));
     }
 
     public function findOnePublicForTenant(int $id, int $tenantId, array $with = []): VendorAddress

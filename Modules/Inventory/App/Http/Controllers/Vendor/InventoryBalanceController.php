@@ -57,7 +57,7 @@ class InventoryBalanceController extends Controller
      */
     private function perPage(Request $request): int
     {
-        return (int) $request->input('per_page', $request->input('perPage', 15));
+        return \App\Support\ApiPagination::limit($request->input('per_page', $request->input('perPage')));
     }
 
     /**

@@ -127,7 +127,8 @@ class FeatureFlagServiceTest extends TestCase
         $this->actingAs($this->admin, 'admin-api')
             ->getJson('/api/admin/v1/settings/feature-flags')
             ->assertOk()
-            ->assertJsonPath('data.feature_flags.0.key', 'guest_wishlist');
+            ->assertJsonPath('data.data.0.key', 'guest_wishlist')
+            ->assertJsonPath('data.pagination.mode', 'offset');
     }
 
     public function test_admin_endpoint_rejects_an_unregistered_flag(): void

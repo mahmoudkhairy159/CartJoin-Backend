@@ -6,7 +6,6 @@ namespace Modules\Storefront\App\Services;
 
 use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\DB;
-use Modules\Storefront\App\Contracts\StorefrontCompositionServiceInterface;
 use Modules\Storefront\App\Contracts\StorefrontSettingsServiceInterface;
 use Modules\Storefront\App\Models\StorefrontSettings;
 use Modules\Storefront\App\Repositories\StorefrontSettingsRepository;
@@ -60,12 +59,8 @@ class StorefrontSettingsService implements StorefrontSettingsServiceInterface
         }
 
         return DB::transaction(function () use ($data, $tenantId): StorefrontSettings {
-            $updated = $this->settingsRepository->updateForTenant($tenantId, $data)
+            return $this->settingsRepository->updateForTenant($tenantId, $data)
                 ?? $this->settingsRepository->createForTenant($tenantId, $data);
-
-            DB::afterCommit(fn () => app(StorefrontCompositionServiceInterface::class)->flushForTenant($tenantId));
-
-            return $updated;
         });
     }
 }

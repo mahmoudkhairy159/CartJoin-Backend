@@ -114,6 +114,7 @@ class AttributeValueController extends BaseController
         $values = AttributeValue::whereHas('attribute', function ($q) {
             $q->where('tenant_id', $this->resolvedTenantId());
         })
+            ->with('translations')
             ->orderBy($sortBy, $this->indexSortDirection($request))
             ->orderBy('id', 'asc')
             ->get();

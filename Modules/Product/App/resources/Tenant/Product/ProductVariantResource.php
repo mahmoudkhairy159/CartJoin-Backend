@@ -32,6 +32,7 @@ class ProductVariantResource extends JsonResource
             'image' => $this->whenLoaded('image', fn () => $this->image ? [
                 'id' => $this->image->id,
                 'url' => $this->image->url,
+                'image_variants' => $this->image->imageVariantUrls(),
             ] : null),
             'attribute_values' => $this->whenLoaded('attributeValues', fn () => $this->attributeValues->map(fn ($av) => [
                 'id' => $av->id,
