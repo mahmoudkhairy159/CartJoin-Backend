@@ -116,7 +116,7 @@ class StorefrontContentSeeder extends Seeder
                 $model = $menu->items()->make(['navigation_menu_id' => $menu->id]);
             }
             $model->fill([
-                'label' => $item['label:ar'],
+                'label' => $item['label'],
                 'url' => $item['url'],
                 'entity_type' => null,
                 'entity_id' => null,
@@ -124,6 +124,10 @@ class StorefrontContentSeeder extends Seeder
                 'is_active' => 1,
             ]);
             $model->save();
+
+            foreach (['en' => $item['label'], 'ar' => $item['label:ar']] as $locale => $label) {
+                $model->translations()->updateOrCreate(['locale' => $locale], ['label' => $label]);
+            }
         }
     }
 

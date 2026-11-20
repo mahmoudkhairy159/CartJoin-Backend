@@ -102,7 +102,13 @@ class NavigationMenuRepository extends CustomBaseRepository
             unset($item['id']);
 
             if ($id !== null && $existing->has($id)) {
-                $existing->get($id)->update($item);
+                $model = $existing->get($id);
+                // Menu editing is single-label: a renamed item must not keep
+                // showing its old per-locale labels over the tenant's edit.
+                if (array_key_exists('label', $item) && $item['label'] !== $model->label) {
+                    $model->translations()->delete();
+                }
+                $model->update($item);
                 $keptIds[] = $id;
 
                 continue;

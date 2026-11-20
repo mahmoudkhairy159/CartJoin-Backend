@@ -21,11 +21,18 @@ class NavigationMenuItemResource extends JsonResource
     public function toArray($request): array
     {
         $linkType = $this->resource->linkType();
+        // Shoppers get the label for their locale. The admin and tenant editors
+        // keep the raw single `label`: they edit and resubmit it, and a
+        // localized value there would read as a rename and drop translations.
+        [$label, $labelLocale] = $request->routeIs('user-api.cms.*')
+            ? $this->resource->localizedLabel()
+            : [$this->label, null];
 
         return [
             'id' => $this->id,
             'parent_id' => $this->parent_id,
-            'label' => $this->label,
+            'label' => $label,
+            'label_locale' => $labelLocale,
             'sort_order' => $this->sort_order,
             'target' => $this->target,
             'is_active' => $this->is_active,

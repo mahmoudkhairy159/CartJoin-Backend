@@ -30,7 +30,7 @@ class NavigationMenuService extends BaseService implements NavigationMenuService
 
     public const CACHE_TTL_MINUTES = 10;
 
-    public const DEFAULT_RELATIONS = ['translations', 'items'];
+    public const DEFAULT_RELATIONS = ['translations', 'items', 'items.translations'];
 
     public function __construct(
         protected NavigationMenuRepository $navigationMenuRepository
@@ -165,7 +165,7 @@ class NavigationMenuService extends BaseService implements NavigationMenuService
      */
     public function resolveItemTargets(NavigationMenu $menu): NavigationMenu
     {
-        $items = $menu->relationLoaded('items') ? $menu->items : $menu->items()->get();
+        $items = $menu->relationLoaded('items') ? $menu->items : $menu->items()->with('translations')->get();
 
         $slugsByType = $this->resolveEntitySlugs($items, (int) $menu->tenant_id);
 
