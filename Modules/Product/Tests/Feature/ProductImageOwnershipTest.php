@@ -121,6 +121,8 @@ class ProductImageOwnershipTest extends TestCase
     {
         parent::setUp();
 
+        Storage::fake('s3');
+
         $this->tenant = Tenant::create([
             'code' => 'IMG-OWN',
             'email' => 'img-own@example.test',

@@ -10,6 +10,7 @@
         </testsuite>
         <testsuite name="Feature">
             <directory>tests/Feature</directory>
+            <exclude>tests/Feature/Tenancy</exclude>
         </testsuite>
         <testsuite name="Tenancy">
             <directory>tests/Feature/Tenancy</directory>
@@ -176,6 +177,10 @@
     <php>
         <env name="APP_ENV" value="testing"/>
         <env name="APP_MAINTENANCE_DRIVER" value="file"/>
+        <env name="AWS_ACCESS_KEY_ID" value="test-access-key" force="true"/>
+        <env name="AWS_SECRET_ACCESS_KEY" value="test-secret-key" force="true"/>
+        <env name="AWS_DEFAULT_REGION" value="us-east-1" force="true"/>
+        <env name="AWS_BUCKET" value="cartjoin-test" force="true"/>
         <env name="BCRYPT_ROUNDS" value="4"/>
         <env name="CACHE_STORE" value="array"/>
         <env name="DB_CONNECTION" value="sqlite"/>

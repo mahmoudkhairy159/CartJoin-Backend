@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Modules\Wishlist\Tests\Feature;
 
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Support\Facades\DB;
 use Modules\Product\App\Enums\ProductStatus;
 use Modules\Product\App\Models\Product;
 use Modules\Product\App\Models\ProductVariant;
@@ -33,6 +32,8 @@ class WishlistControllerTest extends TestCase
             'phone' => '+8910000001',
             'is_active' => 1,
         ]);
+
+        config(['tenancy.storefront_channel_hosts' => ['wishlist.example.test' => $this->tenant->id]]);
 
         $this->user = User::create([
             'name' => 'Test Buyer',
@@ -73,25 +74,18 @@ class WishlistControllerTest extends TestCase
     }
 
     // ---------------------------------------------------------------
-    // Tenant context without a header — resolved from the session
-    //
-    // These three cases were written when a missing X-Tenant-Id was an
-    // error (REQ-044-001, a raw 500 turned into a 422). An authenticated
-    // customer now resolves the tenant from their own `tenant_id`, so the
-    // header is not needed at all and the request proceeds normally: the
-    // route works, and an unknown id is a plain 404.
-    // ---------------------------------------------------------------
-
-    public function test_store_without_a_tenant_header_uses_the_customers_own_tenant(): void
+    // Storefront host resolution without an explicit tenant header.
+    public function test_store_resolves_the_tenant_from_the_storefront_host(): void
     {
         $variant = $this->createActiveVariant($this->tenant->id);
 
         $this
             ->actingAs($this->user, 'user-api')
+            ->withHeader('Host', 'wishlist.example.test')
             ->postJson('/api/user/v1/wishlist/items', [
                 'variant_id' => $variant->id,
             ])
-            ->assertCreated();
+            ->assertOk();
 
         $this->assertDatabaseHas('wishlists', [
             'user_id' => $this->user->id,
@@ -103,6 +97,7 @@ class WishlistControllerTest extends TestCase
     {
         $this
             ->actingAs($this->user, 'user-api')
+            ->withHeader('Host', 'wishlist.example.test')
             ->deleteJson('/api/user/v1/wishlist/items/999')
             ->assertNotFound()
             ->assertJsonStructure(['success', 'statusCode', 'message']);
@@ -112,6 +107,7 @@ class WishlistControllerTest extends TestCase
     {
         $this
             ->actingAs($this->user, 'user-api')
+            ->withHeader('Host', 'wishlist.example.test')
             ->postJson('/api/user/v1/wishlist/items/999/move-to-cart')
             ->assertNotFound()
             ->assertJsonStructure(['success', 'statusCode', 'message']);
@@ -158,7 +154,7 @@ class WishlistControllerTest extends TestCase
     }
 
     // ---------------------------------------------------------------
-    // Idempotent add — 201 on first add, 200 on re-add (no regression)
+    // Idempotent add — 200 on first add, 200 on re-add (no regression)
     // ---------------------------------------------------------------
 
     public function test_store_creates_item_on_first_add(): void
@@ -172,7 +168,7 @@ class WishlistControllerTest extends TestCase
                 'variant_id' => $variant->id,
             ]);
 
-        $response->assertStatus(201)
+        $response->assertOk()
             ->assertJsonStructure(['success', 'statusCode', 'data', 'message']);
 
         // wishlist_items has no user_id column — ownership is asserted through
@@ -192,14 +188,14 @@ class WishlistControllerTest extends TestCase
     {
         $variant = $this->createActiveVariant($this->tenant->id);
 
-        // First add — 201.
+        // First add — 200.
         $this
             ->actingAs($this->user, 'user-api')
             ->withHeader('X-Tenant-Id', (string) $this->tenant->id)
             ->postJson('/api/user/v1/wishlist/items', [
                 'variant_id' => $variant->id,
             ])
-            ->assertStatus(201);
+            ->assertOk();
 
         // Re-add same variant — 200, no duplicate row.
         $this
@@ -261,7 +257,7 @@ class WishlistControllerTest extends TestCase
             ->postJson('/api/user/v1/wishlist/items', [
                 'variant_id' => $variant->id,
             ])
-            ->assertStatus(201);
+            ->assertOk();
 
         // Now remove it.
         $this
@@ -282,6 +278,25 @@ class WishlistControllerTest extends TestCase
     // Helpers
     // ---------------------------------------------------------------
 
+    public function test_index_pages_saved_items_and_keeps_membership_for_all_cards(): void
+    {
+        $first = $this->createActiveVariant($this->tenant->id);
+        $second = $this->createActiveVariant($this->tenant->id);
+        $this->actingAs($this->user, 'user-api')
+            ->withHeader('X-Tenant-ID', (string) $this->tenant->id);
+        foreach ([$first, $second] as $variant) {
+            $this->postJson('/api/user/v1/wishlist/items', ['variant_id' => $variant->id])->assertOk();
+        }
+
+        $this->getJson('/api/user/v1/wishlist?page=2&per_page=1')
+            ->assertOk()
+            ->assertJsonCount(1, 'data.items')
+            ->assertJsonPath('data.items_count', 2)
+            ->assertJsonPath('data.pagination.current_page', 2)
+            ->assertJsonPath('data.pagination.total', 2)
+            ->assertJsonPath('data.variant_ids', [$first->id, $second->id]);
+    }
+
     private function createActiveVariant(int $tenantId): ProductVariant
     {
         $product = Product::create([
@@ -293,7 +308,6 @@ class WishlistControllerTest extends TestCase
             'slug' => 'test-prod-'.uniqid(),
             'status' => ProductStatus::ACTIVE->value,
         ]);
-
 
         return ProductVariant::create([
             'product_id' => $product->id,

@@ -279,9 +279,8 @@ class TenantBranchControllerTest extends TestCase
         $otherBranch = $this->createBranch($otherTenant, 'Other Public Branch');
         $user = $this->customerFor($ownTenant);
 
-        // No header/selector — an authenticated customer's tenant comes
-        // solely from their auth claim.
         $response = $this->actingAs($user, 'user-api')
+            ->withHeader('X-Tenant-ID', (string) $ownTenant->id)
             ->getJson('/api/user/v1/tenant-branches');
 
         $response->assertOk();

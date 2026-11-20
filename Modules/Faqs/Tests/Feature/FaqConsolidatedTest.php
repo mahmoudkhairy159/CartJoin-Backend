@@ -140,6 +140,7 @@ class FaqConsolidatedTest extends TestCase
         $otherTenantFaq = $this->createFaq($this->tenantB->id, 'Other Q', 'Other A', true);
 
         $response = $this->actingAs($this->userA, 'user-api')
+            ->withHeader('X-Tenant-ID', (string) $this->tenantA->id)
             ->getJson('/api/user/v1/faqs');
 
         $response->assertOk();
@@ -156,6 +157,7 @@ class FaqConsolidatedTest extends TestCase
         $faq = $this->createFaq($this->tenantA->id, 'Show Q', 'Show A', true);
 
         $response = $this->actingAs($this->userA, 'user-api')
+            ->withHeader('X-Tenant-ID', (string) $this->tenantA->id)
             ->getJson('/api/user/v1/faqs/'.$faq->id);
 
         $response->assertOk();
@@ -186,6 +188,7 @@ class FaqConsolidatedTest extends TestCase
         $faq = $this->createFaq($this->tenantA->id, 'Inactive Show Q', 'Inactive Show A', false);
 
         $this->actingAs($this->userA, 'user-api')
+            ->withHeader('X-Tenant-ID', (string) $this->tenantA->id)
             ->getJson('/api/user/v1/faqs/'.$faq->id)
             ->assertNotFound();
     }
@@ -195,6 +198,7 @@ class FaqConsolidatedTest extends TestCase
         $faq = $this->createFaq($this->tenantB->id, 'Other Tenant Q', 'Other Tenant A', true);
 
         $this->actingAs($this->userA, 'user-api')
+            ->withHeader('X-Tenant-ID', (string) $this->tenantA->id)
             ->getJson('/api/user/v1/faqs/'.$faq->id)
             ->assertNotFound();
     }
@@ -202,6 +206,7 @@ class FaqConsolidatedTest extends TestCase
     public function test_user_show_returns_404_for_missing_faq(): void
     {
         $this->actingAs($this->userA, 'user-api')
+            ->withHeader('X-Tenant-ID', (string) $this->tenantA->id)
             ->getJson('/api/user/v1/faqs/999999')
             ->assertNotFound();
     }
@@ -235,6 +240,7 @@ class FaqConsolidatedTest extends TestCase
         ]);
 
         $response = $this->actingAs($this->userA, 'user-api')
+            ->withHeader('X-Tenant-ID', (string) $this->tenantA->id)
             ->getJson('/api/user/v1/faq-categories');
 
         $response->assertOk();

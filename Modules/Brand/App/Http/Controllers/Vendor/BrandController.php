@@ -58,7 +58,11 @@ class BrandController extends Controller
             }
 
             $data = $this->brandService->getAll(
-                ['isActive' => 1, 'tenantId' => $tenantId],
+                [
+                    'isActive' => 1,
+                    'tenantId' => $tenantId,
+                    'search' => $request->string('search')->trim()->limit(150, '')->toString(),
+                ],
                 with: ['translations'],
                 selected: ['id', 'tenant_id', 'image', 'website_url', 'sort_order', 'is_active'],
                 sortBy: 'sort_order',

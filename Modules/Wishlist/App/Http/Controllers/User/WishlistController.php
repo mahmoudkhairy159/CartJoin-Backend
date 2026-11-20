@@ -6,6 +6,7 @@ namespace Modules\Wishlist\App\Http\Controllers\User;
 
 use App\Contracts\Tenancy\TenantContextInterface;
 use App\Http\Controllers\Controller;
+use App\Support\ApiPagination;
 use App\Traits\ApiResponseTrait;
 use Exception;
 use Illuminate\Http\JsonResponse;
@@ -52,6 +53,13 @@ class WishlistController extends Controller
         return $this->wishlistService->getOrCreateForUser($userId, $tenantId);
     }
 
+    private function pageResource(Wishlist $wishlist, Request $request): WishlistResource
+    {
+        $page = $this->wishlistService->list($wishlist, ApiPagination::limit($request->query('per_page')));
+
+        return new WishlistResource($wishlist, $page['items'], $page['variant_ids']);
+    }
+
     /**
      * GET /api/user/v1/wishlist — list with items (availability badge per item).
      */
@@ -64,9 +72,8 @@ class WishlistController extends Controller
             }
 
             $wishlist = $this->resolveWishlist($request);
-            $wishlist = $this->wishlistService->list($wishlist);
 
-            return $this->successResponse(new WishlistResource($wishlist));
+            return $this->successResponse($this->pageResource($wishlist, $request));
         } catch (Exception $e) {
             return $this->errorResponse([$e->getMessage()], __('basemodule::app.something-went-wrong'), 500);
         }
@@ -92,12 +99,7 @@ class WishlistController extends Controller
             $statusCode = 200;
             $message = __('wishlist::app.wishlist.items.added');
 
-            // Return the whole refreshed wishlist (like the cart endpoints do)
-            // so the client store can swap it in wholesale — a bare item here
-            // wiped the client's items list after every save.
-            $wishlist = $this->wishlistService->list($wishlist);
-
-            return $this->successResponse(new WishlistResource($wishlist), $message, $statusCode);
+            return $this->successResponse($this->pageResource($wishlist, $request), $message, $statusCode);
         } catch (WishlistItemNotFoundException $e) {
             return $this->errorResponse([], $e->getMessage(), 404);
         } catch (FeatureUnavailableException $e) {
@@ -121,10 +123,7 @@ class WishlistController extends Controller
             $wishlist = $this->resolveWishlist($request);
             $this->wishlistService->removeItem($wishlist, $variantId);
 
-            // Whole refreshed wishlist back to the client (same contract as store).
-            $wishlist = $this->wishlistService->list($wishlist);
-
-            return $this->successResponse(new WishlistResource($wishlist), __('wishlist::app.wishlist.items.removed'), 200);
+            return $this->successResponse($this->pageResource($wishlist, $request), __('wishlist::app.wishlist.items.removed'), 200);
         } catch (WishlistItemNotFoundException $e) {
             return $this->errorResponse([], $e->getMessage(), 404);
         } catch (Exception $e) {

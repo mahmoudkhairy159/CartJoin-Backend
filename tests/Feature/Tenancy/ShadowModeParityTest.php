@@ -14,6 +14,7 @@ final class ShadowModeParityTest extends TestCase
 {
     public function test_disabled_emergency_switch_is_a_true_no_op(): void
     {
+        config(['tenancy.enabled' => false]);
         $context = app(TenantContextInterface::class);
         $request = Request::create('/api/user/v1/catalogue', 'GET');
         $request->setRouteResolver(static fn () => new class

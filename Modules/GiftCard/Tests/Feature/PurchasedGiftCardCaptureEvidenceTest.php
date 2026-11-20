@@ -88,6 +88,7 @@ final class PurchasedGiftCardCaptureEvidenceTest extends TestCase
             'user_id' => $buyer->id,
             'invoice_number' => 'GC-CAPTURE-'.Str::random(10),
             'currency_id' => $currencyId,
+            'subtotal' => '75.00',
             'grand_total' => '75.00',
             'status' => InvoiceStatus::ISSUED,
         ]);

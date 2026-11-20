@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Loyalty\App\Repositories;
 
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
@@ -78,8 +79,12 @@ final class OrderRewardRepository extends CustomBaseRepository implements OrderR
         $delivered = $order->status === OrderStatus::DELIVERED || $receipt !== null || $deliveredHistory->isNotEmpty();
         $deliveredAt = $receipt?->occurred_at ?? $deliveredHistory->sortBy('id')->first()?->occurred_at
             ?? $deliveredHistory->sortBy('id')->first()?->created_at ?? $order->updated_at;
-        $qualifiedAt = $deliveredAt?->greaterThan($order->settlement_completed_at ?? $deliveredAt)
-            ? $deliveredAt : ($order->settlement_completed_at ?? $deliveredAt);
+        $settledAt = $order->settlement_completed_at === null
+            ? null
+            : Carbon::parse($order->settlement_completed_at);
+        $qualifiedAt = $settledAt !== null && ($deliveredAt === null || $settledAt->greaterThan($deliveredAt))
+            ? $settledAt
+            : $deliveredAt;
         $pointsOnlyReturns = DB::table('loyalty_redemption_restorations')->where('tenant_id', $order->tenant_id)
             ->whereIn('order_loyalty_redemption_id', OrderLoyaltyRedemption::where('tenant_id', $order->tenant_id)
                 ->where('order_id', $order->id)->select('id'))

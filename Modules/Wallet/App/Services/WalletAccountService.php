@@ -41,7 +41,9 @@ final class WalletAccountService implements WalletAccountServiceInterface
             ], static fn ($value) => $value !== null && $value !== ''))
             ->when($filters['currency_id'] ?? null, fn ($q, $c) => $q->where('currency_id', (int) $c))
             ->with('currency')
-            ->latest('last_activity_at');
+            ->orderByRaw('CASE WHEN status = ? THEN 0 ELSE 1 END', [WalletAccountStatus::ACTIVE->value])
+            ->latest('last_activity_at')
+            ->orderBy('id');
 
         $paginator = $query->paginate(ApiPagination::limit($perPage), ['*'], 'page', $page);
 

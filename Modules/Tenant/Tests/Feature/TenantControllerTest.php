@@ -135,6 +135,18 @@ class TenantControllerTest extends TestCase
     /**
      * 404 — operating on a nonexistent tenant ID returns the not-found envelope.
      */
+    public function test_admin_dropdown_resolves_a_saved_tenant_independently_of_the_first_page(): void
+    {
+        $this->createTenant('Other Tenant', '+2010000101', 'first-dropdown@example.test');
+        $selected = $this->createTenant('Selected Tenant', '+2010000102', 'selected-dropdown@example.test');
+
+        $this->actingAs($this->superAdmin, 'admin-api')
+            ->getJson('/api/admin/v1/tenants/list-dropdown?per_page=1&id='.$selected->id)
+            ->assertOk()
+            ->assertJsonPath('data.pagination.total', 1)
+            ->assertJsonPath('data.data.0.id', $selected->id);
+    }
+
     public function test_admin_show_on_missing_id_returns_404(): void
     {
         $response = $this->actingAs($this->superAdmin, 'admin-api')

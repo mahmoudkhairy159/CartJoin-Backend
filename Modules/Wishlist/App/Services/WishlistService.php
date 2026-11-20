@@ -6,6 +6,7 @@ namespace Modules\Wishlist\App\Services;
 
 use Exception;
 use Illuminate\Container\Container;
+use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
@@ -57,17 +58,24 @@ class WishlistService extends BaseService implements WishlistServiceInterface
         ]);
     }
 
-    public function list(Wishlist $wishlist): Wishlist
+    /** @return array{items: LengthAwarePaginator, variant_ids: list<int>} */
+    public function list(Wishlist $wishlist, int $perPage): array
     {
-        // Eager-load items + variant + product (+ its vendor and primary
-        // image) to avoid N+1 on the list surface — the resource needs the
-        // product name/slug/vendor to render storefront cards.
-        return $wishlist->load([
-            'items.variant.product.vendor',
-            'items.variant.product.translations',
-            'items.variant.image',
-            'items' => fn ($q) => $q->orderBy('added_at', 'desc'),
-        ])->loadCount(['items']);
+        $items = $wishlist->items()
+            ->with(['variant.product.vendor', 'variant.product.translations', 'variant.image'])
+            ->latest('added_at')
+            ->orderByDesc('id')
+            ->paginate($perPage);
+
+        // Product cards only need membership, including variants from other pages.
+        $variantIds = $wishlist->items()
+            ->orderBy('id')
+            ->limit((int) config('wishlist.max_items', 200))
+            ->pluck('variant_id')
+            ->map(static fn ($id): int => (int) $id)
+            ->all();
+
+        return ['items' => $items, 'variant_ids' => $variantIds];
     }
 
     /**

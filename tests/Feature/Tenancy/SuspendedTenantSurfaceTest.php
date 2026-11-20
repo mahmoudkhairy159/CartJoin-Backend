@@ -20,6 +20,6 @@ final class SuspendedTenantSurfaceTest extends TestCase
         self::assertFalse($policy->allows($tenant, Surface::CUSTOMER, 'user-api.orders.index'));
         self::assertFalse($policy->allows($tenant, Surface::VENDOR_ADMIN, 'vendor-api.orders.index'));
         self::assertFalse($policy->allows($tenant, Surface::TENANT_ADMIN, 'tenant-api.products.index'));
-        self::assertTrue($policy->allows($tenant, Surface::TENANT_ADMIN, 'tenant-api.tenant.suspension-state'));
+        self::assertTrue($policy->allows($tenant, Surface::TENANT_ADMIN, 'tenant-api.tenants.suspension-state'));
     }
 }
