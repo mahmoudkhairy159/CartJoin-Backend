@@ -103,6 +103,14 @@ For direct API sign-in, send the email as `identity` along with `password` to `P
 
 The [demo seeder](Modules/Core/Database/Seeders/DemoAccountsSeeder.php) assigns staff roles and creates the demo customer before the commerce seeders populate the tenant's catalog and customer activity.
 
+## CMS live preview
+
+Set `STOREFRONT_PREVIEW_ORIGINS` in the Backend environment to a JSON object that maps tenant IDs to storefront origins, for example `{"42":"https://store.example.com"}`. Use an HTTPS origin without a path, query, or fragment. Local and test environments also accept HTTP loopback origins. A tenant with no valid preview origin has no embedded storefront preview.
+
+Forward `/preview/cms-editor` to the Storefront renderer and preserve its framing and cache headers. For custom dashboard domains, set the storefront runtime's `STOREFRONT_CMS_EDITOR_ORIGINS` to a JSON array of the exact dashboard origins and configure the same origins in the Storefront's `environment.cmsEditorPreviewOrigins` before building it.
+
+The tenant dashboard can open this preview while authoring CMS content. The platform dashboard can inspect it for resources the signed-in moderator can already view under the existing CMS and cross-tenant permissions. The preview context endpoint returns the storefront origin and tenant key.
+
 ## The sibling apps
 
 | App | Stack | Repository |

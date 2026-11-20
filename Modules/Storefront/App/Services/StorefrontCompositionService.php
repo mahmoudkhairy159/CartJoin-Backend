@@ -78,6 +78,16 @@ class StorefrontCompositionService implements StorefrontCompositionServiceInterf
         ];
         $bundle['banners'] = $banners;
         $bundle['banner_schedule'] = $this->bannerSchedule($tenantId, $placements, $at);
+        try {
+            $bundle['content_blocks'] = array_map(function (array $block): array {
+                unset($block['tenant_id']);
+
+                return $block;
+            }, $this->contentBlockService->activePayloads($tenantId, 12));
+        } catch (Throwable $exception) {
+            report($exception);
+            $bundle['content_blocks'] = [];
+        }
 
         foreach ($bundle['sections'] as $index => $section) {
             if ($section['type'] === 'banner_placement') {
@@ -242,7 +252,6 @@ class StorefrontCompositionService implements StorefrontCompositionServiceInterf
 
         return [
             'sections' => $resolvedSections,
-            'content_blocks' => $this->contentBlocks($tenantId),
             'settings' => $this->publicSettingsSubset($settings),
         ];
     }
@@ -557,36 +566,6 @@ class StorefrontCompositionService implements StorefrontCompositionServiceInterf
         }
 
         return ['server_time' => $at->toISOString(), 'next_start_at' => $nextStart];
-    }
-
-    /**
-     * @return array<int, mixed>
-     */
-    protected function contentBlocks(int $tenantId): array
-    {
-        try {
-            return $this->contentBlockService->getActiveForTenant($tenantId)
-                ->map(function ($block) {
-                    // Storefront card contract: `title` (first line) + `body`
-                    // (the rest). Blocks are seeded as "Title\nBody"; a block
-                    // with no line break is all body.
-                    $content = $block->content ?? null;
-                    $split = $content === null ? [null, null] : explode("\n", $content, 2);
-
-                    return [
-                        'id' => $block->id,
-                        'key' => $block->key,
-                        'type' => $block->type,
-                        'title' => $split[0] ?? null,
-                        'body' => $split[1] ?? null,
-                        'content' => $content,
-                    ];
-                })
-                ->values()
-                ->all();
-        } catch (Throwable) {
-            return [];
-        }
     }
 
     /**

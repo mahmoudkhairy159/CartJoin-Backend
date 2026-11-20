@@ -6,6 +6,12 @@ return [
     'name' => 'GiftCard',
     'code_digest_key' => env('GIFT_CARD_CODE_DIGEST_KEY', env('APP_KEY')),
 
+    'code_digest_key_v2' => env('GIFT_CARD_CODE_DIGEST_KEY_V2'),
+    'code_digest_version' => (int) env('GIFT_CARD_CODE_DIGEST_VERSION', 1),
+    'delivery_mailer' => env('GIFT_CARD_DELIVERY_MAILER'),
+    'purchases_enabled' => (bool) env('GIFT_CARD_PURCHASES_ENABLED', false),
+    'allow_test_purchases' => (bool) env('GIFT_CARD_ALLOW_TEST_PURCHASES', false),
+
     // Fallback reservation TTL. A tenant gift-card policy overrides this per tenant.
     'reservation_ttl_minutes' => 30,
     'proof_attempts_per_minute' => 10,

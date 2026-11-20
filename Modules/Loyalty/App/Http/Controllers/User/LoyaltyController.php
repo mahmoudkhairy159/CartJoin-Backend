@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Loyalty\App\Http\Controllers\User;
 
+use App\Contracts\Tenancy\TenantContextInterface;
 use App\Http\Controllers\Controller;
 use App\Traits\ApiResponseTrait;
 use Illuminate\Http\JsonResponse;
@@ -15,7 +16,7 @@ final class LoyaltyController extends Controller
 {
     use ApiResponseTrait;
 
-    public function __construct(private readonly LoyaltyAccountServiceInterface $accountService)
+    public function __construct(private readonly LoyaltyAccountServiceInterface $accountService, private readonly TenantContextInterface $context)
     {
         Auth::setDefaultDriver('user-api');
         $this->middleware('auth:user-api');
@@ -55,10 +56,8 @@ final class LoyaltyController extends Controller
 
     private function tenantId(Request $request): int
     {
-        $tenantId = filter_var($request->header('X-Tenant-Id'), FILTER_VALIDATE_INT, [
-            'options' => ['min_range' => 1],
-        ]);
-        if ($tenantId === false) {
+        $tenantId = $this->context->id();
+        if ($tenantId === null) {
             abort(422, trans('loyalty::app.tenant_context_required'));
         }
 

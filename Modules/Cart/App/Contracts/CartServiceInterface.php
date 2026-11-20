@@ -77,7 +77,9 @@ interface CartServiceInterface extends BaseServiceInterface
      */
     public function validate(Cart $cart): CartValidationResult;
 
-    public function applyGiftCard(Cart $cart, string $rawCode, string $requestedAmount): array;
+    public function applyGiftCard(Cart $cart, string $rawCode, ?string $requestedAmount): array;
+
+    public function applyOwnedGiftCard(Cart $cart, string $publicId, ?string $requestedAmount): array;
 
     public function removeGiftCard(Cart $cart, int $applicationId): void;
 

@@ -41,6 +41,9 @@ class NavigationMenu extends Model implements TranslatableContract
 
     protected $casts = [
         'is_active' => 'integer',
+        'revision' => 'integer',
+        'published_revision_id' => 'integer',
+        'moderation_held_at' => 'datetime',
     ];
 
     public function modelFilter(): string
@@ -67,5 +70,10 @@ class NavigationMenu extends Model implements TranslatableContract
     public function translations(): HasMany
     {
         return $this->hasMany(NavigationMenuTranslation::class, 'navigation_menu_id');
+    }
+
+    public function publishedRevision(): BelongsTo
+    {
+        return $this->belongsTo(NavigationMenuRevision::class, 'published_revision_id');
     }
 }

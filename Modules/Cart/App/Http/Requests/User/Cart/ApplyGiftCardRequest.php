@@ -17,7 +17,11 @@ final class ApplyGiftCardRequest extends FormRequest
 
     public function rules(): array
     {
-        return ['code' => ['required', 'string', 'min:12', 'max:64'], 'requested_amount' => ['required', 'decimal:0,2', 'gt:0']];
+        return [
+            'code' => ['required_without:public_id', 'prohibits:public_id', 'string', 'min:12', 'max:64'],
+            'public_id' => ['required_without:code', 'uuid'],
+            'requested_amount' => ['sometimes', 'nullable', 'decimal:0,2', 'gt:0', 'max:99999999.99'],
+        ];
     }
 
     protected function failedValidation(Validator $validator): void

@@ -18,6 +18,7 @@ class CheckoutRequest extends BaseFormRequest
             'wallet_hold_public_id' => ['sometimes', 'nullable', 'uuid'],
             'quoted_shipping_cost' => ['sometimes', 'regex:/^\d{1,10}(?:\.\d{1,2})?$/'],
             'quote_revision' => ['sometimes', 'string', 'regex:/^[a-f0-9]{64}$/'],
+            'quoted_external_payment_due' => ['sometimes', 'regex:/^\d{1,8}(?:\.\d{1,2})?$/'],
             'payment_method' => ['nullable', 'string', 'max:50'],
             'shipping_address' => ['required', 'array'],
             'shipping_address.first_name' => ['required', 'string', 'max:100'],

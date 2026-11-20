@@ -11,6 +11,9 @@ use Illuminate\Support\Str;
 use Modules\Loyalty\App\Contracts\LoyaltyReportingServiceInterface;
 use Modules\Loyalty\App\Enums\LoyaltyExportStatus;
 use Modules\Loyalty\App\Enums\LoyaltyLotStatus;
+use Modules\Loyalty\App\Enums\LoyaltyRiskAlertStatus;
+use Modules\Loyalty\App\Jobs\ReconcileLoyaltyBalancesJob;
+use Modules\Loyalty\App\Models\LoyaltyReconciliationRun;
 use Modules\Loyalty\App\Exceptions\LoyaltyIneligibleException;
 use Modules\Loyalty\App\Exceptions\LoyaltyStateConflictException;
 use Modules\Loyalty\App\Jobs\GenerateLoyaltyExportJob;
@@ -73,9 +76,11 @@ final class LoyaltyReportingService implements LoyaltyReportingServiceInterface
 
     public function engagement(int $tenantId, array $filters = []): array
     {
-        $activeAccounts = (int) $this->accounts->queryForTenant($tenantId)->count();
-        $earned = (int) $this->ledger->transactionQueryForTenant($tenantId)->where('points', '>', 0)->sum('points');
-        $redeemed = abs((int) $this->ledger->transactionQueryForTenant($tenantId)->where('points', '<', 0)->sum('points'));
+        $activeAccounts = (int) $this->accounts->queryForTenant($tenantId)
+            ->where('status', \Modules\Loyalty\App\Enums\LoyaltyAccountStatus::ACTIVE->value)->count();
+        $earned = (int) $this->accounts->queryForTenant($tenantId)->sum('lifetime_points_earned');
+        $redeemed = abs((int) $this->ledger->transactionQueryForTenant($tenantId)
+            ->where('type', \Modules\Loyalty\App\Enums\LoyaltyTransactionType::REDEMPTION_DEBIT->value)->sum('points'));
 
         return [
             'active_accounts' => $activeAccounts,
@@ -86,7 +91,66 @@ final class LoyaltyReportingService implements LoyaltyReportingServiceInterface
 
     public function reconciliation(int $tenantId): array
     {
-        return app(LoyaltyReconciliationService::class)->reconcileTenant($tenantId);
+        $run = LoyaltyReconciliationRun::where('tenant_id', $tenantId)->latest('id')->first();
+
+        return $run === null ? ['tenant_id' => $tenantId, 'mismatches' => null] : $this->runResult($run);
+    }
+
+    public function queueReconciliation(int $tenantId, string $guard, int $actorId): array
+    {
+        $actorType = $guard === 'admin-api' ? 'admin' : 'tenant_admin';
+        $run = DB::transaction(function () use ($tenantId, $guard, $actorType, $actorId) {
+            $run = LoyaltyReconciliationRun::create(['tenant_id' => $tenantId, 'public_id' => (string) Str::uuid(),
+                'requested_by_type' => $actorType, 'requested_by_id' => $actorId, 'status' => LoyaltyReconciliationRun::QUEUED]);
+            $this->audit->record($tenantId, 'loyalty.reconciliation.queued', 'loyalty_reconciliation_run', $run->public_id, $guard, $actorType, $actorId);
+
+            return $run;
+        });
+        try {
+            ReconcileLoyaltyBalancesJob::dispatch($tenantId, (int) $run->id);
+        } catch (\Throwable $error) {
+            $run->refresh();
+            if ((int) $run->status === LoyaltyReconciliationRun::QUEUED) {
+                $run->update(['status' => LoyaltyReconciliationRun::FAILED, 'error_class' => substr($error::class, 0, 180), 'completed_at' => now()]);
+            }
+            report($error);
+        }
+
+        return $this->runResult($run->refresh());
+    }
+
+    public function platformReconciliationRun(string $publicId): array
+    {
+        return $this->runResult(LoyaltyReconciliationRun::where('public_id', $publicId)->firstOrFail());
+    }
+
+    private function runResult(LoyaltyReconciliationRun $run): array
+    {
+        return ['tenant_id' => (int) $run->tenant_id, 'job_id' => $run->public_id, 'status' => (int) $run->status,
+            'mismatches' => $run->mismatches === null ? null : (int) $run->mismatches,
+            'completed_at' => $run->completed_at?->toIso8601String()];
+    }
+
+    public function updateRiskAlert(string $publicId, int $actorId, int $status, string $reason): array
+    {
+        return DB::transaction(function () use ($publicId, $actorId, $status, $reason): array {
+            $alert = LoyaltyRiskAlert::where('public_id', $publicId)->lockForUpdate()->firstOrFail();
+            $next = LoyaltyRiskAlertStatus::from($status);
+            $previous = $alert->status;
+            if ($previous === $next && (int) ($alert->resolver_id ?? $alert->assigned_id) === $actorId) {
+                return ['public_id' => $alert->public_id, 'status' => $status];
+            }
+            if (! in_array($previous, [LoyaltyRiskAlertStatus::OPEN, LoyaltyRiskAlertStatus::INVESTIGATING], true)) {
+                throw LoyaltyStateConflictException::for('invalid_state_transition');
+            }
+            $alert->update(['status' => $next] + ($next === LoyaltyRiskAlertStatus::INVESTIGATING
+                ? ['assigned_type' => 'admin', 'assigned_id' => $actorId]
+                : ['resolver_type' => 'admin', 'resolver_id' => $actorId, 'resolution_note' => $reason, 'resolved_at' => now()]));
+            $this->audit->record((int) $alert->tenant_id, 'loyalty.risk.status-changed', 'loyalty_risk_alert', $alert->public_id,
+                'admin-api', 'admin', $actorId, reason: $reason, before: ['status' => $previous->value], after: ['status' => $next->value]);
+
+            return ['public_id' => $alert->public_id, 'status' => $status];
+        }, 3);
     }
 
     public function requestExport(int $tenantId, int $actorId, int $reportType, array $filters = []): array

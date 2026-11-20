@@ -229,6 +229,30 @@ final class OrderRewardReconciliationTest extends TestCase
         self::assertSame(550, $this->account->fresh()->points_balance);
     }
 
+    public function test_zero_point_restoration_is_recorded_and_never_replayed(): void
+    {
+        app(LoyaltyLedgerService::class)->post($this->tenant->id, $this->account->id,
+            LoyaltyTransactionType::MIGRATION_CREDIT, 1, 'single-point', 'single-point');
+        $this->item->update(['quantity' => 3]);
+        $checkout = app(LoyaltyCheckoutInterface::class);
+        $preview = $checkout->preview($this->tenant->id, $this->order->user_id, 77, $this->order->currency_id, 1, '100.00');
+        $checkout->reserve($this->tenant->id, $this->order->user_id, 77, $this->order->currency_id, 1, '100.00', 'hold', $preview->policyChecksum);
+        $checkout->attachOrder($this->tenant->id, 77, $this->order->id);
+        $checkout->consume($this->tenant->id, $this->order->id, 'consume', [['order_item_id' => $this->item->id,
+            'vendor_id' => null, 'line_total' => '100.00', 'quantity' => 3]]);
+        $refund = $this->refund('1.00', 1);
+        $this->runRewards();
+        $this->order->update(['grand_total' => '101.00']);
+        $this->runRewards();
+        $this->order->update(['grand_total' => '102.00']);
+        $this->runRewards();
+
+        $this->assertDatabaseHas('loyalty_redemption_restorations', ['tenant_id' => $this->tenant->id,
+            'source_key' => 'refund:'.$refund->id, 'points' => 0]);
+        $this->assertDatabaseHas('order_loyalty_redemption_allocations', ['order_item_id' => $this->item->id, 'restored_quantity' => 1]);
+        self::assertSame(0, $this->account->fresh()->points_balance);
+    }
+
     public function test_full_refund_after_earning_reverses_first_order_bonus_once(): void
     {
         $version = LoyaltyProgramVersion::where('tenant_id', $this->tenant->id)->firstOrFail();

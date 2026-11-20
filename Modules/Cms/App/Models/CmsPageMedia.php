@@ -9,6 +9,7 @@ use EloquentFilter\Filterable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Support\Facades\Storage;
 use Modules\Cms\App\Filters\CmsPageMediaFilter;
 
 class CmsPageMedia extends Model
@@ -30,11 +31,17 @@ class CmsPageMedia extends Model
         'size',
         'alt_text',
         'sort_order',
+        'width',
+        'height',
+        'variants',
     ];
 
     protected $casts = [
         'size' => 'integer',
         'sort_order' => 'integer',
+        'width' => 'integer',
+        'height' => 'integer',
+        'variants' => 'array',
     ];
 
     protected $appends = ['url'];
@@ -46,7 +53,22 @@ class CmsPageMedia extends Model
 
     protected function getUrlAttribute()
     {
-        return $this->path ? $this->getFileUrl($this->path) : null;
+        return $this->path ? $this->urlForPath($this->path) : null;
+    }
+
+    public function urlForPath(string $path): ?string
+    {
+        if (str_starts_with($path, 'https://') || str_starts_with($path, 'http://')) {
+            return $path;
+        }
+
+        try {
+            return Storage::disk($this->disk)->temporaryUrl($path, now()->addMinutes(15));
+        } catch (\Throwable $exception) {
+            report($exception);
+
+            return null;
+        }
     }
 
     public function cmsPage(): BelongsTo

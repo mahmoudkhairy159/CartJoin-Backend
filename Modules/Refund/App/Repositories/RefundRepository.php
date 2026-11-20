@@ -63,7 +63,7 @@ class RefundRepository extends CustomBaseRepository
     public function list(int $tenantId, array $filters = [], int $perPage = 15): LengthAwarePaginator
     {
         return Refund::where('tenant_id', $tenantId)
-            ->with(['order:id,order_number', 'payment:id,provider_transaction_id'])
+            ->with(['order:id,order_number', 'payment:id,provider_transaction_id', 'giftCardAllocations.credit.giftCard', 'giftCardAllocations.redemption'])
             ->filter($filters)
             ->latest()
             ->paginate($perPage);
@@ -73,7 +73,7 @@ class RefundRepository extends CustomBaseRepository
     {
         return Refund::where('id', $id)
             ->where('tenant_id', $tenantId)
-            ->with(['order:id,order_number', 'payment:id,provider_transaction_id'])
+            ->with(['order:id,order_number', 'payment:id,provider_transaction_id', 'giftCardAllocations.credit.giftCard', 'giftCardAllocations.redemption'])
             ->first();
     }
 
@@ -315,6 +315,8 @@ class RefundRepository extends CustomBaseRepository
                 'predecessor' => fn ($refund) => $refund->where('tenant_id', $tenantId)->select('id', 'order_id'),
                 'replacement' => fn ($refund) => $refund->where('tenant_id', $tenantId)->select('id', 'order_id', 'retry_of_refund_id'),
                 'currency:id,code',
+                'giftCardAllocations.credit.giftCard',
+                'giftCardAllocations.redemption',
             ]);
     }
 

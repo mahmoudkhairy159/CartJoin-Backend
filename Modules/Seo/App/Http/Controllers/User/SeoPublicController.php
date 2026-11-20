@@ -117,7 +117,7 @@ class SeoPublicController extends Controller
 
         return Response::make(file_get_contents($absolutePath), 200, [
             'Content-Type' => 'application/xml; charset=UTF-8',
-            'Cache-Control' => 'public, max-age=3600',
+            'Cache-Control' => 'public, max-age=300',
         ]);
     }
 }

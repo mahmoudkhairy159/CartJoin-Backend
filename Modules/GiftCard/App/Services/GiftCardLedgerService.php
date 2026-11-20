@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\GiftCard\App\Services;
 
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Modules\GiftCard\App\Enums\GiftCardStatus;
@@ -15,20 +16,60 @@ final class GiftCardLedgerService
 {
     public function __construct(private GiftCardStateService $states) {}
 
-    public function append(GiftCard $card, GiftCardTransactionType $type, string $signedAmount, string $idempotencyKey, ?string $sourceEventKey = null, array $metadata = []): GiftCardTransaction
+    public function append(GiftCard $card, GiftCardTransactionType $type, string $signedAmount, string $idempotencyKey, ?string $sourceEventKey = null, array $metadata = [], ?Model $actor = null, ?Model $reference = null, ?int $reverses = null): GiftCardTransaction
     {
-        return DB::transaction(function () use ($card, $type, $signedAmount, $idempotencyKey, $sourceEventKey, $metadata): GiftCardTransaction {
+        return DB::transaction(function () use ($card, $type, $signedAmount, $idempotencyKey, $sourceEventKey, $metadata, $actor, $reference, $reverses): GiftCardTransaction {
             $locked = GiftCard::query()->where('tenant_id', $card->tenant_id)->whereKey($card->id)->lockForUpdate()->firstOrFail();
-            $existing = GiftCardTransaction::query()->where('tenant_id', $locked->tenant_id)->where('idempotency_key', $idempotencyKey)->first();
+            $existing = GiftCardTransaction::query()->where('tenant_id', $locked->tenant_id)->where('idempotency_key', $idempotencyKey)->lockForUpdate()->first();
             if ($existing) {
+                abort_unless(
+                    (int) $existing->gift_card_id === (int) $locked->id
+                    && (int) $existing->currency_id === (int) $locked->currency_id
+                    && $existing->entry_type === $type
+                    && bccomp((string) $existing->amount, $signedAmount, 2) === 0
+                    && $existing->source_event_key === $sourceEventKey,
+                    409,
+                    __('giftcard::staff.ledger_conflict'),
+                );
+
                 return $existing;
+            }
+            $positive = in_array($type, [
+                GiftCardTransactionType::ACTIVATION_CREDIT,
+                GiftCardTransactionType::COMPENSATORY_CREDIT,
+                GiftCardTransactionType::RESTORATION_CREDIT,
+                GiftCardTransactionType::ADJUSTMENT_CREDIT,
+            ], true);
+            if (bccomp($signedAmount, '0.00', 2) !== ($positive ? 1 : -1)) {
+                throw ValidationException::withMessages(['amount' => __('giftcard::app.invalid_amount')]);
             }
             $before = (string) $locked->current_balance;
             $after = bcadd($before, $signedAmount, 2);
             if (bccomp($after, '0.00', 2) < 0) {
                 throw ValidationException::withMessages(['amount' => __('giftcard::app.insufficient_balance')]);
             }
-            $transaction = GiftCardTransaction::query()->create(['tenant_id' => $locked->tenant_id, 'gift_card_id' => $locked->id, 'currency_id' => $locked->currency_id, 'type' => str_starts_with($signedAmount, '-') ? 2 : 1, 'entry_type' => $type->value, 'amount' => $signedAmount, 'balance_before' => $before, 'balance_after' => $after, 'idempotency_key' => $idempotencyKey, 'source_event_key' => $sourceEventKey, 'effective_at' => now(), 'metadata' => $metadata]);
+            if (bccomp($after, '99999999.99', 2) > 0) {
+                throw ValidationException::withMessages(['amount' => __('giftcard::app.amount_above_maximum', ['maximum' => '99999999.99'])]);
+            }
+            $transaction = GiftCardTransaction::query()->create([
+                'tenant_id' => $locked->tenant_id,
+                'gift_card_id' => $locked->id,
+                'currency_id' => $locked->currency_id,
+                'type' => $positive ? 1 : 2,
+                'entry_type' => $type->value,
+                'amount' => $signedAmount,
+                'balance_before' => $before,
+                'balance_after' => $after,
+                'idempotency_key' => $idempotencyKey,
+                'source_event_key' => $sourceEventKey,
+                'actor_type' => $actor?->getMorphClass(),
+                'actor_id' => $actor?->getKey(),
+                'reference_type' => $reference?->getMorphClass(),
+                'reference_id' => $reference?->getKey(),
+                'reverses_transaction_id' => $reverses,
+                'effective_at' => now(),
+                'metadata' => $metadata,
+            ]);
             $locked->forceFill(['current_balance' => $after, 'lock_version' => $locked->lock_version + 1])->save();
             $this->projectLifecycle($locked, $after);
             // The caller holds a stale copy of the same row; keep it in sync so a

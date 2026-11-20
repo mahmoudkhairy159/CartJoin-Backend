@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Modules\GiftCard\App\Services;
 
+use Carbon\CarbonInterface;
+use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Collection;
 use Modules\GiftCard\App\Contracts\GiftCardRepositoryInterface;
 use Modules\GiftCard\App\Contracts\GiftCardReservationRepositoryInterface;
@@ -56,7 +58,13 @@ final class GiftCardLiabilityService
                 return [
                     'currency_id' => $currencyId,
                     'cards' => (int) ($cards[$currencyId]['cards'] ?? 0),
-                    'issued' => (string) ($cards[$currencyId]['issued'] ?? '0.00'),
+                    'issued' => bcadd(
+                        $movements[$currencyId][GiftCardTransactionType::ACTIVATION_CREDIT->value] ?? '0.00',
+                        $movements[$currencyId][GiftCardTransactionType::COMPENSATORY_CREDIT->value] ?? '0.00',
+                        2,
+                    ),
+                    'adjustment_credits' => $movements[$currencyId][GiftCardTransactionType::ADJUSTMENT_CREDIT->value] ?? '0.00',
+                    'adjustment_debits' => $this->magnitude($movements[$currencyId][GiftCardTransactionType::ADJUSTMENT_DEBIT->value] ?? '0.00'),
                     'outstanding' => $outstanding,
                     'reserved' => $held,
                     'available' => bcsub($outstanding, $held, 2),
@@ -67,6 +75,47 @@ final class GiftCardLiabilityService
                     'aging' => $aging[$currencyId] ?? self::emptyAging(),
                 ];
             });
+    }
+
+    public function dailyRollForward(int $tenantId, CarbonInterface $asOf): array
+    {
+        $end = $asOf->avoidMutation()->utc()->startOfDay();
+        $start = $end->copy()->subDay();
+        $rows = $this->transactions->queryForTenant($tenantId)
+            ->whereExists(fn (Builder $query) => $query->selectRaw('1')->from('gift_cards as card')
+                ->where('card.tenant_id', $tenantId)->whereColumn('card.id', 'gift_card_transactions.gift_card_id')
+                ->whereNull('card.legacy_quarantined_at'))
+            ->whereRaw('COALESCE(effective_at, created_at) < ?', [$end])
+            ->selectRaw('currency_id, entry_type, SUM(amount) AS closing')
+            ->selectRaw('SUM(CASE WHEN COALESCE(effective_at, created_at) < ? THEN amount ELSE 0 END) AS opening', [$start])
+            ->groupBy('currency_id', 'entry_type')
+            ->get()->groupBy('currency_id');
+        $daily = $rows->map(function (Collection $currencyRows, $currency): array {
+            $opening = '0.00';
+            $closing = '0.00';
+            $movements = [];
+            foreach ($currencyRows as $row) {
+                $entry = GiftCardTransactionType::tryFrom((int) $row->entry_type);
+                $opening = bcadd($opening, $this->money($row->opening), 2);
+                $closing = bcadd($closing, $this->money($row->closing), 2);
+                $movements[$entry?->key() ?? 'legacy_unclassified'] = bcsub($this->money($row->closing), $this->money($row->opening), 2);
+            }
+
+            return [
+                'currency_id' => (int) $currency,
+                'opening' => $opening,
+                'closing' => $closing,
+                'net_movement' => bcsub($closing, $opening, 2),
+                'movements' => $movements,
+            ];
+        })->values();
+
+        return [
+            'period_start' => $start->toISOString(),
+            'period_end' => $end->toISOString(),
+            'currencies' => $daily->all(),
+            'current' => $this->forTenant($tenantId)->all(),
+        ];
     }
 
     /**
@@ -83,17 +132,16 @@ final class GiftCardLiabilityService
             ->get();
     }
 
-    /** @return array<int,array{cards:int,issued:string,outstanding:string}> */
+    /** @return array<int,array{cards:int,outstanding:string}> */
     private function cardTotals(int $tenantId): array
     {
         return $this->cards->queryForTenant($tenantId)
             ->whereNull('legacy_quarantined_at')
-            ->selectRaw('currency_id, COUNT(*) cards, SUM(initial_balance) issued, SUM(CASE WHEN lifecycle_status IN ('.implode(',', self::outstandingValues()).') THEN current_balance ELSE 0 END) outstanding')
+            ->selectRaw('currency_id, COUNT(*) cards, SUM(CASE WHEN lifecycle_status IN ('.implode(',', self::outstandingValues()).') THEN current_balance ELSE 0 END) outstanding')
             ->groupBy('currency_id')
             ->get()
             ->mapWithKeys(fn ($row): array => [(int) $row->currency_id => [
                 'cards' => (int) $row->cards,
-                'issued' => $this->money($row->issued),
                 'outstanding' => $this->money($row->outstanding),
             ]])
             ->all();

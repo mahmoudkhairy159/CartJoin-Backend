@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Loyalty\App\Exceptions;
 
+use Illuminate\Http\JsonResponse;
 use RuntimeException;
 
 /**
@@ -19,6 +20,15 @@ abstract class LoyaltyException extends RuntimeException
     public function getStatusCode(): int
     {
         return $this->statusCode;
+    }
+
+    public function render(): JsonResponse
+    {
+        return response()->json([
+            'success' => false,
+            'statusCode' => $this->statusCode,
+            'message' => $this->getMessage(),
+        ], $this->statusCode);
     }
 
     public function getTranslationKey(): string

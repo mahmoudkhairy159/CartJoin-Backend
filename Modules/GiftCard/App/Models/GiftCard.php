@@ -29,7 +29,7 @@ class GiftCard extends Model
 
     protected $fillable = [
         'tenant_id',
-        'public_id', 'card_type', 'code_digest', 'code_prefix', 'code_last_four',
+        'public_id', 'card_type', 'code_digest', 'code_digest_version', 'code_prefix', 'code_last_four', 'issue_fingerprint',
         'initial_balance',
         'current_balance',
         'currency_id',
@@ -57,7 +57,7 @@ class GiftCard extends Model
         'suspended_at' => 'datetime', 'cancelled_at' => 'datetime', 'depleted_at' => 'datetime',
     ];
 
-    protected $hidden = ['code', 'code_digest', 'recipient_email', 'metadata'];
+    protected $hidden = ['code', 'code_digest', 'issue_fingerprint', 'recipient_email', 'metadata'];
 
     public function modelFilter(): string
     {

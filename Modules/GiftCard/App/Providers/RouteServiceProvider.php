@@ -4,10 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\GiftCard\App\Providers;
 
-use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Foundation\Support\Providers\RouteServiceProvider as ServiceProvider;
-use Illuminate\Http\Request;
-use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Route;
 
 class RouteServiceProvider extends ServiceProvider
@@ -21,17 +18,6 @@ class RouteServiceProvider extends ServiceProvider
      * The module namespace to assume when generating URLs to actions.
      */
     protected string $moduleNamespace = 'Modules\GiftCard\App\Http\Controllers';
-
-    /**
-     * Called before routes are registered.
-     *
-     * Register any model bindings or pattern based filters.
-     */
-    public function boot(): void
-    {
-        RateLimiter::for('gift-card-proof', fn (Request $request) => Limit::perMinute((int) config('giftcard.proof_attempts_per_minute', 10))->by(hash('sha256', (string) ($request->user()?->getAuthIdentifier() ?? $request->ip()))));
-        parent::boot();
-    }
 
     /**
      * Define the routes for the application.
@@ -76,7 +62,11 @@ class RouteServiceProvider extends ServiceProvider
     {
         Route::prefix('api/tenant')
             ->middleware('api')
-            ->group(module_path($this->name, '/routes/tenant-api.php'));
+            ->group(function (): void {
+                foreach (['tenant-api.php', 'gift-card-operations-tenant-api.php', 'delivery-api.php', 'purchases-tenant-api.php'] as $file) {
+                    require module_path($this->name, 'routes/'.$file);
+                }
+            });
     }
 
     /**
@@ -96,6 +86,9 @@ class RouteServiceProvider extends ServiceProvider
     {
         Route::prefix('api/user')
             ->middleware('api')
-            ->group(module_path($this->name, '/routes/user-api.php'));
+            ->group(function (): void {
+                require module_path($this->name, 'routes/user-api.php');
+                require module_path($this->name, 'routes/purchases-user-api.php');
+            });
     }
 }

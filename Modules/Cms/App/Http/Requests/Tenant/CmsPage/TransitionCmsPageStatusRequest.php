@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Modules\Cms\App\Http\Requests\Tenant\CmsPage;
 
 use Illuminate\Validation\Rule;
-use Modules\BaseModule\App\Http\Requests\BaseFormRequest;
 use Modules\Cms\App\Enums\CmsPageStatus;
 
 /**
@@ -13,11 +12,11 @@ use Modules\Cms\App\Enums\CmsPageStatus;
  * carry no body at all — this backs `PATCH /cms/pages/{id}/status`, which
  * also covers restoring an archived page to draft.
  */
-class TransitionCmsPageStatusRequest extends BaseFormRequest
+class TransitionCmsPageStatusRequest extends CmsPageRevisionRequest
 {
     public function rules(): array
     {
-        return [
+        return parent::rules() + [
             'status' => ['required', 'integer', Rule::in(CmsPageStatus::getValues())],
         ];
     }

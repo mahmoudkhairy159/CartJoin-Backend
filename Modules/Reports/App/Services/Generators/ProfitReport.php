@@ -22,7 +22,7 @@ use Modules\SettlementPayout\App\Enums\SettlementStatus;
 
 final readonly class ProfitReport
 {
-    public const DEFINITION_VERSION = 4;
+    public const DEFINITION_VERSION = 5;
 
     public function __construct(
         private CommissionFinanceReportInterface $fees,
@@ -94,6 +94,7 @@ final readonly class ProfitReport
     private function sales(?int $tenantId, ?int $vendorId, string $from, string $to, CarbonImmutable $asOf, ?string $rollout): array
     {
         $query = DB::table('orders as o')->whereNull('o.replacement_for_return_id')
+            ->where('o.is_gift_card_purchase', 0)
             ->whereIn('o.payment_status', [PaymentStatusCode::PAID->value, PaymentStatusCode::PARTIAL_REFUND->value, PaymentStatusCode::REFUNDED->value])
             ->where('o.paid_at', '>=', $from)->where('o.paid_at', '<', $to);
         $this->scope($query, 'o', $tenantId, $vendorId);
@@ -132,7 +133,8 @@ final readonly class ProfitReport
         $date = "COALESCE(r.settled_at, (SELECT MIN(h.created_at) FROM refund_status_history h WHERE h.refund_id = r.id AND h.tenant_id = r.tenant_id AND h.to_status = {$succeeded}))";
         $query = DB::table('refunds as r')->join('orders as o', function (JoinClause $join): void {
             $join->on('o.id', '=', 'r.order_id')->on('o.tenant_id', '=', 'r.tenant_id')->on('o.currency_id', '=', 'r.currency_id');
-        })->where('r.status', $succeeded)->whereRaw($date.' >= ?', [$from])->whereRaw($date.' < ?', [$to]);
+        })->where('o.is_gift_card_purchase', 0)->where('r.status', $succeeded)
+            ->whereRaw($date.' >= ?', [$from])->whereRaw($date.' < ?', [$to]);
         $this->scope($query, 'o', $tenantId, $vendorId);
 
         $refunds = [];

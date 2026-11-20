@@ -127,28 +127,31 @@ class CmsPublicReadTest extends CmsTestCase
             ->assertNotFound();
     }
 
-    public function test_an_authenticated_customer_gets_their_own_tenants_content(): void
+    public function test_an_authenticated_customer_gets_content_from_the_selected_storefront(): void
     {
         $this->createPage($this->tenantA->id, 'shipping-policy', CmsPageStatus::PUBLISHED);
+        $this->createPage($this->tenantB->id, 'shipping-policy', CmsPageStatus::PUBLISHED, [
+            'en' => ['title' => 'Shipping in Store B', 'slug' => 'shipping-policy', 'content' => 'Store B policy.'],
+        ]);
         $customer = $this->customer($this->tenantA->id);
 
-        // No header at all — the tenant comes from the authenticated claim.
+        // A global account can shop on another public storefront.
         $this->actingAs($customer, 'user-api')
+            ->withHeader('X-Tenant-Id', (string) $this->tenantB->id)
             ->getJson('/api/user/v1/cms/pages/shipping-policy')
             ->assertOk()
-            ->assertJsonPath('data.slug', 'shipping-policy');
+            ->assertJsonPath('data.title', 'Shipping in Store B');
     }
 
-    public function test_an_authenticated_customer_cannot_override_their_tenant_with_a_header(): void
+    public function test_an_authenticated_customer_cannot_override_the_storefront_host_with_a_header(): void
     {
+        config(['tenancy.storefront_channel_hosts' => ['shop-a.example.test' => $this->tenantA->id]]);
         $this->createPage($this->tenantB->id, 'secret-policy', CmsPageStatus::PUBLISHED);
         $customer = $this->customer($this->tenantA->id);
 
-        // The authenticated claim wins over the client-supplied header, so a
-        // logged-in customer cannot browse another tenant by spoofing it.
         $this->actingAs($customer, 'user-api')
             ->withHeader('X-Tenant-Id', (string) $this->tenantB->id)
-            ->getJson('/api/user/v1/cms/pages/secret-policy')
+            ->getJson('https://shop-a.example.test/api/user/v1/cms/pages/secret-policy')
             ->assertNotFound();
     }
 
@@ -222,7 +225,7 @@ class CmsPublicReadTest extends CmsTestCase
             ->assertNotFound();
     }
 
-    public function test_updating_a_published_page_invalidates_the_cached_content(): void
+    public function test_only_publishing_a_saved_draft_replaces_cached_live_content(): void
     {
         $page = $this->createPage($this->tenantA->id, 'shipping-policy', CmsPageStatus::PUBLISHED, [
             'en' => ['title' => 'Shipping', 'slug' => 'shipping-policy', 'content' => 'Original'],
@@ -236,6 +239,14 @@ class CmsPublicReadTest extends CmsTestCase
             ->putJson("/api/tenant/v1/cms/pages/{$page->id}", [
                 'en' => ['title' => 'Shipping', 'slug' => 'shipping-policy', 'content' => 'Revised'],
             ])
+            ->assertOk();
+
+        $this->guest($this->tenantA->id)
+            ->getJson('/api/user/v1/cms/pages/shipping-policy')
+            ->assertJsonPath('data.content', 'Original');
+
+        $this->actingAs($this->tenantAdminA, 'tenant-api')
+            ->postJson("/api/tenant/v1/cms/pages/{$page->id}/publish")
             ->assertOk();
 
         $this->guest($this->tenantA->id)
@@ -259,6 +270,12 @@ class CmsPublicReadTest extends CmsTestCase
             ])
             ->assertOk();
 
+        $this->guest($this->tenantA->id)->getJson('/api/user/v1/cms/pages/delivery-policy')->assertNotFound();
+
+        $this->actingAs($this->tenantAdminA, 'tenant-api')
+            ->postJson("/api/tenant/v1/cms/pages/{$page->id}/publish")
+            ->assertOk();
+
         $this->guest($this->tenantA->id)
             ->getJson('/api/user/v1/cms/pages/shipping-policy')
             ->assertNotFound();
@@ -266,9 +283,12 @@ class CmsPublicReadTest extends CmsTestCase
         $this->guest($this->tenantA->id)
             ->getJson('/api/user/v1/cms/pages/delivery-policy')
             ->assertOk();
+
+        $this->guest($this->tenantA->id)->getJson('/api/user/v1/cms/pages/shipping-policy/redirect')
+            ->assertOk()->assertJsonPath('data.to', '/page/delivery-policy')->assertJsonPath('data.status', 301);
     }
 
-    public function test_deleting_a_published_page_invalidates_the_cached_entry(): void
+    public function test_deleting_a_published_page_retires_it_and_preserves_its_history(): void
     {
         $page = $this->createPage($this->tenantA->id, 'shipping-policy', CmsPageStatus::PUBLISHED);
 
@@ -283,6 +303,9 @@ class CmsPublicReadTest extends CmsTestCase
         $this->guest($this->tenantA->id)
             ->getJson('/api/user/v1/cms/pages/shipping-policy')
             ->assertNotFound();
+
+        $this->assertDatabaseHas('cms_pages', ['id' => $page->id, 'status' => CmsPageStatus::ARCHIVED->value]);
+        $this->assertDatabaseHas('cms_page_revisions', ['cms_page_id' => $page->id, 'revision' => 0]);
     }
 
     // --- Platform moderation (REQ-043-005) ---

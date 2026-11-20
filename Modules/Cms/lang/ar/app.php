@@ -3,6 +3,21 @@
 declare(strict_types=1);
 
 return [
+    'publication' => [
+        'schedule-local' => 'اختر وقتًا مستقبليًا محددًا حسب المنطقة الزمنية للمتجر.',
+        'published-menu-location' => 'ألغِ تفعيل القائمة المنشورة قبل تغيير موضعها.',
+        'invalid-products' => 'اختر منتجات من هذا المتجر.',
+        'block-products-required' => 'اختر منتجًا واحدًا على الأقل.',
+        'moderation-released' => 'تم رفع إيقاف المحتوى.',
+        'published-block-key' => 'لا يمكن تغيير مفتاح عنصر منشور أثناء تعديل المسودة.',
+        'invalid-blocks' => 'اختر عناصر محتوى من هذا المتجر.',
+        'unpublished-blocks' => 'انشر العناصر المختارة قبل استخدامها في صفحة.',
+        'invalid-url' => 'أدخل رابطًا صالحًا.',
+        'invalid-image-url' => 'أدخل رابط صورة يبدأ بـ / أو https://.',
+        'revision-conflict' => 'تغيّر السجل أثناء التعديل. أعد تحميله وحاول مجددًا.',
+        'held' => 'هذا المحتوى موقوف. يجب أن يرفع مشرف المنصة الإيقاف أولًا.',
+        'released' => 'تم رفع إيقاف المحتوى.',
+    ],
     'cms-pages' => [
         'cms-pages' => 'صفحات المحتوى',
         'show' => 'عرض صفحات المحتوى',
@@ -40,6 +55,8 @@ return [
         'moderated-successfully' => 'تم تعطيل كتلة المحتوى بواسطة إدارة المنصة',
         'not-found' => 'كتلة المحتوى غير موجودة',
         'types' => [
+            'image-cta' => 'صورة وزر إجراء',
+            'product-list' => 'قائمة منتجات',
             'html' => 'HTML',
             'text' => 'نص عادي',
             'markdown' => 'ماركداون',
@@ -47,6 +64,8 @@ return [
     ],
 
     'navigation-menus' => [
+        'item-label-required' => 'أدخل تسمية لعنصر القائمة.',
+        'invalid-parent' => 'اختر عنصرًا رئيسيًا من القائمة نفسها والتزم بالعمق المسموح.',
         'navigation-menus' => 'قوائم التنقل',
         'show' => 'عرض قوائم التنقل',
         'create' => 'إنشاء قائمة تنقل',
@@ -61,6 +80,7 @@ return [
         'not-found' => 'قائمة التنقل غير موجودة',
         'unknown-link-target' => 'الوجهة المحددة للرابط غير موجودة.',
         'link-types' => [
+            'product' => 'منتج',
             'cms_page' => 'صفحة محتوى',
             'category' => 'فئة',
             'external' => 'رابط خارجي',

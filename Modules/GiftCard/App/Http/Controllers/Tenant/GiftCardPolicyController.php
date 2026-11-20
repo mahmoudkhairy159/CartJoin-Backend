@@ -33,6 +33,6 @@ final class GiftCardPolicyController extends Controller
 
     public function update(UpdateGiftCardPolicyRequest $r, string $type): JsonResponse
     {
-        return $this->successResponse(new GiftCardPolicyResource($this->service->upsert($this->tenantId(), GiftCardType::fromKey($type), $r->validated())));
+        return $this->successResponse(new GiftCardPolicyResource($this->service->upsert($this->tenantId(), GiftCardType::fromKey($type), $r->validated(), auth('tenant-api')->user())));
     }
 }

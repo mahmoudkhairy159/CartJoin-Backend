@@ -6,9 +6,9 @@ namespace Modules\Cms\App\Http\Requests\Tenant\CmsPage;
 
 use App\Contracts\Tenancy\TenantContextInterface;
 use Illuminate\Contracts\Validation\Validator;
-use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Modules\BaseModule\App\Http\Requests\BaseFormRequest;
+use Modules\Cms\App\Support\CmsPageSlug;
 use Modules\Cms\App\Traits\ValidatesCmsPageSlugs;
 
 class StoreCmsPageRequest extends BaseFormRequest
@@ -48,7 +48,7 @@ class StoreCmsPageRequest extends BaseFormRequest
 
     private function generateSlug(int $tenantId, string $title): string
     {
-        $base = rtrim(substr(Str::slug($title), 0, 220), '-') ?: 'page';
+        $base = CmsPageSlug::fromTitle($title);
         $slug = $base;
 
         for ($suffix = 2; $this->slugTakenByAnotherPage($tenantId, $slug, null); $suffix++) {
@@ -71,17 +71,20 @@ class StoreCmsPageRequest extends BaseFormRequest
                 'required',
                 'string',
                 'max:255',
-                'regex:/^[a-z0-9]+(?:-[a-z0-9]+)*$/',
+                CmsPageSlug::RULE,
                 Rule::unique('cms_pages', 'slug')
                     ->where('tenant_id', $this->resolvedTenantId()),
             ],
             'sort_order' => ['nullable', 'integer', 'min:0'],
+            'blocks' => ['sometimes', 'array', 'max:40'],
+            'blocks.*.block_id' => ['required', 'integer', 'min:1'],
+            'blocks.*.sort_order' => ['required', 'integer', 'min:0'],
         ];
 
         foreach (core()->getSupportedLanguagesKeys() as $locale) {
             $rules[$locale.'.title'] = ['required', 'string', 'max:255'];
-            $rules[$locale.'.slug'] = ['required', 'string', 'max:255'];
-            $rules[$locale.'.content'] = ['nullable', 'string'];
+            $rules[$locale.'.slug'] = ['required', 'string', 'max:255', CmsPageSlug::RULE];
+            $rules[$locale.'.content'] = ['nullable', 'string', 'max:150000'];
             $rules[$locale.'.meta_title'] = ['nullable', 'string', 'max:255'];
             $rules[$locale.'.meta_description'] = ['nullable', 'string', 'max:1000'];
         }

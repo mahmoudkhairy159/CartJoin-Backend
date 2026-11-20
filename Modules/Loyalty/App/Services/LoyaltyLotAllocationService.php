@@ -6,6 +6,7 @@ namespace Modules\Loyalty\App\Services;
 
 use Illuminate\Support\Facades\DB;
 use Modules\Loyalty\App\Enums\LoyaltyLotStatus;
+use Modules\Loyalty\App\Exceptions\LoyaltyStateConflictException;
 use Modules\Loyalty\App\Models\LoyaltyPointLot;
 use Modules\Loyalty\App\Models\LoyaltyReservationAllocation;
 use Modules\Loyalty\App\Repositories\LoyaltyLedgerRepository;
@@ -84,7 +85,7 @@ final class LoyaltyLotAllocationService
             return 0;
         }
 
-        $lots = $this->ledger->fifoAvailableLots($tenantId, $accountId, lock: true);
+        $lots = $this->ledger->fifoAvailableLots($tenantId, $accountId, lock: true, includeExpired: true);
         if ($preferredSourceTransactionIds !== []) {
             $lots = $lots->sortBy(
                 fn (LoyaltyPointLot $lot): int => in_array(
@@ -156,14 +157,20 @@ final class LoyaltyLotAllocationService
             ->get();
 
         foreach ($allocations as $allocation) {
-            LoyaltyPointLot::query()
+            $points = (int) $allocation->points;
+            $updated = LoyaltyPointLot::query()
                 ->where('tenant_id', $tenantId)
                 ->whereKey($allocation->point_lot_id)
+                ->where('remaining_points', '>=', $points)
+                ->where('reserved_points', '>=', $points)
                 ->update([
-                    'remaining_points' => DB::raw('remaining_points - '.(int) $allocation->points),
-                    'reserved_points' => DB::raw('GREATEST(reserved_points - '.(int) $allocation->points.', 0)'),
+                    'remaining_points' => DB::raw('remaining_points - '.$points),
+                    'reserved_points' => DB::raw('reserved_points - '.$points),
                     'lock_version' => DB::raw('lock_version + 1'),
                 ]);
+            if ($updated !== 1) {
+                throw LoyaltyStateConflictException::for('reservation_not_active');
+            }
 
             // If the lot is now fully consumed, flip status. This compares the
             // column to the literal 0 — `whereColumn` would quote 0 as a column

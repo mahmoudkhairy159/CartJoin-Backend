@@ -1041,6 +1041,10 @@ class CheckoutServiceTest extends TestCase
         $giftCards->method('cartApplications')->willReturn(collect([
             (object) ['gift_card_id' => 77, 'requested_amount' => '12.00', 'giftCard' => (object) ['public_id' => 'gc-77']],
         ]));
+        $giftCards->method('previewCart')->willReturn([
+            'applications' => [['public_id' => 'gc-77', 'amount' => '12.00']],
+            'gift_card_total' => '12.00',
+        ]);
 
         $reserveCalls = [];
         $giftCards->expects($this->exactly(2))->method('reserve')
@@ -1071,6 +1075,42 @@ class CheckoutServiceTest extends TestCase
         $this->assertSame(['4.00', '8.00'], array_column($reserveCalls, 'payable'));
         $this->assertSame(['12.00', '8.00'], array_column($reserveCalls, 'requested'));
         $this->assertSame($orders->pluck('id')->map(fn ($id) => (int) $id)->all(), array_column($reserveCalls, 'order_id'));
+    }
+
+    public function test_reducing_gift_card_tender_requires_review_before_placement(): void
+    {
+        $cart = $this->createEmptyCart();
+        $variant = $this->createActiveVariant($this->tenantId, (int) Vendor::factory()->create()->id);
+        $this->addLine($cart, $variant, 1, '30.00');
+
+        $giftCards = $this->createMock(GiftCardCheckoutInterface::class);
+        $giftCards->method('cartApplications')->willReturn(collect([
+            (object) ['gift_card_id' => 77, 'requested_amount' => '12.00', 'giftCard' => (object) ['public_id' => 'gc-77']],
+        ]));
+        $giftCards->method('previewCart')->willReturn([
+            'applications' => [['public_id' => 'gc-77', 'amount' => '5.00']],
+            'gift_card_total' => '5.00',
+        ]);
+        $giftCards->expects($this->once())->method('reserve')->willReturn(
+            new GiftCardReservationResult([(object) ['gift_card_id' => 77, 'amount' => '5.00']], '5.00', '0.00'),
+        );
+        $giftCards->expects($this->never())->method('clearCartApplications');
+        $this->app->instance(GiftCardCheckoutInterface::class, $giftCards);
+        $this->app->instance(InventoryServiceInterface::class, $this->mockInventoryService());
+
+        try {
+            $this->app->make(CheckoutServiceInterface::class)->checkout(
+                $this->userId, $this->tenantId, 'idem-giftcard-reprice',
+                [...$this->validCheckoutData(), 'quoted_external_payment_due' => '18.00'],
+            );
+            $this->fail('A larger external charge requires customer review.');
+        } catch (CheckoutValidationException $exception) {
+            $this->assertArrayHasKey('external_payment_due', $exception->errors);
+            $this->assertSame('25.00', $exception->quote['external_payment_due']);
+        }
+
+        $this->assertFalse(Invoice::query()->where('idempotency_key', 'idem-giftcard-reprice')->exists());
+        $this->assertSame(1, $cart->items()->count());
     }
 
     public function test_loyalty_points_reservation_is_split_along_the_same_lines_as_the_loyalty_discount(): void
@@ -1122,6 +1162,10 @@ class CheckoutServiceTest extends TestCase
         $giftCards->method('cartApplications')->willReturn(collect([
             (object) ['gift_card_id' => 5, 'requested_amount' => '6.00', 'giftCard' => (object) ['public_id' => 'gc-5']],
         ]));
+        $giftCards->method('previewCart')->willReturn([
+            'applications' => [['public_id' => 'gc-5', 'amount' => '6.00']],
+            'gift_card_total' => '6.00',
+        ]);
         $giftCards->method('reserve')->willReturnCallback(
             fn (int $t, int $c, string $payable): GiftCardReservationResult => new GiftCardReservationResult(
                 [(object) ['gift_card_id' => 5, 'amount' => $payable]], $payable, '0.00',

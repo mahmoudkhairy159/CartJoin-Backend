@@ -12,7 +12,7 @@ final readonly class SuccessfulRefundData
     public function __construct(
         public int $tenantId,
         public int $orderId,
-        public int $refundId,
+        public ?int $refundId,
         public int $currencyId,
         public array $items,
         public string $refundAmount,

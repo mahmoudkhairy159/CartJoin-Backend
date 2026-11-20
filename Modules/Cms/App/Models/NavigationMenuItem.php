@@ -49,6 +49,22 @@ class NavigationMenuItem extends Model
         return $this->belongsTo(NavigationMenu::class, 'navigation_menu_id');
     }
 
+    public function translations(): HasMany
+    {
+        return $this->hasMany(NavigationMenuItemTranslation::class);
+    }
+
+    public function localizedLabel(): array
+    {
+        $labels = $this->translations->pluck('label', 'locale');
+        $locale = app()->getLocale();
+        if ($labels->has($locale)) {
+            return [$labels->get($locale), $locale];
+        }
+
+        return $labels->has('en') ? [$labels->get('en'), 'en'] : [$this->label, null];
+    }
+
     public function parent(): BelongsTo
     {
         return $this->belongsTo(NavigationMenuItem::class, 'parent_id');

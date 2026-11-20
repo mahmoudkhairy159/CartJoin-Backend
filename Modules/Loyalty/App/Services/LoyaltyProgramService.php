@@ -139,15 +139,22 @@ final class LoyaltyProgramService implements LoyaltyProgramServiceInterface
         return DB::transaction(function () use ($tenantId, $actorId, $versionPublicId): array {
             $version = $this->programs->findVersionByPublicId($tenantId, $versionPublicId, lock: true)
                 ?? throw LoyaltyIneligibleException::for('program_not_found');
+            if ($version->status === LoyaltyProgramVersionStatus::ACTIVE) {
+                return ['public_id' => $version->public_id, 'status' => $version->status->key()];
+            }
+            if ($version->status !== LoyaltyProgramVersionStatus::DRAFT) {
+                throw LoyaltyStateConflictException::for('invalid_state_transition');
+            }
+            $effectiveFrom = now();
             // Retire prior active versions.
             LoyaltyProgramVersion::query()
                 ->where('tenant_id', $tenantId)
                 ->where('loyalty_program_id', $version->loyalty_program_id)
                 ->where('status', LoyaltyProgramVersionStatus::ACTIVE->value)
-                ->update(['status' => LoyaltyProgramVersionStatus::RETIRED->value, 'effective_to' => now()]);
+                ->update(['status' => LoyaltyProgramVersionStatus::RETIRED->value, 'effective_to' => $effectiveFrom]);
             $version->update([
                 'status' => LoyaltyProgramVersionStatus::ACTIVE->value,
-                'effective_from' => $version->effective_from ?? now(),
+                'effective_from' => $effectiveFrom,
                 'approved_by_type' => 'tenant_admin',
                 'approved_by_id' => $actorId,
             ]);

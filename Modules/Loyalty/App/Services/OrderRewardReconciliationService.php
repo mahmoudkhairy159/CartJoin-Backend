@@ -42,7 +42,7 @@ final class OrderRewardReconciliationService implements OrderRewardReconciliatio
         $this->scoped($tenantId, $orderId, function () use ($tenantId, $orderId, $testDelivery): void {
             DB::transaction(function () use ($tenantId, $orderId, $testDelivery): void {
                 $order = $this->repository->lockOrder($tenantId, $orderId);
-                if ($order->isReplacement()) {
+                if ($order->isReplacement() || $order->is_gift_card_purchase) {
                     return;
                 }
                 $work = $this->repository->work($tenantId, $orderId);
@@ -132,8 +132,10 @@ final class OrderRewardReconciliationService implements OrderRewardReconciliatio
                     }
                     $fullyRefunded = $fullyRefunded || (bccomp((string) $order->grand_total, '0.00', 2) > 0
                         && bccomp($refunded, (string) $order->grand_total, 2) >= 0);
-                    $allUnitsRefunded = $order->items->isNotEmpty() && $order->items->every(function ($item) use ($refunds): bool {
-                        return $refunds->flatMap(fn ($r) => $r->items)->where('order_item_id', $item->id)->sum('quantity') >= (int) $item->quantity;
+                    $loyaltyReturned = $facts['loyalty_returned_units'] ?? [];
+                    $allUnitsRefunded = $order->items->isNotEmpty() && $order->items->every(function ($item) use ($refunds, $loyaltyReturned): bool {
+                        return $refunds->flatMap(fn ($r) => $r->items)->where('order_item_id', $item->id)->sum('quantity')
+                            + ($loyaltyReturned[$item->id] ?? 0) >= (int) $item->quantity;
                     });
                     $fullyRefunded = $fullyRefunded || $allUnitsRefunded;
                     $financiallyReady = in_array($order->payment_status, [PaymentStatus::PAID, PaymentStatus::PARTIAL_REFUND], true)
@@ -143,7 +145,7 @@ final class OrderRewardReconciliationService implements OrderRewardReconciliatio
                             && ! $order->user->is_guest && ! $order->user->blocked && $order->user->is_active && $order->user->deleted_by_user_at === null
                             && ! in_array($order->status, [OrderStatus::CANCELLED, OrderStatus::REFUNDED], true)) {
                             try {
-                                $this->earning->awardDeliveredItems($this->earningData($order));
+                                $this->earning->awardDeliveredItems($this->earningData($order, $facts['qualified_at'] ?? null));
                             } catch (LoyaltyIneligibleException) {
                                 // A successful no-program decision is retained; later configuration must not retroactively award it.
                             }
@@ -163,13 +165,19 @@ final class OrderRewardReconciliationService implements OrderRewardReconciliatio
                         $this->refunds->applySuccessfulRefund(new SuccessfulRefundData($tenantId, $orderId,
                             (int) $refund->id, (int) $order->currency_id, $items, (string) $refund->amount, 'refund:'.$refund->id, $fullyRefunded, restoreOnly: true));
                     }
-                    if ($refunds->isNotEmpty()) {
-                        $cumulative = $this->cumulativeRefunds($order, $refunds, $fullyRefunded);
+                    if ($order->status === OrderStatus::CANCELLED) {
+                        $items = $order->items->map(fn ($item) => new RefundItemData(null, (int) $item->id,
+                            (int) $item->quantity, (int) $item->quantity, '0.00'))->all();
+                        $this->refunds->applySuccessfulRefund(new SuccessfulRefundData($tenantId, $orderId,
+                            null, (int) $order->currency_id, $items, '0.00', 'cancelled-order:'.$orderId, restoreOnly: true));
+                    }
+                    if ($refunds->isNotEmpty() || $loyaltyReturned !== []) {
+                        $cumulative = $this->cumulativeRefunds($order, $refunds, $fullyRefunded, $loyaltyReturned);
                         $netItems = $order->items->map(fn ($i) => new RefundItemData(null, (int) $i->id,
                             (int) $cumulative[$i->id]['refunded_quantity'], (int) $i->quantity,
                             Money::fromMinor((int) $cumulative[$i->id]['amount_minor'])))->all();
                         $this->refunds->applySuccessfulRefund(new SuccessfulRefundData($tenantId, $orderId,
-                            (int) $refunds->last()->id, (int) $order->currency_id, $netItems, $refunded,
+                            $refunds->isEmpty() ? null : (int) $refunds->last()->id, (int) $order->currency_id, $netItems, $refunded,
                             'refund-net:order:'.$orderId.':'.$facts['hash'], $fullyRefunded, cumulativeItems: $cumulative));
                     }
                     $work->update(['processed_hash' => $facts['hash'], 'completed_at' => now(), 'last_error_class' => null]);
@@ -189,7 +197,7 @@ final class OrderRewardReconciliationService implements OrderRewardReconciliatio
         });
     }
 
-    private function earningData(Order $order): DeliveredOrderData
+    private function earningData(Order $order, ?string $qualifiedAt): DeliveredOrderData
     {
         $basis = $this->paidBasis->forOrder((int) $order->tenant_id, (int) $order->id);
         $basisItems = collect($basis->items)->keyBy('orderItemId');
@@ -207,21 +215,25 @@ final class OrderRewardReconciliationService implements OrderRewardReconciliatio
             }
             $canonical = $basis->hasExactPaidAmounts();
 
+            $catalog = $item->loyalty_catalog_snapshot;
+            $categoryIds = $catalog === null ? ($item->product?->categories?->modelKeys() ?? []) : ($catalog['category_ids'] ?? []);
+            $brandId = $catalog === null ? $item->product?->brand_id : ($catalog['brand_id'] ?? null);
+
             return new DeliveredOrderItemData((int) $item->id,
-                $item->product_id === null ? null : (int) $item->product_id, $item->product?->categories?->first()?->id,
-                $item->product?->brand_id, $item->vendor_id === null ? null : (int) $item->vendor_id, (int) $item->quantity,
+                $item->product_id === null ? null : (int) $item->product_id, null, $brandId === null ? null : (int) $brandId, $item->vendor_id === null ? null : (int) $item->vendor_id, (int) $item->quantity,
                 (string) $item->unit_price, $canonical ? $line->lineGross : (string) $item->line_total,
                 $line->taxAmount, $line->lineDiscount,
                 $canonical ? $line->loyaltyDiscount : Money::fromMinor((int) ($allocated->get((int) $item->id)['value_minor'] ?? 0)),
                 paidLineTotal: $canonical ? $line->paidGross : Money::fromMinor((int) ($paidLines->get((int) $item->id)['value_minor'] ?? 0)),
-                orderDiscountAmount: $canonical ? $line->couponDiscount : Money::fromMinor((int) ($couponLines->get((int) $item->id)['value_minor'] ?? 0)));
+                orderDiscountAmount: $canonical ? $line->couponDiscount : Money::fromMinor((int) ($couponLines->get((int) $item->id)['value_minor'] ?? 0)),
+                categoryIds: array_map('intval', $categoryIds));
         })->all();
 
         return new DeliveredOrderData((int) $order->tenant_id, (int) $order->id, (int) $order->user_id,
-            (int) $order->currency_id, $items, sourceEventKey: 'order-delivered:'.$order->id);
+            (int) $order->currency_id, $items, sourceEventKey: 'order-delivered:'.$order->id, qualifiedAt: $qualifiedAt);
     }
 
-    private function cumulativeRefunds(Order $order, Collection $refunds, bool $full): array
+    private function cumulativeRefunds(Order $order, Collection $refunds, bool $full, array $loyaltyReturned): array
     {
         $redemptions = collect($this->allocations->forOrder((int) $order->tenant_id, (int) $order->id))->keyBy('order_item_id');
         $summary = [];
@@ -233,7 +245,7 @@ final class OrderRewardReconciliationService implements OrderRewardReconciliatio
             }
             // Refund owns allocation of quantities across payment rails. Its actual
             // persisted leg quantities partition returned units; each monetary leg is net amount plus tax.
-            $quantity = (int) $lines->sum('quantity');
+            $quantity = (int) $lines->sum('quantity') + ($loyaltyReturned[$item->id] ?? 0);
             if ($quantity > (int) $item->quantity) {
                 throw new \DomainException('Settled refund units exceed purchased units.');
             }

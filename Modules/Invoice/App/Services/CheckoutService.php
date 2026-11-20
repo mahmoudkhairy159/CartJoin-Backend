@@ -202,7 +202,7 @@ class CheckoutService extends BaseService implements CheckoutServiceInterface
             // Step 2: Validate addresses
             $this->validateAddresses($checkoutData);
             $prices = $this->validatedPrices($cart);
-            $cartItems = $cart->items;
+            $cartItems = $cart->items->loadMissing('variant.product.categories');
             $shipping = $this->selectedShippingOption($this->shippingOptions($cart, $checkoutData), $checkoutData);
             $quote = $this->quotes->quote($cart, $prices, (string) $shipping['cost']);
             $quotePayload = $draft ? $this->draftQuote($draft, $quote, $checkoutData, $shipping) : $quote->toArray();
@@ -294,7 +294,11 @@ class CheckoutService extends BaseService implements CheckoutServiceInterface
             // Step 6 (cont.): freeze the cart-level Wallet / GiftCard /
             // Loyalty authorisations into per-order legs across ALL orders.
             if (! $draft) {
-                $this->attachTenders($tenantId, $userId, $cart, $orders, array_values($groupAllocations), $idempotencyKey, $quote->revision, $this->quotes->quote($cart, $prices)->revision, (int) $shipping['id']);
+                $unfundedGiftCard = $this->attachTenders(
+                    $tenantId, $userId, $cart, $orders, array_values($groupAllocations), $idempotencyKey,
+                    $quote->revision, $this->quotes->quote($cart, $prices)->revision, (int) $shipping['id'],
+                );
+                $this->assertExternalPaymentWasReviewed($orders, $checkoutData, $quotePayload, $unfundedGiftCard);
             }
 
             $invoiceService = $this->container->make(InvoiceServiceInterface::class);
@@ -558,7 +562,7 @@ class CheckoutService extends BaseService implements CheckoutServiceInterface
             }
 
             $result[$key] = $totals;
-            $preLoyaltyGrands[$key] = $totals['grand_total'];
+            $preLoyaltyGrands[$key] = $this->clampNegative(bcsub($totals['grand_total'], $totals['shipping_total'], 2));
         }
 
         foreach ($this->allocateProportionally($preLoyaltyGrands, $loyaltyAdjustment, $preLoyaltyGrands) as $key => $loyalty) {
@@ -652,7 +656,7 @@ class CheckoutService extends BaseService implements CheckoutServiceInterface
 
         try {
             $value = $this->container->make(LoyaltyCheckoutInterface::class)
-                ->activeAdjustmentForCart($tenantId, $cartId);
+                ->activeAdjustmentForCart($tenantId, $cartId, $this->clampNegative(bcsub($totals['grand_total'], $totals['shipping_total'] ?? '0.00', 2)));
         } catch (BindingResolutionException) {
             return '0.00';
         }
@@ -820,6 +824,10 @@ class CheckoutService extends BaseService implements CheckoutServiceInterface
                 'checkout_line_discount' => $line['line_discount_total'],
                 'checkout_tax_total' => $line['tax_total'],
                 'price_list_snapshot' => $priceList,
+                'loyalty_catalog_snapshot' => [
+                    'brand_id' => $item->variant?->product?->brand_id,
+                    'category_ids' => $item->variant?->product?->categories?->modelKeys() ?? [],
+                ],
                 'coupon_discount' => $line['coupon_discount'],
                 'tenant_coupon_funding' => $lineVendorId === null ? '0.00' : $line['coupon_discount'],
                 'tenant_price_list_funding' => $agreement === null ? null
@@ -897,11 +905,33 @@ class CheckoutService extends BaseService implements CheckoutServiceInterface
      * @param  list<Order>  $orders  In the same order as `$groupAllocations`.
      * @param  list<array{grand_total: string, loyalty_adjustment: string}>  $groupAllocations
      */
-    protected function attachTenders(int $tenantId, int $userId, Cart $cart, array $orders, array $groupAllocations, string $idempotencyKey, ?string $quoteRevision = null, ?string $baseQuoteRevision = null, ?int $shippingMethodId = null): void
+    protected function attachTenders(int $tenantId, int $userId, Cart $cart, array $orders, array $groupAllocations, string $idempotencyKey, ?string $quoteRevision = null, ?string $baseQuoteRevision = null, ?int $shippingMethodId = null): string
     {
-        $this->attachGiftCardTenders($tenantId, $cart, $orders, $idempotencyKey);
+        $unfundedGiftCard = $this->attachGiftCardTenders($tenantId, $userId, $cart, $orders, $idempotencyKey);
         $this->attachLoyaltyTenders($tenantId, $cart, $orders, $groupAllocations);
         $this->attachWalletTenders($tenantId, $userId, $cart, $orders, $idempotencyKey, $quoteRevision, $baseQuoteRevision, $shippingMethodId);
+
+        return $unfundedGiftCard;
+    }
+
+    /** Refuse a larger external charge while placement and holds are still reversible. */
+    private function assertExternalPaymentWasReviewed(array $orders, array $checkoutData, array $quote, string $unfundedGiftCard): void
+    {
+        $due = array_reduce($orders, static fn (string $sum, Order $order): string => bcadd($sum, (string) $order->external_payment_due, 2), '0.00');
+        $reviewed = $checkoutData['quoted_external_payment_due'] ?? null;
+        $increased = $reviewed === null
+            ? bccomp($unfundedGiftCard, '0.00', 2) > 0
+            : bccomp($due, (string) $reviewed, 2) > 0;
+        if (! $increased) {
+            return;
+        }
+
+        $message = __('invoice::app.checkout.quote-changed');
+        throw new CheckoutValidationException(
+            ['external_payment_due' => $message],
+            $message,
+            quote: [...$quote, 'external_payment_due' => $due],
+        );
     }
 
     /**
@@ -918,42 +948,46 @@ class CheckoutService extends BaseService implements CheckoutServiceInterface
      *
      * @param  list<Order>  $orders
      */
-    protected function attachGiftCardTenders(int $tenantId, Cart $cart, array $orders, string $idempotencyKey): void
+    protected function attachGiftCardTenders(int $tenantId, int $userId, Cart $cart, array $orders, string $idempotencyKey): string
     {
         try {
             $giftCards = $this->container->make(GiftCardCheckoutInterface::class);
         } catch (BindingResolutionException) {
-            return; // GiftCard module is optional
+            return '0.00'; // GiftCard module is optional
         }
 
         $applications = $giftCards->cartApplications($tenantId, (int) $cart->id);
         if ($applications->isEmpty()) {
-            return;
-        }
-
-        // Remaining requested amount per card, keyed by public id; card
-        // order is the buyer's application order and stays stable.
-        $remaining = [];
-        $publicIdByCardId = [];
-        foreach ($applications as $application) {
-            $publicId = (string) $application->giftCard->public_id;
-            $remaining[$publicId] = (string) $application->requested_amount;
-            $publicIdByCardId[(int) $application->gift_card_id] = $publicId;
+            return '0.00';
         }
 
         $payables = array_map(static fn (Order $order): string => (string) $order->payable_total, $orders);
-        $requestedTotal = array_reduce($remaining, static fn (string $c, string $v): string => bcadd($c, $v, 2), '0.00');
-        $payableTotal = array_reduce($payables, static fn (string $c, string $v): string => bcadd($c, $v, 2), '0.00');
-        $capacity = bccomp($requestedTotal, $payableTotal, 2) < 0 ? $requestedTotal : $payableTotal;
+        $payableTotal = array_reduce($payables, static fn (string $sum, string $value): string => bcadd($sum, $value, 2), '0.00');
+        $preview = $giftCards->previewCart($tenantId, $userId, (int) $cart->id, (int) $cart->currency_id, $payableTotal);
+
+        $requestedTotal = '0.00';
+        $publicIdByCardId = [];
+        foreach ($applications as $application) {
+            $requestedTotal = bcadd($requestedTotal, (string) $application->requested_amount, 2);
+            if ($application->giftCard !== null) {
+                $publicIdByCardId[(int) $application->gift_card_id] = (string) $application->giftCard->public_id;
+            }
+        }
+        $expected = bccomp($requestedTotal, $payableTotal, 2) < 0 ? $requestedTotal : $payableTotal;
+        $capacity = $preview['gift_card_total'];
 
         if (bccomp($capacity, '0.00', 2) <= 0) {
-            return;
+            return $expected;
         }
 
+        // Use the same pricing and card order as the buyer's quote. Invalid
+        // or unusable applications contribute zero and stay removable in Cart.
+        $remaining = array_column($preview['applications'], 'amount', 'public_id');
         $shares = count($orders) === 1
-            ? [$payables[0]]
+            ? [$capacity]
             : $this->allocateProportionally($payables, $capacity, $payables);
 
+        $reservedTotal = '0.00';
         foreach ($orders as $index => $order) {
             $share = $shares[$index];
             if (bccomp($share, '0.00', 2) <= 0) {
@@ -975,9 +1009,10 @@ class CheckoutService extends BaseService implements CheckoutServiceInterface
                 (int) $order->currency_id,
                 $share,
                 $legApplications,
-                'order:'.$order->id.':'.$idempotencyKey,
+                'order:'.$order->id.':'.hash('sha256', $idempotencyKey),
                 (int) $cart->id,
                 (int) $order->id,
+                $userId,
             );
 
             foreach ($result->reservations as $reservation) {
@@ -988,11 +1023,14 @@ class CheckoutService extends BaseService implements CheckoutServiceInterface
             }
 
             $reserved = bcadd((string) $result->reservedTotal, '0', 2);
+            $reservedTotal = bcadd($reservedTotal, $reserved, 2);
             $order->forceFill([
                 'gift_card_total' => $reserved,
                 'external_payment_due' => $this->clampNegative(bcsub((string) $order->payable_total, $reserved, 2)),
             ])->save();
         }
+
+        return $this->clampNegative(bcsub($expected, $reservedTotal, 2));
     }
 
     /**
@@ -1007,7 +1045,8 @@ class CheckoutService extends BaseService implements CheckoutServiceInterface
     protected function attachLoyaltyTenders(int $tenantId, Cart $cart, array $orders, array $groupAllocations): void
     {
         if (count($orders) === 1) {
-            $this->attachLoyaltyReservation($tenantId, (int) $cart->id, (int) $orders[0]->id);
+            $this->attachLoyaltyReservation($tenantId, (int) $cart->id, (int) $orders[0]->id,
+                (string) ($groupAllocations[0]['loyalty_adjustment'] ?? $orders[0]->loyalty_discount_total ?? '0.00'));
 
             return;
         }
@@ -1144,7 +1183,7 @@ class CheckoutService extends BaseService implements CheckoutServiceInterface
      * A bound Loyalty module is authoritative: domain failures abort checkout
      * instead of leaving an order whose reserved value can never be consumed.
      */
-    protected function attachLoyaltyReservation(int $tenantId, int $cartId, int $orderId): void
+    protected function attachLoyaltyReservation(int $tenantId, int $cartId, int $orderId, string $expectedValue): void
     {
         if (! interface_exists(LoyaltyCheckoutInterface::class)) {
             return;
@@ -1152,7 +1191,7 @@ class CheckoutService extends BaseService implements CheckoutServiceInterface
 
         try {
             $this->container->make(LoyaltyCheckoutInterface::class)
-                ->attachOrder($tenantId, $cartId, $orderId);
+                ->attachOrder($tenantId, $cartId, $orderId, $expectedValue);
         } catch (BindingResolutionException) {
             // Loyalty module is disabled; checkout remains available.
         }

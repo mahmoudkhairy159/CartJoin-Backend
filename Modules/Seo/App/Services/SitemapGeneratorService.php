@@ -8,8 +8,8 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Storage;
 use Modules\Brand\App\Models\Brand;
 use Modules\Category\App\Models\Category;
-use Modules\Cms\App\Enums\CmsPageStatus;
 use Modules\Cms\App\Models\CmsPage;
+use Modules\Cms\App\Support\CmsPageSlug;
 use Modules\Product\App\Models\Product;
 use Modules\Seo\App\Contracts\SitemapGeneratorServiceInterface;
 use Modules\Seo\App\Enums\SeoEntityType;
@@ -184,15 +184,27 @@ class SitemapGeneratorService implements SitemapGeneratorServiceInterface
         $noindex = $this->noindexIds($tenantId, SeoEntityType::PAGE);
 
         $pages = CmsPage::where('tenant_id', $tenantId)
-            ->where('status', CmsPageStatus::PUBLISHED->value)
+            ->published()
             ->when($noindex !== [], fn ($q) => $q->whereNotIn('id', $noindex))
-            ->select(['id', 'slug', 'updated_at'])
+            ->select(['id', 'slug', 'updated_at', 'live_updated_at'])
+            ->with('translations')
             ->get();
 
-        return $pages->map(fn ($p) => [
-            'loc' => rtrim($baseUrl, '/').'/page/'.rawurlencode((string) $p->slug),
-            'lastmod' => $p->updated_at?->toAtomString(),
-        ])->all();
+        $base = rtrim($baseUrl, '/');
+
+        return $pages->flatMap(function (CmsPage $page) use ($base): array {
+            $paths = CmsPageSlug::localizedPaths($page->translatedFields());
+            if ($paths === [] && CmsPageSlug::valid($page->slug)) {
+                $paths = ['en' => CmsPageSlug::path($page->slug)];
+            }
+            $alternates = array_map(fn (string $path): string => $base.$path, $paths);
+
+            return array_values(array_map(fn (string $location): array => [
+                'loc' => $location,
+                'lastmod' => ($page->live_updated_at ?? $page->updated_at)?->toAtomString(),
+                'alternates' => $alternates,
+            ], $alternates));
+        })->all();
     }
 
     /**
@@ -229,11 +241,16 @@ class SitemapGeneratorService implements SitemapGeneratorServiceInterface
             $lastmod = $entry['lastmod']
                 ? '<lastmod>'.htmlspecialchars($entry['lastmod'], ENT_XML1).'</lastmod>'
                 : '';
-            $urls .= "  <url>\n    <loc>{$loc}</loc>\n{$lastmod}  </url>\n";
+            $alternates = '';
+            foreach ($entry['alternates'] ?? [] as $language => $alternate) {
+                $href = htmlspecialchars($alternate, ENT_XML1 | ENT_QUOTES);
+                $alternates .= "    <xhtml:link rel=\"alternate\" hreflang=\"{$language}\" href=\"{$href}\"/>\n";
+            }
+            $urls .= "  <url>\n    <loc>{$loc}</loc>\n{$lastmod}{$alternates}  </url>\n";
         }
 
         return '<?xml version="1.0" encoding="UTF-8"?>'."\n"
-            .'<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'."\n"
+            .'<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">'."\n"
             .$urls
             .'</urlset>'."\n";
     }

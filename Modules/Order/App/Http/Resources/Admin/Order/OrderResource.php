@@ -54,6 +54,7 @@ class OrderResource extends JsonResource
             'grand_total' => $this->grand_total,
             'payable_total' => $this->payable_total,
             'gift_card_total' => $this->gift_card_total,
+            'is_gift_card_purchase' => (bool) $this->is_gift_card_purchase,
             'wallet_total' => $this->wallet_total,
             'external_payment_due' => $this->external_payment_due,
             'refunded_total' => $this->refunded_total,

@@ -10,13 +10,15 @@ namespace Modules\Cms\App\Enums;
  * Backed by int (tinyInteger) for optimal storage and index performance,
  * matching the project convention.
  *
- * Values: 1 = html, 2 = text, 3 = markdown.
+ * Values: 1 = html, 2 = text, 3 = markdown, 4 = image CTA, 5 = product list.
  */
 enum ContentBlockType: int
 {
     case HTML = 1;
     case TEXT = 2;
     case MARKDOWN = 3;
+    case IMAGE_CTA = 4;
+    case PRODUCT_LIST = 5;
 
     public function label(): string
     {
@@ -24,6 +26,8 @@ enum ContentBlockType: int
             self::HTML => __('cms::app.content-blocks.types.html'),
             self::TEXT => __('cms::app.content-blocks.types.text'),
             self::MARKDOWN => __('cms::app.content-blocks.types.markdown'),
+            self::IMAGE_CTA => __('cms::app.content-blocks.types.image-cta'),
+            self::PRODUCT_LIST => __('cms::app.content-blocks.types.product-list'),
         };
     }
 

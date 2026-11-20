@@ -32,10 +32,8 @@ enum CmsPageStatus: int
      * Statuses this one may transition to.
      *
      * Per `specs/043-cms/data-model.md`: draft → published → archived.
-     * `archived → draft` is additionally allowed as a restore path so that
-     * content force-archived by platform moderation (REQ-043-005) is not
-     * permanently unrecoverable — the tenant revises the draft and republishes
-     * rather than losing the record.
+     * `archived → draft` restores retained content for revision. A platform
+     * moderation hold must first be released by a platform administrator.
      *
      * @return array<int, self>
      */

@@ -8,6 +8,7 @@ use App\Contracts\Tenancy\TenantContextInterface;
 use Illuminate\Contracts\Validation\Validator;
 use Illuminate\Validation\Rule;
 use Modules\BaseModule\App\Http\Requests\BaseFormRequest;
+use Modules\Cms\App\Support\CmsPageSlug;
 use Modules\Cms\App\Traits\ValidatesCmsPageSlugs;
 
 class UpdateCmsPageRequest extends BaseFormRequest
@@ -28,18 +29,22 @@ class UpdateCmsPageRequest extends BaseFormRequest
                 'required',
                 'string',
                 'max:255',
-                'regex:/^[a-z0-9]+(?:-[a-z0-9]+)*$/',
+                CmsPageSlug::RULE,
                 Rule::unique('cms_pages', 'slug')
                     ->where('tenant_id', $this->resolvedTenantId())
                     ->ignore($this->route('id')),
             ],
-            'sort_order' => ['nullable', 'integer', 'min:0'],
+            'sort_order' => ['sometimes', 'required', 'integer', 'min:0'],
+            'revision' => ['sometimes', 'required', 'integer', 'min:0'],
+            'blocks' => ['sometimes', 'array', 'max:40'],
+            'blocks.*.block_id' => ['required', 'integer', 'min:1'],
+            'blocks.*.sort_order' => ['required', 'integer', 'min:0'],
         ];
 
         foreach (core()->getSupportedLanguagesKeys() as $locale) {
             $rules[$locale.'.title'] = ['sometimes', 'required', 'string', 'max:255'];
-            $rules[$locale.'.slug'] = ['sometimes', 'required', 'string', 'max:255'];
-            $rules[$locale.'.content'] = ['nullable', 'string'];
+            $rules[$locale.'.slug'] = ['sometimes', 'required', 'string', 'max:255', CmsPageSlug::RULE];
+            $rules[$locale.'.content'] = ['nullable', 'string', 'max:150000'];
             $rules[$locale.'.meta_title'] = ['nullable', 'string', 'max:255'];
             $rules[$locale.'.meta_description'] = ['nullable', 'string', 'max:1000'];
         }

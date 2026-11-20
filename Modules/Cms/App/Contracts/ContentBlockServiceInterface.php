@@ -21,6 +21,8 @@ interface ContentBlockServiceInterface extends BaseServiceInterface
      */
     public function getActiveForTenant(int $tenantId): Collection;
 
+    public function activePayloads(int $tenantId, int $limit = 100): array;
+
     /**
      * Invalidate a tenant's cached blocks — one key, or all of them.
      */
@@ -30,4 +32,24 @@ interface ContentBlockServiceInterface extends BaseServiceInterface
      * Toggle the is_active flag of a content block.
      */
     public function toggleIsActive(int $id): bool;
+
+    public function publish(int $id, int $expectedRevision): void;
+
+    public function revisions(int $id): array;
+
+    public function restoreRevision(int $id, int $revisionId, int $expectedRevision): void;
+
+    public function validatePlacements(int $tenantId, array $placements): void;
+
+    public function snapshotPlacements(int $tenantId, array $placements, bool $preview = false): array;
+
+    public function resolvePlacements(int $tenantId, array $placements, bool $preview = false): array;
+
+    public function journalPlacements(int $tenantId): array;
+
+    public function setJournalPlacements(int $tenantId, array $placements): void;
+
+    public function moderate(int $id, ?string $reason = null): void;
+
+    public function release(int $id, ?string $reason = null): void;
 }

@@ -64,6 +64,7 @@ class RefundResource extends JsonResource
             'amount' => (string) $this->amount,
             'shipping_amount' => (string) ($this->shipping_amount ?? '0.00'),
             'funding_rail' => $this->funding_rail?->value,
+            'gift_card_destinations' => $this->whenLoaded('giftCardAllocations', fn () => $this->giftCardDestinations()),
             'currency_id' => $this->currency_id,
             'status' => $this->status?->value,
             'status_label' => $this->status?->label(),

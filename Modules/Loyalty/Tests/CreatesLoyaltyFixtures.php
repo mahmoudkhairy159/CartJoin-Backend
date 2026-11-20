@@ -72,7 +72,7 @@ trait CreatesLoyaltyFixtures
             'first_order_bonus_points' => 0,
             'negative_floor' => 0,
             'adjustment_threshold_points' => 100,
-            'maker_checker_required' => 1,
+            'maker_checker_required' => 0,
             'tenant_timezone' => 'UTC',
             'fund_discount' => 1,
             'fund_tax' => 0,

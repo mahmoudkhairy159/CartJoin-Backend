@@ -37,7 +37,10 @@ final class LoyaltyEligibilityService
     ): RedemptionPreviewResult {
         $account = $this->resolveAccount($tenantId, $userId, $currencyId);
         $version = $this->resolveActiveVersion($tenantId, $account->loyalty_program_id);
-        $available = $account->availablePoints();
+        $lots = $this->ledger->fifoAvailableLots($tenantId, (int) $account->id);
+        $available = min($account->availablePoints(), (int) $lots->sum(
+            fn ($lot) => max(0, $lot->remaining_points - $lot->reserved_points)
+        ));
 
         $minimum = max($version->minimum_redemption_points, 1);
         $increment = max($version->redemption_increment, 1);
@@ -61,6 +64,9 @@ final class LoyaltyEligibilityService
             throw new LoyaltyIneligibleException(trans('loyalty::app.insufficient_points'));
         }
         $cappedValue = $this->pointsToValue($version, $applicablePoints);
+        if (bccomp($cappedValue, '0.00', 2) <= 0) {
+            throw LoyaltyIneligibleException::for('insufficient_points');
+        }
         $checksum = $this->checksum($version, $account);
 
         return new RedemptionPreviewResult(
@@ -133,7 +139,7 @@ final class LoyaltyEligibilityService
         return (int) bcdiv($scaled, (string) max($version->value_numerator, 1), 0);
     }
 
-    private function applyCaps(LoyaltyProgramVersion $version, string $value, string $cartTotal, ?string &$reason): string
+    public function applyCaps(LoyaltyProgramVersion $version, string $value, string $cartTotal, ?string &$reason): string
     {
         $reason = null;
         $capped = $value;

@@ -6,6 +6,8 @@ namespace Modules\Cms\App\Repositories;
 
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
 use Modules\Cms\App\Models\ContentBlock;
+use Modules\Cms\App\Models\ContentBlockPlacement;
+use Modules\Cms\App\Models\ContentBlockRevision;
 
 class ContentBlockRepository extends CustomBaseRepository
 {
@@ -32,6 +34,7 @@ class ContentBlockRepository extends CustomBaseRepository
             ->where('tenant_id', $tenantId)
             ->where('key', $key)
             ->where('is_active', 1)
+            ->whereNull('moderation_held_at')
             ->with($with)
             ->first();
     }
@@ -46,9 +49,44 @@ class ContentBlockRepository extends CustomBaseRepository
             ->newQuery()
             ->where('tenant_id', $tenantId)
             ->where('is_active', 1)
+            ->whereNull('moderation_held_at')
             ->orderBy('key')
             ->with($with)
+            ->limit(100)
             ->get();
+    }
+
+    public function lockOne(int $id): ContentBlock
+    {
+        return $this->applyTenantPredicate($this->model->newQuery())->whereKey($id)->lockForUpdate()->firstOrFail();
+    }
+
+    public function blocksForPlacements(int $tenantId, array $ids, bool $preview, bool $lock = false)
+    {
+        return $this->model->withoutActiveScope()
+            ->where('tenant_id', $tenantId)
+            ->whereKey($ids)
+            ->when(! $preview, fn ($query) => $query->where('is_active', 1)->whereNull('moderation_held_at'))
+            ->with(['translations', 'publishedRevision'])
+            ->orderBy('id')
+            ->when($lock, fn ($query) => $query->lockForUpdate())
+            ->get()->keyBy('id');
+    }
+
+    public function revisionsForBlock(ContentBlock $block)
+    {
+        return ContentBlockRevision::query()
+            ->where('tenant_id', $block->tenant_id)
+            ->where('content_block_id', $block->id);
+    }
+
+    public function journalPlacements(int $tenantId)
+    {
+        return ContentBlockPlacement::query()
+            ->where('tenant_id', $tenantId)
+            ->where('location', 'journal')
+            ->orderBy('sort_order')
+            ->orderBy('id');
     }
 
     /**

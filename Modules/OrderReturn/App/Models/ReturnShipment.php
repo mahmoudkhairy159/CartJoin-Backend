@@ -24,6 +24,9 @@ class ReturnShipment extends Model
         'tracking_url',
         'shipped_at',
         'received_at',
+        'missing_at',
+        'missing_by_id',
+        'missing_reason',
         'attachment_key',
         'attachment_fingerprint',
     ];
@@ -31,6 +34,7 @@ class ReturnShipment extends Model
     protected $casts = [
         'shipped_at' => 'datetime',
         'received_at' => 'datetime',
+        'missing_at' => 'datetime',
     ];
 
     public function modelFilter(): string

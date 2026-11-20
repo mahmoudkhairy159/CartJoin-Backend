@@ -14,6 +14,7 @@ use Modules\Cms\App\Contracts\NavigationMenuServiceInterface;
 use Modules\Cms\App\resources\User\CmsPage\CmsPageResource;
 use Modules\Cms\App\resources\User\ContentBlock\ContentBlockResource;
 use Modules\Cms\App\resources\User\NavigationMenu\NavigationMenuResource;
+use Modules\Cms\App\Support\CmsPageSlug;
 use Modules\Cms\App\Support\StorefrontTenantResolver;
 
 /**
@@ -73,6 +74,28 @@ class CmsController extends Controller
         );
     }
 
+    public function pageRedirect(Request $request, string $slug): JsonResponse
+    {
+        return $this->withTenant($request, 'cms::app.cms-pages.not-found', function (int $tenantId) use ($slug): JsonResponse {
+            $redirect = $this->cmsPageService->resolveRedirect($tenantId, $slug);
+
+            return $redirect === null ? $this->notFound('cms::app.cms-pages.not-found') : $this->successResponse($redirect);
+        });
+    }
+
+    public function pagePreview(Request $request, string $token): JsonResponse
+    {
+        $response = $this->withTenant($request, 'cms::app.cms-pages.not-found', function (int $tenantId) use ($token): JsonResponse {
+            $page = $this->cmsPageService->resolvePreview($tenantId, $token);
+
+            return $page === null ? $this->notFound('cms::app.cms-pages.not-found')
+                : $this->successResponse(new CmsPageResource($page, preview: true));
+        });
+
+        return $response->header('Cache-Control', 'private, no-store')
+            ->header('X-Robots-Tag', 'noindex, nofollow')->header('Referrer-Policy', 'no-referrer');
+    }
+
     /**
      * GET /api/user/v1/cms/content-blocks — every active block of the tenant,
      * so a storefront can hydrate its chrome in a single request.
@@ -80,10 +103,19 @@ class CmsController extends Controller
     public function contentBlocks(Request $request): JsonResponse
     {
         return $this->withTenant($request, 'cms::app.content-blocks.not-found',
-            fn (int $id) => $this->successResponse(
-                ContentBlockResource::collection($this->contentBlockService->getActiveForTenant($id)),
-            ),
-        );
+            function (int $tenantId) use ($request): JsonResponse {
+                if ($request->query('placement') !== null) {
+                    if ($request->query('placement') !== 'journal') {
+                        return $this->notFound('cms::app.content-blocks.not-found');
+                    }
+                    $placements = $this->contentBlockService->journalPlacements($tenantId);
+
+                    return $this->successResponse($this->contentBlockService->resolvePlacements($tenantId, $placements));
+                }
+
+                return $this->successResponse($this->contentBlockService->activePayloads($tenantId));
+            },
+        )->header('Cache-Control', 'private, no-store');
     }
 
     /**
@@ -102,7 +134,7 @@ class CmsController extends Controller
 
                 return $this->successResponse(new ContentBlockResource($block));
             },
-        );
+        )->header('Cache-Control', 'private, no-store');
     }
 
     /**
@@ -121,6 +153,42 @@ class CmsController extends Controller
 
                 return $this->successResponse(new NavigationMenuResource($menu));
             },
+        )->header('Cache-Control', 'private, no-store');
+    }
+
+    public function navigationMenus(Request $request): JsonResponse
+    {
+        return $this->withTenant($request, 'cms::app.navigation-menus.not-found', function (int $tenantId): JsonResponse {
+            $menus = [];
+            foreach (['header', 'footer', 'mobile'] as $location) {
+                $menu = $this->navigationMenuService->findActiveByLocation($tenantId, $location);
+                $menus[$location] = $menu !== null ? new NavigationMenuResource($menu) : null;
+            }
+
+            $menus['policies'] = [
+                'terms' => $this->publishedPolicyPath($tenantId, 'terms'),
+                'privacy' => $this->publishedPolicyPath($tenantId, 'privacy'),
+            ];
+
+            return $this->successResponse($menus);
+        })->header('Cache-Control', 'private, no-store');
+    }
+
+    private function publishedPolicyPath(int $tenantId, string $slug): ?string
+    {
+        $page = $this->cmsPageService->findPublishedBySlug($tenantId, $slug);
+        if ($page === null) {
+            $redirect = $this->cmsPageService->resolveRedirect($tenantId, $slug);
+            $path = $redirect['to'] ?? null;
+            if (! is_string($path) || preg_match('~^/page/([^/?#]+)(?:\\?lang=(?:ar|en))?$~D', $path, $match) !== 1) {
+                return null;
+            }
+            $page = $this->cmsPageService->findPublishedBySlug($tenantId, rawurldecode($match[1]));
+        }
+
+        return $page === null ? null : (
+            CmsPageSlug::localizedPaths($page->translatedFields())[app()->getLocale()]
+            ?? CmsPageSlug::path($page->slug, app()->getLocale())
         );
     }
 

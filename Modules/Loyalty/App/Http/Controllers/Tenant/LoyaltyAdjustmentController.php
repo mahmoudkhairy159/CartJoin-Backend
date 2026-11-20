@@ -43,14 +43,14 @@ final class LoyaltyAdjustmentController extends Controller
     public function approve(DecideAdjustmentRequest $request, string $adjustment): JsonResponse
     {
         return $this->successResponse(
-            $this->service->approve($this->tenantId($request), (int) Auth::id(), $adjustment, (string) $request->validated('decision_note'))
+            $this->service->approve($this->tenantId($request), (int) Auth::id(), $adjustment, (string) $request->validated('decision_note'), stepUpVerified: true)
         );
     }
 
     public function reject(DecideAdjustmentRequest $request, string $adjustment): JsonResponse
     {
         return $this->successResponse(
-            $this->service->reject($this->tenantId($request), (int) Auth::id(), $adjustment, (string) $request->validated('decision_note'))
+            $this->service->reject($this->tenantId($request), (int) Auth::id(), $adjustment, (string) $request->validated('decision_note'), stepUpVerified: true)
         );
     }
 

@@ -205,6 +205,36 @@ class ReturnStatusTransitionTest extends TestCase
         $this->assertTrue($this->returns->checkEligibility($return->order, [], $this->tenantId)['eligible']);
     }
 
+    public function test_reviewed_missing_parcel_allows_finalizing_only_units_physically_received(): void
+    {
+        $actor = $this->makeTenantAdmin();
+        $return = $this->returns->approve($this->makePendingReturn(2), $actor);
+        $received = $this->returns->attachShipment($return, ['carrier' => 'Manual', 'tracking_number' => 'received-parcel']);
+        $missing = $this->returns->attachShipment($return, ['carrier' => 'Manual', 'tracking_number' => 'missing-parcel']);
+        $line = [
+            'return_item_id' => (int) $return->items()->sole()->id,
+            'quantity_received' => 1,
+            'condition' => ReturnItemCondition::GOOD->value,
+        ];
+        $this->returns->markReceived($return, [$line], $actor, (int) $received->id, (string) Str::uuid(), false);
+        $this->returns->closeMissingShipment($return, (int) $missing->id, $actor, 'Warehouse and carrier could not locate the parcel.');
+
+        try {
+            $this->returns->markReceived($return, [$line], $actor);
+            $this->fail('A reviewed missing parcel cannot supply a received unit.');
+        } catch (ValidationException $exception) {
+            $this->assertArrayHasKey('shipment_id', $exception->errors());
+        }
+        $line['quantity_received'] = 0;
+        $final = $this->returns->markReceived($return, [$line], $actor);
+
+        $this->assertSame(ReturnStatus::RECEIVED, $final->status);
+        $this->assertSame(1, $final->items()->sole()->quantity_received);
+        $this->assertNull($missing->fresh()->received_at);
+        $this->assertNotNull($missing->fresh()->missing_at);
+        $this->assertSame((int) $actor->id, (int) $missing->fresh()->missing_by_id);
+    }
+
     /**
      * The write-off shortcut: a received return where nothing qualifies for
      * restocking must still be refundable, so received → refunded is a real

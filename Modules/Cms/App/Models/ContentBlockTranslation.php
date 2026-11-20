@@ -16,5 +16,9 @@ class ContentBlockTranslation extends Model
         'content_block_id',
         'locale',
         'content',
+        'title',
+        'body',
+        'image_alt',
+        'cta_label',
     ];
 }

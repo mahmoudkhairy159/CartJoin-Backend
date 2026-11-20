@@ -4,21 +4,20 @@ declare(strict_types=1);
 
 namespace Modules\GiftCard\App\Listeners;
 
-use Modules\GiftCard\App\Contracts\GiftCardServiceInterface;
-use Modules\GiftCard\App\Jobs\DeliverGiftCardJob;
+use Illuminate\Contracts\Queue\ShouldQueue;
+use Modules\GiftCard\App\Services\GiftCardPurchaseService;
 use Modules\Payment\App\Events\PaymentSucceeded;
 
-final class ActivatePurchasedGiftCard
+final class ActivatePurchasedGiftCard implements ShouldQueue
 {
-    public function __construct(private GiftCardServiceInterface $giftCards) {}
+    public string $queue = 'critical';
+
+    public bool $afterCommit = true;
+
+    public function __construct(private readonly GiftCardPurchaseService $purchases) {}
 
     public function handle(PaymentSucceeded $event): void
     {
-        $source = $event->payment->metadata['gift_card_purchase_source_key'] ?? null;
-        if (! is_string($source) || $source === '') {
-            return;
-        }
-        $card = $this->giftCards->activatePurchased((int) $event->payment->tenant_id, $source);
-        DeliverGiftCardJob::dispatch((int) $card->tenant_id, (string) $card->public_id)->afterCommit();
+        $this->purchases->captured($event->payment);
     }
 }

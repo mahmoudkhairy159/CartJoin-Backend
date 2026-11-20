@@ -6,8 +6,8 @@ namespace Modules\Storefront\Tests\Feature;
 
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Event;
-use Modules\Cms\App\Models\CmsPage;
 use Modules\Cms\App\Enums\CmsPageStatus;
+use Modules\Cms\App\Models\CmsPage;
 use Modules\Cms\App\Models\NavigationMenu;
 use Modules\Tenant\App\Models\Tenant;
 use Tests\TestCase;
@@ -53,7 +53,7 @@ class ProvisionDefaultPagesTest extends TestCase
 
         $this->assertDatabaseHas('navigation_menus', [
             'tenant_id' => $tenant->id,
-            'location' => 'main-menu',
+            'location' => 'header',
             'is_active' => 1,
         ]);
     }
@@ -71,7 +71,7 @@ class ProvisionDefaultPagesTest extends TestCase
         Event::dispatch('eloquent.created: '.Tenant::class, [$tenant]);
 
         $this->assertSame(4, CmsPage::where('tenant_id', $tenant->id)->count());
-        $this->assertSame(1, NavigationMenu::where('tenant_id', $tenant->id)->where('location', 'main-menu')->count());
+        $this->assertSame(1, NavigationMenu::where('tenant_id', $tenant->id)->where('location', 'header')->count());
     }
 
     public function test_provisioning_failure_does_not_roll_back_tenant_creation(): void

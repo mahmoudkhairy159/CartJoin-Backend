@@ -17,7 +17,7 @@ final class GiftCardReservation extends Model
     use HasFactory;
     use ImmutableTenantAssignment;
 
-    protected $fillable = ['tenant_id', 'gift_card_id', 'currency_id', 'cart_id', 'order_id', 'amount', 'status', 'idempotency_key', 'consumption_transaction_id', 'expires_at', 'consumed_at', 'released_at'];
+    protected $fillable = ['tenant_id', 'gift_card_id', 'currency_id', 'cart_id', 'order_id', 'reservation_operation_id', 'amount', 'status', 'idempotency_key', 'consumption_transaction_id', 'expires_at', 'consumed_at', 'released_at'];
 
     protected $casts = ['amount' => 'decimal:2', 'status' => GiftCardReservationStatus::class, 'expires_at' => 'datetime', 'consumed_at' => 'datetime', 'released_at' => 'datetime'];
 

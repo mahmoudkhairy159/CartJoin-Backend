@@ -42,6 +42,7 @@ use Modules\Storefront\App\Support\ShoppingMeasurementTransaction;
 use Modules\Subscription\App\Contracts\EntitlementServiceInterface;
 use Modules\Subscription\App\Exceptions\NewPurchasesUnavailableException;
 use Modules\Tenant\App\Contracts\CommercePolicyInterface;
+use Modules\Wallet\App\Contracts\WalletCheckoutInterface;
 
 class CartService extends BaseService implements CartContextInterface, CartServiceInterface
 {
@@ -186,9 +187,15 @@ class CartService extends BaseService implements CartContextInterface, CartServi
         return $this->buyerMutation($cart, fn () => $this->performRemoveCoupon($cart));
     }
 
-    public function applyGiftCard(Cart $cart, string $rawCode, string $requestedAmount): array
+    public function applyGiftCard(Cart $cart, string $rawCode, ?string $requestedAmount): array
     {
         return $this->buyerMutation($cart, fn () => $this->performApplyGiftCard($cart, $rawCode, $requestedAmount));
+    }
+
+    public function applyOwnedGiftCard(Cart $cart, string $publicId, ?string $requestedAmount): array
+    {
+        return $this->buyerMutation($cart, fn () => $this->container->make(GiftCardCheckoutInterface::class)
+            ->applyOwnedToCart((int) $cart->tenant_id, (int) $cart->user_id, (int) $cart->id, (int) $cart->currency_id, $publicId, $requestedAmount));
     }
 
     public function removeGiftCard(Cart $cart, int $applicationId): void
@@ -277,36 +284,50 @@ class CartService extends BaseService implements CartContextInterface, CartServi
             }
             $quote = $this->quotes->quote($cart, $prices, (string) $method['cost']);
         }
-        $remainder = (string) $quote->totals['grand_total'];
-
-        try {
-            $loyalty = $this->container->make(LoyaltyCheckoutInterface::class)
-                ->activeAdjustmentForCart($tenantId, (int) $cart->id);
-            $remainder = bcsub($remainder, $loyalty, 2);
-        } catch (BindingResolutionException) {
-            // Optional tender module is not enabled.
-        }
-
-        try {
-            $giftCards = '0.00';
-            foreach ($this->container->make(GiftCardCheckoutInterface::class)
-                ->cartApplications($tenantId, (int) $cart->id) as $application) {
-                $giftCards = bcadd($giftCards, (string) $application->requested_amount, 2);
-            }
-            $remainder = bcsub($remainder, $giftCards, 2);
-        } catch (BindingResolutionException) {
-            // Optional tender module is not enabled.
-        }
-
-        if (bccomp($remainder, '0.00', 2) < 0) {
-            $remainder = '0.00';
-        }
+        $tenders = $this->tenderProjection($cart, (string) $quote->totals['grand_total'], includeWallet: false);
 
         return [
             'cart_id' => (int) $cart->id,
             'currency_id' => (int) $cart->currency_id,
             'quote_revision' => $quote->revision,
-            'payable_remainder' => bcadd($remainder, '0', 2),
+            'payable_remainder' => $tenders['external_payment_due'],
+        ];
+    }
+
+    private function tenderProjection(Cart $cart, string $grandTotal, bool $includeWallet = true): array
+    {
+        $tenantId = (int) $cart->tenant_id;
+        $cartId = (int) $cart->id;
+        $loyalty = $this->container->bound(LoyaltyCheckoutInterface::class)
+            ? $this->container->make(LoyaltyCheckoutInterface::class)->activeAdjustmentForCart($tenantId, $cartId)
+            : '0.00';
+        $loyalty = $this->clampNegative($loyalty);
+        $remaining = $this->clampNegative(bcsub($grandTotal, $loyalty, 2));
+        $loyaltyDiscount = bcsub($grandTotal, $remaining, 2);
+        $giftCards = $this->container->bound(GiftCardCheckoutInterface::class)
+            ? $this->container->make(GiftCardCheckoutInterface::class)->previewCart(
+                $tenantId, (int) $cart->user_id, $cartId, (int) $cart->currency_id, $remaining,
+            )
+            : ['applications' => [], 'gift_card_total' => '0.00'];
+        $remaining = $this->clampNegative(bcsub($remaining, $giftCards['gift_card_total'], 2));
+        $wallet = $includeWallet && $this->container->bound(WalletCheckoutInterface::class)
+            ? $this->container->make(WalletCheckoutInterface::class)->activeAdjustmentForCart($tenantId, $cartId)
+            : '0.00';
+
+        // A held wallet amount greater than the eligible remainder needs new
+        // authorization. Do not advertise it as part of the priced tender.
+        $walletNeedsRefresh = bccomp($wallet, $remaining, 2) > 0;
+        if ($walletNeedsRefresh) {
+            $wallet = '0.00';
+        }
+
+        return [
+            'gift_card_applications' => $giftCards['applications'],
+            'gift_card_total' => $giftCards['gift_card_total'],
+            'wallet_tender_total' => $wallet,
+            'wallet_needs_refresh' => $walletNeedsRefresh,
+            'loyalty_discount_total' => $loyaltyDiscount,
+            'external_payment_due' => bcsub($remaining, $wallet, 2),
         ];
     }
 
@@ -391,13 +412,15 @@ class CartService extends BaseService implements CartContextInterface, CartServi
 
     private function loadCartItems(Cart $cart): Cart
     {
-        return $cart->load([
+        $cart = $cart->load([
             'currency',
             'items.variant.product.translations',
             'items.variant.product.vendor',
             'items.variant.image',
             'items' => fn ($query) => $query->orderBy('created_at', 'desc'),
         ])->loadCount('items');
+
+        return $cart->setAttribute('tender_projection', $this->tenderProjection($cart, (string) $cart->grand_total));
     }
 
     public function validate(Cart $cart): CartValidationResult
@@ -738,7 +761,7 @@ class CartService extends BaseService implements CartContextInterface, CartServi
         return $this->loadCartItems($this->persistQuote($cart, $this->quotes->quote($cart, $this->quotes->priceLines($cart))));
     }
 
-    protected function performApplyGiftCard(Cart $cart, string $rawCode, string $requestedAmount): array
+    protected function performApplyGiftCard(Cart $cart, string $rawCode, ?string $requestedAmount): array
     {
         return $this->container->make(GiftCardCheckoutInterface::class)->applyToCart((int) $cart->tenant_id, (int) $cart->user_id, (int) $cart->id, (int) $cart->currency_id, $rawCode, $requestedAmount);
     }
@@ -760,7 +783,7 @@ class CartService extends BaseService implements CartContextInterface, CartServi
         $cart = $this->recalculate($cart);
 
         return $this->container->make(LoyaltyCheckoutInterface::class)
-            ->preview((int) $cart->tenant_id, (int) $cart->user_id, (int) $cart->id, (int) $cart->currency_id, $pointsRequested, (string) $cart->grand_total)
+            ->preview((int) $cart->tenant_id, (int) $cart->user_id, (int) $cart->id, (int) $cart->currency_id, $pointsRequested, $this->clampNegative(bcsub((string) $cart->grand_total, (string) ($cart->shipping_total ?? '0.00'), 2)))
             ->toArray();
     }
 
@@ -768,7 +791,7 @@ class CartService extends BaseService implements CartContextInterface, CartServi
     {
         $cart = $this->recalculate($cart);
         $result = $this->container->make(LoyaltyCheckoutInterface::class)
-            ->reserve((int) $cart->tenant_id, (int) $cart->user_id, (int) $cart->id, (int) $cart->currency_id, $pointsRequested, (string) $cart->grand_total, $idempotencyKey, $policyChecksum);
+            ->reserve((int) $cart->tenant_id, (int) $cart->user_id, (int) $cart->id, (int) $cart->currency_id, $pointsRequested, $this->clampNegative(bcsub((string) $cart->grand_total, (string) ($cart->shipping_total ?? '0.00'), 2)), $idempotencyKey, $policyChecksum);
 
         // Recalculate so the response reflects the post-reservation totals.
         $this->recalculate($cart);
@@ -795,7 +818,11 @@ class CartService extends BaseService implements CartContextInterface, CartServi
 
             $methods = $this->resolveShipping()->estimate($cart, $address);
             foreach ($methods as &$method) {
-                $method['quote'] = $this->quotes->quote($cart, $prices, (string) $method['cost'])->toArray();
+                $quote = $this->quotes->quote($cart, $prices, (string) $method['cost']);
+                $method['quote'] = [
+                    ...$quote->toArray(),
+                    ...$this->tenderProjection($cart, (string) $quote->totals['grand_total']),
+                ];
                 $method['shipping_charges'] = [
                     'buyer_shipping_quote_total' => $method['cost'],
                     'checkout_shipping_total' => $method['quote']['shipping_total'],
@@ -839,6 +866,10 @@ class CartService extends BaseService implements CartContextInterface, CartServi
     {
         DB::transaction(function () use ($cart) {
             $cart->items()->delete();
+            if ($this->container->bound(GiftCardCheckoutInterface::class)) {
+                $this->container->make(GiftCardCheckoutInterface::class)
+                    ->clearCartApplications((int) $cart->tenant_id, (int) $cart->id);
+            }
             $cart->forceFill([
                 'subtotal' => 0,
                 'discount_total' => 0,

@@ -105,9 +105,9 @@ class ProvisionDefaultPages
 
     protected function seedMainMenu(int $tenantId): void
     {
-        $exists = NavigationMenu::query()
+        $exists = NavigationMenu::withoutActiveScope()
             ->where('tenant_id', $tenantId)
-            ->where('location', 'main-menu')
+            ->whereIn('location', ['header', 'main-menu'])
             ->exists();
 
         if ($exists) {
@@ -116,11 +116,15 @@ class ProvisionDefaultPages
 
         NavigationMenu::create([
             'tenant_id' => $tenantId,
-            'location' => 'main-menu',
+            'location' => 'header',
             'is_active' => 1,
             'en' => [
                 'name' => 'Main Menu',
-                'slug' => 'main-menu',
+                'slug' => 'header',
+            ],
+            'ar' => [
+                'name' => 'القائمة الرئيسية',
+                'slug' => 'main-menu-ar',
             ],
         ]);
     }

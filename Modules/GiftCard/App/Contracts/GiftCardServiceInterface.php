@@ -9,6 +9,7 @@ use Modules\GiftCard\App\DTOs\GiftCardReservationResult;
 use Modules\GiftCard\App\DTOs\GiftCardValidationResult;
 use Modules\GiftCard\App\DTOs\IssueGiftCardData;
 use Modules\GiftCard\App\Models\GiftCard;
+use Modules\TenantAdmin\App\Models\TenantAdmin;
 
 interface GiftCardServiceInterface
 {
@@ -24,7 +25,7 @@ interface GiftCardServiceInterface
 
     public function validate(int $tenantId, string $currencyCode, string $rawCode): GiftCardValidationResult;
 
-    public function reserve(int $tenantId, int $currencyId, string $payableTotal, array $applications, string $idempotencyKey, ?int $cartId = null, ?int $orderId = null): GiftCardReservationResult;
+    public function reserve(int $tenantId, int $currencyId, string $payableTotal, array $applications, string $idempotencyKey, ?int $cartId = null, ?int $orderId = null, ?int $userId = null): GiftCardReservationResult;
 
     public function consume(int $tenantId, int $reservationId, string $sourceEventKey): void;
 
@@ -42,11 +43,13 @@ interface GiftCardServiceInterface
 
     public function showForTenant(int $tenantId, string $publicId): GiftCard;
 
-    public function suspend(int $tenantId, string $publicId): GiftCard;
+    public function suspend(int $tenantId, string $publicId, ?TenantAdmin $actor = null, ?string $reason = null): GiftCard;
 
-    public function cancel(int $tenantId, string $publicId): GiftCard;
+    public function resume(int $tenantId, string $publicId, ?TenantAdmin $actor = null, ?string $reason = null): GiftCard;
 
-    public function adjust(int $tenantId, string $publicId, string $amount, string $reason, string $idempotencyKey): GiftCard;
+    public function cancel(int $tenantId, string $publicId, ?TenantAdmin $actor = null, ?string $reason = null): GiftCard;
+
+    public function adjust(int $tenantId, string $publicId, string $amount, string $reason, string $idempotencyKey, ?TenantAdmin $actor = null): GiftCard;
 
     public function liability(int $tenantId): array;
 

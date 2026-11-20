@@ -6,6 +6,7 @@ namespace Modules\Cms\App\Enums;
 
 use Modules\Category\App\Models\Category;
 use Modules\Cms\App\Models\CmsPage;
+use Modules\Product\App\Models\Product;
 
 /**
  * Link target kind of a navigation menu item (REQ-043-003).
@@ -17,7 +18,7 @@ use Modules\Cms\App\Models\CmsPage;
  * free-form `url`. This enum is the whitelist for `entity_type` — items whose
  * `entity_type` is null are external (a `url`) or plain non-linking labels.
  *
- * Values: 1 = cms_page, 2 = category, 3 = external, 4 = none.
+ * Values: 1 = cms_page, 2 = category, 3 = external, 4 = none, 5 = product.
  */
 enum NavigationMenuItemLinkType: int
 {
@@ -25,6 +26,7 @@ enum NavigationMenuItemLinkType: int
     case CATEGORY = 2;
     case EXTERNAL = 3;
     case NONE = 4;
+    case PRODUCT = 5;
 
     public function label(): string
     {
@@ -33,6 +35,7 @@ enum NavigationMenuItemLinkType: int
             self::CATEGORY => __('cms::app.navigation-menus.link-types.category'),
             self::EXTERNAL => __('cms::app.navigation-menus.link-types.external'),
             self::NONE => __('cms::app.navigation-menus.link-types.none'),
+            self::PRODUCT => __('cms::app.navigation-menus.link-types.product'),
         };
     }
 
@@ -47,6 +50,7 @@ enum NavigationMenuItemLinkType: int
         return match ($this) {
             self::CMS_PAGE => CmsPage::class,
             self::CATEGORY => Category::class,
+            self::PRODUCT => Product::class,
             self::EXTERNAL, self::NONE => null,
         };
     }
@@ -59,7 +63,7 @@ enum NavigationMenuItemLinkType: int
      */
     public static function storableEntityTypes(): array
     {
-        return [self::CMS_PAGE->value, self::CATEGORY->value];
+        return [self::CMS_PAGE->value, self::CATEGORY->value, self::PRODUCT->value];
     }
 
     /**

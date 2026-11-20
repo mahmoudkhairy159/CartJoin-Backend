@@ -9,9 +9,8 @@ use App\Traits\ApiResponseTrait;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
-use Illuminate\Support\Str;
+use Modules\Loyalty\App\Http\Requests\Admin\UpdateRiskAlertRequest;
 use Modules\Loyalty\App\Contracts\LoyaltyReportingServiceInterface;
-use Modules\Loyalty\App\Jobs\ReconcileLoyaltyBalancesJob;
 use Modules\Tenant\App\Models\Tenant;
 
 final class LoyaltyController extends Controller
@@ -50,12 +49,8 @@ final class LoyaltyController extends Controller
 
         $jobs = [];
         foreach ($tenantIds as $tenantId) {
-            ReconcileLoyaltyBalancesJob::dispatch($tenantId);
-            $jobs[] = [
-                'tenant_id' => $tenantId,
-                'tenant_name' => $tenantNames[$tenantId] ?? null,
-                'job_id' => (string) Str::uuid(),
-            ];
+            $jobs[] = $this->reporting->queueReconciliation($tenantId, 'admin-api', (int) $request->user()->id)
+                + ['tenant_name' => $tenantNames[$tenantId] ?? null];
         }
 
         return $this->successResponse([
@@ -75,16 +70,27 @@ final class LoyaltyController extends Controller
 
         return $this->successResponse([
             'tenants_checked' => count($tenantIds),
-            'mismatches' => 0,
+            'mismatches' => null,
             'results' => array_map(
                 fn (int $id): array => [
                     'tenant_id' => $id,
                     'tenant_name' => $tenantNames[$id] ?? null,
-                    'mismatches' => 0,
+                    'mismatches' => null,
                 ],
                 $tenantIds
             ),
         ]);
+    }
+
+    public function reconciliationRun(string $run): JsonResponse
+    {
+        return $this->successResponse($this->reporting->platformReconciliationRun($run));
+    }
+
+    public function updateRiskAlert(UpdateRiskAlertRequest $request, string $alert): JsonResponse
+    {
+        return $this->successResponse($this->reporting->updateRiskAlert($alert, (int) $request->user()->id,
+            $request->integer('status'), (string) $request->validated('reason')));
     }
 
     public function riskAlerts(Request $request): JsonResponse

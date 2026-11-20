@@ -39,7 +39,7 @@ final class MigrateLegacyGiftCardsCommand extends Command
 
         DB::table('gift_cards')
             ->where('tenant_id', $tenantId)
-            ->whereNull('code_digest')
+            ->whereNull('card_type')->whereNull('code_digest')
             ->whereNull('legacy_quarantined_at')
             ->orderBy('id')
             ->chunkById($chunkSize, function ($cards) use (&$counts, $tenantId): void {

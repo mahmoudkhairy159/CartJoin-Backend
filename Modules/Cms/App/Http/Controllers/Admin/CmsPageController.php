@@ -11,6 +11,7 @@ use Modules\BaseModule\App\Http\Controllers\BaseController;
 use Modules\Cms\App\Contracts\CmsPageServiceInterface;
 use Modules\Cms\App\resources\Admin\CmsPage\CmsPageCollection;
 use Modules\Cms\App\resources\Admin\CmsPage\CmsPageResource;
+use Modules\Cms\App\resources\User\CmsPage\CmsPageResource as PreviewResource;
 use Modules\Cms\App\Services\CmsPageService;
 
 /**
@@ -36,8 +37,8 @@ class CmsPageController extends BaseController
         $this->_config = request('_config') ?? [];
 
         $this->middleware('auth:'.$this->guard);
-        $this->middleware(['permission:cms-pages.show'])->only(['index', 'show']);
-        $this->middleware(['permission:cms-pages.moderate'])->only(['moderate']);
+        $this->middleware(['permission:cms-pages.show'])->only(['index', 'show', 'revisions', 'preview']);
+        $this->middleware(['permission:cms-pages.moderate'])->only(['moderate', 'release']);
     }
 
     protected function getService(): CmsPageServiceInterface
@@ -93,13 +94,14 @@ class CmsPageController extends BaseController
      * POST /cms/pages/{id}/moderate
      *
      * Forces any tenant's page to `archived` regardless of its current state,
-     * bypassing the tenant transition rules. The tenant sees the new status on
-     * its next read and can restore the page to draft to revise it.
+     * bypassing the tenant transition rules. The tenant can restore the page
+     * to draft after a platform admin releases the hold.
      */
-    public function moderate(int $id): JsonResponse
+    public function moderate(Request $request, int $id): JsonResponse
     {
+        $reason = $request->validate(['reason' => ['nullable', 'string', 'max:1000']])['reason'] ?? null;
         try {
-            $this->cmsPageService->moderateArchive($id);
+            $this->cmsPageService->moderateArchive($id, $reason);
 
             return $this->messageResponse(
                 __('cms::app.cms-pages.moderated-successfully'),
@@ -109,5 +111,28 @@ class CmsPageController extends BaseController
         } catch (\Exception $e) {
             return $this->handleNotFoundException($e);
         }
+    }
+
+    public function release(Request $request, int $id): JsonResponse
+    {
+        $reason = $request->validate(['reason' => ['nullable', 'string', 'max:1000']])['reason'] ?? null;
+        $this->cmsPageService->releaseModeration($id, $reason);
+
+        return $this->messageResponse(__('cms::app.publication.released'), true, 200);
+    }
+
+    public function revisions(int $id): JsonResponse
+    {
+        return $this->successResponse($this->cmsPageService->revisions($id))
+            ->header('Cache-Control', 'private, no-store');
+    }
+
+    public function preview(Request $request, int $id): JsonResponse
+    {
+        $locale = $request->validate(['locale' => ['sometimes', 'required', 'in:en,ar']])['locale'] ?? app()->getLocale();
+        app()->setLocale($locale);
+
+        return $this->successResponse(new PreviewResource($this->cmsPageService->preview($id), preview: true))
+            ->header('Cache-Control', 'private, no-store')->header('X-Robots-Tag', 'noindex, nofollow');
     }
 }

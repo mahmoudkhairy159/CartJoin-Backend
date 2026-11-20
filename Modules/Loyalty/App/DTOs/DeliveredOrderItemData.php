@@ -20,5 +20,6 @@ final readonly class DeliveredOrderItemData
         public string $loyaltyDiscountAmount = '0.00',
         public ?string $paidLineTotal = null,
         public string $orderDiscountAmount = '0.00',
+        public array $categoryIds = [],
     ) {}
 }

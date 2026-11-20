@@ -75,6 +75,8 @@ interface OrderServiceInterface extends BaseServiceInterface
      */
     public function confirmOrder(Order $order, bool $fromRecovery = false): Order;
 
+    public function retryGiftCardSettlement(int $tenantId, int $orderId, int $expectedAttempts, string $reason, TenantAdmin $actor): Order;
+
     public function retryWalletSettlement(int $tenantId, int $orderId, int $expectedAttempts, string $reason, TenantAdmin $actor): Order;
 
     public function recordLateCancellationCapture(Order $order, string $capturedExternalAmount): void;

@@ -26,7 +26,7 @@ class StoreNavigationMenuRequest extends BaseFormRequest
                 'required',
                 'string',
                 'max:255',
-                'regex:/^[a-z0-9]+(?:_[a-z0-9]+)*$/',
+                'regex:/^[a-z0-9]+(?:[-_][a-z0-9]+)*$/',
                 Rule::unique('navigation_menus', 'location')
                     ->where('tenant_id', $this->resolvedTenantId()),
             ],

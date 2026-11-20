@@ -48,6 +48,11 @@ Route::prefix('v1')->name('tenant-api.')->middleware('auth:tenant-api')->group(f
         ->name('returns.mark-received')
         ->middleware('tenantPermission:returns.mark_received');
 
+    Route::post('returns/{return}/shipments/{shipment}/close-missing', [OrderReturnController::class, 'closeMissingShipment'])
+        ->whereNumber(['return', 'shipment'])
+        ->name('returns.shipments.close-missing')
+        ->middleware('tenantPermission:returns.mark_received');
+
     Route::post('returns/{return}/cancel', [OrderReturnController::class, 'cancel'])
         ->whereNumber('return')
         ->name('returns.cancel')

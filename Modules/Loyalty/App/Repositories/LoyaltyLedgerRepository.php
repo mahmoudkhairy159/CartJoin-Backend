@@ -40,13 +40,15 @@ final class LoyaltyLedgerRepository extends CustomBaseRepository
         return LoyaltyPointLot::query()->where('tenant_id', $tenantId);
     }
 
-    public function fifoAvailableLots(int $tenantId, int $accountId, bool $lock = false): Collection
+    public function fifoAvailableLots(int $tenantId, int $accountId, bool $lock = false, bool $includeExpired = false): Collection
     {
         // Earliest expiry first, null-expiry last, then oldest creation, then id.
         $query = $this->lotQueryForTenant($tenantId)
             ->where('loyalty_account_id', $accountId)
             ->where('status', LoyaltyLotStatus::AVAILABLE->value)
             ->whereColumn('reserved_points', '<', 'remaining_points')
+            ->when(! $includeExpired, fn ($query) => $query->where(fn ($expiry) => $expiry
+                ->whereNull('expires_at')->orWhere('expires_at', '>', now())))
             ->orderByRaw('expires_at IS NULL, expires_at ASC')
             ->orderBy('created_at')
             ->orderBy('id');

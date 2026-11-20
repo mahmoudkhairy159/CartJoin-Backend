@@ -12,6 +12,7 @@ use Modules\Cms\App\Contracts\NavigationMenuServiceInterface;
 use Modules\Cms\App\resources\Admin\NavigationMenu\NavigationMenuCollection;
 use Modules\Cms\App\resources\Admin\NavigationMenu\NavigationMenuResource;
 use Modules\Cms\App\Services\NavigationMenuService;
+use Modules\Cms\App\Traits\HandlesEditorialWrites;
 
 /**
  * Platform Admin moderation surface for navigation menus (REQ-043-005).
@@ -19,6 +20,8 @@ use Modules\Cms\App\Services\NavigationMenuService;
  */
 class NavigationMenuController extends BaseController
 {
+    use HandlesEditorialWrites;
+
     protected string $guard;
 
     protected array $_config;
@@ -32,8 +35,8 @@ class NavigationMenuController extends BaseController
         $this->_config = request('_config') ?? [];
 
         $this->middleware('auth:'.$this->guard);
-        $this->middleware(['permission:navigation-menus.show'])->only(['index', 'show']);
-        $this->middleware(['permission:navigation-menus.moderate'])->only(['moderate']);
+        $this->middleware(['permission:navigation-menus.show'])->only(['index', 'show', 'revisions']);
+        $this->middleware(['permission:navigation-menus.moderate'])->only(['moderate', 'release']);
     }
 
     protected function getService(): NavigationMenuServiceInterface
@@ -94,24 +97,26 @@ class NavigationMenuController extends BaseController
         }
     }
 
-    /**
-     * POST /cms/navigation-menus/{id}/moderate — force the menu inactive.
-     * Idempotent: moderating an already inactive menu leaves it inactive.
-     */
-    public function moderate(int $id): JsonResponse
+    public function moderate(Request $request, int $id): JsonResponse
+    {
+        return $this->editorialResponse(function () use ($request, $id): void {
+            $data = $request->validate(['reason' => ['nullable', 'string', 'max:1000']]);
+            $this->navigationMenuService->moderate($id, $data['reason'] ?? null);
+        }, __('cms::app.navigation-menus.moderated-successfully'));
+    }
+
+    public function release(Request $request, int $id): JsonResponse
+    {
+        return $this->editorialResponse(function () use ($request, $id): void {
+            $data = $request->validate(['reason' => ['nullable', 'string', 'max:1000']]);
+            $this->navigationMenuService->release($id, $data['reason'] ?? null);
+        }, __('cms::app.publication.moderation-released'));
+    }
+
+    public function revisions(int $id): JsonResponse
     {
         try {
-            $menu = $this->navigationMenuService->findOneById($id);
-
-            if ($menu->is_active) {
-                $this->navigationMenuService->toggleIsActive($id);
-            }
-
-            return $this->messageResponse(
-                __('cms::app.navigation-menus.moderated-successfully'),
-                true,
-                200,
-            );
+            return $this->successResponse($this->navigationMenuService->revisions($id));
         } catch (\Exception $e) {
             return $this->handleNotFoundException($e);
         }

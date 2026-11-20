@@ -118,11 +118,11 @@ final class LoyaltyLedgerService
             $qualifyingPointsDelta = (int) ($context['qualifying_points_delta']
                 ?? ($type === LoyaltyTransactionType::PURCHASE_EARN ? max(0, $signedPoints) : 0));
             if ($qualifyingPointsDelta !== 0) {
-                $update['qualifying_points'] = DB::raw('GREATEST(qualifying_points + '.$qualifyingPointsDelta.', 0)');
+                $update['qualifying_points'] = max(0, (int) $account->qualifying_points + $qualifyingPointsDelta);
             }
             $qualifyingSpendDelta = (int) ($context['qualifying_spend_minor_delta'] ?? 0);
             if ($qualifyingSpendDelta !== 0) {
-                $update['qualifying_spend_minor'] = DB::raw('GREATEST(qualifying_spend_minor + '.$qualifyingSpendDelta.', 0)');
+                $update['qualifying_spend_minor'] = max(0, (int) $account->qualifying_spend_minor + $qualifyingSpendDelta);
             }
             LoyaltyAccount::query()
                 ->where('tenant_id', $tenantId)
