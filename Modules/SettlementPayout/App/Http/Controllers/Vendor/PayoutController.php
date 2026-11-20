@@ -10,6 +10,8 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controller;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Arr;
+use Modules\SettlementPayout\App\Contracts\SellerBalanceServiceInterface;
 use Modules\SettlementPayout\App\Contracts\SettlementPayoutServiceInterface;
 use Modules\SettlementPayout\App\Http\Resources\Vendor\Payout\PayoutCollection;
 use Modules\SettlementPayout\App\Http\Resources\Vendor\Payout\PayoutResource;
@@ -23,6 +25,7 @@ class PayoutController extends Controller
 
     public function __construct(
         protected readonly SettlementPayoutServiceInterface $service,
+        protected readonly SellerBalanceServiceInterface $balances,
     ) {
         Auth::setDefaultDriver('vendor-api');
         $this->middleware('auth:vendor-api');
@@ -75,5 +78,13 @@ class PayoutController extends Controller
             new PayoutResource($found),
             __('settlementpayout::app.payouts.retrieved'),
         );
+    }
+
+    public function balance(int $currency): JsonResponse
+    {
+        return $this->successResponse(Arr::only(
+            $this->balances->show($this->resolvedTenantId(), $this->resolvedVendorId(), $currency),
+            ['currency_id', 'payable', 'receivable', 'pending_payouts', 'held_payouts', 'paid_payouts', 'available_to_payout'],
+        ));
     }
 }

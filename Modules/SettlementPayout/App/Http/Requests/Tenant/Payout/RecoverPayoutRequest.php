@@ -13,8 +13,7 @@ class RecoverPayoutRequest extends BaseFormRequest
         return [
             'vendor_payout_account_id' => ['required', 'integer', 'min:1'],
             'reason' => ['required', 'string', 'max:2000'],
-            'transfer_confirmed_absent' => ['required', 'accepted'],
-            'idempotency_key' => ['required', 'string', 'max:191'],
+            'idempotency_key' => ['nullable', 'string', 'max:128'],
         ];
     }
 }

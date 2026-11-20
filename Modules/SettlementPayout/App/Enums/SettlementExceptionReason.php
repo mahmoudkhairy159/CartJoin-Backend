@@ -12,6 +12,9 @@ enum SettlementExceptionReason: int
     case UNPROVEN_REFUND_TIMING = 4;
     case INVALID_REFUND_LINE = 5;
     case UNPROVEN_FEE_REVERSAL = 6;
+    case UNPROVEN_COD_CUSTODY = 7;
+    case UNPROVEN_COD_REFUND_PAYER = 8;
+    case OVERLAPPING_CHARGEBACK_REFUND = 9;
 
     public function key(): string
     {

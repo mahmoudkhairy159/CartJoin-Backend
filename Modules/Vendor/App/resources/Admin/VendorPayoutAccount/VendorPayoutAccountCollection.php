@@ -23,6 +23,8 @@ class VendorPayoutAccountCollection extends ResourceCollection
                 'provider' => $item->provider,
                 'external_account_reference_masked' => MasksSensitiveReference::mask($item->external_account_reference),
                 'is_verified' => $item->is_verified,
+                'destination_revision' => $item->destination_revision,
+                'verified_at' => $item->verified_at,
                 'created_at' => $item->created_at,
                 'updated_at' => $item->updated_at,
             ]),

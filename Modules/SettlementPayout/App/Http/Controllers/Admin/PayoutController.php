@@ -9,12 +9,13 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controller;
 use Illuminate\Support\Facades\Auth;
-use Illuminate\Support\Str;
 use Modules\SettlementPayout\App\Contracts\SettlementPayoutServiceInterface;
 use Modules\SettlementPayout\App\Http\Requests\Admin\Payout\HoldPayoutRequest;
 use Modules\SettlementPayout\App\Http\Resources\Admin\Payout\PayoutCollection;
 use Modules\SettlementPayout\App\Http\Resources\Admin\Payout\PayoutResource;
+use Modules\SettlementPayout\App\Http\Resources\FinancePayout\PayoutEventCollection;
 use Modules\SettlementPayout\App\Models\Payout;
+use Modules\SettlementPayout\App\Support\PayoutActionKey;
 
 /**
  * Platform-admin payout operations: reconciliation filters and explicit
@@ -29,7 +30,7 @@ class PayoutController extends Controller
     ) {
         Auth::setDefaultDriver('admin-api');
         $this->middleware('auth:admin-api');
-        $this->middleware('permission:payouts.reconcile')->only(['index']);
+        $this->middleware('permission:payouts.reconcile')->only(['index', 'history']);
         $this->middleware('permission:payouts.hold')->only(['hold', 'release']);
     }
 
@@ -57,7 +58,7 @@ class PayoutController extends Controller
         $updated = $this->service->holdForAdmin(
             $payout,
             $request->validated('reason'),
-            'hold:'.$payout.':'.Str::uuid()->toString(),
+            PayoutActionKey::fromRequest($request),
             $user?->id,
             $user ? get_class($user) : null,
         );
@@ -68,12 +69,17 @@ class PayoutController extends Controller
         );
     }
 
-    public function release(int $payout): JsonResponse
+    public function history(Request $request, int $payout): JsonResponse
+    {
+        return $this->successResponse(new PayoutEventCollection($this->service->listPayoutHistory(null, $payout, (int) $request->query('per_page', 15))));
+    }
+
+    public function release(int $payout, Request $request): JsonResponse
     {
         $user = Auth::guard('admin-api')->user();
         $updated = $this->service->releaseForAdmin(
             $payout,
-            'admin-release:'.$payout.':'.Str::uuid()->toString(),
+            PayoutActionKey::fromRequest($request),
             $user?->id,
             $user ? get_class($user) : null,
         );

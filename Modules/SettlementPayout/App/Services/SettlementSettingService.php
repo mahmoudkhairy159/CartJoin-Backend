@@ -16,6 +16,7 @@ use Modules\SettlementPayout\App\Enums\SettlementCadence;
 use Modules\SettlementPayout\App\Enums\SettlementStatus;
 use Modules\SettlementPayout\App\Exceptions\SettlementPayoutException;
 use Modules\SettlementPayout\App\Models\TenantVendorSettlementSetting;
+use Modules\SettlementPayout\App\Repositories\SettlementCurrencyRepository;
 use Modules\SettlementPayout\App\Repositories\TenantVendorSettlementSettingRepository;
 use Modules\SettlementPayout\App\Support\SettlementMath;
 
@@ -30,6 +31,7 @@ class SettlementSettingService implements SettlementSettingServiceInterface
         private readonly SettlementPeriodResolver $resolver,
         private readonly SettlementRepositoryInterface $settlements,
         private readonly SettlementGenerationServiceInterface $generation,
+        private readonly SettlementCurrencyRepository $currencies,
     ) {}
 
     public function get(int $tenantId, int $vendorId, array $with = []): ?TenantVendorSettlementSetting
@@ -90,6 +92,7 @@ class SettlementSettingService implements SettlementSettingServiceInterface
 
             if ($existing instanceof TenantVendorSettlementSetting) {
                 if ((int) $existing->currency_id !== $currencyId) {
+                    $this->currencies->retire($existing);
                     $existing->schedule_closed_through = null;
                 }
                 $existing->update($attributes);
@@ -175,10 +178,12 @@ class SettlementSettingService implements SettlementSettingServiceInterface
         }, 3);
     }
 
-    public function resolvePeriodForWindow(int $tenantId, int $vendorId, string $from, string $to): SettlementPeriod
+    public function resolvePeriodForWindow(int $tenantId, int $vendorId, string $from, string $to, ?int $currencyId = null): SettlementPeriod
     {
         $setting = $this->settings->findForRelationship($tenantId, $vendorId);
-        $timezone = $setting?->timezone ?? 'UTC';
+        $retired = $setting !== null && $currencyId !== null && $currencyId !== (int) $setting->currency_id
+            ? $this->currencies->windDownTerms($setting, $currencyId) : null;
+        $timezone = $retired['timezone'] ?? $setting?->timezone ?? 'UTC';
 
         return $this->resolver->window($timezone, $from, $to);
     }

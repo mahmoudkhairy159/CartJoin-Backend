@@ -1,0 +1,31 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Modules\SettlementPayout\App\Http\Requests\Tenant\SettlementPaymentEvidence;
+
+use Illuminate\Validation\Rule;
+use Modules\BaseModule\App\Http\Requests\BaseFormRequest;
+use Modules\SettlementPayout\App\Enums\SettlementPaymentEvidenceKind as Kind;
+
+final class StoreSettlementPaymentEvidenceRequest extends BaseFormRequest
+{
+    public function rules(): array
+    {
+        $reference = ['string', 'max:128', 'regex:/\A[A-Za-z0-9][A-Za-z0-9._:\/-]*\z/D'];
+
+        return [
+            'tenant_id' => ['prohibited'], 'vendor_id' => ['prohibited'], 'currency_id' => ['prohibited'],
+            'kind' => ['required', 'integer', Rule::in(Kind::getValues())],
+            'order_id' => ['required', 'integer', 'min:1'], 'payment_id' => ['required', 'integer', 'min:1'],
+            'reference' => ['required', ...$reference],
+            'case_reference' => ['required_if:kind,1,2', 'prohibited_unless:kind,1,2', ...$reference],
+            'provider_transaction_reference' => ['required_if:kind,1,2', 'prohibited_unless:kind,1,2', ...$reference],
+            'reverses_id' => ['required_if:kind,2', 'prohibited_unless:kind,2', 'integer', 'min:1'],
+            'refund_id' => ['required_if:kind,5,6', 'prohibited_unless:kind,5,6', 'integer', 'min:1'],
+            'evidence_sha256' => ['required', 'string', 'regex:/\A[A-Fa-f0-9]{64}\z/D'],
+            'amount' => ['required', 'string', 'regex:/\A\d{1,8}(\.\d{1,2})?\z/D'],
+            'effective_at' => ['required', 'string', 'date_format:Y-m-d\TH:i:sP,Y-m-d\TH:i:s\Z'],
+        ];
+    }
+}

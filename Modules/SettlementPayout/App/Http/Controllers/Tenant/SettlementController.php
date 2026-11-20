@@ -11,18 +11,22 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controller;
 use Illuminate\Support\Facades\Auth;
-use Illuminate\Support\Str;
+use Modules\SettlementPayout\App\Contracts\SellerBalanceServiceInterface;
+use Modules\SettlementPayout\App\Contracts\SettlementGenerationRunServiceInterface;
 use Modules\SettlementPayout\App\Contracts\SettlementGenerationServiceInterface;
 use Modules\SettlementPayout\App\Contracts\SettlementPayoutServiceInterface;
 use Modules\SettlementPayout\App\Contracts\SettlementSettingServiceInterface;
 use Modules\SettlementPayout\App\DTOs\SettlementApprovalData;
+use Modules\SettlementPayout\App\Support\PayoutActionKey;
 use Modules\SettlementPayout\App\DTOs\SettlementGenerationData;
 use Modules\SettlementPayout\App\Http\Requests\Tenant\Settlement\AdjustSettlementRequest;
 use Modules\SettlementPayout\App\Http\Requests\Tenant\Settlement\ApproveSettlementRequest;
 use Modules\SettlementPayout\App\Http\Requests\Tenant\Settlement\DisputeSettlementRequest;
 use Modules\SettlementPayout\App\Http\Requests\Tenant\Settlement\GenerateSettlementRequest;
+use Modules\SettlementPayout\App\Http\Requests\Tenant\Settlement\RollForwardSettlementRequest;
 use Modules\SettlementPayout\App\Http\Resources\Tenant\Payout\PayoutResource;
 use Modules\SettlementPayout\App\Http\Resources\Tenant\Settlement\SettlementCollection;
+use Modules\SettlementPayout\App\Http\Resources\Tenant\Settlement\SettlementGenerationRunResource;
 use Modules\SettlementPayout\App\Http\Resources\Admin\Settlement\SettlementLineCollection;
 use Modules\SettlementPayout\App\Http\Resources\Tenant\Settlement\SettlementResource;
 
@@ -34,15 +38,18 @@ class SettlementController extends Controller
         protected readonly SettlementPayoutServiceInterface $service,
         protected readonly SettlementGenerationServiceInterface $generation,
         protected readonly SettlementSettingServiceInterface $settings,
+        protected readonly SellerBalanceServiceInterface $balances,
+        protected readonly SettlementGenerationRunServiceInterface $generationRuns,
     ) {
         Auth::setDefaultDriver('tenant-api');
         $this->middleware('auth:tenant-api');
-        $this->middleware('tenantPermission:settlements.show')->only(['index', 'show', 'lines']);
-        $this->middleware('tenantPermission:settlements.create')->only(['generate']);
+        $this->middleware('tenantPermission:settlements.show')->only(['index', 'show', 'lines', 'balance']);
+        $this->middleware('tenantPermission:settlements.create')->only(['generate', 'queueGeneration', 'showGenerationRun']);
         $this->middleware('tenantPermission:settlements.approve')->only(['approve']);
         $this->middleware('tenantPermission:settlements.dispute')->only(['dispute']);
         $this->middleware('tenantPermission:settlements.resolve-dispute')->only(['resolveDispute']);
         $this->middleware('tenantPermission:settlements.adjust')->only(['adjust']);
+        $this->middleware('tenantPermission:settlements.roll-forward')->only(['rollForward']);
     }
 
     protected function resolvedTenantId(): int
@@ -79,11 +86,31 @@ class SettlementController extends Controller
         if (! $found) {
             abort(404, __('settlementpayout::app.errors.settlement-not-found'));
         }
+        $found->setAttribute('can_approve', Auth::guard('tenant-api')->user()->hasPermission('settlements.approve')
+            && $this->service->canApprove($found));
 
         return $this->successResponse(
             new SettlementResource($found),
             __('settlementpayout::app.settlements.retrieved'),
         );
+    }
+
+    public function balance(int $vendor, int $currency): JsonResponse
+    {
+        return $this->successResponse(
+            $this->balances->show($this->resolvedTenantId(), $vendor, $currency),
+            __('settlementpayout::app.settlements.balance-retrieved'),
+        );
+    }
+
+    public function rollForward(int $settlement, RollForwardSettlementRequest $request): JsonResponse
+    {
+        $actor = Auth::guard('tenant-api')->user();
+        abort_if($actor === null, 401);
+        $statement = $this->service->rollForward($this->resolvedTenantId(), $settlement,
+            $request->validated('reason'), (int) $actor->id);
+
+        return $this->successResponse(new SettlementResource($statement), __('settlementpayout::app.settlements.balance-rolled-forward'));
     }
 
     public function generate(GenerateSettlementRequest $request): JsonResponse
@@ -94,6 +121,7 @@ class SettlementController extends Controller
             (int) $request->validated('vendor_id'),
             $request->validated('from'),
             $request->validated('to'),
+            (int) $request->validated('currency_id'),
         );
 
         $result = $this->generation->generate(
@@ -121,6 +149,20 @@ class SettlementController extends Controller
         );
     }
 
+    public function queueGeneration(GenerateSettlementRequest $request): JsonResponse
+    {
+        $run = $this->generationRuns->queue($this->resolvedTenantId(), (int) Auth::guard('tenant-api')->id(),
+            (int) $request->validated('vendor_id'), (int) $request->validated('currency_id'),
+            $request->validated('from'), $request->validated('to'));
+
+        return $this->successResponse(new SettlementGenerationRunResource($run), statusCode: 202);
+    }
+
+    public function showGenerationRun(int $run): JsonResponse
+    {
+        return $this->successResponse(new SettlementGenerationRunResource($this->generationRuns->show($this->resolvedTenantId(), $run)));
+    }
+
     public function approve(int $settlement, ApproveSettlementRequest $request): JsonResponse
     {
         $user = Auth::guard('tenant-api')->user();
@@ -132,7 +174,7 @@ class SettlementController extends Controller
             actorId: $user?->id,
             actorType: $user ? get_class($user) : null,
             note: $request->validated('note'),
-            idempotencyKey: 'approve:'.$this->resolvedTenantId().':'.$settlement.':'.Str::uuid()->toString(),
+            idempotencyKey: PayoutActionKey::fromRequest($request),
         ));
 
         return $this->successResponse(

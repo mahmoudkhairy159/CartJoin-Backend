@@ -29,6 +29,7 @@ Route::prefix('v1')->name('admin-api.')->middleware('auth:admin-api')->group(fun
     Route::get('settlements', [AdminSettlementController::class, 'index'])->name('settlements.index');
 
     Route::get('payouts', [AdminPayoutController::class, 'index'])->name('payouts.index');
+    Route::get('payouts/{payout}/events', [AdminPayoutController::class, 'history'])->whereNumber('payout')->name('payouts.events');
     Route::post('payouts/{payout}/hold', [AdminPayoutController::class, 'hold'])
         ->whereNumber('payout')
         ->name('payouts.hold');

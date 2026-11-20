@@ -11,7 +11,6 @@ final readonly class PayoutRecoveryData
         public int $payoutId,
         public int $vendorPayoutAccountId,
         public string $reason,
-        public bool $transferConfirmedAbsent,
         public string $idempotencyKey,
         public ?int $actorId,
         public ?string $actorType,

@@ -27,6 +27,8 @@ class RefundPreviewResource extends JsonResource
             'legs' => array_map(static fn (array $leg): array => [
                 'payment_id' => $leg['payment_id'],
                 'amount' => (string) $leg['amount'],
+                'destination' => $leg['destination'],
+                'funding_rail' => $leg['funding_rail'],
                 'kind' => $leg['kind'],
                 'settles_manually' => $leg['settles_manually'],
                 'provider' => $leg['provider'],

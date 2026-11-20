@@ -90,6 +90,7 @@ class RefundController extends Controller
             $orderModel,
             $request->input('lines'),
             (string) $request->input('amount'),
+            (string) $request->input('method', 'gateway'),
         );
 
         return $this->successResponse(

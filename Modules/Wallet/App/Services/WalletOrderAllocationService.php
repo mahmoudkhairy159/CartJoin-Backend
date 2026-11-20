@@ -35,12 +35,13 @@ final class WalletOrderAllocationService
         $lineTotal = Money::zero();
         $orderItemIds = [];
         foreach ($items as $item) {
-            if (! isset($item['order_item_id'], $item['line_amount'])
+            $component = ($item['component'] ?? null) === 'shipping' ? 'shipping' : ($item['order_item_id'] ?? null);
+            if ($component === null || ! isset($item['line_amount'])
                 || ! Money::isValidPositiveAmount($item['line_amount'])
-                || in_array((int) $item['order_item_id'], $orderItemIds, true)) {
+                || in_array($component, $orderItemIds, true)) {
                 throw new WalletInvalidAmountException;
             }
-            $orderItemIds[] = (int) $item['order_item_id'];
+            $orderItemIds[] = $component;
             $lineTotal = Money::add($lineTotal, $item['line_amount']);
         }
 
@@ -55,6 +56,7 @@ final class WalletOrderAllocationService
 
         $shares = $this->largestRemainderShares($items, $total, $lineTotal);
 
+        $payment->update(['wallet_allocation_version' => 2]);
         $rank = 0;
         $results = [];
 
@@ -64,6 +66,11 @@ final class WalletOrderAllocationService
                 continue;
             }
 
+            if (($item['component'] ?? null) === 'shipping') {
+                $payment->update(['shipping_allocated_amount' => $share]);
+
+                continue;
+            }
             $rank++;
             OrderWalletPaymentAllocation::query()->create([
                 'tenant_id' => (int) $payment->tenant_id,
@@ -128,7 +135,7 @@ final class WalletOrderAllocationService
 
             return $comparison !== 0
                 ? $comparison
-                : ((int) $items[$a]['order_item_id'] <=> (int) $items[$b]['order_item_id']);
+                : (($items[$a]['order_item_id'] ?? PHP_INT_MAX) <=> ($items[$b]['order_item_id'] ?? PHP_INT_MAX));
         });
 
         $position = 0;

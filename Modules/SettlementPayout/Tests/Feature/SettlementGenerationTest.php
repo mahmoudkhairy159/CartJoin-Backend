@@ -13,24 +13,33 @@ use Modules\Currency\App\Models\Currency;
 use Modules\Order\App\Models\Order;
 use Modules\Order\App\Models\OrderItem;
 use Modules\Payment\App\Contracts\MerchantFundingReadInterface;
+use Modules\Payment\App\Models\Payment;
 use Modules\Refund\App\Models\Refund;
 use Modules\Refund\App\Models\RefundItem;
+use Modules\SettlementPayout\App\Contracts\SellerBalanceServiceInterface;
 use Modules\SettlementPayout\App\Contracts\SettlementGenerationServiceInterface;
+use Modules\SettlementPayout\App\Contracts\SettlementPaymentEvidenceServiceInterface;
 use Modules\SettlementPayout\App\Contracts\SettlementPayoutServiceInterface;
+use Modules\SettlementPayout\App\Contracts\SettlementSettingServiceInterface;
 use Modules\SettlementPayout\App\DTOs\SettlementApprovalData;
 use Modules\SettlementPayout\App\DTOs\SettlementGenerationData;
 use Modules\SettlementPayout\App\DTOs\SettlementPeriod;
+use Modules\SettlementPayout\App\Enums\SettlementCadence;
 use Modules\SettlementPayout\App\Enums\SettlementStatus;
+use Modules\SettlementPayout\App\Exceptions\SellerBalanceConflictException;
 use Modules\SettlementPayout\App\Exceptions\DuplicateSettlementPeriodException;
 use Modules\SettlementPayout\App\Exceptions\ImmutableSettlementLineException;
 use Modules\SettlementPayout\App\Exceptions\IneligibleApprovalException;
 use Modules\SettlementPayout\App\Exceptions\InvalidSettlementPeriodException;
+use Modules\SettlementPayout\App\Exceptions\SettlementSourceBlockedException;
 use Modules\SettlementPayout\App\Exceptions\UnresolvedCommissionCaptureException;
 use Modules\SettlementPayout\App\Models\Settlement;
 use Modules\SettlementPayout\App\Models\SettlementLine;
 use Modules\SettlementPayout\App\Support\SettlementMath;
 use Modules\SettlementPayout\App\Support\SourceEventKeyBuilder;
 use Modules\Tenant\App\Models\Tenant;
+use Modules\TenantAdmin\App\Models\TenantAdmin;
+use Modules\TenantAdmin\App\Models\TenantRole;
 use Modules\Vendor\App\Models\Vendor;
 use Symfony\Component\HttpKernel\Exception\HttpException;
 use Tests\TestCase;
@@ -97,6 +106,88 @@ class SettlementGenerationTest extends TestCase
             SourceEventKeyBuilder::calculationHash($hashLines),
             $result->settlement->calculation_hash,
         );
+    }
+
+    public function test_cod_custody_blocks_close_then_posts_only_the_seller_collected_principal(): void
+    {
+        [$order, $payment] = $this->paymentWithSale();
+        $service = $this->app->make(SettlementPaymentEvidenceServiceInterface::class);
+        $data = new SettlementGenerationData($this->tenant->id, $this->vendor->id, $this->currency->id, $this->periodForMonth());
+
+        try {
+            $this->generation->generate($data);
+            $this->fail('Expected an unverified COD custody hold.');
+        } catch (SettlementSourceBlockedException $hold) {
+            $this->assertSame('unproven_cod_custody', $hold->sourceHold->reason);
+        }
+        $this->assertDatabaseHas('settlement_finance_exceptions', ['order_id' => $order->id]);
+        $input = $this->paymentEvidenceInput($order, $payment, 4, 'carrier:receipt');
+        $entry = $service->submit($this->tenant->id, 1, $input);
+        $this->assertSame($entry->id, $service->submit($this->tenant->id, 1, $input)->id);
+        $this->assertSame('-100.00', $entry->seller_effect);
+        try {
+            $service->review($this->tenant->id, 1, $entry->id, true, 'Compared carrier and bank records.');
+            $this->fail('Expected independent review to be enforced.');
+        } catch (HttpException $error) {
+            $this->assertSame(409, $error->getStatusCode());
+        }
+        $service->review($this->tenant->id, 2, $entry->id, true, 'Compared carrier and bank records.');
+        $statement = $this->generation->generate($data)->settlement;
+        $this->assertSame('-10.00', $statement->net_amount);
+        $this->assertSame('-100.00', $statement->lines()->where('source_type', 'seller_cod_collected')->firstOrFail()->amount);
+        $this->assertNotNull($entry->fresh()->posted_at);
+        $this->assertSame($statement->id, $this->generation->generate($data)->settlement->id);
+        $this->assertSame(1, $statement->lines()->where('source_type', 'seller_cod_collected')->count());
+    }
+
+    public function test_processor_chargeback_and_partial_reversal_have_distinct_replay_safe_lines(): void
+    {
+        [$order, $payment] = $this->paymentWithSale('paymob');
+        $service = $this->app->make(SettlementPaymentEvidenceServiceInterface::class);
+        $input = $this->paymentEvidenceInput($order, $payment, 1, 'provider:debit', '40.00') + [
+            'case_reference' => 'case-123', 'provider_transaction_reference' => 'payment-test-123',
+        ];
+        $debit = $service->submit($this->tenant->id, 1, $input);
+        $balance = $this->app->make(SellerBalanceServiceInterface::class)->show($this->tenant->id, $this->vendor->id, $this->currency->id);
+        $this->assertSame('40.00', $balance['unposted_payment_evidence_debits']);
+        $service->review($this->tenant->id, 2, $debit->id, true, 'Matched processor ledger debit.');
+        $credit = $service->submit($this->tenant->id, 1, array_replace($input, [
+            'kind' => 2, 'reverses_id' => $debit->id, 'reference' => 'provider:credit', 'amount' => '10.00',
+        ]));
+        $service->review($this->tenant->id, 2, $credit->id, true, 'Matched processor ledger credit.');
+        try {
+            $service->submit($this->tenant->id, 1, array_replace($input, [
+                'kind' => 2, 'reverses_id' => $debit->id, 'reference' => 'provider:excess', 'amount' => '30.01',
+            ]));
+            $this->fail('Expected the cumulative reversal cap to be enforced.');
+        } catch (HttpException $error) {
+            $this->assertSame(409, $error->getStatusCode());
+        }
+        $statement = $this->generation->generate(new SettlementGenerationData(
+            $this->tenant->id, $this->vendor->id, $this->currency->id, $this->periodForMonth(),
+        ))->settlement;
+        $this->assertSame('60.00', $statement->net_amount);
+        $this->assertSame('-40.00', $statement->lines()->where('source_type', 'chargeback')->firstOrFail()->amount);
+        $this->assertSame('10.00', $statement->lines()->where('source_type', 'chargeback_reversal')->firstOrFail()->amount);
+    }
+
+    private function paymentWithSale(string $provider = 'cod'): array
+    {
+        $order = Order::factory()->create(['tenant_id' => $this->tenant->id, 'vendor_id' => $this->vendor->id,
+            'currency_id' => $this->currency->id, 'wallet_total' => '0.00', 'gift_card_total' => '0.00']);
+        $item = OrderItem::factory()->create(['tenant_id' => $this->tenant->id, 'vendor_id' => $this->vendor->id, 'order_id' => $order->id]);
+        $this->seedCommission('10.00')->update(['order_id' => $order->id, 'order_item_id' => $item->id, 'gross_amount' => '100.00']);
+        $payment = Payment::factory()->paid()->create(['tenant_id' => $this->tenant->id, 'order_id' => $order->id,
+            'currency_id' => $this->currency->id, 'provider' => $provider, 'provider_transaction_id' => $provider === 'paymob' ? 'payment-test-123' : null,
+            'paid_at' => now()->subHours(2), 'amount' => '110.00']);
+
+        return [$order, $payment];
+    }
+
+    private function paymentEvidenceInput(Order $order, Payment $payment, int $kind, string $reference, string $amount = '110.00'): array
+    {
+        return ['order_id' => $order->id, 'payment_id' => $payment->id, 'kind' => $kind, 'amount' => $amount,
+            'reference' => $reference, 'evidence_sha256' => str_repeat('a', 64), 'effective_at' => now()->subHour()->toIso8601String()];
     }
 
     public function test_vendor_payable_is_sale_less_commission_not_the_platform_fee(): void
@@ -236,6 +327,14 @@ class SettlementGenerationTest extends TestCase
     public function test_late_succeeded_refund_and_its_missing_fee_reversal_post_to_next_open_period(): void
     {
         $this->travelTo(CarbonImmutable::parse('2026-11-10T12:00:00Z'));
+        $settings = $this->app->make(SettlementSettingServiceInterface::class);
+        $balances = $this->app->make(SellerBalanceServiceInterface::class);
+        $payouts = $this->app->make(SettlementPayoutServiceInterface::class);
+        $seller = [(int) $this->tenant->id, (int) $this->vendor->id, (int) $this->currency->id];
+        $settings->upsert($seller[0], $seller[1], [
+            'currency_id' => $seller[2], 'cadence' => SettlementCadence::MANUAL->value,
+            'minimum_payout_amount' => '80.00', 'payout_delay_days' => 2,
+        ]);
         $order = Order::factory()->create(['tenant_id' => $this->tenant->id, 'vendor_id' => $this->vendor->id,
             'currency_id' => $this->currency->id, 'grand_total' => '100.00']);
         $item = OrderItem::factory()->create(['tenant_id' => $this->tenant->id, 'vendor_id' => $this->vendor->id,
@@ -256,11 +355,33 @@ class SettlementGenerationTest extends TestCase
             'quantity' => 0, 'amount' => '40.00', 'tax_amount' => '0.00']);
 
         $this->travelTo(CarbonImmutable::parse('2026-11-19T12:00:00Z'));
+        $unposted = $balances->show(...$seller);
+        self::assertSame('90.00', $unposted['posted_balance']);
+        self::assertSame('40.00', $unposted['unposted_refund_debits']);
+        self::assertSame('50.00', $unposted['available_to_payout']);
+        try {
+            \DB::transaction(function () use ($balances, $first): void {
+                \DB::table('tenants')->where('id', $this->tenant->id)->lockForUpdate()->first();
+                $balances->assertPayable($first);
+            });
+            self::fail('The original full payout must be blocked after the late refund.');
+        } catch (SellerBalanceConflictException) {
+            self::assertSame(SettlementStatus::CLOSED, $first->fresh()->status);
+        }
+
+        $replacementCurrency = Currency::factory()->create();
+        $settings->upsert($seller[0], $seller[1], ['currency_id' => $replacementCurrency->id, 'cadence' => SettlementCadence::MANUAL->value]);
+        self::assertTrue($balances->show(...$seller)['wind_down']);
+        self::assertSame('0.00', $balances->show($seller[0], $seller[1], $replacementCurrency->id)['net_balance']);
+
         $secondData = new SettlementGenerationData($this->tenant->id, $this->vendor->id, $this->currency->id,
             new SettlementPeriod('2026-11-11T00:00:00Z', '2026-11-19T00:00:00Z', 'UTC'));
         $second = $this->generation->generate($secondData)->settlement;
 
         self::assertSame('-36.00', $second->net_amount);
+        self::assertTrue($second->settings_snapshot['wind_down']);
+        self::assertSame(2, $second->settings_snapshot['payout_delay_days']);
+        self::assertSame('0.00', $balances->show(...$seller)['unposted_refund_debits']);
         self::assertSame('90.00', $first->fresh()->net_amount);
         self::assertSame($second->id, $this->generation->generate($secondData)->settlement->id);
         $lines = $second->lines()->get()->keyBy('source_type');
@@ -268,6 +389,104 @@ class SettlementGenerationTest extends TestCase
         self::assertSame('4.00', $lines['commission_reversal']->amount);
         self::assertSame('2026-11-10T18:00:00.000000+00:00', $lines['refund']->metadata['source_effective_at']);
         self::assertSame('2026-11-11 00:00:00', $lines['refund']->getRawOriginal('effective_at'));
+
+        $payouts->dispute($seller[0], $second->id, 'Review the refund debit', 1, 'TenantAdmin');
+        self::assertSame('54.00', $balances->show(...$seller)['available_to_payout']);
+        $payouts->resolveDispute($seller[0], $second->id, 1, 'TenantAdmin');
+        $payouts->dispute($seller[0], $first->id, 'Review the sale credit', 1, 'TenantAdmin');
+        $disputed = $balances->show(...$seller);
+        self::assertSame('90.00', $disputed['disputed_credit']);
+        self::assertSame('0.00', $disputed['available_to_payout']);
+        $payouts->resolveDispute($seller[0], $first->id, 1, 'TenantAdmin');
+
+        $payouts->rollForward($seller[0], $first->id, 'Net the later refund before paying', 1);
+        $third = $this->generation->generate(new SettlementGenerationData($seller[0], $seller[1], $seller[2],
+            new SettlementPeriod('2026-11-19T00:00:00Z', '2026-11-19T12:00:00Z', 'UTC')))->settlement;
+        self::assertSame('54.00', $third->net_amount);
+        self::assertSame('0.00', $third->carry_forward_amount);
+        self::assertSame('90.00', $first->fresh()->net_amount);
+        self::assertSame('54.00', $balances->show(...$seller)['posted_balance']);
+    }
+
+    public function test_manual_close_uses_a_durable_run_and_rechecks_permissions_before_writing(): void
+    {
+        \Illuminate\Support\Facades\Bus::fake([\Modules\SettlementPayout\App\Jobs\CloseSettlementGenerationRun::class]);
+        $this->travelTo(CarbonImmutable::parse('2026-11-19T12:00:00Z'));
+        $this->seedCommission('25.00');
+        $role = TenantRole::create(['tenant_id' => $this->tenant->id, 'permission_type' => 'all']);
+        $actor = TenantAdmin::factory()->create(['tenant_id' => $this->tenant->id, 'role_id' => $role->id, 'is_active' => 1]);
+        $this->actingAs($actor, 'tenant-api')->withHeader('X-Tenant-ID', (string) $this->tenant->id);
+        $period = $this->periodForMonth();
+        $url = '/api/tenant/v1/settlement-generation-runs';
+        $body = ['vendor_id' => $this->vendor->id, 'currency_id' => $this->currency->id, 'from' => $period->start, 'to' => $period->end];
+
+        $id = $this->postJson($url, $body)->assertAccepted()->assertJsonPath('data.status', 'queued')->json('data.id');
+        $this->assertDatabaseMissing('settlements', ['tenant_id' => $this->tenant->id]);
+        $this->postJson($url, $body)->assertAccepted()->assertJsonPath('data.id', $id);
+        $service = $this->app->make(\Modules\SettlementPayout\App\Contracts\SettlementGenerationRunServiceInterface::class);
+        $service->run($this->tenant->id, $id, 1);
+        $this->getJson($url.'/'.$id)->assertOk()->assertJsonPath('data.status', 'queued');
+
+        $role->update(['permission_type' => 'custom']);
+        $service->run($this->tenant->id, $id, 2);
+        $this->assertDatabaseHas('settlement_generation_runs', ['id' => $id, 'reason' => 'access_revoked']);
+        $this->assertDatabaseMissing('settlements', ['tenant_id' => $this->tenant->id]);
+
+        $role->update(['permission_type' => 'all']);
+        $this->actingAs($actor, 'tenant-api')->withHeader('X-Tenant-ID', (string) $this->tenant->id);
+        $this->postJson($url, $body)->assertAccepted()->assertJsonPath('data.id', $id);
+        $service->run($this->tenant->id, $id, 3);
+        $run = $this->getJson($url.'/'.$id)->assertOk()->assertJsonPath('data.status', 'completed');
+        $this->assertDatabaseHas('settlements', ['id' => $run->json('data.settlement_id'), 'net_amount' => '25.00']);
+        $this->postJson($url, $body)->assertAccepted()->assertJsonPath('data.status', 'completed');
+
+        try {
+            $this->tenant->delete();
+            self::fail('A tenant with a closed statement must retain its finance records.');
+        } catch (\Modules\Tenant\App\Exceptions\TenantFinanceHistoryRetained) {
+            $this->assertDatabaseHas('tenants', ['id' => $this->tenant->id]);
+            $this->assertDatabaseHas('settlements', ['id' => $run->json('data.settlement_id')]);
+        }
+    }
+
+    public function test_balance_and_roll_forward_api_enforce_tenant_scope_and_permissions(): void
+    {
+        $this->travelTo(CarbonImmutable::parse('2026-11-19T12:00:00Z'));
+        $this->seedCommission('25.00');
+        $statement = $this->generation->generate(new SettlementGenerationData(
+            $this->tenant->id, $this->vendor->id, $this->currency->id, $this->periodForMonth(),
+        ))->settlement;
+
+        $balanceUrl = '/api/tenant/v1/settlement-balances/'.$this->vendor->id.'/'.$this->currency->id;
+        $rollForwardUrl = '/api/tenant/v1/settlements/'.$statement->id.'/roll-forward';
+        $reason = ['reason' => 'Carry unpaid credit to the next close'];
+
+        $this->getJson($balanceUrl)->assertUnauthorized();
+
+        $otherTenant = Tenant::factory()->create(['is_active' => 1]);
+        $otherRole = TenantRole::create(['tenant_id' => $otherTenant->id, 'permission_type' => 'all']);
+        $otherAdmin = TenantAdmin::factory()->create(['tenant_id' => $otherTenant->id, 'role_id' => $otherRole->id, 'is_active' => 1]);
+        $this->actingAs($otherAdmin, 'tenant-api')->withHeader('X-Tenant-ID', (string) $otherTenant->id);
+        $this->getJson($balanceUrl)->assertNotFound();
+        $this->postJson($rollForwardUrl, $reason)->assertNotFound();
+
+        $limitedRole = TenantRole::create(['tenant_id' => $this->tenant->id, 'permission_type' => 'custom']);
+        $limitedAdmin = TenantAdmin::factory()->create(['tenant_id' => $this->tenant->id, 'role_id' => $limitedRole->id, 'is_active' => 1]);
+        $this->actingAs($limitedAdmin, 'tenant-api')->withHeader('X-Tenant-ID', (string) $this->tenant->id);
+        $this->getJson($balanceUrl)->assertForbidden();
+        $this->postJson($rollForwardUrl, $reason)->assertForbidden();
+
+        $financeRole = TenantRole::create(['tenant_id' => $this->tenant->id, 'permission_type' => 'all']);
+        $financeAdmin = TenantAdmin::factory()->create(['tenant_id' => $this->tenant->id, 'role_id' => $financeRole->id, 'is_active' => 1]);
+        $this->actingAs($financeAdmin, 'tenant-api');
+        $this->getJson($balanceUrl)->assertOk()
+            ->assertJsonPath('data.payable', '25.00')
+            ->assertJsonPath('data.receivable', '0.00');
+        $this->postJson($rollForwardUrl, [])->assertUnprocessable()->assertJsonValidationErrors('reason');
+        $this->postJson($rollForwardUrl, $reason)->assertOk()
+            ->assertJsonPath('data.balance_rolled_forward_by_id', $financeAdmin->id)
+            ->assertJsonPath('data.net_amount', '25.00');
+        $this->postJson($rollForwardUrl, $reason)->assertOk()->assertJsonPath('data.id', $statement->id);
     }
 
     public function test_a_later_close_leaves_a_preceding_open_gap_unsettled(): void

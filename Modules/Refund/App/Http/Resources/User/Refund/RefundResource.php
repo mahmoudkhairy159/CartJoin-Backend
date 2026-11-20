@@ -46,6 +46,7 @@ class RefundResource extends JsonResource
             'shipping_amount' => (string) ($this->shipping_amount ?? '0.00'),
             'currency_id' => $this->currency_id,
             'currency' => ($relations['currency'] ?? null)?->code,
+            'wallet_ledger_public_id' => $this->wallet_ledger_public_id,
             'funding_rail' => $this->funding_rail?->value,
             'destination' => $this->destination?->value,
             'status' => $this->status?->value,

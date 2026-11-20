@@ -129,7 +129,7 @@ class OrderItemCommissionRepository extends CustomBaseRepository
     {
         return $this->whereOwnedByVendor($vendorId, $tenantId)->where('currency_id', $currencyId)->whereKey($sourceId)
             ->whereNotNull('available_at')->whereNotNull('funding_occurred_at')->whereNotNull('funding_recorded_at')
-            ->whereNull('base_components->coupon_funding_review_required')->exists();
+            ->whereIn('status', [CommissionStatus::AVAILABLE->value, CommissionStatus::SETTLED->value, CommissionStatus::REVERSED->value])->exists();
     }
 
     /**

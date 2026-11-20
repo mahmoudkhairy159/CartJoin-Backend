@@ -217,6 +217,14 @@ return [
             'tenant_writable' => true,
         ],
 
+        'wallet_spend_limit_percent' => [
+            'key' => 'wallet_spend_limit_percent',
+            'type' => ConfigValueType::NUMBER->value,
+            'validation' => ['sometimes', 'required', 'integer', 'between:0,100'],
+            'display_name' => 'Maximum Wallet Share of Checkout (%)',
+            'tenant_writable' => true,
+        ],
+
         'allow_guest_checkout' => [
             'key' => 'allow_guest_checkout',
             'type' => ConfigValueType::BOOLEAN->value,

@@ -37,6 +37,8 @@ class WalletReconciliationCase extends Model
         'severity',
         'status',
         'deduplication_key',
+        'revision',
+        'evidence_hash',
         'expected_amount',
         'actual_amount',
         'difference_amount',

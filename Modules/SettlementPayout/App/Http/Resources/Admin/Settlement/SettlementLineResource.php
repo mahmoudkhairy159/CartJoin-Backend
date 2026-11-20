@@ -29,6 +29,7 @@ class SettlementLineResource extends JsonResource
             'source_settlement_id' => $this->metadata['source_settlement_id'] ?? ($this->source_type === 'carry_forward' ? $this->source_id : null),
             'order_id' => $this->metadata['order_id'] ?? null,
             'refund_id' => $this->metadata['refund_id'] ?? null,
+            'payout_id' => $this->source_type === 'payout_return' ? ($this->metadata['payout_id'] ?? null) : null,
             'source_label' => $this->source_type ? trim(preg_replace('/(?<!^)[A-Z]/', ' $0', class_basename(Relation::getMorphedModel($this->source_type) ?? $this->source_type))).($this->source_id !== null ? ' #'.$this->source_id : '') : null,
             'amount' => (string) $this->amount,
             'line_type' => $this->line_type?->value,

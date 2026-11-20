@@ -871,26 +871,22 @@ class OrderService extends BaseService implements OrderServiceInterface
         }
 
         $order->loadMissing('items');
-        // order_items.line_total is already the customer-paid,
-        // tax-inclusive amount (see Refund\App\Services\RefundService)
-        // — do not add tax_amount again here.
-        $items = $order->items->sortBy('id')->values()->map(fn ($item): array => [
-            'order_item_id' => (int) $item->id,
-            'vendor_id' => $item->vendor_id === null ? null : (int) $item->vendor_id,
-            'line_amount' => (string) $item->line_total,
-            'quantity' => max(1, (int) $item->quantity),
-        ])->all();
-        $allocationBasis = '0.00';
-        foreach ($items as $item) {
-            $allocationBasis = bcadd($allocationBasis, $item['line_amount'], 2);
+        $basis = $this->container->make(\Modules\Order\App\Contracts\PaidOrderItemBasisInterface::class)
+            ->forOrder((int) $order->tenant_id, (int) $order->id);
+        $purchased = $order->items->keyBy('id');
+        $items = [];
+        foreach ($basis->items as $line) {
+            if (bccomp($line->paidGross, '0', 2) > 0) {
+                $items[] = [
+                    'order_item_id' => $line->orderItemId,
+                    'vendor_id' => $purchased->get($line->orderItemId)->vendor_id,
+                    'line_amount' => $line->paidGross,
+                    'quantity' => $line->quantity,
+                ];
+            }
         }
-        if ($items !== [] && bccomp($allocationBasis, (string) $order->wallet_total, 2) < 0) {
-            $last = array_key_last($items);
-            $items[$last]['line_amount'] = bcadd(
-                $items[$last]['line_amount'],
-                bcsub((string) $order->wallet_total, $allocationBasis, 2),
-                2,
-            );
+        if (bccomp($basis->paidShipping, '0', 2) > 0) {
+            $items[] = ['component' => 'shipping', 'line_amount' => $basis->paidShipping];
         }
 
         $captured = $this->container->make(WalletCheckoutInterface::class)->capture(new WalletCaptureData(

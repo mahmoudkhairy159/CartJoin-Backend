@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Modules\Refund\App\Contracts;
 
+use Illuminate\Database\Query\Builder;
+
 interface SettledRefundLinesReadInterface
 {
     /** @return list<array{id:int,refund_id:int,order_id:int,order_item_id:int,gross_amount:string,settled_at:string}> */
@@ -22,6 +24,6 @@ interface SettledRefundLinesReadInterface
     /** True only for actual succeeded matching original lines whose frozen owner is absent or differs from the expected vendor. */
     public function hasUnprovenOwner(int $tenantId, int $vendorId, int $currencyId, array $orderItemIds, ?string $from = null, ?string $to = null): bool;
 
-    /** @return array{id:int,order_id:int,order_item_id:int}|null */
-    public function firstUnprovenOwner(int $tenantId, int $vendorId, int $currencyId, array $orderItemIds, ?string $from = null, ?string $to = null): ?array;
+    /** @param list<int>|Builder $orderItemIds Scoped, single-column original item query or a finite list. */
+    public function firstUnprovenOwner(int $tenantId, int $vendorId, int $currencyId, array|Builder $orderItemIds, ?string $from = null, ?string $to = null): ?array;
 }

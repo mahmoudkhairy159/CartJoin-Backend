@@ -48,7 +48,7 @@ interface RefundServiceInterface
      * @param  list<array{order_item_id:int, quantity?:int}>  $lines
      * @return array<string, mixed>
      */
-    public function preview(Order $order, array $lines, string $amount): array;
+    public function preview(Order $order, array $lines, string $amount, string $method = 'gateway'): array;
 
     /**
      * Allocate + create refunds inside a transaction, then process each leg

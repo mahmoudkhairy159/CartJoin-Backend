@@ -94,10 +94,11 @@ final class SettlementScheduleTest extends TestCase
         $original = $generation->generate($originalData)->settlement;
         DB::table('tenant_vendor_settlement_settings')->where('tenant_id', $tenantId)
             ->update(['currency_id' => Currency::factory()->create()->id]);
+        $unconfiguredCurrency = Currency::factory()->create()->id;
 
         $this->assertSame($original->id, $generation->generate($originalData)->settlement->id);
         $this->expectException(SettlementCurrencyMismatchException::class);
-        $generation->generate(new SettlementGenerationData($tenantId, $vendorId, $currencyId,
+        $generation->generate(new SettlementGenerationData($tenantId, $vendorId, $unconfiguredCurrency,
             new SettlementPeriod('2026-11-09T00:00:00Z', '2026-11-16T00:00:00Z', 'UTC')));
     }
 

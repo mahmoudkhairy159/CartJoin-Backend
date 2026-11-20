@@ -23,6 +23,9 @@ enum SettlementLineType: int
     case FEE = 6;
     case MANUAL_ADJUSTMENT = 7;
     case CARRY_FORWARD = 8;
+    case PAYOUT_RETURN = 9;
+    case CHARGEBACK_REVERSAL = 10;
+    case COD_CUSTODY = 11;
 
     public function label(): string
     {
@@ -35,6 +38,9 @@ enum SettlementLineType: int
             self::FEE => __('settlementpayout::app.line-type.fee'),
             self::MANUAL_ADJUSTMENT => __('settlementpayout::app.line-type.manual-adjustment'),
             self::CARRY_FORWARD => __('settlementpayout::app.line-type.carry-forward'),
+            self::PAYOUT_RETURN => __('settlementpayout::app.line-type.payout-return'),
+            self::CHARGEBACK_REVERSAL => __('settlementpayout::app.line-type.chargeback-reversal'),
+            self::COD_CUSTODY => __('settlementpayout::app.line-type.cod-custody'),
         };
     }
 

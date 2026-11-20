@@ -11,6 +11,7 @@ class PreviewRefundRequest extends BaseFormRequest
     public function rules(): array
     {
         return [
+            'method' => ['nullable', 'string', 'in:gateway,wallet'],
             'lines' => ['required', 'array', 'min:1'],
             'lines.*.order_item_id' => ['required', 'integer', 'distinct:strict'],
             'lines.*.quantity' => ['nullable', 'integer', 'min:0'],

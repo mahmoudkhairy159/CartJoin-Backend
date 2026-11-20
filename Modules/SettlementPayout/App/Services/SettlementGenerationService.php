@@ -23,10 +23,13 @@ use Modules\SettlementPayout\App\Enums\SettlementStatus;
 use Modules\SettlementPayout\App\Exceptions\DuplicateSettlementPeriodException;
 use Modules\SettlementPayout\App\Exceptions\InvalidSettlementPeriodException;
 use Modules\SettlementPayout\App\Exceptions\SettlementCurrencyMismatchException;
+use Modules\SettlementPayout\App\Exceptions\SettlementPaymentEvidenceHold;
 use Modules\SettlementPayout\App\Exceptions\SettlementSourceBlockedException;
 use Modules\SettlementPayout\App\Exceptions\UnresolvedCommissionCaptureException;
 use Modules\SettlementPayout\App\Models\Settlement;
 use Modules\SettlementPayout\App\Models\SettlementLine;
+use Modules\SettlementPayout\App\Models\TenantVendorSettlementSetting;
+use Modules\SettlementPayout\App\Repositories\SettlementCurrencyRepository;
 use Modules\SettlementPayout\App\Repositories\SettlementLineRepository;
 use Modules\SettlementPayout\App\Repositories\SettlementRepository;
 use Modules\SettlementPayout\App\Repositories\TenantVendorSettlementSettingRepository;
@@ -51,6 +54,8 @@ class SettlementGenerationService implements SettlementGenerationServiceInterfac
         private readonly MerchantStatementReconciliationInterface $reconciliation,
         private readonly CommissionSettlementReviewReadInterface $reviewEvidence,
         private readonly SettlementFinanceExceptionServiceInterface $financeExceptions,
+        private readonly SettlementCurrencyRepository $currencies,
+        private readonly SettlementPaymentEvidenceService $paymentEvidence,
     ) {}
 
     public function generate(SettlementGenerationData $data): SettlementGenerationResult
@@ -94,17 +99,21 @@ class SettlementGenerationService implements SettlementGenerationServiceInterfac
                 if ($raced !== null) {
                     return SettlementGenerationResult::existing($raced);
                 }
+                $terms = $this->snapshotSettings($setting);
                 if ($setting !== null && (int) $setting->currency_id !== $data->currencyId) {
-                    throw new SettlementCurrencyMismatchException;
+                    $terms = $data->scheduled ? null : $this->currencies->windDownTerms($setting, $data->currencyId);
+                    if ($terms === null) {
+                        throw new SettlementCurrencyMismatchException;
+                    }
                 }
 
-                return $this->generateLocked($data);
+                return $this->generateLocked($data, $terms);
             });
         } catch (SettlementSourceBlockedException $blocked) {
             // Retain the evidence after rolling back the attempted statement close.
             $this->financeExceptions->recordBlocked($data, $blocked);
             if ($blocked->sourceHold->reason === SettlementExceptionReason::FUNDED_CAPTURE->key()) {
-                throw new UnresolvedCommissionCaptureException;
+                throw new UnresolvedCommissionCaptureException($blocked);
             }
             throw $blocked;
         } catch (QueryException $e) {
@@ -172,7 +181,7 @@ class SettlementGenerationService implements SettlementGenerationServiceInterfac
         }
     }
 
-    private function generateLocked(SettlementGenerationData $data): SettlementGenerationResult
+    private function generateLocked(SettlementGenerationData $data, ?array $terms): SettlementGenerationResult
     {
         $sources = [];
         foreach ($this->sourceWindows($data) as [$from, $to]) {
@@ -188,6 +197,30 @@ class SettlementGenerationService implements SettlementGenerationServiceInterfac
                 throw new SettlementSourceBlockedException($hold, $from, $to);
             }
             array_push($sources, ...$this->unacceptedSources($data, $candidates));
+        }
+        $orderIds = array_values(array_unique(array_column($sources, 'order_id')));
+        $refundAmounts = [];
+        foreach ($sources as $source) {
+            if ($source['kind'] === 'refund') {
+                $id = (int) $source['refund_id'];
+                $refundAmounts[$id] = SettlementMath::add($refundAmounts[$id] ?? '0.00', $source['amount']);
+            }
+        }
+        try {
+            $this->paymentEvidence->assertCustody($data->tenantId, $orderIds, array_keys($refundAmounts), $data->period->end);
+            $this->paymentEvidence->assertRefundCoverage($data->tenantId, $orderIds);
+        } catch (SettlementPaymentEvidenceHold $hold) {
+            throw new SettlementSourceBlockedException($hold, $data->period->start, $data->period->end);
+        }
+        foreach ($this->paymentEvidence->postingSources($data->tenantId, $data->vendorId, $data->currencyId, $data->period->end, $refundAmounts) as $movement) {
+            $sources[] = $movement;
+        }
+        foreach ($this->settlements->unpostedPayoutReturns($data->tenantId, $data->vendorId, $data->currencyId, $data->period->end) as $return) {
+            $sources[] = [
+                'id' => (int) $return->id, 'kind' => 'payout_return', 'amount' => (string) $return->amount,
+                'key' => SourceEventKeyBuilder::forFinancialSource($data->tenantId, 'payout_return', (int) $return->id),
+                'effective_at' => $return->effective_at, 'payout_id' => (int) $return->payout_id,
+            ];
         }
 
         // Carry-forward: a pending signed carry line from a prior negative/
@@ -222,11 +255,15 @@ class SettlementGenerationService implements SettlementGenerationServiceInterfac
                 'commission', 'commission_reversal' => SettlementLineType::COMMISSION,
                 'refund', 'coupon_funding_reversal', 'price_list_funding_reversal' => SettlementLineType::REFUND,
                 'manual_adjustment' => SettlementLineType::MANUAL_ADJUSTMENT,
+                'payout_return' => SettlementLineType::PAYOUT_RETURN,
+                'chargeback' => SettlementLineType::CHARGEBACK,
+                'chargeback_reversal' => SettlementLineType::CHARGEBACK_REVERSAL,
+                'seller_cod_collected', 'seller_cod_refunded' => SettlementLineType::COD_CUSTODY,
                 default => throw new \LogicException('Unsupported vendor settlement source kind.'),
             };
             $key = $source['key'];
             $effectiveAt = $source['effective_at'];
-            $metadata = array_filter(array_intersect_key($source, array_flip(['order_id', 'order_item_id', 'refund_id', 'commission_id'])),
+            $metadata = array_filter(array_intersect_key($source, array_flip(['order_id', 'order_item_id', 'refund_id', 'commission_id', 'payout_id'])),
                 static fn ($reference) => $reference !== null);
             if (CarbonImmutable::parse($effectiveAt, 'UTC')->lt(CarbonImmutable::parse($data->period->start, 'UTC'))) {
                 $metadata['source_effective_at'] = $effectiveAt;
@@ -247,6 +284,9 @@ class SettlementGenerationService implements SettlementGenerationServiceInterfac
                 effectiveAt: $effectiveAt,
                 metadata: $metadata ?: null,
             );
+            if (isset($source['payment_evidence_id'])) {
+                $this->paymentEvidence->markPosted($data->tenantId, $source['payment_evidence_id']);
+            }
 
             $net = SettlementMath::add($net, $amount);
             if ($lineType === SettlementLineType::SALE) {
@@ -268,7 +308,7 @@ class SettlementGenerationService implements SettlementGenerationServiceInterfac
 
         // Consume carry-forward once.
         foreach ($carries as $carry) {
-            $amount = SettlementMath::normalizeScale($carry->carry_forward_amount);
+            $amount = $carry->balanceToCarry();
             $key = SourceEventKeyBuilder::forCarryForward($data->tenantId, (int) $carry->id);
             if (! $this->lines->existsForSourceKey($data->tenantId, $key)) {
                 $this->writeLine(
@@ -298,10 +338,15 @@ class SettlementGenerationService implements SettlementGenerationServiceInterfac
         $statement->commission_amount = $commissionDeduction;
         $statement->net_amount = $net;
         $statement->calculation_hash = $hash;
-        $statement->settings_snapshot = ($this->snapshotSettings($data) ?? []) + ['source_manifest_required' => true];
+        $statement->settings_snapshot = ($terms ?? []) + ['source_manifest_required' => true];
+        if ($terms !== null) {
+            $statement->settings_snapshot = $statement->settings_snapshot + [
+                'period' => ['start' => $data->period->start, 'end' => $data->period->end, 'timezone' => $terms['timezone']],
+            ];
+        }
         // The carried balance is part of the immutable financial header and
         // must be decided before the first close, within this transaction.
-        $this->maybeRecordCarryForward($statement, $data);
+        $this->maybeRecordCarryForward($statement, $terms['minimum_payout_amount'] ?? '0.00');
         $statement->closed_at = now();
         $statement->status = SettlementStatus::CLOSED;
         $statement->save();
@@ -456,11 +501,8 @@ class SettlementGenerationService implements SettlementGenerationServiceInterfac
      * If the closed net is negative or below the relationship minimum, record
      * a signed carry-forward line that the next settlement consumes once.
      */
-    private function maybeRecordCarryForward(Settlement $statement, SettlementGenerationData $data): void
+    private function maybeRecordCarryForward(Settlement $statement, string $minimum): void
     {
-        $setting = $this->settings->findForRelationship($data->tenantId, $data->vendorId);
-        $minimum = $setting?->minimum_payout_amount ?? '0.00';
-
         $needsCarry = SettlementMath::isNegative($statement->net_amount)
             || SettlementMath::cmp($statement->net_amount, $minimum) < 0;
 
@@ -477,9 +519,8 @@ class SettlementGenerationService implements SettlementGenerationServiceInterfac
     /**
      * @return array<string, mixed>|null
      */
-    private function snapshotSettings(SettlementGenerationData $data): ?array
+    private function snapshotSettings(?TenantVendorSettlementSetting $setting): ?array
     {
-        $setting = $this->settings->findForRelationship($data->tenantId, $data->vendorId);
         if ($setting === null) {
             return null;
         }
@@ -491,7 +532,6 @@ class SettlementGenerationService implements SettlementGenerationServiceInterfac
             'payout_delay_days' => $setting->payout_delay_days,
             'minimum_payout_amount' => (string) $setting->minimum_payout_amount,
             'currency_id' => $setting->currency_id,
-            'period' => ['start' => $data->period->start, 'end' => $data->period->end, 'timezone' => $data->period->timezone],
         ];
     }
 

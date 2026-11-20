@@ -212,7 +212,6 @@ class VendorPortalDualScopingTest extends TestCase
             'tenant_id' => $this->tenantB->id,
             'provider' => 'stripe',
             'external_account_reference' => 'acct_b_1',
-            'is_verified' => 0,
         ]);
 
         // Active workspace is Tenant A → the Tenant B account must 404.

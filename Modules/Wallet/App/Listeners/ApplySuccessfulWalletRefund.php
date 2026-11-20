@@ -45,6 +45,18 @@ final class ApplySuccessfulWalletRefund implements ShouldQueue
         // order_items.line_total is already the customer-paid, tax-inclusive
         // amount (see Refund\App\Services\RefundService) — do not add
         // tax_amount again when deriving the allocation denominator.
+        // Attribute rounding by immutable settlement chronology. A later delivery may already have updated the order cache.
+        $prior = \Illuminate\Support\Facades\DB::table('refund_items as ri')
+            ->join('refunds as r', 'r.id', '=', 'ri.refund_id')
+            ->where('r.tenant_id', $refund->tenant_id)->where('r.order_id', $refund->order_id)
+            ->where('r.currency_id', $refund->currency_id)->where('r.status', \Modules\Refund\App\Enums\RefundStatus::SUCCEEDED->value)
+            ->whereNull('r.funding_rail')->whereIn('ri.order_item_id', $refund->items->pluck('order_item_id'))
+            ->where(function ($query) use ($refund): void {
+                $settled = $refund->settled_at ?? $refund->created_at;
+                $query->whereRaw('COALESCE(r.settled_at, r.created_at) < ?', [$settled])
+                    ->orWhere(fn ($tie) => $tie->whereRaw('COALESCE(r.settled_at, r.created_at) = ?', [$settled])->where('r.id', '<', $refund->id));
+            })->groupBy('ri.order_item_id')
+            ->selectRaw('ri.order_item_id, SUM(ri.amount + ri.tax_amount) AS gross')->pluck('gross', 'order_item_id');
         $items = $refund->items->map(fn ($item) => [
             'refund_item_id' => (int) $item->id,
             'order_item_id' => (int) $item->order_item_id,
@@ -52,12 +64,7 @@ final class ApplySuccessfulWalletRefund implements ShouldQueue
             'net_amount' => (string) $item->amount,
             'tax_amount' => (string) ($item->tax_amount ?? '0.00'),
             'original_line_amount' => (string) ($item->orderItem?->line_total ?? '0.00'),
-            // Refund-owned authoritative cumulative cache (tax-inclusive,
-            // synced before this after-commit listener runs). Used to
-            // compute a deterministic cumulative restoration target instead
-            // of truncating each partial refund's share independently
-            // (BUG-004).
-            'cumulative_line_refunded_amount' => (string) ($item->orderItem?->refunded_amount ?? '0.00'),
+            'prior_settled_gross' => (string) ($prior[$item->order_item_id] ?? '0.00'),
         ])->all();
 
         // Refund::$destination is cast to RefundDestination, so the old
@@ -78,6 +85,7 @@ final class ApplySuccessfulWalletRefund implements ShouldQueue
             successfulTotal: (string) $refund->amount,
             items: $items,
             correlationId: 'refund:'.(int) $refund->id,
+            expectedWalletTender: bccomp((string) ($order->wallet_total ?? '0'), '0', 2) > 0,
         ));
     }
 }

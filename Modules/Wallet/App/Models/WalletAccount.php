@@ -44,6 +44,8 @@ class WalletAccount extends Model
         'status_changed_by_type',
         'status_changed_by_id',
         'frozen_at',
+        'compliance_frozen_at',
+        'tenant_frozen_at',
         'closing_at',
         'closed_at',
         'last_activity_at',

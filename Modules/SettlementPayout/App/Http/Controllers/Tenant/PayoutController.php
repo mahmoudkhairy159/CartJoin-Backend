@@ -11,17 +11,23 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controller;
 use Illuminate\Support\Facades\Auth;
-use Illuminate\Support\Str;
 use Modules\SettlementPayout\App\Contracts\SettlementPayoutServiceInterface;
 use Modules\SettlementPayout\App\DTOs\ManualPayoutData;
+use Modules\SettlementPayout\App\DTOs\PayoutEvidenceData;
 use Modules\SettlementPayout\App\DTOs\PayoutRecoveryData;
+use Modules\SettlementPayout\App\Enums\PayoutEvidenceOutcome;
 use Modules\SettlementPayout\App\Http\Requests\Tenant\Payout\CancelPayoutRequest;
 use Modules\SettlementPayout\App\Http\Requests\Tenant\Payout\FailPayoutRequest;
 use Modules\SettlementPayout\App\Http\Requests\Tenant\Payout\HoldPayoutRequest;
+use Modules\SettlementPayout\App\Http\Requests\Tenant\Payout\MarkPayoutOutcomeUnknownRequest;
+use Modules\SettlementPayout\App\Http\Requests\Tenant\Payout\ProcessPayoutRequest;
 use Modules\SettlementPayout\App\Http\Requests\Tenant\Payout\RecordPaidPayoutRequest;
 use Modules\SettlementPayout\App\Http\Requests\Tenant\Payout\RecoverPayoutRequest;
+use Modules\SettlementPayout\App\Http\Requests\Tenant\Payout\VerifyPayoutEvidenceRequest;
 use Modules\SettlementPayout\App\Http\Resources\Tenant\Payout\PayoutCollection;
 use Modules\SettlementPayout\App\Http\Resources\Tenant\Payout\PayoutResource;
+use Modules\SettlementPayout\App\Http\Resources\FinancePayout\PayoutEventCollection;
+use Modules\SettlementPayout\App\Support\PayoutActionKey;
 
 class PayoutController extends Controller
 {
@@ -32,9 +38,10 @@ class PayoutController extends Controller
     ) {
         Auth::setDefaultDriver('tenant-api');
         $this->middleware('auth:tenant-api');
-        $this->middleware('tenantPermission:payouts.show')->only(['index', 'show']);
-        $this->middleware('tenantPermission:payouts.update')->only(['markProcessing', 'recordPaid', 'fail', 'hold', 'release', 'cancel']);
+        $this->middleware('tenantPermission:payouts.show')->only(['index', 'show', 'history']);
+        $this->middleware('tenantPermission:payouts.update')->only(['markProcessing', 'recordPaid', 'markOutcomeUnknown', 'fail', 'hold', 'release', 'cancel']);
         $this->middleware('tenantPermission:payouts.retry')->only(['retry', 'recover']);
+        $this->middleware('tenantPermission:payouts.verify-evidence')->only(['verifyEvidence']);
     }
 
     protected function resolvedTenantId(): int
@@ -78,6 +85,8 @@ class PayoutController extends Controller
         if (! $found) {
             abort(404, __('settlementpayout::app.errors.payout-not-found'));
         }
+        $actor = Auth::guard('tenant-api')->user();
+        $found->setAttribute('can_process', $actor->hasPermission('payouts.update') && $this->service->canProcess($found, (int) $actor->id));
 
         return $this->successResponse(
             new PayoutResource($found),
@@ -85,15 +94,21 @@ class PayoutController extends Controller
         );
     }
 
-    public function markProcessing(int $payout): JsonResponse
+    public function history(Request $request, int $payout): JsonResponse
+    {
+        return $this->successResponse(new PayoutEventCollection($this->service->listPayoutHistory($this->resolvedTenantId(), $payout, (int) $request->query('per_page', 15))));
+    }
+
+    public function markProcessing(int $payout, ProcessPayoutRequest $request): JsonResponse
     {
         [$actorId, $actorType] = $this->actor();
         $updated = $this->service->markProcessing(
             $this->resolvedTenantId(),
             $payout,
-            'process:'.$payout.':'.Str::uuid()->toString(),
+            PayoutActionKey::fromRequest($request),
             $actorId,
             $actorType,
+            $request->validated('bank_account_reference'),
         );
 
         return $this->successResponse(
@@ -110,20 +125,51 @@ class PayoutController extends Controller
         $updated = $this->service->recordPaid(new ManualPayoutData(
             tenantId: $this->resolvedTenantId(),
             payoutId: $payout,
-            provider: $validated['provider'],
-            transferReference: $validated['transfer_reference'],
-            transferredAt: $validated['transferred_at'],
-            proofReference: $validated['proof_reference'] ?? null,
             note: $validated['note'] ?? null,
             actorId: $actorId,
             actorType: $actorType,
-            idempotencyKey: 'paid:'.$this->resolvedTenantId().':'.$payout.':'.$validated['transfer_reference'],
+            idempotencyKey: PayoutActionKey::fromRequest($request),
         ));
 
         return $this->successResponse(
             new PayoutResource($updated),
             __('settlementpayout::app.payouts.paid'),
         );
+    }
+
+    public function markOutcomeUnknown(int $payout, MarkPayoutOutcomeUnknownRequest $request): JsonResponse
+    {
+        [$actorId, $actorType] = $this->actor();
+        $updated = $this->service->markOutcomeUnknown(
+            $this->resolvedTenantId(), $payout, PayoutActionKey::fromRequest($request),
+            $request->validated('reason'), $actorId, $actorType,
+        );
+
+        return $this->successResponse(new PayoutResource($updated), __('settlementpayout::app.payouts.outcome-unknown'));
+    }
+
+    public function verifyEvidence(int $payout, VerifyPayoutEvidenceRequest $request): JsonResponse
+    {
+        [$actorId, $actorType] = $this->actor();
+        abort_if($actorId === null || $actorType === null, 401);
+        $data = $request->validated();
+        $updated = $this->service->verifyEvidence(new PayoutEvidenceData(
+            tenantId: $this->resolvedTenantId(),
+            payoutId: $payout,
+            outcome: $data['outcome'] === 'paid' ? PayoutEvidenceOutcome::PAID : PayoutEvidenceOutcome::NOT_EXECUTED,
+            evidenceReference: $data['evidence_reference'],
+            bankAccountReference: $data['bank_account_reference'],
+            bankTransactionId: $data['bank_transaction_id'] ?? null,
+            amount: isset($data['amount']) ? (string) $data['amount'] : null,
+            currencyId: isset($data['currency_id']) ? (int) $data['currency_id'] : null,
+            destinationReference: $data['destination_reference'] ?? null,
+            transferredAt: $data['transferred_at'] ?? null,
+            actorId: $actorId,
+            actorType: $actorType,
+            idempotencyKey: PayoutActionKey::fromRequest($request),
+        ));
+
+        return $this->successResponse(new PayoutResource($updated), __('settlementpayout::app.payouts.evidence-verified'));
     }
 
     public function fail(int $payout, FailPayoutRequest $request): JsonResponse
@@ -134,7 +180,7 @@ class PayoutController extends Controller
         $updated = $this->service->fail(
             $this->resolvedTenantId(),
             $payout,
-            'fail:'.$payout.':'.Str::uuid()->toString(),
+            PayoutActionKey::fromRequest($request),
             $validated['failure_code'] ?? null,
             $validated['failure_reason'] ?? null,
             $actorId,
@@ -147,13 +193,13 @@ class PayoutController extends Controller
         );
     }
 
-    public function retry(int $payout): JsonResponse
+    public function retry(int $payout, Request $request): JsonResponse
     {
         [$actorId, $actorType] = $this->actor();
         $updated = $this->service->retry(
             $this->resolvedTenantId(),
             $payout,
-            'retry:'.$payout.':'.Str::uuid()->toString(),
+            PayoutActionKey::fromRequest($request),
             $actorId,
             $actorType,
         );
@@ -171,7 +217,7 @@ class PayoutController extends Controller
             $this->resolvedTenantId(),
             $payout,
             $request->validated('reason'),
-            'hold:'.$payout.':'.Str::uuid()->toString(),
+            PayoutActionKey::fromRequest($request),
             $actorId,
             $actorType,
         );
@@ -182,13 +228,13 @@ class PayoutController extends Controller
         );
     }
 
-    public function release(int $payout): JsonResponse
+    public function release(int $payout, Request $request): JsonResponse
     {
         [$actorId, $actorType] = $this->actor();
         $updated = $this->service->release(
             $this->resolvedTenantId(),
             $payout,
-            'release:'.$payout.':'.Str::uuid()->toString(),
+            PayoutActionKey::fromRequest($request),
             $actorId,
             $actorType,
         );
@@ -207,7 +253,7 @@ class PayoutController extends Controller
         $updated = $this->service->cancel(
             $this->resolvedTenantId(),
             $payout,
-            'cancel:'.$payout.':'.Str::uuid()->toString(),
+            PayoutActionKey::fromRequest($request),
             $validated['reason'] ?? null,
             $actorId,
             $actorType,
@@ -228,8 +274,7 @@ class PayoutController extends Controller
             payoutId: $payout,
             vendorPayoutAccountId: (int) $validated['vendor_payout_account_id'],
             reason: $validated['reason'],
-            transferConfirmedAbsent: $request->boolean('transfer_confirmed_absent'),
-            idempotencyKey: $validated['idempotency_key'],
+            idempotencyKey: PayoutActionKey::fromRequest($request, $validated['idempotency_key'] ?? null),
             actorId: $actorId,
             actorType: $actorType,
         ));

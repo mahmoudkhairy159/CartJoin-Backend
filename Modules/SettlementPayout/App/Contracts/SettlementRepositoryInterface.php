@@ -11,6 +11,10 @@ interface SettlementRepositoryInterface
 {
     public function lockTenant(int $tenantId): void;
 
+    public function hasTenantFinancialHistory(int $tenantId): bool;
+
+    public function unpostedPayoutReturns(int $tenantId, int $vendorId, int $currencyId, string $end): iterable;
+
     public function pendingCarries(int $tenantId, int $vendorId, int $currencyId, string $before): LazyCollection;
 
     public function findScoped(int $tenantId, int $id, array $with = []): ?Settlement;

@@ -76,6 +76,11 @@ final class WalletAccountController extends Controller
         );
     }
 
+    public function abortClosing(WalletAccountStatusRequest $request, string $account): JsonResponse
+    {
+        return $this->successResponse($this->reportingService->abortClosing($this->buildCommand($request, $account, $request->validated())));
+    }
+
     public function close(WalletAccountStatusRequest $request, string $account): JsonResponse
     {
         $data = $request->validated();

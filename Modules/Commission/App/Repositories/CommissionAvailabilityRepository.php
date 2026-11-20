@@ -10,6 +10,7 @@ use Modules\BaseModule\App\Repositories\CustomBaseRepository;
 use Modules\Commission\App\Contracts\CommissionAvailabilityRepositoryInterface;
 use Modules\Commission\App\Enums\CommissionStatus;
 use Modules\Commission\App\Models\OrderItemCommission;
+use Illuminate\Database\Query\Builder;
 
 final class CommissionAvailabilityRepository extends CustomBaseRepository implements CommissionAvailabilityRepositoryInterface
 {
@@ -58,5 +59,28 @@ final class CommissionAvailabilityRepository extends CustomBaseRepository implem
             ->where('status', CommissionStatus::PENDING->value)->whereNull('available_at')->whereNull('settled_at')
             ->where('base_components->coupon_funding_review_required', true)->whereNull('funding_recorded_at')
             ->update(['funding_occurred_at' => $fundedAt, 'funding_recorded_at' => $recordedAt]);
+    }
+
+    public function heldSubsidy(int $tenantId, int $vendorId, int $currencyId, int $commissionId): ?object
+    {
+        return $this->heldSubsidyQuery($tenantId, $vendorId, $currencyId, $commissionId)->first();
+    }
+
+    public function promoteReviewedSubsidy(int $tenantId, int $vendorId, int $currencyId, int $commissionId, string $availableAt): bool
+    {
+        return $this->heldSubsidyQuery($tenantId, $vendorId, $currencyId, $commissionId)->update([
+            'status' => DB::raw('CASE WHEN status = '.CommissionStatus::REVERSED->value.' THEN '.CommissionStatus::REVERSED->value.' ELSE '.CommissionStatus::AVAILABLE->value.' END'),
+            'available_at' => $availableAt,
+        ]) === 1;
+    }
+
+    private function heldSubsidyQuery(int $tenantId, int $vendorId, int $currencyId, int $commissionId): Builder
+    {
+        return DB::table('order_item_commissions')->where('tenant_id', $tenantId)->where('vendor_id', $vendorId)
+            ->where('currency_id', $currencyId)->where('id', $commissionId)
+            ->whereIn('status', [CommissionStatus::PENDING->value, CommissionStatus::REVERSED->value])
+            ->whereNull('available_at')->whereNull('settled_at')->where('gross_amount', '0.00')
+            ->whereNotNull('funding_occurred_at')->whereNotNull('funding_recorded_at')
+            ->where('base_components->coupon_funding_review_required', true);
     }
 }

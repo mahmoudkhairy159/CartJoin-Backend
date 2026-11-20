@@ -21,6 +21,8 @@ class VendorPayoutAccountResource extends JsonResource
             'provider' => $this->provider,
             'external_account_reference' => $this->external_account_reference,
             'is_verified' => $this->is_verified,
+            'destination_revision' => $this->destination_revision,
+            'verified_at' => $this->verified_at,
             'created_at' => $this->created_at,
             'updated_at' => $this->updated_at,
 

@@ -23,5 +23,6 @@ final readonly class SuccessfulWalletRefundData
         public string $successfulTotal,
         public array $items,
         public string $correlationId,
+        public bool $expectedWalletTender = false,
     ) {}
 }

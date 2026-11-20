@@ -7,6 +7,7 @@ namespace Modules\SettlementPayout\App\Contracts;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Modules\Commission\App\Models\CommissionAdjustment;
 use Modules\SettlementPayout\App\DTOs\ManualPayoutData;
+use Modules\SettlementPayout\App\DTOs\PayoutEvidenceData;
 use Modules\SettlementPayout\App\DTOs\PayoutRecoveryData;
 use Modules\SettlementPayout\App\DTOs\SettlementApprovalData;
 use Modules\SettlementPayout\App\Exceptions\DuplicatePayoutReferenceException;
@@ -33,6 +34,14 @@ interface SettlementPayoutServiceInterface
 
     public function findPayout(int $tenantId, int $payoutId, array $with = []): ?Payout;
 
+    public function eligibleSandboxPayout(int $tenantId, int $payoutId): Payout;
+
+    public function listPayoutHistory(?int $tenantId, int $payoutId, int $perPage): LengthAwarePaginator;
+
+    public function canApprove(Settlement $statement): bool;
+
+    public function canProcess(Payout $payout, ?int $actorId): bool;
+
     // --- Review & approval ---------------------------------------------
 
     /**
@@ -45,6 +54,8 @@ interface SettlementPayoutServiceInterface
     public function approve(SettlementApprovalData $data): Payout;
 
     public function dispute(int $tenantId, int $settlementId, string $reason, ?int $actorId, ?string $actorType): Settlement;
+
+    public function rollForward(int $tenantId, int $settlementId, string $reason, int $actorId): Settlement;
 
     public function resolveDispute(int $tenantId, int $settlementId, ?int $actorId, ?string $actorType): Settlement;
 
@@ -66,16 +77,20 @@ interface SettlementPayoutServiceInterface
 
     // --- Manual payout lifecycle ---------------------------------------
 
-    public function markProcessing(int $tenantId, int $payoutId, string $idempotencyKey, ?int $actorId, ?string $actorType): Payout;
+    public function markProcessing(int $tenantId, int $payoutId, string $idempotencyKey, ?int $actorId, ?string $actorType, string $bankAccountReference): Payout;
 
     /**
      * Record a successful manual transfer. Atomic payout + settlement paid
-     * transition. Reference must be unique in tenant/provider scope.
+     * transition. Consumes actively reviewed evidence for the current transfer cycle.
      *
      * @throws DuplicatePayoutReferenceException
      * @throws InvalidPayoutTransitionException
      */
     public function recordPaid(ManualPayoutData $data): Payout;
+
+    public function markOutcomeUnknown(int $tenantId, int $payoutId, string $idempotencyKey, string $reason, ?int $actorId, ?string $actorType): Payout;
+
+    public function verifyEvidence(PayoutEvidenceData $data): Payout;
 
     public function fail(int $tenantId, int $payoutId, string $idempotencyKey, ?string $code, ?string $reason, ?int $actorId, ?string $actorType): Payout;
 

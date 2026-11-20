@@ -26,5 +26,7 @@ interface WalletRefundInterface
         int $refundId,
         string $amount,
         bool $restoreOriginal,
-    ): void;
+        array $lineAmounts = [],
+        string $shippingAmount = '0.00',
+    ): string;
 }

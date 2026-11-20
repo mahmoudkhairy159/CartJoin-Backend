@@ -12,7 +12,7 @@ final class SettlementSourceBlockedException extends SettlementPayoutException
     protected string $errorCode = 'settlement-payout.finance-exception';
 
     public function __construct(
-        public readonly CommissionSettlementSourceHold|RefundSettlementEvidenceException $sourceHold,
+        public readonly CommissionSettlementSourceHold|RefundSettlementEvidenceException|SettlementPaymentEvidenceHold $sourceHold,
         public readonly string $from,
         public readonly string $to,
     ) {

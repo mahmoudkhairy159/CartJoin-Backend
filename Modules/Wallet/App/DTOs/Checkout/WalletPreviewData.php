@@ -17,5 +17,6 @@ final readonly class WalletPreviewData
         public ?string $requestedAmount = null,
         public bool $useMaximum = false,
         public ?int $cartId = null,
+        public ?string $quoteRevision = null,
     ) {}
 }

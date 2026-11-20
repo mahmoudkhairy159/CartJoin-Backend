@@ -17,6 +17,7 @@ return [
             'created-successfully' => 'تم إنشاء المتجر بنجاح',
             'updated-successfully' => 'تم تحديث المتجر بنجاح',
             'deleted-successfully' => 'تم حذف المتجر بنجاح',
+            'finance-history-retained' => 'لهذا المتجر سجلات مالية. علّق المتجر للاحتفاظ بسجلات التسويات والمدفوعات.',
             'is-active-updated-successfully' => 'تم تحديث حالة نشاط المتجر بنجاح',
             'is-active-updated-failed' => 'تعذّر تحديث حالة نشاط المتجر',
         ],

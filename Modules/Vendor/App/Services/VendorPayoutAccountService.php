@@ -8,16 +8,21 @@ use Exception;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\QueryException;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
 use Modules\BaseModule\App\Services\BaseService;
 use Modules\Vendor\App\Contracts\VendorPayoutAccountServiceInterface;
 use Modules\Vendor\App\Exceptions\DuplicatePayoutAccountException;
+use Modules\Vendor\App\Exceptions\PayoutAccountDestinationChangedException;
 use Modules\Vendor\App\Models\VendorPayoutAccount;
 use Modules\Vendor\App\Repositories\VendorPayoutAccountRepository;
 
 class VendorPayoutAccountService extends BaseService implements VendorPayoutAccountServiceInterface
 {
+    private const DESTINATION_FIELDS = ['vendor_id', 'tenant_id', 'provider', 'external_account_reference'];
+
     public function __construct(
         protected VendorPayoutAccountRepository $vendorPayoutAccountRepository
     ) {}
@@ -38,14 +43,14 @@ class VendorPayoutAccountService extends BaseService implements VendorPayoutAcco
     {
         try {
             return DB::transaction(function () use ($data) {
-                $account = $this->vendorPayoutAccountRepository->createOne($data);
+                $account = $this->vendorPayoutAccountRepository->createOne(Arr::only($data, self::DESTINATION_FIELDS));
 
                 if (! $account) {
                     throw new Exception(__('basemodule::app.create-failed'));
                 }
 
                 return $account;
-            });
+            }, 3);
         } catch (QueryException $e) {
             if ($this->isUniqueViolation($e)) {
                 throw new DuplicatePayoutAccountException(
@@ -70,7 +75,6 @@ class VendorPayoutAccountService extends BaseService implements VendorPayoutAcco
     {
         $data['vendor_id'] = $vendorId;
         $data['tenant_id'] = $tenantId;
-        unset($data['is_verified']);
 
         return $this->createOne($data);
     }
@@ -83,30 +87,11 @@ class VendorPayoutAccountService extends BaseService implements VendorPayoutAcco
     public function updateOne(array $data, int $id): bool
     {
         try {
-            return DB::transaction(function () use ($data, $id) {
-                $account = $this->vendorPayoutAccountRepository->getOneById($id);
+            return DB::transaction(function () use ($data, $id): bool {
+                $account = $this->vendorPayoutAccountRepository->lockById($id);
 
-                if (! $account) {
-                    throw new Exception(__('basemodule::app.not-found'));
-                }
-
-                // BUG-001: verification is an invariant tied to the exact
-                // destination it was granted for. Any change to the provider
-                // or external reference invalidates prior verification in the
-                // same committed write — unless the caller explicitly set
-                // is_verified in this same request.
-                if ($this->destinationChanged($account, $data) && ! array_key_exists('is_verified', $data)) {
-                    $data['is_verified'] = false;
-                }
-
-                $updated = $this->vendorPayoutAccountRepository->updateOne($data, $id);
-
-                if (! $updated) {
-                    throw new Exception(__('basemodule::app.update-failed'));
-                }
-
-                return true;
-            });
+                return $this->updateLockedAccount($account, $data);
+            }, 3);
         } catch (QueryException $e) {
             if ($this->isUniqueViolation($e)) {
                 throw new DuplicatePayoutAccountException(
@@ -128,38 +113,11 @@ class VendorPayoutAccountService extends BaseService implements VendorPayoutAcco
      */
     public function updateForVendor(array $data, int $id, int $vendorId, int $tenantId): bool
     {
-        unset($data['tenant_id'], $data['is_verified']);
+        return DB::transaction(function () use ($data, $id, $vendorId, $tenantId): bool {
+            $account = $this->vendorPayoutAccountRepository->lockById($id, $tenantId, $vendorId);
 
-        return DB::transaction(function () use ($data, $id, $vendorId, $tenantId) {
-            // Ensure the record belongs to the acting vendor AND the active
-            // tenant workspace (404 on miss — never 403).
-            $account = $this->findOneByVendorAndTenantId($vendorId, $tenantId, $id);
-
-            // BUG-001: a vendor-submitted change to the payout destination
-            // must invalidate any prior admin verification atomically, so a
-            // redirected destination can never be treated as still verified.
-            if ($this->destinationChanged($account, $data)) {
-                $data['is_verified'] = false;
-            }
-
-            try {
-                $updated = $this->vendorPayoutAccountRepository->updateOne($data, $id);
-
-                if (! $updated) {
-                    throw new Exception(__('basemodule::app.update-failed'));
-                }
-
-                return true;
-            } catch (QueryException $e) {
-                if ($this->isUniqueViolation($e)) {
-                    throw new DuplicatePayoutAccountException(
-                        __('vendor::app.vendor.vendor_payout_accounts.duplicate-account')
-                    );
-                }
-
-                throw $e;
-            }
-        });
+            return $this->updateLockedAccount($account, Arr::only($data, ['provider', 'external_account_reference']));
+        }, 3);
     }
 
     /**
@@ -170,11 +128,7 @@ class VendorPayoutAccountService extends BaseService implements VendorPayoutAcco
     public function deleteOne(int $id): bool
     {
         return DB::transaction(function () use ($id) {
-            $account = $this->vendorPayoutAccountRepository->getOneById($id);
-
-            if (! $account) {
-                throw new Exception(__('basemodule::app.not-found'));
-            }
+            $this->vendorPayoutAccountRepository->lockById($id);
 
             $deleted = $this->vendorPayoutAccountRepository->deleteOne($id);
 
@@ -183,7 +137,7 @@ class VendorPayoutAccountService extends BaseService implements VendorPayoutAcco
             }
 
             return true;
-        });
+        }, 3);
     }
 
     /**
@@ -197,7 +151,7 @@ class VendorPayoutAccountService extends BaseService implements VendorPayoutAcco
         return DB::transaction(function () use ($id, $vendorId, $tenantId) {
             // Ensure the record belongs to the acting vendor AND the active
             // tenant workspace (404 on miss — never 403).
-            $this->findOneByVendorAndTenantId($vendorId, $tenantId, $id);
+            $this->vendorPayoutAccountRepository->lockById($id, $tenantId, $vendorId);
 
             $deleted = $this->vendorPayoutAccountRepository->deleteOne($id);
 
@@ -206,7 +160,7 @@ class VendorPayoutAccountService extends BaseService implements VendorPayoutAcco
             }
 
             return true;
-        });
+        }, 3);
     }
 
     /**
@@ -214,9 +168,34 @@ class VendorPayoutAccountService extends BaseService implements VendorPayoutAcco
      *
      * @throws Exception when the account is not found
      */
-    public function verify(int $id): VendorPayoutAccount
+    public function verify(int $id, int $destinationRevision, string $evidenceReference, int $verifiedById): VendorPayoutAccount
     {
-        return $this->setVerification($id, true);
+        $evidenceReference = trim($evidenceReference);
+        if ($evidenceReference === '' || $verifiedById < 1) {
+            throw ValidationException::withMessages([
+                'evidence_reference' => __('vendor::app.admin.vendor_payout_accounts.verification-evidence-required'),
+            ]);
+        }
+
+        return DB::transaction(function () use ($id, $destinationRevision, $evidenceReference, $verifiedById): VendorPayoutAccount {
+            $account = $this->vendorPayoutAccountRepository->lockById($id);
+            if ($account->destination_revision !== $destinationRevision) {
+                throw new PayoutAccountDestinationChangedException(__('vendor::app.admin.vendor_payout_accounts.destination-changed'));
+            }
+
+            $this->assertApprovedRelationship($account);
+            if ($account->hasCurrentVerification()) {
+                if (! $this->vendorPayoutAccountRepository->isVerificationReplay($account, $evidenceReference, $verifiedById)) {
+                    throw new PayoutAccountDestinationChangedException(__('vendor::app.admin.vendor_payout_accounts.verification-already-recorded'));
+                }
+
+                return $account;
+            }
+
+            $this->vendorPayoutAccountRepository->recordVerification($account, $evidenceReference, $verifiedById);
+
+            return $account;
+        }, 3);
     }
 
     /**
@@ -226,7 +205,17 @@ class VendorPayoutAccountService extends BaseService implements VendorPayoutAcco
      */
     public function unverify(int $id): VendorPayoutAccount
     {
-        return $this->setVerification($id, false);
+        return DB::transaction(function () use ($id): VendorPayoutAccount {
+            $account = $this->vendorPayoutAccountRepository->lockById($id);
+            if ($account->getRawOriginal('is_verified')) {
+                $this->invalidateVerification($account);
+                if (! $account->save()) {
+                    throw new Exception(__('basemodule::app.update-failed'));
+                }
+            }
+
+            return $account;
+        }, 3);
     }
 
     /**
@@ -318,6 +307,17 @@ class VendorPayoutAccountService extends BaseService implements VendorPayoutAcco
         return $account;
     }
 
+    public function lockOneByTenantId(int $tenantId, int $id): VendorPayoutAccount
+    {
+        $account = $this->vendorPayoutAccountRepository->lockById($id, $tenantId);
+        if ($account->hasCurrentVerification() && ! $this->vendorPayoutAccountRepository->hasMatchingVerification($account)) {
+            // A missing or inconsistent receipt must fail closed for new transfer instructions.
+            $account->setAttribute('is_verified', 0);
+        }
+
+        return $account;
+    }
+
     /**
      * List payout accounts scoped to a tenant.
      */
@@ -336,39 +336,49 @@ class VendorPayoutAccountService extends BaseService implements VendorPayoutAcco
             ->paginate($perPage);
     }
 
-    /**
-     * Flip a payout account's verification flag (admin-only path).
-     *
-     * @throws Exception when the account is not found
-     */
-    protected function setVerification(int $id, bool $verified): VendorPayoutAccount
+    private function updateLockedAccount(VendorPayoutAccount $account, array $data): bool
     {
-        $account = $this->vendorPayoutAccountRepository->getOneById($id);
-
-        if (! $account) {
-            throw new Exception(__('basemodule::app.not-found'));
-        }
-
-        $account->update(['is_verified' => $verified]);
-
-        return $account->fresh();
-    }
-
-    /**
-     * Whether the submitted data changes the verification-sensitive
-     * destination (provider or external_account_reference) of an existing
-     * payout account. Only keys actually present in $data are compared, so a
-     * partial update that omits a field never falsely reports a change.
-     */
-    protected function destinationChanged(VendorPayoutAccount $account, array $data): bool
-    {
-        foreach (['provider', 'external_account_reference'] as $field) {
-            if (array_key_exists($field, $data) && $data[$field] !== $account->{$field}) {
-                return true;
+        $data = Arr::only($data, self::DESTINATION_FIELDS);
+        foreach (['tenant_id', 'vendor_id'] as $ownerField) {
+            if (array_key_exists($ownerField, $data)) {
+                $data[$ownerField] = (int) $data[$ownerField];
             }
         }
+        $changes = array_filter($data, fn ($value, $field) => $value !== $account->getAttribute($field), ARRAY_FILTER_USE_BOTH);
+        if ($changes === []) {
+            return true;
+        }
 
-        return false;
+        $account->fill($changes);
+        if ($account->isDirty(['tenant_id', 'vendor_id'])) {
+            $this->assertApprovedRelationship($account);
+        }
+        $this->invalidateVerification($account);
+
+        if (! $account->save()) {
+            throw new Exception(__('basemodule::app.update-failed'));
+        }
+
+        return true;
+    }
+
+    private function invalidateVerification(VendorPayoutAccount $account): void
+    {
+        $account->forceFill([
+            'is_verified' => 0,
+            'destination_revision' => $account->destination_revision + 1,
+            'verification_version' => null,
+            'verified_at' => null,
+        ]);
+    }
+
+    private function assertApprovedRelationship(VendorPayoutAccount $account): void
+    {
+        if (! $this->vendorPayoutAccountRepository->hasApprovedRelationship((int) $account->tenant_id, (int) $account->vendor_id)) {
+            throw ValidationException::withMessages([
+                'vendor_id' => __('vendor::app.admin.vendor_payout_accounts.unapproved-relationship'),
+            ]);
+        }
     }
 
     /**

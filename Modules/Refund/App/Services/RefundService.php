@@ -847,7 +847,7 @@ class RefundService implements RefundServiceInterface
         return $total;
     }
 
-    public function preview(Order $order, array $lines, string $amount): array
+    public function preview(Order $order, array $lines, string $amount, string $method = 'gateway'): array
     {
         $balances = $this->refundableBalanceForLines($order, $lines, lockForUpdate: false);
 
@@ -866,15 +866,17 @@ class RefundService implements RefundServiceInterface
         // Kind comes from the same planAllocation() pass initiate() uses, so
         // "this leg will settle manually" in a preview is the same decision
         // the refund itself makes (REQ-052-008).
-        $legs = array_map(static function (array $leg): array {
+        $legs = array_map(static function (array $leg) use ($method): array {
             $payment = $leg['payment'];
 
             return [
-                'payment_id' => $payment->id,
+                'payment_id' => $payment?->id,
+                'funding_rail' => $leg['rail']->value,
+                'destination' => ($method === 'wallet' ? RefundDestination::WALLET : RefundDestination::ORIGINAL_PAYMENT)->value,
                 'amount' => $leg['amount'],
                 'kind' => $leg['kind']?->value,
-                'settles_manually' => $leg['kind'] === GatewayKind::MANUAL,
-                'provider' => $payment->provider->value,
+                'settles_manually' => $method !== 'wallet' && $leg['kind'] === GatewayKind::MANUAL,
+                'provider' => $payment?->provider?->value,
             ];
         }, $plan['legs']);
 
@@ -901,6 +903,10 @@ class RefundService implements RefundServiceInterface
         // it becomes successful through Refund's internal path (no external
         // gateway call) and dispatches RefundSucceeded so Wallet credits
         // idempotently. Refund remains the authority for status and amount.
+        $terms = $this->mergeDuplicateLines($lines);
+        usort($terms, static fn (array $left, array $right): int => $left['order_item_id'] <=> $right['order_item_id']);
+        $fingerprint = hash('sha256', json_encode([(int) $order->id, (int) $order->currency_id, bcadd($amount, '0', 2),
+            $method, $reason, $sourceType, $sourceId, $terms], JSON_THROW_ON_ERROR));
         $isWalletDestination = $method === 'wallet';
 
         // A non-positive amount is not a valid financial command — every
@@ -918,7 +924,7 @@ class RefundService implements RefundServiceInterface
         // that committed allocation and then died before process() would
         // return stranded PENDING rows and never call the gateway.
         if ($idempotencyKey !== null) {
-            $existing = $this->findByIdempotencyKey($order, $idempotencyKey, $sourceType, $sourceId);
+            $existing = $this->findByIdempotencyKey($order, $idempotencyKey, $sourceType, $sourceId, $fingerprint);
 
             if ($existing !== []) {
                 return $this->dispatchAllocatedRefunds($existing, $isWalletDestination);
@@ -932,7 +938,7 @@ class RefundService implements RefundServiceInterface
         // Allocation + persistence happen inside one transaction, which
         // closes before any external gateway call (REQ-052-009).
         try {
-            $refunds = DB::transaction(function () use ($order, $lines, $amount, $actor, $reason, $isWalletDestination, $idempotencyKey, $sourceType, $sourceId, $includeShipping): array {
+            $refunds = DB::transaction(function () use ($order, $lines, $amount, $actor, $reason, $isWalletDestination, $idempotencyKey, $sourceType, $sourceId, $includeShipping, $fingerprint): array {
                 DB::table('tenants')->where('id', $order->tenant_id)->lockForUpdate()->first();
                 $order = Order::query()->where('tenant_id', $order->tenant_id)->lockForUpdate()->findOrFail($order->id);
                 $guard = $this->container->make(OrderAmendmentGuardInterface::class);
@@ -946,6 +952,7 @@ class RefundService implements RefundServiceInterface
                     'tenant_id' => (int) $order->tenant_id,
                     'order_id' => $order->id,
                     'idempotency_key' => $idempotencyKey,
+                    'payload_fingerprint' => $fingerprint,
                     'source_type' => $sourceType,
                     'source_id' => $sourceId,
                     'initiated_by_type' => $actor?->getMorphClass(),
@@ -984,7 +991,7 @@ class RefundService implements RefundServiceInterface
             // PENDING rows as if the refund were finished while the gateway
             // was never called.
             if ($idempotencyKey !== null && $this->isDuplicateKeyViolation($e)) {
-                $existing = $this->findByIdempotencyKey($order, $idempotencyKey, $sourceType, $sourceId);
+                $existing = $this->findByIdempotencyKey($order, $idempotencyKey, $sourceType, $sourceId, $fingerprint);
 
                 if ($existing !== []) {
                     $refunds = $existing;
@@ -1029,7 +1036,7 @@ class RefundService implements RefundServiceInterface
     {
         foreach ($refunds as $index => $refund) {
             try {
-                $refunds[$index] = $isWalletDestination
+                $refunds[$index] = $refund->destination === RefundDestination::WALLET
                     ? $this->settleWalletDestination($refund)
                     : $this->process($refund);
             } catch (Throwable $e) {
@@ -1047,7 +1054,7 @@ class RefundService implements RefundServiceInterface
     /**
      * @return list<Refund>
      */
-    protected function findByIdempotencyKey(Order $order, string $idempotencyKey, ?string $sourceType, ?int $sourceId): array
+    protected function findByIdempotencyKey(Order $order, string $idempotencyKey, ?string $sourceType, ?int $sourceId, ?string $fingerprint = null): array
     {
         $command = RefundCommand::where('tenant_id', $order->tenant_id)
             ->where('idempotency_key', $idempotencyKey)
@@ -1059,6 +1066,7 @@ class RefundService implements RefundServiceInterface
             && $idempotencyKey === 'order-cancel:'.$order->id;
         $storedSourceId = $command->source_id === null ? null : (int) $command->source_id;
         if ((int) $command->order_id !== (int) $order->id
+            || ($fingerprint !== null && $command->payload_fingerprint !== null && ! hash_equals($command->payload_fingerprint, $fingerprint))
             || (! $legacyCancellation && ($command->source_type !== $sourceType || $storedSourceId !== $sourceId))) {
             throw new InvalidRefundTransitionException('This refund command key is already in use.');
         }
@@ -1680,7 +1688,7 @@ class RefundService implements RefundServiceInterface
 
             $order = $locked->order;
             if ($locked->funding_rail === RefundFundingRail::WALLET || $locked->destination === RefundDestination::WALLET) {
-                $this->container->make(WalletRefundInterface::class)->settleAllocatedRefund(
+                $entryPublicId = $this->container->make(WalletRefundInterface::class)->settleAllocatedRefund(
                     (int) $locked->tenant_id,
                     (int) $order->id,
                     (int) $order->user_id,
@@ -1688,7 +1696,12 @@ class RefundService implements RefundServiceInterface
                     (int) $locked->id,
                     (string) $locked->amount,
                     $locked->funding_rail === RefundFundingRail::WALLET,
+                    $locked->items()->orderBy('order_item_id')->get()->mapWithKeys(fn ($line): array => [
+                        (int) $line->order_item_id => bcadd($line->amount, $line->tax_amount, 2),
+                    ])->all(),
+                    (string) ($locked->shipping_amount ?? '0.00'),
                 );
+                $locked->update(['wallet_ledger_public_id' => $entryPublicId]);
             } elseif ($locked->funding_rail === RefundFundingRail::GIFT_CARD) {
                 $cards = OrderGiftCardRedemption::query()->where('tenant_id', $locked->tenant_id)->where('order_id', $order->id)
                     ->where('currency_id', $locked->currency_id)->orderBy('id')->lockForUpdate()->get();

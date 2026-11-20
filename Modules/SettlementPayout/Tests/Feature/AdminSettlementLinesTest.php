@@ -75,7 +75,7 @@ class AdminSettlementLinesTest extends TestCase
             ->assertJsonPath('data.vendor_name', 'Statement Vendor')
             ->assertJsonPath('data.currency_code', $first->currency->code)
             ->assertJsonPath('data.lines_count', 3)
-            ->assertJsonCount(8, 'data.lines_summary')
+            ->assertJsonCount(count(SettlementLineType::cases()), 'data.lines_summary')
             ->assertJsonPath('data.lines_summary.0.line_type', 1)
             ->assertJsonPath('data.lines_summary.0.amount', '0.30')
             ->assertJsonPath('data.lines_summary.1.amount', '-0.30')

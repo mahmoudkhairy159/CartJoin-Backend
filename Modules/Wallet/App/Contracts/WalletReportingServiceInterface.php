@@ -43,6 +43,8 @@ interface WalletReportingServiceInterface
 
     public function beginClosing(WalletAccountStatusCommand $command): array;
 
+    public function abortClosing(WalletAccountStatusCommand $command): array;
+
     public function close(WalletAccountStatusCommand $command): array;
 
     /** Queue a tenant-scoped export. */

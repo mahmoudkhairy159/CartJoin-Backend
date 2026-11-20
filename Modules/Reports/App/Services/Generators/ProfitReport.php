@@ -16,12 +16,13 @@ use Modules\Order\App\Enums\PaymentStatusCode;
 use Modules\Payment\App\Contracts\MerchantFundingReadInterface;
 use Modules\Refund\App\Enums\RefundStatus;
 use Modules\SettlementPayout\App\Enums\PayoutStatus;
+use Modules\SettlementPayout\App\Enums\PayoutReconciliationStatus;
 use Modules\SettlementPayout\App\Enums\SettlementLineType;
 use Modules\SettlementPayout\App\Enums\SettlementStatus;
 
 final readonly class ProfitReport
 {
-    public const DEFINITION_VERSION = 3;
+    public const DEFINITION_VERSION = 4;
 
     public function __construct(
         private CommissionFinanceReportInterface $fees,
@@ -43,8 +44,9 @@ final readonly class ProfitReport
         $refunds = $this->refunds($tenantId, $vendorId, $from, $to, $asOf, $rollout);
         $settled = $this->closedStatementMovement($tenantId, $vendorId, $from, $to);
         $paid = $this->vendorPaid($tenantId, $vendorId, $from, $to);
+        $returned = $this->vendorReturned($tenantId, $vendorId, $from, $to);
 
-        $currencyIds = array_unique([...array_keys($fees), ...array_keys($sales), ...array_keys($refunds), ...array_keys($settled), ...array_keys($paid)]);
+        $currencyIds = array_unique([...array_keys($fees), ...array_keys($sales), ...array_keys($refunds), ...array_keys($settled), ...array_keys($paid), ...array_keys($returned)]);
         sort($currencyIds, SORT_NUMERIC);
         $codes = DB::table('currencies')->whereIn('id', $currencyIds)->pluck('code', 'id');
         $rows = [];
@@ -80,6 +82,9 @@ final readonly class ProfitReport
                 'fee_summary_complete' => $fee['complete'] ?? true,
                 'closed_statement_movement' => $this->money($settled[$id]->amount ?? null),
                 'vendor_paid' => $this->money($paid[$id]->amount ?? null),
+                'vendor_paid_bank_matched' => $this->money($paid[$id]->matched_amount ?? null),
+                'vendor_payout_returns' => $this->money($returned[$id]->amount ?? null),
+                'vendor_net_paid' => bcsub($this->money($paid[$id]->amount ?? null), $this->money($returned[$id]->amount ?? null), 2),
             ];
         }
 
@@ -184,7 +189,7 @@ final readonly class ProfitReport
             $join->on('s.id', '=', 'line.settlement_id')->on('s.tenant_id', '=', 'line.tenant_id')
                 ->on('s.vendor_id', '=', 'line.vendor_id')->on('s.currency_id', '=', 'line.currency_id');
         })->whereNotIn('s.status', [SettlementStatus::GENERATING->value, SettlementStatus::FAILED->value])
-            ->where('line.line_type', '<>', SettlementLineType::CARRY_FORWARD->value)
+            ->whereNotIn('line.line_type', [SettlementLineType::CARRY_FORWARD->value, SettlementLineType::PAYOUT_RETURN->value])
             ->where('s.closed_at', '>=', $from)->where('s.closed_at', '<', $to);
         $this->scope($query, 's', $tenantId, $vendorId);
 
@@ -199,7 +204,18 @@ final readonly class ProfitReport
         $this->scope($query, 'p', $tenantId, $vendorId);
 
         return $query->select('p.currency_id')->selectRaw('SUM(p.amount) AS amount')
+            ->selectRaw('SUM(CASE WHEN EXISTS (SELECT 1 FROM payout_reconciliation_entries b WHERE b.tenant_id = p.tenant_id AND b.candidate_payout_id = p.id AND b.status = ?) THEN p.amount ELSE 0 END) AS matched_amount',
+                [PayoutReconciliationStatus::MATCHED->value])
             ->groupBy('p.currency_id')->get()->keyBy('currency_id')->all();
+    }
+
+    private function vendorReturned(?int $tenantId, ?int $vendorId, string $from, string $to): array
+    {
+        $query = DB::table('payout_return_postings as r')->where('r.recorded_at', '>=', $from)->where('r.recorded_at', '<', $to);
+        $this->scope($query, 'r', $tenantId, $vendorId);
+
+        return $query->select('r.currency_id')->selectRaw('SUM(r.amount) AS amount')
+            ->groupBy('r.currency_id')->get()->keyBy('currency_id')->all();
     }
 
     private function scope(Builder $query, string $alias, ?int $tenantId, ?int $vendorId): void

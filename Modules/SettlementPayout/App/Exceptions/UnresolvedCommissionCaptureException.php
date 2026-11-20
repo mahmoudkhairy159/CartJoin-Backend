@@ -8,7 +8,7 @@ final class UnresolvedCommissionCaptureException extends SettlementPayoutExcepti
 {
     protected string $errorCode = 'settlement-payout.unresolved-commission-capture';
 
-    public function __construct()
+    public function __construct(public readonly ?SettlementSourceBlockedException $blocked = null)
     {
         parent::__construct(__('settlementpayout::app.errors.unresolved-commission-capture'));
     }

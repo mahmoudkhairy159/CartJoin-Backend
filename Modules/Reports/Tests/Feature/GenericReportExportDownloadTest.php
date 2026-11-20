@@ -306,7 +306,7 @@ final class GenericReportExportDownloadTest extends TestCase
         $job->handle($service);
         $stale = ReportExportFile::where('public_id', $staleId)->firstOrFail();
         self::assertSame(CohortWorkStatus::READY->value, (int) $stale->status);
-        self::assertSame(3, (int) $stale->definition_version);
+        self::assertSame(\Modules\Reports\App\Services\Generators\ProfitReport::DEFINITION_VERSION, (int) $stale->definition_version);
         $this->assertStringNotContainsString('legacy_mixed', Storage::disk('local')->get('reports/'.$staleId.'.json'));
         $stale->update(['definition_version' => 2]);
         Storage::disk('local')->assertMissing('reports/'.$staleId.'-a1.json.part');
@@ -316,7 +316,7 @@ final class GenericReportExportDownloadTest extends TestCase
         $service->generateSnapshot('profit', (int) $tenant->id, null, 'daily', '2026-11-19', '2026-11-19');
         $freshId = $this->postJson(self::BASE.'/profit/export', ['period' => 'daily', 'from' => '2026-11-19', 'to' => '2026-11-19'])->assertOk()->json('data.job_id');
         Queue::pushed(ExportTenantReportJob::class)->last()->handle($service);
-        $this->getJson(self::BASE.'/exports/'.$freshId)->assertOk()->assertJsonPath('data.status', 'ready')->assertJsonPath('data.definition_version', 3);
+        $this->getJson(self::BASE.'/exports/'.$freshId)->assertOk()->assertJsonPath('data.status', 'ready')->assertJsonPath('data.definition_version', \Modules\Reports\App\Services\Generators\ProfitReport::DEFINITION_VERSION);
         $this->get(self::BASE.'/exports/'.$freshId.'/download')->assertOk();
     }
 

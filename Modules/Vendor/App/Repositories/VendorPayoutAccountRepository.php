@@ -5,8 +5,14 @@ declare(strict_types=1);
 namespace Modules\Vendor\App\Repositories;
 
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Query\Builder as QueryBuilder;
+use Illuminate\Support\Facades\Crypt;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
+use Modules\Vendor\App\Enums\TenantVendorStatus;
 use Modules\Vendor\App\Models\VendorPayoutAccount;
+use RuntimeException;
 
 class VendorPayoutAccountRepository extends CustomBaseRepository
 {
@@ -21,6 +27,93 @@ class VendorPayoutAccountRepository extends CustomBaseRepository
     public function fileFields(): array
     {
         return [];
+    }
+
+    public function lockById(int $id, ?int $tenantId = null, ?int $vendorId = null): VendorPayoutAccount
+    {
+        return VendorPayoutAccount::query()
+            ->when($tenantId !== null, fn ($query) => $query->where('tenant_id', $tenantId))
+            ->when($vendorId !== null, fn ($query) => $query->where('vendor_id', $vendorId))
+            ->lockForUpdate()
+            ->findOrFail($id);
+    }
+
+    public function hasApprovedRelationship(int $tenantId, int $vendorId): bool
+    {
+        return DB::table('tenant_vendors')
+            ->where('tenant_id', $tenantId)
+            ->where('vendor_id', $vendorId)
+            ->where('status', TenantVendorStatus::APPROVED->value)
+            ->exists();
+    }
+
+    public function recordVerification(VendorPayoutAccount $account, string $evidenceReference, int $verifiedById): void
+    {
+        $version = Str::uuid()->toString();
+        $verifiedAt = now();
+
+        $inserted = DB::table('vendor_payout_account_verifications')->insert([
+            'version' => $version,
+            'tenant_id' => $account->tenant_id,
+            'vendor_id' => $account->vendor_id,
+            'payout_account_id' => $account->id,
+            'destination_revision' => $account->destination_revision,
+            'provider' => $account->provider,
+            'destination_fingerprint' => $this->fingerprint($account, app('encrypter')->getKey()),
+            'verified_by_id' => $verifiedById,
+            'verified_at' => $verifiedAt,
+            'evidence_reference' => Crypt::encryptString($evidenceReference),
+        ]);
+
+        if (! $inserted || ! $account->forceFill([
+            'is_verified' => 1,
+            'verification_version' => $version,
+            'verified_at' => $verifiedAt,
+        ])->save()) {
+            throw new RuntimeException(__('basemodule::app.update-failed'));
+        }
+    }
+
+    public function hasMatchingVerification(VendorPayoutAccount $account): bool
+    {
+        return $this->currentVerification($account)->lockForUpdate()->first(['version']) !== null;
+    }
+
+    public function isVerificationReplay(VendorPayoutAccount $account, string $evidenceReference, int $verifiedById): bool
+    {
+        $stored = $this->currentVerification($account)
+            ->where('verified_by_id', $verifiedById)
+            ->value('evidence_reference');
+
+        return is_string($stored) && hash_equals(Crypt::decryptString($stored), $evidenceReference);
+    }
+
+    private function currentVerification(VendorPayoutAccount $account): QueryBuilder
+    {
+        return DB::table('vendor_payout_account_verifications')
+            ->where('version', $account->verification_version)
+            ->where('tenant_id', $account->tenant_id)
+            ->where('vendor_id', $account->vendor_id)
+            ->where('payout_account_id', $account->id)
+            ->where('destination_revision', $account->destination_revision)
+            ->whereIn('destination_fingerprint', array_map(
+                fn (string $key): string => $this->fingerprint($account, $key),
+                app('encrypter')->getAllKeys(),
+            ));
+    }
+
+    private function fingerprint(VendorPayoutAccount $account, string $key): string
+    {
+        $destination = json_encode([
+            $account->tenant_id,
+            $account->vendor_id,
+            $account->id,
+            $account->destination_revision,
+            $account->provider,
+            $account->external_account_reference,
+        ], JSON_THROW_ON_ERROR);
+
+        return hash_hmac('sha256', $destination, $key);
     }
 
     /**

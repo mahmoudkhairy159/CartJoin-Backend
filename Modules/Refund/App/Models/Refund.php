@@ -41,6 +41,7 @@ class Refund extends Model
         'provider_refund_id',
         'amount',
         'shipping_amount',
+        'wallet_ledger_public_id',
         'funding_rail',
         'dispatch_started_at',
         'dispatch_binding_fingerprint',

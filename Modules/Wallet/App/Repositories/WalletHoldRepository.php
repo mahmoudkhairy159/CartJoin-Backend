@@ -29,18 +29,18 @@ final class WalletHoldRepository extends TenantScopedRepository
         return $result;
     }
 
-    public function findByIdempotencyKey(int $tenantId, string $key): ?WalletHold
+    public function findByIdempotencyKey(int $tenantId, string $key, bool $lock = false): ?WalletHold
     {
         /** @var WalletHold|null $result */
-        $result = $this->queryForTenant($tenantId)->where('idempotency_key', $key)->first();
+        $result = $this->queryForTenant($tenantId)->where('idempotency_key', $key)->when($lock, fn ($query) => $query->lockForUpdate())->first();
 
         return $result;
     }
 
-    public function findBySourceEventKey(int $tenantId, string $key): ?WalletHold
+    public function findBySourceEventKey(int $tenantId, string $key, bool $lock = false): ?WalletHold
     {
         /** @var WalletHold|null $result */
-        $result = $this->queryForTenant($tenantId)->where('source_event_key', $key)->first();
+        $result = $this->queryForTenant($tenantId)->where('source_event_key', $key)->when($lock, fn ($query) => $query->lockForUpdate())->first();
 
         return $result;
     }
@@ -51,12 +51,13 @@ final class WalletHoldRepository extends TenantScopedRepository
      * multi-vendor split (which inherit the parent's `cart_id`) — belong to
      * the order paths (`findForOrder`), never to the cart.
      */
-    public function findActiveForCart(int $tenantId, int $cartId): ?WalletHold
+    public function findActiveForCart(int $tenantId, int $cartId, bool $lock = false): ?WalletHold
     {
         /** @var WalletHold|null $result */
         $result = $this->queryForTenant($tenantId)
             ->where('cart_id', $cartId)
             ->whereNull('order_id')
+            ->when($lock, fn ($query) => $query->lockForUpdate())
             ->where('status', WalletHoldStatus::ACTIVE->value)
             ->first();
 

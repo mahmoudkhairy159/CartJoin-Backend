@@ -16,5 +16,6 @@ final readonly class WalletAccountStatusCommand
         public ?string $note = null,
         public ?string $actorType = null,
         public ?int $actorId = null,
+        public bool $compliance = false,
     ) {}
 }

@@ -13,6 +13,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\MorphTo;
 use Modules\Currency\App\Models\Currency;
+use Modules\SettlementPayout\App\Enums\PayoutEvidenceOutcome;
 use Modules\SettlementPayout\App\Enums\PayoutStatus;
 use Modules\SettlementPayout\App\Filters\PayoutFilter;
 use Modules\Tenant\App\Models\Tenant;
@@ -25,7 +26,13 @@ class Payout extends Model
         HasFactory;
     use ImmutableTenantAssignment;
 
+    public const HOLD_TENANT = 1;
+
+    public const HOLD_PLATFORM = 2;
+
     protected $table = 'payouts';
+
+    protected $hidden = ['destination_fingerprint', 'destination_verification_version', 'processing_bank_fingerprint'];
 
     protected $fillable = [
         'tenant_id',
@@ -57,6 +64,15 @@ class Payout extends Model
         'held_by_id',
         'held_by_type',
         'hold_reason',
+        'hold_origin',
+        'destination_verification_version',
+        'destination_fingerprint',
+        'transfer_cycle',
+        'processing_actor_id',
+        'processing_bank_fingerprint',
+        'evidence_verified_by_id',
+        'evidence_outcome',
+        'evidence_verified_at',
     ];
 
     protected $casts = [
@@ -67,12 +83,38 @@ class Payout extends Model
         'destination_snapshot' => 'array',
         'transferred_at' => 'datetime',
         'status' => PayoutStatus::class,
+        'transfer_cycle' => 'integer',
+        'hold_origin' => 'integer',
+        'processing_actor_id' => 'integer',
+        'evidence_verified_by_id' => 'integer',
+        'evidence_outcome' => PayoutEvidenceOutcome::class,
+        'evidence_verified_at' => 'immutable_datetime',
         'paid_at' => 'datetime',
         'processing_at' => 'datetime',
         'held_at' => 'datetime',
         'failed_at' => 'datetime',
         'cancelled_at' => 'datetime',
     ];
+
+    public function holdOriginLabel(): ?string
+    {
+        if ($this->status !== PayoutStatus::HELD) {
+            return null;
+        }
+
+        if ($this->hold_origin === self::HOLD_TENANT
+            || ($this->hold_origin === null && $this->held_by_type === \Modules\TenantAdmin\App\Models\TenantAdmin::class)) {
+            return 'tenant';
+        }
+
+        // Unknown legacy origin fails closed against tenant release.
+        return 'platform';
+    }
+
+    public function requiresOutcomeEvidence(): bool
+    {
+        return $this->status !== PayoutStatus::PAID && $this->transfer_cycle > 0 && $this->evidence_outcome === null;
+    }
 
     public function modelFilter(): string
     {

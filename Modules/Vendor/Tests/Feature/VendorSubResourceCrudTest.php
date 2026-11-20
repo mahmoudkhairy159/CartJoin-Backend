@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Modules\Vendor\Tests\Feature;
 
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Modules\Admin\App\Models\Admin;
 use Modules\Admin\App\Models\Role;
 use Modules\Tenant\App\Models\Tenant;
@@ -29,7 +30,6 @@ use Tests\TestCase;
  *     `X-Tenant-ID` workspace (NOT the body) and is gated by an approved
  *     relationship (the dual-scope fix)
  *
- * Verified passing via `php artisan test Modules/Vendor`.
  */
 class VendorSubResourceCrudTest extends TestCase
 {
@@ -97,21 +97,22 @@ class VendorSubResourceCrudTest extends TestCase
                 'tenant_id' => $this->tenant->id,
                 'provider' => 'stripe',
                 'external_account_reference' => 'acct_sub_1',
+                'is_verified' => 1,
             ]);
 
         $response->assertStatus(201);
         $response->assertJsonPath('success', true);
+        $this->assertDatabaseHas('vendor_payout_accounts', [
+            'vendor_id' => $this->vendor->id,
+            'tenant_id' => $this->tenant->id,
+            'is_verified' => 0,
+            'verification_version' => null,
+        ]);
     }
 
     public function test_admin_store_duplicate_payout_account_returns_422(): void
     {
-        VendorPayoutAccount::create([
-            'vendor_id' => $this->vendor->id,
-            'tenant_id' => $this->tenant->id,
-            'provider' => 'stripe',
-            'external_account_reference' => 'acct_sub_dup',
-            'is_verified' => 0,
-        ]);
+        $this->payoutAccount();
 
         $response = $this->actingAs($this->superAdmin, 'admin-api')
             ->postJson('/api/admin/v1/vendor-payout-accounts', [
@@ -122,6 +123,123 @@ class VendorSubResourceCrudTest extends TestCase
             ]);
 
         $response->assertStatus(422);
+    }
+
+    public function test_admin_verification_requires_a_current_review_and_is_replayable(): void
+    {
+        $account = $this->payoutAccount();
+        $url = '/api/admin/v1/vendor-payout-accounts/'.$account->id.'/verify';
+
+        $this->postJson($url)->assertUnauthorized();
+        $this->actingAs($this->superAdmin, 'admin-api')->postJson($url)
+            ->assertUnprocessable()->assertJsonValidationErrors(['destination_revision', 'evidence_reference']);
+
+        $payload = [
+            'destination_revision' => $account->destination_revision,
+            'evidence_reference' => 'bank-ownership-review-001',
+        ];
+        $this->postJson($url, $payload)->assertOk();
+
+        $verified = $account->refresh();
+        self::assertTrue($verified->hasCurrentVerification());
+        $version = $verified->verification_version;
+        self::assertNotNull($version);
+        $this->assertDatabaseHas('vendor_payout_account_verifications', [
+            'version' => $version,
+            'tenant_id' => $account->tenant_id,
+            'vendor_id' => $account->vendor_id,
+            'payout_account_id' => $account->id,
+            'destination_revision' => $account->destination_revision,
+            'verified_by_id' => $this->superAdmin->id,
+        ]);
+
+        $this->postJson($url, $payload)->assertOk();
+        $this->postJson($url, array_replace($payload, ['evidence_reference' => 'different-review']))->assertConflict();
+        self::assertSame($version, $account->refresh()->verification_version);
+        $this->assertDatabaseCount('vendor_payout_account_verifications', 1);
+    }
+
+    public function test_admin_destination_edit_clears_verification_even_when_the_payload_preserves_it(): void
+    {
+        $account = $this->payoutAccount();
+        $url = '/api/admin/v1/vendor-payout-accounts/'.$account->id;
+        $review = [
+            'destination_revision' => $account->destination_revision,
+            'evidence_reference' => 'bank-ownership-review-002',
+        ];
+        $this->actingAs($this->superAdmin, 'admin-api')->postJson($url.'/verify', $review)->assertOk();
+        $oldVersion = $account->refresh()->verification_version;
+
+        $editorRole = Role::create([
+            'permission_type' => Role::PERMISSION_TYPE_CUSTOM,
+            'permissions' => ['vendor-payout-accounts.update'],
+        ]);
+        $editor = Admin::factory()->create(['role_id' => $editorRole->id, 'is_active' => 1]);
+
+        $this->actingAs($editor, 'admin-api')->putJson($url, [
+            'external_account_reference' => 'acct_changed_destination',
+            'is_verified' => 1,
+        ])->assertOk();
+        $this->postJson($url.'/verify', $review)->assertForbidden();
+
+        $account->refresh();
+        self::assertSame('acct_changed_destination', $account->external_account_reference);
+        self::assertFalse($account->hasCurrentVerification());
+        self::assertSame($review['destination_revision'] + 1, $account->destination_revision);
+        self::assertNull($account->verification_version);
+        $this->assertDatabaseHas('vendor_payout_account_verifications', ['version' => $oldVersion]);
+
+        $this->actingAs($this->superAdmin, 'admin-api')->postJson($url.'/verify', $review)->assertConflict();
+        $review['destination_revision'] = $account->destination_revision;
+        $review['evidence_reference'] = 'bank-ownership-recheck-002';
+        $this->postJson($url.'/verify', $review)->assertOk();
+        self::assertNotSame($oldVersion, $account->refresh()->verification_version);
+    }
+
+    public function test_changing_the_vendor_owner_revokes_the_active_verification(): void
+    {
+        $account = $this->payoutAccount();
+        $nextVendor = Vendor::factory()->create();
+        TenantVendor::create([
+            'tenant_id' => $account->tenant_id,
+            'vendor_id' => $nextVendor->id,
+            'status' => TenantVendorStatus::APPROVED->value,
+        ]);
+        $url = '/api/admin/v1/vendor-payout-accounts/'.$account->id;
+        $this->actingAs($this->superAdmin, 'admin-api')->postJson($url.'/verify', [
+            'destination_revision' => $account->destination_revision,
+            'evidence_reference' => 'bank-ownership-review-003',
+        ])->assertOk();
+        $priorRevision = $account->refresh()->destination_revision;
+
+        $this->putJson($url, ['vendor_id' => $nextVendor->id])->assertOk();
+
+        $account->refresh();
+        self::assertSame($nextVendor->id, $account->vendor_id);
+        self::assertFalse($account->hasCurrentVerification());
+        self::assertNull($account->verification_version);
+        self::assertSame($priorRevision + 1, $account->destination_revision);
+        $this->assertDatabaseHas('vendor_payout_account_verifications', [
+            'payout_account_id' => $account->id,
+            'vendor_id' => $this->vendor->id,
+            'destination_revision' => $priorRevision,
+        ]);
+    }
+
+    public function test_legacy_flag_does_not_make_an_account_verified(): void
+    {
+        $account = $this->payoutAccount();
+        DB::table('vendor_payout_accounts')->where('id', $account->id)->update(['is_verified' => 1]);
+
+        $this->actingAs($this->superAdmin, 'admin-api')
+            ->getJson('/api/admin/v1/vendor-payout-accounts/'.$account->id)
+            ->assertOk()
+            ->assertJsonPath('data.is_verified', false)
+            ->assertJsonPath('data.destination_revision', 1)
+            ->assertJsonPath('data.verified_at', null);
+
+        $this->getJson('/api/admin/v1/vendor-payout-accounts?isVerified=1')
+            ->assertOk()->assertJsonPath('data.pagination.total', 0);
     }
 
     // ------------------------------------------------------------------
@@ -176,13 +294,7 @@ class VendorSubResourceCrudTest extends TestCase
      */
     public function test_vendor_portal_payout_account_list_under_approved_workspace(): void
     {
-        VendorPayoutAccount::create([
-            'vendor_id' => $this->vendor->id,
-            'tenant_id' => $this->tenant->id,
-            'provider' => 'stripe',
-            'external_account_reference' => 'acct_portal_list',
-            'is_verified' => 0,
-        ]);
+        $this->payoutAccount();
 
         $response = $this->actingAs($this->vendorAdmin, 'vendor-api')
             ->withHeader('X-Tenant-ID', (string) $this->tenant->id)
@@ -211,6 +323,16 @@ class VendorSubResourceCrudTest extends TestCase
     // ------------------------------------------------------------------
     // Helper
     // ------------------------------------------------------------------
+
+    private function payoutAccount(): VendorPayoutAccount
+    {
+        return VendorPayoutAccount::create([
+            'vendor_id' => $this->vendor->id,
+            'tenant_id' => $this->tenant->id,
+            'provider' => 'stripe',
+            'external_account_reference' => 'acct_sub_original',
+        ])->refresh();
+    }
 
     private function superAdmin(): Admin
     {

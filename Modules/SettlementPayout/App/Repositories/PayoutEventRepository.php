@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\SettlementPayout\App\Repositories;
 
+use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
 use Modules\SettlementPayout\App\Models\PayoutEvent;
 
@@ -35,5 +36,11 @@ class PayoutEventRepository extends CustomBaseRepository
             ->orderBy('id')
             ->get()
             ->all();
+    }
+
+    public function history(int $tenantId, int $payoutId, int $perPage): LengthAwarePaginator
+    {
+        return PayoutEvent::where('tenant_id', $tenantId)->where('payout_id', $payoutId)
+            ->latest('id')->paginate(max(1, min(100, $perPage)));
     }
 }

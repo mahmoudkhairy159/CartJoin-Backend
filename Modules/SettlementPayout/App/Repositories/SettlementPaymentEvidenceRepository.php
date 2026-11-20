@@ -1,0 +1,119 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Modules\SettlementPayout\App\Repositories;
+
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Query\Builder as QueryBuilder;
+use Illuminate\Support\Facades\DB;
+use Modules\Order\App\Enums\PaymentStatusCode;
+use Modules\Payment\App\Enums\PaymentGatewayProvider;
+use Modules\Refund\App\Enums\RefundStatus;
+use Modules\SettlementPayout\App\Enums\SettlementPaymentEvidenceKind as Kind;
+use Modules\SettlementPayout\App\Models\SettlementPaymentEvidence;
+
+final class SettlementPaymentEvidenceRepository
+{
+    public function forTenant(int $tenantId): Builder
+    {
+        return SettlementPaymentEvidence::query()->where('tenant_id', $tenantId);
+    }
+
+    public function order(int $tenantId, int $orderId): ?object
+    {
+        return DB::table('orders')->where('tenant_id', $tenantId)->where('id', $orderId)->whereNotNull('vendor_id')->first();
+    }
+
+    private function capturedPayments(): QueryBuilder
+    {
+        return DB::table('payments as p')->whereNotNull('p.paid_at')->whereIn('p.status', [
+            PaymentStatusCode::PAID->value, PaymentStatusCode::PARTIAL_REFUND->value, PaymentStatusCode::REFUNDED->value,
+        ]);
+    }
+
+    public function capturedPayment(int $tenantId, int $paymentId, object $order): ?object
+    {
+        $payments = $this->capturedPayments()->where('p.tenant_id', $tenantId)
+            ->where('p.currency_id', $order->currency_id)->where(function ($owner) use ($order): void {
+                $owner->where('p.order_id', $order->id);
+                if ($order->invoice_id !== null) {
+                    $owner->orWhere(fn ($invoice) => $invoice->whereNull('p.order_id')->where('p.invoice_id', $order->invoice_id));
+                }
+            })->limit(2)->lockForUpdate()->get();
+
+        return $payments->count() === 1 && (int) $payments->first()->id === $paymentId ? $payments->first() : null;
+    }
+
+    public function allocation(int $tenantId, object $order, object $payment): ?object
+    {
+        return DB::table('payment_intent_order_allocations')->where('tenant_id', $tenantId)
+            ->where('order_id', $order->id)->where('payment_intent_id', $payment->payment_intent_id)
+            ->where('currency_id', $order->currency_id)->first();
+    }
+
+    public function isSharedPayment(object $payment): bool
+    {
+        return $payment->order_id === null && DB::table('orders')->where('tenant_id', $payment->tenant_id)
+            ->where('invoice_id', $payment->invoice_id)->limit(2)->pluck('id')->count() > 1;
+    }
+
+    public function orderRefunds(int $tenantId, int $orderId): QueryBuilder
+    {
+        return DB::table('refunds')->where('tenant_id', $tenantId)->where('order_id', $orderId);
+    }
+
+    public function refundAmounts(int $tenantId, int $orderId, ?int $refundId = null): iterable
+    {
+        return DB::table('refund_items as item')->joinSub(
+            $this->orderRefunds($tenantId, $orderId)->where('status', RefundStatus::SUCCEEDED->value)
+                ->when($refundId !== null, fn ($query) => $query->where('id', $refundId)), 'r', 'r.id', '=', 'item.refund_id',
+        )->get(['item.amount', 'item.tax_amount']);
+    }
+
+    public function saleAmounts(int $tenantId, int $vendorId, int $currencyId, int $orderId): iterable
+    {
+        return DB::table('order_item_commissions')->where('tenant_id', $tenantId)->where('vendor_id', $vendorId)
+            ->where('currency_id', $currencyId)->where('order_id', $orderId)->get(['gross_amount']);
+    }
+
+    public function codOrders(int $tenantId, array $orderIds): iterable
+    {
+        foreach (array_chunk($orderIds, 300) as $ids) {
+            yield from DB::table('orders as o')->where('o.tenant_id', $tenantId)->whereIn('o.id', $ids)
+                ->whereExists($this->capturedPayments()->selectRaw('1')->whereColumn('p.tenant_id', 'o.tenant_id')
+                    ->where('p.provider', PaymentGatewayProvider::COD->value)
+                    ->where(fn ($link) => $link->whereColumn('p.order_id', 'o.id')
+                        ->orWhere(fn ($invoice) => $invoice->whereNull('p.order_id')->whereColumn('p.invoice_id', 'o.invoice_id'))))
+                ->pluck('o.id');
+        }
+    }
+
+    public function unposted(int $tenantId, int $vendorId, int $currencyId): Builder
+    {
+        return $this->forTenant($tenantId)->where('vendor_id', $vendorId)->where('currency_id', $currencyId)
+            ->whereNull('posted_at');
+    }
+
+    public function statementOrderIds(int $tenantId, int $statementId): array
+    {
+        return DB::table('settlement_lines as line')->join('order_item_commissions as c', function ($join): void {
+            $join->on('c.id', '=', 'line.source_id')->on('c.tenant_id', '=', 'line.tenant_id')
+                ->on('c.vendor_id', '=', 'line.vendor_id')->on('c.currency_id', '=', 'line.currency_id');
+        })->where('line.tenant_id', $tenantId)->where('line.settlement_id', $statementId)
+            ->whereIn('line.source_type', ['sale', 'commission'])->distinct()->pluck('c.order_id')->map(intval(...))->all();
+    }
+
+    public function chargebacks(int $tenantId, int $orderId): Builder
+    {
+        return $this->forTenant($tenantId)->where('order_id', $orderId)->whereIn('kind', [Kind::CHARGEBACK->value, Kind::CHARGEBACK_REVERSAL->value])
+            ->where('approved', 1);
+    }
+
+    public function postedRefundAmounts(SettlementPaymentEvidence $entry): iterable
+    {
+        return DB::table('settlement_lines as line')->where('line.tenant_id', $entry->tenant_id)->where('line.vendor_id', $entry->vendor_id)
+            ->where('line.currency_id', $entry->currency_id)->where('line.source_type', 'refund')
+            ->whereIn('line.source_id', DB::table('refund_items')->select('id')->where('refund_id', $entry->refund_id))->pluck('line.amount');
+    }
+}

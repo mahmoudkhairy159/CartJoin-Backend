@@ -6,13 +6,21 @@ namespace Modules\SettlementPayout\App\Providers;
 
 use App\Jobs\Tenancy\FanOutTenantsJob;
 use Illuminate\Console\Scheduling\Schedule;
+use Modules\SettlementPayout\App\Console\Commands\AdyenSandboxPayout;
+use Modules\SettlementPayout\App\Contracts\AdyenPayoutSandboxServiceInterface;
 use Modules\SettlementPayout\App\Console\ReconcileMerchantStatements;
 use Modules\SettlementPayout\App\Contracts\MerchantLifecycleStatementReadInterface;
 use Modules\SettlementPayout\App\Contracts\MerchantStatementEvidenceRepositoryInterface;
 use Modules\SettlementPayout\App\Contracts\MerchantStatementReconciliationInterface;
+use Modules\SettlementPayout\App\Contracts\PayoutReconciliationRepositoryInterface;
+use Modules\SettlementPayout\App\Contracts\PayoutReconciliationServiceInterface;
+use Modules\SettlementPayout\App\Contracts\SellerBalanceServiceInterface;
 use Modules\SettlementPayout\App\Contracts\SettlementFinanceExceptionServiceInterface;
+use Modules\SettlementPayout\App\Contracts\SettlementGenerationRunRepositoryInterface;
+use Modules\SettlementPayout\App\Contracts\SettlementGenerationRunServiceInterface;
 use Modules\SettlementPayout\App\Contracts\SettlementGenerationServiceInterface;
 use Modules\SettlementPayout\App\Contracts\SettlementLineRepositoryInterface;
+use Modules\SettlementPayout\App\Contracts\SettlementPaymentEvidenceServiceInterface;
 use Modules\SettlementPayout\App\Contracts\SettlementPayoutServiceInterface;
 use Modules\SettlementPayout\App\Contracts\SettlementRepositoryInterface;
 use Modules\SettlementPayout\App\Contracts\SettlementSettingServiceInterface;
@@ -24,19 +32,29 @@ use Modules\SettlementPayout\App\Jobs\DiscoverSubsidyFinanceExceptionsJob;
 use Modules\SettlementPayout\App\Jobs\RepairFinanceStatementExports;
 use Modules\SettlementPayout\App\Repositories\MerchantStatementEvidenceRepository;
 use Modules\SettlementPayout\App\Repositories\PayoutEventRepository;
+use Modules\SettlementPayout\App\Repositories\PayoutReconciliationRepository;
 use Modules\SettlementPayout\App\Repositories\PayoutRepository;
+use Modules\SettlementPayout\App\Repositories\PayoutSandboxRepository;
+use Modules\SettlementPayout\App\Repositories\SettlementGenerationRunRepository;
 use Modules\SettlementPayout\App\Repositories\SettlementLineRepository;
 use Modules\SettlementPayout\App\Repositories\SettlementRepository;
 use Modules\SettlementPayout\App\Repositories\StatementExportRepository;
 use Modules\SettlementPayout\App\Repositories\StatementLedgerRepository;
 use Modules\SettlementPayout\App\Repositories\TenantVendorSettlementSettingRepository;
 use Modules\SettlementPayout\App\Services\MerchantStatementReconciliationService;
+use Modules\SettlementPayout\App\Services\AdyenPayoutSandboxService;
+use Modules\SettlementPayout\App\Services\PayoutReconciliationService;
+use Modules\SettlementPayout\App\Services\SellerBalanceService;
 use Modules\SettlementPayout\App\Services\SettlementFinanceExceptionService;
+use Modules\SettlementPayout\App\Services\SettlementGenerationRunService;
 use Modules\SettlementPayout\App\Services\SettlementGenerationService;
+use Modules\SettlementPayout\App\Services\SettlementPaymentEvidenceService;
 use Modules\SettlementPayout\App\Services\SettlementPayoutService;
 use Modules\SettlementPayout\App\Services\SettlementPeriodResolver;
 use Modules\SettlementPayout\App\Services\SettlementSettingService;
 use Modules\SettlementPayout\App\Services\StatementExportService;
+use Modules\Tenant\App\Exceptions\TenantFinanceHistoryRetained;
+use Modules\Tenant\App\Models\Tenant;
 use Nwidart\Modules\Support\ModuleServiceProvider;
 
 class SettlementPayoutServiceProvider extends ModuleServiceProvider
@@ -70,7 +88,12 @@ class SettlementPayoutServiceProvider extends ModuleServiceProvider
     public function boot(): void
     {
         parent::boot();
-        $this->commands([ReconcileMerchantStatements::class]);
+        Tenant::deleting(static function (Tenant $tenant): void {
+            if (app(SettlementRepositoryInterface::class)->hasTenantFinancialHistory((int) $tenant->id)) {
+                throw new TenantFinanceHistoryRetained;
+            }
+        });
+        $this->commands([ReconcileMerchantStatements::class, AdyenSandboxPayout::class]);
         $this->app->afterResolving(Schedule::class, static function ($schedule): void {
             $schedule->command('settlements:reconcile-merchant-statements')->hourly()->withoutOverlapping();
             $schedule->job(new RepairFinanceStatementExports, 'maintenance')
@@ -105,6 +128,8 @@ class SettlementPayoutServiceProvider extends ModuleServiceProvider
         $this->app->bind(SettlementRepository::class);
         $this->app->bind(SettlementLineRepository::class);
         $this->app->bind(PayoutRepository::class);
+        $this->app->bind(PayoutSandboxRepository::class);
+        $this->app->bind(AdyenPayoutSandboxServiceInterface::class, AdyenPayoutSandboxService::class);
         $this->app->bind(PayoutEventRepository::class);
 
         // Internal support.
@@ -115,6 +140,12 @@ class SettlementPayoutServiceProvider extends ModuleServiceProvider
         $this->app->bind(SettlementGenerationServiceInterface::class, SettlementGenerationService::class);
         $this->app->bind(SettlementFinanceExceptionServiceInterface::class, SettlementFinanceExceptionService::class);
         $this->app->bind(SettlementPayoutServiceInterface::class, SettlementPayoutService::class);
+        $this->app->bind(SellerBalanceServiceInterface::class, SellerBalanceService::class);
+        $this->app->bind(PayoutReconciliationRepositoryInterface::class, PayoutReconciliationRepository::class);
+        $this->app->bind(PayoutReconciliationServiceInterface::class, PayoutReconciliationService::class);
+        $this->app->bind(SettlementPaymentEvidenceServiceInterface::class, SettlementPaymentEvidenceService::class);
+        $this->app->bind(SettlementGenerationRunRepositoryInterface::class, SettlementGenerationRunRepository::class);
+        $this->app->bind(SettlementGenerationRunServiceInterface::class, SettlementGenerationRunService::class);
     }
 
     /**

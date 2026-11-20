@@ -17,6 +17,7 @@ return [
             'created-successfully' => 'Store created successfully',
             'updated-successfully' => 'Store updated successfully',
             'deleted-successfully' => 'Store deleted successfully',
+            'finance-history-retained' => 'This store has financial history. Suspend it to preserve its settlement and payout records.',
             'is-active-updated-successfully' => 'Store active status updated successfully',
             'is-active-updated-failed' => 'Failed to update store active status',
         ],

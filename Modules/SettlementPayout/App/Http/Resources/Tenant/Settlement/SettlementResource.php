@@ -21,6 +21,7 @@ class SettlementResource extends JsonResource
             // historical rows); the dashboard degrades to plain text.
             'tenant_vendor_id' => $this->tenant_vendor_id,
             'currency_id' => $this->currency_id,
+            'can_approve' => $this->whenHas('can_approve'),
             'settlement_number' => $this->settlement_number,
             'period_start' => $this->period_start,
             'period_end' => $this->period_end,
@@ -28,6 +29,9 @@ class SettlementResource extends JsonResource
             'commission_amount' => (string) $this->commission_amount,
             'net_amount' => (string) $this->net_amount,
             'carry_forward_amount' => (string) $this->carry_forward_amount,
+            'balance_rolled_forward_at' => $this->balance_rolled_forward_at,
+            'balance_rolled_forward_by_id' => $this->balance_rolled_forward_by_id,
+            'balance_roll_forward_reason' => $this->balance_roll_forward_reason,
             'status' => $this->status?->value,
             'status_label' => $this->status?->label(),
             'calculation_hash' => $this->calculation_hash,

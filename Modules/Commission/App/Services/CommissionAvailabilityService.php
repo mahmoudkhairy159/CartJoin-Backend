@@ -74,6 +74,44 @@ final readonly class CommissionAvailabilityService implements CommissionAvailabi
         return ($components['coupon_funding_review_required'] ?? false) === true;
     }
 
+    public function approveSubsidy(int $tenantId, int $vendorId, int $currencyId, int $commissionId): bool
+    {
+        abort_unless($tenantId > 0 && ($this->context->id() === null || $this->context->id() === $tenantId), 404);
+
+        return DB::transaction(function () use ($tenantId, $vendorId, $currencyId, $commissionId): bool {
+            $this->repository->lockTenantForPosting($tenantId);
+            $row = $this->repository->heldSubsidy($tenantId, $vendorId, $currencyId, $commissionId);
+            if ($row === null) {
+                return false;
+            }
+            $asOf = CarbonImmutable::now('UTC');
+            $orderId = (int) $row->order_id;
+            $order = $this->orders->forOrders($tenantId, [$orderId], $asOf)[$orderId] ?? null;
+            if ($order === null || ($order['vendor_id'] ?? null) !== $vendorId || ($order['is_test'] ?? true)
+                || ! ($order['provenance_known'] ?? false) || ! ($order['coverage']['owner_proven'] ?? false)
+                || ! ($order['coverage']['placement_proven'] ?? false)) {
+                return false;
+            }
+            $funding = $this->funding->forOrders($tenantId, [$orderId], $asOf)[$orderId] ?? null;
+            $proof = match ($funding['state'] ?? null) {
+                'test' => null,
+                'observed' => $funding,
+                default => $this->funding->zeroChargeCouponProof($tenantId, $orderId, $asOf),
+            };
+            $components = json_decode($row->base_components, true, flags: JSON_THROW_ON_ERROR);
+            $coupon = (string) ($components['tenant_coupon_funding'] ?? '0.00');
+            if (! isset($proof['occurred_at'], $proof['recorded_at'])
+                || preg_match('/\A\d{1,10}(\.\d{1,2})?\z/D', $coupon) !== 1 || bccomp($coupon, '0.00', 2) <= 0
+                || ! CarbonImmutable::parse($proof['occurred_at'], 'UTC')->eq(CarbonImmutable::parse($row->funding_occurred_at, 'UTC'))
+                || ! CarbonImmutable::parse($proof['recorded_at'], 'UTC')->eq(CarbonImmutable::parse($row->funding_recorded_at, 'UTC'))) {
+                return false;
+            }
+            $this->refunds->replayForOrderItems($tenantId, [(int) $row->order_item_id]);
+
+            return $this->repository->promoteReviewedSubsidy($tenantId, $vendorId, $currencyId, $commissionId, $asOf->format('Y-m-d H:i:s.u'));
+        }, 3);
+    }
+
     public function repair(): int
     {
         if (! $this->repository->available()) {

@@ -19,7 +19,8 @@ final readonly class StatementCsvWriter
     private const COLUMNS = ['kind', 'tenant_id', 'vendor_id', 'currency_id', 'currency_code', 'from_utc_inclusive', 'to_utc_exclusive',
         'posted_at_utc', 'effective_at_utc', 'direction', 'amount', 'source_amount', 'balance', 'source_id', 'settlement_id',
         'settlement_number', 'line_id', 'line_type', 'source_settlement_id', 'order_id', 'order_item_id', 'refund_id',
-        'refund_item_id', 'commission_id', 'adjustment_id', 'payout_id', 'payout_number', 'period_start_utc', 'period_end_utc'];
+        'refund_item_id', 'commission_id', 'adjustment_id', 'payout_id', 'payout_number', 'period_start_utc', 'period_end_utc',
+        'bank_reconciliation', 'bank_entry_id'];
 
     public function __construct(private CommissionFinanceReportInterface $commission, private StatementLedgerRepositoryInterface $ledger) {}
 
@@ -69,6 +70,11 @@ final readonly class StatementCsvWriter
                 $entry['period_start_utc'] = $this->timestamp($entry['period_start'] ?? null);
                 $entry['period_end_utc'] = $this->timestamp($entry['period_end'] ?? null);
                 $entry['kind'] ??= 'settlement_line';
+                if ($entry['kind'] === 'payout') {
+                    $entry['bank_reconciliation'] = isset($entry['bank_entry_id']) ? 'matched' : 'unmatched';
+                } elseif ($entry['kind'] === 'payout_return' && isset($entry['bank_entry_id'])) {
+                    $entry['bank_reconciliation'] = 'verified_return';
+                }
                 $closing = SettlementMath::add($closing, $entry['amount']);
                 $entry['balance'] = $closing;
                 $this->writeEntry($stream, $entry + $scope);

@@ -150,6 +150,7 @@ final class WalletController extends Controller
                 note: $data['note'] ?? null,
                 actorType: $user ? $user::class : null,
                 actorId: $user ? (int) $user->id : null,
+                compliance: true,
             )),
             __('wallet::app.account-frozen')
         );
@@ -168,6 +169,7 @@ final class WalletController extends Controller
                 note: $data['note'] ?? null,
                 actorType: $user ? $user::class : null,
                 actorId: $user ? (int) $user->id : null,
+                compliance: true,
             )),
             __('wallet::app.account-unfrozen')
         );

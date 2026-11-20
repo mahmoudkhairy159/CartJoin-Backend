@@ -64,15 +64,13 @@ class SettlementController extends Controller
         );
     }
 
-    public function show(int $settlement): JsonResponse
+    public function show(Request $request, int $settlement): JsonResponse
     {
         $found = $this->service->findSettlementForVendor(
             $this->resolvedTenantId(),
             $this->resolvedVendorId(),
             $settlement,
-            // `lines.currency` resolves SettlementLineResource's embed for the
-            // detail table; `currency` resolves the header's.
-            ['lines', 'lines.currency', 'payouts', 'currency'],
+            $request->boolean('include_lines', true) ? ['lines.currency', 'payouts.currency', 'currency'] : ['payouts.currency', 'currency'],
         );
 
         // 404, not 403 — cross-scope ids must not leak existence.
@@ -90,7 +88,7 @@ class SettlementController extends Controller
     {
         return $this->successResponse(
             new SettlementLineCollection($this->service->listSettlementLinesForVendor($this->resolvedTenantId(), $this->resolvedVendorId(),
-                $settlement, $request->query(), (int) $request->query('per_page', 15))),
+                $settlement, $request->query(), max(1, min(100, (int) $request->query('per_page', 15))))),
             __('settlementpayout::app.settlements.lines-retrieved'),
         );
     }

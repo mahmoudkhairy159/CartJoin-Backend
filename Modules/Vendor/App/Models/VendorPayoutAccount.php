@@ -23,15 +23,27 @@ class VendorPayoutAccount extends Model
         'tenant_id',
         'provider',
         'external_account_reference',
-        'is_verified',
     ];
 
     protected $casts = [
-        'is_verified' => 'boolean',
+        'tenant_id' => 'integer',
+        'vendor_id' => 'integer',
+        'destination_revision' => 'integer',
+        'verified_at' => 'immutable_datetime',
         // Payout destinations are sensitive (SEC-001): encrypted at rest via
         // Laravel's encrypted cast, transparently decrypted on read.
         'external_account_reference' => 'encrypted',
     ];
+
+    public function getIsVerifiedAttribute(mixed $value): bool
+    {
+        return (bool) $value && $this->verification_version !== null && $this->verified_at !== null;
+    }
+
+    public function hasCurrentVerification(): bool
+    {
+        return $this->is_verified;
+    }
 
     public function modelFilter(): string
     {

@@ -318,13 +318,12 @@ final class CommissionSettlementQuery implements CommissionSettlementReviewReadI
     {
         // Commission owns the selected vendor's original references; Refund owns
         // settlement and frozen-item ownership proof. No mutable catalog inference.
-        RecognizedCommission::query(OrderItemCommission::where('tenant_id', $tenantId)->where('vendor_id', $vendorId)->where('currency_id', $currencyId))
-            ->chunkById(200, function ($rows) use ($tenantId, $vendorId, $currencyId, $from, $to): void {
-                $hold = $this->refunds->firstUnprovenOwner($tenantId, $vendorId, $currencyId, $rows->pluck('order_item_id')->map(fn ($id) => (int) $id)->all(), $from, $to);
-                if ($hold !== null) {
-                    throw CommissionSettlementSourceHold::unprovenOwnership($hold['id'], $hold['order_id'], $hold['order_item_id']);
-                }
-            });
+        $originalItems = RecognizedCommission::query($this->commissionRepository->whereOwnedByVendor($vendorId, $tenantId)
+            ->where('currency_id', $currencyId))->select('order_item_id')->toBase();
+        $hold = $this->refunds->firstUnprovenOwner($tenantId, $vendorId, $currencyId, $originalItems, $from, $to);
+        if ($hold !== null) {
+            throw CommissionSettlementSourceHold::unprovenOwnership($hold['id'], $hold['order_id'], $hold['order_item_id']);
+        }
         foreach (array_chunk(array_values(array_unique($newlyRecognizedItems)), 200) as $ids) {
             $hold = $this->refunds->firstUnprovenOwner($tenantId, $vendorId, $currencyId, $ids);
             if ($hold !== null) {

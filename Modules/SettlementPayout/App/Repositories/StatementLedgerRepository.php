@@ -9,6 +9,7 @@ use Illuminate\Database\Query\JoinClause;
 use Illuminate\Support\Facades\DB;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
 use Modules\SettlementPayout\App\Contracts\StatementLedgerRepositoryInterface;
+use Modules\SettlementPayout\App\Enums\PayoutReconciliationStatus;
 use Modules\SettlementPayout\App\Enums\PayoutStatus;
 use Modules\SettlementPayout\App\Enums\SettlementLineType;
 use Modules\SettlementPayout\App\Enums\SettlementStatus;
@@ -65,7 +66,8 @@ final class StatementLedgerRepository extends CustomBaseRepository implements St
             s.id as settlement_id, s.settlement_number, null as line_id, null as line_type, null as source_settlement_id,
             null as order_id, null as order_item_id, null as refund_id, null as refund_item_id, null as commission_id,
             null as adjustment_id, null as payout_id, null as payout_number, null as metadata,
-            0 as amount, s.net_amount as source_amount, s.period_start, s.period_end, 0 as sort_kind
+            0 as amount, s.net_amount as source_amount, s.period_start, s.period_end, 0 as sort_kind,
+            null as bank_entry_id
             SQL);
 
         $carry = SettlementLineType::CARRY_FORWARD->value;
@@ -87,18 +89,22 @@ final class StatementLedgerRepository extends CustomBaseRepository implements St
         })->leftJoin('order_items as i', function (JoinClause $join): void {
             $join->on('i.id', '=', 'ri.order_item_id')->on('i.tenant_id', '=', 'l.tenant_id')->on('i.vendor_id', '=', 'l.vendor_id')
                 ->on('i.order_id', '=', 'r.order_id');
+        })->leftJoin('settlement_payment_evidence as e', function (JoinClause $join): void {
+            $join->on('e.id', '=', 'l.source_id')->on('e.tenant_id', '=', 'l.tenant_id')
+                ->on('e.vendor_id', '=', 'l.vendor_id')->on('e.currency_id', '=', 'l.currency_id')
+                ->whereIn('l.source_type', ['chargeback', 'chargeback_reversal', 'seller_cod_collected', 'seller_cod_refunded']);
         })->selectRaw(<<<'SQL'
             l.source_type as kind, l.source_id, s.closed_at as posted_at, l.effective_at,
             s.id as settlement_id, s.settlement_number, l.id as line_id, l.line_type, a.source_settlement_id,
-            COALESCE(c.order_id, a.order_id, i.order_id) as order_id,
+            COALESCE(c.order_id, a.order_id, i.order_id, e.order_id) as order_id,
             COALESCE(c.order_item_id, a.order_item_id, i.id) as order_item_id,
-            COALESCE(a.refund_id, CASE WHEN i.id IS NOT NULL THEN r.id END) as refund_id,
+            COALESCE(a.refund_id, CASE WHEN i.id IS NOT NULL THEN r.id END, e.refund_id) as refund_id,
             CASE WHEN i.id IS NOT NULL THEN ri.id END as refund_item_id,
             COALESCE(c.id, a.order_item_commission_id) as commission_id, a.id as adjustment_id,
             null as payout_id, null as payout_number, l.metadata,
-            CASE WHEN l.line_type = ? THEN 0 ELSE l.amount END as amount, l.amount as source_amount,
-            s.period_start, s.period_end, 1 as sort_kind
-            SQL, [$carry]);
+            CASE WHEN l.line_type IN (?, ?) THEN 0 ELSE l.amount END as amount, l.amount as source_amount,
+            s.period_start, s.period_end, 1 as sort_kind, null as bank_entry_id
+            SQL, [$carry, SettlementLineType::PAYOUT_RETURN->value]);
 
         $payouts = $this->paid($tenantId, $vendorId, $currencyId)->where('p.transferred_at', '>=', $from)->where('p.transferred_at', '<', $to)
             ->selectRaw(<<<'SQL'
@@ -106,10 +112,22 @@ final class StatementLedgerRepository extends CustomBaseRepository implements St
                 s.id as settlement_id, s.settlement_number, null as line_id, null as line_type, null as source_settlement_id,
                 null as order_id, null as order_item_id, null as refund_id, null as refund_item_id, null as commission_id,
                 null as adjustment_id, p.id as payout_id, p.payout_number, null as metadata,
-                -p.amount as amount, p.amount as source_amount, s.period_start, s.period_end, 2 as sort_kind
-                SQL);
+                -p.amount as amount, p.amount as source_amount, s.period_start, s.period_end, 2 as sort_kind,
+                (SELECT MIN(b.id) FROM payout_reconciliation_entries b WHERE b.tenant_id = p.tenant_id AND b.candidate_payout_id = p.id AND b.status = ?) AS bank_entry_id
+                SQL, [PayoutReconciliationStatus::MATCHED->value]);
 
-        foreach ($statements->unionAll($lines)->unionAll($payouts)->orderBy('posted_at')->orderBy('settlement_id')->orderBy('sort_kind')->orderBy('line_id')->orderBy('source_id')->lazy(1000) as $entry) {
+        $returns = $this->paid($tenantId, $vendorId, $currencyId)->join('payout_return_postings as r', function (JoinClause $join): void {
+            $join->on('r.tenant_id', '=', 'p.tenant_id')->on('r.payout_id', '=', 'p.id')
+                ->on('r.vendor_id', '=', 'p.vendor_id')->on('r.currency_id', '=', 'p.currency_id');
+        })->where('r.recorded_at', '>=', $from)->where('r.recorded_at', '<', $to)->selectRaw(<<<'SQL'
+            'payout_return' as kind, r.id as source_id, r.recorded_at as posted_at, r.effective_at as effective_at,
+            s.id as settlement_id, s.settlement_number, null as line_id, null as line_type, s.id as source_settlement_id,
+            null as order_id, null as order_item_id, null as refund_id, null as refund_item_id, null as commission_id,
+            null as adjustment_id, p.id as payout_id, p.payout_number, null as metadata,
+            r.amount as amount, r.amount as source_amount, s.period_start, s.period_end, 3 as sort_kind, r.entry_id as bank_entry_id
+            SQL);
+
+        foreach ($statements->unionAll($lines)->unionAll($payouts)->unionAll($returns)->orderBy('posted_at')->orderBy('settlement_id')->orderBy('sort_kind')->orderBy('line_id')->orderBy('source_id')->lazy(1000) as $entry) {
             yield (array) $entry;
         }
     }

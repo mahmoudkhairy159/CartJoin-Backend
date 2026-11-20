@@ -84,6 +84,7 @@ final readonly class MerchantStatementReconciliationService implements MerchantL
                 || ($source['line_type'] ?? null) !== $line->line_type?->value
                 || ! is_numeric($source['amount'] ?? null) || SettlementMath::cmp((string) $source['amount'], (string) $line->amount) !== 0
                 || ($source['source_settlement_id'] ?? null) !== ($line->metadata['source_settlement_id'] ?? null)
+                || ($source['payout_id'] ?? null) !== ($line->metadata['payout_id'] ?? null)
                 || ($source['source_effective_at'] ?? null) !== ($line->metadata['source_effective_at'] ?? null)) {
                 return false;
             }
@@ -146,7 +147,9 @@ final readonly class MerchantStatementReconciliationService implements MerchantL
                 $amount = (string) $line->amount;
                 if (($line->line_type === SettlementLineType::SALE && SettlementMath::cmp($amount, '0') < 0)
                     || ($line->source_type === 'commission' && SettlementMath::cmp($amount, '0') > 0)
-                    || ($line->line_type === SettlementLineType::REFUND && SettlementMath::cmp($amount, '0') > 0)) {
+                    || ($line->line_type === SettlementLineType::REFUND && SettlementMath::cmp($amount, '0') > 0)
+                    || (in_array($line->source_type, ['payout_return', 'chargeback_reversal', 'seller_cod_refunded'], true) && SettlementMath::cmp($amount, '0') <= 0)
+                    || (in_array($line->source_type, ['chargeback', 'seller_cod_collected'], true) && SettlementMath::cmp($amount, '0') >= 0)) {
                     return false;
                 }
                 $sum = SettlementMath::add($sum, $amount);
@@ -168,7 +171,7 @@ final readonly class MerchantStatementReconciliationService implements MerchantL
                     if ($prior === null || $priorDocument === null || (int) $prior->id === $statementId
                         || (int) $prior->vendor_id !== (int) $origin->vendor_id
                         || (int) $prior->currency_id !== (int) $statement->currency_id
-                        || SettlementMath::cmp((string) $prior->carry_forward_amount, $amount) !== 0
+                        || SettlementMath::cmp($prior->balanceToCarry(), $amount) !== 0
                         || SettlementMath::cmp((string) $prior->net_amount, $amount) !== 0
                         || SettlementMath::cmp((string) ($priorDocument['net_amount'] ?? '0.00'), $amount) !== 0) {
                         return false;

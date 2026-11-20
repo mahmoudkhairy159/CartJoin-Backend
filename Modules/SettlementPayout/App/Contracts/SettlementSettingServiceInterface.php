@@ -36,5 +36,5 @@ interface SettlementSettingServiceInterface
     /**
      * Resolve an explicit period for ad-hoc/manual generation.
      */
-    public function resolvePeriodForWindow(int $tenantId, int $vendorId, string $from, string $to): SettlementPeriod;
+    public function resolvePeriodForWindow(int $tenantId, int $vendorId, string $from, string $to, ?int $currencyId = null): SettlementPeriod;
 }

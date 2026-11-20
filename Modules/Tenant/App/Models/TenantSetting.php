@@ -43,6 +43,7 @@ class TenantSetting extends Model
         'shipping_origin_state_id',
         'shipping_origin_city_id',
         'allow_guest_checkout',
+        'wallet_spend_limit_percent',
         'vendor_marketplace_enabled',
         'return_window_days',
         'vendor_product_auto_publish',

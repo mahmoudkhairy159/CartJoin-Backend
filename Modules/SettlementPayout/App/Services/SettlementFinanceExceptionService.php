@@ -8,9 +8,11 @@ use App\Contracts\Tenancy\TenantContextInterface;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Modules\Commission\App\Contracts\CommissionAvailabilityInterface;
 use Modules\Commission\App\Contracts\CommissionSettlementReviewReadInterface;
 use Modules\Refund\App\Contracts\SettledRefundLinesReadInterface;
 use Modules\Refund\App\Exceptions\RefundSettlementEvidenceException;
+use Modules\SettlementPayout\App\Exceptions\SettlementPaymentEvidenceHold;
 use Modules\SettlementPayout\App\Contracts\SettlementFinanceExceptionServiceInterface;
 use Modules\SettlementPayout\App\DTOs\SettlementGenerationData;
 use Modules\SettlementPayout\App\Enums\SettlementExceptionReason;
@@ -27,6 +29,8 @@ final readonly class SettlementFinanceExceptionService implements SettlementFina
         private CommissionSettlementReviewReadInterface $reviewEvidence,
         private SettledRefundLinesReadInterface $refunds,
         private TenantContextInterface $tenantContext,
+        private CommissionAvailabilityInterface $availability,
+        private SettlementPaymentEvidenceService $paymentEvidence,
     ) {}
 
     public function list(int $tenantId, array $filters, int $perPage, int $page): LengthAwarePaginator
@@ -48,9 +52,19 @@ final readonly class SettlementFinanceExceptionService implements SettlementFina
         $this->assertScope($tenantId);
 
         return DB::transaction(function () use ($tenantId, $id, $actorId, $action, $note): SettlementFinanceException {
+            if ($action === SettlementExceptionReviewAction::APPROVE_SUBSIDY) {
+                DB::table('tenants')->where('id', $tenantId)->lockForUpdate()->first();
+            }
             $case = $this->repository->findForTenant($tenantId, $id, lock: true);
             $next = $case->status;
-            if ($case->status !== SettlementExceptionStatus::RESOLVED) {
+            if ($action === SettlementExceptionReviewAction::APPROVE_SUBSIDY) {
+                abort_unless($case->reason === SettlementExceptionReason::ZERO_BUYER_PAID_SUBSIDY, 409);
+                if ($case->status === SettlementExceptionStatus::RESOLVED) {
+                    return $this->repository->loadReviewHistory($case);
+                }
+                abort_unless($this->availability->approveSubsidy($tenantId, $case->vendor_id, $case->currency_id, $case->source_id), 409);
+                $next = SettlementExceptionStatus::RESOLVED;
+            } elseif ($case->status !== SettlementExceptionStatus::RESOLVED) {
                 $next = $action === SettlementExceptionReviewAction::RECHECK && $this->proofClearsHold($case)
                     ? SettlementExceptionStatus::RESOLVED
                     : SettlementExceptionStatus::ACKNOWLEDGED;
@@ -95,11 +109,25 @@ final readonly class SettlementFinanceExceptionService implements SettlementFina
                     $case->tenant_id, $case->vendor_id, $case->currency_id, $case->source_id),
                 SettlementExceptionReason::UNPROVEN_FEE_REVERSAL => $this->reviewEvidence->hasProvenFeeReversal(
                     $case->tenant_id, $case->vendor_id, $case->currency_id, $case->source_id),
+                SettlementExceptionReason::UNPROVEN_COD_CUSTODY, SettlementExceptionReason::UNPROVEN_COD_REFUND_PAYER,
+                SettlementExceptionReason::OVERLAPPING_CHARGEBACK_REFUND => $this->paymentEvidenceClears($case),
                 default => $this->refundLineIsProven($case),
             };
-        } catch (RefundSettlementEvidenceException) {
+        } catch (RefundSettlementEvidenceException|SettlementPaymentEvidenceHold) {
             return false;
         }
+    }
+
+    private function paymentEvidenceClears(SettlementFinanceException $case): bool
+    {
+        if ($case->reason === SettlementExceptionReason::OVERLAPPING_CHARGEBACK_REFUND) {
+            $this->paymentEvidence->assertRefundCoverage((int) $case->tenant_id, [(int) $case->order_id]);
+        } else {
+            $refunds = $case->reason === SettlementExceptionReason::UNPROVEN_COD_REFUND_PAYER ? [(int) $case->source_id] : [];
+            $this->paymentEvidence->assertCustody((int) $case->tenant_id, [(int) $case->order_id], $refunds);
+        }
+
+        return true;
     }
 
     private function refundLineIsProven(SettlementFinanceException $case): bool

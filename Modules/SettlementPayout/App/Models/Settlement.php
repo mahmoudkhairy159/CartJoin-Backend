@@ -68,6 +68,7 @@ class Settlement extends Model
         'approved_at' => 'datetime',
         'disputed_at' => 'datetime',
         'paid_at' => 'datetime',
+        'balance_rolled_forward_at' => 'datetime',
     ];
 
     protected static function booted(): void
@@ -82,6 +83,9 @@ class Settlement extends Model
             $frozen = ['tenant_id', 'vendor_id', 'currency_id', 'settlement_number', 'period_start', 'period_end',
                 'gross_amount', 'commission_amount', 'net_amount', 'carry_forward_amount', 'calculation_hash',
                 'settings_snapshot', 'closed_at'];
+            if ($persisted->balance_rolled_forward_at !== null) {
+                array_push($frozen, 'balance_rolled_forward_at', 'balance_rolled_forward_by_id', 'balance_roll_forward_reason');
+            }
             if ($statement->isDirty($frozen) || in_array($statement->status, [SettlementStatus::GENERATING, SettlementStatus::FAILED], true)
                 || ($persisted->status === SettlementStatus::PAID && $statement->status !== SettlementStatus::PAID)) {
                 throw new ImmutableSettlementException;
@@ -95,6 +99,11 @@ class Settlement extends Model
                 throw new ImmutableSettlementException;
             }
         });
+    }
+
+    public function balanceToCarry(): string
+    {
+        return (string) ($this->balance_rolled_forward_at === null ? $this->carry_forward_amount : $this->net_amount);
     }
 
     public function modelFilter(): string

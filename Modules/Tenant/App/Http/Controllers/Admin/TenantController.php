@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Tenant\App\Http\Controllers\Admin;
 
+use Modules\Tenant\App\Exceptions\TenantFinanceHistoryRetained;
 use App\Support\AdminDropdown;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
@@ -230,6 +231,8 @@ class TenantController extends BaseController
                 true,
                 200
             );
+        } catch (TenantFinanceHistoryRetained $e) {
+            return $e->render();
         } catch (\Exception $e) {
             if ($e instanceof ModelNotFoundException) {
                 return $this->errorResponse(

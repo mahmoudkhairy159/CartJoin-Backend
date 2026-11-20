@@ -38,6 +38,17 @@ return [
         'stale_processing_hours' => 72,
     ],
 
+    'adyen_sandbox' => [
+        'enabled' => env('ADYEN_PAYOUT_SANDBOX_ENABLED', false),
+        'tenant_id' => env('ADYEN_PAYOUT_SANDBOX_TENANT_ID'),
+        'payout_account_id' => env('ADYEN_PAYOUT_SANDBOX_ACCOUNT_ID'),
+        'verification_version' => env('ADYEN_PAYOUT_SANDBOX_DESTINATION_VERSION'),
+        'source_account' => env('ADYEN_PAYOUT_SANDBOX_BALANCE_ACCOUNT'),
+        'transfer_instrument' => env('ADYEN_PAYOUT_SANDBOX_TRANSFER_INSTRUMENT'),
+        'api_key' => env('ADYEN_PAYOUT_SANDBOX_API_KEY'),
+        'hmac_key' => env('ADYEN_PAYOUT_SANDBOX_HMAC_KEY'),
+    ],
+
     /*
     |--------------------------------------------------------------------------
     | Reference number prefixes

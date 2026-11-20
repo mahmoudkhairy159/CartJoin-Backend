@@ -31,6 +31,8 @@ Route::prefix('v1')->name('vendor-api.')->middleware('auth:vendor-api')->group(f
         ->whereNumber('settlement')->name('settlements.lines.index');
 
     Route::get('payouts', [VendorPayoutController::class, 'index'])->name('payouts.index');
+    Route::get('payout-balances/{currency}', [VendorPayoutController::class, 'balance'])
+        ->whereNumber('currency')->name('payout-balances.show');
     Route::get('payouts/{payout}', [VendorPayoutController::class, 'show'])
         ->whereNumber('payout')
         ->name('payouts.show');

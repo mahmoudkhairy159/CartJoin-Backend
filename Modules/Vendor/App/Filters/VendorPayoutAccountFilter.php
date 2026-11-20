@@ -37,7 +37,13 @@ class VendorPayoutAccountFilter extends ModelFilter
 
     public function isVerified($value)
     {
-        return $this->where('is_verified', (bool) $value);
+        if (filter_var($value, FILTER_VALIDATE_BOOLEAN)) {
+            return $this->where('is_verified', 1)->whereNotNull('verification_version')->whereNotNull('verified_at');
+        }
+
+        return $this->where(fn ($query) => $query->where('is_verified', 0)
+            ->orWhereNull('verification_version')
+            ->orWhereNull('verified_at'));
     }
 
     public function dateRange($dates): static

@@ -26,6 +26,7 @@ class SettlementLineResource extends JsonResource
             ] : null),
             'source_type' => $this->source_type,
             'source_id' => $this->source_id,
+            'payout_id' => $this->source_type === 'payout_return' ? ($this->metadata['payout_id'] ?? null) : null,
             'amount' => (string) $this->amount,
             'line_type' => $this->line_type?->value,
             'line_type_label' => $this->line_type?->label(),

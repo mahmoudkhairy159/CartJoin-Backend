@@ -52,6 +52,12 @@ class PayoutEvent extends Model
         'created_at' => 'datetime',
     ];
 
+    protected static function booted(): void
+    {
+        self::updating(fn () => throw new \LogicException('Payout events are immutable.'));
+        self::deleting(fn () => throw new \LogicException('Payout events are immutable.'));
+    }
+
     public function modelFilter(): string
     {
         return $this->provideFilter(PayoutEventFilter::class);

@@ -60,8 +60,8 @@ final class WalletLedgerService implements WalletLedgerServiceInterface
             }
 
             // Idempotency: a replay returns the original compensation if present.
-            $existing = $this->ledger->findBySourceEventKey($data->tenantId, $data->sourceEventKey)
-                ?? $this->ledger->findByIdempotencyKey($data->tenantId, $data->idempotencyKey);
+            $existing = $this->ledger->findBySourceEventKey($data->tenantId, $data->sourceEventKey, lock: true)
+                ?? $this->ledger->findByIdempotencyKey($data->tenantId, $data->idempotencyKey, lock: true);
             if ($existing !== null) {
                 $this->assertSameMutation(
                     $existing,
@@ -100,7 +100,7 @@ final class WalletLedgerService implements WalletLedgerServiceInterface
                 : $account->status->blocksNewOutgoing()) {
                 throw WalletStateConflictException::forCode('wallet-recovery-required', 'wallet::app.wallet-recovery-required');
             }
-            if (Money::lt($after, Money::zero())
+            if (! Money::isValidAmount($after)
                 || ($compensationType->isDebit() && Money::gt($amount, (string) $account->available_balance))) {
                 // A reversal that would go negative on a debit-reversal — defer to recovery.
                 throw WalletStateConflictException::forCode('wallet-recovery-required', 'wallet::app.wallet-recovery-required');
@@ -174,15 +174,6 @@ final class WalletLedgerService implements WalletLedgerServiceInterface
         $amount = Money::normalize($amount);
 
         return DB::transaction(function () use ($tenantId, $accountId, $currencyId, $amount, $type, $data, $isCredit): WalletLedgerEntry {
-            // Fast-path idempotency check (pre-lock).
-            $existing = $this->ledger->findByIdempotencyKey($tenantId, $data->idempotencyKey)
-                ?? $this->ledger->findBySourceEventKey($tenantId, $data->sourceEventKey);
-            if ($existing !== null) {
-                $this->assertSameMutation($existing, $accountId, $type, $amount, $data->payloadHash);
-
-                return $existing;
-            }
-
             // Lock the account row.
             $account = $this->accounts->lockById($tenantId, $accountId);
             if ($account === null) {
@@ -192,6 +183,15 @@ final class WalletLedgerService implements WalletLedgerServiceInterface
             if ((int) $account->currency_id !== $currencyId) {
                 throw WalletStateConflictException::forCode('wallet-currency-mismatch', 'wallet::app.wallet-currency-mismatch');
             }
+            // Read the winning receipt under the account lock, including after a freeze.
+            $existing = $this->ledger->findByIdempotencyKey($tenantId, $data->idempotencyKey, lock: true)
+                ?? $this->ledger->findBySourceEventKey($tenantId, $data->sourceEventKey, lock: true);
+            if ($existing !== null) {
+                $this->assertSameMutation($existing, $accountId, $type, $amount, $data->payloadHash);
+
+                return $existing;
+            }
+
             $frozenCreditAllowed = $account->status === WalletAccountStatus::FROZEN
                 && in_array($type, [
                     WalletLedgerEntryType::REFUND_CREDIT,
@@ -199,29 +199,24 @@ final class WalletLedgerService implements WalletLedgerServiceInterface
                     WalletLedgerEntryType::MANUAL_CREDIT,
                     WalletLedgerEntryType::REVERSAL_CREDIT,
                 ], true);
+            $captureReserved = $type === WalletLedgerEntryType::CHECKOUT_DEBIT
+                && ($data->mayConsumeHeldBalance ?? false)
+                && in_array($account->status, [WalletAccountStatus::FROZEN, WalletAccountStatus::CLOSING], true)
+                && $account->compliance_frozen_at === null;
             if ($isCredit
                 ? (! $account->status->allowsCredits() || ($account->status === WalletAccountStatus::FROZEN && ! $frozenCreditAllowed))
-                : $account->status->blocksNewOutgoing()) {
+                : ($account->status->blocksNewOutgoing() && ! $captureReserved)) {
                 throw WalletStateConflictException::forCode('wallet-state-conflict', 'wallet::app.wallet-state-conflict');
-            }
-
-            // Re-check idempotency after acquiring the lock.
-            $existing = $this->ledger->findByIdempotencyKey($tenantId, $data->idempotencyKey)
-                ?? $this->ledger->findBySourceEventKey($tenantId, $data->sourceEventKey);
-            if ($existing !== null) {
-                $this->assertSameMutation($existing, $accountId, $type, $amount, $data->payloadHash);
-
-                return $existing;
             }
 
             $before = (string) $account->balance;
             $after = $isCredit ? Money::add($before, $amount) : Money::sub($before, $amount);
 
             $availableBefore = (string) $account->available_balance;
-            $mayConsumeHeldBalance = (bool) ($data->mayConsumeHeldBalance ?? false);
-            if (! $isCredit && ($mayConsumeHeldBalance
-                ? Money::lt($after, Money::zero())
-                : Money::gt($amount, $availableBefore))) {
+            if ($isCredit && ! Money::isValidAmount($after)) {
+                throw new WalletInvalidAmountException;
+            }
+            if (! $isCredit && Money::gt($amount, $availableBefore)) {
                 throw WalletStateConflictException::forCode('wallet-insufficient-available-balance', 'wallet::app.wallet-insufficient-available-balance');
             }
 

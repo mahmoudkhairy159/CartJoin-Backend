@@ -31,5 +31,6 @@ final readonly class WalletAttachOrdersData
         public string $payloadHash,
         public ?string $paymentAttemptKey = null,
         public ?string $correlationId = null,
+        public ?string $quoteRevision = null,
     ) {}
 }

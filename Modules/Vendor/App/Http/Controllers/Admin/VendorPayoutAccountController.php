@@ -10,8 +10,10 @@ use Illuminate\Support\Facades\Auth;
 use Modules\BaseModule\App\Http\Controllers\BaseController;
 use Modules\Vendor\App\Contracts\VendorPayoutAccountServiceInterface;
 use Modules\Vendor\App\Exceptions\DuplicatePayoutAccountException;
+use Modules\Vendor\App\Exceptions\PayoutAccountDestinationChangedException;
 use Modules\Vendor\App\Http\Requests\Admin\VendorPayoutAccount\StoreVendorPayoutAccountRequest;
 use Modules\Vendor\App\Http\Requests\Admin\VendorPayoutAccount\UpdateVendorPayoutAccountRequest;
+use Modules\Vendor\App\Http\Requests\Admin\VendorPayoutAccount\VerifyVendorPayoutAccountRequest;
 use Modules\Vendor\App\resources\Admin\VendorPayoutAccount\VendorPayoutAccountCollection;
 use Modules\Vendor\App\resources\Admin\VendorPayoutAccount\VendorPayoutAccountResource;
 
@@ -133,16 +135,23 @@ class VendorPayoutAccountController extends BaseController
         return $this->handleDestroy($id);
     }
 
-    public function verify(int $id): JsonResponse
+    public function verify(VerifyVendorPayoutAccountRequest $request, int $id): JsonResponse
     {
         try {
-            $this->vendorPayoutAccountService->verify($id);
+            $this->vendorPayoutAccountService->verify(
+                $id,
+                (int) $request->validated('destination_revision'),
+                $request->validated('evidence_reference'),
+                (int) $request->user($this->guard)->getAuthIdentifier(),
+            );
 
             return $this->messageResponse(
                 __('vendor::app.admin.vendor_payout_accounts.verified-successfully'),
                 true,
                 200
             );
+        } catch (PayoutAccountDestinationChangedException $e) {
+            return $this->errorResponse([], $e->getMessage(), 409);
         } catch (\Exception $e) {
             return $this->handleNotFoundException($e);
         }

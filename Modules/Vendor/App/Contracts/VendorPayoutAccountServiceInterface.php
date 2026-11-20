@@ -11,11 +11,11 @@ use Modules\Vendor\App\Models\VendorPayoutAccount;
 interface VendorPayoutAccountServiceInterface extends BaseServiceInterface
 {
     /**
-     * Mark a payout account as verified (admin-only).
+     * Verify the reviewed destination revision (admin-only).
      *
      * @throws \Exception when the account is not found
      */
-    public function verify(int $id): VendorPayoutAccount;
+    public function verify(int $id, int $destinationRevision, string $evidenceReference, int $verifiedById): VendorPayoutAccount;
 
     /**
      * Remove verification from a payout account (admin-only).
@@ -102,6 +102,11 @@ interface VendorPayoutAccountServiceInterface extends BaseServiceInterface
      * @throws \Exception
      */
     public function findOneByTenantId(int $tenantId, int $id, array $with = []): VendorPayoutAccount;
+
+    /**
+     * Lock the tenant-scoped account within the caller's transaction.
+     */
+    public function lockOneByTenantId(int $tenantId, int $id): VendorPayoutAccount;
 
     /**
      * List payout accounts scoped to a tenant.

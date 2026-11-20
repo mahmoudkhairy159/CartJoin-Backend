@@ -13,6 +13,7 @@ use Modules\Commission\App\Enums\CommissionRuleType;
 use Modules\Commission\App\Enums\CommissionStatus;
 use Modules\Commission\App\Models\OrderItemCommission;
 use Modules\Currency\App\Models\Currency;
+use Modules\Order\App\Contracts\OrderOperationsReadInterface;
 use Modules\Order\App\Models\Order;
 use Modules\Order\App\Models\OrderItem;
 use Modules\Payment\App\Contracts\MerchantFundingReadInterface;
@@ -202,6 +203,16 @@ final class SettlementFinanceExceptionTest extends TestCase
 
     public function test_only_proven_zero_buyer_paid_subsidies_enter_the_review_queue_with_tenant_isolation(): void
     {
+        $proven = false;
+        $this->mock(OrderOperationsReadInterface::class)->shouldReceive('forOrders')->andReturnUsing(fn () => [$this->item->order_id => [
+            'vendor_id' => $this->vendor->id, 'is_test' => false, 'provenance_known' => true,
+            'coverage' => ['owner_proven' => true, 'placement_proven' => true],
+        ]]);
+        $funding = $this->mock(MerchantFundingReadInterface::class);
+        $funding->shouldReceive('forOrders')->andReturn([]);
+        $funding->shouldReceive('zeroChargeCouponProof')->andReturnUsing(static function () use (&$proven): ?array {
+            return $proven ? ['occurred_at' => '2026-11-10T09:00:00Z', 'recorded_at' => '2026-11-10T09:00:01Z'] : null;
+        });
         $record = $this->makeCommission([
             'gross_amount' => '0.00', 'available_at' => null, 'status' => CommissionStatus::PENDING,
             'base_components' => ['tenant_coupon_funding' => '100.00', 'coupon_funding_review_required' => true],
@@ -235,6 +246,21 @@ final class SettlementFinanceExceptionTest extends TestCase
         $this->assertNull($record->fresh()->available_at);
         $this->generate()->assertOk();
         $this->assertDatabaseCount('settlements', 0);
+
+        $confirmed = ['action' => 'approve_subsidy', 'note' => 'Verified retained zero-charge funding.'];
+        $this->actingAs($this->tenantAdmin($this->tenant, ['settlement-exceptions.review']), 'tenant-api');
+        $this->postJson($details.'/review', $confirmed)->assertForbidden();
+        $this->actingAs($this->tenantAdmin($this->tenant), 'tenant-api');
+        $this->postJson($details.'/review', $confirmed)->assertConflict();
+        $proven = true;
+        $this->postJson($details.'/review', $confirmed)->assertOk()->assertJsonPath('data.status', 'resolved');
+        self::assertSame(CommissionStatus::AVAILABLE, $record->fresh()->status);
+        self::assertTrue($record->fresh()->base_components['coupon_funding_review_required']);
+        $this->travelTo(CarbonImmutable::parse('2026-11-20T12:00:00Z'));
+        $this->postJson('/api/tenant/v1/settlements/generate', [
+            'vendor_id' => $this->vendor->id, 'currency_id' => $this->currency->id,
+            'from' => '2026-11-18T00:00:00Z', 'to' => '2026-11-20T12:00:00Z',
+        ])->assertCreated()->assertJsonPath('data.net_amount', '90.00');
     }
 
     private function generate(): TestResponse

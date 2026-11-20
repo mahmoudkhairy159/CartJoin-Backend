@@ -26,6 +26,7 @@ class RefundCommand extends Model
         'tenant_id',
         'order_id',
         'idempotency_key',
+        'payload_fingerprint',
         'source_type',
         'source_id',
         'initiated_by_type',

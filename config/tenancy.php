@@ -44,6 +44,8 @@ return [
     'unscoped_route_prefixes' => [
         // Carrier context is established only after signature verification and label ownership checks.
         'webhooks.shipping-providers.',
+        // The sandbox account is fixed in configuration and the raw body is verified before any tenant lookup.
+        'settlement-payout.adyen-sandbox.webhook',
         // Global platform catalog/application endpoints contain no private tenant commerce.
         'platform-api.plans.',
         'platform-api.discovery.',

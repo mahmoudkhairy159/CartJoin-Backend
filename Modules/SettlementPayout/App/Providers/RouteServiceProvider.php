@@ -6,6 +6,7 @@ namespace Modules\SettlementPayout\App\Providers;
 
 use Illuminate\Foundation\Support\Providers\RouteServiceProvider as ServiceProvider;
 use Illuminate\Support\Facades\Route;
+use Modules\SettlementPayout\App\Http\Controllers\AdyenSandboxPayoutWebhookController;
 use Modules\Vendor\App\Http\Middleware\ResolveVendorTenantMiddleware;
 
 class RouteServiceProvider extends ServiceProvider
@@ -43,6 +44,8 @@ class RouteServiceProvider extends ServiceProvider
         $this->mapAdminApiRoutes();
         $this->mapTenantApiRoutes();
         $this->mapVendorApiRoutes();
+        Route::post('api/webhooks/settlement-payout/adyen-sandbox', AdyenSandboxPayoutWebhookController::class)
+            ->middleware('api')->name('settlement-payout.adyen-sandbox.webhook');
     }
 
     /**

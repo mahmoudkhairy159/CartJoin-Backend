@@ -6,6 +6,7 @@ namespace Modules\Refund\App\Services;
 
 use App\Contracts\Tenancy\TenantContextInterface;
 use Carbon\CarbonImmutable;
+use Illuminate\Database\Query\Builder;
 use Modules\Refund\App\Contracts\SettledRefundLinesReadInterface;
 use Modules\Refund\App\Contracts\SettledRefundLinesRepositoryInterface;
 
@@ -63,10 +64,12 @@ final readonly class SettledRefundLinesService implements SettledRefundLinesRead
         return $this->firstUnprovenOwner($tenantId, $vendorId, $currencyId, $orderItemIds, $from, $to) !== null;
     }
 
-    public function firstUnprovenOwner(int $tenantId, int $vendorId, int $currencyId, array $orderItemIds, ?string $from = null, ?string $to = null): ?array
+    public function firstUnprovenOwner(int $tenantId, int $vendorId, int $currencyId, array|Builder $orderItemIds, ?string $from = null, ?string $to = null): ?array
     {
         abort_unless($tenantId > 0 && $vendorId > 0 && $currencyId > 0 && ($this->context->id() === null || $this->context->id() === $tenantId), 404);
-        abort_unless(count($orderItemIds) <= 200 && array_filter($orderItemIds, fn ($id) => ! is_int($id) || $id < 1) === [], 422);
+        if (is_array($orderItemIds)) {
+            abort_unless(count($orderItemIds) <= 200 && array_filter($orderItemIds, fn ($id) => ! is_int($id) || $id < 1) === [], 422);
+        }
         if (($from === null) !== ($to === null)) {
             throw new \InvalidArgumentException('Both window bounds are required.');
         }

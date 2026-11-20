@@ -7,7 +7,9 @@ namespace Modules\SettlementPayout\App\Repositories;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
+use Modules\SettlementPayout\App\Enums\PayoutStatus;
 use Modules\SettlementPayout\App\Models\Payout;
+use Modules\SettlementPayout\App\Models\PayoutTransferEvidence;
 use Modules\Vendor\App\Models\TenantVendor;
 
 class PayoutRepository extends CustomBaseRepository
@@ -101,6 +103,12 @@ class PayoutRepository extends CustomBaseRepository
             ->first();
     }
 
+    public function lockAttempts(int $tenantId, int $settlementId): iterable
+    {
+        return Payout::where('tenant_id', $tenantId)->where('settlement_id', $settlementId)
+            ->orderBy('id')->lockForUpdate()->get();
+    }
+
     public function findReplacement(int $tenantId, int $payoutId): ?Payout
     {
         return Payout::query()->where('tenant_id', $tenantId)->where('replaces_payout_id', $payoutId)->first();
@@ -113,21 +121,31 @@ class PayoutRepository extends CustomBaseRepository
             ->first();
     }
 
-    /**
-     * Manual-transfer reference uniqueness check (tenant + provider scope).
-     * REQ-058-014: the reference shall be unique in its tenant/provider scope.
-     */
-    public function referenceExists(int $tenantId, string $provider, string $reference, ?int $excludeId = null): bool
+    public function recordTransferEvidence(Payout $payout, array $evidence): void
     {
-        $query = Payout::where('tenant_id', $tenantId)
-            ->where('provider', $provider)
-            ->where('transfer_reference', $reference);
+        PayoutTransferEvidence::create([
+            'tenant_id' => $payout->tenant_id,
+            'payout_id' => $payout->id,
+            'transfer_cycle' => $payout->transfer_cycle,
+        ] + $evidence);
+    }
 
-        if ($excludeId !== null) {
-            $query->where('id', '!=', $excludeId);
-        }
+    public function transferEvidence(Payout $payout): ?PayoutTransferEvidence
+    {
+        return PayoutTransferEvidence::where('tenant_id', $payout->tenant_id)
+            ->where('payout_id', $payout->id)
+            ->where('transfer_cycle', $payout->transfer_cycle)
+            ->first();
+    }
 
-        return $query->exists();
+    public function legacyPaidReferenceExists(string $reference): bool
+    {
+        // Historical receipts lack a canonical source account. Reject a possible
+        // collision without disclosing the existence or identity of another tenant.
+        return DB::table('payouts')->where('status', PayoutStatus::PAID->value)
+            ->whereNull('evidence_outcome')
+            ->whereRaw('UPPER(TRIM(transfer_reference)) = ?', [$reference])
+            ->exists();
     }
 
     public function listScoped(int $tenantId, array $filters = [], int $perPage = 15, array $with = [])

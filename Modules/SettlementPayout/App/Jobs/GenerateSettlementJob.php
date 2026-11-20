@@ -49,6 +49,7 @@ class GenerateSettlementJob implements ShouldQueue
             $this->vendorId,
             $this->periodStart,
             $this->periodEnd,
+            $this->currencyId,
         );
 
         $result = $generation->generate(new SettlementGenerationData(

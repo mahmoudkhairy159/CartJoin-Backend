@@ -16,6 +16,8 @@ enum WalletReconciliationCaseType: int
     case IDEMPOTENCY_CONFLICT = 8;
     case NEGATIVE_RECOVERY = 9;
     case INTEGRATION_FAILURE = 10;
+    case SOURCE_MISMATCH = 11;
+    case RETAINED_HOLD = 12;
 
     public static function getValues(): array
     {

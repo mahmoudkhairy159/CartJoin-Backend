@@ -22,6 +22,7 @@ use Modules\SettlementPayout\App\Models\Payout;
 use Modules\SettlementPayout\App\Models\Settlement;
 use Modules\SettlementPayout\App\Support\SourceEventKeyBuilder;
 use Modules\Tenant\App\Models\Tenant;
+use Modules\Vendor\App\Contracts\VendorPayoutAccountServiceInterface;
 use Modules\Vendor\App\Models\Vendor;
 use Modules\Vendor\App\Models\VendorPayoutAccount;
 use Tests\TestCase;
@@ -69,6 +70,10 @@ class SettlementApprovalTest extends TestCase
         $this->assertSame($this->currency->id, $payout->currency_id);
         $this->assertNotEmpty($payout->destination_snapshot['reference']);
         $this->assertStringContainsString('*', $payout->destination_snapshot['reference']);
+        $this->assertSame(
+            VendorPayoutAccount::findOrFail($this->accountId)->verification_version,
+            $payout->destination_verification_version,
+        );
         $statement->refresh();
         $this->assertSame(SettlementStatus::PAYOUT_PENDING, $statement->status);
     }
@@ -190,14 +195,21 @@ class SettlementApprovalTest extends TestCase
         // inserted through the query builder stores plaintext, and every read
         // throws `DecryptException`. The pair is also unique, so repeat calls
         // update the one account rather than inserting a second.
-        return VendorPayoutAccount::updateOrCreate(
+        $account = VendorPayoutAccount::firstOrCreate(
             ['vendor_id' => $this->vendor->id, 'tenant_id' => $this->tenant->id],
             [
                 'provider' => 'bank',
                 'external_account_reference' => 'GB29NWBK60161331926819',
-                'is_verified' => $verified ? 1 : 0,
             ],
-        )->id;
+        )->refresh();
+        $accounts = $this->app->make(VendorPayoutAccountServiceInterface::class);
+        if ($verified) {
+            $accounts->verify((int) $account->id, $account->destination_revision, 'fixture-owner-review', 1);
+        } else {
+            $accounts->unverify((int) $account->id);
+        }
+
+        return (int) $account->id;
     }
 
     private function seedCommission(string $amount): OrderItemCommission

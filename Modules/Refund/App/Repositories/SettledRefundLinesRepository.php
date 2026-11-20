@@ -131,7 +131,7 @@ final class SettledRefundLinesRepository extends CustomBaseRepository implements
         return $this->firstUnprovenOwner($tenantId, $vendorId, $currencyId, $orderItemIds, $from, $to) !== null;
     }
 
-    public function firstUnprovenOwner(int $tenantId, int $vendorId, int $currencyId, array $orderItemIds, ?string $from = null, ?string $to = null): ?array
+    public function firstUnprovenOwner(int $tenantId, int $vendorId, int $currencyId, array|Builder $orderItemIds, ?string $from = null, ?string $to = null): ?array
     {
         if ($orderItemIds === []) {
             return null;

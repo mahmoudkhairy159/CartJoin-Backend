@@ -9,16 +9,12 @@ namespace Modules\SettlementPayout\App\Enums;
  *
  *  pending    ── created, awaiting processing
  *  processing ── finance marked the transfer as in-flight
- *  held       ── platform/tenant hold; release returns to pending
+ *  held       ── platform/tenant hold; release preserves unresolved transfer risk
  *  paid       ── terminal; transfer evidence recorded
  *  failed     ── transfer failed; retry returns to pending
  *  cancelled  ── terminal; voided
  *
- * Allowed transitions (REQ-058-013):
- *  pending    -> processing | held | cancelled
- *  processing -> paid | failed
- *  held       -> pending | cancelled
- *  failed     -> pending (retry)
+ * An unknown outcome requires independently reviewed bank evidence.
  */
 enum PayoutStatus: int
 {
@@ -28,6 +24,7 @@ enum PayoutStatus: int
     case PAID = 4;
     case FAILED = 5;
     case CANCELLED = 6;
+    case OUTCOME_UNKNOWN = 7;
 
     public function label(): string
     {
@@ -38,6 +35,7 @@ enum PayoutStatus: int
             self::PAID => __('settlementpayout::app.payout-status.paid'),
             self::FAILED => __('settlementpayout::app.payout-status.failed'),
             self::CANCELLED => __('settlementpayout::app.payout-status.cancelled'),
+            self::OUTCOME_UNKNOWN => __('settlementpayout::app.payout-status.outcome-unknown'),
         };
     }
 

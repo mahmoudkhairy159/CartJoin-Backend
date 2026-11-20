@@ -43,6 +43,9 @@ final class SettlementFinanceExceptionController extends Controller
     public function review(ReviewSettlementFinanceExceptionRequest $request, int $exception): JsonResponse
     {
         $action = SettlementExceptionReviewAction::fromKey($request->validated('action'));
+        if ($action === SettlementExceptionReviewAction::APPROVE_SUBSIDY) {
+            abort_unless($request->user('tenant-api')->hasPermission('settlement-exceptions.approve-subsidy'), 403);
+        }
 
         return $this->successResponse(new SettlementFinanceExceptionResource($this->exceptions->review(
             $this->tenantId(),

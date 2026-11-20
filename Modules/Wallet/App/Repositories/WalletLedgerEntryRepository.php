@@ -25,18 +25,18 @@ final class WalletLedgerEntryRepository extends CustomBaseRepository
         return $this->model->newQuery()->where('tenant_id', $tenantId);
     }
 
-    public function findByIdempotencyKey(int $tenantId, string $key): ?WalletLedgerEntry
+    public function findByIdempotencyKey(int $tenantId, string $key, bool $lock = false): ?WalletLedgerEntry
     {
         /** @var WalletLedgerEntry|null $result */
-        $result = $this->queryForTenant($tenantId)->where('idempotency_key', $key)->first();
+        $result = $this->queryForTenant($tenantId)->where('idempotency_key', $key)->when($lock, fn ($query) => $query->lockForUpdate())->first();
 
         return $result;
     }
 
-    public function findBySourceEventKey(int $tenantId, string $key): ?WalletLedgerEntry
+    public function findBySourceEventKey(int $tenantId, string $key, bool $lock = false): ?WalletLedgerEntry
     {
         /** @var WalletLedgerEntry|null $result */
-        $result = $this->queryForTenant($tenantId)->where('source_event_key', $key)->first();
+        $result = $this->queryForTenant($tenantId)->where('source_event_key', $key)->when($lock, fn ($query) => $query->lockForUpdate())->first();
 
         return $result;
     }

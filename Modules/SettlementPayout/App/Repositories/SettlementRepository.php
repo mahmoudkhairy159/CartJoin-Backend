@@ -10,6 +10,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\LazyCollection;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
 use Modules\SettlementPayout\App\Contracts\SettlementRepositoryInterface;
+use Modules\SettlementPayout\App\Enums\PayoutStatus;
 use Modules\SettlementPayout\App\Enums\SettlementStatus;
 use Modules\SettlementPayout\App\Models\Settlement;
 use Modules\Vendor\App\Models\TenantVendor;
@@ -19,6 +20,29 @@ class SettlementRepository extends CustomBaseRepository implements SettlementRep
     public function lockTenant(int $tenantId): void
     {
         abort_unless(DB::table('tenants')->where('id', $tenantId)->lockForUpdate()->first(), 404);
+    }
+
+    public function hasTenantFinancialHistory(int $tenantId): bool
+    {
+        $connection = DB::connection();
+        $schema = $connection->getSchemaBuilder();
+        foreach (['settlements', 'payout_reconciliation_imports', 'settlement_finance_exceptions', 'settlement_payment_evidence'] as $table) {
+            if ($schema->hasTable($table) && $connection->table($table)->where('tenant_id', $tenantId)->exists()) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    public function unpostedPayoutReturns(int $tenantId, int $vendorId, int $currencyId, string $end): iterable
+    {
+        return DB::table('payout_return_postings as r')->where('r.tenant_id', $tenantId)->where('r.vendor_id', $vendorId)
+            ->where('r.currency_id', $currencyId)->where('r.recorded_at', '<', CarbonImmutable::parse($end, 'UTC')->utc()->toDateTimeString())
+            ->whereNotExists(function ($used): void {
+                $used->selectRaw('1')->from('settlement_lines as l')->whereColumn('l.tenant_id', 'r.tenant_id')
+                    ->where('l.source_type', 'payout_return')->whereColumn('l.source_id', 'r.id');
+            })->orderBy('r.id')->cursor();
     }
 
     public function earlierClosedPeriods(int $tenantId, int $vendorId, int $currencyId, string $before): LazyCollection
@@ -33,10 +57,18 @@ class SettlementRepository extends CustomBaseRepository implements SettlementRep
     public function pendingCarries(int $tenantId, int $vendorId, int $currencyId, string $before): LazyCollection
     {
         return Settlement::query()->where('tenant_id', $tenantId)->where('vendor_id', $vendorId)
-            ->where('currency_id', $currencyId)->where('status', SettlementStatus::CLOSED->value)
-            ->where('carry_forward_amount', '!=', '0.00')
+            ->where('currency_id', $currencyId)->whereNotNull('closed_at')
             ->where('period_end', '<=', CarbonImmutable::parse($before, 'UTC')->utc()->format('Y-m-d H:i:s'))
-            ->whereDoesntHave('payouts')
+            ->where(function (Builder $carry): void {
+                $carry->where(function (Builder $automatic): void {
+                    $automatic->where('status', SettlementStatus::CLOSED->value)
+                        ->where('carry_forward_amount', '!=', '0.00')->whereDoesntHave('payouts');
+                })->orWhere(function (Builder $released): void {
+                    $released->whereIn('status', [SettlementStatus::CLOSED->value, SettlementStatus::PAYOUT_PENDING->value])
+                        ->whereNotNull('balance_rolled_forward_at')
+                        ->whereDoesntHave('payouts', fn (Builder $payouts) => $payouts->where('status', '<>', PayoutStatus::CANCELLED->value));
+                });
+            })
             ->whereNotExists(fn ($q) => $q->selectRaw('1')->from('settlement_lines as carried')
                 ->whereColumn('carried.tenant_id', 'settlements.tenant_id')
                 ->whereColumn('carried.source_id', 'settlements.id')->where('carried.source_type', 'carry_forward'))

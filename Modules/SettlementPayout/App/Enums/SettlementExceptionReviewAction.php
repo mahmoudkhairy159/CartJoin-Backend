@@ -8,6 +8,7 @@ enum SettlementExceptionReviewAction: int
 {
     case ACKNOWLEDGE = 1;
     case RECHECK = 2;
+    case APPROVE_SUBSIDY = 3;
 
     public function key(): string
     {

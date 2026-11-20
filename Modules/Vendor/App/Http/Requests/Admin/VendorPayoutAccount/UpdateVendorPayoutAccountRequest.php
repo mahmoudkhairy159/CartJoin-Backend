@@ -52,7 +52,6 @@ class UpdateVendorPayoutAccountRequest extends BaseFormRequest
             ],
             'provider' => ['sometimes', 'string', 'max:100'],
             'external_account_reference' => ['sometimes', 'string', 'max:1000'],
-            'is_verified' => ['sometimes', 'in:0,1'],
         ];
     }
 }

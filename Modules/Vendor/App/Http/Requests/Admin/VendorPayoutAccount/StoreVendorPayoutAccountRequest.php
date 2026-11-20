@@ -36,7 +36,6 @@ class StoreVendorPayoutAccountRequest extends BaseFormRequest
             ],
             'provider' => ['required', 'string', 'max:100'],
             'external_account_reference' => ['required', 'string', 'max:1000'],
-            'is_verified' => ['nullable', 'in:0,1'],
         ];
     }
 }

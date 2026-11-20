@@ -18,11 +18,17 @@ final readonly class WalletPreviewResult
         public int $currencyId,
         public string $policyChecksum,
         public array $reasonCodes = [],
+        public ?string $quoteRevision = null,
+        public int $spendLimitPercent = 100,
+        public ?string $spendLimitAmount = null,
     ) {}
 
     public function toArray(): array
     {
         return [
+            'quote_revision' => $this->quoteRevision,
+            'spend_limit_percent' => $this->spendLimitPercent,
+            'spend_limit_amount' => $this->spendLimitAmount,
             'eligible' => $this->eligible,
             'requested_amount' => $this->requestedAmount,
             'maximum_wallet_amount' => $this->maximumWalletAmount,
