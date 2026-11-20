@@ -11,7 +11,7 @@ use Modules\Shipping\App\Models\ShippingRate;
 
 interface ShippingRateServiceInterface extends BaseServiceInterface
 {
-    public function listForTenant(int $tenantId, array $filters = []): LengthAwarePaginator;
+    public function listForTenant(int $tenantId, array $filters = [], int $perPage = 15, ?string $sortBy = null, string $sortDirection = 'desc'): LengthAwarePaginator;
 
     /**
      * All rate rules for a method owned by the tenant.

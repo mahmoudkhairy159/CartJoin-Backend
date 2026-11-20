@@ -4,9 +4,14 @@ declare(strict_types=1);
 
 namespace Modules\Order\Tests\Feature;
 
+use App\Contracts\Tenancy\TenantContextInterface;
+use App\Enums\Tenancy\Origin;
+use App\Enums\Tenancy\Surface;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Bus;
+use Illuminate\Support\Str;
 use Modules\Admin\App\Models\Admin;
+use Modules\GiftCard\App\Exceptions\GiftCardCaptureException;
 use Modules\Inventory\App\Contracts\InventoryServiceInterface;
 use Modules\Inventory\App\Exceptions\InsufficientStockException;
 use Modules\Order\App\Contracts\OrderServiceInterface;
@@ -29,6 +34,8 @@ use Modules\Tenant\App\Models\Tenant;
 use Modules\TenantAdmin\App\Models\TenantAdmin;
 use Modules\User\App\Models\User;
 use Modules\VendorAdmin\App\Models\VendorAdmin;
+use Modules\Wallet\App\Models\WalletAccount;
+use Symfony\Component\HttpKernel\Exception\HttpException;
 use Tests\TestCase;
 
 class OrderStatusTransitionTest extends TestCase
@@ -50,7 +57,7 @@ class OrderStatusTransitionTest extends TestCase
         parent::setUp();
 
         $this->tenant = Tenant::factory()->create();
-        app(\App\Contracts\Tenancy\TenantContextInterface::class)->initialize($this->tenant, \App\Enums\Tenancy\Surface::BACKGROUND_WORK, \App\Enums\Tenancy\Origin::UNIT_OF_WORK);
+        app(TenantContextInterface::class)->initialize($this->tenant, Surface::BACKGROUND_WORK, Origin::UNIT_OF_WORK);
 
         $this->user = User::factory()->create();
         $this->tenantAdmin = TenantAdmin::factory()->create(['tenant_id' => $this->tenant->id]);
@@ -258,9 +265,9 @@ class OrderStatusTransitionTest extends TestCase
         Bus::fake([NotifyOrderSettlementReview::class]);
         $this->order->forceFill(['payment_status' => PaymentStatus::PAID, 'wallet_total' => '5.00',
             'pricing_snapshot_version' => 1, 'settlement_requested_at' => now()])->save();
-        $account = \Modules\Wallet\App\Models\WalletAccount::create([
+        $account = WalletAccount::create([
             'tenant_id' => $this->tenant->id, 'user_id' => $this->user->id, 'currency_id' => $this->order->currency_id,
-            'public_id' => (string) \Illuminate\Support\Str::uuid(), 'status' => 1, 'balance' => '5.00', 'held_balance' => '0.00',
+            'public_id' => (string) Str::uuid(), 'status' => 1, 'balance' => '5.00', 'held_balance' => '0.00',
         ]);
         $job = new RetryOrderSettlements((int) $this->tenant->id);
         $job->handle(app(OrderServiceInterface::class));
@@ -279,9 +286,9 @@ class OrderStatusTransitionTest extends TestCase
         Bus::fake([NotifyOrderSettlementReview::class]);
         $this->order->forceFill(['payment_status' => PaymentStatus::PAID, 'wallet_total' => '5.00',
             'settlement_requested_at' => now()])->save();
-        $refunds = $this->createMock(\Modules\Refund\App\Contracts\RefundServiceInterface::class);
+        $refunds = $this->createMock(RefundServiceInterface::class);
         $refunds->expects(self::once())->method('blocksWalletSettlement')->with($this->tenant->id, $this->order->id)->willReturn(true);
-        $this->app->instance(\Modules\Refund\App\Contracts\RefundServiceInterface::class, $refunds);
+        $this->app->instance(RefundServiceInterface::class, $refunds);
         (new RetryOrderSettlements($this->tenant->id))->handle(app(OrderServiceInterface::class));
         self::assertSame('wallet-refund-in-progress', $this->order->fresh()->wallet_settlement_error);
         self::assertNull($this->order->fresh()->internal_tenders_committed_at);
@@ -299,7 +306,7 @@ class OrderStatusTransitionTest extends TestCase
         self::assertNull($updated->wallet_settlement_blocked_at);
         self::assertNotNull($updated->wallet_settlement_retry_at);
         self::assertSame(1, $updated->notes()->count());
-        $this->expectException(\Symfony\Component\HttpKernel\Exception\HttpException::class);
+        $this->expectException(HttpException::class);
         $orders->retryWalletSettlement($this->tenant->id, $this->order->id, 5, 'Duplicated request', $this->tenantAdmin);
     }
 
@@ -309,7 +316,7 @@ class OrderStatusTransitionTest extends TestCase
         try {
             app(OrderServiceInterface::class)->confirmOrder($this->order);
             $this->fail('An uncollected tender must block confirmation.');
-        } catch (\DomainException $error) {
+        } catch (GiftCardCaptureException $error) {
             $this->assertStringContainsString('Gift card', $error->getMessage());
             $this->assertNotNull($this->order->fresh()->settlement_review_at);
             $this->assertSame(OrderStatus::PENDING, $this->order->fresh()->status);

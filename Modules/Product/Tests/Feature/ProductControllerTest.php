@@ -226,6 +226,18 @@ class ProductControllerTest extends TestCase
 
     // ─── Tenant CRUD ──────────────────────────────────────────────────────
 
+    public function test_tenant_product_dropdown_pages_projected_localized_results(): void
+    {
+        $this->actingAs($this->tenantAdminA, 'tenant-api')
+            ->getJson('/api/tenant/v1/product/products/list-dropdown?per_page=1')
+            ->assertOk()
+            ->assertJsonPath('data.data.0.id', $this->productA->id)
+            ->assertJsonPath('data.data.0.name', 'Tenant A Product')
+            ->assertJsonPath('data.pagination.mode', 'offset')
+            ->assertJsonPath('data.pagination.per_page', 1)
+            ->assertJsonMissing(['id' => $this->productB->id]);
+    }
+
     public function test_tenant_product_preview_batch_returns_only_owned_preview_fields(): void
     {
         $query = http_build_query(['productIds' => [$this->productA->id, $this->productB->id]]);

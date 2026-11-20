@@ -209,7 +209,7 @@ final class MerchantLifecycleSourceIntegrationTest extends TestCase
         $response = $this->actingAs($this->user, 'user-api')->postJson('/api/user/v1/checkout', $data,
             ['X-Tenant-ID' => $this->tenantId, 'Idempotency-Key' => 'actual-seven-source-checkout'])->assertCreated();
         app(TenantContextInterface::class)->initialize($this->tenant, Surface::BACKGROUND_WORK, Origin::UNIT_OF_WORK);
-        $invoice = Invoice::query()->findOrFail($response->json('data.invoice.id'));
+        $invoice = Invoice::query()->with('orders.items')->findOrFail($response->json('data.invoice.id'));
         $this->clock('2026-11-11T10:00:00.200002Z');
         $payment = Payment::query()->where('invoice_id', $invoice->id)->firstOrFail();
         app(PaymentServiceInterface::class)->approveManualCapture((int) $payment->id, TenantAdmin::class, (int) $this->owner->id);

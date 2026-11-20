@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\GiftCard\App\Services;
 
+use App\Support\ApiPagination;
 use Carbon\CarbonInterface;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Collection;
@@ -122,14 +123,35 @@ final class GiftCardLiabilityService
      * Cross-tenant aggregate for the platform overview. Masked by design: counts
      * and money only, never card-level identity.
      */
-    public function overview(): Collection
+    public function overview(?int $tenantId, int $perPage): array
     {
-        return GiftCard::query()
-            ->selectRaw('tenant_id, currency_id, COUNT(*) cards, SUM(current_balance) liability')
+        $cards = GiftCard::query()
             ->whereNull('legacy_quarantined_at')
-            ->whereIn('lifecycle_status', self::outstandingValues())
+            ->whereIn('lifecycle_status', self::outstandingValues());
+        if ($tenantId !== null) {
+            $cards->where('tenant_id', $tenantId);
+        }
+
+        $totals = (clone $cards)->toBase()
+            ->selectRaw('COUNT(*) cards, COUNT(DISTINCT tenant_id) tenants, COUNT(DISTINCT currency_id) currencies')
+            ->first();
+        $page = $cards->toBase()
+            ->selectRaw('tenant_id, currency_id, COUNT(*) cards, SUM(current_balance) liability')
             ->groupBy('tenant_id', 'currency_id')
-            ->get();
+            ->orderBy('tenant_id')
+            ->orderBy('currency_id')
+            ->paginate($perPage);
+
+        return [
+            'rows' => $page->getCollection()->map(fn ($row): array => [
+                'tenant_id' => (int) $row->tenant_id,
+                'currency_id' => (int) $row->currency_id,
+                'cards' => (int) $row->cards,
+                'liability' => $this->money($row->liability),
+            ]),
+            'pagination' => ApiPagination::metadata($page),
+            'summary' => ['cards' => (int) $totals->cards, 'tenants' => (int) $totals->tenants, 'currencies' => (int) $totals->currencies],
+        ];
     }
 
     /** @return array<int,array{cards:int,outstanding:string}> */

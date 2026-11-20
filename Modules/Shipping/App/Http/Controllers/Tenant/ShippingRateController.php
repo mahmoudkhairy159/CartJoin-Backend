@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Shipping\App\Http\Controllers\Tenant;
 
+use App\Support\ApiPagination;
 use App\Traits\ResolvesTenantContext;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Http\JsonResponse;
@@ -63,6 +64,9 @@ class ShippingRateController extends BaseController
         $data = $this->rateService->listForTenant(
             (int) $this->resolvedTenantId(),
             $request->only(['search', 'shippingMethodId', 'isFree', 'amountRange', 'dateRange']),
+            ApiPagination::limit($request->query('per_page')),
+            $this->indexSortBy($request),
+            $this->indexSortDirection($request),
         );
 
         return $this->successResponse(new ShippingRateCollection($data));

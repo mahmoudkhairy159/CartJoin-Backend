@@ -48,7 +48,7 @@ class ShippingRateRepository extends CustomBaseRepository
         return $this->model
             ->where('tenant_id', $tenantId)
             ->where('id', $id)
-            ->with(['shippingMethod'])
+            ->with(['shippingMethod.translations'])
             ->first();
     }
 }

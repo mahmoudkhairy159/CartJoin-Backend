@@ -21,7 +21,6 @@ use Modules\GiftCard\App\DTOs\IssueGiftCardData;
 use Modules\GiftCard\App\Enums\GiftCardReservationStatus;
 use Modules\GiftCard\App\Enums\GiftCardStatus;
 use Modules\GiftCard\App\Enums\GiftCardTransactionType;
-use Modules\GiftCard\App\Enums\GiftCardType;
 use Modules\GiftCard\App\Events\GiftCardCancelled;
 use Modules\GiftCard\App\Events\GiftCardClaimed;
 use Modules\GiftCard\App\Events\GiftCardSuspended;
@@ -308,9 +307,9 @@ final class GiftCardService implements GiftCardCheckoutInterface, GiftCardServic
         return $this->reconciliations->forTenant($tenantId)->toArray();
     }
 
-    public function platformOverview(): array
+    public function platformOverview(?int $tenantId, int $perPage): array
     {
-        return $this->liabilities->overview()->toArray();
+        return $this->liabilities->overview($tenantId, $perPage);
     }
 
     public function platformReconciliation(?int $tenantId = null): array

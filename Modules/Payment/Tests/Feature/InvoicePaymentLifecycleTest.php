@@ -22,6 +22,7 @@ use Modules\Payment\App\Enums\PaymentStatus;
 use Modules\Payment\App\Events\ManualCaptureRejected;
 use Modules\Payment\App\Events\PaymentFailed;
 use Modules\Payment\App\Events\PaymentSucceeded;
+use Modules\Payment\App\Exceptions\InvoicePaymentUnavailable;
 use Modules\Payment\App\Listeners\ConfirmOrderOnPaymentSucceeded;
 use Modules\Payment\App\Listeners\FailOrderOnPaymentFailed;
 use Modules\Payment\App\Listeners\NotifyBuyerOfManualCaptureRejection;
@@ -100,7 +101,7 @@ class InvoicePaymentLifecycleTest extends TestCase
         try {
             $this->paymentService->initiate($invoice);
             self::fail('Unfunded system credit must not mark the invoice paid.');
-        } catch (\Modules\Payment\App\Exceptions\InvoicePaymentUnavailable) {
+        } catch (InvoicePaymentUnavailable) {
             self::assertFalse($invoice->payments()->exists());
             self::assertFalse(PaymentIntent::query()->where('tenant_id', $this->tenantId)->where('invoice_id', $invoice->id)->exists());
         }
@@ -225,7 +226,7 @@ class InvoicePaymentLifecycleTest extends TestCase
         [$invoice, $orders] = $this->createInvoiceWithOrders(['30.00', '45.00']);
         $payment = $this->createInvoicePayment($invoice, PaymentGatewayProvider::PAYMOB, PaymentStatus::PAID);
 
-        (new MarkInvoicePaidOnPaymentSucceeded)->handle(new PaymentSucceeded($payment));
+        app(MarkInvoicePaidOnPaymentSucceeded::class)->handle(new PaymentSucceeded($payment));
 
         $invoice = $invoice->fresh();
         $this->assertSame(InvoiceStatus::PAID, $invoice->status);
@@ -242,7 +243,7 @@ class InvoicePaymentLifecycleTest extends TestCase
 
         // Idempotent: a second delivery is a no-op.
         $paidAt = $invoice->paid_at;
-        (new MarkInvoicePaidOnPaymentSucceeded)->handle(new PaymentSucceeded($payment->fresh()));
+        app(MarkInvoicePaidOnPaymentSucceeded::class)->handle(new PaymentSucceeded($payment->fresh()));
         $this->assertSame(InvoiceStatus::PAID, $invoice->fresh()->status);
         $this->assertEquals($paidAt, $invoice->fresh()->paid_at);
     }

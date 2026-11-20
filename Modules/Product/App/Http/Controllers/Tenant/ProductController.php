@@ -6,7 +6,7 @@ namespace Modules\Product\App\Http\Controllers\Tenant;
 
 use App\Contracts\Tenancy\TenantContextInterface;
 use App\Exceptions\Tenancy\TenantContextMissing;
-use App\Support\AdminDropdown;
+use App\Support\ApiPagination;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -217,14 +217,15 @@ class ProductController extends BaseController
                 $request->only(['search', 'status', 'type']),
                 ['tenantId' => $this->resolvedTenantId()],
             );
-            $data = $this->productService->getAll(
+            $products = $this->productService->getAll(
                 $filters,
-                with: [],
-                selected: ['id', 'sku', 'image', 'sort_order', 'is_featured', 'created_at'],
-                perPage: AdminDropdown::perPageFromRequestDefault(10),
+                with: ['translations:id,product_id,locale,name,slug'],
+                selected: ['id', 'slug', 'image'],
+                sortBy: 'id',
+                perPage: ApiPagination::limit($request->query('per_page'), 10),
             );
 
-            return $this->successResponse(['data' => $data]);
+            return $this->successResponse(ProductPreviewResource::collection($products));
         } catch (\Exception $e) {
             return $this->internalServerErrorResponse($e);
         }

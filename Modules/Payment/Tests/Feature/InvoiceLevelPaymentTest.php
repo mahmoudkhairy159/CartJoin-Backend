@@ -214,9 +214,10 @@ class InvoiceLevelPaymentTest extends TestCase
         $driver = $this->createMock(PaymentGatewayInterface::class);
         $driver->method('capabilities')->willReturn(new GatewayCapabilities(GatewayKind::ONLINE, true, true, false));
         $driver->method('supportedCurrencies')->willReturn([]);
-        $driver->expects($this->once())->method('createIntent')->willReturnCallback(function ($gateway, array $payload) use ($cancelledOrder): array {
+        $driver->expects($this->once())->method('createIntent')->willReturnCallback(function ($gateway, array $payload) use ($cancelledOrder, $invoice): array {
             $this->assertSame('75.00', $payload['amount']);
             $cancelledOrder->update(['status' => OrderStatus::CANCELLED]);
+            $invoice->update(['amount_credited' => '30.00']);
 
             return [
                 'provider_intent_id' => 'remote-before-cancellation',
