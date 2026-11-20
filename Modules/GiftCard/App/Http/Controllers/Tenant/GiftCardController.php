@@ -9,16 +9,21 @@ use App\Traits\ApiResponseTrait;
 use App\Traits\ResolvesTenantContext;
 use Illuminate\Http\JsonResponse;
 use Modules\GiftCard\App\Contracts\GiftCardServiceInterface;
-use Modules\GiftCard\App\DTOs\IssueGiftCardData;
+use Modules\GiftCard\App\Contracts\GiftCardStaffServiceInterface;
 use Modules\GiftCard\App\Http\Requests\Tenant\AdjustGiftCardRequest;
 use Modules\GiftCard\App\Http\Requests\Tenant\IssueGiftCardRequest;
+use Modules\GiftCard\App\Http\Requests\Tenant\GiftCardReasonRequest;
 use Modules\GiftCard\App\Http\Resources\Tenant\GiftCardResource;
+use Modules\GiftCard\App\Http\Resources\Tenant\GiftCardStaffApprovalResource;
+use Modules\GiftCard\App\Models\GiftCard;
+use Modules\GiftCard\App\Models\GiftCardStaffApproval;
+use Modules\TenantAdmin\App\Models\TenantAdmin;
 
 final class GiftCardController extends Controller
 {
     use ApiResponseTrait,ResolvesTenantContext;
 
-    public function __construct(private GiftCardServiceInterface $service) {}
+    public function __construct(private GiftCardServiceInterface $service, private GiftCardStaffServiceInterface $staff) {}
 
     private function tenantId(): int
     {
@@ -34,32 +39,74 @@ final class GiftCardController extends Controller
 
     public function store(IssueGiftCardRequest $r): JsonResponse
     {
-        $d = $r->validated();
-        $card = $this->service->issueCompensatory($this->tenantId(), new IssueGiftCardData((string) $d['amount'], (int) $d['currency_id'], $d['idempotency_key'], $d['reason'], recipientEmail: $d['recipient_email'] ?? null, recipientName: $d['recipient_name'] ?? null, giftMessage: $d['gift_message'] ?? null));
-
-        return $this->successResponse(new GiftCardResource($card), '', 201);
+        return $this->staffResult($this->staff->issue($this->tenantId(), $r->validated(), $this->actor()), 201);
     }
 
     public function show(string $publicId): JsonResponse
     {
-        return $this->successResponse(new GiftCardResource($this->service->showForTenant($this->tenantId(), $publicId)->load('owner:id,name')));
+        return $this->successResponse(new GiftCardResource($this->service->showForTenant($this->tenantId(), $publicId)->load(
+            ['owner:id,name', 'currency:id,code'],
+        )));
     }
 
-    public function suspend(string $publicId): JsonResponse
+    public function suspend(GiftCardReasonRequest $request, string $publicId): JsonResponse
     {
-        return $this->successResponse(new GiftCardResource($this->service->suspend($this->tenantId(), $publicId)));
+        return $this->staffResult($this->service->suspend($this->tenantId(), $publicId, $this->actor(), $request->validated('reason')));
     }
 
-    public function cancel(string $publicId): JsonResponse
+    public function resume(GiftCardReasonRequest $request, string $publicId): JsonResponse
     {
-        return $this->successResponse(new GiftCardResource($this->service->cancel($this->tenantId(), $publicId)));
+        return $this->staffResult($this->service->resume($this->tenantId(), $publicId, $this->actor(), $request->validated('reason')));
+    }
+
+    public function cancel(GiftCardReasonRequest $request, string $publicId): JsonResponse
+    {
+        return $this->staffResult($this->staff->cancel($this->tenantId(), $publicId, $request->validated('reason'), $this->actor()));
     }
 
     public function adjust(AdjustGiftCardRequest $r, string $publicId): JsonResponse
     {
-        $d = $r->validated();
+        return $this->staffResult($this->staff->adjust($this->tenantId(), $publicId, $r->validated(), $this->actor()));
+    }
 
-        return $this->successResponse(new GiftCardResource($this->service->adjust($this->tenantId(), $publicId, (string) $d['amount'], $d['reason'], $d['idempotency_key'])->load('owner:id,name')));
+    public function approvals(): JsonResponse
+    {
+        $actor = $this->actor();
+        $page = $this->staff->approvals($this->tenantId(), (int) $actor->id, $actor->hasPermission('gift-cards.approve'), (int) request('per_page', 15));
+
+        return $this->successResponse([
+            'items' => GiftCardStaffApprovalResource::collection($page->items()),
+            'pagination' => ['current_page' => $page->currentPage(), 'last_page' => $page->lastPage(), 'total' => $page->total()],
+        ]);
+    }
+
+    public function approve(GiftCardReasonRequest $request, string $publicId): JsonResponse
+    {
+        return $this->successResponse(new GiftCardStaffApprovalResource($this->staff->review(
+            $this->tenantId(), $publicId, true, $request->validated('reason'), $this->actor(),
+        )));
+    }
+
+    public function reject(GiftCardReasonRequest $request, string $publicId): JsonResponse
+    {
+        return $this->successResponse(new GiftCardStaffApprovalResource($this->staff->review(
+            $this->tenantId(), $publicId, false, $request->validated('reason'), $this->actor(),
+        )));
+    }
+
+    private function staffResult(GiftCard|GiftCardStaffApproval $result, int $status = 200): JsonResponse
+    {
+        if ($result instanceof GiftCardStaffApproval) {
+            return $this->successResponse(['approval_required' => true, 'approval' => new GiftCardStaffApprovalResource($result)],
+                __('giftcard::staff.approval_required'), 202);
+        }
+
+        return $this->successResponse(new GiftCardResource($result->loadMissing(['owner:id,name', 'currency:id,code'])), '', $status);
+    }
+
+    private function actor(): TenantAdmin
+    {
+        return auth('tenant-api')->user();
     }
 
     public function liability(): JsonResponse

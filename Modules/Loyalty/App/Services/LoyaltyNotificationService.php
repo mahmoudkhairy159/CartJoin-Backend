@@ -79,7 +79,7 @@ final class LoyaltyNotificationService
             'user_id' => $account->user_id,
             'status' => LoyaltyNotificationDeliveryStatus::PENDING->value,
         ]);
-        if (! $delivery->wasRecentlyCreated) {
+        if ($delivery->status === LoyaltyNotificationDeliveryStatus::SENT) {
             return;
         }
         try {

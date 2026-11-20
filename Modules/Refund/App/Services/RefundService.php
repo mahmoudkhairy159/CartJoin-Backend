@@ -13,6 +13,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Collection;
 use Modules\GiftCard\App\Contracts\GiftCardServiceInterface;
+use Modules\GiftCard\App\Exceptions\GiftCardRefundSettlementException;
 use Modules\GiftCard\App\Models\OrderGiftCardRedemption;
 use Modules\Order\App\Contracts\PaidOrderItemBasisInterface;
 use Modules\Order\App\Contracts\OrderAmendmentGuardInterface;
@@ -281,6 +282,18 @@ class RefundService implements RefundServiceInterface
         }
 
         $remaining = $this->orderHeadroom($order);
+        if ($this->isUnsettledGiftCardCancellation($order)) {
+            $payments = $this->paymentsForOrderQuery($order)
+                ->whereIn('status', [PaymentStatusCode::PAID->value, PaymentStatusCode::PARTIAL_REFUND->value, PaymentStatusCode::REFUNDED->value])
+                ->orderBy('id')->get();
+            $available = '0.00';
+            foreach ($this->fundingRails($order, $payments) as $rail) {
+                $available = bcadd($available, $rail['capacity'], 2);
+            }
+            if (bccomp($available, $remaining, 2) < 0) {
+                $remaining = $available;
+            }
+        }
         if ($order->late_cancellation_capture_amount !== null
             && bccomp((string) $order->late_cancellation_capture_amount, $remaining, 2) < 0) {
             $remaining = (string) $order->late_cancellation_capture_amount;
@@ -546,6 +559,10 @@ class RefundService implements RefundServiceInterface
     public function allocate(Order $order, array $balancedLines, string $amount, ?object $actor = null, ?string $reason = null, bool $isWalletDestination = false, ?RefundCommand $command = null, string $shippingBalance = '0.00'): array
     {
         return DB::transaction(function () use ($order, $balancedLines, $amount, $actor, $reason, $isWalletDestination, $command, $shippingBalance): array {
+            if ($order->is_gift_card_purchase) {
+                $this->container->make(\Modules\GiftCard\App\Contracts\GiftCardPurchaseInterface::class)
+                    ->authorizePurchaseRefund($order, $amount, $isWalletDestination);
+            }
             $plan = $this->planAllocation($order, [
                 'lines' => $balancedLines,
                 'total_balance' => bcadd($this->sumLineBalances($balancedLines), $shippingBalance, 2),
@@ -870,6 +887,13 @@ class RefundService implements RefundServiceInterface
         $giftCardCaptured = (string) OrderGiftCardRedemption::query()->where('tenant_id', $order->tenant_id)
             ->where('order_id', $order->id)->where('currency_id', $order->currency_id)->sum('amount_used');
 
+        if ($this->isUnsettledGiftCardCancellation($order)
+            && bccomp($walletCaptured, '0', 2) === 0 && bccomp($giftCardCaptured, '0', 2) === 0) {
+            // A failed settlement savepoint retained no internal capture.
+            // Only the independently traced external payment may be refunded.
+            return $rails;
+        }
+
         if (bccomp($walletCaptured, (string) ($order->wallet_total ?? '0'), 2) !== 0
             || bccomp($giftCardCaptured, (string) ($order->gift_card_total ?? '0'), 2) !== 0) {
             throw new InvalidRefundTransitionException('Captured internal tender does not match the purchased order.');
@@ -885,6 +909,13 @@ class RefundService implements RefundServiceInterface
         }
 
         return $rails;
+    }
+
+    private function isUnsettledGiftCardCancellation(Order $order): bool
+    {
+        return $order->status === \Modules\Order\App\Enums\OrderStatus::CANCELLED
+            && $order->gift_card_settlement_error !== null
+            && $order->settlement_completed_at === null && $order->internal_tenders_committed_at === null;
     }
 
     /**
@@ -1164,6 +1195,9 @@ class RefundService implements RefundServiceInterface
 
     private function assertDestinationAvailable(Order $order, string $method): void
     {
+        if ($method === 'wallet' && bccomp((string) ($order->gift_card_total ?? '0'), '0', 2) > 0) {
+            throw new InvalidRefundTransitionException(__('giftcard::staff.original_tender_required'));
+        }
         if ($method === 'wallet' && ($order->is_guest_checkout || ! $this->container->make(WalletRefundInterface::class)
             ->canCreditCustomer((int) $order->tenant_id, (int) $order->user_id, (int) $order->currency_id))) {
             throw new InvalidRefundTransitionException('The wallet destination cannot accept a credit for this order.');
@@ -1708,6 +1742,15 @@ class RefundService implements RefundServiceInterface
                 return null;
             }
 
+            if ($terms['order']->is_gift_card_purchase) {
+                try {
+                    $this->container->make(\Modules\GiftCard\App\Contracts\GiftCardPurchaseInterface::class)
+                        ->authorizeRefundRetry($terms['order'], $original);
+                } catch (InvalidRefundTransitionException) {
+                    return null;
+                }
+            }
+
             $replacement = $this->refundRepository->create([
                 'tenant_id' => $original->tenant_id,
                 'order_id' => $original->order_id,
@@ -1845,6 +1888,20 @@ class RefundService implements RefundServiceInterface
     {
         try {
             return $this->postAllocatedInternalRefund($refund);
+        } catch (GiftCardRefundSettlementException $failure) {
+            DB::transaction(function () use ($refund, $failure): void {
+                $this->lockFinanceScope($refund);
+                $pending = Refund::query()->where('tenant_id', $refund->tenant_id)->lockForUpdate()->find($refund->id);
+                if ($pending?->status === RefundStatus::PENDING) {
+                    if ($pending->failure_reason !== $failure->reason) {
+                        $pending->update(['failure_reason' => $failure->reason]);
+                        $this->writeEvent($pending, 'refund.gift_card_exception', ['reason' => $failure->reason]);
+                    }
+                    $this->openReconciliation($pending, null, 'gift_card_refund_unsettled', $failure->reason);
+                }
+            }, 3);
+
+            throw $failure;
         } catch (\DomainException|\Modules\Wallet\App\Exceptions\WalletException $failure) {
             if ($refund->funding_rail === RefundFundingRail::WALLET || $refund->destination === RefundDestination::WALLET) {
                 $this->container->make(WalletRefundInterface::class)->recordSettlementFailure(
@@ -1882,22 +1939,12 @@ class RefundService implements RefundServiceInterface
                 );
                 $locked->update(['wallet_ledger_public_id' => $entryPublicId]);
             } elseif ($locked->funding_rail === RefundFundingRail::GIFT_CARD) {
-                $cards = OrderGiftCardRedemption::query()->where('tenant_id', $locked->tenant_id)->where('order_id', $order->id)
-                    ->where('currency_id', $locked->currency_id)->orderBy('id')->lockForUpdate()->get();
-                $remaining = (string) $locked->amount;
-                $giftCards = $this->container->make(GiftCardServiceInterface::class);
-                foreach ($cards as $card) {
-                    $headroom = bcsub((string) $card->amount_used, (string) $card->restored_amount, 2);
-                    if (bccomp($headroom, '0.00', 2) <= 0 || bccomp($remaining, '0.00', 2) <= 0) {
-                        continue;
-                    }
-                    $amount = bccomp($headroom, $remaining, 2) < 0 ? $headroom : $remaining;
-                    $giftCards->restore((int) $locked->tenant_id, (int) $card->id, $amount, "refund:{$locked->id}:{$card->id}");
-                    $remaining = bcsub($remaining, $amount, 2);
-                }
-                if (bccomp($remaining, '0.00', 2) !== 0) {
-                    throw new \DomainException('Gift card ledger cannot settle the allocated refund.');
-                }
+                $this->container->make(GiftCardServiceInterface::class)->restoreRefund(
+                    (int) $locked->tenant_id, (int) $order->id, (int) $locked->id, (string) $locked->amount,
+                );
+                $locked->update(['failure_reason' => null]);
+                $this->container->make(CaseLedger::class)->resolve('refund', (int) $locked->tenant_id,
+                    'gift_card_refund_unsettled', 'refund:'.$locked->id, 'gift_card_refund_restored');
             } else {
                 throw new InvalidRefundTransitionException('This refund cannot settle internally.');
             }

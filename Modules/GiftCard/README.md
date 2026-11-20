@@ -1,39 +1,81 @@
-# GiftCard implementation notes
+# Gift cards
 
-Feature `059-gift-card` implements secure tenant-scoped gift-card instruments,
-an append-only ledger, checkout reservations, original-tender restoration,
-policies, and liability reconciliation.
+GiftCard owns tenant-scoped stored value. Wallet owns the shopper's wallet balance.
+The checkout applies gift-card tender after discounts, tax, and shipping, then applies
+authorized Wallet tender. The buyer confirms the external remainder shown by the
+quote. A zero remainder uses Payment's system-credit settlement.
 
-All persisted domain enums use `TINYINT` values starting at `1`; PHP enums are
-integer-backed. Boolean policy flags are also `TINYINT` constrained by the
-application to `0` or `1`. API resources retain readable enum names and include
-the numeric `*_id` value where clients need the stored representation.
+## Issuance and delivery
 
-## Financial index review
+Tenant staff can issue a compensatory card to a recipient email or bind it to an
+eligible store account. Staff actions record masked audit evidence. The approval desk
+requires a separate approver above the configured issue or adjustment threshold.
+A claimed or account-bound card is selected by public ID by its owner.
 
-- Card proof lookup uses unique `(tenant_id, code_digest)`; raw codes are not
-  searchable.
-- Administrative reads use `(tenant_id, currency_id, lifecycle_status)` and
-  `(tenant_id, owner_user_id)`.
-- Idempotency is enforced per tenant on cards, transactions, reservations, and
-  purchase/source keys.
-- Expiry scans use `(tenant_id, status, expires_at)`.
-- Consumption and restoration use unique transaction linkage plus direct tenant,
-  order, card, and currency columns.
-- Cart applications use unique `(tenant_id, cart_id, gift_card_id)` and store no
-  bearer code.
+Email uses a durable delivery record and a short worker lease. The worker keeps the
+encrypted credential for a retry and clears it after transport acceptance, terminal
+failure, or cancellation. On ambiguous transport failure it retries the same code
+with a stable message ID. A permissioned reissue replaces the previous code on the
+same eligible unclaimed instrument. Use an explicit real transport via
+`GIFT_CARD_DELIVERY_MAILER`. The default log mailer and mailer chains are ineligible.
 
-The reservation path locks cards before summing active holds. Ledger writes lock
-the same authoritative card row, so lock order remains deterministic. Production
-query-plan review should run `EXPLAIN` for tenant list, proof lookup, expiry scan,
-liability aggregation, and reconciliation against representative cardinality
-after migrations and legacy backfill. No query may fall back to a global
-unscoped card scan except masked platform oversight and scheduled tenant
-discovery.
+## Tender, refund, and review
 
-## Safe rollout
+Checkout rechecks tenant, currency, ownership, lifecycle, expiry, and available
+value while holding the authoritative locks. A reservation is consumed once. The
+card's cached balance and signed ledger change in the same transaction. Scope and
+guard pending physical obligations before releasing the associated backing.
 
-Run `gift-card:migrate-legacy --dry-run`, review aggregate counts, back up the
-database, then run the command without `--dry-run`. Keep endpoints disabled until
-quarantine review and ledger reconciliation complete. See
-`Database/migrations/README.md` for rollback and plaintext-column retirement.
+Refund preserves the frozen original tender allocation. Gift-card-funded refunds
+credit the original instrument or issue an account-bound replacement when the
+original is terminal and the customer's store account is available. The refund
+records the actual destination and excludes credits beyond the original capture.
+A paid order with a rejected internal capture goes to Order settlement review.
+Cancellation recovery only returns independently captured external funds.
+
+## Operations
+
+The maintenance schedule runs reservation expiry every five minutes, card expiry
+hourly, and tenant reconciliation daily at 02:30 UTC, with on-demand runs also
+queued. A persisted run covers ledger continuity, current balances, holds,
+frozen payment allocations, refund legs, and purchased-card activation.
+Finance closes retain per-currency opening, movements, and closing liability
+for the prior UTC day. Assign an exception, review the source evidence, recheck
+the affected tenant, then verify the correction before resolving it. Use approved
+compensating movements for corrections that change stored value.
+
+The security desk aggregates failed proof attempts, unusual spend or issuance, and
+staff changes using masked evidence. Notifications go to authorized staff, with
+escalation for unacknowledged high-priority cases. Case commands are
+permissioned and versioned. Gift-card CSV exports are private, tenant-scoped,
+and short-lived. The queue worker needs `critical`, `maintenance`, `exports`,
+and `default`.
+
+## Paid digital pilot
+
+`GIFT_CARD_PURCHASES_ENABLED` is off by default. Before enabling it, configure a
+non-logging delivery mailer and active purchased-card policy, and verify an
+enabled hosted Paymob method. Define storefront offers in the Tenant Dashboard.
+A purchase creates a tenant-owned digital order line and standard invoice without
+shipping or inventory. Activation requires matching captured Payment and frozen
+order allocation evidence. Gift-card sale funding is excluded from merchandise
+revenue and profit.
+
+A complete original-payment refund can reverse an eligible unused paid card. The
+card is held while the payment refund is pending. Definitive non-execution releases
+that hold. Ambiguous failures and late payments go to review. A second operator
+reviews processor evidence for reported chargebacks. Confirmed chargebacks write
+off any unused balance and preserve already-spent value as a finance exception.
+This pilot uses an operator-reviewed chargeback process.
+
+## Upgrading existing installations
+
+The schema bridge restores the legacy security and ledger columns for installations
+that missed the original additive migrations. It preserves these baseline columns
+during rollback. Verify schema and queue coverage first, project and quarantine
+legacy records tenant by tenant, then reconcile funded balances. The
+`gift-card:scrub-legacy-codes` command reports counts by default. Execution clears
+only verified plaintext rows and requires an explicit option for reviewed
+quarantine. Keep the existing digest key available while legacy cards remain
+redeemable. New issuance can select version 2 using
+`GIFT_CARD_CODE_DIGEST_VERSION=2` and `GIFT_CARD_CODE_DIGEST_KEY_V2`.

@@ -14,6 +14,12 @@ interface LoyaltyReportingServiceInterface
 
     public function reconciliation(int $tenantId): array;
 
+    public function queueReconciliation(int $tenantId, string $guard, int $actorId): array;
+
+    public function platformReconciliationRun(string $publicId): array;
+
+    public function updateRiskAlert(string $publicId, int $actorId, int $status, string $reason): array;
+
     public function requestExport(int $tenantId, int $actorId, int $reportType, array $filters = []): array;
 
     public function showExport(int $tenantId, string $exportPublicId): array;

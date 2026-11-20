@@ -48,6 +48,7 @@ class RefundResource extends JsonResource
             'currency' => ($relations['currency'] ?? null)?->code,
             'wallet_ledger_public_id' => $this->wallet_ledger_public_id,
             'funding_rail' => $this->funding_rail?->value,
+            'gift_card_destinations' => $this->whenLoaded('giftCardAllocations', fn () => $this->giftCardDestinations()),
             'destination' => $this->destination?->value,
             'status' => $this->status?->value,
             'status_label' => $this->status?->label(),

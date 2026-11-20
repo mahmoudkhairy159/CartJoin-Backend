@@ -16,6 +16,8 @@ return [
     'reconciliation_batch_size' => (int) env('LOYALTY_RECONCILIATION_BATCH_SIZE', 500),
     'tier_recalculation_batch_size' => (int) env('LOYALTY_TIER_BATCH_SIZE', 500),
 
+    'order_reward_recovery_days' => (int) env('LOYALTY_ORDER_REWARD_RECOVERY_DAYS', 2),
+
     // Signed-integer negative floor applied when refund clawback exceeds balance.
     'negative_floor_default' => (int) env('LOYALTY_NEGATIVE_FLOOR_DEFAULT', 0),
 
@@ -23,6 +25,12 @@ return [
     'rate_limits' => [
         'preview_per_minute' => (int) env('LOYALTY_PREVIEW_PER_MINUTE', 30),
         'apply_per_minute' => (int) env('LOYALTY_APPLY_PER_MINUTE', 10),
+    ],
+
+    'risk' => [
+        'earning_points_24h' => (int) env('LOYALTY_RISK_EARNING_POINTS_24H', 5000),
+        'refunded_awards_30d' => (int) env('LOYALTY_RISK_REFUNDED_AWARDS_30D', 3),
+        'manual_adjustment_points' => (int) env('LOYALTY_RISK_MANUAL_ADJUSTMENT_POINTS', 1000),
     ],
 
     // Named queues; mirrors the platform queue catalogue.

@@ -54,14 +54,20 @@ class DatabaseReportGenerator implements ReportGeneratorInterface
 
     private function revenue(?int $tenantId, ?int $vendorId, string $start, string $end): array
     {
-        $refundedTotal = $this->succeededRefundsQuery($tenantId, $vendorId, $start, $end)->selectRaw('COALESCE(SUM(r.amount), 0) AS refunded_total')->value('refunded_total');
+        $refundedTotal = $this->succeededRefundsQuery($tenantId, $vendorId, $start, $end)
+            ->whereNotExists(fn (Builder $purchase) => $purchase->selectRaw('1')->from('orders as gp')
+                ->whereColumn('gp.tenant_id', 'r.tenant_id')->whereColumn('gp.id', 'r.order_id')->where('gp.is_gift_card_purchase', 1))
+            ->selectRaw('COALESCE(SUM(r.amount), 0) AS refunded_total')->value('refunded_total');
         $refundedTotal = $this->money($refundedTotal);
 
         if ($vendorId === null) {
-            // Tenant / admin scope: the payment ledger is the source of truth.
-            // A checkout-originated payment targets the invoice (order_id NULL),
-            // so nothing here joins orders.
-            $query = DB::table('payments as p')->whereIn('p.status', self::CAPTURED_PAYMENT_STATUSES);
+            // The payment ledger supports direct-order and invoice payments.
+            // Funding a dedicated gift-card purchase creates a liability.
+            $query = DB::table('payments as p')->whereIn('p.status', self::CAPTURED_PAYMENT_STATUSES)
+                ->whereNotExists(fn (Builder $purchase) => $purchase->selectRaw('1')->from('orders as gp')
+                    ->whereColumn('gp.tenant_id', 'p.tenant_id')->where('gp.is_gift_card_purchase', 1)
+                    ->where(fn (Builder $link) => $link->whereColumn('gp.id', 'p.order_id')
+                        ->orWhereColumn('gp.invoice_id', 'p.invoice_id')));
             $this->inRange($query, 'p.paid_at', $start, $end);
             $this->scopeTenant($query, 'p.tenant_id', $tenantId);
             $row = $query->selectRaw('COALESCE(SUM(p.amount), 0) AS paid_total, COUNT(p.id) AS payment_count')->first();
@@ -210,8 +216,8 @@ class DatabaseReportGenerator implements ReportGeneratorInterface
     private function refunds(?int $tenantId, ?int $vendorId, string $start, string $end): array
     {
         // Population: refunds raised in the period (created_at). Money that
-        // actually left the business is measured on settlement (see
-        // succeededRefundsQuery) so it reconciles with revenue/profit.
+        // actually left the business is measured on settlement. This activity
+        // report includes reversals of gift-card purchase funding.
         $population = DB::table('refunds as r');
         $this->inRange($population, 'r.created_at', $start, $end);
         $this->scopeTenant($population, 'r.tenant_id', $tenantId);
@@ -274,7 +280,7 @@ class DatabaseReportGenerator implements ReportGeneratorInterface
      */
     private function capturedOrdersQuery(?int $tenantId, ?int $vendorId, string $start, string $end): Builder
     {
-        $query = DB::table('orders as o')->whereNull('o.replacement_for_return_id')
+        $query = DB::table('orders as o')->whereNull('o.replacement_for_return_id')->where('o.is_gift_card_purchase', 0)
             ->whereIn('o.payment_status', self::CAPTURED_PAYMENT_STATUSES);
         $this->inRange($query, 'o.paid_at', $start, $end);
         $this->scopeTenant($query, 'o.tenant_id', $tenantId);

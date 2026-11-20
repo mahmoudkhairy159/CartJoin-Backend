@@ -28,6 +28,8 @@ final class LoyaltyAdjustmentService implements LoyaltyAdjustmentServiceInterfac
         private LoyaltyAccountRepository $accounts,
         private LoyaltyEligibilityService $eligibility,
         private LoyaltyLedgerService $ledgerService,
+        private LoyaltyLotAllocationService $lots,
+        private LoyaltyRiskDetectionService $risk,
         private LoyaltyAuditService $audit,
     ) {}
 
@@ -53,7 +55,7 @@ final class LoyaltyAdjustmentService implements LoyaltyAdjustmentServiceInterfac
             $version = $this->eligibility->resolveActiveVersion($tenantId, $account->loyalty_program_id);
             $threshold = (int) $version->adjustment_threshold_points;
             $signed = (int) $data['points']; // may be negative
-            $abs = abs($signed);
+            $requiresApproval = $version->maker_checker_required || ($threshold > 0 && abs($signed) > $threshold);
             $idempotencyKey = (string) ($data['idempotency_key'] ?? 'adjust:'.Str::uuid());
 
             // BR-LY-015.2: replaying a submission must return the original
@@ -80,7 +82,7 @@ final class LoyaltyAdjustmentService implements LoyaltyAdjustmentServiceInterfac
                 'explanation' => $data['explanation'] ?? null,
                 'credit_expiry_policy' => $data['credit_expiry_policy'] ?? 1,
                 'credit_expires_at' => $data['credit_expires_at'] ?? null,
-                'status' => $threshold > 0 && $abs > $threshold
+                'status' => $requiresApproval
                     ? LoyaltyAdjustmentStatus::PENDING->value
                     : LoyaltyAdjustmentStatus::APPROVED->value,
                 'maker_type' => 'tenant_admin',
@@ -88,7 +90,7 @@ final class LoyaltyAdjustmentService implements LoyaltyAdjustmentServiceInterfac
                 'idempotency_key' => $idempotencyKey,
             ]);
 
-            if ($threshold <= 0 || $abs <= $threshold) {
+            if (! $requiresApproval) {
                 $this->postAdjustment($tenantId, $account->id, $version->id, $signed, $request, $actorId);
             }
             $this->audit->record(
@@ -107,9 +109,9 @@ final class LoyaltyAdjustmentService implements LoyaltyAdjustmentServiceInterfac
         }, 3);
     }
 
-    public function approve(int $tenantId, int $actorId, string $adjustmentPublicId, string $decisionNote): array
+    public function approve(int $tenantId, int $actorId, string $adjustmentPublicId, string $decisionNote, bool $stepUpVerified = false): array
     {
-        return DB::transaction(function () use ($tenantId, $actorId, $adjustmentPublicId, $decisionNote): array {
+        return DB::transaction(function () use ($tenantId, $actorId, $adjustmentPublicId, $decisionNote, $stepUpVerified): array {
             $request = $this->operations->findAdjustmentByPublicId($tenantId, $adjustmentPublicId, lock: true);
             if ($request === null) {
                 throw LoyaltyIneligibleException::for('account_not_found');
@@ -129,7 +131,9 @@ final class LoyaltyAdjustmentService implements LoyaltyAdjustmentServiceInterfac
                 $actorId,
                 $decisionNote
             );
-            $request->update(['step_up_verified_at' => now()]);
+            if ($stepUpVerified) {
+                $request->update(['step_up_verified_at' => now()]);
+            }
             $this->audit->record(
                 $tenantId,
                 'loyalty.adjustment.approved',
@@ -146,9 +150,9 @@ final class LoyaltyAdjustmentService implements LoyaltyAdjustmentServiceInterfac
         }, 3);
     }
 
-    public function reject(int $tenantId, int $actorId, string $adjustmentPublicId, string $decisionNote): array
+    public function reject(int $tenantId, int $actorId, string $adjustmentPublicId, string $decisionNote, bool $stepUpVerified = false): array
     {
-        return DB::transaction(function () use ($tenantId, $actorId, $adjustmentPublicId, $decisionNote): array {
+        return DB::transaction(function () use ($tenantId, $actorId, $adjustmentPublicId, $decisionNote, $stepUpVerified): array {
             $request = $this->operations->findAdjustmentByPublicId($tenantId, $adjustmentPublicId, lock: true);
             if ($request === null) {
                 throw LoyaltyIneligibleException::for('account_not_found');
@@ -162,7 +166,7 @@ final class LoyaltyAdjustmentService implements LoyaltyAdjustmentServiceInterfac
                 'checker_id' => $actorId,
                 'decision_note' => $decisionNote,
                 'decided_at' => now(),
-                'step_up_verified_at' => now(),
+                'step_up_verified_at' => $stepUpVerified ? now() : null,
             ]);
             $this->audit->record(
                 $tenantId,
@@ -187,8 +191,17 @@ final class LoyaltyAdjustmentService implements LoyaltyAdjustmentServiceInterfac
             ->where('tenant_id', $tenantId)
             ->find($versionId);
         $floor = (int) ($version?->negative_floor ?? 0);
-        if ($signed < 0 && $account !== null && (int) $account->points_balance + $signed < $floor) {
-            throw new LoyaltyStateConflictException(trans('loyalty::app.adjustment_below_floor'));
+        if ($signed < 0) {
+            $balance = (int) $account->points_balance;
+            $reserved = (int) $account->reserved_points;
+            $after = $balance + $signed;
+            if ($after < ($reserved > 0 ? max($floor, $reserved) : $floor)) {
+                throw new LoyaltyStateConflictException(trans('loyalty::app.adjustment_below_floor'));
+            }
+            $lotDebit = max(0, $balance) - max(0, $after);
+            if ($this->lots->debitLots($tenantId, $accountId, $lotDebit) !== $lotDebit) {
+                throw LoyaltyStateConflictException::for('insufficient_points');
+            }
         }
 
         $tx = $this->ledgerService->post(
@@ -207,6 +220,7 @@ final class LoyaltyAdjustmentService implements LoyaltyAdjustmentServiceInterfac
                 'expires_at' => $signed > 0 ? $this->creditExpiry($request, $version) : null,
             ],
         );
+        $this->risk->manualAdjustment($tenantId, $accountId, (int) $request->id, $signed);
         $request->update([
             'status' => LoyaltyAdjustmentStatus::POSTED->value,
             'checker_type' => 'tenant_admin',

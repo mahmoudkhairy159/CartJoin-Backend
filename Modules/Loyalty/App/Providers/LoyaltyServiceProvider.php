@@ -10,6 +10,7 @@ use Modules\Loyalty\App\Contracts;
 use Modules\Loyalty\App\Jobs\ExpireLoyaltyPointsJob;
 use Modules\Loyalty\App\Jobs\ExpireLoyaltyReservationsJob;
 use Modules\Loyalty\App\Jobs\NotifyExpiringPointsJob;
+use Modules\Loyalty\App\Jobs\NotifyLoyaltyRiskAlertsJob;
 use Modules\Loyalty\App\Jobs\RecalculateLoyaltyTiersJob;
 use Modules\Loyalty\App\Jobs\ReconcileLoyaltyBalancesJob;
 use Modules\Loyalty\App\Jobs\ReconcileTenantOrderRewards;
@@ -104,6 +105,8 @@ class LoyaltyServiceProvider extends ModuleServiceProvider
             ->dailyAt('06:00')->withoutOverlapping();
         $schedule->job(new FanOutTenantsJob(RecalculateLoyaltyTiersJob::class, childQueue: $tiersQueue), 'maintenance')
             ->dailyAt('01:00')->withoutOverlapping();
+        $schedule->job(new FanOutTenantsJob(NotifyLoyaltyRiskAlertsJob::class, childQueue: $reminderQueue), 'maintenance')
+            ->everyFiveMinutes()->withoutOverlapping();
         $schedule->job(new FanOutTenantsJob(ReconcileTenantOrderRewards::class, childQueue: $reconQueue), 'maintenance')
             ->everyFiveMinutes()->withoutOverlapping();
         $schedule->job(new FanOutTenantsJob(ReconcileLoyaltyBalancesJob::class, childQueue: $reconQueue), 'maintenance')

@@ -89,6 +89,44 @@ class ProfitAndRefundReportsTest extends TestCase
         $this->assertArrayNotHasKey('order_count', $data);
     }
 
+    public function test_gift_card_funding_is_reported_as_payment_activity_without_merchandise_revenue(): void
+    {
+        $invoice = Invoice::create([
+            'tenant_id' => $this->tenant->id,
+            'invoice_number' => 'INV-REPORT-GIFT-CARD',
+            'currency_id' => 1,
+            'subtotal' => '80.00',
+            'grand_total' => '80.00',
+            'status' => InvoiceStatus::PAID->value,
+            'issued_at' => $this->at,
+            'paid_at' => $this->at,
+        ]);
+        $order = $this->createPaidOrder($invoice->id, [
+            'subtotal' => '80.00', 'discount_total' => '0.00', 'tax_total' => '0.00',
+            'shipping_total' => '0.00', 'grand_total' => '80.00',
+        ]);
+        $order->update(['is_gift_card_purchase' => 1]);
+        $payment = Payment::factory()->create([
+            'tenant_id' => $this->tenant->id, 'order_id' => null, 'invoice_id' => $invoice->id,
+            'provider' => PaymentGatewayProvider::PAYMOB, 'amount' => '80.00', 'currency_id' => 1,
+            'status' => PaymentStatus::REFUNDED, 'paid_at' => $this->at, 'created_at' => $this->at,
+        ]);
+        Refund::factory()->create([
+            'tenant_id' => $this->tenant->id, 'order_id' => $order->id, 'payment_id' => $payment->id,
+            'amount' => '80.00', 'currency_id' => 1, 'status' => RefundStatus::SUCCEEDED->value,
+            'destination' => RefundDestination::ORIGINAL_PAYMENT->value, 'settled_at' => $this->at, 'created_at' => $this->at,
+        ]);
+
+        $revenue = $this->generate('revenue');
+        $profit = $this->generate('profit')['currency_rows'][0];
+        $this->assertSame('350.00', $revenue['paid_total']);
+        $this->assertSame('30.00', $revenue['refunded_total']);
+        $this->assertSame('350.00', $profit['gross_sales']);
+        $this->assertSame('30.00', $profit['refunds']);
+        $this->assertSame(3, array_sum($this->generate('payments')['by_status']));
+        $this->assertSame('110.00', $this->generate('refunds')['refunded_total']);
+    }
+
     public function test_revenue_vendor_scope_is_order_level_via_orders_vendor_id(): void
     {
         $vendorA = $this->generate('revenue', $this->vendorA->id);

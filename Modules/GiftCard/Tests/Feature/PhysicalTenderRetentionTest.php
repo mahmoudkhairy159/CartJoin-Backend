@@ -13,6 +13,7 @@ use Illuminate\Validation\ValidationException;
 use Modules\GiftCard\App\DTOs\GiftCardApplicationData;
 use Modules\GiftCard\App\Enums\GiftCardReservationStatus;
 use Modules\GiftCard\App\Enums\GiftCardStatus;
+use Modules\GiftCard\App\Exceptions\GiftCardCaptureException;
 use Modules\GiftCard\App\Services\GiftCardExpiryService;
 use Modules\GiftCard\App\Services\GiftCardRedemptionService;
 use Modules\GiftCard\App\Services\GiftCardReservationService;
@@ -103,5 +104,24 @@ final class PhysicalTenderRetentionTest extends TestCase
         self::assertLessThan($reservationReads[1], array_search('card', $reads, true));
         self::assertSame(GiftCardReservationStatus::CONSUMED, $reservation->fresh()->status);
         self::assertSame('80.00', (string) $card->fresh()->current_balance);
+    }
+
+    public function test_suspended_card_preserves_authorized_balance_pending_finance_review(): void
+    {
+        $card = $this->giftCardFixture();
+        $order = Order::factory()->create(['tenant_id' => $card->tenant_id, 'currency_id' => $card->currency_id]);
+        $reservation = app(GiftCardReservationService::class)->reserve((int) $card->tenant_id, $card->currency_id, '20.00',
+            [new GiftCardApplicationData($card->public_id, '20.00')], 'suspension-check', orderId: $order->id)->reservations[0];
+        $card->update(['lifecycle_status' => GiftCardStatus::SUSPENDED]);
+
+        try {
+            app(GiftCardRedemptionService::class)->consume($card->tenant_id, $reservation->id, 'suspension-check');
+            self::fail('A suspended card must remain under finance review.');
+        } catch (GiftCardCaptureException $failure) {
+            self::assertSame('unusable', $failure->reason);
+        }
+
+        self::assertSame('100.00', (string) $card->fresh()->current_balance);
+        self::assertSame(GiftCardReservationStatus::ACTIVE, $reservation->fresh()->status);
     }
 }

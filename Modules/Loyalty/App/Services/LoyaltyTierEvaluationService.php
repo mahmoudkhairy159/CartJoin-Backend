@@ -57,7 +57,7 @@ final class LoyaltyTierEvaluationService
                     LoyaltyTransactionType::EARN_REVERSAL->value,
                 ])
                 ->whereBetween('effective_at', [$windowStart, $windowEnd])
-                ->get(['type', 'points', 'calculation_snapshot']);
+                ->get(['type', 'points', 'calculation_snapshot', 'reference_type']);
             $qualifyingValue = $metric === LoyaltyQualificationMetric::ROLLING_SPEND
                 ? (int) $qualifyingTransactions->sum(
                     fn ($transaction): int => $transaction->type === LoyaltyTransactionType::EARN_REVERSAL
@@ -66,7 +66,9 @@ final class LoyaltyTierEvaluationService
                 )
                 : (int) $qualifyingTransactions->sum(
                     fn ($transaction): int => $transaction->type === LoyaltyTransactionType::EARN_REVERSAL
-                        ? (int) $transaction->points
+                        ? ($transaction->reference_type === 'order_item'
+                            ? -(int) ($transaction->calculation_snapshot['qualifying_base_points_reversed'] ?? abs($transaction->points))
+                            : 0)
                         : (int) ($transaction->calculation_snapshot['base_points'] ?? $transaction->points)
                 );
             $qualifyingValue = max(0, $qualifyingValue);

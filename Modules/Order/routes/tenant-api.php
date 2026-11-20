@@ -36,6 +36,8 @@ Route::prefix('v1')->name('tenant-api.')->middleware('auth:tenant-api')->group(f
         ->name('orders.update-status')
         ->middleware('tenantPermission:orders.update_status');
 
+    Route::post('orders/{id}/gift-card-settlement/retry', [OrderController::class, 'retryGiftCardSettlement'])
+        ->whereNumber('id')->name('orders.gift-card-settlement.retry')->middleware('tenantPermission:orders.update_status');
     Route::post('orders/{id}/wallet-settlement/retry', [OrderController::class, 'retryWalletSettlement'])
         ->whereNumber('id')->name('orders.wallet-settlement.retry')->middleware('tenantPermission:orders.update_status');
 

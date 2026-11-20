@@ -6,6 +6,9 @@ namespace Modules\Loyalty\App\Services;
 
 use Illuminate\Support\Facades\DB;
 use Modules\Loyalty\App\Enums\LoyaltyLotStatus;
+use Modules\Loyalty\App\Enums\LoyaltyOutstandingPointsDisposition;
+use Modules\Loyalty\App\Enums\LoyaltyProgramStatus;
+use Modules\Loyalty\App\Models\LoyaltyProgram;
 use Modules\Loyalty\App\Enums\LoyaltyTransactionType;
 use Modules\Loyalty\App\Repositories\LoyaltyAccountRepository;
 use Modules\Loyalty\App\Repositories\LoyaltyLedgerRepository;
@@ -21,6 +24,24 @@ final class LoyaltyExpiryService
         private LoyaltyLedgerRepository $ledger,
         private LoyaltyLedgerService $ledgerService,
     ) {}
+
+    public function applyWindDownDeadlines(int $tenantId): void
+    {
+        $programs = LoyaltyProgram::where('tenant_id', $tenantId)->where('status', LoyaltyProgramStatus::WINDING_DOWN->value)
+            ->where('wind_down_ends_at', '<=', now())->get();
+        foreach ($programs as $program) {
+            if ((int) ($program->metadata['outstanding_points_disposition'] ?? 0)
+                !== LoyaltyOutstandingPointsDisposition::EXPIRE_AT_PUBLISHED_DEADLINE->value) {
+                continue;
+            }
+            $deadline = $program->wind_down_ends_at;
+            $accounts = $this->accounts->queryForTenant($tenantId)->where('loyalty_program_id', $program->id)->select('id');
+            $this->ledger->lotQueryForTenant($tenantId)->whereIn('loyalty_account_id', $accounts)
+                ->where('status', LoyaltyLotStatus::AVAILABLE->value)
+                ->where(fn ($query) => $query->whereNull('expires_at')->orWhere('expires_at', '>', $deadline))
+                ->update(['expires_at' => $deadline]);
+        }
+    }
 
     public function expireDueLots(int $tenantId, int $accountId): void
     {

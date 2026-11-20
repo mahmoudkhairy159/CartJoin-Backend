@@ -29,6 +29,7 @@ final class ExpireLoyaltyPointsJob implements ShouldQueue
 
     public function handle(LoyaltyExpiryService $service): void
     {
+        $service->applyWindDownDeadlines($this->tenantId);
         $batch = (int) config('loyalty.expiry_batch_size', 500);
         $baseQuery = LoyaltyPointLot::query()
             ->where('status', LoyaltyLotStatus::AVAILABLE->value)
@@ -39,10 +40,10 @@ final class ExpireLoyaltyPointsJob implements ShouldQueue
 
         $baseQuery->select(['tenant_id', 'loyalty_account_id'])
             ->distinct()
-            ->chunk($batch, function ($rows) use ($service): void {
+            ->chunkById($batch, function ($rows) use ($service): void {
                 foreach ($rows as $row) {
                     $service->expireDueLots((int) $row->tenant_id, (int) $row->loyalty_account_id);
                 }
-            });
+            }, 'loyalty_account_id');
     }
 }

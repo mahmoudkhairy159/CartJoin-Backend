@@ -71,6 +71,13 @@ final class LoyaltyAccountController extends Controller
         return $this->successResponse($this->reporting->engagement($this->tenantId($request), $request->all()));
     }
 
+    public function queueReconciliation(Request $request): JsonResponse
+    {
+        return $this->successResponse($this->reporting->queueReconciliation(
+            $this->tenantId($request), 'tenant-api', (int) $request->user()->id,
+        ), __('loyalty::app.reconciliation.queued'), 202);
+    }
+
     public function reconciliation(Request $request): JsonResponse
     {
         return $this->successResponse($this->reporting->reconciliation($this->tenantId($request)));

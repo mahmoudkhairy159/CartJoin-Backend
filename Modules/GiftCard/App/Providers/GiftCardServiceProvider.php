@@ -7,7 +7,12 @@ namespace Modules\GiftCard\App\Providers;
 use App\Jobs\Tenancy\FanOutTenantsJob;
 use Illuminate\Console\Scheduling\Schedule;
 use Modules\GiftCard\App\Console\Commands\MigrateLegacyGiftCardsCommand;
+use Modules\GiftCard\App\Console\Commands\ScrubLegacyGiftCardCodesCommand;
 use Modules\GiftCard\App\Contracts\GiftCardCheckoutInterface;
+use Modules\GiftCard\App\Contracts\GiftCardDeliveryInterface;
+use Modules\GiftCard\App\Contracts\GiftCardOperationsInterface;
+use Modules\GiftCard\App\Contracts\GiftCardPurchaseInterface;
+use Modules\GiftCard\App\Contracts\GiftCardStaffServiceInterface;
 use Modules\GiftCard\App\Contracts\GiftCardPolicyRepositoryInterface;
 use Modules\GiftCard\App\Contracts\GiftCardRepositoryInterface;
 use Modules\GiftCard\App\Contracts\GiftCardReservationRepositoryInterface;
@@ -16,13 +21,20 @@ use Modules\GiftCard\App\Contracts\GiftCardTransactionRepositoryInterface;
 use Modules\GiftCard\App\Contracts\OrderGiftCardRedemptionRepositoryInterface;
 use Modules\GiftCard\App\Jobs\ExpireGiftCardReservationsJob;
 use Modules\GiftCard\App\Jobs\ExpireGiftCardsJob;
+use Modules\GiftCard\App\Jobs\QueueGiftCardDeliveriesJob;
 use Modules\GiftCard\App\Jobs\ReconcileGiftCardsJob;
+use Modules\GiftCard\App\Jobs\RecoverGiftCardPurchasesJob;
+use Modules\GiftCard\App\Jobs\ReviewGiftCardSecurityJob;
 use Modules\GiftCard\App\Repositories\GiftCardPolicyRepository;
 use Modules\GiftCard\App\Repositories\GiftCardRepository;
 use Modules\GiftCard\App\Repositories\GiftCardReservationRepository;
 use Modules\GiftCard\App\Repositories\GiftCardTransactionRepository;
 use Modules\GiftCard\App\Repositories\OrderGiftCardRedemptionRepository;
+use Modules\GiftCard\App\Services\GiftCardDeliveryService;
+use Modules\GiftCard\App\Services\GiftCardOperationsService;
+use Modules\GiftCard\App\Services\GiftCardPurchaseService;
 use Modules\GiftCard\App\Services\GiftCardService;
+use Modules\GiftCard\App\Services\GiftCardStaffService;
 use Nwidart\Modules\Support\ModuleServiceProvider;
 
 class GiftCardServiceProvider extends ModuleServiceProvider
@@ -44,6 +56,7 @@ class GiftCardServiceProvider extends ModuleServiceProvider
      */
     protected array $commands = [
         MigrateLegacyGiftCardsCommand::class,
+        ScrubLegacyGiftCardCodesCommand::class,
     ];
 
     /**
@@ -66,6 +79,10 @@ class GiftCardServiceProvider extends ModuleServiceProvider
         $this->app->bind(OrderGiftCardRedemptionRepositoryInterface::class, OrderGiftCardRedemptionRepository::class);
         $this->app->bind(GiftCardServiceInterface::class, GiftCardService::class);
         $this->app->bind(GiftCardCheckoutInterface::class, GiftCardService::class);
+        $this->app->bind(GiftCardOperationsInterface::class, GiftCardOperationsService::class);
+        $this->app->bind(GiftCardDeliveryInterface::class, GiftCardDeliveryService::class);
+        $this->app->bind(GiftCardPurchaseInterface::class, GiftCardPurchaseService::class);
+        $this->app->bind(GiftCardStaffServiceInterface::class, GiftCardStaffService::class);
     }
 
     protected function registerConfig(): void
@@ -73,6 +90,7 @@ class GiftCardServiceProvider extends ModuleServiceProvider
         parent::registerConfig();
         $this->mergeConfigFrom(module_path($this->name, 'config/acl.php'), 'acl');
         $this->mergeConfigFrom(module_path($this->name, 'config/tenant_acl.php'), 'tenant-acl');
+        $this->mergeConfigFrom(module_path($this->name, 'config/operations.php'), 'giftcard.operations');
     }
 
     /**
@@ -83,5 +101,8 @@ class GiftCardServiceProvider extends ModuleServiceProvider
         $schedule->job(new FanOutTenantsJob(ExpireGiftCardReservationsJob::class))->everyFiveMinutes()->withoutOverlapping();
         $schedule->job(new FanOutTenantsJob(ExpireGiftCardsJob::class))->hourly()->withoutOverlapping();
         $schedule->job(new FanOutTenantsJob(ReconcileGiftCardsJob::class))->dailyAt('02:30')->name('gift-card-reconciliation')->withoutOverlapping();
+        $schedule->job(new FanOutTenantsJob(ReviewGiftCardSecurityJob::class))->everyFiveMinutes()->name('gift-card-security-review')->withoutOverlapping();
+        $schedule->job(new FanOutTenantsJob(QueueGiftCardDeliveriesJob::class))->everyFiveMinutes()->name('gift-card-delivery-recovery')->withoutOverlapping();
+        $schedule->job(new FanOutTenantsJob(RecoverGiftCardPurchasesJob::class))->everyFiveMinutes()->name('gift-card-purchase-recovery')->withoutOverlapping();
     }
 }

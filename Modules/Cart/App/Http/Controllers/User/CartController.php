@@ -325,7 +325,14 @@ class CartController extends Controller
             return $tenantId;
         }
 
-        return $this->successResponse($this->cartService->applyGiftCard($this->resolveCart($request), $request->string('code')->toString(), $request->string('requested_amount')->toString()), '', 201);
+        $data = $request->validated();
+        $cart = $this->resolveCart($request);
+        $requestedAmount = isset($data['requested_amount']) ? (string) $data['requested_amount'] : null;
+        $application = isset($data['public_id'])
+            ? $this->cartService->applyOwnedGiftCard($cart, $data['public_id'], $requestedAmount)
+            : $this->cartService->applyGiftCard($cart, $data['code'], $requestedAmount);
+
+        return $this->successResponse($application, '', 201);
     }
 
     public function removeGiftCard(Request $request, int $applicationId): JsonResponse

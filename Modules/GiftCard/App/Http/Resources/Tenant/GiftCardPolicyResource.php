@@ -21,6 +21,7 @@ final class GiftCardPolicyResource extends JsonResource
             'denominations' => $this->denominations ?? [],
             'minimum_amount' => $this->minimum_amount,
             'maximum_amount' => $this->maximum_amount,
+            'approval_threshold' => $this->approval_threshold,
             'expiry_days' => $this->expiry_days,
             'purchase_refundable' => (bool) $this->purchase_refundable,
             'stacking_enabled' => (bool) $this->stacking_enabled,

@@ -29,7 +29,7 @@ class GiftCardTransaction extends Model
     protected $fillable = [
         'tenant_id',
         'gift_card_id',
-        'currency_id', 'entry_type', 'amount', 'balance_before', 'balance_after',
+        'currency_id', 'type', 'entry_type', 'amount', 'balance_before', 'balance_after',
         'idempotency_key', 'source_event_key',
         'reference_type',
         'reference_id',

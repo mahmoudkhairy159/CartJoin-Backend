@@ -30,10 +30,10 @@ interface LoyaltyCheckoutInterface
     public function releaseCart(int $tenantId, int $cartId, string $idempotencyKey): void;
 
     /** Return the active authorized cart adjustment in major units. */
-    public function activeAdjustmentForCart(int $tenantId, int $cartId): string;
+    public function activeAdjustmentForCart(int $tenantId, int $cartId, ?string $eligibleTotal = null): string;
 
     /** Link the active cart reservation to the immutable order snapshot. */
-    public function attachOrder(int $tenantId, int $cartId, int $orderId): void;
+    public function attachOrder(int $tenantId, int $cartId, int $orderId, ?string $expectedValue = null): void;
 
     /**
      * Split the active cart reservation across N immutable order snapshots

@@ -6,7 +6,11 @@ namespace Modules\GiftCard\App\Providers;
 
 use Illuminate\Foundation\Support\Providers\EventServiceProvider as ServiceProvider;
 use Modules\GiftCard\App\Listeners\ActivatePurchasedGiftCard;
+use Modules\GiftCard\App\Listeners\CancelUnpaidGiftCardPurchase;
+use Modules\GiftCard\App\Listeners\ReverseRefundedGiftCardPurchase;
+use Modules\Payment\App\Events\PaymentFailed;
 use Modules\Payment\App\Events\PaymentSucceeded;
+use Modules\Refund\App\Events\RefundSucceeded;
 
 class EventServiceProvider extends ServiceProvider
 {
@@ -15,7 +19,11 @@ class EventServiceProvider extends ServiceProvider
      *
      * @var array<string, array<int, string>>
      */
-    protected $listen = [PaymentSucceeded::class => [ActivatePurchasedGiftCard::class]];
+    protected $listen = [
+        PaymentSucceeded::class => [ActivatePurchasedGiftCard::class],
+        PaymentFailed::class => [CancelUnpaidGiftCardPurchase::class],
+        RefundSucceeded::class => [ReverseRefundedGiftCardPurchase::class],
+    ];
 
     /**
      * Indicates if events should be discovered.

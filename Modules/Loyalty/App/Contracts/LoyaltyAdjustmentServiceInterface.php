@@ -10,7 +10,7 @@ interface LoyaltyAdjustmentServiceInterface
 
     public function submit(int $tenantId, int $actorId, string $accountPublicId, array $data): array;
 
-    public function approve(int $tenantId, int $actorId, string $adjustmentPublicId, string $decisionNote): array;
+    public function approve(int $tenantId, int $actorId, string $adjustmentPublicId, string $decisionNote, bool $stepUpVerified = false): array;
 
-    public function reject(int $tenantId, int $actorId, string $adjustmentPublicId, string $decisionNote): array;
+    public function reject(int $tenantId, int $actorId, string $adjustmentPublicId, string $decisionNote, bool $stepUpVerified = false): array;
 }

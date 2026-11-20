@@ -115,6 +115,7 @@ class PaymentService extends BaseService implements PaymentInitiatorInterface, P
         }
 
         $this->assertPhysicalTermsMutable($invoice);
+        $this->assertGiftCardPurchasePayment($invoice, $provider);
 
         // Zero-total shortcut — settle immediately via system_credit.
         $externalPaymentDue = $this->invoiceExternalPaymentDue($invoice);
@@ -130,6 +131,25 @@ class PaymentService extends BaseService implements PaymentInitiatorInterface, P
         // rather than silently duplicating the attempt.
         return Cache::lock("payment:initiate:invoice:{$invoice->id}", 120)
             ->block(5, fn () => $this->initiateLocked($invoice, $provider, $externalPaymentDue));
+    }
+
+    private function assertGiftCardPurchasePayment(Invoice $invoice, ?string $provider): void
+    {
+        if (! $invoice->orders()->where('is_gift_card_purchase', 1)->exists()) {
+            return;
+        }
+        if (! in_array($provider, ['paymob', 'paymob_apple_pay'], true)) {
+            throw new \InvalidArgumentException(__('giftcard::purchase.online_required'));
+        }
+        if (! $this->giftCardPaymentOpen($invoice)) {
+            throw new \InvalidArgumentException(__('giftcard::purchase.payment_closed'));
+        }
+    }
+
+    private function giftCardPaymentOpen(Invoice $invoice): bool
+    {
+        return $this->container->make(\Modules\GiftCard\App\Contracts\GiftCardPurchaseInterface::class)
+            ->paymentOpen((int) $invoice->tenant_id, (int) $invoice->id);
     }
 
     private function assertPhysicalTermsMutable(Invoice $invoice): void
@@ -163,6 +183,7 @@ class PaymentService extends BaseService implements PaymentInitiatorInterface, P
     protected function initiateLocked(Invoice $invoice, ?string $provider, string $externalPaymentDue): PaymentInitiationResult
     {
         $this->assertPhysicalTermsMutable($invoice);
+        $this->assertGiftCardPurchasePayment($invoice, $provider);
         // Already captured: invoices.status flips to PAID only through the
         // queued MarkInvoicePaidOnPaymentSucceeded listener, so between a
         // capture and that job (or if the job is delayed) the invoice row
@@ -367,6 +388,11 @@ class PaymentService extends BaseService implements PaymentInitiatorInterface, P
         };
 
         $reason = null;
+        if (in_array($state, ['ready', 'requires_action'], true) && $invoice->orders()->where('is_gift_card_purchase', 1)->exists()
+            && ! $this->giftCardPaymentOpen($invoice)) {
+            $state = $state === 'ready' ? 'closed' : 'reconciling';
+            $reason = 'gift-card-purchase-payment-closed';
+        }
         if (in_array($state, ['ready', 'requires_action'], true)) {
             $walletOrders = $invoice->orders()->where('tenant_id', $invoice->tenant_id)
                 ->where('status', '!=', OrderStatusCode::CANCELLED->value)->where('wallet_total', '>', 0)->orderBy('id')->get();

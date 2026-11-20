@@ -15,7 +15,11 @@ use Modules\Inventory\App\Enums\InventoryReservationStatus;
 use Modules\Inventory\App\Exceptions\InsufficientStockException;
 use Modules\Inventory\App\Models\InventoryLocation;
 use Modules\Inventory\App\Models\InventoryReservation;
+use Modules\Loyalty\App\Contracts\LoyaltyRefundInterface;
+use Modules\Loyalty\App\DTOs\RefundItemData;
+use Modules\Loyalty\App\DTOs\SuccessfulRefundData;
 use Modules\Order\App\Contracts\OrderReplacementInterface;
+use Modules\Order\App\Contracts\PaidOrderItemBasisInterface;
 use Modules\Order\App\Enums\PaymentStatus as OrderPaymentStatus;
 use Modules\Order\App\Models\Order;
 use Modules\Order\App\Models\OrderItem;
@@ -879,7 +883,7 @@ class ReturnService implements ReturnServiceInterface
         }
 
         try {
-            $this->initiateRefundIfNeeded($leased);
+            $loyaltyOnly = $this->initiateRefundIfNeeded($leased);
         } catch (Throwable $e) {
             Log::warning('Return refund initiation deferred.', [
                 'tenant_id' => $tenantId,
@@ -899,25 +903,33 @@ class ReturnService implements ReturnServiceInterface
             }, 3);
         }
 
-        return DB::transaction(function () use ($return): ReturnRequest {
+        return DB::transaction(function () use ($return, $loyaltyOnly): ReturnRequest {
             $locked = $this->lockReturn($return);
             $statuses = $locked->refunds()->where('refunds.tenant_id', $locked->tenant_id)
                 ->where('refunds.order_id', $locked->order_id)->effectiveLegs()->get(['refunds.status'])->pluck('status');
-            $settled = $statuses->isNotEmpty() && $statuses->every(fn ($status) => $status === RefundStatus::SUCCEEDED);
+            $settled = $loyaltyOnly || ($statuses->isNotEmpty() && $statuses->every(fn ($status) => $status === RefundStatus::SUCCEEDED));
             $progress = match (true) {
                 $settled => ReturnRefundProgress::SETTLED,
                 $statuses->containsStrict(RefundStatus::FAILED) => ReturnRefundProgress::ATTENTION,
                 $statuses->containsStrict(RefundStatus::SUCCEEDED) => ReturnRefundProgress::PARTIAL,
                 default => ReturnRefundProgress::PENDING,
             };
-            $awaitingSettlement = $statuses->isEmpty() || $statuses->containsStrict(RefundStatus::PENDING)
-                || $statuses->containsStrict(RefundStatus::MANUAL_PENDING);
+            $awaitingSettlement = ! $settled && ($statuses->isEmpty() || $statuses->containsStrict(RefundStatus::PENDING)
+                || $statuses->containsStrict(RefundStatus::MANUAL_PENDING));
             $updated = $this->returnRequestRepository->update([
                 'refund_progress' => $progress,
                 'refund_attempts' => 0,
                 'refund_next_attempt_at' => $awaitingSettlement ? now()->addMinutes(5) : null,
             ], (int) $locked->id);
             if ($settled && $updated->status->canTransitionTo(ReturnStatus::REFUNDED)) {
+                $loyaltyLines = $this->loyaltyOnlyReturnLines($updated);
+                if ($loyaltyLines !== []) {
+                    app(LoyaltyRefundInterface::class)->applySuccessfulRefund(new SuccessfulRefundData(
+                        (int) $updated->tenant_id, (int) $updated->order_id, null, (int) $updated->order->currency_id,
+                        $loyaltyLines, '0.00', 'return-loyalty:'.$updated->id, restoreOnly: true,
+                    ));
+                }
+
                 return $this->applyTransition($updated, ReturnStatus::REFUNDED, $updated->refundRequestedBy, 'Refund settled.');
             }
 
@@ -945,11 +957,11 @@ class ReturnService implements ReturnServiceInterface
             ]);
     }
 
-    private function initiateRefundIfNeeded(ReturnRequest $return): void
+    private function initiateRefundIfNeeded(ReturnRequest $return): bool
     {
         if ($return->refunds()->where('refunds.tenant_id', $return->tenant_id)
             ->where('refunds.order_id', $return->order_id)->exists()) {
-            return;
+            return false;
         }
         $order = $return->order;
         if (! $order) {
@@ -961,9 +973,41 @@ class ReturnService implements ReturnServiceInterface
                 'order_item_id' => (int) $item->order_item_id,
                 'quantity' => (int) $item->quantity_received,
             ])->all();
+        $loyaltyLines = $this->loyaltyOnlyReturnLines($return);
+        if ($loyaltyLines !== []) {
+            $loyaltyIds = array_column($loyaltyLines, 'orderItemId');
+            $lines = array_values(array_filter($lines, fn ($line) => ! in_array($line['order_item_id'], $loyaltyIds, true)));
+            if ($lines === []) {
+                return true;
+            }
+        }
         $balances = $this->refunds->refundableBalanceForLines($order, $lines);
         $this->refunds->initiate($order, $lines, $balances['total_balance'], $return->refundRequestedBy,
             $return->refund_method->refundMethodKey(), $return->reason, "return-{$return->id}", 'return', (int) $return->id);
+
+        return false;
+    }
+
+    /** @return list<RefundItemData> */
+    private function loyaltyOnlyReturnLines(ReturnRequest $return): array
+    {
+        $order = $return->order;
+        if (! $order || ! app()->bound(LoyaltyRefundInterface::class)
+            || bccomp((string) ($order->loyalty_discount_total ?? '0.00'), '0.00', 2) <= 0) {
+            return [];
+        }
+        $basis = app(PaidOrderItemBasisInterface::class)->forOrder((int) $return->tenant_id, (int) $order->id);
+        if (! $basis->hasExactPaidAmounts()) {
+            return [];
+        }
+        $fullyFunded = collect($basis->items)->filter(fn ($line) => bccomp($line->paidGross, '0.00', 2) === 0
+            && bccomp($line->loyaltyDiscount, '0.00', 2) > 0)->keyBy('orderItemId');
+
+        return $return->items()->where('quantity_received', '>', 0)->orderBy('id')->get()
+            ->filter(fn (ReturnItem $item) => $fullyFunded->has((int) $item->order_item_id))
+            ->map(fn (ReturnItem $item) => new RefundItemData(null, (int) $item->order_item_id,
+                (int) $item->quantity_received, $fullyFunded->get((int) $item->order_item_id)->quantity, '0.00'))
+            ->values()->all();
     }
 
     public function exchange(ReturnRequest $return, TenantAdmin $actor, string $reason): ReturnRequest

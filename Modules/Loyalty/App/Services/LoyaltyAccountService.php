@@ -9,6 +9,10 @@ use Illuminate\Support\Str;
 use Modules\Loyalty\App\Contracts\LoyaltyAccountServiceInterface;
 use Modules\Loyalty\App\Enums\LoyaltyAccountStatus;
 use Modules\Loyalty\App\Enums\LoyaltyLotStatus;
+use Modules\Loyalty\App\Enums\LoyaltyTierStatus;
+use Modules\Loyalty\App\Enums\LoyaltyRiskAlertStatus;
+use Modules\Loyalty\App\Models\LoyaltyRiskAlert;
+use Modules\Loyalty\App\Models\LoyaltyTier;
 use Modules\Loyalty\App\Exceptions\LoyaltyIneligibleException;
 use Modules\Loyalty\App\Exceptions\LoyaltyStateConflictException;
 use Modules\Loyalty\App\Models\LoyaltyAccount;
@@ -37,7 +41,7 @@ final class LoyaltyAccountService implements LoyaltyAccountServiceInterface
     public function ensureAccount(int $tenantId, int $userId): LoyaltyAccount
     {
         $program = $this->programs->findActiveForTenant($tenantId)
-            ?? $this->programs->findDefaultForTenant($tenantId);
+            ?? $this->programs->queryForTenant($tenantId)->where('is_default', 1)->latest('id')->first();
         if ($program === null) {
             throw LoyaltyIneligibleException::for('feature_unavailable');
         }
@@ -52,8 +56,11 @@ final class LoyaltyAccountService implements LoyaltyAccountServiceInterface
                 ->lockForUpdate()
                 ->firstOrFail();
 
-            return $this->accounts->findForUserProgram($tenantId, $userId, $program->id)
-                ?? LoyaltyAccount::query()->create([
+            $existing = $this->accounts->findForUserProgram($tenantId, $userId, $program->id);
+            if ($existing !== null) {
+                return $existing;
+            }
+            $account = LoyaltyAccount::query()->create([
                     'tenant_id' => $tenantId,
                     'public_id' => (string) Str::uuid(),
                     'user_id' => $userId,
@@ -70,13 +77,26 @@ final class LoyaltyAccountService implements LoyaltyAccountServiceInterface
                     'lock_version' => 0,
                     'last_activity_at' => now(),
                 ]);
+            $this->audit->record($tenantId, 'loyalty.account.enrolled', 'loyalty_account', $account->public_id,
+                actorType: 'user', actorId: $userId);
+
+            return $account;
         }, 3);
     }
 
     public function ownAccount(int $tenantId, int $userId): array
     {
         $account = $this->ensureAccount($tenantId, $userId);
-        $account->load(['loyaltyProgram.translations', 'tier.translations']);
+        $account->load(['loyaltyProgram.currentRuleVersion', 'tier.translations']);
+        $version = $account->loyaltyProgram?->currentRuleVersion;
+        $tiers = $this->programs->tierQueryForTenant($tenantId)->where('loyalty_program_id', $account->loyalty_program_id)
+            ->where('status', LoyaltyTierStatus::ACTIVE->value)
+            ->where(fn ($query) => $query->whereNull('effective_from')->orWhere('effective_from', '<=', now()))
+            ->where(fn ($query) => $query->whereNull('effective_to')->orWhere('effective_to', '>', now()))
+            ->with('translations')->orderBy('threshold_value')->get();
+        $next = $tiers->first(fn ($tier) => $tier->threshold_value > ($account->tier?->threshold_value ?? -1));
+        $redeemable = (int) $this->ledger->fifoAvailableLots($tenantId, $account->id)
+            ->sum(fn ($lot) => max(0, $lot->remaining_points - $lot->reserved_points));
 
         return [
             'public_id' => $account->public_id,
@@ -88,13 +108,25 @@ final class LoyaltyAccountService implements LoyaltyAccountServiceInterface
             ],
             'points_balance' => $account->points_balance,
             'reserved_points' => $account->reserved_points,
-            'available_points' => $account->status === LoyaltyAccountStatus::ACTIVE ? $account->availablePoints() : 0,
+            'available_points' => $account->status === LoyaltyAccountStatus::ACTIVE ? min($redeemable, $account->availablePoints()) : 0,
             'lifetime_points_earned' => $account->lifetime_points_earned,
             'qualifying_points' => $account->qualifying_points,
-            'tier' => $account->tier_id ? [
-                'public_id' => $account->tier?->public_id,
-            ] : null,
+            'qualification_metric' => $version?->qualification_metric?->value,
+            'redemption_increment' => (int) ($version?->redemption_increment ?? 1),
+            'member_since' => $account->created_at?->toIso8601String(),
+            'tier' => $account->tier ? $this->customerTier($account->tier) : null,
+            'next_tier' => $next ? $this->customerTier($next) : null,
+            'tiers' => $tiers->map(fn ($tier) => $this->customerTier($tier))->all(),
         ];
+    }
+
+    private function customerTier(LoyaltyTier $tier): array
+    {
+        return ['id' => (int) $tier->id, 'public_id' => $tier->public_id,
+            'name' => $tier->translations->firstWhere('locale', app()->getLocale())?->name ?? $tier->name ?? $tier->code,
+            'threshold_points' => (int) $tier->threshold_value,
+            'multiplier' => bcdiv((string) $tier->earn_multiplier_numerator, (string) max(1, (int) $tier->earn_multiplier_denominator), 2),
+            'perks' => $tier->benefit_codes ?? []];
     }
 
     public function ownHistory(int $tenantId, int $userId, array $filters = [], int $perPage = 15): array
@@ -106,11 +138,17 @@ final class LoyaltyAccountService implements LoyaltyAccountServiceInterface
             ->when($filters['type'] ?? null, fn ($q, $type) => $q->where('type', (int) $type))
             ->when($filters['from'] ?? null, fn ($q, $from) => $q->where('effective_at', '>=', $from))
             ->when($filters['to'] ?? null, fn ($q, $to) => $q->where('effective_at', '<=', $to))
-            ->latest('effective_at')
-            ->paginate($perPage);
+            ->latest('effective_at')->latest('id')
+            ->paginate(max(1, min($perPage, 100)));
 
         return [
-            'items' => $paginator->items(),
+            'items' => $paginator->getCollection()->map(fn ($transaction) => [
+                'public_id' => $transaction->public_id, 'type' => $transaction->type?->key(),
+                'type_id' => $transaction->type?->value, 'points' => (int) $transaction->points,
+                'balance_after' => (int) $transaction->balance_after,
+                'effective_at' => $transaction->effective_at?->toIso8601String(),
+                'expires_at' => $transaction->expires_at?->toIso8601String(),
+            ])->all(),
             'pagination' => [
                 'current_page' => $paginator->currentPage(),
                 'last_page' => $paginator->lastPage(),
@@ -132,6 +170,7 @@ final class LoyaltyAccountService implements LoyaltyAccountServiceInterface
                 ->where('status', LoyaltyLotStatus::AVAILABLE->value)
                 ->whereColumn('reserved_points', '<', 'remaining_points')
                 ->whereNotNull('expires_at')
+                ->where('expires_at', '>', now())
                 ->where('expires_at', '<=', $cutoff)
                 ->selectRaw('COALESCE(SUM(remaining_points - reserved_points), 0) as pts')
                 ->value('pts');
@@ -227,6 +266,13 @@ final class LoyaltyAccountService implements LoyaltyAccountServiceInterface
                 throw LoyaltyIneligibleException::for('account_not_found');
             }
             if ($account->status !== LoyaltyAccountStatus::SUSPENDED) {
+                throw LoyaltyStateConflictException::for('invalid_state_transition');
+            }
+            $unreviewed = LoyaltyRiskAlert::where('tenant_id', $tenantId)->where('loyalty_account_id', $account->id)
+                ->where('type', 1)->whereNotNull('order_id')
+                ->whereIn('status', [LoyaltyRiskAlertStatus::OPEN->value, LoyaltyRiskAlertStatus::INVESTIGATING->value])
+                ->get(['evidence'])->contains(fn ($alert) => (bool) ($alert->evidence['capped_at_floor'] ?? false));
+            if ($unreviewed) {
                 throw LoyaltyStateConflictException::for('invalid_state_transition');
             }
             $account->update(['status' => LoyaltyAccountStatus::ACTIVE->value]);

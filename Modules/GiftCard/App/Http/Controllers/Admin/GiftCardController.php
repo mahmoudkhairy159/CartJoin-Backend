@@ -9,12 +9,13 @@ use App\Traits\ApiResponseTrait;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Modules\GiftCard\App\Contracts\GiftCardServiceInterface;
+use Modules\GiftCard\App\Contracts\GiftCardOperationsInterface;
 
 final class GiftCardController extends Controller
 {
     use ApiResponseTrait;
 
-    public function __construct(private GiftCardServiceInterface $service) {}
+    public function __construct(private GiftCardServiceInterface $service, private GiftCardOperationsInterface $operations) {}
 
     public function overview(): JsonResponse
     {
@@ -29,13 +30,15 @@ final class GiftCardController extends Controller
             'tenantId' => ['nullable', 'integer', 'exists:tenants,id'],
         ]);
 
-        return $this->successResponse($this->service->platformReconciliation(
+        return $this->successResponse($this->operations->legacyReconciliation(
             isset($validated['tenantId']) ? (int) $validated['tenantId'] : null,
         ));
     }
 
-    public function securityAlerts(): JsonResponse
+    public function securityAlerts(Request $request): JsonResponse
     {
-        return $this->successResponse($this->service->securityAlerts());
+        $tenant = $request->validate(['tenantId' => ['nullable', 'integer', 'exists:tenants,id']])['tenantId'] ?? null;
+
+        return $this->successResponse($this->operations->securityStatus($tenant === null ? null : (int) $tenant));
     }
 }

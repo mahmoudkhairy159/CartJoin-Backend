@@ -10,6 +10,8 @@ use Modules\Core\Database\Seeders\Concerns\ReportsSeederStatistics;
 use Modules\Core\Database\Seeders\Concerns\SeedsWithUtcTimestamps;
 use Modules\Currency\App\Models\Currency;
 use Modules\Loyalty\App\Enums\LoyaltyProgramStatus;
+use Modules\Loyalty\App\Enums\LoyaltyProgramVersionStatus;
+use Modules\Loyalty\App\Models\LoyaltyProgramVersion;
 use Modules\Loyalty\App\Models\LoyaltyProgram;
 use Modules\Tenant\App\Models\Tenant;
 
@@ -71,6 +73,17 @@ class LoyaltySeeder extends Seeder
             $program->translateOrNew('ar')->slug = 'egypt-rewards-ar';
             $program->translateOrNew('ar')->description = 'اكسب نقطة لكل جنيه مصري. الاستبدال يبدأ من ١٠٠ نقطة.';
             $program->save();
+            if ($program->current_rule_version_id === null && ! LoyaltyProgramVersion::withoutGlobalScopes()
+                ->where('tenant_id', $tenant->id)->where('loyalty_program_id', $program->id)->exists()) {
+                $version = LoyaltyProgramVersion::create([
+                    'public_id' => (string) Str::uuid(), 'tenant_id' => $tenant->id, 'loyalty_program_id' => $program->id,
+                    'version_number' => 1, 'status' => LoyaltyProgramVersionStatus::ACTIVE, 'effective_from' => $program->starts_at,
+                    'earn_numerator' => 1, 'earn_denominator' => 1, 'value_numerator' => 1, 'value_denominator' => 100,
+                    'minimum_redemption_points' => 100, 'percentage_cap' => '30.00', 'expiry_days' => 365,
+                    'first_order_bonus_enabled' => 1, 'first_order_bonus_points' => 50, 'tenant_timezone' => 'Africa/Cairo',
+                ]);
+                $program->update(['current_rule_version_id' => $version->id]);
+            }
         }
 
         $this->seedStatistics('LoyaltySeeder', [

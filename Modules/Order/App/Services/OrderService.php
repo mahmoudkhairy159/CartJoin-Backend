@@ -25,6 +25,8 @@ use Modules\Coupon\App\Enums\CouponRedemptionStatus;
 use Modules\Coupon\App\Models\CouponRedemption;
 use Modules\FlashSale\App\Contracts\FlashSaleAllocationInterface;
 use Modules\GiftCard\App\Contracts\GiftCardServiceInterface;
+use Modules\GiftCard\App\Exceptions\GiftCardCaptureException;
+use Modules\GiftCard\App\Services\GiftCardService;
 use Modules\Inventory\App\Contracts\InventoryServiceInterface;
 use Modules\Inventory\App\Exceptions\InsufficientStockException;
 use Modules\Inventory\App\Models\InventoryReservation;
@@ -114,6 +116,12 @@ class OrderService extends BaseService implements OrderServiceInterface
             $from = $order->status;
             $this->guardTransition($from, $to);
             $this->guardCancellation($from, $to, $actor);
+            if ($order->is_gift_card_purchase && in_array($to, [OrderStatus::PROCESSING, OrderStatus::SHIPPED, OrderStatus::DELIVERED], true)) {
+                throw new InvalidOrderStatusTransitionException($from, $to, __('order::app.dispatch-blocked'));
+            }
+            if ($order->is_gift_card_purchase && $to === OrderStatus::CANCELLED) {
+                throw new InvalidOrderStatusTransitionException($from, $to, __('giftcard::purchase.cancelled_through_refund'));
+            }
             if ($to === OrderStatus::CANCELLED && $this->hasPendingOrderAmendment($order)) {
                 throw new InvalidOrderStatusTransitionException($from, $to, __('order::amendments.not-editable'));
             }
@@ -519,8 +527,11 @@ class OrderService extends BaseService implements OrderServiceInterface
                 return $order;
             }
 
-            if (($fromRecovery && bccomp((string) $order->wallet_total, '0', 2) > 0 && $order->payment_status !== PaymentStatus::PAID)
-                || $order->wallet_settlement_blocked_at !== null || $order->wallet_settlement_retry_at?->isFuture()) {
+            $hasInternalTender = bccomp((string) $order->wallet_total, '0', 2) > 0
+                || bccomp((string) ($order->gift_card_total ?? '0'), '0', 2) > 0;
+            if (($fromRecovery && $hasInternalTender && $order->payment_status !== PaymentStatus::PAID)
+                || $order->wallet_settlement_blocked_at !== null || $order->wallet_settlement_retry_at?->isFuture()
+                || $order->gift_card_settlement_blocked_at !== null || $order->gift_card_settlement_retry_at?->isFuture()) {
                 return $order;
             }
 
@@ -553,6 +564,18 @@ class OrderService extends BaseService implements OrderServiceInterface
                         (int) $order->currency_id, $code,
                     );
                 }
+                if ($error instanceof GiftCardCaptureException) {
+                    $attempts = min(255, (int) $order->gift_card_settlement_attempts + 1);
+                    $terminal = $attempts >= 5 || in_array($error->reason, [
+                        'reservation_expired', 'reservation_not_active', 'reservation_without_order', 'capture_amount_mismatch',
+                    ], true);
+                    $order->forceFill([
+                        'gift_card_settlement_error' => $error->reason,
+                        'gift_card_settlement_attempts' => $attempts,
+                        'gift_card_settlement_retry_at' => $terminal ? null : now()->addMinutes(5 * (2 ** ($attempts - 1))),
+                        'gift_card_settlement_blocked_at' => $terminal ? now() : null,
+                    ])->save();
+                }
 
                 return $error;
             }
@@ -575,6 +598,22 @@ class OrderService extends BaseService implements OrderServiceInterface
                 && $order->wallet_settlement_attempts === $expectedAttempts, 409, __('order::app.settlement-review'));
             $order->forceFill(['wallet_settlement_blocked_at' => null, 'wallet_settlement_retry_at' => now()])->save();
             $this->addNote($order, __('order::app.wallet-settlement-retry-note', ['reason' => $reason]), true, $actor);
+            RetryOrderSettlements::dispatch($tenantId, $orderId)->onQueue('critical')->afterCommit();
+
+            return $order;
+        }, 3);
+    }
+
+    public function retryGiftCardSettlement(int $tenantId, int $orderId, int $expectedAttempts, string $reason, TenantAdmin $actor): Order
+    {
+        return DB::transaction(function () use ($tenantId, $orderId, $expectedAttempts, $reason, $actor): Order {
+            $order = $this->orderRepository->lockedForMutation($tenantId, $orderId);
+            abort_unless($order->payment_status === PaymentStatus::PAID && $order->gift_card_settlement_blocked_at !== null
+                && $order->settlement_review_at !== null && $order->settlement_completed_at === null
+                && ! in_array($order->status, [OrderStatus::CANCELLED, OrderStatus::REFUNDED], true)
+                && $order->gift_card_settlement_attempts === $expectedAttempts, 409, __('order::app.settlement-review'));
+            $order->forceFill(['gift_card_settlement_blocked_at' => null, 'gift_card_settlement_retry_at' => now()])->save();
+            $this->addNote($order, __('giftcard::staff.settlement_retry_note', ['reason' => GiftCardService::safeReason($reason)]), true, $actor);
             RetryOrderSettlements::dispatch($tenantId, $orderId)->onQueue('critical')->afterCommit();
 
             return $order;
@@ -608,6 +647,9 @@ class OrderService extends BaseService implements OrderServiceInterface
             'wallet_settlement_blocked_at' => null,
             'wallet_settlement_error' => null,
             'wallet_settlement_retry_at' => null,
+            'gift_card_settlement_blocked_at' => null,
+            'gift_card_settlement_error' => null,
+            'gift_card_settlement_retry_at' => null,
             'settlement_review_at' => null,
             'payment_status' => in_array($order->payment_status, [PaymentStatus::REFUNDED, PaymentStatus::PARTIAL_REFUND], true)
                 ? $order->payment_status : PaymentStatus::PAID,
@@ -700,7 +742,7 @@ class OrderService extends BaseService implements OrderServiceInterface
     {
         DB::transaction(function () use ($tenantId, $orderId): void {
             $order = $this->orderRepository->lockedForMutation($tenantId, $orderId);
-            if ($order->settlement_review_at || $this->hasPendingOrderAmendment($order)
+            if ($order->is_gift_card_purchase || $order->settlement_review_at || $this->hasPendingOrderAmendment($order)
                 || in_array($order->status, [OrderStatus::CANCELLED, OrderStatus::REFUNDED], true)) {
                 throw new InvalidOrderStatusTransitionException($order->status, OrderStatus::SHIPPED, __('order::app.dispatch-blocked'));
             }
@@ -728,6 +770,9 @@ class OrderService extends BaseService implements OrderServiceInterface
 
     public function mayCancel(Order $order, mixed $actor): bool
     {
+        if ($order->is_gift_card_purchase) {
+            return false;
+        }
         if (! $actor || $actor instanceof Admin || $order->settlement_review_at !== null
             || ! in_array($order->status, [OrderStatus::PENDING, OrderStatus::CONFIRMED, OrderStatus::PROCESSING], true)) {
             return false;
@@ -828,6 +873,9 @@ class OrderService extends BaseService implements OrderServiceInterface
 
     private function confirmInventory(Order $order): void
     {
+        if ($order->is_gift_card_purchase) {
+            return;
+        }
         $inventory = $this->resolveInventoryService();
         $lines = $order->items()->orderBy('variant_id')->get()->groupBy('variant_id');
         $holds = InventoryReservation::query()->where('tenant_id', $order->tenant_id)

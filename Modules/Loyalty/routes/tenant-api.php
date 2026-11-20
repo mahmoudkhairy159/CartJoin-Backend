@@ -58,6 +58,7 @@ Route::prefix('v1')->name('tenant-api.')->middleware('auth:tenant-api')->group(f
         Route::get('liability', [LoyaltyAccountController::class, 'liability'])->name('liability')->middleware('tenantPermission:loyalty.liability.view');
         Route::get('reports/aging', [LoyaltyAccountController::class, 'aging'])->name('aging')->middleware('tenantPermission:loyalty.liability.view');
         Route::get('reports/engagement', [LoyaltyAccountController::class, 'engagement'])->name('engagement')->middleware('tenantPermission:loyalty.reports.view');
+        Route::post('reconciliation', [LoyaltyAccountController::class, 'queueReconciliation'])->name('reconciliation.queue')->middleware('tenantPermission:loyalty.reconcile');
         Route::get('reconciliation', [LoyaltyAccountController::class, 'reconciliation'])->name('reconciliation')->middleware('tenantPermission:loyalty.reconcile');
         Route::post('exports', [LoyaltyAccountController::class, 'storeExport'])->name('exports.store')->middleware('tenantPermission:loyalty.export');
         Route::get('exports/{export}', [LoyaltyAccountController::class, 'showExport'])->name('exports.show')->whereUuid('export')->middleware('tenantPermission:loyalty.export');

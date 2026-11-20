@@ -18,6 +18,6 @@ final class RetryOrderRewardsRequest extends FormRequest
 
     public function rules(): array
     {
-        return ['tenant_id' => ['prohibited'], 'user_id' => ['prohibited'], 'reason' => ['required', 'string', 'min:10', 'max:1000']];
+        return ['tenant_id' => ['prohibited'], 'user_id' => ['prohibited'], 'reason' => ['required', 'string', 'min:10', 'max:255']];
     }
 }

@@ -5,6 +5,9 @@ declare(strict_types=1);
 namespace Modules\Loyalty\App\Services;
 
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Carbon;
+use Modules\Loyalty\App\Enums\LoyaltyAccountStatus;
+use Modules\Loyalty\App\Models\LoyaltyTierHistory;
 use Modules\Loyalty\App\Contracts\LoyaltyEarningInterface;
 use Modules\Loyalty\App\DTOs\AwardedItemResult;
 use Modules\Loyalty\App\DTOs\AwardResult;
@@ -41,14 +44,33 @@ final class LoyaltyEarningService implements LoyaltyEarningInterface
             throw new LoyaltyIneligibleException('The loyalty program is not active.');
         }
 
-        $version = $this->resolveActiveVersion($data->tenantId, $program->id);
+        if ($program->currency_id !== null && (int) $program->currency_id !== $data->currencyId) {
+            throw LoyaltyIneligibleException::for('wrong_currency');
+        }
+        $qualifiedAt = $data->qualifiedAt === null ? null : Carbon::parse($data->qualifiedAt)->utc();
+        $version = $this->resolveActiveVersion($data->tenantId, $program->id, $qualifiedAt);
 
         $evaluateAccountId = null;
-        $result = DB::transaction(function () use ($data, $version, &$evaluateAccountId): AwardResult {
+        $result = DB::transaction(function () use ($data, $version, $qualifiedAt, &$evaluateAccountId): AwardResult {
             $account = $this->accounts->ensureAccount($data->tenantId, $data->userId);
+            $account = $account->newQuery()->where('tenant_id', $data->tenantId)->lockForUpdate()->findOrFail($account->id);
+            if ($account->status !== LoyaltyAccountStatus::ACTIVE) {
+                throw LoyaltyIneligibleException::for('account_suspended');
+            }
             // The tier held at the successful qualification decision determines the earn multiplier; it
             // is snapshotted per award so the credit stays reproducible.
-            $tier = $this->resolveTier($data->tenantId, $account->tier_id);
+            $tierId = $qualifiedAt === null ? $account->tier_id : LoyaltyTierHistory::where('tenant_id', $data->tenantId)
+                ->where('loyalty_account_id', $account->id)->where('effective_from', '<=', $qualifiedAt)
+                ->latest('effective_from')->latest('id')->value('new_tier_id');
+            $tier = $this->resolveTier($data->tenantId, $tierId === null ? null : (int) $tierId);
+            $orderLimit = (int) ($version->per_order_points_limit ?? PHP_INT_MAX);
+            $dailyLimit = (int) ($version->daily_earn_limit_per_account ?? $version->daily_account_points_limit ?? PHP_INT_MAX);
+            if ($dailyLimit !== PHP_INT_MAX) {
+                $day = now($version->tenant_timezone ?? 'UTC')->startOfDay();
+                $dailyLimit -= (int) $this->ledger->transactionQueryForTenant($data->tenantId)
+                    ->where('loyalty_account_id', $account->id)->where('effective_at', '>=', $day->copy()->utc())
+                    ->whereIn('type', [LoyaltyTransactionType::PURCHASE_EARN->value, LoyaltyTransactionType::FIRST_ORDER_BONUS->value])->sum('points');
+            }
             $isFirstQualifyingOrder = ! $this->ledger->transactionQueryForTenant($data->tenantId)
                 ->where('loyalty_account_id', $account->id)
                 ->whereIn('type', [LoyaltyTransactionType::PURCHASE_EARN->value, LoyaltyTransactionType::FIRST_ORDER_BONUS->value])
@@ -81,7 +103,7 @@ final class LoyaltyEarningService implements LoyaltyEarningInterface
                 $qualifyingSpend = $this->qualifyingSpend($version, $item);
                 $hasQualifyingItem = $hasQualifyingItem || bccomp($qualifyingSpend, '0.00', 2) > 0;
                 $basePoints = $this->calculatePoints($version, $qualifyingSpend);
-                $points = $this->applyTierMultiplier($basePoints, $tier);
+                $points = max(0, min($this->applyTierMultiplier($basePoints, $tier), $orderLimit - $totalAwarded, $dailyLimit - $totalAwarded));
                 if ($points <= 0 && bccomp($qualifyingSpend, '0.00', 2) <= 0) {
                     $awardedItems[] = new AwardedItemResult($item->orderItemId, 0, null, eligible: false, reason: 'zero_points');
 
@@ -131,7 +153,8 @@ final class LoyaltyEarningService implements LoyaltyEarningInterface
             }
 
             // First-order bonus (one credit for the whole order, idempotent).
-            if ($hasQualifyingItem && $isFirstQualifyingOrder && $version->first_order_bonus_enabled && $version->first_order_bonus_points > 0) {
+            $bonusPoints = min((int) $version->first_order_bonus_points, $orderLimit - $totalAwarded, $dailyLimit - $totalAwarded);
+            if ($hasQualifyingItem && $isFirstQualifyingOrder && $version->first_order_bonus_enabled && $bonusPoints > 0) {
                 $bonusSourceKey = 'earn:first-order:'.$data->orderId;
                 $bonusExisting = $this->ledger->findTransactionBySourceEventKey($data->tenantId, $bonusSourceKey);
                 if ($bonusExisting === null) {
@@ -140,7 +163,7 @@ final class LoyaltyEarningService implements LoyaltyEarningInterface
                         tenantId: $data->tenantId,
                         accountId: $account->id,
                         type: LoyaltyTransactionType::FIRST_ORDER_BONUS,
-                        signedPoints: $version->first_order_bonus_points,
+                        signedPoints: $bonusPoints,
                         idempotencyKey: 'earn:'.$bonusSourceKey,
                         sourceEventKey: $bonusSourceKey,
                         programVersionId: $version->id,
@@ -150,7 +173,7 @@ final class LoyaltyEarningService implements LoyaltyEarningInterface
                             'expires_at' => $bonusExpiresAt,
                         ],
                     );
-                    $totalAwarded += $version->first_order_bonus_points;
+                    $totalAwarded += $bonusPoints;
                 }
             }
 
@@ -195,12 +218,16 @@ final class LoyaltyEarningService implements LoyaltyEarningInterface
         return intdiv($basePoints * $numerator, $denominator);
     }
 
-    private function resolveActiveVersion(int $tenantId, int $programId): LoyaltyProgramVersion
+    private function resolveActiveVersion(int $tenantId, int $programId, ?Carbon $qualifiedAt): LoyaltyProgramVersion
     {
         /** @var LoyaltyProgramVersion|null $version */
         $version = $this->programs->versionQueryForTenant($tenantId)
             ->where('loyalty_program_id', $programId)
-            ->where('status', LoyaltyProgramVersionStatus::ACTIVE->value)
+            ->when($qualifiedAt === null, fn ($query) => $query->where('status', LoyaltyProgramVersionStatus::ACTIVE->value))
+            ->when($qualifiedAt !== null, fn ($query) => $query
+                ->whereIn('status', [LoyaltyProgramVersionStatus::ACTIVE->value, LoyaltyProgramVersionStatus::RETIRED->value])
+                ->where(fn ($dates) => $dates->whereNull('effective_from')->orWhere('effective_from', '<=', $qualifiedAt))
+                ->where(fn ($dates) => $dates->whereNull('effective_to')->orWhere('effective_to', '>', $qualifiedAt)))
             ->latest('version_number')
             ->first();
         if ($version === null) {
@@ -212,13 +239,14 @@ final class LoyaltyEarningService implements LoyaltyEarningInterface
 
     private function isExcluded(LoyaltyProgramVersion $version, mixed $item): bool
     {
-        $excludedProducts = (array) ($version->excluded_product_ids ?? []);
+        $excludedProducts = array_map('intval', $version->excluded_product_ids ?? []);
         $excludedCategories = (array) ($version->excluded_category_ids ?? []);
-        $excludedBrands = (array) ($version->excluded_brand_ids ?? []);
-        $excludedVendors = (array) ($version->excluded_vendor_ids ?? []);
+        $categories = $item->categoryIds === [] ? [$item->categoryId] : $item->categoryIds;
+        $excludedBrands = array_map('intval', $version->excluded_brand_ids ?? []);
+        $excludedVendors = array_map('intval', $version->excluded_vendor_ids ?? []);
 
         return in_array($item->productId, $excludedProducts, true)
-            || in_array($item->categoryId, $excludedCategories, true)
+            || array_intersect($categories, $excludedCategories) !== []
             || in_array($item->brandId, $excludedBrands, true)
             || in_array($item->vendorId, $excludedVendors, true);
     }

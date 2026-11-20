@@ -16,6 +16,7 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\Relations\HasOneThrough;
 use Illuminate\Database\Eloquent\Relations\MorphTo;
 use Modules\Currency\App\Models\Currency;
+use Modules\GiftCard\App\Models\GiftCardRefundAllocation;
 use Modules\Invoice\App\Models\CreditNote;
 use Modules\Invoice\App\Models\Invoice;
 use Modules\Order\App\Models\Order;
@@ -134,6 +135,36 @@ class Refund extends Model
             'order_id',   // local key on refunds
             'invoice_id', // local key on orders
         );
+    }
+
+    public function giftCardAllocations(): HasMany
+    {
+        return $this->hasMany(GiftCardRefundAllocation::class);
+    }
+
+    public function giftCardDestinations(): array
+    {
+        if (! $this->relationLoaded('giftCardAllocations')) {
+            return [];
+        }
+
+        return $this->giftCardAllocations->map(function (GiftCardRefundAllocation $allocation): ?array {
+            $credit = $allocation->credit;
+            $redemption = $allocation->redemption;
+            $card = $credit?->giftCard;
+            if ($card === null || $redemption === null || (int) $allocation->tenant_id !== (int) $this->tenant_id
+                || (int) $credit->tenant_id !== (int) $this->tenant_id || (int) $card->tenant_id !== (int) $this->tenant_id
+                || (int) $redemption->tenant_id !== (int) $this->tenant_id || (int) $redemption->order_id !== (int) $this->order_id) {
+                return null;
+            }
+
+            return [
+                'card_public_id' => $card->public_id,
+                'masked_code' => $card->masked_code,
+                'amount' => (string) $allocation->amount,
+                'kind' => (int) $redemption->gift_card_id === (int) $card->id ? 'original_gift_card' : 'replacement_gift_card',
+            ];
+        })->filter()->values()->all();
     }
 
     public function command(): BelongsTo

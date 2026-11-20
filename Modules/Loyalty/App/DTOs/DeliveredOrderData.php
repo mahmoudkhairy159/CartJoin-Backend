@@ -21,5 +21,6 @@ final readonly class DeliveredOrderData
         public array $items,
         public bool $isFirstOrder = false,
         public ?string $sourceEventKey = null,
+        public ?string $qualifiedAt = null,
     ) {}
 }

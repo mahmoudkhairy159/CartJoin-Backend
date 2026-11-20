@@ -44,7 +44,7 @@ final class LoyaltyAuditService
             'target_type' => $targetType,
             'target_public_id' => $targetPublicId,
             'correlation_id' => $correlationId ?? Str::uuid()->toString(),
-            'reason' => $reason,
+            'reason' => $reason === null ? null : Str::limit($reason, 255, ''),
             'before' => $this->redact($before),
             'after' => $this->redact($after),
             'ip_address' => $ipAddress,

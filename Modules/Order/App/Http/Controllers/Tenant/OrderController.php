@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Order\App\Http\Controllers\Tenant;
 
+use Modules\Order\App\Http\Requests\Tenant\Order\RetryGiftCardSettlementRequest;
 use Modules\Order\App\Http\Requests\Tenant\Order\RetryWalletSettlementRequest;
 use App\Contracts\Tenancy\TenantContextInterface;
 use App\Traits\ApiResponseTrait;
@@ -104,6 +105,16 @@ class OrderController
             new OrderResource($updated),
             __('order::app.orders.cancelled'),
         );
+    }
+
+    public function retryGiftCardSettlement(RetryGiftCardSettlementRequest $request, int $id): JsonResponse
+    {
+        $order = $this->orderService->retryGiftCardSettlement(
+            (int) app(TenantContextInterface::class)->id(), $id, $request->integer('expected_attempts'),
+            $request->validated('reason'), $request->user('tenant-api'),
+        );
+
+        return $this->successResponse(new OrderResource($order), __('giftcard::staff.settlement_retry_queued'), 202);
     }
 
     public function retryWalletSettlement(RetryWalletSettlementRequest $request, int $id): JsonResponse

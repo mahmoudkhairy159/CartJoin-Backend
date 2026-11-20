@@ -17,7 +17,7 @@ final class GiftCardStateService
      * card may be re-credited back to active, expire, or be cancelled. Expired
      * and cancelled are terminal.
      */
-    private const TRANSITIONS = [1 => [2, 6], 2 => [3, 6], 3 => [4, 5, 6, 7], 7 => [3, 5, 6], 4 => [3, 5, 6], 5 => [], 6 => []];
+    private const TRANSITIONS = [1 => [2, 6], 2 => [3, 6], 3 => [4, 5, 6, 7], 7 => [3, 4, 5, 6], 4 => [3, 5, 6, 7], 5 => [], 6 => []];
 
     /** States that still accept tenant financial commands (adjust/suspend/cancel). */
     private const OPERABLE = [GiftCardStatus::ACTIVE, GiftCardStatus::DEPLETED, GiftCardStatus::SUSPENDED, GiftCardStatus::PENDING_PAYMENT, GiftCardStatus::PENDING_ACTIVATION];
@@ -31,7 +31,8 @@ final class GiftCardStateService
         if (! in_array($to->value, self::TRANSITIONS[$from] ?? [], true)) {
             throw ValidationException::withMessages(['status' => __('giftcard::app.invalid_state_transition')]);
         }
-        $card->forceFill(['lifecycle_status' => $to->value, $this->timestampField($to) => now(), 'lock_version' => $card->lock_version + 1])->save();
+        $timestamp = $to === GiftCardStatus::ACTIVE ? ($card->activated_at ?? now()) : now();
+        $card->forceFill(['lifecycle_status' => $to->value, $this->timestampField($to) => $timestamp, 'lock_version' => $card->lock_version + 1])->save();
     }
 
     public function status(GiftCard $card): GiftCardStatus

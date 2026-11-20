@@ -59,6 +59,7 @@ final class GiftCardExpiryService
     private function expire(int $tenantId, int $cardId): bool
     {
         return DB::transaction(function () use ($tenantId, $cardId): bool {
+            DB::table('tenants')->where('id', $tenantId)->lockForUpdate()->firstOrFail();
             // Retain the store and sorted purchase locks before touching the
             // card or reservations. A partially dispatched parcel is already
             // an obligation even while the whole order is still processing.
@@ -74,7 +75,8 @@ final class GiftCardExpiryService
                 }
             }
             $card = GiftCard::query()->where('tenant_id', $tenantId)->whereKey($cardId)->lockForUpdate()->first();
-            if ($card === null || $card->expires_at === null || $card->expires_at->isFuture()) {
+            if ($card === null || $card->expires_at === null || $card->expires_at->isFuture()
+                || app(GiftCardPurchaseService::class)->financeReviewOpen($card)) {
                 return false;
             }
             if (in_array($this->states->status($card), [GiftCardStatus::EXPIRED, GiftCardStatus::CANCELLED], true)) {
@@ -101,6 +103,7 @@ final class GiftCardExpiryService
             }
 
             $this->states->transition($card, GiftCardStatus::EXPIRED);
+            app(GiftCardDeliveryService::class)->cancelPending($card);
 
             return true;
         }, 3);

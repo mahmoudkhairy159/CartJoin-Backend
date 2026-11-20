@@ -12,6 +12,7 @@ use Modules\Loyalty\App\DTOs\OrderLoyaltyRedemptionResult;
 use Modules\Loyalty\App\DTOs\RedemptionPreviewResult;
 use Modules\Loyalty\App\DTOs\RedemptionReservationResult;
 use Modules\Loyalty\App\DTOs\ReservationAllocationSummary;
+use Modules\Loyalty\App\Enums\LoyaltyAccountStatus;
 use Modules\Loyalty\App\Enums\LoyaltyReservationStatus;
 use Modules\Loyalty\App\Enums\LoyaltyTransactionType;
 use Modules\Loyalty\App\Events\LoyaltyAllocationRecorded;
@@ -162,22 +163,48 @@ final class LoyaltyRedemptionService implements LoyaltyCheckoutInterface
         }, 3);
     }
 
-    public function activeAdjustmentForCart(int $tenantId, int $cartId): string
+    public function activeAdjustmentForCart(int $tenantId, int $cartId, ?string $eligibleTotal = null): string
     {
         $reservation = $this->reservations->findActiveForCart($tenantId, $cartId);
-        if ($reservation === null || $reservation->expires_at->isPast()) {
+        if ($reservation === null || $reservation->expires_at->lte(now())) {
             return '0.00';
         }
 
-        return Money::fromMinor((int) $reservation->value_minor);
+        $value = Money::fromMinor((int) $reservation->value_minor);
+        if ($eligibleTotal !== null) {
+            $account = $reservation->loyaltyAccount;
+            if ($account === null) {
+                throw LoyaltyStateConflictException::for('reservation_not_active');
+            }
+            $this->eligibility->resolveAccount($tenantId, (int) $account->user_id, (int) $reservation->currency_id);
+            $version = $this->eligibility->resolveActiveVersion($tenantId, (int) $account->loyalty_program_id);
+            $reason = null;
+            if ((int) $version->id !== (int) $reservation->program_version_id
+                || bccomp($value, $this->eligibility->applyCaps($version, $value, $eligibleTotal, $reason), 2) !== 0) {
+                throw LoyaltyStateConflictException::for('stale_policy');
+            }
+        }
+
+        return $value;
     }
 
-    public function attachOrder(int $tenantId, int $cartId, int $orderId): void
+    public function attachOrder(int $tenantId, int $cartId, int $orderId, ?string $expectedValue = null): void
     {
-        DB::transaction(function () use ($tenantId, $cartId, $orderId): void {
-            $reservation = $this->reservations->findActiveForCart($tenantId, $cartId, lock: true);
-            if ($reservation === null) {
+        DB::transaction(function () use ($tenantId, $cartId, $orderId, $expectedValue): void {
+            if ($expectedValue !== null && bccomp($expectedValue, '0.00', 2) === 0) {
                 return;
+            }
+            $reservation = $this->reservations->findActiveForCart($tenantId, $cartId, lock: true);
+            if ($reservation === null || $reservation->expires_at->lte(now())) {
+                if ($expectedValue !== null) {
+                    throw LoyaltyStateConflictException::for('reservation_not_active');
+                }
+
+                return;
+            }
+            if ((int) $reservation->value_minor <= 0
+                || ($expectedValue !== null && Money::toMinor($expectedValue) !== (int) $reservation->value_minor)) {
+                throw LoyaltyStateConflictException::for('stale_policy');
             }
 
             if ($reservation->order_id !== null && (int) $reservation->order_id !== $orderId) {
@@ -212,23 +239,30 @@ final class LoyaltyRedemptionService implements LoyaltyCheckoutInterface
     public function attachOrders(int $tenantId, int $cartId, array $legs): void
     {
         $legs = $this->normalizeSplitLegs($legs);
+        $legs = array_values(array_filter($legs, fn (array $leg) => Money::toMinor($leg['value']) > 0));
         if ($legs === []) {
             return;
         }
 
         DB::transaction(function () use ($tenantId, $cartId, $legs): void {
-            $reservation = $this->reservations->findActiveForCart($tenantId, $cartId, lock: true);
+            $reservation = $this->reservations->findActiveForCart($tenantId, $cartId);
             if ($reservation === null) {
-                // Nothing reserved (no loyalty applied) or an idempotent
-                // replay after a successful split — either way, nothing to do.
+                foreach ($legs as $leg) {
+                    $child = $this->reservations->queryForTenant($tenantId)->where('cart_id', $cartId)
+                        ->where('order_id', $leg['order_id'])->latest('id')->first();
+                    if ($child === null || (int) $child->value_minor !== Money::toMinor($leg['value'])) {
+                        throw LoyaltyStateConflictException::for('reservation_not_active');
+                    }
+                }
+
                 return;
             }
 
             $this->accounts->lockById($tenantId, (int) $reservation->loyalty_account_id);
             $reservation = $this->reservations->findByPublicId($tenantId, $reservation->public_id, lock: true)
                 ?? throw new LoyaltyStateConflictException(trans('loyalty::app.reservation_not_active'));
-            if ($reservation->status !== LoyaltyReservationStatus::ACTIVE) {
-                throw new LoyaltyStateConflictException(trans('loyalty::app.reservation_not_active'));
+            if ($reservation->status !== LoyaltyReservationStatus::ACTIVE || $reservation->expires_at->lte(now())) {
+                throw LoyaltyStateConflictException::for('reservation_not_active');
             }
 
             $weights = array_map(static fn (array $leg): int => Money::toMinor($leg['value']), $legs);
@@ -353,13 +387,18 @@ final class LoyaltyRedemptionService implements LoyaltyCheckoutInterface
                 throw new LoyaltyStateConflictException(trans('loyalty::app.reservation_not_active'));
             }
 
-            if ($reservation->expires_at->isPast()) {
-                throw new LoyaltyStateConflictException(trans('loyalty::app.reservation_not_active'));
+            if ($reservation->expires_at->lte(now()) || $account->status !== LoyaltyAccountStatus::ACTIVE
+                || (int) $account->points_balance < (int) $account->reserved_points
+                || (int) $account->reserved_points < (int) $reservation->reserved_points) {
+                throw LoyaltyStateConflictException::for('reservation_not_active');
             }
 
             // Lock the account for the terminal transition.
             $points = $reservation->reserved_points;
             $valueMinor = (int) $reservation->value_minor;
+            if ($points <= 0 || $valueMinor <= 0) {
+                throw LoyaltyStateConflictException::for('reservation_not_active');
+            }
 
             // Consume lots.
             $this->lots->consumeAllocations($tenantId, $reservation->id);

@@ -36,6 +36,7 @@ class CartResource extends JsonResource
             'coupon_message' => $this->coupon_message,
             'coupon_pending_shipping' => (bool) $this->coupon_pending_shipping,
             'items' => CartItemResource::collection($this->whenLoaded('items')),
+            ...($this->tender_projection ?? []),
             // Active cart-level holds so the storefront renders what is
             // actually applied instead of guessing.
             'wallet_applied' => (string) ($walletHold?->amount ?? '0.00'),
@@ -56,6 +57,7 @@ class CartResource extends JsonResource
     private function loyaltyRedemption(): ?array
     {
         $reservation = LoyaltyRedemptionReservation::query()
+            ->where('tenant_id', $this->tenant_id)
             ->where('cart_id', $this->id)
             ->where('status', LoyaltyReservationStatus::ACTIVE)
             ->first(['requested_points', 'value_minor']);
