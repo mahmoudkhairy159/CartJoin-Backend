@@ -4,9 +4,12 @@ declare(strict_types=1);
 
 namespace Modules\Cms\App\Repositories;
 
+use Illuminate\Validation\ValidationException;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
 use Modules\Cms\App\Models\NavigationMenu;
 use Modules\Cms\App\Models\NavigationMenuItem;
+use Modules\Cms\App\Models\NavigationMenuItemTranslation;
+use Modules\Cms\App\Models\NavigationMenuRevision;
 
 class NavigationMenuRepository extends CustomBaseRepository
 {
@@ -38,6 +41,7 @@ class NavigationMenuRepository extends CustomBaseRepository
             ->where('tenant_id', $tenantId)
             ->where('location', $location)
             ->where('is_active', 1)
+            ->whereNull('moderation_held_at')
             ->with($this->activeItemsOnly($with))
             ->first();
     }
@@ -73,11 +77,23 @@ class NavigationMenuRepository extends CustomBaseRepository
     public function locationExistsForTenant(int $tenantId, string $location, ?int $ignoreId = null): bool
     {
         return $this->model
-            ->newQuery()
+            ->withoutActiveScope()
             ->where('tenant_id', $tenantId)
             ->where('location', $location)
             ->when($ignoreId !== null, fn ($q) => $q->where('id', '!=', $ignoreId))
             ->exists();
+    }
+
+    public function lockOne(int $id): NavigationMenu
+    {
+        return $this->applyTenantPredicate($this->model->newQuery())->whereKey($id)->lockForUpdate()->firstOrFail();
+    }
+
+    public function revisionsForMenu(NavigationMenu $menu)
+    {
+        return NavigationMenuRevision::query()
+            ->where('tenant_id', $menu->tenant_id)
+            ->where('navigation_menu_id', $menu->id);
     }
 
     /**
@@ -92,35 +108,43 @@ class NavigationMenuRepository extends CustomBaseRepository
      */
     public function syncItems(NavigationMenu $menu, array $items): void
     {
-        $existing = $this->itemQuery($menu->id)->get()->keyBy('id');
-        $keptIds = [];
+        $existing = $this->itemQuery($menu->id)->with('translations')->get()->keyBy('id');
+        $items = array_values($items);
+        $parents = $this->parents($items, $existing);
+        $newIds = [];
 
-        foreach (array_values($items) as $position => $item) {
-            $item['sort_order'] = $item['sort_order'] ?? $position;
-
+        foreach ($items as $position => $item) {
             $id = isset($item['id']) ? (int) $item['id'] : null;
-            unset($item['id']);
-
-            if ($id !== null && $existing->has($id)) {
-                $existing->get($id)->update($item);
-                $keptIds[] = $id;
-
-                continue;
+            $record = $existing->get($id) ?? new NavigationMenuItem(['navigation_menu_id' => $menu->id]);
+            $labels = $item['translations'] ?? [];
+            $attributes = array_intersect_key($item, array_flip(['label', 'url', 'entity_type', 'entity_id', 'target', 'is_active']));
+            if (isset($attributes['entity_type'])) {
+                $attributes['url'] = null;
+            } elseif (isset($attributes['url'])) {
+                $attributes['entity_type'] = null;
+                $attributes['entity_id'] = null;
             }
+            $attributes['sort_order'] = $item['sort_order'] ?? $position;
+            $attributes['label'] = $item['label'] ?? $labels['en']['label'] ?? $labels['ar']['label'] ?? $record->label;
+            $record->fill($attributes)->save();
 
-            $item['navigation_menu_id'] = $menu->id;
-            $keptIds[] = NavigationMenuItem::create($item)->id;
+            foreach ($labels as $locale => $translation) {
+                if (isset($translation['label'])) {
+                    $record->translations()->updateOrCreate(['locale' => $locale], ['label' => $translation['label']]);
+                } else {
+                    $record->translations()->where('locale', $locale)->delete();
+                }
+            }
+            $newIds[$position] = $record->id;
         }
 
-        $survivors = $keptIds ?: [0];
-
-        $this->itemQuery($menu->id)->whereNotIn('id', $survivors)->delete();
-
-        // Drop parent links that point outside this menu's surviving items.
-        $this->itemQuery($menu->id)
-            ->whereNotNull('parent_id')
-            ->whereNotIn('parent_id', $survivors)
-            ->update(['parent_id' => null]);
+        foreach ($parents as $index => $parent) {
+            $this->itemQuery($menu->id)->whereKey($newIds[$index])->update([
+                'parent_id' => $parent === null ? null : $newIds[$parent],
+            ]);
+        }
+        $removed = $this->itemQuery($menu->id)->whereNotIn('id', array_values($newIds));
+        $this->deleteItemQuery($removed);
     }
 
     /**
@@ -128,7 +152,7 @@ class NavigationMenuRepository extends CustomBaseRepository
      */
     public function deleteItems(NavigationMenu $menu): void
     {
-        $this->itemQuery($menu->id)->delete();
+        $this->deleteItemQuery($this->itemQuery($menu->id));
     }
 
     /**
@@ -142,6 +166,63 @@ class NavigationMenuRepository extends CustomBaseRepository
     {
         return NavigationMenuItem::withoutActiveScope()
             ->where('navigation_menu_id', $menuId);
+    }
+
+    private function deleteItemQuery($query): void
+    {
+        $ids = (clone $query)->pluck('id');
+        NavigationMenuItemTranslation::query()->whereIn('navigation_menu_item_id', $ids)->delete();
+        $query->delete();
+    }
+
+    private function parents(array $items, $existing): array
+    {
+        $byId = [];
+        $byClientId = [];
+        foreach ($items as $index => $item) {
+            if (isset($item['id']) && $existing->has((int) $item['id'])) {
+                $byId[(int) $item['id']] = $index;
+            }
+            if (isset($item['client_id'])) {
+                $byClientId[$item['client_id']] = $index;
+            }
+        }
+
+        $parents = [];
+        foreach ($items as $index => $item) {
+            $parentReference = $item['parent_client_id'] ?? null;
+            if ($parentReference !== null) {
+                if (isset($item['parent_id']) || ! array_key_exists($parentReference, $byClientId)) {
+                    $this->invalidParent($index, 'parent_client_id');
+                }
+                $parents[$index] = $byClientId[$parentReference];
+
+                continue;
+            }
+
+            $oldParent = $existing->get($item['id'] ?? null)?->parent_id;
+            $parentId = array_key_exists('parent_id', $item) ? $item['parent_id'] : $oldParent;
+            // A retained child whose parent was removed becomes a root item.
+            $parents[$index] = $byId[$parentId] ?? null;
+        }
+
+        foreach ($parents as $index => $parent) {
+            $seen = [$index => true];
+            while ($parent !== null) {
+                if (isset($seen[$parent]) || count($seen) >= 3) {
+                    $this->invalidParent($index, 'parent_id');
+                }
+                $seen[$parent] = true;
+                $parent = $parents[$parent];
+            }
+        }
+
+        return $parents;
+    }
+
+    private function invalidParent(int $index, string $field): never
+    {
+        throw ValidationException::withMessages(["items.{$index}.{$field}" => __('cms::app.navigation-menus.invalid-parent')]);
     }
 
     public function countForExport(array $filters = []): int

@@ -6,11 +6,12 @@ namespace Modules\Seo\App\Jobs;
 
 use App\Jobs\Concerns\TenantAwareJob;
 use Illuminate\Bus\Queueable;
+use Illuminate\Contracts\Queue\ShouldBeUniqueUntilProcessing;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\InteractsWithQueue;
+use Illuminate\Queue\Middleware\WithoutOverlapping;
 use Illuminate\Queue\SerializesModels;
-use Illuminate\Support\Facades\Log;
 use Modules\Seo\App\Contracts\SitemapGeneratorServiceInterface;
 
 /**
@@ -22,25 +23,34 @@ use Modules\Seo\App\Contracts\SitemapGeneratorServiceInterface;
  * tenant — the nightly job is the "fresh sitemaps for every storefront"
  * guarantee the doc describes.
  */
-class GenerateSitemapJob implements ShouldQueue
+class GenerateSitemapJob implements ShouldBeUniqueUntilProcessing, ShouldQueue
 {
-    use Dispatchable, InteractsWithQueue, Queueable, SerializesModels, TenantAwareJob;
+    use Dispatchable, InteractsWithQueue, Queueable, SerializesModels;
+    use TenantAwareJob { middleware as initializeTenant; }
 
-    public int $tries = 1;
+    public int $tries = 5;
+
+    public int $uniqueFor = 120;
 
     public int $timeout = 120;
 
     public function __construct(public readonly int $tenantId) {}
 
+    public function uniqueId(): string
+    {
+        return (string) $this->tenantId;
+    }
+
+    public function middleware(): array
+    {
+        return [
+            ...$this->initializeTenant(),
+            (new WithoutOverlapping('seo-sitemap:'.$this->tenantId))->releaseAfter(15)->expireAfter(130),
+        ];
+    }
+
     public function handle(SitemapGeneratorServiceInterface $generator): void
     {
-        try {
-            $generator->generateSitemap($this->tenantId);
-        } catch (\Throwable $e) {
-            Log::error('GenerateSitemapJob failed for tenant', [
-                'tenant_id' => $this->tenantId,
-                'error' => $e->getMessage(),
-            ]);
-        }
+        $generator->generateSitemap($this->tenantId);
     }
 }

@@ -3,6 +3,20 @@
 declare(strict_types=1);
 
 return [
+    'publication' => [
+        'schedule-local' => 'Choose an unambiguous future time in the store time zone.',
+        'published-menu-location' => 'A published menu must be deactivated before moving it.',
+        'invalid-products' => 'Choose products from this store.',
+        'block-products-required' => 'Select at least one product.',
+        'moderation-released' => 'Moderation hold released.',
+        'published-block-key' => 'A live block’s key cannot be changed while editing a draft.',
+        'invalid-blocks' => 'Choose content blocks from this store.',
+        'unpublished-blocks' => 'Publish the selected blocks before using them on a page.',
+        'invalid-url' => 'Enter a valid link or media URL.',
+        'revision-conflict' => 'This record changed while you were editing. Reload it and try again.',
+        'held' => 'This content is on hold. A platform moderator must release it first.',
+        'released' => 'Moderation hold released.',
+    ],
     'cms-pages' => [
         'cms-pages' => 'CMS Pages',
         'show' => 'View CMS pages',
@@ -40,6 +54,8 @@ return [
         'moderated-successfully' => 'Content block deactivated by platform moderation',
         'not-found' => 'Content block not found',
         'types' => [
+            'image-cta' => 'Image and call to action',
+            'product-list' => 'Product list',
             'html' => 'HTML',
             'text' => 'Plain text',
             'markdown' => 'Markdown',
@@ -47,6 +63,8 @@ return [
     ],
 
     'navigation-menus' => [
+        'item-label-required' => 'Enter a label for this menu item.',
+        'invalid-parent' => 'Select a parent from the same menu and keep the tree within its supported depth.',
         'navigation-menus' => 'Navigation Menus',
         'show' => 'View navigation menus',
         'create' => 'Create a Navigation Menu',
@@ -61,6 +79,7 @@ return [
         'not-found' => 'Navigation menu not found',
         'unknown-link-target' => 'The selected link target does not exist.',
         'link-types' => [
+            'product' => 'Product',
             'cms_page' => 'CMS page',
             'category' => 'Category',
             'external' => 'External link',

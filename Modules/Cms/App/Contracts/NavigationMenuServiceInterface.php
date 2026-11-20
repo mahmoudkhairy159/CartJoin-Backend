@@ -30,4 +30,14 @@ interface NavigationMenuServiceInterface extends BaseServiceInterface
      * Toggle the is_active flag of a menu.
      */
     public function toggleIsActive(int $id): bool;
+
+    public function publish(int $id, int $expectedRevision): void;
+
+    public function revisions(int $id): array;
+
+    public function restoreRevision(int $id, int $revisionId, int $expectedRevision): void;
+
+    public function moderate(int $id, ?string $reason = null): void;
+
+    public function release(int $id, ?string $reason = null): void;
 }

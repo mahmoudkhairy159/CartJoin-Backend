@@ -10,6 +10,7 @@ use Modules\Seo\App\Contracts\SeoServiceInterface;
 use Modules\Seo\App\Enums\SeoEntityType;
 use Modules\Seo\App\Enums\SeoRedirectType;
 use Modules\Seo\App\Exceptions\SeoValidationException;
+use Modules\Seo\App\Jobs\GenerateSitemapJob;
 use Modules\Seo\App\Models\SeoMetaOverride;
 use Modules\Seo\App\Models\SeoRedirect;
 use Modules\Seo\App\Repositories\SeoMetaOverrideRepository;
@@ -172,9 +173,14 @@ class SeoService implements SeoServiceInterface
             'noindex' => ! empty($data['noindex']) ? 1 : 0,
         ];
 
-        return DB::transaction(
+        $override = DB::transaction(
             fn (): SeoMetaOverride => $this->metaRepository->upsert($tenantId, $entityType, $entityId, $payload)
         );
+        if ($entityType === SeoEntityType::PAGE) {
+            GenerateSitemapJob::dispatch($tenantId)->onQueue('maintenance')->afterCommit();
+        }
+
+        return $override;
     }
 
     public function getMeta(SeoEntityType $entityType, int $entityId, int $tenantId): array

@@ -12,6 +12,7 @@ use Modules\Cms\App\Contracts\ContentBlockServiceInterface;
 use Modules\Cms\App\resources\Admin\ContentBlock\ContentBlockCollection;
 use Modules\Cms\App\resources\Admin\ContentBlock\ContentBlockResource;
 use Modules\Cms\App\Services\ContentBlockService;
+use Modules\Cms\App\Traits\HandlesEditorialWrites;
 
 /**
  * Platform Admin moderation surface for content blocks (REQ-043-005).
@@ -20,6 +21,8 @@ use Modules\Cms\App\Services\ContentBlockService;
  */
 class ContentBlockController extends BaseController
 {
+    use HandlesEditorialWrites;
+
     protected string $guard;
 
     protected array $_config;
@@ -33,8 +36,8 @@ class ContentBlockController extends BaseController
         $this->_config = request('_config') ?? [];
 
         $this->middleware('auth:'.$this->guard);
-        $this->middleware(['permission:content-blocks.show'])->only(['index', 'show']);
-        $this->middleware(['permission:content-blocks.moderate'])->only(['moderate']);
+        $this->middleware(['permission:content-blocks.show'])->only(['index', 'show', 'revisions']);
+        $this->middleware(['permission:content-blocks.moderate'])->only(['moderate', 'release']);
     }
 
     protected function getService(): ContentBlockServiceInterface
@@ -82,25 +85,26 @@ class ContentBlockController extends BaseController
         return $this->handleShow($id);
     }
 
-    /**
-     * POST /cms/content-blocks/{id}/moderate — force the block inactive so it
-     * stops rendering on the storefront. Idempotent: moderating an already
-     * inactive block leaves it inactive.
-     */
-    public function moderate(int $id): JsonResponse
+    public function moderate(Request $request, int $id): JsonResponse
+    {
+        return $this->editorialResponse(function () use ($request, $id): void {
+            $data = $request->validate(['reason' => ['nullable', 'string', 'max:1000']]);
+            $this->contentBlockService->moderate($id, $data['reason'] ?? null);
+        }, __('cms::app.content-blocks.moderated-successfully'));
+    }
+
+    public function release(Request $request, int $id): JsonResponse
+    {
+        return $this->editorialResponse(function () use ($request, $id): void {
+            $data = $request->validate(['reason' => ['nullable', 'string', 'max:1000']]);
+            $this->contentBlockService->release($id, $data['reason'] ?? null);
+        }, __('cms::app.publication.moderation-released'));
+    }
+
+    public function revisions(int $id): JsonResponse
     {
         try {
-            $block = $this->contentBlockService->findOneById($id);
-
-            if ($block->is_active) {
-                $this->contentBlockService->toggleIsActive($id);
-            }
-
-            return $this->messageResponse(
-                __('cms::app.content-blocks.moderated-successfully'),
-                true,
-                200,
-            );
+            return $this->successResponse($this->contentBlockService->revisions($id));
         } catch (\Exception $e) {
             return $this->handleNotFoundException($e);
         }

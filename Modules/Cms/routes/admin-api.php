@@ -6,6 +6,7 @@ use Illuminate\Support\Facades\Route;
 use Modules\Cms\App\Http\Controllers\Admin\CmsPageController;
 use Modules\Cms\App\Http\Controllers\Admin\ContentBlockController;
 use Modules\Cms\App\Http\Controllers\Admin\NavigationMenuController;
+use Modules\Cms\App\Http\Controllers\CmsEditorPreviewController;
 
 /*
     |--------------------------------------------------------------------------
@@ -21,12 +22,17 @@ use Modules\Cms\App\Http\Controllers\Admin\NavigationMenuController;
 Route::prefix('v1')->name('admin-api.')->group(function () {
 
     Route::prefix('cms')->group(function () {
+        Route::get('/editor-preview', [CmsEditorPreviewController::class, 'admin'])
+            ->middleware('auth:admin-api')->name('cms.editor-preview');
 
         // CMS pages
         Route::controller(CmsPageController::class)->prefix('pages')->name('cms-pages.')->group(function () {
             Route::get('/', 'index')->name('index');
             Route::get('/{id}', 'show')->name('show');
+            Route::get('/{id}/revisions', 'revisions')->name('revisions.index');
+            Route::get('/{id}/preview', 'preview')->name('preview');
             Route::post('/{id}/moderate', 'moderate')->name('moderate');
+            Route::post('/{id}/release', 'release')->name('release');
         });
 
         // Content blocks
@@ -34,6 +40,8 @@ Route::prefix('v1')->name('admin-api.')->group(function () {
             Route::get('/', 'index')->name('index');
             Route::get('/{id}', 'show')->name('show');
             Route::post('/{id}/moderate', 'moderate')->name('moderate');
+            Route::post('/{id}/release', 'release')->name('release');
+            Route::get('/{id}/revisions', 'revisions')->name('revisions');
         });
 
         // Navigation menus
@@ -41,6 +49,8 @@ Route::prefix('v1')->name('admin-api.')->group(function () {
             Route::get('/', 'index')->name('index');
             Route::get('/{id}', 'show')->name('show');
             Route::post('/{id}/moderate', 'moderate')->name('moderate');
+            Route::post('/{id}/release', 'release')->name('release');
+            Route::get('/{id}/revisions', 'revisions')->name('revisions');
         });
 
     });

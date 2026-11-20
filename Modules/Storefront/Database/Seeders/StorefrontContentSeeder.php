@@ -8,6 +8,7 @@ use Illuminate\Support\Collection;
 use Modules\Core\Database\Seeders\Concerns\ReportsSeederStatistics;
 use Modules\Core\Database\Seeders\Concerns\SeedsWithUtcTimestamps;
 use Modules\Cms\App\Models\ContentBlock;
+use Modules\Cms\App\Models\ContentBlockPlacement;
 use Modules\Cms\App\Models\NavigationMenu;
 use Modules\Tenant\App\Models\Tenant;
 use Illuminate\Database\Seeder;
@@ -76,16 +77,25 @@ class StorefrontContentSeeder extends Seeder
             ],
         ];
 
-        foreach ($blocks as $block) {
+        foreach ($blocks as $position => $block) {
             $model = ContentBlock::withoutGlobalScopes()->firstOrNew([
                 'tenant_id' => $tenantId,
                 'key' => $block['key'],
             ]);
+            if ($model->exists) {
+                continue;
+            }
             $model->type = 2; // ContentBlockType::TEXT — plain editorial copy
             $model->is_active = 1;
             $model->translateOrNew('en')->content = $block['title:en']."\n".$block['body:en'];
             $model->translateOrNew('ar')->content = $block['title:ar']."\n".$block['body:ar'];
             $model->save();
+            ContentBlockPlacement::query()->create([
+                'tenant_id' => $tenantId,
+                'content_block_id' => $model->id,
+                'location' => 'journal',
+                'sort_order' => $position,
+            ]);
         }
     }
 
@@ -98,7 +108,12 @@ class StorefrontContentSeeder extends Seeder
             'tenant_id' => $tenantId,
             'location' => 'footer',
         ]);
+        if ($menu->exists) {
+            return;
+        }
         $menu->is_active = 1;
+        $menu->translateOrNew('en')->name = 'Footer';
+        $menu->translateOrNew('ar')->name = 'تذييل المتجر';
         $menu->save();
 
         $items = [
@@ -109,21 +124,17 @@ class StorefrontContentSeeder extends Seeder
             ['label' => 'Journal', 'url' => '/journal', 'label:ar' => 'الجورنال'],
         ];
 
-        $existing = $menu->items()->get();
         foreach ($items as $i => $item) {
-            $model = $existing->first(fn ($m) => $m->url === $item['url']);
-            if ($model === null) {
-                $model = $menu->items()->make(['navigation_menu_id' => $menu->id]);
-            }
-            $model->fill([
-                'label' => $item['label:ar'],
+            $model = $menu->items()->create([
+                'label' => $item['label'],
                 'url' => $item['url'],
                 'entity_type' => null,
                 'entity_id' => null,
                 'sort_order' => $i,
                 'is_active' => 1,
             ]);
-            $model->save();
+            $model->translations()->create(['locale' => 'en', 'label' => $item['label']]);
+            $model->translations()->create(['locale' => 'ar', 'label' => $item['label:ar']]);
         }
     }
 

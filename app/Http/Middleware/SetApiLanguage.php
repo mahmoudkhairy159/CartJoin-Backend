@@ -23,10 +23,16 @@ class SetApiLanguage
         // Define the supported languages
         $supportedLanguages = ['en', 'ar'];
 
-        if ($request->routeIs('user-api.storefront.*', 'user-api.banners.*')) {
+        if ($request->routeIs('user-api.storefront.*', 'user-api.banners.*', 'user-api.cms.*')) {
             $acceptLanguage = $acceptLanguage !== null
                 ? $request->getPreferredLanguage($supportedLanguages)
                 : $request->query('locale');
+        }
+
+        $editorLocale = $request->query('locale');
+        if (in_array($editorLocale, $supportedLanguages, true)
+            && $request->routeIs('admin-api.content-blocks.show', 'admin-api.navigation-menus.show', 'tenant-api.cms-pages.preview')) {
+            $acceptLanguage = $editorLocale;
         }
 
         // Default to 'en' if Accept-Language header is missing or not supported

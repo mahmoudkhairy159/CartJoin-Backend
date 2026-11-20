@@ -31,6 +31,10 @@ class ContentBlock extends Model implements TranslatableContract
 
     public $translatedAttributes = [
         'content',
+        'title',
+        'body',
+        'image_alt',
+        'cta_label',
     ];
 
     protected $fillable = [
@@ -38,11 +42,18 @@ class ContentBlock extends Model implements TranslatableContract
         'key',
         'type',
         'is_active',
+        'image_url',
+        'link_url',
+        'product_ids',
     ];
 
     protected $casts = [
         'type' => ContentBlockType::class,
         'is_active' => 'integer',
+        'revision' => 'integer',
+        'published_revision_id' => 'integer',
+        'moderation_held_at' => 'datetime',
+        'product_ids' => 'array',
     ];
 
     public function modelFilter(): string
@@ -58,5 +69,10 @@ class ContentBlock extends Model implements TranslatableContract
     public function translations(): HasMany
     {
         return $this->hasMany(ContentBlockTranslation::class, 'content_block_id');
+    }
+
+    public function publishedRevision(): BelongsTo
+    {
+        return $this->belongsTo(ContentBlockRevision::class, 'published_revision_id');
     }
 }

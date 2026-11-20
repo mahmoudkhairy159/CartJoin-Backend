@@ -10,11 +10,15 @@ use Illuminate\Support\Facades\Auth;
 use Modules\BaseModule\App\Http\Controllers\BaseController;
 use Modules\Cms\App\Contracts\CmsPageServiceInterface;
 use Modules\Cms\App\Enums\CmsPageStatus;
+use Modules\Cms\App\Http\Requests\Tenant\CmsPage\CmsPageMediaRequest;
+use Modules\Cms\App\Http\Requests\Tenant\CmsPage\CmsPageRevisionRequest;
+use Modules\Cms\App\Http\Requests\Tenant\CmsPage\ScheduleCmsPageRequest;
 use Modules\Cms\App\Http\Requests\Tenant\CmsPage\StoreCmsPageRequest;
 use Modules\Cms\App\Http\Requests\Tenant\CmsPage\TransitionCmsPageStatusRequest;
 use Modules\Cms\App\Http\Requests\Tenant\CmsPage\UpdateCmsPageRequest;
 use Modules\Cms\App\resources\Tenant\CmsPage\CmsPageCollection;
 use Modules\Cms\App\resources\Tenant\CmsPage\CmsPageResource;
+use Modules\Cms\App\resources\User\CmsPage\CmsPageResource as PreviewResource;
 use Modules\Cms\App\Services\CmsPageService;
 use Modules\Cms\App\Traits\TenantGuarded;
 
@@ -39,10 +43,10 @@ class CmsPageController extends BaseController
         $this->_config = request('_config') ?? [];
 
         $this->middleware('auth:'.$this->guard);
-        $this->middleware(['tenantPermission:cms-pages.show'])->only(['index', 'show']);
+        $this->middleware(['tenantPermission:cms-pages.show'])->only(['index', 'show', 'preview', 'revisions', 'media']);
         $this->middleware(['tenantPermission:cms-pages.create'])->only(['store']);
-        $this->middleware(['tenantPermission:cms-pages.update'])->only(['update']);
-        $this->middleware(['tenantPermission:cms-pages.publish'])->only(['publish', 'archive', 'transition']);
+        $this->middleware(['tenantPermission:cms-pages.update'])->only(['update', 'attachMedia', 'updateMedia', 'detachMedia', 'previewLink', 'restoreRevision']);
+        $this->middleware(['tenantPermission:cms-pages.publish'])->only(['publish', 'archive', 'transition', 'schedule', 'cancelSchedule']);
         $this->middleware(['tenantPermission:cms-pages.destroy'])->only(['destroy']);
     }
 
@@ -133,7 +137,13 @@ class CmsPageController extends BaseController
 
     public function update(UpdateCmsPageRequest $request, int $id): JsonResponse
     {
-        return $this->guardTenantOwnership($id) ?? $this->handleUpdate($request, $id);
+        if ($response = $this->guardTenantOwnership($id)) {
+            return $response;
+        }
+
+        $this->cmsPageService->updateOne($request->validated(), $id);
+
+        return $this->messageResponse($this->updatedMessage(), true, 200);
     }
 
     public function destroy(int $id): JsonResponse
@@ -144,17 +154,17 @@ class CmsPageController extends BaseController
     /**
      * POST /publish — draft → published (REQ-043-001).
      */
-    public function publish(int $id): JsonResponse
+    public function publish(CmsPageRevisionRequest $request, int $id): JsonResponse
     {
-        return $this->applyTransition($id, CmsPageStatus::PUBLISHED);
+        return $this->applyTransition($id, CmsPageStatus::PUBLISHED, $request->expectedRevision());
     }
 
     /**
      * POST /archive — takes a page off the public surface.
      */
-    public function archive(int $id): JsonResponse
+    public function archive(CmsPageRevisionRequest $request, int $id): JsonResponse
     {
-        return $this->applyTransition($id, CmsPageStatus::ARCHIVED);
+        return $this->applyTransition($id, CmsPageStatus::ARCHIVED, $request->expectedRevision());
     }
 
     /**
@@ -166,6 +176,7 @@ class CmsPageController extends BaseController
         return $this->applyTransition(
             $id,
             CmsPageStatus::from((int) $request->validated()['status']),
+            $request->expectedRevision(),
         );
     }
 
@@ -173,22 +184,96 @@ class CmsPageController extends BaseController
      * An illegal transition is a client error (422), not a server fault — it
      * is reported distinctly from a missing page (404).
      */
-    protected function applyTransition(int $id, CmsPageStatus $status): JsonResponse
+    protected function applyTransition(int $id, CmsPageStatus $status, ?int $revision): JsonResponse
     {
         if ($guard = $this->guardTenantOwnership($id)) {
             return $guard;
         }
 
-        try {
-            $this->cmsPageService->transitionStatus($id, $status);
-        } catch (\Exception $e) {
-            return $this->errorResponse([$e->getMessage()], $e->getMessage(), 422);
-        }
+        $this->cmsPageService->transitionStatus($id, $status, revision: $revision);
 
         return $this->messageResponse(
             __('cms::app.cms-pages.status-updated-successfully'),
             true,
             200,
         );
+    }
+
+    public function preview(int $id): JsonResponse
+    {
+        return $this->guardTenantOwnership($id) ?? $this->privateResponse(
+            $this->successResponse(new PreviewResource($this->cmsPageService->preview($id), preview: true)),
+        );
+    }
+
+    public function previewLink(CmsPageRevisionRequest $request, int $id): JsonResponse
+    {
+        return $this->guardTenantOwnership($id) ?? $this->privateResponse($this->successResponse(
+            $this->cmsPageService->createPreviewLink($id, $request->expectedRevision()),
+        ));
+    }
+
+    public function revisions(int $id): JsonResponse
+    {
+        return $this->guardTenantOwnership($id) ?? $this->privateResponse($this->successResponse($this->cmsPageService->revisions($id)));
+    }
+
+    public function restoreRevision(CmsPageRevisionRequest $request, int $id, int $revision): JsonResponse
+    {
+        return $this->guardTenantOwnership($id) ?? $this->resourceResponse(
+            $this->cmsPageService->restoreRevision($id, $revision, $request->expectedRevision()),
+        );
+    }
+
+    public function schedule(ScheduleCmsPageRequest $request, int $id): JsonResponse
+    {
+        return $this->guardTenantOwnership($id) ?? $this->resourceResponse($this->cmsPageService->schedule(
+            $id, $request->publicationTime(), $request->expectedRevision(),
+        ));
+    }
+
+    public function cancelSchedule(CmsPageRevisionRequest $request, int $id): JsonResponse
+    {
+        return $this->guardTenantOwnership($id) ?? $this->resourceResponse(
+            $this->cmsPageService->cancelSchedule($id, $request->expectedRevision()),
+        );
+    }
+
+    public function attachMedia(CmsPageMediaRequest $request, int $id): JsonResponse
+    {
+        return $this->guardTenantOwnership($id) ?? $this->resourceResponse(
+            $this->cmsPageService->attachMedia($id, $request->file('file'), $request->validated()),
+        );
+    }
+
+    public function media(int $id): JsonResponse
+    {
+        return $this->guardTenantOwnership($id) ?? $this->privateResponse($this->successResponse(
+            (new CmsPageResource($this->cmsPageService->findOneById($id, CmsPageService::DEFAULT_RELATIONS)))->resolve()['media'],
+        ));
+    }
+
+    public function updateMedia(CmsPageMediaRequest $request, int $id, int $mediaId): JsonResponse
+    {
+        return $this->guardTenantOwnership($id) ?? $this->resourceResponse(
+            $this->cmsPageService->changeMedia($id, $mediaId, $request->validated()),
+        );
+    }
+
+    public function detachMedia(CmsPageRevisionRequest $request, int $id, int $mediaId): JsonResponse
+    {
+        return $this->guardTenantOwnership($id) ?? $this->resourceResponse(
+            $this->cmsPageService->changeMedia($id, $mediaId, $request->validated(), remove: true),
+        );
+    }
+
+    private function resourceResponse(\Modules\Cms\App\Models\CmsPage $page): JsonResponse
+    {
+        return $this->privateResponse($this->successResponse(new CmsPageResource($page)));
+    }
+
+    private function privateResponse(JsonResponse $response): JsonResponse
+    {
+        return $response->header('Cache-Control', 'private, no-store')->header('X-Robots-Tag', 'noindex, nofollow');
     }
 }

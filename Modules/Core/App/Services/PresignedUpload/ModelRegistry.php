@@ -75,6 +75,10 @@ class ModelRegistry
      */
     public static function getAllowedMimeTypes(?string $modelName): array
     {
+        if ($modelName === 'CmsPageMedia') {
+            return array_values(array_diff(PresignedUploadConstants::ALLOWED_IMAGE_MIME_TYPES, ['image/svg+xml']));
+        }
+
         return PresignedUploadConstants::ALLOWED_IMAGE_MIME_TYPES;
     }
 

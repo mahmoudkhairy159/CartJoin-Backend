@@ -23,6 +23,94 @@ class ContentBlockControllerTest extends CmsTestCase
         ], $overrides);
     }
 
+    public function test_revisioned_edits_remain_private_until_published_and_are_sanitized(): void
+    {
+        $block = $this->createContentBlock($this->tenantA->id, 'footer_text', ['en' => ['content' => '<p>Original</p>']]);
+        $publicUrl = '/api/user/v1/cms/content-blocks/footer_text';
+        $tenantUrl = "/api/tenant/v1/cms/content-blocks/{$block->id}";
+        $this->guest($this->tenantA->id)->getJson($publicUrl)->assertJsonPath('data.content', '<p>Original</p>');
+
+        $this->actingAs($this->tenantAdminA, 'tenant-api')->putJson($tenantUrl, [
+            'revision' => 0,
+            'en' => ['body' => '<script>Ignored</script><p>Revised</p>'],
+        ])->assertOk();
+        $this->guest($this->tenantA->id)->getJson($publicUrl)->assertJsonPath('data.rendered_html', '<p>Original</p>');
+
+        $this->actingAs($this->tenantAdminA, 'tenant-api')->postJson($tenantUrl.'/publish', ['revision' => 0])->assertConflict();
+        $this->postJson($tenantUrl.'/publish', ['revision' => $block->fresh()->revision])->assertOk();
+        $this->guest($this->tenantA->id)->getJson($publicUrl)->assertJsonPath('data.rendered_html', '<p>Revised</p>');
+
+        $current = $block->fresh();
+        $this->actingAs($this->tenantAdminA, 'tenant-api')
+            ->putJson($tenantUrl, ['revision' => $current->revision, 'is_active' => 0])->assertOk();
+        $this->guest($this->tenantA->id)->getJson($publicUrl)->assertNotFound();
+        $this->assertSame($current->revision, $block->fresh()->revision);
+        $this->assertSame($current->published_revision_id, $block->fresh()->published_revision_id);
+    }
+
+    public function test_journal_follows_explicit_order_and_omits_drafts_and_foreign_blocks(): void
+    {
+        $first = $this->createContentBlock($this->tenantA->id, 'zeta');
+        $second = $this->createContentBlock($this->tenantA->id, 'alpha');
+        $private = $this->createContentBlock($this->tenantA->id, 'private', isActive: 0);
+        $foreign = $this->createContentBlock($this->tenantB->id, 'foreign');
+        $url = '/api/tenant/v1/cms/content-block-placements/journal';
+
+        $this->actingAs($this->tenantAdminA, 'tenant-api')->putJson($url, [
+            'blocks' => [['block_id' => $foreign->id]],
+        ])->assertUnprocessable();
+        $this->putJson($url, ['blocks' => [
+            ['block_id' => $second->id, 'sort_order' => 2],
+            ['block_id' => $private->id, 'sort_order' => 1],
+            ['block_id' => $first->id, 'sort_order' => 0],
+        ]])->assertOk();
+
+        $this->guest($this->tenantA->id)->getJson('/api/user/v1/cms/content-blocks?placement=journal')
+            ->assertOk()
+            ->assertJsonCount(2, 'data')
+            ->assertJsonPath('data.0.id', $first->id)
+            ->assertJsonPath('data.1.id', $second->id);
+    }
+
+    public function test_image_cta_requires_accessible_config_and_returns_safe_destination(): void
+    {
+        $url = '/api/tenant/v1/cms/content-blocks';
+        $this->actingAs($this->tenantAdminA, 'tenant-api')->postJson($url, [
+            'key' => 'journal_cta',
+            'type' => ContentBlockType::IMAGE_CTA->value,
+        ])->assertUnprocessable();
+
+        $this->postJson($url, [
+            'key' => 'journal_cta',
+            'type' => ContentBlockType::IMAGE_CTA->value,
+            'image_url' => 'https://example.test/workshop.webp',
+            'link_url' => '/shop',
+            'en' => ['title' => 'At the workshop', 'image_alt' => 'Potter at work', 'cta_label' => 'Browse'],
+        ])->assertCreated();
+
+        $this->guest($this->tenantA->id)->getJson('/api/user/v1/cms/content-blocks/journal_cta')
+            ->assertJsonPath('data.format', 'image_cta')
+            ->assertJsonPath('data.link_url', '/shop')
+            ->assertJsonPath('data.cta_label', 'Browse')
+            ->assertJsonPath('data.image_alt', 'Potter at work');
+    }
+
+    public function test_preview_list_preserves_order_and_never_returns_drafts_or_foreign_blocks(): void
+    {
+        $first = $this->createContentBlock($this->tenantA->id, 'first');
+        $second = $this->createContentBlock($this->tenantA->id, 'second', ['ar' => ['content' => 'الثاني']]);
+        $draft = $this->createContentBlock($this->tenantA->id, 'draft', isActive: 0);
+        $foreign = $this->createContentBlock($this->tenantB->id, 'foreign');
+        $query = http_build_query(['ids' => [$second->id, $draft->id, $foreign->id, $first->id], 'locale' => 'ar']);
+
+        $this->actingAs($this->tenantAdminA, 'tenant-api')
+            ->getJson('/api/tenant/v1/cms/content-blocks/preview-list?'.$query)
+            ->assertOk()->assertJsonCount(2, 'data')
+            ->assertJsonPath('data.0.id', $second->id)
+            ->assertJsonPath('data.0.content', 'الثاني')
+            ->assertJsonPath('data.1.id', $first->id);
+    }
+
     // --- Tenant CRUD ---
 
     public function test_tenant_store_creates_a_block_for_own_tenant(): void

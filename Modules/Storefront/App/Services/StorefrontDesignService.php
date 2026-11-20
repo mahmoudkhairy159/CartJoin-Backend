@@ -11,6 +11,7 @@ use Modules\Banner\App\Contracts\BannerServiceInterface;
 use Modules\Storefront\App\Contracts\StorefrontDesignServiceInterface;
 use Modules\Storefront\App\Models\StorefrontDesign;
 use Modules\Storefront\App\Repositories\StorefrontDesignRepository;
+use Modules\Tenant\App\Models\Tenant;
 use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
 
 final readonly class StorefrontDesignService implements StorefrontDesignServiceInterface
@@ -39,6 +40,14 @@ final readonly class StorefrontDesignService implements StorefrontDesignServiceI
     public function previewTenantKey(int $tenantId): string
     {
         return hash_hmac('sha256', 'storefront-design:'.$tenantId, (string) config('app.key'));
+    }
+
+    public function previewContext(int $tenantId, ?Tenant $tenant = null): array
+    {
+        return [
+            'preview_url' => $this->previewUrl($tenantId, $tenant),
+            'preview_tenant_key' => $this->previewTenantKey($tenantId),
+        ];
     }
 
     public function saveDraft(int $tenantId, int $revision, array $design): array
@@ -86,23 +95,23 @@ final readonly class StorefrontDesignService implements StorefrontDesignServiceI
             'draft' => (object) ($row?->draft ?? []),
             'published' => (object) ($row?->published ?? []),
             'revision' => $row?->revision ?? 0,
-            'preview_url' => $this->previewUrl($tenantId),
-            'preview_tenant_key' => $this->previewTenantKey($tenantId),
+            ...$this->previewContext($tenantId),
             'has_banner_changes' => $this->banners->hasPendingPublication($tenantId),
             'preview_banners' => $this->banners->previewBanners($tenantId),
         ];
     }
 
-    private function previewUrl(int $tenantId): ?string
+    private function previewUrl(int $tenantId, ?Tenant $tenant): ?string
     {
         $origins = config('storefront.preview_origins', []);
         $origin = is_array($origins) ? ($origins[$tenantId] ?? null) : null;
 
+        $tenant ??= $this->tenantContext->tenant();
         // The existing flagship deployment has a dedicated storefront host.
         if ($origin === null
             && parse_url((string) config('app.url'), PHP_URL_HOST) === 'app-cart-join.mahmoud-khairy.com'
-            && $this->tenantContext->id() === $tenantId
-            && strtolower((string) $this->tenantContext->tenant()?->code) === 'ten001') {
+            && (int) $tenant?->getKey() === $tenantId
+            && strtolower((string) $tenant?->code) === 'ten001') {
             $origin = 'https://cart-join.mahmoud-khairy.com';
         }
 

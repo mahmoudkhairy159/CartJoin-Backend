@@ -14,6 +14,7 @@ use Modules\Cms\App\Http\Requests\Tenant\NavigationMenu\UpdateNavigationMenuRequ
 use Modules\Cms\App\resources\Tenant\NavigationMenu\NavigationMenuCollection;
 use Modules\Cms\App\resources\Tenant\NavigationMenu\NavigationMenuResource;
 use Modules\Cms\App\Services\NavigationMenuService;
+use Modules\Cms\App\Traits\HandlesEditorialWrites;
 use Modules\Cms\App\Traits\TenantGuarded;
 
 /**
@@ -22,6 +23,7 @@ use Modules\Cms\App\Traits\TenantGuarded;
  */
 class NavigationMenuController extends BaseController
 {
+    use HandlesEditorialWrites;
     use TenantGuarded;
 
     protected string $guard;
@@ -37,9 +39,9 @@ class NavigationMenuController extends BaseController
         $this->_config = request('_config') ?? [];
 
         $this->middleware('auth:'.$this->guard);
-        $this->middleware(['tenantPermission:navigation-menus.show'])->only(['index', 'show']);
+        $this->middleware(['tenantPermission:navigation-menus.show'])->only(['index', 'show', 'revisions']);
         $this->middleware(['tenantPermission:navigation-menus.create'])->only(['store']);
-        $this->middleware(['tenantPermission:navigation-menus.update'])->only(['update', 'toggleIsActive']);
+        $this->middleware(['tenantPermission:navigation-menus.update'])->only(['update', 'toggleIsActive', 'publish', 'restore']);
         $this->middleware(['tenantPermission:navigation-menus.destroy'])->only(['destroy']);
     }
 
@@ -140,35 +142,51 @@ class NavigationMenuController extends BaseController
 
     public function store(StoreNavigationMenuRequest $request): JsonResponse
     {
-        return $this->handleStore($request);
+        return $this->editorialResponse(fn () => $this->navigationMenuService->createOne($request->validated()), $this->createdMessage(), 201);
     }
 
     public function update(UpdateNavigationMenuRequest $request, int $id): JsonResponse
     {
-        return $this->guardTenantOwnership($id) ?? $this->handleUpdate($request, $id);
+        return $this->guardTenantOwnership($id) ?? $this->editorialResponse(
+            fn () => $this->navigationMenuService->updateOne($request->validated(), $id),
+            $this->updatedMessage(),
+        );
     }
 
     public function destroy(int $id): JsonResponse
     {
-        return $this->guardTenantOwnership($id) ?? $this->handleDestroy($id);
+        return $this->guardTenantOwnership($id) ?? $this->editorialResponse(
+            fn () => $this->navigationMenuService->deleteOne($id),
+            $this->deletedMessage(),
+        );
     }
 
     public function toggleIsActive(int $id): JsonResponse
     {
-        if ($guard = $this->guardTenantOwnership($id)) {
-            return $guard;
-        }
+        return $this->guardTenantOwnership($id) ?? $this->editorialResponse(
+            fn () => $this->navigationMenuService->toggleIsActive($id),
+            __('cms::app.navigation-menus.is-active-updated-successfully'),
+        );
+    }
 
-        try {
-            $this->navigationMenuService->toggleIsActive($id);
+    public function publish(Request $request, int $id): JsonResponse
+    {
+        return $this->guardTenantOwnership($id) ?? $this->editorialResponse(function () use ($request, $id): void {
+            $request->validate(['revision' => ['required', 'integer', 'min:0']]);
+            $this->navigationMenuService->publish($id, $request->integer('revision'));
+        }, $this->updatedMessage());
+    }
 
-            return $this->messageResponse(
-                __('cms::app.navigation-menus.is-active-updated-successfully'),
-                true,
-                200,
-            );
-        } catch (\Exception $e) {
-            return $this->handleNotFoundException($e);
-        }
+    public function revisions(int $id): JsonResponse
+    {
+        return $this->guardTenantOwnership($id) ?? $this->successResponse($this->navigationMenuService->revisions($id));
+    }
+
+    public function restore(Request $request, int $id, int $revisionId): JsonResponse
+    {
+        return $this->guardTenantOwnership($id) ?? $this->editorialResponse(function () use ($request, $id, $revisionId): void {
+            $request->validate(['revision' => ['required', 'integer', 'min:0']]);
+            $this->navigationMenuService->restoreRevision($id, $revisionId, $request->integer('revision'));
+        }, $this->updatedMessage());
     }
 }

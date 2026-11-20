@@ -5,14 +5,16 @@ declare(strict_types=1);
 namespace Modules\Cms\App\Repositories;
 
 use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Database\Query\Builder as QueryBuilder;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
-use Modules\Cms\App\Enums\CmsPageStatus;
 use Modules\Cms\App\Models\CmsPage;
+use Modules\Cms\App\Support\CmsPageSlug;
 
 /**
- * All tenant filtering for CMS pages lives here, so that adopting a global
- * tenant scope later is a change in one place (per CLAUDE.md's guidance on
- * centralising ad-hoc tenant filtering in the repository).
+ * Public page reads apply an explicit tenant and publication predicate
+ * alongside the model's tenant scope.
  */
 class CmsPageRepository extends CustomBaseRepository
 {
@@ -41,16 +43,23 @@ class CmsPageRepository extends CustomBaseRepository
      */
     public function getPublishedBySlug(int $tenantId, string $slug, array $with = []): ?CmsPage
     {
-        return $this->model
-            ->newQuery()
+        $alias = $this->aliases($tenantId)->where('path_key', CmsPageSlug::key($slug))->first();
+        $query = $this->model->newQuery()
             ->where('tenant_id', $tenantId)
-            ->where('status', CmsPageStatus::PUBLISHED->value)
-            ->where(function ($query) use ($slug) {
-                $query->where('slug', $slug)
-                    ->orWhereHas('translations', fn ($q) => $q->where('slug', $slug));
-            })
-            ->with($with)
-            ->first();
+            ->published()
+            ->with($with);
+
+        if ($alias !== null) {
+            return (bool) $alias->is_live ? $query->whereKey($alias->cms_page_id)->first() : null;
+        }
+
+        // Imports and starter fixtures can still create rows before reserving
+        // aliases. Resolve old records in deterministic canonical-first order.
+        $slug = CmsPageSlug::normalize($slug);
+        $canonical = (clone $query)->whereRaw('LOWER(slug) = ?', [$slug])->orderBy('id')->first();
+
+        return $canonical ?? $query->whereHas('translations', fn ($translations) => $translations->whereRaw('LOWER(slug) = ?', [$slug]))
+            ->orderBy('id')->first();
     }
 
     /**
@@ -61,43 +70,118 @@ class CmsPageRepository extends CustomBaseRepository
         return $this->model
             ->newQuery()
             ->where('tenant_id', $tenantId)
-            ->where('status', CmsPageStatus::PUBLISHED->value)
+            ->published()
             ->orderBy('sort_order')
             ->orderBy('id')
             ->with($with)
             ->get();
     }
 
-    /**
-     * Whether a canonical slug is already taken within a tenant.
-     * `$ignoreId` lets an update exclude the record being edited.
-     */
-    public function slugExistsForTenant(int $tenantId, string $slug, ?int $ignoreId = null): bool
+    public function lockPage(int $id, array $with = []): CmsPage
     {
-        return $this->model
-            ->newQuery()
-            ->where('tenant_id', $tenantId)
-            ->where('slug', $slug)
-            ->when($ignoreId !== null, fn ($q) => $q->where('id', '!=', $ignoreId))
-            ->exists();
+        return $this->applyTenantPredicate($this->model->newQuery())->with($with)->lockForUpdate()->findOrFail($id);
     }
 
-    /**
-     * Apply a lifecycle transition. `published_at` is stamped on the first
-     * publish and preserved on later transitions so the original publication
-     * date survives an archive/restore cycle.
-     */
-    public function applyStatus(int $id, CmsPageStatus $status): bool
+    public function historicalAlias(int $tenantId, string $slug): ?object
     {
-        $page = $this->model->newQuery()->findOrFail($id);
+        return $this->aliases($tenantId)->where('path_key', CmsPageSlug::key($slug))
+            ->where('is_historical', 1)->where('is_live', 0)->first();
+    }
 
-        $attributes = ['status' => $status->value];
+    public function publishedById(int $tenantId, int $id, array $with = []): ?CmsPage
+    {
+        return $this->model->newQuery()->where('tenant_id', $tenantId)->published()->with($with)->find($id);
+    }
 
-        if ($status === CmsPageStatus::PUBLISHED && $page->published_at === null) {
-            $attributes['published_at'] = now();
+    public function previewById(int $tenantId, int $id, array $with = []): ?CmsPage
+    {
+        return $this->model->newQuery()->where('tenant_id', $tenantId)->with($with)->find($id);
+    }
+
+    public function duePageIds(int $tenantId): array
+    {
+        return $this->model->newQuery()->where('tenant_id', $tenantId)
+            ->where('scheduled_at', '<=', now())->orderBy('scheduled_at')->orderBy('id')->limit(100)->pluck('id')->all();
+    }
+
+    public function reserveAliases(CmsPage $page, array $snapshot, bool $publish = false, bool $allowLegacyConflicts = false): void
+    {
+        $tenantId = (int) $page->tenant_id;
+        $pageId = (int) $page->id;
+        $owned = $this->aliases($tenantId)->where('cms_page_id', $pageId);
+        $slugs = ['slug' => [$snapshot['slug'], null]];
+
+        foreach ($snapshot['translations'] as $locale => $translation) {
+            if (! empty($translation['slug'])) {
+                $slugs[$locale.'.slug'] = [$translation['slug'], $locale];
+            }
         }
 
-        return (bool) $page->update($attributes);
+        $keys = [];
+        foreach ($slugs as $field => [$slug, $locale]) {
+            $key = CmsPageSlug::key($slug);
+            if (in_array($key, $keys, true)) {
+                continue;
+            }
+
+            $alias = (clone $owned)->where('path_key', $key);
+            if (! CmsPageSlug::valid($slug) || (! (clone $alias)->exists() && $this->legacySlugTaken($tenantId, $slug, $pageId))) {
+                if ($allowLegacyConflicts) {
+                    continue;
+                }
+                throw ValidationException::withMessages([$field => __('cms::app.cms-pages.slug-taken', ['slug' => $slug])]);
+            }
+
+            DB::table('cms_page_aliases')->insertOrIgnore([
+                'tenant_id' => $tenantId,
+                'cms_page_id' => $pageId,
+                'path_key' => $key,
+                'slug' => $slug,
+                'locale' => $locale,
+            ]);
+
+            if (! (clone $alias)->exists()) {
+                if ($allowLegacyConflicts) {
+                    continue;
+                }
+                throw ValidationException::withMessages([$field => __('cms::app.cms-pages.slug-taken', ['slug' => $slug])]);
+            }
+
+            $alias->update(['is_draft' => 1] + ($publish ? ['is_live' => 1, 'slug' => $slug, 'locale' => $locale] : []));
+            $keys[] = $key;
+        }
+
+        $removed = (clone $owned)->whereNotIn('path_key', $keys);
+        $removed->update(['is_draft' => 0]);
+        if ($publish) {
+            (clone $removed)->where('is_live', 1)->update(['is_live' => 0, 'is_historical' => 1]);
+        }
+
+        $removed->where('is_live', 0)->where('is_historical', 0)->delete();
+    }
+
+    public function slugTakenForTenant(int $tenantId, string $slug, ?int $ignoreId = null): bool
+    {
+        $owner = $this->aliases($tenantId)->where('path_key', CmsPageSlug::key($slug))->value('cms_page_id');
+
+        return $owner !== null ? (int) $owner !== $ignoreId : $this->legacySlugTaken($tenantId, $slug, $ignoreId);
+    }
+
+    private function aliases(int $tenantId): QueryBuilder
+    {
+        return DB::table('cms_page_aliases')->where('tenant_id', $tenantId);
+    }
+
+    private function legacySlugTaken(int $tenantId, string $slug, ?int $ignoreId): bool
+    {
+        $slug = CmsPageSlug::normalize($slug);
+
+        return $this->model->newQuery()->where('tenant_id', $tenantId)
+            ->when($ignoreId !== null, fn ($query) => $query->where('id', '<>', $ignoreId))
+            ->where(function ($query) use ($slug): void {
+                $query->whereRaw('LOWER(slug) = ?', [$slug])
+                    ->orWhereHas('translations', fn ($translations) => $translations->whereRaw('LOWER(slug) = ?', [$slug]));
+            })->exists();
     }
 
     public function countForExport(array $filters = []): int

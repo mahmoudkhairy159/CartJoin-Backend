@@ -8,6 +8,7 @@ use Modules\Category\App\Models\Category;
 use Modules\Category\App\Models\CategoryTranslation;
 use Modules\Cms\App\Enums\CmsPageStatus;
 use Modules\Cms\App\Enums\NavigationMenuItemLinkType;
+use Modules\Cms\App\Models\NavigationMenu;
 
 /**
  * REQ-043-003 — menu CRUD, ordered nested items, and link-target resolution
@@ -15,6 +16,13 @@ use Modules\Cms\App\Enums\NavigationMenuItemLinkType;
  */
 class NavigationMenuControllerTest extends CmsTestCase
 {
+    protected function setUp(): void
+    {
+        parent::setUp();
+        NavigationMenu::withoutActiveScope()->whereIn('tenant_id', [$this->tenantA->id, $this->tenantB->id])
+            ->where('location', 'header')->delete();
+    }
+
     private function createCategory(int $tenantId, string $slug = 'shoes'): Category
     {
         $category = Category::create([
@@ -41,6 +49,82 @@ class NavigationMenuControllerTest extends CmsTestCase
             'en' => ['name' => 'Header Menu', 'slug' => 'header-menu'],
             'ar' => ['name' => 'قائمة الرأس', 'slug' => 'qaimat-alras'],
         ], $overrides);
+    }
+
+    public function test_public_menu_tree_uses_localized_labels_real_destinations_and_visibility(): void
+    {
+        $page = $this->createPage($this->tenantA->id, 'about-us', CmsPageStatus::PUBLISHED, [
+            'en' => ['title' => 'About us', 'slug' => 'about-us'],
+            'ar' => ['title' => 'من نحن', 'slug' => 'من-نحن'],
+        ]);
+        $draft = $this->createPage($this->tenantA->id, 'not-live');
+        $this->actingAs($this->tenantAdminA, 'tenant-api')->postJson(
+            '/api/tenant/v1/cms/navigation-menus',
+            $this->validPayload(['location' => 'mobile', 'items' => [
+                ['client_id' => 'parent', 'translations' => ['en' => ['label' => 'Parent'], 'ar' => ['label' => 'القائمة']]],
+                [
+                    'parent_client_id' => 'parent',
+                    'translations' => ['en' => ['label' => 'About'], 'ar' => ['label' => 'حول']],
+                    'entity_type' => (string) NavigationMenuItemLinkType::CMS_PAGE->value,
+                    'entity_id' => $page->id,
+                ],
+                ['label' => 'Draft', 'entity_type' => NavigationMenuItemLinkType::CMS_PAGE->value, 'entity_id' => $draft->id],
+            ]]),
+        )->assertCreated();
+
+        $this->guest($this->tenantA->id)->getJson('/api/user/v1/cms/navigation-menus', ['Accept-Language' => 'ar'])
+            ->assertOk()
+            ->assertJsonPath('data.mobile.tree.0.label', 'القائمة')
+            ->assertJsonPath('data.mobile.tree.0.children.0.label', 'حول')
+            ->assertJsonPath('data.mobile.tree.0.children.0.href', '/page/'.rawurlencode('من-نحن').'?lang=ar')
+            ->assertJsonPath('data.mobile.items.2.link_target', null)
+            ->assertJsonCount(1, 'data.mobile.tree');
+    }
+
+    public function test_new_parent_cycles_and_numeric_string_foreign_targets_are_rejected(): void
+    {
+        $page = $this->createPage($this->tenantB->id, 'another-tenant');
+        $this->actingAs($this->tenantAdminA, 'tenant-api')->postJson(
+            '/api/tenant/v1/cms/navigation-menus',
+            $this->validPayload(['items' => [
+                ['label' => 'A', 'client_id' => 'a', 'parent_client_id' => 'b'],
+                ['label' => 'B', 'client_id' => 'b', 'parent_client_id' => 'a'],
+            ]]),
+        )->assertUnprocessable();
+        $this->actingAs($this->tenantAdminA, 'tenant-api')->postJson(
+            '/api/tenant/v1/cms/navigation-menus',
+            $this->validPayload(['items' => [
+                ['label' => 'Foreign target', 'entity_type' => (string) NavigationMenuItemLinkType::CMS_PAGE->value, 'entity_id' => $page->id],
+            ]]),
+        )->assertUnprocessable();
+    }
+
+    public function test_revisioned_menu_edits_keep_the_published_tree_until_explicit_publish(): void
+    {
+        $menu = $this->createMenu($this->tenantA->id, 'footer', [
+            ['label' => 'Original', 'url' => '/shop'],
+        ]);
+        $publicUrl = '/api/user/v1/cms/navigation-menus/footer';
+        $tenantUrl = "/api/tenant/v1/cms/navigation-menus/{$menu->id}";
+        $this->guest($this->tenantA->id)->getJson($publicUrl)->assertJsonPath('data.tree.0.label', 'Original');
+
+        $this->actingAs($this->tenantAdminA, 'tenant-api')->putJson($tenantUrl, [
+            'revision' => 0,
+            'items' => [['label' => 'Updated', 'url' => '/shop']],
+        ])->assertOk();
+        $this->guest($this->tenantA->id)->getJson($publicUrl)->assertJsonPath('data.tree.0.label', 'Original');
+
+        $this->actingAs($this->tenantAdminA, 'tenant-api')->postJson($tenantUrl.'/publish', ['revision' => 0])
+            ->assertConflict();
+        $this->postJson($tenantUrl.'/publish', ['revision' => $menu->fresh()->revision])->assertOk();
+        $this->guest($this->tenantA->id)->getJson($publicUrl)->assertJsonPath('data.tree.0.label', 'Updated');
+
+        $current = $menu->fresh();
+        $this->actingAs($this->tenantAdminA, 'tenant-api')
+            ->putJson($tenantUrl, ['revision' => $current->revision, 'is_active' => 0])->assertOk();
+        $this->guest($this->tenantA->id)->getJson($publicUrl)->assertNotFound();
+        $this->assertSame($current->revision, $menu->fresh()->revision);
+        $this->assertSame($current->published_revision_id, $menu->fresh()->published_revision_id);
     }
 
     // --- Tenant CRUD ---

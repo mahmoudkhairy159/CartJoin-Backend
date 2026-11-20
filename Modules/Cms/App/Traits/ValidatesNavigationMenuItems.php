@@ -8,6 +8,7 @@ use Illuminate\Contracts\Validation\Validator;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Modules\Cms\App\Enums\NavigationMenuItemLinkType;
+use Modules\Cms\App\Support\CmsContent;
 
 /**
  * Nested `items[]` validation shared by the store and update requests
@@ -21,20 +22,28 @@ trait ValidatesNavigationMenuItems
     protected function itemRules(): array
     {
         return [
-            'items' => ['sometimes', 'array'],
-            'items.*.id' => ['nullable', 'integer'],
-            'items.*.label' => ['required', 'string', 'max:255'],
-            'items.*.url' => ['nullable', 'string', 'url', 'max:255'],
+            'items' => ['sometimes', 'array', 'list', 'max:60'],
+            'items.*' => ['array:id,client_id,label,translations,url,entity_type,entity_id,parent_id,parent_client_id,sort_order,target,is_active'],
+            'items.*.id' => ['nullable', 'integer', 'min:1', 'distinct'],
+            'items.*.client_id' => ['nullable', 'string', 'regex:/^[A-Za-z0-9_-]+$/', 'max:60', 'distinct:strict'],
+            'items.*.label' => ['nullable', 'string', 'max:255'],
+            'items.*.translations' => ['sometimes', 'array:en,ar'],
+            'items.*.translations.en' => ['sometimes', 'array:label'],
+            'items.*.translations.ar' => ['sometimes', 'array:label'],
+            'items.*.translations.en.label' => ['nullable', 'string', 'max:255'],
+            'items.*.translations.ar.label' => ['nullable', 'string', 'max:255'],
+            'items.*.url' => ['nullable', 'string', 'max:255'],
             'items.*.entity_type' => [
                 'nullable',
                 'integer',
                 Rule::in(NavigationMenuItemLinkType::storableEntityTypes()),
             ],
-            'items.*.entity_id' => ['nullable', 'integer', 'required_with:items.*.entity_type'],
-            'items.*.parent_id' => ['nullable', 'integer'],
-            'items.*.sort_order' => ['nullable', 'integer', 'min:0'],
-            'items.*.target' => ['nullable', 'string', 'in:_self,_blank,_parent,_top'],
-            'items.*.is_active' => ['nullable', 'in:0,1'],
+            'items.*.entity_id' => ['nullable', 'integer', 'min:1', 'required_with:items.*.entity_type'],
+            'items.*.parent_id' => ['nullable', 'integer', 'min:1'],
+            'items.*.parent_client_id' => ['nullable', 'string', 'regex:/^[A-Za-z0-9_-]+$/', 'max:60'],
+            'items.*.sort_order' => ['nullable', 'integer', 'min:0', 'max:99999'],
+            'items.*.target' => ['sometimes', 'required', 'string', 'in:_self,_blank,_parent,_top'],
+            'items.*.is_active' => ['sometimes', 'required', 'in:0,1'],
         ];
     }
 
@@ -52,42 +61,37 @@ trait ValidatesNavigationMenuItems
         $tenantId = $this->resolvedTenantId();
         $items = $this->input('items');
 
-        if ($tenantId === null || ! is_array($items)) {
+        if ($tenantId === null || ! is_array($items) || $validator->errors()->isNotEmpty()) {
             return;
         }
 
+        $candidateIds = [];
         foreach ($items as $index => $item) {
-            if (! is_array($item)) {
-                continue;
+            if (empty($item['label']) && empty($item['translations']['en']['label']) && empty($item['translations']['ar']['label'])) {
+                $validator->errors()->add("items.{$index}.label", __('cms::app.navigation-menus.item-label-required'));
             }
 
-            $type = $item['entity_type'] ?? null;
-            $entityId = $item['entity_id'] ?? null;
-
-            if ($type === null || $entityId === null || ! is_numeric($entityId)) {
-                continue;
+            $url = $item['url'] ?? null;
+            $entityType = $item['entity_type'] ?? null;
+            if ($url !== null && ($entityType !== null || app(CmsContent::class)->url($url) === null)) {
+                $validator->errors()->add("items.{$index}.url", __('cms::app.publication.invalid-url'));
             }
-
-            $table = match ($type) {
-                NavigationMenuItemLinkType::CMS_PAGE->value => 'cms_pages',
-                NavigationMenuItemLinkType::CATEGORY->value => 'categories',
-                default => null,
-            };
-
-            if ($table === null) {
-                continue;
+            if ($entityType !== null) {
+                $candidateIds[(int) $entityType][$index] = (int) $item['entity_id'];
+            } elseif (isset($item['entity_id'])) {
+                $validator->errors()->add("items.{$index}.entity_type", __('cms::app.navigation-menus.unknown-link-target'));
             }
+        }
 
-            $exists = DB::table($table)
-                ->where('id', (int) $entityId)
+        foreach ($candidateIds as $type => $indices) {
+            $model = NavigationMenuItemLinkType::from($type)->modelClass();
+            $table = (new $model)->getTable();
+            $known = DB::table($table)
                 ->where('tenant_id', $tenantId)
-                ->exists();
-
-            if (! $exists) {
-                $validator->errors()->add(
-                    "items.{$index}.entity_id",
-                    __('cms::app.navigation-menus.unknown-link-target'),
-                );
+                ->whereIn('id', array_values($indices))
+                ->pluck('id')->map(fn ($id) => (int) $id)->all();
+            foreach (array_diff($indices, $known) as $index => $id) {
+                $validator->errors()->add("items.{$index}.entity_id", __('cms::app.navigation-menus.unknown-link-target'));
             }
         }
     }

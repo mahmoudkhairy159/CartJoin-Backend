@@ -27,16 +27,19 @@ Route::prefix('v1')->name('user-api.')->group(function () {
 
         Route::get('/pages', 'pages')->name('pages.index');
         Route::get('/pages/{slug}', 'page')
-            ->where('slug', '[A-Za-z0-9\-_]+')
+            ->where('slug', '[^/]+')
             ->name('pages.show');
+        Route::get('/pages/{slug}/redirect', 'pageRedirect')->where('slug', '[^/]+')->name('pages.redirect');
+        Route::get('/preview/{token}', 'pagePreview')->where('token', '[A-Za-z0-9_-]+')->middleware('throttle:30,1')->name('pages.preview');
 
         Route::get('/content-blocks', 'contentBlocks')->name('content-blocks.index');
         Route::get('/content-blocks/{key}', 'contentBlock')
-            ->where('key', '[a-z0-9_]+')
+            ->where('key', '[a-z0-9_-]+')
             ->name('content-blocks.show');
 
+        Route::get('/navigation-menus', 'navigationMenus')->name('navigation-menus.index');
         Route::get('/navigation-menus/{location}', 'navigationMenu')
-            ->where('location', '[a-z0-9_]+')
+            ->where('location', '[a-z0-9_-]+')
             ->name('navigation-menus.show');
 
     });

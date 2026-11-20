@@ -6,6 +6,7 @@ namespace Modules\Cms\App\Models;
 
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Str;
+use Modules\Cms\App\Support\CmsPageSlug;
 
 class CmsPageTranslation extends Model
 {
@@ -28,7 +29,7 @@ class CmsPageTranslation extends Model
         // An edit can add a locale to a page created before that locale was enabled.
         static::creating(function (self $translation): void {
             if ($translation->slug === null) {
-                $base = rtrim(substr(Str::slug($translation->title), 0, 220), '-') ?: 'page';
+                $base = CmsPageSlug::fromTitle($translation->title);
                 $translation->slug = $base.'-'.Str::lower((string) Str::ulid());
             }
         });

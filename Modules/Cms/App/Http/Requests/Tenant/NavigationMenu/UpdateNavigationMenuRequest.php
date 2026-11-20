@@ -26,12 +26,13 @@ class UpdateNavigationMenuRequest extends BaseFormRequest
                 'required',
                 'string',
                 'max:255',
-                'regex:/^[a-z0-9]+(?:_[a-z0-9]+)*$/',
+                'regex:/^[a-z0-9]+(?:[-_][a-z0-9]+)*$/',
                 Rule::unique('navigation_menus', 'location')
                     ->where('tenant_id', $this->resolvedTenantId())
                     ->ignore($this->route('id')),
             ],
-            'is_active' => ['nullable', 'in:0,1'],
+            'is_active' => ['sometimes', 'required', 'in:0,1'],
+            'revision' => ['sometimes', 'required', 'integer', 'min:0'],
         ];
 
         foreach (core()->getSupportedLanguagesKeys() as $locale) {

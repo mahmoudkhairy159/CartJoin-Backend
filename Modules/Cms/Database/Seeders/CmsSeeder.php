@@ -8,7 +8,7 @@ use Illuminate\Database\Seeder;
 use Modules\Cms\App\Enums\CmsPageStatus;
 use Modules\Cms\App\Models\CmsPage;
 use Modules\Cms\App\Models\NavigationMenu;
-use Modules\Cms\App\Models\NavigationMenuItem;
+use Modules\Cms\App\Enums\NavigationMenuItemLinkType;
 use Modules\Core\Database\Seeders\Concerns\ReportsSeederStatistics;
 use Modules\Core\Database\Seeders\Concerns\SeedsWithUtcTimestamps;
 use Modules\Tenant\App\Models\Tenant;
@@ -84,6 +84,10 @@ class CmsSeeder extends Seeder
                 $menus++;
             }
 
+            if ($menu->moderation_held_at !== null || $menu->revision > 0 || ($menu->exists && $menu->items()->exists())) {
+                continue;
+            }
+
             $menu->is_active = 1;
             $menu->translateOrNew('en')->name = 'Main Header';
             $menu->translateOrNew('en')->slug = 'main-header';
@@ -92,28 +96,29 @@ class CmsSeeder extends Seeder
             $menu->save();
 
             $items = [
-                ['label' => 'Home / الرئيسية', 'url' => '/', 'sort' => 1],
-                ['label' => 'About / من نحن', 'url' => '/pages/about-us', 'sort' => 2],
-                ['label' => 'Privacy / الخصوصية', 'url' => '/pages/privacy-policy', 'sort' => 3],
-                ['label' => 'Terms / الشروط', 'url' => '/pages/terms-of-service', 'sort' => 4],
+                ['en' => 'Home', 'ar' => 'الرئيسية', 'url' => '/'],
+                ['en' => 'About', 'ar' => 'من نحن', 'slug' => 'about-us'],
+                ['en' => 'Privacy', 'ar' => 'الخصوصية', 'slug' => 'privacy-policy'],
+                ['en' => 'Terms', 'ar' => 'الشروط', 'slug' => 'terms-of-service'],
             ];
+            $pageIds = CmsPage::withoutGlobalScopes()->where('tenant_id', $tenant->id)
+                ->whereIn('slug', array_column($items, 'slug'))->pluck('id', 'slug');
 
-            foreach ($items as $itemDef) {
-                NavigationMenuItem::query()->firstOrCreate(
-                    [
-                        'navigation_menu_id' => $menu->id,
-                        'url' => $itemDef['url'],
-                    ],
-                    [
-                        'parent_id' => null,
-                        'label' => $itemDef['label'],
-                        'entity_type' => null,
-                        'entity_id' => null,
-                        'sort_order' => $itemDef['sort'],
-                        'target' => '_self',
-                        'is_active' => 1,
-                    ]
-                );
+            foreach ($items as $position => $itemDef) {
+                $pageId = isset($itemDef['slug']) ? $pageIds->get($itemDef['slug']) : null;
+                if (isset($itemDef['slug']) && $pageId === null) {
+                    continue;
+                }
+                $item = $menu->items()->create([
+                    'label' => $itemDef['en'],
+                    'url' => $itemDef['url'] ?? null,
+                    'entity_type' => $pageId !== null ? NavigationMenuItemLinkType::CMS_PAGE->value : null,
+                    'entity_id' => $pageId,
+                    'sort_order' => $position,
+                ]);
+                foreach (['en', 'ar'] as $locale) {
+                    $item->translations()->create(['locale' => $locale, 'label' => $itemDef[$locale]]);
+                }
             }
         }
 
