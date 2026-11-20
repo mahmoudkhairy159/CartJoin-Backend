@@ -99,7 +99,7 @@ final class WalletSchemaTest extends TestCase
         $this->assertTrue(Schema::hasTable('wallet_exports'));
 
         $this->assertSame(6, count(WalletAdjustmentStatus::cases()));
-        $this->assertSame(10, count(WalletReconciliationCaseType::cases()));
+        $this->assertSame(range(1, 12), WalletReconciliationCaseType::getValues());
         $this->assertSame(3, count(WalletAuditOutcome::cases()));
         $this->assertSame(5, count(WalletExportStatus::cases()));
     }
