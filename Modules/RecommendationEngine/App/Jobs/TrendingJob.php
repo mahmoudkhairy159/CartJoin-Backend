@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Modules\RecommendationEngine\App\Jobs;
 
-use Modules\Order\App\Enums\OrderStatusCode;
 use App\Jobs\Concerns\TenantAwareJob;
 use Carbon\Carbon;
 use Illuminate\Bus\Queueable;
@@ -14,7 +13,8 @@ use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Queue\SerializesModels;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
-use Modules\Order\App\Enums\OrderStatus;
+use Modules\Core\App\Services\ReferenceDataCache;
+use Modules\Order\App\Enums\OrderStatusCode;
 use Modules\RecommendationEngine\App\Enums\RecommendationRail;
 
 /**
@@ -103,6 +103,7 @@ final class TrendingJob implements ShouldQueue
             if ($rows->isNotEmpty()) {
                 DB::table('recommendation_rankings')->insert($rows->all());
             }
+            app(ReferenceDataCache::class)->invalidate('recommendations', $tenantId);
         });
     }
 }

@@ -88,9 +88,9 @@ class CategoryService extends BaseService implements CategoryServiceInterface
         return $this->categoryRepository->findOneByIdForTenant($id, $tenantId, $with, $selected, $withCount);
     }
 
-    public function getTree(int $tenantId, bool $activeOnly = true)
+    public function getTree(int $tenantId, bool $activeOnly = true, ?int $parentId = null, int $perPage = 20)
     {
-        return $this->categoryRepository->getTree($tenantId, $activeOnly);
+        return $this->categoryRepository->getTree($tenantId, $activeOnly, $parentId, $perPage);
     }
 
     public function listForDropdown(array $filters = [], ?int $perPage = null)

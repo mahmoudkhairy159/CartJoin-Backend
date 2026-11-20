@@ -260,6 +260,7 @@ class VendorAdminRoleSeeder extends Seeder
      */
     private function syncTranslations(VendorRole $role, array $en, array $ar): void
     {
+        $role->loadMissing('translations');
         $role->translateOrNew('en')->name = $en['name'];
         $role->translateOrNew('en')->description = $en['description'];
         $role->translateOrNew('ar')->name = $ar['name'];

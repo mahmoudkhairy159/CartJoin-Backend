@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace Modules\Vendor\App\Contracts;
 
+use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Modules\BaseModule\App\Contracts\BaseServiceInterface;
+use Modules\Vendor\App\Models\TenantVendor;
 
 interface TenantVendorServiceInterface extends BaseServiceInterface
 {
@@ -51,5 +53,7 @@ interface TenantVendorServiceInterface extends BaseServiceInterface
      * (vendor-portal tenant-workspace discovery — never leaks pending/
      * suspended/rejected rows).
      */
-    public function listApprovedByVendorId(int $vendorId, array $with = []);
+    public function listApprovedByVendorId(int $vendorId, int $perPage): LengthAwarePaginator;
+
+    public function findApprovedWorkspace(int $vendorId, int $tenantId): ?TenantVendor;
 }

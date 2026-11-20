@@ -4,13 +4,12 @@ declare(strict_types=1);
 
 namespace Modules\Settings\App\Services;
 
-use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Modules\Core\App\Services\ReferenceDataCache;
 use Modules\Settings\App\Contracts\PlatformSettingServiceInterface;
 use Modules\Settings\App\Contracts\TenantSettingServiceInterface;
 use Modules\Settings\App\Repositories\TenantSettingRepository;
 use Modules\Settings\App\Support\SettingsAuditLogger;
-use Modules\Settings\App\Support\SettingsCacheKeys;
 use Modules\Settings\App\Support\SettingsRegistry;
 use Modules\Tenant\App\Contracts\CommercePolicyInterface;
 use Modules\Tenant\App\Models\TenantSetting;
@@ -29,6 +28,7 @@ class TenantSettingService implements TenantSettingServiceInterface
         protected TenantSettingRepository $tenantSettingRepository,
         protected PlatformSettingServiceInterface $platformSettingService,
         protected SettingsAuditLogger $auditLogger,
+        protected ReferenceDataCache $cache,
     ) {}
 
     public function walletSpendLimitPercent(int $tenantId, bool $lock = false): int
@@ -38,17 +38,12 @@ class TenantSettingService implements TenantSettingServiceInterface
 
     public function findByTenantId(int $tenantId): ?TenantSetting
     {
-        $cached = Cache::remember(
-            SettingsCacheKeys::tenant($tenantId),
-            SettingsCacheKeys::TTL_SECONDS,
-            fn (): ?array => $this->tenantSettingRepository->findByTenantId($tenantId)?->toArray(),
+        $cached = $this->cache->remember(
+            'tenant-settings', $tenantId, 'all',
+            fn (): ?array => $this->tenantSettingRepository->findByTenantId($tenantId)?->getAttributes(),
         );
 
         if ($cached === null) {
-            // Don't leave a null sentinel behind — an absent row is usually
-            // transient (the tenant is about to be provisioned/backfilled).
-            Cache::forget(SettingsCacheKeys::tenant($tenantId));
-
             return null;
         }
 
@@ -91,8 +86,6 @@ class TenantSettingService implements TenantSettingServiceInterface
             $this->tenantSettingRepository->updateForTenant($tenantId, $normalized);
         });
 
-        Cache::forget(SettingsCacheKeys::tenant($tenantId));
-
         $this->auditLogger->logWrite('tenant', $tenantId, $diff);
 
         return $diff;
@@ -106,14 +99,11 @@ class TenantSettingService implements TenantSettingServiceInterface
             return $existing;
         }
 
-        $setting = $this->tenantSettingRepository->createForTenant(
+        return $this->tenantSettingRepository->createForTenant(
             $tenantId,
             $this->platformSettingService->tenantDefaults()
         );
 
-        Cache::forget(SettingsCacheKeys::tenant($tenantId));
-
-        return $setting;
     }
 
     public function backfillMissing(): int

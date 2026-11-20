@@ -48,6 +48,7 @@ return new class extends Migration
             $table->index('order_id');
             $table->index(['tenant_id', 'variant_id']);
             $table->index(['tenant_id', 'vendor_id'], 'order_items_tenant_vendor_idx');
+            $table->index(['product_id', 'order_id'], 'order_items_product_order_idx');
         });
     }
 

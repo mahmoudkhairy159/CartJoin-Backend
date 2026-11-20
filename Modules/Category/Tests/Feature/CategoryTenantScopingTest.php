@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Modules\Category\Tests\Feature;
 
-use Modules\Vendor\App\Enums\TenantVendorStatus;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Modules\Admin\App\Models\Admin;
 use Modules\Admin\App\Models\Role;
@@ -14,6 +13,7 @@ use Modules\Tenant\App\Models\Tenant;
 use Modules\TenantAdmin\App\Models\TenantAdmin;
 use Modules\TenantAdmin\App\Models\TenantRole;
 use Modules\User\App\Models\User;
+use Modules\Vendor\App\Enums\TenantVendorStatus;
 use Modules\Vendor\App\Models\Vendor;
 use Modules\Vendor\App\Models\VendorTranslation;
 use Modules\VendorAdmin\App\Models\VendorAdmin;
@@ -241,6 +241,7 @@ class CategoryTenantScopingTest extends TestCase
     public function test_user_show_returns_own_active_category(): void
     {
         $this->actingAs($this->userA, 'user-api')
+            ->withHeader('X-Tenant-ID', (string) $this->categoryA->tenant_id)
             ->getJson("/api/user/v1/category/categories/{$this->categoryA->id}")
             ->assertOk()
             ->assertJsonPath('data.id', $this->categoryA->id);
@@ -249,6 +250,7 @@ class CategoryTenantScopingTest extends TestCase
     public function test_user_show_returns_404_for_cross_tenant_category(): void
     {
         $this->actingAs($this->userA, 'user-api')
+            ->withHeader('X-Tenant-ID', (string) $this->categoryA->tenant_id)
             ->getJson("/api/user/v1/category/categories/{$this->categoryB->id}")
             ->assertNotFound();
     }
@@ -258,6 +260,7 @@ class CategoryTenantScopingTest extends TestCase
         $this->categoryA->update(['is_active' => 0]);
 
         $this->actingAs($this->userA, 'user-api')
+            ->withHeader('X-Tenant-ID', (string) $this->categoryA->tenant_id)
             ->getJson("/api/user/v1/category/categories/{$this->categoryA->id}")
             ->assertNotFound();
     }

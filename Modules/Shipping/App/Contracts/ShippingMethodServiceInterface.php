@@ -11,7 +11,7 @@ use Modules\Shipping\App\Models\ShippingMethod;
 
 interface ShippingMethodServiceInterface extends BaseServiceInterface
 {
-    public function listForTenant(int $tenantId, array $filters = []): LengthAwarePaginator;
+    public function listForTenant(int $tenantId, array $filters = [], int $perPage = 15, ?string $sortBy = null, string $sortDirection = 'desc'): LengthAwarePaginator;
 
     /**
      * All methods belonging to a zone owned by the tenant.

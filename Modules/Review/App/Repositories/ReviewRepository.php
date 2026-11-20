@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Review\App\Repositories;
 
+use App\Support\ApiPagination;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
@@ -102,9 +103,10 @@ class ReviewRepository extends CustomBaseRepository
         return Review::where('tenant_id', $tenantId)
             ->where('product_id', $productId)
             ->where('status', ReviewStatus::APPROVED)
+            ->with(['images:id,review_id,path,sort_order,created_at,image_variants'])
             ->filter($filters)
             ->latest()
-            ->paginate($perPage);
+            ->paginate(ApiPagination::limit($perPage));
     }
 
     public function listForUser(int $userId, int $tenantId, array $filters = [], int $perPage = 15): LengthAwarePaginator
@@ -113,7 +115,7 @@ class ReviewRepository extends CustomBaseRepository
             ->where('user_id', $userId)
             ->filter($filters)
             ->latest()
-            ->paginate($perPage);
+            ->paginate(ApiPagination::limit($perPage));
     }
 
     public function findForUser(int $userId, int $tenantId, int $reviewId): ?Review
@@ -130,7 +132,7 @@ class ReviewRepository extends CustomBaseRepository
             ->with(['product.translations', 'user:id,name'])
             ->filter($filters)
             ->latest()
-            ->paginate($perPage);
+            ->paginate(ApiPagination::limit($perPage));
     }
 
     public function findForTenant(int $tenantId, int $reviewId): ?Review
@@ -168,16 +170,16 @@ class ReviewRepository extends CustomBaseRepository
             // reply", which needs `responses` loaded; `product` gives the row
             // a name instead of a bare product_id. Both are eager — one extra
             // query each for the page, never one per row.
-            ->with(['responses', 'product'])
+            ->with(['responses', 'product:id,sku,slug', 'product.translations:product_id,locale,name,slug'])
             ->filter($filters)
             ->latest()
-            ->paginate($perPage);
+            ->paginate(ApiPagination::limit($perPage));
     }
 
     public function findForVendor(int $vendorId, int $tenantId, int $reviewId): ?Review
     {
         return $this->whereOwnedByVendor($vendorId, $tenantId)
-            ->with(['responses', 'product'])
+            ->with(['responses', 'product:id,sku,slug', 'product.translations:product_id,locale,name,slug'])
             ->where('id', $reviewId)
             ->first();
     }
@@ -193,7 +195,7 @@ class ReviewRepository extends CustomBaseRepository
         return Review::filter($filters)
             ->with(['product.translations', 'user:id,name'])
             ->latest()
-            ->paginate($perPage);
+            ->paginate(ApiPagination::limit($perPage));
     }
 
     public function findGlobal(int $reviewId): ?Review

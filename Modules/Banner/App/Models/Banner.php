@@ -18,6 +18,7 @@ use Illuminate\Database\Eloquent\Relations\MorphTo;
 use Modules\Banner\App\Enums\BannerDestinationType;
 use Modules\Banner\App\Enums\BannerPlacement;
 use Modules\Banner\App\Filters\BannerFilter;
+use Modules\Core\App\Services\ResponsiveImageService;
 use Modules\Tenant\App\Models\Tenant;
 
 class Banner extends Model implements TranslatableContract
@@ -74,6 +75,7 @@ class Banner extends Model implements TranslatableContract
         'destination_id' => 'integer',
         'is_published' => 'boolean',
         'published_snapshot' => 'array',
+        'image_sources' => 'array',
         'sort_order' => 'integer',
         'placement' => BannerPlacement::class,
         'starts_at' => 'datetime',
@@ -106,7 +108,11 @@ class Banner extends Model implements TranslatableContract
         $translations = $snapshot['translations'];
         unset($snapshot['translations']);
         $version = $this->newInstance();
-        $version->setRawAttributes(['id' => $this->id, 'tenant_id' => $this->tenant_id] + $snapshot, true);
+        $version->setRawAttributes([
+            'id' => $this->id,
+            'tenant_id' => $this->tenant_id,
+            'image_sources' => $this->getAttributes()['image_sources'] ?? null,
+        ] + $snapshot, true);
         $version->setRelation('translations', $this->newCollection(array_map(
             fn (string $locale, array $fields): BannerTranslation => new BannerTranslation(['locale' => $locale] + $fields),
             array_keys($translations),
@@ -156,6 +162,19 @@ class Banner extends Model implements TranslatableContract
     protected function getMobileImageUrlAttribute()
     {
         return $this->mobile_image ? $this->getFileUrl($this->mobile_image) : null;
+    }
+
+    public function responsiveSources(?string $path): array
+    {
+        return ResponsiveImageService::urls($this->image_sources[$path] ?? [], $this->getFileUrl(...));
+    }
+
+    public function retainedImagePaths(): array
+    {
+        $snapshot = $this->published_snapshot ?? [];
+        $paths = [$this->image, $this->mobile_image, $snapshot['image'] ?? null, $snapshot['mobile_image'] ?? null];
+
+        return array_filter($paths, fn ($path) => is_string($path) && str_starts_with($path, self::FILES_DIRECTORY.'/'));
     }
 
     public function tenant(): BelongsTo

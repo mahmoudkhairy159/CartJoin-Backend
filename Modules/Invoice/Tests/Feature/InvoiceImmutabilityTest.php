@@ -42,7 +42,7 @@ class InvoiceImmutabilityTest extends TestCase
         $order = $this->createPaidOrder('50.00');
         $this->createOrderItems($order, [['line_total' => '50.00']]);
 
-        $invoice = $this->invoices->issueForOrders([$order->fresh()], (int) $order->user_id, 'idem-immut-001');
+        $invoice = $this->invoices->finalize($this->invoices->issueForOrders([$order->fresh()], (int) $order->user_id, 'idem-immut-001'));
         $this->assertSame(InvoiceStatus::ISSUED, $invoice->status);
 
         // Simulate what MarkInvoicePaidOnPaymentSucceeded would do on
@@ -59,7 +59,7 @@ class InvoiceImmutabilityTest extends TestCase
     {
         $order = $this->createPaidOrder('50.00');
         $this->createOrderItems($order, [['line_total' => '50.00']]);
-        $invoice = $this->invoices->issueForOrders([$order->fresh()], (int) $order->user_id, 'idem-immut-002');
+        $invoice = $this->invoices->finalize($this->invoices->issueForOrders([$order->fresh()], (int) $order->user_id, 'idem-immut-002'));
 
         $this->assertSame(InvoiceStatus::ISSUED, $invoice->status);
         $originalNumber = $invoice->invoice_number;
@@ -75,7 +75,7 @@ class InvoiceImmutabilityTest extends TestCase
     {
         $order = $this->createPaidOrder('50.00');
         $this->createOrderItems($order, [['line_total' => '50.00']]);
-        $invoice = $this->invoices->issueForOrders([$order->fresh()], (int) $order->user_id, 'idem-immut-003');
+        $invoice = $this->invoices->finalize($this->invoices->issueForOrders([$order->fresh()], (int) $order->user_id, 'idem-immut-003'));
 
         $originalGrandTotal = (string) $invoice->grand_total;
         $order->forceFill(['status' => OrderStatus::CANCELLED])->save();

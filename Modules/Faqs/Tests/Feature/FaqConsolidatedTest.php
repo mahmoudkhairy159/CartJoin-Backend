@@ -140,6 +140,7 @@ class FaqConsolidatedTest extends TestCase
         $otherTenantFaq = $this->createFaq($this->tenantB->id, 'Other Q', 'Other A', true);
 
         $response = $this->actingAs($this->userA, 'user-api')
+            ->withHeader('X-Tenant-ID', (string) $this->tenantA->id)
             ->getJson('/api/user/v1/faqs');
 
         $response->assertOk();
@@ -156,10 +157,30 @@ class FaqConsolidatedTest extends TestCase
         $faq = $this->createFaq($this->tenantA->id, 'Show Q', 'Show A', true);
 
         $response = $this->actingAs($this->userA, 'user-api')
+            ->withHeader('X-Tenant-ID', (string) $this->tenantA->id)
             ->getJson('/api/user/v1/faqs/'.$faq->id);
 
         $response->assertOk();
         $response->assertJsonPath('data.id', $faq->id);
+    }
+
+    public function test_user_category_filter_paginates_only_matching_faqs(): void
+    {
+        $category = FaqCategory::create(['tenant_id' => $this->tenantA->id, 'is_active' => 1, 'sort_order' => 0]);
+        $first = $this->createFaq($this->tenantA->id, 'First matching question', 'Answer', sortOrder: 1);
+        $second = $this->createFaq($this->tenantA->id, 'Second matching question', 'Answer', sortOrder: 2);
+        foreach ([$first, $second] as $faq) {
+            $faq->update(['faq_category_id' => $category->id]);
+        }
+        $this->createFaq($this->tenantA->id, 'Other question', 'Answer');
+
+        $this->withHeader('X-Tenant-ID', (string) $this->tenantA->id)
+            ->getJson('/api/user/v1/faqs?category_id='.$category->id.'&per_page=1&page=2')
+            ->assertOk()
+            ->assertJsonPath('data.data.0.id', $second->id)
+            ->assertJsonPath('data.pagination.mode', 'offset')
+            ->assertJsonPath('data.pagination.total', 2)
+            ->assertJsonPath('data.pagination.current_page', 2);
     }
 
     public function test_user_show_returns_404_for_inactive_faq(): void
@@ -167,6 +188,7 @@ class FaqConsolidatedTest extends TestCase
         $faq = $this->createFaq($this->tenantA->id, 'Inactive Show Q', 'Inactive Show A', false);
 
         $this->actingAs($this->userA, 'user-api')
+            ->withHeader('X-Tenant-ID', (string) $this->tenantA->id)
             ->getJson('/api/user/v1/faqs/'.$faq->id)
             ->assertNotFound();
     }
@@ -176,6 +198,7 @@ class FaqConsolidatedTest extends TestCase
         $faq = $this->createFaq($this->tenantB->id, 'Other Tenant Q', 'Other Tenant A', true);
 
         $this->actingAs($this->userA, 'user-api')
+            ->withHeader('X-Tenant-ID', (string) $this->tenantA->id)
             ->getJson('/api/user/v1/faqs/'.$faq->id)
             ->assertNotFound();
     }
@@ -183,6 +206,7 @@ class FaqConsolidatedTest extends TestCase
     public function test_user_show_returns_404_for_missing_faq(): void
     {
         $this->actingAs($this->userA, 'user-api')
+            ->withHeader('X-Tenant-ID', (string) $this->tenantA->id)
             ->getJson('/api/user/v1/faqs/999999')
             ->assertNotFound();
     }
@@ -216,6 +240,7 @@ class FaqConsolidatedTest extends TestCase
         ]);
 
         $response = $this->actingAs($this->userA, 'user-api')
+            ->withHeader('X-Tenant-ID', (string) $this->tenantA->id)
             ->getJson('/api/user/v1/faq-categories');
 
         $response->assertOk();
@@ -270,9 +295,25 @@ class FaqConsolidatedTest extends TestCase
 
         $response = $this->actingAs($vendorAdmin, 'vendor-api')
             ->withHeader('X-Tenant-ID', (string) $this->tenantA->id)
-            ->getJson('/api/vendor/v1/faq-categories');
+            ->getJson('/api/vendor/v1/faq-categories?search=vendor-cat-a');
 
         $response->assertOk();
         $response->assertJsonPath('data.data.0.id', $catA->id);
+
+        $first = $this->createFaq($this->tenantA->id, 'Vendor delivery first', 'Answer', sortOrder: 1);
+        $second = $this->createFaq($this->tenantA->id, 'Vendor delivery second', 'Answer', sortOrder: 2);
+        $this->createFaq($this->tenantA->id, 'Vendor delivery uncategorized', 'Answer');
+        $nonMatching = $this->createFaq($this->tenantA->id, 'Other question', 'Answer');
+        foreach ([$first, $second, $nonMatching] as $faq) {
+            $faq->update(['faq_category_id' => $catA->id]);
+        }
+        $this->createFaq($this->tenantB->id, 'Vendor delivery other tenant', 'Answer');
+
+        $this->withHeader('X-Tenant-ID', (string) $this->tenantA->id)
+            ->getJson('/api/vendor/v1/faqs?search=delivery&per_page=1&page=2&faqCategoryId='.$catA->id)
+            ->assertOk()
+            ->assertJsonPath('data.data.0.id', $second->id)
+            ->assertJsonPath('data.pagination.total', 2)
+            ->assertJsonPath('data.pagination.current_page', 2);
     }
 }

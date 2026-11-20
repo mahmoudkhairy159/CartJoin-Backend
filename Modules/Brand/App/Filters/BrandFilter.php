@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Modules\Brand\App\Filters;
 
 use EloquentFilter\ModelFilter;
+use Illuminate\Support\Facades\DB;
 
 class BrandFilter extends ModelFilter
 {
@@ -24,6 +25,22 @@ class BrandFilter extends ModelFilter
     public function tenantId($id): static
     {
         return $this->where('tenant_id', $id);
+    }
+
+    public function nameInitial(string $initial): static
+    {
+        $locale = app()->getLocale();
+        $fallback = config('translatable.fallback_locale') ?: config('app.fallback_locale');
+        $displayName = DB::table('brand_translations')
+            ->select('name')
+            ->whereColumn('brand_id', 'brands.id')
+            ->whereIn('locale', [$locale, $fallback])
+            ->whereNotNull('name')
+            ->where('name', '<>', '')
+            ->orderByRaw('case when locale = ? then 0 else 1 end', [$locale])
+            ->limit(1);
+
+        return $this->where($displayName, 'like', $initial.'%');
     }
 
     public function websiteUrl($url): static

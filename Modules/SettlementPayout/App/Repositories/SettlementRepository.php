@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\SettlementPayout\App\Repositories;
 
+use App\Support\ApiPagination;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
@@ -186,7 +187,7 @@ class SettlementRepository extends CustomBaseRepository implements SettlementRep
             ->filter($filters)
             ->with($with)
             ->orderByDesc('period_end')
-            ->paginate($perPage);
+            ->paginate(ApiPagination::limit($perPage));
     }
 
     public function listScopedForVendor(int $tenantId, int $vendorId, array $filters = [], int $perPage = 15, array $with = [])
@@ -196,7 +197,7 @@ class SettlementRepository extends CustomBaseRepository implements SettlementRep
             ->filter($filters)
             ->with($with)
             ->orderByDesc('period_end')
-            ->paginate($perPage);
+            ->paginate(ApiPagination::limit($perPage));
     }
 
     /**
@@ -207,6 +208,6 @@ class SettlementRepository extends CustomBaseRepository implements SettlementRep
         return Settlement::filter($filters)
             ->with($with)
             ->orderByDesc('period_end')
-            ->paginate($perPage);
+            ->paginate(ApiPagination::limit($perPage));
     }
 }

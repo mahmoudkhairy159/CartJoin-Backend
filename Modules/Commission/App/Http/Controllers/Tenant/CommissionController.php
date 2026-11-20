@@ -6,6 +6,7 @@ namespace Modules\Commission\App\Http\Controllers\Tenant;
 
 use App\Contracts\Tenancy\TenantContextInterface;
 use App\Exceptions\Tenancy\TenantContextMissing;
+use App\Support\ApiPagination;
 use App\Traits\ApiResponseTrait;
 use Illuminate\Database\Eloquent\Builder as EloquentBuilder;
 use Illuminate\Http\JsonResponse;
@@ -81,7 +82,7 @@ class CommissionController extends Controller
             ->with(['vendor.translations', 'order:id,order_number', 'orderItem:id,product_id,product_name,variant_name,sku'])
             ->filter($request->query())
             ->orderByDesc('created_at');
-        $paginator = $query->paginate((int) $request->get('per_page', 15));
+        $paginator = $query->paginate(ApiPagination::limit((int) $request->get('per_page', 15)));
 
         return $this->successResponse(
             new OrderItemCommissionCollection($paginator),

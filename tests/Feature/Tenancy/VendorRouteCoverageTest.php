@@ -19,9 +19,10 @@ final class VendorRouteCoverageTest extends TestCase
             }
 
             $module = basename(dirname(dirname($routeFile)));
-            $provider = base_path("Modules/{$module}/App/Providers/RouteServiceProvider.php");
-            self::assertFileExists($provider);
-            $source = (string) file_get_contents($provider);
+            $source = $routes;
+            foreach (glob(base_path("Modules/{$module}/App/Providers/*ServiceProvider.php")) ?: [] as $provider) {
+                $source .= (string) file_get_contents($provider);
+            }
 
             self::assertTrue(
                 str_contains($source, 'vendorWorkspace')

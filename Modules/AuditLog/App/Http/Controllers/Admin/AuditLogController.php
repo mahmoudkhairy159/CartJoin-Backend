@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Modules\AuditLog\App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Support\ApiPagination;
 use App\Traits\ApiResponseTrait;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -30,7 +31,7 @@ final class AuditLogController extends Controller
     {
         $page = $this->service->listForAdmin($request->except(['tenant_id']));
 
-        return $this->successResponse(new AuditLogCollection($page->paginate((int) $request->integer('per_page', 15))));
+        return $this->successResponse(new AuditLogCollection($page->paginate(ApiPagination::limit((int) $request->integer('per_page', 15)))));
     }
 
     public function show(string $id): JsonResponse

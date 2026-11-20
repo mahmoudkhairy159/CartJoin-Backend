@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Payment\App\Services;
 
+use App\Traits\UploadFileTrait;
 use Illuminate\Contracts\Container\BindingResolutionException;
 use Illuminate\Contracts\Container\Container;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
@@ -14,10 +15,10 @@ use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
-use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
 use Modules\BaseModule\App\Services\BaseService;
+use Modules\Core\App\Services\ResponsiveImageService;
 use Modules\Currency\App\Models\Currency;
 use Modules\FlashSale\App\Contracts\FlashSaleAllocationInterface;
 use Modules\GiftCard\App\Contracts\GiftCardPurchaseInterface;
@@ -71,6 +72,8 @@ use Modules\Wallet\App\Contracts\WalletCheckoutInterface;
 
 class PaymentService extends BaseService implements PaymentInitiatorInterface, PaymentServiceInterface
 {
+    use UploadFileTrait;
+
     private const VERIFIED_OBSERVATION = '_cartjoin_verified_observation';
 
     public function __construct(
@@ -786,6 +789,9 @@ class PaymentService extends BaseService implements PaymentInitiatorInterface, P
         $disk = config('payment.proof_disk');
         $previousPath = null;
         $path = $file->store('payment-proofs', $disk);
+        if (! is_string($path)) {
+            throw new \RuntimeException('Could not store the payment proof.');
+        }
 
         try {
             $previousPath = DB::transaction(function () use ($payment, $paymentId, $path): ?string {
@@ -808,7 +814,7 @@ class PaymentService extends BaseService implements PaymentInitiatorInterface, P
             // The DB write failed after the object landed on disk — remove
             // the now-unreferenced upload rather than leaving it orphaned
             // (BUG-014).
-            Storage::disk($disk)->delete($path);
+            $this->deleteFile($path, $disk);
 
             throw $e;
         }
@@ -816,7 +822,11 @@ class PaymentService extends BaseService implements PaymentInitiatorInterface, P
         // A re-upload replaces the previous evidence; the old object is no
         // longer referenced by any Payment row, so it must not linger.
         if ($previousPath && $previousPath !== $path) {
-            Storage::disk($disk)->delete($previousPath);
+            $this->deleteFile($previousPath, $disk);
+        }
+
+        if (ResponsiveImageService::supportsMime($file->getMimeType())) {
+            ResponsiveImageService::queue($disk, $path, true);
         }
 
         return $payment->fresh();
@@ -979,7 +989,7 @@ class PaymentService extends BaseService implements PaymentInitiatorInterface, P
             $previousPath = $payment->getRawOriginal('proof_path');
             if ($previousPath) {
                 $disk = config('payment.proof_disk');
-                DB::afterCommit(fn () => Storage::disk($disk)->delete($previousPath));
+                DB::afterCommit(fn () => $this->deleteFile($previousPath, $disk));
             }
 
             DB::afterCommit(fn () => ManualCaptureRejected::dispatch($rejected, $reason));

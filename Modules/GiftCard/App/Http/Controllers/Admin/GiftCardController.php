@@ -5,11 +5,12 @@ declare(strict_types=1);
 namespace Modules\GiftCard\App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Support\ApiPagination;
 use App\Traits\ApiResponseTrait;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Modules\GiftCard\App\Contracts\GiftCardServiceInterface;
 use Modules\GiftCard\App\Contracts\GiftCardOperationsInterface;
+use Modules\GiftCard\App\Contracts\GiftCardServiceInterface;
 
 final class GiftCardController extends Controller
 {
@@ -17,9 +18,14 @@ final class GiftCardController extends Controller
 
     public function __construct(private GiftCardServiceInterface $service, private GiftCardOperationsInterface $operations) {}
 
-    public function overview(): JsonResponse
+    public function overview(Request $request): JsonResponse
     {
-        return $this->successResponse($this->service->platformOverview());
+        $validated = $request->validate(['tenantId' => ['nullable', 'integer', 'exists:tenants,id']]);
+
+        return $this->successResponse($this->service->platformOverview(
+            isset($validated['tenantId']) ? (int) $validated['tenantId'] : null,
+            ApiPagination::limit($request->query('per_page')),
+        ));
     }
 
     public function reconciliation(Request $request): JsonResponse

@@ -7,6 +7,7 @@ namespace Modules\Tenant\Tests\Feature;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Modules\Admin\App\Models\Admin;
 use Modules\Admin\App\Models\Role;
+use Modules\Core\App\Enums\WeekDay;
 use Modules\Tenant\App\Models\Tenant;
 use Modules\TenantAdmin\App\Models\TenantAdmin;
 use Modules\TenantAdmin\App\Models\TenantRole;
@@ -135,6 +136,18 @@ class TenantControllerTest extends TestCase
     /**
      * 404 — operating on a nonexistent tenant ID returns the not-found envelope.
      */
+    public function test_admin_dropdown_resolves_a_saved_tenant_independently_of_the_first_page(): void
+    {
+        $this->createTenant('Other Tenant', '+2010000101', 'first-dropdown@example.test');
+        $selected = $this->createTenant('Selected Tenant', '+2010000102', 'selected-dropdown@example.test');
+
+        $this->actingAs($this->superAdmin, 'admin-api')
+            ->getJson('/api/admin/v1/tenants/list-dropdown?per_page=1&id='.$selected->id)
+            ->assertOk()
+            ->assertJsonPath('data.pagination.total', 1)
+            ->assertJsonPath('data.data.0.id', $selected->id);
+    }
+
     public function test_admin_show_on_missing_id_returns_404(): void
     {
         $response = $this->actingAs($this->superAdmin, 'admin-api')
@@ -182,6 +195,10 @@ class TenantControllerTest extends TestCase
     public function test_tenant_me_show_returns_own_profile(): void
     {
         $tenant = $this->createTenant('Own Tenant', '+2010000004', 'own@example.test');
+        foreach ([WeekDay::Monday, WeekDay::Tuesday] as $weekday) {
+            $tenant->workingDays()->create(['day' => $weekday, 'is_open' => 1])
+                ->slots()->create(['start_time' => '09:00:00', 'end_time' => '17:00:00']);
+        }
         $admin = $this->tenantAdminFor($tenant);
 
         $response = $this->actingAs($admin, 'tenant-api')->getJson('/api/tenant/v1/me');
@@ -189,6 +206,9 @@ class TenantControllerTest extends TestCase
         $response->assertOk();
         $response->assertJsonPath('success', true);
         $response->assertJsonPath('data.id', $tenant->id);
+        $response->assertJsonCount(2, 'data.working_days');
+        $response->assertJsonCount(1, 'data.working_days.0.slots');
+        $response->assertJsonCount(1, 'data.working_days.1.slots');
     }
 
     /**

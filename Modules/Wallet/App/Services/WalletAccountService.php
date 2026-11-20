@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Wallet\App\Services;
 
+use App\Support\ApiPagination;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -40,9 +41,11 @@ final class WalletAccountService implements WalletAccountServiceInterface
             ], static fn ($value) => $value !== null && $value !== ''))
             ->when($filters['currency_id'] ?? null, fn ($q, $c) => $q->where('currency_id', (int) $c))
             ->with('currency')
-            ->latest('last_activity_at');
+            ->orderByRaw('CASE WHEN status = ? THEN 0 ELSE 1 END', [WalletAccountStatus::ACTIVE->value])
+            ->latest('last_activity_at')
+            ->orderBy('id');
 
-        $paginator = $query->paginate($perPage, ['*'], 'page', $page);
+        $paginator = $query->paginate(ApiPagination::limit($perPage), ['*'], 'page', $page);
 
         return [
             'items' => $paginator->getCollection()->map(fn (WalletAccount $a) => $this->serializeAccount($a))->all(),
@@ -89,7 +92,7 @@ final class WalletAccountService implements WalletAccountServiceInterface
             ->with(['user' => fn ($q) => $q->where('tenant_id', $tenantId), 'currency'])
             ->latest('last_activity_at');
 
-        $paginator = $query->paginate($perPage);
+        $paginator = $query->paginate(ApiPagination::limit($perPage));
 
         return [
             'items' => $paginator->getCollection()->map(fn (WalletAccount $a) => $this->serializeAccount($a, withUser: true))->all(),
@@ -192,7 +195,7 @@ final class WalletAccountService implements WalletAccountServiceInterface
             ->when($filters['date_to'] ?? null, fn ($q, $d) => is_string($d) && preg_match('/^\d{4}-\d{2}-\d{2}$/D', $d)
                 ? $q->whereDate('created_at', '<=', $d) : $q->where('created_at', '<=', $d));
 
-        $paginator = $query->paginate($perPage);
+        $paginator = $query->paginate(ApiPagination::limit($perPage));
 
         return [
             'items' => $paginator->getCollection()->map(fn ($e) => $this->serializeEntry($e))->all(),

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Modules\PriceList\App\Services;
 
 use App\Contracts\Tenancy\TenantContextInterface;
+use App\Support\ApiPagination;
 use Exception;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Model;
@@ -135,7 +136,7 @@ class UserGroupService extends BaseService implements UserGroupServiceInterface
 
         return $group->users()
             ->select('users.id', 'users.name', 'users.email')
-            ->paginate($perPage);
+            ->paginate(ApiPagination::limit($perPage));
     }
 
     /**

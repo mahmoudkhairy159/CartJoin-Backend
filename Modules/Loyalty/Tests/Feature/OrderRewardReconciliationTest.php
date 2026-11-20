@@ -271,7 +271,8 @@ final class OrderRewardReconciliationTest extends TestCase
         $this->runRewards();
         self::assertSame(0, $this->account->fresh()->points_balance);
         self::assertSame(1, LoyaltyTransaction::where('tenant_id', $this->tenant->id)
-            ->where('source_event_key', 'refund:first-order-bonus:order:'.$this->order->id)->count());
+            ->where('source_event_key', 'refund:first-order-bonus:order:'.$this->order->id.':0')
+            ->where('points', -25)->count());
     }
 
     public function test_small_monetary_refunds_recompute_original_floor_instead_of_rounding_each_clawback(): void

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Payment\App\Reconciliation;
 
+use App\Support\ApiPagination;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -22,7 +23,7 @@ final readonly class ReconciliationDesk implements ReconciliationDeskInterface
             ->when(isset($filters['refund_id']), fn (Builder $query) => $query->where('refund_id', $filters['refund_id']))
             ->when(isset($filters['state']), fn (Builder $query) => $query->where('state', ReconciliationState::fromWire($filters['state'])->value))
             ->when(isset($filters['kind']), fn (Builder $query) => $query->where('kind', ReconciliationKind::fromWire($filters['kind'])->value))
-            ->latest('id')->paginate($filters['per_page'] ?? 15);
+            ->latest('id')->paginate(ApiPagination::limit($filters['per_page'] ?? 15));
 
         return [
             'items' => $page->getCollection()->map(fn (ReconciliationCase $case) => [

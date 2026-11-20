@@ -6,7 +6,9 @@ namespace Modules\Product\App\Http\Controllers\Tenant;
 
 use App\Contracts\Tenancy\TenantContextInterface;
 use App\Exceptions\Tenancy\TenantContextMissing;
+use App\Support\ApiPagination;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Modules\BaseModule\App\Http\Controllers\BaseController;
 use Modules\Product\App\Contracts\ProductServiceInterface;
@@ -86,13 +88,16 @@ class ProductVariantController extends BaseController
         return $product;
     }
 
-    public function index(int $productId): JsonResponse
+    public function index(Request $request, int $productId): JsonResponse
     {
         try {
             $this->loadOwnedProduct($productId);
-            $variants = $this->variantService->getForProduct($productId);
+            $variants = $this->variantService->getForProduct(
+                $productId,
+                ApiPagination::limit($request->query('per_page')),
+            );
 
-            return $this->successResponse(ProductVariantResource::collection($variants));
+            return $this->successResponse(new ProductVariantCollection($variants));
         } catch (\Exception $e) {
             return $this->handleNotFoundException($e);
         }

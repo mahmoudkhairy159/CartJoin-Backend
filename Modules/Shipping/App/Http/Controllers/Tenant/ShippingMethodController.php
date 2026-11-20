@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Shipping\App\Http\Controllers\Tenant;
 
+use App\Support\ApiPagination;
 use App\Traits\ResolvesTenantContext;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Http\JsonResponse;
@@ -68,6 +69,9 @@ class ShippingMethodController extends BaseController
         $data = $this->methodService->listForTenant(
             (int) $this->resolvedTenantId(),
             $request->only(['search', 'type', 'shippingZoneId', 'isActive', 'dateRange']),
+            ApiPagination::limit($request->query('per_page')),
+            $this->indexSortBy($request),
+            $this->indexSortDirection($request),
         );
 
         return $this->successResponse(new ShippingMethodCollection($data));

@@ -6,6 +6,7 @@ namespace Modules\User\App\Services;
 
 use App\Contracts\Tenancy\TenantContextInterface;
 use App\Enums\Tenancy\Surface;
+use App\Support\ApiPagination;
 use App\Traits\HandlesExcelImport;
 use App\Traits\UploadFileTrait;
 use Exception;
@@ -73,7 +74,7 @@ class UserService extends BaseService implements UserServiceInterface
     {
         return $this->userRepository
             ->getAllTenantUsers($tenantId, $filters, $with, $selected, $sortBy, $sortDirection, $withCount)
-            ->paginate($perPage);
+            ->paginate(ApiPagination::limit($perPage));
     }
 
     // ── CRUD (BaseServiceInterface) with User-specific business rules ──

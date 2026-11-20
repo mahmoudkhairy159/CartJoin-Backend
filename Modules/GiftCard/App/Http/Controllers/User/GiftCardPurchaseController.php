@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Modules\GiftCard\App\Http\Controllers\User;
 
 use App\Http\Controllers\Controller;
+use App\Support\ApiPagination;
 use App\Traits\ApiResponseTrait;
 use App\Traits\ResolvesTenantContext;
 use Illuminate\Http\JsonResponse;
@@ -18,9 +19,12 @@ final class GiftCardPurchaseController extends Controller
 
     public function __construct(private readonly GiftCardPurchaseInterface $purchases) {}
 
-    public function offers(): JsonResponse
+    public function offers(Request $request): JsonResponse
     {
-        return $this->successResponse($this->purchases->offers($this->resolvedTenantId() ?? abort(404)));
+        return $this->successResponse($this->purchases->offerPage(
+            $this->resolvedTenantId() ?? abort(404),
+            ApiPagination::limit($request->query('per_page')),
+        ));
     }
 
     public function index(Request $request): JsonResponse

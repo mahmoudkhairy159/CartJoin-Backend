@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\VendorAdmin\App\Services;
 
+use App\Support\ApiPagination;
 use Exception;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\DB;
@@ -33,7 +34,7 @@ class VendorAdminInviteService implements VendorAdminInviteServiceInterface
 
     public function listInvites(int $vendorId, array $filters = [], int $perPage = 15): LengthAwarePaginator
     {
-        return $this->inviteRepository->getAllForVendor($vendorId, $filters)->paginate($perPage);
+        return $this->inviteRepository->getAllForVendor($vendorId, $filters)->paginate(ApiPagination::limit($perPage));
     }
 
     public function invite(array $data, VendorAdmin $actor): VendorAdminInvite

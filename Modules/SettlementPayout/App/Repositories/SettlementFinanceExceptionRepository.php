@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\SettlementPayout\App\Repositories;
 
+use App\Support\ApiPagination;
 use Carbon\CarbonImmutable;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
@@ -30,7 +31,7 @@ final class SettlementFinanceExceptionRepository extends CustomBaseRepository
     {
         return $this->forTenant($tenantId)->filter($filters)
             ->with(['latestReview' => fn ($review) => $review->where('tenant_id', $tenantId)])
-            ->orderByDesc('id')->paginate($perPage, ['*'], 'page', $page);
+            ->orderByDesc('id')->paginate(ApiPagination::limit($perPage), ['*'], 'page', $page);
     }
 
     public function findForTenant(int $tenantId, int $id, bool $lock = false): SettlementFinanceException

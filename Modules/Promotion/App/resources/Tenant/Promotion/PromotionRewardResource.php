@@ -10,10 +10,12 @@ class PromotionRewardResource extends JsonResource
 {
     public function toArray($request): array
     {
+        $payload = $this->resource->getRawOriginal('payload_json');
+
         return [
             'id' => $this->id,
             'reward_type' => $this->reward_type,
-            'payload_json' => $this->payload_json,
+            'payload_json' => is_string($payload) ? json_decode($payload, flags: JSON_THROW_ON_ERROR) : null,
         ];
     }
 }

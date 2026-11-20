@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\VendorAdmin\App\Http\Controllers\Admin;
 
+use App\Support\AdminDropdown;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -59,7 +60,7 @@ class VendorRoleController extends BaseController
     {
         // Vendor roles are vendor-scoped (no tenant_id) — override BaseController's
         // default ['tenant'] eager-load which does not exist on VendorRole.
-        return ['vendor', 'translations'];
+        return ['vendor.translations', 'translations'];
     }
 
     protected function indexWithCount(): array
@@ -69,7 +70,7 @@ class VendorRoleController extends BaseController
 
     protected function showWith(): array
     {
-        return ['vendor', 'translations'];
+        return ['vendor.translations', 'translations'];
     }
 
     protected function showWithCount(): array
@@ -106,7 +107,8 @@ class VendorRoleController extends BaseController
     {
         try {
             $filters = request()->only(['search', 'permissionType', 'vendorId']);
-            $data = $this->vendorRoleService->getAllWithoutPagination($filters, ['vendor', 'translations'], [], withCount: ['vendorAdmins']);
+            $data = $this->vendorRoleService->getAll($filters, ['vendor.translations', 'translations'],
+                perPage: AdminDropdown::perPageFromRequest(), withCount: ['vendorAdmins']);
 
             return $this->successResponse(VendorRoleResource::collection($data));
         } catch (\Exception $e) {

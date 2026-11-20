@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\RecommendationEngine\App\Contracts;
 
+use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Collection;
 use Modules\BaseModule\App\Contracts\BaseServiceInterface;
 use Modules\RecommendationEngine\App\Enums\RecommendationExclusionScope;
@@ -50,7 +51,7 @@ interface RecommendationServiceInterface extends BaseServiceInterface
 
     public function removeExclusion(int $productId, RecommendationExclusionScope $scope, int $tenantId): void;
 
-    public function listExclusions(int $tenantId): Collection;
+    public function listExclusions(int $tenantId, int $perPage): LengthAwarePaginator;
 
     /**
      * @return array{rail?: RecommendationRail, days?: int}

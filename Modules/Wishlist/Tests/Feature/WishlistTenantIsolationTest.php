@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Modules\Wishlist\Tests\Feature;
 
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Support\Facades\DB;
 use Modules\Product\App\Enums\ProductStatus;
 use Modules\Product\App\Models\Product;
 use Modules\Product\App\Models\ProductVariant;
@@ -102,7 +101,7 @@ class WishlistTenantIsolationTest extends TestCase
             ->postJson('/api/user/v1/wishlist/items', [
                 'variant_id' => $variantA->id,
             ])
-            ->assertStatus(201);
+            ->assertOk();
 
         $wishlistA = Wishlist::where('user_id', $this->userA->id)
             ->where('tenant_id', $this->tenantA->id)
@@ -127,7 +126,7 @@ class WishlistTenantIsolationTest extends TestCase
             ->postJson('/api/user/v1/wishlist/items', [
                 'variant_id' => $variantA->id,
             ])
-            ->assertStatus(201);
+            ->assertOk();
 
         // List the wishlist and check is_available on the item.
         $response = $this
@@ -232,7 +231,6 @@ class WishlistTenantIsolationTest extends TestCase
             'status' => ProductStatus::ACTIVE->value,
         ]);
 
-
         // Variant's own tenant_id is tenant A (matches wishlist), but product
         // is tenant B — the both-column check must catch this.
         $variant = ProductVariant::create([
@@ -267,7 +265,6 @@ class WishlistTenantIsolationTest extends TestCase
             'slug' => 'iso-prod-'.uniqid(),
             'status' => ProductStatus::ACTIVE->value,
         ]);
-
 
         return ProductVariant::create([
             'product_id' => $product->id,

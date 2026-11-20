@@ -6,6 +6,7 @@ namespace Modules\AuditLog\App\Http\Controllers\Tenant;
 
 use App\Contracts\Tenancy\TenantContextInterface;
 use App\Http\Controllers\Controller;
+use App\Support\ApiPagination;
 use App\Traits\ApiResponseTrait;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -29,7 +30,7 @@ final class AuditLogController extends Controller
         $tenantId = $this->tenantId($request);
         $page = $this->service->listForTenant($tenantId, $request->except(['tenant_id']));
 
-        return $this->successResponse(new AuditLogCollection($page->paginate((int) $request->integer('per_page', 15))));
+        return $this->successResponse(new AuditLogCollection($page->paginate(ApiPagination::limit((int) $request->integer('per_page', 15)))));
     }
 
     public function show(Request $request, string $id): JsonResponse

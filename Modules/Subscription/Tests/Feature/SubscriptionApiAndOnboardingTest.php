@@ -58,7 +58,7 @@ final class SubscriptionApiAndOnboardingTest extends TestCase
         $public = $this->plan();
         $this->plan(['is_published' => 0]);
         $this->plan(['is_active' => 0]);
-        $this->getJson('/api/platform/v1/plans')->assertOk()->assertJsonCount(1, 'data')->assertJsonPath('data.0.id', $public->id)->assertJsonPath('data.0.is_test', true);
+        $this->getJson('/api/platform/v1/plans')->assertOk()->assertJsonCount(1, 'data.data')->assertJsonPath('data.data.0.id', $public->id)->assertJsonPath('data.data.0.is_test', true);
     }
 
     public function test_operational_access_hides_billing_and_other_actions_and_keeps_included_export_after_trial(): void
@@ -102,7 +102,7 @@ final class SubscriptionApiAndOnboardingTest extends TestCase
         $commercial = $this->plan(['slug' => $slug, 'is_test' => 0, 'marketplace_enabled' => 0, 'feature_keys' => ['tenant.catalog.import']]);
         $test = $this->plan(['slug' => $slug, 'version' => 2, 'marketplace_enabled' => 0, 'feature_keys' => ['tenant.coupons.create']]);
         self::assertTrue($commercial->refresh()->is_active);
-        $this->getJson('/api/platform/v1/plans')->assertOk()->assertJsonCount(2, 'data');
+        $this->getJson('/api/platform/v1/plans')->assertOk()->assertJsonCount(2, 'data.data');
 
         $newCommercial = $this->plan(['slug' => $slug, 'version' => 3, 'is_test' => 0, 'marketplace_enabled' => 0]);
         self::assertTrue($test->refresh()->is_active);
@@ -112,11 +112,15 @@ final class SubscriptionApiAndOnboardingTest extends TestCase
         $this->app->instance('env', 'production');
         $this->getJson('/api/platform/v1/plans', ['Accept-Language' => 'ar'])
             ->assertOk()
-            ->assertJsonCount(1, 'data')
-            ->assertJsonPath('data.0.id', $newCommercial->id)
-            ->assertJsonPath('data.0.package_key', 'store')
-            ->assertJsonPath('data.0.is_acquirable', true)
-            ->assertJsonPath('data.0.feature_details.0.label', 'استيراد الكتالوج');
+            ->assertJsonCount(1, 'data.data')
+            ->assertJsonPath('data.data.0.id', $newCommercial->id)
+            ->assertJsonPath('data.data.0.package_key', 'store')
+            ->assertJsonPath('data.data.0.is_acquirable', true)
+            ->assertJsonPath('data.data.0.feature_details.0.label', 'استيراد الكتالوج')
+            ->assertJsonMissingPath('data.data.0.slug')
+            ->assertJsonMissingPath('data.data.0.is_active')
+            ->assertJsonMissingPath('data.data.0.is_published')
+            ->assertJsonMissingPath('data.data.0.feature_details.0.audience');
         $this->postJson('/api/platform/v1/merchant-applications', [...$this->application(), 'plan_id' => $test->id])
             ->assertUnprocessable()->assertJsonValidationErrors('plan_id')->assertJsonPath('errors.code', 'offer_unavailable');
     }

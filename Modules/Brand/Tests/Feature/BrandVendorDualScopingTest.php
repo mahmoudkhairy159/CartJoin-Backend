@@ -151,6 +151,21 @@ class BrandVendorDualScopingTest extends TestCase
         $response->assertJsonPath('data.data.0.id', $brand->id);
     }
 
+    public function test_search_paginates_matches_inside_the_approved_workspace(): void
+    {
+        $this->approve($this->tenantA->id);
+        $this->createBrand($this->tenantA->id, 'Other name');
+        $match = $this->createBrand($this->tenantA->id, 'Needle');
+        $this->createBrand($this->tenantB->id, 'Needle in another workspace');
+
+        $this->actingAs($this->vendorAdmin, 'vendor-api')
+            ->withHeader('X-Tenant-ID', (string) $this->tenantA->id)
+            ->getJson('/api/vendor/v1/brands?search=needle&per_page=1')
+            ->assertOk()
+            ->assertJsonPath('data.pagination.total', 1)
+            ->assertJsonPath('data.data.0.id', $match->id);
+    }
+
     public function test_approved_workspace_show_returns_brand(): void
     {
         $this->approve($this->tenantA->id);

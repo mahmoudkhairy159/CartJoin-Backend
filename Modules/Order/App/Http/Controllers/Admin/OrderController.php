@@ -37,9 +37,8 @@ class OrderController extends Controller
     public function index(Request $request): JsonResponse
     {
         $filters = $request->query();
-        $paginator = $this->orderService->getAll(
+        $paginator = $this->orderService->listForAdmin(
             filters: $filters,
-            with: ['tenant', 'currency', 'user', 'vendor', 'items', 'statusHistory', 'invoice'],
             sortBy: $request->query('sortBy'),
             sortDirection: $request->query('sortDirection', 'desc'),
             perPage: (int) $request->query('per_page', 15),

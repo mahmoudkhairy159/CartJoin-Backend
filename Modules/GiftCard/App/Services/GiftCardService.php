@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\GiftCard\App\Services;
 
+use App\Support\ApiPagination;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -20,7 +21,6 @@ use Modules\GiftCard\App\DTOs\IssueGiftCardData;
 use Modules\GiftCard\App\Enums\GiftCardReservationStatus;
 use Modules\GiftCard\App\Enums\GiftCardStatus;
 use Modules\GiftCard\App\Enums\GiftCardTransactionType;
-use Modules\GiftCard\App\Enums\GiftCardType;
 use Modules\GiftCard\App\Events\GiftCardCancelled;
 use Modules\GiftCard\App\Events\GiftCardClaimed;
 use Modules\GiftCard\App\Events\GiftCardSuspended;
@@ -38,7 +38,7 @@ final class GiftCardService implements GiftCardCheckoutInterface, GiftCardServic
 {
     public function listOwned(int $tenantId, int $userId, int $perPage = 15): LengthAwarePaginator
     {
-        return $this->cards->queryForTenant($tenantId)->where('owner_user_id', $userId)->whereNull('legacy_quarantined_at')->with('currency:id,code')->latest()->paginate($perPage);
+        return $this->cards->queryForTenant($tenantId)->where('owner_user_id', $userId)->whereNull('legacy_quarantined_at')->with('currency:id,code')->latest()->paginate(ApiPagination::limit($perPage));
     }
 
     public function showOwned(int $tenantId, int $userId, string $publicId): GiftCard
@@ -170,7 +170,7 @@ final class GiftCardService implements GiftCardCheckoutInterface, GiftCardServic
 
     public function listForTenant(int $tenantId, array $filters = [], int $perPage = 15): LengthAwarePaginator
     {
-        return $this->cards->queryForTenant($tenantId)->whereNull('legacy_quarantined_at')->filter($filters)->latest()->paginate($perPage);
+        return $this->cards->queryForTenant($tenantId)->whereNull('legacy_quarantined_at')->filter($filters)->latest()->paginate(ApiPagination::limit($perPage));
     }
 
     public function showForTenant(int $tenantId, string $publicId): GiftCard
@@ -307,9 +307,9 @@ final class GiftCardService implements GiftCardCheckoutInterface, GiftCardServic
         return $this->reconciliations->forTenant($tenantId)->toArray();
     }
 
-    public function platformOverview(): array
+    public function platformOverview(?int $tenantId, int $perPage): array
     {
-        return $this->liabilities->overview()->toArray();
+        return $this->liabilities->overview($tenantId, $perPage);
     }
 
     public function platformReconciliation(?int $tenantId = null): array

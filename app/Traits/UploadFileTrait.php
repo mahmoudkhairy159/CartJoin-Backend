@@ -6,17 +6,31 @@ namespace App\Traits;
 
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 use Modules\Core\App\Constants\PresignedUploadConstants;
+use Modules\Core\App\Services\ResponsiveImageService;
+use RuntimeException;
 
 trait UploadFileTrait
 {
-    public function uploadFile(UploadedFile $file, string $directory, string $disk = 's3'): string
-    {
+    public function uploadFile(
+        UploadedFile $file,
+        string $directory,
+        string $disk = 's3',
+        bool $queueResponsiveImage = true,
+    ): string {
         $fileName = $file->hashName();
         $filePath = $directory.'/'.$fileName;
-        Storage::disk($disk)->put($filePath, $file->get());
+        if (Storage::disk($disk)->putFileAs($directory, $file, $fileName) === false) {
+            throw new RuntimeException('Could not store the uploaded file.');
+        }
+
+        $this->deleteUploadOnRollback($filePath, $disk);
+        if ($queueResponsiveImage && ResponsiveImageService::supportsMime($file->getMimeType())) {
+            ResponsiveImageService::queue($disk, $filePath, $this->retainsSourceImage($directory));
+        }
 
         return $filePath;
     }
@@ -73,8 +87,9 @@ trait UploadFileTrait
     public function deleteFile(string $filePath, string $disk = 's3'): void
     {
         try {
-            // Check if file exists before attempting to delete
-            if (Storage::disk($disk)->exists($filePath)) {
+            if (ResponsiveImageService::mayBeRaster($filePath)) {
+                app(ResponsiveImageService::class)->delete($disk, $filePath);
+            } elseif (Storage::disk($disk)->exists($filePath)) {
                 Storage::disk($disk)->delete($filePath);
             }
         } catch (\Exception $e) {
@@ -126,9 +141,45 @@ trait UploadFileTrait
             throw new \Exception("Failed to copy file from {$tempPath} to {$finalPath}");
         }
 
-        Storage::disk($disk)->delete($tempPath);
+        $this->deleteUploadOnRollback($finalPath, $disk);
+        DB::afterCommit(fn () => Storage::disk($disk)->delete($tempPath));
+
+        if (ResponsiveImageService::mayBeRaster($finalPath)) {
+            ResponsiveImageService::queue($disk, $finalPath, $this->retainsSourceImage($fileDirectory));
+        }
 
         return $finalPath;
+    }
+
+    private function deleteUploadOnRollback(string $path, string $disk): void
+    {
+        if (DB::transactionLevel() === 0) {
+            return;
+        }
+
+        $deleted = false;
+        $cleanup = function () use ($path, $disk, &$deleted): void {
+            if (! $deleted) {
+                $deleted = true;
+                $this->deleteFile($path, $disk);
+            }
+        };
+        foreach (app('db.transactions')->callbackApplicableTransactions() as $transaction) {
+            if ($transaction->connection === DB::connection()->getName()) {
+                $transaction->addCallbackForRollback($cleanup);
+            }
+        }
+    }
+
+    private function retainsSourceImage(string $directory): bool
+    {
+        return in_array(explode('/', $directory, 2)[0], [
+            'payment-proofs',
+            'shipment-labels',
+            'support-ticket-attachments',
+            'support_tickets',
+            'vendor-documents',
+        ], true);
     }
 
     public function validateS3FileExists(string $path, string $disk = 's3'): void

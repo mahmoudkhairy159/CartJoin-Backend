@@ -5,13 +5,19 @@ declare(strict_types=1);
 namespace Modules\Dashboard\App\Services;
 
 use Illuminate\Database\Eloquent\ModelNotFoundException;
-use Illuminate\Support\Facades\Cache;
+use Modules\Core\App\Services\ReferenceDataCache;
 use Modules\Dashboard\App\Contracts\DashboardServiceInterface;
 use Modules\Dashboard\App\Repositories\DashboardRepository;
 
 class DashboardService implements DashboardServiceInterface
 {
     private const PERIODS = ['today', '7d', '30d'];
+
+    private const AGGREGATES = [
+        'overview', 'revenue', 'orders', 'products', 'sales', 'orders_trend',
+        'orders_by_status', 'payments_by_status', 'top_tenants', 'top_vendors',
+        'catalog', 'customers', 'sales_trend', 'top_products',
+    ];
 
     /** Admin keys backed by their own repository query instead of a slice of platformMetrics(). */
     private const ADMIN_COMPOSITE = [
@@ -62,19 +68,19 @@ class DashboardService implements DashboardServiceInterface
             throw (new ModelNotFoundException)->setModel('DashboardWidget', [$key]);
         }
 
-        $ttl = (int) config('dashboard.cache_ttl_seconds', 300);
-        $cacheKey = implode(':', ['dashboard', $guard, $actorId, $tenantId ?? 0, $vendorId ?? 0, $key, $period, 'base']);
+        $ttl = in_array($key, self::AGGREGATES, true)
+            ? min(300, max(0, (int) config('dashboard.cache_ttl_seconds', 300))) : 0;
+        $cacheKey = implode(':', [$guard, $vendorId ?? 0, $key, $period, app()->getLocale(), now()->toDateString()]);
 
-        return Cache::remember($cacheKey, $ttl, function () use ($guard, $key, $period, $tenantId, $vendorId, $ttl): array {
-            return [
+        return app(ReferenceDataCache::class)->remember('dashboard-aggregates', $tenantId, $cacheKey,
+            fn (): array => [
                 'key' => $key,
                 'period' => $period,
                 'available' => true,
                 'data' => $this->data($guard, $key, $period, $tenantId, $vendorId),
                 'generated_at' => now()->toIso8601String(),
                 'cache_ttl_seconds' => $ttl,
-            ];
-        });
+            ], $ttl);
     }
 
     /**

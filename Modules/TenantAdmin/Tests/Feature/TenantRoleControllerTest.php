@@ -130,13 +130,13 @@ class TenantRoleControllerTest extends TestCase
         $this->assertNotContains($this->roleB->id, $ids, 'Foreign-tenant role must not appear in dropdown');
     }
 
-    public function test_admin_unpaged_roles_are_tenant_scoped_and_use_the_base_resource(): void
+    public function test_admin_role_options_are_tenant_scoped_and_paginated(): void
     {
         $response = $this->actingAs($this->platformAdmin, 'admin-api')
             ->getJson('/api/admin/v1/tenant-roles/all?tenantId='.$this->tenantA->id);
 
-        $response->assertOk();
-        $rows = $response->json('data');
+        $response->assertOk()->assertJsonPath('data.pagination.total', 1);
+        $rows = $response->json('data.data');
         $ids = collect($rows)->pluck('id')->all();
 
         $this->assertSame([$this->roleA->id], $ids);

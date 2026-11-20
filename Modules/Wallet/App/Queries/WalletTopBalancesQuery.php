@@ -45,13 +45,14 @@ final class WalletTopBalancesQuery
         // joined — the same treatment `DashboardRepository` uses.
         $names = Tenant::query()
             ->whereIn('id', $rows->pluck('tenant_id')->unique()->all())
-            ->get()
+            ->with('translations:tenant_id,locale,name')
+            ->get(['id'])
             ->keyBy('id');
 
         return $rows->map(fn (object $row): array => [
             'public_id' => $row->public_id === null ? null : (string) $row->public_id,
             'tenant_id' => (int) $row->tenant_id,
-            'tenant_name' => $names[$row->tenant_id]?->name,
+            'tenant_name' => $names->get($row->tenant_id)?->name,
             'currency_code' => (string) $row->currency_code,
             'balance' => Money::normalize((string) $row->balance),
             'held_balance' => Money::normalize((string) $row->held_balance),

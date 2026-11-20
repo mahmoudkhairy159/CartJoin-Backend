@@ -48,10 +48,9 @@ return new class extends Migration
                 'wallet_accounts_tenant_user_currency_unique'
             );
             $table->unique('public_id', 'wallet_accounts_public_id_unique');
-            $table->index(
-                ['tenant_id', 'currency_id', 'status'],
-                'wallet_accounts_tenant_currency_status_index'
-            );
+            $table->index(['tenant_id', 'last_activity_at'], 'wallet_accounts_tenant_activity_idx');
+            $table->index(['tenant_id', 'status', 'last_activity_at'], 'wallet_accounts_tenant_status_activity_idx');
+            $table->index(['tenant_id', 'currency_id', 'status', 'last_activity_at'], 'wallet_accounts_currency_status_activity_idx');
         });
     }
 

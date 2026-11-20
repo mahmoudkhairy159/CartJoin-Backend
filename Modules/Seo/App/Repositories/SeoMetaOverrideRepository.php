@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Seo\App\Repositories;
 
+use App\Support\ApiPagination;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
@@ -64,7 +65,7 @@ class SeoMetaOverrideRepository extends CustomBaseRepository
             ->with('translations')
             ->when($search !== '', fn (Builder $query) => $query->whereTranslationLike($label, '%'.$search.'%'))
             ->orderBy('id')
-            ->paginate($perPage)
+            ->paginate(ApiPagination::limit($perPage))
             ->through(fn (Model $record): array => [
                 'id' => (int) $record->getKey(),
                 'name' => $record->getAttribute($label) ?: '#'.$record->getKey(),
@@ -124,7 +125,7 @@ class SeoMetaOverrideRepository extends CustomBaseRepository
         return SeoMetaOverride::where('tenant_id', $tenantId)
             ->filter($filters)
             ->latest()
-            ->paginate($perPage);
+            ->paginate(ApiPagination::limit($perPage));
     }
 
     /**
@@ -134,6 +135,6 @@ class SeoMetaOverrideRepository extends CustomBaseRepository
     {
         return SeoMetaOverride::filter($filters)
             ->latest()
-            ->paginate($perPage);
+            ->paginate(ApiPagination::limit($perPage));
     }
 }

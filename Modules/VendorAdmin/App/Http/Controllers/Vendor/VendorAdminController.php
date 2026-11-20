@@ -80,12 +80,12 @@ class VendorAdminController extends BaseController
 
     protected function indexWith(): array
     {
-        return ['role'];
+        return ['role.translations'];
     }
 
     protected function showWith(): array
     {
-        return ['role', 'profile', 'address'];
+        return ['role.translations', 'profile', 'address'];
     }
 
     protected function createdMessage(): string

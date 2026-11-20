@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\FlashSale\App\Services;
 
+use App\Support\ApiPagination;
 use Carbon\CarbonImmutable;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
@@ -38,7 +39,7 @@ final readonly class FlashSaleStorefrontService implements FlashSaleStorefrontIn
             ->when($upcoming,
                 fn ($query) => $query->published()->where('starts_at', '>', $at)->whereColumn('ends_at', '>', 'starts_at'),
                 fn ($query) => $query->liveAt($at))
-            ->orderBy('starts_at')->orderBy('id')->paginate($perPage);
+            ->orderBy('starts_at')->orderBy('id')->paginate(ApiPagination::limit($perPage));
         $rows = $campaigns->getCollection()->flatMap(fn (FlashSale $sale) => $sale->products);
         $cards = $this->productCards($rows, $tenantId, $currency, $at, $upcoming);
 
@@ -68,7 +69,7 @@ final readonly class FlashSaleStorefrontService implements FlashSaleStorefrontIn
         }
         $rows = $this->visibleEnrollments($sale->products(), $tenantId)
             ->with('variant.product.translations')->orderBy('id')
-            ->paginate($perPage, ['*'], 'products_page', $page);
+            ->paginate(ApiPagination::limit($perPage), ['*'], 'products_page', $page);
 
         return $this->withProducts(
             $sale,
@@ -190,7 +191,7 @@ final readonly class FlashSaleStorefrontService implements FlashSaleStorefrontIn
             $cards[$row->id] = [
                 'variant_id' => $row->variant_id,
                 'product_id' => $product?->id,
-                'product_slug' => $product?->translation?->slug ?? $product?->slug,
+                'product_slug' => $product?->slug,
                 'product_name' => $product?->name,
                 'image_url' => $product?->image_url,
                 'regular_price' => $currency->price($regularPrice),

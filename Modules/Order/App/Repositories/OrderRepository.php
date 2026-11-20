@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Modules\Order\App\Repositories;
 
+use App\Support\ApiPagination;
+use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\DB;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
 use Modules\Order\App\Models\Order;
@@ -11,6 +13,57 @@ use Modules\Tenant\App\Models\Tenant;
 
 class OrderRepository extends CustomBaseRepository
 {
+    private const LIST_COLUMNS = [
+        'orders.id', 'orders.tenant_id', 'orders.user_id', 'orders.vendor_id', 'orders.currency_id',
+        'orders.invoice_id', 'orders.order_number', 'orders.status', 'orders.payment_status',
+        'orders.shipping_status', 'orders.grand_total', 'orders.placed_at', 'orders.created_at', 'orders.updated_at',
+    ];
+
+    public function listForAdmin(array $filters, ?string $sortBy, string $sortDirection, int $perPage): LengthAwarePaginator
+    {
+        return $this->getAll(
+            filters: $filters,
+            with: $this->listRelations() + [
+                'tenant' => fn ($query) => $query->select('id')->with('translations:tenant_id,locale,name'),
+                'vendor' => fn ($query) => $query->select('id')->with('translations:vendor_id,locale,name'),
+            ],
+            selected: self::LIST_COLUMNS,
+            sortBy: $sortBy,
+            sortDirection: $sortDirection,
+        )->withSum('items as item_quantity', 'quantity')->paginate(ApiPagination::limit($perPage));
+    }
+
+    public function listForTenant(int $tenantId, array $filters, int $perPage): LengthAwarePaginator
+    {
+        return $this->getAll(
+            filters: array_merge($filters, ['tenantId' => $tenantId]),
+            with: $this->listRelations(),
+            selected: self::LIST_COLUMNS,
+        )->paginate(ApiPagination::limit($perPage));
+    }
+
+    public function listForVendor(int $tenantId, int $vendorId, array $filters, int $perPage): LengthAwarePaginator
+    {
+        $ownItems = fn ($query) => $query->where('order_items.tenant_id', $tenantId)->where('order_items.vendor_id', $vendorId);
+
+        return $this->getAll(
+            filters: array_merge($filters, ['tenantId' => $tenantId, 'vendorId' => $vendorId]),
+            with: $this->listRelations(),
+            selected: self::LIST_COLUMNS,
+        )->withSum(['items as item_quantity' => $ownItems], 'quantity')
+            ->withSum(['items as vendor_total' => $ownItems], 'line_total')
+            ->paginate(ApiPagination::limit($perPage));
+    }
+
+    private function listRelations(): array
+    {
+        return [
+            'user' => fn ($query) => $query->select('id', 'name'),
+            'invoice' => fn ($query) => $query->select('id', 'invoice_number'),
+            'currency' => fn ($query) => $query->select('id', 'code', 'symbol')->with('translations:currency_id,locale,name'),
+        ];
+    }
+
     public function findForConfirmation(int $id, ?int $tenantId): Order
     {
         return DB::transaction(function () use ($id, $tenantId): Order {

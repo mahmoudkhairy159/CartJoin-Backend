@@ -21,8 +21,11 @@ use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Modules\Admin\App\Models\Admin;
 use Modules\Currency\App\Models\Currency;
+use Modules\Invoice\App\Enums\InvoiceStatus;
+use Modules\Invoice\App\Models\Invoice;
 use Modules\Order\App\Contracts\OrderAmendmentGuardInterface;
 use Modules\Order\App\Contracts\OrderServiceInterface;
+use Modules\Order\App\Contracts\PhysicalHandoffReadInterface;
 use Modules\Order\App\Enums\OrderStatus;
 use Modules\Order\App\Enums\PaymentStatus;
 use Modules\Order\App\Events\OrderDelivered;
@@ -162,6 +165,7 @@ final class PackingManifestWorkflowTest extends TestCase
         $created = $this->postJson('/api/tenant/v1/shipments', $payload, $headers)->assertCreated();
         $parcelId = (int) $created->json('data.id');
 
+        $this->asTenant();
         $this->packing->save($this->order->id, $this->command(['allocations' => [
             ...$this->rows(second: 1),
             ['shipment_id' => $parcelId, 'order_item_id' => $this->item->id, 'quantity' => 1],
@@ -241,12 +245,12 @@ final class PackingManifestWorkflowTest extends TestCase
 
     public function test_buyer_invoice_allows_pre_handoff_cancel_and_hides_it_after_partial_evidence(): void
     {
-        $buyer = \Modules\User\App\Models\User::factory()->create();
-        $invoice = \Modules\Invoice\App\Models\Invoice::create(['tenant_id' => $this->tenant->id, 'user_id' => $buyer->id,
+        $buyer = User::factory()->create();
+        $invoice = Invoice::create(['tenant_id' => $this->tenant->id, 'user_id' => $buyer->id,
             'currency_id' => $this->order->currency_id, 'invoice_number' => 'SYNTHETIC-PARTIAL-CANCEL', 'series' => 'preview',
             'idempotency_key' => (string) Str::uuid(), 'subtotal' => '30.00', 'discount_total' => '0.00', 'tax_total' => '0.00',
             'shipping_total' => '0.00', 'grand_total' => '30.00', 'tax_rate' => '0.00',
-            'status' => \Modules\Invoice\App\Enums\InvoiceStatus::ISSUED, 'issued_at' => now()]);
+            'status' => InvoiceStatus::ISSUED, 'issued_at' => now()]);
         $this->order->update(['user_id' => $buyer->id, 'invoice_id' => $invoice->id]);
         $this->actingAs($buyer, 'user-api');
         $url = '/api/user/v1/invoices/'.$invoice->id;
@@ -270,12 +274,12 @@ final class PackingManifestWorkflowTest extends TestCase
             'occurred_at' => now()->toIso8601String(), 'is_test' => false]));
         $orders = app(OrderServiceInterface::class);
         self::assertFalse($orders->mayCancel($this->order, $this->operator));
-        $port = app(\Modules\Order\App\Contracts\PhysicalHandoffReadInterface::class);
+        $port = app(PhysicalHandoffReadInterface::class);
         self::assertTrue($port->hasForOrder($this->tenant->id, $this->order->id));
         try {
             $orders->updateStatus($this->order, OrderStatus::CANCELLED, $this->operator);
             self::fail('Partial delivered units cannot be cancelled and released.');
-        } catch (\Modules\Order\App\Exceptions\InvalidOrderStatusTransitionException) {
+        } catch (InvalidOrderStatusTransitionException) {
             self::assertSame(OrderStatus::CONFIRMED, $this->order->fresh()->status);
         }
         $orders->failOrder($this->order, 'Synthetic failed attempt after partial handoff.');

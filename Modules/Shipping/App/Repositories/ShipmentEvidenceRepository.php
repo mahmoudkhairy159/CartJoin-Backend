@@ -6,6 +6,7 @@ namespace Modules\Shipping\App\Repositories;
 
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\DB;
+use Modules\Order\App\Models\Order;
 use Modules\Shipping\App\Contracts\ShipmentEvidenceRepositoryInterface;
 use Modules\Shipping\App\Enums\ShipmentEvidenceSource;
 use Modules\Shipping\App\Models\Shipment;
@@ -37,7 +38,7 @@ final class ShipmentEvidenceRepository extends BaseRepository implements Shipmen
             throw new ModelNotFoundException;
         }
 
-        return $shipment;
+        return $shipment->setRelation('order', (new Order)->newFromBuilder($order));
     }
 
     public function findSource(int $tenantId, ShipmentEvidenceSource $source, string $key): ?ShipmentFulfillmentEvidence

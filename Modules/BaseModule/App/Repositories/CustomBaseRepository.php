@@ -112,19 +112,22 @@ abstract class CustomBaseRepository extends BaseRepository
 
     /**
      * Update a record by ID wrapped in a transaction.
-     * For each file field: if a new file was uploaded, delete the old one
-     * (if it exists) and store the replacement before updating.
+     * Store replacements before the write and remove old files after commit.
      * Returns bool, or false on failure.
      */
     public function updateOne(array $data, $id)
     {
         try {
             DB::beginTransaction();
-            $model = $this->applyTenantPredicate($this->model->newQuery())->findOrFail($id);
-            foreach ($this->fileFields() as $inputKey => $attributeKey) {
+            $fileFields = $this->fileFields();
+            $model = $this->applyTenantPredicate($this->model->newQuery())
+                ->when($fileFields !== [], fn ($query) => $query->lockForUpdate())
+                ->findOrFail($id);
+            $previousFiles = [];
+            foreach ($fileFields as $inputKey => $attributeKey) {
                 if (request()->hasFile($inputKey)) {
                     if ($model->{$attributeKey}) {
-                        $this->deleteFile($model->{$attributeKey});
+                        $previousFiles[] = $model->{$attributeKey};
                     }
                     $data[$attributeKey] = $this->uploadFile(
                         request()->file($inputKey),
@@ -133,6 +136,14 @@ abstract class CustomBaseRepository extends BaseRepository
                 }
             }
             $updated = $model->update($data);
+            if (! $updated) {
+                DB::rollBack();
+
+                return false;
+            }
+            if ($previousFiles !== []) {
+                DB::afterCommit(fn () => $this->deleteMultipleFiles(array_unique($previousFiles)));
+            }
             DB::commit();
 
             return $updated;
@@ -157,13 +168,20 @@ abstract class CustomBaseRepository extends BaseRepository
     {
         try {
             DB::beginTransaction();
-            $model = $this->applyTenantPredicate($this->model->newQuery())->findOrFail($id);
-            foreach (array_values($this->fileFields()) as $attributeKey) {
+            $fileFields = array_values($this->fileFields());
+            $model = $this->applyTenantPredicate($this->model->newQuery())
+                ->when($fileFields !== [], fn ($query) => $query->lockForUpdate())
+                ->findOrFail($id);
+            $files = [];
+            foreach ($fileFields as $attributeKey) {
                 if ($model->{$attributeKey}) {
-                    $this->deleteFile($model->{$attributeKey});
+                    $files[] = $model->{$attributeKey};
                 }
             }
             $deleted = $model->delete();
+            if ($deleted && $files !== []) {
+                DB::afterCommit(fn () => $this->deleteMultipleFiles(array_unique($files)));
+            }
             DB::commit();
 
             return $deleted;

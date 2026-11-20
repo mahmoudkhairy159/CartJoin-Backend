@@ -7,6 +7,7 @@ namespace Modules\Brand\App\Http\Controllers\User;
 use App\Contracts\Tenancy\TenantContextInterface;
 use App\Exceptions\Tenancy\TenantContextMissing;
 use App\Http\Controllers\Controller;
+use App\Support\ApiPagination;
 use App\Traits\ApiResponseTrait;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -50,13 +51,23 @@ class BrandController extends Controller
     public function index(Request $request): JsonResponse
     {
         try {
+            $filters = ['isActive' => 1, 'tenantId' => $this->resolvedTenantId()];
+            $initial = $request->query('name_initial');
+            $search = $request->query('search');
+            if (is_string($initial) && preg_match('/^\p{L}$/u', $initial) === 1) {
+                $filters['nameInitial'] = $initial;
+            }
+            if (is_string($search) && trim($search) !== '') {
+                $filters['search'] = mb_substr(trim($search), 0, 100);
+            }
+
             $data = $this->brandService->getAll(
-                ['isActive' => 1, 'tenantId' => $this->resolvedTenantId()],
+                $filters,
                 with: ['translations'],
                 selected: ['id', 'tenant_id', 'image', 'website_url', 'sort_order', 'is_active'],
-                sortBy: 'sort_order',
+                sortBy: $request->query('sort') === 'name' ? 'name' : 'sort_order',
                 sortDirection: 'asc',
-                perPage: (int) $request->get('per_page', config('app.pagination.per_page'))
+                perPage: ApiPagination::limit($request->query('per_page')),
             );
 
             return $this->successResponse(new BrandCollection($data));

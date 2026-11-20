@@ -28,6 +28,7 @@ class ShippingMethodRepository extends CustomBaseRepository
         return $this->model
             ->where('tenant_id', $tenantId)
             ->where('shipping_zone_id', $zoneId)
+            ->with('translations')
             ->orderBy('sort_order')
             ->get();
     }
@@ -40,7 +41,7 @@ class ShippingMethodRepository extends CustomBaseRepository
         return $this->model
             ->where('tenant_id', $tenantId)
             ->where('id', $id)
-            ->with(['shippingZone', 'rates'])
+            ->with(['translations', 'shippingZone.translations', 'rates'])
             ->first();
     }
 

@@ -8,6 +8,7 @@ use App\Contracts\Tenancy\RunsWithoutTenancy;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Support\Facades\Storage;
+use Modules\Core\App\Services\ResponsiveImageService;
 
 class DeleteCmsPageMediaObjectsJob implements RunsWithoutTenancy, ShouldQueue
 {
@@ -17,9 +18,15 @@ class DeleteCmsPageMediaObjectsJob implements RunsWithoutTenancy, ShouldQueue
 
     public function __construct(private readonly string $disk, private readonly array $paths) {}
 
-    public function handle(): void
+    public function handle(ResponsiveImageService $images): void
     {
-        if (! Storage::disk($this->disk)->delete($this->paths)) {
+        $paths = array_values($this->paths);
+        if ($paths === []) {
+            return;
+        }
+
+        $images->delete($this->disk, array_shift($paths));
+        if ($paths !== [] && ! Storage::disk($this->disk)->delete($paths)) {
             throw new \RuntimeException('CMS media object removal failed.');
         }
     }

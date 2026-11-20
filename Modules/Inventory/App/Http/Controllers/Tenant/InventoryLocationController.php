@@ -58,7 +58,12 @@ class InventoryLocationController extends BaseController
 
     protected function indexWith(): array
     {
-        return ['branch.translations'];
+        return ['translations', 'branch.translations'];
+    }
+
+    protected function showWith(): array
+    {
+        return $this->indexWith();
     }
 
     protected function indexFilters(Request $request): array

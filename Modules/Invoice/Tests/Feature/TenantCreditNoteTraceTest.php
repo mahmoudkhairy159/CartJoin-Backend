@@ -28,7 +28,9 @@ final class TenantCreditNoteTraceTest extends TestCase
         $second = $this->createPaidOrder('40.00', $first->user_id);
         [$firstItem] = $this->createOrderItems($first, [['line_total' => '80.00']]);
         [$secondItem] = $this->createOrderItems($second, [['line_total' => '40.00']]);
-        app(InvoiceServiceInterface::class)->issueForOrders([$first, $second], $first->user_id, 'credit-note-trace');
+        $this->markInvoicePaid(
+            app(InvoiceServiceInterface::class)->issueForOrders([$first, $second], $first->user_id, 'credit-note-trace'),
+        );
 
         $firstRefund = $this->createSettledRefund($first, [['order_item_id' => $firstItem->id, 'amount' => '10.00']]);
         $secondRefund = $this->createSettledRefund($second, [['order_item_id' => $secondItem->id, 'amount' => '20.00']]);

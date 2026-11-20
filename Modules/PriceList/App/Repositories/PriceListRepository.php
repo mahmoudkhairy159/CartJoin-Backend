@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\PriceList\App\Repositories;
 
+use App\Support\ApiPagination;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Collection;
@@ -67,7 +68,7 @@ class PriceListRepository extends CustomBaseRepository
             $query = $version === null
                 ? $list->items()->select('id', 'price_list_id', 'variant_id', 'price', 'min_quantity')
                 : $this->versionItemsForLegacyRead($version);
-            $items = $query->orderBy('id')->paginate($perPage);
+            $items = $query->orderBy('id')->paginate(ApiPagination::limit($perPage));
             $this->attachVariantLabels($items->getCollection(), (int) $list->tenant_id);
 
             return new PriceListItemPage($items, (int) $list->revision);

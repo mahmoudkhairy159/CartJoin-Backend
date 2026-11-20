@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Shipping\App\Services;
 
+use App\Support\ApiPagination;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Collection;
@@ -26,13 +27,13 @@ class ShippingMethodService extends BaseService implements ShippingMethodService
         return $this->methodRepository;
     }
 
-    public function listForTenant(int $tenantId, array $filters = []): LengthAwarePaginator
+    public function listForTenant(int $tenantId, array $filters = [], int $perPage = 15, ?string $sortBy = null, string $sortDirection = 'desc'): LengthAwarePaginator
     {
         $filters = array_merge($filters, ['tenantId' => $tenantId]);
 
         return $this->methodRepository
-            ->getAll(filters: $filters, with: ['shippingZone', 'rates'])
-            ->paginate(15);
+            ->getAll(filters: $filters, with: ['translations', 'shippingZone.translations'], sortBy: $sortBy, sortDirection: $sortDirection)
+            ->paginate(ApiPagination::limit($perPage));
     }
 
     public function listForZone(int $tenantId, int $zoneId): Collection

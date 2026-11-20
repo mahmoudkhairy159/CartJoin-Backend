@@ -6,13 +6,13 @@ namespace Modules\Storefront\App\Contracts;
 
 interface DiscoveryServiceInterface
 {
-    public function browse(int $after = 0): array;
+    public function browse(int $after = 0, int $perPage = 24): array;
 
-    public function browseStores(int $after = 0): array;
+    public function browseStores(int $after = 0, int $perPage = 24): array;
 
-    public function workspace(int $tenantId, ?int $vendorId = null, int $page = 1): array;
+    public function workspace(int $tenantId, ?int $vendorId = null, int $page = 1, int $perPage = 20): array;
 
-    public function catalog(int $tenantId, string $search, int $page): array;
+    public function catalog(int $tenantId, string $search, int $page, int $perPage = 20): array;
 
     public function optInStore(int $tenantId, array $input): array;
 
@@ -22,11 +22,11 @@ interface DiscoveryServiceInterface
 
     public function review(int $tenantId, ?int $productId, bool $approved, string $notes, int $adminId, int $revision, ?string $sourceHash = null): array;
 
-    public function reviewQueue(int $page = 1): array;
+    public function reviewQueue(int $page = 1, int $perPage = 20): array;
 
     public function reconcile(int $tenantId): void;
 
     public function queueReconciliation(): void;
 
-    public function purchases(int $userId, int $page): array;
+    public function purchases(int $userId, int $page, int $perPage = 20): array;
 }

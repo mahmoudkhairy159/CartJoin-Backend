@@ -13,11 +13,6 @@ return new class extends Migration
     {
         Schema::create('vendor_roles', function (Blueprint $table) {
             $table->id();
-            $table->unsignedBigInteger('vendor_id')->nullable();
-            $table->foreign('vendor_id')
-                ->references('id')
-                ->on('vendors')
-                ->cascadeOnDelete();
             $table->tinyInteger('permission_type')->default(VendorRolePermissionType::ALL->value);
             $table->json('permissions')->nullable();
             $table->unsignedBigInteger('created_by')->nullable();
@@ -25,8 +20,6 @@ return new class extends Migration
             $table->timestamps();
 
             $table->index(['permission_type']);
-            $table->index(['vendor_id']);
-          
         });
     }
 

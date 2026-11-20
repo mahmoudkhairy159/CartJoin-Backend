@@ -29,13 +29,13 @@ class ShippingRateService extends BaseService implements ShippingRateServiceInte
         return $this->rateRepository;
     }
 
-    public function listForTenant(int $tenantId, array $filters = []): LengthAwarePaginator
+    public function listForTenant(int $tenantId, array $filters = [], int $perPage = 15, ?string $sortBy = null, string $sortDirection = 'desc'): LengthAwarePaginator
     {
         $filters = array_merge($filters, ['tenantId' => $tenantId]);
 
         return $this->rateRepository
-            ->getAll(filters: $filters, with: ['shippingMethod'])
-            ->paginate(15);
+            ->getAll(filters: $filters, with: ['shippingMethod.translations'], sortBy: $sortBy, sortDirection: $sortDirection)
+            ->paginate($perPage);
     }
 
     public function listForMethod(int $tenantId, int $methodId): Collection

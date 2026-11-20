@@ -61,7 +61,7 @@ class VendorAdminController extends BaseController
 
     protected function indexWith(): array
     {
-        return ['role', 'vendor'];
+        return ['role.translations', 'vendor.translations'];
     }
 
     protected function indexSelected(): array
@@ -71,7 +71,7 @@ class VendorAdminController extends BaseController
 
     protected function showWith(): array
     {
-        return ['role', 'vendor', 'profile', 'address'];
+        return ['role.translations', 'vendor.translations', 'profile', 'address'];
     }
 
     protected function createdMessage(): string
@@ -107,7 +107,7 @@ class VendorAdminController extends BaseController
             $data = $this->vendorAdminService->listVendorAdmins(
                 $vendorId,
                 $filters,
-                ['role'],
+                ['role.translations'],
                 $this->indexSelected(),
                 withCount: [],
                 perPage: $perPage

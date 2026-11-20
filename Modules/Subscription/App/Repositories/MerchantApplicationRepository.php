@@ -33,9 +33,9 @@ final class MerchantApplicationRepository extends BaseRepository
             ->firstOrFail(['status'])->status->value;
     }
 
-    public function applications(?int $status = null)
+    public function applications(?int $status = null, int $perPage = 20)
     {
-        return $this->model->newQuery()->when($status, fn ($q) => $q->where('status', $status))->latest('id')->paginate(20);
+        return $this->model->newQuery()->when($status, fn ($q) => $q->where('status', $status))->latest('id')->paginate($perPage);
     }
 
     public function lock(int $id): MerchantApplication

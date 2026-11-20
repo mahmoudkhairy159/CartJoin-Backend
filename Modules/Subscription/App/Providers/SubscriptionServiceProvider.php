@@ -7,6 +7,7 @@ namespace Modules\Subscription\App\Providers;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\ServiceProvider;
+use Modules\Core\App\Services\ReferenceDataCache;
 use Modules\Subscription\App\Console\ProcessSubscriptionCyclesCommand;
 use Modules\Subscription\App\Contracts\BillingNoticeServiceInterface;
 use Modules\Subscription\App\Contracts\BillingNoticeSettingsServiceInterface;
@@ -21,6 +22,8 @@ use Modules\Subscription\App\Contracts\MerchantOnboardingServiceInterface;
 use Modules\Subscription\App\Contracts\SubscriptionServiceInterface;
 use Modules\Subscription\App\Listeners\MerchantBillingLifecycleDeletionListener;
 use Modules\Subscription\App\Models\SubscriptionAuditEntry;
+use Modules\Subscription\App\Models\SubscriptionPlan;
+use Modules\Subscription\App\Models\SubscriptionPlanTranslation;
 use Modules\Subscription\App\Observers\BillingNoticeRecipientObserver;
 use Modules\Subscription\App\Observers\SubscriptionAuditObserver;
 use Modules\Subscription\App\Repositories\MerchantApplicationLifecycleRepository;
@@ -60,6 +63,9 @@ final class SubscriptionServiceProvider extends ServiceProvider
 
     public function boot(): void
     {
+        $cache = $this->app->make(ReferenceDataCache::class);
+        $cache->observe(SubscriptionPlan::class, 'public-plans');
+        $cache->observe(SubscriptionPlanTranslation::class, 'public-plans');
         SubscriptionAuditEntry::observe(SubscriptionAuditObserver::class);
         Event::listen(MerchantScopeDeleting::class, [MerchantBillingLifecycleDeletionListener::class, 'deleting']);
         Event::listen(MerchantScopeDeleted::class, [MerchantBillingLifecycleDeletionListener::class, 'deleted']);

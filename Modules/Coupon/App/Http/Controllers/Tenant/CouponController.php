@@ -99,7 +99,7 @@ class CouponController extends BaseController
 
     protected function indexWith(): array
     {
-        return [];
+        return ['translations'];
     }
 
     protected function indexWithCount(): array
@@ -113,7 +113,7 @@ class CouponController extends BaseController
         // restricted_* name lists read the translatable product/category
         // names, and without the translations eager load those accessors
         // would lazy-query per product.
-        return ['products.translations', 'categories.translations'];
+        return ['translations', 'products.translations', 'categories.translations'];
     }
 
     protected function createdMessage(): string

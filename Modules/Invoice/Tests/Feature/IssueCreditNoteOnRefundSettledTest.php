@@ -57,7 +57,7 @@ class IssueCreditNoteOnRefundSettledTest extends TestCase
         [$item] = $this->createOrderItems($order, [
             ['line_total' => '100.00', 'tax_amount' => '10.00'],
         ]);
-        $this->invoices->issueForOrders([$order->fresh()], (int) $order->user_id, 'idem-cn-001');
+        $this->markInvoicePaid($this->invoices->issueForOrders([$order->fresh()], (int) $order->user_id, 'idem-cn-001'));
 
         $refund = $this->createSettledRefund($order, [
             ['order_item_id' => (int) $item->id, 'amount' => '40.00', 'tax_amount' => '4.00'],
@@ -79,7 +79,7 @@ class IssueCreditNoteOnRefundSettledTest extends TestCase
         $order = $this->createPaidOrder('100.00');
         $order->update(['currency_id' => $currency->id]);
         [$item] = $this->createOrderItems($order, [['line_total' => '100.00', 'tax_amount' => '0.00']]);
-        $invoice = $this->invoices->issueForOrders([$order->fresh()], (int) $order->user_id, 'credit-note-customer-display');
+        $invoice = $this->markInvoicePaid($this->invoices->issueForOrders([$order->fresh()], (int) $order->user_id, 'credit-note-customer-display'));
         $refund = $this->createSettledRefund($order, [['order_item_id' => $item->id, 'amount' => '25.00', 'tax_amount' => '0.00']]);
         $note = $this->creditNotes->issueForRefund($refund);
         $buyer = User::findOrFail($order->user_id);
@@ -106,7 +106,7 @@ class IssueCreditNoteOnRefundSettledTest extends TestCase
         $disk = Storage::fake(config('invoice.pdf_disk', 'local'));
         $order = $this->createPaidOrder('100.00');
         [$item] = $this->createOrderItems($order, [['line_total' => '100.00']]);
-        $this->invoices->issueForOrders([$order->fresh()], (int) $order->user_id, 'credit-note-pdf-tenancy');
+        $this->markInvoicePaid($this->invoices->issueForOrders([$order->fresh()], (int) $order->user_id, 'credit-note-pdf-tenancy'));
         $refund = $this->createSettledRefund($order, [['order_item_id' => $item->id, 'amount' => '25.00']]);
         $note = $this->creditNotes->issueForRefund($refund);
         $queued = Queue::pushed(RenderCreditNotePdfJob::class)->sole();
@@ -191,7 +191,7 @@ class IssueCreditNoteOnRefundSettledTest extends TestCase
         [$item] = $this->createOrderItems($order, [
             ['line_total' => '100.00', 'tax_amount' => '10.00'],
         ]);
-        $this->invoices->issueForOrders([$order->fresh()], (int) $order->user_id, 'idem-cn-002');
+        $this->markInvoicePaid($this->invoices->issueForOrders([$order->fresh()], (int) $order->user_id, 'idem-cn-002'));
 
         $refund = $this->createSettledRefund($order, [
             ['order_item_id' => (int) $item->id, 'amount' => '40.00', 'tax_amount' => '4.00'],

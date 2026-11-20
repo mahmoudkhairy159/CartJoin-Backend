@@ -120,7 +120,12 @@ final readonly class StorefrontTenantResolver
 
     private function subdomain(Request $request): ?string
     {
-        $labels = explode('.', mb_strtolower($request->getHost()));
+        $host = mb_strtolower($request->getHost());
+        if (filter_var(trim($host, '[]'), FILTER_VALIDATE_IP) !== false) {
+            return null;
+        }
+
+        $labels = explode('.', $host);
 
         if (count($labels) < 3 || $labels[0] === '' || $labels[0] === 'www') {
             return null;

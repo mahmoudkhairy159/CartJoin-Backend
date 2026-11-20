@@ -96,9 +96,9 @@ final readonly class MerchantOnboardingService implements MerchantOnboardingServ
         return $this->repository->lookupStatus($reference, PhoneNormalizer::normalizePhone($phone) ?? '');
     }
 
-    public function applications(?int $status = null)
+    public function applications(?int $status = null, int $perPage = 20)
     {
-        return $this->repository->applications($status);
+        return $this->repository->applications($status, $perPage);
     }
 
     public function approve(int $id, int $planId, int $reviewerId, string $notes): MerchantApplication

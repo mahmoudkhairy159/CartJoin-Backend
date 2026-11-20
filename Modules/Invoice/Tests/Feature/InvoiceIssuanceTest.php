@@ -109,8 +109,8 @@ class InvoiceIssuanceTest extends TestCase
         $this->createOrderItems($orderB, [['line_total' => '35.00']]);
         $this->assertNotSame((int) $orderA->user_id, (int) $orderB->user_id);
 
-        $first = $this->invoices->issueForOrders([$orderA->fresh()], (int) $orderA->user_id, 'idem-issuance-shared');
-        $second = $this->invoices->issueForOrders([$orderB->fresh()], (int) $orderB->user_id, 'idem-issuance-shared');
+        $first = $this->invoices->finalize($this->invoices->issueForOrders([$orderA->fresh()], (int) $orderA->user_id, 'idem-issuance-shared'));
+        $second = $this->invoices->finalize($this->invoices->issueForOrders([$orderB->fresh()], (int) $orderB->user_id, 'idem-issuance-shared'));
 
         $this->assertNotSame($first->id, $second->id);
         $this->assertSame((int) $orderA->user_id, (int) $first->user_id);

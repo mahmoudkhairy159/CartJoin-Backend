@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Modules\GiftCard\App\Services;
 
+use App\Support\ApiPagination;
+use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
@@ -61,26 +63,35 @@ final class GiftCardPurchaseService implements GiftCardPurchaseInterface
 
     public function offers(int $tenantId, bool $manage = false): array
     {
-        if (! $manage && ! config('giftcard.purchases_enabled')) {
-            return [];
-        }
+        $query = $manage ? $this->repository->offers($tenantId) : $this->purchasableOffers($tenantId);
 
-        return $this->repository->offers($tenantId)->with('currency')
-            ->when(! $manage, fn (Builder $query) => $query->where('status', GiftCardPolicyStatus::ACTIVE->value))
+        return $query->with('currency')
             ->orderBy('amount')->orderBy('id')->limit(100)->get()
-            ->filter(fn (GiftCardOffer $offer) => $manage || $this->available($offer))
-            ->map(fn (GiftCardOffer $offer) => $this->offerData($offer))->values()->all();
+            ->map(fn (GiftCardOffer $offer) => $this->offerData($offer))->all();
     }
 
-    private function available(GiftCardOffer $offer): bool
+    public function offerPage(int $tenantId, int $perPage): LengthAwarePaginator
     {
+        return $this->purchasableOffers($tenantId)->with('currency')
+            ->orderBy('amount')->orderBy('id')->paginate(ApiPagination::limit($perPage))
+            ->through(fn (GiftCardOffer $offer) => $this->offerData($offer));
+    }
+
+    private function purchasableOffers(int $tenantId): Builder
+    {
+        $query = $this->repository->offers($tenantId);
+        if (! config('giftcard.purchases_enabled')) {
+            return $query->whereRaw('1 = 0');
+        }
+
         try {
             $this->delivery->assertTransport();
-            $this->issuance->assertIssuable((int) $offer->tenant_id, (int) $offer->currency_id, GiftCardType::PURCHASED, (string) $offer->amount);
 
-            return true;
+            return $this->issuance->constrainPurchasableOffers(
+                $query->where('status', GiftCardPolicyStatus::ACTIVE->value), $tenantId,
+            );
         } catch (ValidationException) {
-            return false;
+            return $query->whereRaw('1 = 0');
         }
     }
 

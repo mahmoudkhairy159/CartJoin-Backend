@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Modules\Coupon\App\Services;
 
 use App\Contracts\Tenancy\TenantContextInterface;
+use App\Support\ApiPagination;
 use Carbon\CarbonImmutable;
 use Exception;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
@@ -141,7 +142,7 @@ class CouponService extends BaseService implements CouponServiceInterface
     public function listBatches(int $perPage): LengthAwarePaginator
     {
         return $this->batchRepository->tenantQuery($this->requireBatchTenant())
-            ->orderByDesc('id')->paginate($perPage);
+            ->orderByDesc('id')->paginate(ApiPagination::limit($perPage));
     }
 
     public function batchCodes(int $batchId): array
@@ -351,7 +352,7 @@ class CouponService extends BaseService implements CouponServiceInterface
         return $this->redemptionRepository
             ->historyQuery($couponId, $filters)
             ->with(['user', 'order', 'currency:id,code'])
-            ->paginate($perPage);
+            ->paginate(ApiPagination::limit($perPage));
     }
 
     // ---------------------------------------------------------------------

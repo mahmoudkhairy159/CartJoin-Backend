@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Seo\App\Repositories;
 
+use App\Support\ApiPagination;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
 use Modules\Seo\App\Models\SeoRedirect;
@@ -77,7 +78,7 @@ class SeoRedirectRepository extends CustomBaseRepository
         return SeoRedirect::where('tenant_id', $tenantId)
             ->filter($filters)
             ->latest()
-            ->paginate($perPage);
+            ->paginate(ApiPagination::limit($perPage));
     }
 
     public function findForTenant(int $tenantId, int $redirectId): ?SeoRedirect
@@ -94,7 +95,7 @@ class SeoRedirectRepository extends CustomBaseRepository
     {
         return SeoRedirect::filter($filters)
             ->latest()
-            ->paginate($perPage);
+            ->paginate(ApiPagination::limit($perPage));
     }
 
     /**

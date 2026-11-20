@@ -8,15 +8,25 @@ use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 use Modules\Subscription\App\Support\PackageFeatureCatalog;
 
-final class PlanResource extends JsonResource
+class PlanResource extends JsonResource
 {
     public function toArray(Request $request): array
+    {
+        return [...$this->catalogFields(),
+            'slug' => $this->slug,
+            'feature_catalog_version' => $this->feature_catalog_version ?? 1,
+            'is_published' => $this->is_published,
+            'is_active' => $this->is_active,
+            'is_acquirable' => $this->isAcquirable(),
+        ];
+    }
+
+    protected function catalogFields(): array
     {
         $featureKeys = $this->effectiveFeatureKeys();
 
         return [
             'id' => $this->id,
-            'slug' => $this->slug,
             'package_key' => $this->packageKey(),
             'version' => $this->version,
             'name' => $this->name,
@@ -32,12 +42,13 @@ final class PlanResource extends JsonResource
             'max_staff' => $this->max_staff,
             'marketplace_enabled' => $this->marketplace_enabled,
             'feature_keys' => $featureKeys,
-            'feature_details' => PackageFeatureCatalog::definitions($featureKeys),
-            'feature_catalog_version' => $this->feature_catalog_version ?? 1,
-            'is_published' => $this->is_published,
-            'is_active' => $this->is_active,
+            'feature_details' => $this->featureDetails($featureKeys),
             'is_test' => $this->is_test,
-            'is_acquirable' => $this->isAcquirable(),
         ];
+    }
+
+    protected function featureDetails(array $featureKeys): array
+    {
+        return PackageFeatureCatalog::definitions($featureKeys);
     }
 }

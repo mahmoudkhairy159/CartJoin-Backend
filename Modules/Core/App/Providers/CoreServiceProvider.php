@@ -11,9 +11,11 @@ use Modules\Core\App\Contracts\CoreConfigServiceInterface;
 use Modules\Core\App\Contracts\PresignedUploadServiceInterface;
 use Modules\Core\App\Contracts\TagServiceInterface;
 use Modules\Core\App\Contracts\WorkingHoursServiceInterface;
+use Modules\Core\App\Models\CoreConfig;
 use Modules\Core\App\Services\ColorService;
 use Modules\Core\App\Services\CoreConfigService;
 use Modules\Core\App\Services\PresignedUpload\PresignedUploadService;
+use Modules\Core\App\Services\ReferenceDataCache;
 use Modules\Core\App\Services\TagService;
 use Modules\Core\App\Services\WorkingHoursService;
 
@@ -34,6 +36,7 @@ class CoreServiceProvider extends ServiceProvider
         $this->registerConfig();
         $this->registerViews();
         $this->loadMigrationsFrom(module_path($this->moduleName, 'Database/migrations'));
+        $this->app->make(ReferenceDataCache::class)->observe(CoreConfig::class, 'core-config');
     }
 
     /**

@@ -9,6 +9,11 @@ use Modules\Vendor\App\Enums\TenantVendorStatus;
 
 class TenantFilter extends ModelFilter
 {
+    public function exactId(int $id): static
+    {
+        return $this->where('tenants.id', $id);
+    }
+
     public function search($search)
     {
         return $this->where(function ($q) use ($search) {

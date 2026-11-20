@@ -68,12 +68,12 @@ class RoleController extends BaseController
 
     protected function indexWith(): array
     {
-        return [];
+        return ['translations'];
     }
 
     protected function showWith(): array
     {
-        return [];
+        return ['translations'];
     }
 
     /**
@@ -152,7 +152,7 @@ class RoleController extends BaseController
     {
         try {
             $filters = request()->all();
-            $with = [];
+            $with = ['translations:id,role_id,locale,name'];
             $selected = ['id'];
             $withCount = [];
             $data = $this->roleService->getAll($filters, $with, $selected, withCount: $withCount, perPage: AdminDropdown::perPageFromRequestDefault(10));
@@ -164,7 +164,7 @@ class RoleController extends BaseController
     }
 
     /**
-     * Return all roles without pagination.
+     * Return a page of matching roles for role selection.
      */
     public function getAllWithoutPagination()
     {
@@ -173,7 +173,8 @@ class RoleController extends BaseController
             $with = [];
             $selected = [];
             $withCount = ['admins'];
-            $data = $this->roleService->getAllWithoutPagination($filters, $with, $selected, withCount: $withCount);
+            $data = $this->roleService->getAll($filters, $with, $selected,
+                perPage: AdminDropdown::perPageFromRequest(), withCount: $withCount);
 
             return $this->successResponse(BaseRoleResource::collection($data));
         } catch (\Exception $e) {

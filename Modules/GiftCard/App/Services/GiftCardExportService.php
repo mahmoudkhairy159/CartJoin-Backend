@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\GiftCard\App\Services;
 
+use App\Support\ApiPagination;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
@@ -39,7 +40,7 @@ final readonly class GiftCardExportService
 
     public function recent(int $tenantId, int $actorId, array $filters): LengthAwarePaginator
     {
-        return $this->repository->exports($tenantId)->where('actor_id', $actorId)->latest('id')->paginate($filters['per_page'] ?? 25);
+        return $this->repository->exports($tenantId)->where('actor_id', $actorId)->latest('id')->paginate(ApiPagination::limit($filters['per_page'] ?? 25));
     }
 
     public function project(GiftCardExport $export): array

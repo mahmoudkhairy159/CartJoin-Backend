@@ -84,9 +84,16 @@ class CategoryController extends Controller
     public function tree(): JsonResponse
     {
         try {
-            $tree = $this->categoryService->getTree($this->resolvedTenantId(), activeOnly: true);
+            $tree = $this->categoryService->getTree(
+                $this->resolvedTenantId(),
+                activeOnly: true,
+                parentId: request()->integer('parent_id') ?: null,
+                perPage: request()->integer('per_page', 20),
+            );
 
             return $this->successResponse(CategoryResource::collection($tree));
+        } catch (\Illuminate\Database\Eloquent\ModelNotFoundException $e) {
+            throw $e;
         } catch (\Exception $e) {
             return $this->errorResponse([], __('basemodule::app.something-went-wrong'), 500);
         }

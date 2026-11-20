@@ -175,13 +175,13 @@ class VendorInventoryVariantTest extends TestCase
             ->getJson('/api/vendor/v1/inventory/variants?search=&page=2&per_page=1')
             ->assertOk()
             ->assertJsonPath('data.data.0.variant_id', $second->id)
-            ->assertJsonPath('data.pagination', [
-                'total' => 3,
-                'count' => 1,
-                'per_page' => 1,
-                'current_page' => 2,
-                'total_pages' => 3,
-            ]);
+            ->assertJsonPath('data.pagination.mode', 'offset')
+            ->assertJsonPath('data.pagination.total', 3)
+            ->assertJsonPath('data.pagination.count', 1)
+            ->assertJsonPath('data.pagination.per_page', 1)
+            ->assertJsonPath('data.pagination.current_page', 2)
+            ->assertJsonPath('data.pagination.total_pages', 3)
+            ->assertJsonPath('data.pagination.last_page', 3);
 
         $this->getJson('/api/vendor/v1/inventory/variants?search=does-not-exist')
             ->assertOk()->assertJsonPath('data.pagination.total', 0)->assertJsonPath('data.data', []);

@@ -96,7 +96,7 @@ class VendorAdminDeleteRestoreTest extends TestCase
         // Row preserved, marker set (not hard-deleted).
         $this->assertDatabaseHas('vendor_admins', ['id' => $this->staff->id]);
         $this->assertNotNull(
-            VendorAdmin::find($this->staff->id)->deleted_by_user_at,
+            VendorAdmin::withRemoved()->findOrFail($this->staff->id)->deleted_by_user_at,
             'destroy must set deleted_by_user_at'
         );
     }
@@ -126,7 +126,7 @@ class VendorAdminDeleteRestoreTest extends TestCase
 
         $this->assertDatabaseHas('vendor_admins', ['id' => $this->staff->id]);
         $this->assertNotNull(
-            VendorAdmin::find($this->staff->id)->deleted_by_user_at,
+            VendorAdmin::withRemoved()->findOrFail($this->staff->id)->deleted_by_user_at,
             'portal destroy must set deleted_by_user_at'
         );
     }

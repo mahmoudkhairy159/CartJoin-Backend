@@ -4,21 +4,24 @@ declare(strict_types=1);
 
 namespace Modules\Loyalty\App\Services;
 
+use App\Support\ApiPagination;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Modules\Loyalty\App\Contracts\LoyaltyReportingServiceInterface;
+use Modules\Loyalty\App\Enums\LoyaltyAccountStatus;
 use Modules\Loyalty\App\Enums\LoyaltyExportStatus;
 use Modules\Loyalty\App\Enums\LoyaltyLotStatus;
 use Modules\Loyalty\App\Enums\LoyaltyRiskAlertStatus;
-use Modules\Loyalty\App\Jobs\ReconcileLoyaltyBalancesJob;
-use Modules\Loyalty\App\Models\LoyaltyReconciliationRun;
+use Modules\Loyalty\App\Enums\LoyaltyTransactionType;
 use Modules\Loyalty\App\Exceptions\LoyaltyIneligibleException;
 use Modules\Loyalty\App\Exceptions\LoyaltyStateConflictException;
 use Modules\Loyalty\App\Jobs\GenerateLoyaltyExportJob;
+use Modules\Loyalty\App\Jobs\ReconcileLoyaltyBalancesJob;
 use Modules\Loyalty\App\Models\LoyaltyExport;
 use Modules\Loyalty\App\Models\LoyaltyProgram;
+use Modules\Loyalty\App\Models\LoyaltyReconciliationRun;
 use Modules\Loyalty\App\Models\LoyaltyRiskAlert;
 use Modules\Loyalty\App\Repositories\LoyaltyAccountRepository;
 use Modules\Loyalty\App\Repositories\LoyaltyLedgerRepository;
@@ -77,10 +80,10 @@ final class LoyaltyReportingService implements LoyaltyReportingServiceInterface
     public function engagement(int $tenantId, array $filters = []): array
     {
         $activeAccounts = (int) $this->accounts->queryForTenant($tenantId)
-            ->where('status', \Modules\Loyalty\App\Enums\LoyaltyAccountStatus::ACTIVE->value)->count();
+            ->where('status', LoyaltyAccountStatus::ACTIVE->value)->count();
         $earned = (int) $this->accounts->queryForTenant($tenantId)->sum('lifetime_points_earned');
         $redeemed = abs((int) $this->ledger->transactionQueryForTenant($tenantId)
-            ->where('type', \Modules\Loyalty\App\Enums\LoyaltyTransactionType::REDEMPTION_DEBIT->value)->sum('points'));
+            ->where('type', LoyaltyTransactionType::REDEMPTION_DEBIT->value)->sum('points'));
 
         return [
             'active_accounts' => $activeAccounts,
@@ -227,21 +230,51 @@ final class LoyaltyReportingService implements LoyaltyReportingServiceInterface
         ];
     }
 
-    public function platformOverview(array $filters = []): array
+    public function platformOverview(array $filters = [], int $perPage = 15): array
     {
-        // Optional platform-admin scope (`tenantId`, legacy `tenant_id`):
-        // narrows the per-tenant liability roll-up to one store.
         $tenantId = $this->tenantFilter($filters);
-        $tenants = LoyaltyProgram::query()
-            ->select('tenant_id')
-            ->when($tenantId, fn ($q, $id) => $q->where('tenant_id', $id))
-            ->distinct()->pluck('tenant_id');
-        $overview = [];
-        foreach ($tenants as $tenantId) {
-            $overview[] = array_merge(['tenant_id' => $tenantId], $this->liability((int) $tenantId));
-        }
+        $programs = LoyaltyProgram::query()->select('tenant_id')->distinct()
+            ->when($tenantId, fn ($query) => $query->where('tenant_id', $tenantId));
+        $lots = DB::table('loyalty_point_lots')
+            ->selectRaw('tenant_id, SUM(remaining_points) outstanding_points')
+            ->whereIn('status', [LoyaltyLotStatus::AVAILABLE->value, LoyaltyLotStatus::RESERVED->value])
+            ->when($tenantId, fn ($query) => $query->where('tenant_id', $tenantId))
+            ->groupBy('tenant_id');
+        $accounts = DB::table('loyalty_accounts')
+            ->selectRaw('tenant_id, SUM(reserved_points) reserved_points, SUM(CASE WHEN points_balance < 0 THEN points_balance ELSE 0 END) negative_points')
+            ->when($tenantId, fn ($query) => $query->where('tenant_id', $tenantId))
+            ->groupBy('tenant_id');
+        $balances = DB::query()->fromSub($programs, 'programs')
+            ->leftJoinSub($lots, 'lots', 'lots.tenant_id', '=', 'programs.tenant_id')
+            ->leftJoinSub($accounts, 'accounts', 'accounts.tenant_id', '=', 'programs.tenant_id')
+            ->selectRaw('programs.tenant_id, COALESCE(lots.outstanding_points, 0) outstanding_points, COALESCE(accounts.reserved_points, 0) reserved_points, COALESCE(accounts.negative_points, 0) negative_points');
+        $rollup = DB::query()->fromSub($balances, 'balances')->selectRaw(
+            'tenant_id, outstanding_points, reserved_points, negative_points, CASE WHEN outstanding_points > reserved_points THEN outstanding_points - reserved_points ELSE 0 END available_points'
+        );
 
-        return ['tenants' => $overview];
+        $summary = DB::query()->fromSub($rollup, 'liability')->selectRaw(
+            'SUM(outstanding_points) outstanding_points, SUM(reserved_points) reserved_points, SUM(available_points) available_points, SUM(negative_points) negative_points, COUNT(CASE WHEN negative_points < 0 THEN 1 END) negative_tenants'
+        )->first();
+        $page = $rollup->orderBy('tenant_id')->paginate(ApiPagination::limit($perPage));
+
+        return [
+            'tenants' => $page->getCollection()->map(static fn ($row): array => [
+                'tenant_id' => (int) $row->tenant_id,
+                'outstanding_points' => (int) $row->outstanding_points,
+                'reserved_points' => (int) $row->reserved_points,
+                'available_points' => (int) $row->available_points,
+                'negative_points' => (int) $row->negative_points,
+                'currency_id' => null,
+            ]),
+            'pagination' => ApiPagination::metadata($page),
+            'summary' => [
+                'outstanding_points' => (int) $summary->outstanding_points,
+                'reserved_points' => (int) $summary->reserved_points,
+                'available_points' => (int) $summary->available_points,
+                'negative_points' => (int) $summary->negative_points,
+                'negative_tenants' => (int) $summary->negative_tenants,
+            ],
+        ];
     }
 
     /**
@@ -284,7 +317,7 @@ final class LoyaltyReportingService implements LoyaltyReportingServiceInterface
         $p = LoyaltyRiskAlert::query()
             ->when($this->tenantFilter($filters), fn ($q, $t) => $q->where('tenant_id', $t))
             ->when($filters['status'] ?? null, fn ($q, $s) => $q->where('status', (int) $s))
-            ->latest()->paginate($perPage);
+            ->latest()->paginate(ApiPagination::limit($perPage));
 
         $items = collect($p->items());
         $this->attachDisplayReferences($items);

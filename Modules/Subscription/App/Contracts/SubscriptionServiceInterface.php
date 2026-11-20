@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Subscription\App\Contracts;
 
+use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Modules\Subscription\App\Models\SubscriptionInvoice;
 use Modules\Subscription\App\Models\SubscriptionPlan;
 use Modules\Subscription\App\Models\TenantSubscription;
@@ -11,6 +12,10 @@ use Modules\Subscription\App\Models\TenantSubscription;
 interface SubscriptionServiceInterface
 {
     public function plans(bool $public = false, array $filters = []);
+
+    public function planPage(bool $acquirable, array $filters, int $page, int $perPage): LengthAwarePaginator;
+
+    public function publicPlanCatalog(array $filters, int $page, int $perPage): LengthAwarePaginator;
 
     public function createPlan(array $data): SubscriptionPlan;
 
@@ -26,7 +31,7 @@ interface SubscriptionServiceInterface
 
     public function requestChange(int $tenantId, string $quoteReference, string $idempotencyKey): array;
 
-    public function invoices(int $tenantId);
+    public function invoices(int $tenantId, int $perPage = 20);
 
     public function invoice(int $tenantId, int $invoiceId): SubscriptionInvoice;
 

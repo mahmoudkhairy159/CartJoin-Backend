@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\BaseModule\App\Services;
 
+use App\Support\ApiPagination;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Model;
@@ -35,7 +36,7 @@ abstract class BaseService implements BaseServiceInterface
     ): LengthAwarePaginator {
         return $this->getRepository()
             ->getAll($filters, $with, $selected, $sortBy, $sortDirection, $withCount)
-            ->paginate($perPage);
+            ->paginate(ApiPagination::limit($perPage));
     }
 
     public function createOne(array $data): Model

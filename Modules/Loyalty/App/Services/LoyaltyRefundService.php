@@ -463,7 +463,8 @@ final class LoyaltyRefundService implements LoyaltyRefundInterface
                         'lot_points_debited' => $lots, 'rules' => array_values(array_unique($rules))],
                     'qualifying_points_delta' => -$base, 'qualifying_spend_minor_delta' => -$spend]);
             if ($capped || $released !== []) {
-                $this->recordClawbackRisk($data, (int) $account->id, ['requested_points' => $points, 'applied_points' => $applied,
+                $this->recordClawbackRisk($data, (int) $account->id, ['requested_points' => $points + $reversed,
+                    'applied_points' => $applied + $reversed,
                     'floor' => (int) $version->negative_floor, 'released_reservation_ids' => $released, 'capped_at_floor' => $capped,
                     'ledger_source_key' => $key]);
             }
@@ -528,7 +529,8 @@ final class LoyaltyRefundService implements LoyaltyRefundInterface
         $allowed = max(0, (int) $current->points_balance - ((int) $current->reserved_points > 0 ? (int) $current->reserved_points : (int) $version->negative_floor));
         $reverse = min($original, $allowed);
         if ($reverse < $original || $released !== []) {
-            $this->recordClawbackRisk($data, (int) $account->id, ['requested_bonus_points' => $original, 'applied_bonus_points' => $reverse,
+            $this->recordClawbackRisk($data, (int) $account->id, ['requested_bonus_points' => $original + $previous,
+                'applied_bonus_points' => $reverse + $previous,
                 'floor' => (int) $version->negative_floor, 'released_reservation_ids' => $released,
                 'capped_at_floor' => $reverse < $original, 'ledger_source_key' => $sourceKey]);
         }

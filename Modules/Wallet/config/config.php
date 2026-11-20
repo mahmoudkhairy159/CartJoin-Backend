@@ -25,8 +25,7 @@ return [
         'notifications' => 'default',
     ],
 
-    // Platform-admin overview insights aggregate (~10 queries, some over the
-    // large ledger table). Mirrors Dashboard's `cache_ttl_seconds`.
+    // Retention for completed days in the platform ledger volume chart.
     'insights_cache_ttl_seconds' => (int) env('WALLET_INSIGHTS_CACHE_TTL_SECONDS', 300),
 
     // Export file retention window.

@@ -6,6 +6,7 @@ namespace Modules\Notification\App\Repositories;
 
 use App\Contracts\Tenancy\TenantContextInterface;
 use App\Enums\Tenancy\Surface;
+use App\Support\ApiPagination;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Str;
@@ -169,7 +170,7 @@ class NotificationRepository extends CustomBaseRepository
 
         $query->with(['topic', 'translations'])->orderByDesc('system_notifications.created_at');
 
-        return $query->paginate($perPage);
+        return $query->paginate(ApiPagination::limit($perPage));
     }
 
     public function markAsRead(int $notificationId): bool
@@ -423,7 +424,7 @@ class NotificationRepository extends CustomBaseRepository
             $query->select($selected);
         }
 
-        return $query->filter($filters)->orderByDesc('created_at')->paginate($perPage);
+        return $query->filter($filters)->orderByDesc('created_at')->paginate(ApiPagination::limit($perPage));
     }
 
     /**

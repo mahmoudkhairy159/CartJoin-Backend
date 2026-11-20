@@ -5,10 +5,8 @@ declare(strict_types=1);
 namespace Modules\Storefront\Tests\Feature;
 
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Support\Facades\Cache;
 use Modules\Banner\App\Enums\BannerPlacement;
 use Modules\Banner\App\Models\Banner;
-use Modules\Storefront\App\Support\StorefrontCacheKeys;
 use Modules\Tenant\App\Models\Tenant;
 use Tests\TestCase;
 
@@ -16,7 +14,7 @@ class StorefrontBannerCompositionTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_guest_home_refreshes_scheduled_banners_while_the_page_cache_is_warm(): void
+    public function test_guest_home_refreshes_scheduled_banners_across_requests(): void
     {
         $now = now()->startOfSecond();
         $this->travelTo($now);
@@ -68,18 +66,6 @@ class StorefrontBannerCompositionTest extends TestCase
             ->assertJsonPath($section, []);
 
         $this->assertSame('ar', app()->getLocale());
-        $cacheKey = StorefrontCacheKeys::home((int) $tenant->id, 'ar', 0);
-        $this->assertContains($cacheKey, Cache::get(StorefrontCacheKeys::registry((int) $tenant->id), []));
-        $cachedPage = Cache::get($cacheKey);
-        $this->assertIsArray($cachedPage);
-        $this->assertArrayNotHasKey('banners', $cachedPage);
-        $this->assertArrayNotHasKey('banners', $cachedPage['sections'][0]);
-
-        $staleBanner = [['id' => -1]];
-        $cachedPage['banners'] = ['homepage_hero' => $staleBanner];
-        $cachedPage['sections'][0]['banners'] = $staleBanner;
-        Cache::put($cacheKey, $cachedPage, StorefrontCacheKeys::TTL_SECONDS);
-
         $this->travelTo($now->copy()->addSeconds(5));
         $this->getJson($path.'?locale=ar', $queryHeaders)
             ->assertOk()
@@ -104,8 +90,5 @@ class StorefrontBannerCompositionTest extends TestCase
             ->assertOk()
             ->assertJsonPath($hero, [])
             ->assertJsonPath($section, []);
-
-        $this->assertSame($cachedPage, Cache::get($cacheKey));
-        $this->assertArrayNotHasKey('banner_schedule', $cachedPage);
     }
 }

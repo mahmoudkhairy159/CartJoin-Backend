@@ -21,7 +21,6 @@ use Modules\Order\App\Models\OrderItem;
 use Modules\Order\App\Models\OrderNote;
 use Modules\Order\App\Models\OrderStatusHistory;
 use Modules\Product\App\Models\Product;
-use Modules\Product\App\Models\ProductVariant;
 use Modules\Tenant\App\Models\Tenant;
 use Modules\Tenant\App\Models\TenantSetting;
 use Modules\User\App\Models\User;
@@ -215,16 +214,14 @@ class OrderSeeder extends Seeder
     private function tenantProducts(int $tenantId): Collection
     {
         return Product::withoutGlobalScopes()
+            ->with(['translations', 'variants' => fn ($variants) => $variants->withoutGlobalScopes()
+                ->where('price', '>', 0)->orderBy('id')->limit(1)->with('translations')])
             ->where('tenant_id', $tenantId)
             ->orderBy('id')
             ->limit(6)
             ->get()
             ->map(function (Product $product): ?array {
-                $variant = ProductVariant::withoutGlobalScopes()
-                    ->where('product_id', $product->id)
-                    ->where('price', '>', 0)
-                    ->orderBy('id')
-                    ->first();
+                $variant = $product->variants->first();
 
                 if ($variant === null) {
                     return null;

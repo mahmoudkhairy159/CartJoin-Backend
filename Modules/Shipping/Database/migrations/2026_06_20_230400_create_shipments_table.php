@@ -38,8 +38,11 @@ return new class extends Migration
             $table->timestamps();
 
             $table->index(['tenant_id', 'order_id']);
-            $table->index(['tenant_id', 'status']);
-            $table->index(['tenant_id', 'vendor_id']);
+            $table->index(['tenant_id', 'created_at'], 'shipments_tenant_created_idx');
+            $table->index('created_at', 'shipments_admin_created_idx');
+            $table->index(['tenant_id', 'status', 'created_at'], 'shipments_tenant_status_created_idx');
+            $table->index(['tenant_id', 'vendor_id', 'created_at'], 'shipments_tenant_vendor_created_idx');
+            $table->index(['tenant_id', 'vendor_id', 'status', 'created_at'], 'shipments_tenant_vendor_status_created_idx');
             $table->index('tracking_number');
         });
     }

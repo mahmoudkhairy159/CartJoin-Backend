@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\TenantAdmin\App\Services;
 
+use App\Support\ApiPagination;
 use App\Support\ImportPreviewResponse;
 use App\Traits\HandlesExcelImport;
 use App\Traits\UploadFileTrait;
@@ -68,7 +69,7 @@ class TenantAdminService extends BaseService implements TenantAdminServiceInterf
     ): LengthAwarePaginator {
         return $this->tenantAdminRepository
             ->getAllTenantAdmins($tenantId, $filters, $with, $selected, $sortBy, $sortDirection, $withCount)
-            ->paginate($perPage);
+            ->paginate(ApiPagination::limit($perPage));
     }
 
     /**

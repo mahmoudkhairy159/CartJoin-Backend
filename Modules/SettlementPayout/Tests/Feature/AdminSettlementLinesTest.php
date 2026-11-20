@@ -6,6 +6,7 @@ namespace Modules\SettlementPayout\Tests\Feature;
 
 use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Testing\Fluent\AssertableJson;
 use Modules\Admin\App\Models\Admin;
 use Modules\Currency\App\Models\Currency;
 use Modules\Order\App\Models\Order;
@@ -104,7 +105,20 @@ class AdminSettlementLinesTest extends TestCase
         $url = '/api/admin/v1/settlements/'.$statement->id.'/lines';
 
         $this->getJson($url.'?lineType=1&per_page=2')->assertOk()
-            ->assertJsonPath('data.pagination', ['total' => 3, 'per_page' => 2, 'current_page' => 1, 'last_page' => 2, 'from' => 1, 'to' => 2])
+            ->assertJson(fn (AssertableJson $json) => $json->has(
+                'data.pagination',
+                fn (AssertableJson $pagination) => $pagination->whereAll([
+                    'mode' => 'offset',
+                    'per_page' => 2,
+                    'current_page' => 1,
+                    'last_page' => 2,
+                    'total' => 3,
+                    'from' => 1,
+                    'to' => 2,
+                    'next_cursor' => null,
+                    'prev_cursor' => null,
+                ]),
+            )->etc())
             ->assertJsonPath('data.data.0.id', $first->id)
             ->assertJsonPath('data.data.1.id', $second->id)
             ->assertJsonPath('data.data.0.amount', '0.10')

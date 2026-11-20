@@ -4,13 +4,16 @@ declare(strict_types=1);
 
 namespace Modules\Wallet\App\Repositories;
 
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
+use Modules\Order\App\Contracts\PaidOrderItemBasisInterface;
 use Modules\Order\App\Contracts\PhysicalHandoffReadInterface;
 use Modules\Wallet\App\Enums\WalletLedgerEntryType as Entry;
 use Modules\Wallet\App\Enums\WalletReconciliationCaseType as Finding;
 use Modules\Wallet\App\Models\WalletAccount;
 use Modules\Wallet\App\Repositories\Concerns\TenantScopedRepository;
+use Modules\Wallet\App\Services\WalletOrderAllocationService;
 use Modules\Wallet\App\Support\Money;
 
 /** Read immutable funding facts and the mutable projections while the account is locked. */
@@ -28,7 +31,12 @@ final class WalletEvidenceRepository extends TenantScopedRepository
 
     public function discrepancies(WalletAccount $account): iterable
     {
-        if (! $this->source('users', (int) $account->tenant_id)->where('id', $account->user_id)->exists()) {
+        $tenantId = (int) $account->tenant_id;
+        $hasStoreCustomer = DB::table('users')->where('id', $account->user_id)
+            ->where(fn (Builder $user) => $user->where('tenant_id', $tenantId)
+                ->orWhereExists($this->source('tenant_customers', $tenantId)->whereColumn('user_id', 'users.id')))
+            ->exists();
+        if (! $hasStoreCustomer) {
             yield [Finding::TENANT_CURRENCY_MISMATCH, 'owner', null, null, ['reason' => 'missing_scoped_customer']];
         }
         yield from $this->ledgerAndHolds($account);
@@ -210,7 +218,7 @@ final class WalletEvidenceRepository extends TenantScopedRepository
     private function expectedShares(int $tenant, object $payment): ?array
     {
         try {
-            $basis = app(\Modules\Order\App\Contracts\PaidOrderItemBasisInterface::class)->forOrder($tenant, (int) $payment->order_id);
+            $basis = app(PaidOrderItemBasisInterface::class)->forOrder($tenant, (int) $payment->order_id);
             $rows = [];
             foreach ($basis->items as $item) {
                 if (Money::gt($item->paidGross, '0')) {
@@ -220,7 +228,7 @@ final class WalletEvidenceRepository extends TenantScopedRepository
             if (Money::gt($basis->paidShipping, '0')) {
                 $rows[] = ['component' => 'shipping', 'line_amount' => $basis->paidShipping];
             }
-            $shares = app(\Modules\Wallet\App\Services\WalletOrderAllocationService::class)->calculateShares((string) $payment->captured_amount, $rows);
+            $shares = app(WalletOrderAllocationService::class)->calculateShares((string) $payment->captured_amount, $rows);
             $expected = [];
             foreach ($shares as $i => $amount) {
                 if (Money::gt($amount, '0')) {
@@ -228,8 +236,9 @@ final class WalletEvidenceRepository extends TenantScopedRepository
                 }
             }
             ksort($expected);
+
             return $expected;
-        } catch (\DomainException|\Illuminate\Database\Eloquent\ModelNotFoundException|\Modules\Wallet\App\Exceptions\WalletException) {
+        } catch (\DomainException|ModelNotFoundException|\Modules\Wallet\App\Exceptions\WalletException) {
             return null;
         }
     }

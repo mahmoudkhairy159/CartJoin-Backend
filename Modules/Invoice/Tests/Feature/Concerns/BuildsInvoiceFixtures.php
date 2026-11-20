@@ -8,6 +8,7 @@ use App\Contracts\Tenancy\TenantContextInterface;
 use App\Enums\Tenancy\Origin;
 use App\Enums\Tenancy\Surface;
 use Modules\Currency\App\Models\Currency;
+use Modules\Invoice\App\Contracts\InvoiceServiceInterface;
 use Modules\Invoice\App\Enums\InvoiceStatus;
 use Modules\Invoice\App\Models\Invoice;
 use Modules\Order\App\Enums\PaymentStatus as OrderPaymentStatus;
@@ -91,6 +92,7 @@ trait BuildsInvoiceFixtures
      */
     protected function markInvoicePaid(Invoice $invoice): Invoice
     {
+        $invoice = app(InvoiceServiceInterface::class)->finalize($invoice);
         Invoice::where('id', $invoice->id)->update([
             'status' => InvoiceStatus::PAID,
             'paid_at' => now(),

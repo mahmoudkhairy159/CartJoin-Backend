@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Refund\App\Repositories;
 
+use App\Support\ApiPagination;
 use DateTimeInterface;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
@@ -66,7 +67,7 @@ class RefundRepository extends CustomBaseRepository
             ->with(['order:id,order_number', 'payment:id,provider_transaction_id', 'giftCardAllocations.credit.giftCard', 'giftCardAllocations.redemption'])
             ->filter($filters)
             ->latest()
-            ->paginate($perPage);
+            ->paginate(ApiPagination::limit($perPage));
     }
 
     public function findById(int $id, int $tenantId): ?Refund
@@ -132,7 +133,7 @@ class RefundRepository extends CustomBaseRepository
             ])
             ->filter($filters)
             ->latest()
-            ->paginate($perPage);
+            ->paginate(ApiPagination::limit($perPage));
     }
 
     public function create(array $data): Refund
@@ -209,7 +210,7 @@ class RefundRepository extends CustomBaseRepository
             ->with(['currency', 'order:id,order_number', 'payment:id,provider_transaction_id'])
             ->filter($filters)
             ->latest()
-            ->paginate($perPage);
+            ->paginate(ApiPagination::limit($perPage));
     }
 
     public function findForVendor(int $vendorId, int $tenantId, int $refundId): ?Refund
@@ -293,7 +294,7 @@ class RefundRepository extends CustomBaseRepository
         return $this->forUser($userId, $tenantId)
             ->filter($filters)
             ->latest()->orderByDesc('id')
-            ->paginate($perPage);
+            ->paginate(ApiPagination::limit($perPage));
     }
 
     public function findForUser(int $userId, int $tenantId, int $refundId): ?Refund

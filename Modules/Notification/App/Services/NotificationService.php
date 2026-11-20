@@ -471,7 +471,7 @@ class NotificationService implements NotificationServiceInterface
             if ($to === null || ($channel === 'fcm' && (is_array($to) && empty($to)))) {
                 continue;
             }
-            $this->send($channel, $to, $title, $message, array_merge($data, [
+            $this->send($channel, $to, $title, $message, array_replace($data, [
                 'user_id' => $user->id,
                 'user_type' => get_class($user),
                 'translations' => $translations,
@@ -618,7 +618,7 @@ class NotificationService implements NotificationServiceInterface
                     $pending[] = [
                         'channel' => $channel,
                         'to' => $to,
-                        'data' => array_merge($data, [
+                        'data' => array_replace($data, [
                             'user_id' => $user->id,
                             'user_type' => get_class($user),
                             'notification_id' => $notification->id,
@@ -731,7 +731,7 @@ class NotificationService implements NotificationServiceInterface
             }
 
             // Prepare data with topic_id
-            $notificationData = array_merge($data, [
+            $notificationData = array_replace($data, [
                 'topic_id' => $topicModel?->id,
             ]);
 
@@ -1191,7 +1191,7 @@ class NotificationService implements NotificationServiceInterface
         }
 
         // Merge notification type into data
-        $notificationData = array_merge($data, [
+        $notificationData = array_replace($data, [
             'type' => $type?->value ?? NotificationType::CUSTOM->value,
         ]);
 

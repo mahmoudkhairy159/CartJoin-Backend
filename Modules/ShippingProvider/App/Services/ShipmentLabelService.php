@@ -108,19 +108,20 @@ class ShipmentLabelService extends BaseService implements ShipmentLabelServiceIn
             if (! $carrierGenerated && empty($data['label_path']) && ! request()->hasFile('label')) {
                 throw ValidationException::withMessages(['label' => __('shippingprovider::app.manual-label-required')]);
             }
-            $label = $carrierGenerated ? $this->labelRepository->storeCarrierLabel($data) : $this->labelRepository->createOne($data);
-            if (! $label) {
-                throw new \Exception(__('basemodule::app.create-failed'));
-            }
             if ($carrierGenerated) {
-                $label->loadMissing('provider');
+                $provider = ShippingProvider::findOrFail((int) $data['provider_id']);
                 $this->shipments->addTracking($tenantId, $shipmentId, [
-                    'carrier' => $label->provider?->name,
-                    'tracking_number' => $label->tracking_number,
+                    'carrier' => $provider->name,
+                    'tracking_number' => $data['tracking_number'],
                 ]);
+                $label = $this->labelRepository->storeCarrierLabel($data);
+                $label->setRelation('provider', $provider);
+
+                return $label;
             }
 
-            return $label;
+            return $this->labelRepository->createOne($data)
+                ?? throw new \Exception(__('basemodule::app.create-failed'));
         });
     }
 

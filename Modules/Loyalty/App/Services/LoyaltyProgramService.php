@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Loyalty\App\Services;
 
+use App\Support\ApiPagination;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Modules\Loyalty\App\Contracts\LoyaltyProgramServiceInterface;
@@ -88,7 +89,7 @@ final class LoyaltyProgramService implements LoyaltyProgramServiceInterface
     public function listVersions(int $tenantId, array $filters = [], int $perPage = 15): array
     {
         $p = $this->programs->versionQueryForTenant($tenantId)
-            ->latest('version_number')->paginate($perPage);
+            ->latest('version_number')->paginate(ApiPagination::limit($perPage));
 
         return $this->paginate($p);
     }
@@ -290,7 +291,7 @@ final class LoyaltyProgramService implements LoyaltyProgramServiceInterface
     public function listTiers(int $tenantId, array $filters = [], int $perPage = 15): array
     {
         $p = $this->programs->tierQueryForTenant($tenantId)
-            ->orderBy('sort_order')->paginate($perPage);
+            ->orderBy('sort_order')->paginate(ApiPagination::limit($perPage));
 
         return $this->paginate($p);
     }
@@ -475,11 +476,7 @@ final class LoyaltyProgramService implements LoyaltyProgramServiceInterface
     {
         return [
             'items' => $paginator->items(),
-            'pagination' => [
-                'current_page' => $paginator->currentPage(),
-                'last_page' => $paginator->lastPage(),
-                'total' => $paginator->total(),
-            ],
+            'pagination' => ApiPagination::metadata($paginator),
         ];
     }
 }

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\SettlementPayout\App\Repositories;
 
+use App\Support\ApiPagination;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
@@ -155,7 +156,7 @@ class PayoutRepository extends CustomBaseRepository
             ->filter($filters)
             ->with($with)
             ->orderByDesc('created_at')
-            ->paginate($perPage);
+            ->paginate(ApiPagination::limit($perPage));
     }
 
     public function listScopedForVendor(int $tenantId, int $vendorId, array $filters = [], int $perPage = 15, array $with = [])
@@ -165,7 +166,7 @@ class PayoutRepository extends CustomBaseRepository
             ->filter($filters)
             ->with($with)
             ->orderByDesc('created_at')
-            ->paginate($perPage);
+            ->paginate(ApiPagination::limit($perPage));
     }
 
     /**
@@ -176,6 +177,6 @@ class PayoutRepository extends CustomBaseRepository
         return Payout::filter($filters)
             ->with($with)
             ->orderByDesc('created_at')
-            ->paginate($perPage);
+            ->paginate(ApiPagination::limit($perPage));
     }
 }

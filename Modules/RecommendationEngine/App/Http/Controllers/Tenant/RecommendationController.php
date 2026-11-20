@@ -7,6 +7,7 @@ namespace Modules\RecommendationEngine\App\Http\Controllers\Tenant;
 use App\Contracts\Tenancy\TenantContextInterface;
 use App\Exceptions\Tenancy\TenantContextMissing;
 use App\Http\Controllers\Controller;
+use App\Support\ApiPagination;
 use App\Traits\ApiResponseTrait;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -52,16 +53,19 @@ class RecommendationController extends Controller
 
     public function listExclusions(Request $request): JsonResponse
     {
-        $exclusions = $this->recommendationService->listExclusions($this->resolvedTenantId());
+        $exclusions = $this->recommendationService->listExclusions(
+            $this->resolvedTenantId(),
+            ApiPagination::limit($request->query('per_page')),
+        );
 
         return $this->successResponse(
-            ['exclusions' => $exclusions->map(fn ($e) => [
+            ['exclusions' => $exclusions->getCollection()->map(fn ($e) => [
                 'id' => $e->id,
                 'product_id' => $e->product_id,
                 'product_name' => $e->product?->name,
                 'scope' => $e->scope?->value,
                 'scope_label' => $e->scope?->label(),
-            ])],
+            ]), 'pagination' => ApiPagination::metadata($exclusions)],
             '',
             200,
         );

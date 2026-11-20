@@ -4,22 +4,19 @@ declare(strict_types=1);
 
 namespace App\Support;
 
+use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
 
 class AdminDropdown
 {
-    public static function resolve(Builder $query, ?int $perPage = null)
+    public static function resolve(Builder $query, ?int $perPage = null): LengthAwarePaginator
     {
-        if ($perPage === null) {
-            return $query->get();
-        }
-
-        return $query->paginate($perPage);
+        return $query->paginate(ApiPagination::limit($perPage, 20));
     }
 
     public static function perPageFromRequest(int $default = 20): int
     {
-        return (int) request()->integer('per_page', $default);
+        return ApiPagination::limit(request()->query('per_page'), $default);
     }
 
     /**
@@ -27,17 +24,17 @@ class AdminDropdown
      */
     public static function perPageFromIndex(): int
     {
-        return (int) request()->get('per_page', config('app.pagination.per_page'));
+        return self::perPageFromRequest(self::perPageFromConfig());
     }
 
     public static function perPageFromRequestDefault(int $default): int
     {
-        return (int) request()->get('per_page', $default);
+        return self::perPageFromRequest($default);
     }
 
     public static function perPageFromConfig(): int
     {
-        return (int) config('app.pagination.per_page');
+        return ApiPagination::limit(config('app.pagination.per_page'));
     }
 
     public static function taxPerPageFromRequest(?int $default = null): ?int
@@ -46,6 +43,6 @@ class AdminDropdown
             return $default;
         }
 
-        return (int) request()->integer('per_page', $default ?? 20);
+        return self::perPageFromRequest($default ?? 20);
     }
 }

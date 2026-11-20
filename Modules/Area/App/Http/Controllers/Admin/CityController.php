@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Modules\Area\App\Http\Controllers\Admin;
 
 use App\Support\AdminDropdown;
-use App\Types\CacheKeysType;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -62,7 +61,7 @@ class CityController extends BaseController
 
     protected function indexWith(): array
     {
-        return ['translations', 'state', 'country'];
+        return ['translations', 'state.translations', 'country.translations'];
     }
 
     protected function indexSelected(): array
@@ -72,7 +71,7 @@ class CityController extends BaseController
 
     protected function showWith(): array
     {
-        return ['translations', 'state', 'country'];
+        return ['translations', 'state.translations', 'country.translations'];
     }
 
     protected function createdMessage(): string
@@ -106,7 +105,7 @@ class CityController extends BaseController
             $filters = request()->only(['search', 'isActive', 'countryId', 'stateId']);
             $data = $this->cityService->getAll(
                 $filters,
-                with: [],
+                with: ['translations:id,city_id,locale,name'],
                 selected: ['id', 'state_id', 'country_id', 'is_active'],
                 perPage: AdminDropdown::perPageFromRequestDefault(10),
             );
@@ -122,8 +121,8 @@ class CityController extends BaseController
         try {
             $data = $this->cityService->getByCountryId(
                 $countryId,
-                with: ['translations', 'state'],
-                perPage: (int) request()->get('per_page', 10),
+                with: ['translations', 'state.translations'],
+                perPage: AdminDropdown::perPageFromRequestDefault(10),
             );
 
             return $this->successResponse(new CityCollection($data));
@@ -137,8 +136,8 @@ class CityController extends BaseController
         try {
             $data = $this->cityService->getByStateId(
                 $stateId,
-                with: ['translations', 'country'],
-                perPage: (int) request()->get('per_page', 10),
+                with: ['translations', 'country.translations'],
+                perPage: AdminDropdown::perPageFromRequestDefault(10),
             );
 
             return $this->successResponse(new CityCollection($data));
@@ -152,9 +151,6 @@ class CityController extends BaseController
         try {
             $data = $request->validated();
             $this->cityService->createOne($data);
-
-            $this->deleteCache(CacheKeysType::CITIES_CACHE);
-            $this->deleteCache(CacheKeysType::citiesCacheKey((int) $data['country_id']));
 
             return $this->messageResponse($this->createdMessage(), true, 201);
         } catch (\Exception $e) {
@@ -170,17 +166,8 @@ class CityController extends BaseController
     public function update(UpdateCityRequest $request, int $id): JsonResponse
     {
         try {
-            $city = $this->cityService->findOneById($id);
+            $this->cityService->findOneById($id);
             $this->cityService->updateOne($request->validated(), $id);
-
-            $oldCountryId = (int) $city->country_id;
-            $newCountryId = (int) $request->validated()['country_id'];
-
-            $this->deleteCache(CacheKeysType::CITIES_CACHE);
-            $this->deleteCache(CacheKeysType::citiesCacheKey($oldCountryId));
-            if ($newCountryId !== $oldCountryId) {
-                $this->deleteCache(CacheKeysType::citiesCacheKey($newCountryId));
-            }
 
             return $this->messageResponse($this->updatedMessage(), true, 200);
         } catch (\Exception $e) {
@@ -191,10 +178,8 @@ class CityController extends BaseController
     public function destroy(int $id): JsonResponse
     {
         try {
-            $city = $this->cityService->findOneById($id);
+            $this->cityService->findOneById($id);
             $this->cityService->deleteOne($id);
-            $this->deleteCache(CacheKeysType::CITIES_CACHE);
-            $this->deleteCache(CacheKeysType::citiesCacheKey($city->country_id));
 
             return $this->messageResponse($this->deletedMessage(), true, 200);
         } catch (\Exception $e) {
@@ -205,10 +190,8 @@ class CityController extends BaseController
     public function toggleIsActive(int $id): JsonResponse
     {
         try {
-            $city = $this->cityService->findOneById($id);
+            $this->cityService->findOneById($id);
             $this->cityService->toggleIsActive($id);
-            $this->deleteCache(CacheKeysType::CITIES_CACHE);
-            $this->deleteCache(CacheKeysType::citiesCacheKey($city->country_id));
 
             return $this->messageResponse(
                 __('area::app.cities.is-active-updated-successfully'),

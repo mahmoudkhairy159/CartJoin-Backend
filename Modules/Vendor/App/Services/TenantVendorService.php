@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Vendor\App\Services;
 
+use App\Support\ApiPagination;
 use Exception;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Model;
@@ -310,15 +311,20 @@ class TenantVendorService extends BaseService implements TenantVendorServiceInte
 
         $size = $perPage ?? (int) request()->get('per_page', config('app.pagination.per_page'));
 
-        return $builder->paginate($size);
+        return $builder->paginate(ApiPagination::limit($size));
     }
 
     /**
      * List the `approved` tenant-vendor associations for a single vendor —
      * backs the vendor-portal tenant-workspace discovery endpoint.
      */
-    public function listApprovedByVendorId(int $vendorId, array $with = [])
+    public function listApprovedByVendorId(int $vendorId, int $perPage): LengthAwarePaginator
     {
-        return $this->tenantVendorRepository->listApprovedByVendorId($vendorId, $with);
+        return $this->tenantVendorRepository->listApprovedByVendorId($vendorId, $perPage);
+    }
+
+    public function findApprovedWorkspace(int $vendorId, int $tenantId): ?TenantVendor
+    {
+        return $this->tenantVendorRepository->findApprovedWorkspace($vendorId, $tenantId);
     }
 }

@@ -8,6 +8,7 @@ use Illuminate\Support\Facades\DB;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
 use Modules\Core\App\Enums\ConfigValueType;
 use Modules\Core\App\Models\CoreConfig;
+use Modules\Core\App\Services\ReferenceDataCache;
 use Modules\Core\App\Support\ConfigRegistry;
 
 class CoreConfigRepository extends CustomBaseRepository
@@ -36,9 +37,7 @@ class CoreConfigRepository extends CustomBaseRepository
     public function getConfigs()
     {
         $configs = $this->getConfigsArray();
-        $databaseConfigs = $this->model->all();
-
-        foreach ($databaseConfigs as $config) {
+        foreach ($this->configRows() as $config) {
             if (array_key_exists($config->key, $configs)) {
                 $configs[$config->key]['value'] = $this->castValue($config);
             }
@@ -142,6 +141,16 @@ class CoreConfigRepository extends CustomBaseRepository
         return ConfigRegistry::all(self::REGISTRY);
     }
 
+    /** @return list<CoreConfig> */
+    private function configRows(): array
+    {
+        $rows = app(ReferenceDataCache::class)->remember('core-config', null, 'registry-values', fn (): array => $this->model
+            ->newQuery()->get(['key', 'value', 'type', 'section'])
+            ->map(fn (CoreConfig $row): array => $row->getAttributes())->all());
+
+        return array_map(fn (array $row): CoreConfig => $this->model->newFromBuilder($row), $rows);
+    }
+
     public function getAllTenantConfigs()
     {
 
@@ -213,10 +222,8 @@ class CoreConfigRepository extends CustomBaseRepository
     public function getConfigsBySections($allowedSections)
     {
         $configs = $this->getConfigsArray();
-        $databaseConfigs = $this->model->whereIn('section', $allowedSections)->get();
-
-        foreach ($databaseConfigs as $config) {
-            if (array_key_exists($config->key, $configs)) {
+        foreach ($this->configRows() as $config) {
+            if (in_array($config->section, $allowedSections, true) && array_key_exists($config->key, $configs)) {
                 $configs[$config->key]['value'] = $this->castValue($config);
             }
         }

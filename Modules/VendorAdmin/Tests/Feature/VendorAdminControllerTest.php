@@ -71,6 +71,7 @@ class VendorAdminControllerTest extends TestCase
             'role_id' => $this->roleA->id,
             'name' => 'Staff A',
             'email' => 'staff-a@example.test',
+            'phone' => '+12025550607',
             'password' => 'Sup3rSecret!1',
             'is_active' => 1,
             'blocked' => 0,
@@ -114,6 +115,7 @@ class VendorAdminControllerTest extends TestCase
             'vendor_id' => $this->vendorA->id,
             'role_id' => $this->roleA->id,
             'name' => 'New Staff Member',
+            'phone' => '+12025550605',
             'email' => 'new-staff@example.test',
             'password' => 'Sup3rSecret!1',
             'password_confirmation' => 'Sup3rSecret!1',
@@ -185,6 +187,7 @@ class VendorAdminControllerTest extends TestCase
                 'vendor_id' => $this->staffA->vendor_id,
                 'name' => 'Updated Staff Name',
                 'email' => $this->staffA->email,
+                'phone' => $this->staffA->phone,
             ]);
 
         $response->assertOk()->assertJsonPath('success', true);
@@ -210,6 +213,7 @@ class VendorAdminControllerTest extends TestCase
         $payload = [
             'role_id' => $this->roleA->id,
             'name' => 'Portal New Staff',
+            'phone' => '+12025550606',
             'email' => 'portal-new@example.test',
             'password' => 'Sup3rSecret!1',
             'password_confirmation' => 'Sup3rSecret!1',

@@ -23,7 +23,7 @@ class CouponBatchTest extends CouponTestCase
         $this->postJson(self::URL, $payload)->assertOk()->assertJsonPath('data.id', $batch['id']);
         $this->postJson(self::URL, [...$payload, 'quantity' => 2])->assertConflict();
 
-        $codes = Coupon::withoutActiveScope()->where('coupon_batch_id', $batch['id'])->orderBy('id')->get();
+        $codes = Coupon::withoutActiveScope()->with('translations')->where('coupon_batch_id', $batch['id'])->orderBy('id')->get();
         $this->assertCount(3, $codes->pluck('code')->unique());
         foreach ($codes as $coupon) {
             $this->assertMatchesRegularExpression('/^VIP-[A-F0-9]{20}$/', $coupon->code);

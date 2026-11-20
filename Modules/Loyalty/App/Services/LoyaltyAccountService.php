@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Loyalty\App\Services;
 
+use App\Support\ApiPagination;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Modules\Loyalty\App\Contracts\LoyaltyAccountServiceInterface;
@@ -190,7 +191,7 @@ final class LoyaltyAccountService implements LoyaltyAccountServiceInterface
             ->when($filters['status'] ?? null, fn ($q, $status) => $q->where('status', (int) $status))
             ->when($filters['tier_id'] ?? null, fn ($q, $tier) => $q->where('tier_id', (int) $tier))
             ->with(['user', 'loyaltyProgram', 'tier'])
-            ->latest()->paginate($perPage);
+            ->latest()->paginate(ApiPagination::limit($perPage));
 
         return [
             'items' => $paginator->items(),

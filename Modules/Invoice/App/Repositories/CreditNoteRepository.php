@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Invoice\App\Repositories;
 
+use App\Support\ApiPagination;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
@@ -31,7 +32,7 @@ class CreditNoteRepository extends CustomBaseRepository
             ->with('invoice:id,invoice_number')
             ->filter($filters)
             ->latest()
-            ->paginate($perPage);
+            ->paginate(ApiPagination::limit($perPage));
     }
 
     public function findById(int $id, int $tenantId): ?CreditNote
@@ -77,7 +78,7 @@ class CreditNoteRepository extends CustomBaseRepository
         return $this->forUser($userId, $tenantId)
             ->filter($filters)
             ->latest()->orderByDesc('id')
-            ->paginate($perPage);
+            ->paginate(ApiPagination::limit($perPage));
     }
 
     public function findForUser(int $userId, int $tenantId, int $creditNoteId): CreditNote

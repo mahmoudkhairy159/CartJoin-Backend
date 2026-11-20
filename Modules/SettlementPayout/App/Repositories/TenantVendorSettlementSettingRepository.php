@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\SettlementPayout\App\Repositories;
 
+use App\Support\ApiPagination;
 use Illuminate\Database\Eloquent\Builder;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
 use Modules\SettlementPayout\App\Models\TenantVendorSettlementSetting;
@@ -76,6 +77,6 @@ class TenantVendorSettlementSettingRepository extends CustomBaseRepository
             ->with($with)
             ->filter($filters)
             ->orderByDesc('updated_at')
-            ->paginate($perPage);
+            ->paginate(ApiPagination::limit($perPage));
     }
 }

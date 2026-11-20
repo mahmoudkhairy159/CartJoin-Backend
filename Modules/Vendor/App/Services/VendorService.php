@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Vendor\App\Services;
 
+use App\Support\ApiPagination;
 use App\Traits\HandlesExcelImport;
 use App\Traits\UploadFileTrait;
 use Exception;
@@ -184,7 +185,7 @@ class VendorService extends BaseService implements VendorServiceInterface
     ) {
         return $this->vendorRepository
             ->listApprovedForTenant($tenantId, $filters, $with, $selected, $withCount)
-            ->paginate($perPage);
+            ->paginate(ApiPagination::limit($perPage));
     }
 
     public function findOneApprovedForTenant(int $id, int $tenantId, array $with = []): Vendor

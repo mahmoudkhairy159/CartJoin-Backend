@@ -46,7 +46,8 @@ class BaseInvoiceResource extends JsonResource
             'orders' => $this->whenLoaded('orders', fn () => $this->orders->map(static fn ($order): array => [
                 'id' => $order->id,
                 'order_number' => $order->order_number,
-                'can_cancel' => app(OrderServiceInterface::class)->mayCancel($order, Auth::guard('user-api')->user()),
+                'can_cancel' => $order->getAttribute('can_cancel')
+                    ?? app(OrderServiceInterface::class)->mayCancel($order, Auth::guard('user-api')->user()),
                 'status' => $order->status?->value,
                 'status_label' => $order->status?->label(),
                 'shipping_status' => $order->shipping_status?->value,
@@ -55,8 +56,10 @@ class BaseInvoiceResource extends JsonResource
                 'shipping_total' => (string) $order->shipping_total,
                 'shipping_charges' => $order->shippingCharges(),
                 'grand_total' => (string) $order->grand_total,
-                ...($order->relationLoaded('addresses') ? ['shipping_address' => app(EffectiveShippingAddressInterface::class)
-                    ->forOrder((int) $order->tenant_id, (int) $order->id)] : []),
+                ...($order->relationLoaded('addresses') ? [
+                    'shipping_address' => app(EffectiveShippingAddressInterface::class)
+                        ->forOrder((int) $order->tenant_id, (int) $order->id),
+                ] : []),
                 'vendor' => $order->vendor ? [
                     'id' => $order->vendor->id,
                     'name' => $order->vendor->name,

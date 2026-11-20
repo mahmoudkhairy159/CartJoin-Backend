@@ -55,6 +55,42 @@ class PromotionControllerTest extends PromotionTestCase
         $this->assertDatabaseHas('promotion_rewards', ['reward_kind' => 1, 'reward_type' => 'percentage_off']);
     }
 
+    public function test_rules_and_rewards_save_and_reload_with_their_json_types(): void
+    {
+        $this->actingAs($this->tenantAdminA, 'tenant-api');
+        $data = [
+            'rules' => [[
+                'condition_type' => 'cart_total_above',
+                'payload_json' => ['amount' => '1000.00', 'currency' => 'EGP', 'note' => '', 'details' => (object) []],
+            ]],
+            'rewards' => [[
+                'reward_type' => 'fixed',
+                'payload_json' => ['amount' => '100.00', 'currency' => ' EGP ', 'tiers' => [12, false, null]],
+            ]],
+        ];
+
+        $this->postJson('/api/tenant/v1/promotions', $this->promotionPayload($data))->assertCreated();
+        $promotionId = $this->getJson('/api/tenant/v1/promotions')->assertOk()->json('data.data.0.id');
+        $this->assertNotNull($promotionId);
+        $url = '/api/tenant/v1/promotions/'.$promotionId;
+        $created = json_decode($this->getJson($url)->assertOk()->getContent(), flags: JSON_THROW_ON_ERROR)->data;
+        $this->assertSame('1000.00', $created->rules[0]->payload_json->amount);
+        $this->assertSame('', $created->rules[0]->payload_json->note);
+        $this->assertInstanceOf(\stdClass::class, $created->rules[0]->payload_json->details);
+        $this->assertSame([12, false, null], $created->rewards[0]->payload_json->tiers);
+        $this->assertSame('EGP', $created->rewards[0]->payload_json->currency);
+
+        $data['rules'][0]['payload_json']['amount'] = '1200.00';
+        $data['rewards'][0]['payload_json']['amount'] = '150.00';
+        $data['rewards'][0]['payload_json']['tiers'][] = (object) [];
+        $this->putJson($url, $data)->assertOk();
+        $reloaded = json_decode($this->getJson($url)->assertOk()->getContent(), flags: JSON_THROW_ON_ERROR)->data;
+        $this->assertSame('1200.00', $reloaded->rules[0]->payload_json->amount);
+        $this->assertSame('150.00', $reloaded->rewards[0]->payload_json->amount);
+        $this->assertSame('EGP', $reloaded->rules[0]->payload_json->currency);
+        $this->assertInstanceOf(\stdClass::class, $reloaded->rewards[0]->payload_json->tiers[3]);
+    }
+
     public function test_tenant_can_create_a_promotion_scoped_to_its_own_tenant(): void
     {
         // Guard the guard: the fixture must keep admin ids and tenant ids apart,

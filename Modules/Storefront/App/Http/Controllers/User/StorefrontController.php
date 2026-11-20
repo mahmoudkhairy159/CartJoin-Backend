@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Modules\Storefront\App\Http\Controllers\User;
 
 use App\Http\Controllers\Controller;
+use App\Support\ApiPagination;
 use App\Traits\ApiResponseTrait;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -77,8 +78,7 @@ class StorefrontController extends Controller
             return $tenantId;
         }
 
-        $perPage = (int) $request->integer('per_page', 12);
-        $perPage = max(1, min(48, $perPage));
+        $perPage = min(48, ApiPagination::limit($request->query('per_page'), 12));
 
         $payload = $this->compositionService->productListing(
             $request->only(['search', 'categoryId', 'brandId', 'minRating', 'attributeValueId', 'vendorId', 'minPrice', 'maxPrice', 'sort', 'inStock']),

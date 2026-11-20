@@ -6,6 +6,7 @@ namespace Modules\Shipping\App\Repositories;
 
 use App\Contracts\Tenancy\TenantContextInterface;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
+use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
 use Modules\Order\App\Contracts\PhysicalHandoffReadInterface;
 use Modules\Shipping\App\Enums\ShipmentStatus;
@@ -23,12 +24,8 @@ final class PhysicalHandoffRepository extends BaseRepository implements Physical
     {
         $this->guard($tenantId);
 
-        return DB::table('order_fulfillment_receipts')->where('tenant_id', $tenantId)->where('order_id', $orderId)
-            ->when(! $includeTest, fn ($query) => $query->where('is_test', 0))
-            ->whereIn('target_status', [4, 5])->exists()
-            || DB::table('shipment_fulfillment_evidence')->where('tenant_id', $tenantId)->where('order_id', $orderId)
-                ->when(! $includeTest, fn ($query) => $query->where('is_test', 0))
-                ->where('status', '>=', ShipmentStatus::DISPATCHED->value)->exists();
+        return $this->receipts($tenantId, $includeTest)->where('order_id', $orderId)->exists()
+            || $this->shipments($tenantId, $includeTest)->where('order_id', $orderId)->exists();
     }
 
     public function hasForInvoice(int $tenantId, int $invoiceId): bool
@@ -40,11 +37,42 @@ final class PhysicalHandoffRepository extends BaseRepository implements Physical
             $orders = DB::table('orders')->where('tenant_id', $tenantId)->where('invoice_id', $invoiceId)
                 ->orderBy('id')->lockForUpdate()->pluck('id');
 
-            return DB::table('order_fulfillment_receipts')->where('tenant_id', $tenantId)->whereIn('order_id', $orders)
-                ->whereIn('target_status', [4, 5])->exists()
-                || DB::table('shipment_fulfillment_evidence')->where('tenant_id', $tenantId)->whereIn('order_id', $orders)
-                    ->where('status', '>=', ShipmentStatus::DISPATCHED->value)->exists();
+            return $this->receipts($tenantId)->whereIn('order_id', $orders)->exists()
+                || $this->shipments($tenantId)->whereIn('order_id', $orders)->exists();
         }, 3);
+    }
+
+    public function ordersWithHandoff(int $tenantId, array $orderIds): array
+    {
+        $this->guard($tenantId);
+
+        return $this->receipts($tenantId)->whereIn('order_id', $orderIds)->select('order_id')
+            ->union($this->shipments($tenantId)->whereIn('order_id', $orderIds)->select('order_id'))
+            ->pluck('order_id')->map(static fn ($id): int => (int) $id)->all();
+    }
+
+    public function invoicesWithHandoff(int $tenantId, array $invoiceIds): array
+    {
+        $this->guard($tenantId);
+
+        return DB::table('orders')->where('tenant_id', $tenantId)->whereIn('invoice_id', $invoiceIds)
+            ->where(function (Builder $query) use ($tenantId): void {
+                $query->whereExists($this->receipts($tenantId)->whereColumn('order_id', 'orders.id')->selectRaw('1'))
+                    ->orWhereExists($this->shipments($tenantId)->whereColumn('order_id', 'orders.id')->selectRaw('1'));
+            })->distinct()->pluck('invoice_id')->map(static fn ($id): int => (int) $id)->all();
+    }
+
+    private function receipts(int $tenantId, bool $includeTest = true): Builder
+    {
+        return DB::table('order_fulfillment_receipts')->where('tenant_id', $tenantId)
+            ->when(! $includeTest, fn ($query) => $query->where('is_test', 0))->whereIn('target_status', [4, 5]);
+    }
+
+    private function shipments(int $tenantId, bool $includeTest = true): Builder
+    {
+        return DB::table('shipment_fulfillment_evidence')->where('tenant_id', $tenantId)
+            ->when(! $includeTest, fn ($query) => $query->where('is_test', 0))
+            ->where('status', '>=', ShipmentStatus::DISPATCHED->value);
     }
 
     private function guard(int $tenantId): void

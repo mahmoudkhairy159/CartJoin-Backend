@@ -130,6 +130,21 @@ class ProductVariantOwnershipTest extends TestCase
         return $variant;
     }
 
+    public function test_variant_list_pages_equal_sort_orders_within_the_requested_product(): void
+    {
+        $next = $this->createVariant($this->productA, 'Next Variant', 'SKU-PA-V2', 2299);
+        $path = "/api/tenant/v1/product/products/{$this->productA->id}/variants";
+
+        $this->actingAs($this->tenantAdmin, 'tenant-api')
+            ->getJson($path.'?per_page=1&page=3')
+            ->assertOk()
+            ->assertJsonCount(1, 'data.data')
+            ->assertJsonPath('data.data.0.id', $next->id)
+            ->assertJsonPath('data.data.0.name', 'Next Variant')
+            ->assertJsonPath('data.pagination.total', 3)
+            ->assertJsonPath('data.pagination.current_page', 3);
+    }
+
     // ─── Matching IDs (happy path) ─────────────────────────────────────────
 
     public function test_update_with_matching_product_and_variant_returns_200(): void

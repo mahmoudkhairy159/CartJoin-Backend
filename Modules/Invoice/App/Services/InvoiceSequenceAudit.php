@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Invoice\App\Services;
 
+use App\Support\ApiPagination;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\DB;
@@ -250,7 +251,7 @@ final readonly class InvoiceSequenceAudit implements InvoiceSequenceAuditInterfa
     {
         return DB::transaction(function () use ($tenantId, $filters): array {
             $auditedAt = $this->repository->latestAudit($tenantId);
-            $page = $this->repository->findExceptions($tenantId, $filters)->paginate($filters['per_page'] ?? 15, ['*'], 'page', $filters['page'] ?? 1);
+            $page = $this->repository->findExceptions($tenantId, $filters)->paginate(ApiPagination::limit($filters['per_page'] ?? 15), ['*'], 'page', $filters['page'] ?? 1);
 
             return [
                 'findings' => [

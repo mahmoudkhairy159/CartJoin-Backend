@@ -65,7 +65,7 @@ class CheckoutService extends BaseService implements CheckoutServiceInterface
      * Relation graph every returned invoice carries â€” loaded exactly once
      * per checkout call (no load()+fresh() double round-trip).
      */
-    private const INVOICE_GRAPH = ['items', 'orders.items', 'orders.addresses', 'currency'];
+    private const INVOICE_GRAPH = ['items.translations', 'orders.items', 'orders.addresses', 'orders.vendor:id,name', 'currency'];
 
     public function __construct(
         protected readonly OrderRepository $orderRepository,
@@ -202,7 +202,11 @@ class CheckoutService extends BaseService implements CheckoutServiceInterface
             // Step 2: Validate addresses
             $this->validateAddresses($checkoutData);
             $prices = $this->validatedPrices($cart);
-            $cartItems = $cart->items->loadMissing('variant.product.categories');
+            $cartItems = $cart->items->loadMissing([
+                'variant.translations',
+                'variant.product.translations',
+                'variant.product.categories',
+            ]);
             $shipping = $this->selectedShippingOption($this->shippingOptions($cart, $checkoutData), $checkoutData);
             $quote = $this->quotes->quote($cart, $prices, (string) $shipping['cost']);
             $quotePayload = $draft ? $this->draftQuote($draft, $quote, $checkoutData, $shipping) : $quote->toArray();
@@ -249,7 +253,7 @@ class CheckoutService extends BaseService implements CheckoutServiceInterface
             // must satisfy header = Σ lines); it lives in
             // `loyalty_discount_total`, lowers `payable_total`, and reduces
             // the gateway amount exactly like a gift card or wallet leg.
-            $loyaltyAdjustment = $draft ? '0.00' : $this->resolveLoyaltyAdjustment($tenantId, (int) $cart->id, $quote->totals['grand_total']);
+            $loyaltyAdjustment = $draft ? '0.00' : $this->resolveLoyaltyAdjustment($tenantId, (int) $cart->id, $quote->totals);
             if ($quote->hasVendorAgreement() && bccomp($loyaltyAdjustment, '0.00', 2) > 0) {
                 $message = __('invoice::app.checkout.contract-loyalty');
                 throw new CheckoutValidationException(['loyalty_adjustment' => $message], $message);
@@ -642,28 +646,30 @@ class CheckoutService extends BaseService implements CheckoutServiceInterface
 
     /**
      * Resolve Loyalty's authorized adjustment for this cart, capped at the
-     * cart's (post-tax, post-shipping) grand total and never negative.
+     * quoted grand total after excluding shipping.
      *
      * BE-2 item 6: the returned value is a TENDER amount — the caller keeps
      * it out of `discount_total` and `grand_total` and instead lowers
      * `payable_total` / the gateway amount with it.
      */
-    protected function resolveLoyaltyAdjustment(int $tenantId, int $cartId, string $grandTotal): string
+    protected function resolveLoyaltyAdjustment(int $tenantId, int $cartId, array $totals): string
     {
         if (! interface_exists(LoyaltyCheckoutInterface::class)) {
             return '0.00';
         }
 
+        $eligibleTotal = $this->clampNegative(bcsub($totals['grand_total'], $totals['shipping_total'] ?? '0.00', 2));
+
         try {
             $value = $this->container->make(LoyaltyCheckoutInterface::class)
-                ->activeAdjustmentForCart($tenantId, $cartId, $this->clampNegative(bcsub($totals['grand_total'], $totals['shipping_total'] ?? '0.00', 2)));
+                ->activeAdjustmentForCart($tenantId, $cartId, $eligibleTotal);
         } catch (BindingResolutionException) {
             return '0.00';
         }
 
         $value = $this->clampNegative((string) $value);
 
-        return bccomp($value, $grandTotal, 2) > 0 ? $grandTotal : $value;
+        return bccomp($value, $eligibleTotal, 2) > 0 ? $eligibleTotal : $value;
     }
 
     /**
@@ -683,7 +689,7 @@ class CheckoutService extends BaseService implements CheckoutServiceInterface
     {
         $payable = (string) $quote->totals['grand_total'];
 
-        $loyalty = $this->resolveLoyaltyAdjustment($tenantId, (int) $cart->id, $payable);
+        $loyalty = $this->resolveLoyaltyAdjustment($tenantId, (int) $cart->id, $quote->totals);
         $payable = $this->clampNegative(bcsub($payable, $loyalty, 2));
         if (bccomp($payable, '0.00', 2) === 0) {
             return '0.00';

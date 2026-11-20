@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Modules\Notification\App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Support\JsonFormData;
 use App\Traits\ApiResponseTrait;
 use Exception;
 use Illuminate\Http\Request;
@@ -32,6 +33,14 @@ class NotificationController extends Controller
      */
     private const IN_APP_CHANNEL = 'database';
 
+    /** Delivery directives retain the existing request normalization. */
+    private const DELIVERY_KEYS = [
+        '_notification_tenant_id', '_original_fcm_tokens', 'delivery_mode', 'is_broadcast', 'message',
+        'notification_id', 'preferred_locale',
+        'replacements', 'reply_to', 'resend_from_notification_id', 'title', 'to', 'topic_id',
+        'translations', 'type', 'user_id', 'user_type',
+    ];
+
     protected string $guard;
 
     public function __construct(protected NotificationServiceInterface $notificationService)
@@ -56,7 +65,7 @@ class NotificationController extends Controller
         try {
             $filters = array_merge($request->all(), ['channel' => self::IN_APP_CHANNEL]);
 
-            $with = ['user', 'topic', 'users', 'users.user'];
+            $with = ['translations', 'user', 'topic', 'users', 'users.user'];
 
             // Customers are tenant-bound, so their listing rows carry the tenant.
             // Admin/TenantAdmin recipients have no extra relation to load.
@@ -82,7 +91,7 @@ class NotificationController extends Controller
     /**
      * Show the specified resource.
      */
-    public function show(int $id)
+    public function show(Request $request, int $id)
     {
         try {
             $notification = $this->notificationService->getNotification(
@@ -94,7 +103,15 @@ class NotificationController extends Controller
                 return $this->errorResponse([], __('notification::app.notifications.not-found'), 404);
             }
 
-            return $this->successResponse(new NotificationResource($notification));
+            $admin = $request->user($this->guard);
+            $resource = new NotificationResource($notification);
+            if ($request->boolean('include_data')
+                && $admin instanceof Admin
+                && $admin->hasPermission('notifications.update')) {
+                $resource->withEditableData();
+            }
+
+            return $this->successResponse($resource);
         } catch (Exception $e) {
             return $this->serverError($e, 'show');
         }
@@ -109,6 +126,9 @@ class NotificationController extends Controller
             $validated = $request->validated();
             $translations = $validated['translations'] ?? [];
             unset($validated['translations']);
+            if (isset($validated['data'])) {
+                $validated['data'] = $this->restorePayload($request, $validated['data']);
+            }
 
             $notification = $this->notificationService->updateNotification(
                 $id,
@@ -224,13 +244,13 @@ class NotificationController extends Controller
                 $translations
             );
 
-            $data = $validated['data'] ?? [];
+            $data = (array) $this->restorePayload($request, $validated['data'] ?? []);
             if (! empty($translations)) {
                 $data['translations'] = $translations;
             }
 
             $result = $this->notificationService->sendNotificationByUserType(
-                $validated['user_type'],
+                (string) $validated['user_type'],
                 $validated['user_ids'] ?? null,
                 $title,
                 $message,
@@ -399,6 +419,11 @@ class NotificationController extends Controller
      * Log the failure server-side and return a generic 500. Exception
      * messages, file paths and stack traces are never sent to the client.
      */
+    private function restorePayload(Request $request, array $data): array|\stdClass
+    {
+        return JsonFormData::restore($data, JsonFormData::original($request)->data ?? null, self::DELIVERY_KEYS);
+    }
+
     private function serverError(\Throwable $e, string $action)
     {
         Log::error("Admin notification {$action} failed: {$e->getMessage()}", [

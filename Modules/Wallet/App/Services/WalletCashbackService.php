@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Wallet\App\Services;
 
+use App\Support\ApiPagination;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Modules\Loyalty\App\Contracts\OrderRewardRepositoryInterface;
@@ -59,11 +60,13 @@ final class WalletCashbackService implements WalletCashbackInterface
     {
         $rows = $this->grants->queryForTenant($tenantId)->where('user_id', $userId)
             ->where(fn ($q) => $q->where('status', WalletCashbackStatus::RECOVERY->value)->orWhere('expected_amount', '>', 0)->orWhere('posting_version', '>', 0))
-            ->orderByDesc('id')->paginate(25, ['*'], 'page', max(1, $page));
+            ->with('currency:id,code')->orderByDesc('id')->paginate(25, ['*'], 'page', max(1, $page));
 
         return ['current_page' => $rows->currentPage(), 'last_page' => $rows->lastPage(),
+            'pagination' => ApiPagination::metadata($rows),
             'items' => $rows->getCollection()->map(fn (WalletCashbackGrant $row) => [
                 'order_id' => (int) $row->order_id, 'currency_id' => (int) $row->currency_id,
+                'currency_code' => $row->currency?->code,
                 'basis_points' => (int) $row->basis_points, 'status' => $row->status->label(),
                 'expected_amount' => $row->expected_amount, 'posted_amount' => $row->posted_amount,
             ])->all()];

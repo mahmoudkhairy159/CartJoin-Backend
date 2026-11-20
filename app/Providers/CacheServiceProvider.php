@@ -5,11 +5,11 @@ declare(strict_types=1);
 namespace App\Providers;
 
 use App\Types\CacheKeysType;
-use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\ServiceProvider;
 use Modules\Area\App\Repositories\CityRepository;
 use Modules\Area\App\Repositories\CountryRepository;
 use Modules\Area\App\Repositories\StateRepository;
+use Modules\Core\App\Services\ReferenceDataCache;
 
 class CacheServiceProvider extends ServiceProvider
 {
@@ -33,7 +33,7 @@ class CacheServiceProvider extends ServiceProvider
         $cacheKeys = $this->getCacheKeys();
 
         foreach ($cacheKeys as $key => $closure) {
-            $this->app->singleton($key, $closure);
+            $this->app->bind($key, $closure);
         }
     }
 
@@ -51,9 +51,9 @@ class CacheServiceProvider extends ServiceProvider
         // Register countries cache
         foreach ($countriesCacheKeys as $countriesCacheKey) {
             $cacheData[$countriesCacheKey] = function () use ($countriesCacheKey) {
-                return Cache::remember($countriesCacheKey, now()->addDays(5), function () {
-                    $locale = core()->getCurrentLocale();
+                $locale = core()->getCurrentLocale();
 
+                return app(ReferenceDataCache::class)->remember('geography', null, $countriesCacheKey.':'.$locale, function () use ($locale) {
                     return app(CountryRepository::class)->getAllActive($locale);
                 });
             };
@@ -63,14 +63,14 @@ class CacheServiceProvider extends ServiceProvider
         $cacheData = array_merge($cacheData, [
             // Cities Cache
             CacheKeysType::CITIES_CACHE => function () {
-                return Cache::remember(CacheKeysType::CITIES_CACHE, now()->addDays(5), function () {
+                return app(ReferenceDataCache::class)->remember('geography', null, CacheKeysType::CITIES_CACHE, function () {
                     return app(CityRepository::class)->getAll()->get();
                 });
             },
 
             // States Cache
             CacheKeysType::STATES_CACHE => function () {
-                return Cache::remember(CacheKeysType::STATES_CACHE, now()->addDays(5), function () {
+                return app(ReferenceDataCache::class)->remember('geography', null, CacheKeysType::STATES_CACHE, function () {
                     return app(StateRepository::class)->getAll()->get();
                 });
             },

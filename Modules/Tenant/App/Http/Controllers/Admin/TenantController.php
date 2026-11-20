@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Modules\Tenant\App\Http\Controllers\Admin;
 
-use Modules\Tenant\App\Exceptions\TenantFinanceHistoryRetained;
 use App\Support\AdminDropdown;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
@@ -16,6 +15,7 @@ use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
 use Modules\BaseModule\App\Http\Controllers\BaseController;
 use Modules\Tenant\App\Contracts\TenantServiceInterface;
+use Modules\Tenant\App\Exceptions\TenantFinanceHistoryRetained;
 use Modules\Tenant\App\Http\Requests\Admin\Tenant\ImportTenantsRequest;
 use Modules\Tenant\App\Http\Requests\Admin\Tenant\StoreTenantRequest;
 use Modules\Tenant\App\Http\Requests\Admin\Tenant\UpdateTenantRequest;
@@ -146,6 +146,10 @@ class TenantController extends BaseController
             $withCount = $this->indexWithCount();
             $selected = $this->indexSelected();
             $filters = $this->indexFilters(request());
+            $id = request()->integer('id');
+            if ($id > 0) {
+                $filters['exactId'] = $id;
+            }
             $data = $this->tenantService->getAll($filters, $with, $selected, withCount: $withCount, perPage: AdminDropdown::perPageFromRequestDefault(10));
 
             if ($data instanceof LengthAwarePaginator) {

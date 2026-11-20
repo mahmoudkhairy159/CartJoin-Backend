@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Modules\Settings\App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Support\ApiPagination;
 use App\Traits\ApiResponseTrait;
 use Exception;
 use Illuminate\Http\JsonResponse;
@@ -38,9 +39,13 @@ class FeatureFlagController extends Controller
     public function index(): JsonResponse
     {
         try {
-            return $this->successResponse(
-                new FeatureFlagCollection($this->featureFlagService->all())
-            );
+            $search = trim((string) request()->string('search'));
+            $page = $this->featureFlagService->list($search, request()->integer('per_page', 20));
+
+            return $this->successResponse([
+                ...ApiPagination::normalize(new FeatureFlagCollection($page)),
+                'counts' => $this->featureFlagService->counts($search),
+            ]);
         } catch (Exception $e) {
             return $this->errorResponse(
                 [$e->getMessage()],

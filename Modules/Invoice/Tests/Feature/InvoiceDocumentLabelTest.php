@@ -47,7 +47,9 @@ final class InvoiceDocumentLabelTest extends TestCase
         $this->setUpInvoiceFixtures();
         $order = $this->createPaidOrder('25.00');
         $this->createOrderItems($order, [['line_total' => '25.00']]);
-        $invoice = app(InvoiceServiceInterface::class)->issueForOrders([$order->fresh()], $order->user_id, 'capture-label');
+        $service = app(InvoiceServiceInterface::class);
+        $invoice = $service->issueForOrders([$order->fresh()], $order->user_id, 'capture-label');
+        $invoice = $service->finalize($invoice);
         $before = Invoice::withDocumentStatus()->findOrFail($invoice->id);
         self::assertSame(InvoiceStatus::ISSUED, $before->documentStatus());
 
@@ -70,7 +72,9 @@ final class InvoiceDocumentLabelTest extends TestCase
         $this->setUpInvoiceFixtures();
         $order = $this->createPaidOrder('25.00');
         $this->createOrderItems($order, [['line_total' => '25.00']]);
-        $invoice = app(InvoiceServiceInterface::class)->issueForOrders([$order->fresh()], $order->user_id, 'existing-pdf');
+        $service = app(InvoiceServiceInterface::class);
+        $invoice = $service->issueForOrders([$order->fresh()], $order->user_id, 'existing-pdf');
+        $invoice = $service->finalize($invoice);
         $disk = Storage::fake(config('invoice.pdf_disk', 'local'));
         $path = 'invoices/stored-original.pdf';
         $original = '%PDF-1.4 original-document';

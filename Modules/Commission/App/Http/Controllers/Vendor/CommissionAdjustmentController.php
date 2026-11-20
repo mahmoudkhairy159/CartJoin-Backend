@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Modules\Commission\App\Http\Controllers\Vendor;
 
 use App\Contracts\Tenancy\TenantContextInterface;
+use App\Support\ApiPagination;
 use App\Traits\ApiResponseTrait;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -43,7 +44,7 @@ class CommissionAdjustmentController extends Controller
             // query for the whole page rather than one per row.
             ->with('currency')
             ->orderByDesc('created_at')
-            ->paginate((int) $request->get('per_page', 15));
+            ->paginate(ApiPagination::limit((int) $request->get('per_page', 15)));
 
         return $this->successResponse(
             new CommissionAdjustmentCollection($paginator),

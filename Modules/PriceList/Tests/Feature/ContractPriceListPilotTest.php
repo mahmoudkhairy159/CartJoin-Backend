@@ -30,8 +30,10 @@ use Modules\Product\App\Models\ProductVariant;
 use Modules\Refund\App\Enums\RefundStatus;
 use Modules\Refund\App\Models\Refund;
 use Modules\SettlementPayout\App\Contracts\SettlementGenerationServiceInterface;
+use Modules\SettlementPayout\App\Contracts\SettlementPaymentEvidenceServiceInterface;
 use Modules\SettlementPayout\App\DTOs\SettlementGenerationData;
 use Modules\SettlementPayout\App\DTOs\SettlementPeriod;
+use Modules\SettlementPayout\App\Enums\SettlementPaymentEvidenceKind;
 use Modules\SettlementPayout\App\Models\Settlement;
 use Modules\Tenant\App\Models\Tenant;
 use Modules\TenantAdmin\App\Models\TenantAdmin;
@@ -165,6 +167,19 @@ final class ContractPriceListPilotTest extends TestCase
         $this->postJson('/api/tenant/v1/payments/'.$payment->id.'/approve')->assertOk();
         self::assertSame(PaymentStatus::PAID, $payment->fresh()->status);
         self::assertNotNull($order->fresh()->settlement_completed_at);
+
+        $reviewer = TenantAdmin::factory()->forTenant($tenantId)->create(['role_id' => $perm->id]);
+        $evidence = app(SettlementPaymentEvidenceServiceInterface::class);
+        $cashCollection = $evidence->submit($tenantId, (int) $staff->id, [
+            'order_id' => $order->id,
+            'payment_id' => $payment->id,
+            'kind' => SettlementPaymentEvidenceKind::MARKETPLACE_COD->value,
+            'amount' => (string) $payment->amount,
+            'reference' => 'pilot:marketplace-cash-collection',
+            'evidence_sha256' => hash('sha256', 'pilot cash collection'),
+            'effective_at' => now()->toIso8601String(),
+        ]);
+        $evidence->review($tenantId, (int) $reviewer->id, $cashCollection->id, true, 'Verified cash collected by the marketplace.');
         $this->travelTo($start->addMinutes(2));
         $commission = app(CreateOrderItemCommissionAction::class)->execute($line);
         self::assertSame('36.00', $commission->commission_base_amount);

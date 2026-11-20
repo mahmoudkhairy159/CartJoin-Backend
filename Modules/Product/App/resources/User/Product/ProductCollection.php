@@ -8,10 +8,12 @@ use Illuminate\Http\Resources\Json\ResourceCollection;
 
 class ProductCollection extends ResourceCollection
 {
+    public $collects = ProductCardResource::class;
+
     public function toArray($request): array
     {
         return [
-            'data' => ProductResource::collection($this->collection),
+            'data' => $this->collection,
             'pagination' => [
                 'total' => $this->total(),
                 'per_page' => $this->perPage(),

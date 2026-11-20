@@ -69,13 +69,12 @@ class DashboardServiceTest extends TestCase
         $this->assertCount(1, $widget['data']['revenue_series']);
     }
 
-    /** One composite request per period per store, like every other widget. */
-    public function test_summary_is_cached_per_store(): void
+    public function test_summary_keeps_recent_orders_and_inventory_live(): void
     {
         Cache::flush();
 
         $repository = Mockery::mock(DashboardRepository::class);
-        $repository->shouldReceive('tenantSummary')->once()->with(17, 'today')->andReturn(['metrics' => []]);
+        $repository->shouldReceive('tenantSummary')->twice()->with(17, 'today')->andReturn(['metrics' => []]);
         $repository->shouldReceive('tenantSummary')->once()->with(18, 'today')->andReturn(['metrics' => []]);
 
         $service = new DashboardService($repository);
@@ -149,7 +148,7 @@ class DashboardServiceTest extends TestCase
         $this->assertSame($key, $widget['key']);
         $this->assertSame('7d', $widget['period']);
         $this->assertTrue($widget['available']);
-        $this->assertSame(300, $widget['cache_ttl_seconds']);
+        $this->assertSame(in_array($key, ['recent_orders', 'low_stock_items'], true) ? 0 : 300, $widget['cache_ttl_seconds']);
         $this->assertNotNull($widget['generated_at']);
         $this->assertSame(['marker'], $widget['data']['items']);
     }

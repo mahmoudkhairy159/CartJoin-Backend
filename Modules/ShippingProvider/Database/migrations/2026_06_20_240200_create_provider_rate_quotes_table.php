@@ -29,7 +29,8 @@ return new class extends Migration
 
             $table->timestamps();
 
-            $table->index(['tenant_id', 'provider_id']);
+            $table->index(['tenant_id', 'created_at'], 'rate_quotes_tenant_created_idx');
+            $table->index(['tenant_id', 'provider_id', 'created_at'], 'rate_quotes_tenant_provider_created_idx');
         });
     }
 

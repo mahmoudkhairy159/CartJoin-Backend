@@ -6,11 +6,13 @@ namespace Modules\Area\App\Http\Controllers\Concerns;
 
 use App\Http\Controllers\Controller;
 use App\Traits\ApiResponseTrait;
+use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Modules\BaseModule\App\Contracts\BaseServiceInterface;
+use Modules\Core\App\Services\ReferenceDataCache;
 
 /**
  * Shared read-only geography controller for the Tenant, Vendor and User surfaces.
@@ -121,12 +123,18 @@ abstract class GeoReadController extends Controller
     public function index(Request $request): JsonResponse
     {
         try {
-            $data = $this->geoService()->getAll(
-                $this->listFilters($request),
+            $filters = $this->listFilters($request);
+            $perPage = $this->perPage($request);
+            $load = fn (): LengthAwarePaginator => $this->geoService()->getAll(
+                $filters,
                 with: $this->listWith(),
                 selected: $this->listSelected(),
-                perPage: $this->perPage($request),
+                perPage: $perPage,
             );
+            $data = $filters === ['isActive' => 1] && $request->integer('page', 1) === 1
+                && $perPage > 0 && $perPage <= 100
+                ? app(ReferenceDataCache::class)->remember('geography', null, static::class.':'.$perPage, $load)
+                : $load();
 
             return $this->collectionResponse($data);
         } catch (\Exception $e) {

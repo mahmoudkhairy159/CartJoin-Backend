@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Modules\Commission\App\Http\Controllers\Admin;
 
 use App\Support\AdminDropdown;
+use App\Support\ApiPagination;
 use App\Traits\ApiResponseTrait;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -47,7 +48,7 @@ class CommissionController extends Controller
             ])
             ->filter($request->query())
             ->orderByDesc('created_at')
-            ->paginate((int) $request->get('per_page', 15));
+            ->paginate(ApiPagination::limit((int) $request->get('per_page', 15)));
 
         return $this->successResponse(
             new OrderItemCommissionCollection($paginator),

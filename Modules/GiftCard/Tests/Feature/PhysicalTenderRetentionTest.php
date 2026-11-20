@@ -9,7 +9,6 @@ use App\Enums\Tenancy\Origin;
 use App\Enums\Tenancy\Surface;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Validation\ValidationException;
 use Modules\GiftCard\App\DTOs\GiftCardApplicationData;
 use Modules\GiftCard\App\Enums\GiftCardReservationStatus;
 use Modules\GiftCard\App\Enums\GiftCardStatus;
@@ -50,8 +49,8 @@ final class PhysicalTenderRetentionTest extends TestCase
         try {
             app(GiftCardRedemptionService::class)->consume($tenant->id, $reservation->id, 'expired-capture');
             self::fail('Retained evidence must not reauthorize an expired gift-card reservation.');
-        } catch (ValidationException $exception) {
-            self::assertSame([__('giftcard::app.reservation_expired')], $exception->errors()['reservation']);
+        } catch (GiftCardCaptureException $exception) {
+            self::assertSame('reservation_expired', $exception->reason);
         }
         $cartHold = $service->reserve($tenant->id, $card->currency_id, '10.00', [new GiftCardApplicationData($card->public_id, '10.00')], 'independent-cart')->reservations[0];
         $cartHold->update(['expires_at' => now()->subMinute()]);

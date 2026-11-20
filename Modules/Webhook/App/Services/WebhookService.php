@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Webhook\App\Services;
 
+use App\Support\ApiPagination;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -29,7 +30,7 @@ final class WebhookService implements WebhookServiceInterface
 
     public function listForTenant(int $tenantId, array $filters = [], int $perPage = 15): LengthAwarePaginator
     {
-        return $this->webhooks->queryForTenant($tenantId, $filters)->paginate($perPage);
+        return $this->webhooks->queryForTenant($tenantId, $filters)->paginate(ApiPagination::limit($perPage));
     }
 
     public function createForTenant(int $tenantId, array $data): array
@@ -142,7 +143,7 @@ final class WebhookService implements WebhookServiceInterface
     {
         abort_unless($this->findForTenant($tenantId, $webhookId), 404);
 
-        return $this->deliveries->queryForTenant($tenantId, $webhookId, $filters)->paginate($perPage);
+        return $this->deliveries->queryForTenant($tenantId, $webhookId, $filters)->paginate(ApiPagination::limit($perPage));
     }
 
     public function findDeliveryForTenant(int $tenantId, int $webhookId, int|string $id): ?TenantWebhookDelivery
@@ -179,12 +180,12 @@ final class WebhookService implements WebhookServiceInterface
 
     public function listForAdmin(array $filters = [], int $perPage = 15): LengthAwarePaginator
     {
-        return $this->webhooks->queryForAdmin($filters)->paginate($perPage);
+        return $this->webhooks->queryForAdmin($filters)->paginate(ApiPagination::limit($perPage));
     }
 
     public function listDeliveriesForAdmin(array $filters = [], int $perPage = 15): LengthAwarePaginator
     {
-        return $this->deliveries->queryForAdmin($filters)->paginate($perPage);
+        return $this->deliveries->queryForAdmin($filters)->paginate(ApiPagination::limit($perPage));
     }
 
     public function findDeliveryForAdmin(int $webhookId, int|string $id): ?TenantWebhookDelivery

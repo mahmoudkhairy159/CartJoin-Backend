@@ -4,24 +4,22 @@ declare(strict_types=1);
 
 namespace Modules\Storefront\App\Services;
 
+use App\Support\ApiPagination;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Collection;
-use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Modules\Banner\App\Contracts\BannerServiceInterface;
 use Modules\Banner\App\Enums\BannerPlacement;
 use Modules\Banner\App\resources\User\Banner\BannerResource;
-use Modules\Cms\App\Contracts\ContentBlockServiceInterface;
+use Modules\Core\App\Services\ReferenceDataCache;
 use Modules\Currency\App\Support\CatalogCurrency;
 use Modules\FlashSale\App\Contracts\FlashSaleStorefrontInterface;
-use Modules\Inventory\App\Contracts\InventoryServiceInterface;
 use Modules\Inventory\App\Models\InventoryBalance;
 use Modules\Product\App\Contracts\ProductServiceInterface;
 use Modules\Product\App\Models\AttributeValue;
 use Modules\Product\App\Models\Product;
 use Modules\Product\App\Models\ProductVariant;
-use Modules\RecommendationEngine\App\Contracts\RecommendationServiceInterface;
-use Modules\Review\App\Contracts\ReviewServiceInterface;
+use Modules\Product\App\Support\StorefrontProductProjection;
 use Modules\Seo\App\Contracts\SeoServiceInterface;
 use Modules\Seo\App\Contracts\SeoStructuredDataServiceInterface;
 use Modules\Seo\App\Enums\SeoEntityType;
@@ -29,15 +27,12 @@ use Modules\Storefront\App\Contracts\StorefrontCompositionServiceInterface;
 use Modules\Storefront\App\Contracts\StorefrontSettingsServiceInterface;
 use Modules\Storefront\App\Http\Resources\User\Storefront\AnnouncementBarResource;
 use Modules\Storefront\App\Models\StorefrontSettings;
-use Modules\Storefront\App\Support\StorefrontCacheKeys;
 use Throwable;
 
 /**
  * The public composition / BFF layer (REQ-073-002 / 004 / 005 / 006).
  *
- * Aggregates already-real modules into single, tenant-resolved, cached
- * responses. Every dependency is consumed through its service contract — no
- * sibling business logic is reimplemented here (Constitution Principle II).
+ * Aggregates domain reads into single tenant-resolved responses.
  *
  * Hard invariants (enforced everywhere and asserted by TenantLeakTest):
  *   - `tenant_id` never appears in any returned payload (Principle I).
@@ -51,25 +46,23 @@ class StorefrontCompositionService implements StorefrontCompositionServiceInterf
         protected StorefrontSettingsServiceInterface $settingsService,
         protected ProductServiceInterface $productService,
         protected BannerServiceInterface $bannerService,
-        protected ReviewServiceInterface $reviewService,
-        protected RecommendationServiceInterface $recommendationService,
         protected SeoServiceInterface $seoService,
         protected SeoStructuredDataServiceInterface $seoStructuredDataService,
-        protected ContentBlockServiceInterface $contentBlockService,
-        protected InventoryServiceInterface $inventoryService,
         protected FlashSaleStorefrontInterface $flashSales,
+        protected ReferenceDataCache $referenceCache,
     ) {}
 
     public function home(int $tenantId, string $locale, int $currencyId): array
     {
-        $bundle = $this->rememberForTenant(
+        $settings = $this->referenceCache->remember(
+            'storefront',
             $tenantId,
-            StorefrontCacheKeys::home($tenantId, $locale, $currencyId),
-            fn () => CatalogCurrency::resolve($currencyId)->present($this->composeHome($tenantId)),
+            'home-settings',
+            fn () => $this->settingsService->get($tenantId),
         );
+        $bundle = CatalogCurrency::resolve($currencyId)->present($this->composeHome($tenantId, $settings));
 
-        // Resolve scheduled content after reading the catalog cache, replacing
-        // any banner snapshots written by an older version of the composer.
+        // Schedule eligibility and offers depend on the current time and catalog.
         $at = now('UTC');
         $placements = [BannerPlacement::HOMEPAGE_HERO, BannerPlacement::HOMEPAGE_PROMO];
         $banners = [
@@ -78,17 +71,6 @@ class StorefrontCompositionService implements StorefrontCompositionServiceInterf
         ];
         $bundle['banners'] = $banners;
         $bundle['banner_schedule'] = $this->bannerSchedule($tenantId, $placements, $at);
-        try {
-            $bundle['content_blocks'] = array_map(function (array $block): array {
-                unset($block['tenant_id']);
-
-                return $block;
-            }, $this->contentBlockService->activePayloads($tenantId, 12));
-        } catch (Throwable $exception) {
-            report($exception);
-            $bundle['content_blocks'] = [];
-        }
-
         foreach ($bundle['sections'] as $index => $section) {
             if ($section['type'] === 'banner_placement') {
                 $placement = (string) ($section['placement'] ?? '');
@@ -96,20 +78,14 @@ class StorefrontCompositionService implements StorefrontCompositionServiceInterf
             }
         }
 
-        $bundle['settings']['announcement_bar'] = AnnouncementBarResource::make(
-            $this->settingsService->get($tenantId),
-        )->resolve();
+        $bundle['settings']['announcement_bar'] = AnnouncementBarResource::make($settings)->resolve();
 
         return $bundle;
     }
 
     public function productDetail(string $slug, int $tenantId, string $locale, int $currencyId): array
     {
-        $bundle = $this->rememberForTenant(
-            $tenantId,
-            StorefrontCacheKeys::product($tenantId, $locale, $currencyId, $slug),
-            fn () => CatalogCurrency::resolve($currencyId)->present($this->composeProductDetail($slug, $tenantId)),
-        );
+        $bundle = CatalogCurrency::resolve($currencyId)->present($this->composeProductDetail($slug, $tenantId));
 
         if (isset($bundle['product']['variants'])) {
             $variantIds = array_column($bundle['product']['variants'], 'id');
@@ -161,81 +137,24 @@ class StorefrontCompositionService implements StorefrontCompositionServiceInterf
             'published' => true,
         ]);
 
-        $key = StorefrontCacheKeys::listing($tenantId, $locale, $currencyId, StorefrontCacheKeys::filterHash([...$filters, 'page' => max(1, (int) request()->input('page', 1)), 'per_page' => $perPage]));
+        $currency = CatalogCurrency::resolve($currencyId);
 
-        return $this->rememberForTenant(
-            $tenantId,
-            $key,
-            function () use ($filters, $tenantId, $perPage, $currencyId) {
-                $currency = CatalogCurrency::resolve($currencyId);
-
-                return $currency->present($this->composeProductListing($currency->bounds($filters), $tenantId, $perPage));
-            },
-        );
-    }
-
-    /**
-     * Cache a composed page and record its key against the tenant.
-     *
-     * Entries used to be written with a plain Cache::remember() while the
-     * flush went through `Cache::tags()` — nothing was ever tagged, so on a
-     * tag-capable store (redis in production) flushForTenant() forgot
-     * nothing at all and a suspended vendor stayed visible until the TTL
-     * expired. Writes and the flush now share one explicit registry, which
-     * works the same on every store.
-     *
-     * @param  \Closure(): array<string, mixed>  $callback
-     * @return array<string, mixed>
-     */
-    protected function rememberForTenant(int $tenantId, string $key, \Closure $callback): array
-    {
-        if (app(\Modules\PriceList\App\Contracts\ContractCatalogInterface::class)->hasRestrictedProducts($tenantId)) {
-            return $callback();
-        }
-
-        $this->registerTenantCacheKey($tenantId, $key);
-
-        return Cache::remember($key, StorefrontCacheKeys::TTL_SECONDS, $callback);
-    }
-
-    protected function registerTenantCacheKey(int $tenantId, string $key): void
-    {
-        $registryKey = StorefrontCacheKeys::registry($tenantId);
-        $keys = Cache::get($registryKey, []);
-
-        if (! is_array($keys)) {
-            $keys = [];
-        }
-
-        if (in_array($key, $keys, true)) {
-            return;
-        }
-
-        $keys[] = $key;
-
-        // The registry outlives the entries it points at, so a key written
-        // near the end of one TTL window is still flushable in the next.
-        Cache::put($registryKey, $keys, StorefrontCacheKeys::TTL_SECONDS * 2);
+        return $currency->present($this->composeProductListing($currency->bounds($filters), $tenantId, $perPage));
     }
 
     public function flushForTenant(int $tenantId): void
     {
-        foreach ($this->tenantCacheRegistry($tenantId) as $key) {
-            Cache::forget($key);
-        }
-
-        Cache::forget(StorefrontCacheKeys::registry($tenantId));
+        $this->referenceCache->invalidate('storefront', $tenantId);
     }
 
     /**
-     * Compose cacheable home content and banner placement references.
+     * Compose current home content and banner placement references.
      * A tenant with no/empty home_config gets a default.
      *
      * @return array<string, mixed>
      */
-    protected function composeHome(int $tenantId): array
+    protected function composeHome(int $tenantId, StorefrontSettings $settings): array
     {
-        $settings = $this->settingsService->get($tenantId);
         $sections = $settings->home_config['sections'] ?? null;
 
         if (! is_array($sections) || $sections === []) {
@@ -266,7 +185,14 @@ class StorefrontCompositionService implements StorefrontCompositionServiceInterf
     protected function composeProductDetail(string $slug, int $tenantId): array
     {
         $product = Product::query()
-            ->with(['translations', 'brand.translations', 'categories.translations', 'images', 'variants.translations', 'variants.attributeValues.attribute'])
+            ->select([...StorefrontProductProjection::CARD_COLUMNS, 'products.tenant_id'])
+            ->with([
+                'translations:id,product_id,locale,name,slug,description,short_description',
+                'images:id,product_id,path,image_variants,alt_text,sort_order,is_primary',
+                'variants:id,product_id,sku,price,compare_at_price,is_active',
+                'variants.attributeValues:id,color_hex',
+                'variants.attributeValues.translations:id,attribute_value_id,locale,label,value',
+            ])
             ->where('tenant_id', $tenantId)
             // Slugs are translatable and live in product_translations
             // (products.slug is a denormalized convenience that seeders leave
@@ -282,17 +208,15 @@ class StorefrontCompositionService implements StorefrontCompositionServiceInterf
             return ['product' => null];
         }
 
-        $productId = (int) $product->id;
-
         $balances = InventoryBalance::query()->atCheckoutLocation()
-            ->where('tenant_id', $tenantId)->whereIn('variant_id', $product->variants->filter(fn ($variant) => $variant->is_active && bccomp((string) $variant->price, '0', 2) > 0)->modelKeys())->get()->keyBy('variant_id');
+            ->where('tenant_id', $tenantId)
+            ->whereIn('variant_id', $product->variants->filter(fn ($variant) => $variant->is_active && bccomp((string) $variant->price, '0', 2) > 0)->modelKeys())
+            ->get(['variant_id', 'on_hand', 'reserved'])->keyBy('variant_id');
         $available = $balances->map(fn ($balance) => max(0, $balance->available))->all();
         $stockStatus = ! $available ? 'unknown' : (max($available) > 0 ? 'in_stock' : 'out_of_stock');
 
         return [
             'product' => $this->serializeProduct($product, $stockStatus, $available),
-            'rating_summary' => $this->ratingSummary($tenantId, $productId),
-            'related_products' => $this->relatedProducts($productId, $tenantId),
             'seo' => $this->productSeo($product, $tenantId),
         ];
     }
@@ -308,8 +232,8 @@ class StorefrontCompositionService implements StorefrontCompositionServiceInterf
     {
         $paginator = $this->productService->getAll(
             $filters,
-            ['translations', 'brand.translations', 'categories.translations', 'images', 'variants'],
-            ['*'],
+            StorefrontProductProjection::CARD_RELATIONS,
+            StorefrontProductProjection::CARD_COLUMNS,
             null,
             'desc',
             $perPage,
@@ -329,12 +253,7 @@ class StorefrontCompositionService implements StorefrontCompositionServiceInterf
 
         return [
             'data' => $items,
-            'pagination' => [
-                'total' => $paginator->total(),
-                'per_page' => $paginator->perPage(),
-                'current_page' => $paginator->currentPage(),
-                'last_page' => $paginator->lastPage(),
-            ],
+            'pagination' => ApiPagination::metadata($paginator),
             'seo' => $seo,
         ];
     }
@@ -376,8 +295,8 @@ class StorefrontCompositionService implements StorefrontCompositionServiceInterf
         try {
             $paginator = $this->productService->getAll(
                 ['tenantId' => $tenantId, 'published' => true, 'categoryId' => $categoryId],
-                ['translations', 'images', 'variants'],
-                ['*'],
+                StorefrontProductProjection::CARD_RELATIONS,
+                StorefrontProductProjection::CARD_COLUMNS,
                 null,
                 'desc',
                 $limit,
@@ -405,8 +324,8 @@ class StorefrontCompositionService implements StorefrontCompositionServiceInterf
         try {
             $paginator = $this->productService->getAll(
                 ['tenantId' => $tenantId, 'published' => true, 'isFeatured' => 1],
-                ['translations', 'images', 'variants'],
-                ['*'],
+                StorefrontProductProjection::CARD_RELATIONS,
+                StorefrontProductProjection::CARD_COLUMNS,
                 null,
                 'desc',
                 $limit,
@@ -443,21 +362,23 @@ class StorefrontCompositionService implements StorefrontCompositionServiceInterf
      */
     protected function serializeProduct(Product $product, ?string $stockStatus = null, array $available = []): array
     {
-        $translation = $product->translation?->toArray() ?? $product->translations->first()?->toArray() ?? [];
+        $translation = $product->translate() ?? $product->translations->first();
+        $isDetail = $stockStatus !== null;
 
         return [
             'id' => $product->id,
-            'slug' => $translation['slug'] ?? $product->slug,
+            'slug' => $translation?->slug ?? $product->slug,
             'sku' => $product->sku,
-            'name' => $translation['name'] ?? null,
-            'description' => $translation['description'] ?? null,
-            'short_description' => $translation['short_description'] ?? null,
+            'name' => $translation?->name,
             'image_url' => $product->image_url ?? null,
+            'image_variants' => $product->imageVariantUrls(),
             'images' => $product->images->map(fn ($i) => [
                 'id' => $i->id,
-                'url' => $i->image_url ?? $i->path ?? null,
+                'url' => $i->url ?? $i->path,
+                'image_variants' => $i->imageVariantUrls(),
                 'alt_text' => $i->alt_text ?? null,
                 'sort_order' => $i->sort_order ?? 0,
+                'is_primary' => (bool) $i->is_primary,
             ])->values(),
             'variants' => $product->variants->filter(fn ($v) => $v->is_active && bccomp((string) $v->price, '0', 2) > 0)->map(fn ($v) => [
                 'id' => $v->id,
@@ -465,45 +386,17 @@ class StorefrontCompositionService implements StorefrontCompositionServiceInterf
                 'price' => $v->price,
                 'compare_at_price' => $v->compare_at_price,
                 'is_active' => (bool) $v->is_active,
+            ] + ($isDetail ? [
                 'quantity_available' => $available[$v->id] ?? null,
                 'attribute_values' => $v->relationLoaded('attributeValues') ? $v->attributeValues->map(fn ($attr) => [
                     'label' => $attr->label, 'value' => $attr->value, 'color_hex' => $attr->color_hex,
                 ])->values() : [],
-            ])->values(),
+            ] : []))->values(),
+        ] + ($isDetail ? [
+            'description' => $translation?->description,
+            'short_description' => $translation?->short_description,
             'stock_status' => $stockStatus,
-        ];
-    }
-
-    /**
-     * @return array<string, mixed>
-     */
-    protected function ratingSummary(int $tenantId, int $productId): array
-    {
-        try {
-            $summary = $this->reviewService->ratingSummary($tenantId, $productId);
-
-            return [
-                'avg_rating' => $summary['avg_rating'] ?? 0,
-                'review_count' => $summary['review_count'] ?? 0,
-            ];
-        } catch (Throwable) {
-            return ['avg_rating' => 0, 'review_count' => 0];
-        }
-    }
-
-    /**
-     * @return array<int, mixed>
-     */
-    protected function relatedProducts(int $productId, int $tenantId): array
-    {
-        try {
-            return $this->recommendationService->forProduct($productId, $tenantId)
-                ->map(fn ($p) => $this->serializeProduct($p))
-                ->values()
-                ->all();
-        } catch (Throwable) {
-            return [];
-        }
+        ] : []);
     }
 
     /**
@@ -587,31 +480,5 @@ class StorefrontCompositionService implements StorefrontCompositionServiceInterf
             'footer_copyright_text' => $settings->footer_copyright_text,
             'cookie_consent_enabled' => (bool) $settings->cookie_consent_enabled,
         ];
-    }
-
-    /**
-     * The registry of cache keys set for a tenant this request lifetime.
-     *
-     * The array cache store is process-local, so a per-request registry is
-     * sufficient for the test environment; tag-capable stores (redis/memcached)
-     * would use Cache::tags([tenantPrefix])->flush() instead. This is the
-     * documented Edge-Case fallback in research R4.
-     *
-     * @return array<int, string>
-     */
-    /**
-     * The keys this tenant's composed pages are cached under.
-     *
-     * Read from the explicit registry written by rememberForTenant(), so the
-     * flush is exact on every store — no tags, no whole-store Cache::flush()
-     * that would take every other tenant's pages with it.
-     *
-     * @return array<int, string>
-     */
-    protected function tenantCacheRegistry(int $tenantId): array
-    {
-        $keys = Cache::get(StorefrontCacheKeys::registry($tenantId), []);
-
-        return is_array($keys) ? array_values(array_filter($keys, 'is_string')) : [];
     }
 }

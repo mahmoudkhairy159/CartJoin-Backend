@@ -13,6 +13,7 @@ use Modules\Core\Database\Seeders\Concerns\ReportsSeederStatistics;
 use Modules\Product\App\Enums\ProductStatus;
 use Modules\Product\App\Enums\ProductType;
 use Modules\Product\App\Enums\WeightUnit;
+use Modules\Product\App\Jobs\ImportSeedProductImage;
 use Modules\Product\App\Models\Product;
 use Modules\Product\App\Models\ProductImage;
 use Modules\Tenant\App\Models\Tenant;
@@ -29,9 +30,8 @@ use Modules\Vendor\App\Enums\TenantVendorStatus;
  *
  * The SIMPLE-type observer auto-creates the default variant with price 0; this
  * seeder then sets a realistic price on it. Every definition carries an
- * `image` — an absolute demo photo URL that `UploadFileTrait::getFileUrl()`
- * passes through untouched — set on the product and mirrored into a primary
- * `product_images` row so the storefront gallery is populated. Products sell
+ * `image` — a demo photo used on the cover and primary gallery image while the
+ * maintenance queue imports its responsive renditions. Products sell
  * through the tenant's first APPROVED vendor (tenant_vendors), so orders
  * group per vendor like real checkouts. Slugs are kebab-case from the
  * English name; SKU is tenant-scoped "<BRAND>-<SLUG>". Idempotent by
@@ -59,10 +59,12 @@ class ProductSeeder extends Seeder
             // brand en-name => id and leaf-category en-slug => id for this tenant.
             $brandIds = Brand::withoutGlobalScopes()
                 ->where('tenant_id', $tenant->id)
+                ->with('translations')
                 ->get(['id'])
                 ->keyBy(fn (Brand $brand) => $this->brandKey($brand));
             $categoryIds = Category::withoutGlobalScopes()
                 ->where('tenant_id', $tenant->id)
+                ->with('translations')
                 ->whereHas('translations', fn ($q) => $q->where('locale', 'en'))
                 ->get(['id'])
                 ->keyBy(fn (Category $category) => $this->categoryKey($category));
@@ -105,7 +107,10 @@ class ProductSeeder extends Seeder
                 $product->status = ProductStatus::from($definition['status']);
                 $product->sku = $sku;
                 $product->slug = $definition['slug:en'];
-                $product->image = $definition['image'];
+                $imageUrl = $definition['image'];
+                if (! $product->exists || $product->image !== ImportSeedProductImage::destination($imageUrl, (int) $product->id)) {
+                    $product->image = $imageUrl;
+                }
                 $product->is_featured = $definition['is_featured'];
                 $product->weight = $definition['weight'];
                 $product->weight_unit = WeightUnit::from($definition['weight_unit']);
@@ -123,15 +128,18 @@ class ProductSeeder extends Seeder
 
                 // Mirror the primary photo into the gallery so the detail page
                 // has an image even before real media is uploaded.
-                ProductImage::query()->updateOrCreate(
-                    ['product_id' => $product->id, 'sort_order' => 0],
-                    [
-                        'path' => $definition['image'],
-                        'alt_text' => $definition['name:en'],
-                        'is_primary' => true,
-                        'variant_id' => null,
-                    ],
-                );
+                $primary = ProductImage::query()->firstOrNew(['product_id' => $product->id, 'sort_order' => 0]);
+                if (! $primary->exists || $primary->path !== ImportSeedProductImage::destination($imageUrl, (int) $primary->id, gallery: true)) {
+                    $primary->path = $imageUrl;
+                }
+                $primary->fill(['alt_text' => $definition['name:en'], 'is_primary' => true, 'variant_id' => null])->save();
+
+                if (($product->image === $imageUrl || $primary->path === $imageUrl)
+                    && $product->getConnection()->getDriverName() !== 'sqlite'
+                    && config('queue.default') !== 'sync') {
+                    ImportSeedProductImage::dispatch((int) $tenant->id, (int) $product->id, (int) $primary->id, $imageUrl)
+                        ->onQueue('maintenance')->afterCommit();
+                }
 
                 // Attach 1–2 seeded categories when their slugs resolve.
                 $categoryAttachments = collect($definition['categories'])

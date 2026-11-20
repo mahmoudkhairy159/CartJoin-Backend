@@ -13,6 +13,15 @@ use Modules\User\App\Models\User;
 
 class NotificationResource extends JsonResource
 {
+    private bool $includeData = false;
+
+    public function withEditableData(): self
+    {
+        $this->includeData = true;
+
+        return $this;
+    }
+
     /**
      * Transform the resource into an array.
      *
@@ -41,7 +50,11 @@ class NotificationResource extends JsonResource
                 ),
             'channel' => $this->channel,
             'status' => $this->status,
-            // 'data' => $this->data,
+            'data' => $this->when($this->includeData, function () {
+                $stored = $this->resource->getRawOriginal('data');
+
+                return is_string($stored) ? json_decode($stored, flags: JSON_THROW_ON_ERROR) : null;
+            }),
             'read_at' => $this->read_at,
             'sent_at' => $this->sent_at,
             'created_at' => $this->created_at?->toISO8601String(),
@@ -49,7 +62,7 @@ class NotificationResource extends JsonResource
             'updated_at' => $this->updated_at?->toISO8601String(),
             'is_broadcast' => $this->is_broadcast,
             'target' => $this->target,
-            'target_label' => $this->target ? NotificationTarget::from($this->target)->label() : null,
+            'target_label' => is_numeric($this->target) ? NotificationTarget::tryFrom((int) $this->target)?->label() : null,
             'user_type' => $this->userTypeToEnumValue($this->user_type),
 
             // Broadcast information

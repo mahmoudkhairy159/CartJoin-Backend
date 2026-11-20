@@ -40,23 +40,23 @@ final class DiscoveryTest extends TestCase
         $service = app(DiscoveryServiceInterface::class);
         $tenant->run(fn () => $service->optInStore($tenant->id, ['opted_in' => true, 'storefront_url' => 'https://cedar.example.test/']));
         $directory = '/api/platform/v1/discovery/stores';
-        $this->getJson($directory)->assertOk()->assertJsonCount(0, 'data.stores');
+        $this->getJson($directory)->assertOk()->assertJsonCount(0, 'data.data');
 
         $this->approve($tenant);
         $reference = (string) DB::table('discovery_stores')->where('tenant_id', $tenant->id)->value('id');
-        $store = $this->getJson($directory)->assertOk()->assertJsonCount(1, 'data.stores')->json('data.stores.0');
+        $store = $this->getJson($directory)->assertOk()->assertJsonCount(1, 'data.data')->json('data.data.0');
         $this->assertEquals([
             'reference' => $reference, 'shop_url' => 'https://cedar.example.test',
             'name' => ['en' => 'Cedar Studio', 'ar' => 'متجر سدر'],
         ], $store);
-        $this->getJson('/api/platform/v1/discovery')->assertOk()->assertJsonCount(0, 'data.offers');
+        $this->getJson('/api/platform/v1/discovery')->assertOk()->assertJsonCount(0, 'data.data');
 
         $tenant->run(fn () => $service->optInStore($tenant->id, ['opted_in' => true, 'storefront_url' => 'https://new.example.test']));
-        $this->getJson($directory)->assertOk()->assertJsonCount(0, 'data.stores');
+        $this->getJson($directory)->assertOk()->assertJsonCount(0, 'data.data');
         $this->approve($tenant);
-        $this->getJson($directory)->assertOk()->assertJsonPath('data.stores.0.reference', $reference)->assertJsonPath('data.stores.0.shop_url', 'https://new.example.test');
+        $this->getJson($directory)->assertOk()->assertJsonPath('data.data.0.reference', $reference)->assertJsonPath('data.data.0.shop_url', 'https://new.example.test');
         $tenant->run(fn () => $service->optInStore($tenant->id, ['opted_in' => false]));
-        $this->getJson($directory)->assertOk()->assertJsonCount(0, 'data.stores');
+        $this->getJson($directory)->assertOk()->assertJsonCount(0, 'data.data');
     }
 
     public function test_store_cursor_progresses_across_unavailable_candidates_independently_of_offers(): void
@@ -72,10 +72,10 @@ final class DiscoveryTest extends TestCase
         }
 
         $this->getJson('/api/platform/v1/discovery/stores')->assertOk()
-            ->assertJsonCount(0, 'data.stores')->assertJsonPath('data.next_cursor', $references[23]);
+            ->assertJsonCount(0, 'data.data')->assertJsonPath('data.pagination.next_cursor', $references[23]);
         $this->getJson('/api/platform/v1/discovery/stores?after='.$references[23])->assertOk()
-            ->assertJsonCount(1, 'data.stores')->assertJsonPath('data.stores.0.reference', (string) $references[24])->assertJsonPath('data.next_cursor', null);
-        $this->getJson('/api/platform/v1/discovery')->assertOk()->assertJsonPath('data.next_cursor', null);
+            ->assertJsonCount(1, 'data.data')->assertJsonPath('data.data.0.reference', (string) $references[24])->assertJsonPath('data.pagination.next_cursor', null);
+        $this->getJson('/api/platform/v1/discovery')->assertOk()->assertJsonPath('data.pagination.next_cursor', null);
     }
 
     public function test_publication_requires_independent_store_and_offer_approval_then_removes_stale_stock_price_and_opt_out_immediately(): void
@@ -90,7 +90,7 @@ final class DiscoveryTest extends TestCase
         $this->assertSame([], $service->browse()['offers']);
         $this->approve($tenant, $variant->product_id);
         $tenant->run(fn () => $service->reconcile($tenant->id));
-        $offer = $this->getJson('/api/platform/v1/discovery')->assertOk()->json('data.offers.0');
+        $offer = $this->getJson('/api/platform/v1/discovery')->assertOk()->json('data.data.0');
         $this->assertArrayNotHasKey('price', $offer);
         $this->assertArrayNotHasKey('currency', $offer);
         $this->assertArrayNotHasKey('tenant_id', $offer);
@@ -345,8 +345,8 @@ final class DiscoveryTest extends TestCase
         $rejected = $storeRow();
         $this->assertSame(3, (int) $rejected->status);
         $this->assertNotNull($rejected->review_notes);
-        $this->getJson($directory)->assertOk()->assertJsonCount(0, 'data.stores');
-        $this->getJson($offers)->assertOk()->assertJsonCount(0, 'data.offers');
+        $this->getJson($directory)->assertOk()->assertJsonCount(0, 'data.data');
+        $this->getJson($offers)->assertOk()->assertJsonCount(0, 'data.data');
 
         // Renewed merchant opt-in on the SAME origin must re-open review instead of being swallowed.
         $renew();
@@ -357,12 +357,12 @@ final class DiscoveryTest extends TestCase
         $this->assertNull($pending->reviewed_by);
         $this->assertNull($pending->reviewed_at);
         $this->assertNull(DB::table('discovery_offers')->where('tenant_id', $tenant->id)->value('public_payload'));
-        $this->getJson($directory)->assertOk()->assertJsonCount(0, 'data.stores');
-        $this->getJson($offers)->assertOk()->assertJsonCount(0, 'data.offers');
+        $this->getJson($directory)->assertOk()->assertJsonCount(0, 'data.data');
+        $this->getJson($offers)->assertOk()->assertJsonCount(0, 'data.data');
 
         // A reviewer holding the pre-renewal revision cannot approve the stale request.
         $review(true, $rejectedRevision, 'Approving the earlier request.')->assertStatus(409);
-        $this->getJson($directory)->assertOk()->assertJsonCount(0, 'data.stores');
+        $this->getJson($directory)->assertOk()->assertJsonCount(0, 'data.data');
 
         // An identical renewal while pending stays idempotent.
         $renew();
@@ -372,9 +372,9 @@ final class DiscoveryTest extends TestCase
         // Explicit fresh review with the current revision permits reappearance.
         $review(true, $rejectedRevision + 1, 'Fresh verification passed.')->assertOk();
         $tenant->run(fn () => app(DiscoveryServiceInterface::class)->reconcile($tenant->id));
-        $this->getJson($offers)->assertOk()->assertJsonCount(1, 'data.offers');
-        $this->getJson($directory)->assertOk()->assertJsonCount(1, 'data.stores')
-            ->assertJsonPath('data.stores.0.reference', (string) $pending->id)->assertJsonPath('data.stores.0.shop_url', $storeUrl);
+        $this->getJson($offers)->assertOk()->assertJsonCount(1, 'data.data');
+        $this->getJson($directory)->assertOk()->assertJsonCount(1, 'data.data')
+            ->assertJsonPath('data.data.0.reference', (string) $pending->id)->assertJsonPath('data.data.0.shop_url', $storeUrl);
 
         // An identical renewal after approval neither re-opens review nor revokes publication.
         $renew();
@@ -382,7 +382,7 @@ final class DiscoveryTest extends TestCase
         $this->assertSame(2, (int) $approved->status);
         $this->assertSame($rejectedRevision + 1, (int) $approved->revision);
         $this->assertNotNull($approved->reviewed_at);
-        $this->getJson($directory)->assertOk()->assertJsonCount(1, 'data.stores');
+        $this->getJson($directory)->assertOk()->assertJsonCount(1, 'data.data');
     }
 
     private function fixture(): array

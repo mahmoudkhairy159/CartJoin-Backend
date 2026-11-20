@@ -24,6 +24,7 @@ return new class extends Migration
             $table->string('sku')->nullable();
             $table->string('slug')->nullable();
             $table->string('image')->nullable();
+            $table->json('image_variants')->nullable();
             $table->integer('sort_order')->default(1);
             $table->unsignedTinyInteger('is_featured')->default(0);
             // Product-level returnability flag (REQ-053-011). Defaults to true
@@ -60,6 +61,16 @@ return new class extends Migration
             $table->index(['tenant_id', 'status']);
             $table->index(['tenant_id', 'is_featured']);
             $table->index(['tenant_id', 'vendor_id']);
+
+            // Newest-first catalog tables for platform, tenant, and vendor staff.
+            $table->index('created_at');
+            $table->index(['tenant_id', 'created_at'], 'products_tenant_created_idx');
+            $table->index(['tenant_id', 'vendor_id', 'created_at'], 'products_tenant_vendor_created_idx');
+            $table->index(['tenant_id', 'brand_id', 'created_at'], 'products_tenant_brand_created_idx');
+
+            // Storefront newest and popular sorts both filter on active status.
+            $table->index(['tenant_id', 'status', 'created_at'], 'products_tenant_status_created_idx');
+            $table->index(['tenant_id', 'status', 'updated_at', 'created_at'], 'products_tenant_status_updated_idx');
         });
     }
 

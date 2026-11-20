@@ -53,8 +53,8 @@ class VendorInvoiceSurfaceTest extends TestCase
     {
         $vendor = Vendor::factory()->create();
 
-        $wanted = $this->issueSingleVendorInvoice($vendor, '60.00', 'idem-vsurf-001');
-        $other = $this->issueSingleVendorInvoice($vendor, '30.00', 'idem-vsurf-002');
+        $wanted = $this->invoices->finalize($this->issueSingleVendorInvoice($vendor, '60.00', 'idem-vsurf-001'));
+        $other = $this->invoices->finalize($this->issueSingleVendorInvoice($vendor, '30.00', 'idem-vsurf-002'));
 
         $page = $this->invoiceRepository->listForVendor(
             (int) $vendor->id,
@@ -195,24 +195,23 @@ class VendorInvoiceSurfaceTest extends TestCase
         $productA = Product::factory()->create(['tenant_id' => $this->tenantId, 'vendor_id' => $vendorA->id]);
         $productB = Product::factory()->create(['tenant_id' => $this->tenantId, 'vendor_id' => $vendorB->id]);
 
-        $order = $this->createPaidOrder('100.00', null, (int) $vendorA->id);
-        $this->createOrderItems($order, [
+        $orderA = $this->createPaidOrder('60.00', null, (int) $vendorA->id);
+        $orderB = $this->createPaidOrder('40.00', (int) $orderA->user_id, (int) $vendorB->id);
+        $this->createOrderItems($orderA, [
             ['line_total' => '60.00', 'product_id' => (int) $productA->id, 'vendor_id' => (int) $vendorA->id],
+        ]);
+        $this->createOrderItems($orderB, [
             ['line_total' => '40.00', 'product_id' => (int) $productB->id, 'vendor_id' => (int) $vendorB->id],
         ]);
-        $invoice = $this->invoices->issueForOrders([$order->fresh()], (int) $order->user_id, 'idem-vsurf-011');
+        $invoice = $this->invoices->issueForOrders([$orderA->fresh(), $orderB->fresh()], (int) $orderA->user_id, 'idem-vsurf-011');
 
         $found = $this->invoiceRepository->findForVendor((int) $vendorA->id, $this->tenantId, (int) $invoice->id);
         $payload = (new BaseInvoiceResource($found))->toArray(request());
 
-        // The vendor's own share — a string, summed with bcmath, never 100.00.
-        $this->assertIsString($payload['vendor_line_subtotal']);
-        $this->assertSame('60.00', $payload['vendor_line_subtotal']);
-
-        // The whole invoice, all vendors — explicitly labelled as such so it
-        // can never be read as the vendor's share.
-        $this->assertSame('100.00', $payload['invoice_grand_total']);
-        $this->assertNotSame($payload['vendor_line_subtotal'], $payload['invoice_grand_total']);
+        $this->assertSame('60.00', $payload['vendor_totals']['subtotal']);
+        $this->assertSame('60.00', $payload['vendor_totals']['grand_total']);
+        $this->assertCount(1, $payload['items']);
+        $this->assertArrayNotHasKey('invoice_grand_total', $payload);
     }
 
     public function test_resource_links_the_invoice_to_the_vendors_own_order(): void

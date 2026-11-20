@@ -87,7 +87,7 @@ class CurrencyController extends BaseController
     {
         try {
             $data = $this->currencyService->listDropdown(
-                filters: ['isActive' => 1],
+                filters: ['isActive' => 1, ...request()->only(['search'])],
                 selected: ['id', 'code', 'symbol'],
                 perPage: (int) request()->get('per_page', 10),
             );

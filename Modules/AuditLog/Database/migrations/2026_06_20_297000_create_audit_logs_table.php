@@ -22,6 +22,7 @@ return new class extends Migration
             $table->uuid('batch_uuid')->nullable();
             $table->timestamps();
             $table->index('log_name');
+            $table->index(['tenant_id', 'created_at'], 'audit_logs_tenant_created_idx');
             $table->index(['tenant_id', 'subject_type', 'subject_id']);
             $table->index(['tenant_id', 'causer_type', 'causer_id', 'created_at']);
             $table->index('created_at');

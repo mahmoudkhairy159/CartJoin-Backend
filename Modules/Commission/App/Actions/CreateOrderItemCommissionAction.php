@@ -232,7 +232,7 @@ final class CreateOrderItemCommissionAction
         $components = ['pricing_snapshot_version' => $basis->schemaVersion, 'original_line_gross' => $paid->lineGross,
             'coupon_discount' => $paid->couponDiscount, 'loyalty_discount' => $paid->loyaltyDiscount,
             'paid_gross' => $paidGross, 'original_line_tax' => $paid->taxAmount];
-        if ($basis->schemaVersion === 3) {
+        if ($basis->schemaVersion >= 3) {
             $components['tenant_coupon_funding'] = $paid->tenantCouponFunding;
             if (bccomp($paid->tenantPriceListFunding, '0', 2) > 0) {
                 $components['tenant_price_list_funding'] = $paid->tenantPriceListFunding;
