@@ -16,7 +16,7 @@ use Modules\Tenant\App\Models\Tenant;
 use Modules\Tenant\App\Models\TenantSetting;
 
 /**
- * Seeds exactly ONE tenant: TEN001 (Northstar Marketplace).
+ * Seeds exactly ONE tenant: TEN001 (Tawheed & Nour).
  *
  * Single-tenant demo profile: every downstream data seeder loops over
  * Tenant::query()->get(), so restricting this seeder to one row collapses
@@ -39,7 +39,7 @@ class TenantSeeder extends Seeder
                     'type' => $tenantData['type'],
                     'email' => $tenantData['email'],
                     'phone' => $tenantData['phone'],
-                    'image' => null,
+                'image' => 'https://app-cart-join.mahmoud-khairy.com/seed/tawheed-w-nour/logo.png',
                     'is_active' => 1,
                     'created_at' => now(),
                     'updated_at' => now(),
@@ -77,17 +77,17 @@ class TenantSeeder extends Seeder
             [
                 'code' => 'TEN001',
                 'type' => TenantTypeEnum::RETAILER,
-                'name:en' => 'Northstar Marketplace',
-                'name:ar' => 'نورث ستار ماركت بليس',
-                'slug:en' => 'northstar-marketplace',
-                'slug:ar' => 'نورث-ستار-ماركت',
-                'email' => 'admin@northstar-seed.test',
+                'name:en' => 'Tawheed & Nour',
+                'name:ar' => 'التوحيد والنور',
+                'slug:en' => 'tawheed-w-nour',
+                'slug:ar' => 'التوحيد-والنور',
+                'email' => 'admin@tawheedwnour.test',
                 'phone' => '+201****0001',
                 'owners' => [
                     [
-                        'name' => 'Omar El-Sayed',
+                        'name' => 'Tawheed & Nour Operations',
                         'title' => 'Store Operations Manager',
-                        'email' => 'operations@northstar-seed.test',
+                        'email' => 'operations@tawheedwnour.test',
                         'phone' => '+201****0002',
                     ],
                 ],

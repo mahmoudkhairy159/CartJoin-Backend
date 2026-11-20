@@ -15,7 +15,7 @@ use Modules\Vendor\App\Models\Vendor;
 
 /**
  * Seeds the single tenant↔vendor marketplace association:
- * TEN001 (Northstar Marketplace) ↔ nile-supplies, APPROVED, home vendor.
+ * TEN001 (Tawheed & Nour) ↔ tawheed-w-nour, APPROVED, home vendor.
  *
  * Requires TenantSeeder and VendorSeeder to have run first.
  */
@@ -29,10 +29,10 @@ class TenantVendorSeeder extends Seeder
         $tenant = Tenant::query()->where('code', 'TEN001')->first();
 
         /** @var Vendor|null $vendor */
-        $vendor = Vendor::withoutGlobalScopes()->where('slug', 'nile-supplies')->first();
+        $vendor = Vendor::withoutGlobalScopes()->where('slug', 'tawheed-w-nour')->first();
 
         if ($tenant === null || $vendor === null) {
-            $this->command->warn('TenantVendorSeeder: TEN001 or nile-supplies not found. Run TenantSeeder and VendorSeeder first.');
+            $this->command->warn('TenantVendorSeeder: TEN001 or tawheed-w-nour not found. Run TenantSeeder and VendorSeeder first.');
             $this->seedStatistics('TenantVendorSeeder', [
                 'Status' => 'skipped — missing tenant or vendor',
             ]);
@@ -48,7 +48,7 @@ class TenantVendorSeeder extends Seeder
             [
                 'status' => TenantVendorStatus::APPROVED->value,
                 'commission_percentage' => '12.00',
-                'notes' => 'Launch partner — general merchandise catalog approved for Northstar Marketplace.',
+                'notes' => 'Launch partner — appliances & furnitureise catalog approved for Northstar Marketplace.',
                 'approved_by_id' => null,
                 'approved_by_type' => TenantVendorActorType::SYSTEM->value,
                 'approved_at' => Carbon::now('UTC')->subDays((((int) $tenant->id + (int) $vendor->id) % 180) + 30),

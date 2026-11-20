@@ -144,7 +144,7 @@ class StorefrontContentSeeder extends Seeder
     protected function seedVendorDescriptions(): void
     {
         $copy = [
-            'nile-supplies' => ['en' => 'Cairo stationery and desk ateliers', 'ar' => 'ورش القرطاسية والمكتب في القاهرة'],
+            'tawheed-w-nour' => ['en' => 'Cairo appliances and furniture house', 'ar' => 'بيت الأجهزة والأثاث في القاهرة'],
             'jumia-egypt-vendor' => ['en' => 'Egypt’s everything marketplace', 'ar' => 'سوق كل شيء في مصر'],
             'carrefour-egypt-vendor' => ['en' => 'Hypermarket staples, delivered', 'ar' => 'أساسيات الهايبر ماركت مع التوصيل'],
             'rabbit-mart-vendor' => ['en' => 'Grocery runs in minutes', 'ar' => 'تسوق البقالة في دقائق'],
