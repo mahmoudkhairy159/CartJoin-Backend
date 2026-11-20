@@ -517,6 +517,9 @@ class ReturnService implements ReturnServiceInterface
             $this->assertTransition($locked, ReturnStatus::RECEIVED);
             $this->assertPickupResolved($locked);
             $shipment = $this->resolveReceiptShipment($locked, $shipmentId, $finalize);
+            if ($shipment === null && array_sum(array_column($lines, 'quantity_received')) > 0 && $locked->shipments()->exists()) {
+                throw ValidationException::withMessages(['shipment_id' => __('orderreturn::app.errors.receipt-parcel-required')]);
+            }
             $itemsById = $locked->items()->orderBy('id')->lockForUpdate()->get()->keyBy('id');
             $receivedTotal = $itemsById->sum('quantity_received');
             foreach ($lines as $id => $line) {
@@ -573,10 +576,10 @@ class ReturnService implements ReturnServiceInterface
 
     private function resolveReceiptShipment(ReturnRequest $return, ?int $shipmentId, bool $finalize): ?ReturnShipment
     {
-        $pending = $return->shipments()->whereNull('received_at')->orderBy('id')->lockForUpdate()->get();
+        $pending = $return->shipments()->whereNull('received_at')->whereNull('missing_at')->orderBy('id')->lockForUpdate()->get();
         if ($shipmentId !== null) {
             $shipment = $return->shipments()->whereKey($shipmentId)->lockForUpdate()->firstOrFail();
-            abort_if($shipment->received_at !== null, 409, __('orderreturn::app.errors.receipt-conflict'));
+            abort_if($shipment->received_at !== null || $shipment->missing_at !== null, 409, __('orderreturn::app.errors.receipt-conflict'));
         } else {
             $shipment = $finalize && $pending->count() === 1 ? $pending->first() : null;
         }
@@ -585,6 +588,32 @@ class ReturnService implements ReturnServiceInterface
         }
 
         return $shipment;
+    }
+
+    public function closeMissingShipment(ReturnRequest $return, int $shipmentId, TenantAdmin $actor, string $reason): ReturnRequest
+    {
+        if ((int) $actor->tenant_id !== (int) $return->tenant_id) {
+            throw new ModelNotFoundException;
+        }
+
+        return DB::transaction(function () use ($return, $shipmentId, $actor, $reason): ReturnRequest {
+            $locked = $this->lockReturn($return);
+            $shipment = $locked->shipments()->whereKey($shipmentId)->lockForUpdate()->firstOrFail();
+            if ($shipment->missing_at !== null && $shipment->missing_reason === $reason) {
+                return $locked;
+            }
+            abort_unless($locked->hasOpenIntake() && $shipment->received_at === null && $shipment->missing_at === null,
+                409, __('orderreturn::app.errors.missing-parcel-conflict'));
+            $this->assertPickupResolved($locked);
+
+            $shipment->update([
+                'missing_at' => now(),
+                'missing_by_id' => $actor->getKey(),
+                'missing_reason' => $reason,
+            ]);
+
+            return $locked;
+        }, 3);
     }
 
     private function recordInspection(ReturnItem $item, array $line): void

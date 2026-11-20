@@ -17,6 +17,7 @@ use Modules\OrderReturn\App\Contracts\ReturnServiceInterface;
 use Modules\OrderReturn\App\Enums\ReturnRefundMethod;
 use Modules\OrderReturn\App\Http\Requests\Tenant\OrderReturn\ApproveReturnRequest;
 use Modules\OrderReturn\App\Http\Requests\Tenant\OrderReturn\CancelReturnRequest;
+use Modules\OrderReturn\App\Http\Requests\Tenant\OrderReturn\CloseMissingReturnShipmentRequest;
 use Modules\OrderReturn\App\Http\Requests\Tenant\OrderReturn\ExchangeReturnRequest;
 use Modules\OrderReturn\App\Http\Requests\Tenant\OrderReturn\MarkReceivedRequest;
 use Modules\OrderReturn\App\Http\Requests\Tenant\OrderReturn\ReconcileReturnRefundRequest;
@@ -54,7 +55,7 @@ class OrderReturnController extends Controller
         $this->middleware('tenantPermission:returns.approve')->only(['approve']);
         $this->middleware('tenantPermission:returns.reject')->only(['reject']);
         $this->middleware('tenantPermission:returns.cancel')->only(['cancel']);
-        $this->middleware('tenantPermission:returns.mark_received')->only(['markReceived']);
+        $this->middleware('tenantPermission:returns.mark_received')->only(['markReceived', 'closeMissingShipment']);
         $this->middleware('tenantPermission:returns.restock')->only(['restock']);
         $this->middleware('tenantPermission:returns.refund')->only(['refund', 'reconcileRefund']);
         $this->middleware('tenantPermission:refunds.show')->only(['reconcileRefund']);
@@ -189,6 +190,21 @@ class OrderReturnController extends Controller
         return $this->successResponse(
             new ReturnRequestResource($cancelled->load(['items.orderItem', 'shipments', 'statusHistory'])),
             __('orderreturn::app.returns.cancelled'),
+        );
+    }
+
+    public function closeMissingShipment(CloseMissingReturnShipmentRequest $request, int $return, int $shipment): JsonResponse
+    {
+        $updated = $this->returnService->closeMissingShipment(
+            $this->findOr404($return),
+            $shipment,
+            Auth::guard('tenant-api')->user(),
+            $request->validated('reason'),
+        );
+
+        return $this->successResponse(
+            new ReturnRequestResource($updated->load(['items.orderItem', 'shipments', 'receipts', 'statusHistory'])),
+            __('orderreturn::app.returns.parcel-closed-missing'),
         );
     }
 

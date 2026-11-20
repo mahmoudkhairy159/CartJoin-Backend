@@ -72,6 +72,8 @@ interface ReturnServiceInterface
      */
     public function markReceived(ReturnRequest $return, array $inspectedLines, object $actor, ?int $shipmentId = null, ?string $requestId = null, bool $finalize = true): ReturnRequest;
 
+    public function closeMissingShipment(ReturnRequest $return, int $shipmentId, TenantAdmin $actor, string $reason): ReturnRequest;
+
     /**
      * Vendor-scoped, advisory-only line inspection (REQ-053-003). Never
      * touches ReturnRequest.status.
