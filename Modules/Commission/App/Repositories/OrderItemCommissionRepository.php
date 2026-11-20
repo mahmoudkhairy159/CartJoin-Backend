@@ -154,10 +154,15 @@ class OrderItemCommissionRepository extends CustomBaseRepository
     {
         [$from, $to] = SettlementSourceWindow::normalize($from, $to);
 
-        return OrderItemCommission::where('tenant_id', $tenantId)
+        $query = OrderItemCommission::where('tenant_id', $tenantId)
             ->where('vendor_id', $vendorId)
-            ->where('currency_id', $currencyId)
-            ->whereRaw((Schema::hasColumn('order_item_commissions', 'available_at') ? 'COALESCE(available_at, created_at)' : 'created_at').' >= ?', [$from])
-            ->whereRaw((Schema::hasColumn('order_item_commissions', 'available_at') ? 'COALESCE(available_at, created_at)' : 'created_at').' < ?', [$to]);
+            ->where('currency_id', $currencyId);
+        if (! Schema::hasColumn('order_item_commissions', 'available_at')) {
+            return $query->where('created_at', '>=', $from)->where('created_at', '<', $to);
+        }
+
+        return $query->where(fn (Builder $effective) => $effective
+            ->where(fn (Builder $available) => $available->where('available_at', '>=', $from)->where('available_at', '<', $to))
+            ->orWhere(fn (Builder $legacy) => $legacy->whereNull('available_at')->where('created_at', '>=', $from)->where('created_at', '<', $to)));
     }
 }

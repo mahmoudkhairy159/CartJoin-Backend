@@ -57,6 +57,8 @@ class WalletAccount extends Model
         'held_balance' => 'decimal:2',
         'status' => WalletAccountStatus::class,
         'frozen_at' => 'datetime',
+        'compliance_frozen_at' => 'datetime',
+        'tenant_frozen_at' => 'datetime',
         'closing_at' => 'datetime',
         'closed_at' => 'datetime',
         'last_activity_at' => 'datetime',

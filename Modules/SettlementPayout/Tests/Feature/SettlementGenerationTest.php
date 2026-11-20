@@ -112,7 +112,10 @@ class SettlementGenerationTest extends TestCase
     {
         [$order, $payment] = $this->paymentWithSale();
         $service = $this->app->make(SettlementPaymentEvidenceServiceInterface::class);
-        $data = new SettlementGenerationData($this->tenant->id, $this->vendor->id, $this->currency->id, $this->periodForMonth());
+        OrderItemCommission::where('tenant_id', $this->tenant->id)->where('order_id', $order->id)
+            ->update(['created_at' => now()->subMinutes(100), 'available_at' => now()->subMinutes(90)]);
+        $data = new SettlementGenerationData($this->tenant->id, $this->vendor->id, $this->currency->id,
+            new SettlementPeriod($this->periodForMonth()->start, now()->subMinutes(75)->toIso8601String(), 'UTC'));
 
         try {
             $this->generation->generate($data);
@@ -125,6 +128,7 @@ class SettlementGenerationTest extends TestCase
         $entry = $service->submit($this->tenant->id, 1, $input);
         $this->assertSame($entry->id, $service->submit($this->tenant->id, 1, $input)->id);
         $this->assertSame('-100.00', $entry->seller_effect);
+        $this->assertSame($payment->paid_at->toIso8601String(), $entry->ledger_effective_at->toIso8601String());
         try {
             $service->review($this->tenant->id, 1, $entry->id, true, 'Compared carrier and bank records.');
             $this->fail('Expected independent review to be enforced.');
@@ -163,18 +167,77 @@ class SettlementGenerationTest extends TestCase
         } catch (HttpException $error) {
             $this->assertSame(409, $error->getStatusCode());
         }
+        $second = $service->submit($this->tenant->id, 1, array_replace($input, [
+            'kind' => 7, 'reverses_id' => $debit->id, 'reference' => 'provider:second-debit', 'amount' => '5.00',
+        ]));
+        $service->review($this->tenant->id, 2, $second->id, true, 'Matched the second processor ledger debit.');
         $statement = $this->generation->generate(new SettlementGenerationData(
             $this->tenant->id, $this->vendor->id, $this->currency->id, $this->periodForMonth(),
         ))->settlement;
-        $this->assertSame('60.00', $statement->net_amount);
-        $this->assertSame('-40.00', $statement->lines()->where('source_type', 'chargeback')->firstOrFail()->amount);
+        $this->assertSame('55.00', $statement->net_amount);
+        $this->assertSame(['-40.00', '-5.00'], $statement->lines()->where('source_type', 'chargeback')->orderBy('id')->pluck('amount')->all());
         $this->assertSame('10.00', $statement->lines()->where('source_type', 'chargeback_reversal')->firstOrFail()->amount);
+    }
+
+    public function test_seller_paid_cod_refund_requires_payer_proof_and_neutralizes_the_matching_principal(): void
+    {
+        [$order, $payment] = $this->paymentWithSale();
+        $service = $this->app->make(SettlementPaymentEvidenceServiceInterface::class);
+        $collection = $service->submit($this->tenant->id, 1, $this->paymentEvidenceInput($order, $payment, 4, 'cod:collection'));
+        $service->review($this->tenant->id, 2, $collection->id, true, 'Verified seller as the cash recipient.');
+        $data = new SettlementGenerationData($this->tenant->id, $this->vendor->id, $this->currency->id, $this->periodForMonth());
+        $this->assertSame('-10.00', $this->generation->generate($data)->settlement->net_amount);
+        $this->travel(2)->hours();
+        $refund = Refund::factory()->create(['tenant_id' => $this->tenant->id, 'order_id' => $order->id, 'payment_id' => $payment->id,
+            'currency_id' => $this->currency->id, 'amount' => '40.00', 'status' => 3, 'destination' => 1,
+            'created_at' => now()->subHours(2), 'settled_at' => now()->subMinutes(90)]);
+        RefundItem::factory()->create(['refund_id' => $refund->id, 'order_item_id' => OrderItem::where('order_id', $order->id)->value('id'),
+            'quantity' => 0, 'amount' => '40.00', 'tax_amount' => '0.00']);
+        $next = new SettlementGenerationData($this->tenant->id, $this->vendor->id, $this->currency->id,
+            new SettlementPeriod($data->period->end, now()->toIso8601String(), 'UTC'));
+        try {
+            $this->generation->generate($next);
+            $this->fail('Expected a hold for unknown external COD refund payer.');
+        } catch (SettlementSourceBlockedException $hold) {
+            $this->assertSame('unproven_cod_refund_payer', $hold->sourceHold->reason);
+        }
+        $proof = $service->submit($this->tenant->id, 1, $this->paymentEvidenceInput($order, $payment, 6, 'cod:refund', '40.00') + ['refund_id' => $refund->id]);
+        $service->review($this->tenant->id, 2, $proof->id, true, 'Verified the seller paid the original tender refund.');
+        $statement = $this->generation->generate($next)->settlement;
+        $this->assertSame('-40.00', $statement->lines()->where('source_type', 'refund')->firstOrFail()->amount);
+        $this->assertSame('40.00', $statement->lines()->where('source_type', 'seller_cod_refunded')->firstOrFail()->amount);
+        $this->assertSame(1, $statement->lines()->where('source_type', 'commission_reversal')->count());
+    }
+
+    public function test_payment_evidence_api_requires_scoped_distinct_finance_actors_and_audit_payload(): void
+    {
+        [$order, $payment] = $this->paymentWithSale();
+        $endpoint = '/api/tenant/v1/settlement-payment-evidence';
+        $input = $this->paymentEvidenceInput($order, $payment, 3, 'bank:cod-claim');
+        $this->postJson($endpoint, $input)->assertUnauthorized();
+        $role = TenantRole::create(['tenant_id' => $this->tenant->id, 'permission_type' => 'all']);
+        $submitter = TenantAdmin::factory()->create(['tenant_id' => $this->tenant->id, 'role_id' => $role->id, 'is_active' => 1]);
+        $reviewer = TenantAdmin::factory()->create(['tenant_id' => $this->tenant->id, 'role_id' => $role->id, 'is_active' => 1]);
+        $this->tenant->update(['is_active' => 1]);
+        $this->actingAs($submitter, 'tenant-api')->withHeader('X-Tenant-ID', (string) $this->tenant->id);
+        $this->postJson($endpoint, $input + ['tenant_id' => $this->tenant->id])->assertUnprocessable();
+        $id = $this->postJson($endpoint, $input)->assertCreated()->assertJsonPath('data.can_review', false)->json('data.id');
+        $this->postJson($endpoint, $input)->assertOk()->assertJsonPath('data.id', $id);
+        $review = ['approved' => true, 'note' => 'Matched the bank deposit to this sale.'];
+        $this->postJson("{$endpoint}/{$id}/review", $review)->assertConflict();
+        $this->actingAs($reviewer, 'tenant-api')->getJson($endpoint.'?pending=1')->assertOk()->assertJsonPath('data.items.0.id', $id);
+        $this->postJson("{$endpoint}/{$id}/review", $review)->assertOk()->assertJsonPath('data.approved', true);
+        $other = Tenant::factory()->create(['is_active' => 1]);
+        $otherRole = TenantRole::create(['tenant_id' => $other->id, 'permission_type' => 'all']);
+        $foreignReviewer = TenantAdmin::factory()->create(['tenant_id' => $other->id, 'role_id' => $otherRole->id, 'is_active' => 1]);
+        $this->actingAs($foreignReviewer, 'tenant-api')->withHeader('X-Tenant-ID', (string) $other->id);
+        $this->postJson("{$endpoint}/{$id}/review", $review)->assertNotFound();
     }
 
     private function paymentWithSale(string $provider = 'cod'): array
     {
         $order = Order::factory()->create(['tenant_id' => $this->tenant->id, 'vendor_id' => $this->vendor->id,
-            'currency_id' => $this->currency->id, 'wallet_total' => '0.00', 'gift_card_total' => '0.00']);
+            'currency_id' => $this->currency->id, 'wallet_total' => '0.00', 'gift_card_total' => '0.00', 'placed_at' => now()->subHours(3)]);
         $item = OrderItem::factory()->create(['tenant_id' => $this->tenant->id, 'vendor_id' => $this->vendor->id, 'order_id' => $order->id]);
         $this->seedCommission('10.00')->update(['order_id' => $order->id, 'order_item_id' => $item->id, 'gross_amount' => '100.00']);
         $payment = Payment::factory()->paid()->create(['tenant_id' => $this->tenant->id, 'order_id' => $order->id,

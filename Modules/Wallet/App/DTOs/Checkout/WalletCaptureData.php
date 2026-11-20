@@ -19,5 +19,7 @@ final readonly class WalletCaptureData
         public string $idempotencyKey,
         public array $items = [],
         public ?string $correlationId = null,
+        public bool $fromPurchasedOrder = false,
+        public bool $requireExistingCapture = false,
     ) {}
 }

@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace Modules\Wallet\App\Repositories;
 
+use Modules\Wallet\App\Enums\WalletHoldStatus;
+use Modules\Wallet\App\Enums\OrderWalletPaymentStatus;
+use Modules\Wallet\App\Models\OrderWalletPayment;
 use Illuminate\Database\Eloquent\Builder;
 use Modules\Wallet\App\Models\WalletAccount;
 use Modules\Wallet\App\Repositories\Concerns\TenantScopedRepository;
@@ -13,6 +16,18 @@ use Modules\Wallet\App\Repositories\Concerns\TenantScopedRepository;
  */
 final class WalletAccountRepository extends TenantScopedRepository
 {
+    public function hasReservedCheckoutDebit(int $tenantId, int $accountId, int $orderId, int $currencyId, string $amount): bool
+    {
+        return OrderWalletPayment::query()
+            ->where('tenant_id', $tenantId)->where('wallet_account_id', $accountId)->where('order_id', $orderId)
+            ->where('currency_id', $currencyId)->where('wallet_amount', $amount)
+            ->where('status', OrderWalletPaymentStatus::RESERVED->value)
+            ->whereHas('walletHold', fn ($hold) => $hold->where('tenant_id', $tenantId)->where('wallet_account_id', $accountId)
+                ->where('order_id', $orderId)->where('currency_id', $currencyId)->where('amount', $amount)
+                ->where('status', WalletHoldStatus::ACTIVE->value)->where('expires_at', '>', now()))
+            ->lockForUpdate()->first(['id']) !== null;
+    }
+
     public function model(): string
     {
         return WalletAccount::class;

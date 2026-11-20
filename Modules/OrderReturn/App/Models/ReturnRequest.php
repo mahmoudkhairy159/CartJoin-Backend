@@ -41,6 +41,7 @@ class ReturnRequest extends Model
         'reason',
         'notes',
         'refund_method',
+        'requested_refund_method',
         'refund_progress',
         'refund_requested_by_type',
         'refund_requested_by_id',
@@ -60,6 +61,7 @@ class ReturnRequest extends Model
     protected $casts = [
         'status' => ReturnStatus::class,
         'refund_method' => ReturnRefundMethod::class,
+        'requested_refund_method' => ReturnRefundMethod::class,
         'refund_progress' => ReturnRefundProgress::class,
         'refund_attempts' => 'integer',
         'refund_next_attempt_at' => 'datetime',
@@ -107,6 +109,7 @@ class ReturnRequest extends Model
     {
         return config('orderreturn.exchanges_enabled', false)
             && $this->status->canTransitionTo(ReturnStatus::EXCHANGED)
+            && $this->requested_refund_method === null
             && $this->refund_method === null
             && $this->refund_progress === null
             && $this->exchange_order_id === null;

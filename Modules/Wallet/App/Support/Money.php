@@ -89,7 +89,7 @@ final class Money
             return false;
         }
         $string = (string) $value;
-        if (! preg_match('/^\d{1,8}(\.\d{1,2})?$/D', $string)) {
+        if (! preg_match('/^0*\d{1,8}(\.\d{1,2})?$/D', $string)) {
             return false;
         }
 
@@ -106,6 +106,6 @@ final class Money
         }
         $string = (string) $value;
 
-        return (bool) preg_match('/^\d{1,8}(\.\d{1,2})?$/D', $string);
+        return (bool) preg_match('/^0*\d{1,8}(\.\d{1,2})?$/D', $string);
     }
 }

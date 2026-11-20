@@ -14,6 +14,8 @@ class CartResource extends JsonResource
 {
     public function toArray($request): array
     {
+        $walletHold = $this->activeWalletHold();
+
         return [
             'id' => $this->id,
             'tenant_id' => $this->tenant_id,
@@ -36,20 +38,18 @@ class CartResource extends JsonResource
             'items' => CartItemResource::collection($this->whenLoaded('items')),
             // Active cart-level holds so the storefront renders what is
             // actually applied instead of guessing.
-            'wallet_applied' => $this->walletApplied(),
+            'wallet_applied' => (string) ($walletHold?->amount ?? '0.00'),
+            'wallet_hold_public_id' => $walletHold?->public_id,
             'loyalty_redemption' => $this->loyaltyRedemption(),
         ];
     }
 
-    /** Sum of ACTIVE wallet holds on this cart, as a DECIMAL string. */
-    private function walletApplied(): string
+    private function activeWalletHold(): ?WalletHold
     {
-        $sum = WalletHold::query()
-            ->where('cart_id', $this->id)
+        return WalletHold::query()->where('tenant_id', $this->tenant_id)
+            ->where('cart_id', $this->id)->whereNull('order_id')
             ->where('status', WalletHoldStatus::ACTIVE)
-            ->sum('amount');
-
-        return (string) $sum;
+            ->first(['public_id', 'amount']);
     }
 
     /** Active loyalty reservation on this cart, shaped for the storefront. */

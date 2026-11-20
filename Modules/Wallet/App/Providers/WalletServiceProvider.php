@@ -35,17 +35,19 @@ class WalletServiceProvider extends ModuleServiceProvider
     {
         parent::register();
 
-        // Controller-facing services — bound to interfaces.
+        // Controller-facing services â€” bound to interfaces.
         $this->app->bind(Contracts\WalletAccountServiceInterface::class, Services\WalletAccountService::class);
         $this->app->bind(Contracts\WalletAdjustmentServiceInterface::class, Services\WalletAdjustmentService::class);
         $this->app->bind(Contracts\WalletReportingServiceInterface::class, Services\WalletReportingService::class);
 
-        // Internal services — resolved by FQCN, not interface-bound.
+        // Internal services â€” resolved by FQCN, not interface-bound.
         $this->app->bind(Services\WalletLedgerService::class, Services\WalletLedgerService::class);
         $this->app->bind(Services\WalletAuditService::class, Services\WalletAuditService::class);
 
-        // Producer-owned integration contracts — each maps to its owning service.
+        // Producer-owned integration contracts â€” each maps to its owning service.
         $integrationMap = [
+            Contracts\WalletCaptureRecoveryInterface::class => Services\WalletCheckoutService::class,
+            Contracts\WalletCashbackInterface::class => Services\WalletCashbackService::class,
             Contracts\WalletCheckoutInterface::class => Services\WalletCheckoutService::class,
             Contracts\WalletRefundInterface::class => Services\WalletRefundService::class,
             Contracts\WalletLedgerServiceInterface::class => Services\WalletLedgerService::class,
@@ -70,8 +72,10 @@ class WalletServiceProvider extends ModuleServiceProvider
         $reconQueue = (string) config('wallet.queues.reconciliation', 'maintenance');
         $liabilityQueue = (string) config('wallet.queues.liability', 'maintenance');
 
-        $schedule->job(new FanOutTenantsJob(ExpireWalletHoldsJob::class, childQueue: $expiryQueue), 'maintenance')->everyFiveMinutes()->withoutOverlapping();
-        $schedule->job(new FanOutTenantsJob(ReconcileWalletAccountsJob::class, childQueue: $reconQueue), 'maintenance')->dailyAt('02:45')->withoutOverlapping();
-        $schedule->job(new FanOutTenantsJob(GenerateWalletLiabilitySnapshotJob::class, childQueue: $liabilityQueue), 'maintenance')->dailyAt('03:15')->withoutOverlapping();
+        $schedule->job(new FanOutTenantsJob(\Modules\Wallet\App\Jobs\ResumeWalletMaintenance::class, childQueue: $reconQueue), 'maintenance')->everyFiveMinutes()->name('wallet.resume-maintenance')->withoutOverlapping();
+        $schedule->job(new FanOutTenantsJob(\Modules\Wallet\App\Jobs\ReconcileWalletCashbackJob::class, childQueue: 'maintenance'), 'maintenance')->everyFiveMinutes()->name('wallet.reconcile-cashback')->withoutOverlapping();
+        $schedule->job(new FanOutTenantsJob(ExpireWalletHoldsJob::class, childQueue: $expiryQueue), 'maintenance')->everyFiveMinutes()->name('wallet.expire-holds')->withoutOverlapping();
+        $schedule->job(new FanOutTenantsJob(ReconcileWalletAccountsJob::class, childQueue: $reconQueue), 'maintenance')->dailyAt('02:45')->name('wallet.reconcile-accounts')->withoutOverlapping();
+        $schedule->job(new FanOutTenantsJob(GenerateWalletLiabilitySnapshotJob::class, childQueue: $liabilityQueue), 'maintenance')->dailyAt('03:15')->name('wallet.liability-snapshot')->withoutOverlapping();
     }
 }

@@ -11,6 +11,7 @@ use Modules\Wallet\App\Http\Controllers\User\WalletController;
  */
 Route::prefix('v1')->name('user-api.')->middleware('auth:user-api')->group(function (): void {
     Route::prefix('wallet')->name('wallet.')->group(function (): void {
+        Route::get('cashback', [\Modules\Wallet\App\Http\Controllers\CashbackController::class, 'activity'])->name('cashback.index');
         Route::get('accounts', [WalletController::class, 'index'])->name('accounts.index');
         Route::get('accounts/{publicId}', [WalletController::class, 'show'])->name('accounts.show')->whereUuid('publicId');
         Route::get('accounts/{publicId}/ledger', [WalletController::class, 'ledger'])->name('accounts.ledger')->whereUuid('publicId');

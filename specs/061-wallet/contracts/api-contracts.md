@@ -84,7 +84,7 @@ Response:
 }
 ```
 
-Preview is side-effect-free.
+Preview reads the live cart. Supply both `shipping_address` and `shipping_method_id` to include a selected shipping rate. The server prices the items and shipping, then subtracts loyalty and gift-card applications. It returns `quote_revision`, `spend_limit_percent` and `spend_limit_amount` in addition to the fields above. The tenant's `wallet_spend_limit_percent` setting accepts whole percentages from 0 through 100 and defaults to 100. The maximum is the smaller of available funds (including the cart's own replaceable reservation) and the percentage of the eligible remainder, rounded down to the currency cent.
 
 ### `PUT /api/user/v1/cart/wallet`
 
@@ -103,14 +103,23 @@ Request:
 
 Returns hold public ID, amount, expiry, posted/held/available balances, and
 external remainder. Repeating the same key/payload returns the original hold;
-changed payload returns `409` with code `wallet-idempotency-conflict`.
+changed payload returns `409` with code `wallet-idempotency-conflict`. The apply command uses the same shipping selection as preview and accepts its `quote_revision`. A changed quote, spending limit or active hold generation requires a fresh preview.
 
 ### `DELETE /api/user/v1/cart/wallet`
 
 Headers: required `Idempotency-Key`.
 
-Releases the customer's active cart hold idempotently and returns the refreshed
-balance.
+Pass `hold_public_id` from the cart's `wallet_hold_public_id` to target the displayed reservation. A successful remove returns `{"released":true}`. Retrying the same key returns its original result even after checkout or replacement. A new remove targeting another active generation returns 409.
+
+Ordinary checkout accepts the cart's displayed `wallet_hold_public_id`, including explicit null for a cart without a hold. A changed or expired reservation returns 409 before orders or payment are created. Older clients can omit this field.
+
+A new invoice payment attempt verifies each positive wallet leg before initiating a provider charge. When the wallet authorization is unavailable, the customer payment action returns `reason_code=wallet-authorization-unavailable`. A fresh attempt is `closed`. An existing hosted attempt is `reconciling` and the redirect is withheld while previously submitted provider evidence can still settle.
+
+### Paid order settlement recovery
+
+Payment success writes an order settlement request before commit. A tenant job checks pending requests every five minutes. A capture error rolls back inventory and tender changes together, persists the order review reason, and opens a wallet reconciliation case when an account can be identified. Terminal authorization errors stop automatic attempts. Other wallet errors retry after 5, 10, 20 and 40 minutes, up to five total failures.
+
+Staff with `orders.update_status` can submit `POST /api/tenant/v1/orders/{id}/wallet-settlement/retry` with `expected_attempts` and `reason` for a blocked, paid order. A 202 response queues one review attempt and records the staff note. A version conflict returns 409. The order detail exposes `wallet_settlement_attempts`, `wallet_settlement_error`, `wallet_settlement_retry_at` and `wallet_settlement_blocked_at`. An expired authorization with immutable handoff evidence retains funds for review. Retrying cannot extend its validity.
 
 ## 2. Tenant HTTP API
 

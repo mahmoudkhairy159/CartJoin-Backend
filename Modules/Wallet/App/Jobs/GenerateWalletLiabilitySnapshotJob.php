@@ -34,33 +34,21 @@ final class GenerateWalletLiabilitySnapshotJob implements ShouldQueue
         $this->onQueue((string) config('wallet.queues.liability', 'maintenance'));
     }
 
-    public function handle(): void
+    public function handle(\Modules\Wallet\App\Queries\WalletLiabilityPeriodQuery $period): void
     {
-        $batch = (int) config('wallet.liability_batch_size', 500);
-
-        $this->snapshotTenant($this->tenantId);
-    }
-
-    private function snapshotTenant(int $tenantId): void
-    {
-        $asOf = now();
-
-        $rows = DB::table('wallet_accounts')
-            ->where('tenant_id', $tenantId)
-            ->selectRaw('currency_id, SUM(balance) AS posted, SUM(held_balance) AS held, COUNT(*) AS accounts')
-            ->groupBy('currency_id')
-            ->get();
-
-        WalletExport::query()->create([
-            'public_id' => (string) Str::uuid(),
-            'tenant_id' => $tenantId,
-            'export_type' => 'liability-snapshot',
-            'filter_snapshot' => ['as_of' => $asOf->toIso8601String(), 'rows' => $rows->all()],
-            'status' => WalletExportStatus::COMPLETED->value,
-            'row_count' => $rows->count(),
-            'requested_at' => $asOf,
-            'completed_at' => now(),
-            'expires_at' => now()->addDays((int) config('wallet.export_retention_days', 7)),
-        ]);
+        DB::transaction(function () use ($period) {
+            DB::table('tenants')->where('id', $this->tenantId)->lockForUpdate()->firstOrFail();
+            $asOf = now('UTC');
+            if (WalletExport::query()->where('tenant_id', $this->tenantId)->where('export_type', 'liability-snapshot')
+                ->whereDate('requested_at', $asOf->toDateString())->exists()) {
+                return;
+            }
+            $report = $period->execute($this->tenantId, ['cutoff_at' => $asOf]);
+            WalletExport::query()->create(['public_id' => (string) Str::uuid(), 'tenant_id' => $this->tenantId,
+                'export_type' => 'liability-snapshot', 'filter_snapshot' => $report, 'cutoff_at' => $report['cutoff_at'],
+                'reconciliation_run_public_id' => $report['reconciliation_run_public_id'],
+                'status' => WalletExportStatus::COMPLETED->value, 'row_count' => count($report['rows']),
+                'requested_at' => $asOf, 'completed_at' => $asOf, 'expires_at' => $asOf->copy()->addDays((int) config('wallet.export_retention_days', 7))]);
+        }, 3);
     }
 }

@@ -366,8 +366,19 @@ class PaymentService extends BaseService implements PaymentInitiatorInterface, P
             default => 'ready',
         };
 
+        $reason = null;
+        if (in_array($state, ['ready', 'requires_action'], true)) {
+            $walletOrders = $invoice->orders()->where('tenant_id', $invoice->tenant_id)
+                ->where('status', '!=', OrderStatusCode::CANCELLED->value)->where('wallet_total', '>', 0)->orderBy('id')->get();
+            if ($walletOrders->contains(fn (Order $order): bool => ! $this->walletCanFundOrder($order))) {
+                $state = $state === 'ready' ? 'closed' : 'reconciling';
+                $reason = 'wallet-authorization-unavailable';
+            }
+        }
+
         return [
             'state' => $state,
+            'reason_code' => $reason,
             'provider' => $intent?->metadata['requested_provider'] ?? $payment?->provider->value ?? $intent?->provider,
             'redirect_url' => $state === 'requires_action' ? $redirect : null,
             'proof_required' => $state === 'awaiting_confirmation' && $payment?->provider === PaymentGatewayProvider::BANK_TRANSFER
@@ -377,6 +388,16 @@ class PaymentService extends BaseService implements PaymentInitiatorInterface, P
             'test_actions_available' => $isTest && TestPaymobGateway::enabled() && $state === 'requires_action',
             'payment_id' => $payment?->id,
         ];
+    }
+
+    private function walletCanFundOrder(Order $order, bool $lock = false): bool
+    {
+        $amount = (string) ($order->wallet_total ?? '0.00');
+
+        return bccomp($amount, '0', 2) === 0 || ($order->user_id !== null
+            && $this->container->make(\Modules\Wallet\App\Contracts\WalletCheckoutInterface::class)->canFundOrder(
+                (int) $order->tenant_id, (int) $order->user_id, (int) $order->id, (int) $order->currency_id, $amount, $lock,
+            ));
     }
 
     private function unresolvedHostedAttemptExists(Invoice $invoice): bool
@@ -430,6 +451,9 @@ class PaymentService extends BaseService implements PaymentInitiatorInterface, P
                 throw new InvoicePaymentUnavailable(__('payment::app.payment-terms-frozen'));
             }
 
+            if (! $this->walletCanFundOrder($order, lock: true)) {
+                throw new InvoicePaymentUnavailable(__('wallet::app.wallet-hold-terminal'));
+            }
             $externalAmount = $this->externalPaymentDue($order);
             $allocatedTotal = bcadd($allocatedTotal, $externalAmount, 2);
             $allocations[] = [
@@ -938,7 +962,7 @@ class PaymentService extends BaseService implements PaymentInitiatorInterface, P
             // serialized — the second transaction blocks here until the
             // first commits, at which point its own existence check below
             // observes the already-created settlement (DATA-001).
-            Order::where('tenant_id', $order->tenant_id)->whereKey($order->id)->lockForUpdate()->firstOrFail();
+            $order = Order::where('tenant_id', $order->tenant_id)->whereKey($order->id)->lockForUpdate()->firstOrFail();
 
             $existing = Payment::where('order_id', $order->id)
                 ->where('provider', PaymentGatewayProvider::SYSTEM_CREDIT)
@@ -948,6 +972,10 @@ class PaymentService extends BaseService implements PaymentInitiatorInterface, P
                 return;
             }
 
+            if (bccomp($this->externalPaymentDue($order), '0.00', 2) !== 0 || ! $this->walletCanFundOrder($order, lock: true)
+                || in_array($order->status, [\Modules\Order\App\Enums\OrderStatus::CANCELLED, \Modules\Order\App\Enums\OrderStatus::REFUNDED], true)) {
+                throw new InvoicePaymentUnavailable(__('payment::app.payment-terms-frozen'));
+            }
             $payment = $this->paymentRepository->create([
                 'tenant_id' => (int) $order->tenant_id,
                 'order_id' => $order->id,
@@ -960,10 +988,11 @@ class PaymentService extends BaseService implements PaymentInitiatorInterface, P
             ]);
 
             // Update order payment status.
-            $order->update([
+            $order->forceFill([
                 'payment_status' => OrderPaymentStatus::PAID,
                 'paid_at' => now(),
-            ]);
+                'settlement_requested_at' => now(),
+            ])->save();
 
             DB::afterCommit(fn () => PaymentSucceeded::dispatch($payment->fresh()));
         });
@@ -1372,6 +1401,10 @@ class PaymentService extends BaseService implements PaymentInitiatorInterface, P
 
         if ($orderIds === []) {
             return;
+        }
+
+        if ($status === OrderPaymentStatus::PAID) {
+            $extra['settlement_requested_at'] = now();
         }
 
         // A cancelled sibling order is dead — its payment flag must never be

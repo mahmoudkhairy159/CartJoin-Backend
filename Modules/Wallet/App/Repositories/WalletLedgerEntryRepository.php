@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Wallet\App\Repositories;
 
+use Modules\Wallet\App\Exceptions\WalletIdempotencyConflictException;
 use Illuminate\Database\Eloquent\Builder;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
 use Modules\Wallet\App\Enums\WalletLedgerEntryType;
@@ -25,18 +26,30 @@ final class WalletLedgerEntryRepository extends CustomBaseRepository
         return $this->model->newQuery()->where('tenant_id', $tenantId);
     }
 
-    public function findByIdempotencyKey(int $tenantId, string $key, bool $lock = false): ?WalletLedgerEntry
+    public function replayForUpdate(int $tenantId, string $key, string $source): ?WalletLedgerEntry
+    {
+        $entries = $this->queryForTenant($tenantId)
+            ->where(fn ($query) => $query->where('idempotency_key', $key)->orWhere('source_event_key', $source))
+            ->orderBy('id')->lockForUpdate()->get();
+        if ($entries->count() > 1) {
+            throw new WalletIdempotencyConflictException;
+        }
+
+        return $entries->first();
+    }
+
+    public function findByIdempotencyKey(int $tenantId, string $key): ?WalletLedgerEntry
     {
         /** @var WalletLedgerEntry|null $result */
-        $result = $this->queryForTenant($tenantId)->where('idempotency_key', $key)->when($lock, fn ($query) => $query->lockForUpdate())->first();
+        $result = $this->queryForTenant($tenantId)->where('idempotency_key', $key)->first();
 
         return $result;
     }
 
-    public function findBySourceEventKey(int $tenantId, string $key, bool $lock = false): ?WalletLedgerEntry
+    public function findBySourceEventKey(int $tenantId, string $key): ?WalletLedgerEntry
     {
         /** @var WalletLedgerEntry|null $result */
-        $result = $this->queryForTenant($tenantId)->where('source_event_key', $key)->when($lock, fn ($query) => $query->lockForUpdate())->first();
+        $result = $this->queryForTenant($tenantId)->where('source_event_key', $key)->first();
 
         return $result;
     }
@@ -45,12 +58,12 @@ final class WalletLedgerEntryRepository extends CustomBaseRepository
      * The single compensation entry for an original entry, if one exists.
      * An entry may be reversed at most once (data model §2).
      */
-    public function findCompensationFor(int $tenantId, int $entryId): ?WalletLedgerEntry
+    public function findCompensationFor(int $tenantId, int $entryId, bool $lock = true): ?WalletLedgerEntry
     {
         /** @var WalletLedgerEntry|null $result */
         $result = $this->queryForTenant($tenantId)
             ->where('reversal_of_entry_id', $entryId)
-            ->lockForUpdate()
+            ->when($lock, fn ($query) => $query->lockForUpdate())
             ->first();
 
         return $result;

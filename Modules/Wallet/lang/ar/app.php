@@ -3,6 +3,15 @@
 declare(strict_types=1);
 
 return [
+    'wallet-case-revision-conflict' => 'تم تحديث الحالة. أعد تحميلها قبل تنفيذ إجراء آخر.',
+    'wallet-case-compensation-invalid' => 'يتطلب التصحيح حساب محفظة ومبلغاً موجباً.',
+    'wallet-case-compensation-pending' => 'يوجد لهذه الحالة تصحيح قيد المراجعة أو مرحّل بالفعل.',
+    'wallet-case-source-unresolved' => 'لا تزال السجلات تظهر فرقاً. راجع الأدلة قبل إغلاق الحالة.',
+    'runs-retrieved' => 'تم استرجاع عمليات مطابقة المحافظ.',
+    'run-queued' => 'تمت جدولة عملية مطابقة المحافظ.',
+
+    'cashback-policy' => 'إدارة سياسة الاسترداد النقدي',
+    'cashback-activity' => 'سجل الاسترداد النقدي',
     'validation-error-message' => 'فشل التحقق من البيانات.',
 
     // General messages

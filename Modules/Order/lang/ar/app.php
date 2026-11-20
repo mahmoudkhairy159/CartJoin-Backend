@@ -3,6 +3,8 @@
 declare(strict_types=1);
 
 return [
+    'wallet-settlement-retry-note' => 'تم طلب إعادة محاولة تسوية المحفظة. السبب: :reason',
+    'wallet-settlement-retry-queued' => 'تمت جدولة إعادة محاولة تسوية المحفظة.',
     'physical-proof-required' => 'أكّد تسليم الشحنة لشركة الشحن أو استلامها من منطقة التجهيز. يتطلب إكمال الطلب اعتماد الكميات وتسجيل إثبات التسليم الفعلي.',
     'review-notice-title' => 'تحتاج تسوية الطلب إلى مراجعة',
     'review-notice-message' => 'تم تحصيل قيمة الطلب :number. افتح الطلب وراجع المخزون ومصادر الدفع قبل تجهيزه.',

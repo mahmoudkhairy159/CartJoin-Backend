@@ -61,8 +61,14 @@ final class PhysicalTenderRetentionTest extends TestCase
     {
         [$order, $hold, $account] = $this->fixture();
         Shipment::create(['tenant_id' => $order->tenant_id, 'order_id' => $order->id, 'status' => ShipmentStatus::DISPATCHED]);
+        $payment = OrderWalletPayment::create(['public_id' => (string) Str::uuid(), 'tenant_id' => $order->tenant_id,
+            'order_id' => $order->id, 'user_id' => $order->user_id, 'currency_id' => $order->currency_id,
+            'wallet_account_id' => $account->id, 'wallet_hold_id' => $hold->id, 'status' => OrderWalletPaymentStatus::RESERVED,
+            'eligible_remainder' => '20.00', 'wallet_amount' => '20.00', 'external_amount' => '0.00',
+            'idempotency_key' => 'expiring-tender', 'source_event_key' => 'expiring-tender', 'payload_hash' => hash('sha256', 'expiring')]);
         app(WalletCheckoutService::class)->expireHold($hold);
         self::assertSame(WalletHoldStatus::EXPIRED, $hold->fresh()->status);
+        self::assertSame(OrderWalletPaymentStatus::RELEASED, $payment->fresh()->status);
         self::assertSame('0.00', (string) $account->fresh()->held_balance);
 
         [$other, $cart, $cartAccount] = $this->fixture();
@@ -77,7 +83,7 @@ final class PhysicalTenderRetentionTest extends TestCase
     {
         $tenant = Tenant::factory()->create();
         app(TenantContextInterface::class)->initialize($tenant, Surface::TENANT_ADMIN, Origin::UNIT_OF_WORK);
-        $order = Order::factory()->create(['tenant_id' => $tenant->id, 'status' => OrderStatus::PROCESSING]);
+        $order = Order::factory()->create(['tenant_id' => $tenant->id, 'status' => OrderStatus::PROCESSING, 'wallet_total' => '20.00']);
         $account = WalletAccount::create(['tenant_id' => $tenant->id, 'public_id' => (string) Str::uuid(),
             'user_id' => $order->user_id, 'currency_id' => $order->currency_id, 'status' => WalletAccountStatus::ACTIVE,
             'balance' => '100.00', 'held_balance' => '20.00', 'lock_version' => 0]);

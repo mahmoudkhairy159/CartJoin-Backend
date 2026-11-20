@@ -38,18 +38,18 @@ final class OrderWalletPaymentRepository extends TenantScopedRepository
         return $result;
     }
 
-    public function findByIdempotencyKey(int $tenantId, string $key): ?OrderWalletPayment
+    public function findByIdempotencyKey(int $tenantId, string $key, bool $lock = false): ?OrderWalletPayment
     {
         /** @var OrderWalletPayment|null $result */
-        $result = $this->queryForTenant($tenantId)->where('idempotency_key', $key)->first();
+        $result = $this->queryForTenant($tenantId)->where('idempotency_key', $key)->when($lock, fn ($query) => $query->lockForUpdate())->first();
 
         return $result;
     }
 
-    public function findBySourceEventKey(int $tenantId, string $key): ?OrderWalletPayment
+    public function findBySourceEventKey(int $tenantId, string $key, bool $lock = false): ?OrderWalletPayment
     {
         /** @var OrderWalletPayment|null $result */
-        $result = $this->queryForTenant($tenantId)->where('source_event_key', $key)->first();
+        $result = $this->queryForTenant($tenantId)->where('source_event_key', $key)->when($lock, fn ($query) => $query->lockForUpdate())->first();
 
         return $result;
     }

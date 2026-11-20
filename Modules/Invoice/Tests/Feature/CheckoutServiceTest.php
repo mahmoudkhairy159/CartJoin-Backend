@@ -1173,7 +1173,17 @@ class CheckoutServiceTest extends TestCase
 
             public function __construct(private readonly string $holdAmount) {}
 
-            public function activeAdjustmentForCart(int $tenantId, int $cartId): string
+            public function canFundOrder(int $tenantId, int $userId, int $orderId, int $currencyId, string $amount, bool $lock = false): bool
+            {
+                return true;
+            }
+
+            public function assertExpectedCartHold(int $tenantId, int $userId, int $currencyId, int $cartId, ?string $holdPublicId): void
+            {
+                throw new \LogicException('not used');
+            }
+
+            public function activeAdjustmentForCart(int $tenantId, int $cartId, ?int $userId = null, ?int $currencyId = null): string
             {
                 return $this->holdAmount;
             }
@@ -1217,7 +1227,7 @@ class CheckoutServiceTest extends TestCase
                 throw new \LogicException('not used');
             }
 
-            public function removeForUser(int $tenantId, int $userId, string $idempotencyKey): array
+            public function removeForUser(int $tenantId, int $userId, string $idempotencyKey, ?string $holdPublicId = null): array
             {
                 return [];
             }

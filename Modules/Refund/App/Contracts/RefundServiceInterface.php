@@ -10,6 +10,8 @@ use Modules\Refund\App\Models\Refund;
 
 interface RefundServiceInterface
 {
+    public function blocksWalletSettlement(int $tenantId, int $orderId): bool;
+
     public function settledTotalForOrder(Order $order): string;
 
     /** Allocate or replay the durable refund obligation for a pre-handoff cancellation. */

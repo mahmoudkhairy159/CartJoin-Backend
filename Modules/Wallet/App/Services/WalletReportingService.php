@@ -6,6 +6,17 @@ namespace Modules\Wallet\App\Services;
 
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Modules\OrderReturn\App\Contracts\ReturnServiceInterface;
+use Modules\OrderReturn\App\Enums\ReturnRefundMethod;
+use Modules\OrderReturn\App\Enums\ReturnStatus;
+use Modules\Order\App\Enums\OrderStatus;
+use Modules\Order\App\Enums\OrderStatusCode;
+use Modules\Order\App\Models\Order;
+use Modules\Refund\App\Enums\RefundDestination;
+use Modules\Refund\App\Enums\RefundFundingRail;
+use Modules\Refund\App\Enums\RefundStatus;
+use Modules\Wallet\App\Enums\OrderWalletPaymentStatus;
+use Modules\Wallet\App\Repositories\WalletCashbackRepository;
 use Modules\Wallet\App\Contracts\WalletReportingServiceInterface;
 use Modules\Wallet\App\DTOs\Lifecycle\WalletAccountStatusCommand;
 use Modules\Wallet\App\Enums\WalletAccountStatus;
@@ -38,40 +49,36 @@ final class WalletReportingService implements WalletReportingServiceInterface
         private readonly WalletExportRepository $exports,
         private readonly WalletReconciliationService $reconciliation,
         private readonly WalletAuditService $audit,
+        private readonly WalletCaseDesk $desk,
+        private readonly WalletReviewRuns $runs,
+        private readonly \Modules\Wallet\App\Queries\WalletLiabilityPeriodQuery $period,
         private readonly WalletAdjustmentRequestRepository $adjustments,
     ) {}
 
-    public function liability(int $tenantId): array
+    public function liability(int $tenantId, array $filters = []): array
     {
-        $currencies = DB::table('wallet_accounts')
-            ->where('tenant_id', $tenantId)
-            ->join('currencies', 'currencies.id', '=', 'wallet_accounts.currency_id')
-            ->select('currencies.id', 'currencies.code')
-            ->distinct()
-            ->get();
+        return $this->period->execute($tenantId, $filters);
+    }
 
-        $rows = [];
-        foreach ($currencies as $currency) {
-            $posted = $this->accounts->sumPostedBalanceForTenant($tenantId, (int) $currency->id);
-            $held = $this->accounts->sumHeldBalanceForTenant($tenantId, (int) $currency->id);
-            $rows[] = [
-                'currency_id' => (int) $currency->id,
-                'currency_code' => $currency->code,
-                'posted_liability' => $posted,
-                'held_amount' => $held,
-                'available_liability' => bcsub($posted, $held, 2),
-                'active_accounts' => (int) DB::table('wallet_accounts')->where('tenant_id', $tenantId)->where('currency_id', $currency->id)->count(),
-                'open_cases' => (int) DB::table('wallet_reconciliation_cases as cases')
-                    ->join('wallet_accounts as accounts', 'accounts.id', '=', 'cases.wallet_account_id')
-                    ->where('cases.tenant_id', $tenantId)
-                    ->where('accounts.currency_id', (int) $currency->id)
-                    ->whereIn('cases.status', [WalletReconciliationStatus::OPEN->value, WalletReconciliationStatus::INVESTIGATING->value])
-                    ->count(),
-                'as_of' => now()->toIso8601String(),
-            ];
-        }
+    public function startRun(int $tenant, string $key): array
+    {
+        return $this->runs->start($tenant, $key);
+    }
 
-        return ['tenant_id' => $tenantId, 'rows' => $rows];
+    public function listRuns(?int $tenant): array
+    {
+        return $this->runs->listing($tenant);
+    }
+
+    public function showRun(?int $tenant, string $id, int $page = 1): array
+    {
+        return $this->runs->show($tenant, $id, $page);
+    }
+
+    public function platformAccountTenant(string $account): int
+    {
+        $tenant = DB::table('wallet_accounts')->where('public_id', $account)->value('tenant_id');
+        return $tenant === null ? throw new WalletNotFoundException : (int) $tenant;
     }
 
     public function platformOverview(array $filters = []): array
@@ -98,7 +105,7 @@ final class WalletReportingService implements WalletReportingServiceInterface
             'frozen_accounts' => (int) (clone $scope)->where('status', WalletAccountStatus::FROZEN->value)->count(),
             'closed_accounts' => (int) (clone $scope)->where('status', WalletAccountStatus::CLOSED->value)->count(),
             'open_cases' => (int) DB::table('wallet_reconciliation_cases as cases')
-                ->join('wallet_accounts as accounts', 'accounts.id', '=', 'cases.wallet_account_id')
+                ->leftJoin('wallet_accounts as accounts', fn ($join) => $join->on('accounts.id', '=', 'cases.wallet_account_id')->on('accounts.tenant_id', '=', 'cases.tenant_id'))
                 ->when($filters['tenant_id'] ?? null, fn ($query, $tenantId) => $query->where('cases.tenant_id', (int) $tenantId))
                 ->when($filters['currency_id'] ?? null, fn ($query, $currencyId) => $query->where('accounts.currency_id', (int) $currencyId))
                 ->whereIn('cases.status', [WalletReconciliationStatus::OPEN->value, WalletReconciliationStatus::INVESTIGATING->value])
@@ -111,6 +118,9 @@ final class WalletReportingService implements WalletReportingServiceInterface
     {
         $perPage = min(100, max(1, (int) ($filters['per_page'] ?? 15)));
         $paginator = $this->cases->caseQueryForTenant($tenantId)
+            ->addSelect(['wallet_reconciliation_cases.*', 'account_public_id' => DB::table('wallet_accounts')->select('public_id')
+                ->whereColumn('wallet_accounts.id', 'wallet_reconciliation_cases.wallet_account_id')
+                ->whereColumn('wallet_accounts.tenant_id', 'wallet_reconciliation_cases.tenant_id')->limit(1)])
             ->filter(array_filter([
                 'search' => $filters['search'] ?? null,
                 'status' => $filters['status'] ?? null,
@@ -127,50 +137,21 @@ final class WalletReportingService implements WalletReportingServiceInterface
 
     public function showCase(int $tenantId, string $publicId): array
     {
-        $case = $this->cases->findByPublicId($tenantId, $publicId);
-        if ($case === null) {
-            throw new WalletNotFoundException;
-        }
-
-        return ['case' => $case->toArray()];
+        return $this->desk->detail($tenantId, $publicId);
     }
 
-    public function resolveCase(int $tenantId, string $publicId, string $resolutionNote, ?string $actorType = null, ?int $actorId = null): array
+    public function resolveCase(int $tenantId, string $publicId, string $resolutionNote, ?string $actorType = null,
+        ?int $actorId = null, ?int $revision = null, ?string $key = null): array
     {
-        return DB::transaction(function () use ($tenantId, $publicId, $resolutionNote, $actorType, $actorId): array {
-            $case = $this->cases->findByPublicId($tenantId, $publicId, lock: true);
-            if ($case === null) {
-                throw new WalletNotFoundException;
-            }
+        // Older clients send a note alone. A redelivery must never close a subsequently reopened case.
+        $key ??= (string) \Ramsey\Uuid\Uuid::uuid5($publicId, json_encode([$tenantId, $actorType, $actorId, $resolutionNote, $revision], JSON_THROW_ON_ERROR));
+        return $this->caseCommand($tenantId, $publicId, 'verify', ['note' => $resolutionNote, 'request_key' => $key, 'revision' => $revision],
+            (string) $actorType, (int) $actorId);
+    }
 
-            // Only a live case can be resolved. Re-resolving a terminal case would
-            // overwrite the original resolution evidence with a new note.
-            if (! in_array($case->status, [WalletReconciliationStatus::OPEN, WalletReconciliationStatus::INVESTIGATING], true)) {
-                throw WalletStateConflictException::forCode('wallet-case-terminal', 'wallet::app.wallet-case-terminal');
-            }
-
-            $case->update([
-                'status' => WalletReconciliationStatus::RESOLVED->value,
-                'resolution_note' => $resolutionNote,
-                'assigned_to_type' => $actorType,
-                'assigned_to_id' => $actorId,
-                'resolved_at' => now(),
-            ]);
-
-            // REQ-061-021: reconciliation resolution is a privileged action and
-            // must leave durable, attributable audit evidence.
-            $this->audit->record(
-                tenantId: $tenantId,
-                action: 'wallet.reconciliation.resolve',
-                outcome: WalletAuditOutcome::SUCCEEDED,
-                walletAccountId: $case->wallet_account_id !== null ? (int) $case->wallet_account_id : null,
-                actorType: $actorType,
-                actorId: $actorId,
-                targetPublicId: (string) $case->public_id,
-            );
-
-            return ['case' => $case->fresh()->toArray()];
-        }, 3);
+    public function caseCommand(int $tenant, string $id, string $action, array $input, string $actorType, int $actorId): array
+    {
+        return $this->desk->command($tenant, $id, $action, $input, $actorType, $actorId);
     }
 
     public function platformCases(array $filters = []): array
@@ -181,6 +162,9 @@ final class WalletReportingService implements WalletReportingServiceInterface
         $perPage = min(100, max(1, (int) ($filters['per_page'] ?? 15)));
         $paginator = WalletReconciliationCase::query()
             ->latest()
+            ->addSelect(['wallet_reconciliation_cases.*', 'account_public_id' => DB::table('wallet_accounts')->select('public_id')
+                ->whereColumn('wallet_accounts.id', 'wallet_reconciliation_cases.wallet_account_id')
+                ->whereColumn('wallet_accounts.tenant_id', 'wallet_reconciliation_cases.tenant_id')->limit(1)])
             ->filter(array_filter([
                 'search' => $filters['search'] ?? null,
                 'status' => $filters['status'] ?? null,
@@ -205,26 +189,34 @@ final class WalletReportingService implements WalletReportingServiceInterface
             throw new WalletNotFoundException;
         }
 
-        return ['case' => (array) $case];
+        return $this->desk->detail((int) $case->tenant_id, $publicId);
     }
 
     public function requestExport(int $tenantId, string $exportType, array $filters, ?string $actorType = null, ?int $actorId = null): array
     {
-        $export = WalletExport::query()->create([
-            'public_id' => (string) Str::uuid(),
-            'tenant_id' => $tenantId,
-            'requester_type' => $actorType,
-            'requester_id' => $actorId,
-            'export_type' => $exportType,
-            'filter_snapshot' => $filters,
-            'status' => WalletExportStatus::QUEUED->value,
-            'requested_at' => now(),
-            'expires_at' => now()->addDays((int) config('wallet.export_retention_days', 7)),
-        ]);
+        return DB::transaction(function () use ($tenantId, $exportType, $filters, $actorType, $actorId): array {
+            $history = app(\Modules\Wallet\App\Queries\WalletHistoryQuery::class);
+            $cutoff = $history->cutoff($filters, completedSecond: $exportType !== 'ledger');
+            $bounds = $history->bounds($tenantId);
+            $export = WalletExport::query()->create([
+                'public_id' => (string) Str::uuid(),
+                'tenant_id' => $tenantId,
+                'requester_type' => $actorType,
+                'requester_id' => $actorId,
+                'export_type' => $exportType,
+                'filter_snapshot' => [...$filters, ...$bounds],
+                'cutoff_at' => $cutoff,
+                'reconciliation_run_public_id' => DB::table('wallet_reconciliation_runs')->where('tenant_id', $tenantId)
+                    ->where('status', 3)->where('id', '<=', $bounds['run_through_id'])->where('completed_at', '<=', $cutoff)->latest('completed_at')->orderByDesc('id')->value('public_id'),
+                'status' => WalletExportStatus::QUEUED->value,
+                'requested_at' => now(),
+                'expires_at' => now()->addDays((int) config('wallet.export_retention_days', 7)),
+            ]);
 
-        GenerateWalletExportJob::dispatch($tenantId, (string) $export->public_id)->afterCommit();
+            GenerateWalletExportJob::dispatch($tenantId, (string) $export->public_id)->afterCommit();
 
-        return ['public_id' => (string) $export->public_id, 'status' => WalletExportStatus::QUEUED->name];
+            return ['public_id' => (string) $export->public_id, 'status' => WalletExportStatus::QUEUED->name];
+        }, 3);
     }
 
     public function showExport(int $tenantId, string $publicId): array
@@ -237,14 +229,19 @@ final class WalletReportingService implements WalletReportingServiceInterface
         return ['export' => $export->toArray()];
     }
 
-    public function downloadExport(int $tenantId, string $publicId): array
+    public function downloadExport(int $tenantId, string $publicId): \Symfony\Component\HttpFoundation\StreamedResponse
     {
         $export = $this->exports->findByPublicId($tenantId, $publicId);
-        if ($export === null || $export->status !== WalletExportStatus::COMPLETED) {
+        if (! $export || $export->status !== WalletExportStatus::COMPLETED || $export->expires_at?->isPast()
+            || ! str_starts_with((string) $export->file_path, "wallet-exports/{$tenantId}/")) {
             throw new WalletNotFoundException;
         }
-
-        return ['export' => $export->toArray()];
+        $disk = \Illuminate\Support\Facades\Storage::disk($export->storage_disk);
+        if (! $disk->exists($export->file_path)) {
+            throw new WalletNotFoundException;
+        }
+        return $disk->download($export->file_path, 'wallet-'.$export->export_type.'-'.$publicId.'.csv',
+            ['Content-Type' => 'text/csv; charset=UTF-8', 'Cache-Control' => 'private, no-store']);
     }
 
     // --- Lifecycle (freeze/unfreeze/close) used by Tenant/Admin controllers ---
@@ -304,6 +301,7 @@ final class WalletReportingService implements WalletReportingServiceInterface
     public function close(WalletAccountStatusCommand $command): array
     {
         return DB::transaction(function () use ($command): array {
+            DB::table('tenants')->where('id', $command->tenantId)->lockForUpdate()->firstOrFail();
             $account = $this->accounts->findByPublicId($command->tenantId, $command->accountPublicId, lock: true);
             if ($account === null) {
                 throw new WalletNotFoundException;
@@ -328,14 +326,68 @@ final class WalletReportingService implements WalletReportingServiceInterface
             ->where('status', 1)->where('expires_at', '<=', now())->update(['status' => 5, 'decided_at' => now(), 'updated_at' => now()]);
         return Money::eq((string) $account->balance, '0.00')
             && Money::eq((string) $account->held_balance, '0.00')
+            && ! $this->hasOutstandingWalletObligation($account)
             && ! $this->reconciliation->reconcileAccount($tenant, $id)
             && $this->adjustments->countPendingForAccount($tenant, $id) === 0
             && $this->cases->countBlockingForAccount($tenant, $id) === 0;
     }
 
+    private function hasOutstandingWalletObligation(WalletAccount $account): bool
+    {
+        $tenant = (int) $account->tenant_id;
+        $orders = Order::query()->where('tenant_id', $tenant)
+            ->where('user_id', $account->user_id)->where('currency_id', $account->currency_id);
+        $walletOrders = (clone $orders)->where('wallet_total', '>', 0);
+        $walletOrderIds = (clone $walletOrders)->select('id');
+        $orderIds = (clone $orders)->select('id');
+        $refunds = DB::table('refunds')->where('tenant_id', $tenant)->where('currency_id', $account->currency_id)
+            ->whereIn('order_id', $orderIds)->whereIn('status', [
+                RefundStatus::PENDING->value,
+                RefundStatus::MANUAL_PENDING->value,
+            ])->where(fn ($q) => $q->where('destination', RefundDestination::WALLET->value)
+                ->orWhere('funding_rail', RefundFundingRail::WALLET->value)
+                ->orWhere(fn ($legacy) => $legacy->whereNull('funding_rail')->whereIn('order_id', $walletOrderIds)));
+        $returns = DB::table('return_requests')->where('tenant_id', $tenant)->where('user_id', $account->user_id)
+            ->whereIn('order_id', $orderIds)->whereIn('status', [
+                ReturnStatus::PENDING->value, ReturnStatus::APPROVED->value,
+                ReturnStatus::RECEIVED->value, ReturnStatus::RESTOCKED->value,
+            ])->where(fn ($q) => $q->where('requested_refund_method', ReturnRefundMethod::STORE_CREDIT->value)
+                ->orWhere('refund_method', ReturnRefundMethod::STORE_CREDIT->value)->orWhereIn('order_id', $walletOrderIds));
+        if ($refunds->exists() || $returns->exists()) {
+            return true;
+        }
+        $tenders = DB::table('order_wallet_payments')->where('tenant_id', $tenant)->where('wallet_account_id', $account->id);
+        if ((clone $tenders)->whereIn('status', [OrderWalletPaymentStatus::RESERVED->value,
+            OrderWalletPaymentStatus::RECOVERY_REQUIRED->value])->exists()) {
+            return true;
+        }
+        $captured = (clone $tenders)->where('status', OrderWalletPaymentStatus::CAPTURED->value)
+            ->whereColumn('captured_amount', '>', 'restored_amount')->select('order_id');
+        $terminalStatuses = [OrderStatusCode::CANCELLED->value, OrderStatusCode::REFUNDED->value];
+        if ((clone $walletOrders)->whereNotIn('status', $terminalStatuses)->where(fn ($q) => $q->whereNull('settlement_completed_at')
+            ->orWhereNotNull('settlement_review_at')->orWhereNotNull('wallet_settlement_blocked_at'))->exists()) {
+            return true;
+        }
+        // A delivered order may still have a returnable wallet-funded item. Use the return module's delivery and policy clock.
+        foreach ((clone $walletOrders)->whereIn('id', $captured)->lazyById(100) as $order) {
+            if ($order->status !== OrderStatus::DELIVERED) {
+                return true;
+            }
+            $eligibility = app(ReturnServiceInterface::class)->checkEligibility($order, [], $tenant);
+            if ($eligibility['reasons'] === [] && in_array(true, array_column($eligibility['lines'], 'eligible'), true)) {
+                return true;
+            }
+        }
+
+        return app(WalletCashbackRepository::class)->hasOutstandingEntitlement($account);
+    }
+
     private function transition(WalletAccountStatusCommand $command, array $allowedFrom, WalletAccountStatus $target, string $timestampColumn, string $action, bool $clear = false): array
     {
         return DB::transaction(function () use ($command, $allowedFrom, $target, $timestampColumn, $action, $clear): array {
+            if ($target === WalletAccountStatus::CLOSING) {
+                DB::table('tenants')->where('id', $command->tenantId)->lockForUpdate()->firstOrFail();
+            }
             $account = $this->accounts->findByPublicId($command->tenantId, $command->accountPublicId, lock: true);
             if ($account === null) {
                 throw new WalletNotFoundException;
@@ -351,7 +403,7 @@ final class WalletReportingService implements WalletReportingServiceInterface
 
             if ($target === WalletAccountStatus::FROZEN) {
                 DB::afterCommit(fn () => event(new WalletAccountFrozen($command->tenantId, (string) $account->public_id, null, now(), [])));
-            } elseif ($target === WalletAccountStatus::ACTIVE) {
+            } elseif ($target === WalletAccountStatus::ACTIVE && $action === 'unfreeze') {
                 DB::afterCommit(fn () => event(new WalletAccountUnfrozen($command->tenantId, (string) $account->public_id, null, now(), [])));
             }
 
@@ -373,11 +425,14 @@ final class WalletReportingService implements WalletReportingServiceInterface
             $update[$timestampColumn] = null;
         }
 
+        $before = $account->status;
         $account->update($update);
 
         $this->audit->record(
             tenantId: $command->tenantId,
             action: "wallet.account.{$action}",
+            beforeStatus: (string) $before->value,
+            afterStatus: (string) $target->value,
             outcome: WalletAuditOutcome::SUCCEEDED,
             walletAccountId: (int) $account->id,
             actorType: $command->actorType,

@@ -7,6 +7,7 @@ namespace Modules\SettlementPayout\App\Repositories;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Support\Facades\DB;
+use Modules\Commission\App\Enums\CommissionStatus;
 use Modules\Order\App\Enums\PaymentStatusCode;
 use Modules\Payment\App\Enums\PaymentGatewayProvider;
 use Modules\Refund\App\Enums\RefundStatus;
@@ -73,8 +74,16 @@ final class SettlementPaymentEvidenceRepository
 
     public function saleAmounts(int $tenantId, int $vendorId, int $currencyId, int $orderId): iterable
     {
-        return DB::table('order_item_commissions')->where('tenant_id', $tenantId)->where('vendor_id', $vendorId)
-            ->where('currency_id', $currencyId)->where('order_id', $orderId)->get(['gross_amount']);
+        $items = DB::table('order_items')->where('tenant_id', $tenantId)->where('order_id', $orderId);
+        $sales = DB::table('order_item_commissions')->where('tenant_id', $tenantId)->where('vendor_id', $vendorId)
+            ->where('currency_id', $currencyId)->where('order_id', $orderId)
+            ->whereIn('order_item_id', (clone $items)->select('id'))->where(function (QueryBuilder $query): void {
+                $query->whereIn('status', [CommissionStatus::AVAILABLE->value, CommissionStatus::SETTLED->value])
+                    ->orWhere(fn (QueryBuilder $reversed) => $reversed->where('status', CommissionStatus::REVERSED->value)
+                        ->where(fn (QueryBuilder $funded) => $funded->whereNotNull('available_at')->orWhereNotNull('settled_at')));
+            })->get(['gross_amount']);
+
+        return $sales->count() === $items->count() ? $sales : [];
     }
 
     public function codOrders(int $tenantId, array $orderIds): iterable
@@ -106,7 +115,19 @@ final class SettlementPaymentEvidenceRepository
 
     public function chargebacks(int $tenantId, int $orderId): Builder
     {
-        return $this->forTenant($tenantId)->where('order_id', $orderId)->whereIn('kind', [Kind::CHARGEBACK->value, Kind::CHARGEBACK_REVERSAL->value])
+        return $this->approvedChargebacks($tenantId)->where('order_id', $orderId);
+    }
+
+    public function chargebackGroups(int $tenantId, array $orderIds): iterable
+    {
+        foreach (array_chunk($orderIds, 250) as $ids) {
+            yield from $this->approvedChargebacks($tenantId)->whereIn('order_id', $ids)->get()->groupBy('order_id');
+        }
+    }
+
+    private function approvedChargebacks(int $tenantId): Builder
+    {
+        return $this->forTenant($tenantId)->whereIn('kind', [Kind::CHARGEBACK->value, Kind::CHARGEBACK_REVERSAL->value, Kind::SECOND_CHARGEBACK->value])
             ->where('approved', 1);
     }
 

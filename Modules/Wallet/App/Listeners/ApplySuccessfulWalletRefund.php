@@ -32,13 +32,24 @@ final class ApplySuccessfulWalletRefund implements ShouldQueue
     public function handle(RefundSucceeded $event): void
     {
         $refund = $event->refund;
-        if ($refund->funding_rail !== null) {
+        if ($refund->funding_rail !== null || $refund->status !== \Modules\Refund\App\Enums\RefundStatus::SUCCEEDED) {
             return;
         }
         $refund->loadMissing(['items.orderItem', 'order']);
 
         $order = $refund->order;
-        if ($order === null) {
+        if ($order === null || (int) $order->tenant_id !== (int) $refund->tenant_id || $order->user_id === null) {
+            return;
+        }
+
+        $expectedWallet = bccomp((string) ($order->wallet_total ?? '0'), '0', 2) > 0;
+        if (($expectedWallet || $refund->destination === RefundDestination::WALLET)
+            && ((int) $refund->currency_id !== (int) $order->currency_id || $order->is_guest_checkout
+                || $refund->items->contains(fn ($item) => (int) $item->orderItem?->order_id !== (int) $order->id
+                    || (int) $item->orderItem?->tenant_id !== (int) $order->tenant_id))) {
+            $this->walletRefund->recordSettlementFailure((int) $order->tenant_id, (int) $order->user_id, (int) $order->currency_id,
+                (int) $order->id, (int) $refund->id, 'Historical refund ownership or currency does not match the purchase.');
+
             return;
         }
 
@@ -75,7 +86,7 @@ final class ApplySuccessfulWalletRefund implements ShouldQueue
             ? $refund->destination
             : RefundDestination::tryFrom((int) ($refund->destination ?? 1)) ?? RefundDestination::ORIGINAL_PAYMENT;
 
-        $this->walletRefund->applySuccessfulRefund(new SuccessfulWalletRefundData(
+        $result = $this->walletRefund->applySuccessfulRefund(new SuccessfulWalletRefundData(
             tenantId: (int) $refund->tenant_id,
             userId: (int) $order->user_id,
             orderId: (int) $order->id,
@@ -85,7 +96,12 @@ final class ApplySuccessfulWalletRefund implements ShouldQueue
             successfulTotal: (string) $refund->amount,
             items: $items,
             correlationId: 'refund:'.(int) $refund->id,
-            expectedWalletTender: bccomp((string) ($order->wallet_total ?? '0'), '0', 2) > 0,
+            expectedWalletTender: $expectedWallet,
+            shippingAmount: (string) ($refund->shipping_amount ?? '0.00'),
         ));
+        if (count($result->ledgerEntryPublicIds) === 1 && $result->recoveryCasePublicIds === []) {
+            $refund->newQuery()->where('tenant_id', $refund->tenant_id)->whereKey($refund->id)
+                ->whereNull('wallet_ledger_public_id')->update(['wallet_ledger_public_id' => $result->ledgerEntryPublicIds[0]]);
+        }
     }
 }

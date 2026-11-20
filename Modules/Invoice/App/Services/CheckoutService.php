@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Invoice\App\Services;
 
+use Modules\Wallet\App\Exceptions\WalletStateConflictException;
 use Illuminate\Contracts\Container\BindingResolutionException;
 use Illuminate\Contracts\Container\Container;
 use Illuminate\Support\Collection;
@@ -184,6 +185,12 @@ class CheckoutService extends BaseService implements CheckoutServiceInterface
             }
 
             $cart = $draft ? $this->drafts->asCart($draft) : $this->getActiveCart($userId, $tenantId);
+            if ($draft === null && array_key_exists('wallet_hold_public_id', $checkoutData)
+                && ($checkoutData['wallet_hold_public_id'] !== null || $this->container->bound(WalletCheckoutInterface::class))) {
+                $this->container->make(WalletCheckoutInterface::class)->assertExpectedCartHold(
+                    $tenantId, $userId, (int) $cart->currency_id, (int) $cart->id, $checkoutData['wallet_hold_public_id'],
+                );
+            }
             if (app()->bound(EntitlementServiceInterface::class) && ! app(EntitlementServiceInterface::class)->canStartSales($tenantId)) {
                 $message = __('subscription::app.checkout-unavailable');
 
@@ -277,7 +284,7 @@ class CheckoutService extends BaseService implements CheckoutServiceInterface
             // Step 6 (cont.): freeze the cart-level Wallet / GiftCard /
             // Loyalty authorisations into per-order legs across ALL orders.
             if (! $draft) {
-                $this->attachTenders($tenantId, $userId, $cart, $orders, array_values($groupAllocations), $idempotencyKey);
+                $this->attachTenders($tenantId, $userId, $cart, $orders, array_values($groupAllocations), $idempotencyKey, $quote->revision, $this->quotes->quote($cart, $prices)->revision, (int) $shipping['id']);
             }
 
             $invoiceService = $this->container->make(InvoiceServiceInterface::class);
@@ -830,11 +837,11 @@ class CheckoutService extends BaseService implements CheckoutServiceInterface
      * @param  list<Order>  $orders  In the same order as `$groupAllocations`.
      * @param  list<array{grand_total: string, loyalty_adjustment: string}>  $groupAllocations
      */
-    protected function attachTenders(int $tenantId, int $userId, Cart $cart, array $orders, array $groupAllocations, string $idempotencyKey): void
+    protected function attachTenders(int $tenantId, int $userId, Cart $cart, array $orders, array $groupAllocations, string $idempotencyKey, ?string $quoteRevision = null, ?string $baseQuoteRevision = null, ?int $shippingMethodId = null): void
     {
         $this->attachGiftCardTenders($tenantId, $cart, $orders, $idempotencyKey);
         $this->attachLoyaltyTenders($tenantId, $cart, $orders, $groupAllocations);
-        $this->attachWalletTenders($tenantId, $userId, $cart, $orders, $idempotencyKey);
+        $this->attachWalletTenders($tenantId, $userId, $cart, $orders, $idempotencyKey, $quoteRevision, $baseQuoteRevision, $shippingMethodId);
     }
 
     /**
@@ -975,10 +982,13 @@ class CheckoutService extends BaseService implements CheckoutServiceInterface
      *
      * @param  list<Order>  $orders
      */
-    protected function attachWalletTenders(int $tenantId, int $userId, Cart $cart, array $orders, string $idempotencyKey): void
+    protected function attachWalletTenders(int $tenantId, int $userId, Cart $cart, array $orders, string $idempotencyKey, ?string $quoteRevision = null, ?string $baseQuoteRevision = null, ?int $shippingMethodId = null): void
     {
+        if (strlen($idempotencyKey) > 128) {
+            $idempotencyKey = hash('sha256', $idempotencyKey);
+        }
         if (count($orders) === 1) {
-            $this->attachWalletReservation($orders[0], $cart, $idempotencyKey);
+            $this->attachWalletReservation($orders[0], $cart, $idempotencyKey, $quoteRevision, $baseQuoteRevision, $shippingMethodId);
 
             return;
         }
@@ -989,12 +999,16 @@ class CheckoutService extends BaseService implements CheckoutServiceInterface
             return; // Wallet module is optional
         }
 
-        $walletAmount = $wallet->activeAdjustmentForCart($tenantId, (int) $cart->id);
+        $walletAmount = $wallet->activeAdjustmentForCart($tenantId, (int) $cart->id, $userId, (int) $cart->currency_id);
         if (bccomp($walletAmount, '0.00', 2) <= 0) {
             return;
         }
 
         $remainders = array_map(static fn (Order $order): string => (string) $order->external_payment_due, $orders);
+        $available = array_reduce($remainders, fn (string $sum, string $leg): string => bcadd($sum, $leg, 2), '0.00');
+        if (bccomp($walletAmount, $available, 2) > 0) {
+            throw WalletStateConflictException::forCode('wallet-policy-stale', 'wallet::app.wallet-policy-stale');
+        }
         $shares = $this->allocateProportionally($remainders, $walletAmount, $remainders);
 
         $legs = [];
@@ -1021,6 +1035,9 @@ class CheckoutService extends BaseService implements CheckoutServiceInterface
             idempotencyKey: $splitKey,
             payloadHash: SourceEventKeyBuilder::payloadHash("split|{$tenantId}|{$userId}|{$cart->id}|{$walletAmount}|".implode('|', $canonical)),
             paymentAttemptKey: $idempotencyKey,
+            baseQuoteRevision: $baseQuoteRevision,
+            shippingMethodId: $shippingMethodId,
+            quoteRevision: $quoteRevision,
             correlationId: $idempotencyKey,
         ));
 
@@ -1081,53 +1098,59 @@ class CheckoutService extends BaseService implements CheckoutServiceInterface
         }
     }
 
-    protected function attachWalletReservation(Order $order, Cart $cart, string $idempotencyKey): void
+    protected function attachWalletReservation(Order $order, Cart $cart, string $idempotencyKey, ?string $quoteRevision = null, ?string $baseQuoteRevision = null, ?int $shippingMethodId = null): void
     {
         try {
             $wallet = $this->container->make(WalletCheckoutInterface::class);
-            $walletAmount = $wallet->activeAdjustmentForCart((int) $order->tenant_id, (int) $cart->id);
-            if (bccomp($walletAmount, '0.00', 2) <= 0) {
-                return;
-            }
-
-            $eligibleRemainder = (string) $order->external_payment_due;
-
-            // The hold amount is NOT clamped to the remainder. Wallet's
-            // attachOrder requires the attached tender to equal the reserved
-            // hold exactly, so clamping here would only guarantee a confusing
-            // wallet-tender-mismatch after silently changing the amount. A hold
-            // larger than the remaining payable means the reservation went stale
-            // (e.g. a gift card was applied after Wallet was reserved) and the
-            // customer must re-apply Wallet â€” surfaced as an honest 409.
-            $externalAmount = bcsub($eligibleRemainder, $walletAmount, 2);
-            $sourceKey = 'order-wallet-attach:'.(int) $order->tenant_id.':'.(int) $order->id;
-            $payloadHash = SourceEventKeyBuilder::payloadHash(
-                "attach|{$order->tenant_id}|{$order->user_id}|{$order->id}|{$order->currency_id}|{$eligibleRemainder}|{$walletAmount}|{$externalAmount}"
-            );
-
-            $wallet->attachOrder(new WalletAttachOrderData(
-                tenantId: (int) $order->tenant_id,
-                userId: (int) $order->user_id,
-                orderId: (int) $order->id,
-                currencyId: (int) $order->currency_id,
-                eligibleRemainder: $eligibleRemainder,
-                walletAmount: $walletAmount,
-                externalAmount: $externalAmount,
-                idempotencyKey: $sourceKey,
-                sourceEventKey: $sourceKey,
-                payloadHash: $payloadHash,
-                cartId: (int) $cart->id,
-                paymentAttemptKey: $idempotencyKey,
-                correlationId: $idempotencyKey,
-            ));
-
-            $order->forceFill([
-                'wallet_total' => $walletAmount,
-                'external_payment_due' => $externalAmount,
-            ])->save();
         } catch (BindingResolutionException) {
-            // Wallet module is optional; checkout continues without Wallet tender.
+            return;
         }
+        $walletAmount = $wallet->activeAdjustmentForCart((int) $order->tenant_id, (int) $cart->id, (int) $order->user_id, (int) $order->currency_id);
+        if (bccomp($walletAmount, '0.00', 2) <= 0) {
+            return;
+        }
+
+        $eligibleRemainder = (string) $order->external_payment_due;
+
+        // The hold amount is NOT clamped to the remainder. Wallet's
+        // attachOrder requires the attached tender to equal the reserved
+        // hold exactly, so clamping here would only guarantee a confusing
+        // wallet-tender-mismatch after silently changing the amount. A hold
+        // larger than the remaining payable means the reservation went stale
+        // (e.g. a gift card was applied after Wallet was reserved) and the
+        // customer must re-apply Wallet â€” surfaced as an honest 409.
+        if (bccomp($walletAmount, $eligibleRemainder, 2) > 0) {
+            throw WalletStateConflictException::forCode('wallet-policy-stale', 'wallet::app.wallet-policy-stale');
+        }
+        $externalAmount = bcsub($eligibleRemainder, $walletAmount, 2);
+        $sourceKey = 'order-wallet-attach:'.(int) $order->tenant_id.':'.(int) $order->id;
+        $payloadHash = SourceEventKeyBuilder::payloadHash(
+            "attach|{$order->tenant_id}|{$order->user_id}|{$order->id}|{$order->currency_id}|{$eligibleRemainder}|{$walletAmount}|{$externalAmount}"
+        );
+
+        $wallet->attachOrder(new WalletAttachOrderData(
+            tenantId: (int) $order->tenant_id,
+            userId: (int) $order->user_id,
+            orderId: (int) $order->id,
+            currencyId: (int) $order->currency_id,
+            eligibleRemainder: $eligibleRemainder,
+            walletAmount: $walletAmount,
+            externalAmount: $externalAmount,
+            idempotencyKey: $sourceKey,
+            sourceEventKey: $sourceKey,
+            payloadHash: $payloadHash,
+            cartId: (int) $cart->id,
+            paymentAttemptKey: $idempotencyKey,
+            baseQuoteRevision: $baseQuoteRevision,
+            shippingMethodId: $shippingMethodId,
+            quoteRevision: $quoteRevision,
+            correlationId: $idempotencyKey,
+        ));
+
+        $order->forceFill([
+            'wallet_total' => $walletAmount,
+            'external_payment_due' => $externalAmount,
+        ])->save();
     }
 
     /**

@@ -253,6 +253,56 @@ class OrderStatusTransitionTest extends TestCase
         app(OrderServiceInterface::class)->confirmOrder($this->order);
     }
 
+    public function test_a_paid_wallet_order_with_a_lost_listener_is_discovered_and_terminal_failure_is_held(): void
+    {
+        Bus::fake([NotifyOrderSettlementReview::class]);
+        $this->order->forceFill(['payment_status' => PaymentStatus::PAID, 'wallet_total' => '5.00',
+            'pricing_snapshot_version' => 1, 'settlement_requested_at' => now()])->save();
+        $account = \Modules\Wallet\App\Models\WalletAccount::create([
+            'tenant_id' => $this->tenant->id, 'user_id' => $this->user->id, 'currency_id' => $this->order->currency_id,
+            'public_id' => (string) \Illuminate\Support\Str::uuid(), 'status' => 1, 'balance' => '5.00', 'held_balance' => '0.00',
+        ]);
+        $job = new RetryOrderSettlements((int) $this->tenant->id);
+        $job->handle(app(OrderServiceInterface::class));
+        $order = $this->order->fresh();
+        self::assertNotNull($order->settlement_review_at);
+        self::assertNotNull($order->wallet_settlement_blocked_at);
+        self::assertSame('wallet-not-found', $order->wallet_settlement_error);
+        self::assertSame(1, $order->wallet_settlement_attempts);
+        $this->assertDatabaseHas('wallet_reconciliation_cases', ['tenant_id' => $this->tenant->id, 'wallet_account_id' => $account->id]);
+        $job->handle(app(OrderServiceInterface::class));
+        self::assertSame(1, $order->fresh()->wallet_settlement_attempts);
+    }
+
+    public function test_an_inflight_refund_blocks_a_wallet_settlement_retry_before_the_paid_status_changes(): void
+    {
+        Bus::fake([NotifyOrderSettlementReview::class]);
+        $this->order->forceFill(['payment_status' => PaymentStatus::PAID, 'wallet_total' => '5.00',
+            'settlement_requested_at' => now()])->save();
+        $refunds = $this->createMock(\Modules\Refund\App\Contracts\RefundServiceInterface::class);
+        $refunds->expects(self::once())->method('blocksWalletSettlement')->with($this->tenant->id, $this->order->id)->willReturn(true);
+        $this->app->instance(\Modules\Refund\App\Contracts\RefundServiceInterface::class, $refunds);
+        (new RetryOrderSettlements($this->tenant->id))->handle(app(OrderServiceInterface::class));
+        self::assertSame('wallet-refund-in-progress', $this->order->fresh()->wallet_settlement_error);
+        self::assertNull($this->order->fresh()->internal_tenders_committed_at);
+        self::assertNull($this->order->fresh()->settlement_completed_at);
+        self::assertSame(PaymentStatus::PAID, $this->order->fresh()->payment_status);
+    }
+
+    public function test_only_the_latest_blocked_attempt_can_queue_an_operator_retry(): void
+    {
+        Bus::fake([RetryOrderSettlements::class]);
+        $this->order->forceFill(['payment_status' => PaymentStatus::PAID, 'wallet_total' => '5.00',
+            'settlement_review_at' => now(), 'wallet_settlement_attempts' => 5, 'wallet_settlement_blocked_at' => now()])->save();
+        $orders = app(OrderServiceInterface::class);
+        $updated = $orders->retryWalletSettlement($this->tenant->id, $this->order->id, 5, 'Reviewed support evidence', $this->tenantAdmin);
+        self::assertNull($updated->wallet_settlement_blocked_at);
+        self::assertNotNull($updated->wallet_settlement_retry_at);
+        self::assertSame(1, $updated->notes()->count());
+        $this->expectException(\Symfony\Component\HttpKernel\Exception\HttpException::class);
+        $orders->retryWalletSettlement($this->tenant->id, $this->order->id, 5, 'Duplicated request', $this->tenantAdmin);
+    }
+
     public function test_missing_gift_card_hold_keeps_paid_order_in_review(): void
     {
         $this->order->update(['gift_card_total' => '5.00']);

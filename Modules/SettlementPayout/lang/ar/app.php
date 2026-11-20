@@ -21,6 +21,7 @@ return [
             'seller_cod' => 'استلم البائع الدفع عند الاستلام',
             'marketplace_cod_refund' => 'دفعت المنصة مبلغ الاسترداد',
             'seller_cod_refund' => 'دفع البائع مبلغ الاسترداد',
+            'second_chargeback' => 'خصم استرداد قسري ثانٍ من المزود',
         ],
     ],
     'cadence' => [
@@ -197,6 +198,7 @@ return [
             'unproven-cod-custody' => 'تحقق ممن استلم مبالغ الدفع عند الاستلام',
             'unproven-cod-refund-payer' => 'تحقق ممن دفع مبلغ الاسترداد',
             'overlapping-chargeback-refund' => 'إجمالي الاسترداد والاسترداد القسري يتجاوز أصل مبلغ التاجر',
+            'cod-refund-allocation-mismatch' => 'إثبات استرداد البائع لا يطابق أصل قيمة البضاعة المسجلة',
         ],
         'status' => [
             'open' => 'مفتوح',

@@ -89,6 +89,23 @@ class InvoicePaymentLifecycleTest extends TestCase
         $this->assertNull($repository->latestPaidHostedOrder($this->tenantId, $this->buyer->id, 'another-merchant'));
     }
 
+    public function test_invoice_cannot_start_a_new_attempt_after_the_wallet_authorization_is_missing(): void
+    {
+        [$invoice] = $this->createInvoiceWithOrders(['8.00']);
+        $invoice->orders()->firstOrFail()->forceFill(['wallet_total' => '8.00', 'external_payment_due' => '0.00'])->save();
+        $action = $this->paymentService->resumeCustomerInvoicePayment($invoice->id, $this->tenantId, $this->buyer->id);
+        self::assertSame('closed', $action['state']);
+        self::assertSame('wallet-authorization-unavailable', $action['reason_code']);
+        self::assertNull($action['redirect_url']);
+        try {
+            $this->paymentService->initiate($invoice);
+            self::fail('Unfunded system credit must not mark the invoice paid.');
+        } catch (\Modules\Payment\App\Exceptions\InvoicePaymentUnavailable) {
+            self::assertFalse($invoice->payments()->exists());
+            self::assertFalse(PaymentIntent::query()->where('tenant_id', $this->tenantId)->where('invoice_id', $invoice->id)->exists());
+        }
+    }
+
     public function test_affected_orders_resolves_the_single_order_for_a_legacy_payment(): void
     {
         $order = $this->createOrder('40.00');

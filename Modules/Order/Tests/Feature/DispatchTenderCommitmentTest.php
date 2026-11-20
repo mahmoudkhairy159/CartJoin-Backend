@@ -144,7 +144,7 @@ final class DispatchTenderCommitmentTest extends TestCase
         Payment::query()->update(['amount' => '80.00']);
         $this->mock(WalletCheckoutInterface::class)->shouldReceive('capture')->once()
             ->andReturn(new WalletCaptureResult('tender', '19.99', 'entry', '80.01', '0.00'));
-        $this->expectException(\DomainException::class);
+        $this->expectException(\Modules\Wallet\App\Exceptions\WalletStateConflictException::class);
         $this->dispatch();
     }
 
@@ -190,6 +190,23 @@ final class DispatchTenderCommitmentTest extends TestCase
         self::assertSame('80.00', $account->fresh()->balance);
         self::assertNotNull($this->order->fresh()->settlement_completed_at);
         self::assertSame(PaymentStatus::PAID, $this->order->fresh()->payment_status);
+    }
+
+    public function test_a_captured_order_cannot_be_compensated_outside_its_refund_journal(): void
+    {
+        $this->stock();
+        [$account, $hold] = $this->walletHold();
+        $this->dispatch();
+        $data = new \Modules\Wallet\App\DTOs\Ledger\ReverseWalletEntryData(
+            $this->tenant->id, $hold->fresh()->captured_ledger_entry_id, 'reverse-paid', 'reverse-paid', hash('sha256', 'reverse-paid'),
+        );
+        try {
+            app(\Modules\Wallet\App\Contracts\WalletLedgerServiceInterface::class)->reverse($data);
+            self::fail('A checkout debit must be restored by its refund allocation.');
+        } catch (\Modules\Wallet\App\Exceptions\WalletStateConflictException $error) {
+            self::assertSame('wallet-recovery-required', $error->getErrorCode());
+            self::assertSame('80.00', (string) $account->fresh()->balance);
+        }
     }
 
     public function test_stock_failure_rolls_back_real_wallet_debit_hold_and_commit_marker(): void

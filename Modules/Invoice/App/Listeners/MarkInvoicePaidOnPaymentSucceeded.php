@@ -111,6 +111,7 @@ class MarkInvoicePaidOnPaymentSucceeded implements ShouldQueue
                 ->update([
                     'payment_status' => PaymentStatusCode::PAID->value,
                     'paid_at' => $now,
+                    'settlement_requested_at' => $now,
                 ]);
 
             // Redemption uses the benefiting children's payment evidence.

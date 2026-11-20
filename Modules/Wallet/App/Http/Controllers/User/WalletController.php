@@ -15,6 +15,7 @@ use Modules\Wallet\App\Contracts\WalletAccountServiceInterface;
 use Modules\Wallet\App\Contracts\WalletCheckoutInterface;
 use Modules\Wallet\App\Http\Requests\User\Checkout\ApplyWalletRequest;
 use Modules\Wallet\App\Http\Requests\User\Checkout\WalletPreviewRequest;
+use Modules\Wallet\App\Http\Requests\User\Checkout\RemoveWalletRequest;
 
 /**
  * Customer (user-api) Wallet surface.
@@ -102,10 +103,10 @@ final class WalletController extends Controller
     /**
      * Release the customer's active cart Wallet hold idempotently.
      */
-    public function remove(Request $request): JsonResponse
+    public function remove(RemoveWalletRequest $request): JsonResponse
     {
         return $this->successResponse(
-            $this->checkout->removeForUser($this->resolvedTenantId($request), (int) $request->user()->id, (string) $request->header('Idempotency-Key')),
+            $this->checkout->removeForUser($this->resolvedTenantId($request), (int) $request->user()->id, (string) $request->header('Idempotency-Key'), $request->validated('hold_public_id')),
             __('wallet::app.wallet-removed')
         );
     }

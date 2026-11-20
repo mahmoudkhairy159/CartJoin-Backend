@@ -125,6 +125,26 @@ final class BuyerOrderChangeRequestTest extends TestCase
         Http::assertNothingSent();
     }
 
+    public function test_wallet_retry_requires_order_update_permission_scope_and_current_attempt(): void
+    {
+        [, $order] = $this->purchase();
+        $order->forceFill(['payment_status' => PaymentStatus::PAID, 'wallet_total' => '7.50',
+            'settlement_review_at' => now(), 'settlement_completed_at' => null, 'wallet_settlement_attempts' => 1,
+            'wallet_settlement_blocked_at' => now()])->save();
+        $url = "/api/tenant/v1/orders/{$order->id}/wallet-settlement/retry";
+        $input = ['expected_attempts' => 1, 'reason' => 'Verified the tender evidence'];
+        $this->postJson($url, $input)->assertUnauthorized();
+        $this->asStaff($this->operator($this->tenant, 2));
+        $this->postJson($url, $input)->assertForbidden();
+        $this->asStaff($this->operator(Tenant::factory()->create(), 1));
+        $this->postJson($url, $input)->assertNotFound();
+        $this->asStaff();
+        $this->postJson($url, [])->assertUnprocessable()->assertJsonValidationErrors(['expected_attempts', 'reason']);
+        $this->postJson($url, [...$input, 'expected_attempts' => 0])->assertConflict();
+        $this->postJson($url, $input)->assertAccepted()->assertJsonPath('data.wallet_settlement_blocked_at', null);
+        $this->postJson($url, $input)->assertConflict();
+    }
+
     public function test_scope_validation_and_permissions_cover_both_surfaces(): void
     {
         [$invoice, $order, $item] = $this->purchase();

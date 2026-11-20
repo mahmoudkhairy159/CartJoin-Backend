@@ -51,6 +51,19 @@ final class WalletOrderAllocationServiceTest extends TestCase
         $this->assertSame('10.00', $this->persistedSum($payment));
     }
 
+    public function test_shipping_cents_have_their_own_restoration_headroom(): void
+    {
+        $payment = $this->payment('5.00');
+        $items = $this->service->allocate($payment, [
+            ['order_item_id' => 21, 'vendor_id' => null, 'line_amount' => '6.00'],
+            ['component' => 'shipping', 'line_amount' => '4.00'],
+        ]);
+
+        self::assertSame('3.00', $items[0]['allocated_amount']);
+        self::assertSame('2.00', $payment->fresh()->shipping_allocated_amount);
+        self::assertSame('0.00', $payment->fresh()->shipping_restored_amount);
+    }
+
     public function test_no_line_receives_more_than_a_cent_above_its_proportional_share(): void
     {
         // The regression case: a large first line and a tiny trailing line.

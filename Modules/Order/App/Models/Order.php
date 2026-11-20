@@ -88,6 +88,10 @@ class Order extends Model
         'external_payment_due' => 'decimal:2',
         'refunded_total' => 'decimal:2',
         'placed_at' => 'datetime',
+        'settlement_requested_at' => 'immutable_datetime',
+        'wallet_settlement_attempts' => 'integer',
+        'wallet_settlement_retry_at' => 'immutable_datetime',
+        'wallet_settlement_blocked_at' => 'immutable_datetime',
         'paid_at' => 'datetime',
     ];
 

@@ -58,6 +58,7 @@ class TenantSetting extends Model
 
     protected $casts = [
         'tax_rate' => 'decimal:4',
+        'wallet_spend_limit_percent' => 'integer',
         'return_window_days' => 'integer',
         'seo_noindex_out_of_stock' => 'boolean',
     ];

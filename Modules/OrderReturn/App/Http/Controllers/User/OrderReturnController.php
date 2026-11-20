@@ -13,6 +13,7 @@ use Illuminate\Routing\Controller;
 use Illuminate\Support\Facades\Auth;
 use Modules\Order\App\Contracts\OrderServiceInterface;
 use Modules\OrderReturn\App\Contracts\ReturnServiceInterface;
+use Modules\OrderReturn\App\Enums\ReturnRefundMethod;
 use Modules\OrderReturn\App\Http\Requests\User\OrderReturn\PreviewReturnRequest;
 use Modules\OrderReturn\App\Http\Requests\User\OrderReturn\StoreReturnRequest;
 use Modules\OrderReturn\App\Http\Requests\User\OrderReturn\StoreReturnShipmentRequest;
@@ -91,6 +92,7 @@ class OrderReturnController extends Controller
             $orderModel,
             $request->input('lines', []) ?? [],
             $tenantId,
+            ReturnRefundMethod::tryFrom((int) $request->input('refund_method')),
         );
 
         return $this->successResponse(
@@ -114,6 +116,7 @@ class OrderReturnController extends Controller
             $tenantId,
             $request->input('reason'),
             $request->input('notes'),
+            ReturnRefundMethod::tryFrom((int) $request->input('refund_method')),
         );
 
         return $this->successResponse(

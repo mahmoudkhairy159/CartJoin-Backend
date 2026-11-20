@@ -70,7 +70,9 @@ final class WalletSchemaTest extends TestCase
         $this->assertTrue($indexes->contains(fn ($i) => in_array('idempotency_key', $i['columns'], true) && $i['unique']));
         $this->assertTrue($indexes->contains(fn ($i) => in_array('source_event_key', $i['columns'], true) && $i['unique']));
 
-        $this->assertSame(13, count(WalletLedgerEntryType::cases()));
+        $this->assertSame(15, count(WalletLedgerEntryType::cases()));
+        $this->assertTrue(WalletLedgerEntryType::CASHBACK_CREDIT->isCredit());
+        $this->assertTrue(WalletLedgerEntryType::CASHBACK_REVERSAL_DEBIT->isDebit());
     }
 
     public function test_wallet_holds_carry_lifecycle_and_terminal_identity(): void

@@ -16,6 +16,7 @@ final readonly class WalletCaptureResult
         public string $postedBalance,
         public string $heldBalance,
         public array $allocations = [],
+        public string $shippingAllocatedAmount = '0.00',
     ) {}
 
     public function toArray(): array
@@ -27,6 +28,7 @@ final readonly class WalletCaptureResult
             'posted_balance' => $this->postedBalance,
             'held_balance' => $this->heldBalance,
             'allocations' => $this->allocations,
+            'shipping_allocated_amount' => $this->shippingAllocatedAmount,
         ];
     }
 }

@@ -28,7 +28,7 @@ final class WalletCaseBreakdownQuery
     public function execute(?int $tenantId = null, ?int $currencyId = null): array
     {
         $scope = fn () => DB::table('wallet_reconciliation_cases as cases')
-            ->leftJoin('wallet_accounts as accounts', 'accounts.id', '=', 'cases.wallet_account_id')
+            ->leftJoin('wallet_accounts as accounts', fn ($join) => $join->on('accounts.id', '=', 'cases.wallet_account_id')->on('accounts.tenant_id', '=', 'cases.tenant_id'))
             ->when($tenantId, fn ($query, $id) => $query->where('cases.tenant_id', (int) $id))
             ->when($currencyId, fn ($query, $id) => $query->where('accounts.currency_id', (int) $id))
             ->whereIn('cases.status', [

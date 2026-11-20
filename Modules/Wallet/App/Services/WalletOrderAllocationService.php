@@ -27,34 +27,10 @@ final class WalletOrderAllocationService
      */
     public function allocate(OrderWalletPayment $payment, array $items): array
     {
-        if (empty($items)) {
+        $shares = $this->calculateShares((string) $payment->captured_amount, $items);
+        if ($shares === []) {
             return [];
         }
-
-        $total = Money::normalize((string) $payment->captured_amount);
-        $lineTotal = Money::zero();
-        $orderItemIds = [];
-        foreach ($items as $item) {
-            $component = ($item['component'] ?? null) === 'shipping' ? 'shipping' : ($item['order_item_id'] ?? null);
-            if ($component === null || ! isset($item['line_amount'])
-                || ! Money::isValidPositiveAmount($item['line_amount'])
-                || in_array($component, $orderItemIds, true)) {
-                throw new WalletInvalidAmountException;
-            }
-            $orderItemIds[] = $component;
-            $lineTotal = Money::add($lineTotal, $item['line_amount']);
-        }
-
-        // An unexplained capture above all eligible order lines is a tender mismatch.
-        if (Money::lt($lineTotal, $total)) {
-            throw WalletStateConflictException::forCode('wallet-tender-mismatch', 'wallet::app.wallet-tender-mismatch');
-        }
-
-        if (! Money::gt($total, Money::zero()) || ! Money::gt($lineTotal, Money::zero())) {
-            return [];
-        }
-
-        $shares = $this->largestRemainderShares($items, $total, $lineTotal);
 
         $payment->update(['wallet_allocation_version' => 2]);
         $rank = 0;
@@ -91,6 +67,38 @@ final class WalletOrderAllocationService
         }
 
         return $results;
+    }
+
+    /** Recompute component amounts from the immutable purchase without recording any financial movement. */
+    public function calculateShares(string $total, array $items): array
+    {
+        if ($items === [] && Money::gt($total, '0.00')) {
+            throw WalletStateConflictException::forCode('wallet-tender-mismatch', 'wallet::app.wallet-tender-mismatch');
+        }
+
+        $lineTotal = Money::zero();
+        $orderItemIds = [];
+        foreach ($items as $item) {
+            $component = ($item['component'] ?? null) === 'shipping' ? 'shipping' : ($item['order_item_id'] ?? null);
+            if ($component === null || ! isset($item['line_amount'])
+                || ! Money::isValidPositiveAmount($item['line_amount'])
+                || in_array($component, $orderItemIds, true)) {
+                throw new WalletInvalidAmountException;
+            }
+            $orderItemIds[] = $component;
+            $lineTotal = Money::add($lineTotal, $item['line_amount']);
+        }
+
+        // An unexplained capture above all eligible order lines is a tender mismatch.
+        if (Money::lt($lineTotal, $total)) {
+            throw WalletStateConflictException::forCode('wallet-tender-mismatch', 'wallet::app.wallet-tender-mismatch');
+        }
+
+        if (! Money::gt($total, Money::zero()) || ! Money::gt($lineTotal, Money::zero())) {
+            return [];
+        }
+
+        return $this->largestRemainderShares($items, $total, $lineTotal);
     }
 
     /**

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Order\App\Contracts;
 
+use Modules\TenantAdmin\App\Models\TenantAdmin;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Modules\BaseModule\App\Contracts\BaseServiceInterface;
@@ -72,7 +73,9 @@ interface OrderServiceInterface extends BaseServiceInterface
      * Wires inventory confirmation + status transition.
      * Implemented as a stub for 051-payment to call later.
      */
-    public function confirmOrder(Order $order): Order;
+    public function confirmOrder(Order $order, bool $fromRecovery = false): Order;
+
+    public function retryWalletSettlement(int $tenantId, int $orderId, int $expectedAttempts, string $reason, TenantAdmin $actor): Order;
 
     public function recordLateCancellationCapture(Order $order, string $capturedExternalAmount): void;
 

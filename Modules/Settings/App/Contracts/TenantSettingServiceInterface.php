@@ -14,6 +14,8 @@ interface TenantSettingServiceInterface
      */
     public function findByTenantId(int $tenantId): ?TenantSetting;
 
+    public function walletSpendLimitPercent(int $tenantId, bool $lock = false): int;
+
     /**
      * Update one tenant's settings and invalidate its cache entry.
      * Returns a per-key old/new diff for auditing (REQ-032-007), or null when

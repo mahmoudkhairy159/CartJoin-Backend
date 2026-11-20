@@ -24,6 +24,7 @@ use Modules\Wallet\App\Exceptions\WalletStateConflictException;
 use Modules\Wallet\App\Models\WalletAdjustmentRequest;
 use Modules\Wallet\App\Repositories\WalletAccountRepository;
 use Modules\Wallet\App\Repositories\WalletAdjustmentRequestRepository;
+use Modules\Wallet\App\Repositories\WalletEvidenceRepository;
 use Modules\Wallet\App\Support\Money;
 use Modules\Wallet\App\Support\SourceEventKeyBuilder;
 
@@ -40,15 +41,26 @@ final class WalletAdjustmentService implements WalletAdjustmentServiceInterface
         private readonly WalletAccountRepository $accounts,
         private readonly WalletLedgerServiceInterface $ledger,
         private readonly WalletAuditService $audit,
+        private readonly WalletEvidenceRepository $evidence,
     ) {}
 
     public function request(CreateWalletAdjustmentData $data): WalletAdjustmentRequest
     {
         return DB::transaction(function () use ($data): WalletAdjustmentRequest {
+            // This tenant-wide key can collide even across different target accounts.
+            DB::table('tenants')->where('id', $data->tenantId)->lockForUpdate()->firstOrFail();
+            $account = $this->accounts->lockById($data->tenantId, $data->walletAccountId);
+            if (! $account) {
+                throw new WalletNotFoundException;
+            }
+            if ((int) $account->currency_id !== $data->currencyId) {
+                throw WalletInvalidAmountException::forCurrency();
+            }
             // Idempotency: a replay returns the original request.
             $existing = $this->adjustments->findByIdempotencyKey($data->tenantId, $data->idempotencyKey);
             if ($existing !== null) {
-                if (! hash_equals((string) $existing->payload_hash, $data->payloadHash)) {
+                if (! hash_equals((string) $existing->payload_hash, $data->payloadHash) || (int) $existing->wallet_account_id !== $data->walletAccountId
+                    || $existing->requested_by_type !== $data->requestedByType || $existing->requested_by_id != $data->requestedById) {
                     throw new WalletIdempotencyConflictException;
                 }
 
@@ -57,14 +69,6 @@ final class WalletAdjustmentService implements WalletAdjustmentServiceInterface
 
             if (! Money::isValidPositiveAmount($data->amount)) {
                 throw new WalletInvalidAmountException;
-            }
-
-            $account = $this->accounts->lockById($data->tenantId, $data->walletAccountId);
-            if ($account === null) {
-                throw new WalletNotFoundException;
-            }
-            if ((int) $account->currency_id !== $data->currencyId) {
-                throw WalletInvalidAmountException::forCurrency();
             }
 
             $adjustment = WalletAdjustmentRequest::query()->create([
@@ -145,6 +149,22 @@ final class WalletAdjustmentService implements WalletAdjustmentServiceInterface
                 ? ! $account->status->allowsCredits()
                 : $account->status->blocksNewOutgoing()) {
                 throw WalletStateConflictException::forCode('wallet-state-conflict', 'wallet::app.wallet-state-conflict');
+            }
+
+            if (str_starts_with($adjustment->idempotency_key, 'case:')) {
+                $event = DB::table('wallet_reconciliation_case_events as e')->join('wallet_reconciliation_cases as c', 'c.id', '=', 'e.case_id')
+                    ->where('c.tenant_id', $data->tenantId)->where('e.tenant_id', $data->tenantId)->where('e.action', 'compensation-request')
+                    ->where('e.request_key', substr($adjustment->idempotency_key, 5))->where('c.wallet_account_id', $account->id)
+                    ->first(['e.evidence as request_evidence', 'c.evidence as case_evidence', 'c.status']);
+                if ($event) {
+                    $source = json_decode($event->case_evidence, true)['adjustment_id'] ?? null;
+                    $delta = $source ? $this->evidence->manualDifference($account, (int) $source) : null;
+                    $authorized = $adjustment->direction->isCredit() ? (string) $adjustment->amount : '-'.$adjustment->amount;
+                    if (! in_array((int) $event->status, [1, 2], true) || $delta === null || Money::ne($delta, $authorized)
+                        || json_decode($event->request_evidence, true)['adjustment_public_id'] !== $adjustment->public_id) {
+                        throw WalletStateConflictException::forCode('wallet-case-compensation-invalid', 'wallet::app.wallet-case-compensation-invalid');
+                    }
+                }
             }
 
             // Re-validate available balance immediately before posting a debit.

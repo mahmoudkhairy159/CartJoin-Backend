@@ -10,6 +10,8 @@ namespace Modules\Cart\App\Contracts;
  */
 interface CartContextInterface
 {
-    /** @return array{cart_id:int, currency_id:int, payable_remainder:string} */
-    public function activePayableContext(int $tenantId, int $userId): array;
+    public function lockActiveCartId(int $tenantId, int $userId): ?int;
+
+    /** @return array{cart_id:int, currency_id:int, payable_remainder:string, quote_revision:string} */
+    public function activePayableContext(int $tenantId, int $userId, array $selection = []): array;
 }

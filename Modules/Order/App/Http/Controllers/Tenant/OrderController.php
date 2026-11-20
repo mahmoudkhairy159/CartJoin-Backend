@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Order\App\Http\Controllers\Tenant;
 
+use Modules\Order\App\Http\Requests\Tenant\Order\RetryWalletSettlementRequest;
 use App\Contracts\Tenancy\TenantContextInterface;
 use App\Traits\ApiResponseTrait;
 use Illuminate\Http\JsonResponse;
@@ -103,6 +104,16 @@ class OrderController
             new OrderResource($updated),
             __('order::app.orders.cancelled'),
         );
+    }
+
+    public function retryWalletSettlement(RetryWalletSettlementRequest $request, int $id): JsonResponse
+    {
+        $order = $this->orderService->retryWalletSettlement(
+            (int) app(TenantContextInterface::class)->id(), $id, $request->integer('expected_attempts'),
+            $request->validated('reason'), $request->user('tenant-api'),
+        );
+
+        return $this->successResponse(new OrderResource($order), __('order::app.wallet-settlement-retry-queued'), 202);
     }
 
     /**

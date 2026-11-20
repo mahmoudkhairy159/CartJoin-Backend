@@ -3,6 +3,15 @@
 declare(strict_types=1);
 
 return [
+    'wallet-case-revision-conflict' => 'This case changed. Refresh it before taking another action.',
+    'wallet-case-compensation-invalid' => 'A correction needs a wallet account and a positive amount.',
+    'wallet-case-compensation-pending' => 'This case already has a pending or posted correction.',
+    'wallet-case-source-unresolved' => 'The source records still show a discrepancy. Review the evidence before closing this case.',
+    'runs-retrieved' => 'Wallet reconciliation runs retrieved.',
+    'run-queued' => 'Wallet reconciliation queued.',
+
+    'cashback-policy' => 'Manage cashback policy',
+    'cashback-activity' => 'Cashback activity',
     'validation-error-message' => 'Validation failed.',
 
     // General messages

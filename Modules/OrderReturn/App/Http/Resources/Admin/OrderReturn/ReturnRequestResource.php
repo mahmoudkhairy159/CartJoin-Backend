@@ -99,6 +99,7 @@ class ReturnRequestResource extends JsonResource
             // The customer's own words.
             'reason' => $this->reason,
             'notes' => $this->notes,
+            'requested_refund_method' => $this->requested_refund_method?->value,
             'refund_method' => $this->refund_method?->value,
             'refund_progress' => $this->refund_progress ? strtolower($this->refund_progress->name) : null,
             'replacement_order' => ReplacementOrderResource::forReturn($this->resource),

@@ -12,6 +12,7 @@ enum SettlementPaymentEvidenceKind: int
     case SELLER_COD = 4;
     case MARKETPLACE_COD_REFUND = 5;
     case SELLER_COD_REFUND = 6;
+    case SECOND_CHARGEBACK = 7;
 
     public static function getValues(): array
     {
@@ -45,7 +46,7 @@ enum SettlementPaymentEvidenceKind: int
 
     public function isCod(): bool
     {
-        return $this->value >= self::MARKETPLACE_COD->value;
+        return in_array($this, [self::MARKETPLACE_COD, self::SELLER_COD, self::MARKETPLACE_COD_REFUND, self::SELLER_COD_REFUND], true);
     }
 
     public function isCodRefund(): bool

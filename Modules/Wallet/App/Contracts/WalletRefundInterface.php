@@ -18,6 +18,13 @@ interface WalletRefundInterface
 {
     public function applySuccessfulRefund(SuccessfulWalletRefundData $data): WalletRefundResult;
 
+    /** Remaining captured original tender by item and shipping, before pending Refund reservations. */
+    public function refundableComponents(int $tenantId, int $orderId): array;
+
+    public function canCreditCustomer(int $tenantId, int $userId, int $currencyId): bool;
+
+    public function recordSettlementFailure(int $tenantId, int $userId, int $currencyId, int $orderId, int $refundId, string $error): void;
+
     public function settleAllocatedRefund(
         int $tenantId,
         int $orderId,

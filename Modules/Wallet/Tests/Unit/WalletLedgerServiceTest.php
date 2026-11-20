@@ -88,6 +88,26 @@ final class WalletLedgerServiceTest extends TestCase
         $this->ledger->debit($this->debitData($accountId, '25.00'));
     }
 
+    public function test_projected_credit_cannot_exceed_decimal_storage_capacity(): void
+    {
+        $tenant = \Modules\Tenant\App\Models\Tenant::factory()->create();
+        $user = \Modules\User\App\Models\User::factory()->create(['tenant_id' => $tenant->id]);
+        $currency = \Modules\Currency\App\Models\Currency::factory()->create();
+        $account = $this->accounts->resolveOrCreate($tenant->id, $user->id, $currency->id);
+        $credit = fn (string $amount, string $key): CreditWalletData => new CreditWalletData(
+            $tenant->id, $account, $currency->id, $amount, WalletLedgerEntryType::GOODWILL_CREDIT, $key, $key,
+            SourceEventKeyBuilder::payloadHash($key),
+        );
+        $this->ledger->credit($credit('99999999.99', 'max-credit'));
+        try {
+            $this->ledger->credit($credit('0.01', 'overflow'));
+            self::fail('A credit above the database precision must be refused before writing.');
+        } catch (\Modules\Wallet\App\Exceptions\WalletInvalidAmountException) {
+            self::assertSame('99999999.99', (string) app(WalletAccountRepository::class)->lockById($tenant->id, $account)->balance);
+            self::assertNull(app(WalletLedgerEntryRepository::class)->findByIdempotencyKey($tenant->id, 'overflow'));
+        }
+    }
+
     public function test_balance_chain_reproducible_from_entries(): void
     {
         $accountId = $this->accounts->resolveOrCreate(1, 1, 1);

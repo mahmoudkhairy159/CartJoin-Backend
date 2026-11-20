@@ -37,14 +37,14 @@ interface ReturnServiceInterface
      * @param  list<array{order_item_id:int, quantity?:int}>  $lines
      * @return array{eligibility: array<string, mixed>, refund: array<string, mixed>|null}
      */
-    public function preview(Order $order, array $lines, int $tenantId): array;
+    public function preview(Order $order, array $lines, int $tenantId, ?ReturnRefundMethod $method = null): array;
 
     /**
      * @param  list<array{order_item_id:int, quantity:int}>  $lines
      *
      * @throws ReturnIneligibleException
      */
-    public function create(Order $order, array $lines, int $userId, int $tenantId, ?string $reason = null, ?string $notes = null): ReturnRequest;
+    public function create(Order $order, array $lines, int $userId, int $tenantId, ?string $reason = null, ?string $notes = null, ?ReturnRefundMethod $preference = null): ReturnRequest;
 
     /**
      * The one place ReturnRequest.status is ever written: takes a row lock,

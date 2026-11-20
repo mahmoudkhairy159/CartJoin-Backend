@@ -111,6 +111,7 @@ final readonly class SettlementFinanceExceptionService implements SettlementFina
                     $case->tenant_id, $case->vendor_id, $case->currency_id, $case->source_id),
                 SettlementExceptionReason::UNPROVEN_COD_CUSTODY, SettlementExceptionReason::UNPROVEN_COD_REFUND_PAYER,
                 SettlementExceptionReason::OVERLAPPING_CHARGEBACK_REFUND => $this->paymentEvidenceClears($case),
+                SettlementExceptionReason::COD_REFUND_ALLOCATION_MISMATCH => $this->paymentEvidence->wasPosted((int) $case->tenant_id, (int) $case->source_id),
                 default => $this->refundLineIsProven($case),
             };
         } catch (RefundSettlementEvidenceException|SettlementPaymentEvidenceHold) {

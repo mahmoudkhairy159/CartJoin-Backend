@@ -27,6 +27,7 @@ class ReturnRequestResource extends JsonResource
             'status' => $this->status?->value,
             'status_label' => $this->status?->label(),
             'reason' => $this->reason,
+            'requested_refund_method' => $this->requested_refund_method?->value,
             'refund_method' => $this->refund_method?->value,
             'refund_method_label' => $this->refund_method?->label(),
             'refund_progress' => $this->refund_progress ? strtolower($this->refund_progress->name) : null,

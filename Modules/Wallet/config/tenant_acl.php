@@ -11,6 +11,7 @@ return [
         'name' => 'wallet::app.acl.groups.wallet-accounts',
         'sort' => 230,
         'permissions' => [
+            ['key' => 'wallet.cashback.manage', 'name' => 'wallet::app.cashback-policy'],
             ['key' => 'wallet.accounts.show', 'name' => 'wallet::app.acl.wallet-accounts.show'],
             ['key' => 'wallet.ledger.show', 'name' => 'wallet::app.acl.wallet-accounts.ledger-show'],
         ],

@@ -20,6 +20,7 @@ class StoreReturnRequest extends BaseFormRequest
     public function rules(): array
     {
         return [
+            'refund_method' => ['nullable', 'integer', 'in:1,2'],
             'lines' => ['required', 'array', 'min:1'],
             'lines.*.order_item_id' => ['required', 'integer', 'distinct:strict'],
             'lines.*.quantity' => ['required', 'integer', 'min:1'],

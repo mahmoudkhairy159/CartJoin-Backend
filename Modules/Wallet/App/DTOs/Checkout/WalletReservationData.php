@@ -22,7 +22,7 @@ final readonly class WalletReservationData
         public ?int $cartId = null,
         public ?string $paymentAttemptKey = null,
         public ?string $correlationId = null,
-        public bool $shippingSelected = false,
+        public ?int $shippingMethodId = null,
         public ?string $quoteRevision = null,
     ) {}
 }

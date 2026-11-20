@@ -29,6 +29,13 @@ class TenantSettingRepository extends CustomBaseRepository
         return [];
     }
 
+    public function walletSpendLimitPercent(int $tenantId, bool $lock): int
+    {
+        return (int) ($this->model->newQuery()->where('tenant_id', $tenantId)
+            ->when($lock, fn ($query) => $query->sharedLock())
+            ->value('wallet_spend_limit_percent') ?? 100);
+    }
+
     public function findByTenantId(int $tenantId): ?TenantSetting
     {
         return $this->model->newQuery()->where('tenant_id', $tenantId)->first();

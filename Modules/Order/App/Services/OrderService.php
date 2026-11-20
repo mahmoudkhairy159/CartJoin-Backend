@@ -4,6 +4,11 @@ declare(strict_types=1);
 
 namespace Modules\Order\App\Services;
 
+use Modules\Order\App\Jobs\RetryOrderSettlements;
+use Modules\Order\App\Contracts\PaidOrderItemBasisInterface;
+use Modules\Wallet\App\Contracts\WalletCaptureRecoveryInterface;
+use Modules\Wallet\App\Exceptions\WalletException;
+use Modules\Wallet\App\Exceptions\WalletStateConflictException;
 use App\Contracts\Tenancy\TenantContextInterface;
 use Illuminate\Contracts\Container\BindingResolutionException;
 use Illuminate\Contracts\Container\Container;
@@ -506,11 +511,16 @@ class OrderService extends BaseService implements OrderServiceInterface
      * Wires tender capture, coupon redemption confirmation, inventory
      * reservation confirmation, and the status transition.
      */
-    public function confirmOrder(Order $order): Order
+    public function confirmOrder(Order $order, bool $fromRecovery = false): Order
     {
-        $result = DB::transaction(function () use ($order): Order|\Throwable {
+        $result = DB::transaction(function () use ($order, $fromRecovery): Order|\Throwable {
             $order = $this->lockOrder($order);
             if ($order->settlement_completed_at || $order->status === OrderStatus::REFUNDED) {
+                return $order;
+            }
+
+            if (($fromRecovery && bccomp((string) $order->wallet_total, '0', 2) > 0 && $order->payment_status !== PaymentStatus::PAID)
+                || $order->wallet_settlement_blocked_at !== null || $order->wallet_settlement_retry_at?->isFuture()) {
                 return $order;
             }
 
@@ -525,6 +535,25 @@ class OrderService extends BaseService implements OrderServiceInterface
                     NotifyOrderSettlementReview::dispatch((int) $order->tenant_id, (int) $order->id)->onQueue('critical')->afterCommit();
                 }
 
+                if ($error instanceof WalletException) {
+                    $code = $error->getErrorCode();
+                    $attempts = (int) $order->wallet_settlement_attempts + 1;
+                    $terminal = $attempts >= 5 || in_array($code, [
+                        'wallet-not-found', 'wallet-hold-expired', 'wallet-hold-terminal', 'wallet-tender-mismatch',
+                        'wallet-currency-mismatch', 'wallet-idempotency-conflict', 'wallet-held-projection-mismatch', 'wallet-refund-in-progress',
+                    ], true);
+                    $order->forceFill([
+                        'wallet_settlement_error' => $code,
+                        'wallet_settlement_attempts' => $attempts,
+                        'wallet_settlement_retry_at' => $terminal ? null : now()->addMinutes(5 * (2 ** ($attempts - 1))),
+                        'wallet_settlement_blocked_at' => $terminal ? now() : null,
+                    ])->save();
+                    $this->container->make(WalletCaptureRecoveryInterface::class)->recordFailedCapture(
+                        (int) $order->tenant_id, (int) $order->id, $order->user_id === null ? null : (int) $order->user_id,
+                        (int) $order->currency_id, $code,
+                    );
+                }
+
                 return $error;
             }
         });
@@ -536,6 +565,22 @@ class OrderService extends BaseService implements OrderServiceInterface
         return $result;
     }
 
+    public function retryWalletSettlement(int $tenantId, int $orderId, int $expectedAttempts, string $reason, TenantAdmin $actor): Order
+    {
+        return DB::transaction(function () use ($tenantId, $orderId, $expectedAttempts, $reason, $actor): Order {
+            $order = $this->orderRepository->lockedForMutation($tenantId, $orderId);
+            abort_unless($order->payment_status === PaymentStatus::PAID && $order->wallet_settlement_blocked_at !== null
+                && $order->settlement_review_at !== null && $order->settlement_completed_at === null
+                && ! in_array($order->status, [OrderStatus::CANCELLED, OrderStatus::REFUNDED], true)
+                && $order->wallet_settlement_attempts === $expectedAttempts, 409, __('order::app.settlement-review'));
+            $order->forceFill(['wallet_settlement_blocked_at' => null, 'wallet_settlement_retry_at' => now()])->save();
+            $this->addNote($order, __('order::app.wallet-settlement-retry-note', ['reason' => $reason]), true, $actor);
+            RetryOrderSettlements::dispatch($tenantId, $orderId)->onQueue('critical')->afterCommit();
+
+            return $order;
+        }, 3);
+    }
+
     private function settleLockedOrder(Order $order): Order
     {
         if ($order->status === OrderStatus::CANCELLED) {
@@ -543,6 +588,14 @@ class OrderService extends BaseService implements OrderServiceInterface
         }
         if (in_array($order->payment_status, [PaymentStatus::REFUNDED, PaymentStatus::PARTIAL_REFUND], true)) {
             throw new \DomainException('Captured payment with subsequent refund activity requires reconciliation.');
+        }
+        if (bccomp((string) $order->wallet_total, '0', 2) > 0
+            && $this->container->make(RefundServiceInterface::class)->blocksWalletSettlement((int) $order->tenant_id, (int) $order->id)) {
+            throw WalletStateConflictException::forCode('wallet-refund-in-progress', 'wallet::app.wallet-recovery-required');
+        }
+        if ($order->internal_tenders_committed_at !== null) {
+            // A COD dispatch may already have spent the wallet; verify that receipt before settling.
+            $this->captureWalletTender($order);
         }
         $this->confirmInventory($order);
         $this->commitInternalTenders($order);
@@ -552,6 +605,9 @@ class OrderService extends BaseService implements OrderServiceInterface
         $this->confirmCouponRedemptions($order);
         $order->forceFill([
             'settlement_completed_at' => now(),
+            'wallet_settlement_blocked_at' => null,
+            'wallet_settlement_error' => null,
+            'wallet_settlement_retry_at' => null,
             'settlement_review_at' => null,
             'payment_status' => in_array($order->payment_status, [PaymentStatus::REFUNDED, PaymentStatus::PARTIAL_REFUND], true)
                 ? $order->payment_status : PaymentStatus::PAID,
@@ -871,8 +927,13 @@ class OrderService extends BaseService implements OrderServiceInterface
         }
 
         $order->loadMissing('items');
-        $basis = $this->container->make(\Modules\Order\App\Contracts\PaidOrderItemBasisInterface::class)
-            ->forOrder((int) $order->tenant_id, (int) $order->id);
+        try {
+            $basis = $this->container->make(PaidOrderItemBasisInterface::class)
+                ->forOrder((int) $order->tenant_id, (int) $order->id);
+        } catch (\DomainException $exception) {
+            report($exception);
+            throw WalletStateConflictException::forCode('wallet-tender-mismatch', 'wallet::app.wallet-tender-mismatch');
+        }
         $purchased = $order->items->keyBy('id');
         $items = [];
         foreach ($basis->items as $line) {
@@ -889,16 +950,25 @@ class OrderService extends BaseService implements OrderServiceInterface
             $items[] = ['component' => 'shipping', 'line_amount' => $basis->paidShipping];
         }
 
-        $captured = $this->container->make(WalletCheckoutInterface::class)->capture(new WalletCaptureData(
-            tenantId: (int) $order->tenant_id,
-            orderId: (int) $order->id,
-            currencyId: (int) $order->currency_id,
-            idempotencyKey: 'order-confirmed:'.(int) $order->id,
-            items: $items,
-            correlationId: 'order:'.(int) $order->id,
-        ));
+        try {
+            $captured = $this->container->make(WalletCheckoutInterface::class)->capture(new WalletCaptureData(
+                tenantId: (int) $order->tenant_id,
+                orderId: (int) $order->id,
+                currencyId: (int) $order->currency_id,
+                idempotencyKey: 'order-confirmed:'.(int) $order->id,
+                items: $items,
+                fromPurchasedOrder: true,
+                requireExistingCapture: $order->internal_tenders_committed_at !== null,
+                correlationId: 'order:'.(int) $order->id,
+            ));
+        } catch (WalletException $exception) {
+            throw $exception;
+        } catch (\Throwable $exception) {
+            report($exception);
+            throw WalletStateConflictException::forCode('wallet-capture-unavailable', 'wallet::app.wallet-recovery-required');
+        }
         if (bccomp($captured->capturedAmount, (string) $order->wallet_total, 2) !== 0) {
-            throw new \DomainException('Wallet commitment does not match the purchased tender.');
+            throw WalletStateConflictException::forCode('wallet-tender-mismatch', 'wallet::app.wallet-tender-mismatch');
         }
 
     }

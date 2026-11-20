@@ -7,7 +7,7 @@ namespace Modules\Wallet\App\DTOs\Checkout;
 /**
  * Reservation/replace result (T037).
  */
-final readonly class WalletReservationResult
+final readonly class WalletReservationResult implements \JsonSerializable
 {
     public function __construct(
         public string $holdPublicId,
@@ -18,6 +18,11 @@ final readonly class WalletReservationResult
         public string $availableBalance,
         public string $expiresAt,
     ) {}
+
+    public function jsonSerialize(): array
+    {
+        return [...get_object_vars($this), ...$this->toArray()];
+    }
 
     public function toArray(): array
     {

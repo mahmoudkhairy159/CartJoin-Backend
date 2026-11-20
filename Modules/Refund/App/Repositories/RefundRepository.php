@@ -327,6 +327,12 @@ class RefundRepository extends CustomBaseRepository
      * can still release. bcmath-accumulated; returns '0.00' when nothing
      * reserves.
      */
+    public function hasHeadroomReservingForOrder(int $tenantId, int $orderId): bool
+    {
+        return Refund::where('tenant_id', $tenantId)->where('order_id', $orderId)
+            ->whereIn('status', RefundStatus::headroomReservingValues())->lockForUpdate()->first(['id']) !== null;
+    }
+
     public function reservedForOrder(int $orderId): string
     {
         $amounts = Refund::where('order_id', $orderId)

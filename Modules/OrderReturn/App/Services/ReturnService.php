@@ -181,7 +181,7 @@ class ReturnService implements ReturnServiceInterface
     // Preview (REQ-053-007)
     // ------------------------------------------------------------------
 
-    public function preview(Order $order, array $lines, int $tenantId): array
+    public function preview(Order $order, array $lines, int $tenantId, ?ReturnRefundMethod $method = null): array
     {
         $eligibility = $this->checkEligibility($order, $lines, $tenantId);
 
@@ -189,10 +189,11 @@ class ReturnService implements ReturnServiceInterface
             // No money section for an ineligible request: showing a refund
             // figure next to a rejection invites the customer to argue with
             // a number they were never going to receive.
-            return ['eligibility' => $eligibility, 'refund' => null];
+            return ['eligibility' => $eligibility, 'refund' => null, 'available_refund_methods' => []];
         }
 
-        $refundLines = $this->refundLinePayload($lines, $eligibility);
+        $available = $this->availableRefundMethods($order, $method);
+        $refundLines = $this->refundLinePayload($lines === [] ? $eligibility['lines'] : $lines, $eligibility);
 
         // The amount is Refund's own computation of these lines' remaining
         // refundable balance — the same routine initiate() uses internally,
@@ -201,7 +202,8 @@ class ReturnService implements ReturnServiceInterface
 
         return [
             'eligibility' => $eligibility,
-            'refund' => $this->refunds->preview($order, $refundLines, $balances['total_balance']),
+            'available_refund_methods' => $available,
+            'refund' => $this->refunds->preview($order, $refundLines, $balances['total_balance'], ($method ?? ReturnRefundMethod::ORIGINAL_PAYMENT)->refundMethodKey()),
         ];
     }
 
@@ -209,9 +211,23 @@ class ReturnService implements ReturnServiceInterface
     // Creation (REQ-053-002)
     // ------------------------------------------------------------------
 
-    public function create(Order $order, array $lines, int $userId, int $tenantId, ?string $reason = null, ?string $notes = null): ReturnRequest
+    private function availableRefundMethods(Order $order, ?ReturnRefundMethod $requested): array
     {
-        return DB::transaction(function () use ($order, $lines, $userId, $tenantId, $reason, $notes): ReturnRequest {
+        $available = [ReturnRefundMethod::ORIGINAL_PAYMENT->value];
+        if (! $order->is_guest_checkout && app(\Modules\Wallet\App\Contracts\WalletRefundInterface::class)
+            ->canCreditCustomer((int) $order->tenant_id, (int) $order->user_id, (int) $order->currency_id)) {
+            $available[] = ReturnRefundMethod::STORE_CREDIT->value;
+        }
+        if ($requested !== null && ! in_array($requested->value, $available, true)) {
+            throw new ReturnIneligibleException(__('orderreturn::app.returns.feature-unavailable'));
+        }
+
+        return $available;
+    }
+
+    public function create(Order $order, array $lines, int $userId, int $tenantId, ?string $reason = null, ?string $notes = null, ?ReturnRefundMethod $preference = null): ReturnRequest
+    {
+        return DB::transaction(function () use ($order, $lines, $userId, $tenantId, $reason, $notes, $preference): ReturnRequest {
             $order = app(OrderRepository::class)->lockedForMutation($tenantId, (int) $order->id);
             if ((int) $order->user_id !== $userId) {
                 throw new ModelNotFoundException;
@@ -229,7 +245,9 @@ class ReturnService implements ReturnServiceInterface
                 $lines = $this->refundLinePayload($eligibility['lines'], $eligibility);
             }
 
+            $this->availableRefundMethods($order, $preference);
             $return = $this->returnRequestRepository->create([
+                'requested_refund_method' => $preference,
                 'tenant_id' => $tenantId,
                 'order_id' => (int) $order->id,
                 'user_id' => $userId,
@@ -568,6 +586,9 @@ class ReturnService implements ReturnServiceInterface
 
         $accepted = DB::transaction(function () use ($return, $method, $actor): ReturnRequest {
             $locked = $this->lockReturn($return);
+            if ($locked->requested_refund_method !== null && $locked->requested_refund_method !== $method) {
+                throw new ReturnIneligibleException(__('orderreturn::app.errors.refund-method-locked'));
+            }
             if ($locked->refund_progress !== null) {
                 if ($locked->refund_method !== $method) {
                     throw new ReturnIneligibleException(__('orderreturn::app.errors.refund-method-locked'));
@@ -584,6 +605,7 @@ class ReturnService implements ReturnServiceInterface
                 return $locked;
             }
 
+            $this->availableRefundMethods($locked->order, $method);
             $this->assertTransition($locked, ReturnStatus::REFUNDED);
             if (! $locked->items()->where('quantity_received', '>', 0)->exists()) {
                 throw new ReturnIneligibleException(__('orderreturn::app.errors.nothing-to-refund'));

@@ -258,3 +258,13 @@ Record:
 - Automated coverage remains incomplete despite historical checked task markers;
   T160 records the missing suites. T161 records the unresolved SettlementPayout
   adapter. The feature is not release-ready until T160â€“T163 are complete.
+
+
+## Wallet checkout hardening rollout
+
+Pause checkout writes and drain existing wallet, payment settlement and refund workers before applying the wallet checkout migrations. The database enforces held funds within posted funds. The previous capture implementation updated these two values in the opposite order from the new writer.
+
+1. Check active, unattached holds grouped by tenant and cart for duplicate generations. Check held balances against posted balances and captured amounts against wallet tender amounts. Migration `2026_11_20_190000` stops on violations so finance can review the existing records.
+2. Apply the module migrations through the normal ordered deployment. `190000` adds command receipts and the monetary guards. `190100` adds the tenant spending limit with a 100 percent default. `190200` adds the order settlement request and blocking reason. `190300` adds the retry count and next attempt time.
+3. Deploy the backend and restart workers before re-enabling wallet writes. Existing holds can be captured using their original terms. Refresh any cart previews made before deployment. New commands retain their replay receipt after checkout consumes the cart.
+4. Deploy clients that send the displayed hold ID. Monitor blocked captures, retained handoff cases, and the oldest paid order awaiting settlement. If rolling back the writer, pause wallet writes and remove the new held/posted guard before restarting older workers. Preserve command receipts and review evidence.

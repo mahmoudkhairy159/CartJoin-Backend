@@ -6,16 +6,13 @@ namespace Modules\Wallet\App\Services;
 
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
-use Modules\Wallet\App\Enums\OrderWalletPaymentStatus;
-use Modules\Wallet\App\Enums\WalletHoldStatus;
-use Modules\Wallet\App\Enums\WalletLedgerEntryType;
 use Modules\Wallet\App\Enums\WalletReconciliationCaseType;
 use Modules\Wallet\App\Enums\WalletReconciliationSeverity;
 use Modules\Wallet\App\Enums\WalletReconciliationStatus;
+use Modules\Wallet\App\Exceptions\WalletNotFoundException;
 use Modules\Wallet\App\Models\WalletReconciliationCase;
 use Modules\Wallet\App\Repositories\WalletAccountRepository;
-use Modules\Wallet\App\Repositories\WalletHoldRepository;
-use Modules\Wallet\App\Repositories\WalletLedgerEntryRepository;
+use Modules\Wallet\App\Repositories\WalletEvidenceRepository;
 use Modules\Wallet\App\Repositories\WalletReconciliationCaseRepository;
 use Modules\Wallet\App\Support\Money;
 
@@ -30,8 +27,7 @@ final class WalletReconciliationService
     public function __construct(
         private readonly WalletReconciliationCaseRepository $cases,
         private readonly WalletAccountRepository $accounts,
-        private readonly WalletLedgerEntryRepository $ledger,
-        private readonly \Modules\Wallet\App\Repositories\WalletEvidenceRepository $evidence,
+        private readonly WalletEvidenceRepository $evidence,
     ) {}
 
     /**
@@ -67,7 +63,7 @@ final class WalletReconciliationService
         return DB::transaction(function () use ($tenantId, $accountId): array {
             $account = $this->accounts->lockById($tenantId, $accountId);
             if ($account === null) {
-                throw new \Modules\Wallet\App\Exceptions\WalletNotFoundException;
+                throw new WalletNotFoundException;
             }
             $active = [];
             foreach ($this->evidence->discrepancies($account) as [$type, $suffix, $expected, $actual, $facts]) {
@@ -76,8 +72,40 @@ final class WalletReconciliationService
                     $type === WalletReconciliationCaseType::RETAINED_HOLD ? WalletReconciliationSeverity::MEDIUM : WalletReconciliationSeverity::HIGH);
                 $active[] = $case->deduplication_key;
             }
+
             return $active;
         }, 3);
+    }
+
+    public function recordMissingOwner(int $tenant, string $table, int $id): string
+    {
+        return $this->upsertCase($tenant, null, WalletReconciliationCaseType::TENANT_CURRENCY_MISMATCH, null, null,
+            ['source_table' => $table, 'source_id' => $id, 'reason' => 'missing_scoped_owner'], 'source:'.$table.':'.$id,
+            WalletReconciliationSeverity::CRITICAL)->deduplication_key;
+    }
+
+    /** Includes source transactions whose buyer has no account to visit during the account scan. */
+    public function checkUnownedSources(int $tenant, int $cursor, int $limit): array
+    {
+        $orders = DB::table('orders')->where('orders.tenant_id', $tenant)
+            ->where(function ($q) use ($tenant) {
+                $q->where('orders.wallet_total', '>', 0)->orWhereExists(function ($r) use ($tenant) {
+                    $r->selectRaw('1')->from('refunds')->whereColumn('refunds.order_id', 'orders.id')
+                        ->where('refunds.tenant_id', $tenant)->where('refunds.status', 3)
+                        ->where(fn ($f) => $f->where('refunds.destination', 2)->orWhere('refunds.funding_rail', 2));
+                });
+            })->whereNotExists(function ($q) use ($tenant) {
+                $q->selectRaw('1')->from('wallet_accounts')->where('tenant_id', $tenant)
+                    ->whereColumn('user_id', 'orders.user_id')->whereColumn('currency_id', 'orders.currency_id');
+            });
+        $found = [];
+        foreach ($orders->where('orders.id', '>', $cursor)->where('orders.id', '<=', $limit)->select('orders.id')->orderBy('orders.id')->limit(50)->get() as $order) {
+            $case = $this->upsertCase($tenant, null, WalletReconciliationCaseType::SOURCE_MISMATCH, null, null,
+                ['order_id' => $order->id, 'reason' => 'missing_wallet_account'], 'order:'.$order->id, WalletReconciliationSeverity::HIGH);
+            $found[(int) $order->id] = $case->deduplication_key;
+        }
+
+        return $found;
     }
 
     /**
@@ -85,6 +113,14 @@ final class WalletReconciliationService
      */
     public function openRecoveryCase(int $tenantId, int $accountId, string $deduplicationKey, array $evidence): string
     {
+        if (($evidence['error_code'] ?? null) === 'wallet-retained-after-handoff') {
+            $hold = DB::table('wallet_holds')->where('tenant_id', $tenantId)->where('wallet_account_id', $accountId)
+                ->where('public_id', $evidence['hold_public_id'])->firstOrFail();
+
+            return (string) $this->upsertCase($tenantId, $accountId, WalletReconciliationCaseType::RETAINED_HOLD, '0.00',
+                (string) $hold->amount, ['hold_id' => $hold->id, 'order_id' => $hold->order_id, 'physical_handoff' => true],
+                'hold:'.$hold->id, WalletReconciliationSeverity::MEDIUM)->public_id;
+        }
         $case = $this->upsertCase(
             tenantId: $tenantId,
             accountId: $accountId,
@@ -105,7 +141,7 @@ final class WalletReconciliationService
      */
     private function upsertCase(
         int $tenantId,
-        int $accountId,
+        ?int $accountId,
         WalletReconciliationCaseType $type,
         ?string $expected,
         ?string $actual,
@@ -115,7 +151,23 @@ final class WalletReconciliationService
     ): WalletReconciliationCase {
         $deduplicationKey = "wallet:{$type->value}:{$tenantId}:{$accountId}".($deduplicationSuffix !== '' ? ":{$deduplicationSuffix}" : '');
 
-        return DB::transaction(function () use ($tenantId, $accountId, $type, $severity, $deduplicationKey, $expected, $actual, $evidence): WalletReconciliationCase {
+        $difference = $expected !== null && $actual !== null ? bcsub($expected, $actual, 2) : null;
+        $amounts = ['expected' => $expected, 'actual' => $actual, 'difference' => $difference];
+        foreach ($amounts as $name => $number) {
+            if ($number !== null && ! Money::isValidAmount(ltrim($number, '-'))) {
+                $evidence[$name.'_outside_decimal_range'] = $number;
+                $amounts[$name] = null;
+            }
+        }
+        ['expected' => $expected, 'actual' => $actual, 'difference' => $difference] = $amounts;
+
+        return DB::transaction(function () use ($difference, $tenantId, $accountId, $type, $severity, $deduplicationKey, $expected, $actual, $evidence): WalletReconciliationCase {
+            // Serialize the first detection as well as updates to an existing case.
+            if ($accountId === null) {
+                DB::table('tenants')->where('id', $tenantId)->lockForUpdate()->firstOrFail();
+            } else {
+                $this->accounts->lockById($tenantId, $accountId) ?? throw new WalletNotFoundException;
+            }
             $existing = $this->cases->findByDeduplicationKey($tenantId, $deduplicationKey, lock: true);
             $hash = hash('sha256', json_encode([$expected, $actual, $evidence], JSON_THROW_ON_ERROR));
             if ($existing !== null) {
@@ -125,12 +177,13 @@ final class WalletReconciliationService
                             ? WalletReconciliationStatus::INVESTIGATING : WalletReconciliationStatus::OPEN,
                         'revision' => $existing->revision + 1,
                         'expected_amount' => $expected, 'actual_amount' => $actual,
-                        'difference_amount' => $expected !== null && $actual !== null ? bcsub($expected, $actual, 2) : null,
+                        'difference_amount' => $difference,
                         'evidence' => $evidence, 'evidence_hash' => $hash, 'resolved_at' => null,
                     ]);
                     $this->recordEvent($existing, 'detected', $evidence);
                 }
                 $existing->update(['last_detected_at' => now()]);
+
                 return $existing;
             }
 
@@ -144,13 +197,14 @@ final class WalletReconciliationService
                 'deduplication_key' => $deduplicationKey,
                 'expected_amount' => $expected,
                 'actual_amount' => $actual,
-                'difference_amount' => ($expected !== null && $actual !== null) ? bcsub($expected, $actual, 2) : null,
+                'difference_amount' => $difference,
                 'evidence' => $evidence,
                 'evidence_hash' => $hash,
                 'detected_at' => now(),
                 'last_detected_at' => now(),
             ]);
             $this->recordEvent($case, 'detected', $evidence);
+
             return $case;
         }, 3);
     }

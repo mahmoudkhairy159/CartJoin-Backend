@@ -50,7 +50,11 @@ class WalletExport extends Model
         'expires_at',
     ];
 
+    protected $hidden = ['lease_token', 'storage_disk', 'file_path'];
+
     protected $casts = [
+        'truncated' => 'boolean',
+        'cutoff_at' => 'datetime',
         'filter_snapshot' => 'array',
         'status' => WalletExportStatus::class,
         'row_count' => 'integer',

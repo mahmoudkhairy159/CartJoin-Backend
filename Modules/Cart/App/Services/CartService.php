@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Cart\App\Services;
 
+use Illuminate\Validation\ValidationException;
 use Modules\PriceList\App\Contracts\ContractCatalogInterface;
 use App\Contracts\Tenancy\TenantContextInterface;
 use Illuminate\Contracts\Container\BindingResolutionException;
@@ -244,19 +245,39 @@ class CartService extends BaseService implements CartContextInterface, CartServi
         });
     }
 
-    public function activePayableContext(int $tenantId, int $userId): array
+    public function lockActiveCartId(int $tenantId, int $userId): ?int
+    {
+        $cart = Cart::active()->where('tenant_id', $tenantId)->where('user_id', $userId)->lockForUpdate()->first(['id']);
+
+        return $cart === null ? null : (int) $cart->id;
+    }
+
+    public function activePayableContext(int $tenantId, int $userId, array $selection = []): array
     {
         $cart = Cart::active()
             ->where('tenant_id', $tenantId)
             ->where('user_id', $userId)
+            ->when(DB::transactionLevel() > 0, fn ($query) => $query->lockForUpdate())
             ->first();
 
         if ($cart === null) {
             abort(404);
         }
 
-        $cart = $this->recalculate($cart);
-        $remainder = (string) $cart->grand_total;
+        $prices = $this->quotes->priceLines($cart);
+        $quote = $this->quotes->quote($cart, $prices);
+        if (isset($selection['shipping_method_id'])) {
+            $cart->setAttribute('subtotal', $quote->shippingBasis());
+            $methods = $this->resolveShipping()->estimate($cart, $selection['shipping_address']);
+            $method = collect($methods)->firstWhere('id', (int) $selection['shipping_method_id']);
+            if ($method === null) {
+                throw ValidationException::withMessages([
+                    'shipping_method_id' => [__('invoice::app.checkout.shipping-reselect')],
+                ]);
+            }
+            $quote = $this->quotes->quote($cart, $prices, (string) $method['cost']);
+        }
+        $remainder = (string) $quote->totals['grand_total'];
 
         try {
             $loyalty = $this->container->make(LoyaltyCheckoutInterface::class)
@@ -284,6 +305,7 @@ class CartService extends BaseService implements CartContextInterface, CartServi
         return [
             'cart_id' => (int) $cart->id,
             'currency_id' => (int) $cart->currency_id,
+            'quote_revision' => $quote->revision,
             'payable_remainder' => bcadd($remainder, '0', 2),
         ];
     }

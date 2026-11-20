@@ -62,6 +62,20 @@ final class WalletRefundServiceTest extends TestCase
         $this->assertSame('40.00', (string) app(WalletAccountRepository::class)->lockById(1, $accountId)->balance);
     }
 
+    public function test_replaying_mixed_wallet_destination_keeps_both_original_components(): void
+    {
+        [$accountId, $payment] = $this->capturedWalletOrder('15.00');
+        $service = app(WalletRefundInterface::class);
+        $data = $this->refundData(RefundDestination::WALLET);
+        $first = $service->applySuccessfulRefund($data);
+        $second = $service->applySuccessfulRefund($data);
+        $this->assertSame('15.00', $first->restoredWalletTenderAmount);
+        $this->assertSame('25.00', $first->newRefundDestinationCreditAmount);
+        $this->assertSame('0.00', $second->newRefundDestinationCreditAmount);
+        $this->assertSame('15.00', $payment->fresh()->restored_amount);
+        $this->assertSame('40.00', app(WalletAccountRepository::class)->lockById(1, $accountId)->balance);
+    }
+
     public function test_wallet_destination_credit_is_posted_once(): void
     {
         $accountId = app(WalletAccountServiceInterface::class)->resolveOrCreate(1, 1, 1);
@@ -142,7 +156,7 @@ final class WalletRefundServiceTest extends TestCase
             refundId: 700,
             currencyId: 1,
             destination: $destination,
-            successfulTotal: '25.00',
+            successfulTotal: $items === [] ? '25.00' : '40.00',
             items: $items ?? [[
                 'refund_item_id' => 1,
                 'order_item_id' => 901,

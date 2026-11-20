@@ -37,6 +37,13 @@ final class WalletHoldRepository extends TenantScopedRepository
         return $result;
     }
 
+    public function findCustomerReservation(int $tenantId, int $userId, string $key): ?WalletHold
+    {
+        return $this->queryForTenant($tenantId)->where('idempotency_key', $key)
+            ->whereHas('walletAccount', fn ($query) => $query->where('tenant_id', $tenantId)->where('user_id', $userId))
+            ->first();
+    }
+
     public function findBySourceEventKey(int $tenantId, string $key, bool $lock = false): ?WalletHold
     {
         /** @var WalletHold|null $result */
@@ -62,6 +69,12 @@ final class WalletHoldRepository extends TenantScopedRepository
             ->first();
 
         return $result;
+    }
+
+    public function latestCartGeneration(int $tenantId, int $cartId, bool $lock = false): ?WalletHold
+    {
+        return $this->queryForTenant($tenantId)->where('cart_id', $cartId)->whereNull('order_id')
+            ->orderByDesc('id')->when($lock, fn ($query) => $query->lockForUpdate())->first(['public_id', 'status']);
     }
 
     public function findForOrder(int $tenantId, int $orderId): ?WalletHold

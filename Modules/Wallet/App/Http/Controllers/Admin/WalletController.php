@@ -13,6 +13,7 @@ use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Validator;
 use Modules\Wallet\App\Contracts\WalletReportingServiceInterface;
 use Modules\Wallet\App\DTOs\Lifecycle\WalletAccountStatusCommand;
+use Modules\Wallet\App\Exceptions\WalletNotFoundException;
 use Modules\Wallet\App\Http\Requests\Admin\Account\WalletAccountStatusRequest;
 use Modules\Wallet\App\Queries\WalletAccountStatusBreakdownQuery;
 use Modules\Wallet\App\Queries\WalletCaseBreakdownQuery;
@@ -107,17 +108,53 @@ final class WalletController extends Controller
         $ttl = (int) config('wallet.insights_cache_ttl_seconds', 300);
         $cacheKey = implode('|', ['wallet:insights', $tenantId ?? 0, $currencyId ?? 0, $days, $limit]);
 
-        $payload = Cache::remember($cacheKey, $ttl, fn (): array => [
-            'by_currency' => app(WalletLiabilityByCurrencyQuery::class)->execute($tenantId, $currencyId),
-            'by_status' => app(WalletAccountStatusBreakdownQuery::class)->execute($tenantId, $currencyId),
-            'ledger_volume' => app(WalletLedgerVolumeQuery::class)->execute($tenantId, $currencyId, $days),
-            'hold_pressure' => app(WalletHoldPressureQuery::class)->execute($tenantId, $currencyId),
-            'top_balances' => app(WalletTopBalancesQuery::class)->execute($tenantId, $currencyId, $limit),
-            'cases' => app(WalletCaseBreakdownQuery::class)->execute($tenantId, $currencyId),
-            'as_of' => now()->toIso8601String(),
-        ]);
+        $payload = Cache::remember($cacheKey, $ttl, function () use ($tenantId, $currencyId, $days, $limit): array {
+            $currencies = app(WalletLiabilityByCurrencyQuery::class)->execute($tenantId, $currencyId);
+            $mixed = count($currencies) > 1;
+            $statuses = app(WalletAccountStatusBreakdownQuery::class)->execute($tenantId, $currencyId);
+            $volume = app(WalletLedgerVolumeQuery::class)->execute($tenantId, $currencyId, $days);
+            $holds = app(WalletHoldPressureQuery::class)->execute($tenantId, $currencyId);
+            if ($mixed) {
+                foreach ($statuses as &$row) {
+                    $row['posted_liability'] = $row['held_amount'] = null;
+                }
+                unset($row);
+                foreach ($volume['buckets'] as &$row) {
+                    $row['credit_amount'] = $row['debit_amount'] = null;
+                }
+                unset($row);
+                $volume['totals']['credit_amount'] = $volume['totals']['debit_amount'] = $volume['totals']['net_amount'] = null;
+                foreach (['active_amount', 'expiring_24h_amount', 'overdue_amount', 'pending_adjustment_amount'] as $field) {
+                    $holds[$field] = null;
+                }
+            }
+
+            return [
+                'by_currency' => $currencies,
+                'by_status' => $statuses,
+                'ledger_volume' => $volume,
+                'hold_pressure' => $holds,
+                'top_balances' => $mixed ? [] : app(WalletTopBalancesQuery::class)->execute($tenantId, $currencyId, $limit),
+                'cases' => app(WalletCaseBreakdownQuery::class)->execute($tenantId, $currencyId),
+                'as_of' => now()->toIso8601String(),
+            ];
+        });
 
         return $this->successResponse($payload, __('wallet::app.overview-insights-retrieved'));
+    }
+
+    public function listRuns(Request $request): JsonResponse
+    {
+        $filters = $this->withTenantScope($request, []);
+
+        return $this->successResponse($this->reportingService->listRuns($filters['tenant_id'] ?? null), __('wallet::app.runs-retrieved'));
+    }
+
+    public function showRun(Request $request, string $run): JsonResponse
+    {
+        $filters = $this->withTenantScope($request, []);
+
+        return $this->successResponse($this->reportingService->showRun($filters['tenant_id'] ?? null, $run, $request->integer('findings_page', 1)), __('wallet::app.runs-retrieved'));
     }
 
     public function cases(Request $request): JsonResponse
@@ -140,11 +177,15 @@ final class WalletController extends Controller
     public function freeze(WalletAccountStatusRequest $request, string $account): JsonResponse
     {
         $data = $request->validated();
+        $tenant = $this->reportingService->platformAccountTenant($account);
+        if (isset($data['tenant_id']) && (int) $data['tenant_id'] !== $tenant) {
+            throw new WalletNotFoundException;
+        }
         $user = $request->user();
 
         return $this->successResponse(
             $this->reportingService->freeze(new WalletAccountStatusCommand(
-                tenantId: (int) $data['tenant_id'],
+                tenantId: $tenant,
                 accountPublicId: $account,
                 reasonCode: $data['reason_code'],
                 note: $data['note'] ?? null,
@@ -159,11 +200,15 @@ final class WalletController extends Controller
     public function unfreeze(WalletAccountStatusRequest $request, string $account): JsonResponse
     {
         $data = $request->validated();
+        $tenant = $this->reportingService->platformAccountTenant($account);
+        if (isset($data['tenant_id']) && (int) $data['tenant_id'] !== $tenant) {
+            throw new WalletNotFoundException;
+        }
         $user = $request->user();
 
         return $this->successResponse(
             $this->reportingService->unfreeze(new WalletAccountStatusCommand(
-                tenantId: (int) $data['tenant_id'],
+                tenantId: $tenant,
                 accountPublicId: $account,
                 reasonCode: $data['reason_code'],
                 note: $data['note'] ?? null,

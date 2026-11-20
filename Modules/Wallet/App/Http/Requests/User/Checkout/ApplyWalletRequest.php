@@ -23,6 +23,13 @@ final class ApplyWalletRequest extends FormRequest
     {
         return [
             'currency_id' => ['required', 'integer', 'min:1'],
+            'shipping_address' => ['required_with:shipping_method_id', 'array'],
+            'shipping_address.country' => ['required_with:shipping_address', 'string', 'size:2'],
+            'shipping_address.city' => ['nullable', 'string', 'max:100'],
+            'shipping_address.state' => ['nullable', 'string', 'max:100'],
+            'shipping_address.postal_code' => ['nullable', 'string', 'max:20'],
+            'shipping_method_id' => ['required_with:shipping_address', 'integer', 'min:1'],
+            'quote_revision' => ['sometimes', 'string', 'size:64'],
             'requested_amount' => ['nullable', 'string'],
             'use_maximum' => ['nullable', 'integer', 'in:0,1'],
             'policy_checksum' => ['required', 'string'],
@@ -35,11 +42,11 @@ final class ApplyWalletRequest extends FormRequest
             $useMax = (int) ($this->input('use_maximum', 0)) === 1;
             $amount = $this->input('requested_amount');
 
-            if (! $useMax && $amount !== null && ! Money::isValidPositiveAmount($amount)) {
+            if ((! $useMax && $amount === null) || ($amount !== null && ! Money::isValidPositiveAmount($amount))) {
                 $validator->errors()->add('requested_amount', __('wallet::app.wallet-invalid-amount'));
             }
 
-            if (! $this->hasHeader('Idempotency-Key')) {
+            if (trim((string) $this->header('Idempotency-Key')) === '' || strlen((string) $this->header('Idempotency-Key')) > 128) {
                 $validator->errors()->add('idempotency_key', __('wallet::app.wallet-idempotency-conflict'));
             }
         });

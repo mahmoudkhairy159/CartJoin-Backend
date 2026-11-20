@@ -7,7 +7,7 @@ namespace Modules\Wallet\App\DTOs\Checkout;
 /**
  * Preview result — side-effect-free (T037).
  */
-final readonly class WalletPreviewResult
+final readonly class WalletPreviewResult implements \JsonSerializable
 {
     public function __construct(
         public bool $eligible,
@@ -22,6 +22,11 @@ final readonly class WalletPreviewResult
         public int $spendLimitPercent = 100,
         public ?string $spendLimitAmount = null,
     ) {}
+
+    public function jsonSerialize(): array
+    {
+        return [...get_object_vars($this), ...$this->toArray()];
+    }
 
     public function toArray(): array
     {

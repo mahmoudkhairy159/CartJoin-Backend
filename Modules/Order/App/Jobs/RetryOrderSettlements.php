@@ -19,18 +19,29 @@ final class RetryOrderSettlements implements ShouldQueue
 {
     use Dispatchable, Queueable, TenantAwareJob;
 
-    public function __construct(public readonly int $tenantId) {}
+    public function __construct(public readonly int $tenantId, public readonly ?int $orderId = null) {}
 
     public function handle(OrderServiceInterface $orders): void
     {
         Order::query()->where('tenant_id', $this->tenantId)
-            ->whereNotNull('settlement_review_at')->whereNull('settlement_completed_at')
+            ->when($this->orderId ?? null, fn ($query, $id) => $query->whereKey($id))
+            ->where(fn ($query) => $query->whereNull('wallet_settlement_retry_at')->orWhere('wallet_settlement_retry_at', '<=', now()))
+            ->whereNull('wallet_settlement_blocked_at')->whereNull('settlement_completed_at')
+            ->where(function ($query): void {
+                $query->whereNotNull('settlement_review_at')->orWhereNotNull('settlement_requested_at')
+                    ->orWhere(function ($legacy): void {
+                        $legacy->where('payment_status', PaymentStatusCode::PAID->value)
+                            ->where('status', OrderStatusCode::PENDING->value)->where('wallet_total', '>', 0);
+                    });
+            })
+            ->where(fn ($query) => $query->where('wallet_total', '<=', 0)->orWhereNull('wallet_total')
+                ->orWhere('payment_status', PaymentStatusCode::PAID->value))
             ->whereNotIn('status', [OrderStatusCode::CANCELLED->value, OrderStatusCode::REFUNDED->value])
             ->whereNotIn('payment_status', [PaymentStatusCode::REFUNDED->value, PaymentStatusCode::PARTIAL_REFUND->value])
             ->chunkById(50, function ($batch) use ($orders): void {
                 foreach ($batch as $order) {
                     try {
-                        $orders->confirmOrder($order);
+                        $orders->confirmOrder($order, fromRecovery: true);
                     } catch (\Throwable $error) {
                         report($error);
                     }

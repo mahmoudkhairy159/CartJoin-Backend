@@ -31,6 +31,11 @@ class TenantSettingService implements TenantSettingServiceInterface
         protected SettingsAuditLogger $auditLogger,
     ) {}
 
+    public function walletSpendLimitPercent(int $tenantId, bool $lock = false): int
+    {
+        return $this->tenantSettingRepository->walletSpendLimitPercent($tenantId, $lock);
+    }
+
     public function findByTenantId(int $tenantId): ?TenantSetting
     {
         $cached = Cache::remember(

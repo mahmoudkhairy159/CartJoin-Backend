@@ -18,7 +18,7 @@ final class WalletAccountStatusRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'tenant_id' => ['required', 'integer', 'min:1'],
+            'tenant_id' => ['sometimes', 'integer', 'min:1'],
             'reason_code' => ['required', 'string', 'max:64'],
             'note' => ['nullable', 'string', 'max:2000'],
         ];

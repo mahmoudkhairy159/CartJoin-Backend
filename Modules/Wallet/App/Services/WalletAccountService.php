@@ -86,7 +86,7 @@ final class WalletAccountService implements WalletAccountServiceInterface
                 $q->whereHas('user', fn ($u) => $u->where('name', 'like', "%{$search}%")
                     ->orWhere('email', 'like', "%{$search}%"));
             })
-            ->with(['user', 'currency'])
+            ->with(['user' => fn ($q) => $q->where('tenant_id', $tenantId), 'currency'])
             ->latest('last_activity_at');
 
         $paginator = $query->paginate($perPage);
@@ -104,7 +104,7 @@ final class WalletAccountService implements WalletAccountServiceInterface
             throw new WalletNotFoundException;
         }
 
-        $account->load(['user', 'currency']);
+        $account->load(['user' => fn ($q) => $q->where('tenant_id', $tenantId), 'currency']);
 
         return ['account' => $this->serializeAccount($account, withUser: true)];
     }
@@ -189,7 +189,8 @@ final class WalletAccountService implements WalletAccountServiceInterface
         $query = $this->ledger->ledgerQueryForAccount($tenantId, $accountId)
             ->when($filters['entry_type'] ?? null, fn ($q, $t) => $q->where('entry_type', (int) $t))
             ->when($filters['date_from'] ?? null, fn ($q, $d) => $q->where('created_at', '>=', $d))
-            ->when($filters['date_to'] ?? null, fn ($q, $d) => $q->where('created_at', '<=', $d));
+            ->when($filters['date_to'] ?? null, fn ($q, $d) => is_string($d) && preg_match('/^\d{4}-\d{2}-\d{2}$/D', $d)
+                ? $q->whereDate('created_at', '<=', $d) : $q->where('created_at', '<=', $d));
 
         $paginator = $query->paginate($perPage);
 
@@ -213,6 +214,11 @@ final class WalletAccountService implements WalletAccountServiceInterface
             'status' => $this->serializeStatus($account->status),
             'last_activity_at' => $account->last_activity_at?->toIso8601String(),
         ];
+
+        if ($withUser) {
+            $data['compliance_frozen_at'] = $account->compliance_frozen_at;
+            $data['tenant_frozen_at'] = $account->tenant_frozen_at;
+        }
 
         if ($withUser && $account->user) {
             $data['user'] = [

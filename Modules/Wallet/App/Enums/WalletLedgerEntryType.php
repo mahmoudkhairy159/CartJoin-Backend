@@ -19,6 +19,8 @@ enum WalletLedgerEntryType: int
     case MIGRATION_CREDIT = 11;
     case MIGRATION_DEBIT = 12;
     case RECOVERY_OFFSET_DEBIT = 13;
+    case CASHBACK_CREDIT = 14;
+    case CASHBACK_REVERSAL_DEBIT = 15;
 
     public static function getValues(): array
     {
@@ -70,6 +72,7 @@ enum WalletLedgerEntryType: int
             self::REVERSAL_CREDIT,
             self::CORRECTION_CREDIT,
             self::MIGRATION_CREDIT,
+            self::CASHBACK_CREDIT,
         ];
     }
 

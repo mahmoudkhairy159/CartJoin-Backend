@@ -12,6 +12,9 @@ use Modules\Wallet\App\Http\Controllers\Tenant\WalletReportingController;
  * Every route uses auth:tenant-api + one exact tenantPermission:* key.
  */
 Route::prefix('v1')->name('tenant-api.')->middleware('auth:tenant-api')->group(function (): void {
+    Route::get('wallet/cashback-policy', [\Modules\Wallet\App\Http\Controllers\CashbackController::class, 'policy'])->name('wallet.cashback.policy')->middleware('tenantPermission:wallet.cashback.manage');
+    Route::put('wallet/cashback-policy', [\Modules\Wallet\App\Http\Controllers\CashbackController::class, 'configure'])->name('wallet.cashback.update')->middleware('tenantPermission:wallet.cashback.manage');
+
     Route::prefix('wallet/accounts')->name('wallet.accounts.')->group(function (): void {
         Route::get('/', [WalletAccountController::class, 'index'])->name('index')->middleware('tenantPermission:wallet.accounts.show');
         Route::get('{account}', [WalletAccountController::class, 'show'])->name('show')->whereUuid('account')->middleware('tenantPermission:wallet.accounts.show');
@@ -35,6 +38,14 @@ Route::prefix('v1')->name('tenant-api.')->middleware('auth:tenant-api')->group(f
         Route::get('reconciliation-cases', [WalletReportingController::class, 'cases'])->name('cases.index')->middleware('tenantPermission:wallet.reconciliation.show');
         Route::get('reconciliation-cases/{case}', [WalletReportingController::class, 'showCase'])->name('cases.show')->whereUuid('case')->middleware('tenantPermission:wallet.reconciliation.show');
         Route::post('reconciliation-cases/{case}/resolve', [WalletReportingController::class, 'resolveCase'])->name('cases.resolve')->whereUuid('case')->middleware('tenantPermission:wallet.reconciliation.resolve');
+        Route::get('reconciliation-runs', [WalletReportingController::class, 'listRuns'])->name('runs.index')->middleware('tenantPermission:wallet.reconciliation.show');
+        Route::get('reconciliation-runs/{run}', [WalletReportingController::class, 'showRun'])->whereUuid('run')->name('runs.show')->middleware('tenantPermission:wallet.reconciliation.show');
+        Route::post('reconciliation-runs', [WalletReportingController::class, 'startRun'])->name('runs.start')->middleware('tenantPermission:wallet.reconciliation.resolve');
+        Route::post('reconciliation-cases/{case}/compensation-request', [WalletReportingController::class, 'caseCommand'])
+            ->defaults('action', 'compensation-request')->whereUuid('case')->name('cases.compensate')
+            ->middleware(['tenantPermission:wallet.reconciliation.resolve', 'tenantPermission:wallet.adjustments.request']);
+        Route::post('reconciliation-cases/{case}/{action}', [WalletReportingController::class, 'caseCommand'])
+            ->whereUuid('case')->whereIn('action', ['assign', 'recheck', 'verify', 'dismiss'])->name('cases.command')->middleware('tenantPermission:wallet.reconciliation.resolve');
         Route::post('exports', [WalletReportingController::class, 'storeExport'])->name('exports.store')->middleware('tenantPermission:wallet.exports.create');
         Route::get('exports/{export}', [WalletReportingController::class, 'showExport'])->name('exports.show')->whereUuid('export')->middleware('tenantPermission:wallet.exports.create');
         Route::get('exports/{export}/download', [WalletReportingController::class, 'downloadExport'])->name('exports.download')->whereUuid('export')->middleware('tenantPermission:wallet.exports.create');

@@ -20,6 +20,7 @@ class ReturnPreviewResource extends JsonResource
     {
         return [
             'eligibility' => (new ReturnEligibilityResource($this->resource['eligibility']))->toArray($request),
+            'available_refund_methods' => $this->resource['available_refund_methods'],
             'refund' => $this->resource['refund'],
         ];
     }

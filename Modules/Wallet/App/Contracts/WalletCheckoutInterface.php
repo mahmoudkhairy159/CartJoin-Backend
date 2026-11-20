@@ -51,8 +51,14 @@ interface WalletCheckoutInterface
     /** Release an order's hold on pre-confirmation failure/cancellation. */
     public function releaseOrder(WalletOrderReleaseData $data): void;
 
-    /** Active authorized cart amount (major units) — read for totals. */
-    public function activeAdjustmentForCart(int $tenantId, int $cartId): string;
+    /** Verify the generation the customer saw while retaining the account and hold locks. */
+    public function assertExpectedCartHold(int $tenantId, int $userId, int $currencyId, int $cartId, ?string $holdPublicId): void;
+
+    /** Verify a positive purchased tender before presenting or creating a payment attempt. */
+    public function canFundOrder(int $tenantId, int $userId, int $orderId, int $currencyId, string $amount, bool $lock = false): bool;
+
+    /** Active authorized cart amount in major units. */
+    public function activeAdjustmentForCart(int $tenantId, int $cartId, ?int $userId = null, ?int $currencyId = null): string;
 
     /**
      * User-facing cart preview adapter. Resolves the active cart's payable
@@ -69,5 +75,5 @@ interface WalletCheckoutInterface
     /**
      * User-facing cart remove (release) adapter.
      */
-    public function removeForUser(int $tenantId, int $userId, string $idempotencyKey): array;
+    public function removeForUser(int $tenantId, int $userId, string $idempotencyKey, ?string $holdPublicId = null): array;
 }

@@ -34,8 +34,10 @@ use Modules\Reports\App\Jobs\GenerateMerchantLifecycle;
 use Modules\Reports\App\Services\Generators\MerchantLifecycleGenerator;
 use Modules\SettlementPayout\App\Contracts\MerchantStatementReconciliationInterface;
 use Modules\SettlementPayout\App\Contracts\SettlementGenerationServiceInterface;
+use Modules\SettlementPayout\App\Contracts\SettlementPaymentEvidenceServiceInterface;
 use Modules\SettlementPayout\App\DTOs\SettlementGenerationData;
 use Modules\SettlementPayout\App\DTOs\SettlementPeriod;
+use Modules\SettlementPayout\App\Enums\SettlementPaymentEvidenceKind;
 use Modules\SettlementPayout\App\Jobs\ReconcileMerchantStatement;
 use Modules\Subscription\App\Contracts\MerchantOnboardingServiceInterface;
 use Modules\Tenant\App\Models\Tenant;
@@ -209,8 +211,8 @@ final class MerchantLifecycleSourceIntegrationTest extends TestCase
         app(TenantContextInterface::class)->initialize($this->tenant, Surface::BACKGROUND_WORK, Origin::UNIT_OF_WORK);
         $invoice = Invoice::query()->findOrFail($response->json('data.invoice.id'));
         $this->clock('2026-11-11T10:00:00.200002Z');
-        app(PaymentServiceInterface::class)->approveManualCapture((int) Payment::query()->where('invoice_id', $invoice->id)->firstOrFail()->id,
-            TenantAdmin::class, (int) $this->owner->id);
+        $payment = Payment::query()->where('invoice_id', $invoice->id)->firstOrFail();
+        app(PaymentServiceInterface::class)->approveManualCapture((int) $payment->id, TenantAdmin::class, (int) $this->owner->id);
         foreach ($invoice->orders as $order) {
             app(OrderServiceInterface::class)->confirmOrder($order->fresh());
         }
@@ -235,11 +237,20 @@ final class MerchantLifecycleSourceIntegrationTest extends TestCase
         self::assertSame(2, DB::table('inventory_reservations')->where('status', 3)->count());
         $this->clock('2026-11-12T10:00:00.400004Z');
         app(TenantContextInterface::class)->initialize($this->tenant, Surface::BACKGROUND_WORK, Origin::UNIT_OF_WORK);
+        $reviewer = TenantAdmin::factory()->create(['tenant_id' => $this->tenantId, 'role_id' => $this->owner->role_id]);
+        $evidence = app(SettlementPaymentEvidenceServiceInterface::class);
         foreach ($invoice->orders->whereNotNull('vendor_id') as $order) {
             // RefreshDatabase defers after-commit listeners; invoke the same
             // public producer explicitly rather than fabricating a snapshot.
             app(CommissionServiceInterface::class)->captureForOrder((int) $order->id);
             app(CommissionAvailabilityInterface::class)->refreshOrder($this->tenantId, (int) $order->id);
+            $custody = $evidence->submit($this->tenantId, (int) $this->owner->id, [
+                'kind' => SettlementPaymentEvidenceKind::MARKETPLACE_COD->value, 'order_id' => (int) $order->id,
+                'payment_id' => (int) $payment->id, 'reference' => 'carrier:deposit-'.$order->id,
+                'evidence_sha256' => str_repeat('b', 64), 'amount' => (string) $order->external_payment_due,
+                'effective_at' => '2026-11-11T17:00:00Z',
+            ]);
+            $evidence->review($this->tenantId, (int) $reviewer->id, (int) $custody->id, true, 'Matched carrier remittance and marketplace deposit.');
         }
         $this->clock('2026-11-13T10:00:00.400004Z');
         $generated = app(SettlementGenerationServiceInterface::class)->generate(

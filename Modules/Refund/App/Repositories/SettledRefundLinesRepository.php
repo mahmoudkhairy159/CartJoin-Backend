@@ -41,6 +41,14 @@ final class SettledRefundLinesRepository extends CustomBaseRepository implements
         return 'COALESCE(r.settled_at, (SELECT MIN(h.created_at) FROM refund_status_history h WHERE h.refund_id = r.id AND h.tenant_id = r.tenant_id AND h.to_status = '.RefundStatus::SUCCEEDED->value.'))';
     }
 
+    private function inWindow(Builder $query, string $from, string $to): Builder
+    {
+        return $query->where(fn (Builder $window) => $window
+            ->where(fn (Builder $settled) => $settled->where('r.settled_at', '>=', $from)->where('r.settled_at', '<', $to))
+            ->orWhere(fn (Builder $legacy) => $legacy->whereNull('r.settled_at')
+                ->whereRaw($this->effective().' >= ?', [$from])->whereRaw($this->effective().' < ?', [$to])));
+    }
+
     private function chronological(Builder $query): Builder
     {
         $historySequence = '(SELECT MIN(h.id) FROM refund_status_history h WHERE h.refund_id = r.id'
@@ -55,7 +63,7 @@ final class SettledRefundLinesRepository extends CustomBaseRepository implements
     {
         $owned = $this->owned($tenantId, $vendorId, $currencyId);
         $this->assertTiming($owned);
-        $rows = $owned->whereRaw($this->effective().' >= ?', [$from])->whereRaw($this->effective().' < ?', [$to])
+        $rows = $this->inWindow($owned, $from, $to)
             ->orderBy('ri.id')->get(['ri.id', 'ri.refund_id', 'ri.order_item_id', 'ri.amount', 'ri.tax_amount', 'r.order_id', DB::raw($this->effective().' as effective_at')]);
 
         return $this->map($rows);
@@ -143,7 +151,8 @@ final class SettledRefundLinesRepository extends CustomBaseRepository implements
             ->whereIn('oi.id', $orderItemIds)->where(fn ($owner) => $owner->whereNull('oi.vendor_id')->orWhere('oi.vendor_id', '!=', $vendorId))->whereRaw('(ri.amount + ri.tax_amount) > 0');
         if ($from !== null) {
             // Unknown succeeded timing cannot establish that this selected original is safe in the window.
-            $query->where(fn ($q) => $q->whereRaw($this->effective().' IS NULL')->orWhere(fn ($window) => $window->whereRaw($this->effective().' >= ?', [$from])->whereRaw($this->effective().' < ?', [$to])));
+            $query->where(fn ($q) => $q->where(fn ($unknown) => $unknown->whereNull('r.settled_at')->whereRaw($this->effective().' IS NULL'))
+                ->orWhere(fn ($window) => $this->inWindow($window, $from, $to)));
         }
 
         $row = $query->orderBy('ri.id')->first(['ri.id', 'ri.order_item_id', 'r.order_id']);
@@ -153,7 +162,7 @@ final class SettledRefundLinesRepository extends CustomBaseRepository implements
 
     private function assertTiming(Builder $query): void
     {
-        $row = (clone $query)->whereRaw($this->effective().' IS NULL')->orderBy('ri.id')->first(['ri.id', 'ri.order_item_id', 'r.order_id']);
+        $row = (clone $query)->whereNull('r.settled_at')->whereRaw($this->effective().' IS NULL')->orderBy('ri.id')->first(['ri.id', 'ri.order_item_id', 'r.order_id']);
         if ($row !== null) {
             throw RefundSettlementEvidenceException::unprovenTime($row);
         }

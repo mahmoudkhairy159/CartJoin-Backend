@@ -21,6 +21,7 @@ return [
             'seller_cod' => 'Seller received COD',
             'marketplace_cod_refund' => 'Marketplace paid COD refund',
             'seller_cod_refund' => 'Seller paid COD refund',
+            'second_chargeback' => 'Processor second chargeback debit',
         ],
     ],
     'cadence' => [
@@ -197,6 +198,7 @@ return [
             'unproven-cod-custody' => 'Verify who received the cash on delivery funds',
             'unproven-cod-refund-payer' => 'Verify who paid the cash on delivery refund',
             'overlapping-chargeback-refund' => 'Refund and chargeback exceed the merchant principal',
+            'cod-refund-allocation-mismatch' => 'The seller refund evidence differs from the recorded merchandise principal',
         ],
         'status' => [
             'open' => 'Open',

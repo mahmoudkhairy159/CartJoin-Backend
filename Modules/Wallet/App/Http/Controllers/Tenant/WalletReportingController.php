@@ -4,13 +4,17 @@ declare(strict_types=1);
 
 namespace Modules\Wallet\App\Http\Controllers\Tenant;
 
-use App\Support\FilterKeys;
 use App\Contracts\Tenancy\TenantContextInterface;
 use App\Http\Controllers\Controller;
+use App\Support\FilterKeys;
 use App\Traits\ApiResponseTrait;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Modules\Wallet\App\Contracts\WalletReportingServiceInterface;
+use Modules\Wallet\App\Http\Requests\Tenant\Reporting\StartWalletReviewRunRequest;
+use Modules\Wallet\App\Http\Requests\Tenant\Reporting\WalletCaseCommandRequest;
+use Modules\Wallet\App\Http\Requests\Tenant\Reporting\WalletReportRequest;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /**
  * Tenant reporting/export surface (T127 / US6).
@@ -25,10 +29,10 @@ final class WalletReportingController extends Controller
         $this->middleware('auth:tenant-api');
     }
 
-    public function liability(Request $request): JsonResponse
+    public function liability(WalletReportRequest $request): JsonResponse
     {
         return $this->successResponse(
-            $this->reporting->liability($this->tenantId($request)),
+            $this->reporting->liability($this->tenantId($request), $request->validated()),
             __('wallet::app.liability-retrieved')
         );
     }
@@ -51,21 +55,18 @@ final class WalletReportingController extends Controller
 
     public function resolveCase(Request $request, string $case): JsonResponse
     {
-        $data = $request->validate(['resolution_note' => ['required', 'string']]);
+        $data = $request->validate(['resolution_note' => ['required', 'string', 'max:2000'], 'revision' => ['nullable', 'integer', 'min:1'], 'request_key' => ['nullable', 'uuid']]);
         $user = $request->user();
 
         return $this->successResponse(
-            $this->reporting->resolveCase($this->tenantId($request), $case, $data['resolution_note'], $user ? $user::class : null, $user ? (int) $user->id : null),
+            $this->reporting->resolveCase($this->tenantId($request), $case, $data['resolution_note'], $user ? $user::class : null, $user ? (int) $user->id : null, isset($data['revision']) ? (int) $data['revision'] : null, $data['request_key'] ?? null),
             __('wallet::app.reconciliation-case-resolved')
         );
     }
 
-    public function storeExport(Request $request): JsonResponse
+    public function storeExport(WalletReportRequest $request): JsonResponse
     {
-        $data = $request->validate([
-            'export_type' => ['required', 'string', 'in:ledger,accounts'],
-            'filters' => ['nullable', 'array'],
-        ]);
+        $data = $request->validated();
         $user = $request->user();
 
         return $this->successResponse(
@@ -83,12 +84,34 @@ final class WalletReportingController extends Controller
         );
     }
 
-    public function downloadExport(Request $request, string $export): JsonResponse
+    public function downloadExport(Request $request, string $export): StreamedResponse
     {
-        return $this->successResponse(
-            $this->reporting->downloadExport($this->tenantId($request), $export),
-            __('wallet::app.export-retrieved')
-        );
+        return $this->reporting->downloadExport($this->tenantId($request), $export);
+    }
+
+    public function caseCommand(WalletCaseCommandRequest $request, string $case, string $action): JsonResponse
+    {
+        $actor = $request->user('tenant-api');
+
+        return $this->successResponse($this->reporting->caseCommand($this->tenantId($request), $case, $action, $request->validated(),
+            $actor::class, (int) $actor->id), __('wallet::app.reconciliation-case-retrieved'));
+    }
+
+    public function listRuns(Request $request): JsonResponse
+    {
+        return $this->successResponse($this->reporting->listRuns($this->tenantId($request)), __('wallet::app.runs-retrieved'));
+    }
+
+    public function showRun(Request $request, string $run): JsonResponse
+    {
+        return $this->successResponse($this->reporting->showRun($this->tenantId($request), $run, $request->integer('findings_page', 1)), __('wallet::app.runs-retrieved'));
+    }
+
+    public function startRun(StartWalletReviewRunRequest $request): JsonResponse
+    {
+        $data = $request->validated();
+
+        return $this->successResponse($this->reporting->startRun($this->tenantId($request), $data['request_key']), __('wallet::app.run-queued'), 202);
     }
 
     private function tenantId(Request $request): int

@@ -15,6 +15,7 @@ class CheckoutRequest extends BaseFormRequest
             'notes' => ['nullable', 'string', 'max:1000'],
             'email' => ['nullable', 'email', 'max:255'],
             'shipping_method_id' => ['required', 'integer'],
+            'wallet_hold_public_id' => ['sometimes', 'nullable', 'uuid'],
             'quoted_shipping_cost' => ['sometimes', 'regex:/^\d{1,10}(?:\.\d{1,2})?$/'],
             'quote_revision' => ['sometimes', 'string', 'regex:/^[a-f0-9]{64}$/'],
             'payment_method' => ['nullable', 'string', 'max:50'],

@@ -53,16 +53,23 @@ final class WalletLedgerService implements WalletLedgerServiceInterface
 
     public function reverse(ReverseWalletEntryData $data): WalletLedgerEntry
     {
-        return DB::transaction(function () use ($data): WalletLedgerEntry {
-            $original = $this->ledger->queryForTenant($data->tenantId)->whereKey($data->entryId)->lockForUpdate()->first();
+        return $this->writeTransaction(function () use ($data): WalletLedgerEntry {
+            $original = $this->ledger->queryForTenant($data->tenantId)->whereKey($data->entryId)->first();
             if ($original === null) {
                 throw new WalletNotFoundException;
             }
 
+            $account = $this->accounts->lockById($data->tenantId, (int) $original->wallet_account_id);
+            if ($account === null) {
+                throw new WalletNotFoundException;
+            }
+
             // Idempotency: a replay returns the original compensation if present.
-            $existing = $this->ledger->findBySourceEventKey($data->tenantId, $data->sourceEventKey, lock: true)
-                ?? $this->ledger->findByIdempotencyKey($data->tenantId, $data->idempotencyKey, lock: true);
+            $existing = $this->ledger->replayForUpdate($data->tenantId, $data->idempotencyKey, $data->sourceEventKey);
             if ($existing !== null) {
+                if ((int) $existing->reversal_of_entry_id !== $data->entryId) {
+                    throw new WalletIdempotencyConflictException;
+                }
                 $this->assertSameMutation(
                     $existing,
                     (int) $original->wallet_account_id,
@@ -76,17 +83,23 @@ final class WalletLedgerService implements WalletLedgerServiceInterface
                 return $existing;
             }
 
+            // These producers own matching order allocations, refund effects, or grant journals.
+            if (in_array($original->entry_type, [
+                WalletLedgerEntryType::CHECKOUT_DEBIT,
+                WalletLedgerEntryType::REFUND_CREDIT,
+                WalletLedgerEntryType::REFUND_RESTORATION_CREDIT,
+                WalletLedgerEntryType::CASHBACK_CREDIT,
+                WalletLedgerEntryType::CASHBACK_REVERSAL_DEBIT,
+            ], true)) {
+                throw WalletStateConflictException::forCode('wallet-recovery-required', 'wallet::app.wallet-recovery-required');
+            }
+
             // An entry may carry at most ONE compensation (data model §2). Without
             // this guard a second reverse() using a different idempotency/source
             // key would compensate the same entry twice and move real value.
             $priorCompensation = $this->ledger->findCompensationFor($data->tenantId, (int) $original->id);
             if ($priorCompensation !== null) {
                 throw WalletStateConflictException::forCode('wallet-entry-already-reversed', 'wallet::app.wallet-entry-already-reversed');
-            }
-
-            $account = $this->accounts->lockById($data->tenantId, (int) $original->wallet_account_id);
-            if ($account === null) {
-                throw new WalletNotFoundException;
             }
 
             $isCreditOriginal = $original->entry_type->isCredit();
@@ -153,7 +166,7 @@ final class WalletLedgerService implements WalletLedgerServiceInterface
             });
 
             return $entry;
-        }, 3);
+        });
     }
 
     /**
@@ -173,7 +186,7 @@ final class WalletLedgerService implements WalletLedgerServiceInterface
 
         $amount = Money::normalize($amount);
 
-        return DB::transaction(function () use ($tenantId, $accountId, $currencyId, $amount, $type, $data, $isCredit): WalletLedgerEntry {
+        return $this->writeTransaction(function () use ($tenantId, $accountId, $currencyId, $amount, $type, $data, $isCredit): WalletLedgerEntry {
             // Lock the account row.
             $account = $this->accounts->lockById($tenantId, $accountId);
             if ($account === null) {
@@ -184,14 +197,16 @@ final class WalletLedgerService implements WalletLedgerServiceInterface
                 throw WalletStateConflictException::forCode('wallet-currency-mismatch', 'wallet::app.wallet-currency-mismatch');
             }
             // Read the winning receipt under the account lock, including after a freeze.
-            $existing = $this->ledger->findByIdempotencyKey($tenantId, $data->idempotencyKey, lock: true)
-                ?? $this->ledger->findBySourceEventKey($tenantId, $data->sourceEventKey, lock: true);
+            $existing = $this->ledger->replayForUpdate($tenantId, $data->idempotencyKey, $data->sourceEventKey);
             if ($existing !== null) {
                 $this->assertSameMutation($existing, $accountId, $type, $amount, $data->payloadHash);
 
                 return $existing;
             }
 
+            if ($data->reversalOfEntryId !== null || in_array($type, [WalletLedgerEntryType::REVERSAL_DEBIT, WalletLedgerEntryType::REVERSAL_CREDIT], true)) {
+                throw WalletStateConflictException::forCode('wallet-recovery-required', 'wallet::app.wallet-recovery-required');
+            }
             $frozenCreditAllowed = $account->status === WalletAccountStatus::FROZEN
                 && in_array($type, [
                     WalletLedgerEntryType::REFUND_CREDIT,
@@ -202,7 +217,9 @@ final class WalletLedgerService implements WalletLedgerServiceInterface
             $captureReserved = $type === WalletLedgerEntryType::CHECKOUT_DEBIT
                 && ($data->mayConsumeHeldBalance ?? false)
                 && in_array($account->status, [WalletAccountStatus::FROZEN, WalletAccountStatus::CLOSING], true)
-                && $account->compliance_frozen_at === null;
+                && $account->compliance_frozen_at === null
+                && $data->sourceType === 'order' && $data->sourceId !== null
+                && $this->accounts->hasReservedCheckoutDebit($tenantId, $accountId, (int) $data->sourceId, $currencyId, $amount);
             if ($isCredit
                 ? (! $account->status->allowsCredits() || ($account->status === WalletAccountStatus::FROZEN && ! $frozenCreditAllowed))
                 : ($account->status->blocksNewOutgoing() && ! $captureReserved)) {
@@ -272,7 +289,18 @@ final class WalletLedgerService implements WalletLedgerServiceInterface
             });
 
             return $entry;
-        }, 3);
+        });
+    }
+
+    private function writeTransaction(callable $operation): WalletLedgerEntry
+    {
+        try {
+            return DB::transaction($operation, 3);
+        } catch (\Illuminate\Database\UniqueConstraintViolationException) {
+            // Two accounts can contend for one tenant-wide source key. Read the committed
+            // winner under the ordinary transaction rules and validate the entire mutation.
+            return DB::transaction($operation, 3);
+        }
     }
 
     private function writeEntry(

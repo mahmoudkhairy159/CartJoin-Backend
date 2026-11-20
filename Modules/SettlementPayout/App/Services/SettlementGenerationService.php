@@ -198,7 +198,7 @@ class SettlementGenerationService implements SettlementGenerationServiceInterfac
             }
             array_push($sources, ...$this->unacceptedSources($data, $candidates));
         }
-        $orderIds = array_values(array_unique(array_column($sources, 'order_id')));
+        $orderIds = array_values(array_unique(array_filter(array_column($sources, 'order_id'))));
         $refundAmounts = [];
         foreach ($sources as $source) {
             if ($source['kind'] === 'refund') {
@@ -209,11 +209,11 @@ class SettlementGenerationService implements SettlementGenerationServiceInterfac
         try {
             $this->paymentEvidence->assertCustody($data->tenantId, $orderIds, array_keys($refundAmounts), $data->period->end);
             $this->paymentEvidence->assertRefundCoverage($data->tenantId, $orderIds);
+            foreach ($this->paymentEvidence->postingSources($data->tenantId, $data->vendorId, $data->currencyId, $data->period->end, $refundAmounts) as $movement) {
+                $sources[] = $movement;
+            }
         } catch (SettlementPaymentEvidenceHold $hold) {
             throw new SettlementSourceBlockedException($hold, $data->period->start, $data->period->end);
-        }
-        foreach ($this->paymentEvidence->postingSources($data->tenantId, $data->vendorId, $data->currencyId, $data->period->end, $refundAmounts) as $movement) {
-            $sources[] = $movement;
         }
         foreach ($this->settlements->unpostedPayoutReturns($data->tenantId, $data->vendorId, $data->currencyId, $data->period->end) as $return) {
             $sources[] = [
