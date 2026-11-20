@@ -25,8 +25,8 @@ class StoreReturnShipmentRequest extends BaseFormRequest
         return [
             'carrier' => ['required', 'string', 'max:255'],
             'tracking_number' => ['required', 'string', 'max:255'],
-            'tracking_url' => ['nullable', 'url', 'max:2048'],
-            'shipped_at' => ['nullable', 'date'],
+            'tracking_url' => ['nullable', 'url:http,https', 'max:255'],
+            'shipped_at' => ['nullable', 'date', 'before_or_equal:now'],
             'idempotency_key' => ['nullable', 'uuid'],
         ];
     }

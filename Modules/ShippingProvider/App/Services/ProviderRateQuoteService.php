@@ -60,4 +60,31 @@ class ProviderRateQuoteService extends BaseService implements ProviderRateQuoteS
 
         return $quote;
     }
+
+    public function shipmentCosts(int $tenantId, int $shipmentId, bool $includeStatementAmounts): array
+    {
+        $shipment = $this->rateQuoteRepository->shipmentForCosts($tenantId, $shipmentId);
+
+        return [
+            'shipment_id' => (int) $shipment->id,
+            'buyer_shipping_charges' => $shipment->order?->shippingCharges(),
+            'carrier_quotes' => $this->rateQuoteRepository->shipmentCostQuotes($tenantId, $shipmentId)
+                ->map(fn (ProviderRateQuote $quote): array => [
+                    'id' => (int) $quote->id,
+                    'provider_id' => (int) $quote->provider_id,
+                    'provider_name' => $quote->provider?->name,
+                    'provider_code' => $quote->provider?->code,
+                    'currency' => $quote->currency?->code,
+                    'amount' => $quote->amount,
+                    'expires_at' => $quote->expires_at?->toIso8601String(),
+                    'is_expired' => $quote->is_expired,
+                ])->all(),
+            'bosta_statement_totals' => $includeStatementAmounts
+                ? $this->rateQuoteRepository->bostaStatementTotals($tenantId, $shipmentId)->map(fn ($entry): array => [
+                    'currency' => $entry->currency,
+                    'type' => \Modules\ShippingProvider\App\Enums\BostaStatementEntryType::from((int) $entry->type)->wireName(),
+                    'amount' => bcadd((string) $entry->amount, '0.00', 2),
+                ])->all() : null,
+        ];
+    }
 }

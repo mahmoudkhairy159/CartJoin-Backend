@@ -13,7 +13,7 @@ final class ReconcileReturnRefundRequest extends BaseFormRequest
     {
         return [
             'refund_id' => ['required', 'integer', 'min:1'],
-            'reason' => ['required', 'string', 'min:10', 'max:1000'],
+            'reason' => ['required', 'string', 'min:10', 'max:180'],
         ];
     }
 

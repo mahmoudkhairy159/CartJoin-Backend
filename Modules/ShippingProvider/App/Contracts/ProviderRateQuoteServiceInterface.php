@@ -15,4 +15,6 @@ interface ProviderRateQuoteServiceInterface extends BaseServiceInterface
     public function createForTenant(int $tenantId, array $data): ProviderRateQuote;
 
     public function findOneForTenant(int $tenantId, int $id): ProviderRateQuote;
+
+    public function shipmentCosts(int $tenantId, int $shipmentId, bool $includeStatementAmounts): array;
 }

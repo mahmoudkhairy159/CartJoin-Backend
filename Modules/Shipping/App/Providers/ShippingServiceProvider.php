@@ -35,6 +35,7 @@ use Modules\Shipping\App\Contracts\ShippingMethodServiceInterface;
 use Modules\Shipping\App\Contracts\ShippingRateServiceInterface;
 use Modules\Shipping\App\Contracts\ShippingZoneServiceInterface;
 use Modules\Shipping\App\Jobs\ReconcileWholeOrderFulfillment;
+use Modules\Shipping\App\Jobs\QueueShipmentExceptionNotices;
 use Modules\Shipping\App\Repositories\FulfillmentAssessmentRepository;
 use Modules\Shipping\App\Repositories\FulfillmentProjectionRepository;
 use Modules\Shipping\App\Repositories\HistoricalDispatchRepository;
@@ -153,6 +154,8 @@ class ShippingServiceProvider extends ServiceProvider
         $this->app->booted(function () {
             $schedule = $this->app->make(Schedule::class);
             $schedule->job(new FanOutTenantsJob(ReconcileWholeOrderFulfillment::class))->everyFiveMinutes();
+            $schedule->job(new FanOutTenantsJob(QueueShipmentExceptionNotices::class))
+                ->name('shipping:queue-exception-notices')->everyFiveMinutes()->withoutOverlapping();
         });
     }
 

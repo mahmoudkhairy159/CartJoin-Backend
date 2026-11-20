@@ -7,6 +7,8 @@ return [
     'cod-scope' => 'The Bosta pilot supports COD for one seller and one parcel per invoice.',
     'address' => 'Use a valid Egyptian delivery address.',
     'credentials' => 'Configure the Bosta API key and webhook secret for this store.',
+    'booking-disabled' => 'Bosta booking is disabled for this store.',
+    'tracking-present' => 'This parcel already has a tracking number or Bosta label.',
     'remittance-amounts' => 'Collected amount must be positive and equal to fees plus the net transfer.',
     'remittance-conflict' => 'This transfer and tracking number were already imported with different values.',
     'statement-conflict' => 'This statement or line reference was already imported with different values.',

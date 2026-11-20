@@ -32,6 +32,7 @@ use Modules\Shipping\App\Enums\FulfillmentActorType;
 use Modules\Shipping\App\Enums\PackingManifestAction;
 use Modules\Shipping\App\Enums\PackingManifestState;
 use Modules\Shipping\App\Enums\ShipmentEvidenceSource;
+use Modules\Shipping\App\Enums\ShipmentDeliveryExceptionState;
 use Modules\Shipping\App\Enums\ShipmentStatus;
 use Modules\Shipping\App\Exceptions\PackingManifestConflict;
 use Modules\Shipping\App\Models\ShipmentFulfillmentEvent;
@@ -135,7 +136,7 @@ final class PackingManifestService implements PackingManifestServiceInterface
         $command['message'] = is_string($command['message'] ?? null) ? trim($command['message']) : ($command['message'] ?? null);
         $rules = ['idempotency_key' => 'required|uuid', 'expected_revision' => 'required|integer|min:1',
             'content_fingerprint' => 'required|string|regex:/^[a-f0-9]{64}$/D', 'message' => 'required|string|min:10|max:4000',
-            'shipment_id' => 'required|integer|min:1', 'physical_status' => 'required|integer|in:4,6',
+            'shipment_id' => 'required|integer|min:1', 'physical_status' => 'required|integer|in:4,6,7',
             'occurred_at' => 'required|date_format:Y-m-d\\TH:i:sP', 'is_test' => 'required|boolean'];
         if (array_diff(array_keys($command), array_keys($rules)) !== []) {
             $this->invalid('command', 'scope');
@@ -197,6 +198,9 @@ final class PackingManifestService implements PackingManifestServiceInterface
                 throw ValidationException::withMessages(['is_test' => __('shipping::app.fulfillment.errors.test_confirmation')]);
             }
             $status = ShipmentStatus::from($data['physical_status']);
+            if ($status === ShipmentStatus::RETURNED && ($data['is_test'] || ! (bool) ($existing?->has_live_handoff ?? false))) {
+                throw ValidationException::withMessages(['physical_status' => __('shipping::app.fulfillment.errors.return_requires_handoff')]);
+            }
             $lifecycle = $this->container->make(ShipmentLifecycleService::class);
             if (! $lifecycle->acceptsVerified($parcel, $status, $time, $data['is_test'])) {
                 throw ValidationException::withMessages(['physical_status' => __('shipping::app.fulfillment.errors.physical_conflict')]);
@@ -216,6 +220,10 @@ final class PackingManifestService implements PackingManifestServiceInterface
                 $lifecycle->applyVerified($parcel, $status, $time);
                 if ($status === ShipmentStatus::DELIVERED) {
                     $this->container->make(ShipmentDeliveryExceptionService::class)->recordProgress($parcel, $time);
+                }
+                if ($status === ShipmentStatus::RETURNED) {
+                    $this->container->make(ShipmentDeliveryExceptionService::class)->recordCarrier($parcel, 'store-confirmation:'.$receipt->id,
+                        ShipmentDeliveryExceptionState::RETURNED_TO_SENDER, $time);
                 }
             }
             $this->container->make(FulfillmentProjectionInterface::class)->request($context->tenantId, $orderId);

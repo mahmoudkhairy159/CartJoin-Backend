@@ -70,6 +70,7 @@ final class FulfillmentProjectionService implements FulfillmentProjectionInterfa
                     return;
                 }
                 $assessment = $this->evaluator->assess($input['snapshot'], $input['manifest'], $input['evidence'], CarbonImmutable::now('UTC'));
+                $returnedToSender = ! $assessment->isTest && in_array(true, array_column($assessment->parcels, 'returned_to_sender'), true);
                 $completed = false;
                 $blocked = $assessment->blockers;
                 if ($assessment->isTest) {
@@ -109,12 +110,12 @@ final class FulfillmentProjectionService implements FulfillmentProjectionInterfa
                         }
                     }
                     if (! $assessment->allDelivered) {
-                        $blocked[] = 'awaiting_physical_evidence';
+                        $blocked[] = $returnedToSender ? 'parcel_returned_to_sender' : 'awaiting_physical_evidence';
                     }
                 }
                 $state = match (true) {
                     $completed => FulfillmentProjectionState::COMPLETE,
-                    $assessment->isTest => FulfillmentProjectionState::ATTENTION,
+                    $assessment->isTest || $returnedToSender => FulfillmentProjectionState::ATTENTION,
                     default => FulfillmentProjectionState::BLOCKED,
                 };
                 $this->requests->save($request, ['processed_generation' => $generation,

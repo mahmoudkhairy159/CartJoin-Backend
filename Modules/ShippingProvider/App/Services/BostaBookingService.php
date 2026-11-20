@@ -8,6 +8,7 @@ use App\Contracts\Tenancy\TenantContextInterface;
 use App\Enums\Tenancy\Origin;
 use App\Enums\Tenancy\Surface;
 use Carbon\CarbonImmutable;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
@@ -37,6 +38,7 @@ use Modules\ShippingProvider\App\Repositories\ShipmentLabelRepository;
 use Modules\ShippingProvider\App\Repositories\ShippingWebhookRepository;
 use Modules\Tenant\App\Models\Tenant;
 use Modules\TenantAdmin\App\Models\TenantAdmin;
+use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
 use Throwable;
 
 final readonly class BostaBookingService implements BostaBookingServiceInterface
@@ -102,10 +104,47 @@ final readonly class BostaBookingService implements BostaBookingServiceInterface
 
     public function show(int $tenantId, int $shipmentId): array
     {
-        $this->labels->findShipment($tenantId, $shipmentId);
+        $shipment = $this->labels->findShipment($tenantId, $shipmentId);
         $booking = $this->bookings->booking($tenantId, $shipmentId);
+        $payload = $booking ? $this->payload($booking) : ['available' => $this->transport->allows($tenantId), 'status' => null];
+        if ($booking && $booking->status !== BostaBookingStatus::FAILED) {
+            return [...$payload, 'can_book' => false, 'booking_blocker' => null];
+        }
 
-        return $booking ? $this->payload($booking) : ['available' => $this->transport->allows($tenantId), 'status' => null];
+        $blocker = $this->bookingBlocker($shipment, $payload['available']);
+
+        return [...$payload, 'can_book' => $blocker === null, 'booking_blocker' => $blocker];
+    }
+
+    private function bookingBlocker(Shipment $shipment, bool $available): ?array
+    {
+        if (! $available) {
+            return ['code' => 'disabled', 'message' => __('shippingprovider::bosta.booking-disabled')];
+        }
+        try {
+            $binding = $this->bookings->binding((int) $shipment->tenant_id);
+            $this->credentialsFromBinding($binding);
+        } catch (ModelNotFoundException|HttpExceptionInterface) {
+            return ['code' => 'credentials', 'message' => __('shippingprovider::bosta.credentials')];
+        }
+        if ($shipment->tracking_number !== null
+            || $this->labels->existingProviderLabel((int) $shipment->tenant_id, (int) $shipment->id, (int) $binding->provider_id)) {
+            return ['code' => 'tracking_present', 'message' => __('shippingprovider::bosta.tracking-present')];
+        }
+        try {
+            $this->terms($shipment, lockManifest: false);
+            $this->deliveryAddress($shipment);
+        } catch (HttpExceptionInterface $error) {
+            $code = match ($error->getMessage()) {
+                __('shippingprovider::bosta.cod-scope') => 'cod_scope',
+                __('shippingprovider::bosta.address') => 'address',
+                default => 'not_ready',
+            };
+
+            return ['code' => $code, 'message' => $error->getMessage()];
+        }
+
+        return null;
     }
 
     public function recover(int $tenantId, int $shipmentId, string $trackingNumber): array
@@ -323,16 +362,17 @@ final readonly class BostaBookingService implements BostaBookingServiceInterface
         };
     }
 
-    private function terms(Shipment $shipment): array
+    private function terms(Shipment $shipment, bool $lockManifest = true): array
     {
         $order = $shipment->order;
         $tenantId = (int) $shipment->tenant_id;
         abort_unless($order && (int) $order->tenant_id === $tenantId && $order->vendor_id === $shipment->vendor_id
+            && $shipment->voided_at === null
             && $order->currency?->code === 'EGP' && $shipment->status->value < ShipmentStatus::DISPATCHED->value
             && in_array($order->status, [OrderStatus::CONFIRMED, OrderStatus::PROCESSING], true)
             && ! $this->amendments->hasPendingQuantityReduction($tenantId, (int) $order->id)
             && $this->payment->mayRelease($order), 409, __('shippingprovider::bosta.not-ready'));
-        $manifest = $this->packing->manifest($order, lock: true);
+        $manifest = $this->packing->manifest($order, lock: $lockManifest);
         abort_unless($manifest?->status === PackingManifestState::SEALED && $manifest->sealed_fingerprint, 409, __('shippingprovider::bosta.not-ready'));
         $items = collect($manifest->sealed_snapshot['allocations'] ?? [])->where('shipment_id', $shipment->id)->sum('quantity');
         abort_unless($items > 0, 409, __('shippingprovider::bosta.not-ready'));
@@ -350,8 +390,7 @@ final readonly class BostaBookingService implements BostaBookingServiceInterface
 
     private function deliveryPayload(Shipment $shipment, BostaBooking $booking, int $items): array
     {
-        $address = $this->addresses->forOrder((int) $booking->tenant_id, (int) $shipment->order_id);
-        abort_unless($address && strtoupper($address['country']) === 'EG' && mb_strlen($address['address_line_1']) > 5, 422, __('shippingprovider::bosta.address'));
+        $address = $this->deliveryAddress($shipment);
 
         return [
             'type' => 10,
@@ -365,6 +404,14 @@ final readonly class BostaBookingService implements BostaBookingServiceInterface
             ]),
             'receiver' => ['firstName' => $address['first_name'], 'lastName' => $address['last_name'], 'phone' => $address['phone']],
         ];
+    }
+
+    private function deliveryAddress(Shipment $shipment): array
+    {
+        $address = $this->addresses->forOrder((int) $shipment->tenant_id, (int) $shipment->order_id);
+        abort_unless($address && strtoupper($address['country']) === 'EG' && mb_strlen($address['address_line_1']) > 5, 422, __('shippingprovider::bosta.address'));
+
+        return $address;
     }
 
     private function attach(BostaBooking $booking, array $delivery): BostaBooking

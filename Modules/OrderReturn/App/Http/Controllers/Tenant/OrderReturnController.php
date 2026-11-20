@@ -96,7 +96,7 @@ class OrderReturnController extends Controller
         $found = $this->findOr404($return);
 
         return $this->successResponse(
-            new ReturnRequestResource($found->load(['items.orderItem', 'shipments', 'statusHistory'])),
+            new ReturnRequestResource($found->load(['items.orderItem', 'shipments', 'receipts', 'statusHistory'])),
             __('orderreturn::app.returns.retrieved'),
         );
     }
@@ -171,7 +171,7 @@ class OrderReturnController extends Controller
         );
 
         return $this->successResponse(
-            new ReturnRequestResource($received->load(['items.orderItem', 'shipments', 'statusHistory'])),
+            new ReturnRequestResource($received->load(['items.orderItem', 'shipments', 'receipts', 'statusHistory'])),
             __($received->hasOpenIntake() ? 'orderreturn::app.returns.partial-received' : (
                 $received->hasFinalReceipt() ? 'orderreturn::app.returns.received' : 'orderreturn::app.returns.closed-empty'
             )),

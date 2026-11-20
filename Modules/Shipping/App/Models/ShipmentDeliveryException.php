@@ -21,5 +21,8 @@ final class ShipmentDeliveryException extends Model
         'occurred_at' => 'immutable_datetime',
         'acknowledged_at' => 'immutable_datetime',
         'cleared_at' => 'immutable_datetime',
+        'review_due_at' => 'immutable_datetime',
+        'next_attempt_at' => 'immutable_datetime',
+        'resolved_at' => 'immutable_datetime',
     ];
 }

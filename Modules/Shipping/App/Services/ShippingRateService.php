@@ -88,7 +88,11 @@ class ShippingRateService extends BaseService implements ShippingRateServiceInte
     {
         $rate = $this->findOneForTenant($tenantId, $id);
 
-        return (bool) $rate->delete();
+        return DB::transaction(function () use ($tenantId, $id, $rate): bool {
+            $this->rateRepository->lockMethod($tenantId, (int) $rate->shipping_method_id);
+
+            return (bool) $this->findOneForTenant($tenantId, $id)->delete();
+        }, 3);
     }
 
     private function assertValidBand(ShippingRate $rate, ShippingMethodType $type, Collection $siblings): void

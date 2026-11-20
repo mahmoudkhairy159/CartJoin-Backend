@@ -8,12 +8,14 @@ use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Modules\Shipping\App\Contracts\CarrierDeliveryExceptionInterface;
+use Modules\Shipping\App\Enums\ShipmentDeliveryExceptionCommand;
 use Modules\Shipping\App\Enums\ShipmentDeliveryExceptionState;
 use Modules\Shipping\App\Enums\ShipmentStatus;
 use Modules\Shipping\App\Models\Shipment;
 use Modules\Shipping\App\Models\ShipmentDeliveryException;
 use Modules\Shipping\App\Repositories\ShipmentDeliveryExceptionRepository;
 use Modules\Shipping\App\Repositories\ShipmentRepository;
+use Modules\TenantAdmin\App\Models\TenantAdmin;
 
 final class ShipmentDeliveryExceptionService implements CarrierDeliveryExceptionInterface
 {
@@ -26,40 +28,75 @@ final class ShipmentDeliveryExceptionService implements CarrierDeliveryException
     {
         return DB::transaction(function () use ($tenantId, $shipmentId, $actorId, $command): Shipment {
             $shipment = $this->shipments->lockExisting($tenantId, $shipmentId);
-            $key = $command['idempotency_key'];
+            $key = strtolower($command['idempotency_key']);
             $source = hash('sha256', 'store:'.$key);
             $reason = trim($command['reason']);
+            $action = $command['action'];
+            $exceptionId = isset($command['exception_id']) ? (int) $command['exception_id'] : null;
+            $followUp = isset($command['follow_up_at']) ? CarbonImmutable::parse($command['follow_up_at'])->utc() : null;
+            $assignee = $action === 'assign_review' ? (int) ($command['assigned_to_id'] ?? $actorId) : null;
+            $hash = hash('sha256', json_encode([$actorId, $action, $exceptionId, $reason, $followUp?->toIso8601String(), $assignee], JSON_THROW_ON_ERROR));
+            if ($recordedHash = $this->exceptions->previousCommandHash($shipment, $key)) {
+                abort_unless(hash_equals($recordedHash, $hash), 409);
+
+                return $shipment->load('deliveryException');
+            }
             $latest = $this->exceptions->latest($shipment);
             $replayedReport = $this->exceptions->bySource($shipment, $source);
             $replayedAck = $this->exceptions->byAcknowledgment($shipment, $key);
             if ($replayedReport !== null || $replayedAck !== null) {
                 abort_unless(
-                    ($command['action'] === 'report_attempt' && $replayedReport?->reason === $reason
+                    ($action === 'report_attempt' && $replayedReport?->reason === $reason
                         && (int) $replayedReport->reported_by_id === $actorId)
-                    || ($command['action'] === 'acknowledge' && $replayedAck?->acknowledgment_reason === $reason
-                        && (int) $replayedAck->acknowledged_by_id === $actorId && (int) $replayedAck->id === (int) $command['exception_id']),
+                    || ($action === 'acknowledge' && $replayedAck?->acknowledgment_reason === $reason
+                        && (int) $replayedAck->acknowledged_by_id === $actorId && (int) $replayedAck->id === $exceptionId),
                     409,
                 );
 
                 return $shipment->load('deliveryException');
             }
 
-            $action = $command['action'];
+            abort_if($exceptionId !== null && (int) $latest?->id !== $exceptionId, 409);
             if (! in_array($action, self::actions($shipment, $latest), true)) {
                 throw ValidationException::withMessages(['action' => __('shipping::app.fulfillment.errors.exception_action')]);
             }
-            if ($action === 'acknowledge') {
-                abort_unless((int) $latest->id === (int) $command['exception_id'], 409);
-                $latest->update(['acknowledgment_key' => $key, 'acknowledged_by_id' => $actorId,
-                    'acknowledged_at' => now(), 'acknowledgment_reason' => $reason]);
-            } else {
+            if ($action === 'report_attempt') {
                 $this->exceptions->record($shipment, ['state' => ShipmentDeliveryExceptionState::ATTEMPT_FAILED,
                     'reason' => $reason, 'source_key' => $source, 'occurred_at' => CarbonImmutable::now('UTC'),
                     'reported_by_id' => $actorId, 'attempt_count' => min(65535, ($latest?->attempt_count ?? 0) + 1)]);
+            } elseif ($action === 'acknowledge') {
+                $latest->update(['acknowledgment_key' => $key, 'acknowledged_by_id' => $actorId,
+                    'acknowledged_at' => now(), 'acknowledgment_reason' => $reason]);
+            } else {
+                $this->recordDisposition($shipment, $latest, $action, $actorId, $key, $hash, $reason, $followUp, $assignee);
             }
 
             return $shipment->load('deliveryException');
         }, 3);
+    }
+
+    private function recordDisposition(Shipment $shipment, ShipmentDeliveryException $exception, string $action,
+        int $actorId, string $key, string $hash, string $reason, ?CarbonImmutable $followUp, ?int $assignee): void
+    {
+        if ($followUp && (! $followUp->isFuture() || $followUp->gt(now()->addDays(30)))) {
+            throw ValidationException::withMessages(['follow_up_at' => __('shipping::app.fulfillment.errors.exception_follow_up')]);
+        }
+        if ($assignee !== null) {
+            TenantAdmin::query()->where('tenant_id', $shipment->tenant_id)->where('is_active', 1)->whereKey($assignee)->firstOrFail();
+        }
+        $disposition = match ($action) {
+            'record_retry' => ShipmentDeliveryExceptionCommand::RECORD_RETRY,
+            'assign_review' => ShipmentDeliveryExceptionCommand::ASSIGN_REVIEW,
+            'resolve_review' => ShipmentDeliveryExceptionCommand::RESOLVE_REVIEW,
+        };
+        $exception->update(match ($disposition) {
+            ShipmentDeliveryExceptionCommand::RECORD_RETRY => ['next_attempt_at' => $followUp],
+            ShipmentDeliveryExceptionCommand::ASSIGN_REVIEW => ['assigned_to_id' => $assignee, 'review_due_at' => $followUp],
+            ShipmentDeliveryExceptionCommand::RESOLVE_REVIEW => ['resolved_at' => now()],
+        });
+        $this->exceptions->recordCommand($shipment, $exception, ['request_key' => $key, 'request_hash' => $hash,
+            'action' => $disposition->value, 'actor_id' => $actorId, 'reason' => $reason,
+            'assigned_to_id' => $assignee, 'follow_up_at' => $followUp]);
     }
 
     public function recordCarrier(Shipment $shipment, string $reference, ShipmentDeliveryExceptionState $state,
@@ -71,6 +108,11 @@ final class ShipmentDeliveryExceptionService implements CarrierDeliveryException
         }
 
         $latest = $this->exceptions->latest($shipment);
+        if ($shipment->verified_status?->isTerminal()
+            && ! in_array($state, [ShipmentDeliveryExceptionState::TRACKING_CONFLICT, ShipmentDeliveryExceptionState::RETURNED_TO_SENDER], true)
+            && ! $shipment->verified_status_at->gt($at)) {
+            $state = ShipmentDeliveryExceptionState::TRACKING_CONFLICT;
+        }
         $cleared = $shipment->verified_status_at?->gt($at) || $latest?->occurred_at->gt($at);
         $this->exceptions->record($shipment, ['state' => $state, 'source_key' => $key, 'occurred_at' => $at,
             'carrier_state' => $carrierState, 'reason_code' => $reasonCode,
@@ -89,12 +131,24 @@ final class ShipmentDeliveryExceptionService implements CarrierDeliveryException
             return [];
         }
         $actions = [];
-        if (in_array($shipment->verified_status, [ShipmentStatus::DISPATCHED, ShipmentStatus::IN_TRANSIT], true)
+        $inTransit = in_array($shipment->verified_status, [ShipmentStatus::DISPATCHED, ShipmentStatus::IN_TRANSIT], true);
+        if ($inTransit
             && ($latest === null || $latest->cleared_at !== null || $latest->state === ShipmentDeliveryExceptionState::ATTEMPT_FAILED)) {
             $actions[] = 'report_attempt';
         }
-        if ($latest && $latest->cleared_at === null && $latest->acknowledged_at === null) {
+        if ($latest === null || $latest->cleared_at !== null || $latest->resolved_at !== null) {
+            return $actions;
+        }
+        if ($latest->acknowledged_at === null) {
             $actions[] = 'acknowledge';
+        }
+        if ($inTransit && in_array($latest->state, [ShipmentDeliveryExceptionState::ATTEMPT_FAILED,
+            ShipmentDeliveryExceptionState::ON_HOLD, ShipmentDeliveryExceptionState::ACTION_REQUIRED], true)) {
+            $actions[] = 'record_retry';
+        }
+        $actions[] = 'assign_review';
+        if ($latest->assigned_to_id !== null) {
+            $actions[] = 'resolve_review';
         }
 
         return $actions;

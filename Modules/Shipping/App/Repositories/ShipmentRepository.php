@@ -57,7 +57,9 @@ class ShipmentRepository extends CustomBaseRepository
         DB::table('tenants')->where('id', $tenantId)->lockForUpdate()->first();
         $reference = $this->scopeForTenant($tenantId)->whereKey($id)
             ->when($vendorId !== null, fn ($q) => $q->where('vendor_id', $vendorId))->firstOrFail();
-        if (! DB::table('orders')->where('tenant_id', $tenantId)->where('id', $reference->order_id)->lockForUpdate()->first()) {
+        $order = DB::table('orders')->where('tenant_id', $tenantId)->where('id', $reference->order_id)->lockForUpdate()->first();
+        if (! $order || ($reference->vendor_id === null ? null : (int) $reference->vendor_id)
+            !== ($order->vendor_id === null ? null : (int) $order->vendor_id)) {
             throw new ModelNotFoundException;
         }
 

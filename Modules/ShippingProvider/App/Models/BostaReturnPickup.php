@@ -13,6 +13,8 @@ final class BostaReturnPickup extends Model
 {
     use BelongsToCurrentTenant, ImmutableTenantAssignment;
 
+    public const int CARRIER_CANCELLED = 48;
+
     protected $fillable = [
         'tenant_id', 'return_id', 'order_id', 'outbound_booking_id', 'binding_id', 'actor_id',
         'reference', 'status', 'delivery_id', 'tracking_number', 'return_shipment_id', 'submitted_at', 'receipt_revision',

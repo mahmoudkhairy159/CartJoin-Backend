@@ -234,10 +234,11 @@ class ShippingCalculatorService implements ShippingCalculatorServiceInterface, S
 
         // Weight band (weight_based only).
         if ($methodType === ShippingMethodType::WEIGHT_BASED) {
-            if ($rate->min_weight !== null && $cartWeight < (float) $rate->min_weight) {
+            $weight = number_format($cartWeight, 3, '.', '');
+            if ($rate->min_weight !== null && bccomp($weight, $rate->min_weight, 3) < 0) {
                 return false;
             }
-            if ($rate->max_weight !== null && $cartWeight > (float) $rate->max_weight) {
+            if ($rate->max_weight !== null && bccomp($weight, $rate->max_weight, 3) > 0) {
                 return false;
             }
         }
@@ -329,19 +330,16 @@ class ShippingCalculatorService implements ShippingCalculatorServiceInterface, S
         return null;
     }
 
-    /**
-     * Sum variant weights across the cart's items. Forward-compatible: when
-     * variants carry a weight column, this picks it up automatically; today
-     * variants lack weight so the result is 0.
-     */
     protected function computeCartWeight(Cart $cart): float
     {
-        return (float) $cart->items->sum(function ($item): float {
-            $variant = $item->variant ?? null;
+        $cart->loadMissing('items.variant.product');
+        $total = '0.000';
+        foreach ($cart->items as $item) {
+            $variant = $item->variant;
+            $unitWeight = (string) ($variant?->weight ?? $variant?->product?->weight ?? '0.000');
+            $total = bcadd($total, bcmul($unitWeight, (string) $item->quantity, 3), 3);
+        }
 
-            return $variant && isset($variant->weight)
-                ? (float) $variant->weight * (int) $item->quantity
-                : 0.0;
-        });
+        return (float) $total;
     }
 }

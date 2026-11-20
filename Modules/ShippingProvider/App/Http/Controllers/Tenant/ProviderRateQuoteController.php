@@ -95,6 +95,15 @@ class ProviderRateQuoteController extends BaseController
         }
     }
 
+    public function shipmentCosts(int $shipment): JsonResponse
+    {
+        $includeStatementAmounts = (bool) Auth::guard('tenant-api')->user()?->hasPermission('shipping-providers.reconcile-cod');
+
+        return $this->successResponse($this->rateQuoteService->shipmentCosts(
+            (int) $this->resolvedTenantId(), $shipment, $includeStatementAmounts,
+        ));
+    }
+
     public function destroy(int $id): JsonResponse
     {
         try {

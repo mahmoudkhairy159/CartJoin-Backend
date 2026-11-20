@@ -40,7 +40,10 @@ final class BostaReturnPickupRepository extends CustomBaseRepository implements 
         $observation = $this->latestObservation($pickup);
 
         return [
-            'status' => $pickup->status->wireName(),
+            'status' => $pickup->status === BostaBookingStatus::BOOKED
+                && (int) ($observation?->carrier_state ?? 0) === BostaReturnPickup::CARRIER_CANCELLED
+                ? BostaBookingStatus::REVIEW->wireName()
+                : $pickup->status->wireName(),
             'tracking_number' => $pickup->status === BostaBookingStatus::BOOKED ? $pickup->tracking_number : null,
             'observed_at' => $observation?->occurred_at,
             'blocks_manual_attachment' => $pickup->hasUnresolvedPickup(),

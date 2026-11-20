@@ -146,7 +146,7 @@ final class FulfillmentEvidenceEvaluator implements FulfillmentEvidenceEvaluator
                     || ! $this->positive($observation['actor_id'] ?? null)
                     || ! is_string($observation['explanation'] ?? null)
                     || mb_strlen(trim($observation['explanation'])) < 10 || mb_strlen($observation['explanation']) > 4000
-                    || ! in_array($observation['status'], [ShipmentStatus::DISPATCHED->value, ShipmentStatus::DELIVERED->value], true))) {
+                || ! in_array($observation['status'], [ShipmentStatus::DISPATCHED->value, ShipmentStatus::DELIVERED->value, ShipmentStatus::RETURNED->value], true))) {
                 return $blocked('invalid_store_confirmation');
             }
             $trusted[] = [...$observation, 'time' => $occurred];
@@ -179,9 +179,11 @@ final class FulfillmentEvidenceEvaluator implements FulfillmentEvidenceEvaluator
             }
             $dispatch = $this->firstTime($observations, ShipmentStatus::DISPATCHED);
             $delivery = $this->firstTime($observations, ShipmentStatus::DELIVERED);
+            $returned = $this->firstTime($observations, ShipmentStatus::RETURNED);
             $progress[] = ['shipment_id' => $id, 'quantity' => $quantity,
                 'dispatched' => $observations !== [], 'delivered' => $delivery !== null,
                 'dispatched_at' => $dispatch, 'delivered_at' => $delivery,
+                'returned_to_sender' => $returned !== null,
                 'evidence_ids' => array_values(array_column($observations, 'id'))];
         }
         $dispatched = ! in_array(false, array_column($progress, 'dispatched'), true);

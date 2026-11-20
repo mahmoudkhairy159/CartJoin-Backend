@@ -46,6 +46,11 @@ Route::prefix('v1')->name('tenant-api.')->middleware('auth:tenant-api')->group(f
             Route::get('/waybill', 'waybill')->whereNumber('shipment')->middleware('tenantPermission:shipping-labels.show')->name('waybill');
         });
 
+    Route::get('shipments/{shipment}/shipping-costs', [ProviderRateQuoteController::class, 'shipmentCosts'])
+        ->whereNumber('shipment')
+        ->middleware(['tenantPermission:shipments.show', 'tenantPermission:shipping-rate-quotes.show'])
+        ->name('shipping-rate-quotes.shipment-costs');
+
     // Tenant-enabled providers + credentials
     Route::controller(TenantShippingProviderController::class)
         ->name('shipping-providers.')

@@ -151,6 +151,8 @@ final class PackingManifestRepository extends BaseRepository implements PackingM
         return DB::table('shipment_fulfillment_evidence')->where('tenant_id', $tenantId)->where('order_id', $orderId)
             ->whereIn('shipment_id', $shipmentIds)->select('shipment_id')->selectRaw('MAX(id) AS last_evidence_id')
             ->selectRaw('MAX(CASE WHEN status >= ? THEN 1 ELSE 0 END) AS has_handoff', [ShipmentStatus::DISPATCHED->value])
+            ->selectRaw('MAX(CASE WHEN status IN (?, ?) AND is_test = 0 THEN 1 ELSE 0 END) AS has_live_handoff',
+                [ShipmentStatus::DISPATCHED->value, ShipmentStatus::IN_TRANSIT->value])
             ->selectRaw('MAX(is_test) AS has_test')->groupBy('shipment_id')->get()->keyBy('shipment_id');
     }
 

@@ -32,8 +32,6 @@ final readonly class BostaReturnPickupService implements BostaReturnPickupServic
 {
     private const int CUSTOMER_RETURN_PICKUP = 25;
 
-    private const int CARRIER_CANCELLED = 48;
-
     public function __construct(
         private TenantContextInterface $context,
         private OrderRepository $orders,
@@ -104,7 +102,7 @@ final readonly class BostaReturnPickupService implements BostaReturnPickupServic
         $delivery = $evidence->delivery;
         $deliveryId = $this->matchedDelivery($pickup, $delivery, $tracking);
         $state = (int) ($delivery['state']['code'] ?? 0);
-        abort_unless($evidence->manualReleaseConfirmed || ($state > 0 && $state !== self::CARRIER_CANCELLED),
+        abort_unless($evidence->manualReleaseConfirmed || ($state > 0 && $state !== BostaReturnPickup::CARRIER_CANCELLED),
             409, __('shippingprovider::bosta.reverse-recovery-unverified'));
 
         DB::transaction(function () use ($tenantId, $returnId, $revision, $pickup, $credentials, $deliveryId, $tracking, $evidence): void {
@@ -217,7 +215,7 @@ final readonly class BostaReturnPickupService implements BostaReturnPickupServic
                 $tracking = $delivery['trackingNumber'] ?? null;
                 abort_unless(is_string($tracking) || is_int($tracking), 409);
                 $deliveryId = $this->matchedDelivery($work, $delivery, (string) $tracking);
-                abort_if($this->pickups->latestObservation($work)?->carrier_state === self::CARRIER_CANCELLED,
+                abort_if((int) $this->pickups->latestObservation($work)?->carrier_state === BostaReturnPickup::CARRIER_CANCELLED,
                     409, __('shippingprovider::bosta.reverse-recovery-unverified'));
                 $this->attachLocked($return, $work, $deliveryId, (string) $tracking);
             }, 3);
@@ -260,7 +258,7 @@ final readonly class BostaReturnPickupService implements BostaReturnPickupServic
                     return;
                 }
 
-                if ($state === self::CARRIER_CANCELLED || $work->status === BostaBookingStatus::BOOKED) {
+                if ($state === BostaReturnPickup::CARRIER_CANCELLED || $work->status === BostaBookingStatus::BOOKED) {
                     $work->update([
                         'delivery_id' => $deliveryId, 'tracking_number' => $tracking,
                         'status' => $work->return_shipment_id === null ? BostaBookingStatus::REVIEW : $work->status,
@@ -402,7 +400,7 @@ final readonly class BostaReturnPickupService implements BostaReturnPickupServic
             'can_recover' => $this->canRecover($return, $pickup), 'has_unresolved_pickup' => $pickup->hasUnresolvedPickup(),
             'can_withdraw' => $return->status === ReturnStatus::APPROVED && $pickup->mayWithdraw(),
             'needs_attention' => $pickup->status === BostaBookingStatus::REVIEW
-                || ($pickup->status !== BostaBookingStatus::CLOSED && ((int) ($observation?->carrier_state ?? 0) === self::CARRIER_CANCELLED
+                || ($pickup->status !== BostaBookingStatus::CLOSED && ((int) ($observation?->carrier_state ?? 0) === BostaReturnPickup::CARRIER_CANCELLED
                     || $observation?->exception_code !== null)),
             'manual_allowed' => $pickup->status === BostaBookingStatus::CLOSED && $pickup->return_shipment_id === null
                 && $return->status === ReturnStatus::APPROVED && ! $return->shipments()->exists(),

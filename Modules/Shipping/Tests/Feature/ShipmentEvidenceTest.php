@@ -43,7 +43,8 @@ final class ShipmentEvidenceTest extends TestCase
     {
         parent::setUp();
         $this->tenant = Tenant::factory()->create();
-        $order = Order::factory()->create(['tenant_id' => $this->tenant->id, 'user_id' => null, 'currency_id' => Currency::factory()->create()->id]);
+        $order = Order::factory()->create(['tenant_id' => $this->tenant->id, 'user_id' => null,
+            'currency_id' => Currency::factory()->create()->id, 'placed_at' => now()->subDay()]);
         $this->shipment = Shipment::create(['tenant_id' => $this->tenant->id, 'order_id' => $order->id,
             'vendor_id' => $order->vendor_id, 'status' => ShipmentStatus::PENDING]);
         $this->observations = app(CarrierObservationInterface::class);
@@ -99,6 +100,23 @@ final class ShipmentEvidenceTest extends TestCase
     {
         $this->expectException(\InvalidArgumentException::class);
         $this->observations->recordCarrier($this->observation(['occurredAt' => CarbonImmutable::now()->addMinute()]));
+    }
+
+    public function test_verified_delivery_retains_earlier_dispatch_and_rejects_a_conflicting_terminal_scan(): void
+    {
+        $this->observations->recordCarrier($this->observation());
+        $this->observations->recordCarrier($this->observation(['status' => ShipmentStatus::DISPATCHED,
+            'eventKey' => hash('sha256', 'prior-dispatch'), 'occurredAt' => CarbonImmutable::now('UTC')->subHour()]));
+        self::assertNull($this->observations->recordCarrier($this->observation(['status' => ShipmentStatus::RETURNED,
+            'eventKey' => hash('sha256', 'contradictory-return'), 'occurredAt' => CarbonImmutable::now('UTC')])));
+
+        $parcel = $this->shipment->refresh();
+        self::assertSame(ShipmentStatus::DELIVERED, $parcel->status);
+        self::assertSame(ShipmentStatus::DELIVERED, $parcel->verified_status);
+        self::assertNotNull($parcel->shipped_at);
+        self::assertNotNull($parcel->delivered_at);
+        self::assertSame(2, ShipmentFulfillmentEvidence::count());
+        $this->assertDatabaseHas('shipment_delivery_exceptions', ['shipment_id' => $parcel->id, 'state' => 10]);
     }
 
     public function test_a_past_observation_does_not_automatically_move_an_order_or_forge_a_manual_actor(): void

@@ -6,6 +6,8 @@ namespace Modules\Shipping\App\Repositories;
 
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Facades\DB;
+use Modules\Shipping\App\Enums\ShipmentDeliveryExceptionState;
 use Modules\Shipping\App\Models\Shipment;
 use Modules\Shipping\App\Models\ShipmentDeliveryException;
 use Prettus\Repository\Eloquent\BaseRepository;
@@ -37,9 +39,24 @@ final class ShipmentDeliveryExceptionRepository extends BaseRepository
         return $this->model->newQuery()->create([...$attributes, 'tenant_id' => $shipment->tenant_id, 'shipment_id' => $shipment->id]);
     }
 
+    public function previousCommandHash(Shipment $shipment, string $key): ?string
+    {
+        return DB::table('shipment_delivery_exception_commands')->where('tenant_id', $shipment->tenant_id)
+            ->where('shipment_id', $shipment->id)->where('request_key', $key)->value('request_hash');
+    }
+
+    public function recordCommand(Shipment $shipment, ShipmentDeliveryException $exception, array $attributes): void
+    {
+        DB::table('shipment_delivery_exception_commands')->insert([...$attributes, 'tenant_id' => $shipment->tenant_id,
+            'shipment_id' => $shipment->id, 'exception_id' => $exception->id, 'created_at' => now()]);
+    }
+
     public function clearThrough(Shipment $shipment, CarbonImmutable $at): void
     {
         $this->forShipment($shipment)->whereNull('cleared_at')->where('occurred_at', '<=', $at->format('Y-m-d H:i:s.v'))
+            ->whereIn('state', [ShipmentDeliveryExceptionState::ATTEMPT_FAILED->value, ShipmentDeliveryExceptionState::CANCELLED->value,
+                ShipmentDeliveryExceptionState::ON_HOLD->value, ShipmentDeliveryExceptionState::INVESTIGATING->value,
+                ShipmentDeliveryExceptionState::ACTION_REQUIRED->value])
             ->update(['cleared_at' => $at, 'updated_at' => now()]);
     }
 

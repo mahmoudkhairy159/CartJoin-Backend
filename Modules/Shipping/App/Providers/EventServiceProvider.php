@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace Modules\Shipping\App\Providers;
 
 use Illuminate\Foundation\Support\Providers\EventServiceProvider as ServiceProvider;
+use Modules\Shipping\App\Events\ShipmentStatusChanged;
+use Modules\Shipping\App\Listeners\QueueShipmentMilestoneNotice;
 
 class EventServiceProvider extends ServiceProvider
 {
@@ -13,7 +15,7 @@ class EventServiceProvider extends ServiceProvider
      *
      * @var array<string, array<int, string>>
      */
-    protected $listen = [];
+    protected $listen = [ShipmentStatusChanged::class => [QueueShipmentMilestoneNotice::class]];
 
     /**
      * Indicates if events should be discovered.

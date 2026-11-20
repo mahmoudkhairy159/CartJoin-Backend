@@ -56,7 +56,7 @@ class ShipmentFilter extends ModelFilter
     public function attentionOnly($enabled): static
     {
         if (in_array($enabled, [true, 1, '1', 'true'], true)) {
-            $this->whereHas('deliveryException', fn ($query) => $query->whereNull('cleared_at')->whereNull('acknowledged_at'));
+            $this->whereHas('deliveryException', fn ($query) => $query->whereNull('cleared_at')->whereNull('resolved_at'));
         }
 
         return $this;

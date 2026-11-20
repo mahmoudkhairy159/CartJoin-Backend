@@ -50,7 +50,7 @@ final class SignedTestCarrierTest extends TestCase
     private function fixture(?string $secret = null): array
     {
         $tenant = Tenant::factory()->create();
-        $order = Order::factory()->create(['tenant_id' => $tenant->id]);
+        $order = Order::factory()->create(['tenant_id' => $tenant->id, 'placed_at' => now()->subDay()]);
         $shipment = Shipment::create(['tenant_id' => $tenant->id, 'order_id' => $order->id, 'status' => 1]);
         TenantShippingProvider::create(['tenant_id' => $tenant->id, 'provider_id' => $this->provider->id, 'is_active' => 1, 'credentials' => ['test_webhook_secret' => $secret ?? $this->secret]]);
         ShipmentLabel::create(['tenant_id' => $tenant->id, 'provider_id' => $this->provider->id, 'shipment_id' => $shipment->id, 'tracking_number' => 'TEST-'.$shipment->id, 'label_path' => 'test.pdf']);
@@ -88,8 +88,9 @@ final class SignedTestCarrierTest extends TestCase
         $this->send($payload)->assertOk();
         self::assertSame(1, ShipmentEvent::count());
         self::assertSame(1, ShippingWebhookReceipt::count());
-        self::assertSame(6, $shipment->fresh()->status->value);
-        self::assertNotNull($shipment->fresh()->delivered_at);
+        self::assertSame(1, $shipment->fresh()->status->value);
+        self::assertNull($shipment->fresh()->delivered_at);
+        self::assertTrue(ShipmentEvent::firstOrFail()->is_test);
         self::assertSame(1, ShipmentFulfillmentEvidence::count());
         $evidence = ShipmentFulfillmentEvidence::firstOrFail();
         self::assertSame(ShipmentEvidenceSource::AUTHENTICATED_CARRIER, $evidence->source);
@@ -139,7 +140,7 @@ final class SignedTestCarrierTest extends TestCase
         self::assertNull(app(TenantContextInterface::class)->id());
     }
 
-    public function test_late_exact_dispatch_is_retained_without_regressing_delivered_status(): void
+    public function test_late_exact_test_dispatch_is_retained_without_updating_live_status(): void
     {
         [$tenant, $shipment] = $this->fixture();
         $delivered = [...$this->event($tenant, $shipment, 6), 'occurred_at' => now()->subMinute()->toDateTimeString()];
@@ -147,9 +148,11 @@ final class SignedTestCarrierTest extends TestCase
         $this->send($delivered, 'delivery-first')->assertStatus(202);
         self::assertNull($shipment->fresh()->shipped_at);
         $this->send($dispatched, 'late-dispatch')->assertStatus(202);
-        self::assertSame(6, $shipment->fresh()->status->value);
-        self::assertSame($dispatched['occurred_at'], $shipment->fresh()->shipped_at->toDateTimeString());
-        self::assertSame($delivered['occurred_at'], $shipment->fresh()->delivered_at->toDateTimeString());
+        self::assertSame(1, $shipment->fresh()->status->value);
+        self::assertNull($shipment->fresh()->shipped_at);
+        self::assertNull($shipment->fresh()->delivered_at);
+        self::assertSame($dispatched['occurred_at'], ShipmentFulfillmentEvidence::where('status', 4)->firstOrFail()->occurred_at->toDateTimeString());
+        self::assertSame($delivered['occurred_at'], ShipmentFulfillmentEvidence::where('status', 6)->firstOrFail()->occurred_at->toDateTimeString());
         self::assertSame(2, ShipmentFulfillmentEvidence::count());
     }
 
@@ -180,8 +183,9 @@ final class SignedTestCarrierTest extends TestCase
         [$tenant, $shipment] = $this->fixture();
         $this->send([...$this->event($tenant, $shipment, 6), 'occurred_at' => now()->subHour()->toDateTimeString()], 'delivery-time')->assertStatus(202);
         $this->send([...$this->event($tenant, $shipment, 4), 'occurred_at' => now()->subMinute()->toDateTimeString()], 'contradictory-dispatch')->assertStatus(202);
-        self::assertSame(2, ShipmentFulfillmentEvidence::count());
-        self::assertSame(6, $shipment->fresh()->status->value);
+        self::assertSame(2, ShippingWebhookReceipt::count());
+        self::assertSame(1, ShipmentFulfillmentEvidence::count());
+        self::assertSame(1, $shipment->fresh()->status->value);
         self::assertNull($shipment->fresh()->shipped_at);
     }
 
@@ -322,7 +326,7 @@ final class SignedTestCarrierTest extends TestCase
         [$tenant,$shipment] = $this->fixture();
         $this->send($this->event($tenant, $shipment))->assertStatus(202);
         $this->send($this->event($tenant, $shipment, 7))->assertStatus(409);
-        self::assertSame(6, $shipment->fresh()->status->value);
+        self::assertSame(1, $shipment->fresh()->status->value);
         self::assertSame(1, ShipmentEvent::count());
     }
 
@@ -330,10 +334,10 @@ final class SignedTestCarrierTest extends TestCase
     {
         [$tenant,$shipment] = $this->fixture();
         $this->send($this->event($tenant, $shipment))->assertStatus(202);
-        $delivered = $shipment->fresh()->delivered_at;
-        $this->send($this->event($tenant, $shipment, 2), 'older-event')->assertStatus(202);
-        self::assertSame(6, $shipment->fresh()->status->value);
-        self::assertTrue($shipment->fresh()->delivered_at->equalTo($delivered));
+        $earlier = [...$this->event($tenant, $shipment, 2), 'occurred_at' => now()->subMinute()->toDateTimeString()];
+        $this->send($earlier, 'older-event')->assertStatus(202);
+        self::assertSame(1, $shipment->fresh()->status->value);
+        self::assertNull($shipment->fresh()->delivered_at);
         self::assertSame(2, ShipmentEvent::count());
     }
 

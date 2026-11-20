@@ -23,7 +23,7 @@ final class PackingManifestRequest extends BaseFormRequest
         $rules = ['idempotency_key' => 'required|uuid', 'expected_revision' => 'required|integer|min:1',
             'content_fingerprint' => 'required|string|regex:/^[a-f0-9]{64}$/D', 'message' => 'required|string|min:10|max:4000'];
         if ($this->route()?->getActionMethod() === 'confirmPhysical') {
-            $rules += ['shipment_id' => 'required|integer|min:1', 'physical_status' => 'required|integer|in:4,6',
+            $rules += ['shipment_id' => 'required|integer|min:1', 'physical_status' => 'required|integer|in:4,6,7',
                 'occurred_at' => 'required|date_format:Y-m-d\\TH:i:sP', 'is_test' => 'required|boolean'];
         } elseif ($this->route()?->getActionMethod() === 'save') {
             $rules += ['allocations' => 'present|array|max:2000', 'allocations.*' => 'array:shipment_id,order_item_id,quantity',

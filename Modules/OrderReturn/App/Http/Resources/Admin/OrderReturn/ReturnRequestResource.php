@@ -8,6 +8,7 @@ use Illuminate\Http\Resources\Json\JsonResource;
 use Modules\OrderReturn\App\Http\Resources\ReplacementOrderResource;
 use Illuminate\Support\Str;
 use Modules\OrderReturn\App\Http\Resources\Tenant\OrderReturn\ReturnItemResource;
+use Modules\OrderReturn\App\Http\Resources\Tenant\OrderReturn\ReturnReceiptResource;
 use Modules\OrderReturn\App\Http\Resources\Tenant\OrderReturn\ReturnShipmentResource;
 use Modules\OrderReturn\App\Http\Resources\Tenant\OrderReturn\ReturnStatusHistoryResource;
 use Modules\Payment\App\Http\Resources\Admin\Payment\PaymentResource;
@@ -102,6 +103,7 @@ class ReturnRequestResource extends JsonResource
             'requested_refund_method' => $this->requested_refund_method?->value,
             'refund_method' => $this->refund_method?->value,
             'refund_progress' => $this->refund_progress ? strtolower($this->refund_progress->name) : null,
+            'reconciled_refund_id' => $this->reconciled_refund_id,
             'replacement_order' => ReplacementOrderResource::forReturn($this->resource),
             'refund_method_label' => $this->refund_method?->label(),
             // Raw morph columns stay — the resolved `approved_by` below is
@@ -128,6 +130,7 @@ class ReturnRequestResource extends JsonResource
             'refunded_at' => $this->refunded_at,
             'items' => ReturnItemResource::collection($this->whenLoaded('items')),
             'shipments' => ReturnShipmentResource::collection($this->whenLoaded('shipments')),
+            'receipts' => ReturnReceiptResource::collection($this->whenLoaded('receipts')),
             'status_history' => ReturnStatusHistoryResource::collection($this->whenLoaded('statusHistory')),
             // Quantities are integers — the only totals this module is
             // allowed to compute.

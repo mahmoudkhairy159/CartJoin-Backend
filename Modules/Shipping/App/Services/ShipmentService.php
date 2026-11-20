@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Modules\Shipping\App\Services;
 
 use App\Contracts\Tenancy\TenantContextInterface;
+use Illuminate\Auth\Access\AuthorizationException;
 use Carbon\CarbonImmutable;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
@@ -16,9 +17,9 @@ use Modules\BaseModule\App\Services\BaseService;
 use Modules\Shipping\App\Contracts\FulfillmentAssessmentServiceInterface;
 use Modules\Shipping\App\Contracts\PackingManifestServiceInterface;
 use Modules\Shipping\App\Contracts\ShipmentServiceInterface;
+use Modules\Shipping\App\DTOs\FulfillmentContext;
 use Modules\Shipping\App\Enums\FulfillmentActorType;
 use Modules\Shipping\App\Enums\ShipmentStatus;
-use Modules\Shipping\App\Events\ShipmentStatusChanged;
 use Modules\Shipping\App\Models\Shipment;
 use Modules\Shipping\App\Models\ShipmentEvent;
 use Modules\Shipping\App\Repositories\ShipmentEventRepository;
@@ -165,6 +166,11 @@ class ShipmentService extends BaseService implements ShipmentServiceInterface
 
     private function createParcel(int $tenantId, array $data, FulfillmentActorType $surface, ?int $vendorId = null): Shipment
     {
+        $context = FulfillmentContext::authenticated();
+        if ($context->type !== $surface || $context->tenantId !== $tenantId || $context->vendorId !== $vendorId) {
+            throw new AuthorizationException;
+        }
+
         $orderId = (int) $data['order_id'];
         $fields = [
             'shipping_method_id' => isset($data['shipping_method_id']) ? (int) $data['shipping_method_id'] : null,
@@ -178,6 +184,9 @@ class ShipmentService extends BaseService implements ShipmentServiceInterface
         return DB::transaction(function () use ($tenantId, $vendorId, $orderId, $surface, $fields, $key, $fingerprint): Shipment {
             if ($key !== null) {
                 $this->shipmentRepository->lockParcelCreation($tenantId, $orderId, $vendorId);
+                if ($vendorId !== null) {
+                    $this->ensureVendorApproved($tenantId, $vendorId);
+                }
                 $existing = $this->shipmentRepository->findCreation($tenantId, $orderId, $key, $vendorId);
                 if ($existing) {
                     abort_unless($existing->creation_fingerprint === $fingerprint, 409, __('shipping::operations.creation-conflict'));
@@ -269,7 +278,7 @@ class ShipmentService extends BaseService implements ShipmentServiceInterface
             $assessment = app(FulfillmentAssessmentServiceInterface::class)
                 ->forOrder(app(TenantContextInterface::class)->id(), $orderId);
             $parcels = array_map(fn ($p) => ['shipment_id' => $p['shipment_id'], 'quantity' => $p['quantity'],
-                'dispatched' => $p['dispatched'], 'delivered' => $p['delivered'],
+                'dispatched' => $p['dispatched'], 'delivered' => $p['delivered'], 'returned_to_sender' => $p['returned_to_sender'] ?? false,
                 'dispatched_at' => $p['dispatched_at']?->toIso8601String(), 'delivered_at' => $p['delivered_at']?->toIso8601String()],
                 $assessment->isTest ? [] : $assessment->parcels);
 
@@ -310,55 +319,17 @@ class ShipmentService extends BaseService implements ShipmentServiceInterface
         }
     }
 
-    /** Apply a tenant lifecycle update and stamp its operational timestamps. */
-    protected function applyLifecycleUpdate(Shipment $shipment, array $data): void
-    {
-        $from = $shipment->status;
-        $shipment->fill([
-            'status' => $data['status'] ?? $shipment->status,
-            'carrier' => $data['carrier'] ?? $shipment->carrier,
-            'tracking_number' => $data['tracking_number'] ?? $shipment->tracking_number,
-            'tracking_url' => $data['tracking_url'] ?? $shipment->tracking_url,
-        ]);
-
-        $this->stampDispatched($shipment);
-        $this->stampDelivered($shipment);
-
-        $shipment->save();
-        $this->dispatchStatusChanged($shipment, $from);
-    }
-
-    protected function dispatchStatusChanged(Shipment $shipment, ShipmentStatus $from): void
-    {
-        $to = $shipment->status;
-        if ($to === $from) {
-            return;
-        }
-
-        DB::afterCommit(fn () => ShipmentStatusChanged::dispatch($shipment->fresh(), $from, $to));
-    }
-
-    protected function stampDispatched(Shipment $shipment): void
-    {
-        if ($shipment->status === ShipmentStatus::DISPATCHED && ! $shipment->shipped_at) {
-            $shipment->shipped_at = now();
-        }
-    }
-
-    protected function stampDelivered(Shipment $shipment): void
-    {
-        if ($shipment->status === ShipmentStatus::DELIVERED && ! $shipment->delivered_at) {
-            $shipment->delivered_at = now();
-        }
-    }
-
     protected function persistEvent(Shipment $shipment, array $data): ShipmentEvent
     {
         $occurredAt = CarbonImmutable::parse($data['occurred_at'] ?? now())->utc();
         if ($occurredAt->isFuture() || $occurredAt->lessThan($shipment->created_at)) {
             throw ValidationException::withMessages(['occurred_at' => __('shipping::app.fulfillment.errors.physical_time')]);
         }
-        $this->lifecycle->manual($shipment, ShipmentStatus::from((int) $data['status']));
+        $status = ShipmentStatus::from((int) $data['status']);
+        if ($status->isPhysical() && ($shipment->verified_status !== $status || $occurredAt->lt($shipment->verified_status_at))) {
+            throw ValidationException::withMessages(['status' => __('shipping::app.fulfillment.errors.parcel_transition')]);
+        }
+        $this->lifecycle->manual($shipment, $status);
 
         return $this->eventRepository->create([
             'shipment_id' => $shipment->id,

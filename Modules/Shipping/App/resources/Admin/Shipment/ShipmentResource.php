@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Modules\Shipping\App\resources\Admin\Shipment;
 
 use Illuminate\Http\Resources\Json\JsonResource;
+use Modules\Shipping\App\Http\Resources\Shared\ShipmentDeliveryExceptionResource;
 use Modules\Order\App\Http\Resources\Admin\Order\OrderAddressResource;
 use Modules\Order\App\Http\Resources\Admin\Order\OrderItemResource;
 use Modules\Shipping\App\resources\Tenant\ShipmentEvent\ShipmentEventResource;
@@ -34,6 +35,10 @@ class ShipmentResource extends JsonResource
             'order_id' => $this->order_id,
             'vendor_id' => $this->vendor_id,
             'status' => $this->status?->value,
+            'verified_status' => $this->verified_status?->value,
+            'verified_status_at' => $this->verified_status_at,
+            'delivery_exception' => $this->whenLoaded('deliveryException',
+                fn () => ShipmentDeliveryExceptionResource::forRead($this->deliveryException, true)),
             'status_label' => $this->voided_at ? __('shipping::app.fulfillment.voided_label') : $this->status?->label(),
             'is_voided' => $this->voided_at ? 1 : 0,
             'voided_at' => $this->voided_at,

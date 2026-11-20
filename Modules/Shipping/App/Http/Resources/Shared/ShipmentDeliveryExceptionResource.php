@@ -19,6 +19,7 @@ final class ShipmentDeliveryExceptionResource
             'state' => $exception->state->code(),
             'attempt_count' => (int) $exception->attempt_count,
             'occurred_at' => $exception->occurred_at->toIso8601String(),
+            'next_attempt_at' => $exception->next_attempt_at?->toIso8601String(),
         ];
         if (! $includeOperationalDetails) {
             return $exception->state->code() === 'tracking_conflict' ? null : $public;
@@ -30,6 +31,9 @@ final class ShipmentDeliveryExceptionResource
             'reason' => $exception->reason,
             'acknowledged_at' => $exception->acknowledged_at?->toIso8601String(),
             'acknowledgment_reason' => $exception->acknowledgment_reason,
+            'assigned_to_id' => $exception->assigned_to_id === null ? null : (int) $exception->assigned_to_id,
+            'review_due_at' => $exception->review_due_at?->toIso8601String(),
+            'resolved_at' => $exception->resolved_at?->toIso8601String(),
         ];
     }
 }

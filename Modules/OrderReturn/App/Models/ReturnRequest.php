@@ -48,6 +48,7 @@ class ReturnRequest extends Model
         'refund_attempts',
         'refund_next_attempt_at',
         'reconciled_refund_command_id',
+        'reconciled_refund_id',
         'approved_by_id',
         'approved_by_type',
         'approved_at',
@@ -193,7 +194,7 @@ class ReturnRequest extends Model
 
     public function receipts(): HasMany
     {
-        return $this->hasMany(ReturnReceipt::class);
+        return $this->hasMany(ReturnReceipt::class)->orderBy('id');
     }
 
     public function hasOpenIntake(): bool

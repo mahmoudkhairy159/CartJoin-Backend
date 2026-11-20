@@ -135,6 +135,21 @@ class ReturnRestockTest extends TestCase
         );
     }
 
+    public function test_restock_after_refund_preserves_the_financial_status_and_credits_stock_once(): void
+    {
+        $ctx = $this->makeReceivedReturn();
+        $admin = $this->makeTenantAdmin();
+        $refunded = $this->returns->transition($ctx['return'], ReturnStatus::REFUNDED, $admin);
+
+        $result = $this->returns->restock($refunded, $admin);
+        $this->returns->restock($refunded, $admin);
+
+        $this->assertSame(ReturnStatus::REFUNDED, $result->status);
+        $this->assertNotNull($result->restocked_at);
+        $this->assertSame(1, InventoryMovement::where('variant_id', $ctx['variantId'])
+            ->where('type', InventoryMovementType::RETURN)->count());
+    }
+
     public function test_a_line_received_as_zero_is_not_restocked(): void
     {
         [$product, $variant] = $this->createProductWithVariant();
@@ -148,7 +163,7 @@ class ReturnRestockTest extends TestCase
         $this->returns->approve($return, $admin);
 
         // Promised but never sent back.
-        $this->returns->markReceived($return->fresh(), [[
+        $closed = $this->returns->markReceived($return->fresh(), [[
             'return_item_id' => (int) $return->items->first()->id,
             'quantity_received' => 0,
             'condition' => ReturnItemCondition::GOOD->value,
@@ -157,6 +172,7 @@ class ReturnRestockTest extends TestCase
 
         $this->returns->restock($return->fresh(), $admin);
 
+        $this->assertSame(ReturnStatus::CANCELLED, $closed->status);
         $this->assertNull(ReturnItem::find((int) $return->items->first()->id)->restocked_at);
         $this->assertSame(0, InventoryMovement::where('variant_id', (int) $variant->id)->count());
     }

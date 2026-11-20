@@ -708,6 +708,7 @@ class ReturnService implements ReturnServiceInterface
 
     private function restockLocation(Order $order, ReturnItem $item, ?int $selected): int
     {
+        $explicit = $selected !== null;
         if ($selected === null) {
             $candidates = InventoryReservation::where('tenant_id', $order->tenant_id)
                 ->where('referenceable_type', $order->getMorphClass())->where('referenceable_id', $order->id)
@@ -720,7 +721,13 @@ class ReturnService implements ReturnServiceInterface
         }
 
         $location = InventoryLocation::where('tenant_id', $order->tenant_id)
-            ->where('is_active', 1)->whereKey($selected)->lockForUpdate()->firstOrFail();
+            ->where('is_active', 1)->whereKey($selected)->lockForUpdate()->first();
+        if ($location === null) {
+            if ($explicit) {
+                throw new ModelNotFoundException;
+            }
+            throw new ReturnIneligibleException(__('orderreturn::app.errors.restock-location-unavailable'));
+        }
 
         return (int) $location->id;
     }
@@ -786,6 +793,9 @@ class ReturnService implements ReturnServiceInterface
     {
         return DB::transaction(function () use ($return, $refundId, $actor, $reason): ReturnRequest {
             $locked = $this->lockReturn($return);
+            if ((int) $locked->reconciled_refund_id === $refundId && $locked->status === ReturnStatus::REFUNDED) {
+                return $locked;
+            }
             if (! $locked->status->canTransitionTo(ReturnStatus::REFUNDED)
                 || ($locked->refund_progress !== null && $locked->refund_progress !== ReturnRefundProgress::ATTENTION)
                 || $locked->refund_next_attempt_at !== null || $locked->refunds()->exists()) {
@@ -805,6 +815,7 @@ class ReturnService implements ReturnServiceInterface
 
             $locked->update([
                 'reconciled_refund_command_id' => $credit['command_id'],
+                'reconciled_refund_id' => $refundId,
                 'refund_method' => $method,
                 'refund_progress' => ReturnRefundProgress::SETTLED,
                 'refund_requested_by_type' => $actor->getMorphClass(),
@@ -1022,6 +1033,18 @@ class ReturnService implements ReturnServiceInterface
                 );
             }
             $this->assertPickupResolved($locked);
+
+            if (isset($fields['carrier'], $fields['tracking_number'])) {
+                $tracked = $locked->shipments()->where('carrier', $fields['carrier'])
+                    ->where('tracking_number', $fields['tracking_number'])->orderBy('id')->first();
+                if ($tracked !== null) {
+                    abort_unless($key === null && $tracked->tracking_url === $fields['tracking_url']
+                        && ($fields['shipped_at'] === null || $tracked->shipped_at?->equalTo(\Illuminate\Support\Carbon::parse($fields['shipped_at']))),
+                        409, __('orderreturn::operations.tracking-conflict'));
+
+                    return $tracked;
+                }
+            }
 
             return $locked->shipments()->create([
                 ...$fields,

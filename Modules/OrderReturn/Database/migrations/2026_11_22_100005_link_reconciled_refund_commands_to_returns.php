@@ -12,6 +12,7 @@ return new class extends Migration
     {
         Schema::table('return_requests', function (Blueprint $table): void {
             $table->unsignedBigInteger('reconciled_refund_command_id')->nullable();
+            $table->unsignedBigInteger('reconciled_refund_id')->nullable();
             $table->unique('reconciled_refund_command_id', 'return_reconciled_refund_unique');
         });
     }
@@ -20,7 +21,7 @@ return new class extends Migration
     {
         Schema::table('return_requests', function (Blueprint $table): void {
             $table->dropUnique('return_reconciled_refund_unique');
-            $table->dropColumn('reconciled_refund_command_id');
+            $table->dropColumn(['reconciled_refund_command_id', 'reconciled_refund_id']);
         });
     }
 };

@@ -6,6 +6,7 @@ namespace Modules\ShippingProvider\App\Services;
 
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Modules\Shipping\App\Contracts\ShipmentServiceInterface;
+use Modules\Shipping\App\Http\Resources\Shared\ShipmentDeliveryExceptionResource;
 use Modules\ShippingProvider\App\Contracts\ShipmentTrackingServiceInterface;
 
 final class ShipmentTrackingService implements ShipmentTrackingServiceInterface
@@ -27,6 +28,9 @@ final class ShipmentTrackingService implements ShipmentTrackingServiceInterface
             'shipment_id' => (int) $shipment->id,
             'status' => (string) $shipment->status->value,
             'status_label' => $shipment->status->label(),
+            'verified_status' => $shipment->verified_status?->value,
+            'verified_status_at' => $shipment->verified_status_at?->toIso8601String(),
+            'delivery_exception' => ShipmentDeliveryExceptionResource::forRead($shipment->deliveryException),
             'carrier' => $shipment->carrier,
             'tracking_number' => $shipment->tracking_number,
             'events' => $shipment->events->sortByDesc('occurred_at')->map(fn ($event) => [

@@ -30,7 +30,7 @@ class RefundRepository extends CustomBaseRepository
     {
         return Refund::query()->where('tenant_id', $tenantId)->where('order_id', $orderId)->effectiveLegs()
             ->whereIn('status', [RefundStatus::PENDING, RefundStatus::MANUAL_PENDING, RefundStatus::SUCCEEDED])
-            ->whereHas('items', fn ($query) => $query->whereIn('order_item_id', $lineIds))
+            ->whereHas('items', fn ($query) => $query->whereIn('order_item_id', $lineIds)->where('quantity', '>', 0))
             ->where(fn ($query) => $query->whereNull('refund_command_id')->orWhereHas('command', fn ($command) => $command->whereNull('source_type')))
             ->whereNotExists(fn ($query) => $query->select(DB::raw(1))->from('return_requests')
                 ->where('tenant_id', $tenantId)->where('order_id', $orderId)

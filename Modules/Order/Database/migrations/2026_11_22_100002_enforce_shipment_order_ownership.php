@@ -22,13 +22,13 @@ return new class extends Migration
         }
 
         Schema::table('shipments', function (Blueprint $table): void {
-            $table->foreign(['order_id', 'tenant_id'], 'shipments_order_owner_foreign')
+            $table->foreign(['order_id', 'tenant_id'])
                 ->references(['id', 'tenant_id'])->on('orders')->restrictOnDelete();
         });
     }
 
     public function down(): void
     {
-        Schema::table('shipments', fn (Blueprint $table) => $table->dropForeign('shipments_order_owner_foreign'));
+        Schema::table('shipments', fn (Blueprint $table) => $table->dropForeign(['order_id', 'tenant_id']));
     }
 };

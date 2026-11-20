@@ -28,6 +28,7 @@ class ReturnRequestResource extends JsonResource
             'refund_method' => $this->refund_method?->value,
             'refund_method_label' => $this->refund_method?->label(),
             'refund_progress' => $this->refund_progress ? strtolower($this->refund_progress->name) : null,
+            'reconciled_refund_id' => $this->reconciled_refund_id,
             'reconciled_refund_command_id' => $this->reconciled_refund_command_id,
             'can_exchange' => $this->hasExchangeEligibility() && (bool) auth('tenant-api')->user()?->hasPermission('returns.exchange'),
             'can_cancel' => $this->whenLoaded('statusHistory', fn () => (bool) auth('tenant-api')->user()?->hasPermission('returns.cancel')
@@ -50,6 +51,7 @@ class ReturnRequestResource extends JsonResource
             'refunded_at' => $this->refunded_at,
             'items' => ReturnItemResource::collection($this->whenLoaded('items')),
             'shipments' => ReturnShipmentResource::collection($this->whenLoaded('shipments')),
+            'receipts' => ReturnReceiptResource::collection($this->whenLoaded('receipts')),
             'status_history' => ReturnStatusHistoryResource::collection($this->whenLoaded('statusHistory')),
             'created_at' => $this->created_at,
             'updated_at' => $this->updated_at,

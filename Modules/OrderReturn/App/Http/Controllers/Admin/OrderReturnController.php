@@ -73,6 +73,7 @@ class OrderReturnController extends Controller
             'exchangeOrder',
             'approvedBy',
             'refunds',             // through refund_commands.source_type = 'return'
+            'receipts',
         ])->loadCount(['items', 'shipments', 'statusHistory']);
 
         return $this->successResponse(

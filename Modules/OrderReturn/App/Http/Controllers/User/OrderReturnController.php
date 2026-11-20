@@ -146,7 +146,7 @@ class OrderReturnController extends Controller
         $found = $this->findOwnOr404($return);
 
         return $this->successResponse(
-            new ReturnRequestResource($found->load(['items', 'shipments'])),
+            new ReturnRequestResource($found->load(['items.orderItem', 'shipments'])),
             __('orderreturn::app.returns.retrieved'),
         );
     }

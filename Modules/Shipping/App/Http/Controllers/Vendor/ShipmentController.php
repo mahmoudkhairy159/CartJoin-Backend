@@ -86,7 +86,7 @@ class ShipmentController extends Controller
             return $this->errorResponse([], __('shipping::app.errors.not-found'), 404);
         }
 
-        $data = $this->shipmentService->listForVendor($tenantId, $vendorId, $request->only(['search', 'status', 'orderId', 'dateRange']));
+        $data = $this->shipmentService->listForVendor($tenantId, $vendorId, $request->only(['search', 'status', 'orderId', 'dateRange', 'attentionOnly']));
 
         return $this->successResponse(new ShipmentCollection($data));
     }
