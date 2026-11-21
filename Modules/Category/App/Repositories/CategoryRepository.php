@@ -123,7 +123,7 @@ class CategoryRepository extends CustomBaseRepository
     /**
      * Read one level of the category hierarchy.
      */
-    public function getTree(int $tenantId, bool $activeOnly = true, ?int $parentId = null, int $perPage = 20, bool $paginate = true)
+    public function getTree(int $tenantId, bool $activeOnly = true, ?int $parentId = null, int $perPage = 20)
     {
         if ($parentId !== null) {
             $this->model->newQuery()->where('tenant_id', $tenantId)
@@ -139,6 +139,6 @@ class CategoryRepository extends CustomBaseRepository
                 ->when($activeOnly, fn ($children) => $children->active())])
             ->orderBy('sort_order', 'asc')
             ->orderBy('id')
-            ->when($paginate, fn ($query) => $query->paginate(ApiPagination::limit($perPage, 20)), fn ($query) => $query->get());
+            ->paginate(ApiPagination::limit($perPage, 20));
     }
 }

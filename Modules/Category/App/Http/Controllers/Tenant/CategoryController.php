@@ -221,7 +221,6 @@ class CategoryController extends BaseController
                 activeOnly: false,
                 parentId: request()->integer('parent_id') ?: null,
                 perPage: request()->integer('per_page', 20),
-                paginate: false,
             );
 
             return $this->successResponse(CategoryResource::collection($tree));

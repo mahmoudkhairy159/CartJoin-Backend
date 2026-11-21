@@ -30,7 +30,7 @@ class InventoryBalanceController extends Controller
             // Readable Variant/Location columns: the FE has no variant or
             // location list feature to resolve bare ids against, so the rows
             // carry their labels (variant → product name for the title).
-            ->with(['variant.product.translations', 'location'])
+            ->with(['variant.product.translations', 'location.translations'])
             ->paginate(ApiPagination::limit($request->input('perPage', 15)));
 
         return $this->successResponse(new InventoryBalanceCollection($balances));

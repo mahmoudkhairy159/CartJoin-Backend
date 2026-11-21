@@ -15,6 +15,8 @@ class VendorAddressResource extends JsonResource
             'vendor_id' => $this->vendor_id,
             'tenant_id' => $this->tenant_id,
             'type' => $this->type,
+            'type_key' => $this->type?->name ? strtolower($this->type->name) : null,
+            'type_label' => $this->type?->label(),
             'country_id' => $this->country_id,
             'state_id' => $this->state_id,
             'city_id' => $this->city_id,
