@@ -29,6 +29,11 @@ class RefundResource extends JsonResource
             'destination_label' => $this->destination?->label(),
             'reason' => $this->reason,
             'provider_refund_id' => $this->provider_refund_id,
+            // BE-4: settlement evidence (read-only). The raw private-disk
+            // proof path is never exposed — only the boolean.
+            'settlement_reference' => $this->settlement_reference,
+            'has_settlement_proof' => $this->settlement_proof_path !== null,
+            'verified_non_execution_at' => $this->verified_non_execution_at,
             'initiated_by' => $this->initiated_by_id ? [
                 'type' => $this->initiated_by_type,
                 'id' => $this->initiated_by_id,

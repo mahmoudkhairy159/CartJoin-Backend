@@ -20,6 +20,7 @@ use Modules\Payment\App\Services\PaymentService;
 use Modules\Refund\App\Enums\RefundDestination;
 use Modules\Refund\App\Enums\RefundFundingRail;
 use Modules\Refund\App\Enums\RefundStatus;
+use Modules\Refund\App\Exceptions\InvalidRefundTransitionException;
 use Modules\Refund\App\Models\Refund;
 
 final readonly class RefundReconciliationCheck implements CaseCheck
@@ -151,6 +152,28 @@ final readonly class RefundReconciliationCheck implements CaseCheck
             if ($refund->status === RefundStatus::SUCCEEDED) {
                 return new CaseCheckResult('resolved', 'provider_refund_confirmed');
             }
+
+            // BE-4: a provider success for a FAILED leg with no replacement
+            // leg is adopted automatically instead of sitting as a conflict
+            // while the tenant could re-refund the same money. A replaced
+            // leg (or any other status) keeps the conflict case.
+            if ($refund->status === RefundStatus::FAILED
+                && ! Refund::query()->where('tenant_id', $refund->tenant_id)->where('retry_of_refund_id', $refund->id)->exists()) {
+                try {
+                    $this->refunds->markSucceededFromFailed($refund, $observation->providerRefundId);
+                } catch (InvalidRefundTransitionException) {
+                    return new CaseCheckResult('needs_review', 'provider_refund_outcome_conflict');
+                }
+
+                // An integrity-ceiling refusal leaves the leg FAILED — the
+                // committed case documents it; this check stays open.
+                $adopted = $this->scopedRefund($case)->first();
+
+                return $adopted?->status === RefundStatus::SUCCEEDED
+                    ? new CaseCheckResult('resolved', 'provider_refund_confirmed')
+                    : new CaseCheckResult('needs_review', 'refund_ceiling_exceeded');
+            }
+
             if ($refund->status !== RefundStatus::PENDING || $refund->verified_non_execution_at !== null) {
                 return new CaseCheckResult('needs_review', 'provider_refund_outcome_conflict');
             }

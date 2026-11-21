@@ -323,13 +323,15 @@ class RefundRepository extends CustomBaseRepository
 
     /**
      * Sum of refunds that reserve headroom against a payment: in-flight
-     * (pending, manual_pending) + completed (succeeded). bcmath-accumulated
-     * so callers never touch a float; returns '0.00' when nothing reserves.
+     * (pending, manual_pending) + completed (succeeded) + FAILED legs whose
+     * non-execution is not yet verified (BE-4 — a provider "failed" report
+     * can precede the money actually moving). bcmath-accumulated so callers
+     * never touch a float; returns '0.00' when nothing reserves.
      */
     public function reservedHeadroom(int $paymentId): string
     {
         $amounts = Refund::where('payment_id', $paymentId)
-            ->whereIn('status', RefundStatus::headroomReservingValues())
+            ->holdsHeadroom()
             ->pluck('amount');
 
         $total = '0.00';
@@ -356,13 +358,13 @@ class RefundRepository extends CustomBaseRepository
     public function hasHeadroomReservingForOrder(int $tenantId, int $orderId): bool
     {
         return Refund::where('tenant_id', $tenantId)->where('order_id', $orderId)
-            ->whereIn('status', RefundStatus::headroomReservingValues())->lockForUpdate()->first(['id']) !== null;
+            ->holdsHeadroom()->lockForUpdate()->first(['id']) !== null;
     }
 
     public function reservedForOrder(int $orderId): string
     {
         $amounts = Refund::where('order_id', $orderId)
-            ->whereIn('status', RefundStatus::headroomReservingValues())
+            ->holdsHeadroom()
             ->pluck('amount');
 
         $total = '0.00';
@@ -399,6 +401,23 @@ class RefundRepository extends CustomBaseRepository
     {
         $matches = Refund::query()->where('tenant_id', $tenantId)->where('payment_id', $paymentId)
             ->where('status', RefundStatus::PENDING)->where('provider_refund_id', $providerRefundId)->limit(2)->get();
+
+        return $matches->count() === 1 ? $matches->first() : null;
+    }
+
+    /**
+     * BE-4: the single FAILED leg on a payment whose provider reference
+     * matches and that has NO replacement leg. A late provider success for
+     * such a leg is adopted automatically (FAILED → SUCCEEDED). Two or more
+     * matches, or a replaced leg, return null — that stays a reconciliation
+     * conflict for a human.
+     */
+    public function findLateSuccessCandidateByPayment(int $tenantId, int $paymentId, string $providerRefundId): ?Refund
+    {
+        $matches = Refund::query()->where('tenant_id', $tenantId)->where('payment_id', $paymentId)
+            ->where('status', RefundStatus::FAILED)
+            ->whereDoesntHave('replacement')
+            ->where('provider_refund_id', $providerRefundId)->limit(2)->get();
 
         return $matches->count() === 1 ? $matches->first() : null;
     }

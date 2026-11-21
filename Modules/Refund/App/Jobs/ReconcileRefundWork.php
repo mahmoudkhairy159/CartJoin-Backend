@@ -73,9 +73,30 @@ final class ReconcileRefundWork implements ShouldQueue
                 DB::transaction(function () use ($refund): void {
                     DB::table('tenants')->where('id', $this->tenantId)->lockForUpdate()->firstOrFail();
                     $locked = Refund::query()->where('tenant_id', $this->tenantId)->lockForUpdate()->find($refund->id);
-                    if ($locked?->status === RefundStatus::PENDING) {
-                        app(RefundService::class)->openReconciliation($locked, $locked->payment,
-                            'refund_dispatch_unknown', 'provider_refund_overdue');
+                    if ($locked === null || $locked->status !== RefundStatus::PENDING) {
+                        return;
+                    }
+
+                    $refunds = app(RefundService::class);
+
+                    // BE-4: a leg that never reached the provider has nothing
+                    // to inquire about — escalate straight away. A dispatched
+                    // leg gets a gateway refund inquiry first; a definitive
+                    // answer settles or verifies it automatically here.
+                    if ($locked->dispatch_started_at === null && $locked->provider_refund_id === null) {
+                        $refunds->openReconciliation($locked, $locked->payment, 'refund_dispatch_unknown', 'provider_refund_overdue');
+
+                        return;
+                    }
+
+                    if ($refunds->inquirePendingRefund($locked) !== 'unknown') {
+                        return;
+                    }
+
+                    // Only repeated unknown answers become a human case.
+                    $maxAttempts = max(1, (int) config('refund.dispatch_inquiry_max_attempts', 6));
+                    if ($refunds->unknownInquiryAttempts($locked) >= $maxAttempts) {
+                        $refunds->openReconciliation($locked, $locked->payment, 'refund_dispatch_unknown', 'provider_refund_overdue');
                     }
                 }, 3);
             });

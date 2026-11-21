@@ -41,6 +41,11 @@ Route::prefix('v1')->name('tenant-api.')->middleware('auth:tenant-api')->group(f
         ->whereNumber('refund')
         ->name('refunds.settle');
 
+    // BE-4: gateway refund inquiry for a stuck PENDING online leg.
+    Route::post('refunds/{refund}/verify', [RefundController::class, 'verify'])
+        ->whereNumber('refund')
+        ->name('refunds.verify');
+
     Route::post('refunds/{refund}/withdraw', [RefundController::class, 'withdraw'])
         ->whereNumber('refund')
         ->name('refunds.withdraw');

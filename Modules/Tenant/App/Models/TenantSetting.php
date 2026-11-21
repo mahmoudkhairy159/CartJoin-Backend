@@ -46,6 +46,7 @@ class TenantSetting extends Model
         'wallet_spend_limit_percent',
         'vendor_marketplace_enabled',
         'return_window_days',
+        'payout_hold_days',
         'vendor_product_auto_publish',
         'review_auto_approve',
         'seo_google_analytics_id',
@@ -60,6 +61,7 @@ class TenantSetting extends Model
         'tax_rate' => 'decimal:4',
         'wallet_spend_limit_percent' => 'integer',
         'return_window_days' => 'integer',
+        'payout_hold_days' => 'integer',
         'seo_noindex_out_of_stock' => 'boolean',
     ];
 

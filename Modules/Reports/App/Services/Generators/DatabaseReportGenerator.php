@@ -10,6 +10,7 @@ use Illuminate\Support\Facades\DB;
 use Modules\Order\App\Enums\OrderStatusCode;
 use Modules\Order\App\Enums\PaymentStatusCode;
 use Modules\Refund\App\Enums\RefundDestination;
+use Modules\Refund\App\Enums\RefundFundingRail;
 use Modules\Refund\App\Enums\RefundStatus;
 use Modules\Reports\App\Contracts\ReportGeneratorInterface;
 
@@ -21,6 +22,16 @@ class DatabaseReportGenerator implements ReportGeneratorInterface
      * orders still count toward gross.
      */
     private const CAPTURED_PAYMENT_STATUSES = [PaymentStatusCode::PAID->value, PaymentStatusCode::PARTIAL_REFUND->value, PaymentStatusCode::REFUNDED->value];
+
+    // Funding-rail classification SQL (BE-4 report netting). A refund is an
+    // external (card/gateway) rail when its rail says EXTERNAL, or when it
+    // predates the rail column (NULL) and went to the original payment.
+    // Wallet-destination and GIFT_CARD legs are internal tenders.
+    private const EXTERNAL_RAIL_SQL = 'r.funding_rail = '.RefundFundingRail::EXTERNAL->value.' OR (r.funding_rail IS NULL AND (r.destination IS NULL OR r.destination <> '.RefundDestination::WALLET->value.'))';
+
+    private const WALLET_RAIL_SQL = 'r.funding_rail = '.RefundFundingRail::WALLET->value.' OR r.destination = '.RefundDestination::WALLET->value;
+
+    private const GIFT_CARD_RAIL_SQL = 'r.funding_rail = '.RefundFundingRail::GIFT_CARD->value;
 
     // A null tenant is intentional only for the permission-gated platform
     // report surface; tenant and vendor callers always supply tenant_id.
@@ -78,6 +89,7 @@ class DatabaseReportGenerator implements ReportGeneratorInterface
                 'refunded_total' => $refundedTotal,
                 'net_revenue' => bcsub($paidTotal, $refundedTotal, 2),
                 'payment_count' => (int) ($row?->payment_count ?? 0),
+                'by_currency' => $this->revenueByCurrency($tenantId, null, $start, $end),
             ];
         }
 
@@ -93,7 +105,110 @@ class DatabaseReportGenerator implements ReportGeneratorInterface
             'refunded_total' => $refundedTotal,
             'net_revenue' => bcsub($paidTotal, $refundedTotal, 2),
             'order_count' => (int) ($row?->order_count ?? 0),
+            'by_currency' => $this->revenueByCurrency($tenantId, $vendorId, $start, $end),
         ];
+    }
+
+    /**
+     * BE-4 (audit M7): per-currency, per-tender net revenue.
+     *
+     * The payment ledger holds external tenders only, while refunds carry a
+     * funding rail — wallet and gift-card refunds must NOT be netted against
+     * card-only captured totals. Net per tender is therefore computed as:
+     * gross captured per provider minus refunds per funding rail, grouped by
+     * currency. Backward compatibility: the top-level totals above stay
+     * exactly as they were; this breakdown is additive.
+     *
+     * @return list<array<string, mixed>>
+     */
+    private function revenueByCurrency(?int $tenantId, ?int $vendorId, string $start, string $end): array
+    {
+        $externalRailSql = '('.self::EXTERNAL_RAIL_SQL.')';
+        $walletRailSql = '('.self::WALLET_RAIL_SQL.')';
+        $giftCardRailSql = '('.self::GIFT_CARD_RAIL_SQL.')';
+
+        // Gross captured per currency (+ provider) from the payment ledger.
+        $captured = DB::table('payments as p')->whereIn('p.status', self::CAPTURED_PAYMENT_STATUSES)
+            ->whereNotExists(fn (Builder $purchase) => $purchase->selectRaw('1')->from('orders as gp')
+                ->whereColumn('gp.tenant_id', 'p.tenant_id')->where('gp.is_gift_card_purchase', 1)
+                ->where(fn (Builder $link) => $link->whereColumn('gp.id', 'p.order_id')
+                    ->orWhereColumn('gp.invoice_id', 'p.invoice_id')));
+        $this->inRange($captured, 'p.paid_at', $start, $end);
+        $this->scopeTenant($captured, 'p.tenant_id', $tenantId);
+
+        $byCurrency = [];
+        foreach ($captured->groupBy('p.currency_id')
+            ->selectRaw('p.currency_id, COALESCE(SUM(p.amount), 0) AS paid_total, COUNT(p.id) AS payment_count')->get() as $row) {
+            $byCurrency[(int) $row->currency_id] = [
+                'currency_id' => (int) $row->currency_id,
+                'currency_code' => null,
+                'paid_total' => $this->money($row->paid_total),
+                'payment_count' => (int) $row->payment_count,
+                'gross_by_provider' => [],
+                'refunded_total' => '0.00',
+                'refunded_by_rail' => ['external' => '0.00', 'wallet' => '0.00', 'gift_card' => '0.00'],
+                'net_revenue' => '0.00',
+                'net_external' => '0.00',
+            ];
+        }
+        foreach ((clone $captured)->groupBy('p.currency_id', 'p.provider')
+            ->selectRaw('p.currency_id, p.provider, COALESCE(SUM(p.amount), 0) AS amount')->get() as $row) {
+            $currencyId = (int) $row->currency_id;
+            $code = is_string($row->provider) ? $row->provider : (string) $row->provider;
+            if (isset($byCurrency[$currencyId])) {
+                $byCurrency[$currencyId]['gross_by_provider'][$code] = $this->money($row->amount);
+            }
+        }
+
+        // Succeeded refunds per currency per funding rail. Wallet/gift-card
+        // (and wallet-destination) legs are internal tenders and are kept
+        // OUT of the external (card) netting.
+        $refunds = $this->succeededRefundsQuery($tenantId, $vendorId, $start, $end)
+            ->whereNotExists(fn (Builder $purchase) => $purchase->selectRaw('1')->from('orders as gp')
+                ->whereColumn('gp.tenant_id', 'r.tenant_id')->whereColumn('gp.id', 'r.order_id')->where('gp.is_gift_card_purchase', 1));
+        foreach ($refunds->groupBy('r.currency_id')->selectRaw(
+            'r.currency_id, COALESCE(SUM(r.amount), 0) AS refunded_total, '
+            ."COALESCE(SUM(CASE WHEN {$externalRailSql} THEN r.amount ELSE 0 END), 0) AS refunded_external, "
+            ."COALESCE(SUM(CASE WHEN {$walletRailSql} THEN r.amount ELSE 0 END), 0) AS refunded_wallet, "
+            ."COALESCE(SUM(CASE WHEN {$giftCardRailSql} THEN r.amount ELSE 0 END), 0) AS refunded_gift_card"
+        )->get() as $row) {
+            $currencyId = (int) $row->currency_id;
+            $entry = $byCurrency[$currencyId] ?? [
+                'currency_id' => $currencyId,
+                'currency_code' => null,
+                'paid_total' => '0.00',
+                'payment_count' => 0,
+                'gross_by_provider' => [],
+                'refunded_total' => '0.00',
+                'refunded_by_rail' => ['external' => '0.00', 'wallet' => '0.00', 'gift_card' => '0.00'],
+                'net_revenue' => '0.00',
+                'net_external' => '0.00',
+            ];
+            $entry['refunded_total'] = $this->money($row->refunded_total);
+            $entry['refunded_by_rail'] = [
+                'external' => $this->money($row->refunded_external),
+                'wallet' => $this->money($row->refunded_wallet),
+                'gift_card' => $this->money($row->refunded_gift_card),
+            ];
+            $byCurrency[$currencyId] = $entry;
+        }
+
+        if ($byCurrency === []) {
+            return [];
+        }
+
+        $codes = DB::table('currencies')->whereIn('id', array_keys($byCurrency))->pluck('code', 'id');
+        foreach ($byCurrency as $currencyId => $entry) {
+            $entry['currency_code'] = $codes->get($currencyId);
+            $entry['net_revenue'] = bcsub($entry['paid_total'], $entry['refunded_total'], 2);
+            $entry['net_external'] = bcsub($entry['paid_total'], $entry['refunded_by_rail']['external'], 2);
+            ksort($entry['gross_by_provider']);
+            $byCurrency[$currencyId] = $entry;
+        }
+
+        ksort($byCurrency);
+
+        return array_values($byCurrency);
     }
 
     // ---------------------------------------------------------------------

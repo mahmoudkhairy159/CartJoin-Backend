@@ -21,6 +21,7 @@ return [
             ['key' => 'refunds.show', 'name' => 'refund::app.tenant-acl.refunds.show'],
             ['key' => 'refunds.create', 'name' => 'refund::app.tenant-acl.refunds.create'],
             ['key' => 'refunds.settle', 'name' => 'refund::app.tenant-acl.refunds.settle'],
+            ['key' => 'refunds.self-settle', 'name' => 'refund::app.tenant-acl.refunds.self-settle'],
             ['key' => 'refunds.withdraw', 'name' => 'refund::app.tenant-acl.refunds.withdraw'],
         ],
     ],

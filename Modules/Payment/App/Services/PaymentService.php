@@ -2365,7 +2365,21 @@ class PaymentService extends BaseService implements PaymentInitiatorInterface, P
             return false;
         }
 
+        $eventType = (string) ($normalized['event_type'] ?? '');
+        $failed = $status === 'failed'
+            || $eventType === 'refund.failed'
+            || str_ends_with($eventType, '.failed');
+
+        // BE-4: a "failed" webhook can precede the provider actually moving
+        // the money. When the FAILED leg was NOT replaced, a later success
+        // for the same provider reference is adopted (FAILED → SUCCEEDED);
+        // a replaced leg stays a reconciliation conflict.
+        $lateFailedSuccess = null;
         $refund = $refundService->findPendingByPayment((int) $payment->tenant_id, (int) $payment->id, $providerRefundId);
+        if ($refund === null && ! $failed) {
+            $lateFailedSuccess = $refundService->findLateSuccessCandidate((int) $payment->tenant_id, (int) $payment->id, $providerRefundId);
+            $refund = $lateFailedSuccess;
+        }
         $originalIntentId = $payment->paymentIntent?->provider_intent_id;
         if ($refund === null || (int) $refund->tenant_id !== (int) $payment->tenant_id
             || ($expectedRefundId !== null && (int) $refund->id !== $expectedRefundId)
@@ -2379,17 +2393,14 @@ class PaymentService extends BaseService implements PaymentInitiatorInterface, P
             return false;
         }
 
-        $eventType = (string) ($normalized['event_type'] ?? '');
-        $failed = $status === 'failed'
-            || $eventType === 'refund.failed'
-            || str_ends_with($eventType, '.failed');
-
         if ($failed) {
             $test = ($payment->metadata['is_test'] ?? false) === true && ($normalized['is_test'] ?? false) === true;
             $refundService->markFailed(
                 $refund,
                 $test ? __('payment::app.test.refund-failure-reason') : 'Gateway reported refund failure.',
             );
+        } elseif ($lateFailedSuccess !== null) {
+            $refundService->markSucceededFromFailed($refund, $providerRefundId);
         } else {
             $refundService->markSucceeded($refund, $providerRefundId);
         }

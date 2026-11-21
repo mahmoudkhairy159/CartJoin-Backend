@@ -12,13 +12,14 @@ use Modules\Commission\App\Contracts\CommissionSettlementReviewReadInterface;
 use Modules\Commission\App\Exceptions\CommissionSettlementSourceHold;
 use Modules\Refund\App\Exceptions\RefundSettlementEvidenceException;
 use Modules\SettlementPayout\App\Contracts\MerchantStatementReconciliationInterface;
+use Modules\SettlementPayout\App\Contracts\PayoutHoldPolicyInterface;
 use Modules\SettlementPayout\App\Contracts\SettlementFinanceExceptionServiceInterface;
 use Modules\SettlementPayout\App\Contracts\SettlementGenerationServiceInterface;
 use Modules\SettlementPayout\App\DTOs\SettlementGenerationData;
 use Modules\SettlementPayout\App\DTOs\SettlementGenerationResult;
 use Modules\SettlementPayout\App\DTOs\SettlementPeriod;
-use Modules\SettlementPayout\App\Enums\SettlementLineType;
 use Modules\SettlementPayout\App\Enums\SettlementExceptionReason;
+use Modules\SettlementPayout\App\Enums\SettlementLineType;
 use Modules\SettlementPayout\App\Enums\SettlementStatus;
 use Modules\SettlementPayout\App\Exceptions\DuplicateSettlementPeriodException;
 use Modules\SettlementPayout\App\Exceptions\InvalidSettlementPeriodException;
@@ -56,6 +57,7 @@ class SettlementGenerationService implements SettlementGenerationServiceInterfac
         private readonly SettlementFinanceExceptionServiceInterface $financeExceptions,
         private readonly SettlementCurrencyRepository $currencies,
         private readonly SettlementPaymentEvidenceService $paymentEvidence,
+        private readonly PayoutHoldPolicyInterface $payoutHold,
     ) {}
 
     public function generate(SettlementGenerationData $data): SettlementGenerationResult
@@ -225,6 +227,28 @@ class SettlementGenerationService implements SettlementGenerationServiceInterfac
             ];
         }
 
+        // BE-4 payout hold: the credits of orders whose delivered/completed
+        // date is still inside the tenant's payout hold window are deferred
+        // to a later statement, while their debits (refunds, reversals) keep
+        // posting now — so a refund inside the return window is deducted
+        // before the vendor is paid out.
+        $heldOrderIds = $this->payoutHeldOrderIds($data, $sources);
+        if ($heldOrderIds !== []) {
+            $sources = array_values(array_filter($sources, static function (array $source) use ($heldOrderIds): bool {
+                return ! (isset($source['order_id'])
+                    && in_array((int) $source['order_id'], $heldOrderIds, true)
+                    && in_array($source['kind'], ['sale', 'commission', 'coupon_funding', 'price_list_funding'], true));
+            }));
+        }
+
+        // BE-4: a refunded shipping amount on a vendor-fulfilled order
+        // produces a vendor settlement debit the same way line refunds do
+        // (the commission clawback path reads refund_items only and never
+        // saw the header-level shipping column).
+        foreach ($this->shippingRefundSources($data) as $shippingSource) {
+            $sources[] = $shippingSource;
+        }
+
         // Carry-forward: a pending signed carry line from a prior negative/
         // below-minimum settlement for the same scope is included exactly once.
         $carries = $this->settlements->pendingCarries(
@@ -255,7 +279,7 @@ class SettlementGenerationService implements SettlementGenerationServiceInterfac
             $lineType = match ($source['kind']) {
                 'sale', 'coupon_funding', 'price_list_funding' => SettlementLineType::SALE,
                 'commission', 'commission_reversal' => SettlementLineType::COMMISSION,
-                'refund', 'coupon_funding_reversal', 'price_list_funding_reversal' => SettlementLineType::REFUND,
+                'refund', 'refund_shipping', 'coupon_funding_reversal', 'price_list_funding_reversal' => SettlementLineType::REFUND,
                 'manual_adjustment' => SettlementLineType::MANUAL_ADJUSTMENT,
                 'payout_return' => SettlementLineType::PAYOUT_RETURN,
                 'chargeback' => SettlementLineType::CHARGEBACK,
@@ -371,6 +395,106 @@ class SettlementGenerationService implements SettlementGenerationServiceInterfac
             ? SettlementGenerationResult::created($statement->fresh())
             : SettlementGenerationResult::zero($statement->fresh());
 
+    }
+
+    /**
+     * BE-4: orders whose delivered or completed date is inside the tenant's
+     * payout hold window, measured against the statement's period end. The
+     * anchor is the latest `delivered` order-status-history entry, falling
+     * back to `settlement_completed_at`; an order with neither anchor is not
+     * held (its credits simply became available late).
+     *
+     * @param  array<int, array<string, mixed>>  $sources
+     * @return list<int>
+     */
+    private function payoutHeldOrderIds(SettlementGenerationData $data, array $sources): array
+    {
+        $holdDays = $this->payoutHold->holdDays($data->tenantId);
+        if ($holdDays <= 0) {
+            return [];
+        }
+
+        $orderIds = array_values(array_unique(array_filter(array_map(
+            static fn ($source) => isset($source['order_id']) ? (int) $source['order_id'] : null,
+            $sources,
+        ))));
+        if ($orderIds === []) {
+            return [];
+        }
+
+        $cutoff = CarbonImmutable::parse($data->period->end, 'UTC')->subDays($holdDays);
+        $held = [];
+
+        foreach (array_chunk($orderIds, 200) as $chunk) {
+            $delivered = DB::table('order_status_history as h')
+                ->whereIn('h.order_id', $chunk)
+                ->where('h.tenant_id', $data->tenantId)
+                ->where('h.to_status', 'delivered')
+                ->groupBy('h.order_id')
+                ->selectRaw('h.order_id, MAX(h.created_at) as delivered_at')
+                ->pluck('delivered_at', 'h.order_id');
+            $completed = DB::table('orders as o')
+                ->whereIn('o.id', $chunk)
+                ->where('o.tenant_id', $data->tenantId)
+                ->whereNotNull('o.settlement_completed_at')
+                ->pluck('o.settlement_completed_at', 'o.id');
+
+            foreach ($chunk as $orderId) {
+                $anchor = $delivered->get($orderId) ?? $completed->get($orderId);
+                if ($anchor !== null && CarbonImmutable::parse($anchor, 'UTC')->gt($cutoff)) {
+                    $held[] = $orderId;
+                }
+            }
+        }
+
+        return $held;
+    }
+
+    /**
+     * BE-4: one `refund_shipping` debit per succeeded vendor-fulfilled refund
+     * with a positive shipping amount whose settlement clock (settled_at,
+     * falling back to updated_at like the reports) falls inside the period.
+     * Deduplicated against already-posted lines by source event key, exactly
+     * like every other once-only settlement source.
+     *
+     * @return list<array<string, mixed>>
+     */
+    private function shippingRefundSources(SettlementGenerationData $data): array
+    {
+        $from = CarbonImmutable::parse($data->period->start, 'UTC')->format('Y-m-d H:i:s');
+        $to = CarbonImmutable::parse($data->period->end, 'UTC')->format('Y-m-d H:i:s');
+
+        $rows = DB::table('refunds as r')
+            ->join('orders as o', fn ($join) => $join->on('o.id', '=', 'r.order_id')->on('o.tenant_id', '=', 'r.tenant_id'))
+            ->where('r.tenant_id', $data->tenantId)
+            ->where('r.currency_id', $data->currencyId)
+            ->where('r.status', RefundStatus::SUCCEEDED->value)
+            ->where('o.vendor_id', $data->vendorId)
+            ->where('r.shipping_amount', '>', 0)
+            ->whereRaw('COALESCE(r.settled_at, r.updated_at) >= ?', [$from])
+            ->whereRaw('COALESCE(r.settled_at, r.updated_at) < ?', [$to])
+            ->get(['r.id', 'r.order_id', 'r.shipping_amount', DB::raw('COALESCE(r.settled_at, r.updated_at) as effective_at')]);
+
+        $sources = [];
+
+        foreach ($rows as $row) {
+            $key = SourceEventKeyBuilder::forFinancialSource($data->tenantId, 'refund_shipping', (int) $row->id);
+            if ($this->lines->existsForSourceKey($data->tenantId, $key)) {
+                continue;
+            }
+
+            $sources[] = [
+                'id' => (int) $row->id,
+                'kind' => 'refund_shipping',
+                'amount' => bcsub('0', SettlementMath::normalizeScale((string) $row->shipping_amount), 2),
+                'key' => $key,
+                'effective_at' => CarbonImmutable::parse($row->effective_at, 'UTC')->toIso8601String(),
+                'order_id' => (int) $row->order_id,
+                'refund_id' => (int) $row->id,
+            ];
+        }
+
+        return $sources;
     }
 
     /** @return iterable<array{string, string}> */

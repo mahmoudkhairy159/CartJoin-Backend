@@ -39,6 +39,11 @@ class RefundResource extends JsonResource
             'status' => $this->status?->value,
             'status_label' => $this->status?->label(),
             'settled_at' => $this->settled_at,
+            // BE-4: settlement evidence (read-only). The raw private-disk
+            // proof path is never exposed — only the boolean.
+            'settlement_reference' => $this->settlement_reference,
+            'has_settlement_proof' => $this->settlement_proof_path !== null,
+            'verified_non_execution_at' => $this->verified_non_execution_at,
             'vendor_amount' => $this->whenLoaded('items', fn (): string => $this->items->reduce(
                 static fn (string $carry, $item): string => bcadd(
                     $carry,

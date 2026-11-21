@@ -331,6 +331,69 @@ class PaymobGateway implements PaymentGatewayInterface
             && array_key_exists('success', $transaction);
     }
 
+    /**
+     * BE-4 refund inquiry. Paymob exposes a refund as a child transaction
+     * with its own id (stored as `refunds.provider_refund_id`), so the
+     * refund status is read back with the same transaction-retrieve endpoint
+     * the payment inquiry uses.
+     *
+     * Interpretation of the child transaction object:
+     *  - `is_refund` (or `is_refunded` on a child of the capture) + success
+     *    + not pending → executed, reference = the child transaction id.
+     *  - `is_refund` + success=false + not pending → definitively not
+     *    executed (the provider accepted then rejected the refund).
+     *  - Anything else (pending, unknown shape, HTTP error, timeout,
+     *    missing reference to look up, amount mismatch) → null = unknown.
+     *
+     * All calls go through the Http facade and are mockable with Http::fake().
+     */
+    public function lookupRefund(PaymentGateway $gateway, ?string $providerTransactionId, ?string $providerRefundId, int $cents): ?array
+    {
+        // Without a stored provider refund reference there is no child
+        // transaction to identify, and reading the parent can only ever say
+        // "some money moved" — never whether THIS attempt executed. Stay unknown.
+        if (! is_string($providerRefundId) || $providerRefundId === '' || ! ctype_digit($providerRefundId) || $cents <= 0) {
+            return null;
+        }
+
+        $config = $gateway->decryptConfig() ?? [];
+
+        try {
+            $transaction = $this->retrieveTransaction($config, $providerRefundId);
+        } catch (ConnectionException) {
+            return null;
+        }
+
+        if ($transaction === null || ! self::isTransactionShape($transaction)) {
+            return null;
+        }
+
+        // A child refund of a different amount is not evidence about this leg.
+        $observedCents = $transaction['amount_cents'] ?? null;
+        if ((is_int($observedCents) || (is_string($observedCents) && ctype_digit($observedCents))) && (int) $observedCents !== $cents) {
+            return null;
+        }
+
+        $pending = filter_var($transaction['pending'] ?? false, FILTER_VALIDATE_BOOLEAN);
+        if ($pending) {
+            return null;
+        }
+
+        $isRefundChild = filter_var($transaction['is_refund'] ?? false, FILTER_VALIDATE_BOOLEAN)
+            || (filter_var($transaction['is_refunded'] ?? false, FILTER_VALIDATE_BOOLEAN)
+                && filter_var($transaction['has_parent_transaction'] ?? false, FILTER_VALIDATE_BOOLEAN));
+        if (! $isRefundChild) {
+            return null;
+        }
+
+        $success = filter_var($transaction['success'] ?? false, FILTER_VALIDATE_BOOLEAN);
+        if (! $success) {
+            return ['status' => 'not_executed'];
+        }
+
+        return ['status' => 'executed', 'provider_refund_id' => (string) $transaction['id']];
+    }
+
     public function refund(PaymentGateway $gateway, string $providerTransactionId, int $cents, string $idempotencyKey): RefundResult
     {
         if (str_starts_with($providerTransactionId, 'CJTEST-')) {

@@ -57,4 +57,10 @@ final class TestPaymobGateway extends PaymobGateway
         // The simulator never contacts Paymob, so an inquiry is always "unknown".
         return null;
     }
+
+    public function lookupRefund(PaymentGateway $gateway, ?string $providerTransactionId, ?string $providerRefundId, int $cents): ?array
+    {
+        // The simulator never contacts Paymob, so a refund inquiry is always "unknown".
+        return null;
+    }
 }

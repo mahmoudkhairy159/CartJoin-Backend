@@ -7,8 +7,8 @@ namespace Modules\SettlementPayout\App\Providers;
 use App\Jobs\Tenancy\FanOutTenantsJob;
 use Illuminate\Console\Scheduling\Schedule;
 use Modules\SettlementPayout\App\Console\Commands\AdyenSandboxPayout;
-use Modules\SettlementPayout\App\Contracts\AdyenPayoutSandboxServiceInterface;
 use Modules\SettlementPayout\App\Console\ReconcileMerchantStatements;
+use Modules\SettlementPayout\App\Contracts\AdyenPayoutSandboxServiceInterface;
 use Modules\SettlementPayout\App\Contracts\MerchantLifecycleStatementReadInterface;
 use Modules\SettlementPayout\App\Contracts\MerchantStatementEvidenceRepositoryInterface;
 use Modules\SettlementPayout\App\Contracts\MerchantStatementReconciliationInterface;
@@ -41,8 +41,8 @@ use Modules\SettlementPayout\App\Repositories\SettlementRepository;
 use Modules\SettlementPayout\App\Repositories\StatementExportRepository;
 use Modules\SettlementPayout\App\Repositories\StatementLedgerRepository;
 use Modules\SettlementPayout\App\Repositories\TenantVendorSettlementSettingRepository;
-use Modules\SettlementPayout\App\Services\MerchantStatementReconciliationService;
 use Modules\SettlementPayout\App\Services\AdyenPayoutSandboxService;
+use Modules\SettlementPayout\App\Services\MerchantStatementReconciliationService;
 use Modules\SettlementPayout\App\Services\PayoutReconciliationService;
 use Modules\SettlementPayout\App\Services\SellerBalanceService;
 use Modules\SettlementPayout\App\Services\SettlementFinanceExceptionService;
@@ -146,6 +146,9 @@ class SettlementPayoutServiceProvider extends ModuleServiceProvider
         $this->app->bind(SettlementPaymentEvidenceServiceInterface::class, SettlementPaymentEvidenceService::class);
         $this->app->bind(SettlementGenerationRunRepositoryInterface::class, SettlementGenerationRunRepository::class);
         $this->app->bind(SettlementGenerationRunServiceInterface::class, SettlementGenerationRunService::class);
+
+        // BE-4: tenant payout hold window (setting → return window → 14).
+        $this->app->bind(PayoutHoldPolicyInterface::class, TenantPayoutHoldPolicy::class);
     }
 
     /**

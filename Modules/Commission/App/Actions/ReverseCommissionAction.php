@@ -9,16 +9,19 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Modules\Commission\App\DTOs\ReversalPlan;
 use Modules\Commission\App\Enums\CommissionAdjustmentType;
+use Modules\Commission\App\Enums\CommissionRuleType;
 use Modules\Commission\App\Enums\CommissionStatus;
 use Modules\Commission\App\Events\CommissionReversed;
 use Modules\Commission\App\Models\CommissionAdjustment;
 use Modules\Commission\App\Models\OrderItemCommission;
 use Modules\Commission\App\Repositories\CommissionAdjustmentRepository;
 use Modules\Commission\App\Repositories\OrderItemCommissionRepository;
+use Modules\Commission\App\Resolvers\CommissionRuleResolver;
 use Modules\Commission\App\Support\CommissionMath;
 use Modules\Refund\App\Contracts\SettledRefundLinesReadInterface;
 use Modules\Refund\App\Enums\RefundStatus;
 use Modules\Refund\App\Models\Refund;
+use Modules\Refund\App\Models\RefundItem;
 
 /**
  * Proportional, append-only reversal of commission for a refund.
@@ -32,6 +35,7 @@ final class ReverseCommissionAction
         private readonly OrderItemCommissionRepository $commissionRepository,
         private readonly CommissionAdjustmentRepository $adjustmentRepository,
         private readonly SettledRefundLinesReadInterface $refundLines,
+        private readonly CommissionRuleResolver $ruleResolver,
     ) {}
 
     public function execute(Refund $refund): array
@@ -47,20 +51,30 @@ final class ReverseCommissionAction
             $this->adjustmentRepository->lockTenantForPosting($tenantId);
             $adjustments = [];
             foreach ($refund->items as $refundItem) {
+                if ($this->adjustmentRepository->existsForRefundItem($tenantId, (int) $refund->id, (int) $refundItem->order_item_id)) {
+                    continue;
+                }
                 $commission = $this->commissionRepository->findByOrderItem($tenantId, (int) $refundItem->order_item_id);
                 if ($commission === null) {
-                    Log::info('Commission reversal awaits the original snapshot.', [
-                        'refund_id' => $refund->id,
-                        'order_item_id' => $refundItem->order_item_id,
-                    ]);
+                    // BE-4: a missing snapshot no longer silently defers the
+                    // clawback. The reversal is computed from the vendor's
+                    // CURRENT commission rule and flagged as such in the
+                    // reversal metadata; only a resolution that genuinely
+                    // cannot be computed keeps the old skip-and-log path.
+                    $computed = $this->computedReversal($refund, $refundItem);
+                    if ($computed !== null) {
+                        $adjustments[] = $computed;
+                    } else {
+                        Log::info('Commission reversal awaits the original snapshot.', [
+                            'refund_id' => $refund->id,
+                            'order_item_id' => $refundItem->order_item_id,
+                        ]);
+                    }
 
                     continue;
                 }
                 if ((int) $commission->order_id !== (int) $refund->order_id || (int) $commission->currency_id !== (int) $refund->currency_id) {
                     throw new \DomainException('Refund and original commission scope do not match.');
-                }
-                if ($this->adjustmentRepository->existsForRefundItem($tenantId, (int) $refund->id, (int) $refundItem->order_item_id)) {
-                    continue;
                 }
                 $adjustment = $this->reverseCommissionItem($commission, (int) $refundItem->id, $refund);
                 if ($adjustment !== null) {
@@ -70,6 +84,84 @@ final class ReverseCommissionAction
 
             return $adjustments;
         });
+    }
+
+    /**
+     * BE-4: snapshot-less reversal computed from the vendor's current
+     * commission rule (percentage rules only — a fixed-amount rule cannot
+     * be prorated onto a partial refund without guessing a per-unit basis).
+     * The amount is capped at the refunded gross so the reversal can never
+     * exceed the fee that gross could plausibly have carried.
+     */
+    private function computedReversal(Refund $refund, RefundItem $refundItem): ?CommissionAdjustment
+    {
+        $orderItem = $refundItem->orderItem;
+        $vendorId = $orderItem?->vendor_id === null ? null : (int) $orderItem->vendor_id;
+        if ($vendorId === null || $vendorId <= 0) {
+            return null;
+        }
+
+        try {
+            $rate = $this->ruleResolver->resolve(
+                (int) $refund->tenant_id,
+                $vendorId,
+                productId: $orderItem->product_id === null ? null : (int) $orderItem->product_id,
+                currencyId: (int) $refund->currency_id,
+            );
+        } catch (\Throwable) {
+            return null;
+        }
+
+        if ($rate->type !== CommissionRuleType::PERCENTAGE) {
+            return null;
+        }
+
+        $gross = bcadd((string) $refundItem->amount, (string) $refundItem->tax_amount, 2);
+        if (bccomp($gross, '0', 2) <= 0) {
+            return null;
+        }
+
+        $amount = CommissionMath::roundHalfUp(bcdiv(bcmul($gross, $rate->value, 4), '100', 6), 2);
+        if (bccomp($amount, $gross, 2) > 0) {
+            $amount = $gross;
+        }
+        if (bccomp($amount, '0', 2) <= 0) {
+            return null;
+        }
+
+        $settledAt = CarbonImmutable::parse($refund->settled_at ?? now(), 'UTC')->utc();
+
+        $adjustment = new CommissionAdjustment;
+        $adjustment->tenant_id = (int) $refund->tenant_id;
+        $adjustment->vendor_id = $vendorId;
+        $adjustment->order_id = (int) $refund->order_id;
+        $adjustment->order_item_id = (int) $refundItem->order_item_id;
+        $adjustment->refund_id = (int) $refund->id;
+        $adjustment->order_item_commission_id = null;
+        $adjustment->type = $this->isReturnRefund($refund) ? CommissionAdjustmentType::RETURN->value : CommissionAdjustmentType::REFUND->value;
+        $adjustment->currency_id = (int) $refund->currency_id;
+        $adjustment->amount = bcsub('0.00', $amount, 2);
+        $adjustment->reason = $refund->reason;
+        $adjustment->actor_type = $refund->settled_by_type;
+        $adjustment->actor_id = $refund->settled_by_id;
+        $adjustment->fee_effective_at = $settledAt->format('Y-m-d H:i:s.u');
+        $adjustment->metadata = [
+            'computed_from_current_rule' => true,
+            'rate_source' => $rate->source->value,
+            'rate_value' => $rate->value,
+            'refunded_gross' => $gross,
+            'reversal_amount' => $amount,
+        ];
+        $adjustment->save();
+
+        Log::warning('Commission reversal computed from the current rule — original snapshot missing.', [
+            'refund_id' => $refund->id,
+            'order_item_id' => $refundItem->order_item_id,
+            'vendor_id' => $vendorId,
+            'rate_source' => $rate->source->value,
+        ]);
+
+        return $adjustment;
     }
 
     private function reverseCommissionItem(OrderItemCommission $commission, int $refundItemId, Refund $refund): ?CommissionAdjustment

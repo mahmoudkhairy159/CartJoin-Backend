@@ -249,6 +249,18 @@ return [
             'tenant_writable' => true,
         ],
 
+        // BE-4: payout hold window in days. Unset falls back to the tenant's
+        // return window, then to 14 — the fallback is resolved at settlement
+        // time (SettlementPayout hold policy), never baked into the column,
+        // so return-window changes keep flowing through.
+        'payout_hold_days' => [
+            'key' => 'payout_hold_days',
+            'type' => ConfigValueType::NUMBER->value,
+            'validation' => ['sometimes', 'nullable', 'integer', 'min:0'],
+            'display_name' => 'Payout Hold (days)',
+            'tenant_writable' => true,
+        ],
+
         // Commercial terms — platform-admin only. A tenant admin must not be
         // able to flip auto-publish for their own store.
         'vendor_product_auto_publish' => [

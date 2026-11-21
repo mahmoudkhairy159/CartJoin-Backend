@@ -6,6 +6,7 @@ namespace Modules\Refund\App\Contracts;
 
 use Modules\Order\App\Models\Order;
 use Modules\Payment\App\Models\Payment;
+use Modules\Refund\App\Enums\RefundDestination;
 use Modules\Refund\App\Models\Refund;
 
 interface RefundServiceInterface
@@ -13,7 +14,7 @@ interface RefundServiceInterface
     /**
      * Verify that one settled standalone command covers exactly the received lines.
      *
-     * @return array{command_id:int, destination: \Modules\Refund\App\Enums\RefundDestination}
+     * @return array{command_id:int, destination: RefundDestination}
      */
     public function verifyStandaloneReturnCredit(Order $order, int $refundId, array $lines): array;
 
@@ -88,7 +89,12 @@ interface RefundServiceInterface
 
     public function process(Refund $refund): Refund;
 
-    public function settle(Refund $refund, object $actor, ?string $comment = null): Refund;
+    /**
+     * BE-4: settle a manual_pending refund. The settlement reference is the
+     * mandatory human evidence of the out-of-band transfer; the proof file
+     * path (optional) is a private-disk object stored by the caller.
+     */
+    public function settle(Refund $refund, object $actor, ?string $comment = null, ?string $settlementReference = null, ?string $settlementProofPath = null): Refund;
 
     /**
      * Terminal failure path for a manual_pending refund (BUG-007): an
@@ -100,12 +106,45 @@ interface RefundServiceInterface
 
     public function markSucceeded(Refund $refund, ?string $providerRefundId = null, ?object $actor = null): Refund;
 
+    /**
+     * BE-4: adopt a late provider success for a FAILED leg that has no
+     * replacement leg — FAILED → SUCCEEDED with history, caches, and the
+     * settled-effects outbox.
+     */
+    public function markSucceededFromFailed(Refund $refund, ?string $providerRefundId = null, ?object $actor = null): Refund;
+
     public function markFailed(Refund $refund, ?string $failureReason = null, ?object $actor = null): Refund;
+
+    /**
+     * BE-4: ask the provider whether a PENDING online refund leg executed.
+     * Returns 'settled', 'verified_not_executed' or 'unknown'.
+     */
+    public function inquirePendingRefund(Refund $refund): string;
+
+    /**
+     * BE-4: tenant operator action — run a gateway refund inquiry for a
+     * stuck PENDING online leg (eligible two minutes after dispatch) and
+     * settle or verify it when the provider answer is definitive.
+     */
+    public function verifyRefundWithGateway(Refund $refund, ?object $actor = null): Refund;
+
+    /**
+     * BE-4: how many gateway inquiries for this refund already answered
+     * unknown (drives the lost-webhook case threshold).
+     */
+    public function unknownInquiryAttempts(Refund $refund): int;
 
     /**
      * The single pending refund whose gateway reference matches within the tenant and payment.
      */
     public function findPendingByPayment(int $tenantId, int $paymentId, string $providerRefundId): ?Refund;
+
+    /**
+     * BE-4: the single FAILED refund without a replacement leg whose gateway
+     * reference matches within the tenant and payment — the candidate for a
+     * late provider success (null when ambiguous or replaced).
+     */
+    public function findLateSuccessCandidate(int $tenantId, int $paymentId, string $providerRefundId): ?Refund;
 
     public function validateAmount(Order $order, string $amount): void;
 

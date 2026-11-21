@@ -80,4 +80,21 @@ interface PaymentGatewayInterface
      * A null result ALWAYS means "unknown" — never "failed".
      */
     public function lookupTransaction(PaymentGateway $gateway, ?string $providerIntentId, ?string $providerTransactionId): ?array;
+
+    /**
+     * Provider-side refund inquiry (BE-4): read the current outcome of one
+     * refund attempt directly from the provider, using the tenant's own
+     * encrypted gateway credentials.
+     *
+     * @param  string|null  $providerTransactionId  The captured (parent) provider transaction.
+     * @param  string|null  $providerRefundId  The provider refund reference, when known.
+     * @param  int  $cents  The refunded amount in minor units.
+     * @return array{status: string, provider_refund_id?: string}|null
+     *                                                                 `['status' => 'executed', 'provider_refund_id' => ...]` when the
+     *                                                                 provider confirms the refund moved; `['status' => 'not_executed']`
+     *                                                                 when the provider definitively reports the refund never executed;
+     *                                                                 null when unknown (unreachable, unidentifiable reference,
+     *                                                                 unsupported driver). Null ALWAYS means "unknown" — never "failed".
+     */
+    public function lookupRefund(PaymentGateway $gateway, ?string $providerTransactionId, ?string $providerRefundId, int $cents): ?array;
 }

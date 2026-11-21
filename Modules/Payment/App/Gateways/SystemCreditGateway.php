@@ -75,4 +75,10 @@ class SystemCreditGateway implements PaymentGatewayInterface
         // Manual gateways settle offline — there is no provider to inquire.
         return null;
     }
+
+    public function lookupRefund(PaymentGateway $gateway, ?string $providerTransactionId, ?string $providerRefundId, int $cents): ?array
+    {
+        // System credit refunds are purely internal — there is no provider to inquire.
+        return null;
+    }
 }

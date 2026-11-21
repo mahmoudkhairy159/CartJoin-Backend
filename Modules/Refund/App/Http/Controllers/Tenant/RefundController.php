@@ -36,7 +36,7 @@ class RefundController extends Controller
         $this->middleware('auth:tenant-api');
         $this->middleware('tenantPermission:refunds.show')->only(['index', 'show', 'preview']);
         $this->middleware('tenantPermission:refunds.create')->only(['store']);
-        $this->middleware('tenantPermission:refunds.settle')->only(['settle']);
+        $this->middleware('tenantPermission:refunds.settle')->only(['settle', 'verify']);
         $this->middleware('tenantPermission:refunds.withdraw')->only(['withdraw']);
     }
 
@@ -138,16 +138,84 @@ class RefundController extends Controller
             abort(404, __('refund::app.errors.not-found'));
         }
 
-        $settled = $this->refundService->settle(
-            $found,
-            Auth::guard('tenant-api')->user(),
-            $request->input('comment'),
-        );
+        $actor = Auth::guard('tenant-api')->user();
+
+        // BE-4 four-eyes: the initiator of the refund cannot confirm their
+        // own settlement unless they explicitly hold refunds.self-settle.
+        if ($this->isInitiator($found, $actor) && ! $actor->hasPermission('refunds.self-settle')) {
+            return $this->errorResponse(
+                ['settlement_reference' => [__('refund::app.refunds.self-settle-forbidden')]],
+                __('refund::app.refunds.self-settle-forbidden'),
+                403,
+            );
+        }
+
+        // Stored before the transaction (payment-proof pattern): an orphaned
+        // object is removed if the DB write fails below.
+        $proofPath = null;
+        $proofFile = $request->proofFile();
+        if ($proofFile !== null) {
+            $proofPath = $proofFile->store('refund-settlement-proofs', (string) config('refund.proof_disk', 'local'));
+            if (! is_string($proofPath)) {
+                return $this->errorResponse(
+                    ['proof' => [__('refund::app.refunds.proof-storage-failed')]],
+                    __('refund::app.refunds.proof-storage-failed'),
+                    500,
+                );
+            }
+        }
+
+        try {
+            $settled = $this->refundService->settle(
+                $found,
+                $actor,
+                $request->input('comment'),
+                (string) $request->input('settlement_reference'),
+                $proofPath,
+            );
+        } catch (Throwable $e) {
+            if ($proofPath !== null) {
+                Storage::disk((string) config('refund.proof_disk', 'local'))->delete($proofPath);
+            }
+
+            throw $e;
+        }
 
         return $this->successResponse(
             new RefundResource($settled->load(['items.orderItem', 'statusHistory'])),
             __('refund::app.refunds.settled'),
         );
+    }
+
+    /**
+     * BE-4: run a gateway refund inquiry for a stuck PENDING online leg and
+     * settle or verify it when the provider answer is definitive. Unknown
+     * leaves the refund untouched.
+     */
+    public function verify(VerifyRefundRequest $request, int $refund): JsonResponse
+    {
+        $found = $this->refundService->findForTenant($this->resolvedTenantId(), $refund);
+
+        if (! $found) {
+            abort(404, __('refund::app.errors.not-found'));
+        }
+
+        $verified = $this->refundService->verifyRefundWithGateway(
+            $found,
+            Auth::guard('tenant-api')->user(),
+        );
+
+        return $this->successResponse(
+            new RefundResource($verified->load(['items.orderItem', 'statusHistory'])),
+            __('refund::app.refunds.verified'),
+        );
+    }
+
+    private function isInitiator(object $refund, object $actor): bool
+    {
+        return (int) $refund->initiated_by_id > 0
+            && (string) $refund->initiated_by_type === $actor->getMorphClass()
+            && (int) $refund->initiated_by_id === (int) $actor->getKey();
     }
 
     public function withdraw(WithdrawRefundRequest $request, int $refund): JsonResponse

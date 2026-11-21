@@ -76,4 +76,10 @@ class CodGateway implements PaymentGatewayInterface
         // Manual gateways settle offline — there is no provider to inquire.
         return null;
     }
+
+    public function lookupRefund(PaymentGateway $gateway, ?string $providerTransactionId, ?string $providerRefundId, int $cents): ?array
+    {
+        // Manual gateways settle offline — there is no provider to inquire.
+        return null;
+    }
 }

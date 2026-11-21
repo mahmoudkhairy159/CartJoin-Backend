@@ -55,6 +55,8 @@ class Refund extends Model
         'currency_id',
         'reason',
         'failure_reason',
+        'settlement_reference',
+        'settlement_proof_path',
         'status',
         'destination',
         'settled_at',
@@ -82,7 +84,9 @@ class Refund extends Model
         'withdrawn_at' => 'datetime',
     ];
 
-    protected $hidden = ['dispatch_binding_fingerprint'];
+    // The raw private-disk object path is internal storage detail — every
+    // surface exposes the boolean `has_settlement_proof` instead.
+    protected $hidden = ['dispatch_binding_fingerprint', 'settlement_proof_path'];
 
     public function scopeEffectiveLegs(Builder $query): Builder
     {
@@ -92,6 +96,23 @@ class Refund extends Model
             ->whereColumn('replacement.tenant_id', 'refunds.tenant_id')
             ->whereColumn('replacement.order_id', 'refunds.order_id')
             ->whereColumn('replacement.retry_of_refund_id', 'refunds.id'));
+    }
+
+    /**
+     * Refunds whose amount must be treated as held against payment/order
+     * headroom (BE-4): the in-flight statuses plus any FAILED leg whose
+     * non-execution has NOT been verified — a gateway "failed" report can
+     * be a transient lie, and the money may still move until the provider
+     * says otherwise. A FAILED leg with verified_non_execution_at (or with
+     * a replacement leg, which requires the verification) no longer holds.
+     */
+    public function scopeHoldsHeadroom(Builder $query): Builder
+    {
+        return $query->where(fn (Builder $holding) => $holding
+            ->whereIn('status', RefundStatus::headroomReservingValues())
+            ->orWhere(fn (Builder $unverified) => $unverified
+                ->where('status', RefundStatus::FAILED->value)
+                ->whereNull('verified_non_execution_at')));
     }
 
     public function modelFilter(): ?string
