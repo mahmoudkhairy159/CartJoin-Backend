@@ -54,6 +54,7 @@ class BrandSeeder extends Seeder
                 }
 
                 $brand->website_url = $definition['website_url'];
+                $brand->image = $definition['image'] ?? null;
                 $brand->sort_order = $definition['sort_order'];
                 $brand->is_active = $definition['is_active'];
 
@@ -99,6 +100,7 @@ class BrandSeeder extends Seeder
                 'description:en' => 'Egyptian instant water heaters and home-heating appliances.',
                 'description:ar' => 'علامة مصرية للسخانات الفورية والأجهزة الحرارية المنزلية.',
                 'website_url' => 'https://tawheedwnour.com',
+                'image' => 'https://app-cart-join.mahmoud-khairy.com/seed/tawheed-w-nour/brands/beauty.svg',
                 'sort_order' => 1,
                 'is_active' => 1,
             ],
@@ -108,6 +110,7 @@ class BrandSeeder extends Seeder
                 'description:en' => 'Quartz and fan electric room heaters.',
                 'description:ar' => 'دفايات كهربائية كوارتز ومروحة للتدفئة المنزلية.',
                 'website_url' => 'https://tawheedwnour.com',
+                'image' => 'https://app-cart-join.mahmoud-khairy.com/seed/tawheed-w-nour/brands/luxsell.svg',
                 'sort_order' => 2,
                 'is_active' => 1,
             ],
@@ -117,6 +120,7 @@ class BrandSeeder extends Seeder
                 'description:en' => 'Egyptian home appliances brand — refrigerators and deep freezers.',
                 'description:ar' => 'علامة مصرية للأجهزة المنزلية — الثلاجات والديب فريزر.',
                 'website_url' => 'https://tawheedwnour.com',
+                'image' => 'https://app-cart-join.mahmoud-khairy.com/seed/tawheed-w-nour/brands/fresh.svg',
                 'sort_order' => 3,
                 'is_active' => 1,
             ],
@@ -126,6 +130,7 @@ class BrandSeeder extends Seeder
                 'description:en' => 'The store\'s own furniture line: MDF bedrooms, cabinets and living pieces.',
                 'description:ar' => 'خط الأثاث الخاص بالمتجر: غرف نوم ودواليب وقطع معيشة من الـ MDF.',
                 'website_url' => 'https://tawheedwnour.com',
+                'image' => 'https://app-cart-join.mahmoud-khairy.com/seed/tawheed-w-nour/brands/tawheed-house.svg',
                 'sort_order' => 4,
                 'is_active' => 1,
             ],
@@ -135,6 +140,7 @@ class BrandSeeder extends Seeder
                 'description:en' => 'Egyptian cotton innerwear essentials.',
                 'description:ar' => 'ملابس داخلية أساسية من القطن المصري.',
                 'website_url' => 'https://tawheedwnour.com',
+                'image' => 'https://app-cart-join.mahmoud-khairy.com/seed/tawheed-w-nour/brands/omr-cotton.svg',
                 'sort_order' => 5,
                 'is_active' => 1,
             ],
@@ -144,6 +150,7 @@ class BrandSeeder extends Seeder
                 'description:en' => 'Medical EVA-sole slippers for everyday comfort.',
                 'description:ar' => 'شباشب طبية بنعل ايفا للراحة اليومية.',
                 'website_url' => 'https://tawheedwnour.com',
+                'image' => 'https://app-cart-join.mahmoud-khairy.com/seed/tawheed-w-nour/brands/comfort-originals.svg',
                 'sort_order' => 6,
                 'is_active' => 1,
             ],
