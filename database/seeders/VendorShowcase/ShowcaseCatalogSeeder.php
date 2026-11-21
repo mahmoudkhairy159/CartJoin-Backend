@@ -17,6 +17,7 @@ use Modules\Product\App\Enums\ProductStatus;
 use Modules\Product\App\Enums\ProductType;
 use Modules\Product\App\Enums\WeightUnit;
 use Modules\Product\App\Models\Product;
+use Modules\Product\App\Models\ProductImage;
 use Modules\Product\App\Models\ProductVariant;
 use Modules\Tenant\App\Models\Tenant;
 use Modules\Vendor\App\Enums\TenantVendorActorType;
@@ -118,6 +119,22 @@ class ShowcaseCatalogSeeder extends Seeder
             $product->translateOrNew('ar')->slug = $definition['slug'].'-ar';
             $product->translateOrNew('ar')->description = $definition['description:ar'];
             $product->save();
+
+            // Mirror the primary photo into the gallery (same import
+            // pipeline ProductSeeder uses) so the storefront never shows a
+            // placeholder for showcase products.
+            $imageUrl = $definition['image'] ?? null;
+            if ($imageUrl !== null) {
+                if ($product->image !== $imageUrl) {
+                    $product->image = $imageUrl;
+                    $product->save();
+                }
+                $primary = ProductImage::query()->firstOrNew(['product_id' => $product->id, 'sort_order' => 0]);
+                if (! $primary->exists || $primary->path !== $imageUrl) {
+                    $primary->path = $imageUrl;
+                }
+                $primary->fill(['alt_text' => $definition['name:en'], 'is_primary' => true, 'variant_id' => null])->save();
+            }
 
             $categoryAttachments = collect($definition['categories'])
                 ->map(fn (string $slug) => $categoryIds->get($slug)?->id)
@@ -270,69 +287,74 @@ class ShowcaseCatalogSeeder extends Seeder
     {
         return [
             [
-                'brand' => 'Sony',
-                'categories' => ['audio-devices'],
+                'brand' => 'Omr Cotton',
+                'categories' => ['innerwear'],
+                'is_featured' => false,
+                'weight' => 0.2,
+                'price' => '220.00',
+                'sku' => self::SKU_PREFIX.'BRIEF-1409',
+                'slug' => 'mens-inner-brief-gil-1409',
+                'name:en' => 'Gil Men\'s Inner Brief 1409',
+                'description:en' => 'Cotton men\'s inner brief from the store\'s innerwear line.',
+                'name:ar' => 'سليب رجالي داخلي 1409 - جيل',
+                'description:ar' => 'سليب داخلي رجالي قطني من تشكيلة الملابس الداخلية.',
+                'image' => 'https://app-cart-join.mahmoud-khairy.com/seed/tawheed-w-nour/product-14.png',
+            ],
+            [
+                'brand' => 'Omr Cotton',
+                'categories' => ['innerwear'],
+                'is_featured' => false,
+                'weight' => 0.15,
+                'price' => '85.00',
+                'sku' => self::SKU_PREFIX.'SET-1735',
+                'slug' => 'girls-inner-set-kross-1735',
+                'name:en' => 'Kross Girls\' Hot-Short Inner Set 1735',
+                'description:en' => 'Cotton girls\' inner hot-short set for everyday comfort.',
+                'name:ar' => 'طقم داخلي بناتي هوت شورت كروس 1735',
+                'description:ar' => 'طقم داخلي بناتي قطني هوت شورت للراحة اليومية.',
+                'image' => 'https://app-cart-join.mahmoud-khairy.com/seed/tawheed-w-nour/product-15.jpg',
+            ],
+            [
+                'brand' => 'Tawheed & Nour House',
+                'categories' => ['beds'],
                 'is_featured' => true,
-                'weight' => 0.29,
-                'price' => '299.00',
-                'sku' => self::SKU_PREFIX.'BT-SPEAKER',
-                'slug' => 'nile-supplies-portable-bluetooth-speaker',
-                'name:en' => 'Nile Supplies Portable Bluetooth Speaker',
-                'description:en' => 'Vendor-fulfilled portable speaker with 20-hour battery and IPX7 water resistance.',
-                'name:ar' => 'سماعة بلوتوث محمولة من نايل سبلايز',
-                'description:ar' => 'سماعة محمولة يوفرها البائع ببطارية تدوم 20 ساعة ومقاومة للماء IPX7.',
+                'weight' => 120.0,
+                'price' => '40676.00',
+                'sku' => self::SKU_PREFIX.'BEDROOM-4P',
+                'slug' => 'italian-mdf-bedroom-4-pieces-gray',
+                'name:en' => 'Italian MDF 4-Piece Bedroom Set — Gray',
+                'description:en' => 'Four-piece Italian MDF bedroom in gray from the store\'s own furniture line.',
+                'name:ar' => 'غرفة نوم MDF إيطالي 4 قطع رمادي',
+                'description:ar' => 'غرفة نوم إيطالي من الـ MDF بأربعة قطع بلون رمادي من خط الأثاث الخاص بالمتجر.',
+                'image' => 'https://app-cart-join.mahmoud-khairy.com/seed/tawheed-w-nour/product-16.png',
             ],
             [
-                'brand' => 'Nike',
-                'categories' => ['sneakers'],
+                'brand' => 'Luxsell',
+                'categories' => ['space-heaters'],
+                'is_featured' => false,
+                'weight' => 3.2,
+                'price' => '955.00',
+                'sku' => self::SKU_PREFIX.'FAN-LX6331',
+                'slug' => 'luxsell-fan-heater-2000w-lx-6331',
+                'name:en' => 'Luxsell Fan Heater 2000W LX-6331',
+                'description:en' => 'Electric fan heater delivering 2000W of instant warm airflow.',
+                'name:ar' => 'دفاية كهربائية مروحة لوكسيل 2000 وات موديل LX-6331',
+                'description:ar' => 'دفاية كهربائية مروحة بتدفق هواء دافئ فوري بقدرة 2000 وات.',
+                'image' => 'https://app-cart-join.mahmoud-khairy.com/seed/tawheed-w-nour/product-17.jpg',
+            ],
+            [
+                'brand' => 'Beauty',
+                'categories' => ['space-heaters'],
                 'is_featured' => true,
-                'weight' => 0.42,
-                'price' => '145.00',
-                'sku' => self::SKU_PREFIX.'RUN-SHOE',
-                'slug' => 'nile-supplies-runner-pro-sneaker',
-                'name:en' => 'Nile Supplies Runner Pro Sneaker',
-                'description:en' => 'Vendor-fulfilled running shoe with breathable mesh upper and cushioned midsole.',
-                'name:ar' => 'حذاء رياضي رانر برو من نايل سبلايز',
-                'description:ar' => 'حذاء جري يوفره البائع بجزء علوي شبكي قابل للتنفس ونعل أوسط مبطن.',
-            ],
-            [
-                'brand' => 'Dyson',
-                'categories' => ['home-appliances'],
-                'is_featured' => false,
-                'weight' => 1.8,
-                'price' => '189.00',
-                'sku' => self::SKU_PREFIX.'AIR-FAN',
-                'slug' => 'nile-supplies-bladeless-tower-fan',
-                'name:en' => 'Nile Supplies Bladeless Tower Fan',
-                'description:en' => 'Vendor-fulfilled bladeless tower fan with 10 airflow settings and remote control.',
-                'name:ar' => 'مروحة برجية بدون شفرات من نايل سبلايز',
-                'description:ar' => 'مروحة برجية يوفرها البائع بعشرة إعدادات لتدفق الهواء وجهاز تحكم عن بعد.',
-            ],
-            [
-                'brand' => 'Samsung',
-                'categories' => ['tv-home-entertainment'],
-                'is_featured' => false,
-                'weight' => 0.62,
-                'price' => '89.00',
-                'sku' => self::SKU_PREFIX.'SOUNDBAR-MINI',
-                'slug' => 'nile-supplies-compact-soundbar',
-                'name:en' => 'Nile Supplies Compact Soundbar',
-                'description:en' => 'Vendor-fulfilled compact soundbar with Bluetooth streaming and built-in subwoofer.',
-                'name:ar' => 'ساوند بار مدمج من نايل سبلايز',
-                'description:ar' => 'ساوند بار مدمج يوفره البائع ببث بلوتوث ومكبر جهير مدمج.',
-            ],
-            [
-                'brand' => 'IKEA',
-                'categories' => ['furniture'],
-                'is_featured' => false,
-                'weight' => 12.5,
-                'price' => '129.00',
-                'sku' => self::SKU_PREFIX.'DESK-ORGANIZER',
-                'slug' => 'nile-supplies-desk-organizer-shelf',
-                'name:en' => 'Nile Supplies Desk Organizer Shelf',
-                'description:en' => 'Vendor-fulfilled modular desk shelf for monitor risers and cable management.',
-                'name:ar' => 'رف تنظيم مكتب من نايل سبلايز',
-                'description:ar' => 'رف مكتب معياري يوفره البائع لرفع الشاشة وإدارة الكابلات.',
+                'weight' => 5.5,
+                'price' => '3160.00',
+                'sku' => self::SKU_PREFIX.'HEAT-MVR1800',
+                'slug' => 'beauty-electric-heater-1800w-mvr-1800bl',
+                'name:en' => 'Beauty Electric Heater 1800W MVR-1800 BL',
+                'description:en' => 'Beauty 1800W electric heater for fast, even room heating.',
+                'name:ar' => 'دفاية كهربائية بيورتي 1800 وات موديل MVR-1800 BL',
+                'description:ar' => 'دفاية كهربائية بيورتي بقدرة 1800 وات لتدفئة سريعة ومتساوية للغرفة.',
+                'image' => 'https://app-cart-join.mahmoud-khairy.com/seed/tawheed-w-nour/product-18.jpg',
             ],
         ];
     }
