@@ -11,6 +11,9 @@ use Modules\Currency\App\Models\Currency;
 
 class CountrySeeder extends Seeder
 {
+    /** Countries left active after seeding (Egypt, Saudi Arabia, US). */
+    private const ACTIVE_COUNTRIES = ['EG', 'SA', 'US'];
+
     use ReportsSeederStatistics;
 
     /**
@@ -53,6 +56,7 @@ class CountrySeeder extends Seeder
                     Country::updateOrCreate(
                         ['code' => $country['iso2']],
                         [
+                            'is_active' => in_array($country['iso2'], self::ACTIVE_COUNTRIES, true) ? 1 : 0,
                             'phone_code' => $country['phone_code'],
                             // First IANA zone wins for multi-zone countries —
                             // it is the tenant timezone default, not a
