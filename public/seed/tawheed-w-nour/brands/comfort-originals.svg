@@ -1,8 +1,9 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 120" role="img" aria-label="Comfort Originals">
-  <rect x="0" y="0" width="14" height="120" fill="#0d9488"/>
-  <rect x="0" y="0" width="480" height="120" fill="#ffffff"/>
-  <rect x="0" y="0" width="14" height="120" fill="#0d9488"/>
-  <text x="44" y="52" font-family="'Segoe UI', Tahoma, Arial, sans-serif" font-size="34" font-weight="700" fill="#1d2939" text-anchor="start">كومفورت أوريجينالز</text>
-  <text x="44" y="86" font-family="'Segoe UI', Tahoma, Arial, sans-serif" font-size="19" font-weight="600" letter-spacing="2.5" fill="#0d9488" text-anchor="start">COMFORT ORIGINALS</text>
-  <text x="44" y="106" font-family="'Segoe UI', Tahoma, Arial, sans-serif" font-size="11" fill="#667085" text-anchor="start">شباشب طبية</text>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 240" width="240" height="240" role="img" aria-label="Comfort Originals">
+  <rect width="240" height="240" rx="28" fill="#ffffff"/>
+  <rect width="240" height="12" rx="6" fill="#0d9488"/>
+  <rect y="228" width="240" height="12" rx="6" fill="#0d9488"/>
+  <circle cx="120" cy="86" r="42" fill="#0d9488" opacity="0.12"/>
+  <text x="120" y="102" font-family="'Segoe UI', Tahoma, Arial, sans-serif" font-size="44" font-weight="800" fill="#0d9488" text-anchor="middle">C</text>
+  <text x="120" y="170" font-family="'Segoe UI', Tahoma, Arial, sans-serif" font-size="26" font-weight="700" fill="#1d2939" text-anchor="middle">كومفورت أوريجينالز</text>
+  <text x="120" y="200" font-family="'Segoe UI', Tahoma, Arial, sans-serif" font-size="14" font-weight="600" letter-spacing="1.5" fill="#667085" text-anchor="middle">COMFORT ORIGINALS</text>
 </svg>
