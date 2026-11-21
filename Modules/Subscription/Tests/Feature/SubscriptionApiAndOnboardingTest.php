@@ -110,7 +110,7 @@ final class SubscriptionApiAndOnboardingTest extends TestCase
         self::assertSame(['tenant.catalog.import'], $newCommercial->effectiveFeatureKeys());
 
         $this->app->instance('env', 'production');
-        $this->getJson('/api/platform/v1/plans', ['Accept-Language' => 'ar'])
+        $this->getJson('/api/platform/v1/plans', ['Accept-Language' => 'ar-EG'])
             ->assertOk()
             ->assertJsonCount(1, 'data.data')
             ->assertJsonPath('data.data.0.id', $newCommercial->id)
@@ -121,6 +121,9 @@ final class SubscriptionApiAndOnboardingTest extends TestCase
             ->assertJsonMissingPath('data.data.0.is_active')
             ->assertJsonMissingPath('data.data.0.is_published')
             ->assertJsonMissingPath('data.data.0.feature_details.0.audience');
+        $this->getJson('/api/platform/v1/plans', ['Accept-Language' => 'en'])
+            ->assertOk()
+            ->assertJsonPath('data.data.0.feature_details.0.label', 'Catalog import');
         $this->postJson('/api/platform/v1/merchant-applications', [...$this->application(), 'plan_id' => $test->id])
             ->assertUnprocessable()->assertJsonValidationErrors('plan_id')->assertJsonPath('errors.code', 'offer_unavailable');
     }

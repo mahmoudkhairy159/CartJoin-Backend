@@ -14,7 +14,7 @@ class ReviewImageResource extends JsonResource
         return [
             'id' => $this->id,
             'path' => $this->path,
-            'url' => $this->resource->getFileUrl($this->path),
+            'url' => $this->url,
             'variants' => ResponsiveImageService::urls($this->image_variants ?? [], $this->resource->getFileUrl(...)),
             'sort_order' => (int) $this->sort_order,
             'created_at' => $this->created_at,

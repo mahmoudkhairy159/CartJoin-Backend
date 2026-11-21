@@ -187,6 +187,40 @@ class ProductControllerTest extends TestCase
         );
     }
 
+    public function test_admin_list_and_detail_follow_each_requested_language(): void
+    {
+        $this->productA->translateOrNew('ar')->fill(['name' => 'منتج المتجر', 'slug' => 'store-product-ar']);
+        $this->productA->save();
+
+        $vendor = Vendor::factory()->create([
+            'en' => ['name' => 'Catalog Supplier'],
+            'ar' => ['name' => 'مورد الكتالوج'],
+        ]);
+        $this->productA->update(['vendor_id' => $vendor->id]);
+
+        $this->actingAs($this->admin, 'admin-api');
+        $path = '/api/admin/v1/product/products';
+        foreach ([
+            ['en', 'en', 'Tenant A Product', 'Catalog Supplier'],
+            ['en-US;q=0.5, ar-EG;q=0.9', 'ar', 'منتج المتجر', 'مورد الكتالوج'],
+            ['fr, ar;q=0', 'en', 'Tenant A Product', 'Catalog Supplier'],
+        ] as [$header, $locale, $name, $vendorName]) {
+            $this->getJson($path.'?tenantId='.$this->tenantA->id, ['Accept-Language' => $header])
+                ->assertOk()
+                ->assertJsonPath('data.data.0.name', $name)
+                ->assertJsonPath('data.data.0.vendor.name', $vendorName)
+                ->assertHeader('Content-Language', $locale)
+                ->assertHeader('Vary', 'Accept-Language');
+
+            $this->getJson($path.'/'.$this->productA->id, ['Accept-Language' => $header])
+                ->assertOk()
+                ->assertJsonPath('data.name', $name)
+                ->assertJsonPath('data.vendor.name', $vendorName)
+                ->assertJsonPath('data.translations.en.name', 'Tenant A Product')
+                ->assertJsonPath('data.translations.ar.name', 'منتج المتجر');
+        }
+    }
+
     public function test_admin_store_creates_product(): void
     {
         $response = $this->actingAs($this->admin, 'admin-api')
@@ -314,6 +348,7 @@ class ProductControllerTest extends TestCase
     {
         $vendor = Vendor::factory()->create();
         $vendor->translateOrNew('en')->name = 'Catalog Supplier';
+        $vendor->translateOrNew('ar')->name = 'مورد الكتالوج';
         $vendor->save();
 
         TenantVendor::factory()->create([
@@ -332,6 +367,11 @@ class ProductControllerTest extends TestCase
             ->assertJsonPath('data.vendor.id', $vendor->id)
             ->assertJsonPath('data.vendor.name', 'Catalog Supplier')
             ->assertJsonPath('data.vendor.tenant_vendor_id', $association->id);
+
+        $this->getJson('/api/tenant/v1/product/products/'.$this->productA->id, ['Accept-Language' => 'ar-EG'])
+            ->assertOk()
+            ->assertJsonPath('data.name', 'Tenant A Product')
+            ->assertJsonPath('data.vendor.name', 'مورد الكتالوج');
     }
 
     public function test_tenant_admin_show_cross_tenant_product_returns_404(): void

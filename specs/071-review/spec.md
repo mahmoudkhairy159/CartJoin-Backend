@@ -171,6 +171,10 @@ the existing `UploadFileTrait`); a 6th upload attempt is rejected.
 - Acceptance: Uploading a 6th image to the same review is rejected with
   a specific reason, not silently truncated or accepted.
 
+Photo uploads and review responses include a nullable `url` for image display.
+Storage keys receive a temporary URL and existing absolute image URLs pass through.
+The response also includes the stored `path` for compatibility.
+
 ### Helpful Voting
 
 **REQ-071-007**: A Customer can vote `helpful`/`not_helpful` on a review

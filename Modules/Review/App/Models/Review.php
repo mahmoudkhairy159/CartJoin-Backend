@@ -81,7 +81,7 @@ class Review extends Model
 
     public function images(): HasMany
     {
-        return $this->hasMany(ReviewImage::class, 'review_id');
+        return $this->hasMany(ReviewImage::class, 'review_id')->orderBy('sort_order')->orderBy('id');
     }
 
     public function votes(): HasMany

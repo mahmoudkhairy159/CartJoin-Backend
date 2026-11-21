@@ -172,7 +172,7 @@ class ReviewController extends Controller
         }
 
         return $this->successResponse(
-            ['id' => $image->id, 'path' => $image->path],
+            ['id' => $image->id, 'path' => $image->path, 'url' => $image->url],
             __('review::app.reviews.image-uploaded'),
             201,
         );

@@ -7,10 +7,13 @@ namespace App\Http\Middleware;
 use Closure;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\App;
+use Symfony\Component\HttpFoundation\AcceptHeader;
 use Symfony\Component\HttpFoundation\Response;
 
 class SetApiLanguage
 {
+    private const SUPPORTED_LOCALES = ['en', 'ar'];
+
     /**
      * Handle an incoming request.
      *
@@ -18,28 +21,40 @@ class SetApiLanguage
      */
     public function handle(Request $request, Closure $next): Response
     {
-        $acceptLanguage = $request->header('Accept-Language');
+        $header = $request->header('Accept-Language');
+        $locale = $this->preferredLocale($header);
+        $queryLocale = $request->query('locale');
 
-        // Define the supported languages
-        $supportedLanguages = ['en', 'ar'];
-
-        if ($request->routeIs('user-api.storefront.*', 'user-api.banners.*', 'user-api.cms.*')) {
-            $acceptLanguage = $acceptLanguage !== null
-                ? $request->getPreferredLanguage($supportedLanguages)
-                : $request->query('locale');
+        if (in_array($queryLocale, self::SUPPORTED_LOCALES, true)) {
+            $editorPreview = $request->routeIs('admin-api.content-blocks.show', 'admin-api.navigation-menus.show', 'tenant-api.cms-pages.preview');
+            $storefrontFallback = $header === null && $request->routeIs('user-api.storefront.*', 'user-api.banners.*', 'user-api.cms.*');
+            if ($editorPreview || $storefrontFallback) {
+                $locale = $queryLocale;
+            }
         }
 
-        $editorLocale = $request->query('locale');
-        if (in_array($editorLocale, $supportedLanguages, true)
-            && $request->routeIs('admin-api.content-blocks.show', 'admin-api.navigation-menus.show', 'tenant-api.cms-pages.preview')) {
-            $acceptLanguage = $editorLocale;
+        App::setLocale($locale);
+
+        $response = $next($request);
+        $response->headers->set('Content-Language', App::getLocale());
+        $response->setVary('Accept-Language', false);
+
+        return $response;
+    }
+
+    private function preferredLocale(?string $header): string
+    {
+        foreach (AcceptHeader::fromString($header)->all() as $preference) {
+            if ($preference->getQuality() <= 0) {
+                continue;
+            }
+
+            $locale = strtolower(preg_split('/[-_]/', $preference->getValue(), 2)[0]);
+            if (in_array($locale, self::SUPPORTED_LOCALES, true)) {
+                return $locale;
+            }
         }
 
-        // Default to 'en' if Accept-Language header is missing or not supported
-        $lang = in_array($acceptLanguage, $supportedLanguages, true) ? $acceptLanguage : 'en';
-
-        App::setLocale($lang);
-
-        return $next($request);
+        return 'en';
     }
 }

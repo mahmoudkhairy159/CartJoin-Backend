@@ -29,6 +29,11 @@ class ReviewImage extends Model
         'image_variants' => 'array',
     ];
 
+    protected function getUrlAttribute(): ?string
+    {
+        return $this->path ? $this->getFileUrl($this->path) : null;
+    }
+
     public function review(): BelongsTo
     {
         return $this->belongsTo(Review::class, 'review_id');

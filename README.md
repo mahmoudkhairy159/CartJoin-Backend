@@ -88,6 +88,10 @@ php artisan serve
 
 The API runs on `http://localhost:8000`. Each frontend README shows how to point the development app at this API.
 
+Send `Accept-Language: en` or `Accept-Language: ar` to select translated content and messages. The API also resolves regional tags such as `ar-EG` and weighted preference lists, with English as the default. `Content-Language` reports the selected language, and `Vary: Accept-Language` keeps cached representations separate.
+
+Approved product reviews include their photos. Review photo responses provide a nullable `url` for browser display and retain `path` as the storage reference.
+
 ## Try it with seeded demo accounts
 
 Use the email and password for your app. These accounts and their sample data are seeded in `local` and `testing` environments.

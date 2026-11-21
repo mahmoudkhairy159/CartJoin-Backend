@@ -162,12 +162,19 @@ class ProductStorefrontGuestAccessTest extends TestCase
 
     public function test_guest_show_with_valid_tenant_header_returns_product(): void
     {
+        $this->publishedProduct->translateOrNew('ar')->fill(['name' => 'منتج منشور', 'slug' => 'published-product-ar']);
+        $this->publishedProduct->save();
         $slug = $this->publishedProduct->translations()->where('locale', 'en')->value('slug');
 
         $response = $this->storefrontShow($slug, $this->tenantA->id);
 
         $response->assertOk();
         $response->assertJsonPath('data.id', $this->publishedProduct->id);
+        $response->assertJsonPath('data.name', 'Published Product');
+
+        $this->getJson('/api/user/v1/product/products/'.$slug, ['Accept-Language' => 'ar-EG'])
+            ->assertOk()
+            ->assertJsonPath('data.name', 'منتج منشور');
     }
 
     // ─── Missing/invalid header → 404 ─────────────────────────────────────

@@ -151,6 +151,8 @@ class ProductVendorDualScopingTest extends TestCase
     {
         $this->approve($this->tenantA->id);
         $product = $this->createProduct($this->tenantA->id, 'Adidas Shirt');
+        $product->translateOrNew('ar')->fill(['name' => 'قميص أديداس', 'slug' => 'adidas-shirt-ar']);
+        $product->save();
 
         $response = $this->actingAs($this->vendorAdmin, 'vendor-api')
             ->withHeader('X-Tenant-ID', (string) $this->tenantA->id)
@@ -158,6 +160,11 @@ class ProductVendorDualScopingTest extends TestCase
 
         $response->assertOk();
         $response->assertJsonPath('data.id', $product->id);
+        $response->assertJsonPath('data.name', 'Adidas Shirt');
+
+        $this->getJson('/api/vendor/v1/product/products/'.$product->id, ['Accept-Language' => 'ar-SA'])
+            ->assertOk()
+            ->assertJsonPath('data.name', 'قميص أديداس');
     }
 
     public function test_missing_tenant_header_returns_404(): void
