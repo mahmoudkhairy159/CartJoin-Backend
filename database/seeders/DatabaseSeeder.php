@@ -156,9 +156,10 @@ class DatabaseSeeder extends Seeder
             SearchSeeder::class,
 
             // ---- Layer 7: promotions & storefront ----
-            BannerSeeder::class,
             FlashSaleSeeder::class,
             PromotionSeeder::class,
+            // Banners link to and share dates with the flash sales and promotions above.
+            BannerSeeder::class,
             StorefrontSeeder::class,
             StorefrontContentSeeder::class,
             ReviewSeeder::class,
