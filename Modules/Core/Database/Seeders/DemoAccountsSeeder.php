@@ -14,6 +14,7 @@ use Modules\TenantAdmin\App\Models\TenantAdmin;
 use Modules\TenantAdmin\App\Models\TenantRole;
 use Modules\User\App\Models\User;
 use Modules\Vendor\App\Models\Vendor;
+use Modules\Vendor\Database\Seeders\VendorSeeder;
 use Modules\VendorAdmin\App\Enums\VendorRolePermissionType;
 use Modules\VendorAdmin\App\Models\VendorAdmin;
 use Modules\VendorAdmin\App\Models\VendorRole;
@@ -31,7 +32,7 @@ class DemoAccountsSeeder extends Seeder
         }
 
         $tenant = Tenant::query()->where('code', 'TEN001')->firstOrFail();
-        $vendor = Vendor::query()->where('slug', 'tawheed-w-nour')->firstOrFail();
+        $vendor = Vendor::query()->where('slug', VendorSeeder::DEMO_SLUG)->firstOrFail();
         $adminRole = Role::query()->whereTranslation('name', 'Super Admin', 'en')->firstOrFail();
         $tenantRole = TenantRole::withoutGlobalScopes()
             ->where('tenant_id', $tenant->id)

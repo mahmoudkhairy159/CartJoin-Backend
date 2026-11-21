@@ -9,6 +9,7 @@ use Illuminate\Support\Carbon;
 use Modules\Core\Database\Seeders\Concerns\ReportsSeederStatistics;
 use Modules\Core\Database\Seeders\Concerns\SeedsWithUtcTimestamps;
 use Modules\Currency\App\Models\Currency;
+use Modules\Order\App\Enums\OrderStatusCode;
 use Modules\Order\App\Models\Order;
 use Modules\Shipping\App\Enums\ShipmentStatus;
 use Modules\Shipping\App\Models\Shipment;
@@ -68,7 +69,7 @@ class ShowcaseShipmentSeeder extends Seeder
             ->where('tenant_id', $tenant->id)
             ->where('vendor_id', $vendor->id)
             ->where('order_number', 'like', 'SHOWCASE-%')
-            ->whereIn('status', ['shipped', 'delivered'])
+            ->whereIn('status', [OrderStatusCode::SHIPPED->value, OrderStatusCode::DELIVERED->value])
             ->orderBy('id')
             ->get(['id', 'tenant_id', 'vendor_id', 'status', 'created_at']);
 

@@ -29,10 +29,10 @@ class TenantVendorSeeder extends Seeder
         $tenant = Tenant::query()->where('code', 'TEN001')->first();
 
         /** @var Vendor|null $vendor */
-        $vendor = Vendor::withoutGlobalScopes()->where('slug', 'tawheed-w-nour')->first();
+        $vendor = Vendor::withoutGlobalScopes()->where('slug', VendorSeeder::DEMO_SLUG)->first();
 
         if ($tenant === null || $vendor === null) {
-            $this->command->warn('TenantVendorSeeder: TEN001 or tawheed-w-nour not found. Run TenantSeeder and VendorSeeder first.');
+            $this->command->warn('TenantVendorSeeder: TEN001 or the demo vendor not found. Run TenantSeeder and VendorSeeder first.');
             $this->seedStatistics('TenantVendorSeeder', [
                 'Status' => 'skipped — missing tenant or vendor',
             ]);

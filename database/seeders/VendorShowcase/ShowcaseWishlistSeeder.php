@@ -7,7 +7,7 @@ namespace Database\Seeders\VendorShowcase;
 use Illuminate\Database\Seeder;
 use Modules\Core\Database\Seeders\Concerns\ReportsSeederStatistics;
 use Modules\Core\Database\Seeders\Concerns\SeedsWithUtcTimestamps;
-use Modules\Order\App\Enums\OrderStatus;
+use Modules\Order\App\Enums\OrderStatusCode;
 use Modules\Order\App\Models\Order;
 use Modules\Order\App\Models\OrderItem;
 use Modules\Product\App\Models\Product;
@@ -41,7 +41,7 @@ class ShowcaseWishlistSeeder extends Seeder
         $deliveredOrder = Order::withoutGlobalScopes()
             ->where('tenant_id', $tenant->id)
             ->where('order_number', 'like', 'SHOWCASE-%')
-            ->where('status', OrderStatus::DELIVERED)
+            ->where('status', OrderStatusCode::DELIVERED->value)
             ->orderBy('id')
             ->first();
 

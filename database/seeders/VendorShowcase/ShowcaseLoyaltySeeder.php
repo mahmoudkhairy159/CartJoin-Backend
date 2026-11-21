@@ -12,7 +12,7 @@ use Modules\Loyalty\App\Enums\LoyaltyTransactionType;
 use Modules\Loyalty\App\Models\LoyaltyAccount;
 use Modules\Loyalty\App\Models\LoyaltyProgram;
 use Modules\Loyalty\App\Models\LoyaltyTransaction;
-use Modules\Order\App\Enums\OrderStatus;
+use Modules\Order\App\Enums\OrderStatusCode;
 use Modules\Order\App\Models\Order;
 use Modules\Tenant\App\Models\Tenant;
 
@@ -58,7 +58,7 @@ class ShowcaseLoyaltySeeder extends Seeder
         $deliveredOrder = Order::withoutGlobalScopes()
             ->where('tenant_id', $tenant->id)
             ->where('order_number', 'like', 'SHOWCASE-%')
-            ->where('status', OrderStatus::DELIVERED)
+            ->where('status', OrderStatusCode::DELIVERED->value)
             ->orderBy('id')
             ->first();
 

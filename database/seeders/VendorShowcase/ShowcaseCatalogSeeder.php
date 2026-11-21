@@ -24,6 +24,7 @@ use Modules\Vendor\App\Enums\TenantVendorStatus;
 use Modules\Vendor\App\Models\TenantVendor;
 use Modules\Vendor\App\Models\TenantVendorTransition;
 use Modules\Vendor\App\Models\Vendor;
+use Modules\Vendor\Database\Seeders\VendorSeeder;
 
 /**
  * Foundation layer of the "vendor showcase" scenario (see
@@ -38,11 +39,8 @@ use Modules\Vendor\App\Models\Vendor;
  *
  * Anchors (resolved by natural key, never a hard-coded id, since ids shift
  * if the seed order or definitions upstream ever change):
- * - Tenant: `TEN001` (Northstar Marketplace) — one of `TenantVendorSeeder`'s 3
- *   designated multi-vendor marketplace tenants.
- * - Vendor: `nile-supplies` (the first vendor `VendorSeeder` creates, and
- *   the same vendor `VendorAdminSeeder` anchors its owner/staff accounts
- *   `vendor.owner@example.com` / `vendor.staff@example.com` to).
+ * - Tenant: `TEN001`, the Tawheed & Nour demo marketplace.
+ * - Vendor: the same demo vendor used by the seeded dashboard account.
  */
 class ShowcaseCatalogSeeder extends Seeder
 {
@@ -50,7 +48,7 @@ class ShowcaseCatalogSeeder extends Seeder
 
     public const TENANT_CODE = 'TEN001';
 
-    public const VENDOR_SLUG = 'nile-supplies';
+    public const VENDOR_SLUG = VendorSeeder::DEMO_SLUG;
 
     /** Every showcase product/variant SKU starts with this so downstream seeders can find them without hard-coded ids. */
     public const SKU_PREFIX = 'SHOWCASE-';

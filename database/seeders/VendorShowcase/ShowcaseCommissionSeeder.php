@@ -17,6 +17,7 @@ use Modules\Commission\App\Models\OrderItemCommission;
 use Modules\Core\Database\Seeders\Concerns\ReportsSeederStatistics;
 use Modules\Core\Database\Seeders\Concerns\SeedsWithUtcTimestamps;
 use Modules\Order\App\Enums\PaymentStatus;
+use Modules\Order\App\Enums\PaymentStatusCode;
 use Modules\Order\App\Models\Order;
 use Modules\Order\App\Models\OrderItem;
 use Modules\Refund\App\Models\Refund;
@@ -83,7 +84,7 @@ class ShowcaseCommissionSeeder extends Seeder
             ->where('tenant_id', $tenant->id)
             ->where('vendor_id', $vendor->id)
             ->where('order_number', 'like', 'SHOWCASE-%')
-            ->whereIn('payment_status', [PaymentStatus::PAID, PaymentStatus::REFUNDED])
+            ->whereIn('payment_status', [PaymentStatusCode::PAID->value, PaymentStatusCode::REFUNDED->value])
             ->orderBy('id')
             ->get();
 

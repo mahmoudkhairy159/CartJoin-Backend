@@ -7,6 +7,7 @@ namespace Database\Seeders\VendorShowcase;
 use Illuminate\Database\Seeder;
 use Modules\Core\Database\Seeders\Concerns\ReportsSeederStatistics;
 use Modules\Core\Database\Seeders\Concerns\SeedsWithUtcTimestamps;
+use Modules\Order\App\Enums\OrderStatusCode;
 use Modules\Order\App\Models\Order;
 use Modules\Order\App\Models\OrderItem;
 use Modules\Review\App\Enums\ProductQuestionStatus;
@@ -62,7 +63,7 @@ class ShowcaseReviewSeeder extends Seeder
             ->where('tenant_id', $tenant->id)
             ->where('vendor_id', $vendor->id)
             ->where('order_number', 'like', 'SHOWCASE-%')
-            ->where('status', 'delivered')
+            ->where('status', OrderStatusCode::DELIVERED->value)
             ->orderBy('id')
             ->first();
 

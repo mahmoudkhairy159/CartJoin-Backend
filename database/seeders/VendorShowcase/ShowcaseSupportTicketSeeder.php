@@ -8,7 +8,7 @@ use Illuminate\Database\Seeder;
 use Illuminate\Support\Carbon;
 use Modules\Core\Database\Seeders\Concerns\ReportsSeederStatistics;
 use Modules\Core\Database\Seeders\DemoAccountsSeeder;
-use Modules\Order\App\Enums\OrderStatus;
+use Modules\Order\App\Enums\OrderStatusCode;
 use Modules\Order\App\Models\Order;
 use Modules\SupportTicket\App\Enums\SupportTicketPriority;
 use Modules\SupportTicket\App\Enums\SupportTicketStatus;
@@ -45,7 +45,7 @@ class ShowcaseSupportTicketSeeder extends Seeder
         $refundedOrder = Order::withoutGlobalScopes()
             ->where('tenant_id', $tenant->id)
             ->where('order_number', 'like', 'SHOWCASE-%')
-            ->where('status', OrderStatus::REFUNDED)
+            ->where('status', OrderStatusCode::REFUNDED->value)
             ->orderBy('id')
             ->first();
 

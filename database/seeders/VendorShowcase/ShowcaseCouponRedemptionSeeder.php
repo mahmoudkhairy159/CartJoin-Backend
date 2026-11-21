@@ -10,7 +10,7 @@ use Modules\Core\Database\Seeders\Concerns\ReportsSeederStatistics;
 use Modules\Core\Database\Seeders\Concerns\SeedsWithUtcTimestamps;
 use Modules\Coupon\App\Models\Coupon;
 use Modules\Coupon\App\Models\CouponRedemption;
-use Modules\Order\App\Enums\OrderStatus;
+use Modules\Order\App\Enums\OrderStatusCode;
 use Modules\Order\App\Models\Order;
 use Modules\Tenant\App\Models\Tenant;
 
@@ -52,7 +52,7 @@ class ShowcaseCouponRedemptionSeeder extends Seeder
         $pendingOrder = Order::withoutGlobalScopes()
             ->where('tenant_id', $tenant->id)
             ->where('order_number', 'like', 'SHOWCASE-%')
-            ->where('status', OrderStatus::PENDING)
+            ->where('status', OrderStatusCode::PENDING->value)
             ->orderBy('id')
             ->first();
 

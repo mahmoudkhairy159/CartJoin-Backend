@@ -16,6 +16,8 @@ class VendorSeeder extends Seeder
 {
     use ReportsSeederStatistics;
 
+    public const DEMO_SLUG = 'tawheed-w-nour';
+
     /**
      * Run the database seeds.
      */
@@ -49,7 +51,7 @@ class VendorSeeder extends Seeder
     {
         return [
             [
-                'slug' => 'tawheed-w-nour',
+                'slug' => self::DEMO_SLUG,
                 'email' => 'info@tawheedwnour.test',
                 'phone' => '+201****0100',
                 'website' => 'https://tawheedwnour.com',

@@ -9,7 +9,7 @@ use Modules\Cart\App\Models\Cart;
 use Modules\Cart\App\Models\CartItem;
 use Modules\Core\Database\Seeders\Concerns\ReportsSeederStatistics;
 use Modules\Core\Database\Seeders\Concerns\SeedsWithUtcTimestamps;
-use Modules\Order\App\Enums\OrderStatus;
+use Modules\Order\App\Enums\OrderStatusCode;
 use Modules\Order\App\Models\Order;
 use Modules\Product\App\Models\Product;
 use Modules\Product\App\Models\ProductVariant;
@@ -43,7 +43,7 @@ class ShowcaseCartSeeder extends Seeder
         $pendingOrder = Order::withoutGlobalScopes()
             ->where('tenant_id', $tenant->id)
             ->where('order_number', 'like', 'SHOWCASE-%')
-            ->where('status', OrderStatus::PENDING)
+            ->where('status', OrderStatusCode::PENDING->value)
             ->orderBy('id')
             ->first();
 
