@@ -190,6 +190,7 @@ final class MerchantLifecycleSourceIntegrationTest extends TestCase
     {
         $this->clock('2026-11-11T09:00:00.100001Z');
         app(TenantContextInterface::class)->initialize($this->tenant, Surface::CUSTOMER, Origin::UNIT_OF_WORK);
+        TenantSetting::query()->where('tenant_id', $this->tenantId)->firstOrFail()->update(['payout_hold_days' => 0]);
         $origin = Tenant::factory()->create();
         $this->user = User::factory()->create(['tenant_id' => $origin->id]);
         $this->userId = (int) $this->user->id;
