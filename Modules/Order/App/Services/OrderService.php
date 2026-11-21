@@ -278,7 +278,7 @@ class OrderService extends BaseService implements OrderServiceInterface
         return $order->fresh(['items', 'addresses', 'statusHistory']);
     }
 
-    protected function doReleaseHolds(Order $order, string $reason, OrderPaymentStatus $paymentStatus): void
+    protected function doReleaseHolds(Order $order, string $reason, PaymentStatus $paymentStatus): void
     {
         if ($this->container->bound(FlashSaleAllocationInterface::class)) {
             $allocations = $this->container->make(FlashSaleAllocationInterface::class);
