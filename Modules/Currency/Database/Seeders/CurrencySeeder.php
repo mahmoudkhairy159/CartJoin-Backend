@@ -71,8 +71,8 @@ class CurrencySeeder extends Seeder
         // Keep every currency row, but only the markets the platform
         // operates in stay active: Egypt, Saudi Arabia and the United
         // States. Everything else is seeded inactive.
-        Currency::query()->update(['is_active' => 0]);
-        Currency::query()->whereIn('code', self::ACTIVE_CURRENCIES)->update(['is_active' => 1]);
+        Currency::query()->withoutGlobalScopes()->update(['is_active' => 0]);
+        Currency::query()->withoutGlobalScopes()->whereIn('code', self::ACTIVE_CURRENCIES)->update(['is_active' => 1]);
 
         $this->seedStatistics('CurrencySeeder', [
             'Currencies in JSON' => count($currencies),
