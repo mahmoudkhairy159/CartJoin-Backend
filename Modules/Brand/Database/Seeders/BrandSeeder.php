@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace Modules\Brand\Database\Seeders;
 
 use Illuminate\Database\Seeder;
+use Illuminate\Support\Facades\Storage;
+use Throwable;
 use Modules\Brand\App\Models\Brand;
 use Modules\Core\Database\Seeders\Concerns\ReportsSeederStatistics;
 use Modules\Tenant\App\Models\Tenant;
@@ -54,7 +56,7 @@ class BrandSeeder extends Seeder
                 }
 
                 $brand->website_url = $definition['website_url'];
-                $brand->image = $definition['image'] ?? null;
+                $brand->image = $this->storeBrandImage($definition);
                 $brand->sort_order = $definition['sort_order'];
                 $brand->is_active = $definition['is_active'];
 
@@ -91,6 +93,42 @@ class BrandSeeder extends Seeder
      *     is_active: int
      * }>
      */
+    /**
+     * Upload the seeded brand mark into the s3 disk and return the relative
+     * storage key, so image_url goes through the same presigned pipeline as
+     * real uploads. Falls back to the passthrough URL when the upload fails.
+     */
+    private function storeBrandImage(array $definition): ?string
+    {
+        $url = $definition['image'] ?? null;
+
+        if ($url === null) {
+            return null;
+        }
+
+        try {
+            $slug = pathinfo((string) parse_url($url, PHP_URL_PATH), PATHINFO_FILENAME);
+            $path = "brands/{$slug}.svg";
+            $local = public_path(str_replace(
+                [config('app.url'), 'https://app-cart-join.mahmoud-khairy.com/'],
+                '',
+                parse_url($url, PHP_URL_PATH) ?? '',
+            ));
+
+            if (! is_file($local)) {
+                return $url;
+            }
+
+            Storage::disk('s3')->put($path, file_get_contents($local), ['visibility' => 'private']);
+
+            return $path;
+        } catch (Throwable $e) {
+            $this->command?->warn('BrandSeeder: S3 upload failed, using passthrough URL — '.$e->getMessage());
+
+            return $url;
+        }
+    }
+
     private function brandDefinitions(): array
     {
         return [
