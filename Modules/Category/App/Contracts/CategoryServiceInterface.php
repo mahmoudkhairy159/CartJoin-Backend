@@ -16,7 +16,7 @@ interface CategoryServiceInterface extends BaseServiceInterface
      *
      * @return mixed
      */
-    public function getTree(int $tenantId, bool $activeOnly = true, ?int $parentId = null, int $perPage = 20, bool $paginate = true);
+    public function getTree(int $tenantId, bool $activeOnly = true, ?int $parentId = null, int $perPage = 20);
 
     /**
      * Find a single category scoped to a specific tenant.
