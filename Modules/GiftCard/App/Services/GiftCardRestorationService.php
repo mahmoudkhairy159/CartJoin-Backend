@@ -18,7 +18,7 @@ use Modules\Order\App\Contracts\OrderFulfillmentRepositoryInterface;
 use Modules\Refund\App\Enums\RefundFundingRail;
 use Modules\Refund\App\Enums\RefundStatus;
 use Modules\Refund\App\Models\Refund;
-use Modules\Tenant\App\Models\TenantCustomer;
+use Modules\User\App\Models\TenantCustomer;
 
 final class GiftCardRestorationService
 {

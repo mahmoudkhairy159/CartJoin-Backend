@@ -51,7 +51,7 @@ class FinalizeInvoiceOnOrderConfirmed implements ShouldQueue
         }
 
         /** @var Invoice|null $invoice */
-        $invoice = Invoice::query()->find($invoiceId);
+        $invoice = Invoice::query()->where('tenant_id', $event->order->tenant_id)->find($invoiceId);
 
         if ($invoice === null || $invoice->status->value !== InvoiceStatus::DRAFT->value) {
             return;

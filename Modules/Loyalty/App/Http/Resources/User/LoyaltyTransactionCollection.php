@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Loyalty\App\Http\Resources\User;
 
+use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\ResourceCollection;
 
 final class LoyaltyTransactionCollection extends ResourceCollection

@@ -36,6 +36,7 @@ use Modules\SettlementPayout\App\DTOs\SettlementPeriod;
 use Modules\SettlementPayout\App\Enums\SettlementPaymentEvidenceKind;
 use Modules\SettlementPayout\App\Models\Settlement;
 use Modules\Tenant\App\Models\Tenant;
+use Modules\Tenant\App\Models\TenantSetting;
 use Modules\TenantAdmin\App\Models\TenantAdmin;
 use Modules\TenantAdmin\App\Models\TenantRole;
 use Modules\User\App\Models\User;
@@ -80,6 +81,7 @@ final class ContractPriceListPilotTest extends TestCase
         $this->travelTo($start);
         $tenant = Tenant::factory()->create();
         $tenantId = (int) $tenant->id;
+        TenantSetting::query()->updateOrCreate(['tenant_id' => $tenantId], ['payout_hold_days' => 0]);
         $vendor = Vendor::factory()->create();
         $vendorId = (int) $vendor->id;
         $buyer = User::factory()->create(['tenant_id' => $tenantId]);
@@ -197,7 +199,10 @@ final class ContractPriceListPilotTest extends TestCase
             'lines' => [['order_item_id' => $line->id, 'quantity' => 1]], 'amount' => '14.00', 'method' => 'gateway',
             'idempotency_key' => 'price-list-pilot-refund',
         ])->assertCreated()->json('data.0.id');
-        $this->postJson('/api/tenant/v1/refunds/'.$refundId.'/settle')->assertOk();
+        $this->actingAs($reviewer, 'tenant-api');
+        $this->postJson('/api/tenant/v1/refunds/'.$refundId.'/settle', [
+            'settlement_reference' => 'price-list-pilot-refund',
+        ])->assertOk();
         $refund = Refund::query()->where('tenant_id', $tenantId)->findOrFail($refundId);
         self::assertSame(RefundStatus::SUCCEEDED, $refund->status);
         self::assertSame('14.00', $refund->amount);

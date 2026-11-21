@@ -6,9 +6,11 @@ namespace Modules\Invoice\App\Providers;
 
 use Illuminate\Foundation\Support\Providers\EventServiceProvider as ServiceProvider;
 use Modules\Invoice\App\Listeners\CancelInvoiceWhenAllOrdersCancelled;
+use Modules\Invoice\App\Listeners\FinalizeInvoiceOnOrderConfirmed;
 use Modules\Invoice\App\Listeners\IssueCreditNoteOnRefundSettled;
 use Modules\Invoice\App\Listeners\MarkInvoicePaidOnPaymentSucceeded;
 use Modules\Order\App\Events\OrderCancelled;
+use Modules\Order\App\Events\OrderConfirmed;
 use Modules\Payment\App\Events\PaymentSucceeded;
 use Modules\Refund\App\Events\RefundSucceeded;
 

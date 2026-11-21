@@ -32,6 +32,17 @@ class RefundServiceTest extends TestCase
         $this->getJson('/api/tenant/v1/refunds')->assertUnauthorized();
         $this->postJson('/api/tenant/v1/orders/1/refunds', [])->assertUnauthorized();
         $this->postJson('/api/tenant/v1/refunds/1/settle')->assertUnauthorized();
+        $this->postJson('/api/tenant/v1/refunds/1/verify')->assertUnauthorized();
+    }
+
+    public function test_tenant_refund_verification_checks_permission_and_returns_missing_refunds_as_not_found(): void
+    {
+        $url = '/api/tenant/v1/refunds/1/verify';
+
+        $this->actingAs($this->adminWithPermission('refunds.show'), 'tenant-api')
+            ->postJson($url)->assertForbidden();
+        $this->actingAs($this->adminWithPermission('refunds.settle'), 'tenant-api')
+            ->postJson($url)->assertNotFound();
     }
 
     public function test_wallet_method_creates_a_succeeded_wallet_destination_refund(): void

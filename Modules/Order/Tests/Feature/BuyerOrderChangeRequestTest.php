@@ -267,7 +267,10 @@ final class BuyerOrderChangeRequestTest extends TestCase
         $this->assertSame('10.00', $refund->amount);
         $this->assertSame(5, $balance->fresh()->on_hand);
 
-        $this->postJson("/api/tenant/v1/refunds/{$refund->id}/settle")->assertOk();
+        $this->asStaff($this->operator($this->tenant, 1));
+        $this->postJson("/api/tenant/v1/refunds/{$refund->id}/settle", [
+            'settlement_reference' => 'buyer-change-refund',
+        ])->assertOk();
         $event = new RefundSucceeded($refund->fresh());
         $creditNoteListener = app(IssueCreditNoteOnRefundSettled::class);
         $creditNoteListener->handle($event);

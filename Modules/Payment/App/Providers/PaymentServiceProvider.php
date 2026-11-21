@@ -34,6 +34,7 @@ use Modules\Payment\App\Observers\CohortPaymentIntentObserver;
 use Modules\Payment\App\Observers\CohortPaymentObserver;
 use Modules\Payment\App\Observers\OrderOperationsPaymentIntentObserver;
 use Modules\Payment\App\Observers\OrderOperationsPaymentObserver;
+use Modules\Payment\App\Reconciliation\PaymobProviderReconciliationEvidence;
 use Modules\Payment\App\Reconciliation\ProviderReconciliationEvidenceInterface;
 use Modules\Payment\App\Reconciliation\ReconciliationDesk;
 use Modules\Payment\App\Reconciliation\ReconciliationDeskInterface;

@@ -223,6 +223,24 @@ class StorefrontSettingsTest extends TestCase
             ->assertJsonPath('data.data.0.name', 'Accessories');
     }
 
+    public function test_home_editor_can_save_a_valid_layout(): void
+    {
+        $tenant = $this->createTenant('HOME_EDIT');
+        $role = TenantRole::create([
+            'tenant_id' => $tenant->id,
+            'permission_type' => TenantRole::PERMISSION_TYPE_CUSTOM,
+            'permissions' => ['storefront.home.manage'],
+        ]);
+        $editor = TenantAdminFactory::new()->forTenant($tenant->id)->create(['role_id' => $role->id]);
+        $url = '/api/tenant/v1/storefront/home-config';
+        $layout = ['sections' => [['type' => 'featured_products', 'limit' => 12]]];
+
+        $this->actingAs($editor, 'tenant-api')
+            ->putJson($url, ['home_config' => $layout])
+            ->assertOk()
+            ->assertJsonPath('data.home_config.sections', $layout['sections']);
+    }
+
     private function createTenant(string $code): Tenant
     {
         return Tenant::create([

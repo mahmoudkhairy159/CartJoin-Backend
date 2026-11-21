@@ -15,6 +15,7 @@ use Illuminate\Support\Facades\Auth;
 use Modules\Category\App\Contracts\CategoryServiceInterface;
 use Modules\Category\App\resources\Tenant\Category\CategoryDropdownCollection;
 use Modules\Storefront\App\Contracts\StorefrontSettingsServiceInterface;
+use Modules\Storefront\App\Http\Requests\Tenant\Storefront\UpdateHomeConfigRequest;
 
 /**
  * The acting tenant's home-page layout (`home_config`) — REQ-073-002.
