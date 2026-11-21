@@ -9,6 +9,44 @@ use Modules\Product\App\Models\ProductVariant;
 
 class ProductFilter extends ModelFilter
 {
+    /**
+     * Upper bound on ids accepted by one multi-value filter (brandId, vendorId,
+     * categoryId, attributeValueId) so a crafted querystring cannot build an
+     * unbounded IN list.
+     */
+    public const MAX_FILTER_IDS = 100;
+
+    /**
+     * Normalise a multi-value id filter to a list of unique positive ints.
+     *
+     * Accepts a single id (int or numeric string), a PHP array (`brandId[]=1&brandId[]=2`)
+     * or a comma list ("1,2"). Anything that is not a positive integer is dropped,
+     * so an empty result means "no filter".
+     *
+     * @return list<int>
+     */
+    public static function idList(mixed $value): array
+    {
+        $items = match (true) {
+            is_array($value) => $value,
+            is_string($value) => explode(',', $value),
+            default => [$value],
+        };
+
+        $ids = [];
+        foreach ($items as $item) {
+            if (! is_int($item) && ! is_string($item)) {
+                continue;
+            }
+            $id = filter_var($item, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+            if ($id !== false) {
+                $ids[$id] = $id;
+            }
+        }
+
+        return array_slice(array_values($ids), 0, self::MAX_FILTER_IDS);
+    }
+
     public function search($search): static
     {
         return $this->where(function ($q) use ($search) {
@@ -16,6 +54,8 @@ class ProductFilter extends ModelFilter
                 ->orWhereLike('slug', "%$search%")
                 ->orWhereTranslationLike('name', "%$search%")
                 ->orWhereTranslationLike('slug', "%$search%")
+                ->orWhereTranslationLike('description', "%$search%")
+                ->orWhereTranslationLike('short_description', "%$search%")
                 ->orWhereHas('tenant', function ($q) use ($search) {
                     $q->whereTranslationLike('name', "%$search%")
                         ->orWhereLike('code', "%$search%");
@@ -43,20 +83,47 @@ class ProductFilter extends ModelFilter
         return $this->whereIn('products.id', $ids);
     }
 
+    /**
+     * One id, an array or a comma list; several ids OR together (whereIn).
+     */
     public function vendorId($id): static
     {
-        return $this->where('vendor_id', $id);
+        $ids = self::idList($id);
+
+        return $ids === [] ? $this : $this->whereIn('vendor_id', $ids);
     }
 
+    /**
+     * One id, an array or a comma list; several ids OR together (whereIn).
+     */
     public function brandId($id): static
     {
-        return $this->where('brand_id', $id);
+        $ids = self::idList($id);
+
+        return $ids === [] ? $this : $this->whereIn('brand_id', $ids);
     }
 
+    /**
+     * One id, an array or a comma list; several ids OR together.
+     *
+     * Exact category match by default (admin/tenant/vendor back-office lists).
+     * Callers that also pass `categoryIncludeDescendants => true` (storefront
+     * shop + catalog search, set server-side) match every descendant category
+     * of each selected id as well.
+     */
     public function categoryId($id): static
     {
-        return $this->whereHas('categories', function ($q) use ($id) {
-            $q->where('categories.id', $id);
+        $ids = self::idList($id);
+        if ($ids === []) {
+            return $this;
+        }
+
+        if (filter_var($this->input('categoryIncludeDescendants', false), FILTER_VALIDATE_BOOLEAN)) {
+            $ids = $this->withDescendantCategoryIds($ids);
+        }
+
+        return $this->whereHas('categories', function ($q) use ($ids) {
+            $q->whereIn('categories.id', $ids);
         });
     }
 
@@ -82,6 +149,9 @@ class ProductFilter extends ModelFilter
     public function setup(): void
     {
         $options = array_intersect_key($this->input(), array_flip(['minPrice', 'maxPrice', 'attributeValueId', 'inStock']));
+        if (array_key_exists('attributeValueId', $options) && self::idList($options['attributeValueId']) === []) {
+            unset($options['attributeValueId']);
+        }
         if (! filter_var($options['inStock'] ?? false, FILTER_VALIDATE_BOOLEAN)) {
             unset($options['inStock']);
         }
@@ -206,6 +276,38 @@ class ProductFilter extends ModelFilter
             $term,
             $term,
         ]);
+    }
+
+    /**
+     * Expand category ids to themselves plus every descendant (adjacency list,
+     * arbitrary depth) in one recursive CTE. Children must share the parent's
+     * tenant, and roots are pinned to the filtered tenant when one is set.
+     *
+     * @param  list<int>  $ids
+     * @return list<int>
+     */
+    private function withDescendantCategoryIds(array $ids): array
+    {
+        $bindings = $ids;
+        $tenantClause = '';
+        $tenantId = filter_var($this->input('tenantId'), FILTER_VALIDATE_INT);
+        if ($tenantId !== false && $tenantId !== null) {
+            $tenantClause = ' AND tenant_id = ?';
+            $bindings[] = $tenantId;
+        }
+        $placeholders = implode(', ', array_fill(0, count($ids), '?'));
+
+        $rows = $this->query->getConnection()->select(<<<SQL
+            WITH RECURSIVE category_tree (id, tenant_id) AS (
+                SELECT id, tenant_id FROM categories WHERE id IN ({$placeholders}){$tenantClause}
+                UNION
+                SELECT child.id, child.tenant_id FROM categories AS child
+                JOIN category_tree ON child.parent_id = category_tree.id AND child.tenant_id = category_tree.tenant_id
+            )
+            SELECT id FROM category_tree
+            SQL, $bindings);
+
+        return array_map(static fn ($row): int => (int) $row->id, $rows);
     }
 
     private function indexedKeywords(): bool

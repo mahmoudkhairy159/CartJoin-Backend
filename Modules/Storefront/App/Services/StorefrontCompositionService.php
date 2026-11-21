@@ -16,6 +16,7 @@ use Modules\Currency\App\Support\CatalogCurrency;
 use Modules\FlashSale\App\Contracts\FlashSaleStorefrontInterface;
 use Modules\Inventory\App\Models\InventoryBalance;
 use Modules\Product\App\Contracts\ProductServiceInterface;
+use Modules\Product\App\Filters\ProductFilter;
 use Modules\Product\App\Models\AttributeValue;
 use Modules\Product\App\Models\Product;
 use Modules\Product\App\Models\ProductVariant;
@@ -107,6 +108,7 @@ class StorefrontCompositionService implements StorefrontCompositionServiceInterf
 
     public function facets(int $tenantId, array $filters, int $currencyId = 0): array
     {
+        $filters = array_merge($filters, ['tenantId' => $tenantId, 'categoryIncludeDescendants' => true]);
         $products = Product::query()->where('tenant_id', $tenantId)->published()->filter($filters)->select('products.id');
         $variants = ProductVariant::query()->where('tenant_id', $tenantId)
             ->whereIn('product_id', $products)->matchingShopOptions($filters);
@@ -135,6 +137,8 @@ class StorefrontCompositionService implements StorefrontCompositionServiceInterf
         $filters = array_merge($filters, [
             'tenantId' => $tenantId,
             'published' => true,
+            // Shop category filter also matches products in descendant categories.
+            'categoryIncludeDescendants' => true,
         ]);
 
         $currency = CatalogCurrency::resolve($currencyId);
@@ -242,9 +246,11 @@ class StorefrontCompositionService implements StorefrontCompositionServiceInterf
         $items = Collection::make($paginator->items())->map(fn ($product) => $this->serializeProduct($product))->values();
 
         $seo = ['title' => null, 'description' => null, 'canonical_url' => null, 'json_ld' => null];
-        if (! empty($filters['categoryId'])) {
+        // Category SEO only applies when exactly one category is selected.
+        $categoryIds = ProductFilter::idList($filters['categoryId'] ?? null);
+        if (count($categoryIds) === 1) {
             try {
-                $meta = $this->seoService->getMeta(SeoEntityType::CATEGORY, (int) $filters['categoryId'], $tenantId);
+                $meta = $this->seoService->getMeta(SeoEntityType::CATEGORY, $categoryIds[0], $tenantId);
                 $seo = $this->normalizeSeo($meta, null);
             } catch (Throwable) {
                 // Seo unavailable — degrade to empty SEO.

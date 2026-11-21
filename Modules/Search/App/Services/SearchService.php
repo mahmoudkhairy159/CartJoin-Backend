@@ -7,6 +7,7 @@ namespace Modules\Search\App\Services;
 use App\Support\ApiPagination;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Modules\Product\App\Contracts\ProductServiceInterface;
+use Modules\Product\App\Filters\ProductFilter;
 use Modules\Product\App\Support\StorefrontProductProjection;
 use Modules\Search\App\Contracts\SearchServiceInterface;
 use Modules\Search\App\Jobs\LogSearchQueryJob;
@@ -40,6 +41,8 @@ class SearchService implements SearchServiceInterface
         ];
         $productFilters['tenantId'] = $tenantId;
         $productFilters['published'] = true;
+        // Catalog search shares the shop's category semantics (descendants included).
+        $productFilters['categoryIncludeDescendants'] = true;
 
         $paginator = $this->productService->getAll(
             filters: $productFilters,
@@ -92,10 +95,17 @@ class SearchService implements SearchServiceInterface
     {
         $applied = [];
 
-        foreach (['categoryId', 'brandId', 'vendorId', 'minRating', 'attributeValueId'] as $key) {
-            if (isset($filters[$key]) && $filters[$key] !== '') {
-                $applied[$key] = (int) $filters[$key];
+        // Multi-value id filters: one id, an array or a comma list. A single
+        // id keeps its historical int shape (also in the query log).
+        foreach (['categoryId', 'brandId', 'vendorId', 'attributeValueId'] as $key) {
+            $ids = ProductFilter::idList($filters[$key] ?? null);
+            if ($ids !== []) {
+                $applied[$key] = count($ids) === 1 ? $ids[0] : $ids;
             }
+        }
+
+        if (isset($filters['minRating']) && $filters['minRating'] !== '') {
+            $applied['minRating'] = (int) $filters['minRating'];
         }
 
         foreach (['minPrice', 'maxPrice'] as $key) {

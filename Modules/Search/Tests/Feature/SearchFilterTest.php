@@ -246,5 +246,39 @@ class SearchFilterTest extends TestCase
         $this->search('q=gadget&minPrice=abc')->assertUnprocessable();
         $this->search('q=gadget&categoryId=abc')->assertUnprocessable();
         $this->search('q=gadget&per_page=9999')->assertUnprocessable();
+        $this->search('q=gadget&brandId=1,abc')->assertUnprocessable()->assertJsonPath('statusCode', 422);
+        $this->search('q=gadget&brandId[]=x')->assertUnprocessable()->assertJsonStructure(['errors' => ['brandId']]);
+    }
+
+    // ─── Multi-value ids ──────────────────────────────────────────────────
+
+    public function test_brand_filter_accepts_array_and_comma_list(): void
+    {
+        $both = [$this->cheapProduct->id, $this->premiumProduct->id];
+        sort($both);
+
+        $array = $this->ids($this->search('q=gadget&brandId[]='.$this->cheapBrand->id.'&brandId[]='.$this->premiumBrand->id)->assertOk());
+        $comma = $this->ids($this->search('q=gadget&brandId='.$this->cheapBrand->id.','.$this->premiumBrand->id)->assertOk());
+        sort($array);
+        sort($comma);
+
+        $this->assertSame($both, $array);
+        $this->assertSame($both, $comma);
+    }
+
+    public function test_category_list_and_brand_combine_conjunctively(): void
+    {
+        $response = $this->search('q=gadget&categoryId='.$this->cheapCategory->id.','.$this->premiumCategory->id
+            .'&brandId='.$this->premiumBrand->id);
+
+        $this->assertSame([$this->premiumProduct->id], $this->ids($response->assertOk()));
+    }
+
+    public function test_category_filter_includes_descendant_categories(): void
+    {
+        $parent = Category::create(['tenant_id' => $this->tenant->id, 'is_active' => 1]);
+        $this->premiumCategory->update(['parent_id' => $parent->id]);
+
+        $this->assertSame([$this->premiumProduct->id], $this->ids($this->search('q=gadget&categoryId='.$parent->id)->assertOk()));
     }
 }

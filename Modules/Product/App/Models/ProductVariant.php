@@ -13,6 +13,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Modules\Product\App\Filters\ProductFilter;
 use Modules\Product\App\Filters\ProductVariantFilter;
 use Modules\Tenant\App\Models\Tenant;
 
@@ -100,8 +101,10 @@ class ProductVariant extends Model implements TranslatableContract
                 $query->where('price', $operator, $filters[$key]);
             }
         }
-        if (! empty($filters['attributeValueId'])) {
-            $query->whereHas('attributeValues', fn ($attributes) => $attributes->whereKey((int) $filters['attributeValueId']));
+        // One id, an array or a comma list; several values OR together.
+        $attributeValueIds = ProductFilter::idList($filters['attributeValueId'] ?? null);
+        if ($attributeValueIds !== []) {
+            $query->whereHas('attributeValues', fn ($attributes) => $attributes->whereKey($attributeValueIds));
         }
         if (filter_var($filters['inStock'] ?? false, FILTER_VALIDATE_BOOLEAN)) {
             $balances = \Modules\Inventory\App\Models\InventoryBalance::query()->atCheckoutLocation()
