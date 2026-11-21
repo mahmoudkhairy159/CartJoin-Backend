@@ -57,6 +57,7 @@ return [
         'failed' => 'Failed',
         'refunded' => 'Refunded',
         'partial-refund' => 'Partial Refund',
+        'expired' => 'Expired',
     ],
 
     'shipping-status' => [

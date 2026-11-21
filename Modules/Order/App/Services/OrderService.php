@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace Modules\Order\App\Services;
 
-use App\Support\ApiPagination;
 use App\Contracts\Tenancy\TenantContextInterface;
+use App\Support\ApiPagination;
 use Illuminate\Contracts\Container\BindingResolutionException;
 use Illuminate\Contracts\Container\Container;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
@@ -242,9 +242,47 @@ class OrderService extends BaseService implements OrderServiceInterface
         // after it was loaded — re-read payment_status/refunded_total so
         // the auto-refund decision below is made on current data.
         $order->refresh();
+        $this->doReleaseHolds($order, 'order-cancelled:'.$order->id, $order->payment_status);
+        if ($order->invoice_id !== null) {
+            $state = $this->container->make(FlashSalePaymentState::class);
+            $state->cancelUnfundedBankAttempts((int) $order->tenant_id, (int) $order->invoice_id);
+            $state->reconcileUncollectedCod($order);
+        }
+
+        // Paid order → automatic refund of whatever has not been refunded
+        // yet. Runs after commit (gateway call) and never breaks cancellation.
+        $this->recordCancellationRefund($order);
+
+        OrderCancelled::dispatch($order, $reason);
+    }
+
+    /**
+     * BE-3: release an order's stock, wallet, gift-card, loyalty, coupon and
+     * flash-sale holds through the exact release paths cancellation uses —
+     * WITHOUT cancelling the order or firing OrderCancelled. The expiry
+     * sweeper calls this when a hosted attempt lapses: the invoice stays
+     * payable (the buyer may retry), so the order keeps its open state while
+     * nothing of the buyer's money or stock stays locked behind it. Every
+     * release is idempotent; a later capture re-reserves missing stock
+     * (OrderService::confirmInventory) and settles tenders with a review
+     * marker when a hold no longer exists.
+     */
+    public function releasePaymentHolds(Order $order, string $reason): Order
+    {
+        // The caller's instance may predate a payment webhook that landed
+        // after it was loaded — re-read payment_status so the flash-sale
+        // branch below is made on current data.
+        $order->refresh();
+        $this->doReleaseHolds($order, $reason, $order->payment_status);
+
+        return $order->fresh(['items', 'addresses', 'statusHistory']);
+    }
+
+    protected function doReleaseHolds(Order $order, string $reason, OrderPaymentStatus $paymentStatus): void
+    {
         if ($this->container->bound(FlashSaleAllocationInterface::class)) {
             $allocations = $this->container->make(FlashSaleAllocationInterface::class);
-            if (in_array($order->payment_status, [PaymentStatus::PAID, PaymentStatus::PARTIAL_REFUND, PaymentStatus::REFUNDED], true)) {
+            if (in_array($paymentStatus, [PaymentStatus::PAID, PaymentStatus::PARTIAL_REFUND, PaymentStatus::REFUNDED], true)) {
                 $allocations->captureForOrder((int) $order->tenant_id, (int) $order->id);
             } else {
                 $allocations->releaseForOrder((int) $order->tenant_id, (int) $order->id);
@@ -273,19 +311,8 @@ class OrderService extends BaseService implements OrderServiceInterface
 
         // Loyalty reservation release: idempotent, so safe even when failOrder
         // already released. Covers explicit status-driven cancellations.
-        $this->releaseLoyaltyReservation($order, 'order-cancelled:'.$order->id);
+        $this->releaseLoyaltyReservation($order, $reason);
         $this->releaseWalletTender($order, 'order-cancelled');
-        if ($order->invoice_id !== null) {
-            $state = $this->container->make(FlashSalePaymentState::class);
-            $state->cancelUnfundedBankAttempts((int) $order->tenant_id, (int) $order->invoice_id);
-            $state->reconcileUncollectedCod($order);
-        }
-
-        // Paid order → automatic refund of whatever has not been refunded
-        // yet. Runs after commit (gateway call) and never breaks cancellation.
-        $this->recordCancellationRefund($order);
-
-        OrderCancelled::dispatch($order, $reason);
     }
 
     /**

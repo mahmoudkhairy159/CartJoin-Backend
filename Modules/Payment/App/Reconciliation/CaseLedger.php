@@ -6,6 +6,7 @@ namespace Modules\Payment\App\Reconciliation;
 
 use Closure;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\CarbonInterface;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Modules\Payment\App\Enums\PaymentGatewayProviderCode;
@@ -20,7 +21,7 @@ final readonly class CaseLedger
     }
 
     public function open(string $area, int $tenantId, string $kind, string $subjectKey, array $sources, string $reason,
-        string $state = 'needs_review'): ReconciliationCase
+        string $state = 'needs_review', ?CarbonInterface $dueAt = null): ReconciliationCase
     {
         $caseKind = ReconciliationKind::fromWire($kind);
         if ($area !== $caseKind->area() || ! preg_match('/^[a-z0-9:]+$/D', $subjectKey) || strlen($subjectKey) > 90
@@ -36,7 +37,7 @@ final readonly class CaseLedger
             $values['provider'] = $provider->wireName();
         }
 
-        return DB::transaction(function () use ($area, $tenantId, $caseKind, $subjectKey, $reason, $caseState, $values): ReconciliationCase {
+        return DB::transaction(function () use ($area, $tenantId, $caseKind, $subjectKey, $reason, $caseState, $values, $dueAt): ReconciliationCase {
             $this->repository->lockTenant($tenantId);
             $case = $this->query($area)->where('tenant_id', $tenantId)->where('kind', $caseKind->value)
                 ->where('subject_key', $subjectKey)->lockForUpdate()->first();
@@ -53,7 +54,9 @@ final readonly class CaseLedger
                 'subject_key' => $subjectKey,
                 'public_id' => (string) Str::uuid(),
                 'opened_at' => now(),
-                'due_at' => $caseKind->isDeclineWork() ? now() : null,
+                // BE-3: decline work may defer its due date to the end of the
+                // retry window; other kinds run as soon as their sweep sees them.
+                'due_at' => $caseKind->isDeclineWork() ? ($dueAt ?? now()) : null,
                 'revision' => 1,
                 'attempts' => 0,
             ]);

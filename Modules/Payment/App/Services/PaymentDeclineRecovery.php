@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Modules\Payment\App\Services;
 
 use Illuminate\Contracts\Container\Container;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Modules\Invoice\App\Contracts\InvoiceServiceInterface;
@@ -19,8 +20,8 @@ use Modules\Order\App\Enums\PaymentStatus as OrderPaymentStatus;
 use Modules\Order\App\Enums\PaymentStatusCode;
 use Modules\Order\App\Enums\ShippingStatus;
 use Modules\Order\App\Models\Order;
-use Modules\Payment\App\Enums\PaymentStatus;
 use Modules\Payment\App\Enums\PaymentGatewayProvider;
+use Modules\Payment\App\Enums\PaymentStatus;
 use Modules\Payment\App\Models\Payment;
 use Modules\Payment\App\Reconciliation\CaseCheckResult;
 use Modules\Payment\App\Reconciliation\CaseLedger;
@@ -45,15 +46,34 @@ final readonly class PaymentDeclineRecovery
             'currency_id' => $payment->currency_id,
         ];
 
+        // BE-3: a decline no longer cancels anything immediately. The cases
+        // carry their work into the future — due at the end of the retry
+        // window measured from the FIRST failure — and the scheduled sweep
+        // (ReconcilePaymentWork → sweep) cancels the orders and the draft
+        // invoice only once the buyer's window to retry has lapsed. The
+        // invoice-level case dedupes on its subject, so its due date stays
+        // pinned to the FIRST failure; per-order cases skip creation when an
+        // open case for the same order already exists, so a second decline
+        // can never extend the window past the first failure's deadline.
+        $dueAt = now()->addHours(max(1, (int) config('payment.decline_retry_window_hours', 24)));
+
         $allocations = $payment->frozenOrderAllocations()?->keyBy('order_id');
         foreach ($payment->affectedOrderIds() as $orderId) {
+            $orderCasePending = $this->ledger->query('payment')->where('tenant_id', $tenantId)
+                ->where('kind', ReconciliationKind::DECLINE_CLEANUP->value)
+                ->where('order_id', $orderId)
+                ->whereIn('state', [ReconciliationState::OPEN->value, ReconciliationState::WAITING_FOR_EVIDENCE->value])
+                ->exists();
+            if ($orderCasePending) {
+                continue;
+            }
             $amount = $payment->order_id !== null ? $payment->amount : $allocations?->get($orderId)?->external_amount;
             $this->ledger->open('payment', $tenantId, 'decline_cleanup', 'payment:'.$payment->id.':order:'.$orderId,
-                [...$source, 'order_id' => $orderId, 'amount' => $amount], 'provider_decline_requires_cleanup', 'open');
+                [...$source, 'order_id' => $orderId, 'amount' => $amount], 'provider_decline_requires_cleanup', 'open', $dueAt);
         }
         if ($payment->invoice_id !== null) {
             $this->ledger->open('payment', $tenantId, 'decline_invoice_finalization', 'invoice:'.$payment->invoice_id,
-                [...$source, 'amount' => $payment->amount], 'provider_decline_requires_invoice_closure', 'open');
+                [...$source, 'amount' => $payment->amount], 'provider_decline_requires_invoice_closure', 'open', $dueAt);
         }
     }
 
@@ -83,7 +103,7 @@ final readonly class PaymentDeclineRecovery
         $this->due($tenantId)->get()->each(fn (ReconciliationCase $case) => $this->run($case));
     }
 
-    private function due(int $tenantId): \Illuminate\Database\Eloquent\Builder
+    private function due(int $tenantId): Builder
     {
         return $this->ledger->query('payment')->where('tenant_id', $tenantId)
             ->whereIn('kind', [ReconciliationKind::DECLINE_CLEANUP->value, ReconciliationKind::DECLINE_INVOICE_FINALIZATION->value])
@@ -202,7 +222,7 @@ final readonly class PaymentDeclineRecovery
         if ($paymentState->hasCapture($tenantId, $invoiceId)
             || (clone $legacyPayments)->whereIn('status', [PaymentStatusCode::PAID->value, PaymentStatusCode::PARTIAL_REFUND->value, PaymentStatusCode::REFUNDED->value])->exists()
             || in_array($invoice->status,
-            [InvoiceStatus::PAID, InvoiceStatus::PARTIALLY_CREDITED, InvoiceStatus::CREDITED], true)) {
+                [InvoiceStatus::PAID, InvoiceStatus::PARTIALLY_CREDITED, InvoiceStatus::CREDITED], true)) {
             return new CaseCheckResult('resolved', 'decline_superseded_by_capture');
         }
         if ($invoice->orders()->where('tenant_id', $tenantId)->where('status', '!=', OrderStatusCode::CANCELLED->value)->exists()
@@ -216,7 +236,7 @@ final readonly class PaymentDeclineRecovery
         return new CaseCheckResult('resolved', 'decline_invoice_cancelled');
     }
 
-    private function unresolvedDirectPayments(\Illuminate\Database\Eloquent\Builder $payments): bool
+    private function unresolvedDirectPayments(Builder $payments): bool
     {
         return $payments->where(fn ($query) => $query
             ->where(fn ($attempt) => $attempt->where('provider', PaymentGatewayProvider::PAYMOB->value)->where('status', PaymentStatusCode::PENDING->value))

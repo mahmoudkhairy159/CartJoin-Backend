@@ -13,6 +13,7 @@ enum PaymentStatus: string
     case FAILED = 'failed';
     case REFUNDED = 'refunded';
     case PARTIAL_REFUND = 'partial_refund';
+    case EXPIRED = 'expired';
 
     public function label(): string
     {
@@ -24,6 +25,7 @@ enum PaymentStatus: string
             self::FAILED => __('order::app.payment-status.failed'),
             self::REFUNDED => __('order::app.payment-status.refunded'),
             self::PARTIAL_REFUND => __('order::app.payment-status.partial-refund'),
+            self::EXPIRED => __('order::app.payment-status.expired'),
         };
     }
 

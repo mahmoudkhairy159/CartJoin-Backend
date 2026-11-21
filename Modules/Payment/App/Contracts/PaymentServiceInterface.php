@@ -139,4 +139,43 @@ interface PaymentServiceInterface
      * rules (BUG-013).
      */
     public function resolvePaymentFromNormalizedWebhook(string $provider, array $normalized): ?Payment;
+
+    /**
+     * BE-3: expire every PENDING online payment of a tenant whose intent's
+     * `expires_at` has passed. Runs a real provider inquiry first — paid is
+     * processed through the webhook success path, definitely-not-paid is
+     * marked EXPIRED with the holds released (invoice stays payable), and
+     * unknown is retried on the next tick under the attempt cap.
+     */
+    public function expireStalePayments(int $tenantId): void;
+
+    /**
+     * BE-3: run one provider inquiry for a payment and apply its outcome
+     * through the webhook state machine. Returns the normalized observation,
+     * or null when the provider could not be reached / the result is
+     * inconclusive ("unknown" — never "failed").
+     *
+     * @return array<string, mixed>|null
+     */
+    public function inquirePayment(int $paymentId): ?array;
+
+    /**
+     * BE-3: lightweight buyer polling payload for the payment return page.
+     * Owner-scoped (404 otherwise). When the latest online payment is still
+     * PENDING and older than 30 seconds, a throttled inquiry (cache lock, at
+     * most one per 30 seconds per payment) runs before answering.
+     *
+     * @return array{invoice_id: int, invoice_status: string, invoice_number: ?string, payment_status: ?string, amount_due: string, currency_code: ?string, can_retry: bool, retry_deadline: ?string}
+     */
+    public function invoicePaymentStatus(int $invoiceId, int $tenantId, int $userId): array;
+
+    /**
+     * BE-3: replay a stored unmatched (orphan) webhook event once it now
+     * resolves to a payment. Tenant callers may only replay events that
+     * resolve to their own payments (404 otherwise); unresolved events are
+     * visible only to the platform admin ($tenantId null).
+     *
+     * @return array{matched: bool, payment_id: ?int, dispatched: bool, event_id: int}
+     */
+    public function replayUnmatchedEvent(int $eventId, ?int $tenantId): array;
 }

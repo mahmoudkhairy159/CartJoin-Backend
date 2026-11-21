@@ -51,4 +51,10 @@ final class TestPaymobGateway extends PaymobGateway
     {
         return false;
     }
+
+    public function lookupTransaction(PaymentGateway $gateway, ?string $providerIntentId, ?string $providerTransactionId): ?array
+    {
+        // The simulator never contacts Paymob, so an inquiry is always "unknown".
+        return null;
+    }
 }

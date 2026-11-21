@@ -70,4 +70,10 @@ class CodGateway implements PaymentGatewayInterface
         // Manual gateways have no webhook endpoint.
         return [];
     }
+
+    public function lookupTransaction(PaymentGateway $gateway, ?string $providerIntentId, ?string $providerTransactionId): ?array
+    {
+        // Manual gateways settle offline — there is no provider to inquire.
+        return null;
+    }
 }

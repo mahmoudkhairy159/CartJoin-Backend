@@ -17,6 +17,7 @@ use Modules\Payment\App\Http\Requests\Api\Payment\InitiateOrderPaymentRequest;
 use Modules\Payment\App\Http\Requests\Api\Payment\ResumeInvoicePaymentRequest;
 use Modules\Payment\App\Http\Requests\Api\Payment\SimulatePaymentRequest;
 use Modules\Payment\App\Http\Requests\Api\Payment\UploadPaymentProofRequest;
+use Modules\Payment\App\Http\Resources\Api\Payment\InvoicePaymentStatusResource;
 use Modules\Payment\App\Http\Resources\Api\Payment\PaymentCollection;
 use Modules\Payment\App\Http\Resources\Api\Payment\PaymentResource;
 
@@ -125,6 +126,24 @@ class PaymentController extends Controller
             $invoice,
             $this->tenantId($request),
             $this->userId(),
+        ));
+    }
+
+    /**
+     * BE-3: lightweight polling payload for the payment-return page. Owner
+     * only (404 otherwise); when the latest online attempt is still pending
+     * and older than 30 seconds, one throttled provider inquiry runs before
+     * answering. Same method serves the guest surface — the guest capability
+     * middleware has already authenticated the guest session.
+     */
+    public function paymentStatus(Request $request, int $invoice): JsonResponse
+    {
+        return $this->successResponse(new InvoicePaymentStatusResource(
+            $this->paymentService->invoicePaymentStatus(
+                $invoice,
+                $this->tenantId($request),
+                $this->userId(),
+            )
         ));
     }
 

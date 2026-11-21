@@ -96,6 +96,16 @@ interface OrderServiceInterface extends BaseServiceInterface
     public function failOrder(Order $order, string $reason = ''): Order;
 
     /**
+     * BE-3: release an order's stock, wallet, gift-card, loyalty, coupon and
+     * flash-sale holds through the same release paths cancellation uses,
+     * WITHOUT cancelling the order or firing OrderCancelled. Used by the
+     * payment expiry sweeper when a hosted attempt lapses: the invoice stays
+     * payable, so the order remains open while nothing stays locked behind
+     * it. All releases are idempotent.
+     */
+    public function releasePaymentHolds(Order $order, string $reason): Order;
+
+    /**
      * Export orders matching the given filters.
      * Dispatches a queued job on the 'exports' queue and returns the job ID.
      *

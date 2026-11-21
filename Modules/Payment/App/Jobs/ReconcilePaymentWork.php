@@ -14,6 +14,7 @@ use Illuminate\Support\Facades\Schema;
 use Modules\Invoice\App\Enums\InvoiceStatus;
 use Modules\Order\App\Enums\OrderStatusCode;
 use Modules\Order\App\Enums\PaymentStatusCode;
+use Modules\Payment\App\Contracts\PaymentServiceInterface;
 use Modules\Payment\App\Enums\PaymentGatewayProvider;
 use Modules\Payment\App\Enums\PaymentIntentStatus;
 use Modules\Payment\App\Enums\PaymentIntentStatusCode;
@@ -36,37 +37,58 @@ final class ReconcilePaymentWork implements ShouldQueue
         $this->onQueue('maintenance');
     }
 
-    public function handle(PaymentReconciliationCheck $check, PaymentDeclineRecovery $declines, CaseLedger $ledger): void
+    public function handle(PaymentReconciliationCheck $check, PaymentDeclineRecovery $declines, CaseLedger $ledger, PaymentServiceInterface $payments): void
     {
-        $this->discoverHostedIntents($check);
+        $this->discoverHostedIntents($check, $payments);
         $this->discoverRetainedEvents($ledger);
         $this->discoverLegacyDeclines($declines);
         $declines->sweep($this->tenantId);
     }
 
-    private function discoverHostedIntents(PaymentReconciliationCheck $check): void
+    private function discoverHostedIntents(PaymentReconciliationCheck $check, PaymentServiceInterface $payments): void
     {
+        // BE-3: intents that already have a payment row are covered too —
+        // an abandoned hosted attempt must not be invisible to this sweep
+        // just because its publication committed (REQUIRES_ACTION + a
+        // PENDING payment is exactly that state). Intents without a payment
+        // row keep opening hosted_attempt_unknown; those with one go through
+        // the inquiry-driven expiry path.
+        $hasPublishedPayment = false;
         PaymentIntent::query()->where('tenant_id', $this->tenantId)->where('provider', PaymentGatewayProvider::PAYMOB->value)
-            ->whereIn('status', [PaymentIntentStatusCode::PENDING->value, PaymentIntentStatusCode::PROCESSING->value])
+            ->whereIn('status', [
+                PaymentIntentStatusCode::PENDING->value,
+                PaymentIntentStatusCode::REQUIRES_ACTION->value,
+                PaymentIntentStatusCode::PROCESSING->value,
+            ])
             ->where('created_at', '<=', now()->subMinutes(10))
-            ->whereNotExists(fn ($query) => $query->selectRaw('1')->from('payments')
-                ->whereColumn('payments.tenant_id', 'payment_intents.tenant_id')
-                ->whereColumn('payments.payment_intent_id', 'payment_intents.id'))
-            ->whereNotExists(fn ($query) => $query->selectRaw('1')->from('payment_reconciliation_cases')
-                ->whereColumn('payment_reconciliation_cases.tenant_id', 'payment_intents.tenant_id')
-                ->whereColumn('payment_reconciliation_cases.payment_intent_id', 'payment_intents.id')
-                ->where('payment_reconciliation_cases.kind', ReconciliationKind::HOSTED_ATTEMPT_UNKNOWN->value))
             ->orderBy('created_at')->orderBy('id')->limit(self::BATCH)->get()
-            ->each(function (PaymentIntent $intent) use ($check): void {
-                $this->discoverSafely((int) $intent->id, function () use ($intent, $check): void {
+            ->each(function (PaymentIntent $intent) use ($check, &$hasPublishedPayment): void {
+                $this->discoverSafely((int) $intent->id, function () use ($intent, $check, &$hasPublishedPayment): void {
                     $current = PaymentIntent::query()->where('tenant_id', $this->tenantId)->lockForUpdate()->find($intent->id);
-                    if ($current === null || ! in_array($current->status, [PaymentIntentStatus::PENDING, PaymentIntentStatus::PROCESSING], true)
-                        || Payment::query()->where('tenant_id', $this->tenantId)->where('payment_intent_id', $current->id)->exists()) {
+                    if ($current === null || ! in_array($current->status, [PaymentIntentStatus::PENDING, PaymentIntentStatus::REQUIRES_ACTION, PaymentIntentStatus::PROCESSING], true)) {
                         return;
                     }
+                    if (Payment::query()->where('tenant_id', $this->tenantId)->where('payment_intent_id', $current->id)->exists()) {
+                        // BE-3: published but never confirmed — the inquiry-driven
+                        // expiry path covers it. The actual inquiry runs provider
+                        // I/O OUTSIDE this transaction (the call below happens
+                        // after every lock is released) so the tenant row lock
+                        // is never held across HTTP.
+                        $hasPublishedPayment = true;
+
+                        return;
+                    }
+                    // No payment row: a PENDING/PROCESSING intent never got its
+                    // provider call, or a REQUIRES_ACTION intent published but
+                    // the payment row never landed. Either way the provider may
+                    // still capture — human review only.
                     $check->recordUnpublishedIntent($current, 'hosted_publication_incomplete');
                 });
             });
+
+        if ($hasPublishedPayment) {
+            $payments->expireStalePayments($this->tenantId);
+        }
     }
 
     private function discoverRetainedEvents(CaseLedger $ledger): void

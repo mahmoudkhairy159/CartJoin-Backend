@@ -21,6 +21,14 @@ enum ReconciliationKind: int
     // real, the mapping is wrong, and a human must decide (refund, credit or
     // manual application).
     case OVERPAYMENT = 8;
+    // BE-3 item 2: the provider captured a payment whose orders/invoice the
+    // retry window had already cancelled. The capture is recorded and
+    // automatically refunded; the case documents the reversal.
+    case CAPTURED_AFTER_CANCELLATION = 9;
+    // BE-3 item 4: the provider voided an already-captured payment. The
+    // platform keeps the capture in its ledger but a human must reconcile
+    // the provider-side void (PAID is terminal here by design).
+    case VOID_AFTER_CAPTURE = 10;
 
     public function area(): string
     {

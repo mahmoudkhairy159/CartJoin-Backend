@@ -57,6 +57,7 @@ return [
         'failed' => 'فشل',
         'refunded' => 'تم استرداد المبلغ',
         'partial-refund' => 'استرداد جزئي',
+        'expired' => 'منتهي',
     ],
 
     'shipping-status' => [

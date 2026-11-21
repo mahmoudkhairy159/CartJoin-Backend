@@ -67,4 +67,17 @@ interface PaymentGatewayInterface
      * @return array{event_type: string, provider_event_id: string, provider_transaction_id: ?string, provider_intent_id: ?string, refunded_amount: ?string, status: string}
      */
     public function handleWebhook(array $payload): array;
+
+    /**
+     * Provider-side transaction inquiry (BE-3): read the current outcome of
+     * a hosted attempt directly from the provider, using the tenant's own
+     * encrypted gateway credentials.
+     *
+     * Returns the raw provider transaction object in the same `obj` shape
+     * the webhook callback carries (so callers can normalize it with
+     * handleWebhook()), or null when the provider cannot be reached, the
+     * reference is unknown, or the driver does not support inquiry.
+     * A null result ALWAYS means "unknown" — never "failed".
+     */
+    public function lookupTransaction(PaymentGateway $gateway, ?string $providerIntentId, ?string $providerTransactionId): ?array;
 }

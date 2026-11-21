@@ -29,4 +29,13 @@ interface DiscoveryServiceInterface
     public function queueReconciliation(): void;
 
     public function purchases(int $userId, int $page, int $perPage = 20): array;
+
+    /**
+     * BE-3: the tenant's approved, validated storefront origin
+     * (`https://host`, no trailing slash), or null when the tenant has no
+     * approved storefront URL. Consumers (e.g. Payment) build buyer-facing
+     * return URLs from it — the origin is owner-controlled and platform
+     * moderated exactly like the purchase payload's `storefront_origin`.
+     */
+    public function storefrontOrigin(int $tenantId): ?string;
 }

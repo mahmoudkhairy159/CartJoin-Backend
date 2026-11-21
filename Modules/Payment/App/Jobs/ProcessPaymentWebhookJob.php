@@ -32,6 +32,15 @@ class ProcessPaymentWebhookJob implements ShouldQueue
 
     public int $timeout = 60;
 
+    /**
+     * BE-3 (audit L6): the explicit backoff the docblock always promised —
+     * three attempts with exponential spacing (30s → 120s → 300s), so a
+     * transient lock or DB hiccup is retried without hammering the row.
+     */
+    public function backoff(): array
+    {
+        return [30, 120, 300];
+    }
 
     public function __construct(
         public readonly int $eventId,

@@ -33,6 +33,11 @@ Route::prefix('v1')->name('user-api.')->middleware('auth:user-api')->group(funct
     Route::get('invoices/{invoice}/payment-action', [PaymentController::class, 'paymentAction'])
         ->whereNumber('invoice')->name('payment.invoice-action');
 
+    // BE-3: buyer polling payload for the payment-return page. Owner only;
+    // the pending-payment inquiry inside is cache-locked to once per 30s.
+    Route::get('invoices/{invoice}/payment-status', [PaymentController::class, 'paymentStatus'])
+        ->whereNumber('invoice')->middleware('throttle:30,1')->name('payment.invoice-status');
+
     Route::post('invoices/{invoice}/resume-payment', [PaymentController::class, 'resumeInvoice'])
         ->whereNumber('invoice')->middleware('throttle:15,1')->name('payment.resume-invoice');
 

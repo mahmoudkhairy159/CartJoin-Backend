@@ -9,6 +9,7 @@ use App\Traits\ApiResponseTrait;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Routing\Controller;
+use Modules\Payment\App\Contracts\PaymentServiceInterface;
 use Modules\Payment\App\Http\Requests\Reconciliation\ReconciliationCommandRequest;
 use Modules\Payment\App\Http\Requests\Reconciliation\ReconciliationIndexRequest;
 use Modules\Payment\App\Reconciliation\ReconciliationDeskInterface;
@@ -19,7 +20,11 @@ final class ReconciliationController extends Controller
 {
     use ApiResponseTrait;
 
-    public function __construct(private readonly ReconciliationDeskInterface $desk, private readonly TenantContextInterface $tenant) {}
+    public function __construct(
+        private readonly ReconciliationDeskInterface $desk,
+        private readonly TenantContextInterface $tenant,
+        private readonly PaymentServiceInterface $payments,
+    ) {}
 
     public function index(ReconciliationIndexRequest $request, string $area): JsonResponse
     {
@@ -54,6 +59,27 @@ final class ReconciliationController extends Controller
         } catch (HttpException $error) {
             return $this->errorResponse([], $error->getMessage(), $error->getStatusCode());
         }
+    }
+
+    /**
+     * BE-3 item 4: replay a stored unmatched webhook event once it resolves
+     * to a payment. Tenant callers may only replay events resolving to their
+     * own payments (404 otherwise — matches the cross-tenant convention);
+     * unresolved events are admin-only and the admin gets the outcome.
+     */
+    public function replayUnmatchedEvent(Request $request, string $area, int $event): JsonResponse
+    {
+        $admin = $request->routeIs('admin-api.*');
+        $tenantId = null;
+        if (! $admin) {
+            $tenantId = (int) ($this->tenant->id() ?? throw new ModelNotFoundException);
+        }
+
+        $result = $this->payments->replayUnmatchedEvent($event, $tenantId);
+
+        return $this->successResponse($result, ($result['matched'] ?? false) === true
+            ? __('payment::app.webhook.replay-dispatched')
+            : __('payment::app.webhook.replay-unmatched'), 202);
     }
 
     private function review(?TenantAdmin $actor, string $area): bool

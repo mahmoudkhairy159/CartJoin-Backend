@@ -4,8 +4,6 @@ declare(strict_types=1);
 
 namespace Modules\Payment\App\Models;
 
-use Modules\Core\App\Casts\IntegerEnumName;
-use Modules\Order\App\Enums\PaymentStatusCode;
 use App\Models\Concerns\BelongsToCurrentTenant;
 use App\Models\Concerns\ImmutableTenantAssignment;
 use EloquentFilter\Filterable;
@@ -15,8 +13,10 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\MorphTo;
 use Illuminate\Support\Collection;
+use Modules\Core\App\Casts\IntegerEnumName;
 use Modules\Currency\App\Models\Currency;
 use Modules\Invoice\App\Models\Invoice;
+use Modules\Order\App\Enums\PaymentStatusCode;
 use Modules\Order\App\Models\Order;
 use Modules\Payment\App\Enums\PaymentGatewayProvider;
 use Modules\Payment\App\Enums\PaymentStatus;
@@ -50,6 +50,9 @@ class Payment extends Model
         'proof_path',
         'confirmed_by_id',
         'confirmed_by_type',
+        // BE-3: expiry-inquiry attempt tracking (BE-1 cap pattern).
+        'inquiry_attempts',
+        'last_inquiry_at',
     ];
 
     protected $casts = [
@@ -60,6 +63,8 @@ class Payment extends Model
         'paid_at' => 'datetime',
         'refunded_at' => 'datetime',
         'metadata' => 'array',
+        'inquiry_attempts' => 'integer',
+        'last_inquiry_at' => 'datetime',
     ];
 
     /**

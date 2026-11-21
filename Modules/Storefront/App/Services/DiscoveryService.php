@@ -252,6 +252,14 @@ final class DiscoveryService implements DiscoveryServiceInterface
         return rtrim($origin, '/');
     }
 
+    /** BE-3: the tenant's approved storefront origin for buyer return URLs. */
+    public function storefrontOrigin(int $tenantId): ?string
+    {
+        $origins = $this->repo->approvedPurchaseOrigins([$tenantId]);
+
+        return $this->validatedPurchaseOrigin($origins[$tenantId] ?? null);
+    }
+
     private function candidateTenants(Collection $candidates): Collection
     {
         if ($candidates->isEmpty()) {

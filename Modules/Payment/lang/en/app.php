@@ -26,6 +26,7 @@ return [
         'failed' => 'Failed',
         'refunded' => 'Refunded',
         'partial-refund' => 'Partial Refund',
+        'expired' => 'Expired',
     ],
 
     'payment-intent-status' => [
@@ -93,6 +94,8 @@ return [
         'received' => 'Webhook received.',
         'empty-payload' => 'Webhook payload is empty.',
         'rejected' => 'Webhook rejected.',
+        'replay-dispatched' => 'The stored event matched a payment and was queued for processing.',
+        'replay-unmatched' => 'The stored event does not resolve to a payment yet.',
     ],
 
     'tenant-acl' => [

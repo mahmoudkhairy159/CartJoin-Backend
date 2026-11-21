@@ -26,6 +26,7 @@ return [
         'failed' => 'فشل',
         'refunded' => 'تم استرداد المبلغ',
         'partial-refund' => 'استرداد جزئي',
+        'expired' => 'منتهي',
     ],
 
     'payment-intent-status' => [
@@ -93,6 +94,8 @@ return [
         'received' => 'تم استلام إشعار Webhook.',
         'empty-payload' => 'إشعار Webhook لا يحتوي على بيانات.',
         'rejected' => 'تم رفض إشعار Webhook.',
+        'replay-dispatched' => 'طابق الحدث المخزَّن عملية دفع وتم إدراجه في قائمة المعالجة.',
+        'replay-unmatched' => 'لم يطابق الحدث المخزَّن أي عملية دفع حتى الآن.',
     ],
 
     'tenant-acl' => [

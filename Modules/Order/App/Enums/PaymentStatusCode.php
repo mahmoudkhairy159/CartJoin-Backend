@@ -17,4 +17,7 @@ enum PaymentStatusCode: int
     case FAILED = 5;
     case REFUNDED = 6;
     case PARTIAL_REFUND = 7;
+    // BE-3: an online attempt whose intent TTL lapsed with the provider
+    // reporting no capture (or still unknown). Zero is never a value.
+    case EXPIRED = 8;
 }

@@ -24,6 +24,9 @@ class PaymobGateway implements PaymentGatewayInterface
 {
     private const HOSTED_ORIGIN = 'https://accept.paymob.com';
 
+    /** Inquiry must never hang a queue worker or a buyer poll. */
+    private const INQUIRY_TIMEOUT_SECONDS = 5;
+
     public const HOSTED_METHODS = [
         'valu_integration_id' => 'valU',
         'sympl_integration_id' => 'Sympl',
@@ -103,10 +106,21 @@ class PaymobGateway implements PaymentGatewayInterface
                     'state' => 'NA',
                 ], $billingData),
                 'integration_id' => $config['integration_id'] ?? '',
+                // BE-3 item 3: the buyer returns to the tenant storefront's
+                // payment-return page after the hosted page.
+                ...(! empty($payload['return_url']) && is_string($payload['return_url'])
+                    ? ['redirection_url' => $payload['return_url']] : []),
             ])->throw()->json();
 
         return [
-            'redirect_url' => "https://portal.paymob.com/checkout/{$paymentKeyResponse['token']}",
+            // BE-3 (audit L7): the classic Accept checkout URL is the
+            // integration's iframe endpoint — `portal.paymob.com/checkout/…`
+            // is not a documented buyer-facing address. When the tenant
+            // configured its `iframe_id` the buyer lands on the proper
+            // iframe URL; otherwise the portal URL stays as the fallback.
+            'redirect_url' => ! empty($config['iframe_id'])
+                ? self::HOSTED_ORIGIN.'/api/acceptance/iframes/'.(int) $config['iframe_id'].'?payment_token='.($paymentKeyResponse['token'] ?? '')
+                : 'https://portal.paymob.com/checkout/'.($paymentKeyResponse['token'] ?? ''),
             'provider_intent_id' => (string) $paymobOrderId,
             'client_secret_reference' => $paymentKeyResponse['token'] ?? null,
         ];
@@ -128,6 +142,13 @@ class PaymobGateway implements PaymentGatewayInterface
                 'billing_data' => $payload['billing_data'],
                 'special_reference' => $payload['order_reference'],
                 'notification_url' => rtrim((string) config('app.url'), '/').route('webhooks.payments.store', ['provider' => 'paymob'], false),
+                // BE-3 item 3: the buyer returns to the tenant storefront's
+                // payment-return page after the hosted checkout. Unknown
+                // fields are ignored by the intention API; the URL is also
+                // mirrored in intent/payment metadata so the storefront's
+                // return page works even if the provider drops it.
+                ...(! empty($payload['return_url']) && is_string($payload['return_url'])
+                    ? ['redirection_url' => $payload['return_url']] : []),
             ]);
         // Provider errors may echo billing data or tokens. Keep them out of logs.
         if (! $response->successful() || ! $response->json('intention_order_id') || ! $response->json('client_secret')) {
@@ -186,6 +207,128 @@ class PaymobGateway implements PaymentGatewayInterface
     public function confirmPayment(PaymentGateway $gateway, string $providerIntentId): void
     {
         // Paymob captures are driven by webhooks, not manual confirmation.
+    }
+
+    /**
+     * BE-3: real transaction inquiry. Paymob's acceptance API exposes the
+     * transaction callback object itself, so the response is fed through
+     * the exact same normalizer as a webhook (handleWebhook) by the caller.
+     *
+     * Lookups, in order:
+     *  1. `GET /api/acceptance/transactions/{transaction_id}` when a provider
+     *     transaction reference is already known (a callback or a previous
+     *     inquiry stored it).
+     *  2. `GET /api/ecommerce/orders/{order_id}` → its `transaction_id` →
+     *     the same transaction retrieve. The hosted Unified Checkout
+     *     intention (`provider_intent_id` = `intention_order_id`) creates an
+     *     underlying Paymob order with that same id, so one order lookup
+     *     serves both the legacy and the intention flow.
+     *
+     * Every call carries an explicit timeout and every failure — HTTP error,
+     * timeout, malformed body — returns null: an inquiry failure is
+     * "unknown", never "failed". All calls go through the Http facade and
+     * are mockable with Http::fake().
+     */
+    public function lookupTransaction(PaymentGateway $gateway, ?string $providerIntentId, ?string $providerTransactionId): ?array
+    {
+        $config = $gateway->decryptConfig() ?? [];
+
+        try {
+            if (is_string($providerTransactionId) && $providerTransactionId !== '' && ctype_digit($providerTransactionId)) {
+                $transaction = $this->retrieveTransaction($config, $providerTransactionId);
+                if ($transaction !== null) {
+                    return $transaction;
+                }
+            }
+
+            if (is_string($providerIntentId) && $providerIntentId !== '' && ctype_digit($providerIntentId)) {
+                $orderId = $this->retrieveTransactionIdForOrder($config, $providerIntentId);
+
+                return $orderId === null ? null : $this->retrieveTransaction($config, $orderId);
+            }
+        } catch (ConnectionException) {
+            return null;
+        }
+
+        return null;
+    }
+
+    /** @return array<string, mixed>|null The transaction callback-shaped object. */
+    private function retrieveTransaction(array $config, string $transactionId): ?array
+    {
+        $authToken = $this->inquiryAuthToken($config);
+        if ($authToken === null) {
+            return null;
+        }
+
+        $response = Http::asJson()
+            ->timeout(self::INQUIRY_TIMEOUT_SECONDS)
+            ->withHeaders(['Authorization' => "Bearer {$authToken}"])
+            ->get(self::HOSTED_ORIGIN.'/api/acceptance/transactions/'.$transactionId);
+        if (! $response->successful()) {
+            return null;
+        }
+
+        $transaction = $response->json();
+
+        return self::isTransactionShape($transaction) ? $transaction : null;
+    }
+
+    /** @return string|null The provider transaction id recorded on the Paymob order. */
+    private function retrieveTransactionIdForOrder(array $config, string $orderId): ?string
+    {
+        $authToken = $this->inquiryAuthToken($config);
+        if ($authToken === null) {
+            return null;
+        }
+
+        $response = Http::asJson()
+            ->timeout(self::INQUIRY_TIMEOUT_SECONDS)
+            ->withHeaders(['Authorization' => "Bearer {$authToken}"])
+            ->get(self::HOSTED_ORIGIN.'/api/ecommerce/orders/'.$orderId);
+        if (! $response->successful()) {
+            return null;
+        }
+
+        $transactionId = $response->json('transaction_id');
+
+        return is_int($transactionId) || (is_string($transactionId) && ctype_digit($transactionId))
+            ? (string) $transactionId
+            : null;
+    }
+
+    private function inquiryAuthToken(array $config): ?string
+    {
+        $apiKey = $config['api_key'] ?? '';
+        if (! is_string($apiKey) || $apiKey === '') {
+            return null;
+        }
+
+        $auth = Http::asJson()
+            ->timeout(self::INQUIRY_TIMEOUT_SECONDS)
+            ->post(self::HOSTED_ORIGIN.'/api/auth/tokens', ['api_key' => $apiKey]);
+        if (! $auth->successful()) {
+            return null;
+        }
+
+        $token = $auth->json('token');
+
+        return is_string($token) && $token !== '' ? $token : null;
+    }
+
+    /**
+     * A response body is only fed into the normalizer when it genuinely is
+     * a transaction callback object. Anything else (an HTML error page, an
+     * error envelope) must stay "unknown" — the normalizer's default for an
+     * object without outcome flags would be "failed", which an inquiry must
+     * never claim.
+     */
+    public static function isTransactionShape(mixed $transaction): bool
+    {
+        return is_array($transaction)
+            && isset($transaction['id'])
+            && (is_int($transaction['id']) || (is_string($transaction['id']) && ctype_digit($transaction['id'])))
+            && array_key_exists('success', $transaction);
     }
 
     public function refund(PaymentGateway $gateway, string $providerTransactionId, int $cents, string $idempotencyKey): RefundResult
@@ -315,14 +458,23 @@ class PaymobGateway implements PaymentGatewayInterface
         $success = filter_var($obj['success'] ?? false, FILTER_VALIDATE_BOOLEAN);
         $pending = filter_var($obj['pending'] ?? false, FILTER_VALIDATE_BOOLEAN);
         $isRefunded = filter_var($obj['is_refunded'] ?? false, FILTER_VALIDATE_BOOLEAN);
+        // BE-3 item 4 (M2): Paymob refund CHILD transactions carry their own
+        // `is_refund` boolean (next to the parent-level `is_refunded`), and
+        // void children carry `is_void` next to `is_voided`. Both child
+        // flags route to the refund/void handling instead of being
+        // misread as a capture/decline of the original payment.
+        $childRefund = filter_var($obj['is_refund'] ?? false, FILTER_VALIDATE_BOOLEAN);
         $isVoided = filter_var($obj['is_voided'] ?? false, FILTER_VALIDATE_BOOLEAN);
+        $childVoid = filter_var($obj['is_void'] ?? false, FILTER_VALIDATE_BOOLEAN);
         $hasParent = filter_var($obj['has_parent_transaction'] ?? false, FILTER_VALIDATE_BOOLEAN);
+        $isRefundEvent = $isRefunded || $childRefund;
+        $isVoidEvent = $isVoided || $childVoid;
 
         $status = match (true) {
-            $isRefunded && $pending => 'unknown',
-            $isRefunded && ! $success => 'failed',
-            $isRefunded => 'refunded',
-            $isVoided => 'cancelled',
+            $isRefundEvent && $pending => 'unknown',
+            $isRefundEvent && ! $success => 'failed',
+            $isRefundEvent => 'refunded',
+            $isVoidEvent => 'cancelled',
             $success && ! $pending => 'succeeded',
             $pending => 'unknown',
             default => 'failed',
@@ -330,10 +482,10 @@ class PaymobGateway implements PaymentGatewayInterface
 
         $eventType = match ($status) {
             'succeeded' => 'payment.succeeded',
-            'failed' => $isRefunded ? 'refund.failed' : 'payment.failed',
+            'failed' => $isRefundEvent ? 'refund.failed' : 'payment.failed',
             'refunded' => 'payment.refunded',
             'cancelled' => 'payment.cancelled',
-            default => $isRefunded ? 'refund.pending' : 'payment.unknown',
+            default => $isRefundEvent ? 'refund.pending' : 'payment.unknown',
         };
 
         // Paymob reports money in integer cents; the platform stores decimals.
@@ -352,8 +504,11 @@ class PaymobGateway implements PaymentGatewayInterface
             'provider_transaction_id' => $transactionId !== '' ? $transactionId : null,
             'provider_intent_id' => isset($obj['order']['id']) ? (string) $obj['order']['id'] : null,
             // The original payment may also be marked refunded. Only a child
-            // transaction can identify a specific refund on that payment.
-            'provider_refund_id' => $isRefunded && $hasParent && $transactionId !== ''
+            // transaction can identify a specific refund on that payment: a
+            // child refund leg (is_refund, or is_refunded on a child of the
+            // captured transaction) names its own transaction id as the
+            // provider refund reference.
+            'provider_refund_id' => $transactionId !== '' && ($childRefund || ($isRefunded && $hasParent))
                 ? $transactionId : null,
             'amount' => $amount,
             'currency' => is_string($obj['currency'] ?? null) ? strtoupper($obj['currency']) : null,

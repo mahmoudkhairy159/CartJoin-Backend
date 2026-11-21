@@ -25,6 +25,7 @@ use Modules\Payment\App\Gateways\CodGateway;
 use Modules\Payment\App\Gateways\PaymobGateway;
 use Modules\Payment\App\Gateways\SystemCreditGateway;
 use Modules\Payment\App\Gateways\TestPaymobGateway;
+use Modules\Payment\App\Jobs\ExpireStalePaymentsJob;
 use Modules\Payment\App\Jobs\ReconcilePaymentWork;
 use Modules\Payment\App\Models\Payment;
 use Modules\Payment\App\Models\PaymentIntent;
@@ -36,7 +37,6 @@ use Modules\Payment\App\Observers\OrderOperationsPaymentObserver;
 use Modules\Payment\App\Reconciliation\ProviderReconciliationEvidenceInterface;
 use Modules\Payment\App\Reconciliation\ReconciliationDesk;
 use Modules\Payment\App\Reconciliation\ReconciliationDeskInterface;
-use Modules\Payment\App\Reconciliation\UnsupportedProviderReconciliationEvidence;
 use Modules\Payment\App\Repositories\MerchantFundingRepository;
 use Modules\Payment\App\Repositories\OrderOperationsPaymentRepository;
 use Modules\Payment\App\Services\CohortFundingEvidenceService;
@@ -62,6 +62,12 @@ class PaymentServiceProvider extends ModuleServiceProvider
         $this->app->booted(fn () => $this->app->make(Schedule::class)
             ->job(new FanOutTenantsJob(ReconcilePaymentWork::class))
             ->name('payment-reconciliation-work')->everyFiveMinutes()->withoutOverlapping(5)->onOneServer());
+        // BE-3: expire stale hosted attempts. The per-tenant child runs the
+        // gateway inquiry first, so a payment whose webhook was lost is
+        // finalized from provider truth instead of being declared expired.
+        $this->app->booted(fn () => $this->app->make(Schedule::class)
+            ->job(new FanOutTenantsJob(ExpireStalePaymentsJob::class))
+            ->name('payment-expire-stale')->everyFiveMinutes()->withoutOverlapping(5)->onOneServer());
     }
 
     /**
@@ -118,8 +124,10 @@ class PaymentServiceProvider extends ModuleServiceProvider
     {
         $this->app->bind(ReconciliationDeskInterface::class,
             ReconciliationDesk::class);
+        // BE-3: the real Paymob inquiry replaces the always-null stub, so
+        // hosted-attempt cases can be adjudicated from provider truth.
         $this->app->bind(ProviderReconciliationEvidenceInterface::class,
-            UnsupportedProviderReconciliationEvidence::class);
+            PaymobProviderReconciliationEvidence::class);
         $this->app->bind(OrderOperationsPaymentRepositoryInterface::class,
             OrderOperationsPaymentRepository::class);
         $this->app->bind(OrderOperationsPaymentEvidenceInterface::class,
