@@ -7,9 +7,12 @@ namespace Modules\Core\App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Traits\ApiResponseTrait;
 use Exception;
+use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Support\Facades\Auth;
 use Modules\Core\App\Contracts\CoreConfigServiceInterface;
 use Modules\Core\App\Http\Requests\Admin\CoreConfig\UpdateCoreConfigRequest;
+use Modules\Settings\App\Contracts\SettingRevisionReadInterface;
+use Modules\Settings\App\Services\SettingRevisions;
 
 class CoreConfigController extends Controller
 {
@@ -39,9 +42,7 @@ class CoreConfigController extends Controller
     public function index()
     {
         try {
-            $data = $this->coreConfigService->getConfigs();
-
-            return $this->successResponse($data);
+            return app(SettingRevisionReadInterface::class)->read('core', null, fn () => $this->successResponse($this->coreConfigService->getConfigs()));
         } catch (Exception $e) {
             return $this->errorResponse(
                 [],
@@ -59,14 +60,14 @@ class CoreConfigController extends Controller
 
         try {
             $requestConfigs = $request->validated();
-            $updated = $this->coreConfigService->updateConfigs($requestConfigs);
+            $updated = $this->coreConfigService->updateConfigs($requestConfigs, SettingRevisions::expected($request));
 
             if ($updated) {
                 return $this->messageResponse(
                     __('core::app.configs.updated-successfully'),
                     true,
                     200
-                );
+                )->header(SettingRevisions::HEADER, (string) app(SettingRevisionReadInterface::class)->current('core', null));
             }
 
             return $this->messageResponse(
@@ -75,6 +76,8 @@ class CoreConfigController extends Controller
                 400
             );
 
+        } catch (HttpResponseException $e) {
+            throw $e;
         } catch (Exception $e) {
             report($e);
 

@@ -24,6 +24,7 @@ use Modules\FlashSale\App\Models\FlashSale;
 use Modules\FlashSale\App\Models\FlashSaleProposal;
 use Modules\FlashSale\App\Repositories\FlashSaleRepository;
 use Modules\Settings\App\Contracts\FeaturePolicyServiceInterface;
+use Modules\Settings\App\Contracts\FeatureReleaseServiceInterface;
 use Modules\Settings\App\Contracts\TenantSettingServiceInterface;
 
 class FlashSaleService extends BaseService implements FlashSaleServiceInterface
@@ -51,6 +52,9 @@ class FlashSaleService extends BaseService implements FlashSaleServiceInterface
         return DB::transaction(function () use ($data, $tenantId, $publish): Model {
             $this->lockTenant($tenantId);
             app(FeaturePolicyServiceInterface::class)->assertAvailable($tenantId, 'tenant.flash-sales.create');
+            if ($publish) {
+                app(FeatureReleaseServiceInterface::class)->assertAvailable($tenantId);
+            }
             $data = $this->withSlugs($tenantId, $data);
 
             return parent::createOne($data + [
@@ -74,17 +78,23 @@ class FlashSaleService extends BaseService implements FlashSaleServiceInterface
 
             $candidate = clone $locked;
             $candidate->fill(array_intersect_key($data, array_flip(['starts_at', 'ends_at', 'allows_stacking', 'accepts_vendor_proposals'])));
+            $extendsWindow = false;
             if ($candidate->isDirty(['starts_at', 'ends_at'])) {
                 $this->validateWindow($candidate->starts_at, $candidate->ends_at, $locked->published_at !== null);
                 if (in_array($locked->phase(), ['ended', 'cancelled'], true)) {
                     $this->invalidTransition();
                 }
                 if ($locked->published_at !== null) {
-                    if ($candidate->starts_at < $locked->starts_at || $candidate->ends_at > $locked->ends_at) {
-                        app(FeaturePolicyServiceInterface::class)->assertAvailable((int) $locked->tenant_id, 'tenant.flash-sales.create');
-                    }
+                    $extendsWindow = $candidate->starts_at < $locked->starts_at || $candidate->ends_at > $locked->ends_at;
                     $this->assertNoOverlap($candidate);
                 }
+            }
+
+            if ($locked->published_at !== null && ($extendsWindow
+                || ($candidate->allows_stacking && $candidate->isDirty('allows_stacking'))
+                || ($candidate->accepts_vendor_proposals && $candidate->isDirty('accepts_vendor_proposals')))) {
+                app(FeaturePolicyServiceInterface::class)->assertAvailable((int) $locked->tenant_id, 'tenant.flash-sales.create');
+                app(FeatureReleaseServiceInterface::class)->assertAvailable((int) $locked->tenant_id);
             }
 
             if ($candidate->isDirty(['allows_stacking']) && $locked->products()->whereNotNull('vendor_proposal_id')->whereNull('archived_at')->exists()) {
@@ -131,6 +141,7 @@ class FlashSaleService extends BaseService implements FlashSaleServiceInterface
             $this->validateWindow($row->starts_at, $row->ends_at, true);
             $this->assertNoOverlap($row);
             app(FeaturePolicyServiceInterface::class)->assertAvailable((int) $row->tenant_id, 'tenant.flash-sales.create');
+            app(FeatureReleaseServiceInterface::class)->assertAvailable((int) $row->tenant_id);
             $at = now();
             $row->update([
                 'published_at' => $at,

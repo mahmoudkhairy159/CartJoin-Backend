@@ -22,6 +22,8 @@ interface StorefrontCompositionServiceInterface
      */
     public function home(int $tenantId, string $locale, int $currencyId): array;
 
+    public function previewHomeLayout(int $tenantId, string $locale, array $homeConfig): array;
+
     /**
      * Composed product detail: product/variants/stock + rating summary +
      * related items + SEO meta/JSON-LD + side banners.

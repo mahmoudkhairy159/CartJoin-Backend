@@ -27,9 +27,14 @@ class CoreConfigService implements CoreConfigServiceInterface
         return $this->coreConfigRepository->getConfigs();
     }
 
-    public function updateConfigs(array $requestConfigs): bool
+    public function getValue(string $key): string|bool|float|int|null
     {
-        return $this->coreConfigRepository->updateConfigs($requestConfigs);
+        return $this->coreConfigRepository->getValue($key);
+    }
+
+    public function updateConfigs(array $requestConfigs, ?int $expectedRevision = null): bool
+    {
+        return $this->coreConfigRepository->updateConfigs($requestConfigs, $expectedRevision);
     }
 
     public function getAllTenantConfigs(): array

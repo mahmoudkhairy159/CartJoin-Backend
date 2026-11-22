@@ -4,8 +4,11 @@ declare(strict_types=1);
 
 namespace Modules\Cms\Tests\Feature;
 
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Modules\Admin\App\Models\Role;
 use Modules\Storefront\App\Contracts\StorefrontDesignServiceInterface;
+use Modules\Tenant\App\Enums\TenantDomainStatus;
 
 class CmsEditorPreviewControllerTest extends CmsTestCase
 {
@@ -68,5 +71,22 @@ class CmsEditorPreviewControllerTest extends CmsTestCase
             config(['storefront.preview_origins' => [$this->tenantA->id => $origin]]);
             $this->getJson($url)->assertOk()->assertJsonPath('data.preview_url', null);
         }
+    }
+
+    public function test_preview_uses_the_verified_storefront_when_no_override_is_configured(): void
+    {
+        config(['storefront.preview_origins' => []]);
+        $host = 'verified-preview.example.test';
+        DB::table('tenant_domains')->insert([
+            'tenant_id' => $this->tenantA->id,
+            'hostname' => $host,
+            'verified_hostname' => $host,
+            'verification_token' => Str::random(48),
+            'status' => TenantDomainStatus::VERIFIED->value,
+            'primary_tenant_id' => $this->tenantA->id,
+        ]);
+        $this->actingAs($this->tenantAdminA, 'tenant-api')
+            ->getJson('/api/tenant/v1/cms/editor-preview?kind=pages')
+            ->assertOk()->assertJsonPath('data.preview_url', 'https://'.$host);
     }
 }

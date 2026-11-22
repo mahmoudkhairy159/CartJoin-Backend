@@ -5,12 +5,16 @@ declare(strict_types=1);
 namespace Modules\Settings\App\Services;
 
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 use Modules\Core\App\Services\ReferenceDataCache;
 use Modules\Settings\App\Contracts\FeatureFlagServiceInterface;
 use Modules\Settings\App\Models\FeatureFlag;
 use Modules\Settings\App\Repositories\FeatureFlagRepository;
 use Modules\Settings\App\Support\SettingsAuditLogger;
 use Modules\Settings\App\Support\SettingsRegistry;
+use Modules\Tenant\App\Models\Tenant;
 
 /**
  * Boolean feature flags (REQ-032-005).
@@ -65,16 +69,25 @@ class FeatureFlagService implements FeatureFlagServiceInterface
 
     public function set(string $key, bool $isEnabled, ?int $tenantId = null): FeatureFlag
     {
-        $old = $tenantId === null
-            ? $this->featureFlagRepository->findPlatformWide($key)?->is_enabled
-            : $this->featureFlagRepository->findForTenant($key, $tenantId)?->is_enabled;
+        return DB::transaction(function () use ($key, $isEnabled, $tenantId): FeatureFlag {
+            if (! SettingsRegistry::has(SettingsRegistry::SCOPE_FEATURE_FLAGS, $key)) {
+                throw ValidationException::withMessages([
+                    'key' => __('settings::app.validation.unknown-flag', ['key' => $key]),
+                ]);
+            }
+            if ($tenantId !== null && ! $this->featureFlagRepository->tenantExistsForWrite($tenantId)) {
+                throw (new ModelNotFoundException)->setModel(Tenant::class, [$tenantId]);
+            }
 
-        $flag = $this->featureFlagRepository->upsert($key, $isEnabled, $tenantId);
+            [$flag, $old] = $this->featureFlagRepository->upsert($key, $isEnabled, $tenantId);
 
-        $this->auditLogger->logWrite('feature_flag', $tenantId, [
-            $key => ['old' => $old, 'new' => $isEnabled],
-        ]);
+            if ($old !== $isEnabled) {
+                DB::afterCommit(fn () => $this->auditLogger->logWrite('feature_flag', $tenantId, [
+                    $key => ['old' => $old, 'new' => $isEnabled],
+                ]));
+            }
 
-        return $flag;
+            return $flag;
+        }, 3);
     }
 }

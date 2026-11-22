@@ -4,9 +4,12 @@ declare(strict_types=1);
 
 namespace Modules\Storefront\App\Http\Requests\Tenant\Storefront;
 
+use App\Contracts\Tenancy\TenantContextInterface;
+use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Validation\Rule;
 use Modules\BaseModule\App\Http\Requests\BaseFormRequest;
 use Modules\Storefront\App\Support\AnnouncementPages;
+use Modules\Storefront\App\Support\HomeConfigRules;
 
 /**
  * REQ-073-001 / 002 — a Tenant Admin writes their OWN storefront settings.
@@ -20,6 +23,20 @@ use Modules\Storefront\App\Support\AnnouncementPages;
  */
 class UpdateStorefrontSettingsRequest extends BaseFormRequest
 {
+    public function authorize(): bool
+    {
+        return ! $this->has('home_config') || $this->user('tenant-api')?->hasPermission('storefront.home.manage') === true;
+    }
+
+    protected function failedAuthorization(): void
+    {
+        throw new HttpResponseException(response()->json([
+            'message' => __('basemodule::app.unauthorized'),
+            'success' => false,
+            'statusCode' => 403,
+        ], 403));
+    }
+
     public function rules(): array
     {
         return [
@@ -41,17 +58,7 @@ class UpdateStorefrontSettingsRequest extends BaseFormRequest
             'social_links.*' => ['required', 'url:http,https', 'max:2048'],
             'favicon' => ['sometimes', 'nullable', 'url:https', 'max:255'],
             'logo' => ['sometimes', 'nullable', 'url:https', 'max:255'],
-            'home_config' => ['sometimes', 'nullable', 'array'],
-            'home_config.sections' => ['sometimes', 'array'],
-            'home_config.sections.*.type' => ['required_with:home_config.sections', 'string', Rule::in([
-                'banner_placement',
-                'featured_category',
-                'featured_products',
-            ])],
-            'home_config.sections.*.placement' => ['sometimes', 'string', 'max:100'],
-            'home_config.sections.*.category_id' => ['sometimes', 'integer', 'min:1'],
-            'home_config.sections.*.label' => ['sometimes', 'nullable', 'string', 'max:100'],
-            'home_config.sections.*.limit' => ['sometimes', 'integer', 'min:1', 'max:48'],
+            ...HomeConfigRules::forTenant(app(TenantContextInterface::class)->id(), required: false),
         ];
     }
 

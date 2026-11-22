@@ -4,41 +4,33 @@ declare(strict_types=1);
 
 namespace App\Support;
 
-use Illuminate\Support\Facades\DB;
+use Modules\Core\App\Contracts\CoreConfigServiceInterface;
 
 final class CoreConfigValue
 {
     public static function string(string $key, ?string $default = null): ?string
     {
-        $value = self::raw($key);
+        $value = self::value($key);
 
-        return $value !== null ? $value : $default;
+        return is_string($value) ? $value : $default;
     }
 
     public static function bool(string $key, bool $default = false): bool
     {
-        $value = self::raw($key);
-        if ($value === null) {
-            return $default;
-        }
+        $value = self::value($key);
 
-        return in_array(strtolower(trim($value)), ['1', 'true', 'yes', 'on'], true);
+        return is_bool($value) ? $value : $default;
     }
 
     public static function int(string $key, int $default = 0): int
     {
-        $value = self::raw($key);
-        if ($value === null) {
-            return $default;
-        }
+        $value = self::value($key);
 
-        return (int) $value;
+        return is_int($value) ? $value : $default;
     }
 
-    private static function raw(string $key): ?string
+    private static function value(string $key): string|bool|float|int|null
     {
-        $value = DB::table('core_configs')->where('key', $key)->value('value');
-
-        return $value !== null ? (string) $value : null;
+        return app(CoreConfigServiceInterface::class)->getValue($key);
     }
 }

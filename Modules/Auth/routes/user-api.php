@@ -6,6 +6,7 @@ use Illuminate\Support\Facades\Route;
 use Modules\Auth\App\Http\Controllers\Platform\CustomerSessionController;
 use Modules\Auth\App\Http\Controllers\User\CustomerSocialLinkController;
 use Modules\Auth\App\Http\Controllers\User\AuthController;
+use Modules\Auth\App\Http\Controllers\User\CustomerAuthCapabilitiesController;
 use Modules\Auth\App\Http\Controllers\User\ChangePasswordController;
 use Modules\Auth\App\Http\Controllers\User\ForgotPasswordController;
 use Modules\Auth\App\Http\Controllers\User\ContactChangeController;
@@ -20,6 +21,8 @@ use Modules\Auth\App\Http\Controllers\User\VerificationController;
 */
 
 Route::prefix('v1')->name('user-api.')->group(function () {
+    Route::get('customer/auth-capabilities', CustomerAuthCapabilitiesController::class)->name('customer.auth-capabilities');
+
     Route::controller(CustomerSocialLinkController::class)->prefix('me/social-links/google')
         ->name('social-links.google.')->middleware(['auth:user-api', 'throttle:10,1'])->group(function (): void {
             Route::get('/', 'show')->name('show');

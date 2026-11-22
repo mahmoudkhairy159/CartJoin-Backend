@@ -45,6 +45,14 @@ class CurrencyRepository extends CustomBaseRepository
             ?? $currencies->orderBy('id')->first();
     }
 
+    public function findActivePayable(?int $preferredId, string $fallbackCode): ?Currency
+    {
+        return Currency::query()->where('is_active', 1)
+            ->orderByRaw('CASE WHEN id = ? THEN 0 WHEN code = ? THEN 1 ELSE 2 END', [$preferredId, $fallbackCode])
+            ->orderBy('id')
+            ->first();
+    }
+
     public function activate(int $id): bool
     {
         $currency = $this->model->findOrFail($id);

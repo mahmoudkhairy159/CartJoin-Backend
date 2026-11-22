@@ -24,6 +24,7 @@ final readonly class FeaturePolicyService implements FeaturePolicyServiceInterfa
         private EntitlementServiceInterface $entitlements,
         private CommercePolicyInterface $commerce,
         private SettingsAuditLogger $audit,
+        private SettingRevisions $revisions,
     ) {}
 
     public function tenantAccess(int $tenantId, callable $allows): array
@@ -337,6 +338,8 @@ final readonly class FeaturePolicyService implements FeaturePolicyServiceInterfa
 
     private function auditChange(string $scope, int $tenantId, string $key, mixed $old, mixed $new): void
     {
-        DB::afterCommit(fn () => $this->audit->logWrite($scope, $tenantId, [$key => ['old' => $old, 'new' => $new]]));
+        $changes = [$key => ['old' => $old, 'new' => $new]];
+        $this->revisions->record($this->revisions->lock('feature-policies', $tenantId, null), $changes);
+        DB::afterCommit(fn () => $this->audit->logWrite($scope, $tenantId, $changes));
     }
 }

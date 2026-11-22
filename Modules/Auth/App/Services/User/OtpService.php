@@ -29,10 +29,7 @@ class OtpService implements OtpServiceInterface
                 ? $this->otpRepository->getLatestActiveOtpAnyTargetPhone($userId, $purpose)
                 : $this->otpRepository->getLatestActiveOtp($userId, $purpose, $targetPhone);
 
-            $cooldown = CoreConfigValue::int(
-                'auth_user_otp_resend_cooldown_seconds',
-                (int) config('user_auth.user.otp_resend_cooldown_seconds', 60)
-            );
+            $cooldown = CoreConfigValue::int('auth_user_otp_resend_cooldown_seconds');
 
             if ($activeOtp || ($cooldown > 0 && $this->otpRepository->issuedSince(
                 $userId, $purpose, $targetPhone, $isPasswordReset, now()->subSeconds($cooldown)
@@ -40,8 +37,8 @@ class OtpService implements OtpServiceInterface
                 return null;
             }
 
-            $minutes = CoreConfigValue::int('auth_user_otp_ttl_minutes', (int) config('user_auth.user.otp_ttl_minutes', 5));
-            $maxAttempts = CoreConfigValue::int('auth_user_otp_max_attempts', (int) config('user_auth.user.otp_max_attempts', 5));
+            $minutes = CoreConfigValue::int('auth_user_otp_ttl_minutes');
+            $maxAttempts = CoreConfigValue::int('auth_user_otp_max_attempts');
             $code = (string) random_int(100000, 999999);
 
             DB::transaction(function () use ($userId, $purpose, $targetPhone, $isPasswordReset, $minutes, $maxAttempts, $code): void {

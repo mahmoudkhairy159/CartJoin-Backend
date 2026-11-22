@@ -7,6 +7,7 @@ namespace Modules\Cart\Tests\Feature;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Modules\Cart\Tests\Concerns\CreatesActiveVariant;
 use Modules\Currency\App\Models\Currency;
+use Modules\Storefront\App\Contracts\StorefrontSettingsServiceInterface;
 use Modules\Tenant\App\Models\Tenant;
 use Modules\User\App\Models\User;
 use Tests\TestCase;
@@ -75,6 +76,33 @@ class CartControllerTest extends TestCase
         \Illuminate\Support\Facades\DB::table('order_items')->where('order_id', $order)->update(['quantity' => 20]);
         $this->putJson($path, [], $headers)->assertUnprocessable();
         $this->assertDatabaseHas('cart_items', ['variant_id' => $variant->id, 'quantity' => 2]);
+
+        app(StorefrontSettingsServiceInterface::class)->update(['maintenance_mode' => true], $this->tenant->id);
+        $this->putJson($path, [], $headers)->assertServiceUnavailable()->assertJsonPath('errors.code', 'storefront_maintenance');
+        $this->assertDatabaseHas('cart_items', ['variant_id' => $variant->id, 'quantity' => 2]);
+    }
+
+    public function test_maintenance_pauses_cart_additions_and_increases_while_retaining_the_cart(): void
+    {
+        $variant = $this->createActiveVariant((int) $this->tenant->id);
+        $headers = ['X-Tenant-ID' => $this->tenant->id];
+        $payload = ['variant_id' => $variant->id, 'quantity' => 2];
+        $itemId = $this->actingAs($this->user, 'user-api')
+            ->postJson('/api/user/v1/cart/items', $payload, $headers)->assertCreated()->json('data.item.id');
+        $itemPath = '/api/user/v1/cart/items/'.$itemId;
+
+        app(StorefrontSettingsServiceInterface::class)->update(['maintenance_mode' => true], $this->tenant->id);
+
+        $this->postJson('/api/user/v1/cart/items', $payload, $headers)
+            ->assertServiceUnavailable()->assertJsonPath('errors.code', 'storefront_maintenance');
+        $this->putJson($itemPath, ['quantity' => 3], $headers)
+            ->assertServiceUnavailable()->assertJsonPath('errors.code', 'storefront_maintenance');
+        $this->assertDatabaseHas('cart_items', ['id' => $itemId, 'quantity' => 2]);
+
+        $this->getJson('/api/user/v1/cart', $headers)->assertOk();
+        $this->putJson($itemPath, ['quantity' => 1], $headers)->assertOk();
+        $this->deleteJson($itemPath, [], $headers)->assertOk();
+        $this->assertDatabaseMissing('cart_items', ['id' => $itemId]);
     }
 
     public function test_index_requires_authentication(): void

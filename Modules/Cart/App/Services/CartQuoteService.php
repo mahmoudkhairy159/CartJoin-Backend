@@ -43,8 +43,8 @@ final class CartQuoteService implements CartQuoteInterface
         $items ??= $cart->items()->with('variant.product')->orderBy('id')->get();
         $cart->loadMissing(['currency', 'user']);
         $currency = $cart->currency?->code ?? (string) config('cart.default_currency', 'USD');
-        $catalogCurrency = $currency === (string) config('cart.default_currency', 'USD')
-            ? null : CatalogCurrency::resolve((int) $cart->currency_id);
+        $catalogCurrency = $cart->currency !== null && $currency !== (string) config('cart.default_currency', 'USD')
+            ? CatalogCurrency::payable($cart->currency) : null;
         $guestBuyer = (bool) ($cart->user?->is_guest ?? true);
         $now = now();
         $prices = [];

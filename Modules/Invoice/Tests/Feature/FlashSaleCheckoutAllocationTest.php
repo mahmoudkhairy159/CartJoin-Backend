@@ -35,6 +35,8 @@ use Modules\Payment\App\Enums\PaymentIntentStatus;
 use Modules\Payment\App\Enums\PaymentStatus;
 use Modules\Payment\App\Models\PaymentIntent;
 use Modules\Payment\Database\Factories\PaymentGatewayFactory;
+use Modules\Settings\App\Models\FeatureRelease;
+use Modules\Settings\App\Support\FlashSaleRelease;
 use Modules\User\App\Models\User;
 use Modules\Vendor\App\Models\Vendor;
 use Tests\TestCase;
@@ -99,6 +101,24 @@ final class FlashSaleCheckoutAllocationTest extends TestCase
 
         app(CartServiceInterface::class)->recalculate($cart);
         self::assertSame('100.00', (string) $this->checkoutInvoice('expired-flash-reconfirmed')->grand_total);
+    }
+
+    public function test_release_pause_preserves_an_existing_discounted_reservation_retry_and_payment_capture(): void
+    {
+        [$cart, $offer] = $this->campaignCart();
+        $invoice = $this->checkoutInvoice('release-pause-existing-hold');
+        $order = $invoice->orders()->sole();
+        $line = $order->items()->sole();
+        FeatureRelease::query()->where('key', FlashSaleRelease::KEY)->sole()->update(['enabled' => false]);
+
+        $allocations = app(FlashSaleAllocationInterface::class);
+        $allocations->reserve($this->tenantId, (int) $order->id, (int) $line->id, (int) $offer->id,
+            (int) $offer->variant_id, (int) $this->user->id, 1, (int) $cart->currency_id, '80.00', '20.00', now());
+        $this->assertDatabaseCount('flash_sale_allocations', 1);
+
+        app(PaymentServiceInterface::class)->approveManualCapture((int) $invoice->payments()->sole()->id, 'admin', 1);
+        $this->assertDatabaseHas('flash_sale_allocations', ['order_id' => $order->id, 'status' => FlashSaleAllocationStatus::CAPTURED->value]);
+        self::assertSame('80.00', (string) $invoice->fresh()->grand_total);
     }
 
     public function test_quantity_larger_than_remaining_uses_one_regular_price_and_no_campaign_hold(): void

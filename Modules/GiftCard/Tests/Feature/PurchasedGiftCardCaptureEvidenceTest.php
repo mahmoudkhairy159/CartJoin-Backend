@@ -18,6 +18,8 @@ use Modules\GiftCard\App\Models\GiftCardOffer;
 use Modules\GiftCard\App\Models\GiftCardPurchase;
 use Modules\GiftCard\App\Services\GiftCardPurchaseService;
 use Modules\GiftCard\Tests\CreatesGiftCardFixtures;
+use Modules\Invoice\App\Contracts\PaymentInitiatorInterface;
+use Modules\Invoice\App\DTOs\PaymentInitiationResult;
 use Modules\Invoice\App\Enums\InvoiceStatus;
 use Modules\Invoice\App\Models\Invoice;
 use Modules\Order\App\Models\Order;
@@ -25,6 +27,7 @@ use Modules\Payment\App\Enums\PaymentGatewayProvider;
 use Modules\Payment\App\Enums\PaymentIntentStatus;
 use Modules\Payment\App\Models\Payment;
 use Modules\Payment\App\Models\PaymentIntent;
+use Modules\Storefront\App\Contracts\StorefrontSettingsServiceInterface;
 use Modules\User\App\Models\User;
 use Tests\TestCase;
 
@@ -66,6 +69,37 @@ final class PurchasedGiftCardCaptureEvidenceTest extends TestCase
         $this->assertSame('0.00', $card->current_balance);
         $this->assertFalse($card->transactions()->exists());
         $this->assertNull($delivery->refresh()->available_at);
+    }
+
+    public function test_maintenance_denies_new_digital_purchases_and_keeps_existing_payment_available(): void
+    {
+        config(['giftcard.purchases_enabled' => true, 'tenancy.enabled' => true]);
+        [$purchase] = $this->purchaseWithFrozenCapture('75.00');
+        $data = [
+            'offer_id' => GiftCardOffer::query()->whereKey($purchase->gift_card_offer_id)->value('public_id'),
+            'recipient_email' => 'recipient@example.test',
+            'billing_address_id' => 1,
+            'payment_method' => 'paymob',
+            'idempotency_key' => $purchase->idempotency_key,
+        ];
+        $purchase->update([
+            'request_fingerprint' => hash('sha256', json_encode([
+                (int) $purchase->user_id, $data['offer_id'], $data['recipient_email'], null, null, null, 1, 'paymob',
+            ], JSON_THROW_ON_ERROR)),
+        ]);
+        $this->mock(PaymentInitiatorInterface::class)
+            ->shouldReceive('initiate')->once()->withArgs(fn (Invoice $invoice, string $provider): bool => (int) $invoice->id === (int) $purchase->invoice_id && $provider === 'paymob')
+            ->andReturn(new PaymentInitiationResult('pending'));
+
+        app(StorefrontSettingsServiceInterface::class)->update(['maintenance_mode' => true], $purchase->tenant_id);
+        $buyer = User::findOrFail($purchase->user_id);
+        $this->withToken(auth('user-api')->login($buyer))->withHeader('X-Tenant-ID', (string) $purchase->tenant_id);
+        $url = '/api/user/v1/gift-card-purchases';
+        $this->postJson($url, [...$data, 'idempotency_key' => 'preparing-a-new-gift'])
+            ->assertServiceUnavailable()->assertJsonPath('errors.code', 'storefront_maintenance');
+        $this->postJson($url, $data)->assertCreated()->assertJsonPath('data.invoice_id', $purchase->invoice_id);
+        $this->getJson($url.'/'.$purchase->public_id)->assertOk();
+        $this->assertDatabaseCount('gift_card_purchases', 1);
     }
 
     /** @return array{GiftCardPurchase, Payment, GiftCardDelivery} */

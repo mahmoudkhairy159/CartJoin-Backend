@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Modules\Settings\App\Models;
 
 use EloquentFilter\Filterable;
-use Illuminate\Contracts\Encryption\DecryptException;
 use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -50,15 +49,15 @@ class PlatformSetting extends Model
         'is_encrypted' => 'boolean',
     ];
 
+    protected $hidden = ['value'];
+
     public function modelFilter(): string
     {
         return $this->provideFilter(PlatformSettingFilter::class);
     }
 
     /**
-     * Transparently decrypt/encrypt `value` for registry keys flagged
-     * `is_encrypted`. Reads tolerate a plaintext row (a key flipped to
-     * encrypted after rows already existed) instead of throwing.
+     * Decrypt registry secrets only for explicit server-side reads.
      */
     protected function value(): Attribute
     {
@@ -68,11 +67,7 @@ class PlatformSetting extends Model
                     return $value;
                 }
 
-                try {
-                    return Crypt::decryptString($value);
-                } catch (DecryptException) {
-                    return $value;
-                }
+                return Crypt::decryptString($value);
             },
             set: function (mixed $value, array $attributes): ?string {
                 if ($value === null) {

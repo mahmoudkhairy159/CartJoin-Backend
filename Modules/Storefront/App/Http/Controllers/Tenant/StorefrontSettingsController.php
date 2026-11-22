@@ -8,8 +8,11 @@ use App\Contracts\Tenancy\TenantContextInterface;
 use App\Http\Controllers\Controller;
 use App\Traits\ApiResponseTrait;
 use Exception;
+use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\Auth;
+use Modules\Settings\App\Contracts\SettingRevisionReadInterface;
+use Modules\Settings\App\Services\SettingRevisions;
 use Modules\Storefront\App\Contracts\StorefrontSettingsServiceInterface;
 use Modules\Storefront\App\Http\Requests\Tenant\Storefront\UpdateStorefrontSettingsRequest;
 use Modules\Storefront\App\Http\Resources\Tenant\Storefront\StorefrontSettingsResource;
@@ -54,12 +57,14 @@ class StorefrontSettingsController extends Controller
                 return $this->errorResponse([], __('basemodule::app.not-found'), 404);
             }
 
-            $settings = $this->settingsService->get($tenantId);
+            return app(SettingRevisionReadInterface::class)->read('storefront', $tenantId, fn () => $this->successResponse(
+                new StorefrontSettingsResource($this->settingsService->editorSettings($tenantId))
+            ));
+        } catch (Exception $exception) {
+            report($exception);
 
-            return $this->successResponse(new StorefrontSettingsResource($settings));
-        } catch (Exception $e) {
             return $this->errorResponse(
-                [$e->getMessage()],
+                [],
                 __('basemodule::app.something-went-wrong'),
                 500,
             );
@@ -75,15 +80,19 @@ class StorefrontSettingsController extends Controller
                 return $this->errorResponse([], __('basemodule::app.not-found'), 404);
             }
 
-            $settings = $this->settingsService->update($request->validatedSettings(), $tenantId);
+            $this->settingsService->update($request->validatedSettings(), $tenantId, SettingRevisions::expected($request));
 
-            return $this->successResponse(
-                new StorefrontSettingsResource($settings),
+            return app(SettingRevisionReadInterface::class)->read('storefront', $tenantId, fn () => $this->successResponse(
+                new StorefrontSettingsResource($this->settingsService->editorSettings($tenantId)),
                 __('storefront::app.settings.updated-successfully'),
-            );
-        } catch (Exception $e) {
+            ));
+        } catch (HttpResponseException $exception) {
+            throw $exception;
+        } catch (Exception $exception) {
+            report($exception);
+
             return $this->errorResponse(
-                [$e->getMessage()],
+                [],
                 __('basemodule::app.something-went-wrong'),
                 500,
             );

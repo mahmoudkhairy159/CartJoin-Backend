@@ -38,6 +38,13 @@ class StorefrontSettingsRepository extends CustomBaseRepository
         return (int) (DB::table('tenant_settings')->where('tenant_id', $tenantId)->value('allow_guest_checkout') ?? 1);
     }
 
+    public function mirrorGuestCheckoutToLegacy(int $tenantId, int $enabled): bool
+    {
+        return DB::table('tenant_settings')->where('tenant_id', $tenantId)
+            ->where('allow_guest_checkout', '!=', $enabled)
+            ->update(['allow_guest_checkout' => $enabled]) > 0;
+    }
+
     public function lockTenant(int $tenantId): void
     {
         DB::table('tenants')->where('id', $tenantId)->lockForUpdate()->firstOrFail();

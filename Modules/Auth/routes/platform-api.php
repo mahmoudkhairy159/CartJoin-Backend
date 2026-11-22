@@ -5,10 +5,13 @@ declare(strict_types=1);
 use Illuminate\Support\Facades\Route;
 use Modules\Auth\App\Http\Controllers\Platform\CustomerRegistrationController;
 use Modules\Auth\App\Http\Controllers\Platform\CustomerSessionController;
+use Modules\Auth\App\Http\Controllers\User\CustomerAuthCapabilitiesController;
 use Modules\Auth\App\Http\Controllers\User\CustomerSocialLinkController;
 
 Route::get('social-links/google/callback', [CustomerSocialLinkController::class, 'receive'])
     ->middleware('throttle:10,1')->name('social-links.google.callback');
+
+Route::get('auth-capabilities', CustomerAuthCapabilitiesController::class)->name('auth-capabilities');
 
 Route::post('registration/challenges', [CustomerRegistrationController::class, 'challenge'])->middleware('throttle:10,1')->name('registration.challenges');
 Route::post('register', [CustomerRegistrationController::class, 'register'])->middleware('throttle:10,1')->name('register');

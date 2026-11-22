@@ -19,6 +19,8 @@ use Modules\Invoice\Tests\Feature\Concerns\BuildsMultiVendorCheckoutFixtures;
 use Modules\Notification\App\Contracts\NotificationServiceInterface;
 use Modules\Notification\App\Models\Notification;
 use Modules\Product\App\Models\ProductVariant;
+use Modules\Storefront\App\Contracts\StorefrontSettingsServiceInterface;
+use Modules\Tenant\App\Enums\TenantDomainStatus;
 use Modules\Tenant\App\Models\Tenant;
 use Modules\TenantAdmin\App\Models\TenantAdmin;
 use Modules\TenantAdmin\App\Models\TenantRole;
@@ -124,6 +126,53 @@ final class OrderDraftWorkflowTest extends TestCase
         $this->postJson($uri.'/confirm', [...$checkout, 'quote_revision' => $stale->json('quote.revision')])
             ->assertCreated()
             ->assertJsonPath('data.invoice.grand_total', '24.00');
+    }
+
+    public function test_existing_draft_remains_readable_and_only_new_placement_pauses_during_maintenance(): void
+    {
+        $uri = self::BUYER_DRAFTS.'/'.$this->createDraft($this->stockedVariant());
+        $this->actingAs($this->user, 'user-api')->withHeader('X-Tenant-ID', (string) $this->tenantId);
+        $checkout = $this->checkoutPayload();
+        $revision = $this->postJson($uri.'/quote', $checkout)->assertOk()->json('data.quote.revision');
+        $confirm = [...$checkout, 'quote_revision' => $revision];
+        $settings = app(StorefrontSettingsServiceInterface::class);
+        $settings->update(['maintenance_mode' => true], $this->tenantId);
+
+        $this->getJson($uri)->assertOk();
+        $this->postJson($uri.'/confirm', $confirm)->assertServiceUnavailable()->assertJsonPath('errors.code', 'storefront_maintenance');
+        $this->assertDatabaseCount('invoices', 0);
+        $this->assertDatabaseCount('inventory_reservations', 0);
+
+        $settings->update(['maintenance_mode' => false], $this->tenantId);
+        $invoiceId = $this->postJson($uri.'/confirm', $confirm)->assertCreated()->json('data.invoice.id');
+        $settings->update(['maintenance_mode' => true], $this->tenantId);
+        $this->postJson($uri.'/confirm', $confirm)->assertOk()->assertJsonPath('data.invoice.id', $invoiceId);
+        $this->assertDatabaseCount('invoices', 1);
+    }
+
+    public function test_new_assisted_drafts_use_verified_origin_and_the_active_tenant_currency(): void
+    {
+        $verifiedHost = 'verified-assisted.example.test';
+        DB::table('tenant_domains')->insert([
+            'tenant_id' => $this->tenantId,
+            'hostname' => $verifiedHost,
+            'verified_hostname' => $verifiedHost,
+            'verification_token' => Str::random(48),
+            'status' => TenantDomainStatus::VERIFIED->value,
+            'primary_tenant_id' => $this->tenantId,
+        ]);
+        $preferred = Currency::factory()->create(['code' => 'EGP', 'is_active' => 1]);
+        DB::table('tenant_settings')->where('tenant_id', $this->tenantId)->update(['currency_id' => $preferred->id]);
+        $variant = $this->stockedVariant();
+        $this->actingAs($this->draftStaff(), 'tenant-api');
+        $first = $this->postJson(self::STAFF_DRAFTS, $this->draftPayload($variant))
+            ->assertCreated()->assertJsonPath('data.currency', 'EGP');
+        $first->assertJsonPath('data.share_url', 'https://'.$verifiedHost.'/order-drafts/'.$first->json('data.id'));
+
+        $preferred->update(['is_active' => 0]);
+        $this->postJson(self::STAFF_DRAFTS, $this->draftPayload($variant))
+            ->assertCreated()->assertJsonPath('data.currency', 'USD');
+        $this->getJson(self::STAFF_DRAFTS)->assertOk()->assertJsonPath('data.items.1.currency', 'EGP');
     }
 
     public function test_draft_is_hidden_from_another_buyer_in_the_same_store(): void

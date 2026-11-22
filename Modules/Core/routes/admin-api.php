@@ -8,6 +8,7 @@ use Modules\Core\App\Http\Controllers\Admin\CoreConfigController;
 use Modules\Core\App\Http\Controllers\Admin\ImportTemplateController;
 use Modules\Core\App\Http\Controllers\Admin\PresignedUploadController;
 use Modules\Core\App\Http\Controllers\Admin\TagController;
+use Modules\Settings\App\Http\Controllers\SettingsHistoryController;
 
 /*
     |--------------------------------------------------------------------------
@@ -28,6 +29,10 @@ Route::prefix('v1')->name('admin-api.')->group(function () {
         Route::put('/', 'update')->name('update');
         Route::get('/tenant-terms', 'tenantTerms')->name('tenant-terms');
         Route::get('/client-terms', 'clientTerms')->name('client-terms');
+    });
+    Route::prefix('configs/history')->name('configs.history.')->middleware('auth:admin-api')->group(function (): void {
+        Route::get('/', [SettingsHistoryController::class, 'index'])->middleware('permission:configs.show')->defaults('settings_group', 'core')->name('index');
+        Route::post('/{change}/restore', [SettingsHistoryController::class, 'restore'])->whereNumber('change')->middleware('permission:configs.update')->defaults('settings_group', 'core')->name('restore');
     });
     // config routes
 

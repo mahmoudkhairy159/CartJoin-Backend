@@ -4,8 +4,11 @@ declare(strict_types=1);
 
 namespace Modules\Settings\App\Services;
 
+use App\Support\MasksSensitiveReference;
+use Illuminate\Contracts\Encryption\DecryptException;
 use Modules\Settings\App\Contracts\TenantSettingServiceInterface;
 use Modules\Settings\App\Contracts\VendorTenantSettingServiceInterface;
+use Modules\Vendor\App\Enums\TenantVendorStatus;
 use Modules\Vendor\App\Models\TenantVendor;
 use Modules\Vendor\App\Models\VendorPayoutAccount;
 
@@ -38,6 +41,7 @@ class VendorTenantSettingService implements VendorTenantSettingServiceInterface
         $relationship = TenantVendor::query()
             ->where('vendor_id', $vendorId)
             ->where('tenant_id', $tenantId)
+            ->where('status', TenantVendorStatus::APPROVED->value)
             ->first();
 
         // Should be unreachable behind ResolveVendorTenantMiddleware (which
@@ -61,12 +65,22 @@ class VendorTenantSettingService implements VendorTenantSettingServiceInterface
             'status_label' => $relationship->status?->label(),
             'commission_percentage' => $relationship->commission_percentage,
             'approved_at' => $relationship->approved_at,
-            'payout_accounts' => $payoutAccounts->map(static fn (VendorPayoutAccount $account): array => [
-                'id' => $account->id,
-                'provider' => $account->provider,
-                'external_account_reference' => $account->external_account_reference,
-                'is_verified' => $account->is_verified,
-            ])->all(),
+            'payout_accounts' => $payoutAccounts->map(static function (VendorPayoutAccount $account): array {
+                try {
+                    $reference = $account->external_account_reference;
+                } catch (DecryptException) {
+                    $reference = null;
+                }
+                $masked = MasksSensitiveReference::mask($reference);
+
+                return [
+                    'id' => $account->id,
+                    'provider' => $account->provider,
+                    'external_account_reference' => $masked,
+                    'external_account_reference_masked' => $masked,
+                    'is_verified' => $account->is_verified,
+                ];
+            })->all(),
             'tenant_terms' => [
                 'currency_id' => $tenantSetting?->currency_id,
                 'timezone' => $tenantSetting?->timezone,

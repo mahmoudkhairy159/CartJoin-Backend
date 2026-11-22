@@ -21,6 +21,13 @@ class SeoSettingsResource extends JsonResource
             'seo_robots_custom' => $this->resource->seo_robots_custom ?? null,
             'seo_noindex_out_of_stock' => (bool) ($this->resource->seo_noindex_out_of_stock ?? false),
             'seo_sitemap_change_frequency' => $this->resource->seo_sitemap_change_frequency ?? 'weekly',
+            'inactive_fields' => [
+                'seo_google_analytics_id',
+                'seo_google_tag_manager_id',
+                'seo_facebook_pixel_id',
+                'seo_noindex_out_of_stock',
+                'seo_sitemap_change_frequency',
+            ],
         ];
     }
 }

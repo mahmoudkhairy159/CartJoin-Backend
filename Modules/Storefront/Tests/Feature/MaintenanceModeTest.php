@@ -11,6 +11,7 @@ use Modules\Storefront\App\Contracts\StorefrontSettingsServiceInterface;
 use Modules\Tenant\App\Models\Tenant;
 use Modules\TenantAdmin\App\Models\TenantAdmin;
 use Modules\TenantAdmin\App\Models\TenantRole;
+use RuntimeException;
 use Tests\TestCase;
 
 /**
@@ -48,7 +49,15 @@ class MaintenanceModeTest extends TestCase
         $this->withHeader('X-Tenant-Id', (string) $this->tenant->id)
             ->getJson('/api/user/v1/storefront/home')
             ->assertStatus(503)
-            ->assertJsonPath('message', 'Back soon!');
+            ->assertJsonPath('message', 'Back soon!')
+            ->assertJsonPath('errors.code', 'storefront_maintenance')
+            ->assertHeader('Cache-Control', 'no-store, private');
+
+        $this->getJson('/api/user/v1/storefront/design')->assertOk();
+        $other = Tenant::factory()->create(['is_active' => 1]);
+        $this->withHeader('X-Tenant-Id', (string) $other->id)
+            ->getJson('/api/user/v1/storefront/home')
+            ->assertOk();
     }
 
     public function test_guest_gets_default_message_when_no_message_set(): void
@@ -58,6 +67,21 @@ class MaintenanceModeTest extends TestCase
         $this->withHeader('X-Tenant-Id', (string) $this->tenant->id)
             ->getJson('/api/user/v1/storefront/home')
             ->assertStatus(503);
+    }
+
+    public function test_settings_read_failure_returns_the_generic_maintenance_response(): void
+    {
+        $this->mock(StorefrontSettingsServiceInterface::class)
+            ->shouldReceive('get')->with((int) $this->tenant->id)->once()
+            ->andThrow(new RuntimeException('Settings read diagnostic'));
+
+        $this->withHeader('X-Tenant-ID', (string) $this->tenant->id)
+            ->withHeader('Accept-Language', 'en')
+            ->getJson('/api/user/v1/storefront/home')
+            ->assertServiceUnavailable()
+            ->assertJsonPath('message', __('storefront::app.maintenance.default-message'))
+            ->assertJsonPath('errors.code', 'storefront_maintenance')
+            ->assertDontSee('Settings read diagnostic');
     }
 
     public function test_storefront_accessible_when_maintenance_off(): void
@@ -110,5 +134,9 @@ class MaintenanceModeTest extends TestCase
         $this->actingAs($platformAdmin, 'admin-api')
             ->getJson('/api/admin/v1/storefront/settings?tenant_id='.$this->tenant->id)
             ->assertOk();
+
+        $this->getJson('/api/admin/v1/storefront/settings?tenant_id=999999999')
+            ->assertNotFound()
+            ->assertJsonMissingPath('errors');
     }
 }

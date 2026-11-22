@@ -32,11 +32,12 @@ class PaymentGatewayRepository extends CustomBaseRepository
             ->paginate(ApiPagination::limit($perPage));
     }
 
-    public function findById(int $id, int $tenantId): PaymentGateway
+    public function findById(int $id, int $tenantId, bool $lock = false): PaymentGateway
     {
         /** @var PaymentGateway $gateway */
-        $gateway = PaymentGateway::where('id', $id)
+        $gateway = PaymentGateway::withoutActiveScope()->where('id', $id)
             ->where('tenant_id', $tenantId)
+            ->when($lock, fn ($query) => $query->lockForUpdate())
             ->firstOrFail();
 
         return $gateway;
@@ -47,15 +48,11 @@ class PaymentGatewayRepository extends CustomBaseRepository
         return parent::createOne($data);
     }
 
-    /**
-     * $id is intentionally untyped — BaseRepository::update(array $attributes, $id)
-     * declares it without a type, and PHP's LSP override rules forbid a child
-     * class from adding a parameter type a concrete parent left untyped
-     * (unlike interfaces, this is a hard fatal error, not a lint warning).
-     */
-    public function update(array $data, $id): PaymentGateway
+    public function updateLockedGateway(PaymentGateway $gateway, array $data): PaymentGateway
     {
-        return parent::updateOne($data, (int) $id);
+        $gateway->fill($data)->saveOrFail();
+
+        return $gateway;
     }
 
     /**
@@ -94,7 +91,7 @@ class PaymentGatewayRepository extends CustomBaseRepository
      */
     public function findByProvider(int $tenantId, PaymentGatewayProvider $provider): ?PaymentGateway
     {
-        return PaymentGateway::where('tenant_id', $tenantId)
+        return PaymentGateway::withoutActiveScope()->where('tenant_id', $tenantId)
             ->where('provider', PaymentGatewayProviderCode::tryFromWire($provider->value)?->value ?? 0)
             ->first();
     }

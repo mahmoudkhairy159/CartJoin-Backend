@@ -24,7 +24,7 @@ interface TenantSettingServiceInterface
      * @param  array<string, mixed>  $values
      * @return array<string, array{old: mixed, new: mixed}>|null
      */
-    public function update(int $tenantId, array $values): ?array;
+    public function update(int $tenantId, array $values, ?int $expectedRevision = null): ?array;
 
     /**
      * Create a tenant's settings row from platform defaults (REQ-032-003).

@@ -28,6 +28,10 @@ use Symfony\Component\HttpKernel\Exception\TooManyRequestsHttpException;
 
 final readonly class CustomerRegistrationService implements CustomerRegistrationServiceInterface, GlobalCustomerRecoveryServiceInterface
 {
+    public const CHALLENGE_RESEND_SECONDS = 60;
+
+    private const CHALLENGE_EXPIRY_SECONDS = 300;
+
     public function __construct(
         private CustomerVerificationChallengeRepositoryInterface $challenges,
         private CustomerVerificationDeliveryInterface $delivery,
@@ -42,16 +46,16 @@ final readonly class CustomerRegistrationService implements CustomerRegistration
             throw ValidationException::withMessages(['phone' => __('auth::customer.invalid_phone')]);
         }
         $this->throttle($phone, $ip, OtpPurpose::RegisterVerification->value);
-        if (! CoreConfigValue::bool('auth_user_phone_login_enabled', (bool) config('user_auth.user.phone_login_enabled', true))
+        if (! CoreConfigValue::bool('auth_user_phone_login_enabled')
             || ! $this->delivery->available($phone)) {
             throw new HttpException(503, __('auth::customer.delivery_unavailable'));
         }
         $challenge = $this->issue($phone, OtpPurpose::RegisterVerification->value, null, $locale);
         if ($challenge === null) {
-            throw new TooManyRequestsHttpException(60, __('auth::customer.wait'));
+            throw new TooManyRequestsHttpException(self::CHALLENGE_RESEND_SECONDS, __('auth::customer.wait'));
         }
 
-        return ['challenge_id' => $challenge->public_id, 'expires_in_seconds' => 300, 'resend_after_seconds' => 60];
+        return ['challenge_id' => $challenge->public_id, 'expires_in_seconds' => self::CHALLENGE_EXPIRY_SECONDS, 'resend_after_seconds' => self::CHALLENGE_RESEND_SECONDS];
     }
 
     public function pruneExpired(): int
@@ -112,7 +116,7 @@ final readonly class CustomerRegistrationService implements CustomerRegistration
             throw new HttpException(503, __('auth::customer.delivery_unavailable'));
         }
         if ($this->issue($phone, OtpPurpose::AccountSetup->value, $customer, $locale) === null) {
-            throw new TooManyRequestsHttpException(60, __('auth::customer.wait'));
+            throw new TooManyRequestsHttpException(self::CHALLENGE_RESEND_SECONDS, __('auth::customer.wait'));
         }
     }
 
@@ -143,10 +147,10 @@ final readonly class CustomerRegistrationService implements CustomerRegistration
         }
         $challenge = $this->issue($destination, $purpose->value, ['id' => $userId, 'token_version' => $tokenVersion], $locale);
         if ($challenge === null) {
-            throw new TooManyRequestsHttpException(60, __('auth::customer.wait'));
+            throw new TooManyRequestsHttpException(self::CHALLENGE_RESEND_SECONDS, __('auth::customer.wait'));
         }
 
-        return ['challenge_id' => $challenge->public_id, 'expires_in_seconds' => 300, 'resend_after_seconds' => 60];
+        return ['challenge_id' => $challenge->public_id, 'expires_in_seconds' => self::CHALLENGE_EXPIRY_SECONDS, 'resend_after_seconds' => self::CHALLENGE_RESEND_SECONDS];
     }
 
     public function confirmContactChange(int $userId, int $tokenVersion, #[\SensitiveParameter] array $data, OtpPurpose $purpose): void
@@ -281,14 +285,14 @@ final readonly class CustomerRegistrationService implements CustomerRegistration
     {
         return DB::transaction(function () use ($destination, $purpose, $customer, $locale): ?CustomerVerificationChallenge {
             $challenge = $this->challenges->lockDestination($destination, $this->hashDestination($destination), $purpose);
-            if ($challenge->issued_at->gt(now()->subSeconds(60))) {
+            if ($challenge->issued_at->gt(now()->subSeconds(self::CHALLENGE_RESEND_SECONDS))) {
                 return null;
             }
             $challenge->forceFill([
                 'public_id' => (string) Str::uuid(), 'destination' => $destination, 'user_id' => $customer['id'] ?? null,
                 'user_token_version' => $customer['token_version'] ?? null,
                 'locale' => $locale === 'ar' ? PreferredLanguageEnum::Arabic : PreferredLanguageEnum::English,
-                'code_hash' => null, 'attempts' => 0, 'expires_at' => now()->addSeconds(300), 'issued_at' => now(),
+                'code_hash' => null, 'attempts' => 0, 'expires_at' => now()->addSeconds(self::CHALLENGE_EXPIRY_SECONDS), 'issued_at' => now(),
                 'consumed_at' => null, 'delivery_started_at' => null, 'delivered_at' => null,
             ])->save();
             DeliverCustomerVerificationChallenge::dispatch((int) $challenge->id, $challenge->public_id)->afterCommit();

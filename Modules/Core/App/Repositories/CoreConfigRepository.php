@@ -4,12 +4,15 @@ declare(strict_types=1);
 
 namespace Modules\Core\App\Repositories;
 
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
 use Modules\Core\App\Enums\ConfigValueType;
 use Modules\Core\App\Models\CoreConfig;
 use Modules\Core\App\Services\ReferenceDataCache;
 use Modules\Core\App\Support\ConfigRegistry;
+use Modules\Core\App\Support\EffectiveCoreConfigValue;
+use Modules\Settings\App\Services\SettingRevisions;
 
 class CoreConfigRepository extends CustomBaseRepository
 {
@@ -36,48 +39,17 @@ class CoreConfigRepository extends CustomBaseRepository
 
     public function getConfigs()
     {
-        $configs = $this->getConfigsArray();
-        foreach ($this->configRows() as $config) {
-            if (array_key_exists($config->key, $configs)) {
-                $configs[$config->key]['value'] = $this->castValue($config);
-            }
-        }
-
-        return $configs;
+        return $this->withEffectiveValues($this->getConfigsArray());
     }
 
-    /**
-     * Cast a persisted config row's value to its declared registry type.
-     *
-     * Shared by the admin registry read (getConfigs) and the section-filtered
-     * reads (getConfigsBySections), so admin and tenant/user clients see the
-     * same JSON type for the same key. The type-to-PHP mapping itself lives in
-     * ConfigValueType — the same enum the Settings registry uses. Core keeps
-     * the NUMERIC wire form (booleans as 0/1, numbers as float) that its
-     * clients are integrated against; see ConfigValueType::castNumeric().
-     *
-     * FILE is resolved here rather than in the enum because turning a stored
-     * path into a public URL needs the model instance.
-     */
-    private function castValue(CoreConfig $config): mixed
+    public function getValue(string $key): string|bool|float|int|null
     {
-        if ($config->type === ConfigValueType::FILE->value) {
-            return $config->url;
-        }
+        $definition = ConfigRegistry::get(self::REGISTRY, $key);
 
-        $type = ConfigValueType::tryFrom((string) $config->type);
-
-        // A string (or unrecognised) type is passed through untouched, nulls
-        // included; a null boolean/number still collapses to 0 / 0.0 exactly
-        // as the previous inline match did.
-        if ($type === null || $type === ConfigValueType::STRING) {
-            return $config->value;
-        }
-
-        return $type->castNumeric((string) $config->value);
+        return $definition === null ? null : EffectiveCoreConfigValue::resolve($definition, $this->configRows()->get($key)?->value)['value'];
     }
 
-    public function updateConfigs($requestConfigs)
+    public function updateConfigs($requestConfigs, ?int $expectedRevision = null)
     {
         $configs = $this->getConfigsArray();
         $updates = [];
@@ -120,10 +92,30 @@ class CoreConfigRepository extends CustomBaseRepository
                 $updates[] = $data;
             }
 
-            DB::transaction(function () use ($updates) {
+            DB::transaction(function () use ($updates, $expectedRevision) {
+                $revisions = app(SettingRevisions::class);
+                $head = $revisions->lock('core', null, $expectedRevision);
+                $before = $this->getConfigs();
                 foreach ($updates as $data) {
                     $this->model->updateOrCreate(['key' => $data['key']], $data);
                 }
+                $after = $this->getConfigs();
+                $changes = [];
+                $nonRestorable = [];
+                foreach ($updates as $data) {
+                    $key = $data['key'];
+                    if ($data['type'] === ConfigValueType::FILE->value || ($before[$key]['is_encrypted'] ?? false)) {
+                        $nonRestorable[] = $key;
+
+                        continue;
+                    }
+                    $old = $before[$key]['value'] ?? null;
+                    $new = $after[$key]['value'] ?? null;
+                    if ($old !== $new) {
+                        $changes[$key] = ['old' => $old, 'new' => $new];
+                    }
+                }
+                $revisions->record($head, $changes, $nonRestorable);
             });
 
             $this->deleteMultipleFiles(array_unique($oldFiles));
@@ -141,14 +133,37 @@ class CoreConfigRepository extends CustomBaseRepository
         return ConfigRegistry::all(self::REGISTRY);
     }
 
-    /** @return list<CoreConfig> */
-    private function configRows(): array
+    /** @return Collection<string, CoreConfig> */
+    private function configRows(): Collection
     {
         $rows = app(ReferenceDataCache::class)->remember('core-config', null, 'registry-values', fn (): array => $this->model
             ->newQuery()->get(['key', 'value', 'type', 'section'])
             ->map(fn (CoreConfig $row): array => $row->getAttributes())->all());
 
-        return array_map(fn (array $row): CoreConfig => $this->model->newFromBuilder($row), $rows);
+        return collect($rows)->map(fn (array $row): CoreConfig => $this->model->newFromBuilder($row))->keyBy('key');
+    }
+
+    private function withEffectiveValues(array $configs): array
+    {
+        $rows = $this->configRows();
+        foreach ($configs as $key => &$definition) {
+            $row = $rows->get($key);
+            $effective = EffectiveCoreConfigValue::resolve($definition, $row?->value);
+            $definition['source'] = $effective['source'];
+            if ($row !== null || isset($definition['fallback_config'])) {
+                $value = $effective['value'];
+                $definition['value'] = match (ConfigValueType::tryFrom((string) $definition['type'])) {
+                    ConfigValueType::FILE => $row?->url,
+                    ConfigValueType::BOOLEAN => (int) $value,
+                    ConfigValueType::NUMBER => (float) $value,
+                    default => $value,
+                };
+            }
+            unset($definition['fallback_config']);
+            unset($definition['stored_upper_bound']);
+        }
+
+        return $configs;
     }
 
     public function getAllTenantConfigs()
@@ -221,16 +236,11 @@ class CoreConfigRepository extends CustomBaseRepository
 
     public function getConfigsBySections($allowedSections)
     {
-        $configs = $this->getConfigsArray();
-        foreach ($this->configRows() as $config) {
-            if (in_array($config->section, $allowedSections, true) && array_key_exists($config->key, $configs)) {
-                $configs[$config->key]['value'] = $this->castValue($config);
-            }
-        }
-        $configs = array_filter($configs, function ($config) use ($allowedSections) {
+        $configs = array_filter($this->getConfigsArray(), function ($config) use ($allowedSections) {
             return in_array($config['section'], $allowedSections);
         });
-        $configs = array_map(function ($config) {
+
+        return array_map(function ($config) {
             // Localized display name: resolved per request locale from the
             // module lang files (Accept-Language), with the English registry
             // string as the fallback so a missing translation degrades to the
@@ -244,11 +254,10 @@ class CoreConfigRepository extends CustomBaseRepository
             unset($config['validation']);
             unset($config['section']);
             unset($config['key']);
+            unset($config['source']);
 
             return $config;
-        }, $configs);
-
-        return $configs;
+        }, $this->withEffectiveValues($configs));
     }
 
     public function getClientTermsConfigs()

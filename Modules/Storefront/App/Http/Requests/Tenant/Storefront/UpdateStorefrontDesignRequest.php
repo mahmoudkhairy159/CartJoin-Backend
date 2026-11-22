@@ -26,7 +26,7 @@ class UpdateStorefrontDesignRequest extends StorefrontDesignRevisionRequest
     public function rules(): array
     {
         $rules = parent::rules() + [
-            'design' => ['present', 'array:site_name,logo_url,hero,colors,templates,sections,chrome'],
+            'design' => ['present', 'array:site_name,logo_url,hero,colors,templates,sections,chrome,announcement_text'],
             'design.site_name' => ['nullable', 'string', 'max:120'],
             'design.logo_url' => $this->imageUrlRules(),
             'design.hero' => ['nullable', 'array:en,ar'],
@@ -36,6 +36,8 @@ class UpdateStorefrontDesignRequest extends StorefrontDesignRevisionRequest
             'design.chrome' => ['nullable', 'array:favicon_url,share_image_url'],
             'design.chrome.favicon_url' => $this->imageUrlRules(),
             'design.chrome.share_image_url' => $this->imageUrlRules(),
+            'design.announcement_text' => ['nullable', 'array:en,ar'],
+            'design.announcement_text.*' => ['nullable', 'string', 'max:255'],
         ];
 
         foreach (['en', 'ar'] as $locale) {

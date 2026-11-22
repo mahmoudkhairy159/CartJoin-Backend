@@ -103,6 +103,9 @@ class VendorSettingsControllerTest extends TestCase
         $response->assertJsonPath('data.vendor_id', $this->vendor->id);
         $response->assertJsonPath('data.commission_percentage', '12.50');
         $response->assertJsonPath('data.payout_accounts.0.provider', 'stripe');
+        $response->assertJsonPath('data.payout_accounts.0.external_account_reference', '****ct_A');
+        $response->assertJsonPath('data.payout_accounts.0.external_account_reference_masked', '****ct_A');
+        $this->assertStringNotContainsString('acct_A', $response->getContent());
         $response->assertJsonPath('data.tenant_terms.return_window_days', 14);
     }
 

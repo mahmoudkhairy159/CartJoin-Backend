@@ -26,7 +26,7 @@ interface PlatformSettingServiceInterface
      * @param  array<string, mixed>  $values
      * @return array<string, array{old: mixed, new: mixed}>
      */
-    public function update(array $values): array;
+    public function update(array $values, ?int $expectedRevision = null): array;
 
     /**
      * Provisioning defaults for a new tenant_settings row, resolved from the

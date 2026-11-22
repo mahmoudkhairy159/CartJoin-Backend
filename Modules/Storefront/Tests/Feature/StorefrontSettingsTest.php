@@ -8,6 +8,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Modules\Category\App\Models\Category;
 use Modules\Category\App\Models\CategoryTranslation;
 use Modules\Storefront\App\Contracts\StorefrontSettingsServiceInterface;
+use Modules\Storefront\App\Models\StorefrontDesign;
 use Modules\Storefront\App\Models\StorefrontSettings;
 use Modules\Tenant\App\Models\Tenant;
 use Modules\TenantAdmin\App\Models\TenantRole;
@@ -239,6 +240,95 @@ class StorefrontSettingsTest extends TestCase
             ->putJson($url, ['home_config' => $layout])
             ->assertOk()
             ->assertJsonPath('data.home_config.sections', $layout['sections']);
+    }
+
+    public function test_custom_home_layout_comes_only_from_the_published_design(): void
+    {
+        $tenant = $this->createTenant('PUBLISHED_HOME');
+        $other = $this->createTenant('OTHER_PUBLISHED_HOME');
+        $legacy = ['sections' => [['type' => 'featured_products', 'label' => 'Legacy preview']]];
+        $published = ['home_config' => ['sections' => [
+            ['type' => 'featured_products', 'label' => 'Published first'],
+            ['type' => 'banner_placement', 'placement' => 'homepage_promo'],
+        ]]];
+        $this->service->update(['home_config' => $legacy], $tenant->id);
+        $design = StorefrontDesign::query()->where('tenant_id', $tenant->id)->firstOrFail();
+        $design->update(['draft' => $published]);
+        $path = '/api/user/v1/storefront/home';
+        $headers = ['X-Tenant-ID' => (string) $tenant->id];
+        $this->getJson($path, $headers)->assertOk()
+            ->assertJsonPath('data.uses_custom_layout', false)
+            ->assertJsonPath('data.sections.0.label', 'Legacy preview');
+
+        $design->update(['published' => $published]);
+        $this->getJson($path, $headers)->assertOk()
+            ->assertJsonPath('data.uses_custom_layout', true)
+            ->assertJsonPath('data.sections.0.label', 'Published first')
+            ->assertJsonPath('data.sections.1.placement', 'homepage_promo')
+            ->assertJsonPath('data.settings.design.home_config', $published['home_config']);
+        $this->getJson($path, ['X-Tenant-ID' => (string) $other->id])->assertOk()->assertJsonPath('data.uses_custom_layout', false);
+    }
+
+    public function test_general_settings_permission_alone_cannot_write_home_config(): void
+    {
+        $tenant = $this->createTenant('HOME_ACL');
+        $role = TenantRole::create([
+            'tenant_id' => $tenant->id,
+            'permission_type' => TenantRole::PERMISSION_TYPE_CUSTOM,
+            'permissions' => ['storefront.settings.manage'],
+        ]);
+        $editor = TenantAdminFactory::new()->forTenant($tenant->id)->create(['role_id' => $role->id]);
+        $url = '/api/tenant/v1/storefront/settings';
+        $layout = ['sections' => [['type' => 'featured_products', 'limit' => 12]]];
+
+        $this->actingAs($editor, 'tenant-api')
+            ->putJson($url, ['home_config' => $layout])
+            ->assertForbidden()
+            ->assertJsonPath('statusCode', 403);
+        $this->putJson($url, ['home_config' => null])->assertForbidden();
+        $this->assertNull($this->service->get($tenant->id)->home_config);
+        $this->putJson($url, ['announcement_bar_enabled' => true])->assertOk();
+    }
+
+    public function test_both_layout_paths_validate_the_section_structure_and_tenant_catalog(): void
+    {
+        $tenant = $this->createTenant('HOME_RULES');
+        $other = $this->createTenant('HOME_FOREIGN');
+        $role = TenantRole::create([
+            'tenant_id' => $tenant->id,
+            'permission_type' => TenantRole::PERMISSION_TYPE_CUSTOM,
+            'permissions' => ['storefront.settings.manage', 'storefront.home.manage'],
+        ]);
+        $editor = TenantAdminFactory::new()->forTenant($tenant->id)->create(['role_id' => $role->id]);
+        $active = Category::create(['tenant_id' => $tenant->id, 'sort_order' => 0, 'is_active' => 1]);
+        $inactive = Category::create(['tenant_id' => $tenant->id, 'sort_order' => 0, 'is_active' => 0]);
+        $foreign = Category::create(['tenant_id' => $other->id, 'sort_order' => 0, 'is_active' => 1]);
+        $layout = ['sections' => [
+            ['type' => 'banner_placement', 'placement' => 'homepage_hero'],
+            ['type' => 'featured_category', 'category_id' => $active->id],
+            ['type' => 'featured_products', 'limit' => 12],
+        ]];
+
+        $this->actingAs($editor, 'tenant-api');
+        foreach (['settings', 'home-config'] as $path) {
+            $url = '/api/tenant/v1/storefront/'.$path;
+            $this->putJson($url, ['home_config' => $layout])->assertOk()->assertJsonPath('data.home_config', $layout);
+
+            foreach ([
+                [['type' => 'featured_category'], 'category_id'],
+                [['type' => 'featured_category', 'category_id' => $inactive->id], 'category_id'],
+                [['type' => 'featured_category', 'category_id' => $foreign->id], 'category_id'],
+                [['type' => 'banner_placement'], 'placement'],
+                [['type' => 'banner_placement', 'placement' => 'product_page_side'], 'placement'],
+                [['type' => 'featured_products', 'limit' => 49], 'limit'],
+            ] as [$invalid, $field]) {
+                $this->putJson($url, ['home_config' => ['sections' => [$invalid]]])
+                    ->assertUnprocessable()
+                    ->assertJsonValidationErrors('home_config.sections.0.'.$field);
+            }
+        }
+
+        $this->assertSame($layout, $this->service->get($tenant->id)->home_config);
     }
 
     private function createTenant(string $code): Tenant

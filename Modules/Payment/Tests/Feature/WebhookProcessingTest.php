@@ -128,7 +128,9 @@ class WebhookProcessingTest extends TestCase
         $this->assertNotNull($event);
         $this->assertFalse((bool) $event->processed);
         $this->assertNull($event->tenant_id);
-        $this->assertSame([], $event->payload);
+        $this->assertSame('999999', $event->payload['obj']['order']['id']);
+        $this->assertArrayNotHasKey('hmac', $event->payload);
+        $this->assertStringNotContainsString(self::HMAC_SECRET, json_encode($event->payload, JSON_THROW_ON_ERROR));
     }
 
     public function test_retention_selects_only_old_unmatched_events(): void

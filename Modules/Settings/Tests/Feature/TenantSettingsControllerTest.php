@@ -6,9 +6,12 @@ namespace Modules\Settings\Tests\Feature;
 
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Modules\Admin\App\Models\Admin;
 use Modules\Admin\App\Models\Role;
+use Modules\AuditLog\App\Models\AuditLog;
 use Modules\Currency\App\Models\Currency;
+use Modules\Storefront\App\Contracts\StorefrontSettingsServiceInterface;
 use Modules\Tenant\App\Models\Tenant;
 use Modules\Tenant\App\Models\TenantSetting;
 use Modules\TenantAdmin\App\Models\TenantAdmin;
@@ -80,6 +83,58 @@ class TenantSettingsControllerTest extends TestCase
             'tenant_id' => $tenant->id,
             'permission_type' => TenantRole::PERMISSION_TYPE_ALL,
         ]);
+    }
+
+    public function test_guest_checkout_resolves_storefront_first_and_both_write_paths_keep_the_legacy_value_compatible(): void
+    {
+        $storefront = app(StorefrontSettingsServiceInterface::class);
+        $storefront->get((int) $this->tenantA->id);
+        DB::table('tenant_settings')->where('tenant_id', $this->tenantA->id)->update(['allow_guest_checkout' => 0]);
+
+        $this->actingAs($this->adminA, 'tenant-api')->getJson('/api/tenant/v1/settings')
+            ->assertOk()->assertJsonPath('data.settings.allow_guest_checkout.value', true);
+
+        $this->putJson('/api/tenant/v1/settings', ['allow_guest_checkout' => false])->assertOk();
+        $this->assertFalse($storefront->guestCheckoutPreference((int) $this->tenantA->id));
+        $this->assertDatabaseHas('tenant_settings', ['tenant_id' => $this->tenantA->id, 'allow_guest_checkout' => 0]);
+        $this->assertDatabaseHas('tenant_settings', ['tenant_id' => $this->tenantB->id, 'allow_guest_checkout' => 1]);
+
+        $this->putJson('/api/tenant/v1/storefront/settings', ['guest_checkout_enabled' => true])->assertOk();
+        $this->putJson('/api/tenant/v1/storefront/settings', ['guest_checkout_enabled' => true])->assertOk();
+        $this->getJson('/api/tenant/v1/settings')->assertOk()->assertJsonPath('data.settings.allow_guest_checkout.value', true);
+        $this->assertDatabaseHas('tenant_settings', ['tenant_id' => $this->tenantA->id, 'allow_guest_checkout' => 1]);
+
+        $audits = AuditLog::query()->where('tenant_id', $this->tenantA->id)
+            ->where('event', 'settings.revised')->orderBy('id')->get();
+        $this->assertCount(2, $audits);
+        $this->assertSame(['old' => true, 'new' => false], $audits[0]->properties['changes']['guest_checkout_enabled']);
+        $this->assertSame(['old' => false, 'new' => true], $audits[1]->properties['changes']['guest_checkout_enabled']);
+        $this->assertEquals($this->adminA->id, $audits[0]->causer_id);
+        $this->assertEquals($this->adminA->id, $audits[1]->causer_id);
+    }
+
+    public function test_storefront_history_restore_is_scoped_and_advances_the_legacy_alias_revision(): void
+    {
+        $tenant = '/api/tenant/v1/settings';
+        $storefront = '/api/tenant/v1/storefront/settings';
+        $other = "/api/admin/v1/settings/tenants/{$this->tenantB->id}";
+
+        $foreignId = $this->actingAs($this->platformAdmin, 'admin-api')->putJson($other, ['return_window_days' => 17])->assertOk()
+            ->baseResponse->headers->get('X-Settings-Revision');
+        $this->assertSame('1', $foreignId);
+        $foreignChange = $this->getJson($other.'/history')->assertOk()->json('data.0.id');
+
+        $this->actingAs($this->adminA, 'tenant-api')->getJson($tenant)->assertOk()->assertHeader('X-Settings-Revision', '0');
+        $this->postJson($tenant."/history/{$foreignChange}/restore", [], ['X-Settings-Revision' => '0'])->assertNotFound();
+
+        $this->putJson($storefront, ['guest_checkout_enabled' => false], ['X-Settings-Revision' => '0'])
+            ->assertOk()->assertHeader('X-Settings-Revision', '1');
+        $this->putJson($tenant, ['allow_guest_checkout' => true], ['X-Settings-Revision' => '0'])->assertConflict();
+        $change = $this->getJson($storefront.'/history')->assertOk()->assertJsonPath('data.0.changes.guest_checkout_enabled.new', false)->json('data.0.id');
+        $this->postJson($storefront."/history/{$change}/restore", [], ['X-Settings-Revision' => '1'])
+            ->assertOk()->assertHeader('X-Settings-Revision', '2');
+        $this->getJson($tenant)->assertOk()->assertHeader('X-Settings-Revision', '2')
+            ->assertJsonPath('data.settings.allow_guest_checkout.value', true);
     }
 
     /**

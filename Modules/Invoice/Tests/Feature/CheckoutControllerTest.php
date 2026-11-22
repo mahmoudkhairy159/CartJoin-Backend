@@ -17,6 +17,7 @@ use Modules\Invoice\App\Models\Invoice;
 use Modules\Product\App\Enums\ProductStatus;
 use Modules\Product\App\Models\Product;
 use Modules\Product\App\Models\ProductVariant;
+use Modules\Storefront\App\Contracts\StorefrontSettingsServiceInterface;
 use Modules\Subscription\App\Contracts\EntitlementServiceInterface;
 use Modules\Tenant\App\Models\Tenant;
 use Modules\User\App\Models\User;
@@ -148,6 +149,7 @@ class CheckoutControllerTest extends TestCase
         $entitlements = $this->mock(EntitlementServiceInterface::class);
         $entitlements->shouldReceive('scopeVendorOffers')->andReturnUsing($offerPolicy->scopeVendorOffers(...));
         $entitlements->shouldReceive('canStartSales')->with((int) $this->tenant->id)->once()->andReturnTrue();
+        $entitlements->shouldReceive('orderPeriodForPlacement')->with((int) $this->tenant->id, 1)->once()->andReturnNull();
 
         $initiator = $this->createMock(PaymentInitiatorInterface::class);
         $initiator->expects($this->once())
@@ -181,6 +183,7 @@ class CheckoutControllerTest extends TestCase
         $this->assertDatabaseHas('invoices', ['id' => $invoiceId, 'idempotency_key' => 'idem-ctl-201-then-200']);
 
         $cart->refresh()->forceFill(['expires_at' => now()->subDay()])->save();
+        app(StorefrontSettingsServiceInterface::class)->update(['maintenance_mode' => true], $this->tenant->id);
 
         // Same key → replay: 200, same invoice, gateway NOT called again.
         $replay = $this->actingAs($this->user, 'user-api')
@@ -190,6 +193,12 @@ class CheckoutControllerTest extends TestCase
         $replay->assertJsonPath('statusCode', 200);
         $replay->assertJsonPath('data.invoice.id', $invoiceId);
         $this->assertSame(1, Invoice::where('idempotency_key', 'idem-ctl-201-then-200')->count());
+
+        $this->postJson('/api/user/v1/checkout', $this->checkoutPayload(['payment_method' => 'cod']), [
+            ...$headers, 'Idempotency-Key' => 'maintenance-new-checkout',
+        ])->assertServiceUnavailable()->assertJsonPath('errors.code', 'storefront_maintenance');
+        $this->getJson('/api/user/v1/invoices/'.$invoiceId, $headers)->assertOk();
+        $this->assertDatabaseMissing('invoices', ['idempotency_key' => 'maintenance-new-checkout']);
     }
 
     public function test_paused_store_returns_a_machine_readable_denial_for_a_new_checkout(): void
@@ -294,8 +303,16 @@ class CheckoutControllerTest extends TestCase
         $first = $this->postJson('/api/user/v1/guest/checkout', $payload, $headers)->assertCreated();
         $invoiceId = $first->json('data.invoice.id');
         $this->assertDatabaseHas('orders', ['user_id' => $this->user->id, 'is_guest_checkout' => 1]);
+        app(StorefrontSettingsServiceInterface::class)->update(['maintenance_mode' => true, 'guest_checkout_enabled' => false], $this->tenant->id);
+
         $this->postJson('/api/user/v1/guest/checkout', $payload, $headers)->assertOk()->assertJsonPath('data.invoice.id', $invoiceId);
         $this->getJson('/api/user/v1/guest/invoices/'.$invoiceId, $headers)->assertOk();
+        $this->postJson('/api/user/v1/guest/checkout', $payload, [...$headers, 'Idempotency-Key' => 'guest-paused'])
+            ->assertServiceUnavailable()->assertJsonPath('errors.code', 'storefront_maintenance');
+        $this->postJson('/api/user/v1/guest/session', [], ['X-Tenant-ID' => $this->tenant->id])
+            ->assertServiceUnavailable()->assertJsonPath('errors.code', 'storefront_maintenance');
+        $this->assertDatabaseMissing('invoices', ['idempotency_key' => 'guest-paused']);
+        $this->assertDatabaseCount('guest_shopping_sessions', 1);
         $this->assertSame(1, Invoice::where('idempotency_key', 'guest-success')->count());
     }
 

@@ -116,6 +116,24 @@ final class SitemapGenerationTest extends TestCase
         $this->assertStringContainsString('Disallow: /private', $robots);
     }
 
+    public function test_host_robots_revalidates_and_a_saved_change_replaces_the_old_etag(): void
+    {
+        $tenant = Tenant::factory()->create();
+        $host = 'robots-store.example.test';
+        config(['tenancy.storefront_channel_hosts' => [$host => $tenant->id]]);
+        $url = 'https://'.$host.'/robots.txt';
+        $first = $this->get($url)->assertOk();
+        $etag = $first->headers->get('ETag');
+        $this->assertNotNull($etag);
+        $this->assertTrue($first->headers->hasCacheControlDirective('no-cache'));
+
+        $this->get($url, ['If-None-Match' => $etag])->assertNotModified();
+        TenantSetting::query()->where('tenant_id', $tenant->id)->firstOrFail()
+            ->update(['seo_robots_custom' => "User-agent: *\nDisallow: /private"]);
+        $updated = $this->get($url, ['If-None-Match' => $etag])->assertOk()->assertSee('Disallow: /private');
+        $this->assertNotSame($etag, $updated->headers->get('ETag'));
+    }
+
     // ------------------------------------------------------------------
     // Helpers
     // ------------------------------------------------------------------

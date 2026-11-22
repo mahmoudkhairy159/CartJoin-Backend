@@ -11,12 +11,9 @@ use Modules\Settings\App\Support\SettingsRegistry;
 /**
  * REQ-032-005 — flip a boolean flag platform-wide or for one tenant.
  *
- * The flag key comes from the route segment, so it is validated here against
- * the registry rather than through a body rule. `tenant_id` IS accepted in the
- * body on this Admin-only surface by design: a Platform Admin is cross-tenant
- * and must be able to target any tenant's override. That is not a Principle I
- * violation — the rule forbids deriving the ACTING tenant from the body, which
- * no admin request does (an admin has no tenant of their own).
+ * The registry validates the key from the route. Only the legacy write route
+ * accepts a target tenant in the body. Explicit scope routes use the path to
+ * select which row the platform administrator can change.
  */
 class UpdateFeatureFlagRequest extends BaseFormRequest
 {
@@ -24,7 +21,9 @@ class UpdateFeatureFlagRequest extends BaseFormRequest
     {
         return [
             'is_enabled' => ['required', 'boolean'],
-            'tenant_id' => ['nullable', 'integer', 'exists:tenants,id'],
+            'tenant_id' => $this->routeIs('admin-api.feature-flags.update')
+                ? ['nullable', 'integer', 'exists:tenants,id']
+                : ['missing'],
         ];
     }
 

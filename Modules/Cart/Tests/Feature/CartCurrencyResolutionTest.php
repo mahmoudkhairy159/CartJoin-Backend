@@ -9,6 +9,7 @@ use Modules\Cart\App\Contracts\CartServiceInterface;
 use Modules\Cart\App\Services\CartService;
 use Modules\Currency\App\Models\Currency;
 use Modules\Tenant\App\Models\Tenant;
+use Modules\Tenant\App\Models\TenantSetting;
 use Modules\User\App\Models\User;
 use Tests\TestCase;
 
@@ -125,5 +126,28 @@ class CartCurrencyResolutionTest extends TestCase
         /** @var CartService $cartService */
         $cartService = app(CartServiceInterface::class);
         $cartService->getOrCreateForUser($this->user->id, $this->tenant->id);
+    }
+
+    public function test_active_payable_currency_is_snapshotted_and_new_carts_bypass_inactive_preferences(): void
+    {
+        config(['cart.default_currency' => 'USD']);
+        $default = Currency::factory()->create(['code' => 'USD', 'is_active' => 0]);
+        $preferred = Currency::factory()->create(['code' => 'EGP', 'is_active' => 1]);
+        $fallback = Currency::factory()->create(['code' => 'EUR', 'is_active' => 1]);
+        TenantSetting::query()->where('tenant_id', $this->tenant->id)->update(['currency_id' => $preferred->id]);
+        $carts = app(CartServiceInterface::class);
+        $original = $carts->getOrCreateForUser($this->user->id, $this->tenant->id);
+        $this->assertSame($preferred->id, (int) $original->currency_id);
+
+        $preferred->update(['is_active' => 0]);
+        $newBuyer = User::factory()->create(['tenant_id' => $this->tenant->id]);
+        $this->assertSame($fallback->id, (int) $carts->getOrCreateForUser($newBuyer->id, $this->tenant->id)->currency_id);
+        $retained = $carts->getOrCreateForUser($this->user->id, $this->tenant->id);
+        $this->assertSame($preferred->id, (int) $retained->currency_id);
+        $this->assertSame('EGP', $retained->currency?->code);
+
+        $default->update(['is_active' => 1]);
+        $thirdBuyer = User::factory()->create(['tenant_id' => $this->tenant->id]);
+        $this->assertSame($default->id, (int) $carts->getOrCreateForUser($thirdBuyer->id, $this->tenant->id)->currency_id);
     }
 }

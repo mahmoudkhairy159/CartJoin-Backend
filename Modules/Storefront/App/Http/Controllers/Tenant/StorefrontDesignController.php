@@ -7,9 +7,11 @@ namespace Modules\Storefront\App\Http\Controllers\Tenant;
 use App\Contracts\Tenancy\TenantContextInterface;
 use App\Http\Controllers\Controller;
 use App\Traits\ApiResponseTrait;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Validation\ValidationException;
 use Modules\Storefront\App\Contracts\StorefrontDesignServiceInterface;
+use Modules\Storefront\App\Enums\StorefrontPublicationScope;
 use Modules\Storefront\App\Http\Requests\Tenant\Storefront\StorefrontDesignRevisionRequest;
 use Modules\Storefront\App\Http\Requests\Tenant\Storefront\UpdateStorefrontDesignRequest;
 use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
@@ -47,6 +49,18 @@ class StorefrontDesignController extends Controller
         return $this->respond(fn (int $tenantId) => $this->designService->resetDraft($tenantId, $request->integer('revision')));
     }
 
+    public function revisions(): JsonResponse
+    {
+        return $this->respond(fn (int $tenantId) => $this->designService->revisions($tenantId, StorefrontPublicationScope::DESIGN));
+    }
+
+    public function restore(StorefrontDesignRevisionRequest $request, int $publication): JsonResponse
+    {
+        return $this->respond(fn (int $tenantId) => $this->designService->restoreRevision(
+            $tenantId, $request->integer('revision'), $publication, StorefrontPublicationScope::DESIGN,
+        ));
+    }
+
     private function respond(callable $action): JsonResponse
     {
         $tenantId = $this->tenantContext->id();
@@ -60,6 +74,8 @@ class StorefrontDesignController extends Controller
             $response = $this->errorResponse([], $exception->getMessage(), 409);
         } catch (ValidationException $exception) {
             $response = $this->errorResponse($exception->errors(), __('basemodule::app.validation-error-message'), 422);
+        } catch (ModelNotFoundException) {
+            $response = $this->errorResponse([], __('basemodule::app.not-found'), 404);
         }
 
         return $response->header('Cache-Control', 'no-store, private');

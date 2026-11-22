@@ -64,10 +64,16 @@ class SeoPublicController extends Controller
 
         $content = $this->generator->getRobotsContent($tenantId);
 
-        return $this->tenantResolver->cacheByHost($request, Response::make($content, 200, [
+        $response = $this->tenantResolver->cacheByHost($request, Response::make($content, 200, [
             'Content-Type' => 'text/plain; charset=UTF-8',
-            'Cache-Control' => 'public, max-age=3600',
+            'Cache-Control' => 'public, no-cache',
         ]));
+        if (! $response->headers->hasCacheControlDirective('no-store')) {
+            $response->setEtag(hash('sha256', $tenantId.'|'.$content));
+            $response->isNotModified($request);
+        }
+
+        return $response;
     }
 
     // ------------------------------------------------------------------

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Modules\Notification\App\Models;
 
 use App\Contracts\Tenancy\TenantContextInterface;
+use App\Support\CoreConfigValue;
 use Astrotomic\Translatable\Translatable;
 use EloquentFilter\Filterable;
 use Illuminate\Database\Eloquent\Builder;
@@ -14,7 +15,6 @@ use Illuminate\Database\Eloquent\Prunable;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\MorphTo;
-use Modules\Core\App\Models\CoreConfig;
 use Modules\Notification\App\Filters\NotificationFilter;
 
 class Notification extends Model
@@ -30,19 +30,6 @@ class Notification extends Model
     private const AUTO_DELETE_ENABLED_KEY = 'auto_delete_notifications';
 
     private const AUTO_DELETE_DAYS_KEY = 'auto_delete_notifications_days';
-
-    private const DEFAULT_AUTO_DELETE_ENABLED = false;
-
-    private const DEFAULT_AUTO_DELETE_DAYS = 90;
-
-    private const MAX_AUTO_DELETE_DAYS = 3650;
-
-    /**
-     * Cache CoreConfig values for the current process.
-     *
-     * @var array<string, string|null>
-     */
-    private static array $coreConfigCache = [];
 
     /**
      * The table associated with the model.
@@ -204,64 +191,13 @@ class Notification extends Model
      */
     public function prunable(): Builder
     {
-        if (! self::autoDeleteEnabled()) {
+        $days = CoreConfigValue::int(self::AUTO_DELETE_DAYS_KEY);
+        if (! CoreConfigValue::bool(self::AUTO_DELETE_ENABLED_KEY) || $days < 1) {
             // Disabled: return an empty query.
             return static::query()->whereKey([]);
         }
 
         return static::query()
-            ->where('created_at', '<', now()->subDays(self::autoDeleteDays()));
-    }
-
-    private static function autoDeleteEnabled(): bool
-    {
-        return self::coreConfig(
-            key: self::AUTO_DELETE_ENABLED_KEY,
-            fallback: self::DEFAULT_AUTO_DELETE_ENABLED ? '1' : '0'
-        ) === '1';
-    }
-
-    private static function autoDeleteDays(): int
-    {
-        $days = (int) self::coreConfig(
-            key: self::AUTO_DELETE_DAYS_KEY,
-            fallback: (string) self::DEFAULT_AUTO_DELETE_DAYS
-        );
-
-        if ($days < 1) {
-            $days = self::DEFAULT_AUTO_DELETE_DAYS;
-        }
-
-        return min(self::MAX_AUTO_DELETE_DAYS, $days);
-    }
-
-    private static function coreConfig(string $key, string $fallback): string
-    {
-        $fromDb = self::coreConfigValue($key);
-        if (is_string($fromDb) && $fromDb !== '') {
-            return $fromDb;
-        }
-
-        $fromConfig = config("core_config.{$key}.value");
-        if (is_string($fromConfig) && $fromConfig !== '') {
-            return $fromConfig;
-        }
-
-        return $fallback;
-    }
-
-    private static function coreConfigValue(string $key): ?string
-    {
-        if (array_key_exists($key, self::$coreConfigCache)) {
-            return self::$coreConfigCache[$key];
-        }
-
-        $value = CoreConfig::query()
-            ->where('key', $key)
-            ->value('value');
-
-        self::$coreConfigCache[$key] = is_string($value) ? $value : null;
-
-        return self::$coreConfigCache[$key];
+            ->where('created_at', '<', now()->subDays($days));
     }
 }

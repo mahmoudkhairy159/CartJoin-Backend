@@ -6,10 +6,9 @@ namespace Modules\Seo\App\Services;
 
 use Modules\Brand\App\Models\Brand;
 use Modules\Category\App\Models\Category;
-use Modules\Currency\App\Models\Currency;
+use Modules\Currency\App\Support\CatalogCurrency;
 use Modules\Product\App\Models\Product;
 use Modules\Seo\App\Contracts\SeoStructuredDataServiceInterface;
-use Modules\Tenant\App\Models\TenantSetting;
 
 /**
  * schema.org JSON-LD builders (REQ-072-005).
@@ -113,8 +112,8 @@ class SeoStructuredDataService implements SeoStructuredDataServiceInterface
     {
         $cheapest = $product->variants
             ->where('is_active', 1)
-            ->filter(fn ($v) => (float) (string) $v->price > 0)
-            ->sortBy(fn ($v) => (float) (string) $v->price)
+            ->filter(fn ($v) => bccomp((string) $v->price, '0', 2) > 0)
+            ->sort(fn ($left, $right) => bccomp((string) $left->price, (string) $right->price, 2))
             ->first();
 
         if ($cheapest === null) {
@@ -124,24 +123,8 @@ class SeoStructuredDataService implements SeoStructuredDataServiceInterface
         return [
             '@type' => 'Offer',
             'price' => (string) $cheapest->price,
-            'priceCurrency' => $this->tenantCurrencyCode((int) $product->tenant_id),
+            'priceCurrency' => CatalogCurrency::resolve(0)->code,
             'availability' => 'https://schema.org/InStock',
         ];
-    }
-
-    /**
-     * The tenant's configured currency code (ISO 4217), or a sensible default.
-     */
-    protected function tenantCurrencyCode(int $tenantId): string
-    {
-        $currencyId = TenantSetting::where('tenant_id', $tenantId)->value('currency_id');
-
-        if ($currencyId === null) {
-            return (string) config('seo.default_currency', 'USD');
-        }
-
-        $code = Currency::where('id', $currencyId)->value('code');
-
-        return (string) ($code ?: config('seo.default_currency', 'USD'));
     }
 }

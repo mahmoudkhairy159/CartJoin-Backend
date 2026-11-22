@@ -7,10 +7,14 @@ namespace Modules\Settings\App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Traits\ApiResponseTrait;
 use Exception;
+use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Log;
+use Modules\Settings\App\Contracts\SettingRevisionReadInterface;
 use Modules\Settings\App\Contracts\PlatformSettingServiceInterface;
 use Modules\Settings\App\Http\Requests\Admin\Settings\UpdatePlatformSettingRequest;
+use Modules\Settings\App\Services\SettingRevisions;
 use Modules\Settings\App\resources\Admin\PlatformSetting\PlatformSettingResource;
 
 /**
@@ -43,14 +47,14 @@ class PlatformSettingController extends Controller
     public function index(): JsonResponse
     {
         try {
-            $settings = $this->platformSettingService->all();
-
-            return $this->successResponse(
-                PlatformSettingResource::collection(array_values($settings))
-            );
+            return app(SettingRevisionReadInterface::class)->read('platform', null, fn () => $this->successResponse(
+                PlatformSettingResource::collection(array_values($this->platformSettingService->all()))
+            ));
         } catch (Exception $e) {
+            Log::error('Could not read platform settings.', ['exception_type' => $e::class]);
+
             return $this->errorResponse(
-                [$e->getMessage()],
+                [],
                 __('basemodule::app.something-went-wrong'),
                 500
             );
@@ -64,16 +68,20 @@ class PlatformSettingController extends Controller
     public function update(UpdatePlatformSettingRequest $request): JsonResponse
     {
         try {
-            $this->platformSettingService->update($request->validated());
+            $this->platformSettingService->update($request->validated(), SettingRevisions::expected($request));
 
             return $this->messageResponse(
                 __('settings::app.platform-settings.updated-successfully'),
                 true,
                 200
-            );
+            )->header(SettingRevisions::HEADER, (string) app(SettingRevisionReadInterface::class)->current('platform', null));
+        } catch (HttpResponseException $e) {
+            throw $e;
         } catch (Exception $e) {
+            Log::error('Could not update platform settings.', ['exception_type' => $e::class]);
+
             return $this->errorResponse(
-                [$e->getMessage()],
+                [],
                 __('basemodule::app.something-went-wrong'),
                 500
             );

@@ -3,6 +3,12 @@
 declare(strict_types=1);
 
 return [
+    'revisions' => [
+        'invalid' => 'Supply a valid settings revision.',
+        'conflict' => 'These settings changed. Reload to review the latest values before saving again.',
+        'cannot-restore' => 'This change has no settings that can be restored here.',
+        'restored' => 'The previous settings were restored.',
+    ],
 
     'platform-settings' => [
         'updated-successfully' => 'Platform settings updated successfully',
@@ -25,6 +31,7 @@ return [
         'invalid-payment-providers' => 'Use a comma-separated list of supported payment providers (:providers), or leave it blank.',
         'unknown-key' => 'The setting key ":key" is not registered.',
         'unknown-flag' => 'The feature flag ":key" is not registered.',
+        'ambiguous-flag-scope' => 'Specify the platform or a tenant when updating this feature flag.',
         'not-tenant-writable' => 'The setting ":key" can only be changed by a platform administrator.',
         'empty-payload' => 'At least one setting must be supplied.',
         'import-ambiguous-source' => 'Supply either "settings" or "source_tenant_id", not both.',

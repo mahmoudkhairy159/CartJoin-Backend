@@ -11,15 +11,20 @@ use Modules\Settings\App\Console\BackfillTenantSettingsCommand;
 use Modules\Settings\App\Contracts\FeatureFlagServiceInterface;
 use Modules\Settings\App\Contracts\FeaturePolicyRepositoryInterface;
 use Modules\Settings\App\Contracts\FeaturePolicyServiceInterface;
+use Modules\Settings\App\Contracts\FeatureReleaseServiceInterface;
 use Modules\Settings\App\Contracts\PlatformSettingServiceInterface;
+use Modules\Settings\App\Contracts\SettingRevisionReadInterface;
 use Modules\Settings\App\Contracts\TenantSettingServiceInterface;
 use Modules\Settings\App\Contracts\VendorTenantSettingServiceInterface;
 use Modules\Settings\App\Models\FeatureFlag;
+use Modules\Settings\App\Models\FeatureRelease;
 use Modules\Settings\App\Models\PlatformSetting;
 use Modules\Settings\App\Repositories\FeaturePolicyRepository;
 use Modules\Settings\App\Services\FeatureFlagService;
 use Modules\Settings\App\Services\FeaturePolicyService;
+use Modules\Settings\App\Services\FeatureReleaseService;
 use Modules\Settings\App\Services\PlatformSettingService;
+use Modules\Settings\App\Services\SettingRevisions;
 use Modules\Settings\App\Services\TenantSettingService;
 use Modules\Settings\App\Services\VendorTenantSettingService;
 use Modules\Tenant\App\Models\TenantSetting;
@@ -47,6 +52,7 @@ class SettingsServiceProvider extends ServiceProvider
         $cache->observe(PlatformSetting::class, 'platform-settings');
         $cache->observe(TenantSetting::class, 'tenant-settings', static fn (TenantSetting $setting): int => (int) $setting->tenant_id);
         $cache->observe(FeatureFlag::class, 'feature-flags', static fn (FeatureFlag $flag): ?int => $flag->tenant_id === null ? null : (int) $flag->tenant_id);
+        $cache->observe(FeatureRelease::class, 'feature-releases');
     }
 
     public function register(): void
@@ -64,8 +70,10 @@ class SettingsServiceProvider extends ServiceProvider
     protected function registerServices(): void
     {
         $this->app->bind(PlatformSettingServiceInterface::class, PlatformSettingService::class);
+        $this->app->bind(SettingRevisionReadInterface::class, SettingRevisions::class);
         $this->app->bind(TenantSettingServiceInterface::class, TenantSettingService::class);
         $this->app->bind(FeatureFlagServiceInterface::class, FeatureFlagService::class);
+        $this->app->bind(FeatureReleaseServiceInterface::class, FeatureReleaseService::class);
         $this->app->bind(FeaturePolicyRepositoryInterface::class, FeaturePolicyRepository::class);
         $this->app->bind(FeaturePolicyServiceInterface::class, FeaturePolicyService::class);
         $this->app->bind(VendorTenantSettingServiceInterface::class, VendorTenantSettingService::class);

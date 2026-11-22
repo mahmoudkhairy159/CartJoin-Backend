@@ -31,12 +31,14 @@ class TenantSettingResource extends JsonResource
                 'type' => ConfigValueType::STRING->value,
                 'display_name' => 'Timezone (derived from shipping origin country)',
                 'writable' => false,
+                'source' => 'derived',
             ],
             'tax_rate' => [
                 'value' => $this->resource->tax_rate,
                 'type' => ConfigValueType::NUMBER->value,
                 'display_name' => 'Tax Rate (derived from active tax)',
                 'writable' => false,
+                'source' => 'derived',
             ],
         ];
 
@@ -49,6 +51,12 @@ class TenantSettingResource extends JsonResource
                 'type' => $definition['type'],
                 'display_name' => $definition['display_name'] ?? $key,
                 'writable' => SettingsRegistry::isTenantWritable($key),
+                'source' => match (true) {
+                    $key === 'allow_guest_checkout' => 'storefront',
+                    ! SettingsRegistry::isTenantWritable($key) => 'platform',
+                    $value === null => 'default',
+                    default => 'tenant',
+                },
             ];
         }
 

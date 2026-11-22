@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 use Modules\Core\App\Models\CoreConfig;
 
+$notificationRetentionLimit = 3650;
+
 return [
     'title_en' => [
         'key' => 'title_en',
@@ -58,6 +60,7 @@ return [
         'key' => 'auth_user_phone_login_enabled',
         'type' => CoreConfig::TYPE_BOOLEAN,
         'value' => '1',
+        'fallback_config' => 'user_auth.user.phone_login_enabled',
         'validation' => ['required', 'in:1,0'],
         'section' => CoreConfig::SECTION_TYPE_GENERAL,
         'display_name' => 'Auth (User) — Phone login enabled',
@@ -66,6 +69,7 @@ return [
         'key' => 'auth_user_dual_login_enabled',
         'type' => CoreConfig::TYPE_BOOLEAN,
         'value' => '1',
+        'fallback_config' => 'user_auth.user.dual_login_enabled',
         'validation' => ['required', 'in:1,0'],
         'section' => CoreConfig::SECTION_TYPE_GENERAL,
         'display_name' => 'Auth (User) — Dual login enabled',
@@ -74,6 +78,7 @@ return [
         'key' => 'auth_user_sms_otp_enabled',
         'type' => CoreConfig::TYPE_BOOLEAN,
         'value' => '1',
+        'fallback_config' => 'user_auth.user.sms_otp_enabled',
         'validation' => ['required', 'in:1,0'],
         'section' => CoreConfig::SECTION_TYPE_GENERAL,
         'display_name' => 'Auth (User) — SMS OTP enabled',
@@ -82,6 +87,7 @@ return [
         'key' => 'auth_user_otp_ttl_minutes',
         'type' => CoreConfig::TYPE_NUMBER,
         'value' => '5',
+        'fallback_config' => 'user_auth.user.otp_ttl_minutes',
         'validation' => ['required', 'integer', 'min:1', 'max:15'],
         'section' => CoreConfig::SECTION_TYPE_GENERAL,
         'display_name' => 'Auth (User) — OTP TTL (minutes)',
@@ -90,6 +96,7 @@ return [
         'key' => 'auth_user_otp_max_attempts',
         'type' => CoreConfig::TYPE_NUMBER,
         'value' => '5',
+        'fallback_config' => 'user_auth.user.otp_max_attempts',
         'validation' => ['required', 'integer', 'min:1', 'max:10'],
         'section' => CoreConfig::SECTION_TYPE_GENERAL,
         'display_name' => 'Auth (User) — OTP max attempts',
@@ -98,6 +105,7 @@ return [
         'key' => 'auth_user_otp_resend_cooldown_seconds',
         'type' => CoreConfig::TYPE_NUMBER,
         'value' => '60',
+        'fallback_config' => 'user_auth.user.otp_resend_cooldown_seconds',
         'validation' => ['required', 'integer', 'min:0', 'max:86400'],
         'section' => CoreConfig::SECTION_TYPE_GENERAL,
         'display_name' => 'Auth (User) — OTP resend cooldown (seconds)',
@@ -274,7 +282,8 @@ return [
         'key' => 'auto_delete_notifications_days',
         'type' => CoreConfig::TYPE_NUMBER,
         'value' => '90',
-        'validation' => ['required', 'integer', 'min:1', 'max:3650'],
+        'validation' => ['required', 'integer', 'min:1', 'max:'.$notificationRetentionLimit],
+        'stored_upper_bound' => $notificationRetentionLimit,
         'section' => CoreConfig::SECTION_TYPE_GENERAL,
         'display_name' => 'Notification pruning – After (days)',
     ],

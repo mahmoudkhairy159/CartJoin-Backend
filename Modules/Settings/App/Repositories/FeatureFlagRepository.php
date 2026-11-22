@@ -7,6 +7,7 @@ namespace Modules\Settings\App\Repositories;
 use App\Support\ApiPagination;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Facades\DB;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
 use Modules\Settings\App\Models\FeatureFlag;
 
@@ -57,6 +58,7 @@ class FeatureFlagRepository extends CustomBaseRepository
         return $this->model->newQuery()
             ->where('key', $key)
             ->whereNull('tenant_id')
+            ->orderBy('id')
             ->first();
     }
 
@@ -68,31 +70,26 @@ class FeatureFlagRepository extends CustomBaseRepository
             ->first();
     }
 
-    /**
-     * Upsert a flag row for a key, either platform-wide ($tenantId = null) or
-     * for one tenant.
-     *
-     * The platform-wide branch deliberately does NOT use updateOrCreate: the
-     * `unique(tenant_id, key)` index does not constrain NULL tenant_id rows
-     * (SQL treats NULLs as distinct), so uniqueness of the platform row is
-     * enforced here instead.
-     */
-    public function upsert(string $key, bool $isEnabled, ?int $tenantId = null): FeatureFlag
+    public function tenantExistsForWrite(int $tenantId): bool
     {
-        $flag = $tenantId === null
-            ? $this->findPlatformWide($key)
-            : $this->findForTenant($key, $tenantId);
+        return DB::table('tenants')->where('id', $tenantId)->sharedLock()->first(['id']) !== null;
+    }
 
-        if ($flag === null) {
-            $flag = $this->model->newInstance([
-                'key' => $key,
-                'tenant_id' => $tenantId,
-            ]);
+    /** @return array{0: FeatureFlag, 1: ?bool} */
+    public function upsert(string $key, bool $isEnabled, ?int $tenantId = null): array
+    {
+        // Scope uniqueness also protects concurrent first writes. Use the model
+        // so actor stamps and after-commit cache invalidation still run.
+        $flag = $this->model->newQuery()->orderBy('id')->lockForUpdate()->firstOrCreate([
+            'key' => $key,
+            'tenant_id' => $tenantId,
+        ], ['is_enabled' => $isEnabled]);
+
+        $old = $flag->wasRecentlyCreated ? null : $flag->is_enabled;
+        if (! $flag->wasRecentlyCreated && $old !== $isEnabled) {
+            $flag->update(['is_enabled' => $isEnabled]);
         }
 
-        $flag->is_enabled = $isEnabled;
-        $flag->save();
-
-        return $flag;
+        return [$flag, $old];
     }
 }

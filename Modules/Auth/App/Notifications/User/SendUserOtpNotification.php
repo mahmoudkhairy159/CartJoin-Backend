@@ -25,7 +25,7 @@ class SendUserOtpNotification extends Notification implements ShouldBeEncrypted,
 
     public function via($notifiable): array
     {
-        if (CoreConfigValue::bool('auth_user_sms_otp_enabled', (bool) config('user_auth.user.sms_otp_enabled', false))) {
+        if (CoreConfigValue::bool('auth_user_sms_otp_enabled')) {
             return [SmsMisrChannel::class];
         }
 

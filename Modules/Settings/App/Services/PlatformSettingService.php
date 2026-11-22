@@ -4,9 +4,12 @@ declare(strict_types=1);
 
 namespace Modules\Settings\App\Services;
 
+use Illuminate\Contracts\Encryption\DecryptException;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Modules\Core\App\Services\ReferenceDataCache;
 use Modules\Settings\App\Contracts\PlatformSettingServiceInterface;
+use Modules\Settings\App\Models\PlatformSetting;
 use Modules\Settings\App\Repositories\PlatformSettingRepository;
 use Modules\Settings\App\Support\SettingsAuditLogger;
 use Modules\Settings\App\Support\SettingsRegistry;
@@ -24,6 +27,7 @@ class PlatformSettingService implements PlatformSettingServiceInterface
         protected PlatformSettingRepository $platformSettingRepository,
         protected SettingsAuditLogger $auditLogger,
         protected ReferenceDataCache $cache,
+        protected SettingRevisions $revisions,
     ) {}
 
     public function all(): array
@@ -38,7 +42,13 @@ class PlatformSettingService implements PlatformSettingServiceInterface
         }
 
         if (SettingsRegistry::isEncrypted($key)) {
-            return $this->readFromDatabase($key);
+            try {
+                return $this->readFromDatabase($key);
+            } catch (DecryptException) {
+                Log::warning('Platform setting credential requires replacement.', ['key' => $key]);
+
+                return null;
+            }
         }
 
         return $this->cache->remember(
@@ -47,28 +57,43 @@ class PlatformSettingService implements PlatformSettingServiceInterface
         );
     }
 
-    public function update(array $values): array
+    public function update(array $values, ?int $expectedRevision = null): array
     {
         $diff = [];
 
-        DB::transaction(function () use ($values, &$diff): void {
+        DB::transaction(function () use ($values, $expectedRevision, &$diff): void {
+            $head = $this->revisions->lock('platform', null, $expectedRevision);
+            $changes = [];
+            $redactedKeys = [];
             foreach ($values as $key => $value) {
                 if (! SettingsRegistry::has(SettingsRegistry::SCOPE_PLATFORM, $key)) {
                     // Defensive: the Form Request already 422s unknown keys.
                     continue;
                 }
 
-                $old = $this->readFromDatabase($key);
+                $encrypted = SettingsRegistry::isEncrypted($key);
+                // A masked value can be posted by an older dashboard. It is
+                // an unchanged placeholder, even when the credential is broken.
+                if ($encrypted && $value === self::MASKED) {
+                    continue;
+                }
+                $old = $encrypted ? self::MASKED : $this->readFromDatabase($key);
 
                 $this->platformSettingRepository->upsertKey($key, $value);
 
-                $new = $this->castForKey($key, $this->normalizeForKey($key, $value));
+                $new = $encrypted ? self::MASKED : $this->castForKey($key, $this->normalizeForKey($key, $value));
 
                 $diff[$key] = ['old' => $old, 'new' => $new];
+                if ($encrypted) {
+                    $redactedKeys[] = $key;
+                } elseif ($old !== $new) {
+                    $changes[$key] = $diff[$key];
+                }
             }
+            $this->revisions->record($head, $changes, $redactedKeys);
         });
 
-        $this->auditLogger->logWrite('platform', null, $this->redactEncrypted($diff));
+        $this->auditLogger->logWrite('platform', null, $diff);
 
         return $diff;
     }
@@ -103,6 +128,7 @@ class PlatformSettingService implements PlatformSettingServiceInterface
         foreach (SettingsRegistry::all(SettingsRegistry::SCOPE_PLATFORM) as $key => $definition) {
             $row = $rows->get($key);
             $isEncrypted = SettingsRegistry::isEncrypted($key);
+            $secretStatus = $isEncrypted ? $this->secretStatus($row) : null;
 
             $settings[$key] = [
                 'key' => $key,
@@ -110,10 +136,15 @@ class PlatformSettingService implements PlatformSettingServiceInterface
                 'section' => $definition['section'],
                 'display_name' => $definition['display_name'] ?? $key,
                 'is_encrypted' => $isEncrypted,
+                'source' => $row === null ? 'default' : 'platform',
                 'value' => $isEncrypted
-                    ? ($row?->value ? self::MASKED : null)
-                    : ($row?->typedValue() ?? $this->castForKey($key, $definition['value'] ?? null)),
+                    ? ($secretStatus === 'not_configured' ? null : self::MASKED)
+                    : ($row === null ? $this->castForKey($key, $definition['value'] ?? null) : $row->typedValue()),
             ];
+            if ($isEncrypted) {
+                $settings[$key]['is_configured'] = $secretStatus === 'configured';
+                $settings[$key]['secret_status'] = $secretStatus;
+            }
         }
 
         return $settings;
@@ -155,21 +186,14 @@ class PlatformSettingService implements PlatformSettingServiceInterface
             ?? ($value === null ? null : (string) $value);
     }
 
-    /**
-     * Replace old/new values of encrypted keys with a mask before they reach
-     * the audit trail (REQ-032-007 — "encrypted values are redacted").
-     *
-     * @param  array<string, array{old: mixed, new: mixed}>  $diff
-     * @return array<string, array{old: mixed, new: mixed}>
-     */
-    protected function redactEncrypted(array $diff): array
+    private function secretStatus(?PlatformSetting $row): string
     {
-        foreach ($diff as $key => $change) {
-            if (SettingsRegistry::isEncrypted($key)) {
-                $diff[$key] = ['old' => self::MASKED, 'new' => self::MASKED];
-            }
+        try {
+            $value = $row?->value;
+        } catch (DecryptException) {
+            return 'replacement_required';
         }
 
-        return $diff;
+        return $value === null || $value === '' ? 'not_configured' : 'configured';
     }
 }

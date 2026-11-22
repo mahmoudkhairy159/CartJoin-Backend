@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Storefront\App\Repositories;
 
+use Illuminate\Support\Facades\DB;
 use Modules\Storefront\App\Contracts\StorefrontDesignRevisionInterface;
 use Modules\Storefront\App\Models\StorefrontDesign;
 use Prettus\Repository\Eloquent\BaseRepository;
@@ -28,8 +29,8 @@ class StorefrontDesignRepository extends BaseRepository implements StorefrontDes
 
     public function lockForTenant(int $tenantId): StorefrontDesign
     {
-        // The unique tenant key serializes the first edit. Locking the row
-        // then keeps revision checking and the mutation in one transaction.
+        // Match legacy settings and banner writers before taking the shared design lock.
+        DB::table('tenants')->where('id', $tenantId)->lockForUpdate()->firstOrFail();
         $this->model->newQuery()->upsert([
             'tenant_id' => $tenantId,
             'revision' => 0,

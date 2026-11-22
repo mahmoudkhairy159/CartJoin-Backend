@@ -53,9 +53,6 @@ class StorefrontController extends Controller
             app()->getLocale(),
             $this->currencyId($request),
         );
-        // Read publication separately from the cached catalog composition.
-        $payload['settings']['design'] = $this->designService->published($tenantId);
-
         return $this->successResponse($payload)->header('Cache-Control', 'no-store, private');
     }
 
@@ -121,19 +118,22 @@ class StorefrontController extends Controller
         }
 
         $settings = $this->settingsService->get($tenantId);
+        $publication = $this->publishedDesign($tenantId);
+        $footer = ($publication['design']->footer ?? []) + $settings->only(['social_links', 'footer_copyright_text']);
 
         // Public-safe subset only — never maintenance_mode internals or tenant_id.
         return $this->successResponse([
             'guest_checkout_enabled' => (bool) $settings->guest_checkout_enabled,
             'default_locale' => app(\Modules\Settings\App\Contracts\TenantSettingServiceInterface::class)->findByTenantId($tenantId)?->default_locale,
-            'announcement_bar' => AnnouncementBarResource::make($settings)->resolve($request),
+            'announcement_bar' => AnnouncementBarResource::make(
+                $settings, $publication['design']->announcement_text[app()->getLocale()] ?? null,
+            )->resolve($request),
             'branding' => [
                 'logo_url' => $settings->logo_url,
                 'favicon_url' => $settings->favicon_url,
             ],
-            ...$this->publishedDesign($tenantId),
-            'social_links' => $settings->social_links,
-            'footer_copyright_text' => $settings->footer_copyright_text,
+            ...$publication,
+            ...$footer,
             'cookie_consent_enabled' => (bool) $settings->cookie_consent_enabled,
         ])->header('Cache-Control', 'no-store, private');
     }

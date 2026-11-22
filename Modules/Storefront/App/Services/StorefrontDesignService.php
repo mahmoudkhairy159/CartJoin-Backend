@@ -5,12 +5,23 @@ declare(strict_types=1);
 namespace Modules\Storefront\App\Services;
 
 use App\Contracts\Tenancy\TenantContextInterface;
+use Illuminate\Support\Arr;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\ValidationException;
+use Modules\AuditLog\App\Contracts\AuditLogServiceInterface;
 use Modules\Banner\App\Contracts\BannerServiceInterface;
+use Modules\Settings\App\Services\SettingRevisions;
 use Modules\Storefront\App\Contracts\StorefrontDesignServiceInterface;
+use Modules\Storefront\App\Enums\StorefrontPublicationScope;
 use Modules\Storefront\App\Models\StorefrontDesign;
+use Modules\Storefront\App\Models\StorefrontDesignPublication;
+use Modules\Storefront\App\Repositories\StorefrontDesignPublicationRepository;
 use Modules\Storefront\App\Repositories\StorefrontDesignRepository;
+use Modules\Storefront\App\Repositories\StorefrontSettingsRepository;
+use Modules\Storefront\App\Support\HomeConfigRules;
+use Modules\Tenant\App\Contracts\TenantDomainServiceInterface;
 use Modules\Tenant\App\Models\Tenant;
 use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
 
@@ -25,6 +36,11 @@ final readonly class StorefrontDesignService implements StorefrontDesignServiceI
         private StorefrontDesignRepository $repository,
         private TenantContextInterface $tenantContext,
         private BannerServiceInterface $banners,
+        private TenantDomainServiceInterface $domains,
+        private StorefrontDesignPublicationRepository $publications,
+        private StorefrontSettingsRepository $settings,
+        private AuditLogServiceInterface $audit,
+        private SettingRevisions $settingRevisions,
     ) {}
 
     public function editor(int $tenantId): array
@@ -57,43 +73,163 @@ final readonly class StorefrontDesignService implements StorefrontDesignServiceI
             $draft['sections'] = array_map(static fn ($visible): bool => (bool) $visible, $draft['sections']);
         }
 
-        return $this->mutate($tenantId, $revision, fn () => ['draft' => $draft]);
+        return $this->mutate($tenantId, $revision, StorefrontPublicationScope::DESIGN, 'draft_saved',
+            fn (StorefrontDesign $row) => ['draft' => Arr::except($draft, ['home_config', 'footer']) + Arr::only($row->draft, ['home_config', 'footer'])]);
     }
 
     public function publish(int $tenantId, int $revision): array
     {
-        return $this->mutate($tenantId, $revision, function (StorefrontDesign $row): array {
+        return $this->mutate($tenantId, $revision, StorefrontPublicationScope::DESIGN, 'published', function (StorefrontDesign $row): array {
             $this->validateContrast($row->draft);
             $this->banners->publishPending((int) $row->tenant_id);
 
-            return ['published' => $row->draft];
+            return ['published' => Arr::except($row->draft, ['home_config']) + Arr::only($row->published, ['home_config', 'footer'])];
         });
     }
 
     public function resetDraft(int $tenantId, int $revision): array
     {
-        return $this->saveDraft($tenantId, $revision, []);
+        return $this->mutate($tenantId, $revision, StorefrontPublicationScope::DESIGN, 'draft_reset',
+            fn (StorefrontDesign $row): array => ['draft' => Arr::only($row->draft, ['home_config']) + Arr::only($row->published, ['footer'])]);
     }
 
-    private function mutate(int $tenantId, int $revision, callable $change): array
+    public function homeEditor(int $tenantId): array
     {
-        return DB::transaction(function () use ($tenantId, $revision, $change): array {
-            $row = $this->repository->lockForTenant($tenantId);
-            if ($row->revision !== $revision) {
-                throw new ConflictHttpException(__('storefront::app.design.conflict'));
+        return $this->homeState($tenantId, $this->repository->findForTenant($tenantId));
+    }
+
+    public function saveHomeDraft(int $tenantId, int $revision, array $homeConfig): array
+    {
+        return $this->mutate($tenantId, $revision, StorefrontPublicationScope::HOME, 'draft_saved',
+            fn (StorefrontDesign $row) => ['draft' => ['home_config' => $homeConfig] + $row->draft]);
+    }
+
+    public function previewHomeDraft(int $tenantId, int $revision): array
+    {
+        $row = $this->repository->findForTenant($tenantId);
+        $this->assertRevision($revision, $row?->revision ?? 0);
+
+        return $this->validatedHomeDraft($tenantId, $row);
+    }
+
+    public function publishHome(int $tenantId, int $revision): array
+    {
+        return $this->mutate($tenantId, $revision, StorefrontPublicationScope::HOME, 'published', function (StorefrontDesign $row) use ($tenantId): array {
+            $homeConfig = $this->validatedHomeDraft($tenantId, $row);
+
+            return [
+                'draft' => ['home_config' => $homeConfig] + $row->draft,
+                'published' => ['home_config' => $homeConfig] + $row->published,
+            ];
+        });
+    }
+
+    public function revisions(int $tenantId, StorefrontPublicationScope $scope): array
+    {
+        return $this->publications->listForScope($tenantId, $scope)->map(static fn (StorefrontDesignPublication $item) => [
+            'id' => $item->id,
+            'revision' => $item->revision,
+            'scope' => $item->scope->label(),
+            'actor_id' => $item->actor_id,
+            'published_at' => $item->published_at->toIso8601String(),
+        ])->all();
+    }
+
+    public function restoreRevision(int $tenantId, int $revision, int $publicationId, StorefrontPublicationScope $scope): array
+    {
+        $publication = $this->publications->findForScope($tenantId, $publicationId, $scope);
+        $snapshot = $publication->snapshot['design'] ?? [];
+        if ($scope === StorefrontPublicationScope::DESIGN && ! array_key_exists('footer', $snapshot)) {
+            $snapshot['footer'] = ($publication->snapshot['legacy'] ?? []) + $this->legacyPresentation($tenantId);
+            $snapshot['footer'] = Arr::only($snapshot['footer'], ['social_links', 'footer_copyright_text']);
+        }
+
+        return $this->mutate($tenantId, $revision, $scope, 'draft_restored', function (StorefrontDesign $row) use ($snapshot, $scope): array {
+            if ($scope === StorefrontPublicationScope::HOME) {
+                return ['draft' => ['home_config' => $snapshot['home_config'] ?? ['sections' => []]] + $row->draft];
             }
 
-            $row->update(['revision' => $revision + 1] + $change($row));
+            return ['draft' => Arr::except($snapshot, ['home_config']) + Arr::only($row->draft, ['home_config'])];
+        }, ['restored_revision' => $publication->revision]);
+    }
 
-            return $this->state($tenantId, $row);
+    private function mutate(int $tenantId, int $revision, StorefrontPublicationScope $scope, string $action, callable $change, array $auditProperties = []): array
+    {
+        return DB::transaction(function () use ($tenantId, $revision, $scope, $action, $change, $auditProperties): array {
+            $row = $this->repository->lockForTenant($tenantId);
+            $this->assertRevision($revision, $row->revision);
+            $values = $change($row);
+            $actor = Auth::guard('tenant-api')->user();
+            if (array_key_exists('draft', $values) && ($row->draft['footer'] ?? null) !== ($values['draft']['footer'] ?? null)) {
+                $this->settingRevisions->lock('storefront', $tenantId, null)->increment('revision');
+            }
+            if (array_key_exists('published', $values) && ! $this->publications->baselineExists($tenantId)) {
+                $this->publications->record($row, StorefrontPublicationScope::BASELINE, $this->legacyPresentation($tenantId));
+            }
+            $row->update(['revision' => $revision + 1] + $values);
+            if (array_key_exists('published', $values)) {
+                $this->publications->record($row, $scope, $this->legacyPresentation($tenantId), $actor?->id);
+            }
+            $this->audit->recordTransactional($tenantId, 'storefront.'.$scope->label().'.'.$action,
+                $row, ['revision' => $row->revision] + $auditProperties, $actor);
+
+            return $scope === StorefrontPublicationScope::HOME ? $this->homeState($tenantId, $row) : $this->state($tenantId, $row);
         }, 3);
+    }
+
+    private function assertRevision(int $expected, int $actual): void
+    {
+        if ($expected !== $actual) {
+            throw new ConflictHttpException(__('storefront::app.design.conflict'));
+        }
+    }
+
+    private function homeState(int $tenantId, ?StorefrontDesign $row): array
+    {
+        return [
+            'home_config' => $this->homeDraft($tenantId, $row),
+            'published_home_config' => $row?->published['home_config'] ?? null,
+            'revision' => $row?->revision ?? 0,
+            ...$this->previewContext($tenantId),
+        ];
+    }
+
+    private function homeDraft(int $tenantId, ?StorefrontDesign $row): array
+    {
+        $draft = $row?->draft['home_config'] ?? $this->settings->findByTenantId($tenantId)?->home_config;
+
+        return ['sections' => $draft['sections'] ?? []];
+    }
+
+    private function validatedHomeDraft(int $tenantId, ?StorefrontDesign $row): array
+    {
+        $draft = $this->homeDraft($tenantId, $row);
+
+        return Validator::make(['home_config' => $draft], HomeConfigRules::forTenant($tenantId, required: true))
+            ->validate()['home_config'];
+    }
+
+    private function legacyPresentation(int $tenantId): array
+    {
+        $legacy = $this->settings->findByTenantId($tenantId);
+
+        return [
+            'logo' => $legacy?->logo,
+            'favicon' => $legacy?->favicon,
+            'announcement_bar_text' => $legacy?->announcement_bar_text,
+            'footer_copyright_text' => $legacy?->footer_copyright_text,
+            'social_links' => $legacy?->social_links,
+            'home_config' => $legacy?->home_config,
+        ];
     }
 
     private function state(int $tenantId, ?StorefrontDesign $row): array
     {
         return [
-            'draft' => (object) ($row?->draft ?? []),
-            'published' => (object) ($row?->published ?? []),
+            'draft' => (object) (Arr::except($row?->draft ?? [], ['home_config']) + [
+                'footer' => $row?->published['footer'] ?? Arr::only($this->legacyPresentation($tenantId), ['social_links', 'footer_copyright_text']),
+            ]),
+            'published' => (object) Arr::except($row?->published ?? [], ['home_config']),
             'revision' => $row?->revision ?? 0,
             ...$this->previewContext($tenantId),
             'has_banner_changes' => $this->banners->hasPendingPublication($tenantId),
@@ -105,6 +241,7 @@ final readonly class StorefrontDesignService implements StorefrontDesignServiceI
     {
         $origins = config('storefront.preview_origins', []);
         $origin = is_array($origins) ? ($origins[$tenantId] ?? null) : null;
+        $origin ??= $this->domains->canonicalUrl($tenantId);
 
         $tenant ??= $this->tenantContext->tenant();
         // The existing flagship deployment has a dedicated storefront host.

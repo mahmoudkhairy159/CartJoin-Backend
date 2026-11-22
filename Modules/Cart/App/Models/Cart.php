@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Modules\Cart\App\Models;
 
 use App\Models\Concerns\BelongsToCurrentTenant;
+use App\Scopes\ActiveScope;
 use EloquentFilter\Filterable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -83,7 +84,7 @@ class Cart extends Model
 
     public function currency(): BelongsTo
     {
-        return $this->belongsTo(Currency::class);
+        return $this->belongsTo(Currency::class)->withoutGlobalScope(ActiveScope::class);
     }
 
     // ----- Scopes -----

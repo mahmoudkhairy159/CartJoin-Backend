@@ -15,8 +15,19 @@ final readonly class CatalogCurrency
 
     public static function resolve(int $currencyId): self
     {
-        $base = app(CurrencyServiceInterface::class)->findDefault((string) config('cart.default_currency', 'USD'));
         $target = $currencyId > 0 ? Currency::query()->where('is_active', 1)->find($currencyId) : null;
+
+        return self::fromCatalog($target);
+    }
+
+    public static function payable(Currency $currency): self
+    {
+        return self::fromCatalog($currency);
+    }
+
+    private static function fromCatalog(?Currency $target): self
+    {
+        $base = app(CurrencyServiceInterface::class)->findDefault((string) config('cart.default_currency', 'USD'));
 
         return self::fromRates($base, $target)
             ?? new self((string) ($base?->code ?? config('cart.default_currency', 'USD')), '1', '1');
@@ -24,7 +35,7 @@ final readonly class CatalogCurrency
 
     public static function between(string $payableCurrency, int $displayCurrencyId): ?self
     {
-        $base = Currency::query()->where('code', $payableCurrency)->first();
+        $base = Currency::withoutActiveScope()->where('code', $payableCurrency)->first();
         $target = Currency::query()->where('is_active', 1)->find($displayCurrencyId);
 
         return self::fromRates($base, $target);

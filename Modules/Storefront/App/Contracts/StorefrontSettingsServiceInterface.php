@@ -10,10 +10,8 @@ use Modules\Storefront\App\Models\StorefrontSettings;
  * Storefront-wide configuration for one tenant (REQ-073-001 / 002).
  *
  * Every method takes an explicit `$tenantId` that its caller resolved from
- * context (guard claim or validated X-Tenant-ID header). This service never
- * reads the request body or the auth container itself, so the tenant-isolation
- * invariant is checkable at one layer (the controller) instead of two
- * (Constitution Principle I).
+ * context (guard claim or validated X-Tenant-ID header). The service uses this
+ * identity for storage and uses the authenticated actor only for audit attribution.
  */
 interface StorefrontSettingsServiceInterface
 {
@@ -22,6 +20,8 @@ interface StorefrontSettingsServiceInterface
      */
     public function get(int $tenantId): StorefrontSettings;
 
+    public function editorSettings(int $tenantId): StorefrontSettings;
+
     public function guestCheckoutPreference(int $tenantId): ?bool;
 
     /**
@@ -29,5 +29,5 @@ interface StorefrontSettingsServiceInterface
      *
      * @param  array<string, mixed>  $data
      */
-    public function update(array $data, int $tenantId): StorefrontSettings;
+    public function update(array $data, int $tenantId, ?int $expectedRevision = null): StorefrontSettings;
 }

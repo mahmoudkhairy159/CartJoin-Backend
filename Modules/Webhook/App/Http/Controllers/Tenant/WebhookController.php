@@ -50,7 +50,7 @@ final class WebhookController extends Controller
         return $this->successResponse([
             'webhook' => new TenantWebhookResource($created['webhook']),
             'secret' => $created['secret'],
-        ], __('webhook::app.created'), 201);
+        ], __('webhook::app.created'), 201)->header('Cache-Control', 'private, no-store');
     }
 
     public function show(int $webhook): JsonResponse
@@ -84,6 +84,7 @@ final class WebhookController extends Controller
 
         return $rotated
             ? $this->successResponse(['webhook' => new TenantWebhookResource($rotated['webhook']), 'secret' => $rotated['secret']], __('webhook::app.secret-rotated'))
+                ->header('Cache-Control', 'private, no-store')
             : $this->errorResponse([], __('webhook::app.not-found'), 404);
     }
 

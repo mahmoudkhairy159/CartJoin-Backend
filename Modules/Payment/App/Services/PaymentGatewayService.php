@@ -4,15 +4,20 @@ declare(strict_types=1);
 
 namespace Modules\Payment\App\Services;
 
+use Illuminate\Contracts\Encryption\DecryptException;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
 use Modules\BaseModule\App\Services\BaseService;
+use Modules\Order\App\Enums\PaymentStatusCode;
 use Modules\Payment\App\Contracts\PaymentGatewayServiceInterface;
 use Modules\Payment\App\Enums\PaymentGatewayProvider;
+use Modules\Payment\App\Enums\PaymentIntentStatusCode;
 use Modules\Payment\App\Gateways\PaymobGateway;
 use Modules\Payment\App\Models\Payment;
 use Modules\Payment\App\Models\PaymentGateway;
+use Modules\Payment\App\Models\PaymentIntent;
 use Modules\Payment\App\Repositories\PaymentGatewayRepository;
 
 /**
@@ -63,18 +68,50 @@ class PaymentGatewayService extends BaseService implements PaymentGatewayService
 
     public function updateForTenant(array $data, int $id, int $tenantId): PaymentGateway
     {
-        // Ownership first: a cross-tenant id must 404 before any write.
-        $gateway = $this->repository->findById($id, $tenantId);
-
         unset($data['tenant_id']);
 
-        $this->guardActiveProviderConfig(
-            $gateway->provider,
-            (bool) ($data['is_active'] ?? $gateway->is_active),
-            array_key_exists('config', $data) ? $data['config'] : $gateway->decryptConfig(),
-        );
+        return DB::transaction(function () use ($data, $id, $tenantId): PaymentGateway {
+            // Payment initiation locks the tenant before publishing its local
+            // attempt. Credential replacement must observe that same ordering.
+            DB::table('tenants')->where('id', $tenantId)->lockForUpdate()->firstOrFail();
+            $gateway = $this->repository->findById($id, $tenantId, lock: true);
+            $active = (bool) ($data['is_active'] ?? $gateway->is_active);
 
-        return $this->repository->update($data, $id);
+            if ($gateway->provider === PaymentGatewayProvider::PAYMOB) {
+                if (array_key_exists('config', $data)) {
+                    $this->guardCredentialReplacement($tenantId);
+                    $this->guardActiveProviderConfig($gateway->provider, $active, $data['config']);
+                } elseif ($active) {
+                    try {
+                        $this->guardActiveProviderConfig($gateway->provider, $active, $gateway->decryptConfig());
+                    } catch (DecryptException) {
+                        throw ValidationException::withMessages(['config' => __('payment::app.replace-unreadable-gateway-config')]);
+                    }
+                }
+            }
+
+            return $this->repository->updateLockedGateway($gateway, $data);
+        }, attempts: 3);
+    }
+
+    private function guardCredentialReplacement(int $tenantId): void
+    {
+        $hasOpenAttempt = PaymentIntent::query()
+            ->where('tenant_id', $tenantId)
+            ->where('provider', PaymentGatewayProvider::PAYMOB->value)
+            ->whereIn('status', [
+                PaymentIntentStatusCode::PENDING->value,
+                PaymentIntentStatusCode::REQUIRES_ACTION->value,
+                PaymentIntentStatusCode::PROCESSING->value,
+            ])->exists();
+
+        if ($hasOpenAttempt || Payment::query()
+            ->where('tenant_id', $tenantId)
+            ->where('provider', PaymentGatewayProvider::PAYMOB->value)
+            ->whereIn('status', [PaymentStatusCode::PENDING->value, PaymentStatusCode::AWAITING_CONFIRMATION->value, PaymentStatusCode::PENDING_APPROVAL->value])
+            ->exists()) {
+            throw ValidationException::withMessages(['config' => __('payment::app.gateway-credentials-in-use')]);
+        }
     }
 
     /**

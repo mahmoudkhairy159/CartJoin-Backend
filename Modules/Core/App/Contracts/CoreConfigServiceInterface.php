@@ -13,12 +13,14 @@ interface CoreConfigServiceInterface
      */
     public function getConfigs(): array;
 
+    public function getValue(string $key): string|bool|float|int|null;
+
     /**
      * Admin surface: persist a set of config updates.
      *
      * @param  array<string, mixed>  $requestConfigs
      */
-    public function updateConfigs(array $requestConfigs): bool;
+    public function updateConfigs(array $requestConfigs, ?int $expectedRevision = null): bool;
 
     /**
      * Tenant surface: general/contacts/mobile sections for storefront tenants.

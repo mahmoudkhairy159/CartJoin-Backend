@@ -15,6 +15,8 @@ use Modules\Inventory\App\Models\InventoryLocation;
 use Modules\Product\App\Enums\ProductStatus;
 use Modules\Product\App\Models\Product;
 use Modules\Product\App\Models\ProductVariant;
+use Modules\Settings\App\Models\FeatureRelease;
+use Modules\Settings\App\Support\FlashSaleRelease;
 use Modules\Tenant\App\Models\Tenant;
 use Tests\TestCase;
 
@@ -113,6 +115,23 @@ class FlashSaleStorefrontTest extends TestCase
         $this->assertFalse($ids->contains(
             FlashSale::where('tenant_id', $this->tenantB->id)->first()->id
         ));
+    }
+
+    public function test_release_off_hides_listing_and_detail_while_a_named_pilot_can_see_them(): void
+    {
+        $sale = $this->createActiveFlashSale((int) $this->tenantA->id);
+        $other = $this->createActiveFlashSale((int) $this->tenantB->id);
+        $release = FeatureRelease::query()->where('key', FlashSaleRelease::KEY)->sole();
+        $release->update(['enabled' => true, 'percentage' => 0, 'tenant_ids' => [(int) $this->tenantA->id]]);
+
+        $this->getJson('/api/user/v1/flash-sales/active', ['X-Tenant-ID' => $this->tenantA->id])
+            ->assertOk()->assertJsonPath('data.data.0.id', $sale->id);
+        $this->getJson('/api/user/v1/flash-sales/'.$other->id, ['X-Tenant-ID' => $this->tenantB->id])->assertNotFound();
+
+        $release->update(['enabled' => false]);
+        $this->getJson('/api/user/v1/flash-sales/active', ['X-Tenant-ID' => $this->tenantA->id])
+            ->assertOk()->assertJsonPath('data.data', []);
+        $this->getJson('/api/user/v1/flash-sales/'.$sale->id, ['X-Tenant-ID' => $this->tenantA->id])->assertNotFound();
     }
 
     public function test_published_window_resolves_before_scheduler_and_hides_exactly_at_end(): void

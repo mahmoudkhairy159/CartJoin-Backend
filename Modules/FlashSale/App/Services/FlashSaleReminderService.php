@@ -11,6 +11,7 @@ use Modules\FlashSale\App\Contracts\FlashSaleStorefrontInterface;
 use Modules\FlashSale\App\Models\FlashSale;
 use Modules\FlashSale\App\Repositories\FlashSaleMarketplaceRepository;
 use Modules\Notification\App\Contracts\NotificationServiceInterface;
+use Modules\Settings\App\Contracts\FeatureReleaseServiceInterface;
 use Modules\TenantAdmin\App\Models\TenantAdmin;
 use Modules\User\App\Models\User;
 
@@ -37,6 +38,7 @@ final class FlashSaleReminderService implements FlashSaleReminderInterface
         if ($subscribe === true) {
             DB::transaction(function () use ($sale, $tenantId, $keys, $reminders): void {
                 $this->repository->lockTenant($tenantId);
+                abort_unless(app(FeatureReleaseServiceInterface::class)->allows($tenantId), 404);
                 $current = $this->repository->campaigns($tenantId)->findOrFail($sale->id);
                 abort_unless($current->phase() === 'scheduled', 422, __('flashsale::marketplace.reminder_closed'));
                 $reminders->insertOrIgnore($keys + ['created_at' => now(), 'updated_at' => now()]);

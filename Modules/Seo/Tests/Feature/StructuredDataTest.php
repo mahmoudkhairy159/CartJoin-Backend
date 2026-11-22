@@ -5,12 +5,14 @@ declare(strict_types=1);
 namespace Modules\Seo\Tests\Feature;
 
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Modules\Currency\App\Models\Currency;
 use Modules\Product\App\Enums\ProductStatus;
 use Modules\Product\App\Models\Product;
 use Modules\Seo\App\Contracts\SeoServiceInterface;
 use Modules\Seo\App\Contracts\SeoStructuredDataServiceInterface;
 use Modules\Seo\App\Enums\SeoEntityType;
 use Modules\Tenant\App\Models\Tenant;
+use Modules\Tenant\App\Models\TenantSetting;
 use Tests\TestCase;
 
 /**
@@ -68,7 +70,11 @@ final class StructuredDataTest extends TestCase
 
     public function test_product_json_ld_price_is_the_minimum_active_variant_price(): void
     {
+        config(['cart.default_currency' => 'USD']);
+        Currency::factory()->usd()->create();
+        $payable = Currency::factory()->create(['code' => 'EGP']);
         $tenant = Tenant::factory()->create();
+        TenantSetting::query()->where('tenant_id', $tenant->id)->update(['currency_id' => $payable->id]);
         $product = $this->createProduct((int) $tenant->id, 'Priced Product');
 
         // Three variants: the cheapest active one (19.99) should win.
@@ -81,6 +87,7 @@ final class StructuredDataTest extends TestCase
         $this->assertSame('Product', $ld['@type']);
         $this->assertArrayHasKey('offers', $ld);
         $this->assertSame('19.99', $ld['offers']['price'], 'offers.price must be the min active variant price.');
+        $this->assertSame('USD', $ld['offers']['priceCurrency']);
     }
 
     public function test_product_json_ld_omits_offers_when_no_salable_variant(): void

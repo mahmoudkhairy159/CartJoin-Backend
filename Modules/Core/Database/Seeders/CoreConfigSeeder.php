@@ -21,25 +21,20 @@ class CoreConfigSeeder extends Seeder
         $defaultValues = $this->getDefaultValues();
 
         foreach ($configs as $key => $config) {
-            $value = $defaultValues[$key] ?? $config['value'];
+            $metadata = [
+                'type' => $config['type'],
+                'display_name' => $config['display_name'],
+                'section' => $config['section'],
+            ];
+            $row = CoreConfig::firstOrCreate(['key' => $key], $metadata + [
+                'value' => (string) ($defaultValues[$key] ?? $config['value']),
+            ]);
 
-            CoreConfig::updateOrCreate(
-                ['key' => $key],
-                [
-                    'key' => $key,
-                    'type' => $config['type'],
-                    'value' => (string) $value,
-                    'display_name' => $config['display_name'],
-                    'section' => $config['section'],
-                ]
-            );
+            $row->fill($metadata);
+            if ($row->isDirty()) {
+                $row->save();
+            }
         }
-
-        // Prune rows whose key is no longer registered in the config registry.
-        // Keeps the table in lockstep with config/core_config.php after keys
-        // are removed (e.g. the retired credentials/test-mode keys).
-        $registeredKeys = array_keys($configs);
-        CoreConfig::whereNotIn('key', $registeredKeys)->delete();
 
         $this->seedStatistics('CoreConfigSeeder', [
             'Config keys processed' => count($configs),

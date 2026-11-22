@@ -30,10 +30,15 @@ class PlatformSettingResource extends JsonResource
             'type' => $setting['type'] ?? null,
             'section' => $setting['section'] ?? null,
             'display_name' => $setting['display_name'] ?? null,
+            'source' => $setting['source'] ?? 'default',
             'is_encrypted' => (bool) ($setting['is_encrypted'] ?? false),
             'value' => ($setting['is_encrypted'] ?? false) && ($setting['value'] ?? null) !== null
                 ? PlatformSettingService::MASKED
                 : ($setting['value'] ?? null),
+            ...(($setting['is_encrypted'] ?? false) ? [
+                'is_configured' => (bool) ($setting['is_configured'] ?? false),
+                'secret_status' => $setting['secret_status'] ?? 'not_configured',
+            ] : []),
         ];
     }
 }

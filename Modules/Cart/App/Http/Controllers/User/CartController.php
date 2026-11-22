@@ -26,6 +26,7 @@ use Modules\Cart\App\Models\Cart;
 use Modules\Cart\App\Models\CartItem;
 use Modules\Cart\App\resources\User\Cart\CartItemResource;
 use Modules\Cart\App\resources\User\Cart\CartResource;
+use Modules\Storefront\App\Exceptions\StorefrontMaintenanceException;
 use Modules\Subscription\App\Exceptions\NewPurchasesUnavailableException;
 
 class CartController extends Controller
@@ -98,7 +99,7 @@ class CartController extends Controller
         abort_if($this->resolveTenantId($request) === null, 404);
         try {
             $cart = $this->cartService->repeatOrder($this->resolveCart($request), $orderId);
-        } catch (NewPurchasesUnavailableException $e) {
+        } catch (NewPurchasesUnavailableException|StorefrontMaintenanceException $e) {
             return $this->newPurchasesUnavailable($e);
         }
 
@@ -160,7 +161,7 @@ class CartController extends Controller
             return $this->successResponse($payload, $message, $statusCode);
         } catch (CartItemNotFoundException $e) {
             return $this->errorResponse([], __('cart::app.cart-item.not-found'), 404);
-        } catch (NewPurchasesUnavailableException $e) {
+        } catch (NewPurchasesUnavailableException|StorefrontMaintenanceException $e) {
             return $this->newPurchasesUnavailable($e);
         } catch (Exception $e) {
             return $this->errorResponse([$e->getMessage()], __('basemodule::app.something-went-wrong'), 422);
@@ -207,15 +208,19 @@ class CartController extends Controller
             return $this->successResponse($payload, $message);
         } catch (CartItemNotFoundException $e) {
             return $this->errorResponse([], __('cart::app.cart-item.not-found'), 404);
-        } catch (NewPurchasesUnavailableException $e) {
+        } catch (NewPurchasesUnavailableException|StorefrontMaintenanceException $e) {
             return $this->newPurchasesUnavailable($e);
         } catch (Exception $e) {
             return $this->errorResponse([$e->getMessage()], __('basemodule::app.something-went-wrong'), 422);
         }
     }
 
-    private function newPurchasesUnavailable(NewPurchasesUnavailableException $error): JsonResponse
+    private function newPurchasesUnavailable(NewPurchasesUnavailableException|StorefrontMaintenanceException $error): JsonResponse
     {
+        if ($error instanceof StorefrontMaintenanceException) {
+            return $error->render();
+        }
+
         return $this->errorResponse(['code' => NewPurchasesUnavailableException::REASON], $error->getMessage(), 422);
     }
 

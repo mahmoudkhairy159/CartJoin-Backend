@@ -23,6 +23,7 @@ use Modules\FlashSale\App\Repositories\FlashSaleRepository;
 use Modules\Product\App\Models\Product;
 use Modules\Product\App\Models\ProductVariant;
 use Modules\Settings\App\Contracts\FeaturePolicyServiceInterface;
+use Modules\Settings\App\Contracts\FeatureReleaseServiceInterface;
 
 class FlashSaleProductService implements FlashSaleProductServiceInterface
 {
@@ -192,12 +193,26 @@ class FlashSaleProductService implements FlashSaleProductServiceInterface
         if ($row->exists && $row->is_active && ($row->isDirty('is_active') || $row->isDirty('archived_at') || $row->isDirty(['sale_price', 'stock_limit', 'per_buyer_limit']))) {
             app(FeaturePolicyServiceInterface::class)->assertAvailable((int) $sale->tenant_id, 'tenant.flash-sales.create');
         }
+        if ($sale->published_at !== null && $row->is_active && $row->archived_at === null
+            && (! $row->exists || $row->isDirty(['is_active', 'archived_at'])
+                || ($row->isDirty('sale_price') && bccomp((string) $row->sale_price, (string) $row->getOriginal('sale_price'), 2) < 0)
+                || $this->raisesLimit($row, 'stock_limit') || $this->raisesLimit($row, 'per_buyer_limit'))) {
+            app(FeatureReleaseServiceInterface::class)->assertAvailable((int) $sale->tenant_id);
+        }
 
         if (! $preview) {
             $row->save();
         }
 
         return $row->setAttribute('held_count', $reserved);
+    }
+
+    private function raisesLimit(FlashSaleProduct $row, string $key): bool
+    {
+        $previous = $row->getOriginal($key);
+        $next = $row->getAttribute($key);
+
+        return $row->isDirty($key) && $previous !== null && ($next === null || (int) $next > (int) $previous);
     }
 
     private function proposal(FlashSale $sale, int $variantId, int $vendorId): Builder

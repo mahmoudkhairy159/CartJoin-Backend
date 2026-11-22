@@ -91,6 +91,39 @@ final class SeoControllerTest extends TestCase
         $this->putJson('/api/tenant/v1/seo/settings', [])->assertUnauthorized();
     }
 
+    public function test_seo_settings_clear_nullable_values_and_preserve_omitted_preferences(): void
+    {
+        $tenant = TenantFactory::new()->create();
+        $role = TenantRole::create([
+            'tenant_id' => $tenant->id,
+            'permission_type' => TenantRole::PERMISSION_TYPE_CUSTOM,
+            'permissions' => ['seo.settings.manage'],
+        ]);
+        $editor = TenantAdminFactory::new()->forTenant($tenant->id)->create(['role_id' => $role->id]);
+        $url = '/api/tenant/v1/seo/settings';
+        $this->actingAs($editor, 'tenant-api')->putJson($url, [
+            'seo_robots_custom' => "User-agent: *\nDisallow: /private",
+            'seo_noindex_out_of_stock' => true,
+            'seo_sitemap_change_frequency' => 'daily',
+        ])->assertOk();
+
+        $this->putJson($url, ['seo_robots_custom' => null])
+            ->assertOk()
+            ->assertJsonPath('data.seo_robots_custom', null)
+            ->assertJsonPath('data.seo_noindex_out_of_stock', true)
+            ->assertJsonPath('data.seo_sitemap_change_frequency', 'daily')
+            ->assertJsonPath('data.inactive_fields', [
+                'seo_google_analytics_id',
+                'seo_google_tag_manager_id',
+                'seo_facebook_pixel_id',
+                'seo_noindex_out_of_stock',
+                'seo_sitemap_change_frequency',
+            ]);
+        $this->putJson($url, ['seo_sitemap_change_frequency' => null])
+            ->assertOk()->assertJsonPath('data.seo_sitemap_change_frequency', 'weekly');
+        $this->assertDatabaseHas('audit_logs', ['tenant_id' => $tenant->id, 'event' => 'seo.settings_changed']);
+    }
+
     public function test_public_sitemap_does_not_require_authentication(): void
     {
         // Public routes must NOT return 401 — they resolve tenant from host/header

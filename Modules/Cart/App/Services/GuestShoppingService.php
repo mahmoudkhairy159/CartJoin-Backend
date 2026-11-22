@@ -24,6 +24,7 @@ use Modules\Storefront\App\Contracts\ShoppingFunnelRecorderInterface;
 use Modules\Storefront\App\Contracts\ShoppingMeasurementRequestContextInterface;
 use Modules\Storefront\App\Contracts\StorefrontSettingsServiceInterface;
 use Modules\Storefront\App\DTOs\ShoppingJourneyContext;
+use Modules\Storefront\App\Services\StorefrontMaintenance;
 use Modules\Storefront\App\Support\ShoppingMeasurementTransaction;
 use Modules\User\App\Repositories\TenantCustomerRepository;
 use Modules\User\App\Repositories\UserRepository;
@@ -36,11 +37,15 @@ class GuestShoppingService implements GuestShoppingServiceInterface
         private readonly StorefrontSettingsServiceInterface $settings,
         private readonly OtpServiceInterface $otp,
         private readonly CartServiceInterface $carts,
+        private readonly StorefrontMaintenance $maintenance,
     ) {}
 
     public function start(int $tenantId): array
     {
         return DB::transaction(function () use ($tenantId): array {
+            DB::table('tenants')->where('id', $tenantId)->lockForUpdate()->firstOrFail();
+            $this->maintenance->assertAvailable($tenantId);
+
             // An unregistered buyer preserves the existing finance/stock ownership invariant.
             // It has no password, login identity, JWT, wallet, or account privileges.
             $buyer = $this->users->create([
@@ -114,7 +119,7 @@ class GuestShoppingService implements GuestShoppingServiceInterface
 
     public function requestTrackingCode(int $tenantId, string $orderNumber, string $phone): void
     {
-        abort_unless(CoreConfigValue::bool('auth_user_sms_otp_enabled', (bool) config('user_auth.user.sms_otp_enabled', true)), 503);
+        abort_unless(CoreConfigValue::bool('auth_user_sms_otp_enabled'), 503);
         $order = $this->sessions->guestOrder($tenantId, $orderNumber);
         $target = PhoneNormalizer::normalizePhone($phone);
         if (! $order || ! $target || PhoneNormalizer::normalizePhone($order->addresses->first()?->phone) !== $target) {
@@ -146,7 +151,7 @@ class GuestShoppingService implements GuestShoppingServiceInterface
         $guestId = (int) $session->user_id;
         $purchase = $this->sessions->purchase($tenantId, $guestId, $invoiceId) ?? abort(404);
         $phone = $this->purchasePhone($purchase, $guestId);
-        if (! CoreConfigValue::bool('auth_user_sms_otp_enabled', (bool) config('user_auth.user.sms_otp_enabled', true))) {
+        if (! CoreConfigValue::bool('auth_user_sms_otp_enabled')) {
             abort(503, 'Phone verification is temporarily unavailable.');
         }
         $target = GuestPurchaseProof::otpTarget($tenantId, (int) $purchase->id, $phone);

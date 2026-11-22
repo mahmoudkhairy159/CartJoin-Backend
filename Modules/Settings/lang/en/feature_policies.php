@@ -8,6 +8,7 @@ return [
     'reasons' => [
         'not_included' => 'This feature is unavailable on the current package.',
         'service_restricted' => 'The subscription currently restricts this feature.',
+        'release_unavailable' => 'The storefront flash-sale release is unavailable for this store.',
         'marketplace_required' => 'This feature requires an active Marketplace workspace.',
         'master_disabled' => 'The store has turned off this feature for everyone.',
         'default_disabled' => 'The store has turned off this feature by default.',

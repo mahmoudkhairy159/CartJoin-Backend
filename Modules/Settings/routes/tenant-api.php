@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use Illuminate\Support\Facades\Route;
 use Modules\Settings\App\Http\Controllers\FeatureAccessController;
+use Modules\Settings\App\Http\Controllers\SettingsHistoryController;
 use Modules\Settings\App\Http\Controllers\Tenant\FeaturePolicyController;
 use Modules\Settings\App\Http\Controllers\Tenant\SettingController;
 
@@ -17,6 +18,10 @@ use Modules\Settings\App\Http\Controllers\Tenant\SettingController;
 */
 
 Route::prefix('v1')->name('tenant-api.')->group(function () {
+    Route::prefix('settings/history')->name('settings.history.')->middleware('auth:tenant-api')->group(function (): void {
+        Route::get('/', [SettingsHistoryController::class, 'index'])->middleware('tenantPermission:settings.show')->defaults('settings_group', 'tenant')->name('index');
+        Route::post('/{change}/restore', [SettingsHistoryController::class, 'restore'])->whereNumber('change')->middleware('tenantPermission:settings.manage')->defaults('settings_group', 'tenant')->name('restore');
+    });
 
     Route::get('feature-access', [FeatureAccessController::class, 'tenant'])
         ->middleware('auth:tenant-api')->name('feature-access.show');

@@ -7,6 +7,9 @@ return [
     'payment-terms-frozen' => 'Payment terms cannot be replaced after dispatch. Contact the store to reconcile the existing collection.',
     'apple-pay-unavailable' => 'Apple Pay is unavailable for this store.',
     'missing-gateway-config' => 'Required gateway configuration keys are missing: :keys.',
+    'replace-unreadable-gateway-config' => 'Replace the unreadable gateway credentials before enabling this payment method.',
+    'gateway-credentials-in-use' => 'Wait for the outstanding payment attempts to finish before replacing these credentials.',
+    'gateway-configuration-changed' => 'This payment method changed. Refresh the available methods and try again.',
     'integration-id-invalid' => 'Enter a positive Paymob integration ID.',
     'test' => [
         'unavailable' => 'Payment simulation is unavailable for this payment.',

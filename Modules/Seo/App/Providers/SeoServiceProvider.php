@@ -7,10 +7,12 @@ namespace Modules\Seo\App\Providers;
 use App\Jobs\Tenancy\FanOutTenantsJob;
 use Illuminate\Console\Scheduling\Schedule;
 use Modules\Seo\App\Contracts\SeoServiceInterface;
+use Modules\Seo\App\Contracts\SeoSettingsServiceInterface;
 use Modules\Seo\App\Contracts\SeoStructuredDataServiceInterface;
 use Modules\Seo\App\Contracts\SitemapGeneratorServiceInterface;
 use Modules\Seo\App\Jobs\GenerateSitemapJob;
 use Modules\Seo\App\Services\SeoService;
+use Modules\Seo\App\Services\SeoSettingsService;
 use Modules\Seo\App\Services\SeoStructuredDataService;
 use Modules\Seo\App\Services\SitemapGeneratorService;
 use Nwidart\Modules\Support\ModuleServiceProvider;
@@ -57,12 +59,13 @@ class SeoServiceProvider extends ModuleServiceProvider
     }
 
     /**
-     * Bind the three service interfaces. Repositories are concrete-only
+     * Bind the service interfaces. Repositories are concrete-only
      * (project convention) — the container resolves them unaided.
      */
     protected function registerServices(): void
     {
         $this->app->bind(SeoServiceInterface::class, SeoService::class);
+        $this->app->bind(SeoSettingsServiceInterface::class, SeoSettingsService::class);
         $this->app->bind(SitemapGeneratorServiceInterface::class, SitemapGeneratorService::class);
         $this->app->bind(SeoStructuredDataServiceInterface::class, SeoStructuredDataService::class);
     }

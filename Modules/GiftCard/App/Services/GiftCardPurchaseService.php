@@ -42,6 +42,7 @@ use Modules\Payment\App\Models\PaymentIntent;
 use Modules\Refund\App\Enums\RefundStatus;
 use Modules\Refund\App\Exceptions\InvalidRefundTransitionException;
 use Modules\Refund\App\Models\Refund;
+use Modules\Storefront\App\Services\StorefrontMaintenance;
 use Modules\Subscription\App\Contracts\EntitlementServiceInterface;
 use Modules\User\App\Contracts\UserAddressServiceInterface;
 use Modules\User\App\Models\User;
@@ -60,6 +61,7 @@ final class GiftCardPurchaseService implements GiftCardPurchaseInterface
         private readonly InvoiceServiceInterface $invoices,
         private readonly UserAddressServiceInterface $addresses,
         private readonly AuditLogServiceInterface $audit,
+        private readonly StorefrontMaintenance $maintenance,
     ) {}
 
     public function offers(int $tenantId, bool $manage = false): array
@@ -163,6 +165,8 @@ final class GiftCardPurchaseService implements GiftCardPurchaseInterface
 
                 return $existing;
             }
+            $this->maintenance->assertAvailable($tenantId);
+
             if ($this->purchases($tenantId, $userId)->where('status', Status::PENDING_PAYMENT->value)->count() >= 5) {
                 throw ValidationException::withMessages(['purchase' => __('giftcard::purchase.pending_limit')]);
             }

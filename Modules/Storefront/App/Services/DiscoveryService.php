@@ -24,11 +24,18 @@ use Modules\Storefront\App\Repositories\DiscoveryRepository;
 use Modules\Storefront\App\Support\DiscoveryOrigin;
 use Modules\Subscription\App\Contracts\EntitlementServiceInterface;
 use Modules\Tenant\App\Contracts\CommercePolicyInterface;
+use Modules\Tenant\App\Contracts\TenantDomainServiceInterface;
 use Modules\Tenant\App\Models\Tenant;
 
 final class DiscoveryService implements DiscoveryServiceInterface
 {
-    public function __construct(private DiscoveryRepository $repo, private TenantContextInterface $context, private EntitlementServiceInterface $entitlements, private CommercePolicyInterface $commerce) {}
+    public function __construct(
+        private DiscoveryRepository $repo,
+        private TenantContextInterface $context,
+        private EntitlementServiceInterface $entitlements,
+        private CommercePolicyInterface $commerce,
+        private TenantDomainServiceInterface $domains,
+    ) {}
 
     public function browse(int $after = 0, int $perPage = 24, string $keyword = ''): array
     {
@@ -251,6 +258,12 @@ final class DiscoveryService implements DiscoveryServiceInterface
         $tenantIds = collect($rows->items())->pluck('tenant_id')->unique()->all();
         $names = $this->repo->storeNames($tenantIds);
         $origins = array_map($this->validatedPurchaseOrigin(...), $this->repo->approvedPurchaseOrigins($tenantIds));
+        foreach ($tenantIds as $tenantId) {
+            $canonical = $this->validatedPurchaseOrigin($this->domains->canonicalUrl((int) $tenantId));
+            if ($canonical !== null) {
+                $origins[$tenantId] = $canonical;
+            }
+        }
         $data = [];
         foreach ($rows as $row) {
             $tenantId = (int) $row->tenant_id;
@@ -280,9 +293,14 @@ final class DiscoveryService implements DiscoveryServiceInterface
         return rtrim($origin, '/');
     }
 
-    /** BE-3: the tenant's approved storefront origin for buyer return URLs. */
+    /** Buyer return URLs prefer the verified domain and retain moderated legacy storefronts. */
     public function storefrontOrigin(int $tenantId): ?string
     {
+        $canonical = $this->validatedPurchaseOrigin($this->domains->canonicalUrl($tenantId));
+        if ($canonical !== null) {
+            return $canonical;
+        }
+
         $origins = $this->repo->approvedPurchaseOrigins([$tenantId]);
 
         return $this->validatedPurchaseOrigin($origins[$tenantId] ?? null);

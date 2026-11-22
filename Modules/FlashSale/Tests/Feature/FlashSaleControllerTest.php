@@ -13,6 +13,8 @@ use Modules\FlashSale\App\Enums\FlashSaleStatus;
 use Modules\FlashSale\App\Models\FlashSale;
 use Modules\FlashSale\App\Models\FlashSaleTranslation;
 use Modules\Settings\App\Contracts\TenantSettingServiceInterface;
+use Modules\Settings\App\Models\FeatureRelease;
+use Modules\Settings\App\Support\FlashSaleRelease;
 use Modules\Tenant\App\Models\Tenant;
 use Modules\TenantAdmin\App\Models\TenantAdmin;
 use Modules\TenantAdmin\App\Models\TenantRole;
@@ -96,6 +98,18 @@ class FlashSaleControllerTest extends TestCase
         ]);
 
         return $sale;
+    }
+
+    public function test_release_blocks_new_publication_without_removing_the_draft(): void
+    {
+        $sale = $this->createFlashSale((int) $this->tenantA->id);
+        $sale->update(['starts_at' => now()->addHour(), 'ends_at' => now()->addHours(2)]);
+        FeatureRelease::query()->where('key', FlashSaleRelease::KEY)->sole()->update(['enabled' => false]);
+
+        $this->actingAs($this->tenantAdminA, 'tenant-api')
+            ->postJson('/api/tenant/v1/flash-sales/'.$sale->id.'/activate')
+            ->assertForbidden()->assertJsonPath('data.reason', 'release_unavailable');
+        $this->assertNull($sale->fresh()->published_at);
     }
 
     // ─── Admin CRUD ──────────────────────────────────────────────────────

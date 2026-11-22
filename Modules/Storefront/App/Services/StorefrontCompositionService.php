@@ -25,6 +25,7 @@ use Modules\Seo\App\Contracts\SeoServiceInterface;
 use Modules\Seo\App\Contracts\SeoStructuredDataServiceInterface;
 use Modules\Seo\App\Enums\SeoEntityType;
 use Modules\Storefront\App\Contracts\StorefrontCompositionServiceInterface;
+use Modules\Storefront\App\Contracts\StorefrontDesignServiceInterface;
 use Modules\Storefront\App\Contracts\StorefrontSettingsServiceInterface;
 use Modules\Storefront\App\Http\Resources\User\Storefront\AnnouncementBarResource;
 use Modules\Storefront\App\Models\StorefrontSettings;
@@ -51,6 +52,7 @@ class StorefrontCompositionService implements StorefrontCompositionServiceInterf
         protected SeoStructuredDataServiceInterface $seoStructuredDataService,
         protected FlashSaleStorefrontInterface $flashSales,
         protected ReferenceDataCache $referenceCache,
+        protected StorefrontDesignServiceInterface $designService,
     ) {}
 
     public function home(int $tenantId, string $locale, int $currencyId): array
@@ -61,7 +63,14 @@ class StorefrontCompositionService implements StorefrontCompositionServiceInterf
             'home-settings',
             fn () => $this->settingsService->get($tenantId),
         );
-        $bundle = CatalogCurrency::resolve($currencyId)->present($this->composeHome($tenantId, $settings));
+        $design = $this->designService->published($tenantId);
+        $publishedSections = $design->home_config['sections'] ?? null;
+        $usesCustomLayout = is_array($publishedSections) && array_is_list($publishedSections) && $publishedSections !== [];
+        $bundle = CatalogCurrency::resolve($currencyId)->present(
+            $this->composeHome($tenantId, $locale, $settings, $usesCustomLayout ? $publishedSections : null),
+        );
+        $bundle['uses_custom_layout'] = $usesCustomLayout;
+        $bundle['settings']['design'] = $design;
         $bundle['sponsored_products'] = app(\Modules\Vendor\App\Services\SellerPlacements::class)->visible($tenantId)
             ->map(fn (Product $product): array => ['id' => $product->id, 'name' => $product->name, 'slug' => $product->slug])->all();
 
@@ -74,16 +83,25 @@ class StorefrontCompositionService implements StorefrontCompositionServiceInterf
         ];
         $bundle['banners'] = $banners;
         $bundle['banner_schedule'] = $this->bannerSchedule($tenantId, $placements, $at);
-        foreach ($bundle['sections'] as $index => $section) {
-            if ($section['type'] === 'banner_placement') {
-                $placement = (string) ($section['placement'] ?? '');
-                $bundle['sections'][$index]['banners'] = $banners[$placement] ??= $this->banners($placement, $tenantId, $at);
-            }
-        }
-
-        $bundle['settings']['announcement_bar'] = AnnouncementBarResource::make($settings)->resolve();
+        $bundle['sections'] = $this->attachBannerSections($bundle['sections'], $tenantId, $at, $banners);
+        $bundle['settings']['announcement_bar'] = AnnouncementBarResource::make(
+            $settings, $design->announcement_text[$locale] ?? null,
+        )->resolve();
 
         return $bundle;
+    }
+
+    public function previewHomeLayout(int $tenantId, string $locale, array $homeConfig): array
+    {
+        $sections = $homeConfig['sections'] ?? [];
+        $bundle = CatalogCurrency::resolve(0)->present([
+            'sections' => $this->resolveHomeSections($sections, $tenantId, $locale),
+        ]);
+
+        return [
+            'uses_custom_layout' => $sections !== [],
+            'sections' => $this->attachBannerSections($bundle['sections'], $tenantId, now('UTC')),
+        ];
     }
 
     public function productDetail(string $slug, int $tenantId, string $locale, int $currencyId): array
@@ -175,26 +193,50 @@ class StorefrontCompositionService implements StorefrontCompositionServiceInterf
      *
      * @return array<string, mixed>
      */
-    protected function composeHome(int $tenantId, StorefrontSettings $settings): array
+    protected function composeHome(int $tenantId, string $locale, StorefrontSettings $settings, ?array $publishedSections = null): array
     {
-        $sections = $settings->home_config['sections'] ?? null;
+        $sections = $publishedSections ?? $settings->home_config['sections'] ?? null;
 
         if (! is_array($sections) || $sections === []) {
             $sections = $this->defaultHomeSections();
         }
 
+        return [
+            'sections' => $this->resolveHomeSections($sections, $tenantId, $locale),
+            'settings' => $this->publicSettingsSubset($settings),
+        ];
+    }
+
+    private function resolveHomeSections(array $sections, int $tenantId, string $locale): array
+    {
         $resolvedSections = [];
         foreach ($sections as $section) {
+            if (! is_array($section)) {
+                continue;
+            }
+            $label = $section['labels'][$locale] ?? null;
+            if (is_string($label) && trim($label) !== '') {
+                $section['label'] = $label;
+            }
             $resolved = $this->resolveSection($section, $tenantId);
             if ($resolved !== null) {
                 $resolvedSections[] = $resolved;
             }
         }
 
-        return [
-            'sections' => $resolvedSections,
-            'settings' => $this->publicSettingsSubset($settings),
-        ];
+        return $resolvedSections;
+    }
+
+    private function attachBannerSections(array $sections, int $tenantId, CarbonInterface $at, array $banners = []): array
+    {
+        foreach ($sections as $index => $section) {
+            if ($section['type'] === 'banner_placement') {
+                $placement = (string) ($section['placement'] ?? '');
+                $sections[$index]['banners'] = $banners[$placement] ??= $this->banners($placement, $tenantId, $at);
+            }
+        }
+
+        return $sections;
     }
 
     /**

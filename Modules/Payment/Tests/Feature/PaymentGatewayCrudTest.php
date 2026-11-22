@@ -7,9 +7,15 @@ namespace Modules\Payment\Tests\Feature;
 use Modules\Payment\App\Enums\PaymentGatewayProviderCode;
 use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
+use Modules\Currency\App\Models\Currency;
+use Modules\Payment\App\Contracts\PaymentGatewayServiceInterface;
 use Modules\Payment\App\Contracts\PaymentServiceInterface;
 use Modules\Payment\App\Enums\PaymentGatewayProvider;
+use Modules\Payment\App\Enums\PaymentIntentStatus;
 use Modules\Payment\App\Models\PaymentGateway;
+use Modules\Payment\App\Models\PaymentIntent;
 use Modules\Settings\App\Contracts\PlatformSettingServiceInterface;
 use Modules\Tenant\App\Models\Tenant;
 use Tests\TestCase;
@@ -72,6 +78,46 @@ class PaymentGatewayCrudTest extends TestCase
         $decrypted = $gateway->decryptConfig();
         $this->assertEquals('secret-key-123', $decrypted['api_key']);
         $this->assertEquals('secret-hmac-456', $decrypted['hmac_secret']);
+    }
+
+    public function test_unreadable_paymob_binding_leaves_other_methods_available(): void
+    {
+        config(['payment.test_adapter_enabled' => false]);
+        PaymentGateway::factory()->cod()->create(['tenant_id' => $this->tenantId, 'is_active' => 1]);
+        $paymob = PaymentGateway::factory()->paymob()->create(['tenant_id' => $this->tenantId, 'is_active' => 1]);
+        DB::table('payment_gateways')->where('id', $paymob->id)->update(['config' => 'unreadable-test-ciphertext']);
+
+        $payments = app(PaymentServiceInterface::class);
+        $this->assertSame([PaymentGatewayProvider::COD], $payments->getActiveMethods($this->tenantId)->pluck('provider')->all());
+        $this->assertSame([PaymentGatewayProvider::COD], $payments->getActiveMethods($this->tenantId, guest: true)->pluck('provider')->all());
+    }
+
+    public function test_open_paymob_attempt_prevents_replacement_until_it_finishes(): void
+    {
+        $paymob = PaymentGateway::factory()->paymob()->create(['tenant_id' => $this->tenantId, 'is_active' => 1]);
+        $intent = PaymentIntent::create([
+            'tenant_id' => $this->tenantId,
+            'provider' => PaymentGatewayProvider::PAYMOB->value,
+            'amount' => '12.00',
+            'currency_id' => Currency::factory()->create()->id,
+            'status' => PaymentIntentStatus::REQUIRES_ACTION,
+        ]);
+
+        $gatewayService = app(PaymentGatewayServiceInterface::class);
+        $replacement = ['api_key' => 'new-test-key', 'integration_id' => '12', 'hmac_secret' => 'new-test-signature-key'];
+        $gatewayService->updateForTenant(['is_active' => 0], $paymob->id, $this->tenantId);
+        $original = $paymob->getRawOriginal('config');
+        try {
+            $gatewayService->updateForTenant(['config' => $replacement], $paymob->id, $this->tenantId);
+            $this->fail('Expected the outstanding attempt to prevent credential replacement.');
+        } catch (ValidationException $e) {
+            $this->assertArrayHasKey('config', $e->errors());
+        }
+        $this->assertSame($original, $paymob->fresh()->getRawOriginal('config'));
+
+        $intent->update(['status' => PaymentIntentStatus::FAILED]);
+        $updated = $gatewayService->updateForTenant(['config' => $replacement], $paymob->id, $this->tenantId);
+        $this->assertSame($replacement, $updated->decryptConfig());
     }
 
     public function test_gateway_config_is_hidden_from_array_serialization(): void

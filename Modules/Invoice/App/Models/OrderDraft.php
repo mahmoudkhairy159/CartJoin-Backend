@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Modules\Invoice\App\Models;
 
 use App\Models\Concerns\BelongsToCurrentTenant;
+use App\Scopes\ActiveScope;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasOne;
@@ -28,7 +29,7 @@ final class OrderDraft extends Model
 
     public function currency(): BelongsTo
     {
-        return $this->belongsTo(Currency::class);
+        return $this->belongsTo(Currency::class)->withoutGlobalScope(ActiveScope::class);
     }
 
     public function reminder(): HasOne

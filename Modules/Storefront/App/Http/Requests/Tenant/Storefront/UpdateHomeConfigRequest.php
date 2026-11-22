@@ -4,8 +4,9 @@ declare(strict_types=1);
 
 namespace Modules\Storefront\App\Http\Requests\Tenant\Storefront;
 
-use Illuminate\Validation\Rule;
+use App\Contracts\Tenancy\TenantContextInterface;
 use Modules\BaseModule\App\Http\Requests\BaseFormRequest;
+use Modules\Storefront\App\Support\HomeConfigRules;
 
 /**
  * REQ-073-002 — a Tenant Admin writes their OWN home-page layout only.
@@ -18,19 +19,7 @@ class UpdateHomeConfigRequest extends BaseFormRequest
 {
     public function rules(): array
     {
-        return [
-            'home_config' => ['required', 'array'],
-            'home_config.sections' => ['sometimes', 'array'],
-            'home_config.sections.*.type' => ['required_with:home_config.sections', 'string', Rule::in([
-                'banner_placement',
-                'featured_category',
-                'featured_products',
-            ])],
-            'home_config.sections.*.placement' => ['sometimes', 'string', 'max:100'],
-            'home_config.sections.*.category_id' => ['sometimes', 'integer', 'min:1'],
-            'home_config.sections.*.label' => ['sometimes', 'nullable', 'string', 'max:100'],
-            'home_config.sections.*.limit' => ['sometimes', 'integer', 'min:1', 'max:48'],
-        ];
+        return HomeConfigRules::forTenant(app(TenantContextInterface::class)->id(), required: true);
     }
 
     /**

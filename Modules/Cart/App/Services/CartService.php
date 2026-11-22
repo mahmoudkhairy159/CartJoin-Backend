@@ -41,6 +41,7 @@ use Modules\Product\App\Models\ProductVariant;
 use Modules\Settings\App\Contracts\TenantSettingServiceInterface;
 use Modules\Storefront\App\Contracts\ShoppingFunnelRecorderInterface;
 use Modules\Storefront\App\Contracts\ShoppingMeasurementRequestContextInterface;
+use Modules\Storefront\App\Services\StorefrontMaintenance;
 use Modules\Storefront\App\Support\ShoppingMeasurementTransaction;
 use Modules\Subscription\App\Contracts\EntitlementServiceInterface;
 use Modules\Subscription\App\Exceptions\NewPurchasesUnavailableException;
@@ -338,7 +339,7 @@ class CartService extends BaseService implements CartContextInterface, CartServi
      * Resolve the currency id for a new cart. Uses the configured default
      * currency code; falls back to the first row in the currencies table.
      *
-     * REQ-056-001: routed through CurrencyServiceInterface::findDefault()
+     * REQ-056-001: routed through CurrencyServiceInterface::findActivePayable()
      * (the producer-owned contract) rather than querying the Currency model
      * directly — Currency owns the fallback semantics now, not Cart
      * (constitution Principle II).
@@ -346,13 +347,10 @@ class CartService extends BaseService implements CartContextInterface, CartServi
     protected function resolveCurrencyId(int $tenantId): int
     {
         $currencyId = app(TenantSettingServiceInterface::class)->findByTenantId($tenantId)?->currency_id;
-        if ($currencyId !== null) {
-            return (int) $currencyId;
-        }
-
-        $code = (string) config('cart.default_currency', 'USD');
-
-        $currency = $this->currencyService->findDefault($code);
+        $currency = $this->currencyService->findActivePayable(
+            $currencyId === null ? null : (int) $currencyId,
+            (string) config('cart.default_currency', 'USD'),
+        );
 
         if (! $currency) {
             throw new \RuntimeException('No currency is configured. Seed the currencies table.');
@@ -485,6 +483,7 @@ class CartService extends BaseService implements CartContextInterface, CartServi
                 ->lockForUpdate()->findOrFail($cart->id);
             $items = $this->cartRepository->orderItemsForBuyer((int) $locked->tenant_id, (int) $locked->user_id, $orderId);
             abort_if($items->isEmpty(), 422);
+            $this->container->make(StorefrontMaintenance::class)->assertAvailable((int) $locked->tenant_id);
             foreach ($items->groupBy('variant_id') as $variantId => $lines) {
                 $visible = ProductVariant::query()->where('tenant_id', $locked->tenant_id)->whereKey($variantId)
                     ->where('is_active', 1)->where('price', '>', 0)->whereHas('product', fn ($q) => $q->published())->exists();
@@ -924,6 +923,8 @@ class CartService extends BaseService implements CartContextInterface, CartServi
 
     private function assertNewSalesAllowed(int $tenantId): void
     {
+        $this->container->make(StorefrontMaintenance::class)->assertAvailable($tenantId);
+
         if (! app(CommercePolicyInterface::class)->storefrontOpen($tenantId)
             || (app()->bound(EntitlementServiceInterface::class) && ! app(EntitlementServiceInterface::class)->canStartSales($tenantId))) {
             throw new NewPurchasesUnavailableException;

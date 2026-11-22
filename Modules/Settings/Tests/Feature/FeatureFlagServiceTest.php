@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace Modules\Settings\Tests\Feature;
 
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Modules\Admin\App\Models\Admin;
 use Modules\Admin\App\Models\Role;
 use Modules\Settings\App\Contracts\FeatureFlagServiceInterface;
@@ -86,8 +88,7 @@ class FeatureFlagServiceTest extends TestCase
     }
 
     /**
-     * Only ONE platform-wide row may exist per key. The unique index cannot
-     * enforce this (NULLs are distinct in SQL), so the repository does.
+     * Repeated writes retain the same platform row.
      */
     public function test_platform_wide_row_is_never_duplicated(): void
     {
@@ -113,21 +114,18 @@ class FeatureFlagServiceTest extends TestCase
         $this->assertTrue($this->flags->isEnabled('loyalty_program', $this->tenantA->id));
     }
 
-    public function test_admin_endpoints_list_and_flip_flags(): void
+    public function test_admin_list_preserves_retired_flags_for_reference(): void
     {
-        $this->actingAs($this->admin, 'admin-api')
-            ->putJson('/api/admin/v1/settings/feature-flags/guest_wishlist', [
-                'is_enabled' => true,
-                'tenant_id' => $this->tenantA->id,
-            ])
-            ->assertOk()
-            ->assertJsonPath('data.scope', 'tenant')
-            ->assertJsonPath('data.is_enabled', true);
+        $this->flags->set('guest_wishlist', true, (int) $this->tenantA->id);
 
         $this->actingAs($this->admin, 'admin-api')
             ->getJson('/api/admin/v1/settings/feature-flags')
             ->assertOk()
             ->assertJsonPath('data.data.0.key', 'guest_wishlist')
+            ->assertJsonPath('data.data.0.scope', 'tenant')
+            ->assertJsonPath('data.data.0.is_enabled', true)
+            ->assertJsonPath('data.data.0.status', 'retired')
+            ->assertJsonPath('data.data.0.writable', false)
             ->assertJsonPath('data.pagination.mode', 'offset');
     }
 
@@ -141,5 +139,61 @@ class FeatureFlagServiceTest extends TestCase
     public function test_flag_endpoints_require_authentication(): void
     {
         $this->getJson('/api/admin/v1/settings/feature-flags')->assertUnauthorized();
+        $this->putJson('/api/admin/v1/settings/feature-flags/platform/guest_wishlist', ['is_enabled' => true])->assertUnauthorized();
+    }
+
+    public function test_explicit_scope_and_legacy_flag_routes_reject_retired_writes(): void
+    {
+        $base = '/api/admin/v1/settings/feature-flags';
+        $this->actingAs($this->admin, 'admin-api');
+        $this->flags->set('guest_wishlist', false);
+        $this->flags->set('guest_wishlist', true, (int) $this->tenantA->id);
+
+        $this->putJson($base.'/tenants/'.$this->tenantA->id.'/guest_wishlist', ['is_enabled' => false])
+            ->assertStatus(410)->assertJsonPath('errors.code', 'feature_flag_retired');
+
+        $this->putJson($base.'/guest_wishlist', ['is_enabled' => true])
+            ->assertStatus(410);
+
+        $this->putJson($base.'/guest_wishlist', ['is_enabled' => true, 'tenant_id' => null])
+            ->assertStatus(410);
+
+        $this->putJson($base.'/platform/guest_wishlist', ['is_enabled' => true])->assertStatus(410);
+
+        $this->assertTrue($this->flags->isEnabled('guest_wishlist', $this->tenantA->id));
+        $this->assertFalse($this->flags->isEnabled('guest_wishlist', $this->tenantB->id));
+    }
+
+    public function test_scoped_flag_writes_still_refuse_body_targets(): void
+    {
+        $base = '/api/admin/v1/settings/feature-flags';
+        $this->actingAs($this->admin, 'admin-api');
+        $this->putJson($base.'/platform/guest_wishlist', ['is_enabled' => true, 'tenant_id' => null])
+            ->assertUnprocessable()->assertJsonValidationErrors(['tenant_id']);
+        $this->putJson($base.'/tenants/'.$this->tenantA->id.'/guest_wishlist', ['is_enabled' => true, 'tenant_id' => $this->tenantB->id])
+            ->assertUnprocessable()->assertJsonValidationErrors(['tenant_id']);
+    }
+
+    public function test_flag_write_routes_deny_read_only_admins(): void
+    {
+        $role = Role::create([
+            'permission_type' => Role::PERMISSION_TYPE_CUSTOM,
+            'permissions' => ['settings.feature-flags.show'],
+        ]);
+        $readOnlyAdmin = Admin::factory()->create(['role_id' => $role->id]);
+        $base = '/api/admin/v1/settings/feature-flags';
+
+        $this->actingAs($readOnlyAdmin, 'admin-api')->getJson($base)->assertOk();
+        $this->putJson($base.'/platform/guest_wishlist', ['is_enabled' => true])->assertForbidden();
+        $this->putJson($base.'/tenants/'.$this->tenantA->id.'/guest_wishlist', ['is_enabled' => true])->assertForbidden();
+        $this->putJson($base.'/guest_wishlist', ['is_enabled' => true])->assertForbidden();
+    }
+
+    public function test_platform_flag_scope_is_unique_at_the_database_boundary(): void
+    {
+        $this->flags->set('guest_wishlist', true);
+
+        $this->expectException(UniqueConstraintViolationException::class);
+        DB::table('feature_flags')->insert(['key' => 'guest_wishlist', 'is_enabled' => 0, 'tenant_id' => null]);
     }
 }

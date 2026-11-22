@@ -48,4 +48,7 @@ interface CurrencyServiceInterface extends BaseServiceInterface
      * fallback semantics.
      */
     public function findDefault(string $preferredCode): ?Currency;
+
+    /** Resolve the currency for a new payable using the first active preference. */
+    public function findActivePayable(?int $preferredId, string $fallbackCode): ?Currency;
 }

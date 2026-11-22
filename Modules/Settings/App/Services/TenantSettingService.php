@@ -6,12 +6,12 @@ namespace Modules\Settings\App\Services;
 
 use Illuminate\Support\Facades\DB;
 use Modules\Core\App\Services\ReferenceDataCache;
-use Modules\Storefront\App\Contracts\StorefrontSettingsServiceInterface;
 use Modules\Settings\App\Contracts\PlatformSettingServiceInterface;
 use Modules\Settings\App\Contracts\TenantSettingServiceInterface;
 use Modules\Settings\App\Repositories\TenantSettingRepository;
 use Modules\Settings\App\Support\SettingsAuditLogger;
 use Modules\Settings\App\Support\SettingsRegistry;
+use Modules\Storefront\App\Contracts\StorefrontSettingsServiceInterface;
 use Modules\Tenant\App\Contracts\CommercePolicyInterface;
 use Modules\Tenant\App\Models\TenantSetting;
 
@@ -30,6 +30,7 @@ class TenantSettingService implements TenantSettingServiceInterface
         protected PlatformSettingServiceInterface $platformSettingService,
         protected SettingsAuditLogger $auditLogger,
         protected ReferenceDataCache $cache,
+        protected SettingRevisions $revisions,
     ) {}
 
     public function walletSpendLimitPercent(int $tenantId, bool $lock = false): int
@@ -56,22 +57,23 @@ class TenantSettingService implements TenantSettingServiceInterface
         return $setting;
     }
 
-    public function update(int $tenantId, array $values): ?array
+    public function update(int $tenantId, array $values, ?int $expectedRevision = null): ?array
     {
-        $existing = $this->tenantSettingRepository->findByTenantId($tenantId);
+        return DB::transaction(function () use ($tenantId, $values, $expectedRevision): ?array {
+            DB::table('tenants')->where('id', $tenantId)->lockForUpdate()->first();
+            $existing = $this->findByTenantId($tenantId);
 
-        if ($existing === null) {
-            return null;
-        }
+            if ($existing === null) {
+                return null;
+            }
 
-        $diff = [];
+            $head = $this->revisions->lock('tenant', $tenantId, $expectedRevision);
 
-        DB::transaction(function () use ($tenantId, $values, $existing, &$diff): void {
-            DB::table('tenants')->where('id', $tenantId)->lockForUpdate()->firstOrFail();
             if (array_key_exists('vendor_marketplace_enabled', $values)) {
                 app(CommercePolicyInterface::class)->assertModeChange($tenantId, (bool) $values['vendor_marketplace_enabled']);
             }
             $normalized = [];
+            $diff = [];
 
             foreach ($values as $key => $value) {
                 if (! SettingsRegistry::has(SettingsRegistry::SCOPE_TENANT, $key)) {
@@ -90,15 +92,37 @@ class TenantSettingService implements TenantSettingServiceInterface
                 ];
             }
 
-            $this->tenantSettingRepository->updateForTenant($tenantId, $normalized);
-            if (array_key_exists('allow_guest_checkout', $normalized) && app()->bound(StorefrontSettingsServiceInterface::class)) {
-                app(StorefrontSettingsServiceInterface::class)->update(['guest_checkout_enabled' => (bool) $normalized['allow_guest_checkout']], $tenantId);
+            $storefrontGuestUpdate = array_key_exists('allow_guest_checkout', $normalized) && app()->bound(StorefrontSettingsServiceInterface::class);
+            if ($storefrontGuestUpdate) {
+                unset($normalized['allow_guest_checkout']);
             }
+
+            if ($normalized !== []) {
+                $this->tenantSettingRepository->updateForTenant($tenantId, $normalized);
+            }
+
+            $tenantDiff = array_intersect_key($diff, $normalized);
+            $changes = [];
+            $shippingChanged = false;
+            foreach ($tenantDiff as $key => $change) {
+                $type = SettingsRegistry::type(SettingsRegistry::SCOPE_TENANT, $key);
+                if ($type?->normalizeForStorage($change['old']) !== $change['new']) {
+                    $changes[$key] = $change;
+                    $shippingChanged = $shippingChanged || str_starts_with($key, 'shipping_origin_');
+                }
+            }
+            if ($shippingChanged) {
+                $changes += array_filter($tenantDiff, static fn (string $key): bool => str_starts_with($key, 'shipping_origin_'), ARRAY_FILTER_USE_KEY);
+            }
+            $this->revisions->record($head, $changes);
+
+            if ($storefrontGuestUpdate) {
+                app(StorefrontSettingsServiceInterface::class)->update(['guest_checkout_enabled' => (bool) $diff['allow_guest_checkout']['new']], $tenantId);
+            }
+            DB::afterCommit(fn () => $this->auditLogger->logWrite('tenant', $tenantId, $tenantDiff));
+
+            return $diff;
         });
-
-        $this->auditLogger->logWrite('tenant', $tenantId, $diff);
-
-        return $diff;
     }
 
     public function provision(int $tenantId): TenantSetting

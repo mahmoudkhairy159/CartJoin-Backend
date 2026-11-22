@@ -184,5 +184,59 @@ class PlatformSettingsControllerTest extends TestCase
 
         $settings = collect($response->json('data'))->keyBy('key');
         $this->assertSame('********', $settings['payment_provider_shared_secret']['value']);
+        $this->assertTrue($settings['payment_provider_shared_secret']['is_configured']);
+        $this->assertSame('configured', $settings['payment_provider_shared_secret']['secret_status']);
+    }
+
+    public function test_unreadable_secret_can_be_replaced_and_is_never_treated_as_plaintext(): void
+    {
+        $key = 'payment_provider_shared_secret';
+        $url = '/api/admin/v1/settings/platform';
+        $settings = app(PlatformSettingServiceInterface::class);
+        $settings->update([$key => 'original-test-value']);
+        DB::table('platform_settings')->where('key', $key)->update(['value' => 'unreadable-test-credential']);
+
+        $this->assertNull($settings->get($key));
+        $response = $this->actingAs($this->admin, 'admin-api')->getJson($url)->assertOk();
+        $this->assertStringNotContainsString('unreadable-test-credential', $response->getContent());
+        $secret = collect($response->json('data'))->keyBy('key')->get($key);
+        $this->assertSame('replacement_required', $secret['secret_status']);
+        $this->assertFalse($secret['is_configured']);
+
+        $this->putJson($url, [$key => '********'])->assertOk();
+        $this->assertSame('unreadable-test-credential', DB::table('platform_settings')->where('key', $key)->value('value'));
+
+        $this->putJson($url, [$key => 'replacement-test-value'])->assertOk();
+        $this->assertSame('replacement-test-value', $settings->get($key));
+    }
+
+    public function test_versioned_platform_writes_can_be_restored_without_ever_restoring_credentials(): void
+    {
+        $url = '/api/admin/v1/settings/platform';
+        $header = 'X-Settings-Revision';
+        $this->actingAs($this->admin, 'admin-api')->getJson($url)->assertOk()->assertHeader($header, '0');
+
+        $this->putJson($url, [
+            'default_return_window_days' => 21,
+            'payment_provider_shared_secret' => 'fixture-secret-for-history',
+        ], [$header => '0'])->assertOk()->assertHeader($header, '1');
+
+        $this->putJson($url, ['default_return_window_days' => 30], [$header => '0'])
+            ->assertConflict()->assertJsonPath('errors.code', 'settings_revision_conflict');
+
+        $history = $this->getJson($url.'/history')->assertOk()
+            ->assertJsonPath('data.0.changes.default_return_window_days.old', 14)
+            ->assertJsonPath('data.0.redacted_keys.0', 'payment_provider_shared_secret');
+        $this->assertStringNotContainsString('fixture-secret-for-history', $history->getContent());
+        $change = $history->json('data.0.id');
+
+        $this->postJson($url."/history/{$change}/restore")->assertUnprocessable();
+        $this->postJson($url."/history/{$change}/restore?default_vendor_marketplace_enabled=0", [], [$header => '1'])
+            ->assertOk()->assertHeader($header, '2');
+
+        $service = app(PlatformSettingServiceInterface::class);
+        $this->assertEquals(14, $service->get('default_return_window_days'));
+        $this->assertTrue($service->get('default_vendor_marketplace_enabled'));
+        $this->assertSame('fixture-secret-for-history', $service->get('payment_provider_shared_secret'));
     }
 }

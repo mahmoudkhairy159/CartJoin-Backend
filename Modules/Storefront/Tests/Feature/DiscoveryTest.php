@@ -219,6 +219,33 @@ final class DiscoveryTest extends TestCase
         $this->assertArrayNotHasKey('storefront_origin', $rows['UNAPPROVED']);
     }
 
+    public function test_checkout_returns_use_verified_tenant_origin_without_discovery_opt_in(): void
+    {
+        $store = Tenant::factory()->create();
+        $other = Tenant::factory()->create();
+        $service = app(DiscoveryServiceInterface::class);
+        DB::table('tenant_domains')->insert([
+            'tenant_id' => $other->id,
+            'hostname' => 'other-store.example.test',
+            'verified_hostname' => 'other-store.example.test',
+            'verification_token' => str_repeat('a', 48),
+            'status' => \Modules\Tenant\App\Enums\TenantDomainStatus::VERIFIED->value,
+            'primary_tenant_id' => $other->id,
+        ]);
+        $this->assertNull($service->storefrontOrigin($store->id));
+
+        DB::table('tenant_domains')->insert([
+            'tenant_id' => $store->id,
+            'hostname' => 'verified-store.example.test',
+            'verified_hostname' => 'verified-store.example.test',
+            'verification_token' => str_repeat('b', 48),
+            'status' => \Modules\Tenant\App\Enums\TenantDomainStatus::VERIFIED->value,
+            'primary_tenant_id' => $store->id,
+        ]);
+        $this->assertSame('https://verified-store.example.test', $service->storefrontOrigin($store->id));
+        $this->assertSame([], $service->browseStores()['stores']);
+    }
+
     public function test_revision_bound_review_and_immutable_receipts_and_sweep_cannot_republish_withdrawn_offer(): void
     {
         [$tenant, $variant] = $this->fixture();

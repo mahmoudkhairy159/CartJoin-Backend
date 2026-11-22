@@ -8,6 +8,7 @@ use App\Traits\UploadFileTrait;
 use Illuminate\Contracts\Container\BindingResolutionException;
 use Illuminate\Contracts\Container\Container;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use Illuminate\Contracts\Encryption\DecryptException;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\Request;
@@ -232,19 +233,15 @@ class PaymentService extends BaseService implements PaymentInitiatorInterface, P
         }
 
         $tenantId = (int) $invoice->tenant_id;
-        $gateways = $this->getActiveMethods($tenantId);
+        $isGuest = $invoice->user?->is_guest === true;
+        $gateways = $this->getActiveMethods($tenantId, $isGuest);
 
         // BE-3 item 5: a guest pays with exactly the method list the
         // storefront's GET payment/methods shows them — restricted guests
         // get COD only, so a Paymob choice must be refused here at the same
         // choke point every initiation (pay, resume, checkout) flows through.
-        if ($invoice->user?->is_guest === true) {
-            $gateways = $gateways->filter(
-                fn (PaymentGateway $gateway): bool => $gateway->provider === PaymentGatewayProvider::COD,
-            )->values();
-            if ($gateways->isEmpty()) {
-                throw new \InvalidArgumentException(__('payment::app.payment.no-gateway-configured'));
-            }
+        if ($isGuest && $gateways->isEmpty()) {
+            throw new \InvalidArgumentException(__('payment::app.payment.no-gateway-configured'));
         }
 
         if ($gateways->isEmpty()) {
@@ -309,6 +306,13 @@ class PaymentService extends BaseService implements PaymentInitiatorInterface, P
             // outside-the-txn gate and create two open attempts.
             $this->assertNoOpenAttempt($invoice);
 
+            if ($onlineMetadata !== []) {
+                $currentGateway = $this->gatewayRepository->findById((int) $gateway->id, (int) $invoice->tenant_id, lock: true);
+                if (! $currentGateway->is_active || ProviderBinding::fingerprint($currentGateway) !== $onlineMetadata['provider_binding_fingerprint']) {
+                    throw new InvoicePaymentUnavailable(__('payment::app.gateway-configuration-changed'));
+                }
+            }
+
             return $this->createAllocatedIntent($invoice, $gateway->provider, $externalPaymentDue, $applePay, $onlineMetadata);
         });
 
@@ -324,28 +328,35 @@ class PaymentService extends BaseService implements PaymentInitiatorInterface, P
         return $this->initiateManual($invoice, $gateway, $driver, $intent, $externalPaymentDue);
     }
 
-    public function getActiveMethods(int $tenantId): Collection
+    public function getActiveMethods(int $tenantId, bool $guest = false): Collection
     {
-        $gateways = $this->gatewayRepository->getActive($tenantId);
-        $gateways->each(function (PaymentGateway $gateway): void {
-            $isPaymob = $gateway->provider === PaymentGatewayProvider::PAYMOB;
-            $isTest = $isPaymob && TestPaymobGateway::enabled();
-            $gateway->setAttribute('is_test_adapter', $isTest);
-            $gateway->setAttribute('hosted_methods', $isPaymob && ! $isTest
-                ? array_values(PaymobGateway::hostedMethods($gateway->decryptConfig() ?? []))
-                : []);
-        });
         $allowlist = PaymentGatewayProvider::parseAllowlist(
             $this->platformSettings->get('payment_providers_enabled'),
         );
 
-        if ($allowlist === []) {
-            return $gateways;
-        }
+        return $this->gatewayRepository->getActive($tenantId)
+            ->filter(static fn (PaymentGateway $gateway): bool =>
+                (! $guest || $gateway->provider === PaymentGatewayProvider::COD)
+                && ($allowlist === [] || in_array($gateway->provider->value, $allowlist, true)))
+            ->filter(function (PaymentGateway $gateway): bool {
+                $isPaymob = $gateway->provider === PaymentGatewayProvider::PAYMOB;
+                $isTest = $isPaymob && TestPaymobGateway::enabled();
+                try {
+                    $methods = $isPaymob && ! $isTest ? PaymobGateway::hostedMethods($gateway->decryptConfig() ?? []) : [];
+                } catch (DecryptException) {
+                    Log::warning('Buyer payment gateway credentials are unreadable.', [
+                        'tenant_id' => (int) $gateway->tenant_id,
+                        'gateway_id' => (int) $gateway->id,
+                    ]);
 
-        return $gateways->filter(
-            static fn (PaymentGateway $gateway): bool => in_array($gateway->provider->value, $allowlist, true),
-        )->values();
+                    return false;
+                }
+
+                $gateway->setAttribute('is_test_adapter', $isTest);
+                $gateway->setAttribute('hosted_methods', array_values($methods));
+
+                return true;
+            })->values();
     }
 
     public function initiateForCustomerOrder(int $orderId, int $tenantId, int $userId, ?string $provider = null): PaymentInitiationResult
@@ -641,7 +652,13 @@ class PaymentService extends BaseService implements PaymentInitiatorInterface, P
             $providerEnum,
         );
 
-        if (! $gateway || ! $driver->verifyWebhookSignature($gateway, $request, $rawBody)) {
+        try {
+            $verified = $gateway && $driver->verifyWebhookSignature($gateway, $request, $rawBody);
+        } catch (DecryptException) {
+            $verified = false;
+        }
+
+        if (! $verified) {
             Log::warning('Payment webhook signature verification failed.', [
                 'provider' => $provider,
                 'payment_id' => $payment->id,

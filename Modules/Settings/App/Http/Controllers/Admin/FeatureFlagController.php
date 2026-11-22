@@ -13,7 +13,6 @@ use Illuminate\Support\Facades\Auth;
 use Modules\Settings\App\Contracts\FeatureFlagServiceInterface;
 use Modules\Settings\App\Http\Requests\Admin\Settings\UpdateFeatureFlagRequest;
 use Modules\Settings\App\resources\Admin\FeatureFlag\FeatureFlagCollection;
-use Modules\Settings\App\resources\Admin\FeatureFlag\FeatureFlagResource;
 
 /**
  * Feature-flag administration (REQ-032-005). Admin surface only — flags are a
@@ -33,7 +32,7 @@ class FeatureFlagController extends Controller
 
         $this->middleware('auth:'.$this->guard);
         $this->middleware(['permission:settings.feature-flags.show'])->only(['index']);
-        $this->middleware(['permission:settings.feature-flags.manage'])->only(['update']);
+        $this->middleware(['permission:settings.feature-flags.manage'])->only(['update', 'updatePlatform', 'updateTenant']);
     }
 
     public function index(): JsonResponse
@@ -47,38 +46,32 @@ class FeatureFlagController extends Controller
                 'counts' => $this->featureFlagService->counts($search),
             ]);
         } catch (Exception $e) {
-            return $this->errorResponse(
-                [$e->getMessage()],
-                __('basemodule::app.something-went-wrong'),
-                500
-            );
+            report($e);
+
+            return $this->errorResponse([], __('basemodule::app.something-went-wrong'), 500);
         }
     }
 
     /**
-     * Flip a flag platform-wide (no `tenant_id`) or for one tenant.
+     * Retain the routes so existing clients get a clear retirement response.
      */
     public function update(UpdateFeatureFlagRequest $request, string $key): JsonResponse
     {
-        try {
-            $validated = $request->validated();
+        return $this->retired();
+    }
 
-            $flag = $this->featureFlagService->set(
-                $key,
-                (bool) $validated['is_enabled'],
-                isset($validated['tenant_id']) ? (int) $validated['tenant_id'] : null,
-            );
+    public function updatePlatform(UpdateFeatureFlagRequest $request, string $key): JsonResponse
+    {
+        return $this->retired();
+    }
 
-            return $this->successResponse(
-                new FeatureFlagResource($flag),
-                __('settings::app.feature-flags.updated-successfully')
-            );
-        } catch (Exception $e) {
-            return $this->errorResponse(
-                [$e->getMessage()],
-                __('basemodule::app.something-went-wrong'),
-                500
-            );
-        }
+    public function updateTenant(UpdateFeatureFlagRequest $request, int $tenantId, string $key): JsonResponse
+    {
+        return $this->retired();
+    }
+
+    private function retired(): JsonResponse
+    {
+        return $this->errorResponse(['code' => 'feature_flag_retired'], __('settings::feature_releases.retired'), 410);
     }
 }

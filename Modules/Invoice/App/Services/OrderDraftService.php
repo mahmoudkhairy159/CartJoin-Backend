@@ -13,8 +13,10 @@ use Modules\Invoice\App\DTOs\CheckoutResult;
 use Modules\Invoice\App\Models\OrderDraft;
 use Modules\Invoice\App\Repositories\OrderDraftRepository;
 use Modules\Notification\App\Contracts\NotificationServiceInterface;
+use Modules\Settings\App\Contracts\TenantSettingServiceInterface;
 use Modules\Storefront\App\Support\DiscoveryOrigin;
 use Modules\Subscription\App\Contracts\EntitlementServiceInterface;
+use Modules\Tenant\App\Contracts\TenantDomainServiceInterface;
 
 final readonly class OrderDraftService implements OrderDraftServiceInterface
 {
@@ -24,6 +26,8 @@ final readonly class OrderDraftService implements OrderDraftServiceInterface
         private CurrencyServiceInterface $currencies,
         private EntitlementServiceInterface $entitlements,
         private NotificationServiceInterface $notifications,
+        private TenantSettingServiceInterface $settings,
+        private TenantDomainServiceInterface $domains,
     ) {}
 
     public function list(int $tenantId): array
@@ -65,7 +69,11 @@ final readonly class OrderDraftService implements OrderDraftServiceInterface
 
                 return $existing;
             }
-            $currency = $this->currencies->findDefault((string) config('cart.default_currency', 'USD'));
+            $preferredCurrency = $this->settings->findByTenantId($tenantId)?->currency_id;
+            $currency = $this->currencies->findActivePayable(
+                $preferredCurrency === null ? null : (int) $preferredCurrency,
+                (string) config('cart.default_currency', 'USD'),
+            );
             abort_unless($currency, 409, __('invoice::drafts.unavailable'));
             $draft = new OrderDraft([
                 'tenant_id' => $tenantId, 'user_id' => $buyerId, 'tenant_admin_id' => $actorId,
@@ -165,7 +173,8 @@ final readonly class OrderDraftService implements OrderDraftServiceInterface
 
     private function origin(int $tenantId): ?string
     {
-        $origin = config('invoice.order_draft_storefronts', [])[$tenantId] ?? null;
+        $origin = $this->domains->canonicalUrl($tenantId)
+            ?? (config('invoice.order_draft_storefronts', [])[$tenantId] ?? null);
 
         return is_string($origin) && DiscoveryOrigin::allows($origin) ? rtrim($origin, '/') : null;
     }

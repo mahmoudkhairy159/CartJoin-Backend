@@ -10,6 +10,7 @@ use Modules\Admin\App\Models\Role;
 use Modules\Core\App\Contracts\CoreConfigServiceInterface;
 use Modules\Core\App\Models\CoreConfig;
 use Modules\Core\App\Services\CoreConfigService;
+use Modules\Core\Database\Seeders\CoreConfigSeeder;
 use Tests\TestCase;
 
 /**
@@ -98,5 +99,44 @@ class CoreConfigServiceComplianceTest extends TestCase
             'key' => 'compliance_key',
             'value' => 'updated-value',
         ]);
+    }
+
+    public function test_rerunning_the_core_seeder_preserves_operator_values_and_unregistered_rows(): void
+    {
+        $this->seed(CoreConfigSeeder::class);
+
+        $this->actingAs($this->admin, 'admin-api')->putJson('/api/admin/v1/configs', [
+            'title_en' => 'Operator storefront title',
+            'auth_user_sms_otp_enabled' => '0',
+        ])->assertOk();
+
+        CoreConfig::query()->where('key', 'title_en')->update(['display_name' => 'Old label']);
+        CoreConfig::query()->where('key', 'slogan_ar')->delete();
+        CoreConfig::query()->create([
+            'key' => 'retired_config',
+            'value' => 'Previous configuration',
+            'type' => CoreConfig::TYPE_STRING,
+            'display_name' => 'Retired config',
+            'section' => CoreConfig::SECTION_TYPE_GENERAL,
+        ]);
+
+        $this->seed(CoreConfigSeeder::class);
+
+        $this->assertDatabaseHas('core_configs', ['key' => 'title_en', 'value' => 'Operator storefront title', 'display_name' => 'Title (English)']);
+        $this->assertDatabaseHas('core_configs', ['key' => 'auth_user_sms_otp_enabled', 'value' => '0']);
+        $this->assertDatabaseHas('core_configs', ['key' => 'slogan_ar']);
+        $this->assertDatabaseHas('core_configs', ['key' => 'retired_config', 'value' => 'Previous configuration']);
+    }
+
+    public function test_legacy_notification_retention_over_the_limit_does_not_fall_back_to_earlier_pruning(): void
+    {
+        CoreConfig::query()->create([
+            'key' => 'auto_delete_notifications_days', 'value' => '4000', 'type' => CoreConfig::TYPE_NUMBER,
+            'display_name' => 'Notification retention', 'section' => CoreConfig::SECTION_TYPE_GENERAL,
+        ]);
+
+        $core = app(CoreConfigServiceInterface::class);
+        $this->assertSame(3650, $core->getValue('auto_delete_notifications_days'));
+        $this->assertArrayNotHasKey('stored_upper_bound', $core->getConfigs()['auto_delete_notifications_days']);
     }
 }

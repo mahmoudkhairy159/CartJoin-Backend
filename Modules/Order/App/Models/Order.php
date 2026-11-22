@@ -6,6 +6,7 @@ namespace Modules\Order\App\Models;
 
 use App\Models\Concerns\BelongsToCurrentTenant;
 use App\Models\Concerns\ImmutableTenantAssignment;
+use App\Scopes\ActiveScope;
 use EloquentFilter\Filterable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -135,7 +136,7 @@ class Order extends Model
 
     public function currency(): BelongsTo
     {
-        return $this->belongsTo(Currency::class);
+        return $this->belongsTo(Currency::class)->withoutGlobalScope(ActiveScope::class);
     }
 
     public function user(): BelongsTo

@@ -125,4 +125,9 @@ class CurrencyService extends BaseService implements CurrencyServiceInterface
     {
         return $this->currencyRepository->findDefault($preferredCode);
     }
+
+    public function findActivePayable(?int $preferredId, string $fallbackCode): ?Currency
+    {
+        return $this->currencyRepository->findActivePayable($preferredId, $fallbackCode);
+    }
 }

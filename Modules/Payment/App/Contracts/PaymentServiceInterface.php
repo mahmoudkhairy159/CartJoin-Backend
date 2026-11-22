@@ -50,7 +50,7 @@ interface PaymentServiceInterface
      *
      * @return Collection<int, PaymentGateway>
      */
-    public function getActiveMethods(int $tenantId): Collection;
+    public function getActiveMethods(int $tenantId, bool $guest = false): Collection;
 
     /**
      * Process an incoming webhook request.

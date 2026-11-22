@@ -12,17 +12,19 @@ use Modules\FlashSale\App\Exceptions\FlashSaleCapacityUnavailable;
 use Modules\FlashSale\App\Models\FlashSale;
 use Modules\FlashSale\App\Models\FlashSaleProduct;
 use Modules\FlashSale\App\Repositories\FlashSaleAllocationRepository;
+use Modules\Settings\App\Contracts\FeatureReleaseServiceInterface;
 use Modules\User\App\Models\User;
 
 final class FlashSaleAllocationService implements FlashSaleAllocationInterface
 {
-    public function __construct(private readonly FlashSaleAllocationRepository $allocations) {}
+    public function __construct(
+        private readonly FlashSaleAllocationRepository $allocations,
+        private readonly FeatureReleaseServiceInterface $releases,
+    ) {}
 
     public function enabledForTenant(int $tenantId): bool
     {
-        $enabled = trim((string) config('flashsale.enabled_tenant_ids', '*'));
-
-        return $enabled === '*' || in_array((string) $tenantId, array_map('trim', explode(',', $enabled)), true);
+        return $this->releases->allows($tenantId);
     }
 
     public function reservedQuantities(int $tenantId, array $enrollmentIds): array
@@ -42,9 +44,6 @@ final class FlashSaleAllocationService implements FlashSaleAllocationInterface
     {
         DB::transaction(function () use ($tenantId, $orderId, $orderItemId, $enrollmentId, $variantId, $userId, $quantity, $currencyId, $salePrice, $discountAmount, $evaluatedAt): void {
             $this->lockTenant($tenantId);
-            if (! $this->enabledForTenant($tenantId)) {
-                throw new FlashSaleCapacityUnavailable($variantId, 'campaign_unavailable');
-            }
             $current = $this->allocations->inTenant($tenantId)->where('order_item_id', $orderItemId)->first();
             if ($current !== null) {
                 if ((int) $current->order_id !== $orderId || (int) $current->flash_sale_product_id !== $enrollmentId
@@ -53,6 +52,9 @@ final class FlashSaleAllocationService implements FlashSaleAllocationInterface
                 }
 
                 return;
+            }
+            if (! $this->enabledForTenant($tenantId)) {
+                throw new FlashSaleCapacityUnavailable($variantId, 'campaign_unavailable');
             }
 
             $saleId = FlashSaleProduct::query()->where('tenant_id', $tenantId)->whereKey($enrollmentId)->value('flash_sale_id');

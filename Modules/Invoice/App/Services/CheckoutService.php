@@ -55,6 +55,7 @@ use Modules\Product\App\Contracts\VendorPublicationRequirementsInterface;
 use Modules\Storefront\App\Contracts\ShoppingFunnelRecorderInterface;
 use Modules\Storefront\App\Contracts\ShoppingMeasurementRequestContextInterface;
 use Modules\Storefront\App\DTOs\ShoppingJourneyContext;
+use Modules\Storefront\App\Services\StorefrontMaintenance;
 use Modules\Storefront\App\Support\ShoppingMeasurementTransaction;
 use Modules\Subscription\App\Contracts\EntitlementServiceInterface;
 use Modules\Subscription\App\Exceptions\NewPurchasesUnavailableException;
@@ -175,7 +176,6 @@ class CheckoutService extends BaseService implements CheckoutServiceInterface
             DB::table('tenants')->where('id', $tenantId)->lockForUpdate()->first();
             if ($guest !== null) {
                 abort_unless((int) $guest->tenant_id === $tenantId && (int) $guest->user_id === $userId, 404);
-                $this->container->make(GuestShoppingServiceInterface::class)->prepareCheckout($guest, $checkoutData);
             }
             if ($draft) {
                 $draft = $this->drafts->forBuyer($tenantId, $userId, $draft->public_id, lock: true);
@@ -195,6 +195,11 @@ class CheckoutService extends BaseService implements CheckoutServiceInterface
 
             if ($existingInvoice && ! $draft) {
                 return $existingInvoice;
+            }
+
+            $this->container->make(StorefrontMaintenance::class)->assertAvailable($tenantId);
+            if ($guest !== null) {
+                $this->container->make(GuestShoppingServiceInterface::class)->prepareCheckout($guest, $checkoutData);
             }
 
             $cart = $draft ? $this->drafts->asCart($draft) : $this->getActiveCart($userId, $tenantId);

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Storefront\App\Contracts;
 
+use Modules\Storefront\App\Enums\StorefrontPublicationScope;
 use Modules\Tenant\App\Models\Tenant;
 
 interface StorefrontDesignServiceInterface
@@ -22,4 +23,16 @@ interface StorefrontDesignServiceInterface
     public function publish(int $tenantId, int $revision): array;
 
     public function resetDraft(int $tenantId, int $revision): array;
+
+    public function homeEditor(int $tenantId): array;
+
+    public function saveHomeDraft(int $tenantId, int $revision, array $homeConfig): array;
+
+    public function previewHomeDraft(int $tenantId, int $revision): array;
+
+    public function publishHome(int $tenantId, int $revision): array;
+
+    public function revisions(int $tenantId, StorefrontPublicationScope $scope): array;
+
+    public function restoreRevision(int $tenantId, int $revision, int $publicationId, StorefrontPublicationScope $scope): array;
 }

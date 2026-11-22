@@ -7,12 +7,15 @@ namespace Modules\Settings\App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Traits\ApiResponseTrait;
 use Exception;
+use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Validation\ValidationException;
+use Modules\Settings\App\Contracts\SettingRevisionReadInterface;
 use Modules\Settings\App\Contracts\TenantSettingServiceInterface;
 use Modules\Settings\App\Http\Requests\Admin\Settings\ImportTenantSettingRequest;
 use Modules\Settings\App\Http\Requests\Admin\Settings\UpdateTenantSettingRequest;
+use Modules\Settings\App\Services\SettingRevisions;
 use Modules\Settings\App\resources\Admin\TenantSetting\TenantSettingExportResource;
 use Modules\Settings\App\resources\Admin\TenantSetting\TenantSettingResource;
 
@@ -47,13 +50,13 @@ class TenantSettingController extends Controller
     public function show(int $id): JsonResponse
     {
         try {
-            $setting = $this->tenantSettingService->findByTenantId($id);
+            return app(SettingRevisionReadInterface::class)->read('tenant', $id, function () use ($id): JsonResponse {
+                $setting = $this->tenantSettingService->findByTenantId($id);
 
-            if ($setting === null) {
-                return $this->errorResponse([], __('basemodule::app.not-found'), 404);
-            }
-
-            return $this->successResponse(new TenantSettingResource($setting));
+                return $setting === null
+                    ? $this->errorResponse([], __('basemodule::app.not-found'), 404)
+                    : $this->successResponse(new TenantSettingResource($setting));
+            });
         } catch (ValidationException $e) {
             return $this->errorResponse($e->errors(), $e->getMessage(), 422);
         } catch (Exception $e) {
@@ -68,7 +71,7 @@ class TenantSettingController extends Controller
     public function update(UpdateTenantSettingRequest $request, int $id): JsonResponse
     {
         try {
-            $diff = $this->tenantSettingService->update($id, $request->validatedSettings());
+            $diff = $this->tenantSettingService->update($id, $request->validatedSettings(), SettingRevisions::expected($request));
 
             if ($diff === null) {
                 return $this->errorResponse([], __('basemodule::app.not-found'), 404);
@@ -78,7 +81,9 @@ class TenantSettingController extends Controller
                 __('settings::app.tenant-settings.updated-successfully'),
                 true,
                 200
-            );
+            )->header(SettingRevisions::HEADER, (string) app(SettingRevisionReadInterface::class)->current('tenant', $id));
+        } catch (HttpResponseException $e) {
+            throw $e;
         } catch (ValidationException $e) {
             return $this->errorResponse($e->errors(), $e->getMessage(), 422);
         } catch (Exception $e) {

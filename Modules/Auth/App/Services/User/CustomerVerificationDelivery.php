@@ -20,14 +20,32 @@ final readonly class CustomerVerificationDelivery implements CustomerVerificatio
         private SmsMisrOtpSender $smsSender,
     ) {}
 
-    public function available(string $destination): bool
+    public function availableChannels(): array
     {
-        if (filter_var($destination, FILTER_VALIDATE_EMAIL)) {
-            return $this->email->enabled() || $this->liveMailer() !== null;
+        $channels = [];
+        if ($this->emailAvailable()) {
+            $channels[] = 'email';
+        }
+        if ($this->smsAvailable()) {
+            $channels[] = 'sms';
         }
 
-        return CoreConfigValue::bool('auth_user_sms_otp_enabled', (bool) config('user_auth.user.sms_otp_enabled', true))
-            && ($this->useSmsOutbox() || $this->useLiveSms());
+        return $channels;
+    }
+
+    public function available(string $destination): bool
+    {
+        return filter_var($destination, FILTER_VALIDATE_EMAIL) ? $this->emailAvailable() : $this->smsAvailable();
+    }
+
+    private function emailAvailable(): bool
+    {
+        return $this->email->enabled() || $this->liveMailer() !== null;
+    }
+
+    private function smsAvailable(): bool
+    {
+        return CoreConfigValue::bool('auth_user_sms_otp_enabled') && ($this->useSmsOutbox() || $this->useLiveSms());
     }
 
     public function send(string $destination, #[\SensitiveParameter] string $code): bool

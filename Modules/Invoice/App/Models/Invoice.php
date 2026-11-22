@@ -6,6 +6,7 @@ namespace Modules\Invoice\App\Models;
 
 use App\Models\Concerns\BelongsToCurrentTenant;
 use App\Models\Concerns\ImmutableTenantAssignment;
+use App\Scopes\ActiveScope;
 use EloquentFilter\Filterable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -124,7 +125,7 @@ class Invoice extends Model
 
     public function currency(): BelongsTo
     {
-        return $this->belongsTo(Currency::class);
+        return $this->belongsTo(Currency::class)->withoutGlobalScope(ActiveScope::class);
     }
 
     public function user(): BelongsTo

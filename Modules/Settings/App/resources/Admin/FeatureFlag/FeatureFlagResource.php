@@ -26,6 +26,9 @@ class FeatureFlagResource extends JsonResource
             // value — surfaced explicitly so the admin UI can group by scope.
             'tenant_id' => $this->tenant_id,
             'scope' => $this->tenant_id === null ? 'platform' : 'tenant',
+            'deprecated' => true,
+            'status' => 'retired',
+            'writable' => false,
             'is_enabled' => (bool) $this->is_enabled,
             'updated_at' => $this->updated_at,
         ];
