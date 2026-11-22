@@ -42,6 +42,7 @@ use Modules\Payment\App\Models\PaymentIntent;
 use Modules\Refund\App\Enums\RefundStatus;
 use Modules\Refund\App\Exceptions\InvalidRefundTransitionException;
 use Modules\Refund\App\Models\Refund;
+use Modules\Subscription\App\Contracts\EntitlementServiceInterface;
 use Modules\User\App\Contracts\UserAddressServiceInterface;
 use Modules\User\App\Models\User;
 use Throwable;
@@ -182,6 +183,9 @@ final class GiftCardPurchaseService implements GiftCardPurchaseInterface
             $address = $this->addresses->findOneForUser($userId, (int) $data['billing_address_id']);
             abort_unless((int) $address->tenant_id === $tenantId, 404);
 
+            $subscriptionOrderPeriod = app()->bound(EntitlementServiceInterface::class)
+                ? app(EntitlementServiceInterface::class)->orderPeriodForPlacement($tenantId, 1)
+                : null;
             $id = (string) Str::uuid();
             $origin = 'gift-card-purchase:'.$id;
             $amount = (string) $offer->amount;
@@ -190,6 +194,7 @@ final class GiftCardPurchaseService implements GiftCardPurchaseInterface
                 'status' => OrderStatus::PENDING, 'currency_id' => $offer->currency_id, 'is_gift_card_purchase' => 1,
                 'subtotal' => $amount, 'grand_total' => $amount, 'payable_total' => $amount, 'external_payment_due' => $amount,
                 'idempotency_key' => $origin, 'placed_at' => now(),
+                'subscription_order_period_start' => $subscriptionOrderPeriod,
             ]);
             $item = $order->items()->create([
                 'tenant_id' => $tenantId, 'product_name' => $offer->name, 'unit_price' => $amount, 'quantity' => 1,

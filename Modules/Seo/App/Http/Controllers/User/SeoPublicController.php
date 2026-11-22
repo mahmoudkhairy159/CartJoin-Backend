@@ -4,8 +4,6 @@ declare(strict_types=1);
 
 namespace Modules\Seo\App\Http\Controllers\User;
 
-use App\Contracts\Tenancy\TenantContextInterface;
-use App\Exceptions\Tenancy\TenantContextMissing;
 use App\Traits\ApiResponseTrait;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controller;
@@ -39,7 +37,7 @@ class SeoPublicController extends Controller
     {
         $tenantId = $this->resolveTenantOr404($request);
 
-        return $this->serveXml($this->generator->indexPath($tenantId));
+        return $this->serveXml($request, $this->generator->indexPath($tenantId));
     }
 
     /**
@@ -47,14 +45,14 @@ class SeoPublicController extends Controller
      */
     public function sitemapType(Request $request, string $type): mixed
     {
-        $this->resolveTenantOr404($request);
+        $tenantId = $this->resolveTenantOr404($request);
 
         $allowed = ['products', 'categories', 'pages', 'brands'];
         if (! in_array($type, $allowed, true)) {
             abort(404, __('seo::app.errors.not-found'));
         }
 
-        return $this->serveXml($this->generator->subPath($this->resolvedTenantId($request), $type));
+        return $this->serveXml($request, $this->generator->subPath($tenantId, $type));
     }
 
     /**
@@ -66,10 +64,10 @@ class SeoPublicController extends Controller
 
         $content = $this->generator->getRobotsContent($tenantId);
 
-        return Response::make($content, 200, [
+        return $this->tenantResolver->cacheByHost($request, Response::make($content, 200, [
             'Content-Type' => 'text/plain; charset=UTF-8',
             'Cache-Control' => 'public, max-age=3600',
-        ]);
+        ]));
     }
 
     // ------------------------------------------------------------------
@@ -91,33 +89,18 @@ class SeoPublicController extends Controller
     }
 
     /**
-     * Re-resolve (cheap) for sub-sitemap path construction — the request was
-     * already tenant-validated by resolveTenantOr404() in the same request.
-     */
-    protected function resolvedTenantId(Request $request): int
-    {
-        $tenantId = app(TenantContextInterface::class)->id();
-
-        if ($tenantId === null) {
-            throw new TenantContextMissing(static::class);
-        }
-
-        return $tenantId;
-    }
-
-    /**
      * Stream a generated XML file from storage with a 1-hour cache header,
      * or 404 when the file does not exist (sitemap not generated yet).
      */
-    protected function serveXml(string $absolutePath): mixed
+    protected function serveXml(Request $request, string $absolutePath): mixed
     {
         if (! file_exists($absolutePath)) {
             abort(404, __('seo::app.public.sitemap-not-generated'));
         }
 
-        return Response::make(file_get_contents($absolutePath), 200, [
+        return $this->tenantResolver->cacheByHost($request, Response::make(file_get_contents($absolutePath), 200, [
             'Content-Type' => 'application/xml; charset=UTF-8',
             'Cache-Control' => 'public, max-age=300',
-        ]);
+        ]));
     }
 }

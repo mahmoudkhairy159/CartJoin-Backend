@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace Modules\Inventory\App\Http\Controllers\Tenant;
 
+use Modules\Tenant\App\Contracts\BranchStaffAccessInterface;
+use Modules\Inventory\App\Exceptions\InventoryLocationRetained;
+
 use App\Contracts\Tenancy\TenantContextInterface;
 use App\Exceptions\Tenancy\TenantContextMissing;
 use Illuminate\Http\JsonResponse;
@@ -68,11 +71,13 @@ class InventoryLocationController extends BaseController
 
     protected function indexFilters(Request $request): array
     {
-        $tenantId = app(TenantContextInterface::class)->id();
+        $tenantId = $this->resolvedTenantId();
+        $branches = app(BranchStaffAccessInterface::class)->currentBranchIds($tenantId);
 
         return array_merge(
             $request->only(['search', 'type', 'isActive']),
-            ['tenantId' => $tenantId]
+            ['tenantId' => $tenantId],
+            $branches === null ? [] : ['staffBranchIds' => $branches === [] ? [0] : $branches],
         );
     }
 
@@ -106,8 +111,11 @@ class InventoryLocationController extends BaseController
     protected function requireTenantOwnership(int $id): void
     {
         $location = $this->inventoryLocationService->findOneById($id);
+        $tenantId = $this->resolvedTenantId();
+        $branches = app(BranchStaffAccessInterface::class)->currentBranchIds($tenantId);
 
-        if ((int) $location->tenant_id !== $this->resolvedTenantId()) {
+        if ((int) $location->tenant_id !== $tenantId
+            || ($branches !== null && ! in_array((int) $location->tenant_branch_id, $branches, true))) {
             throw new \Exception(__('basemodule::app.not-found'));
         }
     }
@@ -156,7 +164,11 @@ class InventoryLocationController extends BaseController
         try {
             $this->requireTenantOwnership($id);
 
-            return $this->handleDestroy($id);
+            $deleted = $this->inventoryLocationService->deleteOne($id);
+
+            return $this->messageResponse($deleted ? $this->deletedMessage() : __('basemodule::app.delete-failed'), $deleted, $deleted ? 200 : 409);
+        } catch (InventoryLocationRetained $exception) {
+            return $this->errorResponse([], $exception->getMessage(), 409);
         } catch (\Exception $e) {
             return $this->handleNotFoundException($e);
         }

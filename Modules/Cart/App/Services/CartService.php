@@ -32,6 +32,7 @@ use Modules\Cart\App\Repositories\CartItemRepository;
 use Modules\Cart\App\Repositories\CartRepository;
 use Modules\Coupon\App\Enums\CouponRejectionReason;
 use Modules\Currency\App\Contracts\CurrencyServiceInterface;
+use Modules\Settings\App\Contracts\TenantSettingServiceInterface;
 use Modules\GiftCard\App\Contracts\GiftCardCheckoutInterface;
 use Modules\Inventory\App\Contracts\InventoryServiceInterface;
 use Modules\Loyalty\App\Contracts\LoyaltyCheckoutInterface;
@@ -240,7 +241,7 @@ class CartService extends BaseService implements CartContextInterface, CartServi
             return Cart::create([
                 'tenant_id' => $tenantId,
                 'user_id' => $userId,
-                'currency_id' => $this->resolveCurrencyId(),
+                'currency_id' => $this->resolveCurrencyId($tenantId),
                 'coupon_discount' => 0,
                 'subtotal' => 0,
                 'discount_total' => 0,
@@ -340,8 +341,13 @@ class CartService extends BaseService implements CartContextInterface, CartServi
      * directly — Currency owns the fallback semantics now, not Cart
      * (constitution Principle II).
      */
-    protected function resolveCurrencyId(): int
+    protected function resolveCurrencyId(int $tenantId): int
     {
+        $currencyId = app(TenantSettingServiceInterface::class)->findByTenantId($tenantId)?->currency_id;
+        if ($currencyId !== null) {
+            return (int) $currencyId;
+        }
+
         $code = (string) config('cart.default_currency', 'USD');
 
         $currency = $this->currencyService->findDefault($code);
@@ -896,7 +902,8 @@ class CartService extends BaseService implements CartContextInterface, CartServi
 
     private function assertNewSalesAllowed(int $tenantId): void
     {
-        if (app()->bound(EntitlementServiceInterface::class) && ! app(EntitlementServiceInterface::class)->canStartSales($tenantId)) {
+        if (! app(CommercePolicyInterface::class)->storefrontOpen($tenantId)
+            || (app()->bound(EntitlementServiceInterface::class) && ! app(EntitlementServiceInterface::class)->canStartSales($tenantId))) {
             throw new NewPurchasesUnavailableException;
         }
     }

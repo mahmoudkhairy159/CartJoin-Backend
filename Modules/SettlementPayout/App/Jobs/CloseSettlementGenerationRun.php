@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\SettlementPayout\App\Jobs;
 
+use App\Contracts\Tenancy\ServicesExistingTenantObligations;
 use App\Jobs\Concerns\TenantAwareJob;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -11,7 +12,7 @@ use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\InteractsWithQueue;
 use Modules\SettlementPayout\App\Contracts\SettlementGenerationRunServiceInterface;
 
-final class CloseSettlementGenerationRun implements ShouldQueue
+final class CloseSettlementGenerationRun implements ShouldQueue, ServicesExistingTenantObligations
 {
     use Dispatchable, InteractsWithQueue, Queueable, TenantAwareJob;
 

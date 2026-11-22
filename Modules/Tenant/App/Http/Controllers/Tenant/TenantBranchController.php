@@ -5,11 +5,17 @@ declare(strict_types=1);
 namespace Modules\Tenant\App\Http\Controllers\Tenant;
 
 use App\Contracts\Tenancy\TenantContextInterface;
+use App\Support\ApiPagination;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Modules\BaseModule\App\Http\Controllers\BaseController;
 use Modules\Tenant\App\Contracts\TenantBranchServiceInterface;
+use Modules\Tenant\App\Enums\TenantBranchStatus;
+use Modules\Tenant\App\Exceptions\BranchLifecycleConflict;
+use Modules\Tenant\App\Http\Controllers\Concerns\HandlesTenantBranchLifecycle;
 use Modules\Tenant\App\Http\Requests\Tenant\TenantBranch\StoreTenantBranchRequest;
 use Modules\Tenant\App\Http\Requests\Tenant\TenantBranch\UpdateTenantBranchRequest;
 use Modules\Tenant\App\resources\Tenant\TenantBranch\TenantBranchCollection;
@@ -17,6 +23,7 @@ use Modules\Tenant\App\resources\Tenant\TenantBranch\TenantBranchResource;
 
 class TenantBranchController extends BaseController
 {
+    use HandlesTenantBranchLifecycle;
     protected $_config;
 
     protected $guard;
@@ -32,10 +39,11 @@ class TenantBranchController extends BaseController
 
         // permissions
         $this->middleware('auth:'.$this->guard);
-        $this->middleware(['tenantPermission:my-tenant-management.show'])->only(['index', 'show']);
-        $this->middleware(['tenantPermission:my-tenant-management.store'])->only(['store']);
-        $this->middleware(['tenantPermission:my-tenant-management.update'])->only(['update']);
-        $this->middleware(['tenantPermission:my-tenant-management.destroy'])->only(['destroy']);
+        $this->middleware('tenantPermission:tenant-branches.show')->only(['index', 'show', 'removalPreview']);
+        $this->middleware('tenantPermission:tenant-branches.create')->only(['store']);
+        $this->middleware('tenantPermission:tenant-branches.update')->only(['update']);
+        $this->middleware('tenantPermission:tenant-branches.lifecycle')->only(['transition']);
+        $this->middleware('tenantPermission:tenant-branches.destroy')->only(['destroy']);
     }
 
     protected function getService(): TenantBranchServiceInterface
@@ -90,6 +98,10 @@ class TenantBranchController extends BaseController
         return [
             'id',
             'tenant_id',
+            'status',
+            'default_for_tenant_id',
+            'is_pickup_point',
+            'working_hours',
             'phone',
             'email',
             'created_by_id',
@@ -131,7 +143,8 @@ class TenantBranchController extends BaseController
      */
     protected function indexFilters(Request $request): array
     {
-        return array_merge($request->only(['search', 'createdBetween', 'createdBy', 'updatedBy']), [
+        return array_merge($request->only(['search', 'createdBetween', 'createdBy', 'updatedBy']),
+            $request->validate(['status' => ['sometimes', 'integer', Rule::enum(TenantBranchStatus::class)]]), [
             'tenant_id' => $this->tenantId(),
         ]);
     }
@@ -156,12 +169,23 @@ class TenantBranchController extends BaseController
      */
     public function index(Request $request): JsonResponse
     {
-        return $this->handleIndex($request);
+        $branches = $this->branchService->getByTenantId($this->tenantId(), $this->indexFilters($request),
+            $this->indexWith(), $this->indexSelected(),
+            sortBy: $this->indexSortBy($request), sortDirection: $this->indexSortDirection($request),
+            perPage: ApiPagination::limit($request->query('per_page'), 10));
+
+        return $this->successResponse(new TenantBranchCollection($branches));
     }
 
     public function store(StoreTenantBranchRequest $request): JsonResponse
     {
-        return $this->handleStore($request);
+        try {
+            $this->branchService->createOne($request->validated());
+
+            return $this->messageResponse($this->createdMessage(), true, 201);
+        } catch (ValidationException $exception) {
+            return $this->errorResponse($exception->errors(), $exception->getMessage(), 422);
+        }
     }
 
     /**
@@ -205,6 +229,8 @@ class TenantBranchController extends BaseController
                 true,
                 200
             );
+        } catch (ValidationException $e) {
+            return $this->errorResponse($e->errors(), $e->getMessage(), 422);
         } catch (\Exception $e) {
             return $this->handleNotFoundException($e);
         }
@@ -224,7 +250,7 @@ class TenantBranchController extends BaseController
                 );
             }
 
-            $deleted = $this->branchService->deleteOne((int) $id);
+            $deleted = $this->branchService->remove((int) $id, $this->tenantId(), Auth::guard($this->guard)->user());
 
             if (! $deleted) {
                 return $this->messageResponse(
@@ -239,9 +265,16 @@ class TenantBranchController extends BaseController
                 true,
                 200
             );
+        } catch (BranchLifecycleConflict $e) {
+            return $this->errorResponse($e->blockers, $e->getMessage(), 409);
         } catch (\Exception $e) {
             return $this->handleNotFoundException($e);
         }
+    }
+
+    protected function lifecycleTenantId(): ?int
+    {
+        return $this->tenantId();
     }
 
     private function tenantId(): int

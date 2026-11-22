@@ -17,6 +17,11 @@ class TenantBranchResource extends JsonResource
     {
         return [
             'id' => $this->id,
+            'status' => $this->status->value,
+            'status_label' => $this->status->label(),
+            'is_default' => $this->default_for_tenant_id !== null,
+            'is_pickup_point' => $this->is_pickup_point,
+            'working_hours' => $this->working_hours ?? [],
             'tenant_id' => $this->tenant_id,
             'name' => $this->name,
             'slug' => $this->slug,

@@ -3,6 +3,23 @@
 declare(strict_types=1);
 
 return [
+    'staff' => [
+        'last-owner' => 'Transfer ownership before removing or disabling the last active owner.',
+        'account-tenant-immutable' => 'Create a separate staff account for the destination store.',
+        'single-owner' => 'Choose one owner.',
+        'owner-must-be-eligible' => 'Choose an active, unblocked staff member with full store permissions.',
+        'owner-role-protected' => 'Transfer ownership before reducing the permissions of the owner role.',
+        'ownership-transferred' => 'Store ownership transferred.',
+        'invitation-exists' => 'A pending invitation already uses this email address or phone number.',
+        'invitation-invalid' => 'This invitation is unavailable. Ask a store manager for a new invitation.',
+        'identity-exists' => 'A staff account already uses this email address or phone number.',
+        'identity-ambiguous' => 'The supplied contact details match different staff accounts.',
+        'invitation-revoked' => 'Staff invitation revoked.',
+        'invitation-accepted' => 'Invitation accepted. You can now sign in.',
+        'invitation-subject' => 'You are invited to join :tenant',
+        'invitation-content' => ':tenant has invited you to join its staff. Open the invitation to choose your password.',
+        'invitation-open' => 'Accept invitation',
+    ],
 
     'admin' => [
         'tenant_roles' => [

@@ -9,6 +9,7 @@ use App\Support\ImportPreviewResponse;
 use App\Traits\HandlesExcelImport;
 use App\Traits\UploadFileTrait;
 use Exception;
+use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\UploadedFile;
@@ -16,13 +17,17 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 use Maatwebsite\Excel\Facades\Excel;
+use Modules\AuditLog\App\Contracts\AuditLogServiceInterface;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
 use Modules\BaseModule\App\Services\BaseService;
 use Modules\Core\App\Contracts\WorkingHoursServiceInterface;
+use Modules\Tenant\App\Models\Tenant;
 use Modules\TenantAdmin\App\Contracts\TenantAdminServiceInterface;
 use Modules\TenantAdmin\App\Enums\TenantAdminExportJobStatus;
 use Modules\TenantAdmin\App\Enums\TenantAdminExportJobType;
+use Modules\TenantAdmin\App\Enums\TenantRolePermissionType;
 use Modules\TenantAdmin\App\Imports\TenantAdminsImportPreview;
 use Modules\TenantAdmin\App\Jobs\ExportTenantAdminsJob;
 use Modules\TenantAdmin\App\Jobs\GenerateTenantAdminsImportPreviewJob;
@@ -39,7 +44,9 @@ class TenantAdminService extends BaseService implements TenantAdminServiceInterf
 
     public function __construct(
         private readonly TenantAdminRepository $tenantAdminRepository,
-        private readonly WorkingHoursServiceInterface $workingHoursService
+        private readonly WorkingHoursServiceInterface $workingHoursService,
+        private readonly TenantStaffPolicy $staffPolicy,
+        private readonly AuditLogServiceInterface $audit,
     ) {}
 
     protected function getRepository(): CustomBaseRepository
@@ -94,17 +101,25 @@ class TenantAdminService extends BaseService implements TenantAdminServiceInterf
     }
 
     /** @throws Exception */
-    public function createOne(array $data): TenantAdmin
+    public function createOne(array $data, ?TenantAdmin $actor = null, bool $includeRequestImage = true): TenantAdmin
     {
         $addressData = $this->extractAddressData($data);
 
-        return DB::transaction(function () use ($data, $addressData) {
+        return DB::transaction(function () use ($data, $addressData, $actor, $includeRequestImage) {
+            $tenantId = (int) $data['tenant_id'];
+            $this->staffPolicy->lockTenants($tenantId);
+            if ($actor !== null) {
+                $actor = $this->staffPolicy->actor($tenantId, (int) $actor->id, 'tenant-admins.create');
+            }
+            $this->staffPolicy->assertCanAssign($actor, $tenantId, isset($data['role_id']) ? (int) $data['role_id'] : null);
+
             if (empty($data['username'])) {
                 $data['username'] = $this->generateUniqueUsername($data['name'], (int) $data['tenant_id']);
             }
+            $this->staffPolicy->assertIdentityChanges($tenantId, $data);
 
-            if (request()->hasFile('image')) {
-                $data['image'] = $this->uploadFile(request()->file('image'), TenantAdmin::FILES_DIRECTORY);
+            if ($includeRequestImage && request()->hasFile('image')) {
+                $data['image'] = $this->uploadFile(request()->file('image'), TenantAdmin::FILES_DIRECTORY.'/'.$tenantId);
             }
 
             $tenantAdmin = $this->tenantAdminRepository->createOne($data);
@@ -126,6 +141,10 @@ class TenantAdminService extends BaseService implements TenantAdminServiceInterf
                 $this->workingHoursService->createOrUpdate($tenantAdmin, $data['working_days']);
             }
 
+            $this->audit->recordTransactional($tenantId, 'tenant_staff_created', $tenantAdmin, [
+                'role_id' => $tenantAdmin->role_id,
+            ], $actor ?? Auth::guard('admin-api')->user());
+
             return $tenantAdmin->fresh(['address']);
         });
     }
@@ -139,18 +158,47 @@ class TenantAdminService extends BaseService implements TenantAdminServiceInterf
 
         $addressData = $this->extractAddressData($data);
 
-        return DB::transaction(function () use ($data, $addressData, $id) {
-            $tenantAdmin = $this->tenantAdminRepository->findOrFail($id);
+        return DB::transaction(function () use ($data, $addressData, $id, $tenantId) {
+            $tenantAdmin = $this->lockedStaff($id, $tenantId);
+            $actor = $this->mutationActor($tenantId, 'tenant-admins.update');
+            $this->staffPolicy->assertCanManage($actor, $tenantAdmin);
+            if (isset($data['tenant_id']) && (int) $data['tenant_id'] !== (int) $tenantAdmin->tenant_id) {
+                throw ValidationException::withMessages(['tenant_id' => __('tenantadmin::app.staff.account-tenant-immutable')]);
+            }
+            foreach (['username', 'is_active', 'blocked'] as $field) {
+                if (($data[$field] ?? null) === null) {
+                    unset($data[$field]);
+                }
+            }
+            $this->staffPolicy->assertIdentityChanges((int) $tenantAdmin->tenant_id, $data, $tenantAdmin);
+            if (array_key_exists('role_id', $data)) {
+                $roleId = $data['role_id'] === null ? null : (int) $data['role_id'];
+                $this->staffPolicy->assertCanAssign($actor, (int) $tenantAdmin->tenant_id, $roleId);
+                if ($tenantAdmin->is_owner && $roleId !== (int) $tenantAdmin->role_id) {
+                    throw new AuthorizationException;
+                }
+            }
+            if ((isset($data['is_active']) && ! (bool) $data['is_active']) || ! empty($data['blocked'])) {
+                $this->staffPolicy->assertOwnerCanLeave($tenantAdmin);
+            }
 
             if (empty($data['password'])) {
                 unset($data['password']);
             }
+            if (array_key_exists('email', $data) && $data['email'] !== $tenantAdmin->email) {
+                $data['email_verified_at'] = null;
+                $tenantAdmin->otps()->delete();
+            }
+            if (array_key_exists('phone', $data) && $data['phone'] !== $tenantAdmin->phone) {
+                $data['phone_verified_at'] = null;
+                $tenantAdmin->otps()->delete();
+            }
 
             if (request()->hasFile('image')) {
                 if ($tenantAdmin->image) {
-                    $this->deleteFile($tenantAdmin->image);
+                    DB::afterCommit(fn () => $this->deleteFile($tenantAdmin->image));
                 }
-                $data['image'] = $this->uploadFile(request()->file('image'), TenantAdmin::FILES_DIRECTORY);
+                $data['image'] = $this->uploadFile(request()->file('image'), TenantAdmin::FILES_DIRECTORY.'/'.$tenantAdmin->tenant_id);
             }
 
             if (isset($data['working_days']) && is_array($data['working_days'])) {
@@ -164,16 +212,18 @@ class TenantAdminService extends BaseService implements TenantAdminServiceInterf
             }
 
             if ($addressData !== []) {
-                // TENANCY-001: reload after the update so the address is written
-                // with the tenant_id that was actually persisted in this same
-                // request, never the pre-update value — otherwise a Platform
-                // Admin tenant reassignment leaves the address on the old tenant.
-                $tenantAdmin->refresh();
                 $tenantAdmin->address()->updateOrCreate(
                     ['admin_id' => $tenantAdmin->id],
                     array_merge(['tenant_id' => $tenantAdmin->tenant_id], $addressData)
                 );
             }
+
+            $this->audit->recordTransactional((int) $tenantAdmin->tenant_id, 'tenant_staff_updated', $tenantAdmin, [
+                'role_id' => $data['role_id'] ?? $tenantAdmin->role_id,
+                'is_active' => (bool) ($data['is_active'] ?? $tenantAdmin->is_active),
+                'blocked' => (bool) ($data['blocked'] ?? $tenantAdmin->blocked),
+                'password_changed' => isset($data['password']),
+            ], $actor ?? Auth::guard('admin-api')->user());
 
             return true;
         });
@@ -185,11 +235,14 @@ class TenantAdminService extends BaseService implements TenantAdminServiceInterf
         // REQ-028-007: defense-in-depth ownership check.
         $this->requireTenantOwnership($id, $tenantId);
 
-        return DB::transaction(function () use ($id) {
-            $tenantAdmin = $this->tenantAdminRepository->findOrFail($id);
+        return DB::transaction(function () use ($id, $tenantId) {
+            $tenantAdmin = $this->lockedStaff($id, $tenantId);
+            $actor = $this->mutationActor($tenantId, 'tenant-admins.destroy');
+            $this->staffPolicy->assertCanManage($actor, $tenantAdmin);
+            $this->staffPolicy->assertOwnerCanLeave($tenantAdmin);
 
             if ($tenantAdmin->image) {
-                $this->deleteFile($tenantAdmin->image);
+                DB::afterCommit(fn () => $this->deleteFile($tenantAdmin->image));
             }
 
             $deleted = $this->tenantAdminRepository->deleteOne($id);
@@ -197,6 +250,8 @@ class TenantAdminService extends BaseService implements TenantAdminServiceInterf
             if (! $deleted) {
                 throw new Exception(__('basemodule::app.delete-failed'));
             }
+
+            $this->audit->recordTransactional((int) $tenantAdmin->tenant_id, 'tenant_staff_deleted', $tenantAdmin, [], $actor ?? Auth::guard('admin-api')->user());
 
             return true;
         });
@@ -209,40 +264,129 @@ class TenantAdminService extends BaseService implements TenantAdminServiceInterf
 
     public function deactivateAdmin(int $id, ?int $tenantId = null): bool
     {
-        // REQ-028-007: defense-in-depth ownership check.
-        $this->requireTenantOwnership($id, $tenantId);
-
-        return $this->tenantAdminRepository->deactivateAdmin($id);
+        return $this->setActivation($id, $tenantId, false);
     }
 
     public function replaceOwners(int $tenantId, array $ownerIds): void
     {
-        DB::transaction(function () use ($tenantId, $ownerIds) {
+        if (count($ownerIds) !== 1) {
+            throw ValidationException::withMessages(['owner_ids' => __('tenantadmin::app.staff.single-owner')]);
+        }
+
+        $actor = Auth::getDefaultDriver() === 'tenant-api' ? Auth::guard('tenant-api')->user() : null;
+        if (Auth::getDefaultDriver() === 'tenant-api' && ! $actor instanceof TenantAdmin) {
+            throw new AuthorizationException;
+        }
+
+        $this->changeOwner($tenantId, (int) reset($ownerIds), $actor, null);
+    }
+
+    public function transferOwnership(int $tenantId, int $newOwnerId, string $reason, TenantAdmin $actor): void
+    {
+        $this->changeOwner($tenantId, $newOwnerId, $actor, $reason);
+    }
+
+    private function changeOwner(int $tenantId, int $newOwnerId, ?TenantAdmin $actor, ?string $reason): void
+    {
+        DB::transaction(function () use ($tenantId, $newOwnerId, $actor, $reason): void {
+            $this->staffPolicy->lockTenants($tenantId);
+            if ($actor !== null) {
+                $actor = $this->staffPolicy->actor($tenantId, (int) $actor->id, 'my-tenant-management.update-owners');
+                if (! $actor->is_owner) {
+                    throw new AuthorizationException;
+                }
+            }
+
+            $tenant = Tenant::withoutActiveScope()->findOrFail($tenantId);
+            $newOwner = TenantAdmin::query()->where('tenant_id', $tenantId)->eligible()
+                ->where('branch_access_restricted', 0)->with('role')->find($newOwnerId);
+            if ($newOwner?->role?->permission_type !== TenantRolePermissionType::ALL) {
+                $field = $reason === null ? 'owner_ids' : 'admin_id';
+                throw ValidationException::withMessages([$field => __('tenantadmin::app.staff.owner-must-be-eligible')]);
+            }
+
+            $previousOwners = TenantAdmin::query()->where('tenant_id', $tenantId)->where('is_owner', 1)
+                ->orderBy('id')->pluck('id')->map(fn ($id): int => (int) $id)->all();
+            if ($previousOwners === [$newOwnerId]) {
+                return;
+            }
+
             $this->tenantAdminRepository->clearOwners($tenantId);
-            $this->tenantAdminRepository->setOwners($tenantId, $ownerIds);
+            $this->tenantAdminRepository->setOwners($tenantId, [$newOwnerId]);
+            $this->audit->recordTransactional($tenantId, 'tenant_ownership_transferred', $tenant, [
+                'previous_owner_ids' => $previousOwners,
+                'owner_id' => $newOwnerId,
+                'reason' => $reason,
+            ], $actor ?? Auth::guard('admin-api')->user());
         });
     }
 
     public function toggleIsActive(int $id, ?int $tenantId = null): bool
     {
-        // REQ-028-007: defense-in-depth ownership check.
-        $this->requireTenantOwnership($id, $tenantId);
-
-        $tenantAdmin = $this->tenantAdminRepository->getOneById($id);
-
-        if (! $tenantAdmin) {
-            throw new Exception(__('basemodule::app.not-found'));
-        }
-
-        return DB::transaction(fn () => (bool) $this->tenantAdminRepository->updateOne(['is_active' => ! $tenantAdmin->is_active], $id));
+        return $this->setActivation($id, $tenantId, null);
     }
 
     public function restoreTenantAdminAccount(int $id, ?int $tenantId = null): mixed
     {
-        // REQ-028-007: defense-in-depth ownership check.
-        $this->requireTenantOwnership($id, $tenantId);
+        return DB::transaction(function () use ($id, $tenantId): TenantAdmin {
+            $admin = $this->lockedStaff($id, $tenantId);
+            $actor = $this->mutationActor($tenantId, 'tenant-admins.update');
+            $this->staffPolicy->assertCanManage($actor, $admin);
+            $restored = $this->tenantAdminRepository->restoreTenantAdminAccount($id);
+            $this->audit->recordTransactional((int) $admin->tenant_id, 'tenant_staff_restored', $admin, [], $actor ?? Auth::guard('admin-api')->user());
 
-        return DB::transaction(fn () => $this->tenantAdminRepository->restoreTenantAdminAccount($id));
+            return $restored;
+        });
+    }
+
+    public function deleteOwnAccount(TenantAdmin $actor): bool
+    {
+        return DB::transaction(function () use ($actor): bool {
+            $admin = $this->lockedStaff((int) $actor->id, (int) $actor->tenant_id);
+            $this->staffPolicy->assertOwnerCanLeave($admin);
+            $deleted = $this->tenantAdminRepository->deleteTenantAdminAccount((int) $admin->id);
+            if ($deleted) {
+                $this->audit->recordTransactional((int) $admin->tenant_id, 'tenant_staff_self_removed', $admin, [], $admin);
+            }
+
+            return $deleted;
+        });
+    }
+
+    private function setActivation(int $id, ?int $tenantId, ?bool $active): bool
+    {
+        return DB::transaction(function () use ($id, $tenantId, $active): bool {
+            $admin = $this->lockedStaff($id, $tenantId);
+            $actor = $this->mutationActor($tenantId, 'tenant-admins.destroy');
+            $this->staffPolicy->assertCanManage($actor, $admin);
+            $active ??= ! $admin->is_active;
+            if (! $active) {
+                $this->staffPolicy->assertOwnerCanLeave($admin);
+            }
+            $updated = $admin->update(['is_active' => $active]);
+            if ($updated) {
+                $this->audit->recordTransactional((int) $admin->tenant_id, $active ? 'tenant_staff_activated' : 'tenant_staff_deactivated', $admin, [], $actor ?? Auth::guard('admin-api')->user());
+            }
+
+            return $updated;
+        });
+    }
+
+    private function lockedStaff(int $id, ?int $tenantId): TenantAdmin
+    {
+        $tenantId ??= (int) $this->tenantAdminRepository->findOrFail($id)->tenant_id;
+        $this->staffPolicy->lockTenants($tenantId);
+
+        return TenantAdmin::query()->where('tenant_id', $tenantId)->lockForUpdate()->findOrFail($id);
+    }
+
+    private function mutationActor(?int $tenantId, string $permission): ?TenantAdmin
+    {
+        if ($tenantId === null) {
+            return null;
+        }
+
+        return $this->staffPolicy->actor($tenantId, (int) Auth::guard('tenant-api')->id(), $permission);
     }
 
     /**
@@ -447,7 +591,7 @@ class TenantAdminService extends BaseService implements TenantAdminServiceInterf
             // addition to the job classes' own $queue property, so nothing here
             // can silently fall back to `default`.
             if ($tenantId === null) {
-                ImportTenantAdminsJob::dispatch($filePath, $chunkSize, $jobId, $override)->onQueue('imports');
+                ImportTenantAdminsJob::dispatch($filePath, $chunkSize, $jobId, $override, (int) Auth::guard('admin-api')->id())->onQueue('imports');
             } else {
                 $actorId = Auth::guard('tenant-api')->id();
                 ImportTenantScopedAdminsJob::dispatch(
@@ -519,7 +663,7 @@ class TenantAdminService extends BaseService implements TenantAdminServiceInterf
             }
 
             try {
-                $import = new TenantAdminsImportPreview($chunkSize, $tenantId, $override);
+                $import = new TenantAdminsImportPreview($chunkSize, $tenantId, $override, $tenantId === null ? null : (int) Auth::guard('tenant-api')->id());
                 Excel::import($import, $filePath, 'local');
 
                 return [
@@ -552,9 +696,9 @@ class TenantAdminService extends BaseService implements TenantAdminServiceInterf
         $username = $baseUsername;
         $counter = 1;
 
-        while ($this->tenantAdminRepository->findByIdentity($username, $tenantId)) {
+        while ($this->tenantAdminRepository->identityMatches($username, $tenantId)->exists()) {
             $suffix = '_'.$counter;
-            $username = substr($baseUsername, 0, 256 - strlen($suffix)).$suffix;
+            $username = substr($baseUsername, 0, 255 - strlen($suffix)).$suffix;
             $counter++;
         }
 

@@ -10,6 +10,8 @@ use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Notifications\Messages\MailMessage;
 use Illuminate\Notifications\Notification;
 use Modules\Auth\App\Traits\DeliversPhoneRecoveryOtp;
+use Modules\Tenant\App\Models\Tenant;
+use Modules\TenantAdmin\App\Models\TenantAdmin;
 
 class SendTenantAdminOtpNotification extends Notification implements ShouldBeEncrypted, ShouldQueue
 {
@@ -23,6 +25,13 @@ class SendTenantAdminOtpNotification extends Notification implements ShouldBeEnc
     }
 
     use DeliversPhoneRecoveryOtp;
+
+    public function shouldSend(object $notifiable, string $channel): bool
+    {
+        return $notifiable instanceof TenantAdmin
+            && Tenant::withoutActiveScope()->where('is_active', 1)->whereKey($notifiable->tenant_id)->exists()
+            && TenantAdmin::query()->where('tenant_id', $notifiable->tenant_id)->eligible()->whereKey($notifiable->id)->exists();
+    }
 
     public function toMail($notifiable)
     {

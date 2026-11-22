@@ -22,6 +22,7 @@ final class TenantAdminsImportPreview implements ToCollection, WithChunkReading,
         private readonly int $chunkSize = 500,
         private readonly ?int $tenantId = null,
         private readonly bool $override = true,
+        private readonly ?int $tenantActorId = null,
     ) {}
 
     protected function isDryRun(): bool

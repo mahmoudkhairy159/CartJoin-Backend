@@ -38,6 +38,8 @@ use Modules\Payment\App\Jobs\RetryFailedPaymentWebhooksJob;
 use Modules\Payment\App\Jobs\SweepReconciliationChecks;
 use Modules\Payment\App\Models\PaymentEvent;
 use Modules\Seo\App\Http\Middleware\HandleSeoRedirectsMiddleware;
+use Modules\Storefront\App\Http\Middleware\ApplyTenantDefaultLocale;
+use Modules\Tenant\App\Http\Middleware\EnforceBranchStaffAccess;
 use Modules\TenantAdmin\App\Http\Middleware\CheckPermission as TenantCheckPermission;
 use Modules\Vendor\App\Http\Middleware\ResolveVendorTenantMiddleware;
 use Modules\VendorAdmin\App\Http\Middleware\CheckPermission as VendorCheckPermission;
@@ -82,6 +84,8 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->api(append: [
             InitializeCurrentTenant::class,
             EndTenancyAfterResponse::class,
+            EnforceBranchStaffAccess::class,
+            ApplyTenantDefaultLocale::class,
         ]);
         $middleware->priority([
             HandlePrecognitiveRequests::class,

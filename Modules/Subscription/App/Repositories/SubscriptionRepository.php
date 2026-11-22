@@ -54,7 +54,7 @@ final class SubscriptionRepository extends BaseRepository
             ->orderBy('slug')->orderByDesc('version')
             ->with('translations:subscription_plan_id,locale,name,description')
             ->paginate($perPage, ['id', 'slug', 'version', 'billing_cycle', 'currency_code', 'price', 'trial_days', 'grace_days',
-                'max_products', 'max_staff', 'max_vendors', 'marketplace_enabled', 'feature_keys', 'feature_catalog_version', 'is_test'], 'page', $page);
+                'max_products', 'max_staff', 'max_branches', 'max_orders', 'max_vendors', 'marketplace_enabled', 'feature_keys', 'feature_catalog_version', 'is_test'], 'page', $page);
     }
 
     private function filteredPlans(array $filters): Builder
@@ -167,6 +167,7 @@ final class SubscriptionRepository extends BaseRepository
             'products' => $this->resourceUsage($tenantId, 'products', $lock),
             'vendors' => $this->resourceUsage($tenantId, 'vendors', $lock),
             'staff' => $this->resourceUsage($tenantId, 'staff', $lock),
+            'branches' => $this->resourceUsage($tenantId, 'branches', $lock),
         ];
     }
 
@@ -175,6 +176,7 @@ final class SubscriptionRepository extends BaseRepository
         $query = match ($resource) {
             'products' => DB::table('products'),
             'vendors' => DB::table('tenant_vendors')->where('status', 2),
+            'branches' => DB::table('tenant_branches')->where('status', \Modules\Tenant\App\Enums\TenantBranchStatus::ACTIVE->value),
             'staff' => DB::table('tenant_admins')->whereNull('deleted_by_user_at')->where('is_active', 1),
             default => throw new \InvalidArgumentException('Unknown quota.'),
         };
@@ -182,6 +184,17 @@ final class SubscriptionRepository extends BaseRepository
         // A locking aggregate is a current read under MySQL Repeatable Read;
         // an earlier consistent read in the caller must not freeze capacity.
         return $query->where('tenant_id', $tenantId)->when($lock, fn ($current) => $current->lockForUpdate())->count();
+    }
+
+    public function orderUsage(int $tenantId, ?string $periodStart, bool $lock = false): int
+    {
+        if ($periodStart === null) {
+            return 0;
+        }
+
+        return DB::table('orders')->where('tenant_id', $tenantId)
+            ->where('subscription_order_period_start', $periodStart)
+            ->when($lock, fn ($query) => $query->lockForUpdate())->count();
     }
 
     public function subscriptionsDue(): array

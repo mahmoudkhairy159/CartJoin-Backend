@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\SettlementPayout\App\Jobs;
 
+use App\Contracts\Tenancy\ServicesExistingTenantObligations;
 use App\Jobs\Concerns\TenantAwareJob;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -20,7 +21,7 @@ use Modules\SettlementPayout\App\DTOs\SettlementGenerationData;
  * scope; safe to retry — overlapping/repeat generation collapses to one
  * statement via period uniqueness inside the service. Runs on `default`.
  */
-class GenerateSettlementJob implements ShouldQueue
+class GenerateSettlementJob implements ShouldQueue, ServicesExistingTenantObligations
 {
     use Dispatchable, InteractsWithQueue, Queueable, SerializesModels, TenantAwareJob;
 

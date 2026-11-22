@@ -22,6 +22,8 @@ interface StorefrontSettingsServiceInterface
      */
     public function get(int $tenantId): StorefrontSettings;
 
+    public function guestCheckoutPreference(int $tenantId): ?bool;
+
     /**
      * Update the tenant's settings. A `tenant_id` in `$data` is never honoured.
      *

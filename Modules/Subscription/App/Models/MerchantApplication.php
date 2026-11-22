@@ -9,9 +9,17 @@ use Modules\Subscription\App\Enums\ApplicationStatus;
 
 final class MerchantApplication extends Model
 {
-    protected $fillable = ['reference', 'idempotency_key', 'business_name', 'owner_name', 'phone', 'email', 'requested_mode', 'requested_offer', 'plan_id', 'status', 'tenant_id', 'reviewer_id', 'review_notes', 'reviewed_at'];
+    public const int SOURCE_PUBLIC_APPLICATION = 1;
 
-    protected $casts = ['status' => ApplicationStatus::class, 'reviewed_at' => 'datetime', 'requested_mode' => 'integer', 'requested_offer' => 'array'];
+    public const int SOURCE_PLATFORM_PROVISIONING = 2;
+
+    protected $attributes = ['source' => self::SOURCE_PUBLIC_APPLICATION];
+
+    protected $fillable = ['reference', 'idempotency_key', 'business_name', 'owner_name', 'phone', 'email', 'requested_mode', 'requested_offer', 'plan_id', 'status', 'tenant_id', 'reviewer_id', 'review_notes', 'reviewed_at', 'source', 'provisioning_fingerprint'];
+
+    protected $hidden = ['provisioning_fingerprint'];
+
+    protected $casts = ['status' => ApplicationStatus::class, 'reviewed_at' => 'datetime', 'requested_mode' => 'integer', 'requested_offer' => 'array', 'source' => 'integer'];
 
     /** @return array{plan_id: int|null}|null */
     public function requestedOffer(): ?array

@@ -18,14 +18,20 @@ class TenantAdminRepository extends CustomBaseRepository
         return TenantAdmin::class;
     }
 
+    protected function fileFields(): array
+    {
+        return [];
+    }
+
     public function activeAdminsForTenant(int $tenantId): Collection
     {
-        return $this->model->newQuery()->where('tenant_id', $tenantId)->where('is_active', 1)->whereNull('deleted_by_user_at')->with('role')->get();
+        return $this->model->newQuery()->where('tenant_id', $tenantId)->eligible()
+            ->where('branch_access_restricted', 0)->with('role')->get();
     }
 
     public function ownersForTenant(int $tenantId): Collection
     {
-        return $this->model->newQuery()->where('tenant_id', $tenantId)->where('is_owner', 1)->where('is_active', 1)->whereNull('deleted_by_user_at')->get();
+        return $this->model->newQuery()->where('tenant_id', $tenantId)->where('is_owner', 1)->eligible()->get();
     }
 
     /**
@@ -99,16 +105,23 @@ class TenantAdminRepository extends CustomBaseRepository
      */
     public function findByIdentity(string $identity, int $tenantId): ?TenantAdmin
     {
+        $matches = $this->identityMatches($identity, $tenantId)->limit(2)->get();
+
+        return $matches->count() === 1 ? $matches->first() : null;
+    }
+
+    public function identityMatches(string $identity, int $tenantId): Builder
+    {
+        $phone = PhoneNormalizer::normalizePhone($identity);
+
         return $this->model
             ->where('tenant_id', $tenantId)
-            ->where(function ($query) use ($identity) {
+            ->where(function ($query) use ($identity, $phone) {
                 $query->where('email', $identity)->orWhere('username', $identity);
-                $phone = PhoneNormalizer::normalizePhone($identity);
                 if ($phone !== null) {
                     $query->orWhereIn('phone', [$identity, $phone, '+'.$phone]);
                 }
-            })
-            ->first();
+            });
     }
 
     /**
@@ -117,7 +130,7 @@ class TenantAdminRepository extends CustomBaseRepository
      */
     public function findByEmailAndTenant(string $email, int $tenantId): ?TenantAdmin
     {
-        return $this->findByIdentity($email, $tenantId);
+        return $this->model->newQuery()->where('tenant_id', $tenantId)->where('email', $email)->first();
     }
 
     public function deactivateAdmin(int $adminId): bool

@@ -6,11 +6,15 @@ namespace Modules\Subscription\App\Services;
 
 use App\Contracts\Tenancy\TenantContextInterface;
 use App\Support\PhoneNormalizer;
+use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\UniqueConstraintViolationException;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Modules\Settings\App\Contracts\TenantSettingServiceInterface;
+use Modules\AuditLog\App\Contracts\AuditLogServiceInterface;
 use Modules\Subscription\App\Contracts\MerchantApplicationLifecycleRepositoryInterface;
 use Modules\Subscription\App\Contracts\MerchantOnboardingServiceInterface;
 use Modules\Subscription\App\Contracts\SubscriptionServiceInterface;
@@ -22,8 +26,12 @@ use Modules\Subscription\App\Repositories\SubscriptionRepository;
 use Modules\Tenant\App\Contracts\MerchantLifecycleWriteInterface;
 use Modules\Tenant\App\Contracts\TenantServiceInterface;
 use Modules\Tenant\App\Enums\CommerceMode;
+use Modules\Tenant\App\Exceptions\TenantLifecycleConflict;
+use Modules\Tenant\App\Models\Tenant;
+use Modules\Tenant\App\Repositories\TenantRepository;
 use Modules\TenantAdmin\App\Contracts\TenantAdminServiceInterface;
 use Modules\TenantAdmin\App\Contracts\TenantRoleServiceInterface;
+use Modules\TenantAdmin\App\Models\TenantAdmin;
 
 final readonly class MerchantOnboardingService implements MerchantOnboardingServiceInterface
 {
@@ -105,6 +113,10 @@ final readonly class MerchantOnboardingService implements MerchantOnboardingServ
     {
         return app(TenantContextInterface::class)->central(fn () => DB::transaction(function () use ($id, $planId, $reviewerId, $notes): MerchantApplication {
             $application = $this->repository->lock($id);
+            if ($application->status === ApplicationStatus::PROVISIONED && $application->tenant_id === null) {
+                throw ValidationException::withMessages(['application' => __('subscription::lifecycle.application_closed')]);
+            }
+
             if ($application->status === ApplicationStatus::PROVISIONED) {
                 if ((int) $application->plan_id !== $planId) {
                     throw ValidationException::withMessages(['plan_id' => 'This application was already provisioned with another package. Use a subscription change.']);
@@ -115,33 +127,137 @@ final readonly class MerchantOnboardingService implements MerchantOnboardingServ
             if ($application->status === ApplicationStatus::REJECTED) {
                 throw ValidationException::withMessages(['application' => 'A rejected application needs a fresh review application.']);
             }
-            $requestedOffer = $application->requestedOffer();
-            $this->assertApplicationOffer($planId, $application->requested_mode);
             // Public submission never provisions or grants access. Only an
             // authorized reviewer reaches this atomic, recoverable transaction.
             $code = 'cj-'.strtolower(Str::random(12));
-            $tenant = $this->tenants->createOne(['code' => $code, 'type' => 1, 'phone' => $application->phone, 'email' => $application->email, 'is_active' => 1,
-                'en' => ['name' => $application->business_name, 'slug' => $code], 'ar' => ['name' => $application->business_name, 'slug' => $code]]);
-            $role = $this->roles->createOne(['tenant_id' => $tenant->id, 'permission_type' => 1,
-                'en' => ['name' => 'Store owner', 'description' => 'Owner access'], 'ar' => ['name' => 'مالك المتجر', 'description' => 'وصول المالك']]);
-            $this->admins->createOne(['tenant_id' => $tenant->id, 'role_id' => $role->id, 'name' => $application->owner_name, 'phone' => $application->phone,
-                'email' => $application->email, 'password' => Str::random(64), 'is_active' => 1, 'blocked' => 0, 'is_owner' => 1]);
-            $this->billing->enroll((int) $tenant->id, $planId);
-            app(TenantSettingServiceInterface::class)->update((int) $tenant->id, ['vendor_marketplace_enabled' => $application->requested_mode === CommerceMode::MARKETPLACE->value]);
-            $application->update(['status' => ApplicationStatus::PROVISIONED->value, 'tenant_id' => $tenant->id, 'plan_id' => $planId, 'requested_offer' => $requestedOffer,
-                'reviewer_id' => $reviewerId, 'review_notes' => $notes, 'reviewed_at' => now()]);
-            app(MerchantApplicationLifecycleRepositoryInterface::class)->provisioned($application);
-            app(MerchantLifecycleWriteInterface::class)
-                ->provisioned((int) $tenant->id, (int) $application->id, (int) $application->requested_mode);
-            $this->subscriptions->audit((int) $tenant->id, 'merchant_provisioned', [
-                'application_reference' => $application->reference,
-                'reviewer_id' => $reviewerId,
-                'requested_offer' => $requestedOffer,
-                'approved_plan_id' => $planId,
-            ]);
+            $this->provision($application, ['code' => $code, 'type' => 1, 'phone' => $application->phone, 'email' => $application->email, 'is_active' => 1,
+                'en' => ['name' => $application->business_name, 'slug' => $code], 'ar' => ['name' => $application->business_name, 'slug' => $code]], $planId, $reviewerId, $notes);
 
             return $application;
-        }));
+        }, 3));
+    }
+
+    public function provisionFromPlatform(array $data, int $reviewerId, string $idempotencyKey): array
+    {
+        $ownerPhone = PhoneNormalizer::normalizePhone($data['owner']['phone']);
+        if ($ownerPhone === null) {
+            throw ValidationException::withMessages(['owner.phone' => __('subscription::billing.supported_phone_required')]);
+        }
+
+        $owner = ['name' => $data['owner']['name'], 'phone' => $ownerPhone, 'email' => $data['owner']['email'] ?? null];
+        $planId = (int) $data['plan_id'];
+        $marketMode = (int) ($data['commerce_mode'] ?? CommerceMode::STORE->value);
+        $tenantData = Arr::except($data, ['owner', 'plan_id', 'commerce_mode']);
+        $tenantData['is_active'] = 1;
+        $tenantData['type'] = (int) $tenantData['type'];
+        $payload = $tenantData;
+        if (($payload['image'] ?? null) instanceof UploadedFile) {
+            $payload['image'] = hash_file('sha256', $payload['image']->getPathname());
+        }
+        $fingerprint = hash('sha256', json_encode(Arr::sortRecursive([
+            'tenant' => $payload, 'owner' => $owner, 'plan_id' => $planId, 'commerce_mode' => $marketMode,
+        ]), JSON_THROW_ON_ERROR));
+        $tenantKey = 'admin:'.$reviewerId.':'.$idempotencyKey;
+        $applicationKey = 'provision:'.$tenantKey;
+
+        return app(TenantContextInterface::class)->central(function () use ($applicationKey, $tenantKey, $fingerprint, $owner, $tenantData, $planId, $marketMode, $reviewerId): array {
+            try {
+                return DB::transaction(function () use ($applicationKey, $tenantKey, $fingerprint, $owner, $tenantData, $planId, $marketMode, $reviewerId): array {
+                    $existing = $this->repository->byKey($applicationKey);
+                    if ($existing !== null) {
+                        return $this->platformProvisioningResult($existing, $fingerprint);
+                    }
+                    if (app(TenantRepository::class)->findByProvisioningKey($tenantKey) !== null) {
+                        throw new TenantLifecycleConflict('provisioning_key_reused');
+                    }
+                    if (app(TenantRepository::class)->provisioningConflicts($tenantData) !== []) {
+                        throw ValidationException::withMessages(['code' => __('validation.unique', ['attribute' => 'code'])]);
+                    }
+
+                    $application = $this->repository->createApplication([
+                        'reference' => (string) Str::uuid(),
+                        'idempotency_key' => $applicationKey,
+                        'source' => MerchantApplication::SOURCE_PLATFORM_PROVISIONING,
+                        'provisioning_fingerprint' => $fingerprint,
+                        'business_name' => $tenantData['en']['name'] ?? $tenantData['ar']['name'],
+                        'owner_name' => $owner['name'],
+                        'phone' => $owner['phone'],
+                        'email' => $owner['email'],
+                        'requested_mode' => $marketMode,
+                        'requested_offer' => ['plan_id' => $planId],
+                        'status' => ApplicationStatus::APPROVED->value,
+                    ]);
+                    $this->provision($application, [...$tenantData, 'provisioning_key' => $tenantKey, 'provisioning_fingerprint' => $fingerprint], $planId, $reviewerId);
+
+                    return $this->platformProvisioningResult($application, $fingerprint);
+                }, 3);
+            } catch (\Exception $exception) {
+                // A concurrent retry can insert the application before this request obtains the unique key.
+                $existing = $this->repository->byKey($applicationKey);
+                if ($existing !== null) {
+                    return $this->platformProvisioningResult($existing, $fingerprint);
+                }
+                if (app(TenantRepository::class)->findByProvisioningKey($tenantKey) !== null) {
+                    throw new TenantLifecycleConflict('provisioning_key_reused');
+                }
+                if (app(TenantRepository::class)->provisioningConflicts($tenantData) !== []) {
+                    throw ValidationException::withMessages(['code' => __('validation.unique', ['attribute' => 'code'])]);
+                }
+
+                throw $exception;
+            }
+        });
+    }
+
+    private function platformProvisioningResult(MerchantApplication $application, string $fingerprint): array
+    {
+        if (! hash_equals($application->provisioning_fingerprint ?? '', $fingerprint)) {
+            throw new TenantLifecycleConflict('provisioning_key_reused');
+        }
+        if ($application->tenant_id === null) {
+            throw ValidationException::withMessages(['application' => __('subscription::lifecycle.application_closed')]);
+        }
+
+        $tenant = app(TenantRepository::class)->lifecycleTenant((int) $application->tenant_id);
+
+        return ['tenant' => $tenant, 'onboarding' => $this->readiness((int) $tenant->id), 'owner_setup_reference' => $application->reference];
+    }
+
+    private function provision(MerchantApplication $application, array $tenantData, int $planId, int $reviewerId, ?string $notes = null): void
+    {
+        $requestedOffer = $application->requestedOffer();
+        $this->assertApplicationOffer($planId, $application->requested_mode);
+        $tenant = $this->tenants->createOne($tenantData);
+        $tenantId = (int) $tenant->id;
+        if (($tenantData['image'] ?? null) instanceof UploadedFile && $tenant->image !== null) {
+            DB::afterRollBack(fn () => $tenant->deleteFile($tenant->image));
+        }
+
+        $settings = app(TenantSettingServiceInterface::class);
+        // Require settings in the provisioning transaction even if the general tenant observer could only log a failure.
+        $settings->provision($tenantId);
+        $role = $this->roles->createOne(['tenant_id' => $tenantId, 'permission_type' => 'all',
+            'en' => ['name' => 'Store owner', 'description' => 'Owner access'], 'ar' => ['name' => 'مالك المتجر', 'description' => 'وصول المالك']]);
+        $owner = $this->admins->createOne(['tenant_id' => $tenantId, 'role_id' => $role->id, 'name' => $application->owner_name, 'phone' => $application->phone,
+            'email' => $application->email, 'password' => Str::random(64), 'is_active' => 1, 'blocked' => 0, 'is_owner' => 1], includeRequestImage: false);
+        $this->billing->enroll($tenantId, $planId);
+        $settings->update($tenantId, ['vendor_marketplace_enabled' => $application->requested_mode === CommerceMode::MARKETPLACE->value]);
+        $application->update(['status' => ApplicationStatus::PROVISIONED->value, 'tenant_id' => $tenantId, 'plan_id' => $planId, 'requested_offer' => $requestedOffer,
+            'reviewer_id' => $reviewerId, 'review_notes' => $notes, 'reviewed_at' => now()]);
+        $this->repository->registerOwnerSetup($application, (int) $owner->id);
+
+        if ($application->source === MerchantApplication::SOURCE_PUBLIC_APPLICATION) {
+            app(MerchantApplicationLifecycleRepositoryInterface::class)->provisioned($application);
+            app(MerchantLifecycleWriteInterface::class)->provisioned($tenantId, (int) $application->id, $application->requested_mode);
+        }
+
+        $this->subscriptions->audit($tenantId, 'merchant_provisioned', [
+            'application_reference' => $application->reference,
+            'reviewer_id' => $reviewerId,
+            'requested_offer' => $requestedOffer,
+            'approved_plan_id' => $planId,
+            'source' => $application->source,
+        ]);
     }
 
     public function reject(int $id, int $reviewerId, string $notes): MerchantApplication
@@ -160,11 +276,41 @@ final readonly class MerchantOnboardingService implements MerchantOnboardingServ
 
     public function readiness(int $tenantId): array
     {
+        $tenant = app(TenantRepository::class)->lifecycleTenant($tenantId);
         $steps = $this->repository->readiness($tenantId);
         $billing = $this->billing->overview($tenantId);
         $steps['package'] = $billing['subscription'] !== null;
+        $steps['active_term'] = $steps['package'] && $billing['new_sales_allowed'];
+        $ready = ! in_array(false, $steps, true);
+        $currency = (string) $billing['subscription']?->plan?->currency_code;
 
-        return ['tenant_id' => $tenantId, 'steps' => $steps, 'ready' => ! in_array(false, $steps, true),
-            'provider_mode' => 'test_or_manual_until_live_access', 'owner_setup' => 'Use tenant password recovery to prove ownership and choose a password. No password is exposed in this API.'];
+        return ['tenant_id' => $tenantId, 'steps' => $steps, 'ready' => $ready,
+            'launch_required' => (bool) $tenant->launch_required, 'launched_at' => $tenant->launched_at?->toIso8601String(),
+            'can_launch' => $tenant->awaitsLaunch() && $tenant->lifecycleState() === 'active' && $ready,
+            'provider_mode' => \Modules\Subscription\App\Support\BillingEnvironment::livePaymentsAvailable($currency) ? 'live_paymob' : 'test_or_manual_until_live_access',
+            'owner_setup' => __('subscription::lifecycle.owner_setup_instructions')];
+    }
+
+    public function launch(int $tenantId, TenantAdmin $actor): array
+    {
+        return DB::transaction(function () use ($tenantId, $actor): array {
+            $tenant = app(TenantRepository::class)->lifecycleTenant($tenantId, lock: true);
+            if (! $this->repository->ownerMayLaunch($tenantId, (int) $actor->id)) {
+                throw new AuthorizationException;
+            }
+
+            $state = $this->readiness($tenantId);
+            if (! $tenant->awaitsLaunch()) {
+                return $state;
+            }
+            if (! $state['can_launch']) {
+                throw ValidationException::withMessages(['steps' => array_keys(array_filter($state['steps'], fn (bool $passed): bool => ! $passed))]);
+            }
+
+            $tenant->forceFill(['launched_at' => now()])->saveOrFail();
+            app(AuditLogServiceInterface::class)->recordTransactional($tenantId, 'merchant.storefront_launched', $tenant, ['steps' => $state['steps']], $actor);
+
+            return $this->readiness($tenantId);
+        }, 3);
     }
 }

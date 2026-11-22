@@ -185,7 +185,7 @@ class ReportService implements ReportServiceInterface
                 return false;
             }
             if ($actorType === 'tenant-api') {
-                return $tenantId !== null && (int) $actor->tenant_id === $tenantId && $this->tenants->exists($tenantId);
+                return ! $actor->branch_access_restricted && $tenantId !== null && (int) $actor->tenant_id === $tenantId && $this->tenants->exists($tenantId);
             }
             if ($actorType === 'vendor-api') {
                 return $tenantId !== null && $vendorId !== null
@@ -329,7 +329,7 @@ class ReportService implements ReportServiceInterface
     {
         $actor = Auth::guard($guard)->getProvider()->retrieveById($id);
         abort_unless($actor && ($actor->is_active === null || (bool) $actor->is_active) && ! (bool) $actor->blocked && $actor->deleted_by_user_at === null && $actor->hasPermission('reports.export'), 404);
-        abort_if($guard === 'tenant-api' && (int) $actor->tenant_id !== (int) $this->context->id(), 404);
+        abort_if($guard === 'tenant-api' && ($actor->branch_access_restricted || (int) $actor->tenant_id !== (int) $this->context->id()), 404);
         abort_if($guard === 'vendor-api' && ((int) $actor->vendor_id !== (int) Auth::guard($guard)->user()->vendor_id || ! $this->vendors->isApproved((int) $this->context->id(), (int) $actor->vendor_id)), 404);
     }
 

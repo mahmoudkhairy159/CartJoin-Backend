@@ -18,6 +18,7 @@ use Modules\Order\App\Jobs\ExportOrders;
 use Modules\Order\App\Models\OrderExportRequest;
 use Modules\Order\App\Repositories\OrderExportRepository;
 use Modules\Tenant\App\Models\Tenant;
+use Modules\Tenant\App\Contracts\BranchStaffAccessInterface;
 use Modules\TenantAdmin\App\Models\TenantAdmin;
 use RuntimeException;
 use Throwable;
@@ -28,7 +29,6 @@ final readonly class OrderExportService implements OrderExportServiceInterface
 
     public function request(int $tenantId, int $actorId, array $input): array
     {
-        $actor = $this->actor($tenantId, $actorId);
         $key = $input['request_key'] ?? (string) Str::uuid();
         unset($input['request_key']);
         if (isset($input['selected_ids'])) {
@@ -38,10 +38,12 @@ final readonly class OrderExportService implements OrderExportServiceInterface
         ksort($input);
         $hash = hash('sha256', json_encode($input, JSON_THROW_ON_ERROR));
 
-        $request = DB::transaction(function () use ($tenantId, $actor, $key, $hash, $input): OrderExportRequest {
+        $request = DB::transaction(function () use ($tenantId, $actorId, $key, $hash, $input): OrderExportRequest {
             Tenant::query()->whereKey($tenantId)->lockForUpdate()->firstOrFail();
+            $actor = $this->actor($tenantId, $actorId);
             $existing = $this->repository->scoped($tenantId, (int) $actor->id)->where('request_key', $key)->first();
             if ($existing) {
+                $this->assertBranchScope($actor, $existing);
                 abort_unless(hash_equals($existing->request_hash, $hash), 409);
 
                 return $existing;
@@ -64,6 +66,7 @@ final readonly class OrderExportService implements OrderExportServiceInterface
                 'request_key' => $key,
                 'request_hash' => $hash,
                 'filters' => $input,
+                'branch_ids' => $this->branchIds($actor),
                 'max_order_id' => $this->repository->maximumOrderId($tenantId),
             ]);
         }, 3);
@@ -116,9 +119,9 @@ final readonly class OrderExportService implements OrderExportServiceInterface
         try {
             $tenant = Tenant::query()->findOrFail($work->tenant_id);
             $this->context->run($tenant, Surface::BACKGROUND_WORK, Origin::UNIT_OF_WORK, function () use ($work, $path): void {
-                $this->actor((int) $work->tenant_id, (int) $work->actor_id);
+                $this->assertBranchScope($this->actor((int) $work->tenant_id, (int) $work->actor_id), $work);
                 $this->writeCsv($work, $path);
-                $this->actor((int) $work->tenant_id, (int) $work->actor_id);
+                $this->assertBranchScope($this->actor((int) $work->tenant_id, (int) $work->actor_id), $work);
             });
             $published = DB::transaction(function () use ($requestId, $lease, $path): bool {
                 $current = $this->repository->work($requestId);
@@ -215,9 +218,11 @@ final readonly class OrderExportService implements OrderExportServiceInterface
 
     private function accessible(int $tenantId, int $actorId, string $id): OrderExportRequest
     {
-        $this->actor($tenantId, $actorId);
+        $actor = $this->actor($tenantId, $actorId);
+        $work = $this->repository->scoped($tenantId, $actorId)->where('public_id', $id)->firstOrFail();
+        $this->assertBranchScope($actor, $work);
 
-        return $this->repository->scoped($tenantId, $actorId)->where('public_id', $id)->firstOrFail();
+        return $work;
     }
 
     private function actor(int $tenantId, int $actorId): TenantAdmin
@@ -228,6 +233,17 @@ final readonly class OrderExportService implements OrderExportServiceInterface
             && $actor->hasPermission('orders.export'), 404);
 
         return $actor;
+    }
+
+    private function branchIds(TenantAdmin $actor): ?array
+    {
+        return app(BranchStaffAccessInterface::class)->branchIdsForActor($actor);
+    }
+
+    private function assertBranchScope(TenantAdmin $actor, OrderExportRequest $work): void
+    {
+        $allowed = $this->branchIds($actor);
+        abort_if($allowed !== null && ($work->branch_ids === null || array_diff($work->branch_ids, $allowed) !== []), 404);
     }
 
     private function payload(OrderExportRequest $request): array

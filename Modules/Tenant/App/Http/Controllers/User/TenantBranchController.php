@@ -8,6 +8,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\Auth;
 use Modules\BaseModule\App\Http\Controllers\BaseController;
 use Modules\Tenant\App\Contracts\TenantBranchServiceInterface;
+use Modules\Tenant\App\Enums\TenantBranchStatus;
 use Modules\Tenant\App\Http\Requests\User\TenantBranch\ScopedByTenantRequest;
 use Modules\Tenant\App\resources\User\TenantBranch\TenantBranchCollection;
 use Modules\Tenant\App\resources\User\TenantBranch\TenantBranchResource;
@@ -87,6 +88,10 @@ class TenantBranchController extends BaseController
         return [
             'id',
             'tenant_id',
+            'status',
+            'default_for_tenant_id',
+            'is_pickup_point',
+            'working_hours',
             'phone',
             'email',
             'created_at',
@@ -129,7 +134,7 @@ class TenantBranchController extends BaseController
         try {
             $filters = array_merge(
                 $request->only(['search']),
-                ['tenant_id' => $tenantId]
+                ['tenant_id' => $tenantId, 'status' => TenantBranchStatus::ACTIVE->value]
             );
             $perPage = (int) $request->get('per_page', 10);
             $data = $this->branchService->getByTenantId(
@@ -172,7 +177,8 @@ class TenantBranchController extends BaseController
                 (int) $id,
                 $this->showWith(),
                 $this->showSelected(),
-                withCount: $this->showWithCount()
+                withCount: $this->showWithCount(),
+                status: TenantBranchStatus::ACTIVE
             );
             if (! $data) {
                 return $this->errorResponse(

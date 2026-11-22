@@ -39,6 +39,9 @@ class Order extends Model
         'is_guest_checkout',
         'pricing_snapshot_version',
         'tenant_id',
+        'tenant_branch_id',
+        'fulfillment_location_id',
+        'subscription_order_period_start',
         'user_id',
         'vendor_id',
         'is_gift_card_purchase',
@@ -70,6 +73,8 @@ class Order extends Model
     ];
 
     protected $casts = [
+        'tenant_branch_id' => 'integer',
+        'fulfillment_location_id' => 'integer',
         'status' => IntegerEnumName::class.':'.OrderStatusCode::class.','.OrderStatus::class,
         'payment_status' => IntegerEnumName::class.':'.PaymentStatusCode::class.','.PaymentStatus::class,
         'shipping_status' => IntegerEnumName::class.':'.ShippingStatusCode::class.','.ShippingStatus::class,

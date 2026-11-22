@@ -17,6 +17,8 @@ class OrderResource extends JsonResource
             'is_guest_checkout' => (bool) $this->is_guest_checkout,
             'id' => $this->id,
             'tenant_id' => $this->tenant_id,
+            'tenant_branch_id' => $this->tenant_branch_id,
+            'fulfillment_location_id' => $this->fulfillment_location_id,
             'user_id' => $this->user_id,
             'vendor_id' => $this->vendor_id,
             'vendor' => $this->whenLoaded('vendor', fn () => $this->vendor ? [

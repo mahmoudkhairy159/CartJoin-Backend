@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Payment\App\Jobs;
 
+use App\Contracts\Tenancy\ServicesExistingTenantObligations;
 use App\Jobs\Concerns\TenantAwareJob;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -31,7 +32,7 @@ use Modules\Payment\App\Contracts\PaymentServiceInterface;
  *    attempt-cap pattern (config payment.expiry_inquiry_max_attempts), with
  *    a hosted_attempt_unknown reconciliation case as the dead letter.
  */
-class ExpireStalePaymentsJob implements ShouldQueue
+class ExpireStalePaymentsJob implements ShouldQueue, ServicesExistingTenantObligations
 {
     use Dispatchable, InteractsWithQueue, Queueable, SerializesModels, TenantAwareJob;
 

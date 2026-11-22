@@ -4,13 +4,14 @@ declare(strict_types=1);
 
 namespace Modules\Order\App\Jobs;
 
+use App\Contracts\Tenancy\ServicesExistingTenantObligations;
 use App\Jobs\Concerns\TenantAwareJob;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
 use Modules\Order\App\Contracts\FulfillmentPublicationRepositoryInterface;
 
-final class PublishPendingFulfillmentReceipts implements ShouldQueue
+final class PublishPendingFulfillmentReceipts implements ShouldQueue, ServicesExistingTenantObligations
 {
     use Dispatchable, Queueable, TenantAwareJob;
 

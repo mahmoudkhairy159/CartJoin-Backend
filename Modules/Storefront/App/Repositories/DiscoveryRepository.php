@@ -222,10 +222,9 @@ final class DiscoveryRepository extends BaseRepository
             ->map(fn (Collection $names) => $names->pluck('name', 'locale')->all())->all();
     }
 
-    public function activeTenant(int $tenantId): bool
+    public function tenantInMaintenance(int $tenantId): bool
     {
-        return DB::table('tenants')->where('id', $tenantId)->where('is_active', 1)->exists()
-            && ! DB::table('storefront_settings')->where('tenant_id', $tenantId)->where('maintenance_mode', 1)->exists();
+        return DB::table('storefront_settings')->where('tenant_id', $tenantId)->where('maintenance_mode', 1)->exists();
     }
 
     public function reviewQueue(int $page, int $perPage): array

@@ -8,9 +8,12 @@ use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\UploadedFile;
 use Modules\BaseModule\App\Contracts\BaseServiceInterface;
+use Modules\TenantAdmin\App\Models\TenantAdmin;
 
 interface TenantAdminServiceInterface extends BaseServiceInterface
 {
+    public function createOne(array $data, ?TenantAdmin $actor = null, bool $includeRequestImage = true): TenantAdmin;
+
     public function notificationRecipients(int $tenantId, string $permission): Collection;
 
     public function ownersForTenant(int $tenantId): Collection;
@@ -50,6 +53,10 @@ interface TenantAdminServiceInterface extends BaseServiceInterface
      * replacement commits or the previous owner set is left unchanged.
      */
     public function replaceOwners(int $tenantId, array $ownerIds): void;
+
+    public function transferOwnership(int $tenantId, int $newOwnerId, string $reason, TenantAdmin $actor): void;
+
+    public function deleteOwnAccount(TenantAdmin $actor): bool;
 
     public function export(array $filters = [], int $chunkSize = 1000, ?int $requesterId = null, string $requesterGuard = 'admin-api'): array;
 

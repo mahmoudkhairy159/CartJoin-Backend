@@ -9,11 +9,13 @@ use Illuminate\Support\Facades\Blade;
 use Illuminate\Support\ServiceProvider;
 use Modules\TenantAdmin\App\Console\Commands\PruneTenantAdminExportJobsCommand;
 use Modules\TenantAdmin\App\Contracts\TenantAdminServiceInterface;
+use Modules\TenantAdmin\App\Contracts\TenantAdminInvitationServiceInterface;
 use Modules\TenantAdmin\App\Contracts\TenantPermissionServiceInterface;
 use Modules\TenantAdmin\App\Contracts\TenantRoleServiceInterface;
 use Modules\TenantAdmin\App\Models\TenantAdmin;
 use Modules\TenantAdmin\App\Observers\SubscriptionCapacityObserver;
 use Modules\TenantAdmin\App\Services\TenantAdminService;
+use Modules\TenantAdmin\App\Services\TenantAdminInvitationService;
 use Modules\TenantAdmin\App\Services\TenantPermissionService;
 use Modules\TenantAdmin\App\Services\TenantRoleService;
 use Nwidart\Modules\Traits\PathNamespace;
@@ -57,6 +59,8 @@ class TenantAdminServiceProvider extends ServiceProvider
     protected function registerServices(): void
     {
         $this->app->bind(TenantAdminServiceInterface::class, TenantAdminService::class);
+        $this->app->bind(\Modules\TenantAdmin\App\Contracts\TenantOwnershipTransferInterface::class, \Modules\TenantAdmin\App\Services\TenantOwnershipTransferService::class);
+        $this->app->bind(TenantAdminInvitationServiceInterface::class, TenantAdminInvitationService::class);
         $this->app->bind(TenantRoleServiceInterface::class, TenantRoleService::class);
         $this->app->bind(TenantPermissionServiceInterface::class, TenantPermissionService::class);
 

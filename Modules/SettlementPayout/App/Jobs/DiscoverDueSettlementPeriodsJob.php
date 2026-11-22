@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\SettlementPayout\App\Jobs;
 
+use App\Contracts\Tenancy\ServicesExistingTenantObligations;
 use App\Jobs\Concerns\TenantAwareJob;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -17,7 +18,7 @@ use Modules\SettlementPayout\App\Enums\SettlementCadence;
  * Discover relationships whose settlement period is due and dispatch one
  * bounded catch-up job per approved relationship on the maintenance queue.
  */
-class DiscoverDueSettlementPeriodsJob implements ShouldQueue
+class DiscoverDueSettlementPeriodsJob implements ShouldQueue, ServicesExistingTenantObligations
 {
     use Dispatchable, InteractsWithQueue, Queueable, SerializesModels, TenantAwareJob;
 

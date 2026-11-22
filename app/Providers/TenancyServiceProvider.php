@@ -6,9 +6,11 @@ namespace App\Providers;
 
 use App\Contracts\Tenancy\TenantContextInterface;
 use App\Contracts\Tenancy\TenantStatusPolicyInterface;
+use App\Jobs\Tenancy\ResumeHeldTenantWork;
 use App\Services\Tenancy\TenantContext;
 use App\Services\Tenancy\TenantStatusPolicy;
 use Illuminate\Support\Facades\Event;
+use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Support\ServiceProvider;
 use Stancl\Tenancy\Events;
 use Stancl\Tenancy\Listeners;
@@ -28,6 +30,9 @@ final class TenancyServiceProvider extends ServiceProvider
                 Event::listen($event, $listener);
             }
         }
+
+        $this->app->booted(fn () => $this->app->make(Schedule::class)
+            ->job(new ResumeHeldTenantWork, 'maintenance')->everyFiveMinutes()->onOneServer()->withoutOverlapping());
     }
 
     /** @return array<class-string, list<class-string>> */

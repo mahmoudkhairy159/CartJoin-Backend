@@ -7,8 +7,12 @@ use Modules\Inventory\App\Http\Controllers\Tenant\InventoryAdjustmentController;
 use Modules\Inventory\App\Http\Controllers\Tenant\InventoryBalanceController;
 use Modules\Inventory\App\Http\Controllers\Tenant\InventoryLocationController;
 use Modules\Inventory\App\Http\Controllers\Tenant\InventoryMovementController;
+use Modules\Inventory\App\Http\Controllers\Tenant\InventoryTransferController;
 
 Route::prefix('v1')->name('tenant-api.')->group(function () {
+
+    Route::post('inventory/transfers', [InventoryTransferController::class, 'store'])
+        ->middleware(['auth:tenant-api', 'tenantPermission:inventory.transfers.create'])->name('inventory.transfers.store');
 
     // Locations
     Route::controller(InventoryLocationController::class)->name('inventory.locations.')->prefix('/inventory/locations')->group(function () {

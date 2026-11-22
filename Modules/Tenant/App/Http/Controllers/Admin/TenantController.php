@@ -14,8 +14,13 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
 use Modules\BaseModule\App\Http\Controllers\BaseController;
+use Modules\Subscription\App\Contracts\MerchantOnboardingServiceInterface;
+use Modules\Subscription\App\Exceptions\OfferUnavailableException;
+use Modules\Tenant\App\Contracts\TenantLifecycleServiceInterface;
 use Modules\Tenant\App\Contracts\TenantServiceInterface;
 use Modules\Tenant\App\Exceptions\TenantFinanceHistoryRetained;
+use Modules\Tenant\App\Exceptions\TenantLifecycleConflict;
+use Modules\Tenant\App\Http\Requests\Admin\Tenant\ChangeTenantLifecycleRequest;
 use Modules\Tenant\App\Http\Requests\Admin\Tenant\ImportTenantsRequest;
 use Modules\Tenant\App\Http\Requests\Admin\Tenant\StoreTenantRequest;
 use Modules\Tenant\App\Http\Requests\Admin\Tenant\UpdateTenantRequest;
@@ -38,18 +43,21 @@ class TenantController extends BaseController
      *
      * @param  TenantServiceInterface  $tenantService  Service for handling tenant operations
      */
-    public function __construct(protected TenantServiceInterface $tenantService)
-    {
+    public function __construct(
+        protected TenantServiceInterface $tenantService,
+        private readonly TenantLifecycleServiceInterface $lifecycle,
+        private readonly MerchantOnboardingServiceInterface $onboarding,
+    ) {
         $this->guard = 'admin-api';
 
         Auth::setDefaultDriver($this->guard);
         $this->_config = request('_config');
         // permissions
         $this->middleware('auth:'.$this->guard);
-        $this->middleware(['permission:tenants.show'])->only(['index', 'show']);
+        $this->middleware(['permission:tenants.show'])->only(['index', 'show', 'listDropdown', 'lifecycleState']);
         $this->middleware(['permission:tenants.create'])->only(['store']);
-        $this->middleware(['permission:tenants.update'])->only(['update', 'updateWorkingHours', 'updateOwners', 'toggleIsActive']);
-        $this->middleware(['permission:tenants.destroy'])->only(['destroy']);
+        $this->middleware(['permission:tenants.update'])->only(['update', 'updateWorkingHours', 'updateOwners', 'toggleIsActive', 'changeLifecycle']);
+        $this->middleware(['permission:tenants.destroy'])->only(['destroy', 'deletionPreview']);
         $this->middleware(['permission:tenants.export'])->only(['exportTenants', 'exportTenantsStatus', 'downloadExportedTenants']);
         $this->middleware(['permission:tenants.import'])->only(['importTenants', 'validateImportTenants', 'importPreviewStatus']);
     }
@@ -82,7 +90,7 @@ class TenantController extends BaseController
     protected function indexSelected(): array
     {
         // 'status' removed — column does not exist on tenants.
-        return ['id', 'code', 'image', 'type', 'email', 'phone', 'is_active', 'created_at', 'updated_at'];
+        return ['id', 'code', 'image', 'type', 'email', 'phone', 'is_active', 'archived_at', 'lifecycle_version', 'launch_required', 'launched_at', 'created_at', 'updated_at'];
     }
 
     protected function showWith(): array
@@ -163,14 +171,47 @@ class TenantController extends BaseController
     }
 
     /**
-     * Store a newly created car brand
+     * Create a staged tenant with optional package enrollment and first-owner setup.
      *
      * @param  StoreTenantRequest  $request  The validated request data
      * @return JsonResponse Returns success/error message
      */
     public function store(StoreTenantRequest $request): JsonResponse
     {
-        return $this->handleStore($request);
+        $data = $request->validated();
+        $key = $data['idempotency_key'] ?? null;
+        unset($data['idempotency_key']);
+        $platformAdmin = Auth::guard($this->guard)->user();
+
+        try {
+            if (isset($data['plan_id'], $data['owner'])) {
+                foreach (['tenants.update', 'tenant-roles.create', 'tenant-admins.create', 'subscriptions.manage'] as $permission) {
+                    if (! $platformAdmin->hasPermission($permission)) {
+                        return $this->errorResponse([], __('auth.unauthorized'), 403);
+                    }
+                }
+
+                $result = $this->onboarding->provisionFromPlatform($data, (int) $platformAdmin->id, $key);
+
+                return $this->successResponse([
+                    ...(new TenantResource($result['tenant']))->resolve($request),
+                    'onboarding' => $result['onboarding'],
+                    'owner_setup_reference' => $result['owner_setup_reference'],
+                ], $this->createdMessage(), 201);
+            }
+
+            $tenant = $this->tenantService->provisionFromAdmin($data, (int) $platformAdmin->id, $key);
+
+            return $this->successResponse(new TenantResource($tenant), $this->createdMessage(), 201);
+        } catch (TenantLifecycleConflict $exception) {
+            return $exception->render();
+        } catch (OfferUnavailableException $exception) {
+            return $this->errorResponse(['plan_id' => [$exception->getMessage()], 'code' => OfferUnavailableException::CODE], $exception->getMessage(), 422);
+        } catch (ValidationException $exception) {
+            return $this->errorResponse($exception->errors(), __('basemodule::app.validation-error-message'), 422);
+        } catch (\Exception $exception) {
+            return $this->internalServerErrorResponse($exception);
+        }
     }
 
     /**
@@ -214,13 +255,15 @@ class TenantController extends BaseController
                 true,
                 200
             );
+        } catch (TenantLifecycleConflict $e) {
+            return $e->render();
         } catch (\Exception $e) {
             return $this->handleNotFoundException($e);
         }
     }
 
     /**
-     * Soft delete a specific tenant
+     * Permanently remove a tenant whose records have no retention blockers.
      *
      * @param  string  $id  The ID of the tenant to delete
      * @return JsonResponse Returns success/error message
@@ -228,14 +271,14 @@ class TenantController extends BaseController
     public function destroy($id): JsonResponse
     {
         try {
-            $this->tenantService->deleteOne((int) $id);
+            $this->lifecycle->deleteEmptyTenant((int) $id, Auth::guard($this->guard)->user());
 
             return $this->messageResponse(
                 __('tenant::app.admin.tenants.deleted-successfully'),
                 true,
                 200
             );
-        } catch (TenantFinanceHistoryRetained $e) {
+        } catch (TenantFinanceHistoryRetained|TenantLifecycleConflict $e) {
             return $e->render();
         } catch (\Exception $e) {
             if ($e instanceof ModelNotFoundException) {
@@ -410,23 +453,34 @@ class TenantController extends BaseController
 
     public function toggleIsActive($id): JsonResponse
     {
-        try {
-            $isActive = $this->tenantService->toggleIsActive((int) $id);
-            if (! $isActive) {
-                return $this->messageResponse(
-                    __('tenant::app.admin.tenants.is-active-updated-failed'),
-                    false,
-                    400
-                );
-            }
+        $this->lifecycle->state((int) $id);
 
-            return $this->messageResponse(
-                __('tenant::app.admin.tenants.is-active-updated-successfully'),
-                true,
-                200
-            );
-        } catch (\Exception $e) {
-            return $this->internalServerErrorResponse($e);
+        return (new TenantLifecycleConflict('lifecycle_command_required'))->render();
+    }
+
+    public function lifecycleState(int $id): JsonResponse
+    {
+        return $this->successResponse($this->lifecycle->state($id));
+    }
+
+    public function deletionPreview(int $id): JsonResponse
+    {
+        return $this->successResponse($this->lifecycle->deletionPreview($id));
+    }
+
+    public function changeLifecycle(ChangeTenantLifecycleRequest $request, int $id): JsonResponse
+    {
+        $actor = Auth::guard($this->guard)->user();
+        $data = $request->validated();
+
+        if ($data['action'] === 'archive' && ! $actor->hasPermission('tenants.destroy')) {
+            return $this->errorResponse([], __('auth.unauthorized'), 403);
+        }
+
+        try {
+            return $this->successResponse($this->lifecycle->change($id, $data['action'], $data['reason'], (int) $data['expected_version'], $actor));
+        } catch (TenantLifecycleConflict $e) {
+            return $e->render();
         }
     }
 }

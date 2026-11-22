@@ -38,6 +38,7 @@ class TenantSetting extends Model
         'tenant_id',
         'currency_id',
         'timezone',
+        'default_locale',
         'tax_rate',
         'shipping_origin_country_id',
         'shipping_origin_state_id',

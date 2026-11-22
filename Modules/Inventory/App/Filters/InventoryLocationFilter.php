@@ -35,6 +35,11 @@ class InventoryLocationFilter extends ModelFilter
         return $this->where('tenant_branch_id', $id);
     }
 
+    public function staffBranchIds(array $ids): static
+    {
+        return $this->whereIn('tenant_branch_id', $ids);
+    }
+
     public function isActive($value): static
     {
         return $this->where('is_active', (bool) $value);

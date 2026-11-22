@@ -35,6 +35,7 @@ return [
                 'key' => 'tenants.act-as',
                 'name' => 'tenant::app.admin.tenants.act-as',
             ],
+            ['key' => 'tenants.support-access', 'name' => 'tenant::branch.support-access'],
             [
                 'key' => 'tenants.cross-tenant',
                 'name' => 'tenant::app.admin.tenants.cross-tenant',

@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Modules\Shipping\App\Repositories;
 
+use Modules\Tenant\App\Contracts\BranchStaffAccessInterface;
+
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
@@ -89,8 +91,10 @@ final class PackingManifestRepository extends BaseRepository implements PackingM
 
     public function order(FulfillmentContext $context, int $id, bool $lock = false): Order
     {
+        $branches = $context->tenantId === null ? null : app(BranchStaffAccessInterface::class)->currentBranchIds($context->tenantId);
         return Order::query()->whereKey($id)
             ->when($context->tenantId !== null, fn ($q) => $q->where('tenant_id', $context->tenantId))
+            ->when($branches !== null, fn ($query) => $query->whereIn('tenant_branch_id', $branches))
             ->when($context->type === FulfillmentActorType::VENDOR, fn ($q) => $q->where('vendor_id', $context->vendorId))
             ->when($lock, fn ($q) => $q->lockForUpdate())->firstOrFail();
     }

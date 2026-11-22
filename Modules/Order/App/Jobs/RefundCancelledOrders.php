@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Order\App\Jobs;
 
+use App\Contracts\Tenancy\ServicesExistingTenantObligations;
 use App\Jobs\Concerns\TenantAwareJob;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -12,7 +13,7 @@ use Modules\Order\App\Enums\OrderStatusCode;
 use Modules\Order\App\Models\Order;
 use Modules\Refund\App\Contracts\RefundServiceInterface;
 
-final class RefundCancelledOrders implements ShouldQueue
+final class RefundCancelledOrders implements ShouldQueue, ServicesExistingTenantObligations
 {
     use Dispatchable, Queueable, TenantAwareJob;
 

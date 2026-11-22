@@ -86,6 +86,9 @@ class TenantBranchSeeder extends Seeder
 
         $branch->translateOrNew('en')->name = $data['name:en'];
         $branch->translateOrNew('ar')->name = $data['name:ar'];
+        if (! $branch->exists) {
+            $branch->status = \Modules\Tenant\App\Enums\TenantBranchStatus::ACTIVE;
+        }
         $branch->save();
 
         $geo = $egypt['cities'][$data['city']] ?? [

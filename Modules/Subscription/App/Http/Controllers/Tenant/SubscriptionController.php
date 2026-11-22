@@ -10,6 +10,7 @@ use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Modules\Subscription\App\Contracts\LiveSubscriptionPaymentInterface;
 use Modules\Subscription\App\Contracts\SubscriptionServiceInterface;
 use Modules\Subscription\App\Http\Controllers\BillingController;
 use Modules\Subscription\App\Http\Requests\BillingActionRequest;
@@ -25,7 +26,7 @@ final class SubscriptionController extends BillingController
         Auth::setDefaultDriver('tenant-api');
         $this->middleware('auth:tenant-api');
         $this->middleware('tenantPermission:subscriptions.show')->only(['show', 'plans', 'invoices', 'invoice']);
-        $this->middleware('tenantPermission:subscriptions.manage')->only(['enroll', 'quote', 'change', 'testPayment', 'cancel', 'cancelScheduledChange']);
+        $this->middleware('tenantPermission:subscriptions.manage')->only(['enroll', 'quote', 'change', 'testPayment', 'paymentSession', 'cancel', 'cancelScheduledChange']);
     }
 
     private function tenantId(): int
@@ -80,6 +81,12 @@ final class SubscriptionController extends BillingController
     public function testPayment(BillingActionRequest $request, int $id): JsonResponse
     {
         return $this->execute(fn () => new BillingInvoiceResource($this->service->testPayment($this->tenantId(), $id, $request->validated('event_id'), (bool) $request->validated('succeeded'))));
+    }
+
+    public function paymentSession(Request $request, int $id, LiveSubscriptionPaymentInterface $payments): JsonResponse
+    {
+        return $this->execute(fn () => $payments->createSession($this->tenantId(), $id, $request->user('tenant-api')))
+            ->header('Cache-Control', 'private, no-store');
     }
 
     public function cancel(BillingActionRequest $request): JsonResponse

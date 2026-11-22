@@ -3,8 +3,10 @@
 declare(strict_types=1);
 
 use Illuminate\Support\Facades\Route;
+use Modules\Tenant\App\Http\Controllers\Tenant\BranchStaffAccessController;
 use Modules\Tenant\App\Http\Controllers\Tenant\TenantBranchController;
 use Modules\Tenant\App\Http\Controllers\Tenant\TenantController;
+use Modules\Tenant\App\Http\Controllers\Tenant\TenantDomainController;
 
 /*
 |--------------------------------------------------------------------------
@@ -18,6 +20,14 @@ use Modules\Tenant\App\Http\Controllers\Tenant\TenantController;
 */
 
 Route::prefix('v1')->name('tenant-api.')->group(function () {
+    Route::prefix('domains')->name('domains.')->controller(TenantDomainController::class)->group(function (): void {
+        Route::get('/', 'index')->name('index');
+        Route::post('/', 'store')->middleware('throttle:10,1')->name('store');
+        Route::post('{id}/verify', 'verify')->whereNumber('id')->middleware('throttle:10,1')->name('verify');
+        Route::put('{id}/primary', 'setPrimary')->whereNumber('id')->name('primary');
+        Route::delete('{id}', 'revoke')->whereNumber('id')->name('revoke');
+    });
+
     // Auth routes are now served by Modules/Auth (tenant-api.php)
 
     // Tenants routes
@@ -50,6 +60,14 @@ Route::prefix('v1')->name('tenant-api.')->group(function () {
         Route::post('/', 'store')->name('store');
         Route::put('/{id}', 'update')->name('update');
         Route::delete('/{id}', 'destroy')->name('destroy');
+        Route::get('/{id}/removal-preview', 'removalPreview')->whereNumber('id')->name('removal-preview');
+        Route::put('/{id}/lifecycle', 'transition')->whereNumber('id')->name('lifecycle');
     });
+
+    Route::prefix('/tenant-branches/staff-access')->name('tenant-branches.staff-access.')
+        ->middleware(['auth:tenant-api', 'tenantPermission:tenant-admins.assign-branches'])->group(function (): void {
+            Route::get('/{staffId}', [BranchStaffAccessController::class, 'show'])->whereNumber('staffId')->name('show');
+            Route::put('/{staffId}', [BranchStaffAccessController::class, 'update'])->whereNumber('staffId')->name('update');
+        });
 
 });

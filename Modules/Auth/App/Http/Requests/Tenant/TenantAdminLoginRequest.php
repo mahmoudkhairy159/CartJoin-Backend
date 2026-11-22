@@ -22,7 +22,7 @@ class TenantAdminLoginRequest extends BaseFormRequest
     {
         return [
             'identity' => ['required', 'string'],
-            'password' => ['required'],
+            'password' => ['required', 'string'],
         ];
     }
 }

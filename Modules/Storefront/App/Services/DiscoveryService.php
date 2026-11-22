@@ -272,7 +272,9 @@ final class DiscoveryService implements DiscoveryServiceInterface
     private function eligibleStore(int $tenantId): ?DiscoveryStore
     {
         $store = $this->repo->stores($tenantId)->where('opted_in', 1)->where('status', DiscoveryStatus::APPROVED->value)->first();
-        if (! $store || ! $store->storefront_url || ! DiscoveryOrigin::allows($store->storefront_url) || ! $this->repo->activeTenant($tenantId) || ! $this->entitlements->canStartSales($tenantId)) {
+        if (! $store || ! $store->storefront_url || ! DiscoveryOrigin::allows($store->storefront_url)
+            || ! $this->commerce->storefrontOpen($tenantId) || $this->repo->tenantInMaintenance($tenantId)
+            || ! $this->entitlements->canStartSales($tenantId)) {
             return null;
         }
 

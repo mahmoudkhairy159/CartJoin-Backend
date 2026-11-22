@@ -10,6 +10,7 @@ use App\Traits\UploadFileTrait;
 use EloquentFilter\Filterable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\Relations\MorphMany;
@@ -81,6 +82,7 @@ class TenantAdmin extends Authenticatable implements JWTSubject
         'deleted_by_user_at' => 'datetime',
         'login_attempts' => 'integer',
         'token_version' => 'integer',
+        'branch_access_restricted' => 'boolean',
     ];
 
     /**
@@ -126,6 +128,16 @@ class TenantAdmin extends Authenticatable implements JWTSubject
     public function tenant(): BelongsTo
     {
         return $this->belongsTo(Tenant::class);
+    }
+
+    public function scopeEligible(Builder $query): Builder
+    {
+        return $query->where('is_active', 1)->where('blocked', 0)->whereNull('deleted_by_user_at');
+    }
+
+    public function canAccessWorkspace(): bool
+    {
+        return (bool) $this->is_active && ! $this->blocked && $this->deleted_by_user_at === null;
     }
 
     public function role(): BelongsTo

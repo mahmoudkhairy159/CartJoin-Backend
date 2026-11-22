@@ -51,6 +51,7 @@ use Modules\Storefront\App\DTOs\ShoppingJourneyContext;
 use Modules\Storefront\App\Support\ShoppingMeasurementTransaction;
 use Modules\Subscription\App\Contracts\EntitlementServiceInterface;
 use Modules\Subscription\App\Exceptions\NewPurchasesUnavailableException;
+use Modules\Subscription\App\Exceptions\SubscriptionRuleViolation;
 use Modules\Tenant\App\Contracts\CommercePolicyInterface;
 use Modules\Wallet\App\Contracts\WalletCheckoutInterface;
 use Modules\Wallet\App\DTOs\Checkout\WalletAttachOrderData;
@@ -191,7 +192,8 @@ class CheckoutService extends BaseService implements CheckoutServiceInterface
                     $tenantId, $userId, (int) $cart->currency_id, (int) $cart->id, $checkoutData['wallet_hold_public_id'],
                 );
             }
-            if (app()->bound(EntitlementServiceInterface::class) && ! app(EntitlementServiceInterface::class)->canStartSales($tenantId)) {
+            if (! app(CommercePolicyInterface::class)->storefrontOpen($tenantId)
+                || (app()->bound(EntitlementServiceInterface::class) && ! app(EntitlementServiceInterface::class)->canStartSales($tenantId))) {
                 $message = __('subscription::app.checkout-unavailable');
 
                 throw new CheckoutValidationException([
@@ -263,9 +265,22 @@ class CheckoutService extends BaseService implements CheckoutServiceInterface
             $groups = $this->orderGroupingService->groupByVendor($cartItems);
 
             $groupAllocations = $this->allocateGroupTotals($groups, $quote, $loyaltyAdjustment);
+            $orderCount = count($groupAllocations);
+            $subscriptionOrderPeriod = null;
+            if ($this->container->bound(EntitlementServiceInterface::class)) {
+                try {
+                    $subscriptionOrderPeriod = $this->container->make(EntitlementServiceInterface::class)
+                        ->orderPeriodForPlacement($tenantId, $orderCount);
+                } catch (SubscriptionRuleViolation $e) {
+                    $message = __('subscription::app.checkout-unavailable');
+                    $code = $e->reason === 'order_quota_reached' ? $e->reason : NewPurchasesUnavailableException::REASON;
+
+                    throw new CheckoutValidationException(['subscription' => $message, 'code' => $code], $message);
+                }
+            }
 
             // One tenant lock + one COUNT for all N order numbers.
-            $orderNumbers = $this->generateOrderNumbers($tenantId, count($groupAllocations));
+            $orderNumbers = $this->generateOrderNumbers($tenantId, $orderCount);
 
             // Step 6 (cont.): Reserve inventory and create one order per group
             $orders = [];
@@ -290,6 +305,7 @@ class CheckoutService extends BaseService implements CheckoutServiceInterface
                     [...$checkoutData, 'shipping_selection' => $shipping],
                     $vendorId,
                     $quote,
+                    $subscriptionOrderPeriod,
                 );
                 $measurementChildren[] = ['order_id' => (int) $orders[array_key_last($orders)]->id, 'vendor_id' => $vendorId];
                 $index++;
@@ -745,6 +761,7 @@ class CheckoutService extends BaseService implements CheckoutServiceInterface
         array $checkoutData,
         ?int $vendorId,
         CartQuote $quote,
+        ?string $subscriptionOrderPeriod = null,
     ): Order {
         $benefitsFromCoupon = bccomp(bcadd($totals['coupon_discount'], $totals['coupon_shipping_discount'], 2), '0.00', 2) > 0;
 
@@ -756,11 +773,15 @@ class CheckoutService extends BaseService implements CheckoutServiceInterface
         // there.
         $loyaltyAdjustment = (string) ($totals['loyalty_adjustment'] ?? '0.00');
         $payableTotal = $this->clampNegative(bcsub((string) $totals['grand_total'], $loyaltyAdjustment, 2));
+        $fulfillmentLocation = $this->inventoryService->getDefaultLocation($tenantId);
 
         $order = Order::create([
             'pricing_snapshot_version' => 4,
             'is_guest_checkout' => (int) ($cart->user?->is_guest ?? 0),
             'tenant_id' => $tenantId,
+            'tenant_branch_id' => $fulfillmentLocation->tenant_branch_id,
+            'fulfillment_location_id' => $fulfillmentLocation->id,
+            'subscription_order_period_start' => $subscriptionOrderPeriod,
             'user_id' => $userId,
             'vendor_id' => $vendorId,
             'order_number' => $orderNumber,
@@ -871,6 +892,7 @@ class CheckoutService extends BaseService implements CheckoutServiceInterface
                 (int) ($item->quantity ?? 1),
                 $order, // Order is the referenceable â€” links reservation to this order
                 $tenantId,
+                (int) $fulfillmentLocation->id,
             );
         }
 

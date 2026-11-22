@@ -36,5 +36,5 @@ interface TenantRoleServiceInterface extends BaseServiceInterface
      */
     public function updateOne(array $data, int $id, ?int $tenantId = null, ?TenantAdmin $actingAdmin = null): bool;
 
-    public function deleteOne(int $id, ?int $tenantId = null): bool;
+    public function deleteOne(int $id, ?int $tenantId = null, ?TenantAdmin $actingAdmin = null): bool;
 }

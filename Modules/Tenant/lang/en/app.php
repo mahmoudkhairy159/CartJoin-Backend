@@ -3,6 +3,17 @@
 declare(strict_types=1);
 
 return [
+    'domains' => [
+        'unavailable' => 'This hostname cannot be connected to the store.',
+        'txt_not_found' => 'Publish the displayed DNS TXT record and wait for it to become visible before verifying the domain.',
+    ],
+    'lifecycle' => [
+        'stale_version' => 'The store status changed. Refresh and try again.',
+        'invalid_transition' => 'This action is unavailable for the current store status.',
+        'deletion_blocked' => 'This store has retained records or is still active. Archive it to close the storefront and retain its records.',
+        'lifecycle_command_required' => 'Use the store lifecycle action to change its status and record the reason.',
+        'provisioning_key_reused' => 'This request key belongs to a different store creation payload.',
+    ],
     'commerce' => ['downgrade-blocked' => 'Resolve vendor obligations before switching to Store mode', 'marketplace-required' => 'This offer requires Marketplace mode and an approved active vendor'],
 
     'admin' => [
@@ -62,6 +73,8 @@ return [
         'tenants' => [
             'updated-successfully' => 'Store updated successfully',
             'updated-failed' => 'Failed to update store',
+            'suspension-reason' => 'Platform administration has suspended this store.',
+            'suspension-remediation' => 'Contact platform support to review the suspension and request reactivation.',
         ],
 
         'tenant_branches' => [

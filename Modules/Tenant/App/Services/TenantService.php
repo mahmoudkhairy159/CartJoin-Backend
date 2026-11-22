@@ -6,18 +6,22 @@ namespace Modules\Tenant\App\Services;
 
 use App\Traits\HandlesExcelImport;
 use App\Traits\UploadFileTrait;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 use Modules\BaseModule\App\Services\BaseService;
 use Modules\Core\App\Contracts\WorkingHoursServiceInterface;
 use Modules\Tenant\App\Contracts\TenantServiceInterface;
 use Modules\Tenant\App\Enums\TenantExportJobStatus;
 use Modules\Tenant\App\Enums\TenantExportJobType;
+use Modules\Tenant\App\Exceptions\TenantLifecycleConflict;
 use Modules\Tenant\App\Jobs\GenerateTenantsExportJob;
 use Modules\Tenant\App\Jobs\GenerateTenantsImportPreviewJob;
 use Modules\Tenant\App\Jobs\ImportTenantsJob;
+use Modules\Tenant\App\Models\Tenant;
 use Modules\Tenant\App\Models\TenantExportJob;
 use Modules\Tenant\App\Repositories\TenantRepository;
 use Modules\TenantAdmin\App\Contracts\TenantAdminServiceInterface;
@@ -36,6 +40,73 @@ class TenantService extends BaseService implements TenantServiceInterface
     protected function getRepository(): TenantRepository
     {
         return $this->tenantRepository;
+    }
+
+    public function createOne(array $data): Model
+    {
+        return parent::createOne([...$data, 'launch_required' => 1]);
+    }
+
+    public function provisionFromAdmin(array $data, int $adminId, ?string $idempotencyKey): Model
+    {
+        $key = $idempotencyKey === null ? null : 'admin:'.$adminId.':'.$idempotencyKey;
+        $fingerprint = null;
+        if ($key !== null) {
+            $payload = $data;
+            if (($payload['image'] ?? null) instanceof UploadedFile) {
+                $payload['image'] = hash_file('sha256', $payload['image']->getPathname());
+            }
+            $fingerprint = hash('sha256', json_encode($payload, JSON_THROW_ON_ERROR));
+            $existing = $this->tenantRepository->findByProvisioningKey($key);
+            if ($existing !== null) {
+                return $this->provisioningReplay($existing, $fingerprint);
+            }
+        }
+
+        try {
+            $this->assertProvisioningFieldsAvailable($data);
+
+            return $this->createOne([...$data, 'provisioning_key' => $key, 'provisioning_fingerprint' => $fingerprint]);
+        } catch (\Exception $exception) {
+            $winner = $key === null ? null : $this->tenantRepository->findByProvisioningKey($key);
+            if ($winner !== null) {
+                return $this->provisioningReplay($winner, $fingerprint);
+            }
+
+            $this->assertProvisioningFieldsAvailable($data);
+
+            throw $exception;
+        }
+    }
+
+    private function provisioningReplay(Tenant $tenant, string $fingerprint): Tenant
+    {
+        if (! hash_equals($tenant->provisioning_fingerprint ?? '', $fingerprint)) {
+            throw new TenantLifecycleConflict('provisioning_key_reused');
+        }
+
+        return $tenant;
+    }
+
+    private function assertProvisioningFieldsAvailable(array $data): void
+    {
+        $conflicts = $this->tenantRepository->provisioningConflicts($data);
+        if ($conflicts !== []) {
+            throw ValidationException::withMessages(array_combine($conflicts, array_map(fn (string $field) => __('validation.unique', ['attribute' => $field]), $conflicts)));
+        }
+    }
+
+    public function updateOne(array $data, int $id): bool
+    {
+        return DB::transaction(function () use ($data, $id): bool {
+            $tenant = $this->tenantRepository->lifecycleTenant($id, lock: true);
+            if (array_key_exists('is_active', $data) && (int) $data['is_active'] !== (int) $tenant->is_active) {
+                throw new TenantLifecycleConflict('lifecycle_command_required');
+            }
+            unset($data['is_active']);
+
+            return parent::updateOne($data, $id);
+        });
     }
 
     public function updateWorkingHours(int $id, array $data)
@@ -280,11 +351,6 @@ class TenantService extends BaseService implements TenantServiceInterface
                 'errors' => [$e->getMessage()],
             ];
         }
-    }
-
-    public function toggleIsActive(int $id): bool
-    {
-        return DB::transaction(fn () => $this->tenantRepository->toggleIsActive($id));
     }
 
     // ── HandlesExcelImport configuration ──

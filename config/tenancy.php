@@ -42,6 +42,9 @@ return [
     'features' => [],
     'routes' => false,
     'unscoped_route_prefixes' => [
+        // Provider reference establishes payment ownership before signature verification.
+        'webhooks.payments.store',
+        'webhooks.subscription-payments.paymob',
         // Carrier context is established only after signature verification and label ownership checks.
         'webhooks.shipping-providers.',
         // The sandbox account is fixed in configuration and the raw body is verified before any tenant lookup.
@@ -87,14 +90,19 @@ return [
      */
     'storefront_channel_hosts' => json_decode((string) env('TENANCY_STOREFRONT_CHANNEL_HOSTS', '{}'), true) ?: [],
 
+    'tenant_host_suffixes' => array_map('trim', explode(',', (string) env('TENANCY_TENANT_HOST_SUFFIXES', 'mahmoud-khairy.com'))),
+    'central_http_hosts' => [
+        'localhost', '127.0.0.1', '[::1]',
+        'app-cart-join.mahmoud-khairy.com',
+        parse_url((string) env('APP_URL', 'http://localhost'), PHP_URL_HOST),
+        ...array_map('trim', explode(',', (string) env('TENANCY_CENTRAL_HOSTS', ''))),
+    ],
+    'tenant_auth_default_hosts' => ['app-cart-join.mahmoud-khairy.com' => 'ten001'],
+
     'storefront_subdomain_aliases' => [
         'cart-join' => 'ten001',
         'tenant-cart-join' => 'ten001',
         'vendor-cart-join' => 'ten001',
         'admin-cart-join' => 'ten001',
-        // The API host itself: direct curl/scripts hit login on
-        // app-cart-join without an X-Tenant-ID header, and the strict
-        // subdomain check would otherwise reject the label.
-        'app-cart-join' => 'ten001',
     ],
 ];

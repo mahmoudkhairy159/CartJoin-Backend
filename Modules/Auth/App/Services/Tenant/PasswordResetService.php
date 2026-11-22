@@ -5,10 +5,14 @@ declare(strict_types=1);
 namespace Modules\Auth\App\Services\Tenant;
 
 use Exception;
+use Illuminate\Support\Facades\DB;
+use Modules\AuditLog\App\Contracts\AuditLogServiceInterface;
 use Modules\Auth\App\Contracts\Tenant\PasswordResetServiceInterface;
 use Modules\Auth\App\Traits\ResolvesTenantAuthContext;
 use Modules\Auth\App\Traits\TenantAdminOtpTrait;
+use Modules\Tenant\App\Models\Tenant;
 use Modules\TenantAdmin\App\Repositories\TenantAdminRepository;
+use Modules\TenantAdmin\App\Services\TenantStaffPolicy;
 
 class PasswordResetService implements PasswordResetServiceInterface
 {
@@ -33,7 +37,7 @@ class PasswordResetService implements PasswordResetServiceInterface
         // TENANCY-001 — scope to the resolved tenant workspace; see AuthService::login().
         $admin = $this->tenantAdminRepository->findByEmailAndTenant($email, (int) $this->resolveTenantAuthContext()->getKey());
 
-        if (! $admin) {
+        if (! $admin?->canAccessWorkspace()) {
             return true;
         }
 
@@ -54,7 +58,7 @@ class PasswordResetService implements PasswordResetServiceInterface
         // TENANCY-001 — scope to the resolved tenant workspace; see AuthService::login().
         $admin = $this->tenantAdminRepository->findByEmailAndTenant($email, (int) $this->resolveTenantAuthContext()->getKey());
 
-        if (! $admin) {
+        if (! $admin?->canAccessWorkspace()) {
             return true;
         }
 
@@ -79,22 +83,27 @@ class PasswordResetService implements PasswordResetServiceInterface
      */
     public function resetPassword(string $email, string $password, string $otpCode): bool
     {
-        // TENANCY-001 — scope to the resolved tenant workspace; see AuthService::login().
-        $admin = $this->tenantAdminRepository->findByEmailAndTenant($email, (int) $this->resolveTenantAuthContext()->getKey());
+        $tenant = $this->resolveTenantAuthContext();
 
-        if (! $admin || ! $this->isValidOtpCode($admin, $otpCode)) {
-            throw new Exception(__('auth::app.tenant.otp.invalid_otp'), 400);
-        }
+        return DB::transaction(function () use ($tenant, $email, $password, $otpCode): bool {
+            app(TenantStaffPolicy::class)->lockTenants((int) $tenant->id);
+            if (! Tenant::withoutActiveScope()->where('is_active', 1)->whereKey($tenant->id)->exists()) {
+                return false;
+            }
+            $admin = $this->tenantAdminRepository->findByEmailAndTenant($email, (int) $tenant->id);
 
-        $status = $this->tenantAdminRepository->updatePassword($admin, $password);
+            if (! $admin?->canAccessWorkspace() || ! $this->isValidOtpCode($admin, $otpCode)) {
+                return false;
+            }
 
-        if ($status) {
+            if (! $this->tenantAdminRepository->updatePassword($admin, $password)) {
+                throw new Exception(__('auth::app.tenant.resetPassword.reset-failed'), 400);
+            }
             $this->deleteAllOtps($admin->id);
+            app(AuditLogServiceInterface::class)->recordTransactional((int) $tenant->id, 'tenant_staff_password_recovered', $admin, [], $admin);
 
             return true;
-        }
-
-        throw new Exception(__('auth::app.tenant.resetPassword.reset-failed'), 400);
+        }) ?: throw new Exception(__('auth::app.tenant.otp.invalid_otp'), 400);
     }
 
     /**
@@ -110,7 +119,7 @@ class PasswordResetService implements PasswordResetServiceInterface
         // TENANCY-001 — scope to the resolved tenant workspace; see AuthService::login().
         $admin = $this->tenantAdminRepository->findByEmailAndTenant($email, (int) $this->resolveTenantAuthContext()->getKey());
 
-        if (! $admin || ! $this->isValidOtpCode($admin, $otpCode)) {
+        if (! $admin?->canAccessWorkspace() || ! $this->isValidOtpCode($admin, $otpCode)) {
             throw new Exception(__('auth::app.tenant.otp.invalid_otp'), 400);
         }
 

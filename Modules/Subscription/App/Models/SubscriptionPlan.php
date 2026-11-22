@@ -17,11 +17,11 @@ final class SubscriptionPlan extends Model
 {
     use Filterable, Translatable;
 
-    protected $fillable = ['slug', 'version', 'billing_cycle', 'currency_code', 'price', 'trial_days', 'grace_days', 'max_products', 'max_vendors', 'max_staff', 'marketplace_enabled', 'feature_keys', 'feature_catalog_version', 'is_published', 'is_active', 'is_test'];
+    protected $fillable = ['slug', 'version', 'billing_cycle', 'currency_code', 'price', 'trial_days', 'grace_days', 'max_products', 'max_vendors', 'max_staff', 'max_branches', 'max_orders', 'marketplace_enabled', 'feature_keys', 'feature_catalog_version', 'is_published', 'is_active', 'is_test'];
 
     public $translatedAttributes = ['name', 'description'];
 
-    protected $casts = ['billing_cycle' => BillingCycle::class, 'price' => 'decimal:2', 'marketplace_enabled' => 'boolean', 'feature_keys' => 'array', 'feature_catalog_version' => 'integer', 'is_published' => 'boolean', 'is_active' => 'boolean', 'is_test' => 'boolean'];
+    protected $casts = ['billing_cycle' => BillingCycle::class, 'price' => 'decimal:2', 'max_orders' => 'integer', 'marketplace_enabled' => 'boolean', 'feature_keys' => 'array', 'feature_catalog_version' => 'integer', 'is_published' => 'boolean', 'is_active' => 'boolean', 'is_test' => 'boolean'];
 
     public const array STANDARD_PACKAGES = [
         'store-monthly' => 'store',

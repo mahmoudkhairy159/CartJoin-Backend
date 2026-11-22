@@ -101,7 +101,11 @@ final readonly class SubscriptionService implements SubscriptionServiceInterface
         $subscription = $this->repository->subscription($tenantId);
         $service = SubscriptionAccess::describe($subscription, $this->repository->tenantActive($tenantId), now());
         $mode = $this->commerce->mode($tenantId);
-        $overview = ['test_payments_available' => BillingEnvironment::testPaymentsAvailable(), 'subscription' => $subscription, 'usage' => $this->repository->usage($tenantId),
+        $ordersUsed = $this->repository->orderUsage($tenantId, $subscription?->getRawOriginal('period_starts_at'));
+        $ordersLimit = $subscription?->plan->max_orders;
+        $overview = ['test_payments_available' => BillingEnvironment::testPaymentsAvailable(), 'subscription' => $subscription,
+            'usage' => $this->repository->usage($tenantId) + ['orders' => $ordersUsed],
+            'quotas' => ['orders' => ['used' => $ordersUsed, 'limit' => $ordersLimit, 'remaining' => $ordersLimit === null ? null : max(0, $ordersLimit - $ordersUsed)]],
             'legacy_access' => $subscription === null,
             'new_sales_allowed' => $service['new_sales_allowed'], 'service_access' => $service,
             'mode' => $mode->value, 'downgrade_blockers' => $this->commerce->downgradeBlockers($tenantId)];
@@ -179,7 +183,7 @@ final readonly class SubscriptionService implements SubscriptionServiceInterface
                 $this->invalid('subscription', __('subscription::billing.resolve_renewal_first'), 'renewal_required');
             }
             $downgrade = $billingChange || (! $activation && ($removedKeys !== [] || bccomp($plan->price, $current->price, 2) < 0 || ($current->marketplace_enabled && ! $plan->marketplace_enabled)));
-            foreach (['products', 'vendors', 'staff'] as $resource) {
+            foreach (['products', 'vendors', 'staff', 'branches'] as $resource) {
                 $old = $current->getAttribute('max_'.$resource);
                 $new = $plan->getAttribute('max_'.$resource);
                 if (! $activation && $new !== null && ($old === null || (int) $new < (int) $old)) {
@@ -354,6 +358,53 @@ final readonly class SubscriptionService implements SubscriptionServiceInterface
         }
 
         return $result;
+    }
+
+    public function recordVerifiedPaymobPayment(int $tenantId, int $invoiceId, string $eventId, string $currency, string $amount, bool $succeeded): void
+    {
+        DB::transaction(function () use ($tenantId, $invoiceId, $eventId, $currency, $amount, $succeeded): void {
+            $this->repository->lockTenant($tenantId);
+            $invoice = $this->repository->invoice($tenantId, $invoiceId, true);
+            if ($invoice->is_test || $invoice->currency_code !== $currency || bccomp($invoice->total, $amount, 2) !== 0) {
+                $this->repository->audit($tenantId, 'live_payment_amount_or_currency_mismatch', ['invoice_id' => $invoiceId, 'event_id' => $eventId]);
+
+                return;
+            }
+
+            $previous = $this->repository->event('paymob', $eventId);
+            if ($previous !== null) {
+                if ((int) $previous->invoice_id !== $invoiceId || $previous->succeeded !== $succeeded) {
+                    $this->repository->audit($tenantId, 'live_payment_evidence_conflict', ['invoice_id' => $invoiceId, 'event_id' => $eventId]);
+                }
+
+                return;
+            }
+
+            $this->repository->createEvent(['tenant_id' => $tenantId, 'invoice_id' => $invoiceId, 'provider' => 'paymob',
+                'event_id' => $eventId, 'currency_code' => $currency, 'amount' => $amount, 'succeeded' => $succeeded]);
+            $subscription = $this->requireSubscription($tenantId);
+            if ($invoice->status === BillingInvoiceStatus::PAID || $invoice->status === BillingInvoiceStatus::VOID) {
+                if ($succeeded) {
+                    $this->repository->audit($tenantId, 'live_payment_requires_review', ['invoice_id' => $invoiceId, 'event_id' => $eventId,
+                        'invoice_status' => $invoice->status->value]);
+                }
+
+                return;
+            }
+
+            if (! $succeeded) {
+                $invoice->update(['status' => BillingInvoiceStatus::FAILED, 'failure_code' => 'paymob_declined']);
+                $this->lifecycle->paymentObserved($subscription, $invoice, false, false, $eventId);
+                $this->repository->audit($tenantId, 'live_payment_declined', ['invoice_id' => $invoiceId, 'event_id' => $eventId]);
+
+                return;
+            }
+
+            $invoice->update(['status' => BillingInvoiceStatus::PAID, 'paid_at' => now(), 'payment_reference' => 'paymob:'.$eventId, 'failure_code' => null]);
+            $this->lifecycle->paymentObserved($subscription, $invoice, true, false, $eventId);
+            $this->applyPaidInvoice($subscription, $invoice);
+            $this->repository->audit($tenantId, 'live_payment_paid', ['invoice_id' => $invoiceId, 'event_id' => $eventId]);
+        }, 3);
     }
 
     public function voidInvoice(int $tenantId, int $invoiceId, string $reason): SubscriptionInvoice
@@ -757,7 +808,7 @@ final readonly class SubscriptionService implements SubscriptionServiceInterface
     private function createInvoice(TenantSubscription $subscription, SubscriptionPlan $plan, string $key, array $snapshot): SubscriptionInvoice
     {
         $snapshot += ['feature_keys' => $plan->effectiveFeatureKeys()];
-        $planSnapshot = $plan->only(['id', 'slug', 'version', 'price', 'currency_code', 'billing_cycle', 'max_products', 'max_vendors', 'max_staff', 'marketplace_enabled', 'trial_days', 'grace_days']);
+        $planSnapshot = $plan->only(['id', 'slug', 'version', 'price', 'currency_code', 'billing_cycle', 'max_products', 'max_vendors', 'max_staff', 'max_branches', 'max_orders', 'marketplace_enabled', 'trial_days', 'grace_days']);
         $planSnapshot['feature_keys'] = $snapshot['feature_keys'];
         $invoice = $this->repository->createInvoice(['tenant_id' => $subscription->tenant_id, 'subscription_id' => $subscription->id, 'plan_id' => $plan->id,
             'number' => 'CJ-SUB-'.strtoupper(Str::random(18)), 'idempotency_key' => $key,

@@ -31,6 +31,12 @@ final class CommercePolicyRepository extends BaseRepository
             ->where('tv.status', 2)->where('v.is_active', 1)->exists();
     }
 
+    public function storefrontOpen(int $tenantId): bool
+    {
+        return DB::table('tenants')->where('id', $tenantId)->where('is_active', 1)->whereNull('archived_at')
+            ->where(fn ($query) => $query->where('launch_required', 0)->orWhereNotNull('launched_at'))->exists();
+    }
+
     public function lockTenant(int $tenantId): void
     {
         if (DB::table('tenants')->where('id', $tenantId)->lockForUpdate()->first() === null) {

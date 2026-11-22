@@ -31,6 +31,7 @@ use Modules\Inventory\App\Models\InventoryReservation;
 use Modules\Order\App\Contracts\OrderFulfillmentRepositoryInterface;
 use Modules\Order\App\Contracts\PhysicalHandoffReadInterface;
 use Modules\Order\App\Models\Order;
+use Modules\Tenant\App\Enums\TenantBranchStatus;
 
 class InventoryService implements InventoryServiceInterface
 {
@@ -41,15 +42,21 @@ class InventoryService implements InventoryServiceInterface
      */
     public function getDefaultLocation(int $tenantId, ?int $locationId = null): InventoryLocation
     {
+        $eligible = InventoryLocation::where('inventory_locations.tenant_id', $tenantId)
+            ->where('inventory_locations.is_active', 1)
+            ->where(fn ($query) => $query->whereNull('inventory_locations.tenant_branch_id')
+                ->orWhereHas('branch', fn ($branch) => $branch->where('tenant_branches.tenant_id', $tenantId)
+                    ->where('tenant_branches.status', TenantBranchStatus::ACTIVE->value)));
         if ($locationId !== null) {
-            return InventoryLocation::where('tenant_id', $tenantId)
-                ->where('is_active', true)
-                ->findOrFail($locationId);
+            return $eligible->findOrFail($locationId);
         }
 
-        $location = InventoryLocation::where('tenant_id', $tenantId)
-            ->where('is_active', true)
-            ->orderBy('id')
+        $location = $eligible->leftJoin('tenant_branches as preferred_branch', function ($join): void {
+            $join->on('preferred_branch.id', '=', 'inventory_locations.tenant_branch_id')
+                ->on('preferred_branch.default_for_tenant_id', '=', 'inventory_locations.tenant_id');
+        })->orderByRaw('CASE WHEN preferred_branch.id IS NULL THEN 1 ELSE 0 END')
+            ->orderBy('inventory_locations.id')
+            ->select('inventory_locations.*')
             ->first();
 
         if (! $location) {
@@ -68,7 +75,9 @@ class InventoryService implements InventoryServiceInterface
                 if ($e->getCode() !== '23000') {
                     throw $e;
                 }
-                $location = InventoryLocation::where('tenant_id', $tenantId)
+                $location = InventoryLocation::where('inventory_locations.tenant_id', $tenantId)
+                    ->whereNull('tenant_branch_id')
+                    ->where('is_active', 1)
                     ->where('code', 'DEFAULT-'.$tenantId)
                     ->firstOrFail();
             }
@@ -131,7 +140,10 @@ class InventoryService implements InventoryServiceInterface
     public function reserve(int $variantId, int $qty, Model $referenceable, int $tenantId, ?int $locationId = null): InventoryReservation
     {
         return DB::transaction(function () use ($variantId, $qty, $referenceable, $tenantId, $locationId) {
-            $location = $this->getDefaultLocation($tenantId, $locationId);
+            $location = $referenceable instanceof Order && $referenceable->fulfillment_location_id !== null
+                && ($locationId === null || $locationId === $referenceable->fulfillment_location_id)
+                ? InventoryLocation::query()->where('inventory_locations.tenant_id', $tenantId)->findOrFail($referenceable->fulfillment_location_id)
+                : $this->getDefaultLocation($tenantId, $locationId);
             $balance = $this->getOrCreateBalance($variantId, $location->id, $tenantId);
 
             // Idempotency: a retried checkout/webhook (or double-clicked "Place
@@ -140,6 +152,7 @@ class InventoryService implements InventoryServiceInterface
             // existing ACTIVE reservation under a row lock. The composite index
             // (referenceable_type, referenceable_id, status) keeps this cheap.
             $existing = InventoryReservation::where('referenceable_type', $referenceable->getMorphClass())
+                ->where('tenant_id', $tenantId)
                 ->where('referenceable_id', $referenceable->getKey())
                 ->where('variant_id', $variantId)
                 ->where('status', InventoryReservationStatus::ACTIVE)

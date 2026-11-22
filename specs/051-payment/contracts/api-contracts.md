@@ -60,3 +60,5 @@ exposes `status`/`amount`/`currency`/`paid_at`/`provider`/`refunded_amount` —
 never raw webhook payloads, never `proof_path` as a resolvable public URL
 (proof is served, if at all, through a signed temporary URL scoped to the
 owning user or a permitted tenant admin).
+
+Tenant payment lists include the recorded `currency.code` alongside the decimal `amount`.

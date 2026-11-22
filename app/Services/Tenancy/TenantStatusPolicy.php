@@ -18,6 +18,14 @@ final readonly class TenantStatusPolicy implements TenantStatusPolicyInterface
             return true;
         }
 
+        if ($tenant->archived_at !== null) {
+            return false;
+        }
+
+        if ($tenant->awaitsLaunch() && in_array($surface, [Surface::CUSTOMER, Surface::STOREFRONT_PUBLIC], true)) {
+            return false;
+        }
+
         if ((int) $tenant->is_active === 1) {
             return true;
         }

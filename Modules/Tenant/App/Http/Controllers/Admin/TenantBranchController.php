@@ -12,8 +12,11 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\ValidationException;
 use Modules\BaseModule\App\Http\Controllers\BaseController;
 use Modules\Tenant\App\Contracts\TenantBranchServiceInterface;
+use Modules\Tenant\App\Exceptions\BranchLifecycleConflict;
+use Modules\Tenant\App\Http\Controllers\Concerns\HandlesTenantBranchLifecycle;
 use Modules\Tenant\App\Http\Requests\Admin\TenantBranch\ImportTenantBranchesRequest;
 use Modules\Tenant\App\Http\Requests\Admin\TenantBranch\StoreTenantBranchRequest;
 use Modules\Tenant\App\Http\Requests\Admin\TenantBranch\UpdateTenantBranchRequest;
@@ -25,6 +28,7 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class TenantBranchController extends BaseController
 {
+    use HandlesTenantBranchLifecycle;
     protected $_config;
 
     protected $guard;
@@ -41,9 +45,9 @@ class TenantBranchController extends BaseController
         // tenant-branches.* keys, distinct from tenants.* so branch management
         // can be granted independently of tenant management.
         $this->middleware('auth:'.$this->guard);
-        $this->middleware(['permission:tenant-branches.show'])->only(['index', 'getByTenantId', 'show', 'listDropdown']);
+        $this->middleware(['permission:tenant-branches.show'])->only(['index', 'getByTenantId', 'show', 'listDropdown', 'removalPreview']);
         $this->middleware(['permission:tenant-branches.create'])->only(['store']);
-        $this->middleware(['permission:tenant-branches.update'])->only(['update']);
+        $this->middleware(['permission:tenant-branches.update'])->only(['update', 'transition']);
         $this->middleware(['permission:tenant-branches.destroy'])->only(['destroy']);
         $this->middleware(['permission:tenant-branches.export'])->only(['export', 'exportStatus', 'downloadExported']);
         $this->middleware(['permission:tenant-branches.import'])->only(['importTenantBranches', 'validateImportTenantBranches', 'importPreviewStatus']);
@@ -92,6 +96,10 @@ class TenantBranchController extends BaseController
         return [
             'id',
             'tenant_id',
+            'status',
+            'default_for_tenant_id',
+            'is_pickup_point',
+            'working_hours',
             'phone',
             'email',
             'created_by_id',
@@ -203,7 +211,13 @@ class TenantBranchController extends BaseController
 
     public function store(StoreTenantBranchRequest $request): JsonResponse
     {
-        return $this->handleStore($request);
+        try {
+            $this->branchService->createOne($request->validated());
+
+            return $this->messageResponse($this->createdMessage(), true, 201);
+        } catch (ValidationException $exception) {
+            return $this->errorResponse($exception->errors(), $exception->getMessage(), 422);
+        }
     }
 
     /**
@@ -238,6 +252,8 @@ class TenantBranchController extends BaseController
                 true,
                 200
             );
+        } catch (ValidationException $exception) {
+            return $this->errorResponse($exception->errors(), $exception->getMessage(), 422);
         } catch (\Exception $e) {
             if ($e instanceof ModelNotFoundException) {
                 return $this->errorResponse(
@@ -257,7 +273,7 @@ class TenantBranchController extends BaseController
     public function destroy(int|string $id): JsonResponse
     {
         try {
-            $deleted = $this->branchService->deleteOne((int) $id);
+            $deleted = $this->branchService->remove((int) $id, null, Auth::guard($this->guard)->user());
 
             if (! $deleted) {
                 return $this->messageResponse(
@@ -272,6 +288,8 @@ class TenantBranchController extends BaseController
                 true,
                 200
             );
+        } catch (BranchLifecycleConflict $e) {
+            return $this->errorResponse($e->blockers, $e->getMessage(), 409);
         } catch (\Exception $e) {
             if ($e instanceof ModelNotFoundException) {
                 return $this->errorResponse(
@@ -283,6 +301,11 @@ class TenantBranchController extends BaseController
 
             return $this->internalServerErrorResponse($e);
         }
+    }
+
+    protected function lifecycleTenantId(): ?int
+    {
+        return null;
     }
 
     /**

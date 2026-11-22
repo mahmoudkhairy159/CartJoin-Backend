@@ -7,6 +7,7 @@ namespace Modules\Tenant\Tests\Feature;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Modules\Admin\App\Models\Admin;
 use Modules\Admin\App\Models\Role;
+use Modules\Tenant\App\Enums\TenantBranchStatus;
 use Modules\Tenant\App\Models\Tenant;
 use Modules\Tenant\App\Models\TenantBranch;
 use Modules\TenantAdmin\App\Models\TenantAdmin;
@@ -255,6 +256,7 @@ class TenantBranchControllerTest extends TestCase
         config(['tenancy.enabled' => true]);
         [$ownTenant, $otherTenant] = $this->twoTenants();
         $ownBranch = $this->createBranch($ownTenant, 'Own Public Branch');
+        $draft = $this->createBranch($ownTenant, 'Private Draft Branch', TenantBranchStatus::DRAFT);
         $otherBranch = $this->createBranch($otherTenant, 'Other Public Branch');
 
         // No auth token at all — guests are never required to authenticate.
@@ -266,6 +268,7 @@ class TenantBranchControllerTest extends TestCase
         $rows = $response->json('data.data');
         $this->assertCount(1, $rows);
         $this->assertSame([$ownBranch->id], collect($rows)->pluck('id')->all());
+        $this->assertNotContains($draft->id, collect($rows)->pluck('id')->all());
         $this->assertNotContains($otherBranch->id, collect($rows)->pluck('id')->all());
         // Internal tenant_id is never exposed on the public resource.
         $this->assertArrayNotHasKey('tenant_id', $rows[0]);
@@ -344,14 +347,18 @@ class TenantBranchControllerTest extends TestCase
         ];
     }
 
-    private function createBranch(Tenant $tenant, string $name): TenantBranch
+    private function createBranch(Tenant $tenant, string $name, TenantBranchStatus $status = TenantBranchStatus::ACTIVE): TenantBranch
     {
-        return TenantBranch::create([
+        $branch = new TenantBranch([
             'tenant_id' => $tenant->id,
             'name' => $name,
             'phone' => '+203000'.$tenant->id.'0',
             'email' => 'branch-'.$tenant->id.'@example.test',
         ]);
+        $branch->status = $status;
+        $branch->save();
+
+        return $branch;
     }
 
     private function tenantAdminFor(Tenant $tenant): TenantAdmin

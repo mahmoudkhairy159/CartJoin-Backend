@@ -7,13 +7,18 @@ namespace Modules\TenantAdmin\App\Imports\Concerns;
 use App\Support\ImportPreviewResponse;
 use App\Support\PhoneNormalizer;
 use Exception;
+use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
+use Modules\AuditLog\App\Contracts\AuditLogServiceInterface;
 use Modules\TenantAdmin\App\Models\TenantAdmin;
+use Modules\TenantAdmin\App\Services\TenantStaffPolicy;
 use PhpOffice\PhpSpreadsheet\Shared\Date as ExcelDate;
 
 trait ProcessesTenantAdminImportRows
@@ -39,8 +44,14 @@ trait ProcessesTenantAdminImportRows
             $row = $row instanceof Collection ? $row : collect($row);
             try {
                 $this->processRow($row, $index);
-            } catch (Exception $e) {
+            } catch (ValidationException|AuthorizationException $e) {
                 $this->logRowError($index, $e->getMessage(), $row->toArray());
+            } catch (HttpResponseException $e) {
+                $response = $e->getResponse();
+                $message = $response instanceof \Illuminate\Http\JsonResponse ? $response->getData(true)['message'] ?? null : null;
+                $this->logRowError($index, $message ?? __('basemodule::app.something-went-wrong'), $row->toArray());
+            } catch (Exception) {
+                $this->logRowError($index, __('basemodule::app.something-went-wrong'), $row->toArray());
             }
         }
 
@@ -87,6 +98,7 @@ trait ProcessesTenantAdminImportRows
         }
 
         if ($this->isDryRun()) {
+            $this->validateStaffMutation($data, $existingAdmin);
             if ($existingAdmin) {
                 $this->stats['updated']++;
             } else {
@@ -302,36 +314,76 @@ trait ProcessesTenantAdminImportRows
             return null;
         }
 
-        if (! empty($data['email'])) {
-            $admin = TenantAdmin::where('tenant_id', $tenantId)->where('email', $data['email'])->first();
-            if ($admin) {
-                return $admin;
+        $identities = array_filter(array_intersect_key($data, array_flip(['email', 'username', 'phone'])));
+        if ($identities === []) {
+            return null;
+        }
+        $matches = TenantAdmin::query()->where('tenant_id', $tenantId)->where(function ($query) use ($identities): void {
+            foreach ($identities as $column => $value) {
+                $query->orWhere($column, $value);
             }
-        }
-        if (! empty($data['username'])) {
-            return TenantAdmin::where('tenant_id', $tenantId)->where('username', $data['username'])->first();
-        }
-        if (! empty($data['phone'])) {
-            return TenantAdmin::where('tenant_id', $tenantId)->where('phone', $data['phone'])->first();
+        })->limit(2)->get();
+        if ($matches->count() > 1) {
+            throw ValidationException::withMessages(['email' => __('tenantadmin::app.staff.identity-ambiguous')]);
         }
 
-        return null;
+        return $matches->first();
     }
 
     private function upsertTenantAdmin(array $data): void
     {
+        app(TenantStaffPolicy::class)->lockTenants((int) $data['tenant_id']);
         $admin = $this->findExistingTenantAdmin($data);
+        $actor = $this->validateStaffMutation($data, $admin);
+        $platformActor = $this->platformActorId !== null
+            ? app(TenantStaffPolicy::class)->platformActor($this->platformActorId, 'tenant-admins.import')
+            : null;
 
         if ($admin) {
+            if (! $this->override) {
+                $this->stats['skipped']++;
+                $this->stats['skipped_duplicated']++;
+
+                return;
+            }
+
             $this->updateTenantAdmin($admin, $data);
-            $this->stats['updated']++;
+            $result = 'updated';
         } else {
-            $this->createTenantAdmin($data);
-            $this->stats['created']++;
+            $admin = $this->createTenantAdmin($data);
+            $result = 'created';
         }
+
+        app(AuditLogServiceInterface::class)->recordTransactional((int) $admin->tenant_id, 'tenant_staff_imported', $admin, [
+            'role_id' => (int) $admin->role_id,
+            'is_active' => (bool) $admin->is_active,
+            'blocked' => (bool) $admin->blocked,
+        ], $actor ?? $platformActor);
+        $this->stats[$result]++;
     }
 
-    private function createTenantAdmin(array $data): void
+    private function validateStaffMutation(array $data, ?TenantAdmin $existingAdmin): ?TenantAdmin
+    {
+        $policy = app(TenantStaffPolicy::class);
+        $tenantId = (int) $data['tenant_id'];
+        $actor = $this->tenantActorId === null ? null : $policy->actor($tenantId, $this->tenantActorId, 'tenant-admins.import');
+        $policy->assertCanAssign($actor, $tenantId, (int) $data['role_id']);
+        $policy->assertIdentityChanges($tenantId, $data, $existingAdmin);
+
+        if ($existingAdmin !== null) {
+            $policy->assertCanManage($actor, $existingAdmin);
+            if ($existingAdmin->is_owner && (int) $existingAdmin->role_id !== (int) $data['role_id']) {
+                throw new AuthorizationException;
+            }
+            if (! $this->isDryRun() && (empty($data['is_active']) || ! empty($data['blocked']))) {
+                $policy->assertOwnerCanLeave($existingAdmin);
+            }
+        }
+
+        return $actor;
+    }
+
+    private function createTenantAdmin(array $data): TenantAdmin
     {
         // SEC-001: password is now `required` in validateRow() for new rows, so
         // by the time we reach persistence a strong, user-supplied password is
@@ -342,7 +394,7 @@ trait ProcessesTenantAdminImportRows
             $data['username'] = $this->generateUsername($data['name']);
         }
 
-        TenantAdmin::create($data);
+        return TenantAdmin::create($data);
     }
 
     private function updateTenantAdmin(TenantAdmin $admin, array $data): void
@@ -350,6 +402,14 @@ trait ProcessesTenantAdminImportRows
         $updateData = collect($data)->except(['password'])->toArray();
         if ($this->shouldUpdatePassword($data['password'] ?? '')) {
             $updateData['password'] = $data['password'];
+        }
+        if (array_key_exists('email', $updateData) && $updateData['email'] !== $admin->email) {
+            $updateData['email_verified_at'] = null;
+            $admin->otps()->delete();
+        }
+        if (array_key_exists('phone', $updateData) && $updateData['phone'] !== $admin->phone) {
+            $updateData['phone_verified_at'] = null;
+            $admin->otps()->delete();
         }
         $updateData['birth_date'] = ! empty($data['birth_date']) ? $data['birth_date'] : $admin->birth_date;
 

@@ -21,6 +21,7 @@ Route::prefix('api/admin/v1')->middleware('api')->name('admin-api.')->controller
         Route::get('invoices/{id}', 'invoice')->name('invoice');
         Route::post('invoices/{id}/test-payment', 'testPayment')->name('test-payment');
         Route::post('invoices/{id}/reconcile', 'reconcile')->name('reconcile');
+        Route::post('invoices/{id}/reconcile-payment', 'reconcilePayment')->whereNumber(['tenantId', 'id'])->name('reconcile-payment');
         Route::post('invoices/{id}/void', 'voidInvoice')->name('void');
         Route::put('cancellation', 'cancel')->name('cancel');
     });

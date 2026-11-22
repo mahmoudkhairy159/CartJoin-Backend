@@ -18,6 +18,8 @@ class BaseTenantResource extends JsonResource
             'code' => $this->code,
             'type' => $this->type,
             'is_active' => $this->is_active,
+            'launch_required' => (bool) $this->launch_required,
+            'launched_at' => $this->launched_at?->toIso8601String(),
             'email' => $this->email,
             'phone' => $this->phone,
             'image_url' => $this->image_url,

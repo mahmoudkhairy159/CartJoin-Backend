@@ -49,9 +49,10 @@ class ShipmentService extends BaseService implements ShipmentServiceInterface
     {
         $filters = array_merge($filters, ['tenantId' => $tenantId]);
 
-        return $this->shipmentRepository
-            ->getAll(filters: $filters, with: ['order', 'shippingMethod', 'vendor', 'events', 'deliveryException'])
-            ->paginate(15);
+        $query = $this->shipmentRepository->getAll(filters: $filters, with: ['order', 'shippingMethod', 'vendor', 'events', 'deliveryException'])
+            ->where('shipments.tenant_id', $tenantId);
+
+        return $this->shipmentRepository->restrictStaffBranches($query, $tenantId)->paginate(15);
     }
 
     public function findOneForTenant(int $tenantId, int $id): Shipment

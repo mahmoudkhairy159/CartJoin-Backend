@@ -31,7 +31,23 @@ return [
                 'key' => 'my-tenant-management.destroy',
                 'name' => 'tenant::app.tenant.my-tenant-management.destroy',
             ],
+            [
+                'key' => 'tenant-admins.assign-branches',
+                'name' => 'tenant::branch.assign-staff',
+            ],
 
+        ],
+    ],
+
+    'tenant-branches' => [
+        'name' => 'tenant::branch.permissions.name',
+        'sort' => 11,
+        'permissions' => [
+            ['key' => 'tenant-branches.show', 'name' => 'tenant::branch.permissions.show'],
+            ['key' => 'tenant-branches.create', 'name' => 'tenant::branch.permissions.create'],
+            ['key' => 'tenant-branches.update', 'name' => 'tenant::branch.permissions.update'],
+            ['key' => 'tenant-branches.destroy', 'name' => 'tenant::branch.permissions.destroy'],
+            ['key' => 'tenant-branches.lifecycle', 'name' => 'tenant::branch.permissions.lifecycle'],
         ],
     ],
 

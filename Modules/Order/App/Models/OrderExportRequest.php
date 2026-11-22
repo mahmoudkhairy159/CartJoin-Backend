@@ -15,10 +15,10 @@ final class OrderExportRequest extends Model
 
     protected $fillable = [
         'tenant_id', 'export_job_id', 'actor_id', 'public_id', 'request_key',
-        'request_hash', 'filters', 'max_order_id', 'lease',
+        'request_hash', 'filters', 'branch_ids', 'max_order_id', 'lease',
     ];
 
-    protected $casts = ['filters' => 'array'];
+    protected $casts = ['filters' => 'array', 'branch_ids' => 'array'];
 
     public function job(): BelongsTo
     {

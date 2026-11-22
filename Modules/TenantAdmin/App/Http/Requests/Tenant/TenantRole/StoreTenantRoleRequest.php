@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Modules\TenantAdmin\App\Http\Requests\Tenant\TenantRole;
 
-use Illuminate\Validation\Rule;
 use Modules\BaseModule\App\Http\Requests\BaseFormRequest;
 use Modules\TenantAdmin\App\Rules\ValidTenantPermissionKeysRule;
 
@@ -34,8 +33,6 @@ class StoreTenantRoleRequest extends BaseFormRequest
                 'required',
                 'string',
                 'max:255',
-                Rule::unique('tenant_role_translations', 'name')
-                    ->where('locale', $locale),
             ];
             $rules[$locale.'.description'] = [
                 'nullable',

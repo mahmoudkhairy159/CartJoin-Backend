@@ -10,6 +10,7 @@ use EloquentFilter\Filterable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Modules\Core\App\Traits\TracksUserActionsTrait;
+use Modules\Tenant\App\Enums\TenantBranchStatus;
 use Modules\Tenant\App\Filters\TenantBranchFilter;
 
 class TenantBranch extends Model
@@ -40,7 +41,14 @@ class TenantBranch extends Model
         'updated_by_type',
     ];
 
-    protected $casts = [];
+    protected $attributes = ['status' => 1, 'is_pickup_point' => 0];
+
+    protected $casts = [
+        'status' => TenantBranchStatus::class,
+        'default_for_tenant_id' => 'integer',
+        'is_pickup_point' => 'boolean',
+        'working_hours' => 'array',
+    ];
 
     /**
      * Tenant relationship.

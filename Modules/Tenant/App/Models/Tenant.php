@@ -65,13 +65,38 @@ class Tenant extends Model implements TenantContract
         'email',
         'phone',
         'image',
+        'launch_required',
+        'provisioning_key',
+        'provisioning_fingerprint',
         'created_by_id',
         'created_by_type',
         'updated_by_id',
         'updated_by_type',
     ];
 
-    protected $casts = [];
+    protected $casts = [
+        'archived_at' => 'immutable_datetime',
+        'lifecycle_changed_at' => 'immutable_datetime',
+        'lifecycle_version' => 'integer',
+        'launch_required' => 'boolean',
+        'launched_at' => 'immutable_datetime',
+    ];
+
+    protected $hidden = ['provisioning_key', 'provisioning_fingerprint'];
+
+    public function lifecycleState(): string
+    {
+        if ($this->archived_at !== null) {
+            return 'archived';
+        }
+
+        return (int) $this->is_active === 1 ? 'active' : 'suspended';
+    }
+
+    public function awaitsLaunch(): bool
+    {
+        return $this->launch_required && $this->launched_at === null;
+    }
 
     protected static function booted(): void
     {

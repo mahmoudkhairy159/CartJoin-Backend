@@ -16,6 +16,7 @@ return [
         'products' => 'product',
         'staff' => 'staff',
         'vendors' => 'vendor',
+        'branches' => 'branch',
     ],
     'events' => [
         'activation_required' => 'Choose and confirm a paid package to start selling.',

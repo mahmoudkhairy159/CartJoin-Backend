@@ -52,15 +52,42 @@ final readonly class EntitlementService implements EntitlementServiceInterface
 
     public function quotaUsage(int $tenantId): array
     {
-        $plan = $this->repository->subscription($tenantId)?->plan;
+        $subscription = $this->repository->subscription($tenantId);
+        $plan = $subscription?->plan;
         $quotas = [];
-        foreach ($this->repository->usage($tenantId) as $resource => $used) {
+        $usage = $this->repository->usage($tenantId) + [
+            'orders' => $this->repository->orderUsage($tenantId, $subscription?->getRawOriginal('period_starts_at')),
+        ];
+        foreach ($usage as $resource => $used) {
             $value = $plan?->getAttribute('max_'.$resource);
             $limit = $value === null ? null : (int) $value;
             $quotas[$resource] = ['used' => $used, 'limit' => $limit, 'remaining' => $limit === null ? null : max(0, $limit - $used)];
         }
 
         return $quotas;
+    }
+
+    public function orderPeriodForPlacement(int $tenantId, int $orderCount): ?string
+    {
+        if ($orderCount < 1 || DB::transactionLevel() < 1) {
+            throw new \LogicException('Order quota requires a positive order count in the placement transaction.');
+        }
+
+        $this->repository->lockTenant($tenantId);
+        $subscription = $this->repository->subscription($tenantId, true);
+        $service = SubscriptionAccess::describe($subscription, $this->repository->tenantActive($tenantId), now());
+        if (! $service['new_sales_allowed']) {
+            throw new SubscriptionRuleViolation('service_restricted', 'subscription', __('subscription::app.checkout-unavailable'));
+        }
+
+        // Grace keeps the same billing-period key until renewal is applied.
+        $period = $subscription?->getRawOriginal('period_starts_at');
+        $limit = $subscription?->plan->max_orders;
+        if ($limit !== null && $this->repository->orderUsage($tenantId, $period, true) + $orderCount > $limit) {
+            throw new SubscriptionRuleViolation('order_quota_reached', 'max_orders', __('subscription::app.checkout-unavailable'));
+        }
+
+        return $period;
     }
 
     private function planAllowsMarketplace(?TenantSubscription $subscription): bool
@@ -70,7 +97,7 @@ final readonly class EntitlementService implements EntitlementServiceInterface
 
     public function assertCapacity(int $tenantId, string $resource, int $additional = 1): void
     {
-        if (! in_array($resource, ['products', 'vendors', 'staff'], true) || $additional < 0) {
+        if (! in_array($resource, ['products', 'vendors', 'staff', 'branches'], true) || $additional < 0) {
             throw new \InvalidArgumentException('Unknown quota.');
         }
         if ($additional === 0) {

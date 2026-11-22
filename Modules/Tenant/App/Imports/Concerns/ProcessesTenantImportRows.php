@@ -9,9 +9,9 @@ use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Validator;
-use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Modules\Tenant\App\Enums\TenantTypeEnum;
+use Modules\Tenant\App\Exceptions\TenantLifecycleConflict;
 use Modules\Tenant\App\Models\Tenant;
 
 trait ProcessesTenantImportRows
@@ -67,6 +67,10 @@ trait ProcessesTenantImportRows
             return;
         }
 
+        if ($tenant && (int) $tenant->is_active !== (int) $data['is_active']) {
+            throw new TenantLifecycleConflict('lifecycle_command_required');
+        }
+
         if ($this->isDryRun()) {
             if ($tenant) {
                 $this->stats['updated']++;
@@ -101,7 +105,7 @@ trait ProcessesTenantImportRows
 
         return [
             'translations' => $translations,
-            'code' => $this->trimValue($row->get('code')),
+            'code' => strtolower($this->trimValue($row->get('code'))),
             'type' => $type,
             'is_active' => (string) $isActive,
             'email' => $this->normalizeEmail($row->get('email', '')),
@@ -202,6 +206,16 @@ trait ProcessesTenantImportRows
         ]);
 
         $validator = Validator::make($flatData, $rules);
+        $validator->after(function ($validator) use ($data): void {
+            if (empty($data['code']) && Tenant::withoutActiveScope()->where(function ($contacts) use ($data): void {
+                $contacts->where('phone', $data['phone']);
+                if (! empty($data['email'])) {
+                    $contacts->orWhere('email', $data['email']);
+                }
+            })->exists()) {
+                $validator->errors()->add('code', __('tenant::branch.import-code-required'));
+            }
+        });
 
         if ($validator->fails()) {
             $this->stats['failed']++;
@@ -235,12 +249,10 @@ trait ProcessesTenantImportRows
 
         if ($existingTenant) {
             $codeRule[] = Rule::unique('tenants', 'code')->ignore($existingTenant->id);
-            $emailRule[] = Rule::unique('tenants', 'email')->ignore($existingTenant->id);
-            $rules['phone'][] = Rule::unique('tenants', 'phone')->ignore($existingTenant->id);
         } else {
+            $codeRule[] = 'regex:/\A[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?\z/';
+            $codeRule[] = Rule::notIn(['api', 'www', 'app-cart-join', ...array_keys((array) config('tenancy.storefront_subdomain_aliases'))]);
             $codeRule[] = 'unique:tenants,code';
-            $emailRule[] = 'unique:tenants,email';
-            $rules['phone'][] = 'unique:tenants,phone';
         }
 
         $rules['code'] = $codeRule;
@@ -251,25 +263,8 @@ trait ProcessesTenantImportRows
 
     private function findExistingTenant(array $data): ?Tenant
     {
-        if (! empty($data['code'])) {
-            $tenant = Tenant::where('code', $data['code'])->first();
-            if ($tenant) {
-                return $tenant;
-            }
-        }
-
-        if (! empty($data['phone'])) {
-            $tenant = Tenant::where('phone', $data['phone'])->first();
-            if ($tenant) {
-                return $tenant;
-            }
-        }
-
-        if (! empty($data['email'])) {
-            return Tenant::where('email', $data['email'])->first();
-        }
-
-        return null;
+        return empty($data['code']) ? null : Tenant::withoutActiveScope()
+            ->whereRaw('LOWER(code) = ?', [strtolower($data['code'])])->first();
     }
 
     private function upsertTenant(array $data): void
@@ -288,7 +283,8 @@ trait ProcessesTenantImportRows
     private function createTenant(array $data): void
     {
         $payload = [
-            'code' => $data['code'] ?: $this->generateUniqueCode($data['translations']),
+            'code' => $data['code'] === '' ? null : strtolower($data['code']),
+            'launch_required' => 1,
             'type' => (int) $data['type'],
             'is_active' => (int) $data['is_active'],
             'email' => $data['email'] ?: null,
@@ -306,42 +302,15 @@ trait ProcessesTenantImportRows
     {
         $payload = [
             'type' => (int) $data['type'],
-            'is_active' => (int) $data['is_active'],
             'email' => $data['email'] ?: null,
             'phone' => $data['phone'],
         ];
-
-        if (! empty($data['code'])) {
-            $payload['code'] = $data['code'];
-        }
 
         foreach ($data['translations'] as $locale => $translation) {
             $payload[$locale] = ['name' => $translation['name']];
         }
 
         $tenant->update($payload);
-    }
-
-    private function generateUniqueCode(array $translations): string
-    {
-        $firstName = $translations[array_key_first($translations)]['name'] ?? 'tenant';
-        $baseCode = strtolower(preg_replace('/[^a-zA-Z0-9\s]/', '', $firstName));
-        $baseCode = preg_replace('/\s+/', '_', trim($baseCode)) ?: 'tenant';
-
-        if (strlen($baseCode) < 6) {
-            $baseCode .= '_'.Str::random(4);
-        }
-
-        $baseCode = substr($baseCode, 0, 250);
-        $code = $baseCode;
-        $counter = 1;
-
-        while (Tenant::where('code', $code)->exists()) {
-            $code = substr($baseCode, 0, 256 - strlen((string) $counter) - 1).'_'.$counter;
-            $counter++;
-        }
-
-        return $code;
     }
 
     private function logRowError(int $index, string $message, array $data): void

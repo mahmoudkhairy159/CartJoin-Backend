@@ -33,6 +33,7 @@ class TenantAdminResource extends JsonResource
             'is_active' => $this->is_active,
             'blocked' => $this->blocked,
             'is_owner' => $this->is_owner,
+            'branch_access_restricted' => (bool) $this->branch_access_restricted,
             'deleted_by_user_at' => $this->deleted_by_user_at,
             'last_login_at' => $this->last_login_at,
             'last_failed_login_at' => $this->last_failed_login_at,

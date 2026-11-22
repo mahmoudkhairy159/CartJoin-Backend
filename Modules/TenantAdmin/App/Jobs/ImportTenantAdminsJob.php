@@ -13,7 +13,9 @@ use Illuminate\Queue\SerializesModels;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Modules\Tenant\App\Models\Tenant;
+use Modules\TenantAdmin\App\Services\TenantStaffPolicy;
 use RuntimeException;
+use Throwable;
 
 final class ImportTenantAdminsJob implements RunsWithoutTenancy, ShouldQueue
 {
@@ -29,12 +31,14 @@ final class ImportTenantAdminsJob implements RunsWithoutTenancy, ShouldQueue
         private readonly int $chunkSize = 500,
         private readonly ?string $jobId = null,
         private readonly bool $override = true,
+        private readonly ?int $platformActorId = null,
     ) {
         $this->onQueue('imports');
     }
 
     public function handle(): void
     {
+        app(TenantStaffPolicy::class)->platformActor($this->platformActorId ?? 0, 'tenant-admins.import');
         $disk = Storage::disk('local');
         if (! $disk->exists($this->filePath)) {
             throw new RuntimeException("Import file not found: {$this->filePath}");
@@ -63,9 +67,15 @@ final class ImportTenantAdminsJob implements RunsWithoutTenancy, ShouldQueue
                     (int) $tenant->id,
                     $this->override,
                     true,
+                    platformActorId: $this->platformActorId,
                 )->onQueue('imports');
             });
 
         $disk->delete($this->filePath);
+    }
+
+    public function failed(Throwable $exception): void
+    {
+        Storage::disk('local')->delete($this->filePath);
     }
 }

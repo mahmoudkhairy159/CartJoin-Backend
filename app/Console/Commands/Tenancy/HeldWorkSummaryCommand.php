@@ -27,7 +27,7 @@ final class HeldWorkSummaryCommand extends Command
         $this->table(['Tenant', 'Status', 'Volume', 'Oldest held'], $query->get()->map(fn (object $row): array => [
             $row->tenant_id,
             match ((int) $row->status) {
-                1 => 'held', 2 => 'released', 3 => 'quarantined', default => 'unknown'
+                1 => 'held', 2 => 'completed', 3 => 'quarantined', 4 => 'requeued', default => 'unknown'
             },
             $row->volume,
             $row->oldest_held_at,

@@ -9,6 +9,7 @@ use App\Enums\Tenancy\Origin;
 use App\Enums\Tenancy\Surface;
 use App\Exceptions\Tenancy\TenantNotResolvable;
 use App\Services\Tenancy\StorefrontTenantResolver;
+use App\Services\Tenancy\TenantHostSelector;
 use Closure;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -22,6 +23,7 @@ final readonly class InitializeCurrentTenant
     public function __construct(
         private TenantContextInterface $context,
         private StorefrontTenantResolver $storefrontResolver,
+        private TenantHostSelector $hostSelector,
     ) {}
 
     public function handle(Request $request, Closure $next): Response
@@ -63,11 +65,11 @@ final readonly class InitializeCurrentTenant
 
         return match ($surface) {
             Surface::TENANT_ADMIN => [
-                $this->context->resolve((int) Auth::guard('tenant-api')->user()?->tenant_id, $surface, $routeName),
+                $this->context->resolve($this->hostSelector->resolve($request, (int) Auth::guard('tenant-api')->user()?->tenant_id), $surface, $routeName),
                 Origin::AUTH_CLAIM,
             ],
             Surface::VENDOR_ADMIN => [
-                $this->context->resolve((int) $request->attributes->get('vendor.tenant_id'), $surface, $routeName),
+                $this->context->resolve($this->hostSelector->resolve($request, (int) $request->attributes->get('vendor.tenant_id')), $surface, $routeName),
                 Origin::APPROVED_WORKSPACE,
             ],
             Surface::CUSTOMER => [

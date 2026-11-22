@@ -33,6 +33,11 @@ final readonly class CommercePolicy implements CommercePolicyInterface
             && (! app()->bound(EntitlementServiceInterface::class) || (app(EntitlementServiceInterface::class)->marketplaceAllowed($tenantId) && app(EntitlementServiceInterface::class)->canStartSales($tenantId)));
     }
 
+    public function storefrontOpen(int $tenantId): bool
+    {
+        return $this->repository->storefrontOpen($tenantId);
+    }
+
     public function assertModeChange(int $tenantId, bool $marketplace): void
     {
         $this->repository->lockTenant($tenantId);

@@ -11,6 +11,7 @@ enum ApplicationStatus: int
     case APPROVED = 3;
     case REJECTED = 4;
     case PROVISIONED = 5;
+    case CLOSED = 6;
 
     public function label(): string
     {

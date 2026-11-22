@@ -6,6 +6,7 @@ namespace Modules\Order\App\Jobs;
 
 use Modules\Order\App\Enums\PaymentStatusCode;
 use Modules\Order\App\Enums\OrderStatusCode;
+use App\Contracts\Tenancy\ServicesExistingTenantObligations;
 use App\Jobs\Concerns\TenantAwareJob;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -15,7 +16,7 @@ use Modules\Order\App\Enums\OrderStatus;
 use Modules\Order\App\Enums\PaymentStatus;
 use Modules\Order\App\Models\Order;
 
-final class RetryOrderSettlements implements ShouldQueue
+final class RetryOrderSettlements implements ShouldQueue, ServicesExistingTenantObligations
 {
     use Dispatchable, Queueable, TenantAwareJob;
 

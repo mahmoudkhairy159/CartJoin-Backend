@@ -6,6 +6,7 @@ namespace Modules\Settings\App\Services;
 
 use Illuminate\Support\Facades\DB;
 use Modules\Core\App\Services\ReferenceDataCache;
+use Modules\Storefront\App\Contracts\StorefrontSettingsServiceInterface;
 use Modules\Settings\App\Contracts\PlatformSettingServiceInterface;
 use Modules\Settings\App\Contracts\TenantSettingServiceInterface;
 use Modules\Settings\App\Repositories\TenantSettingRepository;
@@ -47,7 +48,12 @@ class TenantSettingService implements TenantSettingServiceInterface
             return null;
         }
 
-        return (new TenantSetting)->newFromBuilder($cached);
+        $setting = (new TenantSetting)->newFromBuilder($cached);
+        if (app()->bound(StorefrontSettingsServiceInterface::class)) {
+            $setting->allow_guest_checkout = app(StorefrontSettingsServiceInterface::class)->guestCheckoutPreference($tenantId) ?? $setting->allow_guest_checkout;
+        }
+
+        return $setting;
     }
 
     public function update(int $tenantId, array $values): ?array
@@ -61,6 +67,7 @@ class TenantSettingService implements TenantSettingServiceInterface
         $diff = [];
 
         DB::transaction(function () use ($tenantId, $values, $existing, &$diff): void {
+            DB::table('tenants')->where('id', $tenantId)->lockForUpdate()->firstOrFail();
             if (array_key_exists('vendor_marketplace_enabled', $values)) {
                 app(CommercePolicyInterface::class)->assertModeChange($tenantId, (bool) $values['vendor_marketplace_enabled']);
             }
@@ -84,6 +91,9 @@ class TenantSettingService implements TenantSettingServiceInterface
             }
 
             $this->tenantSettingRepository->updateForTenant($tenantId, $normalized);
+            if (array_key_exists('allow_guest_checkout', $normalized) && app()->bound(StorefrontSettingsServiceInterface::class)) {
+                app(StorefrontSettingsServiceInterface::class)->update(['guest_checkout_enabled' => (bool) $normalized['allow_guest_checkout']], $tenantId);
+            }
         });
 
         $this->auditLogger->logWrite('tenant', $tenantId, $diff);

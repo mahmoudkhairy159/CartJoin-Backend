@@ -15,6 +15,8 @@ interface CommercePolicyInterface
 
     public function canSellVendor(int $tenantId, int $vendorId): bool;
 
+    public function storefrontOpen(int $tenantId): bool;
+
     public function assertModeChange(int $tenantId, bool $marketplace): void;
 
     public function downgradeBlockers(int $tenantId): array;

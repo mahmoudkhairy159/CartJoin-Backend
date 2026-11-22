@@ -442,7 +442,7 @@ final readonly class BillingNoticeService implements BillingNoticeServiceInterfa
         $resource = $notice->data['resource'] ?? null;
         // Historic quota events encode the plan in the source key instead of the payload.
         $planId = $notice->data['plan_id'] ?? (str_starts_with($notice->source_key, 'quota:') ? (explode(':', $notice->source_key)[2] ?? null) : null);
-        if ((int) $planId !== (int) $subscription->plan_id || ! in_array($resource, ['products', 'staff', 'vendors'], true)
+        if ((int) $planId !== (int) $subscription->plan_id || ! in_array($resource, ['products', 'staff', 'vendors', 'branches'], true)
             || ($resource === 'vendors' && ! $this->entitlements->marketplaceAllowed((int) $notice->tenant_id))) {
             return false;
         }
@@ -459,7 +459,7 @@ final readonly class BillingNoticeService implements BillingNoticeServiceInterfa
             $resource = $notice->data['resource'] ?? null;
             $key = 'subscription::notices.events.'.$notice->action;
             $message = trans($key, [
-                'resource' => in_array($resource, ['products', 'staff', 'vendors'], true) ? trans('subscription::notices.resources.'.$resource, [], $locale) : '',
+                'resource' => in_array($resource, ['products', 'staff', 'vendors', 'branches'], true) ? trans('subscription::notices.resources.'.$resource, [], $locale) : '',
             ], $locale);
             if ($message === $key) {
                 $message = trans('subscription::app.notices.'.$notice->action, [], $locale);

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Tenant\App\Services;
 
+use App\Contracts\Tenancy\TenantContextInterface;
 use App\Support\ApiPagination;
 use App\Traits\UploadFileTrait;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
@@ -12,15 +13,20 @@ use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
+use Modules\AuditLog\App\Contracts\AuditLogServiceInterface;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
 use Modules\BaseModule\App\Services\BaseService;
+use Modules\Subscription\App\Contracts\EntitlementServiceInterface;
 use Modules\Tenant\App\Contracts\TenantBranchServiceInterface;
 use Modules\Tenant\App\Enums\TenantBranchExportJobStatus;
 use Modules\Tenant\App\Enums\TenantBranchExportJobType;
+use Modules\Tenant\App\Enums\TenantBranchStatus;
+use Modules\Tenant\App\Exceptions\BranchLifecycleConflict;
 use Modules\Tenant\App\Jobs\GenerateTenantBranchesExportJob;
 use Modules\Tenant\App\Jobs\GenerateTenantBranchesImportPreviewJob;
 use Modules\Tenant\App\Jobs\ImportTenantBranchesJob;
 use Modules\Tenant\App\Models\TenantBranchExportJob;
+use Modules\Tenant\App\Models\TenantBranch;
 use Modules\Tenant\App\Repositories\TenantBranchRepository;
 
 class TenantBranchService extends BaseService implements TenantBranchServiceInterface
@@ -80,6 +86,11 @@ class TenantBranchService extends BaseService implements TenantBranchServiceInte
         $addressData = $this->extractAddressData($data);
 
         return DB::transaction(function () use ($data, $addressData) {
+            $context = app(TenantContextInterface::class)->id();
+            $tenantId = (int) ($data['tenant_id'] ?? $context);
+            abort_if($context !== null && $tenantId !== $context, 404);
+            $this->tenantBranchRepository->lockTenant($tenantId);
+            $this->tenantBranchRepository->assertNamesAvailable($tenantId, array_intersect_key($data, array_flip($this->supportedLocales())));
             $branch = $this->tenantBranchRepository->createOne($data);
 
             if (! $branch) {
@@ -110,8 +121,11 @@ class TenantBranchService extends BaseService implements TenantBranchServiceInte
     public function updateOne(array $data, int $id): bool
     {
         $addressData = $this->extractAddressData($data);
+        $tenantId = app(TenantContextInterface::class)->id() ?? (int) $this->tenantBranchRepository->lifecycleBranch($id, null)->tenant_id;
 
-        return DB::transaction(function () use ($data, $addressData, $id) {
+        return DB::transaction(function () use ($data, $addressData, $id, $tenantId) {
+            $branch = $this->tenantBranchRepository->lifecycleBranch($id, $tenantId, lock: true);
+            $this->tenantBranchRepository->assertNamesAvailable((int) $branch->tenant_id, array_intersect_key($data, array_flip($this->supportedLocales())), $id);
             $updated = $this->tenantBranchRepository->updateOne($data, $id);
 
             if (! $updated) {
@@ -193,9 +207,107 @@ class TenantBranchService extends BaseService implements TenantBranchServiceInte
     /**
      * Find one branch scoped to a tenant, or null.
      */
-    public function findOneByTenantId(int $tenantId, int $id, array $with = [], array $selected = [], array $withCount = [])
+    public function findOneByTenantId(int $tenantId, int $id, array $with = [], array $selected = [], array $withCount = [], ?TenantBranchStatus $status = null)
     {
-        return $this->tenantBranchRepository->findOneByTenantId($tenantId, $id, $with, $selected, $withCount);
+        return $this->tenantBranchRepository->findOneByTenantId($tenantId, $id, $with, $selected, $withCount, $status);
+    }
+
+    public function removalPreview(int $id, ?int $tenantId): array
+    {
+        $branch = $this->tenantBranchRepository->lifecycleBranch($id, $tenantId);
+        $blockers = $this->tenantBranchRepository->dependencies($branch);
+        $canArchive = ! ($blockers['default_branch'] || $blockers['stock_balances'] || $blockers['active_reservations'] || $blockers['open_orders']);
+        $allowed = match ($branch->status) {
+            TenantBranchStatus::DRAFT => [TenantBranchStatus::ACTIVE],
+            TenantBranchStatus::ACTIVE => $blockers['default_branch'] ? [] : [TenantBranchStatus::CLOSING],
+            TenantBranchStatus::CLOSING => [TenantBranchStatus::ACTIVE],
+            TenantBranchStatus::ARCHIVED => [],
+        };
+        if ($canArchive && $branch->status !== TenantBranchStatus::ARCHIVED) {
+            $allowed[] = TenantBranchStatus::ARCHIVED;
+        }
+
+        return [
+            'status' => $branch->status->value,
+            'status_label' => $branch->status->label(),
+            'allowed_transitions' => array_map(fn (TenantBranchStatus $status): array => ['status' => $status->value, 'label' => $status->label()], $allowed),
+            'can_archive' => $canArchive,
+            'can_delete' => in_array($branch->status, [TenantBranchStatus::DRAFT, TenantBranchStatus::ARCHIVED], true) && array_filter($blockers) === [],
+            'dependencies' => $blockers,
+        ];
+    }
+
+    public function transition(int $id, ?int $tenantId, array $changes, Model $actor): Model
+    {
+        $tenantId ??= (int) $this->tenantBranchRepository->lifecycleBranch($id, null)->tenant_id;
+        return DB::transaction(function () use ($id, $tenantId, $changes, $actor): Model {
+            $branch = $this->tenantBranchRepository->lifecycleBranch($id, $tenantId, lock: true);
+            $owner = (int) $branch->tenant_id;
+            $previous = $branch->status;
+            $next = TenantBranchStatus::from((int) $changes['status']);
+            $blockers = $this->tenantBranchRepository->dependencies($branch);
+
+            if ($previous === TenantBranchStatus::ARCHIVED && $next !== $previous
+                || $previous !== TenantBranchStatus::DRAFT && $next === TenantBranchStatus::DRAFT
+                || $previous === TenantBranchStatus::DRAFT && $next === TenantBranchStatus::CLOSING) {
+                throw new BranchLifecycleConflict(__('tenant::branch.invalid-transition'));
+            }
+
+            if ($next !== TenantBranchStatus::ACTIVE && $blockers['default_branch']) {
+                throw new BranchLifecycleConflict(__('tenant::branch.replace-default'), $blockers);
+            }
+
+            if ($next === TenantBranchStatus::ARCHIVED && ($blockers['stock_balances'] || $blockers['active_reservations'] || $blockers['open_orders'])) {
+                throw new BranchLifecycleConflict(__('tenant::branch.archive-blocked'), $blockers);
+            }
+
+            if ($next === TenantBranchStatus::ACTIVE && $previous !== $next && app()->bound(EntitlementServiceInterface::class)) {
+                app(EntitlementServiceInterface::class)->assertCapacity($owner, 'branches');
+            }
+
+            if (($changes['is_default'] ?? false) && $next !== TenantBranchStatus::ACTIVE) {
+                throw new BranchLifecycleConflict(__('tenant::branch.default-must-be-active'));
+            }
+            if ($changes['is_default'] ?? false) {
+                $this->tenantBranchRepository->clearDefaultBranch($owner, $id);
+                $branch->default_for_tenant_id = $owner;
+            }
+
+            $branch->status = $next;
+            $branch->forceFill(array_intersect_key($changes, array_flip(['is_pickup_point', 'working_hours'])));
+            if ($branch->isDirty()) {
+                $branch->save();
+                app(AuditLogServiceInterface::class)->recordTransactional($owner, 'tenant_branch.lifecycle_changed', $branch, [
+                    'previous_status' => $previous->value,
+                    'status' => $next->value,
+                    'is_default' => $branch->default_for_tenant_id === $owner,
+                    'reason' => $changes['reason'],
+                ], $actor);
+            }
+
+            return $branch->load(['translations', 'address.translations']);
+        }, 3);
+    }
+
+    public function remove(int $id, ?int $tenantId, ?Model $actor = null): bool
+    {
+        $tenantId ??= (int) $this->tenantBranchRepository->lifecycleBranch($id, null)->tenant_id;
+        return DB::transaction(function () use ($id, $tenantId, $actor): bool {
+            $branch = $this->tenantBranchRepository->lifecycleBranch($id, $tenantId, lock: true);
+            $blockers = $this->tenantBranchRepository->dependencies($branch);
+            if (! in_array($branch->status, [TenantBranchStatus::DRAFT, TenantBranchStatus::ARCHIVED], true) || array_filter($blockers) !== []) {
+                throw new BranchLifecycleConflict(__('tenant::branch.delete-blocked'), $blockers);
+            }
+
+            app(AuditLogServiceInterface::class)->recordTransactional((int) $branch->tenant_id, 'tenant_branch.deleted', $branch, ['status' => $branch->status->value], $actor);
+
+            return (bool) $branch->delete();
+        }, 3);
+    }
+
+    public function deleteOne(int $id): bool
+    {
+        return $this->remove($id, null);
     }
 
     /**

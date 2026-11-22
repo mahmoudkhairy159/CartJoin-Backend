@@ -79,7 +79,7 @@ class DatabaseReportGenerator implements ReportGeneratorInterface
                     ->whereColumn('gp.tenant_id', 'p.tenant_id')->where('gp.is_gift_card_purchase', 1)
                     ->where(fn (Builder $link) => $link->whereColumn('gp.id', 'p.order_id')
                         ->orWhereColumn('gp.invoice_id', 'p.invoice_id')));
-            $this->inRange($query, 'p.paid_at', $start, $end);
+            $this->inRange($query, 'p.paid_at', $start, $end, $tenantId);
             $this->scopeTenant($query, 'p.tenant_id', $tenantId);
             $row = $query->selectRaw('COALESCE(SUM(p.amount), 0) AS paid_total, COUNT(p.id) AS payment_count')->first();
             $paidTotal = $this->money($row?->paid_total);
@@ -133,7 +133,7 @@ class DatabaseReportGenerator implements ReportGeneratorInterface
                 ->whereColumn('gp.tenant_id', 'p.tenant_id')->where('gp.is_gift_card_purchase', 1)
                 ->where(fn (Builder $link) => $link->whereColumn('gp.id', 'p.order_id')
                     ->orWhereColumn('gp.invoice_id', 'p.invoice_id')));
-        $this->inRange($captured, 'p.paid_at', $start, $end);
+        $this->inRange($captured, 'p.paid_at', $start, $end, $tenantId);
         $this->scopeTenant($captured, 'p.tenant_id', $tenantId);
 
         $byCurrency = [];
@@ -218,7 +218,7 @@ class DatabaseReportGenerator implements ReportGeneratorInterface
     private function orders(?int $tenantId, ?int $vendorId, string $start, string $end): array
     {
         $query = DB::table('orders as o')->whereNull('o.replacement_for_return_id');
-        $this->inRangeRaw($query, 'COALESCE(o.placed_at, o.created_at)', $start, $end);
+        $this->inRangeRaw($query, 'COALESCE(o.placed_at, o.created_at)', $start, $end, $tenantId);
         $this->scopeTenant($query, 'o.tenant_id', $tenantId);
         $this->scopeVendorOrders($query, 'o.id', $vendorId);
 
@@ -249,7 +249,7 @@ class DatabaseReportGenerator implements ReportGeneratorInterface
     private function payments(?int $tenantId, ?int $vendorId, string $start, string $end): array
     {
         $query = DB::table('payments');
-        $this->inRange($query, 'created_at', $start, $end);
+        $this->inRange($query, 'created_at', $start, $end, $tenantId);
         $this->scopeTenant($query, 'tenant_id', $tenantId);
         $this->scopeVendorPayments($query, $vendorId);
 
@@ -259,7 +259,7 @@ class DatabaseReportGenerator implements ReportGeneratorInterface
     private function shipping(?int $tenantId, ?int $vendorId, string $start, string $end): array
     {
         $query = DB::table('shipments');
-        $this->inRange($query, 'created_at', $start, $end);
+        $this->inRange($query, 'created_at', $start, $end, $tenantId);
         $this->scopeTenant($query, 'tenant_id', $tenantId);
         if ($vendorId !== null) {
             // shipments.vendor_id is a direct (soft-ref) column, unlike the
@@ -279,7 +279,7 @@ class DatabaseReportGenerator implements ReportGeneratorInterface
                 ->whereColumn('tc.user_id', 'users.id')->where('tc.tenant_id', $tenantId)
                 ->whereBetween('tc.created_at', [$start, $end]));
         } else {
-            $this->inRange($query, 'created_at', $start, $end);
+            $this->inRange($query, 'created_at', $start, $end, $tenantId);
         }
         if ($vendorId !== null) {
             // users carries no vendor relationship at all. "New users" for a
@@ -306,7 +306,7 @@ class DatabaseReportGenerator implements ReportGeneratorInterface
     {
         $query = DB::table('order_items as oi')->join('orders as o', 'o.id', '=', 'oi.order_id')
             ->whereNull('o.replacement_for_return_id');
-        $this->inRangeRaw($query, 'COALESCE(o.placed_at, o.created_at)', $start, $end);
+        $this->inRangeRaw($query, 'COALESCE(o.placed_at, o.created_at)', $start, $end, $tenantId);
         $this->scopeTenant($query, 'oi.tenant_id', $tenantId);
         if ($vendorId !== null) {
             // AUTH-001: ownership is the frozen order_items.vendor_id snapshot,
@@ -334,7 +334,7 @@ class DatabaseReportGenerator implements ReportGeneratorInterface
         // actually left the business is measured on settlement. This activity
         // report includes reversals of gift-card purchase funding.
         $population = DB::table('refunds as r');
-        $this->inRange($population, 'r.created_at', $start, $end);
+        $this->inRange($population, 'r.created_at', $start, $end, $tenantId);
         $this->scopeTenant($population, 'r.tenant_id', $tenantId);
         $this->scopeVendorOrders($population, 'r.order_id', $vendorId);
 
@@ -360,7 +360,7 @@ class DatabaseReportGenerator implements ReportGeneratorInterface
         $refundedTotal = $this->money($this->succeededRefundsQuery($tenantId, $vendorId, $start, $end)->selectRaw('COALESCE(SUM(r.amount), 0) AS refunded_total')->value('refunded_total'));
 
         $creditNotes = DB::table('credit_notes as cn');
-        $this->inRange($creditNotes, 'cn.issued_at', $start, $end);
+        $this->inRange($creditNotes, 'cn.issued_at', $start, $end, $tenantId);
         $this->scopeTenant($creditNotes, 'cn.tenant_id', $tenantId);
         if ($vendorId !== null) {
             $creditNotes->whereExists(function (Builder $sub) use ($vendorId): void {
@@ -397,7 +397,7 @@ class DatabaseReportGenerator implements ReportGeneratorInterface
     {
         $query = DB::table('orders as o')->whereNull('o.replacement_for_return_id')->where('o.is_gift_card_purchase', 0)
             ->whereIn('o.payment_status', self::CAPTURED_PAYMENT_STATUSES);
-        $this->inRange($query, 'o.paid_at', $start, $end);
+        $this->inRange($query, 'o.paid_at', $start, $end, $tenantId);
         $this->scopeTenant($query, 'o.tenant_id', $tenantId);
         $this->scopeVendorOrders($query, 'o.id', $vendorId);
 
@@ -412,7 +412,7 @@ class DatabaseReportGenerator implements ReportGeneratorInterface
     private function succeededRefundsQuery(?int $tenantId, ?int $vendorId, string $start, string $end): Builder
     {
         $query = DB::table('refunds as r')->where('r.status', RefundStatus::SUCCEEDED->value);
-        $this->inRangeRaw($query, 'COALESCE(r.settled_at, r.updated_at)', $start, $end);
+        $this->inRangeRaw($query, 'COALESCE(r.settled_at, r.updated_at)', $start, $end, $tenantId);
         $this->scopeTenant($query, 'r.tenant_id', $tenantId);
         $this->scopeVendorOrders($query, 'r.order_id', $vendorId);
 
@@ -473,24 +473,28 @@ class DatabaseReportGenerator implements ReportGeneratorInterface
      * Sargable half-open timestamp range: [start 00:00:00, end + 1 day 00:00:00).
      * Works identically on MySQL and SQLite (no DATE() wrapping).
      */
-    private function inRange(Builder $query, string $column, string $start, string $end): void
+    private function inRange(Builder $query, string $column, string $start, string $end, ?int $tenantId): void
     {
-        [$from, $to] = $this->bounds($start, $end);
+        [$from, $to] = $this->bounds($start, $end, $tenantId);
         $query->where($column, '>=', $from)->where($column, '<', $to);
     }
 
-    private function inRangeRaw(Builder $query, string $expression, string $start, string $end): void
+    private function inRangeRaw(Builder $query, string $expression, string $start, string $end, ?int $tenantId): void
     {
-        [$from, $to] = $this->bounds($start, $end);
+        [$from, $to] = $this->bounds($start, $end, $tenantId);
         $query->whereRaw("{$expression} >= ?", [$from])->whereRaw("{$expression} < ?", [$to]);
     }
 
     /** @return array{0: string, 1: string} */
-    private function bounds(string $start, string $end): array
+    private function bounds(string $start, string $end, ?int $tenantId): array
     {
+        $settings = \Modules\Settings\App\Contracts\TenantSettingServiceInterface::class;
+        $timezone = $tenantId === null || ! app()->bound($settings) ? null : app($settings)->findByTenantId($tenantId)?->timezone;
+        $timezone = in_array($timezone, timezone_identifiers_list(), true) ? $timezone : config('app.timezone', 'UTC');
+
         return [
-            CarbonImmutable::parse($start)->startOfDay()->format('Y-m-d H:i:s'),
-            CarbonImmutable::parse($end)->addDay()->startOfDay()->format('Y-m-d H:i:s'),
+            CarbonImmutable::parse($start, $timezone)->startOfDay()->utc()->format('Y-m-d H:i:s'),
+            CarbonImmutable::parse($end, $timezone)->addDay()->startOfDay()->utc()->format('Y-m-d H:i:s'),
         ];
     }
 

@@ -20,4 +20,7 @@ return [
     'resolve_change_invoice_first' => 'Resolve or void the existing unpaid change invoice first.',
     'invoice_stale' => 'This invoice can no longer be paid. Refresh billing to review your renewal or request a fresh plan quote.',
     'test_payment_unavailable' => 'Test payments are available only for test invoices in local and testing environments.',
+    'live_unavailable' => 'Live payment is unavailable for this invoice.',
+    'live_review' => 'Payment setup is pending or requires review. Refresh billing before retrying.',
+    'live_email_required' => 'Add a billing contact email to start the hosted payment.',
 ];

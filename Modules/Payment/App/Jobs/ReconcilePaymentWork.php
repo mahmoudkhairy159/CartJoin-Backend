@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Payment\App\Jobs;
 
+use App\Contracts\Tenancy\ServicesExistingTenantObligations;
 use App\Jobs\Concerns\TenantAwareJob;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -26,7 +27,7 @@ use Modules\Payment\App\Reconciliation\ReconciliationKind;
 use Modules\Payment\App\Services\PaymentDeclineRecovery;
 use Modules\Payment\App\Services\PaymentReconciliationCheck;
 
-final class ReconcilePaymentWork implements ShouldQueue
+final class ReconcilePaymentWork implements ShouldQueue, ServicesExistingTenantObligations
 {
     use Dispatchable, Queueable, TenantAwareJob;
 

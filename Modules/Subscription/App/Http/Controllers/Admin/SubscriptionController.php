@@ -8,6 +8,7 @@ use App\Support\ApiPagination;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Modules\Subscription\App\Contracts\LiveSubscriptionPaymentInterface;
 use Modules\Subscription\App\Contracts\SubscriptionServiceInterface;
 use Modules\Subscription\App\Http\Controllers\BillingController;
 use Modules\Subscription\App\Http\Requests\Admin\StorePlanRequest;
@@ -24,7 +25,7 @@ final class SubscriptionController extends BillingController
         Auth::setDefaultDriver('admin-api');
         $this->middleware('auth:admin-api');
         $this->middleware('permission:subscriptions.show')->only(['plans', 'featureCatalog', 'show', 'invoices', 'invoice']);
-        $this->middleware('permission:subscriptions.manage')->only(['createPlan', 'retirePlan', 'enroll', 'quote', 'change', 'testPayment', 'cancel', 'cancelScheduledChange', 'reconcile', 'voidInvoice']);
+        $this->middleware('permission:subscriptions.manage')->only(['createPlan', 'retirePlan', 'enroll', 'quote', 'change', 'testPayment', 'cancel', 'cancelScheduledChange', 'reconcile', 'reconcilePayment', 'voidInvoice']);
     }
 
     public function plans(Request $request): JsonResponse
@@ -103,6 +104,11 @@ final class SubscriptionController extends BillingController
     public function reconcile(int $tenantId, int $id): JsonResponse
     {
         return $this->execute(fn () => new SubscriptionResource($this->service->reconcilePaidInvoice($tenantId, $id)));
+    }
+
+    public function reconcilePayment(int $tenantId, int $id, LiveSubscriptionPaymentInterface $payments): JsonResponse
+    {
+        return $this->execute(fn () => new BillingInvoiceResource($payments->reconcile($tenantId, $id)));
     }
 
     public function voidInvoice(BillingActionRequest $request, int $tenantId, int $id): JsonResponse

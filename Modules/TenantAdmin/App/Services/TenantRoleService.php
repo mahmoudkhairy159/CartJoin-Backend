@@ -6,9 +6,14 @@ namespace Modules\TenantAdmin\App\Services;
 
 use Exception;
 use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
+use Modules\AuditLog\App\Contracts\AuditLogServiceInterface;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
 use Modules\BaseModule\App\Services\BaseService;
 use Modules\TenantAdmin\App\Contracts\TenantRoleServiceInterface;
+use Modules\TenantAdmin\App\Enums\TenantRolePermissionType;
 use Modules\TenantAdmin\App\Exceptions\TenantRoleInUseException;
 use Modules\TenantAdmin\App\Models\TenantAdmin;
 use Modules\TenantAdmin\App\Models\TenantRole;
@@ -19,6 +24,8 @@ class TenantRoleService extends BaseService implements TenantRoleServiceInterfac
     public function __construct(
         private readonly TenantRoleRepository $tenantRoleRepository,
         private readonly TenantRolePrivilegePolicy $privilegePolicy,
+        private readonly TenantStaffPolicy $staffPolicy,
+        private readonly AuditLogServiceInterface $audit,
     ) {}
 
     protected function getRepository(): CustomBaseRepository
@@ -47,22 +54,29 @@ class TenantRoleService extends BaseService implements TenantRoleServiceInterfac
      */
     public function createOne(array $data, ?TenantAdmin $actingAdmin = null): TenantRole
     {
-        // Null actingAdmin (Platform Admin) is exempt inside the policy.
-        $this->privilegePolicy->assertCanGrantRolePayload(
-            $actingAdmin,
-            (string) ($data['permission_type'] ?? 'custom'),
-            $data['permissions'] ?? null,
-        );
+        $tenantId = (int) ($actingAdmin?->tenant_id ?? $data['tenant_id']);
 
-        $data = $this->normalizePermissions($data);
+        return DB::transaction(function () use ($data, $actingAdmin, $tenantId): TenantRole {
+            $this->staffPolicy->lockTenants($tenantId);
+            if ($actingAdmin !== null) {
+                $actingAdmin = $this->staffPolicy->actor($tenantId, (int) $actingAdmin->id, 'tenant-roles.create');
+            }
+            $this->privilegePolicy->assertCanGrantRolePayload(
+                $actingAdmin,
+                (string) ($data['permission_type'] ?? 'custom'),
+                $data['permissions'] ?? null,
+            );
 
-        $record = $this->tenantRoleRepository->createOne($data);
+            $this->assertNameAvailable($data, $tenantId);
+            $data['tenant_id'] = $tenantId;
+            $record = $this->tenantRoleRepository->createOne($this->normalizePermissions($data));
+            if (! $record) {
+                throw new Exception(__('basemodule::app.create-failed'));
+            }
+            $this->audit->recordTransactional($tenantId, 'tenant_role_created', $record, [], $actingAdmin ?? Auth::guard('admin-api')->user());
 
-        if (! $record) {
-            throw new Exception(__('basemodule::app.create-failed'));
-        }
-
-        return $record;
+            return $record;
+        });
     }
 
     /** @throws Exception */
@@ -87,23 +101,32 @@ class TenantRoleService extends BaseService implements TenantRoleServiceInterfac
     public function updateOne(array $data, int $id, ?int $tenantId = null, ?TenantAdmin $actingAdmin = null): bool
     {
         $this->requireTenantOwnership($id, $tenantId);
+        $tenantId ??= (int) $this->findOneById($id)->tenant_id;
 
-        // Null actingAdmin (Platform Admin) is exempt inside the policy.
-        $this->privilegePolicy->assertCanGrantRolePayload(
-            $actingAdmin,
-            (string) ($data['permission_type'] ?? 'custom'),
-            $data['permissions'] ?? null,
-        );
+        return DB::transaction(function () use ($data, $id, $actingAdmin, $tenantId): bool {
+            $this->staffPolicy->lockTenants($tenantId);
+            $role = TenantRole::query()->where('tenant_id', $tenantId)->lockForUpdate()->findOrFail($id);
 
-        $data = $this->normalizePermissions($data);
+            if ($actingAdmin !== null) {
+                $actingAdmin = $this->staffPolicy->actor($tenantId, (int) $actingAdmin->id, 'tenant-roles.update');
+                $this->privilegePolicy->assertCanGrantRolePayload($actingAdmin, $role->permission_type->label(), $role->permissions);
+            }
+            $permissionType = (string) ($data['permission_type'] ?? 'custom');
+            $this->privilegePolicy->assertCanGrantRolePayload($actingAdmin, $permissionType, $data['permissions'] ?? null);
+            if ($permissionType !== TenantRolePermissionType::ALL->label()
+                && $role->tenantAdmins()->where('tenant_id', $tenantId)->where('is_owner', 1)->exists()) {
+                throw new TenantRoleInUseException(__('tenantadmin::app.staff.owner-role-protected'));
+            }
 
-        $updated = $this->tenantRoleRepository->updateOne($data, $id);
+            $this->assertNameAvailable($data, $tenantId, $id);
+            $updated = $this->tenantRoleRepository->updateOne($this->normalizePermissions($data), $id);
+            if (! $updated) {
+                throw new Exception(__('basemodule::app.update-failed'));
+            }
+            $this->audit->recordTransactional($tenantId, 'tenant_role_updated', $role, [], $actingAdmin ?? Auth::guard('admin-api')->user());
 
-        if (! $updated) {
-            throw new Exception(__('basemodule::app.update-failed'));
-        }
-
-        return (bool) $updated;
+            return true;
+        });
     }
 
     /**
@@ -114,27 +137,41 @@ class TenantRoleService extends BaseService implements TenantRoleServiceInterfac
      *
      * @throws Exception
      */
-    public function deleteOne(int $id, ?int $tenantId = null): bool
+    public function deleteOne(int $id, ?int $tenantId = null, ?TenantAdmin $actingAdmin = null): bool
     {
         $this->requireTenantOwnership($id, $tenantId);
+        $tenantId ??= (int) $this->findOneById($id)->tenant_id;
 
-        $role = $this->findOneById($id);
+        return DB::transaction(function () use ($id, $actingAdmin, $tenantId): bool {
+            $this->staffPolicy->lockTenants($tenantId);
+            $role = TenantRole::query()->where('tenant_id', $tenantId)->lockForUpdate()->findOrFail($id);
+            if ($actingAdmin !== null) {
+                $actingAdmin = $this->staffPolicy->actor($tenantId, (int) $actingAdmin->id, 'tenant-roles.destroy');
+                $this->privilegePolicy->assertCanGrantRolePayload($actingAdmin, $role->permission_type->label(), $role->permissions);
+            }
+            $assignedCount = $role->tenantAdmins()->count();
+            if ($assignedCount > 0) {
+                throw new TenantRoleInUseException(__('tenantadmin::app.tenant.tenant-roles.cannot-delete-in-use', ['count' => $assignedCount]));
+            }
+            $deleted = $this->tenantRoleRepository->deleteOne($id);
+            if (! $deleted) {
+                throw new Exception(__('basemodule::app.delete-failed'));
+            }
+            $this->audit->recordTransactional($tenantId, 'tenant_role_deleted', $role, [], $actingAdmin ?? Auth::guard('admin-api')->user());
 
-        $assignedCount = $role->tenantAdmins()->count();
-
-        if ($assignedCount > 0) {
-            throw new TenantRoleInUseException(__('tenantadmin::app.tenant.tenant-roles.cannot-delete-in-use', ['count' => $assignedCount]));
-        }
-
-        $deleted = $this->tenantRoleRepository->deleteOne($id);
-
-        if (! $deleted) {
-            throw new Exception(__('basemodule::app.delete-failed'));
-        }
-
-        return (bool) $deleted;
+            return true;
+        });
     }
 
+    private function assertNameAvailable(array $data, int $tenantId, ?int $exceptId = null): void
+    {
+        foreach (core()->getSupportedLanguagesKeys() as $locale) {
+            $name = $data[$locale]['name'] ?? null;
+            if (is_string($name) && $this->tenantRoleRepository->usesName($tenantId, $locale, $name, $exceptId)) {
+                throw ValidationException::withMessages([$locale.'.name' => __('validation.unique', ['attribute' => $locale.'.name'])]);
+            }
+        }
+    }
     private function normalizePermissions(array $data): array
     {
         if (($data['permission_type'] ?? null) === 'all') {

@@ -42,8 +42,18 @@ trait ValidatesBranchAddress
             'address.phone' => ['nullable', 'string', 'max:255'],
             'address.latitude' => ['required', 'numeric', 'between:-90,90'],
             'address.longitude' => ['required', 'numeric', 'between:-180,180'],
-            'address.city_id' => ['nullable', 'integer', 'exists:cities,id'],
-            'address.state_id' => ['nullable', 'integer', 'exists:states,id'],
+            'address.city_id' => ['nullable', 'integer', Rule::exists('cities', 'id')->where(function ($query): void {
+                foreach (['state_id', 'country_id'] as $parent) {
+                    if ($this->filled('address.'.$parent)) {
+                        $query->where($parent, $this->integer('address.'.$parent));
+                    }
+                }
+            })],
+            'address.state_id' => ['nullable', 'integer', Rule::exists('states', 'id')->where(function ($query): void {
+                if ($this->filled('address.country_id')) {
+                    $query->where('country_id', $this->integer('address.country_id'));
+                }
+            })],
             'address.country_id' => ['nullable', 'integer', 'exists:countries,id'],
             'address.postal_code' => ['nullable', 'string', 'max:255'],
         ];

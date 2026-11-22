@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Tax\App\Observers;
 
+use Modules\Core\App\Services\ReferenceDataCache;
 use Modules\Tax\App\Contracts\TaxResolverInterface;
 use Modules\Tax\App\Models\Tax;
 use Modules\Tenant\App\Models\TenantSetting;
@@ -61,5 +62,6 @@ class TaxObserver
                 ->where('tenant_id', $tenantId)
                 ->update(['tax_rate' => $rate])
         );
+        app(ReferenceDataCache::class)->invalidate('tenant-settings', $tenantId);
     }
 }

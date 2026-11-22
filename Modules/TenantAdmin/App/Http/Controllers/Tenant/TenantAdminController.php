@@ -109,6 +109,7 @@ class TenantAdminController extends BaseController
             'is_active',
             'blocked',
             'is_owner',
+            'branch_access_restricted',
             'deleted_by_user_at',
             'last_login_at',
             'created_at',
@@ -192,7 +193,7 @@ class TenantAdminController extends BaseController
             // tenant_id from auth context, never the body (Principle I).
             $data['tenant_id'] = $this->resolvedTenantId();
 
-            $this->tenantAdminService->createOne($data);
+            $this->tenantAdminService->createOne($data, Auth::guard($this->guard)->user());
 
             return $this->messageResponse($this->createdMessage(), true, 201);
         } catch (\Exception $e) {
@@ -358,7 +359,7 @@ class TenantAdminController extends BaseController
 
     protected function exportFilters(Request $request): array
     {
-        return array_merge($request->all(), ['tenantId' => $this->resolvedTenantId()]);
+        return array_merge($request->only(['search', 'roleId', 'isActive', 'blocked', 'deletedByUser']), ['tenantId' => $this->resolvedTenantId()]);
     }
 
     public function importTenantAdmins(ImportTenantAdminsRequest $request): JsonResponse

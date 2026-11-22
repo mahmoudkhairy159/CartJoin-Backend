@@ -55,6 +55,7 @@ return [
                 'key' => 'inventory.movements.show',
                 'name' => 'Show inventory movements',
             ],
+            ['key' => 'inventory.transfers.create', 'name' => 'inventory::transfer.permission'],
         ],
     ],
 ];

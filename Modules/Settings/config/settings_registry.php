@@ -181,6 +181,14 @@ return [
     */
     'tenant' => [
 
+        'default_locale' => [
+            'key' => 'default_locale',
+            'type' => ConfigValueType::STRING->value,
+            'validation' => ['nullable', 'in:en,ar'],
+            'display_name' => 'Default storefront language',
+            'tenant_writable' => true,
+        ],
+
         'currency_id' => [
             'key' => 'currency_id',
             'type' => ConfigValueType::NUMBER->value,

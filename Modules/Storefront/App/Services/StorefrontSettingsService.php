@@ -34,7 +34,20 @@ class StorefrontSettingsService implements StorefrontSettingsServiceInterface
             return $existing;
         }
 
-        return $this->settingsRepository->createForTenant($tenantId);
+        return DB::transaction(function () use ($tenantId): StorefrontSettings {
+            $this->settingsRepository->lockTenant($tenantId);
+
+            return $this->settingsRepository->findByTenantId($tenantId) ?? $this->settingsRepository->createForTenant($tenantId, [
+                'guest_checkout_enabled' => $this->settingsRepository->legacyGuestCheckoutDefault($tenantId),
+            ]);
+        });
+    }
+
+    public function guestCheckoutPreference(int $tenantId): ?bool
+    {
+        $settings = $this->settingsRepository->findByTenantId($tenantId);
+
+        return $settings === null ? null : (bool) $settings->guest_checkout_enabled;
     }
 
     public function update(array $data, int $tenantId): StorefrontSettings
@@ -44,7 +57,7 @@ class StorefrontSettingsService implements StorefrontSettingsServiceInterface
 
         // Booleans arrive as true/false (JSON) or 1/0 (hand-written PUT);
         // normalise to ints so the tinyint columns agree on one form.
-        foreach (['announcement_bar_enabled', 'maintenance_mode', 'cookie_consent_enabled'] as $bool) {
+        foreach (['announcement_bar_enabled', 'maintenance_mode', 'cookie_consent_enabled', 'guest_checkout_enabled'] as $bool) {
             if (array_key_exists($bool, $data)) {
                 $data[$bool] = $data[$bool] ? 1 : 0;
             }
@@ -59,8 +72,10 @@ class StorefrontSettingsService implements StorefrontSettingsServiceInterface
         }
 
         return DB::transaction(function () use ($data, $tenantId): StorefrontSettings {
+            $this->settingsRepository->lockTenant($tenantId);
+
             return $this->settingsRepository->updateForTenant($tenantId, $data)
-                ?? $this->settingsRepository->createForTenant($tenantId, $data);
+                ?? $this->settingsRepository->createForTenant($tenantId, $data + ['guest_checkout_enabled' => $this->settingsRepository->legacyGuestCheckoutDefault($tenantId)]);
         });
     }
 }

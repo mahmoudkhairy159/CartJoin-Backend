@@ -81,6 +81,7 @@ class ReportsServiceProvider extends ModuleServiceProvider
 
     public function register(): void
     {
+        $this->app->bind(\Modules\Reports\App\Contracts\BranchOperationsInterface::class, \Modules\Reports\App\Services\BranchOperationsService::class);
         parent::register();
         $this->app->bind(ProfitSnapshotRefreshRepositoryInterface::class, ProfitSnapshotRefreshRepository::class);
         $this->app->bind(ProfitSnapshotRefreshInterface::class, ProfitSnapshotRefreshService::class);

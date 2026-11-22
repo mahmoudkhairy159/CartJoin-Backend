@@ -9,7 +9,9 @@ use App\Http\Controllers\Controller;
 use App\Traits\ApiResponseTrait;
 use Exception;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Validation\ValidationException;
 use Modules\Auth\App\Contracts\Tenant\AuthServiceInterface;
 use Modules\Auth\App\Http\Requests\Tenant\AuthUpdateTenantAdminRequest;
 use Modules\Auth\App\Http\Requests\Tenant\TenantAdminLoginRequest;
@@ -87,6 +89,8 @@ class AuthController extends Controller
                 new TenantAdminResource($updated->load(['role', 'tenant', 'workingDays', 'dayOff'])),
                 __('auth::app.tenant.profile.updated')
             );
+        } catch (ValidationException $e) {
+            throw $e;
         } catch (Exception $e) {
             return $e->getCode() === 401
                 ? $this->errorResponse([], __('auth::app.tenant.password.old-password-incorrect'), 401)
@@ -163,6 +167,8 @@ class AuthController extends Controller
             return $deleted
                 ? $this->messageResponse(__('auth::app.tenant.account.delete-successfully'), true)
                 : $this->messageResponse(__('auth::app.tenant.account.delete-failed'), false, 400);
+        } catch (HttpResponseException $e) {
+            throw $e;
         } catch (Exception $e) {
             return $this->errorResponse([], __('basemodule::app.something-went-wrong'), 500);
         }

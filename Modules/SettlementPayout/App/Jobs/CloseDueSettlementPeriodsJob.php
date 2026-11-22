@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\SettlementPayout\App\Jobs;
 
+use App\Contracts\Tenancy\ServicesExistingTenantObligations;
 use App\Jobs\Concerns\TenantAwareJob;
 use Carbon\CarbonImmutable;
 use Illuminate\Bus\Queueable;
@@ -14,7 +15,7 @@ use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Queue\SerializesModels;
 use Modules\SettlementPayout\App\Contracts\SettlementSettingServiceInterface;
 
-class CloseDueSettlementPeriodsJob implements ShouldBeUnique, ShouldQueue
+class CloseDueSettlementPeriodsJob implements ShouldBeUnique, ShouldQueue, ServicesExistingTenantObligations
 {
     use Dispatchable, InteractsWithQueue, Queueable, SerializesModels, TenantAwareJob;
 

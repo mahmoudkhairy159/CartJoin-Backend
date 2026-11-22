@@ -45,6 +45,7 @@ class InventoryServiceProvider extends ServiceProvider
 
     public function register(): void
     {
+        $this->app->bind(\Modules\Inventory\App\Contracts\InventoryTransferServiceInterface::class, \Modules\Inventory\App\Services\InventoryTransferService::class);
         $this->app->register(EventServiceProvider::class);
         $this->app->register(RouteServiceProvider::class);
         $this->registerServices();

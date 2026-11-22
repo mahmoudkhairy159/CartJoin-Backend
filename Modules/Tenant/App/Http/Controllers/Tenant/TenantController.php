@@ -14,7 +14,6 @@ use Modules\Tenant\App\Contracts\TenantServiceInterface;
 use Modules\Tenant\App\Http\Requests\Tenant\Tenant\UpdateTenantRequest;
 use Modules\Tenant\App\Http\Requests\Tenant\WorkingHours\UpdateWorkingHoursRequest;
 use Modules\Tenant\App\resources\Tenant\Tenant\TenantResource;
-use Modules\TenantAdmin\App\Http\Requests\Tenant\TenantAdmin\UpdateTenantOwnerRequest;
 
 class TenantController extends BaseController
 {
@@ -193,19 +192,9 @@ class TenantController extends BaseController
     /**
      * Update the owners of the acting tenant.
      */
-    public function updateOwners(UpdateTenantOwnerRequest $request): JsonResponse
+    public function updateOwners(): JsonResponse
     {
-        try {
-            $this->tenantService->updateOwners($this->tenantId(), $request->validated());
-
-            return $this->messageResponse(
-                __('tenant::app.tenant.tenants.updated-successfully'),
-                true,
-                200
-            );
-        } catch (\Exception $e) {
-            return $this->internalServerErrorResponse($e);
-        }
+        return $this->errorResponse([], __('tenant::branch.owner-transfer-required'), 409);
     }
 
     public function suspensionState(): JsonResponse
@@ -220,10 +209,12 @@ class TenantController extends BaseController
             'status' => (int) $tenant->is_active === 1 ? 'active' : 'suspended',
             'reason' => (int) $tenant->is_active === 1
                 ? null
-                : 'The tenant account is inactive or suspended by platform administration.',
+                : ($tenant->lifecycle_reason ?? __('tenant::app.tenant.tenants.suspension-reason')),
             'remediation' => (int) $tenant->is_active === 1
                 ? null
-                : 'Review billing and subscription status, then use the reactivation workflow.',
+                : __('tenant::app.tenant.tenants.suspension-remediation'),
+            'lifecycle_version' => (int) ($tenant->lifecycle_version ?? 1),
+            'changed_at' => $tenant->lifecycle_changed_at?->toIso8601String(),
         ]);
     }
 

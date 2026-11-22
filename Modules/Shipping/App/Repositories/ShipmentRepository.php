@@ -12,6 +12,7 @@ use Illuminate\Support\Facades\DB;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
 use Modules\Shipping\App\Models\Shipment;
 use Modules\Shipping\App\Models\ShippingMethod;
+use Modules\Tenant\App\Contracts\BranchStaffAccessInterface;
 
 class ShipmentRepository extends CustomBaseRepository
 {
@@ -36,7 +37,9 @@ class ShipmentRepository extends CustomBaseRepository
     {
         DB::table('tenants')->where('id', $tenantId)->lockForUpdate()->first();
 
+        $branches = app(BranchStaffAccessInterface::class)->currentBranchIds($tenantId);
         $parent = DB::table('orders')->where('tenant_id', $tenantId)->where('id', $orderId)
+            ->when($branches !== null, fn ($query) => $query->whereIn('tenant_branch_id', $branches))
             ->when($vendorId !== null, fn ($query) => $query->where('vendor_id', $vendorId))
             ->lockForUpdate()->first();
 
@@ -55,7 +58,7 @@ class ShipmentRepository extends CustomBaseRepository
     public function lockExisting(int $tenantId, int $id, ?int $vendorId = null): Shipment
     {
         DB::table('tenants')->where('id', $tenantId)->lockForUpdate()->first();
-        $reference = $this->scopeForTenant($tenantId)->whereKey($id)
+        $reference = $this->restrictStaffBranches($this->scopeForTenant($tenantId), $tenantId)->whereKey($id)
             ->when($vendorId !== null, fn ($q) => $q->where('vendor_id', $vendorId))->firstOrFail();
         $order = DB::table('orders')->where('tenant_id', $tenantId)->where('id', $reference->order_id)->lockForUpdate()->first();
         if (! $order || ($reference->vendor_id === null ? null : (int) $reference->vendor_id)
@@ -72,10 +75,21 @@ class ShipmentRepository extends CustomBaseRepository
      */
     public function findOneForTenant(int $tenantId, int $id): ?Shipment
     {
-        return $this->scopeForTenant($tenantId)
+        return $this->restrictStaffBranches($this->scopeForTenant($tenantId), $tenantId)
             ->where('id', $id)
             ->with(['order', 'shippingMethod', 'vendor', 'events', 'deliveryException'])
             ->first();
+    }
+
+    public function restrictStaffBranches(Builder $query, int $tenantId): Builder
+    {
+        $branches = app(BranchStaffAccessInterface::class)->currentBranchIds($tenantId);
+        if ($branches !== null) {
+            $query->whereHas('order', fn (Builder $orders) => $orders->where('orders.tenant_id', $tenantId)
+                ->whereIn('orders.tenant_branch_id', $branches));
+        }
+
+        return $query;
     }
 
     /**

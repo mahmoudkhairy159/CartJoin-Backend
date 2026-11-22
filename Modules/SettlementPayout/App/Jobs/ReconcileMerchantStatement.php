@@ -4,13 +4,14 @@ declare(strict_types=1);
 
 namespace Modules\SettlementPayout\App\Jobs;
 
+use App\Contracts\Tenancy\ServicesExistingTenantObligations;
 use App\Jobs\Concerns\TenantAwareJob;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
 use Modules\SettlementPayout\App\Contracts\MerchantStatementReconciliationInterface;
 
-final class ReconcileMerchantStatement implements ShouldQueue
+final class ReconcileMerchantStatement implements ShouldQueue, ServicesExistingTenantObligations
 {
     use Dispatchable, Queueable, TenantAwareJob;
 

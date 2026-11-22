@@ -41,6 +41,7 @@ final class OrderExportRepository extends CustomBaseRepository
         return Order::query()
             ->where('orders.tenant_id', $request->tenant_id)
             ->where('orders.id', '<=', $request->max_order_id)
+            ->when($request->branch_ids !== null, fn (Builder $query) => $query->whereIn('orders.tenant_branch_id', $request->branch_ids))
             ->when($selected !== [], fn (Builder $query) => $query->whereIn('orders.id', $selected))
             ->filter($filters)
             ->with('currency:id,code');

@@ -3,6 +3,23 @@
 declare(strict_types=1);
 
 return [
+    'staff' => [
+        'last-owner' => 'انقل الملكية قبل حذف أو تعطيل آخر مالك نشط.',
+        'account-tenant-immutable' => 'أنشئ حساب موظف منفصل للمتجر الوجهة.',
+        'single-owner' => 'اختر مالكًا واحدًا.',
+        'owner-must-be-eligible' => 'اختر موظفًا نشطًا وغير محظور يتمتع بجميع صلاحيات المتجر.',
+        'owner-role-protected' => 'انقل الملكية قبل تقليل صلاحيات دور المالك.',
+        'ownership-transferred' => 'تم نقل ملكية المتجر.',
+        'invitation-exists' => 'هناك دعوة معلقة تستخدم هذا البريد الإلكتروني أو رقم الهاتف.',
+        'invitation-invalid' => 'هذه الدعوة غير متوفرة. اطلب دعوة جديدة من مدير المتجر.',
+        'identity-exists' => 'هناك حساب موظف يستخدم هذا البريد الإلكتروني أو رقم الهاتف.',
+        'identity-ambiguous' => 'تطابق بيانات الاتصال المقدمة حسابات موظفين مختلفة.',
+        'invitation-revoked' => 'تم إلغاء دعوة الموظف.',
+        'invitation-accepted' => 'تم قبول الدعوة. يمكنك الآن تسجيل الدخول.',
+        'invitation-subject' => 'تمت دعوتك للانضمام إلى :tenant',
+        'invitation-content' => 'دعاك :tenant للانضمام إلى فريقه. افتح الدعوة لاختيار كلمة المرور.',
+        'invitation-open' => 'قبول الدعوة',
+    ],
 
     'admin' => [
         'tenant_roles' => [

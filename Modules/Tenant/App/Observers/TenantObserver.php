@@ -36,22 +36,15 @@ class TenantObserver
 
     private function generateUniqueCode(string $code): string
     {
-        $baseCode = strtolower(preg_replace('/[^a-zA-Z0-9\s]/', '', $code));
-        $baseCode = preg_replace('/\s+/', '_', trim($baseCode));
-
-        if (strlen($baseCode) < 6) {
-            $baseCode = $baseCode.'_admin';
-        }
-
-        $baseCode = substr($baseCode, 0, 250);
-
+        $baseCode = rtrim(substr(Str::slug($code) ?: 'store', 0, 63), '-');
         $uniqueCode = $baseCode;
         $counter = 1;
+        $reserved = ['api', 'www', 'app-cart-join', ...array_keys((array) config('tenancy.storefront_subdomain_aliases'))];
 
-        while (Tenant::where('code', $uniqueCode)->exists()) {
-            $suffix = '_'.$counter;
-            $maxLength = 256 - strlen($suffix);
-            $uniqueCode = substr($baseCode, 0, $maxLength).$suffix;
+        while (in_array($uniqueCode, $reserved, true)
+            || Tenant::withoutActiveScope()->whereRaw('LOWER(code) = ?', [$uniqueCode])->exists()) {
+            $suffix = '-'.$counter;
+            $uniqueCode = rtrim(substr($baseCode, 0, 63 - strlen($suffix)), '-').$suffix;
             $counter++;
         }
 

@@ -123,7 +123,7 @@ final class FlashSaleReminderService implements FlashSaleReminderInterface
     {
         $tenantId = (int) $sale->tenant_id;
         $campaignId = (int) $sale->id;
-        TenantAdmin::query()->where('tenant_id', $tenantId)->where('is_active', 1)->with('role')
+        TenantAdmin::query()->where('tenant_id', $tenantId)->eligible()->where('branch_access_restricted', 0)->with('role')
             ->whereNotExists(fn ($notice) => $notice->selectRaw('1')->from('flash_sale_staff_notices as n')
                 ->where('n.tenant_id', $tenantId)->where('n.flash_sale_id', $campaignId)->where('n.kind', $kind)
                 ->whereColumn('n.tenant_admin_id', 'tenant_admins.id'))

@@ -16,6 +16,7 @@ return [
         'products' => 'المنتجات',
         'staff' => 'الموظفين',
         'vendors' => 'البائعين',
+        'branches' => 'الفروع',
     ],
     'events' => [
         'activation_required' => 'اختر باقة مدفوعة وأكّدها لبدء البيع.',

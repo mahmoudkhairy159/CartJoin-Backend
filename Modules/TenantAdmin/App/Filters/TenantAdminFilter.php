@@ -15,7 +15,7 @@ class TenantAdminFilter extends ModelFilter
                 ->orWhere('phone', 'LIKE', "%$search%")
                 ->orWhere('email', 'LIKE', "%$search%")
                 ->orWhereHas('role', function ($query) use ($search) {
-                    $query->where('name', 'LIKE', "%$search%");
+                    $query->whereTranslationLike('name', "%$search%");
                 });
         });
     }

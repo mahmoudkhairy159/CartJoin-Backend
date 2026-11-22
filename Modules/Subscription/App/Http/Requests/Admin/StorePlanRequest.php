@@ -18,6 +18,8 @@ final class StorePlanRequest extends BaseFormRequest
             'price' => ['required', 'regex:/^\d{1,8}(\.\d{1,2})?$/'],
             'trial_days' => ['required', 'integer', 'min:0', 'max:90'], 'grace_days' => ['required', 'integer', 'min:0', 'max:30'],
             'max_products' => ['nullable', 'integer', 'min:0', 'max:1000000'], 'max_vendors' => ['nullable', 'integer', 'min:0', 'max:1000000'], 'max_staff' => ['nullable', 'integer', 'min:0', 'max:1000000'],
+            'max_branches' => ['nullable', 'integer', 'min:0', 'max:1000000'],
+            'max_orders' => ['nullable', 'integer', 'min:0', 'max:1000000'],
             'marketplace_enabled' => ['required', 'boolean'], 'is_published' => ['required', 'boolean'], 'is_active' => ['required', 'boolean'], 'is_test' => ['required', 'boolean'],
             'feature_keys' => ['sometimes', 'array', 'list', 'max:'.count(PackageFeatureCatalog::keys())],
             'feature_keys.*' => ['required', 'string', 'distinct:strict', Rule::in(PackageFeatureCatalog::keys())],

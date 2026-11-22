@@ -36,7 +36,7 @@ class SetApiLanguage
         App::setLocale($locale);
 
         $response = $next($request);
-        $response->headers->set('Content-Language', App::getLocale());
+        $response->headers->set('Content-Language', $request->attributes->get('tenant_default_locale', App::getLocale()));
         $response->setVary('Accept-Language', false);
 
         return $response;

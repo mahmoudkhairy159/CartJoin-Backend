@@ -28,6 +28,7 @@ class BaseTenantAdminResource extends JsonResource
             'is_active' => $this->is_active,
             'blocked' => $this->blocked,
             'is_owner' => $this->is_owner,
+            'branch_access_restricted' => (bool) $this->branch_access_restricted,
             'created_at' => $this->created_at,
             'updated_at' => $this->updated_at,
             'role' => $this->whenLoaded('role', function () {

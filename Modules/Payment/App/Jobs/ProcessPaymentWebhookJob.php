@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Payment\App\Jobs;
 
+use App\Contracts\Tenancy\ServicesExistingTenantObligations;
 use App\Jobs\Concerns\TenantAwareJob;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -24,7 +25,7 @@ use Modules\Payment\App\Contracts\PaymentServiceInterface;
  * Retry policy: 3 attempts with exponential backoff. The payment_event
  * row stays `processed = false` until a successful run.
  */
-class ProcessPaymentWebhookJob implements ShouldQueue
+class ProcessPaymentWebhookJob implements ShouldQueue, ServicesExistingTenantObligations
 {
     use Dispatchable, InteractsWithQueue, Queueable, SerializesModels, TenantAwareJob;
 

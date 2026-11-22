@@ -4,9 +4,13 @@ declare(strict_types=1);
 
 namespace App\Jobs\Middleware;
 
+use App\Contracts\Tenancy\ServicesExistingTenantObligations;
 use App\Contracts\Tenancy\TenantContextInterface;
 use App\Enums\Tenancy\Origin;
 use App\Enums\Tenancy\Surface;
+use Illuminate\Contracts\Queue\Job as QueueJob;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Schema;
@@ -21,17 +25,58 @@ final readonly class InitializeTenancyForJob
         $tenant = Tenant::withoutActiveScope()->find($this->tenantId);
 
         if (! $tenant instanceof Tenant) {
-            $this->quarantine($job, 'Tenant no longer exists.');
+            // A held record cannot reference a tenant that has already been removed.
+            Log::warning('Tenant background work discarded for removed tenant.', ['tenant_id' => $this->tenantId, 'job_class' => $job::class]);
 
             return null;
         }
 
-        if ((int) $tenant->is_active !== 1) {
+        if ((int) $tenant->is_active !== 1 && ! ($job instanceof ServicesExistingTenantObligations)) {
             $this->hold($job);
 
             return null;
         }
 
+        $workKey = $this->workKey($job);
+        $holdStatus = $this->holdStatus($workKey);
+        if (in_array($holdStatus, [2, 3], true)) {
+            $this->detachWorkflow($job);
+
+            return null;
+        }
+
+        if ($holdStatus === null) {
+            return $this->run($tenant, $job, $next);
+        }
+
+        $lock = Cache::lock('held-background-work:'.$this->tenantId.':'.$workKey, 3600);
+        if (! $lock->get()) {
+            $this->release($job);
+
+            return null;
+        }
+
+        try {
+            if (in_array($this->holdStatus($workKey), [2, 3], true)) {
+                $this->detachWorkflow($job);
+
+                return null;
+            }
+
+            $result = $this->run($tenant, $job, $next);
+            $queueJob = $job->job ?? null;
+            if (! $queueJob instanceof QueueJob || (! $queueJob->isReleased() && ! $queueJob->hasFailed())) {
+                $this->markCompleted($workKey);
+            }
+
+            return $result;
+        } finally {
+            $lock->release();
+        }
+    }
+
+    private function run(Tenant $tenant, object $job, callable $next): mixed
+    {
         Log::withContext([
             'tenant_id' => $this->tenantId,
             'guard' => null,
@@ -39,16 +84,12 @@ final readonly class InitializeTenancyForJob
             'unit_of_work' => $job::class,
         ]);
 
-        $result = app(TenantContextInterface::class)->run(
+        return app(TenantContextInterface::class)->run(
             $tenant,
             Surface::BACKGROUND_WORK,
             Origin::UNIT_OF_WORK,
             fn (): mixed => $next($job),
         );
-
-        $this->markReleased($job);
-
-        return $result;
     }
 
     private function hold(object $job): void
@@ -59,76 +100,73 @@ final readonly class InitializeTenancyForJob
             return;
         }
 
-        $existing = DB::table('held_background_work')
-            ->where('tenant_id', $this->tenantId)
-            ->where('job_class', $job::class)
-            ->where('status', 1)
-            ->first();
-        $maxHoldHours = (int) config('tenancy.background_work.max_hold_hours', 168);
-
-        if ($existing !== null && now()->diffInHours($existing->held_at) >= $maxHoldHours) {
-            DB::table('held_background_work')
-                ->where('id', $existing->id)
-                ->where('tenant_id', $this->tenantId)
-                ->update([
-                    'status' => 3,
-                    'quarantined_reason' => 'Maximum suspension hold elapsed.',
-                    'updated_at' => now(),
-                ]);
-            Log::critical('Tenant background work quarantined after maximum hold.', ['tenant_id' => $this->tenantId, 'job_class' => $job::class]);
-
-            return;
-        }
-
-        if ($existing === null) {
-            DB::table('held_background_work')->insert([
+        $queueJob = $job->job ?? null;
+        $workKey = $this->workKey($job);
+        $connection = $queueJob instanceof QueueJob ? $queueJob->getConnectionName() : null;
+        $durable = is_string($connection) && in_array(config('queue.connections.'.$connection.'.driver'), ['database', 'redis', 'sqs', 'beanstalkd'], true);
+        $scope = DB::table('held_background_work')->where('tenant_id', $this->tenantId)->where('work_key', $workKey);
+        if ((clone $scope)->where('status', 4)->update(['status' => 1, 'updated_at' => now()]) === 0) {
+            DB::table('held_background_work')->insertOrIgnore([
                 'tenant_id' => $this->tenantId,
+                'work_key' => $workKey,
                 'job_class' => $job::class,
-                'payload' => base64_encode(serialize($job)),
+                'payload' => '',
+                'queue_payload' => $durable ? Crypt::encryptString($queueJob->getRawBody()) : null,
+                'queue_connection' => $durable ? $connection : null,
+                'queue_name' => $durable ? $queueJob->getQueue() : null,
                 'held_at' => now(),
                 'attempts' => 1,
                 'status' => 1,
                 'created_at' => now(),
                 'updated_at' => now(),
             ]);
+        }
+
+        if (! $durable) {
+            $this->release($job);
         } else {
-            DB::table('held_background_work')
-                ->where('id', $existing->id)
-                ->where('tenant_id', $this->tenantId)
-                ->increment('attempts', 1, ['updated_at' => now()]);
+            // Laravel must not advance the live batch or chain before the replay runs it.
+            $this->detachWorkflow($job);
         }
-
-        $this->release($job);
     }
 
-    private function quarantine(object $job, string $reason): void
+    private function holdStatus(string $workKey): ?int
     {
-        if (Schema::hasTable('held_background_work')) {
-            DB::table('held_background_work')->insert([
-                'tenant_id' => $this->tenantId,
-                'job_class' => $job::class,
-                'payload' => base64_encode(serialize($job)),
-                'held_at' => now(),
-                'attempts' => 0,
-                'status' => 3,
-                'quarantined_reason' => $reason,
-                'created_at' => now(),
-                'updated_at' => now(),
-            ]);
+        if (! Schema::hasTable('held_background_work')) {
+            return null;
         }
 
-        Log::critical('Tenant background work quarantined.', ['tenant_id' => $this->tenantId, 'job_class' => $job::class, 'reason' => $reason]);
+        $status = DB::table('held_background_work')->where('tenant_id', $this->tenantId)->where('work_key', $workKey)->value('status');
+
+        return $status === null ? null : (int) $status;
     }
 
-    private function markReleased(object $job): void
+    private function markCompleted(string $workKey): void
     {
-        if (Schema::hasTable('held_background_work')) {
-            DB::table('held_background_work')
-                ->where('tenant_id', $this->tenantId)
-                ->where('job_class', $job::class)
-                ->where('status', 1)
-                ->update(['status' => 2, 'updated_at' => now()]);
+        DB::table('held_background_work')->where('tenant_id', $this->tenantId)->where('work_key', $workKey)
+            ->whereIn('status', [1, 4])->update(['status' => 2, 'queue_payload' => null, 'updated_at' => now()]);
+    }
+
+    private function detachWorkflow(object $job): void
+    {
+        if (isset($job->chained)) {
+            $job->chained = [];
         }
+        if (isset($job->batchId)) {
+            $job->batchId = null;
+        }
+    }
+
+    private function workKey(object $job): string
+    {
+        $queueJob = $job->job ?? null;
+        if ($queueJob instanceof QueueJob) {
+            $payload = json_decode($queueJob->getRawBody(), true);
+
+            return hash('sha256', $payload['uuid'] ?? $queueJob->getRawBody());
+        }
+
+        return hash('sha256', serialize($job));
     }
 
     private function release(object $job): void

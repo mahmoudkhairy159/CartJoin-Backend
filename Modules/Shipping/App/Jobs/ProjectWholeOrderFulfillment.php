@@ -4,13 +4,14 @@ declare(strict_types=1);
 
 namespace Modules\Shipping\App\Jobs;
 
+use App\Contracts\Tenancy\ServicesExistingTenantObligations;
 use App\Jobs\Concerns\TenantAwareJob;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
 use Modules\Shipping\App\Contracts\FulfillmentProjectionInterface;
 
-final class ProjectWholeOrderFulfillment implements ShouldQueue
+final class ProjectWholeOrderFulfillment implements ShouldQueue, ServicesExistingTenantObligations
 {
     use Dispatchable, Queueable, TenantAwareJob;
 

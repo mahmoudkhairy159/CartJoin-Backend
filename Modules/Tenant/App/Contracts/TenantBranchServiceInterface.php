@@ -5,8 +5,10 @@ declare(strict_types=1);
 namespace Modules\Tenant\App\Contracts;
 
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\UploadedFile;
 use Modules\BaseModule\App\Contracts\BaseServiceInterface;
+use Modules\Tenant\App\Enums\TenantBranchStatus;
 
 interface TenantBranchServiceInterface extends BaseServiceInterface
 {
@@ -25,7 +27,13 @@ interface TenantBranchServiceInterface extends BaseServiceInterface
      *
      * Central to tenant isolation: a foreign-tenant branch resolves to null.
      */
-    public function findOneByTenantId(int $tenantId, int $id, array $with = [], array $selected = [], array $withCount = []);
+    public function findOneByTenantId(int $tenantId, int $id, array $with = [], array $selected = [], array $withCount = [], ?TenantBranchStatus $status = null);
+
+    public function removalPreview(int $id, ?int $tenantId): array;
+
+    public function transition(int $id, ?int $tenantId, array $changes, Model $actor): Model;
+
+    public function remove(int $id, ?int $tenantId, ?Model $actor = null): bool;
 
     /**
      * Queue the tenant branches XLSX export on the `exports` queue (PERF-001)

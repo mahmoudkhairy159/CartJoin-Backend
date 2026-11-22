@@ -52,6 +52,7 @@ use Modules\Order\App\Repositories\OrderRepository;
 use Modules\Payment\App\Services\FlashSalePaymentState;
 use Modules\Refund\App\Contracts\RefundServiceInterface;
 use Modules\TenantAdmin\App\Models\TenantAdmin;
+use Modules\Tenant\App\Contracts\BranchStaffAccessInterface;
 use Modules\User\App\Models\User;
 use Modules\VendorAdmin\App\Models\VendorAdmin;
 use Modules\Wallet\App\Contracts\WalletCaptureRecoveryInterface;
@@ -113,6 +114,10 @@ class OrderService extends BaseService implements OrderServiceInterface
     {
         return DB::transaction(function () use ($order, $to, $actor, $comment): Order {
             $order = $this->lockOrder($order);
+            if ($actor instanceof TenantAdmin && request()->routeIs('tenant-api.orders.*')) {
+                $actor = $this->authorizeTenantOrderWrite($order, $actor, request()->routeIs('tenant-api.orders.cancel') ? 'orders.cancel' : 'orders.update_status');
+                abort_if($to === OrderStatus::CANCELLED && ! $actor->hasPermission('orders.cancel'), 403);
+            }
             $from = $order->status;
             $this->guardTransition($from, $to);
             $this->guardCancellation($from, $to, $actor);
@@ -410,10 +415,7 @@ class OrderService extends BaseService implements OrderServiceInterface
 
     public function findOneForTenant(int $tenantId, int $id): Order
     {
-        $order = Order::where('tenant_id', $tenantId)->find($id);
-        if (! $order) {
-            throw new ModelNotFoundException(__('order::app.errors.not-found'));
-        }
+        $order = $this->orderRepository->findForTenantStaff($tenantId, $id);
 
         return $order->load(['user', 'vendor', 'items', 'addresses', 'statusHistory', 'notes']);
     }
@@ -510,13 +512,31 @@ class OrderService extends BaseService implements OrderServiceInterface
 
     public function addNote(Order $order, string $body, bool $isInternal, mixed $actor): OrderNote
     {
-        return $order->notes()->create([
-            'tenant_id' => $order->tenant_id,
-            'body' => $body,
-            'is_internal' => $isInternal,
-            'created_by_id' => $actor->id ?? $actor->getKey() ?? null,
-            'created_by_type' => $actor->getMorphClass() ?? get_class($actor),
-        ]);
+        return DB::transaction(function () use ($order, $body, $isInternal, $actor): OrderNote {
+            if ($actor instanceof TenantAdmin && request()->routeIs('tenant-api.orders.*')) {
+                $order = $this->lockOrder($order);
+                $actor = $this->authorizeTenantOrderWrite($order, $actor, 'orders.add_note');
+            }
+
+            return $order->notes()->create([
+                'tenant_id' => $order->tenant_id,
+                'body' => $body,
+                'is_internal' => $isInternal,
+                'created_by_id' => $actor->id ?? $actor->getKey() ?? null,
+                'created_by_type' => $actor->getMorphClass() ?? get_class($actor),
+            ]);
+        }, 3);
+    }
+
+    private function authorizeTenantOrderWrite(Order $order, TenantAdmin $actor, string $permission): TenantAdmin
+    {
+        $staff = TenantAdmin::query()->where('tenant_id', $order->tenant_id)->where('is_active', 1)->where('blocked', 0)
+            ->whereNull('deleted_by_user_at')->findOrFail($actor->id);
+        $allowed = app(BranchStaffAccessInterface::class)->branchIdsForActor($staff);
+        abort_if($allowed !== null && ! in_array($order->tenant_branch_id, $allowed, true), 404);
+        abort_unless($staff->hasPermission($permission), 403);
+
+        return $staff;
     }
 
     // ---------------------------------------------------------------------

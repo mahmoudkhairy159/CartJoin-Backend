@@ -37,6 +37,8 @@ interface SubscriptionServiceInterface
 
     public function testPayment(int $tenantId, int $invoiceId, string $eventId, bool $succeeded): SubscriptionInvoice;
 
+    public function recordVerifiedPaymobPayment(int $tenantId, int $invoiceId, string $eventId, string $currency, string $amount, bool $succeeded): void;
+
     public function reconcilePaidInvoice(int $tenantId, int $invoiceId): TenantSubscription;
 
     public function voidInvoice(int $tenantId, int $invoiceId, string $reason): SubscriptionInvoice;

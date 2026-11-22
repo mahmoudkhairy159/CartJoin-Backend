@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Jobs\Tenancy;
 
 use App\Contracts\Tenancy\RunsWithoutTenancy;
+use App\Contracts\Tenancy\ServicesExistingTenantObligations;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
@@ -31,7 +32,7 @@ final class FanOutTenantsJob implements RunsWithoutTenancy, ShouldQueue
     public function handle(): void
     {
         Tenant::withoutActiveScope()
-            ->where('is_active', 1)
+            ->when(! is_a($this->tenantJobClass, ServicesExistingTenantObligations::class, true), fn ($tenants) => $tenants->where('is_active', 1))
             ->select('id')
             ->orderBy('id')
             ->chunkById(100, function ($tenants): void {

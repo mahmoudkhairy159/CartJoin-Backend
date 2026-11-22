@@ -11,6 +11,8 @@ interface AuditLogServiceInterface
 {
     public function record(string $event, Model $model, array $properties = [], ?Model $actor = null): void;
 
+    public function recordTransactional(?int $tenantId, string $event, Model $subject, array $properties = [], ?Model $actor = null): void;
+
     public function listForAdmin(array $filters = []): Builder;
 
     public function findForAdmin(int|string $id): ?Model;

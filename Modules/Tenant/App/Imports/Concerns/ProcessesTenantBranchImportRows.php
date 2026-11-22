@@ -12,6 +12,7 @@ use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\Rule;
 use Modules\Tenant\App\Models\BranchAddress;
 use Modules\Tenant\App\Models\TenantBranch;
+use Modules\Tenant\App\Repositories\TenantBranchRepository;
 
 trait ProcessesTenantBranchImportRows
 {
@@ -91,7 +92,7 @@ trait ProcessesTenantBranchImportRows
 
         foreach ($supportedLocales as $locale) {
             $nameKey = 'name_'.$locale;
-            $name = $this->trimValue($row->get($nameKey) ?? $row->get('name', ''));
+            $name = $this->trimValue($row->get($nameKey) ?? $row->get('name') ?? $row->get('branch_name', ''));
             $translations[$locale] = ['name' => $name];
         }
 
@@ -109,20 +110,21 @@ trait ProcessesTenantBranchImportRows
 
         return [
             'translations' => $translations,
+            'branch_id' => $this->parseTenantId($row->get('branch_id') ?? $row->get('id')),
             'tenant_id' => $this->parseTenantId($row->get('tenant_id')),
             'address' => [
                 'translations' => $addressTranslations,
                 'type' => $this->trimValue($row->get('type') ?? $row->get('address_type', '')),
                 'phone' => $this->trimValue($row->get('address_phone', '')),
-                'latitude' => $this->trimValue($row->get('latitude')),
-                'longitude' => $this->trimValue($row->get('longitude')),
+                'latitude' => $this->trimValue($row->get('latitude') ?? $row->get('branch_latitude')),
+                'longitude' => $this->trimValue($row->get('longitude') ?? $row->get('branch_longitude')),
                 'city_id' => $this->trimValue($row->get('city_id', '')),
                 'state_id' => $this->trimValue($row->get('state_id', '')),
                 'country_id' => $this->trimValue($row->get('country_id', '')),
                 'postal_code' => $this->trimValue($row->get('postal_code', '')),
             ],
-            'phone' => $this->normalizePhone($row->get('phone')),
-            'email' => $this->normalizeEmail($row->get('email', '')),
+            'phone' => $this->normalizePhone($row->get('phone') ?? $row->get('branch_phone')),
+            'email' => $this->normalizeEmail($row->get('email') ?? $row->get('branch_email', '')),
         ];
     }
 
@@ -266,33 +268,36 @@ trait ProcessesTenantBranchImportRows
 
     private function findExistingBranch(array $data): ?TenantBranch
     {
-        // De-duplicate within the same tenant by (tenant_id + email), then
-        // (tenant_id + phone). Name uniqueness is enforced as a validation rule.
         if (empty($data['tenant_id'])) {
             return null;
         }
 
-        if (! empty($data['email'])) {
-            $branch = TenantBranch::where('tenant_id', $data['tenant_id'])
-                ->where('email', $data['email'])
-                ->first();
-            if ($branch) {
-                return $branch;
+        $query = TenantBranch::where('tenant_id', $data['tenant_id']);
+        if ($data['branch_id'] !== null) {
+            return $query->findOrFail($data['branch_id']);
+        }
+
+        foreach ($data['translations'] as $locale => $translation) {
+            if ($translation['name'] !== '') {
+                $query->whereTranslation('name', $translation['name'], $locale);
             }
         }
 
-        if (! empty($data['phone'])) {
-            return TenantBranch::where('tenant_id', $data['tenant_id'])
-                ->where('phone', $data['phone'])
-                ->first();
-        }
-
-        return null;
+        return $query->first();
     }
 
     private function upsertBranch(array $data): void
     {
+        $repository = app(TenantBranchRepository::class);
+        $repository->lockTenant((int) $data['tenant_id']);
         $branch = $this->findExistingBranch($data);
+        if ($branch && ! $this->override) {
+            $this->stats['skipped']++;
+            $this->stats['skipped_duplicated']++;
+
+            return;
+        }
+        $repository->assertNamesAvailable((int) $data['tenant_id'], $data['translations'], $branch?->id);
 
         if ($branch) {
             $this->updateBranch($branch, $data);

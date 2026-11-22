@@ -40,6 +40,8 @@ class PlanResource extends JsonResource
             'max_products' => $this->max_products,
             'max_vendors' => $this->max_vendors,
             'max_staff' => $this->max_staff,
+            'max_branches' => $this->max_branches,
+            'max_orders' => $this->max_orders,
             'marketplace_enabled' => $this->marketplace_enabled,
             'feature_keys' => $featureKeys,
             'feature_details' => $this->featureDetails($featureKeys),

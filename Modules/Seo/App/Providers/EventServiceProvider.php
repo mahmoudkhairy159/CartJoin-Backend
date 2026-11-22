@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace Modules\Seo\App\Providers;
 
 use Illuminate\Foundation\Support\Providers\EventServiceProvider as ServiceProvider;
+use Modules\Seo\App\Listeners\RegenerateTenantSitemap;
+use Modules\Tenant\App\Events\TenantCanonicalDomainChanged;
 
 class EventServiceProvider extends ServiceProvider
 {
@@ -13,7 +15,7 @@ class EventServiceProvider extends ServiceProvider
      *
      * @var array<string, array<int, string>>
      */
-    protected $listen = [];
+    protected $listen = [TenantCanonicalDomainChanged::class => [RegenerateTenantSitemap::class]];
 
     /**
      * Indicates if events should be discovered.

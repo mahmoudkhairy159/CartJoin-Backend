@@ -9,12 +9,14 @@ use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\DB;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
 use Modules\Order\App\Models\Order;
+use Modules\Tenant\App\Contracts\BranchStaffAccessInterface;
 use Modules\Tenant\App\Models\Tenant;
 
 class OrderRepository extends CustomBaseRepository
 {
     private const LIST_COLUMNS = [
         'orders.id', 'orders.tenant_id', 'orders.user_id', 'orders.vendor_id', 'orders.currency_id',
+        'orders.tenant_branch_id', 'orders.fulfillment_location_id',
         'orders.invoice_id', 'orders.order_number', 'orders.status', 'orders.payment_status',
         'orders.shipping_status', 'orders.grand_total', 'orders.placed_at', 'orders.created_at', 'orders.updated_at',
     ];
@@ -35,11 +37,17 @@ class OrderRepository extends CustomBaseRepository
 
     public function listForTenant(int $tenantId, array $filters, int $perPage): LengthAwarePaginator
     {
-        return $this->getAll(
+        $query = $this->getAll(
             filters: array_merge($filters, ['tenantId' => $tenantId]),
             with: $this->listRelations(),
             selected: self::LIST_COLUMNS,
-        )->paginate(ApiPagination::limit($perPage));
+        )->where('orders.tenant_id', $tenantId);
+        $branches = app(BranchStaffAccessInterface::class)->currentBranchIds($tenantId);
+        if ($branches !== null) {
+            $query->whereIn('orders.tenant_branch_id', $branches);
+        }
+
+        return $query->paginate(ApiPagination::limit($perPage));
     }
 
     public function listForVendor(int $tenantId, int $vendorId, array $filters, int $perPage): LengthAwarePaginator
@@ -90,6 +98,15 @@ class OrderRepository extends CustomBaseRepository
     public function findScoped(int $tenantId, int $orderId): Order
     {
         return Order::where('tenant_id', $tenantId)->whereKey($orderId)->firstOrFail();
+    }
+
+    public function findForTenantStaff(int $tenantId, int $orderId): Order
+    {
+        $branches = app(BranchStaffAccessInterface::class)->currentBranchIds($tenantId);
+
+        return Order::where('tenant_id', $tenantId)
+            ->when($branches !== null, fn ($query) => $query->whereIn('tenant_branch_id', $branches))
+            ->findOrFail($orderId);
     }
 
     public function model(): string

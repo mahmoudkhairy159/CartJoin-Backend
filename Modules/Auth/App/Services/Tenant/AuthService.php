@@ -10,12 +10,15 @@ use Exception;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
+use Modules\AuditLog\App\Contracts\AuditLogServiceInterface;
 use Modules\Auth\App\Contracts\Tenant\AuthServiceInterface;
 use Modules\Auth\App\Traits\IssuesJwtSessions;
 use Modules\Auth\App\Traits\ResolvesTenantAuthContext;
 use Modules\Tenant\App\Contracts\MerchantLifecycleWriteInterface;
+use Modules\TenantAdmin\App\Contracts\TenantAdminServiceInterface;
 use Modules\TenantAdmin\App\Models\TenantAdmin;
 use Modules\TenantAdmin\App\Repositories\TenantAdminRepository;
+use Modules\TenantAdmin\App\Services\TenantStaffPolicy;
 
 class AuthService implements AuthServiceInterface
 {
@@ -47,7 +50,7 @@ class AuthService implements AuthServiceInterface
         $tenantAdmin = $this->tenantAdminRepository->findByIdentity($credentials['identity'], (int) $tenant->getKey());
 
         if ($tenantAdmin) {
-            $this->validateTenantAdminForLogin($tenantAdmin);
+            $this->validateTenantAdminForLogin($tenantAdmin, $credentials['password']);
         }
 
         $authCredentials = [
@@ -106,37 +109,63 @@ class AuthService implements AuthServiceInterface
     /** @throws Exception */
     public function updateProfile(array $data): TenantAdmin
     {
-        $tenantAdmin = $this->getAuthenticatedTenantAdmin();
+        $actor = $this->getAuthenticatedTenantAdmin();
 
-        if (! isset($data['password']) || ! $data['password']) {
-            unset($data['password']);
-        }
-
-        if (isset($data['blocked']) && $data['blocked'] == 0) {
-            $data['login_attempts'] = 0;
-        }
-
-        if (request()->hasFile('image')) {
-            if ($tenantAdmin->image) {
-                $this->deleteFile($tenantAdmin->image);
+        return DB::transaction(function () use ($data, $actor): TenantAdmin {
+            $data = array_intersect_key($data, array_flip(['name', 'username', 'email', 'phone', 'birth_date']));
+            if (empty($data['username'])) {
+                unset($data['username']);
             }
-            $data['image'] = $this->uploadFile(
-                request()->file('image'),
-                TenantAdmin::FILES_DIRECTORY
-            );
-        }
+            $tenantId = (int) $actor->tenant_id;
+            $policy = app(TenantStaffPolicy::class);
+            $policy->lockTenants($tenantId);
+            $tenantAdmin = TenantAdmin::query()->where('tenant_id', $tenantId)->eligible()->lockForUpdate()->findOrFail($actor->id);
+            $policy->assertIdentityChanges($tenantId, $data, $tenantAdmin);
 
-        return $this->tenantAdminRepository->update($data, $tenantAdmin->id);
+            if (array_key_exists('email', $data) && $data['email'] !== $tenantAdmin->email) {
+                $data['email_verified_at'] = null;
+                $tenantAdmin->otps()->delete();
+            }
+            if (array_key_exists('phone', $data) && $data['phone'] !== $tenantAdmin->phone) {
+                $data['phone_verified_at'] = null;
+                $tenantAdmin->otps()->delete();
+            }
+
+            if (request()->hasFile('image')) {
+                $oldImage = $tenantAdmin->image;
+                if ($oldImage !== null) {
+                    DB::afterCommit(fn () => $this->deleteFile($oldImage));
+                }
+                $data['image'] = $this->uploadFile(request()->file('image'), TenantAdmin::FILES_DIRECTORY.'/'.$tenantId);
+            }
+
+            $updated = $this->tenantAdminRepository->update($data, $tenantAdmin->id);
+            if (array_key_exists('email_verified_at', $data) || array_key_exists('phone_verified_at', $data)) {
+                app(AuditLogServiceInterface::class)->recordTransactional($tenantId, 'tenant_staff_contact_changed', $updated, [], $tenantAdmin);
+            }
+
+            return $updated;
+        });
     }
 
     /** @throws Exception */
     public function updatePassword(TenantAdmin $admin, array $data): bool
     {
-        if (isset($data['old_password']) && ! Hash::check($data['old_password'], $admin->password)) {
-            throw new Exception(__('auth::app.tenant.password.old-password-incorrect'), 401);
-        }
+        return DB::transaction(function () use ($admin, $data): bool {
+            $tenantId = (int) $admin->tenant_id;
+            app(TenantStaffPolicy::class)->lockTenants($tenantId);
+            $current = TenantAdmin::query()->where('tenant_id', $tenantId)->eligible()->lockForUpdate()->find($admin->id);
+            if ($current === null || ! Hash::check($data['old_password'] ?? '', $current->password)) {
+                throw new Exception(__('auth::app.tenant.password.old-password-incorrect'), 401);
+            }
+            $updated = $this->tenantAdminRepository->updatePassword($current, $data['password']);
+            if ($updated) {
+                $current->otps()->delete();
+                app(AuditLogServiceInterface::class)->recordTransactional($tenantId, 'tenant_staff_password_changed', $current, [], $current);
+            }
 
-        return (bool) $this->tenantAdminRepository->updatePassword($admin, $data['password']);
+            return (bool) $updated;
+        });
     }
 
     public function logout(): void
@@ -161,7 +190,12 @@ class AuthService implements AuthServiceInterface
 
     public function deleteAccount(int $id): bool
     {
-        $deleted = $this->tenantAdminRepository->deleteTenantAdminAccount($id);
+        $actor = $this->getAuthenticatedTenantAdmin();
+        if ((int) $actor->id !== $id) {
+            return false;
+        }
+
+        $deleted = app(TenantAdminServiceInterface::class)->deleteOwnAccount($actor);
 
         if ($deleted) {
             auth()->guard($this->guard)->logout();
@@ -171,8 +205,16 @@ class AuthService implements AuthServiceInterface
     }
 
     /** @throws Exception */
-    private function validateTenantAdminForLogin(TenantAdmin $tenantAdmin): void
+    private function validateTenantAdminForLogin(TenantAdmin $tenantAdmin, string $password): void
     {
+        $locked = $tenantAdmin->last_failed_login_at !== null
+            && $tenantAdmin->login_attempts >= self::LOGIN_MAX_ATTEMPTS
+            && Carbon::parse($tenantAdmin->last_failed_login_at)->diffInRealMinutes(Carbon::now()) < self::LOGIN_LOCKOUT_MINUTES;
+
+        if (($tenantAdmin->blocked || $tenantAdmin->deleted_by_user_at || $locked) && ! Hash::check($password, $tenantAdmin->password)) {
+            throw new Exception(__('auth::app.tenant.login.invalid-credentials'), 401);
+        }
+
         if ($tenantAdmin->blocked) {
             throw new Exception(__('auth::app.tenant.login.account-blocked'), 400);
         }
@@ -189,9 +231,7 @@ class AuthService implements AuthServiceInterface
             return;
         }
 
-        $lastFailedLogin = Carbon::parse($tenantAdmin->last_failed_login_at);
-
-        if ($lastFailedLogin->diffInRealMinutes(Carbon::now()) < self::LOGIN_LOCKOUT_MINUTES) {
+        if ($locked) {
             throw new Exception(__('auth::app.tenant.login.account-temporarily-blocked'), 429);
         }
 

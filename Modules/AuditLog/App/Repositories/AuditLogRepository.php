@@ -5,11 +5,27 @@ declare(strict_types=1);
 namespace Modules\AuditLog\App\Repositories;
 
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Model;
 use Modules\AuditLog\App\Models\AuditLog;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
 
 final class AuditLogRepository extends CustomBaseRepository
 {
+    public function recordTransactional(?int $tenantId, string $event, Model $subject, array $properties = [], ?Model $actor = null): void
+    {
+        AuditLog::query()->create([
+            'tenant_id' => $tenantId,
+            'log_name' => 'audit',
+            'description' => $event,
+            'event' => $event,
+            'subject_type' => $subject->getMorphClass(),
+            'subject_id' => $subject->getKey(),
+            'causer_type' => $actor?->getMorphClass(),
+            'causer_id' => $actor?->getKey(),
+            'properties' => $properties,
+        ]);
+    }
+
     public function model(): string
     {
         return AuditLog::class;

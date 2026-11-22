@@ -86,6 +86,7 @@ class TenantAdminController extends BaseController
             'is_active',
             'blocked',
             'is_owner',
+            'branch_access_restricted',
             'deleted_by_user_at',
             'created_at',
             'updated_at',

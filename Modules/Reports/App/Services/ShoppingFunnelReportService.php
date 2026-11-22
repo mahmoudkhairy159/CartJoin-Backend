@@ -215,7 +215,7 @@ final readonly class ShoppingFunnelReportService implements ShoppingFunnelReport
         abort_unless(in_array($guard, ['admin-api', 'tenant-api', 'vendor-api'], true), 404);
         $actor = Auth::guard($guard)->getProvider()->retrieveById($id);
         abort_unless($actor && (bool) $actor->is_active && ! (bool) $actor->blocked && $actor->deleted_by_user_at === null && $actor->hasPermission($permission), 404);
-        abort_if($guard === 'tenant-api' && (int) $actor->tenant_id !== $tenantId, 404);
+        abort_if($guard === 'tenant-api' && ($actor->branch_access_restricted || (int) $actor->tenant_id !== $tenantId), 404);
         abort_if($guard === 'vendor-api' && ((int) $actor->vendor_id !== $vendorId || ! $this->repository->vendorApproved($tenantId, $vendorId)), 404);
     }
 

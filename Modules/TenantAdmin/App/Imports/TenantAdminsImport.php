@@ -22,6 +22,8 @@ class TenantAdminsImport implements ToCollection, WithBatchInserts, WithChunkRea
         private readonly ?int $tenantId = null,
         private readonly bool $override = true,
         private readonly bool $filterRowsByTenantColumn = false,
+        private readonly ?int $tenantActorId = null,
+        private readonly ?int $platformActorId = null,
     ) {}
 
     protected function isDryRun(): bool

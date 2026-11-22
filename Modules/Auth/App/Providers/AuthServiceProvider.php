@@ -54,7 +54,7 @@ class AuthServiceProvider extends ModuleServiceProvider
     {
         parent::register();
 
-        $this->app->bind(SmsMisrOtpSender::class, fn ($app) => config('notification.test_sms_enabled')
+        $this->app->bind(SmsMisrOtpSender::class, fn ($app) => $app->environment(['local', 'testing']) && config('notification.test_sms_enabled')
             ? $app->make(TestOtpSender::class)
             : new SmsMisrOtpSender);
         $this->bindAdminAuth();

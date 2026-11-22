@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Refund\App\Jobs;
 
+use App\Contracts\Tenancy\ServicesExistingTenantObligations;
 use App\Jobs\Concerns\TenantAwareJob;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -17,7 +18,7 @@ use Modules\Refund\App\Repositories\RefundRepository;
 use Modules\Refund\App\Services\RefundReconciliationCheck;
 use Modules\Refund\App\Services\RefundService;
 
-final class ReconcileRefundWork implements ShouldQueue
+final class ReconcileRefundWork implements ShouldQueue, ServicesExistingTenantObligations
 {
     use Dispatchable, Queueable, TenantAwareJob;
 

@@ -17,6 +17,8 @@ use Illuminate\Support\Facades\Storage;
 use Maatwebsite\Excel\Facades\Excel;
 use Modules\TenantAdmin\App\Imports\TenantAdminsImport;
 use Modules\TenantAdmin\App\Models\TenantAdmin;
+use Modules\TenantAdmin\App\Services\TenantStaffPolicy;
+use Throwable;
 
 final class ImportTenantScopedAdminsJob implements ShouldQueue
 {
@@ -34,6 +36,7 @@ final class ImportTenantScopedAdminsJob implements ShouldQueue
         private readonly bool $override = true,
         private readonly bool $filterRowsByTenantColumn = false,
         private readonly ?int $tenantActorId = null,
+        private readonly ?int $platformActorId = null,
     ) {
         $this->onQueue('imports');
     }
@@ -44,37 +47,34 @@ final class ImportTenantScopedAdminsJob implements ShouldQueue
             throw new Exception("Import file not found: {$this->filePath}");
         }
 
-        try {
-            if (($this->tenantActorId ?? null) !== null) {
-                $actor = TenantAdmin::query()->where('tenant_id', $this->tenantId)
-                    ->where('is_active', 1)->where('blocked', 0)->whereNull('deleted_by_user_at')
-                    ->with('role')->find($this->tenantActorId);
-                if ($actor === null || ! $actor->hasPermission('tenant-admins.import')) {
-                    throw new AuthorizationException;
-                }
+        if (! $this->filterRowsByTenantColumn) {
+            $actor = TenantAdmin::query()->where('tenant_id', $this->tenantId)->eligible()->where('branch_access_restricted', 0)
+                ->with('role')->find($this->tenantActorId ?? 0);
+            if ($actor === null || ! $actor->hasPermission('tenant-admins.import')) {
+                throw new AuthorizationException;
             }
-
-            $import = new TenantAdminsImport(
-                $this->chunkSize,
-                $this->tenantId,
-                $this->override,
-                $this->filterRowsByTenantColumn,
-            );
-            Excel::import($import, $this->filePath, 'local');
-            // SEC-002: getStats() is already redacted at the point row errors
-            // are captured (ProcessesTenantAdminImportRows::logRowError()/
-            // validateRow()), so no plaintext password reaches this log call.
-            Log::info('Tenant-admin import completed.', [
-                'job_id' => $this->jobId,
-                'tenant_id' => $this->tenantId,
-                'stats' => $import->getStats(),
-            ]);
-        } finally {
-            Storage::disk('local')->delete($this->filePath);
+        } else {
+            app(TenantStaffPolicy::class)->platformActor($this->platformActorId ?? 0, 'tenant-admins.import');
         }
+
+        $import = new TenantAdminsImport(
+            $this->chunkSize,
+            $this->tenantId,
+            $this->override,
+            $this->filterRowsByTenantColumn,
+            $this->tenantActorId ?? null,
+            $this->platformActorId ?? null,
+        );
+        Excel::import($import, $this->filePath, 'local');
+        Log::info('Tenant-admin import completed.', [
+            'job_id' => $this->jobId,
+            'tenant_id' => $this->tenantId,
+            'stats' => $import->getStats(),
+        ]);
+        Storage::disk('local')->delete($this->filePath);
     }
 
-    public function failed(Exception $exception): void
+    public function failed(Throwable $exception): void
     {
         Log::error('Tenant-admin import failed permanently.', [
             'job_id' => $this->jobId,

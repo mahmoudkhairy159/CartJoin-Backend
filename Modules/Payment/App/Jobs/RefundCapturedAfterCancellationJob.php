@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Payment\App\Jobs;
 
+use App\Contracts\Tenancy\ServicesExistingTenantObligations;
 use App\Jobs\Concerns\TenantAwareJob;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -28,7 +29,7 @@ use Modules\Refund\App\Contracts\RefundServiceInterface;
  *
  * Dispatched DB::afterCommit from PaymentService::transitionToPaid.
  */
-class RefundCapturedAfterCancellationJob implements ShouldQueue
+class RefundCapturedAfterCancellationJob implements ShouldQueue, ServicesExistingTenantObligations
 {
     use Dispatchable, InteractsWithQueue, Queueable, SerializesModels, TenantAwareJob;
 

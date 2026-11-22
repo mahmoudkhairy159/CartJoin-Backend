@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Storefront\App\Repositories;
 
+use Illuminate\Support\Facades\DB;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
 use Modules\Storefront\App\Models\StorefrontSettings;
 
@@ -30,6 +31,16 @@ class StorefrontSettingsRepository extends CustomBaseRepository
     public function findByTenantId(int $tenantId): ?StorefrontSettings
     {
         return $this->model->newQuery()->where('tenant_id', $tenantId)->first();
+    }
+
+    public function legacyGuestCheckoutDefault(int $tenantId): int
+    {
+        return (int) (DB::table('tenant_settings')->where('tenant_id', $tenantId)->value('allow_guest_checkout') ?? 1);
+    }
+
+    public function lockTenant(int $tenantId): void
+    {
+        DB::table('tenants')->where('id', $tenantId)->lockForUpdate()->firstOrFail();
     }
 
     /**

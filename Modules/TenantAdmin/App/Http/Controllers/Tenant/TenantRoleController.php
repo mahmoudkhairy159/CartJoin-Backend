@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Modules\TenantAdmin\App\Http\Controllers\Tenant;
 
+use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Validation\ValidationException;
 use App\Contracts\Tenancy\TenantContextInterface;
 use App\Http\Controllers\Controller;
 use App\Support\AdminDropdown;
@@ -148,6 +150,8 @@ class TenantRoleController extends Controller
             return $this->messageResponse(__('tenantadmin::app.tenant.tenant-roles.created-successfully'), true, 201);
         } catch (TenantRolePrivilegeDeniedException $e) {
             return $this->errorResponse([], $e->getMessage(), 403);
+        } catch (ValidationException|AuthorizationException $e) {
+            throw $e;
         } catch (Exception $e) {
             return $this->errorResponse(
                 [$e->getMessage()],
@@ -170,6 +174,10 @@ class TenantRoleController extends Controller
             return $this->messageResponse(__('tenantadmin::app.tenant.tenant-roles.updated-successfully'), true, 200);
         } catch (TenantRolePrivilegeDeniedException $e) {
             return $this->errorResponse([], $e->getMessage(), 403);
+        } catch (TenantRoleInUseException $e) {
+            return $this->errorResponse([], $e->getMessage(), 409);
+        } catch (ValidationException|AuthorizationException $e) {
+            throw $e;
         } catch (Exception $e) {
             return $this->errorResponse(
                 [],
@@ -186,11 +194,15 @@ class TenantRoleController extends Controller
     public function destroy(int $id): JsonResponse
     {
         try {
-            $this->tenantRoleService->deleteOne($id, $this->tenantId());
+            $this->tenantRoleService->deleteOne($id, $this->tenantId(), $this->actor());
 
             return $this->messageResponse(__('tenantadmin::app.tenant.tenant-roles.deleted-successfully'), true, 200);
         } catch (TenantRoleInUseException $e) {
             return $this->messageResponse($e->getMessage(), false, 400);
+        } catch (TenantRolePrivilegeDeniedException $e) {
+            return $this->errorResponse([], $e->getMessage(), 403);
+        } catch (AuthorizationException $e) {
+            throw $e;
         } catch (Exception $e) {
             return $this->errorResponse(
                 [],

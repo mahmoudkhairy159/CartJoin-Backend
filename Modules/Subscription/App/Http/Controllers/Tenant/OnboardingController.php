@@ -17,11 +17,20 @@ final class OnboardingController extends BillingController
     {
         Auth::setDefaultDriver('tenant-api');
         $this->middleware('auth:tenant-api');
-        $this->middleware('tenantPermission:subscriptions.show');
+        $this->middleware('tenantPermission:subscriptions.show')->only('show');
+        $this->middleware('tenantPermission:subscriptions.manage')->only('launch');
     }
 
     public function show(): JsonResponse
     {
         return $this->execute(fn () => $this->service->readiness(app(TenantContextInterface::class)->id() ?? throw new ModelNotFoundException));
+    }
+
+    public function launch(): JsonResponse
+    {
+        return $this->execute(fn () => $this->service->launch(
+            app(TenantContextInterface::class)->id() ?? throw new ModelNotFoundException,
+            Auth::guard('tenant-api')->user(),
+        ));
     }
 }

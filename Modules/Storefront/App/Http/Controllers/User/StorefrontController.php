@@ -125,6 +125,7 @@ class StorefrontController extends Controller
         // Public-safe subset only — never maintenance_mode internals or tenant_id.
         return $this->successResponse([
             'guest_checkout_enabled' => (bool) $settings->guest_checkout_enabled,
+            'default_locale' => app(\Modules\Settings\App\Contracts\TenantSettingServiceInterface::class)->findByTenantId($tenantId)?->default_locale,
             'announcement_bar' => AnnouncementBarResource::make($settings)->resolve($request),
             'branding' => [
                 'logo_url' => $settings->logo_url,

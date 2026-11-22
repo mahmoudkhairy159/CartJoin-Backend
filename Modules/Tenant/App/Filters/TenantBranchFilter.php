@@ -21,6 +21,11 @@ class TenantBranchFilter extends ModelFilter
         return $this->where('tenant_id', $value);
     }
 
+    public function status(int $value)
+    {
+        return $this->where('tenant_branches.status', $value);
+    }
+
     public function search($value)
     {
         return $this->where(function ($q) use ($value) {

@@ -7,6 +7,7 @@ namespace Modules\Tenant\App\resources\Admin\Tenant;
 use Illuminate\Http\Resources\Json\JsonResource;
 use Illuminate\Support\Str;
 use Modules\Core\App\resources\Admin\WorkingHour\WorkingHourResource;
+use Modules\Tenant\App\Support\TenantSupportAvailability;
 use Modules\TenantAdmin\App\resources\Admin\TenantAdmin\BaseTenantAdminResource;
 
 class TenantResource extends JsonResource
@@ -21,6 +22,10 @@ class TenantResource extends JsonResource
             'code' => $this->code,
             'type' => $this->type,
             'is_active' => $this->is_active,
+            'lifecycle_state' => $this->resource->lifecycleState(),
+            'lifecycle_version' => (int) ($this->lifecycle_version ?? 1),
+            'launch_required' => (bool) $this->launch_required,
+            'launched_at' => $this->launched_at?->toIso8601String(),
             'email' => $this->email,
             'phone' => $this->phone,
             'image_url' => $this->image_url,
@@ -29,6 +34,8 @@ class TenantResource extends JsonResource
             'created_at' => $this->created_at,
             'updated_at' => $this->updated_at,
             'users_count' => $this->users_count,
+            'support_sessions_enabled' => TenantSupportAvailability::enabled()
+                && (bool) $request->user('admin-api')?->hasPermission('tenants.support-access'),
 
             // Translations
             'translations' => $this->translations,

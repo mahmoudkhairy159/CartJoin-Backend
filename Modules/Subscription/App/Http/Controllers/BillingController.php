@@ -62,6 +62,8 @@ abstract class BillingController extends Controller
             return $this->errorResponse([], __('basemodule::app.not-found'), 404);
         } catch (UniqueConstraintViolationException) {
             return $this->errorResponse([], __('subscription::app.conflict'), 409);
+        } catch (\Symfony\Component\HttpKernel\Exception\HttpExceptionInterface $e) {
+            return $this->errorResponse([], $e->getMessage() ?: __('basemodule::app.something-went-wrong'), $e->getStatusCode());
         } catch (\Throwable $e) {
             report($e);
 

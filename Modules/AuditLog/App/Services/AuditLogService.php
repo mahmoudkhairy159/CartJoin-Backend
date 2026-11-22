@@ -38,6 +38,11 @@ final class AuditLogService implements AuditLogServiceInterface
         return $this->repository->getAllForAdmin($filters);
     }
 
+    public function recordTransactional(?int $tenantId, string $event, Model $subject, array $properties = [], ?Model $actor = null): void
+    {
+        $this->repository->recordTransactional($tenantId, $event, $subject, $properties, $actor);
+    }
+
     public function findForAdmin(int|string $id): ?Model
     {
         return $this->repository->findForAdmin($id);

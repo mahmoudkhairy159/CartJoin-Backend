@@ -13,4 +13,12 @@ class TenantRoleRepository extends CustomBaseRepository
     {
         return TenantRole::class;
     }
+
+    public function usesName(int $tenantId, string $locale, string $name, ?int $exceptId = null): bool
+    {
+        return TenantRole::query()->where('tenant_id', $tenantId)
+            ->when($exceptId !== null, fn ($query) => $query->where('id', '!=', $exceptId))
+            ->whereHas('translations', fn ($query) => $query->where('locale', $locale)->where('name', $name))
+            ->exists();
+    }
 }

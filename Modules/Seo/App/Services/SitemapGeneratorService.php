@@ -15,6 +15,7 @@ use Modules\Seo\App\Contracts\SitemapGeneratorServiceInterface;
 use Modules\Seo\App\Enums\SeoEntityType;
 use Modules\Seo\App\Repositories\SeoMetaOverrideRepository;
 use Modules\Tenant\App\Models\Tenant;
+use Modules\Tenant\App\Contracts\TenantDomainServiceInterface;
 use Modules\Tenant\App\Models\TenantSetting;
 use Modules\Vendor\App\Enums\TenantVendorStatus;
 
@@ -282,14 +283,13 @@ class SitemapGeneratorService implements SitemapGeneratorServiceInterface
         return 'sitemaps/'.$tenantCode;
     }
 
-    /**
-     * Best-effort base URL for a tenant's storefront. There is no
-     * `tenants.domain` column today; the tenant code is used as a subdomain
-     * against a configurable base (`seo.storefront_base_url`, defaulting to
-     * `app.url`). The storefront layer (073) owns the real routing.
-     */
     protected function tenantBaseUrl(Tenant $tenant): string
     {
+        $canonical = app(TenantDomainServiceInterface::class)->canonicalUrl((int) $tenant->id);
+        if ($canonical !== null) {
+            return $canonical;
+        }
+
         $base = (string) config('seo.storefront_base_url', config('app.url'));
 
         // If the base already looks like a tenant-specific host, use as-is.

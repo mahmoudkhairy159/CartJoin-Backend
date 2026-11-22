@@ -92,10 +92,12 @@ class PaymentRepository extends CustomBaseRepository
 
     public function list(int $tenantId, array $filters = [], int $perPage = 15): LengthAwarePaginator
     {
-        $query = Payment::where('tenant_id', $tenantId)->filter($filters);
+        $query = Payment::where('tenant_id', $tenantId)
+            ->with(['currency:id,code,symbol', 'currency.translations'])
+            ->filter($filters);
 
         if ($this->selectOrderAmount($query, $filters)) {
-            $query->with(['invoice:id,invoice_number,grand_total', 'currency:id,code,symbol', 'currency.translations']);
+            $query->with('invoice:id,invoice_number,grand_total');
         }
 
         return $query->latest()->orderByDesc('payments.id')->paginate(ApiPagination::limit($perPage));

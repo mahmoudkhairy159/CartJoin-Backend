@@ -133,6 +133,7 @@ class PaymobGateway implements PaymentGatewayInterface
         $cents = (int) bcmul((string) $payload['amount'], '100', 0);
         $cards = $this->savedCardsForPreviousOrder($config, $payload['previous_provider_order'] ?? null);
         $response = Http::asJson()->withToken($config['secret_key'], 'Token')
+            ->timeout(15)
             ->post(self::HOSTED_ORIGIN.'/v1/intention/', [
                 'amount' => $cents,
                 'currency' => $payload['currency'],
@@ -141,7 +142,7 @@ class PaymobGateway implements PaymentGatewayInterface
                 'items' => [['name' => $payload['order_reference'], 'amount' => $cents, 'quantity' => 1]],
                 'billing_data' => $payload['billing_data'],
                 'special_reference' => $payload['order_reference'],
-                'notification_url' => rtrim((string) config('app.url'), '/').route('webhooks.payments.store', ['provider' => 'paymob'], false),
+                'notification_url' => $payload['notification_url'] ?? rtrim((string) config('app.url'), '/').route('webhooks.payments.store', ['provider' => 'paymob'], false),
                 // BE-3 item 3: the buyer returns to the tenant storefront's
                 // payment-return page after the hosted checkout. Unknown
                 // fields are ignored by the intention API; the URL is also

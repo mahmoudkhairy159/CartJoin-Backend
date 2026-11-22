@@ -57,6 +57,6 @@ class HandleSeoRedirectsMiddleware
         $to = $redirect->to_path;
         $to = str_starts_with($to, 'http') ? $to : '/'.ltrim($to, '/');
 
-        return new RedirectResponse($to, $redirect->type->value);
+        return $this->tenantResolver->cacheByHost($request, new RedirectResponse($to, $redirect->type->value));
     }
 }

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Payment\App\Jobs;
 
+use App\Contracts\Tenancy\ServicesExistingTenantObligations;
 use App\Jobs\Concerns\TenantAwareJob;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -36,7 +37,7 @@ use Modules\Payment\App\Reconciliation\CaseLedger;
  * Quarantined orphans (tenant_id = null) are skipped — they never matched a
  * payment, so there is nothing to transition.
  */
-class RetryFailedPaymentWebhooksJob implements ShouldQueue
+class RetryFailedPaymentWebhooksJob implements ShouldQueue, ServicesExistingTenantObligations
 {
     use Dispatchable, InteractsWithQueue, Queueable, SerializesModels, TenantAwareJob;
 

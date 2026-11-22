@@ -16,10 +16,12 @@ Route::prefix('api/tenant/v1/subscription')->middleware('api')->name('tenant-api
     Route::get('invoices', 'invoices')->name('invoices');
     Route::get('invoices/{id}', 'invoice')->name('invoice');
     Route::post('invoices/{id}/test-payment', 'testPayment')->name('test-payment');
+    Route::post('invoices/{id}/payment-session', 'paymentSession')->whereNumber('id')->middleware('throttle:10,1')->name('payment-session');
     Route::put('cancellation', 'cancel')->name('cancel');
 });
 
 Route::get('api/tenant/v1/onboarding', [OnboardingController::class, 'show'])->middleware('api')->name('tenant-api.onboarding.show');
+Route::post('api/tenant/v1/onboarding/launch', [OnboardingController::class, 'launch'])->middleware('api')->name('tenant-api.onboarding.launch');
 
 Route::prefix('api/tenant/v1/subscription/notifications')->middleware('api')->name('tenant-api.subscription.notifications.')
     ->controller(BillingNoticeSettingsController::class)->group(function (): void {

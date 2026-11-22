@@ -24,12 +24,11 @@ class UpdateTenantRequest extends BaseFormRequest
 
         $rules = array_merge($rules, [
             'type' => ['required', 'integer', Rule::in(TenantTypeEnum::getValues())],
-            'is_active' => ['required', 'in:0,1'],
-            'email' => ['nullable', 'email', 'max:255', Rule::unique('tenants', 'email')->ignore($this->route('id'))],
+            'is_active' => ['sometimes', 'in:0,1'],
+            'email' => ['nullable', 'email', 'max:255'],
             'phone' => [
                 'required',
                 'regex:/^\+\d{10,15}$/',
-                Rule::unique('tenants', 'phone')->ignore($this->route('id')),
             ],
             'image' => ['sometimes', 'image', 'mimes:jpeg,png,jpg,svg', 'max:15000'],
         ]);

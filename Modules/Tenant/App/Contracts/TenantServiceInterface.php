@@ -4,16 +4,17 @@ declare(strict_types=1);
 
 namespace Modules\Tenant\App\Contracts;
 
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\UploadedFile;
 use Modules\BaseModule\App\Contracts\BaseServiceInterface;
 
 interface TenantServiceInterface extends BaseServiceInterface
 {
+    public function provisionFromAdmin(array $data, int $adminId, ?string $idempotencyKey): Model;
+
     public function updateWorkingHours(int $id, array $data);
 
     public function updateOwners(int $id, array $data);
-
-    public function toggleIsActive(int $id): bool;
 
     /**
      * Queue the tenants XLSX export on the `exports` queue (PERF-001) and
