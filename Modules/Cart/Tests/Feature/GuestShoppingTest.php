@@ -182,9 +182,21 @@ class GuestShoppingTest extends TestCase
         $origin = Tenant::factory()->create();
         $buyer = User::factory()->create(['tenant_id' => $origin->id, 'phone' => '201012345678', 'password' => 'OriginalCustomer@123']);
         $password = $buyer->password;
+        $invoice = Invoice::query()->where('invoice_number', 'GUEST-TEST')->sole();
+        $invoiceSnapshot = $invoice->getRawOriginal();
+        $orderId = DB::table('orders')->where('invoice_id', $invoice->id)->value('id');
+        $shipping = DB::table('order_addresses')->where('order_id', $orderId)->first();
+        $line = ['invoice_id' => $invoice->id, 'sku' => 'GUEST-ITEM', 'quantity' => 1,
+            'unit_price' => '10.00', 'line_subtotal' => '10.00', 'line_total' => '10.00'];
+        DB::table('invoice_items')->insert($line);
         $issued = $this->issueClaimProof($session);
+
         $this->postJson('/api/user/v1/guest/claim', ['code' => $issued->code], $headers)->assertOk();
-        $this->assertDatabaseHas('invoices', ['invoice_number' => 'GUEST-TEST', 'tenant_id' => $store->id, 'user_id' => $buyer->id]);
+
+        $this->assertSame(array_replace($invoiceSnapshot, ['user_id' => $buyer->id]), $invoice->refresh()->getRawOriginal());
+        $this->assertDatabaseHas('orders', ['id' => $orderId, 'tenant_id' => $store->id, 'user_id' => $buyer->id]);
+        $this->assertDatabaseHas('invoice_items', $line);
+        $this->assertEquals($shipping, DB::table('order_addresses')->where('order_id', $orderId)->first());
         $this->assertDatabaseHas('tenant_customers', ['tenant_id' => $store->id, 'user_id' => $buyer->id]);
         $this->assertSame($origin->id, $buyer->fresh()->tenant_id);
         $this->assertSame($password, $buyer->fresh()->password);
@@ -289,7 +301,8 @@ class GuestShoppingTest extends TestCase
         $method = ShippingMethod::create(['tenant_id' => $tenant->id, 'shipping_zone_id' => $zone->id,
             'type' => ShippingMethodType::FREE, 'is_active' => 1, 'en' => ['name' => 'Guest checkout method']]);
         $payload = ['payment_method' => 'cod', 'shipping_method_id' => $method->id, 'shipping_address' => ['first_name' => 'Demo', 'last_name' => 'Guest', 'phone' => '01012345678', 'address_line_1' => '10 Demo Street', 'city' => 'Cairo', 'country' => 'EG']];
-        $this->postJson('/api/user/v1/guest/checkout', $payload, $headers)->assertUnprocessable()->assertJsonValidationErrors('guest_checkout');
+        $this->postJson('/api/user/v1/guest/checkout', $payload, $headers + ['Idempotency-Key' => 'guest-checkout-disabled'])
+            ->assertUnprocessable()->assertJsonValidationErrors('guest_checkout');
         $this->getJson('/api/user/v1/guest/invoices/1', $headers)->assertOk();
     }
 

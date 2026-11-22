@@ -37,8 +37,8 @@ Route::prefix('v1/guest')->name('guest-api.')->group(function (): void {
             ->whereNumber('invoice')->middleware('throttle:30,1')->name('payment.invoice-status');
         Route::post('invoices/{invoice}/resume-payment', [PaymentController::class, 'resumeInvoice'])
             ->whereNumber('invoice')->middleware('throttle:15,1')->name('payment.resume-invoice');
-        Route::post('claim/request', [GuestClaimController::class, 'requestCode'])->middleware('throttle:5,1')->name('claim.request');
-        Route::post('claim', [GuestClaimController::class, 'claim'])->middleware('throttle:5,1')->name('claim');
+        Route::post('claim/request', [GuestClaimController::class, 'requestCode'])->middleware('throttle:5,1,guest-claim')->name('claim.request');
+        Route::post('claim', [GuestClaimController::class, 'claim'])->middleware('throttle:5,1,guest-claim')->name('claim');
     });
 });
 

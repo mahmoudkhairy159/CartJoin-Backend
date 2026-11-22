@@ -83,10 +83,16 @@ class GuestShoppingRepository extends CustomBaseRepository
 
     public function transferPurchase(Invoice $invoice, int $tenantId, int $guestId, int $buyerId): void
     {
-        DB::table('orders')->where('tenant_id', $tenantId)->where('user_id', $guestId)
-            ->where('invoice_id', $invoice->id)->whereIn('id', $invoice->orders->modelKeys())
+        $orderIds = $invoice->orders->modelKeys();
+        $updatedOrders = DB::table('orders')->where('tenant_id', $tenantId)->where('user_id', $guestId)
+            ->where('invoice_id', $invoice->id)->whereIn('id', $orderIds)
             ->update(['user_id' => $buyerId]);
-        $invoice->update(['user_id' => $buyerId]);
+        abort_unless($updatedOrders === count($orderIds), 409);
+
+        // The claim transfers account access while the finalised billing snapshots stay intact.
+        $updatedInvoice = DB::table('invoices')->where('tenant_id', $tenantId)->where('user_id', $guestId)
+            ->where('id', $invoice->id)->update(['user_id' => $buyerId]);
+        abort_unless($updatedInvoice === 1, 409);
     }
 
     public function hasOtherPurchases(int $tenantId, int $guestId, int $invoiceId): bool
