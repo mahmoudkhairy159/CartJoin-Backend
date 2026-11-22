@@ -4,15 +4,21 @@ declare(strict_types=1);
 
 namespace Modules\Review\App\Services;
 
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
+use Modules\Admin\App\Models\Admin;
+use Modules\AuditLog\App\Contracts\AuditLogServiceInterface;
+use Modules\Tenant\App\Models\Tenant;
 use Modules\Review\App\Contracts\ReviewModerationServiceInterface;
 use Modules\Review\App\Enums\ProductQuestionStatus;
+use Modules\Review\App\Enums\ReviewMediaStatus;
+use Modules\Review\App\Enums\ReviewModerationAction;
 use Modules\Review\App\Enums\ReviewStatus;
 use Modules\Review\App\Events\ReviewModerated;
+use Modules\Review\App\Exceptions\ReviewConflictException;
 use Modules\Review\App\Models\ProductQuestion;
 use Modules\Review\App\Models\Review;
 use Modules\Review\App\Repositories\ProductQuestionRepository;
-use Modules\Review\App\Repositories\ProductRatingSummaryRepository;
 use Modules\Review\App\Repositories\ReviewRepository;
 
 /**
@@ -25,26 +31,59 @@ class ReviewModerationService implements ReviewModerationServiceInterface
 {
     public function __construct(
         protected readonly ReviewRepository $reviewRepository,
-        protected readonly ProductRatingSummaryRepository $summaryRepository,
         protected readonly ProductQuestionRepository $questionRepository,
     ) {}
 
-    public function approve(Review $review): Review
+    public function approve(Review $review, ?int $expectedRevision = null, ?Model $actor = null, ?string $reason = null): Review
     {
-        return $this->transition($review, ReviewStatus::APPROVED, approved: true);
+        return $this->transition($review, ReviewModerationAction::Approve, $expectedRevision, $actor, $reason);
     }
 
-    public function reject(Review $review, string $reason): Review
+    public function reject(Review $review, string $reason, ?int $expectedRevision = null, ?Model $actor = null): Review
     {
         // Rejection never carries over to the public summary; if the review
         // was previously approved, the to/from-approved recomputation
         // decrements it correctly.
-        return $this->transition($review, ReviewStatus::REJECTED, approved: false, reason: $reason);
+        return $this->transition($review, ReviewModerationAction::Reject, $expectedRevision, $actor, $reason);
     }
 
-    public function hide(Review $review): Review
+    public function hide(Review $review, string $reason, int $expectedRevision, Admin $actor): Review
     {
-        return $this->transition($review, ReviewStatus::HIDDEN, approved: false);
+        return $this->transition($review, ReviewModerationAction::PlatformHide, $expectedRevision, $actor, $reason);
+    }
+
+    public function restore(Review $review, string $reason, int $expectedRevision, Admin $actor): Review
+    {
+        return $this->transition($review, ReviewModerationAction::PlatformRestore, $expectedRevision, $actor, $reason);
+    }
+
+    public function autoApprove(int $tenantId): bool
+    {
+        return $this->reviewRepository->autoApprove($tenantId);
+    }
+
+    public function updateAutoApprove(int $tenantId, bool $autoApprove): void
+    {
+        $this->reviewRepository->updateAutoApprove($tenantId, $autoApprove);
+    }
+
+    public function inboxInvitationsEnabled(int $tenantId): bool
+    {
+        return $this->reviewRepository->inboxInvitationsEnabled($tenantId);
+    }
+
+    public function updateSettings(int $tenantId, bool $autoApprove, ?bool $inboxInvitations, Model $actor): void
+    {
+        DB::transaction(function () use ($tenantId, $autoApprove, $inboxInvitations, $actor): void {
+            Tenant::withoutActiveScope()->whereKey($tenantId)->lockForUpdate()->firstOrFail();
+            $this->updateAutoApprove($tenantId, $autoApprove);
+            if ($inboxInvitations !== null && $inboxInvitations !== $this->inboxInvitationsEnabled($tenantId)) {
+                $settings = $this->reviewRepository->updateInboxInvitations($tenantId, $inboxInvitations);
+                app(AuditLogServiceInterface::class)->recordTransactional(
+                    $tenantId, 'review.inbox_invitation_setting_changed', $settings, ['enabled' => $inboxInvitations], $actor,
+                );
+            }
+        }, 3);
     }
 
     public function publishQuestion(ProductQuestion $question): ProductQuestion
@@ -63,38 +102,47 @@ class ReviewModerationService implements ReviewModerationServiceInterface
         );
     }
 
-    /**
-     * The single place a moderation `status` write happens. Updates the row,
-     * recomputes the summary if the transition crosses the approved
-     * boundary, and dispatches the moderation-outcome event after commit.
-     */
-    private function transition(Review $review, ReviewStatus $to, bool $approved, ?string $reason = null): Review
-    {
-        $from = $review->status;
-        $crossesApprovedBoundary = $from === ReviewStatus::APPROVED || $to === ReviewStatus::APPROVED;
-
-        return DB::transaction(function () use ($review, $to, $approved, $reason, $from, $crossesApprovedBoundary): Review {
-            $payload = ['status' => $to];
-
-            if ($reason !== null && $to === ReviewStatus::REJECTED) {
-                // The schema has no rejection_reason column, so we keep the
-                // reason in the dispatch payload + notification only; the
-                // status itself records the rejection.
+    private function transition(
+        Review $review,
+        ReviewModerationAction $action,
+        ?int $expectedRevision,
+        ?Model $actor,
+        ?string $reason,
+    ): Review {
+        return DB::transaction(function () use ($review, $action, $expectedRevision, $actor, $reason): Review {
+            $locked = $this->reviewRepository->lockReview($review);
+            if ($locked->revision !== ($expectedRevision ?? $review->revision)) {
+                throw new ReviewConflictException('stale_revision');
+            }
+            $from = $locked->status;
+            $to = match ($action) {
+                ReviewModerationAction::Approve => $from === ReviewStatus::PENDING ? ReviewStatus::APPROVED : null,
+                ReviewModerationAction::Reject => in_array($from, [ReviewStatus::PENDING, ReviewStatus::APPROVED], true)
+                    ? ReviewStatus::REJECTED : null,
+                ReviewModerationAction::PlatformHide => $from !== ReviewStatus::HIDDEN ? ReviewStatus::HIDDEN : null,
+                ReviewModerationAction::PlatformRestore => $from === ReviewStatus::HIDDEN ? ReviewStatus::PENDING : null,
+                default => null,
+            };
+            if ($to === null) {
+                throw new ReviewConflictException('invalid_transition');
+            }
+            if ($to === ReviewStatus::APPROVED) {
+                if ($locked->images()->where('media_status', ReviewMediaStatus::Processing->value)->exists()) {
+                    throw new ReviewConflictException('media_processing');
+                }
+                $locked->images()->where('media_status', ReviewMediaStatus::Ready->value)
+                    ->update(['media_status' => ReviewMediaStatus::Approved->value]);
             }
 
-            $updated = $this->reviewRepository->update($payload, (int) $review->id);
-
-            // Recompute the summary only on the approved boundary — the one
-            // transition that changes the distribution. Done inline (not in
-            // an observer) so moderation and the observer share the same
-            // transaction and a failure rolls both back.
-            if ($crossesApprovedBoundary) {
-                $this->summaryRepository->recompute((int) $review->tenant_id, (int) $review->product_id);
+            $locked->update(['status' => $to, 'revision' => $locked->revision + 1]);
+            $this->reviewRepository->recordModeration($locked, $action, $from, $to, $actor, $reason);
+            if ($to !== ReviewStatus::PENDING) {
+                DB::afterCommit(fn () => ReviewModerated::dispatch(
+                    $locked, $from, $to, $to === ReviewStatus::APPROVED, $to === ReviewStatus::REJECTED ? $reason : null,
+                ));
             }
 
-            DB::afterCommit(fn () => ReviewModerated::dispatch($updated, $from, $to, $approved, $reason));
-
-            return $updated;
-        });
+            return $locked;
+        }, 3);
     }
 }

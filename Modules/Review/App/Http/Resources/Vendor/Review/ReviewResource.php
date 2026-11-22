@@ -4,29 +4,32 @@ declare(strict_types=1);
 
 namespace Modules\Review\App\Http\Resources\Vendor\Review;
 
-use Modules\Review\App\Http\Resources\User\Review\ReviewResource as StorefrontReviewResource;
+use Illuminate\Http\Resources\Json\JsonResource;
+use Modules\Review\App\Enums\ReviewStatus;
+use Modules\Review\App\Http\Resources\User\Review\PublicReviewImageResource;
+use Modules\Review\App\Http\Resources\User\Review\ReviewResponseResource;
 use Modules\Review\App\Models\ReviewResponse;
 
-/**
- * Vendor-portal review view.
- *
- * **Why a separate class.** The vendor controllers used to reuse the
- * storefront `Resources\User\Review\ReviewResource` directly, so any field the
- * vendor portal needed would also have changed the public storefront payload.
- * Every other module on this guard (Commission, OrderReturn, Refund, Shipping)
- * already keeps a `Resources/Vendor/**` namespace; this brings Review in line
- * with that convention and leaves the storefront resource untouched.
- *
- * **Strict superset.** It extends the storefront resource rather than
- * re-declaring the shape, so every existing key keeps its exact value and
- * position and only new keys are added — the vendor endpoints' envelope is
- * additive, never rewritten.
- */
-class ReviewResource extends StorefrontReviewResource
+class ReviewResource extends JsonResource
 {
     public function toArray($request): array
     {
-        return parent::toArray($request) + [
+        return [
+            'id' => $this->id,
+            'product_id' => $this->product_id,
+            'rating' => $this->rating,
+            'title' => $this->title,
+            'body' => $this->body,
+            'status' => $this->status?->value,
+            'status_label' => $this->status?->label(),
+            'is_verified_purchase' => (bool) $this->is_verified_purchase,
+            'helpful_count' => (int) $this->helpful_count,
+            'images' => $this->whenLoaded('images', fn () => PublicReviewImageResource::collection(
+                $this->status === ReviewStatus::APPROVED ? $this->images : collect(),
+            )),
+            'responses' => ReviewResponseResource::collection($this->whenLoaded('responses')),
+            'created_at' => $this->created_at,
+            'updated_at' => $this->updated_at,
             // Names the row instead of a bare product_id. Astrotomic-
             // translatable — resolved through the accessor, never a column
             // projection.

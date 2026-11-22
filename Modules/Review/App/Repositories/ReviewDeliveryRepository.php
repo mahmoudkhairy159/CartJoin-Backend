@@ -13,6 +13,7 @@ use Modules\Order\App\Models\OrderFulfillmentReceipt;
 use Modules\Review\App\Contracts\ReviewDeliveryRepositoryInterface;
 use Modules\Review\App\Models\Review;
 use Modules\Review\App\Models\ReviewDeliveryRequest;
+use Modules\Review\App\Support\ReviewReminderMode;
 use Modules\Tenant\App\Models\Tenant;
 use Modules\User\App\Models\User;
 
@@ -61,6 +62,10 @@ final class ReviewDeliveryRepository extends CustomBaseRepository implements Rev
     public function unreviewed(Order $order): Collection
     {
         return $order->items()->where('order_items.tenant_id', $order->tenant_id)->whereNotNull('product_id')
+            ->whereExists(fn ($query) => \Modules\Review\App\Support\ReviewPurchaseEligibility::apply(
+                $query->selectRaw('1')->from('orders')->whereColumn('orders.id', 'order_items.order_id')
+                    ->whereColumn('orders.tenant_id', 'order_items.tenant_id'),
+            ))
             ->whereNotIn('order_items.product_id', Review::where('tenant_id', $order->tenant_id)
                 ->where('user_id', $order->user_id)->select('product_id'))
             ->get()->unique('product_id')->values();
@@ -69,7 +74,7 @@ final class ReviewDeliveryRepository extends CustomBaseRepository implements Rev
     public function due(int $tenantId, int $after): Collection
     {
         return ReviewDeliveryRequest::where('tenant_id', $tenantId)->where('id', '>', $after)
-            ->where('source_version', 2)->whereNull('sent_at')->whereNull('skipped_at')
+            ->where('source_version', ReviewReminderMode::active() ?? 0)->whereNull('sent_at')->whereNull('skipped_at')
             ->where('due_at', '<=', now())->whereHas('channels', fn ($query) => $query->where('tenant_id', $tenantId)
             ->whereIn('status', [1, 5])->where(fn ($due) => $due->where('available_at', '<=', now())
             ->orWhere('review_delivery_requests.deadline_at', '<=', now())))

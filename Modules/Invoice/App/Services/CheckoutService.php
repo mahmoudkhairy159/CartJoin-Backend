@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Invoice\App\Services;
 
+use App\Support\PhoneNormalizer;
 use Illuminate\Contracts\Container\BindingResolutionException;
 use Illuminate\Contracts\Container\Container;
 use Illuminate\Support\Facades\DB;
@@ -13,9 +14,12 @@ use Modules\BaseModule\App\Services\BaseService;
 use Modules\Cart\App\Contracts\CartMeasurementReadInterface;
 use Modules\Cart\App\Contracts\CartQuoteInterface;
 use Modules\Cart\App\Contracts\CartServiceInterface;
+use Modules\Cart\App\Contracts\GuestShoppingServiceInterface;
 use Modules\Cart\App\Contracts\ShippingEstimatorInterface;
 use Modules\Cart\App\DTOs\CartQuote;
 use Modules\Cart\App\Models\Cart;
+use Modules\Cart\App\Models\GuestShoppingSession;
+use Modules\Cart\App\Support\GuestPurchaseProof;
 use Modules\Coupon\App\Contracts\CouponRedemptionServiceInterface;
 use Modules\Coupon\App\Enums\CouponRejectionReason;
 use Modules\FlashSale\App\Contracts\FlashSaleAllocationInterface;
@@ -122,13 +126,13 @@ class CheckoutService extends BaseService implements CheckoutServiceInterface
      * tender to its one order through the producers' original single-order
      * entry points, unchanged.
      */
-    public function checkout(int $userId, int $tenantId, string $idempotencyKey, array $checkoutData): CheckoutResult
+    public function checkout(int $userId, int $tenantId, string $idempotencyKey, array $checkoutData, ?GuestShoppingSession $guest = null): CheckoutResult
     {
         if (str_starts_with(strtolower(trim($idempotencyKey)), 'order-draft:')) {
             throw new CheckoutValidationException(['idempotency_key' => __('invoice::app.checkout.idempotency-key-required')]);
         }
 
-        return $this->place($userId, $tenantId, $idempotencyKey, $checkoutData);
+        return $this->place($userId, $tenantId, $idempotencyKey, $checkoutData, guest: $guest);
     }
 
     public function checkoutDraft(OrderDraft $draft, array $checkoutData): CheckoutResult
@@ -155,16 +159,20 @@ class CheckoutService extends BaseService implements CheckoutServiceInterface
         ];
     }
 
-    private function place(int $userId, int $tenantId, string $idempotencyKey, array $checkoutData, ?OrderDraft $draft = null): CheckoutResult
+    private function place(int $userId, int $tenantId, string $idempotencyKey, array $checkoutData, ?OrderDraft $draft = null, ?GuestShoppingSession $guest = null): CheckoutResult
     {
         $created = false;
         [$measurement, $submission] = $draft ? [null, null] : $this->measurementSubmission($userId, $tenantId, $idempotencyKey);
 
-        $invoice = DB::transaction(function () use ($userId, $tenantId, $idempotencyKey, $checkoutData, $draft, $measurement, $submission, &$created): Invoice {
+        $invoice = DB::transaction(function () use ($userId, $tenantId, $idempotencyKey, $checkoutData, $draft, $guest, $measurement, $submission, &$created): Invoice {
             // Match financial writers' store-first ordering before locking the
             // cart. A recovery worker holding that cart cannot accept a reminder
             // concurrently with an uncommitted checkout for the same contents.
             DB::table('tenants')->where('id', $tenantId)->lockForUpdate()->first();
+            if ($guest !== null) {
+                abort_unless((int) $guest->tenant_id === $tenantId && (int) $guest->user_id === $userId, 404);
+                $this->container->make(GuestShoppingServiceInterface::class)->prepareCheckout($guest, $checkoutData);
+            }
             if ($draft) {
                 $draft = $this->drafts->forBuyer($tenantId, $userId, $draft->public_id, lock: true);
                 if ($draft->invoice_id !== null) {
@@ -323,6 +331,15 @@ class CheckoutService extends BaseService implements CheckoutServiceInterface
 
             $invoiceService = $this->container->make(InvoiceServiceInterface::class);
             $invoice = $invoiceService->issueForOrders($orders, $userId, $idempotencyKey);
+            if ($orders[0]->is_guest_checkout) {
+                $phone = PhoneNormalizer::normalizePhone($checkoutData['shipping_address']['phone']);
+                if ($phone === null) {
+                    throw new CheckoutValidationException(['shipping_address.phone' => 'Enter a valid phone number.']);
+                }
+                $invoice->forceFill([
+                    'guest_claim_phone_hash' => GuestPurchaseProof::fingerprint($tenantId, (int) $invoice->id, $phone),
+                ])->save();
+            }
             $this->reserveCoupon($cart, $invoice, $quote);
             $this->measurePlacement($measurement, $submission, (int) $invoice->id, $measurementChildren);
 

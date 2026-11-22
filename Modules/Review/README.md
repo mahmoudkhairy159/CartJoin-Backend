@@ -1,0 +1,13 @@
+# Customer reviews
+
+Review photos enter private storage and are rendered by the `maintenance` queue. Staff can preview sanitized WebP derivatives once processing succeeds. Tenant approval publishes eligible derivatives. Creating, processing, and moderating attachments can change the review revision, so reopen the review after a stale revision response. URLs for approved derivatives expire after five minutes.
+
+Deploy the review schema before the application and restart the queue workers with the application. Keep the Laravel scheduler and `maintenance` worker active. The review image sweep starts from active tenants every fifteen minutes and picks up processing rows that are at least fifteen minutes old, as well as older managed image records. The sweep sends at most 100 image jobs per tenant per pass.
+
+Legacy managed images with a validated, stored derivative manifest can keep their existing approval. Newly generated legacy derivatives are ready for staff review. An operator can reject a published review that needs another decision, after which the author can resubmit it. External legacy image URLs remain private and the worker does not fetch them.
+
+The cleanup job removes the quarantined source after successful processing. Failed and removed media can be purged with their derivatives. Older records that share a storage key retain objects still referenced by live media. Check failed jobs for the `maintenance` queue if storage deletion exhausts retries. Review text analytics and the prior moderation status are preserved when legacy media moves through the sweep.
+
+Each active tenant gets a daily rating reconciliation pass on the maintenance queue. The job recomputes a bounded batch from approved reviews and follows up until it reaches the last affected product. It also reconciles summaries with no remaining approved reviews.
+
+Set `REVIEW_INBOX_INVITATIONS_ENABLED=true` in a deployed environment to make inbox invitations available. Each store must enable inbox invitations in Review settings, and the customer must opt into purchase feedback for that storefront inbox. Workers recheck the store setting and customer consent before delivery. Work already recorded for the local test adapter remains in its original delivery mode. The inbox acceptance and work status commit together. Operators can inspect attempts and eligible retries in the existing reminder dashboard.

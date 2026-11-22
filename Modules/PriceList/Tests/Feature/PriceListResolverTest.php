@@ -103,7 +103,9 @@ class PriceListResolverTest extends TestCase
 
         // Member is in the group; other user is not.
         DB::table('user_group_members')->insert([
-            ['user_group_id' => $this->groupId, 'user_id' => $this->memberUserId],
+            ['user_group_id' => $this->groupId, 'user_id' => $this->memberUserId,
+                'tenant_customer_id' => DB::table('tenant_customers')->where('tenant_id', $this->tenantId)
+                    ->where('user_id', $this->memberUserId)->value('id')],
         ]);
 
         DB::table('price_lists')->insert([
@@ -227,6 +229,7 @@ class PriceListResolverTest extends TestCase
 
     public function test_newer_lists_without_an_eligible_item_do_not_shadow_the_old_price(): void
     {
+        config(['pricelist.priority_tenants' => '']);
         $this->insertList(PriceListAudience::CUSTOMER_GROUP, '6.00', minQuantity: 20, priority: 100);
         $this->insertList(PriceListAudience::CUSTOMER_GROUP, priority: 200);
 
@@ -245,7 +248,10 @@ class PriceListResolverTest extends TestCase
 
     public function test_legacy_mode_preserves_selection_order_but_keeps_unclassified_prices_private(): void
     {
-        config(['pricelist.priority_tenants' => '']);
+        config([
+            'pricelist.priority_tenants' => '',
+            'pricelist.legacy_group_selection_tenants' => (string) $this->tenantId,
+        ]);
         $this->insertList(PriceListAudience::TENANT_WIDE, '7.00');
         $this->insertList(null, '5.00');
 

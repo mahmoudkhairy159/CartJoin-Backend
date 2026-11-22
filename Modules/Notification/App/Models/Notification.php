@@ -25,6 +25,8 @@ class Notification extends Model
 
     public const PRIVATE_ORDER_DRAFT_TYPE = 'order_draft_reminder';
 
+    public const PRIVATE_REVIEW_INVITATION_TYPE = 'review_invitation';
+
     private const AUTO_DELETE_ENABLED_KEY = 'auto_delete_notifications';
 
     private const AUTO_DELETE_DAYS_KEY = 'auto_delete_notifications_days';

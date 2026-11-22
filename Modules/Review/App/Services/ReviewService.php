@@ -6,18 +6,24 @@ namespace Modules\Review\App\Services;
 
 use App\Traits\UploadFileTrait;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 use Modules\Admin\App\Models\Admin;
 use Modules\Notification\App\Contracts\NotificationServiceInterface;
 use Modules\Review\App\Contracts\ReviewServiceInterface;
 use Modules\Review\App\Enums\ProductQuestionStatus;
+use Modules\Review\App\Enums\ReviewMediaStatus;
+use Modules\Review\App\Enums\ReviewModerationAction;
 use Modules\Review\App\Enums\ReviewStatus;
 use Modules\Review\App\Enums\ReviewVoteType;
 use Modules\Review\App\Events\ReviewReplied;
 use Modules\Review\App\Events\ReviewSubmitted;
+use Modules\Review\App\Exceptions\ReviewConflictException;
 use Modules\Review\App\Exceptions\ReviewValidationException;
 use Modules\Review\App\Jobs\GenerateReviewImageVariants;
+use Modules\Review\App\Jobs\PurgeReviewImage;
 use Modules\Review\App\Models\ProductAnswer;
 use Modules\Review\App\Models\ProductQuestion;
 use Modules\Review\App\Models\Review;
@@ -29,7 +35,6 @@ use Modules\Review\App\Repositories\ProductRatingSummaryRepository;
 use Modules\Review\App\Repositories\ReviewRepository;
 use Modules\Review\App\Repositories\ReviewResponseRepository;
 use Modules\Settings\App\Contracts\FeaturePolicyServiceInterface;
-use Modules\Tenant\App\Models\TenantSetting;
 use Modules\TenantAdmin\App\Models\TenantAdmin;
 use Modules\User\App\Models\User;
 
@@ -86,6 +91,20 @@ class ReviewService implements ReviewServiceInterface
             );
         }
 
+        try {
+            return DB::transaction(function () use ($data, $user, $tenantId, $productId, $orderItemId): Review {
+                return $this->submitFromPurchase($data, $user, $tenantId, $productId, $orderItemId);
+            }, 3);
+        } catch (UniqueConstraintViolationException $error) {
+            if (! $this->reviewRepository->existsForUserProduct((int) $user->id, $tenantId, $productId)) {
+                throw $error;
+            }
+            throw new ReviewValidationException(__('review::app.errors.already-reviewed'), 'already_reviewed');
+        }
+    }
+
+    private function submitFromPurchase(array $data, User $user, int $tenantId, int $productId, int $orderItemId): Review
+    {
         $line = $this->reviewRepository->findDeliveredOrderItem($orderItemId, (int) $user->id, $tenantId, $productId);
 
         if ($line === null) {
@@ -102,63 +121,80 @@ class ReviewService implements ReviewServiceInterface
             );
         }
 
-        $status = $this->isAutoApproveOn($tenantId) ? ReviewStatus::APPROVED : ReviewStatus::PENDING;
+        $status = $this->reviewRepository->autoApprove($tenantId) ? ReviewStatus::APPROVED : ReviewStatus::PENDING;
+        $this->featurePolicies->assertAvailable($tenantId, 'customer.reviews.create', (int) $user->id);
 
-        return DB::transaction(function () use ($data, $user, $tenantId, $productId, $orderItemId, $status): Review {
-            $this->featurePolicies->assertAvailable($tenantId, 'customer.reviews.create', (int) $user->id);
+        $review = $this->reviewRepository->create([
+            'tenant_id' => $tenantId,
+            'product_id' => $productId,
+            'user_id' => (int) $user->id,
+            'order_item_id' => $orderItemId,
+            'rating' => (int) $data['rating'],
+            'title' => $data['title'] ?? null,
+            'body' => $data['body'] ?? null,
+            'status' => $status,
+            'is_verified_purchase' => true,
+            'helpful_count' => 0,
+        ]);
+        DB::afterCommit(fn () => ReviewSubmitted::dispatch($review->fresh()));
 
-            $review = $this->reviewRepository->create([
-                'tenant_id' => $tenantId,
-                'product_id' => $productId,
-                'user_id' => (int) $user->id,
-                'order_item_id' => $orderItemId,
-                'rating' => (int) $data['rating'],
-                'title' => $data['title'] ?? null,
-                'body' => $data['body'] ?? null,
-                'status' => $status,
-                'is_verified_purchase' => true,
-                'helpful_count' => 0,
-            ]);
-
-            // A pending review notifies the tenant admin to moderate; an
-            // auto-approved one publishes immediately (summary is updated by
-            // the observer on the to-approved transition).
-            DB::afterCommit(fn () => ReviewSubmitted::dispatch($review->fresh()));
-
-            return $review;
-        });
+        return $review;
     }
 
-    public function update(Review $review, array $data): Review
+    public function update(Review $review, array $data, ?User $actor = null): Review
     {
-        return DB::transaction(function () use ($review, $data): Review {
+        return DB::transaction(function () use ($review, $data, $actor): Review {
+            $locked = $this->reviewRepository->lockReview($review);
+            $this->requireEditable($locked);
+            $this->featurePolicies->assertAvailable((int) $locked->tenant_id, 'customer.reviews.create', (int) $locked->user_id);
+            if (isset($data['expected_revision']) && (int) $data['expected_revision'] !== $locked->revision) {
+                throw new ReviewConflictException('stale_revision');
+            }
             $payload = array_intersect_key($data, array_flip(['rating', 'title', 'body']));
-
             if (isset($payload['rating'])) {
                 $payload['rating'] = (int) $payload['rating'];
             }
 
-            $this->reviewRepository->update($payload, (int) $review->id);
+            $locked->fill($payload);
+            if ($locked->isDirty()) {
+                $this->queueRevision($locked, ReviewModerationAction::AuthorEdit, $actor);
+            }
 
-            // A rating edit on an approved review changes the distribution;
-            // the observer recomputes via the updated event (status stays
-            // approved, but rating changed, so we trigger explicitly).
-            return $review->fresh();
-        });
+            return $locked;
+        }, 3);
     }
 
-    public function delete(Review $review): void
+    public function delete(Review $review, ?User $actor = null): void
     {
-        DB::transaction(function () use ($review): void {
-            $tenantId = (int) $review->tenant_id;
-            $productId = (int) $review->product_id;
+        DB::transaction(function () use ($review, $actor): void {
+            $locked = $this->reviewRepository->lockReview($review);
+            $this->requireEditable($locked);
+            $paths = $locked->images()->pluck('path');
+            $locked->revision++;
+            $this->reviewRepository->recordModeration($locked, ReviewModerationAction::AuthorDelete, $locked->status, null, $actor);
+            $locked->delete();
 
-            $review->delete();
+            foreach ($paths as $path) {
+                PurgeReviewImage::dispatch($path)->onQueue('maintenance')->afterCommit();
+            }
+        }, 3);
+    }
 
-            // The model's `deleted` event fires the observer, which
-            // recomputes the summary if this review was approved.
-            $this->summaryRepository->recompute($tenantId, $productId);
-        });
+    private function requireEditable(Review $review): void
+    {
+        if ($review->status === ReviewStatus::HIDDEN) {
+            throw new ReviewConflictException('platform_hold');
+        }
+    }
+
+    private function queueRevision(Review $review, ReviewModerationAction $action, ?User $actor): void
+    {
+        $from = $review->status;
+        $review->forceFill(['revision' => $review->revision + 1, 'status' => ReviewStatus::PENDING])->save();
+        $this->reviewRepository->recordModeration($review, $action, $from, ReviewStatus::PENDING, $actor);
+        if ($from !== ReviewStatus::PENDING) {
+            DB::afterCommit(fn () => ReviewSubmitted::dispatch(clone $review));
+        }
     }
 
     // ------------------------------------------------------------------
@@ -168,6 +204,9 @@ class ReviewService implements ReviewServiceInterface
     public function vote(Review $review, User $user, ReviewVoteType $vote): Review
     {
         DB::transaction(function () use ($review, $user, $vote): void {
+            $review = $this->reviewRepository->lockReview($review);
+            abort_unless($review->status === ReviewStatus::APPROVED, 404);
+            abort_if((int) $review->user_id === (int) $user->id, 403);
             $this->featurePolicies->assertAvailable((int) $review->tenant_id, 'customer.reviews.vote', (int) $user->id);
 
             $existing = $review->votes()->where('user_id', $user->id)->first();
@@ -230,6 +269,10 @@ class ReviewService implements ReviewServiceInterface
         }
 
         return DB::transaction(function () use ($review, $body, $replier, $tenantId, $asStore, $vendorId): ReviewResponse {
+            $review = $this->reviewRepository->lockReview($review);
+            if ($review->status !== ReviewStatus::APPROVED) {
+                throw new ReviewConflictException('invalid_transition');
+            }
             if ($asStore) {
                 $this->featurePolicies->assertAvailable($tenantId, 'tenant.reviews.respond');
             } else {
@@ -260,36 +303,56 @@ class ReviewService implements ReviewServiceInterface
     // Photo upload (REQ-071-006)
     // ------------------------------------------------------------------
 
-    public function uploadImage(Review $review, mixed $file): ReviewImage
+    public function uploadImage(Review $review, mixed $file, ?User $actor = null): ReviewImage
     {
         if (! $file instanceof UploadedFile) {
-            throw new ReviewValidationException(
-                __('review::app.errors.invalid-image'),
-                'invalid_image',
-            );
+            throw new ReviewValidationException(__('review::app.errors.invalid-image'), 'invalid_image');
         }
 
-        $currentCount = $review->images()->count();
+        return DB::transaction(function () use ($review, $file, $actor): ReviewImage {
+            $locked = $this->reviewRepository->lockReview($review);
+            $this->requireEditable($locked);
+            $this->featurePolicies->assertAvailable((int) $locked->tenant_id, 'customer.reviews.create', (int) $locked->user_id);
+            $count = $locked->images()->where(fn ($images) => $images
+                ->whereNull('media_status')->orWhere('media_status', '!=', ReviewMediaStatus::Failed->value))->count();
+            if ($count >= self::MAX_IMAGES_PER_REVIEW) {
+                throw new ReviewValidationException(
+                    __('review::app.errors.too-many-images', ['max' => self::MAX_IMAGES_PER_REVIEW]),
+                    'too_many_images',
+                );
+            }
 
-        if ($currentCount >= self::MAX_IMAGES_PER_REVIEW) {
-            throw new ReviewValidationException(
-                __('review::app.errors.too-many-images', ['max' => self::MAX_IMAGES_PER_REVIEW]),
-                'too_many_images',
-            );
-        }
-
-        return DB::transaction(function () use ($review, $file, $currentCount): ReviewImage {
-            $path = $this->uploadFile($file, ReviewImage::FILES_DIRECTORY, queueResponsiveImage: false);
-            $image = $review->images()->create([
+            $directory = ReviewImage::FILES_DIRECTORY.'/'.$locked->tenant_id.'/'.$locked->id;
+            $path = Storage::disk('s3')->putFileAs($directory, $file, $file->hashName(), ['visibility' => 'private']);
+            if ($path === false) {
+                throw new \RuntimeException('Could not store the review image.');
+            }
+            $this->deleteUploadOnRollback($path, 's3');
+            $image = $locked->images()->create([
                 'path' => $path,
-                'sort_order' => $currentCount,
+                'sort_order' => (int) ($locked->images()->max('sort_order') ?? -1) + 1,
+                'media_status' => ReviewMediaStatus::Processing,
             ]);
+            $this->queueRevision($locked, ReviewModerationAction::AuthorUpload, $actor);
 
-            GenerateReviewImageVariants::dispatch((int) $review->tenant_id, (int) $image->id, $path)
+            GenerateReviewImageVariants::dispatch((int) $locked->tenant_id, (int) $image->id, $path)
                 ->onQueue('maintenance')->afterCommit();
 
             return $image;
-        });
+        }, 3);
+    }
+
+    public function removeImage(Review $review, int $imageId, User $actor): void
+    {
+        DB::transaction(function () use ($review, $imageId, $actor): void {
+            $locked = $this->reviewRepository->lockReview($review);
+            abort_unless((int) $locked->user_id === (int) $actor->id, 404);
+            $this->requireEditable($locked);
+            $image = $locked->images()->whereKey($imageId)->lockForUpdate()->firstOrFail();
+            $image->delete();
+            $this->queueRevision($locked, ReviewModerationAction::AuthorRemoveImage, $actor);
+            PurgeReviewImage::dispatch($image->path)->onQueue('maintenance')->afterCommit();
+        }, 3);
     }
 
     // ------------------------------------------------------------------
@@ -355,6 +418,21 @@ class ReviewService implements ReviewServiceInterface
     public function listApprovedForProduct(int $tenantId, int $productId, array $filters = [], int $perPage = 15): LengthAwarePaginator
     {
         return $this->reviewRepository->listApprovedForProduct($tenantId, $productId, $filters, $perPage);
+    }
+
+    public function storefrontProductExists(int $tenantId, int $productId): bool
+    {
+        return $this->reviewRepository->storefrontProductExists($tenantId, $productId);
+    }
+
+    public function eligibleItems(int $userId, int $tenantId, int $perPage = 15): LengthAwarePaginator
+    {
+        return $this->reviewRepository->eligibleItems($tenantId, $userId, $perPage);
+    }
+
+    public function findApproved(int $tenantId, int $productId, int $reviewId): ?Review
+    {
+        return $this->reviewRepository->findApproved($tenantId, $productId, $reviewId);
     }
 
     public function listForUser(int $userId, int $tenantId, array $filters = [], int $perPage = 15): LengthAwarePaginator
@@ -447,19 +525,5 @@ class ReviewService implements ReviewServiceInterface
             'rating_4_count' => (int) $summary->rating_4_count,
             'rating_5_count' => (int) $summary->rating_5_count,
         ];
-    }
-
-    // ------------------------------------------------------------------
-    // Helpers
-    // ------------------------------------------------------------------
-
-    /**
-     * Per-tenant moderation mode (REQ-071-002): when `review_auto_approve`
-     * is on, a freshly submitted review is `approved` immediately; otherwise
-     * it waits in `pending`. Defaults to pre-moderation (false).
-     */
-    private function isAutoApproveOn(int $tenantId): bool
-    {
-        return (bool) (TenantSetting::where('tenant_id', $tenantId)->value('review_auto_approve') ?? false);
     }
 }

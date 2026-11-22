@@ -21,6 +21,7 @@ class BaseUserResource extends JsonResource
             'email' => $this->email,
             'is_active' => $this->is_active,
             'blocked' => $this->blocked,
+            'setup_required' => (bool) $this->must_change_password,
             'tenant_id' => $this->tenant_id,
             'deleted_by_user_at' => $this->deleted_by_user_at,
             'login_attempts' => $this->login_attempts,

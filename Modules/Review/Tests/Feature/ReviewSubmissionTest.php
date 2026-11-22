@@ -6,6 +6,7 @@ namespace Modules\Review\Tests\Feature;
 
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Modules\Core\App\Services\ResponsiveImageService;
@@ -13,11 +14,14 @@ use Modules\Order\App\Enums\OrderStatus;
 use Modules\Order\App\Models\Order;
 use Modules\Order\App\Models\OrderItem;
 use Modules\Product\App\Models\Product;
+use Modules\Review\App\Contracts\ReviewModerationServiceInterface;
 use Modules\Review\App\Contracts\ReviewServiceInterface;
+use Modules\Review\App\Enums\ReviewMediaStatus;
 use Modules\Review\App\Enums\ReviewStatus;
 use Modules\Review\App\Exceptions\ReviewValidationException;
-use Modules\Review\App\Http\Resources\User\Review\ReviewImageResource;
+use Modules\Review\App\Http\Resources\User\Review\PublicReviewImageResource;
 use Modules\Review\App\Jobs\GenerateReviewImageVariants;
+use Modules\Review\App\Jobs\PurgeReviewImage;
 use Modules\Tenant\App\Models\Tenant;
 use Modules\Tenant\App\Models\TenantSetting;
 use Modules\User\App\Models\User;
@@ -97,6 +101,10 @@ final class ReviewSubmissionTest extends TestCase
 
     public function test_public_review_photo_filter_paginates_matches_and_serves_generated_variants(): void
     {
+        if (! function_exists('imagewebp')) {
+            $this->markTestSkipped('GD WebP is unavailable.');
+        }
+        Queue::fake([GenerateReviewImageVariants::class, PurgeReviewImage::class]);
         $disk = Storage::fake('s3');
         $disk->buildTemporaryUrlsUsing(fn (string $path): string => 'https://review-images.example.test/'.$path);
         $tenant = Tenant::factory()->create();
@@ -121,15 +129,20 @@ final class ReviewSubmissionTest extends TestCase
         );
         $other->update(['status' => ReviewStatus::APPROVED]);
 
-        $image = $service->uploadImage($review, UploadedFile::fake()->image('review.png', 800, 600));
+        $image = $service->uploadImage($review, UploadedFile::fake()->image('review.png', 800, 600), $user);
         (new GenerateReviewImageVariants((int) $tenant->id, (int) $image->id, $image->path))
             ->handle(app(ResponsiveImageService::class));
+
+        $this->assertSame(ReviewMediaStatus::Ready, $image->refresh()->media_status);
+        $this->assertSame(ReviewStatus::PENDING, $review->refresh()->status);
+        $this->assertSame(0, $service->listApprovedForProduct((int) $tenant->id, (int) $product->id, ['hasPhotos' => 1], 1)->total());
+        app(ReviewModerationServiceInterface::class)->approve($review, $review->revision);
 
         $page = $service->listApprovedForProduct((int) $tenant->id, (int) $product->id, ['hasPhotos' => 1, 'maximumRating' => 3], 1);
         $this->assertSame(1, $page->total());
         $this->assertSame($review->id, $page->items()[0]->id);
-        $media = (new ReviewImageResource($page->items()[0]->images->sole()))->resolve();
-        $this->assertSame($image->path, $media['path']);
+        $media = (new PublicReviewImageResource($page->items()[0]->images->sole()))->resolve();
+        $this->assertArrayNotHasKey('path', $media);
         $this->assertStringStartsWith('https://review-images.example.test/', $media['url']);
         $this->assertSame([320, 768, 800], array_column($media['variants'], 'width'));
         $this->assertStringEndsWith('.webp', $media['variants'][0]['url']);

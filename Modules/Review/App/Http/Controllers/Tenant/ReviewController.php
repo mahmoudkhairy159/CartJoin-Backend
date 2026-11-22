@@ -14,6 +14,7 @@ use Illuminate\Support\Facades\Auth;
 use Modules\Review\App\Contracts\ReviewModerationServiceInterface;
 use Modules\Review\App\Contracts\ReviewServiceInterface;
 use Modules\Review\App\Http\Requests\Tenant\Review\AnswerQuestionRequest;
+use Modules\Review\App\Http\Requests\Tenant\Review\ApproveReviewRequest;
 use Modules\Review\App\Http\Requests\Tenant\Review\RejectReviewRequest;
 use Modules\Review\App\Http\Requests\Tenant\Review\RespondRequest;
 use Modules\Review\App\Http\Requests\Tenant\Review\UpdateReviewSettingsRequest;
@@ -21,7 +22,6 @@ use Modules\Review\App\Http\Resources\Tenant\Review\ProductQuestionCollection;
 use Modules\Review\App\Http\Resources\Tenant\Review\ProductQuestionResource;
 use Modules\Review\App\Http\Resources\User\Review\ReviewCollection;
 use Modules\Review\App\Http\Resources\User\Review\ReviewResource;
-use Modules\Tenant\App\Models\TenantSetting;
 
 /**
  * The tenant admin moderation surface — the only authority that moves a
@@ -43,7 +43,7 @@ class ReviewController extends Controller
         $this->middleware('tenantPermission:reviews.approve')->only(['approve']);
         $this->middleware('tenantPermission:reviews.reject')->only(['reject']);
         $this->middleware('tenantPermission:reviews.respond')->only(['respond']);
-        $this->middleware('tenantPermission:review_settings.manage')->only(['settings']);
+        $this->middleware('tenantPermission:review_settings.manage')->only(['settings', 'updateSettings']);
         $this->middleware('tenantPermission:reviews.show')->only(['questionsIndex', 'showQuestion']);
         $this->middleware('tenantPermission:reviews.approve')->only(['publishQuestion']);
         $this->middleware('tenantPermission:reviews.respond')->only(['answerQuestion']);
@@ -79,16 +79,18 @@ class ReviewController extends Controller
         $found = $this->findOr404($review);
 
         return $this->successResponse(
-            new ReviewResource($found->load(['images', 'responses'])),
+            new ReviewResource($found->load(['images', 'responses',
+                'moderationHistory' => fn ($events) => $events->where('tenant_id', $found->tenant_id)->limit(50)])),
             __('review::app.reviews.retrieved'),
         );
     }
 
-    public function approve(int $review): JsonResponse
+    public function approve(ApproveReviewRequest $request, int $review): JsonResponse
     {
         $found = $this->findOr404($review);
 
-        $approved = $this->moderationService->approve($found);
+        $approved = $this->moderationService->approve($found, $request->integer('expected_revision'),
+            Auth::guard('tenant-api')->user(), $request->validated('reason'));
 
         return $this->successResponse(
             new ReviewResource($approved->loadMissing(['product.translations', 'user:id,name'])),
@@ -100,7 +102,8 @@ class ReviewController extends Controller
     {
         $found = $this->findOr404($review);
 
-        $rejected = $this->moderationService->reject($found, (string) $request->input('reason'));
+        $rejected = $this->moderationService->reject($found, $request->validated('reason'),
+            $request->integer('expected_revision'), Auth::guard('tenant-api')->user());
 
         return $this->successResponse(
             new ReviewResource($rejected->loadMissing(['product.translations', 'user:id,name'])),
@@ -131,24 +134,30 @@ class ReviewController extends Controller
         );
     }
 
-    public function settings(Request $request): JsonResponse
+    public function settings(): JsonResponse
     {
         $tenantId = $this->resolvedTenantId();
 
-        if ($request->isMethod('PUT')) {
-            $validated = app(UpdateReviewSettingsRequest::class)->validate($request->all());
-
-            TenantSetting::where('tenant_id', $tenantId)->update([
-                'review_auto_approve' => $validated['review_auto_approve'] ? 1 : 0,
-            ]);
-        }
-
-        $settings = TenantSetting::where('tenant_id', $tenantId)->first();
-
         return $this->successResponse(
-            ['review_auto_approve' => (bool) ($settings?->review_auto_approve ?? false)],
+            [
+                'review_auto_approve' => $this->moderationService->autoApprove($tenantId),
+                'review_inbox_invitations' => $this->moderationService->inboxInvitationsEnabled($tenantId),
+            ],
             __('review::app.reviews.settings-retrieved'),
         );
+    }
+
+    public function updateSettings(UpdateReviewSettingsRequest $request): JsonResponse
+    {
+        $data = $request->validated();
+        $this->moderationService->updateSettings(
+            $this->resolvedTenantId(),
+            (bool) $data['review_auto_approve'],
+            isset($data['review_inbox_invitations']) ? (bool) $data['review_inbox_invitations'] : null,
+            $request->user('tenant-api'),
+        );
+
+        return $this->settings();
     }
 
     // ------------------------------------------------------------------

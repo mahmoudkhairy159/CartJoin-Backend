@@ -11,6 +11,7 @@ class RejectReviewRequest extends BaseFormRequest
     public function rules(): array
     {
         return [
+            'expected_revision' => ['required', 'integer', 'min:1'],
             'reason' => ['required', 'string', 'max:1000'],
         ];
     }

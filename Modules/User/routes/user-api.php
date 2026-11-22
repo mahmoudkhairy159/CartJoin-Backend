@@ -3,6 +3,8 @@
 declare(strict_types=1);
 
 use Illuminate\Support\Facades\Route;
+use Modules\User\App\Http\Controllers\User\CustomerMergeProofController;
+use Modules\User\App\Http\Controllers\User\CustomerDataExportController;
 use Modules\User\App\Http\Controllers\User\UserAddressController;
 use Modules\User\App\Http\Controllers\User\UserController;
 
@@ -18,6 +20,14 @@ use Modules\User\App\Http\Controllers\User\UserController;
 */
 
 Route::prefix('v1')->name('user-api.')->group(function () {
+    Route::post('me/duplicate-case-proof', CustomerMergeProofController::class)
+        ->middleware(['auth:user-api', 'throttle:5,1'])->name('me.duplicate-case-proof');
+    Route::controller(CustomerDataExportController::class)->middleware('auth:user-api')
+        ->prefix('me/data-export')->name('me.data-export.')->group(function (): void {
+            Route::post('/', 'store')->middleware('throttle:3,1')->name('store');
+            Route::get('/', 'show')->name('show');
+            Route::get('{id}/download', 'download')->whereUuid('id')->middleware('throttle:5,1')->name('download');
+        });
 
     // users routes
     Route::controller(UserController::class)->name('users.')->prefix('/me')->group(function () {

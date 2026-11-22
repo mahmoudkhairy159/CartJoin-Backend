@@ -15,9 +15,7 @@ class SmsMisrOtpSender
         try {
             $baseUrl = rtrim((string) config('smsmisr.base_url'), '/');
             if ($baseUrl === '' || ! config('smsmisr.username') || ! config('smsmisr.password')) {
-                Log::warning('SMSMisr not configured; skipping OTP send.', [
-                    'mobile' => $mobile,
-                ]);
+                Log::warning('SMSMisr not configured; skipping OTP send.');
 
                 return false;
             }
@@ -39,8 +37,6 @@ class SmsMisrOtpSender
             if (! $response->successful()) {
                 Log::error('SMSMisr request failed.', [
                     'status' => $response->status(),
-                    'body' => $response->body(),
-                    'mobile' => $mobile,
                 ]);
 
                 return false;
@@ -57,9 +53,7 @@ class SmsMisrOtpSender
 
             if ($providerCode !== '4901') {
                 Log::error('SMSMisr error code.', [
-                    'code' => $providerCode,
-                    'payload' => $payload,
-                    'mobile' => $mobile,
+                    'code' => preg_match('/^49\d{2}$/D', $providerCode) ? $providerCode : 'unknown',
                 ]);
 
                 return false;
@@ -68,8 +62,7 @@ class SmsMisrOtpSender
             return true;
         } catch (Throwable $e) {
             Log::error('SMSMisr OTP send crashed.', [
-                'error' => $e->getMessage(),
-                'mobile' => $mobile,
+                'type' => get_class($e),
             ]);
 
             return false;

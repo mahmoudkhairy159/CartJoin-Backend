@@ -89,15 +89,15 @@ final class GenerateUsersImportPreviewJob implements RunsWithoutTenancy, ShouldQ
             $job->update([
                 'status' => UserExportJobStatus::FAILED->value,
                 'failure_code' => 'preview_error',
-                'error_message' => $e->getMessage(),
+                'error_message' => __('basemodule::app.something-went-wrong'),
             ]);
 
             Log::error('User import preview failed.', [
                 'public_id' => $job->public_id,
-                'error' => $e->getMessage(),
+                'exception_type' => $e::class,
             ]);
 
-            throw $e;
+            throw new \RuntimeException('User import preview failed. Reference '.$job->public_id);
         } finally {
             Storage::disk('local')->delete($this->filePath);
         }
@@ -111,7 +111,7 @@ final class GenerateUsersImportPreviewJob implements RunsWithoutTenancy, ShouldQ
             ->update([
                 'status' => UserExportJobStatus::FAILED->value,
                 'failure_code' => 'job_failed_permanently',
-                'error_message' => $exception->getMessage(),
+                'error_message' => __('basemodule::app.something-went-wrong'),
             ]);
 
         Storage::disk('local')->delete($this->filePath);

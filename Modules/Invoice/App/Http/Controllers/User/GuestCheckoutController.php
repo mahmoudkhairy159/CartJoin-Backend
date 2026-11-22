@@ -4,16 +4,13 @@ declare(strict_types=1);
 
 namespace Modules\Invoice\App\Http\Controllers\User;
 
-use Illuminate\Http\JsonResponse;
-use Modules\Cart\App\Contracts\GuestShoppingServiceInterface;
+use Modules\Cart\App\Models\GuestShoppingSession;
 use Modules\Invoice\App\Http\Requests\User\Checkout\CheckoutRequest;
 
 class GuestCheckoutController extends CheckoutController
 {
-    public function checkout(CheckoutRequest $request): JsonResponse
+    protected function guestSession(CheckoutRequest $request): GuestShoppingSession
     {
-        app(GuestShoppingServiceInterface::class)->prepareCheckout($request->attributes->get('guest.shopping'), $request->validated());
-
-        return parent::checkout($request);
+        return $request->attributes->get('guest.shopping') ?? abort(404);
     }
 }

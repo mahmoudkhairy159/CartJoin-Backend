@@ -12,5 +12,10 @@ final class ReviewPublished
 {
     use Dispatchable, SerializesModels;
 
-    public function __construct(public readonly Review $review) {}
+    public readonly int $revision;
+
+    public function __construct(public readonly Review $review)
+    {
+        $this->revision = (int) ($review->revision ?? 1);
+    }
 }

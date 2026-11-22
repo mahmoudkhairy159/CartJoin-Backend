@@ -6,185 +6,93 @@ namespace Modules\Auth\App\Services\User;
 
 use App\Exceptions\Tenancy\TenantNotResolvable;
 use App\Services\Tenancy\StorefrontTenantResolver;
-use App\Support\CoreConfigValue;
-use App\Support\PhoneNormalizer;
 use Exception;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
-use Modules\Auth\App\Contracts\User\OtpServiceInterface;
+use Illuminate\Validation\ValidationException;
+use Modules\Auth\App\Contracts\User\GlobalCustomerRecoveryServiceInterface;
 use Modules\Auth\App\Contracts\User\PasswordResetServiceInterface;
-use Modules\Auth\App\Enums\OtpPurpose;
 use Modules\Auth\App\Http\Requests\User\ResetPasswordRequest;
-use Modules\Auth\App\Traits\OtpTrait;
+use Modules\AuditLog\App\Contracts\AuditLogServiceInterface;
 use Modules\User\App\Models\User;
 use Modules\User\App\Repositories\UserRepository;
 
 class PasswordResetService implements PasswordResetServiceInterface
 {
-    use OtpTrait;
-
     public function __construct(
         private readonly UserRepository $userRepository,
-        private readonly OtpServiceInterface $otpService,
+        private readonly GlobalCustomerRecoveryServiceInterface $recovery,
         private readonly StorefrontTenantResolver $tenantResolver,
     ) {}
 
-    /**
-     * Generate and send an OTP for password reset.
-     *
-     * REQ-026-002 — enumeration-safe: an unknown identity silently no-ops
-     * (returns true without sending) so the caller can return the same
-     * "if this account exists..." response for known and unknown identities.
-     *
-     * @throws Exception
-     */
     public function sendForgotPasswordOtp(string $identity): bool
     {
-        [$user, $isEmail, $normalizedPhone] = $this->resolveUserByIdentity($identity);
-
-        if (! $user || (! $isEmail && ! CoreConfigValue::bool(
-            'auth_user_sms_otp_enabled',
-            (bool) config('user_auth.user.sms_otp_enabled', true)
-        ))) {
-            return true;
+        if ($this->hasStorefront()) {
+            $this->recovery->requestRecovery($identity, (string) request()->ip(), app()->getLocale());
         }
-
-        // SEC-005 — a still-active OTP silently no-ops (same observable
-        // result as an unknown identity) instead of throwing a distinct 400
-        // that would let a caller confirm the account exists.
-        $this->sendPurposeOtp(
-            $user,
-            OtpPurpose::PasswordReset->value,
-            $isEmail ? null : $normalizedPhone
-        );
 
         return true;
     }
 
-    /**
-     * Resend the password-reset OTP.
-     *
-     * REQ-026-002 — enumeration-safe: an unknown identity silently no-ops.
-     *
-     * @throws Exception
-     */
     public function resendOtp(string $identity): bool
     {
-        [$user, $isEmail, $normalizedPhone] = $this->resolveUserByIdentity($identity);
-
-        if (! $user || (! $isEmail && ! CoreConfigValue::bool(
-            'auth_user_sms_otp_enabled',
-            (bool) config('user_auth.user.sms_otp_enabled', true)
-        ))) {
-            return true;
-        }
-
-        // SEC-005 — see sendForgotPasswordOtp().
-        $this->resendPurposeOtp(
-            $user,
-            OtpPurpose::PasswordReset->value,
-            $isEmail ? null : $normalizedPhone
-        );
-
-        return true;
+        return $this->sendForgotPasswordOtp($identity);
     }
 
-    /**
-     * Verify the OTP and update the password.
-     *
-     * REQ-026-002 — enumeration-safe: an unknown identity is rejected with the
-     * same "invalid OTP" failure as a wrong code, never a distinct 404.
-     *
-     * @throws Exception
-     */
     public function resetPassword(ResetPasswordRequest $request): bool
     {
-        $otpCode = $request->code;
-        $identity = trim((string) $request->identity);
-        [$user, $isEmail, $normalizedPhone] = $this->resolveUserByIdentity($identity);
-
-        if (! $user) {
-            throw new Exception(__('auth::app.user.verification.invalid_otp'), 400);
+        if (! $this->hasStorefront()) {
+            throw $this->invalidProof();
         }
-
-        $isValidOtp = $this->otpService->verifyOtp(
-            $user->id,
-            $otpCode,
-            OtpPurpose::PasswordReset->value,
-            $isEmail ? null : $normalizedPhone
-        );
-
-        if (! $isValidOtp) {
-            throw new Exception(__('auth::app.user.verification.invalid_otp'), 400);
-        }
-
-        $updated = $this->userRepository->updatePassword($user, $request->password);
-
-        if (! $updated) {
-            throw new Exception(__('auth::app.user.resetPassword.reset-failed'), 400);
-        }
-
-        $this->otpService->deleteAllByUserId($user->id);
-
-        return true;
-    }
-
-    /**
-     * Check the OTP without consuming it (used before the reset step).
-     *
-     * REQ-026-002 — enumeration-safe: an unknown identity is rejected with the
-     * same "invalid OTP" failure as a wrong code, never a distinct 404.
-     *
-     * @throws Exception
-     */
-    public function verifyOtp(array $data): bool
-    {
-        $identity = trim((string) ($data['identity'] ?? $data['phone'] ?? ''));
-        [$user, $isEmail, $normalizedPhone] = $this->resolveUserByIdentity($identity);
-
-        if (! $user) {
-            throw new Exception(__('auth::app.user.otp.invalid_otp'), 400);
-        }
-
-        $isValid = $this->otpService->checkOtp(
-            $user->id,
-            (string) $data['code'],
-            OtpPurpose::PasswordReset->value,
-            $isEmail ? null : $normalizedPhone
-        );
-
-        if (! $isValid) {
-            throw new Exception(__('auth::app.user.otp.invalid_otp'), 400);
-        }
-
-        return true;
-    }
-
-    /** @throws Exception */
-    public function changePassword(User $user, string $oldPassword, string $newPassword): bool
-    {
-        if (! Hash::check($oldPassword, $user->password)) {
-            throw new Exception(__('auth::app.user.password.invalid_old_password'), 422);
-        }
-
-        return (bool) $this->userRepository->updatePassword($user, $newPassword);
-    }
-
-    /** @return array{User|null, bool, string|null} */
-    private function resolveUserByIdentity(string $identity): array
-    {
-        $isEmail = filter_var($identity, FILTER_VALIDATE_EMAIL) !== false;
-        $normalizedPhone = $isEmail ? null : PhoneNormalizer::normalizePhone($identity);
 
         try {
-            $tenantId = (int) $this->tenantResolver->resolveTenant(request())->getKey();
-        } catch (TenantNotResolvable) {
-            return [null, $isEmail, $normalizedPhone];
+            $this->recovery->reset($request->validated());
+        } catch (ValidationException) {
+            throw $this->invalidProof();
         }
 
-        $user = $isEmail
-            ? $this->userRepository->findByEmailAndTenant($identity, $tenantId)
-            : ($normalizedPhone ? $this->userRepository->findByPhone($normalizedPhone, $tenantId) : null);
+        return true;
+    }
 
-        return [$user, $isEmail, $normalizedPhone];
+    public function verifyOtp(#[\SensitiveParameter] array $data): bool
+    {
+        if (! $this->hasStorefront() || ! $this->recovery->verifyRecovery((string) ($data['identity'] ?? $data['phone'] ?? ''), (string) $data['code'])) {
+            throw $this->invalidProof();
+        }
+
+        return true;
+    }
+
+    public function changePassword(User $user, #[\SensitiveParameter] string $oldPassword, #[\SensitiveParameter] string $newPassword): bool
+    {
+        return DB::transaction(function () use ($user, $oldPassword, $newPassword): bool {
+            $locked = $this->userRepository->lockCentralCustomer((int) $user->id);
+            if (! $locked || $locked->token_version !== $user->token_version || ! Hash::check($oldPassword, $locked->password)) {
+                throw new Exception(__('auth::app.user.password.invalid_old_password'), 422);
+            }
+            if (! $this->userRepository->updatePassword($locked, $newPassword)) {
+                throw new \RuntimeException('Customer password update failed.');
+            }
+            $locked->fcmTokens()->delete();
+            app(AuditLogServiceInterface::class)->recordTransactional(null, 'customer.password_changed', $locked, [], $locked);
+
+            return true;
+        }, 3);
+    }
+
+    private function hasStorefront(): bool
+    {
+        try {
+            $this->tenantResolver->resolveTenant(request());
+
+            return true;
+        } catch (TenantNotResolvable) {
+            return false;
+        }
+    }
+
+    private function invalidProof(): Exception
+    {
+        return new Exception(__('auth::app.user.verification.invalid_otp'), 400);
     }
 }

@@ -13,7 +13,9 @@ use Illuminate\Support\Facades\DB;
 use Modules\Notification\App\Contracts\CustomerMarketingConsentInterface;
 use Modules\Notification\App\Contracts\ReviewReminderTransportInterface;
 use Modules\Notification\App\Services\CustomerMarketingConsentService;
+use Modules\Notification\App\Services\Transports\ReviewReminderInbox;
 use Modules\Order\App\Enums\OrderStatus;
+use Modules\Order\App\Enums\PaymentStatus;
 use Modules\Review\App\Contracts\ReviewDeliveryRepositoryInterface;
 use Modules\Review\App\Contracts\ReviewReminderOperationsInterface;
 use Modules\Review\App\Contracts\ReviewReminderRepositoryInterface;
@@ -23,6 +25,8 @@ use Modules\Review\App\Enums\ReviewReminderStatus as Status;
 use Modules\Review\App\Jobs\DeliverReviewReminder;
 use Modules\Review\App\Models\ReviewDeliveryRequest;
 use Modules\Review\App\Models\ReviewReminderWork;
+use Modules\Review\App\Repositories\ReviewRepository;
+use Modules\Review\App\Support\ReviewReminderMode;
 use Modules\Settings\App\Contracts\FeaturePolicyServiceInterface;
 
 final class ReviewReminderOperationsService implements ReviewReminderOperationsInterface
@@ -31,7 +35,8 @@ final class ReviewReminderOperationsService implements ReviewReminderOperationsI
 
     public function __construct(private readonly ReviewReminderRepositoryInterface $repository, private readonly ReviewDeliveryRepositoryInterface $orders,
         private readonly TenantContextInterface $context, private readonly CustomerMarketingConsentInterface $consent,
-        private readonly ReviewReminderTransportInterface $transport, private readonly FeaturePolicyServiceInterface $features) {}
+        private readonly ReviewReminderTransportInterface $transport, private readonly FeaturePolicyServiceInterface $features,
+        private readonly ReviewReminderInbox $inbox, private readonly ReviewRepository $reviews) {}
 
     private function scoped(int $tenantId): void
     {
@@ -40,7 +45,7 @@ final class ReviewReminderOperationsService implements ReviewReminderOperationsI
 
     private function enabled(): bool
     {
-        return (bool) config('review.reminders_enabled', false) && app()->environment(['local', 'testing']);
+        return ReviewReminderMode::active() !== null;
     }
 
     public function deliver(int $tenantId, int $workId): void
@@ -57,7 +62,7 @@ final class ReviewReminderOperationsService implements ReviewReminderOperationsI
             $buyer = $requestSnapshot->recipient_user_id ? $this->orders->owner((int) $requestSnapshot->recipient_user_id) : null;
             $request = $this->repository->request($tenantId, (int) $requestSnapshot->id, true);
             $work = $this->repository->work($tenantId, $workId, true);
-            if ((int) $request->source_version !== 2 || $request->sent_at !== null || $request->skipped_at !== null
+            if ((int) $request->source_version !== ReviewReminderMode::active() || $request->sent_at !== null || $request->skipped_at !== null
                 || ! in_array((int) $work->status, [Status::PENDING->value, Status::RETRY->value], true)
                 || $request->due_at->isFuture()) {
                 return;
@@ -85,14 +90,22 @@ final class ReviewReminderOperationsService implements ReviewReminderOperationsI
 
                     return;
                 }
-                if (! $this->transport->available()) {
+                $inbox = (int) $request->source_version === ReviewReminderMode::INBOX;
+                if (! $inbox && ! $this->transport->available()) {
                     throw new \RuntimeException('Guarded test transport unavailable.');
                 }
-                $products = $this->orders->unreviewed($order);
+                $products = $inbox ? collect() : $this->orders->unreviewed($order);
                 $language = in_array($buyer->preferable_language, ['en', 'ar'], true) ? $buyer->preferable_language : 'en';
                 $key = hash('sha256', 'review-reminder/v2/'.$tenantId.'/'.$request->id.'/'.$work->channel);
-                DB::transaction(function () use ($tenantId, $work, $request, $buyer, $order, $products, $language, $key): void {
-                    if ((int) $work->channel === Channel::IN_APP->value) {
+                DB::transaction(function () use ($tenantId, $work, $request, $buyer, $order, $products, $language, $key, $inbox): void {
+                    if ($inbox) {
+                        $this->inbox->accept($tenantId, (int) $buyer->id, $language,
+                            trans('review::app.invitation.title', [], $language),
+                            trans('review::app.invitation.message', [], $language));
+                        $accepted = true;
+                        $state = Status::IN_APP_AVAILABLE;
+                        $time = 'in_app_available_at';
+                    } elseif ((int) $work->channel === Channel::IN_APP->value) {
                         $accepted = $this->transport->acceptInbox($tenantId, (int) $buyer->id, $key,
                             trans('review::app.notifications.review-request-title', [], $language),
                             trans('review::app.notifications.review-request-message', ['count' => $products->count(), 'products' => $products->pluck('product_name')->take(3)->implode(', ')], $language),
@@ -136,7 +149,7 @@ final class ReviewReminderOperationsService implements ReviewReminderOperationsI
         if ($this->orders->hasTestDelivery($tenantId, (int) $order->id)) {
             return Reason::TEST_SOURCE;
         }
-        if ($order->status !== OrderStatus::DELIVERED) {
+        if ($order->status !== OrderStatus::DELIVERED || $order->payment_status === PaymentStatus::REFUNDED || $order->isReplacement()) {
             return Reason::ORDER_NOT_DELIVERED;
         }
         if ((int) $order->user_id !== (int) $request->recipient_user_id) {
@@ -154,6 +167,17 @@ final class ReviewReminderOperationsService implements ReviewReminderOperationsI
         }
         if ($this->orders->unreviewed($order)->isEmpty()) {
             return Reason::ALREADY_REVIEWED;
+        }
+        if ((int) $request->source_version === ReviewReminderMode::INBOX) {
+            if ((int) $work->channel !== Channel::IN_APP->value || ! $this->reviews->inboxInvitationsEnabled($tenantId)) {
+                return Reason::DISABLED;
+            }
+            if ($request->consent_notice_version !== CustomerMarketingConsentService::NOTICE_VERSION) {
+                return Reason::NOTICE_CHANGED;
+            }
+
+            return $this->consent->allows($tenantId, (int) $buyer->id, 'purchase_feedback', 'in_app')
+                ? null : Reason::CONSENT_MISSING;
         }
         if ((int) $work->channel === Channel::SMS_TEST->value) {
             if ($request->consent_notice_version !== CustomerMarketingConsentService::NOTICE_VERSION) {
@@ -187,7 +211,9 @@ final class ReviewReminderOperationsService implements ReviewReminderOperationsI
     {
         $this->scoped($tenantId);
 
-        return $this->repository->listing($tenantId, max(1, min(100, $perPage)))->through(fn ($row) => $this->present($row));
+        $mode = $this->retryMode($tenantId);
+
+        return $this->repository->listing($tenantId, max(1, min(100, $perPage)))->through(fn ($row) => $this->present($row, $mode));
     }
 
     public function detail(int $tenantId, int $requestId, int $perPage = 20): array
@@ -200,16 +226,17 @@ final class ReviewReminderOperationsService implements ReviewReminderOperationsI
             'outcome' => (int) $attempt->action === 2 ? 'retry_requested' : (match ((int) $attempt->outcome) {
                 2 => 'in_app_available', 3 => 'accepted_test', 4 => 'suppressed', default => 'failed',
             }), 'reason' => $attempt->reason ? Reason::from((int) $attempt->reason)->label() : null])->all();
-        $work = $this->present($row);
+        $work = $this->present($row, $this->retryMode($tenantId));
 
         return ['work' => $work, 'channels' => $work['channels'], 'attempts' => ['items' => $items,
             'current_page' => $attempts->currentPage(), 'last_page' => $attempts->lastPage(), 'total' => $attempts->total()]];
     }
 
-    private function present(ReviewDeliveryRequest $request): array
+    private function present(ReviewDeliveryRequest $request, ?int $retryMode): array
     {
         $channels = ($request->relationLoaded('channels') ? $request->channels : $this->repository->channels((int) $request->tenant_id, (int) $request->id));
-        $legacy = (int) $request->source_version !== 2 || $request->sent_at !== null;
+        $legacy = ! in_array((int) $request->source_version, [ReviewReminderMode::TEST, ReviewReminderMode::INBOX], true)
+            || $request->sent_at !== null;
         $retry = $channels->contains(fn ($channel) => (int) $channel->status === Status::RETRY->value);
         $active = $channels->contains(fn ($channel) => in_array((int) $channel->status, [1, 5], true));
         $status = $legacy ? ($request->sent_at ? 'legacy_transport_unknown' : 'legacy_pending_unknown')
@@ -220,7 +247,8 @@ final class ReviewReminderOperationsService implements ReviewReminderOperationsI
         if (! $legacy && $active && $request->deadline_at?->lessThanOrEqualTo(now())) {
             $status = 'expired';
         }
-        $retryable = ! $legacy && $this->enabled() && $retry && (int) $request->attempts < 5 && $request->deadline_at?->isFuture();
+        $retryable = ! $legacy && (int) $request->source_version === $retryMode
+            && $retry && (int) $request->attempts < 5 && $request->deadline_at?->isFuture();
         $reason = $channels->first(fn ($channel) => (int) $channel->status === 5)?->reason ?? $channels->firstWhere('reason', '!=', null)?->reason;
 
         return ['id' => $request->id, 'order_reference' => $request->order_id, 'status' => $status,
@@ -243,7 +271,7 @@ final class ReviewReminderOperationsService implements ReviewReminderOperationsI
         $ids = DB::transaction(function () use ($tenantId, $requestId, $actorId, $reason, $snapshot): array {
             $this->orders->lockOrder($tenantId, (int) $snapshot->order_id);
             $request = $this->repository->request($tenantId, $requestId, true);
-            abort_unless($this->enabled() && (int) $request->source_version === 2 && $request->sent_at === null && $request->skipped_at === null
+            abort_unless((int) $request->source_version === $this->retryMode($tenantId) && $request->sent_at === null && $request->skipped_at === null
                 && (int) $request->attempts < 5 && $request->deadline_at?->isFuture(), 409);
             $retryable = $this->repository->channels($tenantId, $requestId, true)->where('status', Status::RETRY->value);
             abort_if($retryable->isEmpty(), 409);
@@ -261,5 +289,12 @@ final class ReviewReminderOperationsService implements ReviewReminderOperationsI
                 report(new \RuntimeException('Review retry dispatch unavailable: '.$error::class));
             }
         }
+    }
+
+    private function retryMode(int $tenantId): ?int
+    {
+        $mode = ReviewReminderMode::active();
+
+        return $mode === ReviewReminderMode::INBOX && ! $this->reviews->inboxInvitationsEnabled($tenantId) ? null : $mode;
     }
 }

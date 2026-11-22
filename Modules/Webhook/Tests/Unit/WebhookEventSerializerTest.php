@@ -15,11 +15,51 @@ use Modules\Payment\App\Enums\PaymentGatewayProvider;
 use Modules\Payment\App\Enums\PaymentStatus as GatewayPaymentStatus;
 use Modules\Payment\App\Events\PaymentSucceeded;
 use Modules\Payment\App\Models\Payment;
+use Modules\Review\App\Enums\ReviewStatus;
+use Modules\Review\App\Events\ReviewPublished;
+use Modules\Review\App\Models\Review;
 use Modules\Webhook\App\Support\WebhookEventSerializer;
 use Tests\TestCase;
 
 final class WebhookEventSerializerTest extends TestCase
 {
+    public function test_review_publication_is_revision_bound_and_uses_only_publication_fields(): void
+    {
+        $review = (new Review)->forceFill([
+            'id' => 35,
+            'tenant_id' => 7,
+            'product_id' => 12,
+            'user_id' => 101,
+            'order_item_id' => 123,
+            'title' => 'Customer feedback',
+            'body' => 'Free text',
+            'rating' => 4,
+            'status' => ReviewStatus::APPROVED,
+            'is_verified_purchase' => true,
+            'revision' => 2,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+        $event = new ReviewPublished($review);
+        $serializer = new WebhookEventSerializer;
+
+        [$published] = $serializer->serialize($event);
+        self::assertSame('review:35:published:v2:2', $published['event_key']);
+        self::assertSame(7, $published['tenant_id']);
+        self::assertSame([
+            'review_id' => 35,
+            'product_id' => 12,
+            'revision' => 2,
+            'rating' => 4,
+            'is_verified_purchase' => 1,
+        ], $published['data']);
+
+        $review->forceFill(['revision' => 3, 'status' => ReviewStatus::PENDING]);
+        self::assertSame([], $serializer->serialize($event));
+        $review->status = ReviewStatus::APPROVED;
+        self::assertSame([], $serializer->serialize($event));
+    }
+
     public function test_fulfillment_event_uses_its_frozen_snapshot_instead_of_later_model_state(): void
     {
         $order = (new Order)->forceFill(['id' => 44, 'tenant_id' => 7, 'user_id' => 9, 'order_number' => 'ORD-44',

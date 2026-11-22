@@ -14,6 +14,7 @@ use Modules\Review\App\Enums\ReviewReminderChannel;
 use Modules\Review\App\Enums\ReviewReminderStatus;
 use Modules\Review\App\Models\ReviewDeliveryRequest;
 use Modules\Review\App\Models\ReviewReminderWork;
+use Modules\Review\App\Support\ReviewReminderMode;
 
 final class ReviewReminderRepository extends CustomBaseRepository implements ReviewReminderRepositoryInterface
 {
@@ -45,7 +46,10 @@ final class ReviewReminderRepository extends CustomBaseRepository implements Rev
 
     public function createChannels(ReviewDeliveryRequest $request): void
     {
-        foreach (ReviewReminderChannel::getValues() as $channel) {
+        $channels = (int) $request->source_version === ReviewReminderMode::INBOX
+            ? [ReviewReminderChannel::IN_APP->value]
+            : ReviewReminderChannel::getValues();
+        foreach ($channels as $channel) {
             ReviewReminderWork::create(['tenant_id' => $request->tenant_id, 'request_id' => $request->id, 'channel' => $channel,
                 'status' => ReviewReminderStatus::PENDING->value, 'available_at' => $request->due_at]);
         }

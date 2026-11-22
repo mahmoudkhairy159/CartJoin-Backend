@@ -7,6 +7,7 @@ namespace Modules\User\App\Services;
 use App\Contracts\Tenancy\TenantContextInterface;
 use App\Enums\Tenancy\Surface;
 use App\Support\ApiPagination;
+use App\Support\PhoneNormalizer;
 use App\Traits\HandlesExcelImport;
 use App\Traits\UploadFileTrait;
 use Exception;
@@ -18,6 +19,9 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
+use Modules\Auth\App\Contracts\User\GlobalCustomerRecoveryServiceInterface;
+use Modules\AuditLog\App\Contracts\AuditLogServiceInterface;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
 use Modules\BaseModule\App\Services\BaseService;
 use Modules\User\App\Contracts\UserServiceInterface;
@@ -32,6 +36,7 @@ use Modules\User\App\Models\TenantCustomer;
 use Modules\User\App\Models\User;
 use Modules\User\App\Models\UserExportJob;
 use Modules\User\App\Repositories\UserRepository;
+use Modules\User\App\Repositories\CustomerDuplicateCaseRepository;
 
 class UserService extends BaseService implements UserServiceInterface
 {
@@ -40,6 +45,7 @@ class UserService extends BaseService implements UserServiceInterface
 
     public function __construct(
         protected UserRepository $userRepository,
+        private readonly GlobalCustomerRecoveryServiceInterface $recovery,
     ) {}
 
     protected function getRepository(): CustomBaseRepository
@@ -49,20 +55,30 @@ class UserService extends BaseService implements UserServiceInterface
 
     public function createOne(array $data): Model
     {
+        $data['phone'] = PhoneNormalizer::normalizePhone($data['phone'] ?? null);
+        if ($data['phone'] === null) {
+            throw ValidationException::withMessages(['phone' => __('auth::customer.invalid_phone')]);
+        }
+        $data['password'] = Str::random(48);
+        $data['must_change_password'] = 1;
+        unset($data['verified_at'], $data['phone_verified_at']);
+
+        $localState = null;
         if (app(TenantContextInterface::class)->surface() === Surface::TENANT_ADMIN) {
-            $data['password'] = Str::random(48);
-            $data['must_change_password'] = 1;
             $localState = ['is_active' => (int) ($data['is_active'] ?? 1), 'blocked' => (int) ($data['blocked'] ?? 0)];
             $data['is_active'] = 1;
             $data['blocked'] = 0;
         }
-        $user = parent::createOne($data);
-        if (isset($localState)) {
-            TenantCustomer::query()->where('tenant_id', app(TenantContextInterface::class)->id())->where('user_id', $user->id)->update($localState);
-        }
-        DB::afterCommit(fn () => UserRegistered::dispatch($user->fresh()));
 
-        return $user;
+        return DB::transaction(function () use ($data, $localState): Model {
+            $user = parent::createOne($data);
+            if ($localState !== null) {
+                $this->localRelationship((int) $user->id)->update($localState);
+            }
+            DB::afterCommit(fn () => UserRegistered::dispatch($user->fresh()));
+
+            return $user;
+        });
     }
 
     // ── Entity-specific list variants ──
@@ -93,6 +109,7 @@ class UserService extends BaseService implements UserServiceInterface
 
             return $relationship->update(array_intersect_key($data, array_flip(['is_active', 'blocked'])));
         }
+        unset($data['password'], $data['email'], $data['phone'], $data['normalized_phone'], $data['username']);
         $updated = $this->userRepository->updateOne($data, $id);
 
         if (! $updated) {
@@ -186,7 +203,51 @@ class UserService extends BaseService implements UserServiceInterface
 
     public function restoreUserAccount(int $id)
     {
-        return $this->userRepository->restoreUserAccount($id);
+        return DB::transaction(function () use ($id): User {
+            $user = $this->userRepository->lockClosedCustomer($id);
+            $user->forceFill(['deleted_by_user_at' => null, 'token_version' => (int) $user->token_version + 1])->saveOrFail();
+            $user->fcmTokens()->delete();
+            app(AuditLogServiceInterface::class)->recordTransactional(null, 'customer.account_restored', $user, [], Auth::guard('admin-api')->user());
+
+            return $user;
+        }, 3);
+    }
+
+    public function closedAccount(int $id): array
+    {
+        $user = $this->userRepository->closedCustomer($id);
+        app(AuditLogServiceInterface::class)->recordTransactional(null, 'customer.account_closure_viewed', $user, [], Auth::guard('admin-api')->user());
+
+        $inventory = app(CustomerDuplicateCaseRepository::class);
+        $account = $inventory->inventory($id);
+
+        return [
+            'id' => $user->id,
+            'closed_at' => $user->deleted_by_user_at?->toIso8601String(),
+            'erased_at' => $user->account_erased_at?->toIso8601String(),
+            'retention_review' => [
+                ...$inventory->unresolvedObligations($id),
+                'wallet_balances' => $account['wallet_balances'],
+                'wallet_holds' => $account['wallet_holds'],
+                'loyalty_balances' => $account['loyalty_balances'],
+            ],
+        ];
+    }
+
+    public function inviteUser(int $id, string $ip, string $locale): void
+    {
+        $user = $this->findOneById($id);
+        $context = app(TenantContextInterface::class);
+        if ($context->surface() === Surface::TENANT_ADMIN) {
+            $relationship = $this->localRelationship($id);
+            abort_unless((int) $user->tenant_id === $context->id(), 404);
+            abort_unless($relationship->is_active === 1 && $relationship->blocked === 0, 409, __('auth::customer.setup_unavailable'));
+        }
+
+        $phone = PhoneNormalizer::normalizePhone($user->phone);
+        abort_unless($user->must_change_password && ! $user->is_guest && $user->is_active && ! $user->blocked && $phone !== null,
+            409, __('auth::customer.setup_unavailable'));
+        $this->recovery->requestSetupInvitation($id, $phone, $ip, $user->preferable_language ?? $locale);
     }
 
     // ── Notifications / FCM ──
@@ -299,7 +360,7 @@ class UserService extends BaseService implements UserServiceInterface
         }
 
         if ($job->status === UserExportJobStatus::FAILED) {
-            $data['error'] = $job->error_message;
+            $data['error'] = __('basemodule::app.something-went-wrong');
         }
 
         return [
@@ -353,7 +414,16 @@ class UserService extends BaseService implements UserServiceInterface
 
     private function findOwnedExportJob(string $publicId, string $requesterGuard, ?int $requesterId): ?UserExportJob
     {
-        $job = UserExportJob::query()->where('public_id', $publicId)->first();
+        $query = UserExportJob::query()->where('public_id', $publicId);
+        if ($requesterGuard === 'tenant-api') {
+            $tenantId = app(TenantContextInterface::class)->id();
+            if ($tenantId === null) {
+                return null;
+            }
+            $query->where('tenant_id', $tenantId);
+        }
+
+        $job = $query->first();
         if ($job === null || ! $job->belongsToRequester($requesterGuard, $requesterId)) {
             return null;
         }

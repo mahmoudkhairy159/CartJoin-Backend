@@ -5,6 +5,7 @@ declare(strict_types=1);
 use Illuminate\Support\Facades\Route;
 use Modules\Review\App\Http\Controllers\Tenant\ReviewController;
 use Modules\Review\App\Http\Controllers\Tenant\ReviewReminderController;
+use Modules\Review\App\Http\Controllers\Tenant\ReviewReportController;
 
 Route::prefix('v1/review-reminders')->name('tenant-api.review-reminders.')->middleware('auth:tenant-api')->group(function (): void {
     Route::get('', [ReviewReminderController::class, 'index'])->name('index')->middleware('tenantPermission:review-reminders.show');
@@ -24,6 +25,11 @@ Route::prefix('v1/review-reminders')->name('tenant-api.review-reminders.')->midd
 */
 
 Route::prefix('v1')->name('tenant-api.')->group(function () {
+    Route::middleware(['auth:tenant-api', 'tenantPermission:reviews.reject'])->group(function (): void {
+        Route::get('review-reports', [ReviewReportController::class, 'index'])->name('review-reports.index');
+        Route::put('review-reports/{report}/resolve', [ReviewReportController::class, 'resolve'])
+            ->whereNumber('report')->name('review-reports.resolve');
+    });
     Route::apiResource('reviews', ReviewController::class)
         ->only(['index', 'show'])
         ->names('reviews');
@@ -33,7 +39,7 @@ Route::prefix('v1')->name('tenant-api.')->group(function () {
     Route::post('reviews/{review}/respond', [ReviewController::class, 'respond'])->name('reviews.respond');
 
     Route::get('review-settings', [ReviewController::class, 'settings'])->name('review-settings.show');
-    Route::put('review-settings', [ReviewController::class, 'settings'])->name('review-settings.update');
+    Route::put('review-settings', [ReviewController::class, 'updateSettings'])->name('review-settings.update');
 
     Route::get('questions', [ReviewController::class, 'questionsIndex'])->name('questions.index');
     Route::get('questions/{question}', [ReviewController::class, 'showQuestion'])->name('questions.show');

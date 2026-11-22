@@ -12,9 +12,11 @@ class RequestPhoneChangeOtpRequest extends BaseFormRequest
     public function rules(): array
     {
         return [
+            'current_password' => ['required', 'string', 'max:128'],
             'phone' => [
                 'required',
                 'string',
+                'max:30',
                 function ($attribute, $value, $fail) {
                     if (PhoneNormalizer::normalizePhone($value) === null) {
                         $fail('The provided phone number is invalid.');

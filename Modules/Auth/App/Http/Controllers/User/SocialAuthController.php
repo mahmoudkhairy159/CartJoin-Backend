@@ -18,6 +18,11 @@ class SocialAuthController extends Controller
 {
     use ApiResponseTrait;
 
+    public function unavailable(): JsonResponse
+    {
+        return $this->errorResponse([], __('auth::customer.social_unavailable'), 404)->header('Cache-Control', 'no-store');
+    }
+
     public function __construct(
         protected AuthServiceInterface $authService
     ) {}

@@ -4,22 +4,34 @@ declare(strict_types=1);
 
 namespace Modules\Review\App\Http\Controllers\User;
 
+use App\Contracts\Tenancy\TenantContextInterface;
+use App\Enums\Tenancy\Origin;
+use App\Enums\Tenancy\Surface;
+use App\Services\Tenancy\StorefrontTenantResolver;
 use App\Traits\ApiResponseTrait;
+use Closure;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controller;
 use Illuminate\Support\Facades\Auth;
 use Modules\Product\App\Models\Product;
 use Modules\Review\App\Contracts\ReviewServiceInterface;
+use Modules\Review\App\Contracts\ReviewReportServiceInterface;
+use Modules\Review\App\Enums\ReviewReportReason;
 use Modules\Review\App\Enums\ReviewVoteType;
 use Modules\Review\App\Exceptions\ReviewValidationException;
 use Modules\Review\App\Http\Requests\User\Review\StoreQuestionRequest;
+use Modules\Review\App\Http\Requests\User\Review\ReportReviewRequest;
 use Modules\Review\App\Http\Requests\User\Review\StoreReviewRequest;
 use Modules\Review\App\Http\Requests\User\Review\UpdateReviewRequest;
+use Modules\Review\App\Http\Requests\User\Review\UploadReviewImageRequest;
 use Modules\Review\App\Http\Requests\User\Review\VoteRequest;
 use Modules\Review\App\Http\Resources\User\Review\ProductQuestionCollection;
+use Modules\Review\App\Http\Resources\User\Review\PublicReviewCollection;
+use Modules\Review\App\Http\Resources\User\Review\PublicReviewResource;
 use Modules\Review\App\Http\Resources\User\Review\RatingSummaryResource;
 use Modules\Review\App\Http\Resources\User\Review\ReviewCollection;
+use Modules\Review\App\Http\Resources\User\Review\ReviewImageResource;
 use Modules\Review\App\Http\Resources\User\Review\ReviewResource;
 
 /**
@@ -27,10 +39,8 @@ use Modules\Review\App\Http\Resources\User\Review\ReviewResource;
  * (approved reviews, summary, published questions) work without auth; every
  * write requires the `user-api` guard.
  *
- * Tenant identity for the public surface is resolved from the product's own
- * tenant via the `{product}` route binding (the product is looked up first,
- * then its tenant scopes the reviews). The customer's own reviews resolve
- * tenant from the resolved context / product.
+ * The public review list and summary require a storefront-visible product in
+ * the resolved tenant.
  */
 class ReviewController extends Controller
 {
@@ -38,6 +48,8 @@ class ReviewController extends Controller
 
     public function __construct(
         protected readonly ReviewServiceInterface $reviewService,
+        private readonly TenantContextInterface $tenantContext,
+        private readonly StorefrontTenantResolver $storefrontTenant,
     ) {
         Auth::setDefaultDriver('user-api');
     }
@@ -46,37 +58,45 @@ class ReviewController extends Controller
     // Public storefront reads (no auth) — resolved via product binding
     // ------------------------------------------------------------------
 
-    /**
-     * Approved reviews for a product (public).
-     *
-     * The product slug/ID is resolved by route-model-binding; the tenant is
-     * the product's own tenant.
-     */
-    public function publicIndex(Request $request, Product $product): JsonResponse
+    public function publicIndex(Request $request, int $product): JsonResponse
     {
-        $tenantId = (int) $product->tenant_id;
+        return $this->forStorefrontProduct($request, $product, function (int $tenantId) use ($request, $product): JsonResponse {
+            $paginator = $this->reviewService->listApprovedForProduct(
+                $tenantId,
+                $product,
+                $request->query(),
+                (int) $request->get('per_page', 15),
+            );
 
-        $paginator = $this->reviewService->listApprovedForProduct(
-            $tenantId,
-            (int) $product->id,
-            $request->query(),
-            (int) $request->get('per_page', 15),
-        );
-
-        return $this->successResponse(
-            new ReviewCollection($paginator),
-            __('review::app.reviews.list-retrieved'),
-        );
+            return $this->successResponse(new PublicReviewCollection($paginator), __('review::app.reviews.list-retrieved'));
+        });
     }
 
-    public function summary(Request $request, Product $product): JsonResponse
+    public function summary(Request $request, int $product): JsonResponse
     {
-        $summary = $this->reviewService->ratingSummary((int) $product->tenant_id, (int) $product->id);
+        return $this->forStorefrontProduct($request, $product, function (int $tenantId) use ($product): JsonResponse {
+            $summary = $this->reviewService->ratingSummary($tenantId, $product);
 
-        return $this->successResponse(
-            new RatingSummaryResource($summary),
-            __('review::app.reviews.summary-retrieved'),
-        );
+            return $this->successResponse(new RatingSummaryResource($summary), __('review::app.reviews.summary-retrieved'));
+        });
+    }
+
+    private function forStorefrontProduct(Request $request, int $productId, Closure $action): JsonResponse
+    {
+        $withinTenant = function (int $tenantId) use ($productId, $action): JsonResponse {
+            abort_unless($this->reviewService->storefrontProductExists($tenantId, $productId), 404, __('review::app.errors.not-found'));
+
+            return $action($tenantId);
+        };
+
+        if (($tenantId = $this->tenantContext->id()) !== null) {
+            return $withinTenant($tenantId);
+        }
+
+        $tenant = $this->storefrontTenant->resolveTenant($request);
+
+        return $this->tenantContext->run($tenant, Surface::STOREFRONT_PUBLIC, Origin::STOREFRONT_ADDRESS,
+            fn (): JsonResponse => $withinTenant((int) $tenant->getKey()));
     }
 
     public function publicQuestions(Request $request, Product $product): JsonResponse
@@ -120,7 +140,7 @@ class ReviewController extends Controller
     {
         $found = $this->findOwnOr404($product, $review);
 
-        $updated = $this->reviewService->update($found, $request->validated());
+        $updated = $this->reviewService->update($found, $request->validated(), Auth::guard('user-api')->user());
 
         return $this->successResponse(
             new ReviewResource($updated),
@@ -132,7 +152,7 @@ class ReviewController extends Controller
     {
         $found = $this->findOwnOr404($product, $review);
 
-        $this->reviewService->delete($found);
+        $this->reviewService->delete($found, Auth::guard('user-api')->user());
 
         return $this->messageResponse(
             __('review::app.reviews.deleted'),
@@ -141,41 +161,63 @@ class ReviewController extends Controller
 
     public function vote(VoteRequest $request, Product $product, int $review): JsonResponse
     {
-        $found = $this->findOwnOr404($product, $review);
+        return $this->forStorefrontProduct($request, (int) $product->id, function (int $tenantId) use ($product, $review, $request): JsonResponse {
+            $found = $this->reviewService->findApproved($tenantId, (int) $product->id, $review) ?? abort(404);
+            $vote = ReviewVoteType::from(ReviewVoteType::toArray()[strtoupper((string) $request->validated('vote'))]);
+            $updated = $this->reviewService->vote($found, Auth::guard('user-api')->user(), $vote);
 
-        // The API exposes the vote by lowercase name (helpful|not_helpful);
-        // resolve to the int-backed enum via the uppercase case name.
-        $vote = ReviewVoteType::from(ReviewVoteType::toArray()[strtoupper((string) $request->validated('vote'))]);
-
-        $updated = $this->reviewService->vote(
-            $found,
-            Auth::guard('user-api')->user(),
-            $vote,
-        );
-
-        return $this->successResponse(
-            new ReviewResource($updated),
-            __('review::app.reviews.voted'),
-        );
+            return $this->successResponse(new PublicReviewResource($updated), __('review::app.reviews.voted'));
+        });
     }
 
-    public function uploadImage(Request $request, Product $product, int $review): JsonResponse
+    public function mine(Request $request): JsonResponse
+    {
+        $tenantId = $this->tenantContext->id() ?? abort(404);
+        $result = $this->reviewService->listForUser((int) Auth::guard('user-api')->id(), $tenantId, perPage: $request->integer('per_page', 15));
+
+        return $this->successResponse(new ReviewCollection($result));
+    }
+
+    public function report(ReportReviewRequest $request, int $product, int $review, ReviewReportServiceInterface $reports): JsonResponse
+    {
+        return $this->forStorefrontProduct($request, $product, function (int $tenantId) use ($product, $review, $request, $reports): JsonResponse {
+            $found = $this->reviewService->findApproved($tenantId, $product, $review) ?? abort(404);
+            $reports->report($found, (int) Auth::guard('user-api')->id(), ReviewReportReason::from($request->integer('reason')));
+
+            return $this->successResponse([]);
+        });
+    }
+
+    public function eligibleItems(Request $request): JsonResponse
+    {
+        $tenantId = $this->tenantContext->id() ?? abort(404);
+        $result = $this->reviewService->eligibleItems((int) Auth::guard('user-api')->id(), $tenantId, $request->integer('per_page', 15));
+
+        return $this->successResponse($result);
+    }
+
+    public function uploadImage(UploadReviewImageRequest $request, Product $product, int $review): JsonResponse
     {
         $found = $this->findOwnOr404($product, $review);
 
-        $request->validate(['image' => ['required', 'image', 'max:5120']]);
-
         try {
-            $image = $this->reviewService->uploadImage($found, $request->file('image'));
+            $image = $this->reviewService->uploadImage($found, $request->file('image'), Auth::guard('user-api')->user());
         } catch (ReviewValidationException $e) {
             return $e->render();
         }
 
         return $this->successResponse(
-            ['id' => $image->id, 'path' => $image->path, 'url' => $image->url],
+            new ReviewImageResource($image),
             __('review::app.reviews.image-uploaded'),
             201,
         );
+    }
+
+    public function removeImage(Product $product, int $review, int $image): JsonResponse
+    {
+        $this->reviewService->removeImage($this->findOwnOr404($product, $review), $image, Auth::guard('user-api')->user());
+
+        return $this->successResponse([]);
     }
 
     public function askQuestion(StoreQuestionRequest $request, Product $product): JsonResponse
@@ -195,13 +237,15 @@ class ReviewController extends Controller
 
     protected function findOwnOr404(Product $product, int $reviewId)
     {
+        $tenantId = $this->tenantContext->id() ?? (int) $this->storefrontTenant->resolveTenant(request())->getKey();
+        abort_unless((int) $product->tenant_id === $tenantId, 404, __('review::app.errors.not-found'));
         $found = $this->reviewService->findForUser(
             (int) Auth::guard('user-api')->id(),
-            (int) $product->tenant_id,
+            $tenantId,
             $reviewId,
         );
 
-        if (! $found) {
+        if (! $found || (int) $found->product_id !== (int) $product->id) {
             abort(404, __('review::app.errors.not-found'));
         }
 

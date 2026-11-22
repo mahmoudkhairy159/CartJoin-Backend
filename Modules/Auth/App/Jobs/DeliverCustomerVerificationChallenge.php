@@ -15,13 +15,19 @@ final class DeliverCustomerVerificationChallenge implements ShouldBeEncrypted, S
 
     public int $tries = 1;
 
-    public function __construct(public readonly int $challengeId)
+    public ?string $issuanceId = null;
+
+    public function __construct(public readonly int $challengeId, ?string $issuanceId = null)
     {
+        $this->issuanceId = $issuanceId;
         $this->onQueue('critical');
     }
 
     public function handle(CustomerRegistrationServiceInterface $service): void
     {
-        $service->deliver($this->challengeId);
+        // Older queued messages have no issuance ID and must not deliver a newer challenge.
+        if ($this->issuanceId !== null || $this->job === null) {
+            $service->deliver($this->challengeId, $this->issuanceId);
+        }
     }
 }

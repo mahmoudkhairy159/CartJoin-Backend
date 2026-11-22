@@ -35,6 +35,7 @@ Route::prefix('v1')->name('tenant-api.')->group(function () {
         Route::get('/{id}', 'show')->name('show');
         Route::post('/{id}/toggle-is-active', 'toggleIsActive')->name('toggleIsActive');
         Route::post('/', 'store')->name('store');
+        Route::post('/{id}/invite', 'invite')->whereNumber('id')->middleware('throttle:10,1')->name('invite');
         Route::put('/{id}', 'update')->name('update');
         Route::delete('/{id}', 'destroy')->name('destroy');
 

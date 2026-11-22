@@ -33,7 +33,9 @@ class NotificationRepository extends CustomBaseRepository
      */
     private const IN_APP_CHANNEL = 'database';
 
-    private const PRIVATE_TYPES = [Notification::PRIVATE_BILLING_TYPE, Notification::PRIVATE_ORDER_DRAFT_TYPE];
+    private const PRIVATE_CUSTOMER_TYPES = [Notification::PRIVATE_ORDER_DRAFT_TYPE, Notification::PRIVATE_REVIEW_INVITATION_TYPE];
+
+    private const PRIVATE_TYPES = [Notification::PRIVATE_BILLING_TYPE, ...self::PRIVATE_CUSTOMER_TYPES];
 
     /**
      * Constitution Principle II: every repository MUST extend the project's
@@ -596,10 +598,10 @@ class NotificationRepository extends CustomBaseRepository
 
         $query->where(function (Builder $visibility) use ($isBuyer, $tenantId, $userId): void {
             $visibility->whereNull('system_notifications.type')
-                ->orWhere('system_notifications.type', '!=', Notification::PRIVATE_ORDER_DRAFT_TYPE);
+                ->orWhereNotIn('system_notifications.type', self::PRIVATE_CUSTOMER_TYPES);
             if ($isBuyer) {
                 $visibility->orWhere(fn (Builder $draft) => $draft
-                    ->where('system_notifications.type', Notification::PRIVATE_ORDER_DRAFT_TYPE)
+                    ->whereIn('system_notifications.type', self::PRIVATE_CUSTOMER_TYPES)
                     ->where('system_notifications.tenant_id', $tenantId)
                     ->where('system_notifications.user_id', $userId)
                     ->where('system_notifications.user_type', User::class));

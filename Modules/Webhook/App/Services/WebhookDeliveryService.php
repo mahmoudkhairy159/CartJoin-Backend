@@ -7,6 +7,8 @@ namespace Modules\Webhook\App\Services;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
+use Modules\Review\App\Enums\ReviewStatus;
+use Modules\Review\App\Models\Review;
 use Modules\Webhook\App\Enums\TenantWebhookDeliveryStatus;
 use Modules\Webhook\App\Enums\WebhookAttemptTrigger;
 use Modules\Webhook\App\Models\TenantWebhookDelivery;
@@ -29,6 +31,14 @@ final class WebhookDeliveryService
             $delivery = TenantWebhookDelivery::query()->with('webhook')->lockForUpdate()->find($deliveryId);
             if (! $delivery || ! $delivery->webhook || ! $delivery->webhook->isDeliverable()) {
                 $delivery?->update(['status' => TenantWebhookDeliveryStatus::CANCELLED, 'next_retry_at' => null]);
+
+                return null;
+            }
+
+            if (! $this->publicationStillCurrent($delivery)) {
+                if ($delivery->status !== TenantWebhookDeliveryStatus::DELIVERED) {
+                    $delivery->update(['status' => TenantWebhookDeliveryStatus::CANCELLED, 'next_retry_at' => null]);
+                }
 
                 return null;
             }
@@ -112,6 +122,24 @@ final class WebhookDeliveryService
         } catch (Throwable $exception) {
             $this->markFailed($delivery, $attempt, $trigger, null, null, $this->safeError($exception));
         }
+    }
+
+    private function publicationStillCurrent(TenantWebhookDelivery $delivery): bool
+    {
+        if ($delivery->event_type !== WebhookEventCatalog::REVIEW_PUBLISHED) {
+            return true;
+        }
+        if ($delivery->isRetiredReviewPublication()) {
+            return false;
+        }
+
+        $payload = $delivery->payload ?? [];
+        $review = Review::query()->where('tenant_id', $delivery->tenant_id)
+            ->where('product_id', (int) ($payload['product_id'] ?? 0))
+            ->where('status', ReviewStatus::APPROVED->value)
+            ->find((int) ($payload['review_id'] ?? 0));
+
+        return $review !== null && (int) ($review->revision ?? 1) === (int) ($payload['revision'] ?? 0);
     }
 
     private function markDelivered(TenantWebhookDelivery $delivery, TenantWebhookDeliveryAttempt $attempt, int $status, string $body): void

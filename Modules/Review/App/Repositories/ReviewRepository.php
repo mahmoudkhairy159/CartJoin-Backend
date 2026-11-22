@@ -7,12 +7,19 @@ namespace Modules\Review\App\Repositories;
 use App\Support\ApiPagination;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
 use Modules\Order\App\Enums\OrderStatus;
 use Modules\Order\App\Enums\OrderStatusCode;
+use Modules\Product\App\Models\Product;
+use Modules\Review\App\Enums\ReviewModerationAction;
 use Modules\Review\App\Enums\ReviewStatus;
+use Modules\Review\App\Filters\ReviewTextFilter;
 use Modules\Review\App\Models\Review;
+use Modules\Review\App\Support\ReviewPurchaseEligibility;
+use Modules\Tenant\App\Models\TenantSetting;
 
 /**
  * Every tenant/vendor/user scoping rule for reviews lives here, so adopting a
@@ -26,6 +33,58 @@ class ReviewRepository extends CustomBaseRepository
         return Review::class;
     }
 
+    public function lockReview(Review $review): Review
+    {
+        return Review::query()->where('tenant_id', $review->tenant_id)->whereKey($review->id)->lockForUpdate()->firstOrFail();
+    }
+
+    public function recordModeration(
+        Review $review,
+        ReviewModerationAction $action,
+        ?ReviewStatus $previousStatus,
+        ?ReviewStatus $status,
+        ?Model $actor,
+        ?string $reason = null,
+    ): void {
+        $review->moderationHistory()->create([
+            'tenant_id' => $review->tenant_id,
+            'revision' => $review->revision,
+            'action' => $action,
+            'previous_status' => $previousStatus,
+            'status' => $status,
+            'actor_type' => $actor?->getMorphClass(),
+            'actor_id' => $actor?->getKey(),
+            'reason' => $reason,
+        ]);
+    }
+
+    public function autoApprove(int $tenantId): bool
+    {
+        return (bool) TenantSetting::query()
+            ->where('tenant_id', $tenantId)->value('review_auto_approve');
+    }
+
+    public function updateAutoApprove(int $tenantId, bool $autoApprove): void
+    {
+        TenantSetting::query()->updateOrCreate(
+            ['tenant_id' => $tenantId],
+            ['review_auto_approve' => (int) $autoApprove],
+        );
+    }
+
+    public function inboxInvitationsEnabled(int $tenantId): bool
+    {
+        return (bool) TenantSetting::query()->where('tenant_id', $tenantId)->value('review_inbox_invitations');
+    }
+
+    public function updateInboxInvitations(int $tenantId, bool $enabled): TenantSetting
+    {
+        return TenantSetting::query()->updateOrCreate(
+            ['tenant_id' => $tenantId],
+            ['review_inbox_invitations' => (int) $enabled],
+        );
+    }
+
     public function fileFields(): array
     {
         return [];
@@ -33,7 +92,7 @@ class ReviewRepository extends CustomBaseRepository
 
     public function create(array $data): Review
     {
-        return parent::createOne($data);
+        return Review::query()->create($data);
     }
 
     /**
@@ -75,36 +134,65 @@ class ReviewRepository extends CustomBaseRepository
      */
     public function findDeliveredOrderItem(int $orderItemId, int $userId, int $tenantId, int $productId): ?object
     {
-        return DB::table('order_items')
-            ->join('orders', 'orders.id', '=', 'order_items.order_id')
+        return $this->purchasedLines($tenantId, $userId)
             ->where('order_items.id', $orderItemId)
-            ->where('order_items.tenant_id', $tenantId)
             ->where('order_items.product_id', $productId)
-            ->where('orders.user_id', $userId)
-            ->where('orders.tenant_id', $tenantId)
-            ->where('orders.status', OrderStatusCode::DELIVERED->value)
-            ->whereNotExists(function ($query): void {
-                $query->selectRaw('1')->from('order_fulfillment_receipts')
-                    ->whereColumn('order_fulfillment_receipts.order_id', 'orders.id')
-                    ->whereColumn('order_fulfillment_receipts.tenant_id', 'orders.tenant_id')
-                    ->where('order_fulfillment_receipts.target_status', OrderStatusCode::DELIVERED->value)
-                    ->where('order_fulfillment_receipts.is_test', 1);
-            })
             ->select('order_items.id', 'order_items.order_id', 'order_items.product_id')
+            ->lockForUpdate()
             ->first();
+    }
+
+    public function eligibleItems(int $tenantId, int $userId, int $perPage): LengthAwarePaginator
+    {
+        $onePerProduct = $this->purchasedLines($tenantId, $userId)
+            ->whereIn('order_items.product_id', Product::query()->where('products.tenant_id', $tenantId)->published()->select('products.id'))
+            ->whereNotExists(fn ($review) => $review->selectRaw('1')->from('reviews')
+                ->where('reviews.tenant_id', $tenantId)->where('reviews.user_id', $userId)
+                ->whereColumn('reviews.product_id', 'order_items.product_id'))
+            ->groupBy('order_items.product_id')->selectRaw('MAX(order_items.id) AS id');
+
+        return DB::table('order_items')->joinSub($onePerProduct, 'eligible', 'eligible.id', '=', 'order_items.id')
+            ->where('order_items.tenant_id', $tenantId)
+            ->select('order_items.id', 'order_items.product_id', 'order_items.product_name')
+            ->orderByDesc('order_items.id')->paginate(ApiPagination::limit($perPage));
+    }
+
+    private function purchasedLines(int $tenantId, int $userId): \Illuminate\Database\Query\Builder
+    {
+        $lines = DB::table('order_items')
+            ->join('orders', 'orders.id', '=', 'order_items.order_id')
+            ->where('order_items.tenant_id', $tenantId)
+            ->where('orders.user_id', $userId)
+            ->where('orders.tenant_id', $tenantId);
+
+        return ReviewPurchaseEligibility::apply($lines);
     }
 
     // ------------------------------------------------------------------
     // Surface-scoped reads
     // ------------------------------------------------------------------
 
+    public function storefrontProductExists(int $tenantId, int $productId): bool
+    {
+        return Product::query()->where('products.tenant_id', $tenantId)
+            ->whereKey($productId)->published()->exists();
+    }
+
     public function listApprovedForProduct(int $tenantId, int $productId, array $filters = [], int $perPage = 15): LengthAwarePaginator
     {
         return Review::where('tenant_id', $tenantId)
             ->where('product_id', $productId)
             ->where('status', ReviewStatus::APPROVED)
-            ->with(['images:id,review_id,path,sort_order,created_at,image_variants'])
-            ->filter($filters)
+            ->with([
+                'images' => fn ($query) => $query->publishable()
+                    ->select('id', 'review_id', 'path', 'sort_order', 'created_at', 'image_variants', 'media_status'),
+                'responses' => fn ($query) => $query->where('tenant_id', $tenantId)->oldest('id')->limit(20)
+                    ->select('id', 'review_id', 'replier_type', 'body', 'created_at'),
+            ])
+            ->filter(Arr::only($filters, [
+                'search', 'rating', 'maximumRating', 'maximum_rating', 'hasPhotos', 'has_photos',
+                'isVerifiedPurchase', 'is_verified_purchase',
+            ]), ReviewTextFilter::class)
             ->latest()
             ->paginate(ApiPagination::limit($perPage));
     }
@@ -113,9 +201,16 @@ class ReviewRepository extends CustomBaseRepository
     {
         return Review::where('tenant_id', $tenantId)
             ->where('user_id', $userId)
+            ->with(['images', 'product.translations'])
             ->filter($filters)
             ->latest()
             ->paginate(ApiPagination::limit($perPage));
+    }
+
+    public function findApproved(int $tenantId, int $productId, int $reviewId): ?Review
+    {
+        return Review::query()->where('tenant_id', $tenantId)->where('product_id', $productId)
+            ->where('status', ReviewStatus::APPROVED)->find($reviewId);
     }
 
     public function findForUser(int $userId, int $tenantId, int $reviewId): ?Review
@@ -159,6 +254,7 @@ class ReviewRepository extends CustomBaseRepository
                     ->from('reviews')
                     ->join('products', 'products.id', '=', 'reviews.product_id')
                     ->where('products.vendor_id', $vendorId)
+                    ->where('products.tenant_id', $tenantId)
                     ->where('reviews.tenant_id', $tenantId);
             });
     }
@@ -171,7 +267,10 @@ class ReviewRepository extends CustomBaseRepository
             // a name instead of a bare product_id. Both are eager — one extra
             // query each for the page, never one per row.
             ->with(['responses', 'product:id,sku,slug', 'product.translations:product_id,locale,name,slug'])
-            ->filter($filters)
+            ->filter(Arr::only($filters, [
+                'search', 'status', 'rating', 'isVerifiedPurchase', 'is_verified_purchase', 'productId',
+                'hasResponse', 'has_response', 'dateRange', 'date_range',
+            ]), ReviewTextFilter::class)
             ->latest()
             ->paginate(ApiPagination::limit($perPage));
     }

@@ -17,8 +17,6 @@ final class GlobalCustomerResetRequest extends ResetPasswordRequest
                 $fail(__('auth::customer.invalid_identity'));
             }
         }];
-        $rules['password'][] = 'string';
-        $rules['password'][] = 'max:128';
         $rules['tenant_id'] = ['prohibited'];
 
         return $rules;

@@ -16,6 +16,7 @@ class UserGroupResource extends JsonResource
             'name' => $this->name,
             'description' => $this->description,
             'is_default' => (bool) $this->is_default,
+            'archived_at' => $this->archived_at?->toISOString(),
             'tenant' => $this->whenLoaded('tenant', fn () => [
                 'id' => $this->tenant->id,
                 'name' => $this->tenant->name,

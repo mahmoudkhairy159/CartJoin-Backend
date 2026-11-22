@@ -8,10 +8,12 @@ use Illuminate\Http\Resources\Json\ResourceCollection;
 
 class ReviewCollection extends ResourceCollection
 {
+    public $collects = ReviewResource::class;
+
     public function toArray($request): array
     {
         return [
-            'data' => ReviewResource::collection($this->collection),
+            'data' => $this->collection,
             'pagination' => [
                 'total' => $this->total(),
                 'per_page' => $this->perPage(),

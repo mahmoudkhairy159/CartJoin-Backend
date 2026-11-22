@@ -12,6 +12,8 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
+use Modules\AuditLog\App\Contracts\AuditLogServiceInterface;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
 use Modules\BaseModule\App\Services\BaseService;
 use Modules\PriceList\App\Contracts\UserGroupServiceInterface;
@@ -50,7 +52,12 @@ class UserGroupService extends BaseService implements UserGroupServiceInterface
 
         $data['tenant_id'] = $tenantId;
 
-        return parent::createOne($data);
+        return DB::transaction(function () use ($data): Model {
+            $group = parent::createOne($data);
+            $this->audit($group, 'user_group.created');
+
+            return $group;
+        }, 3);
     }
 
     /**
@@ -63,7 +70,49 @@ class UserGroupService extends BaseService implements UserGroupServiceInterface
             unset($data['tenant_id']);
         }
 
-        return parent::updateOne($data, $id);
+        return DB::transaction(function () use ($data, $id): bool {
+            $group = $this->findOrFailTenantOwned($id, lock: true);
+            $this->assertMutable($group);
+            $group->fill($data);
+            if ($group->isDirty()) {
+                $group->saveOrFail();
+                $this->audit($group, 'user_group.updated');
+            }
+
+            return true;
+        }, 3);
+    }
+
+    public function archive(int $groupId): void
+    {
+        DB::transaction(function () use ($groupId): void {
+            $group = $this->findOrFailTenantOwned($groupId, lock: true);
+            if ($group->archived_at === null) {
+                $group->forceFill(['archived_at' => now()])->saveOrFail();
+                $this->audit($group, 'user_group.archived');
+            }
+        }, 3);
+    }
+
+    public function history(int $groupId): LengthAwarePaginator
+    {
+        $group = $this->findOrFailTenantOwned($groupId);
+
+        return app(AuditLogServiceInterface::class)->listForTenant((int) $group->tenant_id)
+            ->without(['subject', 'causer'])
+            ->where('subject_type', $group->getMorphClass())
+            ->where('subject_id', $group->id)
+            ->whereIn('event', ['user_group.created', 'user_group.updated', 'user_group.archived',
+                'user_group.members_added', 'user_group.member_removed', 'user_group.segment_published'])
+            ->orderByDesc('id')->paginate(20)
+            ->through(fn ($entry): array => [
+                'id' => $entry->id,
+                'event' => $entry->event,
+                'actor_id' => $entry->causer_id,
+                'customer_ids' => $entry->properties['user_ids']
+                    ?? (isset($entry->properties['user_id']) ? [$entry->properties['user_id']] : []),
+                'created_at' => $entry->created_at?->toIso8601String(),
+            ]);
     }
 
     public function deleteOne(int $id): bool
@@ -78,6 +127,8 @@ class UserGroupService extends BaseService implements UserGroupServiceInterface
                 throw new ConflictHttpException(__('pricelist::app.user-groups.price-lists-reference-group'));
             }
 
+            $this->audit($group, 'user_group.deleted');
+
             return (bool) $group->delete();
         }, 3);
     }
@@ -89,26 +140,32 @@ class UserGroupService extends BaseService implements UserGroupServiceInterface
      */
     public function addMembers(int $groupId, array $userIds): void
     {
-        $group = $this->findOrFailTenantOwned($groupId);
-        $userIds = array_values(array_unique(array_filter(array_map('intval', $userIds))));
-
-        if (empty($userIds)) {
-            return;
-        }
-
-        $ownedUserIds = DB::table('tenant_customers')
-            ->where('tenant_id', $group->tenant_id)
-            ->whereIn('user_id', $userIds)
-            ->pluck('user_id')
-            ->map(fn ($id): int => (int) $id)
-            ->all();
-
-        $rows = array_map(fn ($userId) => [
-            'user_group_id' => $group->id,
-            'user_id' => $userId,
-        ], $ownedUserIds);
-
-        DB::table('user_group_members')->insertOrIgnore($rows);
+        DB::transaction(function () use ($groupId, $userIds): void {
+            $group = $this->findOrFailTenantOwned($groupId, lock: true);
+            $this->assertMutable($group);
+            $userIds = array_values(array_unique(array_map('intval', $userIds)));
+            $relationships = DB::table('tenant_customers')->join('users', 'users.id', '=', 'tenant_customers.user_id')
+                ->where('tenant_customers.tenant_id', $group->tenant_id)
+                ->where('users.is_guest', 0)->whereNull('users.deleted_by_user_at')
+                ->whereIn('tenant_customers.user_id', $userIds)->pluck('tenant_customers.id', 'tenant_customers.user_id');
+            if ($relationships->count() !== count($userIds)) {
+                throw ValidationException::withMessages(['user_ids' => __('pricelist::app.user-groups.invalid-members')]);
+            }
+            $existing = DB::table('user_group_members')->where('user_group_id', $groupId)
+                ->whereNotNull('tenant_customer_id')->whereNull('segment_version_id')
+                ->whereIn('user_id', $userIds)->pluck('user_id')->map(fn ($id) => (int) $id)->all();
+            $added = array_values(array_diff($userIds, $existing));
+            $members = array_map(fn (int $userId) => [
+                'user_group_id' => $groupId, 'user_id' => $userId, 'tenant_customer_id' => $relationships[$userId],
+                'segment_version_id' => null, 'evaluated_at' => null,
+            ], $userIds);
+            DB::table('user_group_member_exclusions')->where('user_group_id', $groupId)
+                ->whereIn('tenant_customer_id', $relationships->values()->all())->delete();
+            DB::table('user_group_members')->upsert($members, ['user_group_id', 'user_id'], ['tenant_customer_id', 'segment_version_id', 'evaluated_at']);
+            if ($added !== []) {
+                $this->audit($group, 'user_group.members_added', ['user_ids' => $added]);
+            }
+        }, 3);
     }
 
     /**
@@ -119,12 +176,23 @@ class UserGroupService extends BaseService implements UserGroupServiceInterface
      */
     public function removeMember(int $groupId, int $userId): bool
     {
-        $group = $this->findOrFailTenantOwned($groupId);
+        return DB::transaction(function () use ($groupId, $userId): bool {
+            $group = $this->findOrFailTenantOwned($groupId, lock: true);
+            $this->assertMutable($group);
+            $membership = DB::table('user_group_members')->where('user_group_id', $groupId)->where('user_id', $userId);
+            $relationshipId = (clone $membership)->value('tenant_customer_id');
+            if ($relationshipId !== null) {
+                DB::table('user_group_member_exclusions')->insertOrIgnore([
+                    'user_group_id' => $groupId, 'tenant_customer_id' => $relationshipId,
+                ]);
+            }
+            $removed = $membership->delete();
+            if ($removed > 0) {
+                $this->audit($group, 'user_group.member_removed', ['user_id' => $userId]);
+            }
 
-        return DB::table('user_group_members')
-            ->where('user_group_id', $group->id)
-            ->where('user_id', $userId)
-            ->delete() > 0;
+            return $removed > 0;
+        }, 3);
     }
 
     /**
@@ -134,9 +202,29 @@ class UserGroupService extends BaseService implements UserGroupServiceInterface
     {
         $group = $this->findOrFailTenantOwned($groupId);
 
+        $includeContactDetails = $filters['includeContactDetails'] ?? false;
+
         return $group->users()
-            ->select('users.id', 'users.name', 'users.email')
-            ->paginate(ApiPagination::limit($perPage));
+            ->where('users.is_guest', 0)
+            ->whereNull('users.deleted_by_user_at')
+            ->join('tenant_customers', fn ($join) => $join
+                ->on('tenant_customers.id', '=', 'user_group_members.tenant_customer_id')
+                ->on('tenant_customers.user_id', '=', 'users.id')->where('tenant_customers.tenant_id', $group->tenant_id))
+            ->select('users.id', 'users.name', 'users.is_active', 'users.blocked',
+                'tenant_customers.is_active as store_active', 'tenant_customers.blocked as store_blocked',
+                'user_group_members.segment_version_id', 'user_group_members.evaluated_at',
+                ...($includeContactDetails ? ['users.email'] : []))
+            ->orderBy('users.id')
+            ->paginate(ApiPagination::limit($perPage))
+            ->through(fn ($user): array => [
+                'id' => $user->id,
+                'name' => $user->name,
+                'email' => $includeContactDetails ? $user->email : null,
+                'source' => $user->segment_version_id === null ? 'manual' : 'automatic',
+                'evaluated_at' => $user->evaluated_at,
+                'eligible' => $user->segment_version_id === null && $group->archived_at === null && (bool) $user->is_active && ! $user->blocked
+                    && (bool) $user->store_active && ! $user->store_blocked,
+            ]);
     }
 
     /**
@@ -148,7 +236,14 @@ class UserGroupService extends BaseService implements UserGroupServiceInterface
     {
         return DB::table('user_group_members')
             ->join('user_groups', 'user_groups.id', '=', 'user_group_members.user_group_id')
+            ->join('tenant_customers', fn ($join) => $join
+                ->on('tenant_customers.id', '=', 'user_group_members.tenant_customer_id')
+                ->on('tenant_customers.tenant_id', '=', 'user_groups.tenant_id')
+                ->on('tenant_customers.user_id', '=', 'user_group_members.user_id'))
             ->where('user_groups.tenant_id', $tenantId)
+            ->whereNull('user_groups.archived_at')
+            ->where('tenant_customers.is_active', 1)
+            ->where('tenant_customers.blocked', 0)
             ->where('user_group_members.user_id', $userId)
             ->pluck('user_group_members.user_group_id')
             ->all();
@@ -185,5 +280,17 @@ class UserGroupService extends BaseService implements UserGroupServiceInterface
     protected function resolvedTenantId(): ?int
     {
         return app(TenantContextInterface::class)->id();
+    }
+
+    private function assertMutable(UserGroup $group): void
+    {
+        if ($group->archived_at !== null) {
+            throw ValidationException::withMessages(['group' => __('pricelist::app.user-groups.archived')]);
+        }
+    }
+
+    private function audit(UserGroup $group, string $event, array $properties = []): void
+    {
+        app(AuditLogServiceInterface::class)->recordTransactional((int) $group->tenant_id, $event, $group, $properties, Auth::user());
     }
 }

@@ -3,8 +3,19 @@
 declare(strict_types=1);
 
 return [
+    'invitation' => [
+        'title' => 'قيّم مشترياتك',
+        'message' => 'يمكنك مشاركة رأيك في المنتجات التي استلمتها من هذا المتجر.',
+    ],
+    'report-reasons' => [
+        'Spam' => 'رسائل مزعجة أو تقييم مزيف',
+        'Abuse' => 'محتوى مسيء',
+        'PersonalInformation' => 'معلومات شخصية',
+        'Other' => 'أخرى',
+    ],
 
     'reviews' => [
+        'restored' => 'أُعيد التقييم إلى قائمة المراجعة.',
         'list-retrieved' => 'تم جلب التقييمات.',
         'retrieved' => 'تم جلب التقييم.',
         'submitted' => 'تم إرسال التقييم.',
@@ -44,6 +55,13 @@ return [
     'vote-type' => [
         'helpful' => 'مفيد',
         'not-helpful' => 'غير مفيد',
+    ],
+
+    'conflicts' => [
+        'stale_revision' => 'تغيّر هذا التقييم. أعد تحميله قبل المحاولة مرة أخرى.',
+        'invalid_transition' => 'هذا الإجراء غير متاح لحالة التقييم الحالية.',
+        'media_processing' => 'انتظر اكتمال معالجة الصور ثم أعد تحميل التقييم.',
+        'platform_hold' => 'أخفت المنصة هذا التقييم حاليًا.',
     ],
 
     'errors' => [

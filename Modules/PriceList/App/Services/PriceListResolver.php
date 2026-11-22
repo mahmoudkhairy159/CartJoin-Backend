@@ -81,8 +81,10 @@ final class PriceListResolver implements PriceListResolverInterface
         $groupIds = $buyerId === null ? [] : $this->eligibleGroupIds($tenantId, $buyerId);
         $buyer = $this->catalog->buyer($tenantId, $buyerId);
         $lists = $this->eligibleLists($tenantId, $currency, $groupIds, $evaluatedAt, $buyer);
-        if (! $this->usePriority($tenantId, $buyer)) {
-            $lists = $this->latestList($lists);
+        if (! $this->usesCatalogPriority($tenantId, $buyer)) {
+            $lists = $groupIds !== [] && ! $this->policy->usesLegacyGroupSelection($tenantId)
+                ? $this->groupListsWithPublicFallback($lists)
+                : $this->latestList($lists);
         }
 
         return $this->matchingEntries($lists, $variants)
@@ -121,12 +123,19 @@ final class PriceListResolver implements PriceListResolverInterface
         $groupIds = $buyerId === null ? [] : $this->eligibleGroupIds($tenantId, $buyerId);
         $contractBuyer ??= $this->catalog->buyer($tenantId, $buyerId);
         $eligibleLists = $this->eligibleLists($tenantId, $currency, $groupIds, $evaluatedAt, $contractBuyer, $previewList, $previewVersion);
-        $usePriority = $this->usePriority($tenantId, $contractBuyer);
+        $catalogPriority = $this->usesCatalogPriority($tenantId, $contractBuyer);
+        $groupRanking = ! $catalogPriority && $groupIds !== [];
+        $usePriority = $catalogPriority || ($groupRanking && ! $this->policy->usesLegacyGroupSelection($tenantId));
         $compare = $previewList === null && $this->policy->shouldCompareSelection($tenantId);
         $old = (! $usePriority || $compare)
             ? $this->rankedPrices($this->latestList(clone $eligibleLists), $variants, $quantity, false) : [];
         $new = ($usePriority || $compare)
-            ? $this->rankedPrices($eligibleLists, $variants, $quantity, true) : [];
+            ? $this->rankedPrices(
+                $groupRanking ? $this->groupListsWithPublicFallback($eligibleLists) : $eligibleLists,
+                $variants,
+                $quantity,
+                true,
+            ) : [];
 
         if ($compare) {
             foreach (array_keys($old + $new) as $variantId) {
@@ -137,10 +146,12 @@ final class PriceListResolver implements PriceListResolverInterface
         return $usePriority ? $new : $old;
     }
 
-    private function usePriority(int $tenantId, ContractBuyer $buyer): bool
+    private function usesCatalogPriority(int $tenantId, ContractBuyer $buyer): bool
     {
-        return $this->policy->isPrioritySelectionEnabled($tenantId) || $this->catalog->enabled($tenantId)
-            || $buyer->companyId !== null || $buyer->channelId !== null;
+        return $this->policy->isPrioritySelectionEnabled($tenantId)
+            || $this->catalog->enabled($tenantId)
+            || $buyer->companyId !== null
+            || $buyer->channelId !== null;
     }
 
     /** @return int[] */
@@ -154,6 +165,9 @@ final class PriceListResolver implements PriceListResolverInterface
             })
             ->join('users', 'users.id', '=', 'user_group_members.user_id')
             ->where('user_groups.tenant_id', $tenantId)
+            ->whereNull('user_groups.archived_at')
+            ->whereColumn('user_group_members.tenant_customer_id', 'tenant_customers.id')
+            ->whereNull('user_group_members.segment_version_id')
             ->where('user_group_members.user_id', $userId)
             ->where('users.is_guest', 0)
             ->where('users.is_active', 1)
@@ -234,6 +248,14 @@ final class PriceListResolver implements PriceListResolverInterface
     private function latestList(Builder $lists): Builder
     {
         return DB::query()->fromSub($lists->select('lists.*')->orderByDesc('lists.id')->limit(1), 'lists');
+    }
+
+    private function groupListsWithPublicFallback(Builder $lists): Builder
+    {
+        $publicList = $this->latestList((clone $lists)->where('lists.audience_type', PriceListAudience::TENANT_WIDE->value));
+        $groupLists = $lists->select('lists.*')->where('lists.audience_type', PriceListAudience::CUSTOMER_GROUP->value);
+
+        return DB::query()->fromSub($groupLists->unionAll($publicList), 'lists');
     }
 
     /** @param array<int, int|null> $variants Variant IDs mapped to their vendors. */

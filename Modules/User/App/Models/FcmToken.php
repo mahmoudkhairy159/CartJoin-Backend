@@ -16,6 +16,7 @@ class FcmToken extends Model
      */
     protected $fillable = [
         'user_id',
+        'customer_session_id',
         'token',
         'device_id',
         'device_type',

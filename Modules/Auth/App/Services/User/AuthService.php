@@ -13,16 +13,21 @@ use App\Support\CoreConfigValue;
 use App\Support\PhoneNormalizer;
 use Carbon\Carbon;
 use Exception;
+use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 use Laravel\Socialite\Contracts\User as SocialiteUser;
 use Laravel\Socialite\Facades\Socialite;
 use Modules\Auth\App\Contracts\User\AuthServiceInterface;
 use Modules\Auth\App\Traits\IssuesJwtSessions;
+use Modules\AuditLog\App\Contracts\AuditLogServiceInterface;
 use Modules\User\App\Contracts\TenantCustomerServiceInterface;
+use Modules\User\App\Enums\CustomerSessionSurface;
 use Modules\User\App\Models\User;
+use Modules\User\App\Repositories\CustomerSessionRepository;
 use Modules\User\App\Repositories\UserRepository;
 use PHPOpenSourceSaver\JWTAuth\Facades\JWTAuth;
 
@@ -45,7 +50,8 @@ class AuthService implements AuthServiceInterface
 
     public function __construct(
         private readonly UserRepository $userRepository,
-        private readonly StorefrontTenantResolver $tenantResolver
+        private readonly StorefrontTenantResolver $tenantResolver,
+        private readonly CustomerSessionRepository $sessions,
     ) {}
 
     /**
@@ -70,12 +76,12 @@ class AuthService implements AuthServiceInterface
             fn () => app(TenantCustomerServiceInterface::class)->ensureRelationship($user));
         $user->load('tenant');
 
-        return $this->issueSession($user);
+        return $this->issueSession($user, CustomerSessionSurface::Storefront);
     }
 
     public function loginToPlatform(#[\SensitiveParameter] array $credentials): array
     {
-        return $this->issueSession($this->verifyCredentials($credentials));
+        return $this->issueSession($this->verifyCredentials($credentials), CustomerSessionSurface::Platform);
     }
 
     private function verifyCredentials(#[\SensitiveParameter] array $credentials): User
@@ -114,18 +120,27 @@ class AuthService implements AuthServiceInterface
         return $user;
     }
 
-    private function issueSession(User $user): array
+    private function issueSession(User $user, CustomerSessionSurface $surface): array
     {
-        $jwtToken = Auth::guard($this->guard)->login($user);
+        $jwtToken = DB::transaction(function () use ($user, $surface): string {
+            $locked = $this->userRepository->lockCentralCustomer((int) $user->id);
+            if (! $locked || ! $locked->is_active || $locked->must_change_password || $locked->token_version !== $user->token_version) {
+                throw new Exception(__('auth::app.user.login.invalid_credentials'), 401);
+            }
+            $this->validateUserForLogin($locked);
+            $identifier = $this->sessions->start($locked, $surface, max($this->accessTokenMinutes(), $this->refreshWindowMinutes()));
+            $user->last_login_at = now();
+            $user->login_attempts = 0;
+            $user->last_failed_login_at = null;
+            $user->saveOrFail();
 
-        // Persist success-side counters only after every post-auth gate
-        // passes — otherwise a 403/428 rejection would wipe failed-attempt
-        // history and stamp last_login_at for a session that was never
-        // granted.
-        $user->last_login_at = now();
-        $user->login_attempts = 0;
-        $user->last_failed_login_at = null;
-        $user->save();
+            $guard = Auth::guard($this->guard);
+            try {
+                return $guard->claims(['cjs' => $identifier])->login($user);
+            } finally {
+                $guard->claims([]);
+            }
+        }, 3);
 
         return [
             'user' => $user,
@@ -142,7 +157,49 @@ class AuthService implements AuthServiceInterface
 
     public function logout(): void
     {
-        auth()->guard($this->guard)->logout();
+        $guard = Auth::guard($this->guard);
+        if (($user = $guard->user()) && ($identifier = $this->currentSessionIdentifier()) !== null) {
+            DB::transaction(fn () => $this->sessions->revokeByIdentifier($user, $identifier), 3);
+        }
+        $guard->logout();
+    }
+
+    public function sessions(User $user): LengthAwarePaginator
+    {
+        return $this->sessions->listForUser($user, $this->currentSessionIdentifier());
+    }
+
+    public function revokeSession(User $user, int $sessionId): bool
+    {
+        return DB::transaction(function () use ($user, $sessionId): bool {
+            $session = $this->sessions->findOwnedForUpdate($user, $sessionId);
+            $identifier = $this->currentSessionIdentifier();
+            if ($session->revoked_at === null) {
+                $this->sessions->revoke($user, $session);
+                app(AuditLogServiceInterface::class)->recordTransactional(null, 'customer.session_revoked', $session, [], $user);
+            }
+
+            return $identifier !== null && hash_equals($session->session_hash, hash('sha256', $identifier));
+        }, 3);
+    }
+
+    private function currentSessionIdentifier(): ?string
+    {
+        $identifier = Auth::guard($this->guard)->payload()->get('cjs');
+
+        return is_string($identifier) ? $identifier : null;
+    }
+
+    public function logoutEverywhere(int $userId, int $tokenVersion): void
+    {
+        DB::transaction(function () use ($userId, $tokenVersion): void {
+            $user = $this->userRepository->lockCentralCustomer($userId);
+            abort_unless($user && ! $user->is_guest && $user->token_version === $tokenVersion, 401);
+
+            $user->forceFill(['token_version' => $tokenVersion + 1])->saveOrFail();
+            $user->fcmTokens()->delete();
+            app(AuditLogServiceInterface::class)->recordTransactional(null, 'customer.sessions_revoked', $user, [], $user);
+        }, 3);
     }
 
     /**
@@ -290,25 +347,44 @@ class AuthService implements AuthServiceInterface
         if (! $user->is_active) {
             throw new Exception(__('auth::app.user.login.account_inactive'), 403);
         }
+        if ($user->must_change_password) {
+            throw new Exception(__('auth::app.user.login.password_setup_required'), 428);
+        }
     }
 
     public function setFcmToken(array $data): mixed
     {
-        return $this->userRepository->setFcmToken($data);
+        $actor = $this->getAuthenticatedUser();
+        $identifier = $this->currentSessionIdentifier();
+
+        return DB::transaction(function () use ($data, $actor, $identifier): mixed {
+            $user = $this->userRepository->lockCentralCustomer((int) $actor->id);
+            abort_unless($user && $user->token_version === $actor->token_version, 401);
+            $session = $identifier === null ? null : $this->sessions->lockByIdentifier($user, $identifier);
+            abort_if($identifier !== null && $session === null, 401);
+
+            return $this->userRepository->setFcmToken($data, $session?->id);
+        }, 3);
     }
 
-    public function deleteAccount(int $id): bool
+    public function deleteAccount(int $id, int $tokenVersion, #[\SensitiveParameter] string $password): bool
     {
-        $user = $this->userRepository->find($id);
+        return DB::transaction(function () use ($id, $tokenVersion, $password): bool {
+            $user = $this->userRepository->lockCentralCustomer($id);
+            if (! $user || $user->is_guest || ! $user->is_active || $user->blocked
+                || $user->token_version !== $tokenVersion) {
+                return false;
+            }
+            if (! Hash::check($password, $user->password)) {
+                throw ValidationException::withMessages(['current_password' => __('validation.current_password')]);
+            }
 
-        if (! $user) {
-            return false;
-        }
+            $user->forceFill(['deleted_by_user_at' => now(), 'token_version' => $tokenVersion + 1])->saveOrFail();
+            $user->fcmTokens()->delete();
+            app(AuditLogServiceInterface::class)->recordTransactional(null, 'customer.account_closed', $user, [], $user);
 
-        $user->update(['deleted_by_user_at' => now()]);
-        auth()->guard($this->guard)->logout();
-
-        return true;
+            return true;
+        }, 3);
     }
 
     /** @throws Exception */

@@ -12,6 +12,7 @@ use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Modules\BaseModule\App\Contracts\BaseServiceInterface;
@@ -326,11 +327,18 @@ abstract class BaseController extends Controller
             throw $e;
         }
 
+        $reference = (string) Str::uuid();
+        Log::error('Unexpected administration API error.', [
+            'reference' => $reference,
+            'route' => request()->route()?->getName(),
+            'exception_type' => $e::class,
+        ]);
+
         return $this->errorResponse(
-            [$e->getMessage()],
+            [],
             __('basemodule::app.something-went-wrong'),
             500,
-        );
+        )->header('X-Error-Reference', $reference);
     }
 
     protected function handleNotFoundException(Exception $e): JsonResponse

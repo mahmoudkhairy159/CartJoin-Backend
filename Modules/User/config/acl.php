@@ -7,6 +7,9 @@ return [
         'name' => 'user::app.users.users',
         'sort' => 60,
         'permissions' => [
+            ['key' => 'users.erase', 'name' => 'Erase closed customer profile / محو ملف حساب العميل المغلق'],
+            ['key' => 'users.merge', 'name' => 'Resolve proved duplicate accounts / معالجة الحسابات المكررة المثبتة'],
+            ['key' => 'users.duplicate_review', 'name' => 'Review duplicate customer cases / مراجعة حالات الحسابات المكررة'],
             [
                 'key' => 'users.show',
                 'name' => 'user::app.users.show',

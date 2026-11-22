@@ -11,7 +11,9 @@ class ConfirmPhoneChangeRequest extends BaseFormRequest
     public function rules(): array
     {
         return [
-            'code' => ['required', 'alpha_num'],
+            'challenge_id' => ['required', 'uuid'],
+            'current_password' => ['required', 'string', 'max:128'],
+            'code' => ['required', 'string', 'digits:6'],
         ];
     }
 }

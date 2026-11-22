@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace Modules\PriceList\App\resources\Tenant\PriceList;
 
 use Illuminate\Http\Resources\Json\JsonResource;
+use Modules\PriceList\App\Contracts\ContractCatalogInterface;
+use Modules\PriceList\App\Enums\PriceListAudience;
 use Modules\PriceList\App\Services\PriceListPolicy;
 use Modules\PriceList\App\resources\Tenant\PriceListItem\PriceListItemResource;
 
@@ -15,6 +17,7 @@ class PriceListResource extends JsonResource
         $policy = app(PriceListPolicy::class);
         $effective = $this->relationLoaded('effectiveVersion') ? $this->effectiveVersion : null;
         $header = $effective ?? $this->resource;
+        $tenantId = (int) $this->tenant_id;
 
         return [
             'id' => $this->id,
@@ -27,7 +30,10 @@ class PriceListResource extends JsonResource
             'currency_code' => $this->when($header->relationLoaded('currency'), fn () => $header->currency?->code),
             'audience_type' => $header->audience_type?->value,
             'priority' => (int) $header->priority,
-            'priority_selection_enabled' => $policy->isPrioritySelectionEnabled((int) $this->tenant_id),
+            'priority_selection_enabled' => $policy->isPrioritySelectionEnabled($tenantId)
+                || app(ContractCatalogInterface::class)->enabled($tenantId)
+                || ($header->audience_type === PriceListAudience::CUSTOMER_GROUP
+                    && ! $policy->usesLegacyGroupSelection($tenantId)),
             'revision' => (int) $this->revision,
             'versioned' => (int) ($this->versions_count ?? 0) > 0,
             'active_version_id' => $effective?->id,

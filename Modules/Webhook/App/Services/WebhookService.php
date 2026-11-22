@@ -159,6 +159,7 @@ final class WebhookService implements WebhookServiceInterface
     {
         $delivery = $this->findDeliveryForTenant($tenantId, $webhookId, $id);
         if (! $delivery
+            || $delivery->isRetiredReviewPublication()
             || ! in_array($delivery->status, [
                 TenantWebhookDeliveryStatus::FAILED,
                 TenantWebhookDeliveryStatus::EXHAUSTED,

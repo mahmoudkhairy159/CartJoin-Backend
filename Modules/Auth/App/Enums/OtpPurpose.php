@@ -19,6 +19,8 @@ enum OtpPurpose: int
     case PasswordReset = 4;
     case GuestPurchaseClaim = 5;
     case GuestOrderTracking = 6;
+    case AccountSetup = 7;
+    case EmailChange = 8;
 
     public function label(): string
     {
@@ -29,6 +31,8 @@ enum OtpPurpose: int
             self::PasswordReset => 'password_reset',
             self::GuestOrderTracking => 'guest_order_tracking',
             self::GuestPurchaseClaim => 'guest_purchase_claim',
+            self::AccountSetup => 'account_setup',
+            self::EmailChange => 'email_change',
         };
     }
 
@@ -40,6 +44,8 @@ enum OtpPurpose: int
             'phone_change' => self::PhoneChange,
             'password_reset' => self::PasswordReset,
             'guest_purchase_claim' => self::GuestPurchaseClaim,
+            'account_setup' => self::AccountSetup,
+            'email_change' => self::EmailChange,
             default => null,
         };
     }

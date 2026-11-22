@@ -116,6 +116,8 @@ class PriceListResolutionWiringTest extends TestCase
         DB::table('tenant_customers')->insert(['tenant_id' => $this->tenantId, 'user_id' => $this->memberUserId]);
         DB::table('user_group_members')->insert([
             'user_group_id' => $this->groupId, 'user_id' => $this->memberUserId,
+            'tenant_customer_id' => DB::table('tenant_customers')->where('tenant_id', $this->tenantId)
+                ->where('user_id', $this->memberUserId)->value('id'),
         ]);
         DB::table('price_lists')->insert([
             'id' => 940, 'tenant_id' => $this->tenantId, 'user_group_id' => $this->groupId,

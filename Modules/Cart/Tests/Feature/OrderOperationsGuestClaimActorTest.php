@@ -12,9 +12,11 @@ use Illuminate\Support\Facades\Notification;
 use Modules\Auth\App\Contracts\User\OtpServiceInterface;
 use Modules\Auth\App\Enums\OtpPurpose;
 use Modules\Cart\App\Models\GuestShoppingSession;
+use Modules\Cart\App\Support\GuestPurchaseProof;
 use Modules\Currency\App\Models\Currency;
 use Modules\Invoice\App\Models\Invoice;
 use Modules\Order\App\Contracts\OrderServiceInterface;
+use Modules\Order\App\Enums\OrderAddressTypeCode;
 use Modules\Order\App\Enums\OrderOperationsActor;
 use Modules\Order\App\Enums\OrderStatus;
 use Modules\Order\App\Models\Order;
@@ -41,9 +43,12 @@ final class OrderOperationsGuestClaimActorTest extends TestCase
             'invoice_number' => 'OPS-GUEST-ACTOR', 'subtotal' => '10.00', 'grand_total' => '10.00']);
         $order = Order::factory()->create(['tenant_id' => $store->id, 'user_id' => $session->user_id, 'invoice_id' => $invoice->id,
             'currency_id' => $currency->id, 'grand_total' => '10.00', 'is_guest_checkout' => 1, 'status' => OrderStatus::PENDING]);
+        $order->addresses()->create(['tenant_id' => $store->id, 'type' => OrderAddressTypeCode::SHIPPING->value,
+            'phone' => '01012345678', 'first_name' => 'Guest', 'last_name' => 'Buyer', 'address_line_1' => 'Test street']);
         $buyer = User::factory()->create(['tenant_id' => $origin->id, 'phone' => '201012345678']);
         $password = $buyer->password;
-        $issued = app(OtpServiceInterface::class)->issueOtp((int) $session->user_id, OtpPurpose::GuestPurchaseClaim->value, '201012345678');
+        $target = GuestPurchaseProof::otpTarget((int) $store->id, (int) $invoice->id, '201012345678');
+        $issued = app(OtpServiceInterface::class)->issueOtp((int) $session->user_id, OtpPurpose::GuestPurchaseClaim->value, $target);
         $this->postJson('/api/user/v1/guest/claim', ['code' => $issued->code],
             ['X-Tenant-ID' => $store->id, 'X-Guest-Token' => $token])->assertOk();
         $this->assertSame((int) $buyer->id, (int) $order->fresh()->user_id);

@@ -14,6 +14,10 @@ use Modules\BaseModule\App\Contracts\BaseServiceInterface;
  */
 interface UserGroupServiceInterface extends BaseServiceInterface
 {
+    public function archive(int $groupId): void;
+
+    public function history(int $groupId): LengthAwarePaginator;
+
     /**
      * Idempotently add users to a group's membership (tenant-scoped pivot).
      *

@@ -28,6 +28,9 @@ final class NotifyReviewerOfModeration implements ShouldQueue
     public function handle(ReviewModerated $event): void
     {
         $review = $event->review;
+        if ($review->status !== $event->to || $review->revision !== ($event->revision ?? null)) {
+            return;
+        }
         $user = User::find($review->user_id);
 
         if ($user === null) {

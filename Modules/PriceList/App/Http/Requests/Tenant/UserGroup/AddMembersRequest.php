@@ -15,9 +15,11 @@ class AddMembersRequest extends BaseFormRequest
         $tenantId = $this->resolvedTenantId();
 
         return [
-            'user_ids' => ['required', 'array', 'min:1'],
+            'user_ids' => ['required', 'array', 'min:1', 'max:100'],
             'user_ids.*' => [
                 'integer',
+                'min:1',
+                'distinct',
                 // Membership targets must belong to the same tenant as the
                 // group (cross-tenant user linkage rejected at validation).
                 Rule::exists('tenant_customers', 'user_id')->where('tenant_id', $tenantId),

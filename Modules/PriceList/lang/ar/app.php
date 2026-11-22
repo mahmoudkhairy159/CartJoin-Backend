@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 return [
     'user-groups' => [
+        'archived' => 'مجموعة العملاء هذه مؤرشفة.',
+        'archived-successfully' => 'تمت أرشفة مجموعة العملاء.',
+        'invalid-members' => 'اختر عملاء ينتمون إلى هذا المتجر.',
         'created-successfully' => 'تم إنشاء مجموعة العملاء بنجاح.',
         'updated-successfully' => 'تم تحديث مجموعة العملاء بنجاح.',
         'deleted-successfully' => 'تم حذف مجموعة العملاء بنجاح.',

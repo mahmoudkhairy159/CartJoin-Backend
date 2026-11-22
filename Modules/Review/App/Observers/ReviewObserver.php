@@ -25,7 +25,8 @@ final class ReviewObserver
     {
         if ($review->status === ReviewStatus::APPROVED) {
             $this->summaryRepository->recompute((int) $review->tenant_id, (int) $review->product_id);
-            DB::afterCommit(fn () => ReviewPublished::dispatch($review->fresh()));
+            $published = clone $review;
+            DB::afterCommit(fn () => ReviewPublished::dispatch($published));
         }
     }
 
@@ -47,7 +48,8 @@ final class ReviewObserver
         }
 
         if ($statusChanged && $review->status === ReviewStatus::APPROVED) {
-            DB::afterCommit(fn () => ReviewPublished::dispatch($review->fresh()));
+            $published = clone $review;
+            DB::afterCommit(fn () => ReviewPublished::dispatch($published));
         }
     }
 

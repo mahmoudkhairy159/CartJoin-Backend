@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 return [
     'user-groups' => [
+        'archived' => 'This customer group is archived.',
+        'archived-successfully' => 'Customer group archived.',
+        'invalid-members' => 'Select customers who belong to this store.',
         'created-successfully' => 'Customer group created successfully.',
         'updated-successfully' => 'Customer group updated successfully.',
         'deleted-successfully' => 'Customer group deleted successfully.',

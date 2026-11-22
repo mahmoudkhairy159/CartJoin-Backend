@@ -25,6 +25,8 @@ class Review extends Model
 
     protected $table = 'reviews';
 
+    protected $attributes = ['revision' => 1];
+
     protected $fillable = [
         'tenant_id',
         'product_id',
@@ -36,6 +38,7 @@ class Review extends Model
         'status',
         'is_verified_purchase',
         'helpful_count',
+        'revision',
     ];
 
     protected $casts = [
@@ -43,6 +46,7 @@ class Review extends Model
         'status' => ReviewStatus::class,
         'is_verified_purchase' => 'boolean',
         'helpful_count' => 'integer',
+        'revision' => 'integer',
     ];
 
     public function modelFilter(): string
@@ -82,6 +86,11 @@ class Review extends Model
     public function images(): HasMany
     {
         return $this->hasMany(ReviewImage::class, 'review_id')->orderBy('sort_order')->orderBy('id');
+    }
+
+    public function moderationHistory(): HasMany
+    {
+        return $this->hasMany(ReviewModerationEvent::class)->orderByDesc('revision');
     }
 
     public function votes(): HasMany

@@ -3,11 +3,21 @@
 declare(strict_types=1);
 
 use Illuminate\Support\Facades\Route;
+use Modules\PriceList\App\Http\Controllers\Tenant\CustomerSegmentPreviewController;
 use Modules\PriceList\App\Http\Controllers\Tenant\PriceListController;
 use Modules\PriceList\App\Http\Controllers\Tenant\PriceListVersionController;
 use Modules\PriceList\App\Http\Controllers\Tenant\UserGroupController;
 
 Route::prefix('v1')->name('tenant-api.')->group(function () {
+    Route::post('user-groups/segment-preview', CustomerSegmentPreviewController::class)
+        ->middleware(['auth:tenant-api', 'tenantPermission:user_groups.manage_members', 'throttle:10,1'])
+        ->name('user-groups.segment-preview');
+    Route::controller(CustomerSegmentPreviewController::class)->prefix('user-groups/{id}/segment')
+        ->name('user-groups.segment.')->where(['id' => '[0-9]+'])->middleware('auth:tenant-api')->group(function (): void {
+            Route::get('/', 'show')->middleware('tenantPermission:user_groups.manage_members')->name('show');
+            Route::post('/', 'publish')->middleware(['tenantPermission:user_groups.manage_members', 'tenantPermission:user_groups.update', 'throttle:5,1'])->name('publish');
+            Route::post('refresh', 'refresh')->middleware(['tenantPermission:user_groups.update', 'throttle:5,1'])->name('refresh');
+        });
     // User groups + nested membership
     Route::controller(UserGroupController::class)->name('user-groups.')->prefix('/user-groups')->group(function () {
         Route::get('/', 'index')->name('index');
@@ -15,6 +25,8 @@ Route::prefix('v1')->name('tenant-api.')->group(function () {
         Route::get('/{id}', 'show')->name('show');
         Route::put('/{id}', 'update')->name('update');
         Route::delete('/{id}', 'destroy')->name('destroy');
+        Route::post('/{id}/archive', 'archive')->whereNumber('id')->name('archive');
+        Route::get('/{id}/history', 'history')->whereNumber('id')->name('history');
 
         Route::get('/{id}/members', 'members')->name('members');
         Route::post('/{id}/members', 'addMembers')->name('members.store');

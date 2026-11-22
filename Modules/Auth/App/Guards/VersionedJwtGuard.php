@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Modules\Auth\App\Guards;
 
+use Modules\User\App\Models\User;
+use Modules\User\App\Repositories\CustomerSessionRepository;
 use PHPOpenSourceSaver\JWTAuth\JWTGuard;
 
 /**
@@ -26,7 +28,7 @@ class VersionedJwtGuard extends JWTGuard
     {
         $user = parent::user();
 
-        if ($user && ! $this->hasCurrentTokenVersion($user)) {
+        if ($user && ! $this->hasCurrentSession($user)) {
             $this->user = null;
 
             return null;
@@ -35,18 +37,25 @@ class VersionedJwtGuard extends JWTGuard
         return $user;
     }
 
-    private function hasCurrentTokenVersion(mixed $user): bool
+    private function hasCurrentSession(mixed $user): bool
     {
         if (! isset($user->token_version)) {
             return true;
         }
 
         try {
-            $claimed = (int) ($this->payload()->get('tkv') ?? 0);
+            $payload = $this->payload();
+            $claimed = (int) ($payload->get('tkv') ?? 0);
         } catch (\Throwable) {
             return false;
         }
 
-        return $claimed === (int) $user->token_version;
+        if ($claimed !== (int) $user->token_version) {
+            return false;
+        }
+        $session = $payload->get('cjs');
+
+        return ! ($user instanceof User) || $session === null
+            || (is_string($session) && app(CustomerSessionRepository::class)->active($user, $session));
     }
 }

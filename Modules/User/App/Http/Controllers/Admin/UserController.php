@@ -38,8 +38,8 @@ class UserController extends BaseController
         // permissions
         $this->middleware('auth:'.$this->guard);
         $this->middleware(['permission:users.show'])->only(['index', 'indexTenantUsers', 'show']);
-        $this->middleware(['permission:users.create'])->only(['store']);
-        $this->middleware(['permission:users.update'])->only(['update', 'toggleIsActive', 'restoreUserAccount']);
+        $this->middleware(['permission:users.create'])->only(['store', 'invite']);
+        $this->middleware(['permission:users.update'])->only(['update', 'toggleIsActive', 'restoreUserAccount', 'closedAccount']);
         $this->middleware(['permission:users.destroy'])->only(['destroy']);
         $this->middleware(['permission:users.export'])->only(['exportUsers', 'exportUsersStatus', 'downloadExportedUsers']);
         $this->middleware(['permission:users.import'])->only(['importUsers', 'validateImportUsers', 'importPreviewStatus']);
@@ -97,11 +97,20 @@ class UserController extends BaseController
 
     public function listDropdown()
     {
+        $actor = Auth::guard('admin-api')->user();
+        if (! collect(['users.show', 'orders.show', 'reviews.show', 'notifications.send'])
+            ->contains(fn (string $permission) => $actor?->hasPermission($permission))) {
+            return $this->errorResponse([], __('basemodule::app.unauthorized'), 403);
+        }
+
         try {
             $with = [];
             $withCount = [];
             $selected = ['id', 'name', 'image'];
-            $filters = $this->indexFilters(request());
+            $filters = [
+                'pickerName' => request()->string('search')->trim()->substr(0, 120)->toString(),
+                'registeredCustomer' => 1,
+            ];
             $data = $this->userService->getAll($filters, $with, $selected, withCount: $withCount, perPage: AdminDropdown::perPageFromRequestDefault(10));
 
             if ($data instanceof LengthAwarePaginator) {
@@ -141,6 +150,13 @@ class UserController extends BaseController
     public function store(StoreUserRequest $request): JsonResponse
     {
         return $this->handleStore($request);
+    }
+
+    public function invite(Request $request, int $id): JsonResponse
+    {
+        $this->userService->inviteUser($id, (string) $request->ip(), app()->getLocale());
+
+        return $this->messageResponse(__('auth::customer.setup_requested'), true, 202)->header('Cache-Control', 'no-store');
     }
 
     /**
@@ -362,6 +378,11 @@ class UserController extends BaseController
      *
      * @param  int  $id
      */
+    public function closedAccount(int $id): JsonResponse
+    {
+        return $this->successResponse($this->userService->closedAccount($id))->header('Cache-Control', 'no-store');
+    }
+
     public function restoreUserAccount($id): JsonResponse
     {
         try {

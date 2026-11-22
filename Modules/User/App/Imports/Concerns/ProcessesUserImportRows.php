@@ -44,7 +44,7 @@ trait ProcessesUserImportRows
             try {
                 $this->processRow($row, $index);
             } catch (Exception $e) {
-                $this->logRowError($index, $e->getMessage(), $row->toArray());
+                $this->logRowError($index, $e, $row->toArray());
             }
         }
 
@@ -129,7 +129,6 @@ trait ProcessesUserImportRows
             'tenant_id' => $tenantId,
             'is_active' => $this->parseBoolean($row->get('status', '1')),
             'blocked' => $this->parseBoolean($row->get('blocked', '0')),
-            'password' => $this->trimValue($row->get('password')),
             'preferable_language' => $this->trimValue($row->get('preferable_language', 'en')),
         ];
     }
@@ -325,12 +324,11 @@ trait ProcessesUserImportRows
                 'required',
                 'regex:/^\+\d{10,15}$/',
                 $phoneRule,
-            ],
-            'password' => [
-                'nullable',
-                'string',
-                'min:8',
-                'max:256',
+                function ($attribute, $value, $fail) use ($existingUser): void {
+                    if ($existingUser === null && PhoneNormalizer::normalizePhone((string) $value) === null) {
+                        $fail(__('auth::customer.invalid_phone'));
+                    }
+                },
             ],
             'is_active' => ['required', 'integer', 'in:0,1'],
             'blocked' => ['required', 'integer', 'in:0,1'],
@@ -389,26 +387,15 @@ trait ProcessesUserImportRows
     }
 
     /**
-     * SEC-004 — recursively strips password-like values before data is
-     * placed in stats/log context.
+     * Keep field presence for diagnostics without retaining spreadsheet values.
      */
     private function redactSensitiveData(array $data): array
     {
-        $sensitiveKeys = ['password', 'password_confirmation', 'secret', 'token'];
+        $fields = array_intersect_key($data, array_flip([
+            'name', 'username', 'email', 'phone', 'normalized_phone', 'password', 'password_confirmation', 'is_active', 'blocked',
+        ]));
 
-        foreach ($data as $key => $value) {
-            if (is_array($value)) {
-                $data[$key] = $this->redactSensitiveData($value);
-
-                continue;
-            }
-
-            if (in_array(strtolower((string) $key), $sensitiveKeys, true) && $value !== '' && $value !== null) {
-                $data[$key] = '[REDACTED]';
-            }
-        }
-
-        return $data;
+        return array_map(fn ($value) => $value === null || $value === '' ? $value : '[REDACTED]', $fields);
     }
 
     private function validateInFileDuplicates(array $data): array
@@ -503,35 +490,15 @@ trait ProcessesUserImportRows
 
     private function updateUser(User $user, array $data): void
     {
-        if (! empty($data['normalized_phone'])) {
-            $data['phone'] = $data['normalized_phone'];
-        }
-
-        $updateData = collect($data)->except(['password', 'tenant_id', 'phone_verified_at'])->toArray();
-
-        if ($this->shouldUpdatePassword($data['password'] ?? '')) {
-            $updateData['password'] = $data['password'];
-        }
-
-        if (! empty($updateData['phone']) && $updateData['phone'] !== $user->phone) {
-            $updateData['phone_verified_at'] = null;
-        }
-
-        $user->update($updateData);
+        $user->update(array_intersect_key($data, array_flip(['name', 'is_active', 'blocked', 'preferable_language'])));
     }
 
     /**
-     * SEC-001 — no deterministic fallback credential: an omitted password is
-     * replaced with a cryptographically random, per-row one-time secret and
-     * the account is forced through the password-setup flow before it can
-     * log in (enforced in `Modules\Auth\App\Services\User\AuthService::login()`).
-     * The phone is never auto-marked verified — ownership is unproven at
-     * import time.
+     * Imported buyers choose their own password after proving their phone.
      */
     private function createUser(array $data): void
     {
-        $passwordProvided = ! empty($data['password']);
-        $data['password'] = $passwordProvided ? $data['password'] : Str::random(32);
+        $data['password'] = Str::random(48);
         $data['must_change_password'] = 1;
         unset($data['phone_verified_at']);
 
@@ -542,33 +509,19 @@ trait ProcessesUserImportRows
         User::create($data);
     }
 
-    private function shouldUpdatePassword(string $password): bool
+    private function logRowError(int $index, Exception $exception, array $data): void
     {
-        if (empty($password)) {
-            return false;
-        }
-
-        $defaultPasswords = ['password', 'password123', 'password456', 'password789'];
-
-        return ! in_array(strtolower($password), $defaultPasswords);
-    }
-
-    private function logRowError(int $index, string $message, array $data): void
-    {
-        $redacted = $this->redactSensitiveData($data);
-
         $this->stats['failed']++;
         $this->stats['errors'][] = [
             'row' => $index + 2,
-            'errors' => ['general' => [$message]],
-            'data' => $redacted,
+            'errors' => ['general' => [__('basemodule::app.something-went-wrong')]],
+            'data' => $this->redactSensitiveData($data),
         ];
 
         if (! $this->isDryRun()) {
             Log::warning('User import row failed', [
                 'row' => $index + 2,
-                'error' => $message,
-                'data' => $redacted,
+                'exception_type' => $exception::class,
             ]);
         }
     }

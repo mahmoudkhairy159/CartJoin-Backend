@@ -13,6 +13,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 use Modules\Tenant\App\Models\Tenant;
 use Modules\Webhook\App\Enums\TenantWebhookDeliveryStatus;
 use Modules\Webhook\App\Filters\TenantWebhookDeliveryFilter;
+use Modules\Webhook\App\Support\WebhookEventCatalog;
 
 class TenantWebhookDelivery extends Model
 {
@@ -63,6 +64,12 @@ class TenantWebhookDelivery extends Model
     public function modelFilter(): string
     {
         return $this->provideFilter(TenantWebhookDeliveryFilter::class);
+    }
+
+    public function isRetiredReviewPublication(): bool
+    {
+        return $this->event_type === WebhookEventCatalog::REVIEW_PUBLISHED
+            && $this->schema_version < WebhookEventCatalog::REVIEW_PUBLICATION_VERSION;
     }
 
     public function tenant(): BelongsTo

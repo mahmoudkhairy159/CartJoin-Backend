@@ -8,6 +8,7 @@ enum UserExportJobType: int
 {
     case EXPORT = 1;
     case IMPORT_PREVIEW = 2;
+    case CUSTOMER_PORTABILITY = 3;
 
     public static function getValues(): array
     {

@@ -15,6 +15,7 @@ use Illuminate\Support\Facades\Storage;
 use Modules\Auth\App\Contracts\User\OtpServiceInterface;
 use Modules\Auth\App\Enums\OtpPurpose;
 use Modules\Cart\App\Models\GuestShoppingSession;
+use Modules\Cart\App\Support\GuestPurchaseProof;
 use Modules\Invoice\App\Contracts\InvoiceServiceInterface;
 use Modules\Order\App\Enums\OrderStatus;
 use Modules\Order\App\Enums\PaymentStatus as OrderPaymentStatus;
@@ -197,13 +198,15 @@ final class CustomerCohortIsolationAndObservationTest extends TestCase
             ->assertCreated()->json('data.token');
         $session = GuestShoppingSession::firstOrFail();
         $session->user->update(['guest_phone' => '01012345678']);
-        $order = $this->purchase($tenant, $session->user, '2026-11-15T11:00:00Z');
+        $order = $this->purchase($tenant, $session->user, '2026-11-15T11:00:00Z', guestInvoice: true);
+        $order->addresses()->create(['tenant_id' => $tenant->id, 'type' => \Modules\Order\App\Enums\OrderAddressTypeCode::SHIPPING->value,
+            'phone' => '01012345678', 'first_name' => 'Guest', 'last_name' => 'Buyer', 'address_line_1' => 'Test street']);
         $before = $this->cohorts($tenant);
         self::assertSame(1, $before['coverage']['guest_purchase_groups']);
         self::assertSame(0, $before['cohorts'][2]['buyers']);
         $this->travelTo(CarbonImmutable::parse('2026-11-19T12:00:00Z'));
         $proof = app(OtpServiceInterface::class)->issueOtp((int) $session->user_id,
-            OtpPurpose::GuestPurchaseClaim->value, '201012345678');
+            OtpPurpose::GuestPurchaseClaim->value, GuestPurchaseProof::otpTarget((int) $tenant->id, (int) $order->invoice_id, '201012345678'));
         $this->postJson('/api/user/v1/guest/claim', ['code' => $proof->code], [
             'X-Tenant-ID' => $tenant->id, 'X-Guest-Token' => $token,
         ])->assertOk();
@@ -343,18 +346,23 @@ final class CustomerCohortIsolationAndObservationTest extends TestCase
         self::assertSame(0, $this->cohorts($tenant, $sellerB->id)['cohorts'][0]['buyers']);
     }
 
-    private function purchase(Tenant $tenant, User $buyer, string $at, bool $test = false, bool $legacyIdentity = false): Order
+    private function purchase(Tenant $tenant, User $buyer, string $at, bool $test = false, bool $legacyIdentity = false, bool $guestInvoice = false): Order
     {
         $this->travelTo(CarbonImmutable::parse($at));
+        $invoiceId = $guestInvoice ? app(TenantContextInterface::class)->central(fn () => \Modules\Invoice\App\Models\Invoice::create([
+            'tenant_id' => $tenant->id, 'user_id' => $buyer->id, 'currency_id' => 1,
+            'invoice_number' => 'COHORT-GUEST-INVOICE', 'subtotal' => '100.00', 'grand_total' => '100.00',
+        ])->id) : null;
         $create = fn () => Order::factory()->create([
-            'tenant_id' => $tenant->id, 'user_id' => $buyer->id, 'invoice_id' => null,
+            'tenant_id' => $tenant->id, 'user_id' => $buyer->id, 'invoice_id' => $invoiceId,
+            'is_guest_checkout' => (int) $guestInvoice,
             'currency_id' => 1, 'grand_total' => '100.00', 'subtotal' => '100.00',
             'tax_total' => '0.00', 'shipping_total' => '0.00',
         ]);
         $order = app(TenantContextInterface::class)->central(fn () => $legacyIdentity ? Order::withoutEvents($create) : $create());
         app(TenantContextInterface::class)->central(function () use ($order, $test): void {
             Payment::factory()->paid()->create([
-                'tenant_id' => $order->tenant_id, 'order_id' => $order->id, 'invoice_id' => null,
+                'tenant_id' => $order->tenant_id, 'order_id' => $order->invoice_id === null ? $order->id : null, 'invoice_id' => $order->invoice_id,
                 'currency_id' => 1, 'amount' => '100.00',
                 'provider_transaction_id' => $test ? 'CJTEST-CAPTURE-'.$order->id : 'retained-capture-'.$order->id,
                 'metadata' => ['is_test' => $test],
@@ -362,7 +370,7 @@ final class CustomerCohortIsolationAndObservationTest extends TestCase
             $order->forceFill(['payment_status' => OrderPaymentStatus::PAID,
                 'settlement_completed_at' => now(), 'settlement_review_at' => null])->save();
             self::assertSame($test ? 'test' : 'qualified', app(CohortFundingReadInterface::class)
-                ->forPurchase((int) $order->tenant_id, null, (int) $order->id, now()->addDay())['state']);
+                ->forPurchase((int) $order->tenant_id, $order->invoice_id, $order->invoice_id === null ? (int) $order->id : null, now()->addDay())['state']);
         });
 
         return $order;

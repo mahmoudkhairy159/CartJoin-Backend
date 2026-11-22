@@ -30,10 +30,10 @@ interface ReviewServiceInterface
     public function submit(array $data, User $user, int $tenantId): Review;
 
     /** Edit-window update of the caller's own review (rating/title/body). */
-    public function update(Review $review, array $data): Review;
+    public function update(Review $review, array $data, ?User $actor = null): Review;
 
     /** Delete the caller's own review; summary is reconciled by the observer. */
-    public function delete(Review $review): void;
+    public function delete(Review $review, ?User $actor = null): void;
 
     /**
      * One helpful/not_helpful vote per (review, user); upserts, keeping
@@ -55,7 +55,9 @@ interface ReviewServiceInterface
     public function respond(Review $review, string $body, object $replier, int $vendorId, int $tenantId, bool $asStore = false): ReviewResponse;
 
     /** Upload up to 5 images per review (REQ-071-006); a 6th is rejected. */
-    public function uploadImage(Review $review, mixed $file): ReviewImage;
+    public function uploadImage(Review $review, mixed $file, ?User $actor = null): ReviewImage;
+
+    public function removeImage(Review $review, int $imageId, User $actor): void;
 
     /** Ask a product question (pending by default). */
     public function askQuestion(array $data, User $user, int $tenantId): ProductQuestion;
@@ -73,7 +75,13 @@ interface ReviewServiceInterface
     /** Approved reviews for a product (public storefront). */
     public function listApprovedForProduct(int $tenantId, int $productId, array $filters = [], int $perPage = 15): LengthAwarePaginator;
 
+    public function storefrontProductExists(int $tenantId, int $productId): bool;
+
     public function listForUser(int $userId, int $tenantId, array $filters = [], int $perPage = 15): LengthAwarePaginator;
+
+    public function eligibleItems(int $userId, int $tenantId, int $perPage = 15): LengthAwarePaginator;
+
+    public function findApproved(int $tenantId, int $productId, int $reviewId): ?Review;
 
     public function findForUser(int $userId, int $tenantId, int $reviewId): ?Review;
 

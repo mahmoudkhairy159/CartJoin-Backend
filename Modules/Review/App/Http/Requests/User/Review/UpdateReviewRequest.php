@@ -16,6 +16,7 @@ class UpdateReviewRequest extends BaseFormRequest
     public function rules(): array
     {
         return [
+            'expected_revision' => ['sometimes', 'required', 'integer', 'min:1'],
             'rating' => ['sometimes', 'integer', 'min:1', 'max:5'],
             'title' => ['nullable', 'string', 'max:200'],
             'body' => ['nullable', 'string', 'max:5000'],

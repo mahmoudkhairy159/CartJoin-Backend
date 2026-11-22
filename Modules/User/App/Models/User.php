@@ -36,6 +36,7 @@ class User extends Authenticatable implements JWTSubject
     public const FILES_DIRECTORY = 'users';
 
     protected $appends = ['image_url'];
+    protected $hidden = ['password', 'remember_token', 'erasure_photo_path'];
 
     /**
      * BUG-003 — self-deleted accounts are hidden from every ordinary query
@@ -100,6 +101,9 @@ class User extends Authenticatable implements JWTSubject
         'last_failed_login_at' => 'datetime',
         'verified_at' => 'datetime',
         'phone_verified_at' => 'datetime',
+        'email_verified_at' => 'datetime',
+        'deleted_by_user_at' => 'datetime',
+        'account_erased_at' => 'datetime',
         'pending_phone_requested_at' => 'datetime',
         'must_change_password' => 'integer',
         'preferable_language' => PreferredLanguageCast::class,

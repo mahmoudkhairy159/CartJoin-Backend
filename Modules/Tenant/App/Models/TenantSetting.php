@@ -50,6 +50,7 @@ class TenantSetting extends Model
         'payout_hold_days',
         'vendor_product_auto_publish',
         'review_auto_approve',
+        'review_inbox_invitations',
         'seo_google_analytics_id',
         'seo_google_tag_manager_id',
         'seo_facebook_pixel_id',

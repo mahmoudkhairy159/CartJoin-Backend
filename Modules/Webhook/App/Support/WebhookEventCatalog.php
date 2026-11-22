@@ -8,11 +8,15 @@ final class WebhookEventCatalog
 {
     public const SCHEMA_VERSION = 1;
 
+    public const REVIEW_PUBLISHED = 'review.published';
+
+    public const REVIEW_PUBLICATION_VERSION = 2;
+
     public const SUBSCRIBABLE = [
         'order.placed', 'order.confirmed', 'order.status_changed', 'order.cancelled', 'order.delivered',
         'payment.succeeded', 'payment.failed', 'payment.refunded',
         'shipment.dispatched', 'shipment.delivered', 'shipment.status_changed',
-        'inventory.low_stock', 'review.published', 'return.approved', 'return.refunded', 'user.registered',
+        'inventory.low_stock', self::REVIEW_PUBLISHED, 'return.approved', 'return.refunded', 'user.registered',
     ];
 
     public const RETRY_DELAYS_SECONDS = [60, 300, 1800, 7200, 43200];
@@ -34,5 +38,10 @@ final class WebhookEventCatalog
     public static function isSubscribable(string $event): bool
     {
         return in_array($event, self::SUBSCRIBABLE, true);
+    }
+
+    public static function schemaVersion(string $event): int
+    {
+        return $event === self::REVIEW_PUBLISHED ? self::REVIEW_PUBLICATION_VERSION : self::SCHEMA_VERSION;
     }
 }

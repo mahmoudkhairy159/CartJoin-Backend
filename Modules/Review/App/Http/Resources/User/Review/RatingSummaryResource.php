@@ -12,7 +12,6 @@ class RatingSummaryResource extends JsonResource
     {
         return [
             'product_id' => (int) $this->resource['product_id'],
-            'tenant_id' => (int) $this->resource['tenant_id'],
             'avg_rating' => (float) $this->resource['avg_rating'],
             'review_count' => (int) $this->resource['review_count'],
             'distribution' => [

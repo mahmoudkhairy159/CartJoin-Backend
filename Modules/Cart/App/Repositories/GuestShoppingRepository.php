@@ -4,12 +4,13 @@ declare(strict_types=1);
 
 namespace Modules\Cart\App\Repositories;
 
-use Modules\Order\App\Enums\OrderAddressTypeCode;
 use Illuminate\Support\Facades\DB;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
 use Modules\Cart\App\Models\Cart;
 use Modules\Cart\App\Models\GuestShoppingSession;
 use Modules\Invoice\App\Models\Invoice;
+use Modules\Order\App\Enums\OrderAddressTypeCode;
+use Modules\Order\App\Models\Order;
 use Modules\User\App\Models\User;
 
 class GuestShoppingRepository extends CustomBaseRepository
@@ -50,23 +51,51 @@ class GuestShoppingRepository extends CustomBaseRepository
         return $this->model->newQuery()->where('tenant_id', $tenantId)->whereKey($id)->lockForUpdate()->firstOrFail();
     }
 
-    public function registeredBuyer(string $phone, int $tenantId): ?User
+    public function registeredBuyer(string $phone): ?User
     {
-        return User::query()
+        return User::withoutGlobalScopes()
             ->where('normalized_phone', $phone)->where('is_guest', 0)->lockForUpdate()->first();
     }
 
-    public function transferPurchases(int $tenantId, int $guestId, int $buyerId): void
+    public function buyerCanAccessStore(int $tenantId, int $buyerId): bool
     {
-        foreach (['orders', 'invoices'] as $table) {
-            DB::table($table)->where('tenant_id', $tenantId)
-                ->where('user_id', $guestId)->update(['user_id' => $buyerId]);
-        }
+        $relationship = DB::table('tenant_customers')->where('tenant_id', $tenantId)
+            ->where('user_id', $buyerId)->lockForUpdate()->first(['is_active', 'blocked']);
+
+        return $relationship === null || ((int) $relationship->is_active === 1 && (int) $relationship->blocked === 0);
     }
 
-    public function hasPurchases(int $tenantId, int $buyerId): bool
+    public function purchase(int $tenantId, int $guestId, ?int $invoiceId, bool $lock = false): ?Invoice
     {
-        return Invoice::query()->where('tenant_id', $tenantId)->where('user_id', $buyerId)->exists();
+        $matches = Invoice::query()->where('tenant_id', $tenantId)->where('user_id', $guestId)
+            ->when($invoiceId !== null, fn ($query) => $query->whereKey($invoiceId))
+            ->when($lock, fn ($query) => $query->lockForUpdate())
+            ->whereNotExists(fn ($orders) => $orders->selectRaw('1')->from('orders')->whereColumn('orders.invoice_id', 'invoices.id')
+                ->where(fn ($owner) => $owner->where('orders.tenant_id', '!=', $tenantId)
+                    ->orWhereNull('orders.user_id')->orWhere('orders.user_id', '!=', $guestId)))
+            ->with(['orders' => fn ($orders) => $orders->where('tenant_id', $tenantId)->orderBy('id'),
+                'orders.addresses' => fn ($addresses) => $addresses->where('tenant_id', $tenantId)
+                    ->where('type', OrderAddressTypeCode::SHIPPING->value)])
+            ->orderBy('id')->limit(2)->get();
+
+        return $matches->count() === 1 ? $matches->first() : null;
+    }
+
+    public function transferPurchase(Invoice $invoice, int $tenantId, int $guestId, int $buyerId): void
+    {
+        DB::table('orders')->where('tenant_id', $tenantId)->where('user_id', $guestId)
+            ->where('invoice_id', $invoice->id)->whereIn('id', $invoice->orders->modelKeys())
+            ->update(['user_id' => $buyerId]);
+        $invoice->update(['user_id' => $buyerId]);
+    }
+
+    public function hasOtherPurchases(int $tenantId, int $guestId, int $invoiceId): bool
+    {
+        return Invoice::query()->where('tenant_id', $tenantId)->where('user_id', $guestId)
+            ->where('id', '!=', $invoiceId)->exists()
+            || Order::query()->where('tenant_id', $tenantId)->where('user_id', $guestId)
+                ->where(fn ($query) => $query->whereNull('invoice_id')->orWhere('invoice_id', '!=', $invoiceId))
+                ->exists();
     }
 
     public function cart(int $tenantId, int $buyerId): ?Cart

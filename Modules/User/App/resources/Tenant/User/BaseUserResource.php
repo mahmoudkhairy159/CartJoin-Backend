@@ -23,6 +23,7 @@ class BaseUserResource extends JsonResource
             'email' => $this->email,
             'is_active' => $relationship?->is_active,
             'blocked' => $relationship?->blocked,
+            'setup_required' => $relationship && (int) $this->tenant_id === $relationship->tenant_id && (bool) $this->must_change_password,
             'tenant_id' => null,
             'relationship_tenant_id' => $relationship?->tenant_id,
 

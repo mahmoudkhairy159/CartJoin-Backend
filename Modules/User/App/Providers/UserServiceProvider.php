@@ -12,16 +12,24 @@ use Modules\User\App\Console\Commands\PruneUserExportJobsCommand;
 use Modules\User\App\Contracts\CentralCustomerRegistrationInterface;
 use Modules\User\App\Contracts\CohortAcquisitionReadInterface;
 use Modules\User\App\Contracts\CustomerIdentityAuditServiceInterface;
+use Modules\User\App\Contracts\CustomerDuplicateCaseServiceInterface;
+use Modules\User\App\Contracts\CustomerAccountDispositionInterface;
+use Modules\User\App\Services\CustomerAccountDispositionService;
+use Modules\User\App\Contracts\CustomerDataExportInterface;
 use Modules\User\App\Contracts\TenantCustomerServiceInterface;
 use Modules\User\App\Contracts\UserAddressServiceInterface;
 use Modules\User\App\Contracts\UserServiceInterface;
+use Modules\User\App\Jobs\PurgeErasedCustomerPhoto;
 use Modules\User\App\Models\TenantCustomer;
+use Modules\User\App\Models\CustomerSession;
 use Modules\User\App\Models\User;
 use Modules\User\App\Observers\CohortRelationshipObserver;
 use Modules\User\App\Observers\UserObserver;
 use Modules\User\App\Services\CentralCustomerRegistrationService;
 use Modules\User\App\Services\CohortAcquisitionReadService;
 use Modules\User\App\Services\CustomerIdentityAuditService;
+use Modules\User\App\Services\CustomerDuplicateCaseService;
+use Modules\User\App\Services\CustomerDataExportService;
 use Modules\User\App\Services\TenantCustomerService;
 use Modules\User\App\Services\UserAddressService;
 use Modules\User\App\Services\UserService;
@@ -63,6 +71,9 @@ class UserServiceProvider extends ServiceProvider
         $this->app->bind(CohortAcquisitionReadInterface::class, CohortAcquisitionReadService::class);
         $this->app->bind(CentralCustomerRegistrationInterface::class, CentralCustomerRegistrationService::class);
         $this->app->bind(CustomerIdentityAuditServiceInterface::class, CustomerIdentityAuditService::class);
+        $this->app->bind(CustomerDuplicateCaseServiceInterface::class, CustomerDuplicateCaseService::class);
+        $this->app->bind(CustomerAccountDispositionInterface::class, CustomerAccountDispositionService::class);
+        $this->app->bind(CustomerDataExportInterface::class, CustomerDataExportService::class);
         $this->app->bind(TenantCustomerServiceInterface::class, TenantCustomerService::class);
         $this->app->bind(
             UserServiceInterface::class,
@@ -103,6 +114,14 @@ class UserServiceProvider extends ServiceProvider
                 ->hourly()
                 ->onOneServer()
                 ->withoutOverlapping();
+            $schedule->command('model:prune', ['--model' => [CustomerSession::class]])->daily()->onOneServer();
+            $schedule->call(function (): void {
+                $pending = User::withoutGlobalScopes()->whereNotNull('account_erased_at')->whereNotNull('erasure_photo_path')
+                    ->select('id')->lazyById();
+                foreach ($pending as $user) {
+                    PurgeErasedCustomerPhoto::dispatch((int) $user->id);
+                }
+            })->name('users:purge-erased-customer-photos')->hourly()->onOneServer()->withoutOverlapping();
         });
     }
 

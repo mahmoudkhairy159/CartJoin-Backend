@@ -18,6 +18,7 @@ use Modules\OrderReturn\App\Events\ReturnStatusChanged;
 use Modules\Payment\App\Events\PaymentFailed;
 use Modules\Payment\App\Events\PaymentSucceeded;
 use Modules\Refund\App\Events\RefundSucceeded;
+use Modules\Review\App\Enums\ReviewStatus;
 use Modules\Review\App\Events\ReviewPublished;
 use Modules\Shipping\App\Enums\ShipmentStatus;
 use Modules\Shipping\App\Events\ShipmentStatusChanged;
@@ -43,7 +44,7 @@ final class WebhookEventSerializer
             $event instanceof RefundSucceeded => [$this->refund($event->refund)],
             $event instanceof ShipmentStatusChanged => $this->shipment($event),
             $event instanceof LowStockThresholdReached => [$this->lowStock($event)],
-            $event instanceof ReviewPublished => [$this->review($event)],
+            $event instanceof ReviewPublished => $this->review($event),
             $event instanceof ReturnStatusChanged => $this->returnEvents($event),
             $event instanceof UserRegistered => [$this->user($event)],
             default => [],
@@ -159,16 +160,18 @@ final class WebhookEventSerializer
     private function review(ReviewPublished $event): array
     {
         $review = $event->review;
+        $revision = $event->revision ?? null;
+        if ($revision === null || $review->status !== ReviewStatus::APPROVED || $revision !== (int) ($review->revision ?? 1)) {
+            return [];
+        }
 
-        return $this->result('review.published', $review, 'review:'.$review->id.':published', [
+        return [$this->result(WebhookEventCatalog::REVIEW_PUBLISHED, $review, 'review:'.$review->id.':published:v2:'.$revision, [
             'review_id' => (int) $review->id,
             'product_id' => (int) $review->product_id,
-            'user_id' => (int) $review->user_id,
+            'revision' => $revision,
             'rating' => (int) $review->rating,
-            'title' => $review->title,
-            'body' => $review->body,
             'is_verified_purchase' => (int) $review->is_verified_purchase,
-        ]);
+        ])];
     }
 
     private function returnEvents(ReturnStatusChanged $event): array

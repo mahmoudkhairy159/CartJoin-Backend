@@ -15,11 +15,17 @@ final class CohortClaimFactsRepository extends CustomBaseRepository
         return GuestShoppingSession::class;
     }
 
-    public function retain(int $tenantId, int $guestUserId, int $buyerUserId): void
+    public function retain(int $tenantId, int $guestUserId, int $buyerUserId, array $orderIds): void
     {
-        foreach (DB::table('orders')->where('tenant_id', $tenantId)->where('user_id', $guestUserId)->orderBy('id')->pluck('id') as $orderId) {
+        foreach ($orderIds as $orderId) {
             DB::table('cohort_guest_claim_facts')->insert(['tenant_id' => $tenantId, 'order_id' => $orderId, 'guest_user_id' => $guestUserId, 'buyer_user_id' => $buyerUserId, 'claimed_at' => now()]);
         }
+    }
+
+    public function hasGuestClaim(int $tenantId, int $guestUserId): bool
+    {
+        return DB::table('cohort_guest_claim_facts')->where('tenant_id', $tenantId)
+            ->where('guest_user_id', $guestUserId)->exists();
     }
 
     public function owner(int $tenantId, int $orderId, string $asOf): ?array

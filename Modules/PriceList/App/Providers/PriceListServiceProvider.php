@@ -4,11 +4,14 @@ declare(strict_types=1);
 
 namespace Modules\PriceList\App\Providers;
 
+use App\Jobs\Tenancy\FanOutTenantsJob;
 use Illuminate\Console\Scheduling\Schedule;
 use Modules\PriceList\App\Contracts\ContractCatalogInterface;
+use Modules\PriceList\App\Contracts\CustomerSegmentPreviewInterface;
 use Modules\PriceList\App\Contracts\ManageContractCatalogInterface;
 use Modules\PriceList\App\Contracts\VendorPriceListAgreementInterface;
 use Modules\PriceList\App\Services\ContractCatalog;
+use Modules\PriceList\App\Services\CustomerSegmentPreviewService;
 use Modules\PriceList\App\Services\ManageContractCatalog;
 use Modules\PriceList\App\Services\VendorPriceListAgreementService;
 use Modules\PriceList\App\Console\BackfillPriceListVersions;
@@ -19,6 +22,7 @@ use Modules\PriceList\App\Contracts\PriceListServiceInterface;
 use Modules\PriceList\App\Contracts\PriceListVersionServiceInterface;
 use Modules\PriceList\App\Contracts\UserGroupServiceInterface;
 use Modules\PriceList\App\Models\PriceListCsvRun;
+use Modules\PriceList\App\Jobs\EvaluateGroupSegments;
 use Modules\PriceList\App\Services\PriceListCsvService;
 use Modules\PriceList\App\Services\PriceListPolicy;
 use Modules\PriceList\App\Services\PriceListResolver;
@@ -65,6 +69,7 @@ class PriceListServiceProvider extends ModuleServiceProvider
         $this->callAfterResolving(Schedule::class, static function (Schedule $schedule): void {
             $schedule->command('model:prune', ['--model' => [PriceListCsvRun::class]])
                 ->daily()->withoutOverlapping();
+            $schedule->job(new FanOutTenantsJob(EvaluateGroupSegments::class))->hourly();
         });
     }
 
@@ -88,6 +93,7 @@ class PriceListServiceProvider extends ModuleServiceProvider
     {
         $this->app->scoped(PriceListPolicy::class);
         $this->app->bind(ContractCatalogInterface::class, ContractCatalog::class);
+        $this->app->bind(CustomerSegmentPreviewInterface::class, CustomerSegmentPreviewService::class);
         $this->app->bind(ManageContractCatalogInterface::class, ManageContractCatalog::class);
         $this->app->bind(VendorPriceListAgreementInterface::class, VendorPriceListAgreementService::class);
         $this->app->bind(PriceListResolverInterface::class, PriceListResolver::class);

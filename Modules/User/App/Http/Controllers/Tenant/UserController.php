@@ -47,7 +47,7 @@ class UserController extends BaseController
         $this->middleware('auth:'.$this->guard);
 
         $this->middleware(['tenantPermission:users.show'])->only(['index', 'indexTenantUsers', 'show']);
-        $this->middleware(['tenantPermission:users.create'])->only(['store']);
+        $this->middleware(['tenantPermission:users.create'])->only(['store', 'invite']);
         $this->middleware(['tenantPermission:users.update'])->only(['update', 'toggleIsActive']);
         $this->middleware(['tenantPermission:users.destroy'])->only(['destroy']);
         $this->middleware(['tenantPermission:users.export'])->only(['exportUsers', 'exportUsersStatus', 'downloadExportedUsers']);
@@ -100,7 +100,7 @@ class UserController extends BaseController
     protected function indexFilters(Request $request): array
     {
         return array_merge(
-            $request->only(['search', 'isActive', 'blocked', 'verified', 'createdBetween', 'createdBy', 'updatedBy']),
+            $request->only(['search', 'isActive', 'blocked', 'verified', 'createdBetween']),
             ['customerTenantId' => $this->resolvedTenantId()],
         );
     }
@@ -137,10 +137,25 @@ class UserController extends BaseController
 
     public function listDropdown()
     {
+        $actor = Auth::guard('tenant-api')->user();
+        if (! collect(['users.show', 'user_groups.manage_members', 'order-drafts.manage', 'price_lists.show'])
+            ->contains(fn (string $permission) => $actor?->hasPermission($permission))) {
+            return $this->errorResponse([], __('basemodule::app.unauthorized'), 403);
+        }
+
         try {
+            $tenantId = $this->resolvedTenantId();
+            if ($tenantId === null) {
+                return $this->errorResponse([], __('basemodule::app.not-found'), 404);
+            }
+
             $selected = ['id', 'name', 'image'];
             $data = $this->userService->getAll(
-                $this->indexFilters(request()),
+                [
+                    'customerTenantId' => $tenantId,
+                    'pickerName' => request()->string('search')->trim()->substr(0, 120)->toString(),
+                    'registeredCustomer' => 1,
+                ],
                 [],
                 $selected,
                 withCount: [],
@@ -217,6 +232,13 @@ class UserController extends BaseController
         } catch (\Exception $e) {
             return $this->internalServerErrorResponse($e);
         }
+    }
+
+    public function invite(Request $request, int $id): JsonResponse
+    {
+        $this->userService->inviteUser($id, (string) $request->ip(), app()->getLocale());
+
+        return $this->messageResponse(__('auth::customer.setup_requested'), true, 202)->header('Cache-Control', 'no-store');
     }
 
     public function show($id): JsonResponse
@@ -320,7 +342,10 @@ class UserController extends BaseController
      */
     protected function exportFilters(Request $request): array
     {
-        return array_merge($this->indexFilters($request), ['customerTenantId' => $this->resolvedTenantId()]);
+        return array_merge(
+            $request->only(['search', 'isActive', 'blocked', 'verified', 'createdBetween']),
+            ['customerTenantId' => $this->resolvedTenantId(), 'registeredCustomer' => 1],
+        );
     }
 
     /**

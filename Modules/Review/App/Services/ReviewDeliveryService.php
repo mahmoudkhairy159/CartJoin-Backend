@@ -13,25 +13,31 @@ use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\DB;
 use Modules\Notification\App\Services\CustomerMarketingConsentService;
 use Modules\Order\App\Enums\OrderStatus;
+use Modules\Order\App\Enums\PaymentStatus;
 use Modules\Review\App\Contracts\ReviewDeliveryInterface;
 use Modules\Review\App\Contracts\ReviewDeliveryRepositoryInterface;
 use Modules\Review\App\Contracts\ReviewReminderOperationsInterface;
 use Modules\Review\App\Contracts\ReviewReminderRepositoryInterface;
 use Modules\Review\App\Jobs\DeliverReviewReminder;
 use Modules\Review\App\Models\ReviewDeliveryRequest;
+use Modules\Review\App\Repositories\ReviewRepository;
+use Modules\Review\App\Support\ReviewReminderMode;
 
 final class ReviewDeliveryService implements ReviewDeliveryInterface
 {
     public function __construct(private ReviewDeliveryRepositoryInterface $repository, private TenantContextInterface $context,
-        private ReviewReminderRepositoryInterface $reminders) {}
+        private ReviewReminderRepositoryInterface $reminders, private ReviewRepository $reviews) {}
 
     public function schedule(int $tenantId, int $orderId, ?CarbonImmutable $occurredAt = null): void
     {
         $this->scoped($tenantId, $orderId, function () use ($tenantId, $orderId, $occurredAt): void {
             DB::transaction(function () use ($tenantId, $orderId, $occurredAt): void {
                 $order = $this->repository->lockOrder($tenantId, $orderId);
+                $mode = ReviewReminderMode::active();
                 if ($this->repository->request($tenantId, $orderId) !== null || $order->status !== OrderStatus::DELIVERED
-                    || $this->repository->hasTestDelivery($tenantId, $orderId)) {
+                    || $this->repository->hasTestDelivery($tenantId, $orderId)
+                    || ($mode === ReviewReminderMode::INBOX && ! $this->reviews->inboxInvitationsEnabled($tenantId))
+                    || $order->payment_status === PaymentStatus::REFUNDED || $order->isReplacement()) {
                     return;
                 }
                 $receipt = $this->repository->deliveryReceipt($tenantId, $orderId);
@@ -44,12 +50,12 @@ final class ReviewDeliveryService implements ReviewDeliveryInterface
                 $phone = $buyer && ! $buyer->is_guest && $buyer->is_active && ! $buyer->blocked && $buyer->phone_verified_at
                     ? PhoneNormalizer::normalizePhone((string) $buyer->phone) : null;
                 $request = $this->repository->createPending(['tenant_id' => $tenantId, 'order_id' => $orderId,
-                    'source_version' => 2, 'baseline_kind' => $receipt?->occurred_at ? 1 : ($occurredAt ? 2 : 3), 'baseline_at' => $baseline,
+                    'source_version' => $mode ?? ReviewReminderMode::TEST, 'baseline_kind' => $receipt?->occurred_at ? 1 : ($occurredAt ? 2 : 3), 'baseline_at' => $baseline,
                     'recipient_user_id' => $order->user_id, 'contact_fingerprint' => $phone ? hash_hmac('sha256', $phone, (string) config('app.key')) : null,
                     'consent_notice_version' => CustomerMarketingConsentService::NOTICE_VERSION, 'due_at' => $due, 'available_at' => $due,
                     'deadline_at' => $due->addDays(7)]);
                 $this->reminders->createChannels($request);
-                if (config('review.reminders_enabled', false) && app()->environment(['local', 'testing'])) {
+                if ($mode !== null) {
                     DB::afterCommit(function () use ($tenantId, $request, $due): void {
                         foreach ($this->reminders->channels($tenantId, (int) $request->id) as $work) {
                             try {
@@ -67,12 +73,13 @@ final class ReviewDeliveryService implements ReviewDeliveryInterface
     public function deliver(int $tenantId, int $orderId): void
     {
         $this->scoped($tenantId, $orderId, function () use ($tenantId, $orderId): void {
-            if (! config('review.reminders_enabled', false) || ! app()->environment(['local', 'testing'])) {
+            $mode = ReviewReminderMode::active();
+            if ($mode === null) {
                 return;
             }
             // Legacy serialized jobs never create/backfill a new recipient or replay old mail.
             $request = DB::transaction(fn () => $this->repository->request($tenantId, $orderId));
-            if ($request === null || (int) $request->source_version !== 2 || $request->sent_at !== null || $request->skipped_at !== null) {
+            if ($request === null || (int) $request->source_version !== $mode || $request->sent_at !== null || $request->skipped_at !== null) {
                 return;
             }
             foreach ($this->reminders->channels($tenantId, (int) $request->id) as $work) {

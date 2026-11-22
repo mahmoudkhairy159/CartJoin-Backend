@@ -86,6 +86,8 @@ class Invoice extends Model
         'cancelled_at' => 'datetime',
     ];
 
+    protected $hidden = ['guest_claim_phone_hash'];
+
     /**
      * True once the invoice carries a legal number — i.e. it has been
      * finalised (BE-2 item 1). A numberless invoice is a DRAFT: not yet a

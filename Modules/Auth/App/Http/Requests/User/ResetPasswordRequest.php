@@ -16,6 +16,7 @@ class ResetPasswordRequest extends BaseFormRequest
             'identity' => [
                 'required',
                 'string',
+                'max:254',
                 function ($attribute, $value, $fail) {
                     $identity = trim((string) $value);
 
@@ -31,7 +32,7 @@ class ResetPasswordRequest extends BaseFormRequest
             ],
             // SEC-008 — same policy as ChangePasswordRequest: recovery must
             // never persist a password authenticated change would reject.
-            'password' => ['required', 'min:8', 'confirmed', new StrongPasswordRule],
+            'password' => ['required', 'string', 'min:8', 'max:128', 'confirmed', new StrongPasswordRule],
             'code' => ['required', 'digits:6'],
         ];
     }

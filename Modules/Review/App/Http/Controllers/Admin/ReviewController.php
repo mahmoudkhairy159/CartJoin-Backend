@@ -11,6 +11,7 @@ use Illuminate\Routing\Controller;
 use Illuminate\Support\Facades\Auth;
 use Modules\Review\App\Contracts\ReviewModerationServiceInterface;
 use Modules\Review\App\Contracts\ReviewServiceInterface;
+use Modules\Review\App\Http\Requests\Admin\Review\PlatformReviewDecisionRequest;
 use Modules\Review\App\Http\Resources\User\Review\ReviewCollection;
 use Modules\Review\App\Http\Resources\User\Review\ReviewResource;
 
@@ -32,7 +33,7 @@ class ReviewController extends Controller
 
         $this->middleware('auth:admin-api');
         $this->middleware('permission:reviews.show')->only(['index', 'show']);
-        $this->middleware('permission:reviews.reject')->only(['destroy']);
+        $this->middleware('permission:reviews.reject')->only(['destroy', 'restore']);
     }
 
     public function index(Request $request): JsonResponse
@@ -59,7 +60,8 @@ class ReviewController extends Controller
         // `product`/`user` feed the resource's display-only product/user
         // names; product is translatable, so its translations load with it.
         return $this->successResponse(
-            new ReviewResource($found->load(['images', 'responses', 'product.translations', 'user'])),
+            new ReviewResource($found->load(['images', 'responses', 'product.translations', 'user',
+                'moderationHistory' => fn ($events) => $events->where('tenant_id', $found->tenant_id)->limit(50)])),
             __('review::app.reviews.retrieved'),
         );
     }
@@ -68,7 +70,7 @@ class ReviewController extends Controller
      * Platform-level takedown: hides the review from every storefront without
      * deleting the underlying data.
      */
-    public function destroy(int $review): JsonResponse
+    public function destroy(PlatformReviewDecisionRequest $request, int $review): JsonResponse
     {
         $found = $this->reviewService->findGlobal($review);
 
@@ -76,11 +78,21 @@ class ReviewController extends Controller
             abort(404, __('review::app.errors.not-found'));
         }
 
-        $hidden = $this->moderationService->hide($found);
+        $hidden = $this->moderationService->hide($found, $request->validated('reason'),
+            $request->integer('expected_revision'), Auth::guard('admin-api')->user());
 
         return $this->successResponse(
             new ReviewResource($hidden),
             __('review::app.reviews.taken-down'),
         );
+    }
+
+    public function restore(PlatformReviewDecisionRequest $request, int $review): JsonResponse
+    {
+        $found = $this->reviewService->findGlobal($review) ?? abort(404, __('review::app.errors.not-found'));
+        $restored = $this->moderationService->restore($found, $request->validated('reason'),
+            $request->integer('expected_revision'), Auth::guard('admin-api')->user());
+
+        return $this->successResponse(new ReviewResource($restored), __('review::app.reviews.restored'));
     }
 }

@@ -9,6 +9,8 @@ use App\Http\Controllers\Controller;
 use App\Traits\ApiResponseTrait;
 use Exception;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Validation\ValidationException;
+use Modules\Auth\App\Http\Requests\User\CloseAccountRequest;
 use Illuminate\Support\Facades\Auth;
 use Modules\Auth\App\Contracts\User\AuthServiceInterface;
 use Modules\Auth\App\Http\Requests\User\LoginRequest;
@@ -117,17 +119,16 @@ class AuthController extends Controller
         }
     }
 
-    /** Soft-delete account */
-    public function deleteAccount(): JsonResponse
+    public function deleteAccount(CloseAccountRequest $request): JsonResponse
     {
         try {
-            $id = auth()->guard($this->guard)->id();
-            $deleted = $this->authService->deleteAccount($id);
+            $user = $request->user($this->guard);
+            $deleted = $this->authService->deleteAccount((int) $user->id, (int) $user->token_version, $request->validated('current_password'));
 
             return $deleted
                 ? $this->messageResponse(__('auth::app.user.account.delete-successfully'), true)
                 : $this->messageResponse(__('auth::app.user.account.delete-failed'), false, 400);
-        } catch (TenantNotResolvable $e) {
+        } catch (TenantNotResolvable|ValidationException $e) {
             throw $e;
         } catch (Exception $e) {
             return $this->errorResponse([], __('basemodule::app.something-went-wrong'), 500);

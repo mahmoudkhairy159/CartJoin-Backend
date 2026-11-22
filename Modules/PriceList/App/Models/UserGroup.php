@@ -32,6 +32,7 @@ class UserGroup extends Model
     ];
 
     protected $casts = [
+        'archived_at' => 'datetime',
     ];
 
     public function modelFilter(): string

@@ -16,6 +16,8 @@ use Modules\Auth\App\Contracts\Tenant\AuthServiceInterface as TenantAuthServiceI
 use Modules\Auth\App\Contracts\Tenant\PasswordResetServiceInterface as TenantPasswordResetServiceInterface;
 use Modules\Auth\App\Contracts\User\AuthServiceInterface as UserAuthServiceInterface;
 use Modules\Auth\App\Contracts\User\CustomerRegistrationServiceInterface;
+use Modules\Auth\App\Contracts\User\CustomerSocialLinkInterface;
+use Modules\Auth\App\Services\User\CustomerSocialLinkService;
 use Modules\Auth\App\Contracts\User\CustomerVerificationChallengeRepositoryInterface;
 use Modules\Auth\App\Contracts\User\CustomerVerificationDeliveryInterface;
 use Modules\Auth\App\Contracts\User\GlobalCustomerRecoveryServiceInterface;
@@ -62,6 +64,7 @@ class AuthServiceProvider extends ModuleServiceProvider
         $this->bindUserAuth();
         $this->bindVendorAuth();
         $this->app->bind(CustomerRegistrationServiceInterface::class, CustomerRegistrationService::class);
+        $this->app->bind(CustomerSocialLinkInterface::class, CustomerSocialLinkService::class);
         $this->app->bind(GlobalCustomerRecoveryServiceInterface::class, CustomerRegistrationService::class);
         $this->app->bind(CustomerVerificationDeliveryInterface::class, CustomerVerificationDelivery::class);
         $this->app->bind(CustomerVerificationChallengeRepositoryInterface::class, CustomerVerificationChallengeRepository::class);

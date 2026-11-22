@@ -5,8 +5,12 @@ declare(strict_types=1);
 namespace Modules\PriceList\App\Providers;
 
 use Illuminate\Foundation\Support\Providers\EventServiceProvider as ServiceProvider;
+use Modules\Payment\App\Events\PaymentSucceeded;
 use Modules\PriceList\App\Listeners\DeleteTenantPriceLists;
+use Modules\PriceList\App\Listeners\RefreshGroupSegmentsAfterPayment;
+use Modules\Refund\App\Events\RefundSucceeded;
 use Modules\Tenant\App\Events\MerchantScopeDeleting;
+use Modules\User\App\Events\TenantCustomerEligibilityChanged;
 
 class EventServiceProvider extends ServiceProvider
 {
@@ -17,6 +21,9 @@ class EventServiceProvider extends ServiceProvider
      */
     protected $listen = [
         MerchantScopeDeleting::class => [DeleteTenantPriceLists::class],
+        PaymentSucceeded::class => [RefreshGroupSegmentsAfterPayment::class],
+        RefundSucceeded::class => [RefreshGroupSegmentsAfterPayment::class],
+        TenantCustomerEligibilityChanged::class => [RefreshGroupSegmentsAfterPayment::class],
     ];
 
     /**

@@ -12,6 +12,7 @@ class UpdateReviewSettingsRequest extends BaseFormRequest
     {
         return [
             'review_auto_approve' => ['required', 'boolean'],
+            'review_inbox_invitations' => ['sometimes', 'required', 'boolean'],
         ];
     }
 }

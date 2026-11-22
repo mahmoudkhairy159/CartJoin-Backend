@@ -3,8 +3,19 @@
 declare(strict_types=1);
 
 return [
+    'invitation' => [
+        'title' => 'Review your purchase',
+        'message' => 'You can share feedback on products you received from this store.',
+    ],
+    'report-reasons' => [
+        'Spam' => 'Spam or fake review',
+        'Abuse' => 'Abusive content',
+        'PersonalInformation' => 'Personal information',
+        'Other' => 'Other',
+    ],
 
     'reviews' => [
+        'restored' => 'Review returned to the moderation queue.',
         'list-retrieved' => 'Reviews retrieved.',
         'retrieved' => 'Review retrieved.',
         'submitted' => 'Review submitted.',
@@ -44,6 +55,13 @@ return [
     'vote-type' => [
         'helpful' => 'Helpful',
         'not-helpful' => 'Not Helpful',
+    ],
+
+    'conflicts' => [
+        'stale_revision' => 'This review has changed. Reload it before trying again.',
+        'invalid_transition' => 'This action is unavailable for the current review status.',
+        'media_processing' => 'Wait for the images to finish processing and reload the review.',
+        'platform_hold' => 'This review is currently hidden by the platform.',
     ],
 
     'errors' => [

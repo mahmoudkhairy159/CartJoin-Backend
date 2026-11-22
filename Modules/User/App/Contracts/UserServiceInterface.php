@@ -23,6 +23,10 @@ interface UserServiceInterface extends BaseServiceInterface
 
     public function restoreUserAccount(int $id);
 
+    public function closedAccount(int $id): array;
+
+    public function inviteUser(int $id, string $ip, string $locale): void;
+
     public function toggleIsActive(int $id);
 
     public function verify($userId);

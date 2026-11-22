@@ -32,19 +32,23 @@ class ProductRatingSummaryRepository extends CustomBaseRepository
      *
      * Always reflects ground truth: counts the approved reviews fresh, so a
      * previously-approved review that is later rejected decrements correctly,
-     * and a summary can never drift. Wrapped in a transaction with row-level
-     * locking on the summary row so concurrent approvals don't double-count.
+     * with a summary row lock to serialize writers.
      */
     public function recompute(int $tenantId, int $productId): ProductRatingSummary
     {
         return DB::transaction(function () use ($tenantId, $productId): ProductRatingSummary {
-            // Lock the summary row for the duration of this transaction; if
-            // it doesn't exist yet, the insert below races safely on the
-            // unique(product_id, tenant_id) index via updateOrCreate.
+            // Create the lock target before reading counts, even for the first review.
+            DB::table('product_rating_summaries')->upsert([
+                'tenant_id' => $tenantId,
+                'product_id' => $productId,
+                'created_at' => now(),
+                'updated_at' => now(),
+            ], ['product_id', 'tenant_id'], ['product_id']);
+
             $existing = ProductRatingSummary::where('tenant_id', $tenantId)
                 ->where('product_id', $productId)
                 ->lockForUpdate()
-                ->first();
+                ->firstOrFail();
 
             $distribution = DB::table('reviews')
                 ->where('tenant_id', $tenantId)
@@ -69,17 +73,12 @@ class ProductRatingSummaryRepository extends CustomBaseRepository
                 'rating_5_count' => (int) ($distribution->rating_5_count ?? 0),
             ];
 
-            if ($existing) {
+            if ($existing->fill($attributes)->isDirty()) {
                 $existing->update($attributes);
-
-                return $existing->fresh();
             }
 
-            return ProductRatingSummary::create(array_merge([
-                'tenant_id' => $tenantId,
-                'product_id' => $productId,
-            ], $attributes));
-        });
+            return $existing;
+        }, 3);
     }
 
     public function findForProduct(int $tenantId, int $productId): ?ProductRatingSummary

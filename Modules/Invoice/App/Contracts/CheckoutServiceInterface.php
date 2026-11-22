@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Invoice\App\Contracts;
 
+use Modules\Cart\App\Models\GuestShoppingSession;
 use Modules\Invoice\App\DTOs\CheckoutResult;
 use Modules\Invoice\App\Exceptions\CheckoutPaymentException;
 use Modules\Invoice\App\Exceptions\CheckoutValidationException;
@@ -35,7 +36,7 @@ interface CheckoutServiceInterface
      * @throws CheckoutPaymentException The Payment port threw after the invoice was committed;
      *                                  the invoice stays issued and the buyer retries via the pay endpoint.
      */
-    public function checkout(int $userId, int $tenantId, string $idempotencyKey, array $checkoutData): CheckoutResult;
+    public function checkout(int $userId, int $tenantId, string $idempotencyKey, array $checkoutData, ?GuestShoppingSession $guest = null): CheckoutResult;
 
     public function quoteDraft(OrderDraft $draft, array $checkoutData): array;
 

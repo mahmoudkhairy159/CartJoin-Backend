@@ -8,6 +8,7 @@ use App\Contracts\Tenancy\TenantContextInterface;
 use App\Traits\ApiResponseTrait;
 use Illuminate\Http\JsonResponse;
 use Modules\Cart\App\Exceptions\FeatureUnavailableException;
+use Modules\Cart\App\Models\GuestShoppingSession;
 use Modules\Invoice\App\Contracts\CheckoutServiceInterface;
 use Modules\Invoice\App\Contracts\OrderDraftServiceInterface;
 use Modules\Invoice\App\DTOs\PaymentInitiationResult;
@@ -86,7 +87,14 @@ class CheckoutController
             );
         }
 
-        return $this->checkoutResponse(fn () => $this->checkoutService->checkout($userId, $tenantId, $idempotencyKey, $request->validated()));
+        return $this->checkoutResponse(fn () => $this->checkoutService->checkout(
+            $userId, $tenantId, $idempotencyKey, $request->validated(), $this->guestSession($request),
+        ));
+    }
+
+    protected function guestSession(CheckoutRequest $request): ?GuestShoppingSession
+    {
+        return null;
     }
 
     public function showDraft(string $draft, OrderDraftServiceInterface $drafts, TenantContextInterface $context): JsonResponse

@@ -158,13 +158,13 @@ class UserRepository extends CustomBaseRepository
      * actor-supplied id — so a device token can never be attached to another
      * customer's account.
      */
-    public function setFcmToken(array $data): mixed
+    public function setFcmToken(array $data, ?int $sessionId = null): mixed
     {
         $user = $this->model->findOrFail(Auth::guard('user-api')->id());
 
         return $user->fcmTokens()->updateOrCreate(
             ['token' => $data['token']],
-            ['device_id' => $data['device_id'] ?? null]
+            ['device_id' => $data['device_id'] ?? null, 'customer_session_id' => $sessionId]
         );
     }
 
@@ -225,12 +225,16 @@ class UserRepository extends CustomBaseRepository
      * a self-deleted row; deliberately bypasses the model's default
      * `NotSelfDeletedScope` (every other repository method stays scoped).
      */
-    public function restoreUserAccount(int $id)
+    public function lockClosedCustomer(int $id): User
     {
-        $user = $this->model->withoutGlobalScope(NotSelfDeletedScope::class)->findOrFail($id);
-        $user->update(['deleted_by_user_at' => null]);
+        return $this->model->withoutGlobalScope(NotSelfDeletedScope::class)
+            ->where('is_guest', 0)->whereNotNull('deleted_by_user_at')->whereNull('account_erased_at')->lockForUpdate()->findOrFail($id);
+    }
 
-        return $user;
+    public function closedCustomer(int $id): User
+    {
+        return $this->model->withoutGlobalScope(NotSelfDeletedScope::class)
+            ->where('is_guest', 0)->whereNotNull('deleted_by_user_at')->findOrFail($id);
     }
 
     protected function applyTenantPredicate(Builder $query): Builder

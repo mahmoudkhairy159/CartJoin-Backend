@@ -26,9 +26,9 @@ class UserGroupController extends BaseController
         Auth::setDefaultDriver('tenant-api');
 
         $this->middleware('auth:tenant-api');
-        $this->middleware('tenantPermission:user_groups.show')->only(['index', 'show', 'members']);
+        $this->middleware('tenantPermission:user_groups.show')->only(['index', 'show', 'members', 'history']);
         $this->middleware('tenantPermission:user_groups.create')->only(['store']);
-        $this->middleware('tenantPermission:user_groups.update')->only(['update']);
+        $this->middleware('tenantPermission:user_groups.update')->only(['update', 'archive']);
         $this->middleware('tenantPermission:user_groups.destroy')->only(['destroy']);
         $this->middleware('tenantPermission:user_groups.manage_members')->only(['addMembers', 'removeMember']);
     }
@@ -170,16 +170,34 @@ class UserGroupController extends BaseController
         }
     }
 
+    public function archive(int $id): JsonResponse
+    {
+        try {
+            $this->userGroupService->archive($id);
+
+            return $this->messageResponse(__('pricelist::app.user-groups.archived-successfully'), true, 200);
+        } catch (\Exception $e) {
+            return $this->handleNotFoundException($e);
+        }
+    }
+
     public function members(int $id): JsonResponse
     {
         try {
             $this->requireTenantOwnership($id);
-            $members = $this->userGroupService->getMembers($id, [], (int) request()->integer('per_page', 15));
+            $members = $this->userGroupService->getMembers($id, [
+                'includeContactDetails' => (bool) auth('tenant-api')->user()?->hasPermission('users.show'),
+            ], request()->integer('per_page', 15));
 
             return $this->successResponse($members);
         } catch (\Exception $e) {
             return $this->handleNotFoundException($e);
         }
+    }
+
+    public function history(int $id): JsonResponse
+    {
+        return $this->successResponse($this->userGroupService->history($id));
     }
 
     public function addMembers(AddMembersRequest $request, int $id): JsonResponse

@@ -16,6 +16,7 @@ class UserGroupResource extends JsonResource
             'name' => $this->name,
             'description' => $this->description,
             'is_default' => (bool) $this->is_default,
+            'archived_at' => $this->archived_at?->toISOString(),
             'created_at' => $this->created_at,
             'updated_at' => $this->updated_at,
             'member_count' => $this->whenCounted('users'),

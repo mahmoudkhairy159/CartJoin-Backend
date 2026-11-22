@@ -25,7 +25,7 @@ class ResetPasswordController extends Controller
         try {
             $this->passwordResetService->resetPassword($request);
 
-            return $this->successResponse([], __('auth::app.user.resetPassword.reset-successfully'));
+            return $this->successResponse([], __('auth::app.user.resetPassword.reset-successfully'))->header('Cache-Control', 'no-store');
         } catch (Exception $e) {
             // REQ-026-002: unknown identity now fails through the same "invalid
             // OTP" branch as a wrong code (service returns 400 either way), so
@@ -41,7 +41,7 @@ class ResetPasswordController extends Controller
         try {
             $this->passwordResetService->verifyOtp($request->validated());
 
-            return $this->successResponse([], __('auth::app.user.otp.valid_otp'), 200);
+            return $this->successResponse([], __('auth::app.user.otp.valid_otp'), 200)->header('Cache-Control', 'no-store');
         } catch (Exception $e) {
             // REQ-026-002: see reset() — unknown identity is indistinguishable
             // from a wrong code.

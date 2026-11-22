@@ -52,7 +52,10 @@ final class PriceListPolicy
             $groupId = null;
         } elseif ($audience === PriceListAudience::CUSTOMER_GROUP) {
             if ($groupId === null || ! DB::table('user_groups')->where('tenant_id', $tenantId)
-                ->where('id', $groupId)->lockForUpdate()->first(['id'])) {
+                ->where('id', $groupId)
+                ->when($existing === null || $changesGroup || $changesAudience || ($data['is_active'] ?? false),
+                    fn ($group) => $group->whereNull('archived_at'))
+                ->lockForUpdate()->first(['id'])) {
                 throw ValidationException::withMessages(['user_group_id' => __('pricelist::app.price-lists.invalid-group')]);
             }
         } elseif ($existing === null || $changesAudience || $changesGroup || ($data['is_active'] ?? false)) {
@@ -120,6 +123,11 @@ final class PriceListPolicy
         return $this->tenantConfigured('comparison_tenants', $tenantId);
     }
 
+    public function usesLegacyGroupSelection(int $tenantId): bool
+    {
+        return $this->tenantConfigured('legacy_group_selection_tenants', $tenantId);
+    }
+
     private function tenantTimezone(int $tenantId): DateTimeZone
     {
         return $this->parseTimezone(DB::table('tenant_settings')->where('tenant_id', $tenantId)->value('timezone'));
@@ -140,7 +148,8 @@ final class PriceListPolicy
             return (int) $list->userGroup->tenant_id === $tenantId;
         }
 
-        return DB::table('user_groups')->where('tenant_id', $tenantId)->where('id', $list->user_group_id)->exists();
+        return DB::table('user_groups')->where('tenant_id', $tenantId)->where('id', $list->user_group_id)
+            ->whereNull('archived_at')->exists();
     }
 
     private function parseAudience(mixed $audience): ?PriceListAudience

@@ -170,6 +170,7 @@ return [
     'persistent_claims' => [
         'prv',
         'tkv',
+        'cjs',
     ],
 
     /*

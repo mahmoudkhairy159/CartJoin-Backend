@@ -19,4 +19,5 @@ Route::prefix('v1')->name('admin-api.')->group(function () {
     Route::get('reviews', [ReviewController::class, 'index'])->name('reviews.index');
     Route::get('reviews/{review}', [ReviewController::class, 'show'])->name('reviews.show');
     Route::delete('reviews/{review}', [ReviewController::class, 'destroy'])->name('reviews.destroy');
+    Route::post('reviews/{review}/restore', [ReviewController::class, 'restore'])->whereNumber('review')->name('reviews.restore');
 });

@@ -19,11 +19,15 @@ final class ReviewModerated
 {
     use Dispatchable, SerializesModels;
 
+    public readonly int $revision;
+
     public function __construct(
         public readonly Review $review,
         public readonly ?ReviewStatus $from,
         public readonly ReviewStatus $to,
         public readonly bool $approved,
         public readonly ?string $reason = null,
-    ) {}
+    ) {
+        $this->revision = $review->revision;
+    }
 }

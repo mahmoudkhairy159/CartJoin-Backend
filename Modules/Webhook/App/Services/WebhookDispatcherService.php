@@ -7,6 +7,7 @@ namespace Modules\Webhook\App\Services;
 use DateTimeImmutable;
 use DateTimeInterface;
 use Illuminate\Database\UniqueConstraintViolationException;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
@@ -54,10 +55,14 @@ final class WebhookDispatcherService implements WebhookDispatcherServiceInterfac
             return DB::transaction(function () use ($webhook, $eventType, $data, $eventKey, $occurredAt): TenantWebhookDelivery {
                 $publicId = (string) Str::uuid();
                 $occurredAt ??= new DateTimeImmutable;
+                $version = WebhookEventCatalog::schemaVersion($eventType);
+                if ($eventType === WebhookEventCatalog::REVIEW_PUBLISHED) {
+                    $data = Arr::only($data, ['review_id', 'product_id', 'revision', 'rating', 'is_verified_purchase']);
+                }
                 $payload = [
                     'id' => $publicId,
                     'event' => $eventType,
-                    'schema_version' => WebhookEventCatalog::SCHEMA_VERSION,
+                    'schema_version' => $version,
                     'occurred_at' => $occurredAt->format(DateTimeInterface::ATOM),
                     'data' => $data,
                 ];
@@ -70,7 +75,7 @@ final class WebhookDispatcherService implements WebhookDispatcherServiceInterfac
                     'tenant_webhook_id' => (int) $webhook->id,
                     'event_key' => hash('sha256', $eventKey),
                     'event_type' => $eventType,
-                    'schema_version' => WebhookEventCatalog::SCHEMA_VERSION,
+                    'schema_version' => $version,
                     'occurred_at' => $occurredAt,
                     'payload' => $data,
                     'payload_body' => $payloadBody,

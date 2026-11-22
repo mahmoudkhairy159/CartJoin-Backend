@@ -10,6 +10,7 @@ use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
 use Modules\Review\App\Contracts\ReviewDeliveryInterface;
 use Modules\Review\App\Contracts\ReviewDeliveryRepositoryInterface;
+use Modules\Review\App\Support\ReviewReminderMode;
 
 final class ReconcileReviewDeliveryRequests implements ShouldQueue
 {
@@ -22,7 +23,7 @@ final class ReconcileReviewDeliveryRequests implements ShouldQueue
 
     public function handle(ReviewDeliveryRepositoryInterface $repository, ReviewDeliveryInterface $delivery): void
     {
-        if (! config('review.reminders_enabled', false) || ! app()->environment(['local', 'testing'])) {
+        if (ReviewReminderMode::active() === null) {
             return;
         }
         $after = 0;

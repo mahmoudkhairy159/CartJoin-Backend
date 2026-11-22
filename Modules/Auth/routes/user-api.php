@@ -3,10 +3,12 @@
 declare(strict_types=1);
 
 use Illuminate\Support\Facades\Route;
+use Modules\Auth\App\Http\Controllers\Platform\CustomerSessionController;
+use Modules\Auth\App\Http\Controllers\User\CustomerSocialLinkController;
 use Modules\Auth\App\Http\Controllers\User\AuthController;
 use Modules\Auth\App\Http\Controllers\User\ChangePasswordController;
 use Modules\Auth\App\Http\Controllers\User\ForgotPasswordController;
-use Modules\Auth\App\Http\Controllers\User\PhoneChangeController;
+use Modules\Auth\App\Http\Controllers\User\ContactChangeController;
 use Modules\Auth\App\Http\Controllers\User\ResetPasswordController;
 use Modules\Auth\App\Http\Controllers\User\SocialAuthController;
 use Modules\Auth\App\Http\Controllers\User\VerificationController;
@@ -18,6 +20,13 @@ use Modules\Auth\App\Http\Controllers\User\VerificationController;
 */
 
 Route::prefix('v1')->name('user-api.')->group(function () {
+    Route::controller(CustomerSocialLinkController::class)->prefix('me/social-links/google')
+        ->name('social-links.google.')->middleware(['auth:user-api', 'throttle:10,1'])->group(function (): void {
+            Route::get('/', 'show')->name('show');
+            Route::post('start', 'start')->name('start');
+            Route::post('confirm', 'confirm')->name('confirm');
+            Route::delete('/', 'unlink')->name('unlink');
+        });
 
     Route::name('users.auth.')->prefix('auth/')->group(function () {
 
@@ -29,6 +38,12 @@ Route::prefix('v1')->name('user-api.')->group(function () {
         Route::post('/login', [AuthController::class, 'login'])->middleware('throttle:10,1')->name('login');
         Route::post('/token/refresh', [AuthController::class, 'refresh'])->name('refresh-token');
         Route::delete('/logout', [AuthController::class, 'destroy'])->name('logout');
+        Route::delete('/sessions', [CustomerSessionController::class, 'destroyAll'])
+            ->middleware(['auth:user-api', 'throttle:5,1'])->name('logout-everywhere');
+        Route::get('/sessions', [CustomerSessionController::class, 'index'])
+            ->middleware('auth:user-api')->name('sessions.index');
+        Route::delete('/sessions/{session}', [CustomerSessionController::class, 'revoke'])
+            ->whereNumber('session')->middleware(['auth:user-api', 'throttle:10,1'])->name('sessions.revoke');
 
         // ----- Verification -----
         Route::controller(VerificationController::class)->prefix('verification')->group(function () {
@@ -46,7 +61,7 @@ Route::prefix('v1')->name('user-api.')->group(function () {
 
         // ----- Reset password -----
         Route::controller(ResetPasswordController::class)->prefix('reset-password')->name('reset-password.')->group(function () {
-            Route::post('/', 'reset')->name('reset');
+            Route::post('/', 'reset')->middleware('throttle:10,1')->name('reset');
             // REQ-026-004 — throttle OTP-verify (brute-forceable OTP guessing).
             Route::post('/verify-code', 'verify')->middleware('throttle:5,1')->name('verify-code');
         });
@@ -55,22 +70,26 @@ Route::prefix('v1')->name('user-api.')->group(function () {
         Route::post('/change-password', [ChangePasswordController::class, 'changePassword'])->name('change-password');
 
         // ----- Phone change (requires auth) -----
-        Route::controller(PhoneChangeController::class)->prefix('phone/change')->name('phone-change.')->group(function () {
-            Route::post('/request', 'requestOtp')->name('request');
-            Route::post('/confirm', 'confirm')->name('confirm');
+        Route::controller(ContactChangeController::class)->prefix('phone/change')->name('phone-change.')->group(function () {
+            Route::post('/request', 'requestOtp')->middleware('throttle:5,1')->name('request');
+            Route::post('/confirm', 'confirm')->middleware('throttle:5,1')->name('confirm');
+        });
+        Route::controller(ContactChangeController::class)->prefix('email/change')->name('email-change.')->group(function () {
+            Route::post('/request', 'requestEmailOtp')->middleware('throttle:5,1')->name('request');
+            Route::post('/confirm', 'confirmEmail')->middleware('throttle:5,1')->name('confirm');
         });
 
         // ----- Social login -----
-        Route::post('/social-login', [SocialAuthController::class, 'socialLogin'])->name('social-login');
-        Route::get('/social/{provider}/redirect', [SocialAuthController::class, 'redirect'])->name('social.redirect');
-        Route::get('/social/{provider}/callback', [SocialAuthController::class, 'callback'])->name('social.callback');
+        Route::post('/social-login', [SocialAuthController::class, 'unavailable'])->name('social-login');
+        Route::get('/social/{provider}/redirect', [SocialAuthController::class, 'unavailable'])->name('social.redirect');
+        Route::get('/social/{provider}/callback', [SocialAuthController::class, 'unavailable'])->name('social.callback');
 
     });
 
     // ----- Account management (FCM, delete) -----
     Route::controller(AuthController::class)->name('users.')->prefix('/me')->group(function () {
         Route::post('/update-fcm-token', 'setFcmToken')->name('setFcmToken');
-        Route::delete('/account', 'deleteAccount')->name('deleteAccount');
+        Route::delete('/account', 'deleteAccount')->middleware('throttle:5,1')->name('deleteAccount');
     });
 
 });

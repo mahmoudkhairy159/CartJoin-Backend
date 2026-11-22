@@ -26,15 +26,18 @@ class UserFilter extends ModelFilter
      */
     public function search($search)
     {
-        return $this->where(function ($q) use ($search) {
+        $tenantId = $this->relationshipTenantId();
+
+        return $this->where(function ($q) use ($search, $tenantId) {
             return $q->whereLike('email', "%$search%")
                 ->orWhereLike('name', "%$search%")
                 ->orWhereLike('username', "%$search%")
                 ->orWhereLike('phone', "%$search%")
-                ->orWhereHas('addresses', function ($q) use ($search) {
-                    $q->whereLike('address', "%$search%");
+                ->orWhereHas('addresses', function ($q) use ($search, $tenantId) {
+                    $q->when($tenantId !== null, fn ($addresses) => $addresses->where('user_addresses.tenant_id', $tenantId))
+                        ->whereLike('address', "%$search%");
                 })
-                ->when(app(TenantContextInterface::class)->surface() !== Surface::TENANT_ADMIN, fn ($q) => $q->orWhereHas('tenant', function ($q) use ($search) {
+                ->when($tenantId === null && app(TenantContextInterface::class)->surface() !== Surface::TENANT_ADMIN, fn ($q) => $q->orWhereHas('tenant', function ($q) use ($search) {
                     $q->whereTranslationLike('name', "%$search%")
                         ->orWhereTranslationLike('slug', "%$search%")
                         ->orWhereLike('code', "%$search%")
@@ -42,6 +45,21 @@ class UserFilter extends ModelFilter
                         ->orWhereLike('phone', "%$search%");
                 }));
         });
+    }
+
+    public function pickerName(string $value)
+    {
+        return $this->where(function ($query) use ($value) {
+            $query->whereLike('name', '%'.$value.'%');
+            if (ctype_digit($value)) {
+                $query->orWhere('id', $value);
+            }
+        });
+    }
+
+    public function registeredCustomer($value)
+    {
+        return $this->where('is_guest', 0);
     }
 
     /**

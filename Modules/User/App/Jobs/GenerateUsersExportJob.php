@@ -5,6 +5,9 @@ declare(strict_types=1);
 namespace Modules\User\App\Jobs;
 
 use App\Contracts\Tenancy\RunsWithoutTenancy;
+use App\Contracts\Tenancy\TenantContextInterface;
+use App\Enums\Tenancy\Origin;
+use App\Enums\Tenancy\Surface;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
@@ -13,20 +16,18 @@ use Illuminate\Queue\SerializesModels;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Maatwebsite\Excel\Facades\Excel;
+use Modules\TenantAdmin\App\Models\TenantAdmin;
 use Modules\User\App\Enums\UserExportJobStatus;
 use Modules\User\App\Exports\UsersExport;
 use Modules\User\App\Models\UserExportJob;
-use Modules\User\App\Repositories\UserRepository;
 use Throwable;
 
 /**
  * PERF-001: generates the users XLSX export on the `exports` queue instead
  * of inside the request (see documentation/gaps-enhancements-bugs/User/PERF-001-*.md).
  *
- * Runs without tenancy: an admin export's filters may span tenants, and a
- * tenant export already carries `tenantId` inside filters_snapshot which the
- * repository filter applies explicitly (defense in depth per the tenant
- * isolation convention).
+ * Job metadata is loaded centrally. Store exports then run under their
+ * captured tenant context with an independent relationship predicate.
  */
 final class GenerateUsersExportJob implements RunsWithoutTenancy, ShouldQueue
 {
@@ -65,20 +66,24 @@ final class GenerateUsersExportJob implements RunsWithoutTenancy, ShouldQueue
 
         try {
             $filters = $job->filters_snapshot ?? [];
-            if ($job->requester_guard === 'tenant-api') {
-                if (! $job->tenant_id) {
-                    throw new \RuntimeException('Tenant export has no authorized store.');
-                }
-                unset($filters['tenantId']);
-                $filters['customerTenantId'] = (int) $job->tenant_id;
-            }
-            $export = new UsersExport($filters, 1000);
             $disk = (string) config('user.export_disk', 'local');
             $path = 'user_exports/'.$job->public_id.'.xlsx';
-
-            Excel::store($export, $path, $disk, \Maatwebsite\Excel\Excel::XLSX);
-
-            $rowCount = app(UserRepository::class)->countForExport($filters);
+            if ($job->requester_guard === 'tenant-api') {
+                $context = app(TenantContextInterface::class);
+                $tenant = $context->resolve((int) $job->tenant_id, Surface::BACKGROUND_WORK);
+                $requester = TenantAdmin::query()->eligible()->where('tenant_id', $tenant->id)
+                    ->find($job->requester_id);
+                if (! $requester?->hasPermission('users.export')) {
+                    throw new \RuntimeException('Customer export access was revoked.');
+                }
+                $filters = array_intersect_key($filters, array_flip(['search', 'isActive', 'blocked', 'verified', 'createdBetween']));
+                $filters['customerTenantId'] = (int) $tenant->id;
+                $filters['registeredCustomer'] = 1;
+                $rowCount = $context->run($tenant, Surface::BACKGROUND_WORK, Origin::UNIT_OF_WORK,
+                    fn () => $this->storeExport($filters, $path, $disk));
+            } else {
+                $rowCount = $this->storeExport($filters, $path, $disk);
+            }
 
             $job->update([
                 'status' => UserExportJobStatus::COMPLETED->value,
@@ -92,15 +97,15 @@ final class GenerateUsersExportJob implements RunsWithoutTenancy, ShouldQueue
             $job->update([
                 'status' => UserExportJobStatus::FAILED->value,
                 'failure_code' => 'generation_error',
-                'error_message' => $e->getMessage(),
+                'error_message' => __('basemodule::app.something-went-wrong'),
             ]);
 
             Log::error('User export generation failed.', [
                 'public_id' => $job->public_id,
-                'error' => $e->getMessage(),
+                'exception_type' => $e::class,
             ]);
 
-            throw $e;
+            throw new \RuntimeException('User export failed. Reference '.$job->public_id);
         }
     }
 
@@ -112,7 +117,17 @@ final class GenerateUsersExportJob implements RunsWithoutTenancy, ShouldQueue
             ->update([
                 'status' => UserExportJobStatus::FAILED->value,
                 'failure_code' => 'job_failed_permanently',
-                'error_message' => $exception->getMessage(),
+                'error_message' => __('basemodule::app.something-went-wrong'),
             ]);
+    }
+
+    private function storeExport(array $filters, string $path, string $disk): int
+    {
+        $export = new UsersExport($filters, 1000);
+        if (! Excel::store($export, $path, $disk, \Maatwebsite\Excel\Excel::XLSX)) {
+            throw new \RuntimeException('Unable to store customer export.');
+        }
+
+        return $export->query()->count();
     }
 }

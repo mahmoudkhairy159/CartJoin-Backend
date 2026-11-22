@@ -9,10 +9,15 @@ use Illuminate\Console\Scheduling\Schedule;
 use Modules\Review\App\Contracts\ReviewDeliveryInterface;
 use Modules\Review\App\Contracts\ReviewDeliveryRepositoryInterface;
 use Modules\Review\App\Contracts\ReviewModerationServiceInterface;
+use Modules\Review\App\Contracts\ReviewCustomerDispositionInterface;
+use Modules\Review\App\Services\ReviewCustomerDisposition;
 use Modules\Review\App\Contracts\ReviewReminderOperationsInterface;
 use Modules\Review\App\Contracts\ReviewReminderRepositoryInterface;
+use Modules\Review\App\Contracts\ReviewReportServiceInterface;
 use Modules\Review\App\Contracts\ReviewServiceInterface;
+use Modules\Review\App\Jobs\ReconcileProductRatings;
 use Modules\Review\App\Jobs\ReconcileReviewDeliveryRequests;
+use Modules\Review\App\Jobs\ReconcileReviewImages;
 use Modules\Review\App\Models\Review;
 use Modules\Review\App\Observers\ReviewObserver;
 use Modules\Review\App\Repositories\ReviewDeliveryRepository;
@@ -20,6 +25,7 @@ use Modules\Review\App\Repositories\ReviewReminderRepository;
 use Modules\Review\App\Services\ReviewDeliveryService;
 use Modules\Review\App\Services\ReviewModerationService;
 use Modules\Review\App\Services\ReviewReminderOperationsService;
+use Modules\Review\App\Services\ReviewReportService;
 use Modules\Review\App\Services\ReviewService;
 use Nwidart\Modules\Support\ModuleServiceProvider;
 
@@ -71,6 +77,8 @@ class ReviewServiceProvider extends ModuleServiceProvider
         $this->app->bind(ReviewDeliveryRepositoryInterface::class,
             ReviewDeliveryRepository::class);
         $this->app->bind(ReviewModerationServiceInterface::class, ReviewModerationService::class);
+        $this->app->bind(ReviewCustomerDispositionInterface::class, ReviewCustomerDisposition::class);
+        $this->app->bind(ReviewReportServiceInterface::class, ReviewReportService::class);
     }
 
     public function boot(): void
@@ -80,7 +88,10 @@ class ReviewServiceProvider extends ModuleServiceProvider
         // dependencies resolve after the bindings above are in place.
         Review::observe(ReviewObserver::class);
         $this->app->booted(function (): void {
-            $this->app->make(Schedule::class)->job(new FanOutTenantsJob(ReconcileReviewDeliveryRequests::class))->everyFiveMinutes();
+            $schedule = $this->app->make(Schedule::class);
+            $schedule->job(new FanOutTenantsJob(ReconcileReviewDeliveryRequests::class))->everyFiveMinutes();
+            $schedule->job(new FanOutTenantsJob(ReconcileReviewImages::class))->everyFifteenMinutes();
+            $schedule->job(new FanOutTenantsJob(ReconcileProductRatings::class))->daily();
         });
     }
 

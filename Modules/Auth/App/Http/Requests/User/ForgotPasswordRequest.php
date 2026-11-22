@@ -15,6 +15,7 @@ class ForgotPasswordRequest extends BaseFormRequest
             'identity' => [
                 'required',
                 'string',
+                'max:254',
                 function ($attribute, $value, $fail) {
                     $identity = trim((string) $value);
 

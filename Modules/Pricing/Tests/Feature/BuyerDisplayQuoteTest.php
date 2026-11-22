@@ -272,7 +272,11 @@ class BuyerDisplayQuoteTest extends TestCase
     private function groupPrices(int $tenantId, int $buyerId, int $currencyId, array $variants, string $price, int $threshold): int
     {
         $group = DB::table('user_groups')->insertGetId(['tenant_id' => $tenantId, 'name' => 'Group prices']);
-        DB::table('user_group_members')->insert(['user_group_id' => $group, 'user_id' => $buyerId]);
+        DB::table('user_group_members')->insert([
+            'user_group_id' => $group,
+            'user_id' => $buyerId,
+            'tenant_customer_id' => DB::table('tenant_customers')->where('tenant_id', $tenantId)->where('user_id', $buyerId)->value('id'),
+        ]);
         $list = DB::table('price_lists')->insertGetId([
             'tenant_id' => $tenantId,
             'user_group_id' => $group,

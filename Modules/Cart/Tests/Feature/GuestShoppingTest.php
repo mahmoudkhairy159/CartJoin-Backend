@@ -16,6 +16,7 @@ use Modules\Auth\App\Notifications\User\SendUserOtpNotification;
 use Modules\Cart\App\Models\Cart;
 use Modules\Cart\App\Models\CartItem;
 use Modules\Cart\App\Models\GuestShoppingSession;
+use Modules\Cart\App\Support\GuestPurchaseProof;
 use Modules\Currency\App\Models\Currency;
 use Modules\Invoice\App\Models\Invoice;
 use Modules\Order\App\Enums\OrderAddressTypeCode;
@@ -57,7 +58,7 @@ class GuestShoppingTest extends TestCase
         [$tenant, $session, $headers] = $this->purchaseFixture();
         User::factory()->create(['tenant_id' => $tenant->id, 'phone' => '201012345678']);
         [$headers, $journeyToken] = $this->measuredGuest($tenant, $headers);
-        $issued = app(OtpServiceInterface::class)->issueOtp((int) $session->user_id, OtpPurpose::GuestPurchaseClaim->value, '201012345678');
+        $issued = $this->issueClaimProof($session);
         $wrong = $issued->code === '000001' ? '000002' : '000001';
 
         $this->postJson('/api/user/v1/guest/claim', ['code' => $wrong], $headers)->assertUnprocessable();
@@ -73,7 +74,7 @@ class GuestShoppingTest extends TestCase
         $origin = Tenant::factory()->create();
         $buyer = User::factory()->create(['tenant_id' => $origin->id, 'phone' => '201012345678']);
         [$headers, $journeyToken] = $this->measuredGuest($tenant, $headers);
-        $issued = app(OtpServiceInterface::class)->issueOtp((int) $session->user_id, OtpPurpose::GuestPurchaseClaim->value, '201012345678');
+        $issued = $this->issueClaimProof($session);
 
         $this->postJson('/api/user/v1/guest/claim', ['code' => $issued->code], $headers)->assertOk();
 
@@ -157,7 +158,7 @@ class GuestShoppingTest extends TestCase
     public function test_phone_verification_creates_a_phone_only_account_and_revokes_guest_access(): void
     {
         [$tenant, $session, $headers] = $this->purchaseFixture();
-        $issued = app(OtpServiceInterface::class)->issueOtp((int) $session->user_id, OtpPurpose::GuestPurchaseClaim->value, '201012345678');
+        $issued = $this->issueClaimProof($session);
         $this->postJson('/api/user/v1/guest/claim', ['code' => $issued->code, 'password' => 'PhoneGuest@123', 'password_confirmation' => 'PhoneGuest@123'], $headers)->assertOk();
         $this->assertDatabaseHas('users', ['id' => $session->user_id, 'is_guest' => 0, 'phone' => '201012345678', 'email' => null]);
         $this->getJson('/api/user/v1/guest/cart', $headers)->assertNotFound();
@@ -168,8 +169,7 @@ class GuestShoppingTest extends TestCase
     {
         [$tenant, $session, $headers] = $this->purchaseFixture();
         $buyer = User::factory()->create(['tenant_id' => $tenant->id, 'phone' => '201012345678', 'email' => null]);
-        $otp = app(OtpServiceInterface::class);
-        $issued = $otp->issueOtp((int) $session->user_id, OtpPurpose::GuestPurchaseClaim->value, '201012345678');
+        $issued = $this->issueClaimProof($session);
         $this->postJson('/api/user/v1/guest/claim', ['code' => '000000'], $headers)->assertUnprocessable();
         $this->assertDatabaseHas('invoices', ['invoice_number' => 'GUEST-TEST', 'user_id' => $session->user_id]);
         $this->postJson('/api/user/v1/guest/claim', ['code' => $issued->code], $headers)->assertOk();
@@ -182,7 +182,7 @@ class GuestShoppingTest extends TestCase
         $origin = Tenant::factory()->create();
         $buyer = User::factory()->create(['tenant_id' => $origin->id, 'phone' => '201012345678', 'password' => 'OriginalCustomer@123']);
         $password = $buyer->password;
-        $issued = app(OtpServiceInterface::class)->issueOtp((int) $session->user_id, OtpPurpose::GuestPurchaseClaim->value, '201012345678');
+        $issued = $this->issueClaimProof($session);
         $this->postJson('/api/user/v1/guest/claim', ['code' => $issued->code], $headers)->assertOk();
         $this->assertDatabaseHas('invoices', ['invoice_number' => 'GUEST-TEST', 'tenant_id' => $store->id, 'user_id' => $buyer->id]);
         $this->assertDatabaseHas('tenant_customers', ['tenant_id' => $store->id, 'user_id' => $buyer->id]);
@@ -230,9 +230,55 @@ class GuestShoppingTest extends TestCase
         $token = $this->postJson('/api/user/v1/guest/session', [], ['X-Tenant-ID' => $tenant->id])->json('data.token');
         $session = GuestShoppingSession::query()->firstOrFail();
         $session->user->update(['guest_phone' => '01012345678']);
-        Invoice::create(['tenant_id' => $tenant->id, 'user_id' => $session->user_id, 'currency_id' => $currency->id, 'invoice_number' => 'GUEST-TEST', 'subtotal' => '10.00', 'grand_total' => '10.00']);
+        $this->addPurchase($session, $currency, 'GUEST-TEST', '01012345678');
 
         return [$tenant, $session, ['X-Tenant-ID' => $tenant->id, 'X-Guest-Token' => $token]];
+    }
+
+    private function addPurchase(GuestShoppingSession $session, Currency $currency, string $number, string $phone): Invoice
+    {
+        $invoice = Invoice::create(['tenant_id' => $session->tenant_id, 'user_id' => $session->user_id,
+            'currency_id' => $currency->id, 'invoice_number' => $number, 'subtotal' => '10.00', 'grand_total' => '10.00']);
+        $orderId = DB::table('orders')->insertGetId([
+            'tenant_id' => $session->tenant_id, 'user_id' => $session->user_id, 'currency_id' => $currency->id,
+            'invoice_id' => $invoice->id, 'order_number' => $number, 'is_guest_checkout' => 1, 'payable_total' => '10.00',
+        ]);
+        DB::table('order_addresses')->insert([
+            'order_id' => $orderId, 'tenant_id' => $session->tenant_id, 'type' => OrderAddressTypeCode::SHIPPING->value,
+            'phone' => $phone, 'first_name' => 'Guest', 'last_name' => 'Buyer', 'address_line_1' => 'Test street',
+        ]);
+
+        return $invoice;
+    }
+
+    private function issueClaimProof(GuestShoppingSession $session): \Modules\Auth\App\DTOs\IssuedUserOtp
+    {
+        $invoice = Invoice::query()->where('tenant_id', $session->tenant_id)->where('user_id', $session->user_id)->sole();
+        $target = GuestPurchaseProof::otpTarget((int) $session->tenant_id, (int) $invoice->id, '201012345678');
+
+        return app(OtpServiceInterface::class)->issueOtp((int) $session->user_id, OtpPurpose::GuestPurchaseClaim->value, $target);
+    }
+
+    public function test_guest_claim_only_attaches_the_proved_invoice_when_a_session_has_multiple_contacts(): void
+    {
+        [$tenant, $session, $headers] = $this->purchaseFixture();
+        $first = Invoice::query()->where('invoice_number', 'GUEST-TEST')->firstOrFail();
+        $second = $this->addPurchase($session, Currency::firstOrFail(), 'GUEST-SECOND', '01000000000');
+        $session->user->update(['guest_phone' => '01000000000']);
+        Notification::fake();
+        $this->postJson('/api/user/v1/guest/claim/request', ['invoice_id' => $first->id], $headers)->assertOk();
+        $proof = Notification::sent($session->user, SendUserOtpNotification::class)->sole()->toSmsMisr($session->user);
+        $this->assertSame('201012345678', $proof->mobile);
+        $payload = ['code' => $proof->otp, 'password' => 'PhoneGuest@123', 'password_confirmation' => 'PhoneGuest@123'];
+        $this->postJson('/api/user/v1/guest/claim', $payload + ['invoice_id' => $second->id], $headers)->assertUnprocessable();
+        $this->postJson('/api/user/v1/guest/claim', $payload + ['invoice_id' => $first->id], $headers)
+            ->assertOk()->assertJsonPath('data.guest_access_retained', true);
+
+        $buyer = User::query()->where('normalized_phone', '201012345678')->sole();
+        $this->assertNotSame($session->user_id, $buyer->id);
+        $this->assertDatabaseHas('invoices', ['id' => $first->id, 'tenant_id' => $tenant->id, 'user_id' => $buyer->id]);
+        $this->assertDatabaseHas('invoices', ['id' => $second->id, 'tenant_id' => $tenant->id, 'user_id' => $session->user_id]);
+        $this->getJson("/api/user/v1/guest/invoices/{$second->id}", $headers)->assertOk();
     }
 
     public function test_disabling_guest_checkout_keeps_existing_receipts_accessible(): void

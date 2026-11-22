@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Auth\App\Contracts\User;
 
+use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Modules\User\App\Models\User;
 
 interface AuthServiceInterface
@@ -26,6 +27,12 @@ interface AuthServiceInterface
      * Log the user out.
      */
     public function logout(): void;
+
+    public function logoutEverywhere(int $userId, int $tokenVersion): void;
+
+    public function sessions(User $user): LengthAwarePaginator;
+
+    public function revokeSession(User $user, int $sessionId): bool;
 
     /**
      * Issue a new JWT token and return it with its TTL.
@@ -55,5 +62,5 @@ interface AuthServiceInterface
     /**
      * Soft-delete the user account and revoke the session.
      */
-    public function deleteAccount(int $id): bool;
+    public function deleteAccount(int $id, int $tokenVersion, string $password): bool;
 }

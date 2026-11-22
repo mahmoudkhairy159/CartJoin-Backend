@@ -7,6 +7,7 @@ namespace Modules\Auth\App\Http\Controllers\Platform;
 use App\Http\Controllers\Controller;
 use App\Traits\ApiResponseTrait;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
 use Modules\Auth\App\Contracts\User\AuthServiceInterface;
 use Modules\Auth\App\Http\Requests\User\LoginRequest;
 
@@ -46,5 +47,24 @@ final class CustomerSessionController extends Controller
         $this->auth->logout();
 
         return $this->messageResponse(__('auth::app.user.logout.success'), true);
+    }
+
+    public function destroyAll(Request $request): JsonResponse
+    {
+        $user = $request->user('user-api');
+        $this->auth->logoutEverywhere((int) $user->id, (int) $user->token_version);
+
+        return $this->messageResponse(__('auth::app.user.logout.success'), true);
+    }
+
+    public function index(Request $request): JsonResponse
+    {
+        return $this->successResponse($this->auth->sessions($request->user('user-api')))
+            ->header('Cache-Control', 'no-store');
+    }
+
+    public function revoke(Request $request, int $session): JsonResponse
+    {
+        return $this->successResponse(['current' => $this->auth->revokeSession($request->user('user-api'), $session)]);
     }
 }

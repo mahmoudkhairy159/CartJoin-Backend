@@ -10,6 +10,7 @@ use Exception;
 use Illuminate\Http\JsonResponse;
 use Modules\Auth\App\Contracts\User\PasswordResetServiceInterface;
 use Modules\Auth\App\Http\Requests\User\ForgotPasswordRequest;
+use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
 
 class ForgotPasswordController extends Controller
 {
@@ -30,7 +31,9 @@ class ForgotPasswordController extends Controller
         try {
             $this->passwordResetService->sendForgotPasswordOtp((string) $request->identity);
 
-            return $this->successResponse([], __('auth::app.user.otp.sent_successfully'), 201);
+            return $this->successResponse([], __('auth::customer.recovery_requested'), 201)->header('Cache-Control', 'no-store');
+        } catch (HttpExceptionInterface $e) {
+            throw $e;
         } catch (Exception $e) {
             return $e->getCode() === 400
                 ? $this->errorResponse([], __('auth::app.user.otp.cant_send'), 400)
@@ -46,7 +49,9 @@ class ForgotPasswordController extends Controller
         try {
             $this->passwordResetService->resendOtp((string) $request->identity);
 
-            return $this->successResponse([], __('auth::app.user.otp.sent_successfully'), 201);
+            return $this->successResponse([], __('auth::customer.recovery_requested'), 201)->header('Cache-Control', 'no-store');
+        } catch (HttpExceptionInterface $e) {
+            throw $e;
         } catch (Exception $e) {
             return $e->getCode() === 400
                 ? $this->errorResponse([], __('auth::app.user.otp.cant_send'), 400)

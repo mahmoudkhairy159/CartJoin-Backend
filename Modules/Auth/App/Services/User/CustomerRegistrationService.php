@@ -4,9 +4,11 @@ declare(strict_types=1);
 
 namespace Modules\Auth\App\Services\User;
 
+use App\Support\CoreConfigValue;
 use App\Support\PhoneNormalizer;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
@@ -40,7 +42,8 @@ final readonly class CustomerRegistrationService implements CustomerRegistration
             throw ValidationException::withMessages(['phone' => __('auth::customer.invalid_phone')]);
         }
         $this->throttle($phone, $ip, OtpPurpose::RegisterVerification->value);
-        if (! $this->delivery->available($phone)) {
+        if (! CoreConfigValue::bool('auth_user_phone_login_enabled', (bool) config('user_auth.user.phone_login_enabled', true))
+            || ! $this->delivery->available($phone)) {
             throw new HttpException(503, __('auth::customer.delivery_unavailable'));
         }
         $challenge = $this->issue($phone, OtpPurpose::RegisterVerification->value, null, $locale);
@@ -92,18 +95,104 @@ final readonly class CustomerRegistrationService implements CustomerRegistration
         if (! $this->delivery->available($identity)) {
             return;
         }
-        $this->issue($identity, OtpPurpose::PasswordReset->value, $this->customers->recoveryCustomer($identity), $locale);
+        $customer = $this->customers->recoveryCustomer($identity);
+        $purpose = ($customer['setup_required'] ?? false) ? OtpPurpose::AccountSetup : OtpPurpose::PasswordReset;
+        $this->issue($identity, $purpose->value, $customer, $locale);
+    }
+
+    public function requestSetupInvitation(int $userId, string $phone, string $ip, string $locale = 'en'): void
+    {
+        $phone = $this->normalizeIdentity($phone);
+        $this->throttle($phone, $ip, OtpPurpose::PasswordReset->value);
+        $customer = $this->customers->recoveryCustomer($phone);
+        if (! $customer || $customer['id'] !== $userId || ! $customer['setup_required']) {
+            throw new HttpException(409, __('auth::customer.setup_unavailable'));
+        }
+        if (! $this->delivery->available($phone)) {
+            throw new HttpException(503, __('auth::customer.delivery_unavailable'));
+        }
+        if ($this->issue($phone, OtpPurpose::AccountSetup->value, $customer, $locale) === null) {
+            throw new TooManyRequestsHttpException(60, __('auth::customer.wait'));
+        }
+    }
+
+    public function verifyRecovery(string $identity, #[\SensitiveParameter] string $code): bool
+    {
+        $identity = $this->normalizeIdentity($identity);
+
+        return DB::transaction(fn (): bool => $this->check($this->lockCurrentRecovery($identity), $code), 3);
+    }
+
+    public function requestContactChange(int $userId, int $tokenVersion, #[\SensitiveParameter] array $data, string $ip, string $locale, OtpPurpose $purpose): array
+    {
+        $destination = match ($purpose) {
+            OtpPurpose::PhoneChange => PhoneNormalizer::normalizePhone($data['phone'])
+                ?? throw ValidationException::withMessages(['phone' => __('auth::customer.invalid_phone')]),
+            OtpPurpose::EmailChange => mb_strtolower(trim($data['email'])),
+            default => throw new \InvalidArgumentException('Invalid contact change purpose.'),
+        };
+        if ($purpose === OtpPurpose::EmailChange && filter_var($destination, FILTER_VALIDATE_EMAIL) === false) {
+            throw ValidationException::withMessages(['email' => __('validation.email', ['attribute' => 'email'])]);
+        }
+        $this->throttle($destination, $ip, $purpose->value);
+        if (! DB::transaction(fn () => $this->customers->changeableCustomer($userId, $tokenVersion, $destination, $data['current_password']))) {
+            throw ValidationException::withMessages(['current_password' => __('auth::customer.contact_change_unavailable')]);
+        }
+        if (! $this->delivery->available($destination)) {
+            throw new HttpException(503, __('auth::customer.delivery_unavailable'));
+        }
+        $challenge = $this->issue($destination, $purpose->value, ['id' => $userId, 'token_version' => $tokenVersion], $locale);
+        if ($challenge === null) {
+            throw new TooManyRequestsHttpException(60, __('auth::customer.wait'));
+        }
+
+        return ['challenge_id' => $challenge->public_id, 'expires_in_seconds' => 300, 'resend_after_seconds' => 60];
+    }
+
+    public function confirmContactChange(int $userId, int $tokenVersion, #[\SensitiveParameter] array $data, OtpPurpose $purpose): void
+    {
+        if (! in_array($purpose, [OtpPurpose::PhoneChange, OtpPurpose::EmailChange], true)) {
+            throw new \InvalidArgumentException('Invalid contact change purpose.');
+        }
+        try {
+            $changed = DB::transaction(function () use ($userId, $tokenVersion, $data, $purpose): bool {
+                $challenge = $this->challenges->lockPublic($data['challenge_id'], $purpose->value);
+                if (! $challenge || (int) $challenge->user_id !== $userId
+                    || (int) $challenge->user_token_version !== $tokenVersion || ! $this->check($challenge, $data['code'])) {
+                    return false;
+                }
+                $user = $this->customers->changeableCustomer($userId, $tokenVersion, $challenge->destination, $data['current_password']);
+                if ($user === null) {
+                    return false;
+                }
+                $this->customers->updateVerifiedContact($user, $challenge->destination);
+                $challenge->forceFill(['consumed_at' => now(), 'code_hash' => null])->save();
+
+                return true;
+            }, 3);
+        } catch (QueryException $exception) {
+            if (! in_array((string) $exception->getCode(), ['23000', '23505'], true)) {
+                throw $exception;
+            }
+            throw ValidationException::withMessages([$purpose === OtpPurpose::PhoneChange ? 'phone' : 'email' => __('auth::customer.account_unavailable')]);
+        }
+        if (! $changed) {
+            $this->invalidCode();
+        }
     }
 
     public function reset(#[\SensitiveParameter] array $data): void
     {
         $identity = $this->normalizeIdentity($data['identity']);
         $valid = DB::transaction(function () use ($identity, $data): bool {
-            $challenge = $this->challenges->lockRecovery($this->hashDestination($identity), OtpPurpose::PasswordReset->value);
+            $challenge = $this->lockCurrentRecovery($identity);
             if (! $this->check($challenge, $data['code'])) {
                 return false;
             }
-            if (! $challenge->user_id || ! $this->customers->resetVerifiedPassword((int) $challenge->user_id, (int) $challenge->user_token_version, $identity, $data['password'])) {
+            if (! $this->customers->resetVerifiedPassword(
+                (int) $challenge->user_id, (int) $challenge->user_token_version, $identity, $data['password'],
+                $challenge->purpose === OtpPurpose::AccountSetup->value,
+            )) {
                 return false;
             }
             $challenge->forceFill(['consumed_at' => now(), 'code_hash' => null])->save();
@@ -115,29 +204,55 @@ final readonly class CustomerRegistrationService implements CustomerRegistration
         }
     }
 
-    public function deliver(int $challengeId): void
+    private function lockCurrentRecovery(string $identity): ?CustomerVerificationChallenge
     {
-        $payload = DB::transaction(function () use ($challengeId): ?array {
+        $customer = $this->customers->recoveryCustomer($identity);
+        if ($customer === null) {
+            return null;
+        }
+
+        $purpose = $customer['setup_required'] ? OtpPurpose::AccountSetup : OtpPurpose::PasswordReset;
+        $challenge = $this->challenges->lockRecovery($this->hashDestination($identity), $purpose->value);
+
+        return $challenge && (int) $challenge->user_id === $customer['id']
+            && (int) $challenge->user_token_version === $customer['token_version'] ? $challenge : null;
+    }
+
+    public function deliver(int $challengeId, ?string $issuanceId = null): void
+    {
+        $payload = DB::transaction(function () use ($challengeId, $issuanceId): ?array {
             $challenge = $this->challenges->lockId($challengeId);
-            if (! $challenge || $challenge->delivery_started_at || $challenge->consumed_at || $challenge->expires_at->isPast()) {
+            if (! $challenge || ($issuanceId !== null && $challenge->public_id !== $issuanceId)
+                || $challenge->delivery_started_at || $challenge->consumed_at || $challenge->expires_at->isPast()) {
                 return null;
             }
             $challenge->delivery_started_at = now();
-            if ($challenge->purpose === OtpPurpose::PasswordReset->value && ! $challenge->user_id) {
-                $challenge->save();
+            if (in_array($challenge->purpose, [OtpPurpose::PhoneChange->value, OtpPurpose::EmailChange->value], true)) {
+                if ($this->customers->changeableCustomer((int) $challenge->user_id, (int) $challenge->user_token_version, $challenge->destination) === null) {
+                    $challenge->save();
 
-                return null;
+                    return null;
+                }
+            } elseif ($challenge->purpose !== OtpPurpose::RegisterVerification->value) {
+                $customer = $this->customers->recoveryCustomer($challenge->destination);
+                if (! $customer || (int) $challenge->user_id !== $customer['id']
+                    || (int) $challenge->user_token_version !== $customer['token_version']
+                    || $customer['setup_required'] !== ($challenge->purpose === OtpPurpose::AccountSetup->value)) {
+                    $challenge->save();
+
+                    return null;
+                }
             }
             $code = (string) random_int(100000, 999999);
             $challenge->code_hash = OtpHash::make($code);
             $challenge->save();
 
-            return [$challenge->public_id, $challenge->destination, $code, $challenge->locale->toLocaleEnum()->value];
+            return [$challenge->public_id, $challenge->purpose, $challenge->destination, $code, $challenge->locale->toLocaleEnum()->value];
         }, 3);
         if ($payload === null) {
             return;
         }
-        [$publicId, $destination, $code, $locale] = $payload;
+        [$publicId, $purpose, $destination, $code, $locale] = $payload;
         $previousLocale = app()->getLocale();
         try {
             app()->setLocale($locale);
@@ -148,9 +263,14 @@ final readonly class CustomerRegistrationService implements CustomerRegistration
         } finally {
             app()->setLocale($previousLocale);
         }
-        DB::transaction(function () use ($publicId, $delivered): void {
-            $challenge = $this->challenges->lockPublic($publicId, OtpPurpose::RegisterVerification->value)
-                ?? $this->challenges->lockPublic($publicId, OtpPurpose::PasswordReset->value);
+        if (! $delivered) {
+            Log::warning('Customer verification delivery failed.', [
+                'purpose' => $purpose,
+                'channel' => filter_var($destination, FILTER_VALIDATE_EMAIL) ? 'email' : 'sms',
+            ]);
+        }
+        DB::transaction(function () use ($publicId, $purpose, $delivered): void {
+            $challenge = $this->challenges->lockPublic($publicId, $purpose);
             if ($challenge && ! $challenge->consumed_at) {
                 $challenge->forceFill($delivered ? ['delivered_at' => now()] : ['code_hash' => null])->save();
             }
@@ -171,7 +291,7 @@ final readonly class CustomerRegistrationService implements CustomerRegistration
                 'code_hash' => null, 'attempts' => 0, 'expires_at' => now()->addSeconds(300), 'issued_at' => now(),
                 'consumed_at' => null, 'delivery_started_at' => null, 'delivered_at' => null,
             ])->save();
-            DeliverCustomerVerificationChallenge::dispatch((int) $challenge->id)->afterCommit();
+            DeliverCustomerVerificationChallenge::dispatch((int) $challenge->id, $challenge->public_id)->afterCommit();
 
             return $challenge;
         }, 3);
