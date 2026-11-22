@@ -37,6 +37,11 @@ class ReviewImageUrlTest extends TestCase
 
         $disk = Storage::fake('s3');
         $disk->buildTemporaryUrlsUsing(fn (string $path): string => 'https://media.example.test/'.$path.'?signed=1');
+        $privateUploads = \Mockery::mock($disk);
+        $privateUploads->shouldReceive('putFileAs')->once()
+            ->with(\Mockery::type('string'), \Mockery::type(UploadedFile::class), \Mockery::type('string'), ['visibility' => 'private'])
+            ->andReturnUsing($disk->putFileAs(...));
+        Storage::set('s3', $privateUploads);
         Queue::fake([GenerateReviewImageVariants::class, PurgeReviewImage::class]);
 
         $tenant = Tenant::factory()->create();
@@ -65,7 +70,6 @@ class ReviewImageUrlTest extends TestCase
             ->assertJsonMissingPath('data.path');
         $image = ReviewImage::query()->findOrFail($upload->json('data.id'));
         $disk->assertExists($image->path);
-        $this->assertSame('private', $disk->getVisibility($image->path));
         $this->assertSame(ReviewStatus::PENDING, $review->refresh()->status);
 
         (new GenerateReviewImageVariants((int) $tenant->id, (int) $image->id, $image->path))

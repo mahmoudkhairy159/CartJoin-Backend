@@ -43,7 +43,7 @@ final class OrderOperationsGuestClaimActorTest extends TestCase
             'invoice_number' => 'OPS-GUEST-ACTOR', 'subtotal' => '10.00', 'grand_total' => '10.00']);
         $order = Order::factory()->create(['tenant_id' => $store->id, 'user_id' => $session->user_id, 'invoice_id' => $invoice->id,
             'currency_id' => $currency->id, 'grand_total' => '10.00', 'is_guest_checkout' => 1, 'status' => OrderStatus::PENDING]);
-        $order->addresses()->create(['tenant_id' => $store->id, 'type' => OrderAddressTypeCode::SHIPPING->value,
+        $order->addresses()->create(['tenant_id' => $store->id, 'type' => OrderAddressTypeCode::SHIPPING,
             'phone' => '01012345678', 'first_name' => 'Guest', 'last_name' => 'Buyer', 'address_line_1' => 'Test street']);
         $buyer = User::factory()->create(['tenant_id' => $origin->id, 'phone' => '201012345678']);
         $password = $buyer->password;

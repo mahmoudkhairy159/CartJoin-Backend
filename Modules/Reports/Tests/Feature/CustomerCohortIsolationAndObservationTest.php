@@ -199,7 +199,7 @@ final class CustomerCohortIsolationAndObservationTest extends TestCase
         $session = GuestShoppingSession::firstOrFail();
         $session->user->update(['guest_phone' => '01012345678']);
         $order = $this->purchase($tenant, $session->user, '2026-11-15T11:00:00Z', guestInvoice: true);
-        $order->addresses()->create(['tenant_id' => $tenant->id, 'type' => \Modules\Order\App\Enums\OrderAddressTypeCode::SHIPPING->value,
+        $order->addresses()->create(['tenant_id' => $tenant->id, 'type' => \Modules\Order\App\Enums\OrderAddressTypeCode::SHIPPING,
             'phone' => '01012345678', 'first_name' => 'Guest', 'last_name' => 'Buyer', 'address_line_1' => 'Test street']);
         $before = $this->cohorts($tenant);
         self::assertSame(1, $before['coverage']['guest_purchase_groups']);

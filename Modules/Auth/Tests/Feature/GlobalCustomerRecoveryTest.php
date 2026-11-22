@@ -134,6 +134,7 @@ final class GlobalCustomerRecoveryTest extends TestCase
         $code = $this->requestCode();
         $real = app(CentralCustomerRegistrationInterface::class);
         $mock = \Mockery::mock(CentralCustomerRegistrationInterface::class);
+        $mock->shouldReceive('recoveryCustomer')->once()->andReturnUsing($real->recoveryCustomer(...));
         $mock->shouldReceive('resetVerifiedPassword')->once()->andReturnUsing(function (...$args) use ($real): never {
             self::assertTrue($real->resetVerifiedPassword(...$args));
             throw new \RuntimeException('Synthetic reset commit failure');

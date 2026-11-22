@@ -133,6 +133,7 @@ final class CentralCustomerLoginTest extends TestCase
 
     public function test_api_ingress_label_does_not_pin_every_customer_to_one_tenant(): void
     {
+        config(['tenancy.central_http_hosts' => [...config('tenancy.central_http_hosts'), 'app-cart-join.example.test']]);
         Auth::forgetGuards();
         $this->postJson('http://app-cart-join.example.test/api/user/v1/auth/login', ['identity' => $this->customer->phone, 'password' => 'GlobalCustomer@123'], ['X-Tenant-ID' => $this->second->id])->assertOk();
     }
